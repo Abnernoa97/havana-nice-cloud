@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 import { providers, totalNominalFreeGB } from './storage/providers';
 
-type View = 'EVENTS' | 'MEDIA' | 'UPLOAD';
+type View = 'FOLDERS' | 'MEDIA';
 
 interface AuthStatus {
   configured: boolean;
@@ -154,7 +154,7 @@ function App() {
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
-  const [view, setView] = useState<View>('EVENTS');
+  const [view, setView] = useState<View>('FOLDERS');
   const [showStorageInfo, setShowStorageInfo] = useState(false);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
@@ -477,50 +477,27 @@ function App() {
   }
 
   return (
-    <main className="shell">
-      <header className="hero">
-        <div>
+    <main className="shell compactShell">
+      <header className="topbar">
+        <div className="brandMini">
           <small>HAVANA NICE</small>
           <h1>CLOUD</h1>
-          <p>One private library across multiple storage providers.</p>
         </div>
-        <div className="headerActions">
+
+        <div className="topbarActions">
           {!isInstalled && (
-            <button className="install" onClick={() => void installApp()}>INSTALL APP</button>
+            <button className="iconTextButton" onClick={() => void installApp()}>INSTALL</button>
           )}
-          <button className="logout" onClick={() => void logout()}>LOG OUT</button>
+          <button
+            className="storageBubble"
+            onClick={() => setShowStorageInfo(true)}
+            aria-label="Storage information"
+          >
+            <span>{formatBytes(availableBytes)}</span>
+            <small>FREE</small>
+          </button>
         </div>
       </header>
-
-      <section className="capacity" aria-label="Storage capacity">
-        <span>{googleAccounts.length ? 'CONNECTED GOOGLE CAPACITY' : 'PLANNED FREE CAPACITY'}</span>
-        {googleAccounts.length ? (
-          <>
-            <div className="capacityGrid">
-              <div>
-                <small>TOTAL</small>
-                <strong>{formatBytes(connectedBytes)}</strong>
-              </div>
-              <div>
-                <small>USED</small>
-                <strong>{formatBytes(usedBytes)}</strong>
-              </div>
-              <div>
-                <small>AVAILABLE</small>
-                <strong>{formatBytes(availableBytes)}</strong>
-              </div>
-            </div>
-            <em>
-              {googleAccounts.length} Google Drive account{googleAccounts.length === 1 ? '' : 's'} connected.
-            </em>
-          </>
-        ) : (
-          <>
-            <strong>{totalNominalFreeGB} GB</strong>
-            <em>Nominal provider allowance before existing account usage.</em>
-          </>
-        )}
-      </section>
 
       {oauthMessage === 'connected' && (
         <div className="status success">Google Drive connected securely.</div>
@@ -529,81 +506,27 @@ function App() {
         <div className="status error">Google Drive connection failed. Try again.</div>
       )}
 
-      <nav className="tabs" aria-label="Main navigation">
-        {(['EVENTS', 'MEDIA', 'UPLOAD'] as View[]).map((item) => (
-          <button
-            key={item}
-            className={view === item ? 'active' : ''}
-            onClick={() => setView(item)}
-          >
-            {item}
-          </button>
-        ))}
-      </nav>
-
-      <section>
-        <div className="title">
+      <section className="quickUpload" aria-label="Upload photos and videos">
+        <div className="quickUploadHeading">
           <div>
-            <small>CURRENT VIEW</small>
-            <h2>{view}</h2>
+            <small>UPLOAD</small>
+            <h2>Add photos or videos</h2>
           </div>
-          <button className="add" onClick={() => setShowStorageInfo(true)}>
-            + ADD STORAGE
-          </button>
+          <span className="accountCount">{googleAccounts.length} DRIVES</span>
         </div>
 
-        {view === 'EVENTS' && (
-          eventGroups.length ? eventGroups.map((event) => (
-            <article key={event.name}>
-              <div>
-                <b>{event.name}</b>
-                <small>{event.count} FILE{event.count === 1 ? '' : 'S'}</small>
-              </div>
-              <span>{formatBytes(event.bytes)}</span>
-            </article>
-          )) : (
-            <div className="notice">
-              <b>No events yet.</b>
-              <p>Uploads assigned to an event will appear here automatically.</p>
-            </div>
-          )
-        )}
-
-        {view === 'MEDIA' && (
-          mediaItems.length ? mediaItems.map((item) => (
-            <article key={item.key}>
-              <div>
-                <b>{item.name}</b>
-                <small>{item.eventName} · {item.accountEmail}</small>
-              </div>
-              <span>{formatBytes(item.size)}</span>
-            </article>
-          )) : (
-            <div className="notice">
-              <b>No media yet.</b>
-              <p>Files uploaded through HAVANA NICE CLOUD will appear here.</p>
-            </div>
-          )
-        )}
-
-        {view === 'UPLOAD' && !googleAccounts.length && (
+        {!googleAccounts.length ? (
           <div className="notice">
             <b>Connect storage first.</b>
-            <p>Uploads stay disabled until the first provider is securely connected.</p>
+            <p>Add a Google Drive account to start uploading.</p>
+            <button className="primaryInline" onClick={() => setShowStorageInfo(true)}>
+              ADD STORAGE
+            </button>
           </div>
-        )}
-
-        {view === 'UPLOAD' && googleAccounts.length > 0 && (
-          <div className="uploadPanel">
-            <small>AUTOMATIC STORAGE ROUTING</small>
-            <h3>Choose photos or videos.</h3>
-            <p>
-              HAVANA NICE CLOUD will automatically place each file in the connected
-              Google Drive account with enough available space.
-            </p>
-
+        ) : (
+          <div className="uploadPanel homeUpload">
             <label className="eventField">
-              <span>EVENT / WEDDING NAME</span>
+              <span>FOLDER / EVENT NAME</span>
               <input
                 type="text"
                 placeholder="Example: Flora Farms · Jan 2026"
@@ -613,8 +536,8 @@ function App() {
               />
             </label>
 
-            <label className="filePicker">
-              <span>{selectedFiles.length ? 'CHANGE SELECTION' : 'SELECT FILES'}</span>
+            <label className="filePicker homeFilePicker">
+              <span>{selectedFiles.length ? 'CHANGE PHOTOS / VIDEOS' : '+ SELECT PHOTOS / VIDEOS'}</span>
               <input
                 type="file"
                 accept="image/*,video/*"
@@ -643,27 +566,70 @@ function App() {
             )}
 
             <button
-              className="uploadAction"
+              className="uploadAction homeUploadAction"
               disabled={!selectedFiles.length || uploading}
               onClick={() => void uploadFiles()}
             >
-              {uploading ? 'UPLOADING…' : 'UPLOAD AUTOMATICALLY'}
+              {uploading ? 'UPLOADING…' : 'UPLOAD'}
             </button>
           </div>
         )}
-
-        {!googleAccounts.length && view !== 'UPLOAD' &&
-          providers.slice(7).map((provider) => (
-            <article key={provider.id}>
-              <div>
-                <b>{provider.name}</b>
-                <small>{provider.statusLabel}</small>
-              </div>
-              <span>{provider.nominalFreeGB} GB</span>
-            </article>
-          ))}
       </section>
 
+      <nav className="libraryTabs" aria-label="Library navigation">
+        <button
+          className={view === 'FOLDERS' ? 'active' : ''}
+          onClick={() => setView('FOLDERS')}
+        >
+          FOLDERS
+        </button>
+        <button
+          className={view === 'MEDIA' ? 'active' : ''}
+          onClick={() => setView('MEDIA')}
+        >
+          MEDIA
+        </button>
+      </nav>
+
+      <section className="librarySection">
+        <div className="libraryTitle">
+          <h2>{view}</h2>
+        </div>
+
+        {view === 'FOLDERS' && (
+          eventGroups.length ? eventGroups.map((event) => (
+            <article key={event.name}>
+              <div>
+                <b>{event.name}</b>
+                <small>{event.count} FILE{event.count === 1 ? '' : 'S'}</small>
+              </div>
+              <span>{formatBytes(event.bytes)}</span>
+            </article>
+          )) : (
+            <div className="notice cleanNotice">
+              <b>No folders yet.</b>
+              <p>Type a folder name above and upload your first photos or videos.</p>
+            </div>
+          )
+        )}
+
+        {view === 'MEDIA' && (
+          mediaItems.length ? mediaItems.map((item) => (
+            <article key={item.key}>
+              <div>
+                <b>{item.name}</b>
+                <small>{item.eventName}</small>
+              </div>
+              <span>{formatBytes(item.size)}</span>
+            </article>
+          )) : (
+            <div className="notice cleanNotice">
+              <b>No media yet.</b>
+              <p>Your uploaded photos and videos will appear here.</p>
+            </div>
+          )
+        )}
+      </section>
       {showInstallHelp && (
         <div className="backdrop" role="dialog" aria-modal="true" aria-label="Install application">
           <div className="modal">
@@ -684,25 +650,26 @@ function App() {
         <div className="backdrop" role="dialog" aria-modal="true" aria-label="Add storage">
           <div className="modal">
             <small>STORAGE</small>
-            <h2>Add Google Drive</h2>
-            {!googleStatus?.configured ? (
-              <p>Google OAuth credentials are not available to the Worker yet.</p>
-            ) : (
-              <p>
-                Connect a Google Drive account. The long-lived refresh token stays
-                server-side in Cloudflare Durable Object storage.
-              </p>
-            )}
+            <h2>{formatBytes(availableBytes)} available</h2>
+            <div className="storageModalStats">
+              <div><span>TOTAL</span><b>{formatBytes(connectedBytes)}</b></div>
+              <div><span>USED</span><b>{formatBytes(usedBytes)}</b></div>
+              <div><span>FREE</span><b>{formatBytes(availableBytes)}</b></div>
+            </div>
+            <p>{googleAccounts.length} Google Drive account{googleAccounts.length === 1 ? '' : 's'} connected.</p>
             <button
               disabled={!googleStatus?.configured}
               onClick={() => {
                 window.location.href = '/api/oauth/google/start';
               }}
             >
-              CONNECT GOOGLE DRIVE
+              + ADD GOOGLE DRIVE
             </button>
             <button className="secondary" onClick={() => setShowStorageInfo(false)}>
               CLOSE
+            </button>
+            <button className="secondary logoutModal" onClick={() => void logout()}>
+              LOG OUT
             </button>
           </div>
         </div>
