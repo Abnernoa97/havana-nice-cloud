@@ -183,7 +183,7 @@ class NativeVideoActivity : ComponentActivity() {
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
             setShutterBackgroundColor(Color.TRANSPARENT)
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.TRANSPARENT)
             player = this@NativeVideoActivity.player
             isClickable = true
             setOnClickListener {
