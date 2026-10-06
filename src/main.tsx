@@ -543,9 +543,23 @@ function App() {
         ))}
 
         {visibleMedia.map((item) => (
-          <article className="mediaCard" key={item.key}>
-            <div className="mediaGlyph">
-              {item.mimeType.startsWith('video/') ? 'VIDEO' : 'PHOTO'}
+          <article className="mediaCard visualMediaCard" key={item.key}>
+            <div className="mediaPreview">
+              {item.mimeType.startsWith('video/') ? (
+                <video
+                  src={`/api/media/${encodeURIComponent(item.key)}/content`}
+                  preload="metadata"
+                  muted
+                  playsInline
+                  controls
+                />
+              ) : (
+                <img
+                  src={`/api/media/${encodeURIComponent(item.key)}/content`}
+                  alt={item.name}
+                  loading="lazy"
+                />
+              )}
             </div>
             <div className="mediaInfo">
               <b>{item.name}</b>
