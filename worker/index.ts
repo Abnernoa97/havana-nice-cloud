@@ -39,6 +39,18 @@ interface MediaRecord {
   uploadedAt: string;
 }
 
+interface UploadSessionRecord {
+  key: string;
+  sessionUrl: string;
+  accountId: string;
+  accountEmail: string;
+  accountDisplayName: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+}
+
 interface LoginState {
   failures: number;
   blockedUntil: number;
@@ -56,6 +68,7 @@ const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const ACCOUNT_PREFIX = 'google:';
 const MEDIA_PREFIX = 'media:';
 const FOLDER_PREFIX = 'folder:';
+const UPLOAD_PREFIX = 'upload:';
 const SESSION_COOKIE = 'hn_cloud_session';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const LOGIN_LIMIT = 5;
@@ -118,6 +131,18 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   async getMedia(key: string): Promise<MediaRecord | null> {
     return await this.ctx.storage.get<MediaRecord>(`${MEDIA_PREFIX}${key}`) ?? null;
+  }
+
+  async registerUploadSession(record: UploadSessionRecord): Promise<void> {
+    await this.ctx.storage.put(`${UPLOAD_PREFIX}${record.key}`, record);
+  }
+
+  async getUploadSession(key: string): Promise<UploadSessionRecord | null> {
+    return await this.ctx.storage.get<UploadSessionRecord>(`${UPLOAD_PREFIX}${key}`) ?? null;
+  }
+
+  async deleteUploadSession(key: string): Promise<void> {
+    await this.ctx.storage.delete(`${UPLOAD_PREFIX}${key}`);
   }
 
   async canAttemptLogin(key: string): Promise<number> {
@@ -691,9 +716,23 @@ export default {
       try {
         const accessToken = await refreshGoogleAccessToken(selected.refreshToken, env);
         const sessionUrl = await initiateDriveUpload(accessToken, name, type, size);
+        const uploadKey = crypto.randomUUID();
+
+        await store.registerUploadSession({
+          key: uploadKey,
+          sessionUrl,
+          accountId: selected.id,
+          accountEmail: selected.email,
+          accountDisplayName: selected.displayName,
+          fileName: name,
+          mimeType: type,
+          size,
+          createdAt: new Date().toISOString(),
+        });
 
         return json({
-          sessionUrl,
+          uploadKey,
+          chunkSize: 8 * 1024 * 1024,
           account: {
             id: selected.id,
             email: selected.email,
@@ -704,6 +743,83 @@ export default {
       } catch (error) {
         console.error('Google upload session failed', selected.email, error);
         return json({ error: 'google_upload_session_failed' }, { status: 502 });
+      }
+    }
+
+    if (url.pathname === '/api/google/upload/chunk' && request.method === 'POST') {
+      const uploadKey = request.headers.get('x-upload-key')?.trim();
+      const start = Number(request.headers.get('x-upload-start') ?? NaN);
+
+      if (!uploadKey || !Number.isFinite(start) || start < 0) {
+        return json({ error: 'invalid_upload_chunk' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const upload = await store.getUploadSession(uploadKey);
+
+      if (!upload) {
+        return json({ error: 'upload_session_not_found' }, { status: 404 });
+      }
+
+      const chunk = await request.arrayBuffer();
+      const length = chunk.byteLength;
+
+      if (!length || start + length > upload.size) {
+        return json({ error: 'invalid_upload_chunk_size' }, { status: 400 });
+      }
+
+      const end = start + length - 1;
+
+      try {
+        const googleResponse = await fetch(upload.sessionUrl, {
+          method: 'PUT',
+          redirect: 'manual',
+          headers: {
+            'content-type': upload.mimeType || 'application/octet-stream',
+            'content-length': String(length),
+            'content-range': `bytes ${start}-${end}/${upload.size}`,
+          },
+          body: chunk,
+        });
+
+        if (googleResponse.status === 308) {
+          return json({
+            complete: false,
+            nextOffset: end + 1,
+          });
+        }
+
+        if (!googleResponse.ok) {
+          const detail = await googleResponse.text().catch(() => '');
+          console.error('Google chunk upload failed', googleResponse.status, detail);
+          return json({ error: 'google_chunk_upload_failed' }, { status: 502 });
+        }
+
+        const file = await googleResponse.json() as {
+          id?: string;
+          name?: string;
+          size?: string;
+          mimeType?: string;
+        };
+
+        if (!file.id) {
+          return json({ error: 'google_upload_missing_file_id' }, { status: 502 });
+        }
+
+        await store.deleteUploadSession(uploadKey);
+
+        return json({
+          complete: true,
+          file,
+          account: {
+            id: upload.accountId,
+            email: upload.accountEmail,
+            displayName: upload.accountDisplayName,
+          },
+        });
+      } catch (error) {
+        console.error('Google chunk upload proxy failed', uploadKey, error);
+        return json({ error: 'google_chunk_upload_failed' }, { status: 502 });
       }
     }
 
