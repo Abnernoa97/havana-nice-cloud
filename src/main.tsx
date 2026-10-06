@@ -405,16 +405,26 @@ function App() {
           throw new Error(`File uploaded, but cataloging failed for ${file.name}.`);
         }
 
-        await fetch('/api/google/accounts/refresh', {
+        const registered = await registerResponse.json() as { item: MediaRecord };
+        setMediaItems((current) => [
+          registered.item,
+          ...current.filter((item) => item.key !== registered.item.key),
+        ]);
+
+        void fetch('/api/google/accounts/refresh', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ id: session.account.id }),
-        });
+        }).then(async (response) => {
+          if (!response.ok) return;
+          const data = await response.json() as { accounts: GoogleAccount[] };
+          setGoogleAccounts(data.accounts);
+        }).catch(() => undefined);
       }
 
       setUploadMessage(`${files.length} file${files.length === 1 ? '' : 's'} uploaded.`);
-      await loadPrivateData();
+      void loadPrivateData();
     } catch (error) {
       setUploadMessage(error instanceof Error ? error.message : 'Upload failed.');
     } finally {
