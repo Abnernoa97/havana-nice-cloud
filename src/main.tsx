@@ -16,6 +16,27 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+interface NativeUploadStatus {
+  active: boolean;
+  total: number;
+  current: number;
+  percent: number;
+  text: string;
+  completed?: boolean;
+  error?: string | null;
+}
+
+declare global {
+  interface Window {
+    HavanaNativeUploads?: {
+      isAvailable(): boolean;
+      pickFiles(folderKey: string, folderName: string): void;
+      getStatus(): string;
+      cancelAll?(): void;
+    };
+  }
+}
+
 interface GoogleAccount {
   id: string;
   email: string;
@@ -185,6 +206,7 @@ function App() {
     window.matchMedia('(display-mode: standalone)').matches,
   );
   const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const [nativeUploadStatus, setNativeUploadStatus] = useState<NativeUploadStatus | null>(null);
   const [viewDensity, setViewDensity] = useState<0 | 1 | 2 | 3>(2);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const pinchDistanceRef = useRef<number | null>(null);
@@ -268,6 +290,42 @@ function App() {
   }, [folders, currentFolderKey]);
 
 
+
+  useEffect(() => {
+    if (!window.HavanaNativeUploads?.isAvailable?.()) return;
+
+    const readNativeStatus = () => {
+      try {
+        const raw = window.HavanaNativeUploads?.getStatus?.();
+        if (!raw) return;
+        const status = JSON.parse(raw) as NativeUploadStatus;
+        setNativeUploadStatus(status);
+
+        if (status.completed) {
+          void loadPrivateData();
+        }
+      } catch {
+        // Native status is best-effort; the web app continues to work without it.
+      }
+    };
+
+    readNativeStatus();
+    const timer = window.setInterval(readNativeStatus, 1000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        readNativeStatus();
+        void loadPrivateData();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [loadPrivateData]);
 
   const connectedBytes = useMemo(
     () => googleAccounts.reduce((total, account) => total + (account.quotaLimit ?? 0), 0),
@@ -709,6 +767,20 @@ function App() {
         </div>
       </header>
 
+      {nativeUploadStatus?.active && (
+        <div className="nativeUploadBar" role="status" aria-live="polite">
+          <div>
+            <b>SUBIENDO EN SEGUNDO PLANO</b>
+            <span>{nativeUploadStatus.text}</span>
+          </div>
+          <strong>{nativeUploadStatus.percent}%</strong>
+        </div>
+      )}
+
+      {nativeUploadStatus?.error && !nativeUploadStatus.active && (
+        <div className="status error">{nativeUploadStatus.error}</div>
+      )}
+
       {oauthMessage === 'connected' && (
         <div className="status success">Google Drive conectado de forma segura.</div>
       )}
@@ -850,11 +922,20 @@ function App() {
           <button
             onClick={() => {
               setShowPlusMenu(false);
+
+              if (window.HavanaNativeUploads?.isAvailable?.()) {
+                window.HavanaNativeUploads.pickFiles(
+                  currentFolderKey ?? '',
+                  currentFolder?.name ?? 'RAÍZ',
+                );
+                return;
+              }
+
               uploadInputRef.current?.click();
             }}
             disabled={uploading}
           >
-            {uploading ? 'SUBIENDO…' : 'SUBIR FOTO'}
+            {uploading ? 'SUBIENDO…' : 'SUBIR FOTO / VIDEO'}
           </button>
         </div>
       )}
