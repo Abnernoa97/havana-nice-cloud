@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 
 GRADLE_VERSION="8.11.1"
 CMDLINE_TOOLS_VERSION="15859902"
-OUT_NAME="HAVANA-NICE-CLOUD-Media3-v1.1.1-debug.apk"
+OUT_NAME="HAVANA-NICE-CLOUD-Media3-v1.1.2-debug.apk"
 LOCAL_SDK="$ROOT_DIR/.android-sdk"
 
 if [[ -z "${ANDROID_SDK_ROOT:-}" && -n "${ANDROID_HOME:-}" ]]; then
@@ -59,12 +59,7 @@ ensure_tools() {
 ensure_sdk_packages() {
   SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
 
-  echo
-  echo "Google puede pedirte aceptar las licencias oficiales del Android SDK."
-  echo "Lee el texto y escribe 'y' cuando estés de acuerdo."
-  echo
-
-  "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses || true
+  yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses >/dev/null || true
 
   "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT"     "platform-tools"     "platforms;android-36"     "build-tools;35.0.0"
 }
