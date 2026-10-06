@@ -301,12 +301,52 @@ function App() {
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     window.addEventListener('appinstalled', handleInstalled);
 
-    void fetch('/api/auth/status', { credentials: 'same-origin' })
-      .then((response) => response.json() as Promise<AuthStatus>)
-      .then((status) => {
+    void (async () => {
+      try {
+        const response = await fetch('/api/auth/status', { credentials: 'same-origin' });
+        const status = await response.json() as AuthStatus;
+
+        if (status.authenticated) {
+          setAuth(status);
+          await loadPrivateData();
+          return;
+        }
+
+        if (window.HavanaNativeUploads?.isAvailable?.()) {
+          const token = window.localStorage.getItem('hn_trusted_device_token');
+
+          if (token) {
+            const trustedResponse = await fetch('/api/auth/device', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ token }),
+            });
+
+            if (trustedResponse.ok) {
+              const trusted = await trustedResponse.json() as {
+                ok: boolean;
+                deviceToken?: string;
+              };
+
+              if (trusted.deviceToken) {
+                window.localStorage.setItem('hn_trusted_device_token', trusted.deviceToken);
+              }
+
+              setAuth({ configured: true, authenticated: true });
+              await loadPrivateData();
+              return;
+            }
+
+            window.localStorage.removeItem('hn_trusted_device_token');
+          }
+        }
+
         setAuth(status);
-        if (status.authenticated) void loadPrivateData();
-      });
+      } catch {
+        setAuth({ configured: true, authenticated: false });
+      }
+    })();
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
@@ -456,14 +496,26 @@ function App() {
       body: JSON.stringify({ password }),
     });
 
+    const data = await response.json().catch(() => ({})) as {
+      error?: string;
+      deviceToken?: string;
+    };
+
     if (!response.ok) {
-      const data = await response.json().catch(() => ({})) as { error?: string };
       setLoginError(
         data.error === 'too_many_attempts'
           ? 'Demasiados intentos. Intenta de nuevo en unos minutos.'
           : 'Contraseña incorrecta.',
       );
       return;
+    }
+
+    if (window.HavanaNativeUploads?.isAvailable?.() && data.deviceToken) {
+      try {
+        window.localStorage.setItem('hn_trusted_device_token', data.deviceToken);
+      } catch {
+        // La sesión normal sigue funcionando aunque el almacenamiento local falle.
+      }
     }
 
     setPassword('');
@@ -792,6 +844,12 @@ function App() {
       method: 'POST',
       credentials: 'same-origin',
     });
+
+    try {
+      window.localStorage.removeItem('hn_trusted_device_token');
+    } catch {
+      // Ignore local storage failures.
+    }
 
     setAuth((current) => current ? { ...current, authenticated: false } : current);
     setGoogleAccounts([]);
