@@ -194,13 +194,15 @@ function App() {
   const [showStorageInfo, setShowStorageInfo] = useState(false);
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState<MediaRecord | null>(null);
-  const [viewerMedia, setViewerMedia] = useState<MediaRecord | null>(null);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [viewerPlaying, setViewerPlaying] = useState(false);
   const [viewerTime, setViewerTime] = useState(0);
   const [viewerDuration, setViewerDuration] = useState(0);
   const [actionMedia, setActionMedia] = useState<MediaRecord | null>(null);
   const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
-  const viewerVideoRef = useRef<HTMLVideoElement>(null);
+  const viewerCarouselRef = useRef<HTMLDivElement>(null);
+  const viewerVideoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+  const viewerNeedsPositionRef = useRef(false);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
   const [folders, setFolders] = useState<FolderRecord[]>([]);
@@ -384,6 +386,43 @@ function App() {
     () => [...mediaItems].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)).slice(0, 8),
     [mediaItems],
   );
+  const viewerMedia = viewerIndex !== null ? (visibleMedia[viewerIndex] ?? null) : null;
+
+  useEffect(() => {
+    if (viewerIndex === null || !viewerNeedsPositionRef.current) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      const carousel = viewerCarouselRef.current;
+      if (!carousel) return;
+      carousel.scrollLeft = viewerIndex * carousel.clientWidth;
+      viewerNeedsPositionRef.current = false;
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [viewerIndex]);
+
+  useEffect(() => {
+    if (!viewerMedia) return;
+
+    if (window.history.state?.hnViewer !== true) {
+      window.history.pushState(
+        { ...(window.history.state ?? {}), hnViewer: true },
+        '',
+        window.location.href,
+      );
+    }
+
+    const handleViewerBack = () => {
+      Object.values(viewerVideoRefs.current).forEach((video) => video?.pause());
+      setViewerIndex(null);
+      setViewerPlaying(false);
+      setViewerTime(0);
+      setViewerDuration(0);
+    };
+
+    window.addEventListener('popstate', handleViewerBack);
+    return () => window.removeEventListener('popstate', handleViewerBack);
+  }, [viewerMedia?.key]);
 
   const oauthMessage = new URLSearchParams(window.location.search).get('google');
 
@@ -851,14 +890,13 @@ function App() {
                 className="mediaPreview mediaOpenButton"
                 onClick={() => {
                   setActionMedia(null);
-                  if (isVideo) {
-                    setViewerMedia(item);
-                    setViewerPlaying(false);
-                    setViewerTime(0);
-                    setViewerDuration(videoDurations[item.key] ?? 0);
-                  } else {
-                    setSelectedMedia(item);
-                  }
+                  const index = visibleMedia.findIndex((entry) => entry.key === item.key);
+                  if (index < 0) return;
+                  viewerNeedsPositionRef.current = true;
+                  setViewerIndex(index);
+                  setViewerPlaying(false);
+                  setViewerTime(0);
+                  setViewerDuration(videoDurations[item.key] ?? 0);
                 }}
                 aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
               >
@@ -1081,65 +1119,152 @@ function App() {
         </div>
       )}
 
-      {viewerMedia && (
+      {viewerMedia && viewerIndex !== null && (
         <div
-          className="videoViewerBackdrop"
+          className="mediaViewerScreen"
           role="dialog"
           aria-modal="true"
-          aria-label="Reproductor de video"
-          onClick={() => {
-            viewerVideoRef.current?.pause();
-            setViewerMedia(null);
-            setViewerPlaying(false);
-          }}
+          aria-label="Visor de fotos y videos"
         >
-          <div
-            className="videoViewer"
-            onClick={(event) => event.stopPropagation()}
-          >
+          <div className="viewerTopBar">
             <button
-              className="videoTapSurface"
-              aria-label={viewerPlaying ? 'Pausar video' : 'Reproducir video'}
+              className="viewerClose"
+              aria-label="Cerrar visor"
               onClick={() => {
-                const video = viewerVideoRef.current;
-                if (!video) return;
-
-                if (video.paused) {
-                  void video.play().catch(() => undefined);
+                Object.values(viewerVideoRefs.current).forEach((video) => video?.pause());
+                if (window.history.state?.hnViewer === true) {
+                  window.history.back();
                 } else {
-                  video.pause();
+                  setViewerIndex(null);
                 }
               }}
             >
-              <video
-                ref={viewerVideoRef}
-                src={`/api/media/${encodeURIComponent(viewerMedia.key)}/content`}
-                poster={`/api/media/${encodeURIComponent(viewerMedia.key)}/thumbnail`}
-                preload="metadata"
-                playsInline
-                onLoadedMetadata={(event) => {
-                  const duration = event.currentTarget.duration;
-                  if (Number.isFinite(duration) && duration > 0) {
-                    setViewerDuration(duration);
-                    setVideoDurations((current) => ({
-                      ...current,
-                      [viewerMedia.key]: duration,
-                    }));
-                  }
-                }}
-                onTimeUpdate={(event) => setViewerTime(event.currentTarget.currentTime)}
-                onPlay={() => setViewerPlaying(true)}
-                onPause={() => setViewerPlaying(false)}
-                onEnded={() => setViewerPlaying(false)}
-              />
-
-              {!viewerPlaying && (
-                <span className="minimalPlay" aria-hidden="true">▶</span>
-              )}
+              ×
             </button>
+            <span>{viewerIndex + 1} / {visibleMedia.length}</span>
+          </div>
 
+          <div
+            ref={viewerCarouselRef}
+            className="mediaCarousel"
+            onScroll={(event) => {
+              const carousel = event.currentTarget;
+              if (!carousel.clientWidth) return;
+
+              const nextIndex = Math.max(
+                0,
+                Math.min(
+                  visibleMedia.length - 1,
+                  Math.round(carousel.scrollLeft / carousel.clientWidth),
+                ),
+              );
+
+              if (nextIndex === viewerIndex) return;
+
+              const nextItem = visibleMedia[nextIndex];
+              Object.entries(viewerVideoRefs.current).forEach(([key, video]) => {
+                if (key !== nextItem?.key) video?.pause();
+              });
+
+              setViewerIndex(nextIndex);
+              setViewerPlaying(false);
+              setViewerTime(0);
+              setViewerDuration(
+                nextItem ? (videoDurations[nextItem.key] ?? 0) : 0,
+              );
+            }}
+          >
+            {visibleMedia.map((item, index) => {
+              const isVideo = item.mimeType.startsWith('video/');
+              const isActive = index === viewerIndex;
+              const isNear = Math.abs(index - viewerIndex) <= 1;
+
+              return (
+                <section
+                  className="mediaViewerSlide"
+                  key={item.key}
+                  aria-label={item.name}
+                >
+                  {isVideo ? (
+                    <button
+                      className="viewerMediaSurface"
+                      aria-label={
+                        isActive && viewerPlaying
+                          ? 'Pausar video'
+                          : 'Reproducir video'
+                      }
+                      onClick={() => {
+                        if (!isActive) return;
+                        const video = viewerVideoRefs.current[item.key];
+                        if (!video) return;
+
+                        if (video.paused) {
+                          void video.play().catch(() => undefined);
+                        } else {
+                          video.pause();
+                        }
+                      }}
+                    >
+                      <video
+                        ref={(node) => {
+                          viewerVideoRefs.current[item.key] = node;
+                        }}
+                        className="viewerVideo"
+                        src={isNear ? `/api/media/${encodeURIComponent(item.key)}/content` : undefined}
+                        poster={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                        preload={isNear ? 'metadata' : 'none'}
+                        playsInline
+                        onLoadedMetadata={(event) => {
+                          const duration = event.currentTarget.duration;
+                          if (Number.isFinite(duration) && duration > 0) {
+                            setVideoDurations((current) => ({
+                              ...current,
+                              [item.key]: duration,
+                            }));
+                            if (isActive) setViewerDuration(duration);
+                          }
+                        }}
+                        onTimeUpdate={(event) => {
+                          if (isActive) setViewerTime(event.currentTarget.currentTime);
+                        }}
+                        onPlay={() => {
+                          if (isActive) setViewerPlaying(true);
+                        }}
+                        onPause={() => {
+                          if (isActive) setViewerPlaying(false);
+                        }}
+                        onEnded={() => {
+                          if (isActive) setViewerPlaying(false);
+                        }}
+                      />
+
+                      {isActive && !viewerPlaying && (
+                        <span className="viewerPlay" aria-hidden="true">▶</span>
+                      )}
+                    </button>
+                  ) : (
+                    <div className="viewerMediaSurface photoSurface">
+                      <img
+                        className="viewerImage"
+                        src={
+                          isNear
+                            ? `/api/media/${encodeURIComponent(item.key)}/content`
+                            : `/api/media/${encodeURIComponent(item.key)}/thumbnail`
+                        }
+                        alt={item.name}
+                        loading={isNear ? 'eager' : 'lazy'}
+                        decoding="async"
+                      />
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+
+          {viewerMedia.mimeType.startsWith('video/') && (
             <div
-              className="minimalTimeline"
+              className="viewerTimeline"
               onClick={(event) => event.stopPropagation()}
             >
               <span>{formatDuration(viewerTime) || '0:00'}</span>
@@ -1153,12 +1278,13 @@ function App() {
                 onChange={(event) => {
                   const value = Number(event.target.value);
                   setViewerTime(value);
-                  if (viewerVideoRef.current) viewerVideoRef.current.currentTime = value;
+                  const video = viewerVideoRefs.current[viewerMedia.key];
+                  if (video) video.currentTime = value;
                 }}
               />
               <span>{formatDuration(viewerDuration) || '0:00'}</span>
             </div>
-          </div>
+          )}
         </div>
       )}
 
