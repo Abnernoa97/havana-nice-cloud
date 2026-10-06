@@ -544,3 +544,262 @@ article > span {
     align-items: flex-start;
   }
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — UPLOAD-FIRST HOME
+   ========================================================= */
+
+.compactShell {
+  padding-top: 22px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 4px 0 20px;
+  border-bottom: 1px solid #232323;
+}
+
+.brandMini small {
+  display: block;
+  color: #8f8f8f;
+  font-size: 9px;
+  letter-spacing: 0.2em;
+}
+
+.brandMini h1 {
+  margin: 4px 0 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 28px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+}
+
+.topbarActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.iconTextButton {
+  border: 0;
+  background: transparent;
+  color: #777;
+  padding: 7px 0;
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+}
+
+.storageBubble {
+  width: 62px;
+  height: 62px;
+  display: grid;
+  place-content: center;
+  border: 1px solid #3a3a3a;
+  border-radius: 50%;
+  background: #0c0c0c;
+  color: #f5f2e9;
+  cursor: pointer;
+}
+
+.storageBubble span {
+  display: block;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.storageBubble small {
+  display: block;
+  margin-top: 5px;
+  color: #777;
+  font-size: 7px;
+  letter-spacing: 0.14em;
+}
+
+.quickUpload {
+  padding: 32px 0 24px;
+}
+
+.quickUploadHeading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+.quickUploadHeading small {
+  display: block;
+  color: #888;
+  font-size: 9px;
+  letter-spacing: 0.17em;
+}
+
+.quickUploadHeading h2 {
+  margin: 5px 0 0;
+  font-size: clamp(30px, 8vw, 44px);
+  line-height: 1.02;
+}
+
+.accountCount {
+  color: #666;
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+.homeUpload {
+  padding: 0;
+}
+
+.homeUpload .eventField {
+  margin-bottom: 12px;
+}
+
+.homeUpload .eventField input {
+  min-height: 58px;
+  border-color: #2f2f2f;
+  background: #0b0b0b;
+  font-size: 16px;
+}
+
+.homeFilePicker {
+  display: grid;
+  min-height: 112px;
+  place-items: center;
+  border: 1px dashed #4a4a4a;
+  background: #0b0b0b;
+  font-size: 12px;
+}
+
+.homeFilePicker:active {
+  border-color: #f5f2e9;
+}
+
+.homeUploadAction {
+  min-height: 58px;
+  margin-top: 12px;
+  background: #f5f2e9;
+  color: #080808;
+  font-weight: 700;
+}
+
+.homeUploadAction:disabled {
+  background: transparent;
+  color: #666;
+}
+
+.libraryTabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  margin: 14px 0 0;
+  border-top: 1px solid #232323;
+  border-bottom: 1px solid #232323;
+}
+
+.libraryTabs button {
+  border: 0;
+  border-right: 1px solid #232323;
+  background: transparent;
+  color: #6f6f6f;
+  padding: 17px 10px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+}
+
+.libraryTabs button:last-child {
+  border-right: 0;
+}
+
+.libraryTabs button.active {
+  color: #f5f2e9;
+}
+
+.librarySection {
+  padding-top: 26px;
+}
+
+.libraryTitle {
+  padding-bottom: 10px;
+  border-bottom: 1px solid #222;
+}
+
+.libraryTitle h2 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.cleanNotice {
+  padding-top: 24px;
+}
+
+.cleanNotice b {
+  font-size: 22px;
+}
+
+.primaryInline {
+  width: 100%;
+  margin-top: 20px;
+  border: 1px solid #555;
+  background: transparent;
+  color: #f5f2e9;
+  padding: 14px;
+  letter-spacing: 0.12em;
+}
+
+.storageModalStats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 22px 0;
+}
+
+.storageModalStats div {
+  padding-top: 12px;
+  border-top: 1px solid #333;
+}
+
+.storageModalStats span {
+  display: block;
+  color: #777;
+  font-size: 8px;
+  letter-spacing: 0.13em;
+}
+
+.storageModalStats b {
+  display: block;
+  margin-top: 7px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 18px;
+  font-weight: 400;
+}
+
+.logoutModal {
+  color: #666 !important;
+}
+
+@media (max-width: 520px) {
+  .compactShell {
+    padding: 18px 18px 70px;
+  }
+
+  .storageBubble {
+    width: 56px;
+    height: 56px;
+  }
+
+  .quickUpload {
+    padding-top: 26px;
+  }
+
+  .quickUploadHeading {
+    align-items: flex-start;
+  }
+}
