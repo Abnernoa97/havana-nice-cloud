@@ -648,12 +648,7 @@ function App() {
     }
   }
 
-  const viewModeName = ['LISTA', 'GRANDES', 'MEDIANAS', 'PEQUEÑAS'][viewDensity];
   const viewModeClass = ['view-list', 'view-large', 'view-medium', 'view-small'][viewDensity];
-
-  function cycleViewMode() {
-    setViewDensity((current) => ((current + 1) % 4) as 0 | 1 | 2 | 3);
-  }
 
   function touchDistance(touches: TouchList) {
     const first = touches.item(0);
@@ -745,28 +740,7 @@ function App() {
   }
 
   return (
-    <main className="shell cloudBrowser">
-      <header className="cloudTopbar">
-        <div className="cloudBrand">
-          <small>HAVANA NICE</small>
-          <h1>CLOUD</h1>
-        </div>
-
-        <div className="cloudTopActions">
-          {!isInstalled && (
-            <button className="installMini" onClick={() => void installApp()}>INSTALAR</button>
-          )}
-          <button
-            className="storageBubble"
-            onClick={() => setShowStorageInfo(true)}
-            aria-label="Información de almacenamiento"
-          >
-            <span>{formatStorage(availableBytes)}</span>
-            <small>LIBRE</small>
-          </button>
-        </div>
-      </header>
-
+    <main className="shell cloudBrowser minimalCloud">
       {nativeUploadStatus?.active && (
         <div className="nativeUploadBar" role="status" aria-live="polite">
           <div>
@@ -788,104 +762,82 @@ function App() {
         <div className="status error">La conexión con Google Drive falló. Intenta de nuevo.</div>
       )}
 
-      <section className="browserHeader">
-        <div className="browserPath">
-          {currentFolder && (
-            <button
-              className="backFolder"
-              onClick={() => setCurrentFolderKey(currentFolder.parentKey)}
-              aria-label="Volver a la carpeta anterior"
-            >
-              ←
-            </button>
-          )}
-          <div>
-            <small>{currentFolder ? 'CARPETA' : 'BIBLIOTECA'}</small>
-            <h2>{currentFolder?.name || 'CLOUD'}</h2>
-          </div>
-        </div>
-        <div className="browserHeaderActions">
-          <span className="itemCount">
-            {childFolders.length + visibleMedia.length} ELEMENTO{childFolders.length + visibleMedia.length === 1 ? '' : 'S'}
-          </span>
+      {currentFolder && (
+        <nav className="folderNav" aria-label="Carpeta actual">
           <button
-            className="viewModeButton"
-            onClick={cycleViewMode}
-            aria-label={`Cambiar vista. Vista actual: ${viewModeName.toLowerCase()}`}
-            title="Cambiar vista"
+            className="backFolder minimalBack"
+            onClick={() => setCurrentFolderKey(currentFolder.parentKey)}
+            aria-label="Volver a la carpeta anterior"
           >
-            <span className="viewModeIcon" aria-hidden="true">▦</span>
-            <small>{viewModeName}</small>
+            ←
           </button>
-        </div>
-      </section>
+          <h2>{currentFolder.name}</h2>
+        </nav>
+      )}
 
-      <section className="browserContents">
+      <section
+        className={`contentCollection ${viewModeClass}`}
+        onTouchStart={handleGalleryTouchStart}
+        onTouchMove={handleGalleryTouchMove}
+        onTouchEnd={handleGalleryTouchEnd}
+        onTouchCancel={handleGalleryTouchEnd}
+      >
         {childFolders.map((folder) => (
           <button
             key={folder.key}
-            className="folderCard"
+            className="contentTile folderTile"
             onClick={() => setCurrentFolderKey(folder.key)}
+            aria-label={`Abrir carpeta ${folder.name}`}
           >
-            <span className="folderGlyph">⌑</span>
-            <div>
+            <span className="folderPreview" aria-hidden="true">
+              <span className="folderShape" />
+            </span>
+            <span className="tileMeta">
               <b>{folder.name}</b>
               <small>CARPETA</small>
-            </div>
-            <span className="folderChevron">›</span>
+            </span>
           </button>
         ))}
 
-        {visibleMedia.length > 0 && (
-          <div
-            className={`mediaCollection ${viewModeClass}`}
-            onTouchStart={handleGalleryTouchStart}
-            onTouchMove={handleGalleryTouchMove}
-            onTouchEnd={handleGalleryTouchEnd}
-            onTouchCancel={handleGalleryTouchEnd}
-          >
-            {visibleMedia.map((item) => (
-              <article className="mediaCard visualMediaCard" key={item.key}>
-                <div className="mediaPreview">
-                  {item.mimeType.startsWith('video/') ? (
-                    <video
-                      src={`/api/media/${encodeURIComponent(item.key)}/content`}
-                      poster={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                      preload="metadata"
-                      muted
-                      playsInline
-                      controls
-                    />
-                  ) : (
-                    <img
-                      src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                      alt={item.name}
-                      loading="lazy"
-                      decoding="async"
-                      onError={(event) => {
-                        const image = event.currentTarget;
-                        const fallback = `/api/media/${encodeURIComponent(item.key)}/content`;
-                        if (image.src.endsWith('/thumbnail')) {
-                          image.src = fallback;
-                        }
-                      }}
-                    />
-                  )}
-                </div>
-                <div className="mediaInfo">
-                  <b>{item.name}</b>
-                  <small>{formatFileSize(item.size)}</small>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
+        {visibleMedia.map((item) => (
+          <article className="contentTile mediaTile" key={item.key}>
+            <div className="mediaPreview">
+              {item.mimeType.startsWith('video/') ? (
+                <video
+                  src={`/api/media/${encodeURIComponent(item.key)}/content`}
+                  poster={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                  preload="metadata"
+                  muted
+                  playsInline
+                  controls
+                />
+              ) : (
+                <img
+                  src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                  alt={item.name}
+                  loading="lazy"
+                  decoding="async"
+                  onError={(event) => {
+                    const image = event.currentTarget;
+                    const fallback = `/api/media/${encodeURIComponent(item.key)}/content`;
+                    if (image.src.endsWith('/thumbnail')) {
+                      image.src = fallback;
+                    }
+                  }}
+                />
+              )}
+            </div>
+            <div className="tileMeta mediaInfo">
+              <b>{item.name}</b>
+              <small>{formatFileSize(item.size)}</small>
+            </div>
+          </article>
+        ))}
 
         {!childFolders.length && !visibleMedia.length && (
-          <div className="emptyCloud">
-            <small>{currentFolder ? 'CARPETA VACÍA' : 'TU BIBLIOTECA'}</small>
-            <h2>{currentFolder ? 'Todavía no hay nada aquí.' : 'Empieza con el botón +.'}</h2>
-            <p>Crea una carpeta o sube una foto. Dentro de cada carpeta funciona el mismo botón +.</p>
+          <div className="emptyCloud unifiedEmpty">
+            <h2>{currentFolder ? 'Carpeta vacía' : 'Tu nube está vacía'}</h2>
+            <p>Toca + para crear una carpeta o subir fotos y videos.</p>
           </div>
         )}
       </section>
@@ -937,6 +889,24 @@ function App() {
           >
             {uploading ? 'SUBIENDO…' : 'SUBIR FOTO / VIDEO'}
           </button>
+          <button
+            onClick={() => {
+              setShowPlusMenu(false);
+              setShowStorageInfo(true);
+            }}
+          >
+            ALMACENAMIENTO
+          </button>
+          {!isInstalled && (
+            <button
+              onClick={() => {
+                setShowPlusMenu(false);
+                void installApp();
+              }}
+            >
+              INSTALAR APP
+            </button>
+          )}
         </div>
       )}
 
