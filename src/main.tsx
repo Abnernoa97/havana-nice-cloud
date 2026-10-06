@@ -37,7 +37,108 @@ function formatBytes(value: number | null) {
   return `${gigabytes.toFixed(gigabytes >= 10 ? 0 : 1)} GB`;
 }
 
+
+type PublicPage = 'ABOUT' | 'PRIVACY' | 'TERMS';
+
+function PublicInfoPage({ page }: { page: PublicPage }) {
+  const content = {
+    ABOUT: {
+      eyebrow: 'HAVANA NICE CLOUD',
+      title: 'Private multi-provider storage.',
+      body: (
+        <>
+          <p>
+            HAVANA NICE CLOUD is a private storage application that lets authorized users
+            connect selected cloud-storage accounts and manage HAVANA NICE media from one place.
+          </p>
+          <p>
+            Google Drive access is used only to connect accounts chosen by the user, read basic
+            account storage information, and create or manage files handled through HAVANA NICE CLOUD.
+          </p>
+        </>
+      ),
+    },
+    PRIVACY: {
+      eyebrow: 'PRIVACY POLICY',
+      title: 'How HAVANA NICE CLOUD handles data.',
+      body: (
+        <>
+          <p>
+            HAVANA NICE CLOUD uses Google OAuth to connect Google Drive accounts that the user
+            explicitly authorizes. The application requests the Google Drive <code>drive.file</code>
+            scope so it can work with files created or opened through the application.
+          </p>
+          <p>
+            To operate the service, HAVANA NICE CLOUD may store the connected account email address,
+            display name, Google Drive account identifier, storage quota information, connection date,
+            and an OAuth refresh token on the application backend. OAuth refresh tokens are kept
+            server-side and are not intentionally exposed to the browser after connection.
+          </p>
+          <p>
+            Google user data is used only to provide the storage features requested by the user.
+            It is not sold, used for advertising, or shared with third parties except infrastructure
+            providers required to operate the application or when required by law.
+          </p>
+          <p>
+            Users can revoke Google access at any time from their Google Account permissions.
+            Questions about privacy can be sent to <a href="mailto:havananice.cu@gmail.com">havananice.cu@gmail.com</a>.
+          </p>
+        </>
+      ),
+    },
+    TERMS: {
+      eyebrow: 'TERMS OF SERVICE',
+      title: 'Terms for using HAVANA NICE CLOUD.',
+      body: (
+        <>
+          <p>
+            HAVANA NICE CLOUD is a private application intended for authorized HAVANA NICE users.
+            Users are responsible for the content they connect, upload, organize, or store through the service.
+          </p>
+          <p>
+            The service depends on third-party platforms, including Google Drive and Cloudflare,
+            and availability can be affected by changes or interruptions in those services.
+          </p>
+          <p>
+            Users must not use HAVANA NICE CLOUD to store unlawful content or content they do not
+            have the right to use. Access may be suspended when needed to protect the service or its data.
+          </p>
+          <p>
+            Questions about these terms can be sent to <a href="mailto:havananice.cu@gmail.com">havananice.cu@gmail.com</a>.
+          </p>
+        </>
+      ),
+    },
+  }[page];
+
+  return (
+    <main className="publicPage">
+      <header className="publicHeader">
+        <a href="/about" className="brandLink">HAVANA NICE CLOUD</a>
+        <a href="/" className="privateLink">PRIVATE APP</a>
+      </header>
+      <section className="publicHero">
+        <small>{content.eyebrow}</small>
+        <h1>{content.title}</h1>
+        <div className="publicBody">{content.body}</div>
+      </section>
+      <footer className="publicFooter">
+        <a href="/about">ABOUT</a>
+        <a href="/privacy">PRIVACY</a>
+        <a href="/terms">TERMS</a>
+      </footer>
+    </main>
+  );
+}
+
 function App() {
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  const publicPage: PublicPage | null =
+    path === '/about' ? 'ABOUT' :
+    path === '/privacy' ? 'PRIVACY' :
+    path === '/terms' ? 'TERMS' :
+    null;
+
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -162,6 +263,10 @@ function App() {
     setAuth((current) => current ? { ...current, authenticated: false } : current);
     setGoogleAccounts([]);
     setGoogleStatus(null);
+  }
+
+  if (publicPage) {
+    return <PublicInfoPage page={publicPage} />;
   }
 
   if (!auth) {
