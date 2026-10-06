@@ -28,6 +28,18 @@ interface GoogleAccount {
   connectedAt: string;
 }
 
+interface MediaRecord {
+  key: string;
+  remoteId: string;
+  accountId: string;
+  accountEmail: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  eventName: string;
+  uploadedAt: string;
+}
+
 function formatBytes(value: number | null) {
   if (value === null) {
     return '—';
@@ -155,11 +167,14 @@ function App() {
   const [uploading, setUploading] = useState(false);
   const [uploadMessage, setUploadMessage] = useState('');
   const [uploadDestination, setUploadDestination] = useState('');
+  const [eventName, setEventName] = useState('');
+  const [mediaItems, setMediaItems] = useState<MediaRecord[]>([]);
 
   const loadPrivateData = useCallback(async () => {
-    const [googleResponse, accountsResponse] = await Promise.all([
+    const [googleResponse, accountsResponse, mediaResponse] = await Promise.all([
       fetch('/api/oauth/google/status', { credentials: 'same-origin' }),
       fetch('/api/google/accounts', { credentials: 'same-origin' }),
+      fetch('/api/media', { credentials: 'same-origin' }),
     ]);
 
     if (googleResponse.ok) {
@@ -169,6 +184,11 @@ function App() {
     if (accountsResponse.ok) {
       const data = await accountsResponse.json() as { accounts: GoogleAccount[] };
       setGoogleAccounts(data.accounts);
+    }
+
+    if (mediaResponse.ok) {
+      const data = await mediaResponse.json() as { items: MediaRecord[] };
+      setMediaItems(data.items);
     }
   }, []);
 
@@ -219,6 +239,21 @@ function App() {
     () => selectedFiles.reduce((total, file) => total + file.size, 0),
     [selectedFiles],
   );
+
+  const eventGroups = useMemo(() => {
+    const groups = new Map<string, { count: number; bytes: number }>();
+
+    for (const item of mediaItems) {
+      const current = groups.get(item.eventName) ?? { count: 0, bytes: 0 };
+      current.count += 1;
+      current.bytes += item.size;
+      groups.set(item.eventName, current);
+    }
+
+    return Array.from(groups.entries())
+      .map(([name, value]) => ({ name, ...value }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [mediaItems]);
 
   const oauthMessage = new URLSearchParams(window.location.search).get('google');
 
@@ -330,6 +365,38 @@ function App() {
           throw new Error(`Upload failed for ${file.name}.`);
         }
 
+        const uploaded = await uploadResponse.json() as {
+          id?: string;
+          name?: string;
+          size?: string;
+          mimeType?: string;
+        };
+
+        if (!uploaded.id) {
+          throw new Error(`Google Drive did not return a file ID for ${file.name}.`);
+        }
+
+        const registerResponse = await fetch('/api/media/register', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            remoteId: uploaded.id,
+            accountId: session.account.id,
+            accountEmail: session.account.email,
+            name: uploaded.name || file.name,
+            size: Number(uploaded.size ?? file.size),
+            mimeType: uploaded.mimeType || file.type || 'application/octet-stream',
+            eventName: eventName.trim() || 'UNSORTED',
+          }),
+        });
+
+        if (!registerResponse.ok) {
+          throw new Error(`File uploaded, but cataloging failed for ${file.name}.`);
+        }
+
         const refreshResponse = await fetch('/api/google/accounts/refresh', {
           method: 'POST',
           credentials: 'same-origin',
@@ -348,6 +415,7 @@ function App() {
       setUploadMessage(`${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'} uploaded successfully.`);
       setSelectedFiles([]);
       setUploadDestination('');
+      await loadPrivateData();
     } catch (error) {
       setUploadMessage(error instanceof Error ? error.message : 'Upload failed.');
     } finally {
@@ -364,6 +432,7 @@ function App() {
     setAuth((current) => current ? { ...current, authenticated: false } : current);
     setGoogleAccounts([]);
     setGoogleStatus(null);
+    setMediaItems([]);
   }
 
   if (publicPage) {
@@ -483,17 +552,39 @@ function App() {
           </button>
         </div>
 
-        {view !== 'UPLOAD' && googleAccounts.map((account) => (
-          <article key={account.id}>
-            <div>
-              <b>{account.displayName}</b>
-              <small>Google Drive · {account.email}</small>
+        {view === 'EVENTS' && (
+          eventGroups.length ? eventGroups.map((event) => (
+            <article key={event.name}>
+              <div>
+                <b>{event.name}</b>
+                <small>{event.count} FILE{event.count === 1 ? '' : 'S'}</small>
+              </div>
+              <span>{formatBytes(event.bytes)}</span>
+            </article>
+          )) : (
+            <div className="notice">
+              <b>No events yet.</b>
+              <p>Uploads assigned to an event will appear here automatically.</p>
             </div>
-            <span>
-              {formatBytes(account.quotaUsage)} / {formatBytes(account.quotaLimit)}
-            </span>
-          </article>
-        ))}
+          )
+        )}
+
+        {view === 'MEDIA' && (
+          mediaItems.length ? mediaItems.map((item) => (
+            <article key={item.key}>
+              <div>
+                <b>{item.name}</b>
+                <small>{item.eventName} · {item.accountEmail}</small>
+              </div>
+              <span>{formatBytes(item.size)}</span>
+            </article>
+          )) : (
+            <div className="notice">
+              <b>No media yet.</b>
+              <p>Files uploaded through HAVANA NICE CLOUD will appear here.</p>
+            </div>
+          )
+        )}
 
         {view === 'UPLOAD' && !googleAccounts.length && (
           <div className="notice">
@@ -510,6 +601,17 @@ function App() {
               HAVANA NICE CLOUD will automatically place each file in the connected
               Google Drive account with enough available space.
             </p>
+
+            <label className="eventField">
+              <span>EVENT / WEDDING NAME</span>
+              <input
+                type="text"
+                placeholder="Example: Flora Farms · Jan 2026"
+                value={eventName}
+                disabled={uploading}
+                onChange={(event) => setEventName(event.target.value)}
+              />
+            </label>
 
             <label className="filePicker">
               <span>{selectedFiles.length ? 'CHANGE SELECTION' : 'SELECT FILES'}</span>
