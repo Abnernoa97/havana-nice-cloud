@@ -336,24 +336,98 @@ function App() {
     setShowPlusMenu(false);
     setUploadMessage('');
 
-    const MiB = 1024 * 1024;
+    const KiB = 1024;
+    const MiB = 1024 * KiB;
     const minChunkSize = 1 * MiB;
     const maxChunkSize = 8 * MiB;
-    const progress = new Map<number, number>();
+    const chunkStep = 256 * KiB;
+    const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+    const uploadedBytes = new Map<number, number>();
+    const batchStarted = performance.now();
     let completed = 0;
 
-    const updateOverallProgress = (index: number, percent: number, retrying = false) => {
-      progress.set(index, percent);
-      const totalPercent = Math.round(
-        files.reduce((sum, _file, fileIndex) => sum + (progress.get(fileIndex) ?? 0), 0) / files.length,
+    const clampChunkSize = (bytes: number) => {
+      const rounded = Math.max(chunkStep, Math.floor(bytes / chunkStep) * chunkStep);
+      return Math.min(maxChunkSize, Math.max(minChunkSize, rounded));
+    };
+
+    const updateOverallProgress = (
+      index: number,
+      bytesForFile: number,
+      retrying = false,
+    ) => {
+      const previous = uploadedBytes.get(index) ?? 0;
+      uploadedBytes.set(index, Math.max(previous, bytesForFile));
+
+      const sentBytes = files.reduce(
+        (sum, _file, fileIndex) => sum + (uploadedBytes.get(fileIndex) ?? 0),
+        0,
       );
+
+      const percent = totalBytes > 0
+        ? Math.min(100, Math.round((sentBytes / totalBytes) * 100))
+        : 0;
+
+      const elapsedSeconds = Math.max(0.1, (performance.now() - batchStarted) / 1000);
+      const speed = sentBytes / elapsedSeconds;
+      const speedLabel = speed >= MiB
+        ? `${(speed / MiB).toFixed(1)} MB/s`
+        : `${Math.max(1, Math.round(speed / KiB))} KB/s`;
 
       setUploadMessage(
         retrying
-          ? `Reintentando · ${totalPercent}%`
-          : `Subiendo ${completed + 1} de ${files.length} · ${totalPercent}%`,
+          ? `Reintentando · ${percent}% · ${speedLabel}`
+          : `Subiendo ${Math.min(files.length, completed + 1)} de ${files.length} · ${percent}% · ${speedLabel}`,
       );
     };
+
+    const sendChunk = (
+      uploadKey: string,
+      offset: number,
+      chunk: Blob,
+      fileIndex: number,
+    ) => new Promise<{
+      complete: boolean;
+      nextOffset?: number;
+      file?: {
+        id?: string;
+        name?: string;
+        size?: string;
+        mimeType?: string;
+      };
+    }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/google/upload/chunk');
+      xhr.withCredentials = true;
+      xhr.timeout = 180_000;
+      xhr.setRequestHeader('content-type', 'application/octet-stream');
+      xhr.setRequestHeader('x-upload-key', uploadKey);
+      xhr.setRequestHeader('x-upload-start', String(offset));
+      xhr.setRequestHeader('x-upload-length', String(chunk.size));
+
+      xhr.upload.onprogress = (event) => {
+        if (!event.lengthComputable) return;
+        updateOverallProgress(fileIndex, offset + event.loaded);
+      };
+
+      xhr.onload = () => {
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(new Error(`HTTP ${xhr.status}`));
+          return;
+        }
+
+        try {
+          resolve(JSON.parse(xhr.responseText));
+        } catch {
+          reject(new Error('Respuesta inválida durante la subida.'));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error('Error de conexión durante la subida.'));
+      xhr.ontimeout = () => reject(new Error('La conexión tardó demasiado.'));
+
+      xhr.send(chunk);
+    });
 
     const uploadOne = async (file: File, index: number) => {
       updateOverallProgress(index, 0);
@@ -394,66 +468,14 @@ function App() {
       } | null = null;
 
       let offset = 0;
-      let chunkSize = Math.min(
-        maxChunkSize,
-        Math.max(minChunkSize, session.chunkSize || 4 * MiB),
-      );
+      let chunkSize = clampChunkSize(session.chunkSize || 4 * MiB);
+      let smoothedBytesPerSecond = 0;
 
       while (offset < file.size) {
         const end = Math.min(file.size, offset + chunkSize);
         const chunk = file.slice(offset, end);
 
-        let chunkResponse: Response | null = null;
-        let lastError: unknown = null;
-        const chunkStarted = performance.now();
-        let attemptsUsed = 0;
-
-        for (let attempt = 0; attempt < 4; attempt += 1) {
-          attemptsUsed = attempt + 1;
-          const controller = new AbortController();
-          const timeout = window.setTimeout(() => controller.abort(), 60_000);
-
-          try {
-            if (attempt > 0) {
-              updateOverallProgress(
-                index,
-                Math.round((offset / file.size) * 100),
-                true,
-              );
-            }
-
-            chunkResponse = await fetch('/api/google/upload/chunk', {
-              method: 'POST',
-              credentials: 'same-origin',
-              signal: controller.signal,
-              headers: {
-                'content-type': 'application/octet-stream',
-                'x-upload-key': session.uploadKey,
-                'x-upload-start': String(offset),
-              },
-              body: chunk,
-            });
-
-            if (chunkResponse.ok) break;
-            lastError = new Error(`HTTP ${chunkResponse.status}`);
-          } catch (error) {
-            lastError = error instanceof DOMException && error.name === 'AbortError'
-              ? new Error('La conexión tardó demasiado.')
-              : error;
-          } finally {
-            window.clearTimeout(timeout);
-          }
-
-          await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
-        }
-
-        if (!chunkResponse || !chunkResponse.ok) {
-          throw lastError instanceof Error
-            ? lastError
-            : new Error(`No se pudo subir ${file.name}.`);
-        }
-
-        const chunkResult = await chunkResponse.json() as {
+        let chunkResult: {
           complete: boolean;
           nextOffset?: number;
           file?: {
@@ -462,28 +484,64 @@ function App() {
             size?: string;
             mimeType?: string;
           };
-        };
+        } | null = null;
+
+        let lastError: unknown = null;
+        let attemptsUsed = 0;
+        const chunkStarted = performance.now();
+
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          attemptsUsed = attempt + 1;
+
+          try {
+            if (attempt > 0) {
+              updateOverallProgress(index, offset, true);
+            }
+
+            chunkResult = await sendChunk(
+              session.uploadKey,
+              offset,
+              chunk,
+              index,
+            );
+            break;
+          } catch (error) {
+            lastError = error;
+            await new Promise((resolve) => setTimeout(resolve, 450 * (attempt + 1)));
+          }
+        }
+
+        if (!chunkResult) {
+          throw lastError instanceof Error
+            ? lastError
+            : new Error(`No se pudo subir ${file.name}.`);
+        }
 
         if (chunkResult.complete) {
           uploaded = chunkResult.file ?? null;
-          progress.set(index, 100);
+          uploadedBytes.set(index, file.size);
           break;
         }
 
         offset = chunkResult.nextOffset ?? end;
-        const elapsed = performance.now() - chunkStarted;
+        const elapsedSeconds = Math.max(0.1, (performance.now() - chunkStarted) / 1000);
+        const currentBytesPerSecond = chunk.size / elapsedSeconds;
 
-        // Ajuste automático: conexión rápida = bloques mayores; lenta/inestable = bloques menores.
-        if (attemptsUsed === 1 && elapsed < 1800 && chunkSize < maxChunkSize) {
-          chunkSize = Math.min(maxChunkSize, chunkSize * 2);
-        } else if ((attemptsUsed > 1 || elapsed > 7000) && chunkSize > minChunkSize) {
-          chunkSize = Math.max(minChunkSize, Math.floor(chunkSize / 2));
+        smoothedBytesPerSecond = smoothedBytesPerSecond > 0
+          ? (smoothedBytesPerSecond * 0.7) + (currentBytesPerSecond * 0.3)
+          : currentBytesPerSecond;
+
+        // Target roughly 10–12 seconds per chunk.
+        // This avoids the old pattern: giant chunk -> timeout -> retry -> pause.
+        const targetChunk = clampChunkSize(smoothedBytesPerSecond * 11);
+
+        if (attemptsUsed > 1) {
+          chunkSize = Math.max(minChunkSize, clampChunkSize(targetChunk / 2));
+        } else {
+          chunkSize = targetChunk;
         }
 
-        updateOverallProgress(
-          index,
-          Math.min(99, Math.round((offset / file.size) * 100)),
-        );
+        updateOverallProgress(index, offset);
       }
 
       if (!uploaded?.id) {
@@ -517,8 +575,8 @@ function App() {
       ]);
 
       completed += 1;
-      progress.set(index, 100);
-      updateOverallProgress(index, 100);
+      uploadedBytes.set(index, file.size);
+      updateOverallProgress(index, file.size);
 
       void fetch('/api/google/accounts/refresh', {
         method: 'POST',
@@ -533,8 +591,8 @@ function App() {
     };
 
     try {
-      const allImages = files.every((file) => file.type.startsWith('image/'));
-      const concurrency = Math.min(files.length, allImages ? 3 : 2);
+      const containsVideo = files.some((file) => file.type.startsWith('video/'));
+      const concurrency = Math.min(files.length, containsVideo ? 1 : 2);
       let nextIndex = 0;
 
       const worker = async () => {
