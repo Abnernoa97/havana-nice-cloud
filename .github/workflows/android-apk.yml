@@ -42,7 +42,7 @@ jobs:
         run: |
           cd android
           bash build-media3-apk.sh
-          cp HAVANA-NICE-CLOUD-Media3-v1.1.1-debug.apk HAVANA-NICE-CLOUD-latest.apk
+          cp HAVANA-NICE-CLOUD-Media3-v1.1.2-debug.apk HAVANA-NICE-CLOUD-latest.apk
 
       - name: Publish latest APK
         env:
