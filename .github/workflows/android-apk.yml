@@ -1,0 +1,55 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: havana-nice-cloud-android
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Stable debug signing key
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.android"
+          base64 -d .ci/debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+
+      - name: Build APK
+        shell: bash
+        run: |
+          cd android
+          bash build-media3-apk.sh
+          cp HAVANA-NICE-CLOUD-Media3-v1.1.1-debug.apk HAVANA-NICE-CLOUD-latest.apk
+
+      - name: Publish latest APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if ! gh release view android-latest >/dev/null 2>&1; then
+            gh release create android-latest               --title "HAVANA NICE CLOUD · Android latest"               --notes "Latest private Android test build. Generated automatically from main."               --prerelease
+          fi
+          gh release upload android-latest             android/HAVANA-NICE-CLOUD-latest.apk             --clobber
