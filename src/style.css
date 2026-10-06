@@ -3032,3 +3032,36 @@ button.viewerMediaSurface {
     grid-template-columns: 34px minmax(0, 1fr) 34px;
   }
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — VIDEO PERFORMANCE TUNING
+   ========================================================= */
+
+.mediaCarousel {
+  scroll-behavior: auto !important;
+  contain: layout paint size;
+}
+
+.mediaViewerSlide {
+  contain: layout paint size;
+}
+
+.viewerMediaSurface {
+  touch-action: pan-x;
+}
+
+.viewerVideo,
+.viewerImage {
+  backface-visibility: hidden;
+  transform: translateZ(0);
+  will-change: transform;
+}
+
+.viewerVideo {
+  object-fit: contain;
+}
+
+.viewerTimeline {
+  pointer-events: auto;
+}
