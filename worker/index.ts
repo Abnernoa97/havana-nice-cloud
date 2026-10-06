@@ -70,7 +70,7 @@ const MEDIA_PREFIX = 'media:';
 const FOLDER_PREFIX = 'folder:';
 const UPLOAD_PREFIX = 'upload:';
 const SESSION_COOKIE = 'hn_cloud_session';
-const SESSION_SECONDS = 60 * 60 * 24 * 30;
+const SESSION_SECONDS = 60 * 60 * 24 * 365;
 const LOGIN_LIMIT = 5;
 const LOGIN_BLOCK_MS = 15 * 60 * 1000;
 const encoder = new TextEncoder();
@@ -451,10 +451,21 @@ export default {
     }
 
     if (url.pathname === '/api/auth/status') {
-      return json({
-        configured: Boolean(accessPassword),
-        authenticated,
-      });
+      const headers = new Headers();
+
+      // If this device is already authenticated, silently renew the trusted
+      // session for one year so the installed Android app opens directly.
+      if (authenticated && accessPassword) {
+        headers.append('set-cookie', await createSessionCookie(accessPassword));
+      }
+
+      return json(
+        {
+          configured: Boolean(accessPassword),
+          authenticated,
+        },
+        { headers },
+      );
     }
 
     if (url.pathname === '/api/auth/login' && request.method === 'POST') {
