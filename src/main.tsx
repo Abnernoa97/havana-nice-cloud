@@ -34,6 +34,10 @@ declare global {
       getStatus(): string;
       cancelAll?(): void;
     };
+    HavanaNativeMedia?: {
+      isAvailable(): boolean;
+      openVideos(payload: string): void;
+    };
   }
 }
 
@@ -905,6 +909,26 @@ function App() {
                 className="mediaPreview mediaOpenButton"
                 onClick={() => {
                   setActionMedia(null);
+
+                  if (isVideo && window.HavanaNativeMedia?.isAvailable?.()) {
+                    const nativeVideos = visibleMedia.filter((entry) => entry.mimeType.startsWith('video/'));
+                    const nativeIndex = nativeVideos.findIndex((entry) => entry.key === item.key);
+
+                    if (nativeIndex >= 0) {
+                      window.HavanaNativeMedia.openVideos(
+                        JSON.stringify({
+                          index: nativeIndex,
+                          items: nativeVideos.map((entry) => ({
+                            key: entry.key,
+                            name: entry.name,
+                            url: `/api/media/${encodeURIComponent(entry.key)}/content`,
+                          })),
+                        }),
+                      );
+                      return;
+                    }
+                  }
+
                   const index = visibleMedia.findIndex((entry) => entry.key === item.key);
                   if (index < 0) return;
                   viewerNeedsPositionRef.current = true;
