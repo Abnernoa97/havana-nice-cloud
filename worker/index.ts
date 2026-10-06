@@ -19,6 +19,13 @@ interface PublicGoogleAccount {
   connectedAt: string;
 }
 
+interface FolderRecord {
+  key: string;
+  name: string;
+  parentKey: string | null;
+  createdAt: string;
+}
+
 interface MediaRecord {
   key: string;
   remoteId: string;
@@ -28,6 +35,7 @@ interface MediaRecord {
   size: number;
   mimeType: string;
   eventName: string;
+  folderKey: string | null;
   uploadedAt: string;
 }
 
@@ -47,6 +55,7 @@ interface Env {
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const ACCOUNT_PREFIX = 'google:';
 const MEDIA_PREFIX = 'media:';
+const FOLDER_PREFIX = 'folder:';
 const SESSION_COOKIE = 'hn_cloud_session';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const LOGIN_LIMIT = 5;
@@ -77,6 +86,18 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return Array.from(entries.values())
       .map((value) => value as StoredGoogleAccount)
       .sort((a, b) => a.email.localeCompare(b.email));
+  }
+
+  async registerFolder(record: FolderRecord): Promise<void> {
+    await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
+  }
+
+  async listFolders(): Promise<FolderRecord[]> {
+    const entries = await this.ctx.storage.list({ prefix: FOLDER_PREFIX });
+
+    return Array.from(entries.values())
+      .map((value) => value as FolderRecord)
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   async registerMedia(record: MediaRecord): Promise<void> {
@@ -444,6 +465,47 @@ export default {
       });
     }
 
+    if (url.pathname === '/api/folders') {
+      const store = googleStore(env);
+
+      if (request.method === 'GET') {
+        return json({
+          folders: await store.listFolders(),
+        });
+      }
+
+      if (request.method === 'POST') {
+        const body = await request.json().catch(() => null) as {
+          name?: string;
+          parentKey?: string | null;
+        } | null;
+
+        const name = body?.name?.trim();
+        const parentKey = body?.parentKey?.trim() || null;
+
+        if (!name) {
+          return json({ error: 'folder_name_required' }, { status: 400 });
+        }
+
+        if (parentKey) {
+          const folders = await store.listFolders();
+          if (!folders.some((folder) => folder.key === parentKey)) {
+            return json({ error: 'parent_folder_not_found' }, { status: 400 });
+          }
+        }
+
+        const record: FolderRecord = {
+          key: crypto.randomUUID(),
+          name,
+          parentKey,
+          createdAt: new Date().toISOString(),
+        };
+
+        await store.registerFolder(record);
+        return json({ folder: record }, { status: 201 });
+      }
+    }
+
     if (url.pathname === '/api/media') {
       return json({
         items: await googleStore(env).listMedia(),
@@ -459,6 +521,7 @@ export default {
         size?: number;
         mimeType?: string;
         eventName?: string;
+        folderKey?: string | null;
       } | null;
 
       const remoteId = body?.remoteId?.trim();
@@ -468,6 +531,7 @@ export default {
       const size = Number(body?.size ?? 0);
       const mimeType = body?.mimeType?.trim() || 'application/octet-stream';
       const eventName = body?.eventName?.trim() || 'UNSORTED';
+      const folderKey = body?.folderKey?.trim() || null;
 
       if (!remoteId || !accountId || !accountEmail || !name || !Number.isFinite(size) || size < 0) {
         return json({ error: 'invalid_media_record' }, { status: 400 });
@@ -483,6 +547,13 @@ export default {
         return json({ error: 'unknown_storage_account' }, { status: 400 });
       }
 
+      if (folderKey) {
+        const folders = await store.listFolders();
+        if (!folders.some((folder) => folder.key === folderKey)) {
+          return json({ error: 'folder_not_found' }, { status: 400 });
+        }
+      }
+
       const record: MediaRecord = {
         key: crypto.randomUUID(),
         remoteId,
@@ -492,6 +563,7 @@ export default {
         size,
         mimeType,
         eventName,
+        folderKey,
         uploadedAt: new Date().toISOString(),
       };
 
