@@ -186,6 +186,7 @@ function App() {
   const [showStorageInfo, setShowStorageInfo] = useState(false);
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState<MediaRecord | null>(null);
+  const [actionMedia, setActionMedia] = useState<MediaRecord | null>(null);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
   const [folders, setFolders] = useState<FolderRecord[]>([]);
@@ -827,19 +828,12 @@ function App() {
           </button>
         ))}
 
-        {visibleMedia.map((item) => (
-          <article className="contentTile mediaTile" key={item.key}>
-            <div className="mediaPreview">
-              {item.mimeType.startsWith('video/') ? (
-                <video
-                  src={`/api/media/${encodeURIComponent(item.key)}/content`}
-                  poster={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                  preload="metadata"
-                  muted
-                  playsInline
-                  controls
-                />
-              ) : (
+        {visibleMedia.map((item) => {
+          const isVideo = item.mimeType.startsWith('video/');
+
+          return (
+            <article className="contentTile mediaTile" key={item.key}>
+              <div className="mediaPreview">
                 <img
                   src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
                   alt={item.name}
@@ -848,27 +842,62 @@ function App() {
                   onError={(event) => {
                     const image = event.currentTarget;
                     const fallback = `/api/media/${encodeURIComponent(item.key)}/content`;
-                    if (image.src.endsWith('/thumbnail')) {
+                    if (!isVideo && image.src.endsWith('/thumbnail')) {
                       image.src = fallback;
                     }
                   }}
                 />
+
+                {isVideo && (
+                  <span className="videoTypeLabel" aria-label="Video">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="3.5" y="6" width="11" height="12" rx="2" />
+                      <path d="M14.5 10.2 20 7.5v9l-5.5-2.7z" />
+                    </svg>
+                    VIDEO
+                  </span>
+                )}
+              </div>
+
+              <button
+                className="mediaDetailsButton"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setActionMedia((current) => current?.key === item.key ? null : item);
+                }}
+                aria-label={`Opciones de ${item.name}`}
+                title="Opciones"
+              >
+                ···
+              </button>
+
+              {actionMedia?.key === item.key && (
+                <div className="mediaActionMenu" role="menu" aria-label={`Opciones de ${item.name}`}>
+                  <button
+                    onClick={() => {
+                      setSelectedMedia(item);
+                      setActionMedia(null);
+                    }}
+                  >
+                    DETALLES
+                  </button>
+                  <a
+                    href={`/api/media/${encodeURIComponent(item.key)}/content`}
+                    download={item.name}
+                    onClick={() => setActionMedia(null)}
+                  >
+                    DESCARGAR
+                  </a>
+                </div>
               )}
-            </div>
-            <button
-              className="mediaDetailsButton"
-              onClick={() => setSelectedMedia(item)}
-              aria-label={`Ver detalles de ${item.name}`}
-              title="Detalles"
-            >
-              ···
-            </button>
-            <div className="tileMeta mediaInfo">
-              <b>{item.name}</b>
-              <small>{formatFileSize(item.size)}</small>
-            </div>
-          </article>
-        ))}
+
+              <div className="tileMeta mediaInfo">
+                <b>{item.name}</b>
+                <small>{formatFileSize(item.size)}</small>
+              </div>
+            </article>
+          );
+        })}
 
         {!childFolders.length && !visibleMedia.length && (
           <div className="emptyCloud unifiedEmpty">
