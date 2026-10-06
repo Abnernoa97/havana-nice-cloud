@@ -58,6 +58,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
       .sort((a, b) => a.email.localeCompare(b.email));
   }
 
+  async listStoredGoogleAccounts(): Promise<StoredGoogleAccount[]> {
+    const entries = await this.ctx.storage.list({ prefix: ACCOUNT_PREFIX });
+
+    return Array.from(entries.values())
+      .map((value) => value as StoredGoogleAccount)
+      .sort((a, b) => a.email.localeCompare(b.email));
+  }
+
   async canAttemptLogin(key: string): Promise<number> {
     const state = await this.ctx.storage.get<LoginState>(`login:${key}`);
 
@@ -243,6 +251,71 @@ async function exchangeAuthorizationCode(
   }>;
 }
 
+async function refreshGoogleAccessToken(refreshToken: string, env: Env) {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+    throw new Error('google_oauth_not_configured');
+  }
+
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({
+      client_id: env.GOOGLE_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET,
+      refresh_token: refreshToken,
+      grant_type: 'refresh_token',
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error('google_refresh_failed');
+  }
+
+  const data = await response.json() as { access_token?: string };
+  if (!data.access_token) {
+    throw new Error('google_refresh_missing_access_token');
+  }
+
+  return data.access_token;
+}
+
+async function initiateDriveUpload(
+  accessToken: string,
+  fileName: string,
+  mimeType: string,
+  size: number,
+) {
+  const response = await fetch(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size,mimeType,webViewLink',
+    {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        'content-type': 'application/json; charset=UTF-8',
+        'x-upload-content-type': mimeType || 'application/octet-stream',
+        'x-upload-content-length': String(size),
+      },
+      body: JSON.stringify({
+        name: fileName,
+        mimeType: mimeType || 'application/octet-stream',
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error('google_upload_session_failed');
+  }
+
+  const sessionUrl = response.headers.get('location');
+  if (!sessionUrl) {
+    throw new Error('google_upload_session_missing_location');
+  }
+
+  return sessionUrl;
+}
+
 async function getDriveAccount(accessToken: string) {
   const response = await fetch(
     'https://www.googleapis.com/drive/v3/about?fields=user,storageQuota',
@@ -344,6 +417,88 @@ export default {
       return json({
         accounts: await googleStore(env).listGoogleAccounts(),
       });
+    }
+
+    if (url.pathname === '/api/google/accounts/refresh' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as { id?: string } | null;
+      const store = googleStore(env);
+      const accounts = await store.listStoredGoogleAccounts();
+      const targets = body?.id
+        ? accounts.filter((account) => account.id === body.id)
+        : accounts;
+
+      for (const account of targets) {
+        try {
+          const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+          const about = await getDriveAccount(accessToken);
+          const quotaLimit = about.storageQuota?.limit ? Number(about.storageQuota.limit) : null;
+          const quotaUsage = about.storageQuota?.usage ? Number(about.storageQuota.usage) : null;
+
+          await store.upsertGoogleAccount({
+            ...account,
+            quotaLimit: Number.isFinite(quotaLimit) ? quotaLimit : null,
+            quotaUsage: Number.isFinite(quotaUsage) ? quotaUsage : null,
+          });
+        } catch (error) {
+          console.error('Google quota refresh failed', account.email, error);
+        }
+      }
+
+      return json({
+        accounts: await store.listGoogleAccounts(),
+      });
+    }
+
+    if (url.pathname === '/api/google/upload/session' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as {
+        name?: string;
+        size?: number;
+        type?: string;
+      } | null;
+
+      const name = body?.name?.trim();
+      const size = Number(body?.size ?? 0);
+      const type = body?.type?.trim() || 'application/octet-stream';
+
+      if (!name || !Number.isFinite(size) || size <= 0) {
+        return json({ error: 'invalid_upload_request' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const accounts = await store.listStoredGoogleAccounts();
+      const eligible = accounts
+        .map((account) => ({
+          account,
+          freeBytes: account.quotaLimit !== null && account.quotaUsage !== null
+            ? Math.max(0, account.quotaLimit - account.quotaUsage)
+            : -1,
+        }))
+        .filter((entry) => entry.freeBytes >= size)
+        .sort((a, b) => b.freeBytes - a.freeBytes);
+
+      if (!eligible.length) {
+        return json({ error: 'no_google_account_has_enough_space' }, { status: 413 });
+      }
+
+      const selected = eligible[0].account;
+
+      try {
+        const accessToken = await refreshGoogleAccessToken(selected.refreshToken, env);
+        const sessionUrl = await initiateDriveUpload(accessToken, name, type, size);
+
+        return json({
+          sessionUrl,
+          account: {
+            id: selected.id,
+            email: selected.email,
+            displayName: selected.displayName,
+            freeBytes: eligible[0].freeBytes,
+          },
+        });
+      } catch (error) {
+        console.error('Google upload session failed', selected.email, error);
+        return json({ error: 'google_upload_session_failed' }, { status: 502 });
+      }
     }
 
     if (url.pathname === '/api/oauth/google/start') {
