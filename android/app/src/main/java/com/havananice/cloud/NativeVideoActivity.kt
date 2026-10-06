@@ -21,11 +21,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.cache.CacheDataSource
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
-import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -43,7 +39,6 @@ class NativeVideoActivity : ComponentActivity() {
     private lateinit var pager: ViewPager2
     private lateinit var playerView: PlayerView
     private lateinit var player: ExoPlayer
-    private lateinit var mediaCache: SimpleCache
     private lateinit var thumbnailLoader: ThumbnailLoader
 
     private lateinit var playIndicator: TextView
@@ -93,17 +88,6 @@ class NativeVideoActivity : ComponentActivity() {
                     },
                 )
 
-            mediaCache = SimpleCache(
-                java.io.File(cacheDir, "media3_video_cache"),
-                LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
-                StandaloneDatabaseProvider(this),
-            )
-
-            val cacheFactory = CacheDataSource.Factory()
-                .setCache(mediaCache)
-                .setUpstreamDataSourceFactory(httpFactory)
-                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-
             val loadControl = DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
                     12_000,
@@ -115,7 +99,7 @@ class NativeVideoActivity : ComponentActivity() {
                 .build()
 
             player = ExoPlayer.Builder(this)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
+                .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
                 .setLoadControl(loadControl)
                 .build()
                 .apply {
@@ -173,9 +157,56 @@ class NativeVideoActivity : ComponentActivity() {
                     }
                 },
             )
-        }.onFailure {
-            finish()
+        }.onFailure { error ->
+            showFatalError(error)
         }
+    }
+
+    private fun showFatalError(error: Throwable) {
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+        }
+
+        val message = TextView(this).apply {
+            text = buildString {
+                append("NO SE PUDO ABRIR EL VIDEO\n\n")
+                append(error.javaClass.simpleName)
+                error.message?.takeIf { it.isNotBlank() }?.let {
+                    append("\n")
+                    append(it.take(500))
+                }
+            }
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(28), dp(28), dp(28))
+        }
+
+        val close = TextView(this).apply {
+            text = "VOLVER"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.argb(90, 255, 255, 255))
+            setOnClickListener { finish() }
+        }
+
+        root.addView(
+            message,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+
+        root.addView(
+            close,
+            FrameLayout.LayoutParams(dp(110), dp(44), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = dp(28)
+            },
+        )
+
+        setContentView(root)
     }
 
     private fun buildUi() {
@@ -494,9 +525,6 @@ class NativeVideoActivity : ComponentActivity() {
         }
         if (::thumbnailLoader.isInitialized) {
             thumbnailLoader.shutdown()
-        }
-        if (::mediaCache.isInitialized) {
-            runCatching { mediaCache.release() }
         }
         super.onDestroy()
     }
