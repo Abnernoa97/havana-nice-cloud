@@ -203,6 +203,8 @@ function App() {
   const viewerCarouselRef = useRef<HTMLDivElement>(null);
   const viewerVideoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
   const viewerNeedsPositionRef = useRef(false);
+  const viewerScrollTimerRef = useRef<number | null>(null);
+  const viewerSettledIndexRef = useRef<number | null>(null);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
   const [folders, setFolders] = useState<FolderRecord[]>([]);
@@ -393,9 +395,17 @@ function App() {
 
     const frame = window.requestAnimationFrame(() => {
       const carousel = viewerCarouselRef.current;
-      if (!carousel) return;
-      carousel.scrollLeft = viewerIndex * carousel.clientWidth;
-      viewerNeedsPositionRef.current = false;
+      if (!carousel || !carousel.clientWidth) return;
+
+      viewerSettledIndexRef.current = viewerIndex;
+      carousel.scrollTo({
+        left: viewerIndex * carousel.clientWidth,
+        behavior: 'auto',
+      });
+
+      window.requestAnimationFrame(() => {
+        viewerNeedsPositionRef.current = false;
+      });
     });
 
     return () => window.cancelAnimationFrame(frame);
@@ -418,6 +428,11 @@ function App() {
       setViewerPlaying(false);
       setViewerTime(0);
       setViewerDuration(0);
+      viewerSettledIndexRef.current = null;
+      if (viewerScrollTimerRef.current !== null) {
+        window.clearTimeout(viewerScrollTimerRef.current);
+        viewerScrollTimerRef.current = null;
+      }
     };
 
     window.addEventListener('popstate', handleViewerBack);
@@ -893,6 +908,7 @@ function App() {
                   const index = visibleMedia.findIndex((entry) => entry.key === item.key);
                   if (index < 0) return;
                   viewerNeedsPositionRef.current = true;
+                  viewerSettledIndexRef.current = index;
                   setViewerIndex(index);
                   setViewerPlaying(false);
                   setViewerTime(0);
@@ -1149,29 +1165,40 @@ function App() {
             className="mediaCarousel"
             onScroll={(event) => {
               const carousel = event.currentTarget;
-              if (!carousel.clientWidth) return;
+              if (!carousel.clientWidth || viewerNeedsPositionRef.current) return;
 
-              const nextIndex = Math.max(
-                0,
-                Math.min(
-                  visibleMedia.length - 1,
-                  Math.round(carousel.scrollLeft / carousel.clientWidth),
-                ),
-              );
+              if (viewerScrollTimerRef.current !== null) {
+                window.clearTimeout(viewerScrollTimerRef.current);
+              }
 
-              if (nextIndex === viewerIndex) return;
+              viewerScrollTimerRef.current = window.setTimeout(() => {
+                const nextIndex = Math.max(
+                  0,
+                  Math.min(
+                    visibleMedia.length - 1,
+                    Math.round(carousel.scrollLeft / carousel.clientWidth),
+                  ),
+                );
 
-              const nextItem = visibleMedia[nextIndex];
-              Object.entries(viewerVideoRefs.current).forEach(([key, video]) => {
-                if (key !== nextItem?.key) video?.pause();
-              });
+                if (nextIndex === viewerSettledIndexRef.current) return;
 
-              setViewerIndex(nextIndex);
-              setViewerPlaying(false);
-              setViewerTime(0);
-              setViewerDuration(
-                nextItem ? (videoDurations[nextItem.key] ?? 0) : 0,
-              );
+                const nextItem = visibleMedia[nextIndex];
+                viewerSettledIndexRef.current = nextIndex;
+
+                Object.entries(viewerVideoRefs.current).forEach(([key, video]) => {
+                  if (key !== nextItem?.key) {
+                    video?.pause();
+                    if (video) video.currentTime = 0;
+                  }
+                });
+
+                setViewerIndex(nextIndex);
+                setViewerPlaying(false);
+                setViewerTime(0);
+                setViewerDuration(
+                  nextItem ? (videoDurations[nextItem.key] ?? 0) : 0,
+                );
+              }, 90);
             }}
           >
             {visibleMedia.map((item, index) => {
@@ -1186,8 +1213,10 @@ function App() {
                   aria-label={item.name}
                 >
                   {isVideo ? (
-                    <button
+                    <div
                       className="viewerMediaSurface"
+                      role="button"
+                      tabIndex={0}
                       aria-label={
                         isActive && viewerPlaying
                           ? 'Pausar video'
@@ -1210,10 +1239,11 @@ function App() {
                           viewerVideoRefs.current[item.key] = node;
                         }}
                         className="viewerVideo"
-                        src={isNear ? `/api/media/${encodeURIComponent(item.key)}/content` : undefined}
-                        poster={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                        preload={isNear ? 'metadata' : 'none'}
+                        src={isActive ? `/api/media/${encodeURIComponent(item.key)}/content` : undefined}
+                        poster={isNear ? `/api/media/${encodeURIComponent(item.key)}/thumbnail` : undefined}
+                        preload={isActive ? 'auto' : 'none'}
                         playsInline
+                        disablePictureInPicture
                         onLoadedMetadata={(event) => {
                           const duration = event.currentTarget.duration;
                           if (Number.isFinite(duration) && duration > 0) {
@@ -1222,6 +1252,11 @@ function App() {
                               [item.key]: duration,
                             }));
                             if (isActive) setViewerDuration(duration);
+                          }
+                        }}
+                        onCanPlay={(event) => {
+                          if (isActive && viewerTime > 0 && Math.abs(event.currentTarget.currentTime - viewerTime) > 0.5) {
+                            event.currentTarget.currentTime = viewerTime;
                           }
                         }}
                         onTimeUpdate={(event) => {
@@ -1241,13 +1276,13 @@ function App() {
                       {isActive && !viewerPlaying && (
                         <span className="viewerPlay" aria-hidden="true">▶</span>
                       )}
-                    </button>
+                    </div>
                   ) : (
                     <div className="viewerMediaSurface photoSurface">
                       <img
                         className="viewerImage"
                         src={
-                          isNear
+                          isActive
                             ? `/api/media/${encodeURIComponent(item.key)}/content`
                             : `/api/media/${encodeURIComponent(item.key)}/thumbnail`
                         }
