@@ -64,7 +64,7 @@ function PublicInfoPage({ page }: { page: PublicPage }) {
   const content = {
     ABOUT: {
       eyebrow: 'HAVANA NICE CLOUD',
-      title: 'Private multi-provider storage.',
+      title: 'Almacenamiento privado en múltiples proveedores.',
       body: (
         <>
           <p>
@@ -79,8 +79,8 @@ function PublicInfoPage({ page }: { page: PublicPage }) {
       ),
     },
     PRIVACY: {
-      eyebrow: 'PRIVACY POLICY',
-      title: 'How HAVANA NICE CLOUD handles data.',
+      eyebrow: 'POLÍTICA DE PRIVACIDAD',
+      title: 'Cómo HAVANA NICE CLOUD maneja los datos.',
       body: (
         <>
           <p>
@@ -107,8 +107,8 @@ function PublicInfoPage({ page }: { page: PublicPage }) {
       ),
     },
     TERMS: {
-      eyebrow: 'TERMS OF SERVICE',
-      title: 'Terms for using HAVANA NICE CLOUD.',
+      eyebrow: 'CONDICIONES DEL SERVICIO',
+      title: 'Condiciones para usar HAVANA NICE CLOUD.',
       body: (
         <>
           <p>
@@ -124,7 +124,7 @@ function PublicInfoPage({ page }: { page: PublicPage }) {
             have the right to use. Access may be suspended when needed to protect the service or its data.
           </p>
           <p>
-            Questions about these terms can be sent to <a href="mailto:havananice.cu@gmail.com">havananice.cu@gmail.com</a>.
+            Las preguntas sobre estas condiciones pueden enviarse a <a href="mailto:havananice.cu@gmail.com">havananice.cu@gmail.com</a>.
           </p>
         </>
       ),
@@ -135,7 +135,7 @@ function PublicInfoPage({ page }: { page: PublicPage }) {
     <main className="publicPage">
       <header className="publicHeader">
         <a href="/about" className="brandLink">HAVANA NICE CLOUD</a>
-        <a href="/" className="privateLink">PRIVATE APP</a>
+        <a href="/" className="privateLink">APP PRIVADA</a>
       </header>
       <section className="publicHero">
         <small>{content.eyebrow}</small>
@@ -143,9 +143,9 @@ function PublicInfoPage({ page }: { page: PublicPage }) {
         <div className="publicBody">{content.body}</div>
       </section>
       <footer className="publicFooter">
-        <a href="/about">ABOUT</a>
-        <a href="/privacy">PRIVACY</a>
-        <a href="/terms">TERMS</a>
+        <a href="/about">ACERCA DE</a>
+        <a href="/privacy">PRIVACIDAD</a>
+        <a href="/terms">CONDICIONES</a>
       </footer>
     </main>
   );
@@ -269,8 +269,8 @@ function App() {
       const data = await response.json().catch(() => ({})) as { error?: string };
       setLoginError(
         data.error === 'too_many_attempts'
-          ? 'Too many attempts. Try again in a few minutes.'
-          : 'Incorrect access password.',
+          ? 'Demasiados intentos. Intenta de nuevo en unos minutos.'
+          : 'Contraseña incorrecta.',
       );
       return;
     }
@@ -308,7 +308,7 @@ function App() {
         }),
       });
 
-      if (!response.ok) throw new Error('Could not create folder.');
+      if (!response.ok) throw new Error('No se pudo crear la carpeta.');
 
       const data = await response.json() as { folder: FolderRecord };
       setFolders((current) => [...current, data.folder]);
@@ -316,7 +316,7 @@ function App() {
       setShowCreateFolder(false);
       setShowPlusMenu(false);
     } catch {
-      setUploadMessage('Could not create folder.');
+      setUploadMessage('No se pudo crear la carpeta.');
     } finally {
       setCreatingFolder(false);
     }
@@ -337,7 +337,7 @@ function App() {
     try {
       for (let index = 0; index < files.length; index += 1) {
         const file = files[index];
-        setUploadMessage(`Uploading ${index + 1} of ${files.length}…`);
+        setUploadMessage(`Subiendo ${index + 1} de ${files.length}…`);
 
         const sessionResponse = await fetch('/api/google/upload/session', {
           method: 'POST',
@@ -352,9 +352,9 @@ function App() {
 
         if (!sessionResponse.ok) {
           if (sessionResponse.status === 413) {
-            throw new Error('Not enough free space in the connected drives.');
+            throw new Error('No hay suficiente espacio libre en las cuentas conectadas.');
           }
-          throw new Error('Could not prepare upload.');
+          throw new Error('No se pudo preparar la subida.');
         }
 
         const session = await sessionResponse.json() as {
@@ -452,7 +452,7 @@ function App() {
         });
 
         if (!registerResponse.ok) {
-          throw new Error(`File uploaded, but cataloging failed for ${file.name}.`);
+          throw new Error(`El archivo se subió, pero no se pudo registrar ${file.name}.`);
         }
 
         const registered = await registerResponse.json() as { item: MediaRecord };
@@ -473,10 +473,10 @@ function App() {
         }).catch(() => undefined);
       }
 
-      setUploadMessage(`${files.length} file${files.length === 1 ? '' : 's'} uploaded.`);
+      setUploadMessage(`${files.length} archivo${files.length === 1 ? '' : 's'} subido${files.length === 1 ? '' : 's'}.`);
       void loadPrivateData();
     } catch (error) {
-      setUploadMessage(error instanceof Error ? error.message : 'Upload failed.');
+      setUploadMessage(error instanceof Error ? error.message : 'La subida falló.');
     } finally {
       setUploading(false);
     }
@@ -499,7 +499,7 @@ function App() {
   if (publicPage) return <PublicInfoPage page={publicPage} />;
 
   if (!auth) {
-    return <main className="gate"><small>HAVANA NICE</small><h1>CLOUD</h1><p>Loading private cloud…</p></main>;
+    return <main className="gate"><small>HAVANA NICE</small><h1>CLOUD</h1><p>Cargando nube privada…</p></main>;
   }
 
   if (!auth.configured) {
@@ -507,7 +507,7 @@ function App() {
       <main className="gate">
         <small>HAVANA NICE</small>
         <h1>CLOUD</h1>
-        <p>Private access is not configured yet.</p>
+        <p>El acceso privado todavía no está configurado.</p>
       </main>
     );
   }
@@ -517,9 +517,9 @@ function App() {
       <main className="gate">
         <small>HAVANA NICE</small>
         <h1>CLOUD</h1>
-        <p>Private storage access.</p>
+        <p>Acceso privado al almacenamiento.</p>
         <form onSubmit={login}>
-          <label htmlFor="access-password">PASSWORD</label>
+          <label htmlFor="access-password">CONTRASEÑA</label>
           <input
             id="access-password"
             type="password"
@@ -529,7 +529,7 @@ function App() {
             required
           />
           {loginError && <div className="loginError">{loginError}</div>}
-          <button type="submit">ENTER</button>
+          <button type="submit">ENTRAR</button>
         </form>
       </main>
     );
@@ -545,24 +545,24 @@ function App() {
 
         <div className="cloudTopActions">
           {!isInstalled && (
-            <button className="installMini" onClick={() => void installApp()}>INSTALL</button>
+            <button className="installMini" onClick={() => void installApp()}>INSTALAR</button>
           )}
           <button
             className="storageBubble"
             onClick={() => setShowStorageInfo(true)}
-            aria-label="Storage information"
+            aria-label="Información de almacenamiento"
           >
             <span>{formatStorage(availableBytes)}</span>
-            <small>FREE</small>
+            <small>LIBRE</small>
           </button>
         </div>
       </header>
 
       {oauthMessage === 'connected' && (
-        <div className="status success">Google Drive connected securely.</div>
+        <div className="status success">Google Drive conectado de forma segura.</div>
       )}
       {oauthMessage === 'error' && (
-        <div className="status error">Google Drive connection failed. Try again.</div>
+        <div className="status error">La conexión con Google Drive falló. Intenta de nuevo.</div>
       )}
 
       <section className="browserHeader">
@@ -571,18 +571,18 @@ function App() {
             <button
               className="backFolder"
               onClick={() => setCurrentFolderKey(currentFolder.parentKey)}
-              aria-label="Back to parent folder"
+              aria-label="Volver a la carpeta anterior"
             >
               ←
             </button>
           )}
           <div>
-            <small>{currentFolder ? 'FOLDER' : 'LIBRARY'}</small>
+            <small>{currentFolder ? 'CARPETA' : 'BIBLIOTECA'}</small>
             <h2>{currentFolder?.name || 'CLOUD'}</h2>
           </div>
         </div>
         <span className="itemCount">
-          {childFolders.length + visibleMedia.length} ITEM{childFolders.length + visibleMedia.length === 1 ? '' : 'S'}
+          {childFolders.length + visibleMedia.length} ELEMENTO{childFolders.length + visibleMedia.length === 1 ? '' : 'S'}
         </span>
       </section>
 
@@ -596,7 +596,7 @@ function App() {
             <span className="folderGlyph">⌑</span>
             <div>
               <b>{folder.name}</b>
-              <small>FOLDER</small>
+              <small>CARPETA</small>
             </div>
             <span className="folderChevron">›</span>
           </button>
@@ -630,15 +630,15 @@ function App() {
 
         {!childFolders.length && !visibleMedia.length && (
           <div className="emptyCloud">
-            <small>{currentFolder ? 'EMPTY FOLDER' : 'YOUR LIBRARY'}</small>
-            <h2>{currentFolder ? 'Nothing here yet.' : 'Start with the + button.'}</h2>
-            <p>Create a folder or upload a photo. Inside every folder, the same + button works again.</p>
+            <small>{currentFolder ? 'CARPETA VACÍA' : 'TU BIBLIOTECA'}</small>
+            <h2>{currentFolder ? 'Todavía no hay nada aquí.' : 'Empieza con el botón +.'}</h2>
+            <p>Crea una carpeta o sube una foto. Dentro de cada carpeta funciona el mismo botón +.</p>
           </div>
         )}
       </section>
 
       {uploadMessage && (
-        <div className={`floatingStatus ${uploadMessage.includes('uploaded') ? 'success' : ''}`}>
+        <div className={`floatingStatus ${uploadMessage.includes('subido') ? 'success' : ''}`}>
           {uploadMessage}
         </div>
       )}
@@ -673,7 +673,7 @@ function App() {
             }}
             disabled={uploading}
           >
-            {uploading ? 'UPLOADING…' : 'UPLOAD PHOTO'}
+            {uploading ? 'SUBIENDO…' : 'SUBIR FOTO'}
           </button>
         </div>
       )}
@@ -681,26 +681,26 @@ function App() {
       <button
         className={`fabPlus ${showPlusMenu ? 'open' : ''}`}
         onClick={() => setShowPlusMenu((current) => !current)}
-        aria-label="Create folder or upload photo"
+        aria-label="Crear carpeta o subir foto"
       >
         +
       </button>
 
       {showCreateFolder && (
-        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Create folder">
+        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Crear carpeta">
           <form className="modal folderModal" onSubmit={createFolder}>
-            <small>NEW FOLDER</small>
-            <h2>Create folder</h2>
+            <small>NUEVA CARPETA</small>
+            <h2>Crear carpeta</h2>
             <input
               autoFocus
               type="text"
-              placeholder="Folder name"
+              placeholder="Nombre de la carpeta"
               value={newFolderName}
               onChange={(event) => setNewFolderName(event.target.value)}
               required
             />
             <button type="submit" disabled={creatingFolder || !newFolderName.trim()}>
-              {creatingFolder ? 'CREATING…' : 'CREATE'}
+              {creatingFolder ? 'CREANDO…' : 'CREAR'}
             </button>
             <button
               type="button"
@@ -717,10 +717,10 @@ function App() {
       )}
 
       {showInstallHelp && (
-        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Install application">
+        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Instalar aplicación">
           <div className="modal">
-            <small>INSTALL</small>
-            <h2>Install HAVANA NICE CLOUD</h2>
+            <small>INSTALAR</small>
+            <h2>Instalar HAVANA NICE CLOUD</h2>
             <p>
               If the install window did not open, open this page directly in Chrome,
               then tap the three-dot menu and choose “Add to Home screen” or “Install app”.
@@ -733,16 +733,16 @@ function App() {
       )}
 
       {showStorageInfo && (
-        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Storage">
+        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Almacenamiento">
           <div className="modal">
-            <small>STORAGE</small>
-            <h2>{formatStorage(availableBytes)} available</h2>
+            <small>ALMACENAMIENTO</small>
+            <h2>{formatStorage(availableBytes)} disponibles</h2>
             <div className="storageModalStats">
               <div><span>TOTAL</span><b>{formatStorage(connectedBytes)}</b></div>
-              <div><span>USED</span><b>{formatStorage(usedBytes)}</b></div>
-              <div><span>FREE</span><b>{formatStorage(availableBytes)}</b></div>
+              <div><span>USADO</span><b>{formatStorage(usedBytes)}</b></div>
+              <div><span>LIBRE</span><b>{formatStorage(availableBytes)}</b></div>
             </div>
-            <p>{googleAccounts.length} Google Drive account{googleAccounts.length === 1 ? '' : 's'} connected.</p>
+            <p>{googleAccounts.length} cuenta{googleAccounts.length === 1 ? '' : 's'} de Google Drive conectada{googleAccounts.length === 1 ? '' : 's'}.</p>
             <button
               disabled={!googleStatus?.configured}
               onClick={() => {
