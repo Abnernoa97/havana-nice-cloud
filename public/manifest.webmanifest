@@ -1,0 +1,9 @@
+{
+  "name": "HAVANA NICE CLOUD",
+  "short_name": "HN CLOUD",
+  "description": "Private multi-provider media cloud for HAVANA NICE.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080808",
+  "theme_color": "#080808"
+}
