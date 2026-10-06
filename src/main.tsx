@@ -1,9 +1,6 @@
-import { FormEvent, StrictMode, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
-import { providers, totalNominalFreeGB } from './storage/providers';
-
-type View = 'FOLDERS' | 'MEDIA';
 
 interface AuthStatus {
   configured: boolean;
@@ -28,6 +25,13 @@ interface GoogleAccount {
   connectedAt: string;
 }
 
+interface FolderRecord {
+  key: string;
+  name: string;
+  parentKey: string | null;
+  createdAt: string;
+}
+
 interface MediaRecord {
   key: string;
   remoteId: string;
@@ -37,18 +41,22 @@ interface MediaRecord {
   size: number;
   mimeType: string;
   eventName: string;
+  folderKey: string | null;
   uploadedAt: string;
 }
 
-function formatBytes(value: number | null) {
-  if (value === null) {
-    return '—';
-  }
-
+function formatStorage(value: number | null) {
+  if (value === null) return '—';
   const gigabytes = value / 1024 / 1024 / 1024;
   return `${gigabytes.toFixed(gigabytes >= 10 ? 0 : 1)} GB`;
 }
 
+function formatFileSize(value: number) {
+  if (value >= 1024 * 1024 * 1024) return `${(value / 1024 / 1024 / 1024).toFixed(1)} GB`;
+  if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`;
+  if (value >= 1024) return `${(value / 1024).toFixed(0)} KB`;
+  return `${value} B`;
+}
 
 type PublicPage = 'ABOUT' | 'PRIVACY' | 'TERMS';
 
@@ -154,26 +162,30 @@ function App() {
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
-  const [view, setView] = useState<View>('FOLDERS');
   const [showStorageInfo, setShowStorageInfo] = useState(false);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
+  const [folders, setFolders] = useState<FolderRecord[]>([]);
+  const [mediaItems, setMediaItems] = useState<MediaRecord[]>([]);
+  const [currentFolderKey, setCurrentFolderKey] = useState<string | null>(null);
+  const [showPlusMenu, setShowPlusMenu] = useState(false);
+  const [showCreateFolder, setShowCreateFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState('');
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(
     window.matchMedia('(display-mode: standalone)').matches,
   );
   const [showInstallHelp, setShowInstallHelp] = useState(false);
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const [uploadMessage, setUploadMessage] = useState('');
-  const [uploadDestination, setUploadDestination] = useState('');
-  const [eventName, setEventName] = useState('');
-  const [mediaItems, setMediaItems] = useState<MediaRecord[]>([]);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
 
   const loadPrivateData = useCallback(async () => {
-    const [googleResponse, accountsResponse, mediaResponse] = await Promise.all([
+    const [googleResponse, accountsResponse, foldersResponse, mediaResponse] = await Promise.all([
       fetch('/api/oauth/google/status', { credentials: 'same-origin' }),
       fetch('/api/google/accounts', { credentials: 'same-origin' }),
+      fetch('/api/folders', { credentials: 'same-origin' }),
       fetch('/api/media', { credentials: 'same-origin' }),
     ]);
 
@@ -184,6 +196,11 @@ function App() {
     if (accountsResponse.ok) {
       const data = await accountsResponse.json() as { accounts: GoogleAccount[] };
       setGoogleAccounts(data.accounts);
+    }
+
+    if (foldersResponse.ok) {
+      const data = await foldersResponse.json() as { folders: FolderRecord[] };
+      setFolders(data.folders);
     }
 
     if (mediaResponse.ok) {
@@ -211,10 +228,7 @@ function App() {
       .then((response) => response.json() as Promise<AuthStatus>)
       .then((status) => {
         setAuth(status);
-
-        if (status.authenticated) {
-          void loadPrivateData();
-        }
+        if (status.authenticated) void loadPrivateData();
       });
 
     return () => {
@@ -234,26 +248,9 @@ function App() {
   );
 
   const availableBytes = Math.max(0, connectedBytes - usedBytes);
-
-  const selectedBytes = useMemo(
-    () => selectedFiles.reduce((total, file) => total + file.size, 0),
-    [selectedFiles],
-  );
-
-  const eventGroups = useMemo(() => {
-    const groups = new Map<string, { count: number; bytes: number }>();
-
-    for (const item of mediaItems) {
-      const current = groups.get(item.eventName) ?? { count: 0, bytes: 0 };
-      current.count += 1;
-      current.bytes += item.size;
-      groups.set(item.eventName, current);
-    }
-
-    return Array.from(groups.entries())
-      .map(([name, value]) => ({ name, ...value }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [mediaItems]);
+  const currentFolder = folders.find((folder) => folder.key === currentFolderKey) ?? null;
+  const childFolders = folders.filter((folder) => folder.parentKey === currentFolderKey);
+  const visibleMedia = mediaItems.filter((item) => (item.folderKey ?? null) === currentFolderKey);
 
   const oauthMessage = new URLSearchParams(window.location.search).get('google');
 
@@ -264,24 +261,17 @@ function App() {
     const response = await fetch('/api/auth/login', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: {
-        'content-type': 'application/json',
-      },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ password }),
     });
 
     if (!response.ok) {
-      const data = await response.json().catch(() => ({})) as {
-        error?: string;
-        retryAfterSeconds?: number;
-      };
-
-      if (data.error === 'too_many_attempts') {
-        setLoginError('Too many attempts. Try again in a few minutes.');
-      } else {
-        setLoginError('Incorrect access password.');
-      }
-
+      const data = await response.json().catch(() => ({})) as { error?: string };
+      setLoginError(
+        data.error === 'too_many_attempts'
+          ? 'Too many attempts. Try again in a few minutes.'
+          : 'Incorrect access password.',
+      );
       return;
     }
 
@@ -294,36 +284,65 @@ function App() {
     if (installPrompt) {
       await installPrompt.prompt();
       const choice = await installPrompt.userChoice;
-
-      if (choice.outcome === 'accepted') {
-        setInstallPrompt(null);
-      }
-
+      if (choice.outcome === 'accepted') setInstallPrompt(null);
       return;
     }
-
     setShowInstallHelp(true);
   }
 
-  async function uploadFiles() {
-    if (!selectedFiles.length || uploading) {
+  async function createFolder(event: FormEvent) {
+    event.preventDefault();
+    const name = newFolderName.trim();
+    if (!name || creatingFolder) return;
+
+    setCreatingFolder(true);
+
+    try {
+      const response = await fetch('/api/folders', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          parentKey: currentFolderKey,
+        }),
+      });
+
+      if (!response.ok) throw new Error('Could not create folder.');
+
+      const data = await response.json() as { folder: FolderRecord };
+      setFolders((current) => [...current, data.folder]);
+      setNewFolderName('');
+      setShowCreateFolder(false);
+      setShowPlusMenu(false);
+    } catch {
+      setUploadMessage('Could not create folder.');
+    } finally {
+      setCreatingFolder(false);
+    }
+  }
+
+  async function uploadFiles(files: File[]) {
+    if (!files.length || uploading) return;
+
+    if (!googleAccounts.length) {
+      setShowStorageInfo(true);
       return;
     }
 
     setUploading(true);
-    setUploadDestination('');
+    setShowPlusMenu(false);
+    setUploadMessage('');
 
     try {
-      for (let index = 0; index < selectedFiles.length; index += 1) {
-        const file = selectedFiles[index];
-        setUploadMessage(`Preparing ${index + 1} of ${selectedFiles.length}: ${file.name}`);
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index];
+        setUploadMessage(`Uploading ${index + 1} of ${files.length}…`);
 
         const sessionResponse = await fetch('/api/google/upload/session', {
           method: 'POST',
           credentials: 'same-origin',
-          headers: {
-            'content-type': 'application/json',
-          },
+          headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             name: file.name,
             size: file.size,
@@ -332,13 +351,10 @@ function App() {
         });
 
         if (!sessionResponse.ok) {
-          const data = await sessionResponse.json().catch(() => ({})) as { error?: string };
-
           if (sessionResponse.status === 413) {
-            throw new Error('No connected Google Drive account has enough free space for this file.');
+            throw new Error('Not enough free space in the connected drives.');
           }
-
-          throw new Error(data.error || 'Could not prepare the Google Drive upload.');
+          throw new Error('Could not prepare upload.');
         }
 
         const session = await sessionResponse.json() as {
@@ -350,14 +366,9 @@ function App() {
           };
         };
 
-        setUploadDestination(session.account.email);
-        setUploadMessage(`Uploading ${index + 1} of ${selectedFiles.length} automatically…`);
-
         const uploadResponse = await fetch(session.sessionUrl, {
           method: 'PUT',
-          headers: {
-            'content-type': file.type || 'application/octet-stream',
-          },
+          headers: { 'content-type': file.type || 'application/octet-stream' },
           body: file,
         });
 
@@ -372,16 +383,12 @@ function App() {
           mimeType?: string;
         };
 
-        if (!uploaded.id) {
-          throw new Error(`Google Drive did not return a file ID for ${file.name}.`);
-        }
+        if (!uploaded.id) throw new Error('Google Drive did not return a file ID.');
 
         const registerResponse = await fetch('/api/media/register', {
           method: 'POST',
           credentials: 'same-origin',
-          headers: {
-            'content-type': 'application/json',
-          },
+          headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             remoteId: uploaded.id,
             accountId: session.account.id,
@@ -389,7 +396,8 @@ function App() {
             name: uploaded.name || file.name,
             size: Number(uploaded.size ?? file.size),
             mimeType: uploaded.mimeType || file.type || 'application/octet-stream',
-            eventName: eventName.trim() || 'UNSORTED',
+            eventName: currentFolder?.name || 'ROOT',
+            folderKey: currentFolderKey,
           }),
         });
 
@@ -397,24 +405,15 @@ function App() {
           throw new Error(`File uploaded, but cataloging failed for ${file.name}.`);
         }
 
-        const refreshResponse = await fetch('/api/google/accounts/refresh', {
+        await fetch('/api/google/accounts/refresh', {
           method: 'POST',
           credentials: 'same-origin',
-          headers: {
-            'content-type': 'application/json',
-          },
+          headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ id: session.account.id }),
         });
-
-        if (refreshResponse.ok) {
-          const refreshed = await refreshResponse.json() as { accounts: GoogleAccount[] };
-          setGoogleAccounts(refreshed.accounts);
-        }
       }
 
-      setUploadMessage(`${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'} uploaded successfully.`);
-      setSelectedFiles([]);
-      setUploadDestination('');
+      setUploadMessage(`${files.length} file${files.length === 1 ? '' : 's'} uploaded.`);
       await loadPrivateData();
     } catch (error) {
       setUploadMessage(error instanceof Error ? error.message : 'Upload failed.');
@@ -432,12 +431,12 @@ function App() {
     setAuth((current) => current ? { ...current, authenticated: false } : current);
     setGoogleAccounts([]);
     setGoogleStatus(null);
+    setFolders([]);
     setMediaItems([]);
+    setCurrentFolderKey(null);
   }
 
-  if (publicPage) {
-    return <PublicInfoPage page={publicPage} />;
-  }
+  if (publicPage) return <PublicInfoPage page={publicPage} />;
 
   if (!auth) {
     return <main className="gate"><small>HAVANA NICE</small><h1>CLOUD</h1><p>Loading private cloud…</p></main>;
@@ -477,23 +476,23 @@ function App() {
   }
 
   return (
-    <main className="shell compactShell">
-      <header className="topbar">
-        <div className="brandMini">
+    <main className="shell cloudBrowser">
+      <header className="cloudTopbar">
+        <div className="cloudBrand">
           <small>HAVANA NICE</small>
           <h1>CLOUD</h1>
         </div>
 
-        <div className="topbarActions">
+        <div className="cloudTopActions">
           {!isInstalled && (
-            <button className="iconTextButton" onClick={() => void installApp()}>INSTALL</button>
+            <button className="installMini" onClick={() => void installApp()}>INSTALL</button>
           )}
           <button
             className="storageBubble"
             onClick={() => setShowStorageInfo(true)}
             aria-label="Storage information"
           >
-            <span>{formatBytes(availableBytes)}</span>
+            <span>{formatStorage(availableBytes)}</span>
             <small>FREE</small>
           </button>
         </div>
@@ -506,130 +505,143 @@ function App() {
         <div className="status error">Google Drive connection failed. Try again.</div>
       )}
 
-      <section className="quickUpload" aria-label="Upload photos and videos">
-        <div className="quickUploadHeading">
-          <div>
-            <small>UPLOAD</small>
-            <h2>Add photos or videos</h2>
-          </div>
-          <span className="accountCount">{googleAccounts.length} DRIVES</span>
-        </div>
-
-        {!googleAccounts.length ? (
-          <div className="notice">
-            <b>Connect storage first.</b>
-            <p>Add a Google Drive account to start uploading.</p>
-            <button className="primaryInline" onClick={() => setShowStorageInfo(true)}>
-              ADD STORAGE
-            </button>
-          </div>
-        ) : (
-          <div className="uploadPanel homeUpload">
-            <label className="eventField">
-              <span>FOLDER / EVENT NAME</span>
-              <input
-                type="text"
-                placeholder="Example: Flora Farms · Jan 2026"
-                value={eventName}
-                disabled={uploading}
-                onChange={(event) => setEventName(event.target.value)}
-              />
-            </label>
-
-            <label className="filePicker homeFilePicker">
-              <span>{selectedFiles.length ? 'CHANGE PHOTOS / VIDEOS' : '+ SELECT PHOTOS / VIDEOS'}</span>
-              <input
-                type="file"
-                accept="image/*,video/*"
-                multiple
-                disabled={uploading}
-                onChange={(event) => {
-                  setSelectedFiles(Array.from(event.target.files ?? []));
-                  setUploadMessage('');
-                  setUploadDestination('');
-                }}
-              />
-            </label>
-
-            {selectedFiles.length > 0 && (
-              <div className="uploadSummary">
-                <b>{selectedFiles.length} file{selectedFiles.length === 1 ? '' : 's'}</b>
-                <span>{formatBytes(selectedBytes)}</span>
-              </div>
-            )}
-
-            {uploadMessage && (
-              <div className={`uploadStatus ${uploadMessage.includes('successfully') ? 'success' : ''}`}>
-                {uploadMessage}
-                {uploadDestination && <small>Destination: {uploadDestination}</small>}
-              </div>
-            )}
-
+      <section className="browserHeader">
+        <div className="browserPath">
+          {currentFolder && (
             <button
-              className="uploadAction homeUploadAction"
-              disabled={!selectedFiles.length || uploading}
-              onClick={() => void uploadFiles()}
+              className="backFolder"
+              onClick={() => setCurrentFolderKey(currentFolder.parentKey)}
+              aria-label="Back to parent folder"
             >
-              {uploading ? 'UPLOADING…' : 'UPLOAD'}
+              ←
             </button>
+          )}
+          <div>
+            <small>{currentFolder ? 'FOLDER' : 'LIBRARY'}</small>
+            <h2>{currentFolder?.name || 'CLOUD'}</h2>
+          </div>
+        </div>
+        <span className="itemCount">
+          {childFolders.length + visibleMedia.length} ITEM{childFolders.length + visibleMedia.length === 1 ? '' : 'S'}
+        </span>
+      </section>
+
+      <section className="browserContents">
+        {childFolders.map((folder) => (
+          <button
+            key={folder.key}
+            className="folderCard"
+            onClick={() => setCurrentFolderKey(folder.key)}
+          >
+            <span className="folderGlyph">⌑</span>
+            <div>
+              <b>{folder.name}</b>
+              <small>FOLDER</small>
+            </div>
+            <span className="folderChevron">›</span>
+          </button>
+        ))}
+
+        {visibleMedia.map((item) => (
+          <article className="mediaCard" key={item.key}>
+            <div className="mediaGlyph">
+              {item.mimeType.startsWith('video/') ? 'VIDEO' : 'PHOTO'}
+            </div>
+            <div className="mediaInfo">
+              <b>{item.name}</b>
+              <small>{formatFileSize(item.size)}</small>
+            </div>
+          </article>
+        ))}
+
+        {!childFolders.length && !visibleMedia.length && (
+          <div className="emptyCloud">
+            <small>{currentFolder ? 'EMPTY FOLDER' : 'YOUR LIBRARY'}</small>
+            <h2>{currentFolder ? 'Nothing here yet.' : 'Start with the + button.'}</h2>
+            <p>Create a folder or upload a photo. Inside every folder, the same + button works again.</p>
           </div>
         )}
       </section>
 
-      <nav className="libraryTabs" aria-label="Library navigation">
-        <button
-          className={view === 'FOLDERS' ? 'active' : ''}
-          onClick={() => setView('FOLDERS')}
-        >
-          FOLDERS
-        </button>
-        <button
-          className={view === 'MEDIA' ? 'active' : ''}
-          onClick={() => setView('MEDIA')}
-        >
-          MEDIA
-        </button>
-      </nav>
-
-      <section className="librarySection">
-        <div className="libraryTitle">
-          <h2>{view}</h2>
+      {uploadMessage && (
+        <div className={`floatingStatus ${uploadMessage.includes('uploaded') ? 'success' : ''}`}>
+          {uploadMessage}
         </div>
+      )}
 
-        {view === 'FOLDERS' && (
-          eventGroups.length ? eventGroups.map((event) => (
-            <article key={event.name}>
-              <div>
-                <b>{event.name}</b>
-                <small>{event.count} FILE{event.count === 1 ? '' : 'S'}</small>
-              </div>
-              <span>{formatBytes(event.bytes)}</span>
-            </article>
-          )) : (
-            <div className="notice cleanNotice">
-              <b>No folders yet.</b>
-              <p>Type a folder name above and upload your first photos or videos.</p>
-            </div>
-          )
-        )}
+      <input
+        ref={uploadInputRef}
+        className="hiddenUploadInput"
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        onChange={(event) => {
+          const files = Array.from(event.target.files ?? []);
+          event.currentTarget.value = '';
+          void uploadFiles(files);
+        }}
+      />
 
-        {view === 'MEDIA' && (
-          mediaItems.length ? mediaItems.map((item) => (
-            <article key={item.key}>
-              <div>
-                <b>{item.name}</b>
-                <small>{item.eventName}</small>
-              </div>
-              <span>{formatBytes(item.size)}</span>
-            </article>
-          )) : (
-            <div className="notice cleanNotice">
-              <b>No media yet.</b>
-              <p>Your uploaded photos and videos will appear here.</p>
-            </div>
-          )
-        )}
-      </section>
+      {showPlusMenu && (
+        <div className="fabMenu" role="menu" aria-label="Add">
+          <button
+            onClick={() => {
+              setShowPlusMenu(false);
+              setShowCreateFolder(true);
+            }}
+          >
+            CREATE FOLDER
+          </button>
+          <button
+            onClick={() => {
+              setShowPlusMenu(false);
+              uploadInputRef.current?.click();
+            }}
+            disabled={uploading}
+          >
+            {uploading ? 'UPLOADING…' : 'UPLOAD PHOTO'}
+          </button>
+        </div>
+      )}
+
+      <button
+        className={`fabPlus ${showPlusMenu ? 'open' : ''}`}
+        onClick={() => setShowPlusMenu((current) => !current)}
+        aria-label="Create folder or upload photo"
+      >
+        +
+      </button>
+
+      {showCreateFolder && (
+        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Create folder">
+          <form className="modal folderModal" onSubmit={createFolder}>
+            <small>NEW FOLDER</small>
+            <h2>Create folder</h2>
+            <input
+              autoFocus
+              type="text"
+              placeholder="Folder name"
+              value={newFolderName}
+              onChange={(event) => setNewFolderName(event.target.value)}
+              required
+            />
+            <button type="submit" disabled={creatingFolder || !newFolderName.trim()}>
+              {creatingFolder ? 'CREATING…' : 'CREATE'}
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setShowCreateFolder(false);
+                setNewFolderName('');
+              }}
+            >
+              CANCEL
+            </button>
+          </form>
+        </div>
+      )}
+
       {showInstallHelp && (
         <div className="backdrop" role="dialog" aria-modal="true" aria-label="Install application">
           <div className="modal">
@@ -647,14 +659,14 @@ function App() {
       )}
 
       {showStorageInfo && (
-        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Add storage">
+        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Storage">
           <div className="modal">
             <small>STORAGE</small>
-            <h2>{formatBytes(availableBytes)} available</h2>
+            <h2>{formatStorage(availableBytes)} available</h2>
             <div className="storageModalStats">
-              <div><span>TOTAL</span><b>{formatBytes(connectedBytes)}</b></div>
-              <div><span>USED</span><b>{formatBytes(usedBytes)}</b></div>
-              <div><span>FREE</span><b>{formatBytes(availableBytes)}</b></div>
+              <div><span>TOTAL</span><b>{formatStorage(connectedBytes)}</b></div>
+              <div><span>USED</span><b>{formatStorage(usedBytes)}</b></div>
+              <div><span>FREE</span><b>{formatStorage(availableBytes)}</b></div>
             </div>
             <p>{googleAccounts.length} Google Drive account{googleAccounts.length === 1 ? '' : 's'} connected.</p>
             <button
