@@ -1,0 +1,65 @@
+package com.havananice.cloud
+
+import org.json.JSONObject
+
+data class QueueItem(
+    val id: String,
+    val batchId: String,
+    val order: Int,
+    val batchTotal: Int,
+    val uri: String,
+    val name: String,
+    val size: Long,
+    val mimeType: String,
+    val folderKey: String?,
+    val folderName: String,
+    val state: String = "QUEUED",
+    val uploadedBytes: Long = 0L,
+    val sessionUrl: String? = null,
+    val accountId: String? = null,
+    val accountEmail: String? = null,
+    val accountDisplayName: String? = null,
+    val error: String? = null,
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("batchId", batchId)
+        put("order", order)
+        put("batchTotal", batchTotal)
+        put("uri", uri)
+        put("name", name)
+        put("size", size)
+        put("mimeType", mimeType)
+        put("folderKey", folderKey)
+        put("folderName", folderName)
+        put("state", state)
+        put("uploadedBytes", uploadedBytes)
+        put("sessionUrl", sessionUrl)
+        put("accountId", accountId)
+        put("accountEmail", accountEmail)
+        put("accountDisplayName", accountDisplayName)
+        put("error", error)
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject): QueueItem = QueueItem(
+            id = json.getString("id"),
+            batchId = json.getString("batchId"),
+            order = json.getInt("order"),
+            batchTotal = json.getInt("batchTotal"),
+            uri = json.getString("uri"),
+            name = json.getString("name"),
+            size = json.getLong("size"),
+            mimeType = json.optString("mimeType", "application/octet-stream"),
+            folderKey = json.optString("folderKey").takeIf { it.isNotBlank() && it != "null" },
+            folderName = json.optString("folderName", "RAÍZ"),
+            state = json.optString("state", "QUEUED"),
+            uploadedBytes = json.optLong("uploadedBytes", 0L),
+            sessionUrl = json.optString("sessionUrl").takeIf { it.isNotBlank() && it != "null" },
+            accountId = json.optString("accountId").takeIf { it.isNotBlank() && it != "null" },
+            accountEmail = json.optString("accountEmail").takeIf { it.isNotBlank() && it != "null" },
+            accountDisplayName = json.optString("accountDisplayName").takeIf { it.isNotBlank() && it != "null" },
+            error = json.optString("error").takeIf { it.isNotBlank() && it != "null" },
+        )
+    }
+}
