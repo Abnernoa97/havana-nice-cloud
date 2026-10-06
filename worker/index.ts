@@ -834,6 +834,58 @@ export default {
       }
     }
 
+    if (url.pathname === '/api/google/upload/native-session' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as {
+        name?: string;
+        size?: number;
+        type?: string;
+      } | null;
+
+      const name = body?.name?.trim();
+      const size = Number(body?.size ?? 0);
+      const type = body?.type?.trim() || 'application/octet-stream';
+
+      if (!name || !Number.isFinite(size) || size <= 0) {
+        return json({ error: 'invalid_upload_request' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const accounts = await store.listStoredGoogleAccounts();
+      const eligible = accounts
+        .map((account) => ({
+          account,
+          freeBytes: account.quotaLimit !== null && account.quotaUsage !== null
+            ? Math.max(0, account.quotaLimit - account.quotaUsage)
+            : -1,
+        }))
+        .filter((entry) => entry.freeBytes >= size)
+        .sort((a, b) => b.freeBytes - a.freeBytes);
+
+      if (!eligible.length) {
+        return json({ error: 'no_google_account_has_enough_space' }, { status: 413 });
+      }
+
+      const selected = eligible[0].account;
+
+      try {
+        const accessToken = await refreshGoogleAccessToken(selected.refreshToken, env);
+        const sessionUrl = await initiateDriveUpload(accessToken, name, type, size);
+
+        return json({
+          sessionUrl,
+          account: {
+            id: selected.id,
+            email: selected.email,
+            displayName: selected.displayName,
+            freeBytes: eligible[0].freeBytes,
+          },
+        });
+      } catch (error) {
+        console.error('Native upload session failed', selected.email, error);
+        return json({ error: 'google_upload_session_failed' }, { status: 502 });
+      }
+    }
+
     if (url.pathname === '/api/google/upload/session' && request.method === 'POST') {
       const body = await request.json().catch(() => null) as {
         name?: string;
