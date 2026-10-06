@@ -915,26 +915,16 @@ export default {
         return json({ error: 'upload_session_not_found' }, { status: 404 });
       }
 
-      const length = Number(
-        request.headers.get('x-upload-length') ??
-        request.headers.get('content-length') ??
-        NaN,
-      );
+      const chunk = await request.arrayBuffer();
+      const length = chunk.byteLength;
 
-      if (
-        !request.body ||
-        !Number.isFinite(length) ||
-        length <= 0 ||
-        start + length > upload.size
-      ) {
+      if (!length || start + length > upload.size) {
         return json({ error: 'invalid_upload_chunk_size' }, { status: 400 });
       }
 
       const end = start + length - 1;
 
       try {
-        // Stream phone -> Cloudflare -> Google in one pipeline.
-        // Do not buffer the complete chunk in Worker memory first.
         const googleResponse = await fetch(upload.sessionUrl, {
           method: 'PUT',
           redirect: 'manual',
@@ -943,7 +933,7 @@ export default {
             'content-length': String(length),
             'content-range': `bytes ${start}-${end}/${upload.size}`,
           },
-          body: request.body,
+          body: chunk,
         });
 
         if (googleResponse.status === 308) {
