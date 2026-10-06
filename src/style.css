@@ -803,3 +803,331 @@ article > span {
     align-items: flex-start;
   }
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — RECURSIVE FOLDER BROWSER
+   ========================================================= */
+
+.cloudBrowser {
+  min-height: 100vh;
+  padding-top: 18px;
+  padding-bottom: 110px;
+}
+
+.cloudTopbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #222;
+}
+
+.cloudBrand small {
+  display: block;
+  color: #8a8a8a;
+  font-size: 9px;
+  letter-spacing: 0.2em;
+}
+
+.cloudBrand h1 {
+  margin: 4px 0 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 28px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+}
+
+.cloudTopActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.installMini {
+  border: 0;
+  background: transparent;
+  color: #777;
+  padding: 6px 0;
+  font-size: 8px;
+  letter-spacing: 0.14em;
+}
+
+.browserHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 30px 0 16px;
+  border-bottom: 1px solid #242424;
+}
+
+.browserPath {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.browserPath small {
+  display: block;
+  color: #777;
+  font-size: 8px;
+  letter-spacing: 0.16em;
+}
+
+.browserPath h2 {
+  margin: 4px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(28px, 8vw, 40px);
+}
+
+.backFolder {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border: 1px solid #333;
+  border-radius: 50%;
+  background: transparent;
+  color: #f5f2e9;
+  font-size: 20px;
+}
+
+.itemCount {
+  color: #666;
+  font-size: 8px;
+  letter-spacing: 0.13em;
+  white-space: nowrap;
+}
+
+.browserContents {
+  padding-top: 8px;
+}
+
+.folderCard {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 42px 1fr auto;
+  align-items: center;
+  gap: 14px;
+  border: 0;
+  border-bottom: 1px solid #222;
+  background: transparent;
+  color: #f5f2e9;
+  padding: 18px 2px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.folderGlyph {
+  width: 36px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #555;
+  border-radius: 3px;
+  color: #aaa;
+  font-size: 18px;
+}
+
+.folderCard b,
+.mediaCard b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+.folderCard small,
+.mediaCard small {
+  display: block;
+  margin-top: 5px;
+  color: #777;
+  font-size: 8px;
+  letter-spacing: 0.12em;
+}
+
+.folderChevron {
+  color: #666;
+  font-size: 26px;
+}
+
+.mediaCard {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 2px;
+  border-bottom: 1px solid #222;
+}
+
+.mediaGlyph {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #333;
+  background: #0d0d0d;
+  color: #888;
+  font-size: 7px;
+  letter-spacing: 0.11em;
+}
+
+.mediaInfo {
+  min-width: 0;
+}
+
+.emptyCloud {
+  padding: 70px 0 30px;
+  text-align: center;
+}
+
+.emptyCloud > small {
+  display: block;
+  color: #666;
+  font-size: 8px;
+  letter-spacing: 0.16em;
+}
+
+.emptyCloud h2 {
+  margin: 10px 0;
+  font-size: 30px;
+}
+
+.emptyCloud p {
+  max-width: 420px;
+  margin: 0 auto;
+  color: #777;
+  line-height: 1.55;
+}
+
+.hiddenUploadInput {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fabPlus {
+  position: fixed;
+  right: max(22px, calc((100vw - 680px) / 2 + 22px));
+  bottom: 26px;
+  z-index: 30;
+  width: 60px;
+  height: 60px;
+  border: 1px solid #f5f2e9;
+  border-radius: 50%;
+  background: #f5f2e9;
+  color: #080808;
+  font-size: 34px;
+  font-weight: 300;
+  line-height: 1;
+  box-shadow: 0 12px 34px rgb(0 0 0 / 42%);
+  transition: transform 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.fabPlus.open {
+  transform: rotate(45deg);
+  background: #111;
+  color: #f5f2e9;
+}
+
+.fabMenu {
+  position: fixed;
+  right: max(22px, calc((100vw - 680px) / 2 + 22px));
+  bottom: 98px;
+  z-index: 29;
+  width: min(250px, calc(100vw - 44px));
+  padding: 8px;
+  border: 1px solid #333;
+  background: #111;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 48%);
+}
+
+.fabMenu button {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #252525;
+  background: transparent;
+  color: #f5f2e9;
+  padding: 16px 14px;
+  text-align: left;
+  font-size: 10px;
+  letter-spacing: 0.13em;
+}
+
+.fabMenu button:last-child {
+  border-bottom: 0;
+}
+
+.folderModal input {
+  width: 100%;
+  margin-top: 16px;
+  border: 1px solid #444;
+  border-radius: 0;
+  outline: none;
+  background: #0d0d0d;
+  color: #f5f2e9;
+  padding: 15px;
+}
+
+.folderModal input:focus {
+  border-color: #f5f2e9;
+}
+
+.floatingStatus {
+  position: fixed;
+  left: 50%;
+  bottom: 104px;
+  z-index: 28;
+  width: min(430px, calc(100vw - 44px));
+  transform: translateX(-50%);
+  padding: 12px 16px;
+  border: 1px solid #333;
+  background: #111;
+  color: #ddd;
+  font-size: 11px;
+  text-align: center;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 38%);
+}
+
+.floatingStatus.success {
+  color: #d8ead2;
+}
+
+@media (max-width: 520px) {
+  .cloudBrowser {
+    padding: 16px 18px 110px;
+  }
+
+  .cloudTopbar {
+    align-items: center;
+  }
+
+  .storageBubble {
+    width: 54px;
+    height: 54px;
+  }
+
+  .browserHeader {
+    padding-top: 24px;
+  }
+
+  .fabPlus,
+  .fabMenu {
+    right: 18px;
+  }
+
+  .fabPlus {
+    bottom: 22px;
+  }
+
+  .fabMenu {
+    bottom: 92px;
+  }
+}
