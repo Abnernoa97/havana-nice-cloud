@@ -5,7 +5,7 @@
   "main": "./worker/index.ts",
   "keep_vars": true,
   "secrets": {
-    "required": ["GOOGLE_CLIENT_SECRET"]
+    "required": ["GOOGLE_CLIENT_SECRET", "APP_ACCESS_PASSWORD"]
   },
   "durable_objects": {
     "bindings": [
