@@ -22,6 +22,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.preload.DefaultPreloadManager
@@ -43,6 +46,7 @@ class NativeVideoActivity : ComponentActivity() {
     private lateinit var player: ExoPlayer
     private lateinit var preloadManager: DefaultPreloadManager
     private lateinit var preloadControl: CarouselPreloadControl
+    private lateinit var mediaCache: SimpleCache
 
     private lateinit var playIndicator: TextView
     private lateinit var timeline: LinearLayout
@@ -91,6 +95,12 @@ class NativeVideoActivity : ComponentActivity() {
                 },
             )
 
+        mediaCache = SimpleCache(
+            java.io.File(cacheDir, "media3_video_cache"),
+            LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
+            StandaloneDatabaseProvider(this),
+        )
+
         pendingIndex = currentIndex
         preloadControl = CarouselPreloadControl(currentIndex)
 
@@ -102,10 +112,12 @@ class NativeVideoActivity : ComponentActivity() {
                 900,
             )
             .setBackBuffer(5_000, true)
+            .setPlayerTargetBufferBytes("preload", 64 * 1024 * 1024)
             .build()
 
         val preloadBuilder = DefaultPreloadManager.Builder(this, preloadControl)
             .setDataSourceFactory(httpFactory)
+            .setCache(mediaCache)
             .setLoadControl(loadControl)
 
         preloadManager = preloadBuilder.build()
@@ -507,6 +519,9 @@ class NativeVideoActivity : ComponentActivity() {
         }
         if (::thumbnailLoader.isInitialized) {
             thumbnailLoader.shutdown()
+        }
+        if (::mediaCache.isInitialized) {
+            runCatching { mediaCache.release() }
         }
         super.onDestroy()
     }
