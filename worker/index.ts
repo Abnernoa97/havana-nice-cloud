@@ -562,13 +562,17 @@ export default {
 
       try {
         const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+        const driveHeaders = new Headers({
+          authorization: `Bearer ${accessToken}`,
+        });
+        const requestedRange = request.headers.get('range');
+        if (requestedRange) {
+          driveHeaders.set('range', requestedRange);
+        }
+
         const driveResponse = await fetch(
           `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?alt=media`,
-          {
-            headers: {
-              authorization: `Bearer ${accessToken}`,
-            },
-          },
+          { headers: driveHeaders },
         );
 
         if (!driveResponse.ok || !driveResponse.body) {
@@ -576,18 +580,93 @@ export default {
         }
 
         const headers = new Headers();
-        headers.set('content-type', media.mimeType || driveResponse.headers.get('content-type') || 'application/octet-stream');
-        headers.set('cache-control', 'private, max-age=300');
-        const contentLength = driveResponse.headers.get('content-length');
-        if (contentLength) headers.set('content-length', contentLength);
+        headers.set(
+          'content-type',
+          media.mimeType || driveResponse.headers.get('content-type') || 'application/octet-stream',
+        );
+        headers.set('cache-control', 'private, max-age=3600');
+        headers.set('accept-ranges', driveResponse.headers.get('accept-ranges') || 'bytes');
+
+        for (const name of ['content-length', 'content-range', 'etag', 'last-modified']) {
+          const value = driveResponse.headers.get(name);
+          if (value) headers.set(name, value);
+        }
 
         return new Response(driveResponse.body, {
-          status: 200,
+          status: driveResponse.status,
           headers,
         });
       } catch (error) {
         console.error('Media proxy failed', media.key, error);
         return json({ error: 'media_fetch_failed' }, { status: 502 });
+      }
+    }
+
+    const mediaThumbnailMatch = url.pathname.match(/^\/api\/media\/([^/]+)\/thumbnail$/);
+    if (mediaThumbnailMatch && request.method === 'GET') {
+      const mediaKey = decodeURIComponent(mediaThumbnailMatch[1]);
+      const store = googleStore(env);
+      const media = await store.getMedia(mediaKey);
+
+      if (!media) {
+        return json({ error: 'media_not_found' }, { status: 404 });
+      }
+
+      const account = await store.getStoredGoogleAccount(media.accountId);
+      if (!account) {
+        return json({ error: 'storage_account_not_found' }, { status: 404 });
+      }
+
+      try {
+        const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+        const metadataResponse = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?fields=thumbnailLink,mimeType`,
+          {
+            headers: {
+              authorization: `Bearer ${accessToken}`,
+            },
+          },
+        );
+
+        if (!metadataResponse.ok) {
+          return json({ error: 'thumbnail_metadata_failed' }, { status: 502 });
+        }
+
+        const metadata = await metadataResponse.json() as {
+          thumbnailLink?: string;
+          mimeType?: string;
+        };
+
+        if (!metadata.thumbnailLink) {
+          return new Response(null, { status: 404 });
+        }
+
+        const thumbnailResponse = await fetch(metadata.thumbnailLink, {
+          headers: {
+            authorization: `Bearer ${accessToken}`,
+          },
+        });
+
+        if (!thumbnailResponse.ok || !thumbnailResponse.body) {
+          return new Response(null, { status: 404 });
+        }
+
+        const headers = new Headers();
+        headers.set(
+          'content-type',
+          thumbnailResponse.headers.get('content-type') || 'image/jpeg',
+        );
+        headers.set('cache-control', 'private, max-age=86400');
+        const contentLength = thumbnailResponse.headers.get('content-length');
+        if (contentLength) headers.set('content-length', contentLength);
+
+        return new Response(thumbnailResponse.body, {
+          status: 200,
+          headers,
+        });
+      } catch (error) {
+        console.error('Thumbnail proxy failed', media.key, error);
+        return new Response(null, { status: 404 });
       }
     }
 
@@ -732,7 +811,7 @@ export default {
 
         return json({
           uploadKey,
-          chunkSize: 1024 * 1024,
+          chunkSize: 4 * 1024 * 1024,
           account: {
             id: selected.id,
             email: selected.email,
