@@ -47,6 +47,7 @@ class NativeVideoActivity : ComponentActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val videos = mutableListOf<NativeVideoItem>()
+    private val mediaItems = mutableListOf<MediaItem>()
     private var currentIndex = 0
     private var userSeeking = false
     private var pagerState = ViewPager2.SCROLL_STATE_IDLE
@@ -99,7 +100,7 @@ class NativeVideoActivity : ComponentActivity() {
         preloadManager = preloadBuilder.build()
         player = preloadBuilder.buildExoPlayer()
 
-        val mediaItems = videos.map {
+        mediaItems += videos.map {
             MediaItem.Builder()
                 .setMediaId(it.key)
                 .setUri(it.url)
@@ -336,11 +337,7 @@ class NativeVideoActivity : ComponentActivity() {
     }
 
     private fun prepareCurrent() {
-        val video = videos.getOrNull(currentIndex) ?: return
-        val mediaItem = MediaItem.Builder()
-            .setMediaId(video.key)
-            .setUri(video.url)
-            .build()
+        val mediaItem = mediaItems.getOrNull(currentIndex) ?: return
 
         val preloaded = preloadManager.getMediaSource(mediaItem)
         if (preloaded != null) {
