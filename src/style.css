@@ -1314,3 +1314,46 @@ article > span {
     padding: 7px 6px;
   }
 }
+
+
+/* Native Android background upload status */
+.nativeUploadBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #2c2c2c;
+  background: #0d0d0d;
+}
+
+.nativeUploadBar div {
+  min-width: 0;
+}
+
+.nativeUploadBar b,
+.nativeUploadBar span {
+  display: block;
+}
+
+.nativeUploadBar b {
+  font-size: 8px;
+  letter-spacing: 0.13em;
+  color: #8b8b8b;
+}
+
+.nativeUploadBar span {
+  margin-top: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.nativeUploadBar strong {
+  flex: 0 0 auto;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 20px;
+  font-weight: 400;
+}
