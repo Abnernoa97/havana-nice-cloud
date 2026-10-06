@@ -158,6 +158,32 @@ h2 {
   font-size: 48px;
 }
 
+.capacityGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0 12px;
+}
+
+.capacityGrid > div {
+  min-width: 0;
+  padding: 14px 0 10px;
+  border-top: 1px solid #2d2d2d;
+}
+
+.capacityGrid small {
+  display: block;
+  color: #777;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+}
+
+.capacityGrid strong {
+  margin: 8px 0 0;
+  font-size: clamp(24px, 7vw, 38px);
+  line-height: 1;
+}
+
 .capacity em {
   color: #777;
   font-size: 12px;
@@ -247,6 +273,100 @@ article > span {
   padding: 30px 2px;
 }
 
+.uploadPanel {
+  padding: 30px 2px 10px;
+}
+
+.uploadPanel > small {
+  display: block;
+  color: #888;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+
+.uploadPanel h3 {
+  margin: 8px 0 12px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 30px;
+  font-weight: 400;
+}
+
+.uploadPanel p {
+  margin: 0 0 24px;
+  color: #999;
+  line-height: 1.55;
+}
+
+.filePicker {
+  display: block;
+  width: 100%;
+  border: 1px solid #555;
+  padding: 16px;
+  color: #f5f2e9;
+  text-align: center;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
+
+.filePicker input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.uploadSummary {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px 0;
+  border-bottom: 1px solid #222;
+}
+
+.uploadSummary b {
+  font-weight: 400;
+}
+
+.uploadSummary span {
+  color: #999;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+.uploadStatus {
+  margin-top: 18px;
+  padding: 14px 0;
+  border-top: 1px solid #2c2c2c;
+  color: #d9d9d9;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.uploadStatus.success {
+  color: #d8ead2;
+}
+
+.uploadStatus small {
+  display: block;
+  margin-top: 6px;
+  color: #777;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
+.uploadAction {
+  width: 100%;
+  margin-top: 18px;
+  border: 1px solid #f5f2e9;
+  background: transparent;
+  color: #f5f2e9;
+  padding: 16px;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
+
 .notice b {
   display: block;
   margin-bottom: 8px;
@@ -293,6 +413,14 @@ article > span {
 
   article {
     align-items: flex-start;
+  }
+
+  .capacityGrid {
+    gap: 8px;
+  }
+
+  .capacityGrid strong {
+    font-size: clamp(20px, 7vw, 30px);
   }
 }
 
