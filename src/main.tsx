@@ -1,4 +1,4 @@
-import { FormEvent, StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
@@ -491,19 +491,19 @@ function App() {
     setViewDensity((current) => ((current + 1) % 4) as 0 | 1 | 2 | 3);
   }
 
-  function touchDistance(touches: React.TouchList) {
+  function touchDistance(touches: TouchList) {
     const first = touches.item(0);
     const second = touches.item(1);
     if (!first || !second) return null;
     return Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY);
   }
 
-  function handleGalleryTouchStart(event: React.TouchEvent<HTMLDivElement>) {
+  function handleGalleryTouchStart(event: ReactTouchEvent<HTMLDivElement>) {
     if (event.touches.length !== 2) return;
     pinchDistanceRef.current = touchDistance(event.touches);
   }
 
-  function handleGalleryTouchMove(event: React.TouchEvent<HTMLDivElement>) {
+  function handleGalleryTouchMove(event: ReactTouchEvent<HTMLDivElement>) {
     if (event.touches.length !== 2 || pinchDistanceRef.current === null) return;
 
     const distance = touchDistance(event.touches);
@@ -521,7 +521,7 @@ function App() {
     }
   }
 
-  function handleGalleryTouchEnd(event: React.TouchEvent<HTMLDivElement>) {
+  function handleGalleryTouchEnd(event: ReactTouchEvent<HTMLDivElement>) {
     if (event.touches.length < 2) {
       pinchDistanceRef.current = null;
     }
