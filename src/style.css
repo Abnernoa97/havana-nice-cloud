@@ -297,6 +297,33 @@ article > span {
   line-height: 1.55;
 }
 
+.eventField {
+  display: block;
+  margin-bottom: 12px;
+}
+
+.eventField > span {
+  display: block;
+  margin-bottom: 8px;
+  color: #888;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+}
+
+.eventField input {
+  width: 100%;
+  border: 1px solid #444;
+  border-radius: 0;
+  outline: none;
+  background: #0d0d0d;
+  color: #f5f2e9;
+  padding: 15px;
+}
+
+.eventField input:focus {
+  border-color: #f5f2e9;
+}
+
 .filePicker {
   display: block;
   width: 100%;
