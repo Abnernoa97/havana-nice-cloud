@@ -16,7 +16,8 @@ body {
   background: #080808;
 }
 
-button {
+button,
+input {
   font: inherit;
 }
 
@@ -25,49 +26,111 @@ button:disabled {
   opacity: 0.38;
 }
 
-.shell {
+.shell,
+.gate {
   width: min(680px, 100%);
   margin: 0 auto;
   padding: 42px 22px 80px;
 }
 
-.hero {
-  padding: 20px 0 34px;
-  border-bottom: 1px solid #333;
+.gate {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  justify-content: center;
 }
 
+.gate small,
 .hero small,
 .capacity span,
 .title small,
 article small,
-.modal small {
+.modal small,
+.gate label {
   display: block;
   color: #aaa;
   font-size: 10px;
   letter-spacing: 0.18em;
 }
 
-h1,
+.gate h1,
+.hero h1,
 h2,
 .capacity strong {
   font-family: Georgia, 'Times New Roman', serif;
   font-weight: 400;
 }
 
-h1 {
+.gate h1,
+.hero h1 {
   margin: 7px 0;
   font-size: 38px;
   letter-spacing: 0.16em;
 }
 
-h2 {
-  margin: 5px 0 14px;
-}
-
-p {
+.gate p,
+.hero p,
+.modal p,
+.notice p {
   margin: 0;
   color: #999;
   line-height: 1.55;
+}
+
+.gate form {
+  margin-top: 36px;
+}
+
+.gate input {
+  width: 100%;
+  margin: 9px 0 12px;
+  border: 1px solid #444;
+  border-radius: 0;
+  outline: none;
+  background: #0d0d0d;
+  color: #fff;
+  padding: 15px;
+}
+
+.gate input:focus {
+  border-color: #f5f2e9;
+}
+
+.gate button {
+  width: 100%;
+  border: 1px solid #555;
+  background: transparent;
+  color: #fff;
+  padding: 14px;
+  letter-spacing: 0.12em;
+}
+
+.loginError {
+  margin: 0 0 12px;
+  color: #e7b0aa;
+  font-size: 12px;
+}
+
+.hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px 0 34px;
+  border-bottom: 1px solid #333;
+}
+
+.logout {
+  border: 0;
+  background: transparent;
+  color: #777;
+  padding: 5px 0;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+h2 {
+  margin: 5px 0 14px;
 }
 
 .capacity {
