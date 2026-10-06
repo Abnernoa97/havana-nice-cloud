@@ -987,8 +987,8 @@ function App() {
       )}
 
       {showStorageInfo && (
-        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Almacenamiento">
-          <div className="modal">
+        <div className="backdrop profileBackdrop" role="dialog" aria-modal="true" aria-label="Almacenamiento">
+          <div className="modal profileModal">
             <small>ALMACENAMIENTO</small>
             <h2>{formatStorage(availableBytes)} disponibles</h2>
             <div className="storageModalStats">
