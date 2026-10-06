@@ -11,8 +11,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
-import android.widget.ImageView
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -21,14 +21,14 @@ import androidx.activity.OnBackPressedCallback
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.preload.DefaultPreloadManager
-import androidx.media3.exoplayer.source.preload.TargetPreloadStatusControl
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.RecyclerView
@@ -37,16 +37,14 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
-import kotlin.math.abs
 
 @UnstableApi
 class NativeVideoActivity : ComponentActivity() {
     private lateinit var pager: ViewPager2
     private lateinit var playerView: PlayerView
     private lateinit var player: ExoPlayer
-    private lateinit var preloadManager: DefaultPreloadManager
-    private lateinit var preloadControl: CarouselPreloadControl
     private lateinit var mediaCache: SimpleCache
+    private lateinit var thumbnailLoader: ThumbnailLoader
 
     private lateinit var playIndicator: TextView
     private lateinit var timeline: LinearLayout
@@ -54,15 +52,12 @@ class NativeVideoActivity : ComponentActivity() {
     private lateinit var durationTime: TextView
     private lateinit var seekBar: SeekBar
     private lateinit var counter: TextView
-    private lateinit var thumbnailLoader: ThumbnailLoader
 
     private val handler = Handler(Looper.getMainLooper())
     private val videos = mutableListOf<NativeVideoItem>()
-    private val mediaItems = mutableListOf<MediaItem>()
     private var currentIndex = 0
     private var pendingIndex = 0
     private var userSeeking = false
-    private var pagerState = ViewPager2.SCROLL_STATE_IDLE
 
     private val progressUpdater = object : Runnable {
         override fun run() {
@@ -73,103 +68,114 @@ class NativeVideoActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enterImmersiveMode()
 
-        val payload = intent.getStringExtra(EXTRA_PAYLOAD).orEmpty()
-        val cookie = intent.getStringExtra(EXTRA_COOKIE).orEmpty()
-        parsePayload(payload)
+        runCatching {
+            enterImmersiveMode()
 
-        if (videos.isEmpty()) {
-            finish()
-            return
-        }
+            val payload = intent.getStringExtra(EXTRA_PAYLOAD).orEmpty()
+            val cookie = intent.getStringExtra(EXTRA_COOKIE).orEmpty()
+            parsePayload(payload)
 
-        thumbnailLoader = ThumbnailLoader(cookie)
+            if (videos.isEmpty()) {
+                finish()
+                return
+            }
 
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("HAVANA NICE CLOUD Android")
-            .setDefaultRequestProperties(
-                buildMap {
-                    if (cookie.isNotBlank()) put("Cookie", cookie)
-                    put("Accept-Encoding", "identity")
+            pendingIndex = currentIndex
+            thumbnailLoader = ThumbnailLoader(cookie)
+
+            val httpFactory = DefaultHttpDataSource.Factory()
+                .setUserAgent("HAVANA NICE CLOUD Android")
+                .setDefaultRequestProperties(
+                    buildMap {
+                        if (cookie.isNotBlank()) put("Cookie", cookie)
+                        put("Accept-Encoding", "identity")
+                    },
+                )
+
+            mediaCache = SimpleCache(
+                java.io.File(cacheDir, "media3_video_cache"),
+                LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
+                StandaloneDatabaseProvider(this),
+            )
+
+            val cacheFactory = CacheDataSource.Factory()
+                .setCache(mediaCache)
+                .setUpstreamDataSourceFactory(httpFactory)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    12_000,
+                    60_000,
+                    500,
+                    1_000,
+                )
+                .setBackBuffer(5_000, true)
+                .build()
+
+            player = ExoPlayer.Builder(this)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
+                .setLoadControl(loadControl)
+                .build()
+                .apply {
+                    setMediaItems(
+                        videos.map {
+                            MediaItem.Builder()
+                                .setMediaId(it.key)
+                                .setUri(it.url)
+                                .build()
+                        },
+                        currentIndex,
+                        0L,
+                    )
+                    setPauseAtEndOfMediaItems(true)
+                    preloadConfiguration = ExoPlayer.PreloadConfiguration(5_000_000L)
+                    playWhenReady = false
+                    prepare()
+                }
+
+            buildUi()
+            pager.setCurrentItem(currentIndex, false)
+
+            pager.post {
+                attachPlayerTo(currentIndex)
+            }
+
+            player.addListener(
+                object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        playIndicator.visibility = if (isPlaying) View.GONE else View.VISIBLE
+                    }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) {
+                            timeline.visibility = View.VISIBLE
+                            updateProgress()
+                        }
+                    }
+
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        player.pause()
+                        playIndicator.text = "↻"
+                        playIndicator.visibility = View.VISIBLE
+                    }
                 },
             )
 
-        mediaCache = SimpleCache(
-            java.io.File(cacheDir, "media3_video_cache"),
-            LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
-            StandaloneDatabaseProvider(this),
-        )
+            handler.post(progressUpdater)
 
-        pendingIndex = currentIndex
-        preloadControl = CarouselPreloadControl(currentIndex)
-
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                12_000,
-                60_000,
-                300,
-                900,
-            )
-            .setBackBuffer(5_000, true)
-            .setPlayerTargetBufferBytes("preload", 64 * 1024 * 1024)
-            .build()
-
-        val preloadBuilder = DefaultPreloadManager.Builder(this, preloadControl)
-            .setDataSourceFactory(httpFactory)
-            .setCache(mediaCache)
-            .setLoadControl(loadControl)
-
-        preloadManager = preloadBuilder.build()
-        player = preloadBuilder.buildExoPlayer()
-
-        mediaItems += videos.map {
-            MediaItem.Builder()
-                .setMediaId(it.key)
-                .setUri(it.url)
-                .setMediaMetadata(
-                    androidx.media3.common.MediaMetadata.Builder()
-                        .setTitle(it.name)
-                        .build(),
-                )
-                .build()
-        }
-
-        preloadManager.addMediaItems(mediaItems, mediaItems.indices.toList())
-        preloadManager.setCurrentPlayingIndex(currentIndex)
-
-        buildUi()
-        pager.setCurrentItem(currentIndex, false)
-        pager.post {
-            attachPlayerTo(currentIndex)
-            prepareCurrent()
-        }
-
-        player.addListener(
-            object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    playIndicator.visibility = if (isPlaying) View.GONE else View.VISIBLE
-                }
-
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_READY) {
-                        timeline.visibility = View.VISIBLE
-                        updateProgress()
+            onBackPressedDispatcher.addCallback(
+                this,
+                object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() {
+                        finish()
                     }
-                }
-            },
-        )
-
-        handler.post(progressUpdater)
-
-        onBackPressedDispatcher.addCallback(
-            this,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    finish()
-                }
-            },
-        )
+                },
+            )
+        }.onFailure {
+            finish()
+        }
     }
 
     private fun buildUi() {
@@ -200,9 +206,7 @@ class NativeVideoActivity : ComponentActivity() {
             setBackgroundColor(Color.TRANSPARENT)
             player = this@NativeVideoActivity.player
             isClickable = true
-            setOnClickListener {
-                togglePlayback()
-            }
+            setOnClickListener { togglePlayback() }
         }
 
         playIndicator = TextView(this).apply {
@@ -212,7 +216,8 @@ class NativeVideoActivity : ComponentActivity() {
             setTextColor(Color.rgb(25, 21, 17))
             setBackgroundColor(Color.argb(205, 246, 240, 232))
             alpha = 0.94f
-            isClickable = false
+            isClickable = true
+            setOnClickListener { togglePlayback() }
         }
 
         root.addView(
@@ -326,8 +331,6 @@ class NativeVideoActivity : ComponentActivity() {
         pager.registerOnPageChangeCallback(
             object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageScrollStateChanged(state: Int) {
-                    pagerState = state
-
                     when (state) {
                         ViewPager2.SCROLL_STATE_DRAGGING -> {
                             player.pause()
@@ -338,16 +341,15 @@ class NativeVideoActivity : ComponentActivity() {
                         ViewPager2.SCROLL_STATE_IDLE -> {
                             if (pendingIndex != currentIndex) {
                                 currentIndex = pendingIndex
-                                player.pause()
-                                player.clearMediaItems()
+                                player.seekTo(currentIndex, 0L)
                             }
 
                             counter.text = "${currentIndex + 1} / ${videos.size}"
-                            preloadControl.currentPlayingIndex = currentIndex
-                            preloadManager.setCurrentPlayingIndex(currentIndex)
-
                             attachPlayerTo(currentIndex)
-                            prepareCurrent()
+                            playIndicator.text = "▶"
+                            playIndicator.visibility = View.VISIBLE
+                            timeline.visibility = View.VISIBLE
+                            updateProgress()
                         }
                     }
                 }
@@ -356,39 +358,9 @@ class NativeVideoActivity : ComponentActivity() {
                     if (position !in videos.indices) return
                     pendingIndex = position
                     counter.text = "${position + 1} / ${videos.size}"
-                    preloadControl.currentPlayingIndex = position
-                    preloadManager.setCurrentPlayingIndex(position)
-                }
-
-                override fun onPageScrolled(
-                    position: Int,
-                    positionOffset: Float,
-                    positionOffsetPixels: Int,
-                ) {
-                    if (pagerState == ViewPager2.SCROLL_STATE_IDLE) return
-                    playIndicator.visibility = View.GONE
                 }
             },
         )
-    }
-
-    private fun prepareCurrent() {
-        val mediaItem = mediaItems.getOrNull(currentIndex) ?: return
-
-        val preloaded = preloadManager.getMediaSource(mediaItem)
-        if (preloaded != null) {
-            player.setMediaSource(preloaded)
-        } else {
-            player.setMediaItem(mediaItem)
-        }
-
-        player.playWhenReady = false
-        player.prepare()
-        playIndicator.visibility = View.VISIBLE
-        timeline.visibility = View.VISIBLE
-        seekBar.progress = 0
-        currentTime.text = "0:00"
-        durationTime.text = "0:00"
     }
 
     private fun attachPlayerTo(position: Int) {
@@ -408,12 +380,18 @@ class NativeVideoActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
             ),
         )
+        playerView.bringToFront()
     }
 
     private fun togglePlayback() {
+        if (!::player.isInitialized) return
+
         if (player.isPlaying) {
             player.pause()
         } else {
+            if (player.playbackState == Player.STATE_ENDED) {
+                player.seekTo(0L)
+            }
             player.play()
         }
     }
@@ -514,9 +492,6 @@ class NativeVideoActivity : ComponentActivity() {
         if (::player.isInitialized) {
             player.release()
         }
-        if (::preloadManager.isInitialized) {
-            preloadManager.release()
-        }
         if (::thumbnailLoader.isInitialized) {
             thumbnailLoader.shutdown()
         }
@@ -532,23 +507,6 @@ class NativeVideoActivity : ComponentActivity() {
         val url: String,
         val thumbnailUrl: String,
     )
-
-    private class CarouselPreloadControl(
-        var currentPlayingIndex: Int,
-    ) : TargetPreloadStatusControl<Int, DefaultPreloadManager.PreloadStatus> {
-        override fun getTargetPreloadStatus(
-            rankingData: Int,
-        ): DefaultPreloadManager.PreloadStatus {
-            val distance = abs(rankingData - currentPlayingIndex)
-
-            return when (distance) {
-                1 -> DefaultPreloadManager.PreloadStatus.specifiedRangeLoaded(5_000L)
-                2 -> DefaultPreloadManager.PreloadStatus.PRELOAD_STATUS_TRACKS_SELECTED
-                3, 4 -> DefaultPreloadManager.PreloadStatus.PRELOAD_STATUS_SOURCE_PREPARED
-                else -> DefaultPreloadManager.PreloadStatus.PRELOAD_STATUS_NOT_PRELOADED
-            }
-        }
-    }
 
     private class VideoPagerAdapter(
         private val items: List<NativeVideoItem>,
