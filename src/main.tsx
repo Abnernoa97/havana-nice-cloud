@@ -381,24 +381,41 @@ function App() {
 
     const KiB = 1024;
     const MiB = 1024 * KiB;
-    const minChunkSize = 1 * MiB;
-    const maxChunkSize = 8 * MiB;
-    const chunkStep = 256 * KiB;
     const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
     const uploadedBytes = new Map<number, number>();
     const batchStarted = performance.now();
     let completed = 0;
 
-    const clampChunkSize = (bytes: number) => {
-      const rounded = Math.max(chunkStep, Math.floor(bytes / chunkStep) * chunkStep);
-      return Math.min(maxChunkSize, Math.max(minChunkSize, rounded));
+    const pendingEntries = files.map((file, index) => ({
+      id: `${Date.now()}:${index}:${file.name}:${file.size}`,
+      name: file.name,
+      size: file.size,
+      type: file.type,
+      folderKey: currentFolderKey,
+    }));
+
+    try {
+      window.localStorage.setItem('hn_pending_uploads', JSON.stringify(pendingEntries));
+    } catch {
+      // Recovery metadata is optional.
+    }
+
+    const removePending = (id: string) => {
+      const index = pendingEntries.findIndex((entry) => entry.id === id);
+      if (index >= 0) pendingEntries.splice(index, 1);
+
+      try {
+        if (pendingEntries.length) {
+          window.localStorage.setItem('hn_pending_uploads', JSON.stringify(pendingEntries));
+        } else {
+          window.localStorage.removeItem('hn_pending_uploads');
+        }
+      } catch {
+        // Ignore local storage failures.
+      }
     };
 
-    const updateOverallProgress = (
-      index: number,
-      bytesForFile: number,
-      retrying = false,
-    ) => {
+    const updateOverallProgress = (index: number, bytesForFile: number, retrying = false) => {
       const previous = uploadedBytes.get(index) ?? 0;
       uploadedBytes.set(index, Math.max(previous, bytesForFile));
 
@@ -424,33 +441,88 @@ function App() {
       );
     };
 
-    const sendChunk = (
-      uploadKey: string,
-      offset: number,
-      chunk: Blob,
-      fileIndex: number,
+    const registerUploadedFile = async (
+      file: File,
+      account: { id: string; email: string; displayName: string },
+      uploaded: { id?: string; name?: string; size?: string; mimeType?: string },
+      index: number,
+      pendingId: string,
+    ) => {
+      if (!uploaded.id) {
+        throw new Error('Google Drive no devolvió el identificador del archivo.');
+      }
+
+      const registerResponse = await fetch('/api/media/register', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          remoteId: uploaded.id,
+          accountId: account.id,
+          accountEmail: account.email,
+          name: uploaded.name || file.name,
+          size: Number(uploaded.size ?? file.size),
+          mimeType: uploaded.mimeType || file.type || 'application/octet-stream',
+          eventName: currentFolder?.name || 'RAÍZ',
+          folderKey: currentFolderKey,
+        }),
+      });
+
+      if (!registerResponse.ok) {
+        throw new Error(`El archivo se subió, pero no se pudo registrar ${file.name}.`);
+      }
+
+      const registered = await registerResponse.json() as { item: MediaRecord };
+      setMediaItems((current) => [
+        registered.item,
+        ...current.filter((item) => item.key !== registered.item.key),
+      ]);
+
+      completed += 1;
+      uploadedBytes.set(index, file.size);
+      removePending(pendingId);
+      updateOverallProgress(index, file.size);
+
+      void fetch('/api/google/accounts/refresh', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: account.id }),
+      }).then(async (response) => {
+        if (!response.ok) return;
+        const data = await response.json() as { accounts: GoogleAccount[] };
+        setGoogleAccounts(data.accounts);
+      }).catch(() => undefined);
+    };
+
+    const fastUpload = (
+      file: File,
+      index: number,
     ) => new Promise<{
-      complete: boolean;
-      nextOffset?: number;
-      file?: {
+      file: {
         id?: string;
         name?: string;
         size?: string;
         mimeType?: string;
       };
+      account: {
+        id: string;
+        email: string;
+        displayName: string;
+      };
     }>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/google/upload/chunk');
+      xhr.open('POST', '/api/google/upload/fast');
       xhr.withCredentials = true;
-      xhr.timeout = 180_000;
+      xhr.timeout = 300_000;
       xhr.setRequestHeader('content-type', 'application/octet-stream');
-      xhr.setRequestHeader('x-upload-key', uploadKey);
-      xhr.setRequestHeader('x-upload-start', String(offset));
-      xhr.setRequestHeader('x-upload-length', String(chunk.size));
+      xhr.setRequestHeader('x-file-name', encodeURIComponent(file.name));
+      xhr.setRequestHeader('x-file-size', String(file.size));
+      xhr.setRequestHeader('x-file-type', file.type || 'application/octet-stream');
 
       xhr.upload.onprogress = (event) => {
         if (!event.lengthComputable) return;
-        updateOverallProgress(fileIndex, offset + event.loaded);
+        updateOverallProgress(index, event.loaded);
       };
 
       xhr.onload = () => {
@@ -469,12 +541,10 @@ function App() {
       xhr.onerror = () => reject(new Error('Error de conexión durante la subida.'));
       xhr.ontimeout = () => reject(new Error('La conexión tardó demasiado.'));
 
-      xhr.send(chunk);
+      xhr.send(file);
     });
 
-    const uploadOne = async (file: File, index: number) => {
-      updateOverallProgress(index, 0);
-
+    const resumableUpload = async (file: File, index: number) => {
       const sessionResponse = await fetch('/api/google/upload/session', {
         method: 'POST',
         credentials: 'same-origin',
@@ -503,6 +573,8 @@ function App() {
         };
       };
 
+      let offset = 0;
+      const chunkSize = Math.max(4 * MiB, Math.min(8 * MiB, session.chunkSize || 8 * MiB));
       let uploaded: {
         id?: string;
         name?: string;
@@ -510,15 +582,10 @@ function App() {
         mimeType?: string;
       } | null = null;
 
-      let offset = 0;
-      let chunkSize = clampChunkSize(session.chunkSize || 4 * MiB);
-      let smoothedBytesPerSecond = 0;
-
       while (offset < file.size) {
         const end = Math.min(file.size, offset + chunkSize);
         const chunk = file.slice(offset, end);
-
-        let chunkResult: {
+        let result: {
           complete: boolean;
           nextOffset?: number;
           file?: {
@@ -530,112 +597,127 @@ function App() {
         } | null = null;
 
         let lastError: unknown = null;
-        let attemptsUsed = 0;
-        const chunkStarted = performance.now();
 
-        for (let attempt = 0; attempt < 4; attempt += 1) {
-          attemptsUsed = attempt + 1;
-
+        for (let attempt = 0; attempt < 3; attempt += 1) {
           try {
-            if (attempt > 0) {
-              updateOverallProgress(index, offset, true);
-            }
+            if (attempt > 0) updateOverallProgress(index, offset, true);
 
-            chunkResult = await sendChunk(
-              session.uploadKey,
-              offset,
-              chunk,
-              index,
-            );
+            result = await new Promise((resolve, reject) => {
+              const xhr = new XMLHttpRequest();
+              xhr.open('POST', '/api/google/upload/chunk');
+              xhr.withCredentials = true;
+              xhr.timeout = 300_000;
+              xhr.setRequestHeader('content-type', 'application/octet-stream');
+              xhr.setRequestHeader('x-upload-key', session.uploadKey);
+              xhr.setRequestHeader('x-upload-start', String(offset));
+              xhr.setRequestHeader('x-upload-length', String(chunk.size));
+
+              xhr.upload.onprogress = (event) => {
+                if (!event.lengthComputable) return;
+                updateOverallProgress(index, offset + event.loaded);
+              };
+
+              xhr.onload = () => {
+                if (xhr.status < 200 || xhr.status >= 300) {
+                  reject(new Error(`HTTP ${xhr.status}`));
+                  return;
+                }
+
+                try {
+                  resolve(JSON.parse(xhr.responseText));
+                } catch {
+                  reject(new Error('Respuesta inválida durante la subida.'));
+                }
+              };
+
+              xhr.onerror = () => reject(new Error('Error de conexión durante la subida.'));
+              xhr.ontimeout = () => reject(new Error('La conexión tardó demasiado.'));
+              xhr.send(chunk);
+            });
+
             break;
           } catch (error) {
             lastError = error;
-            await new Promise((resolve) => setTimeout(resolve, 450 * (attempt + 1)));
+            await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
           }
         }
 
-        if (!chunkResult) {
-          throw lastError instanceof Error
-            ? lastError
-            : new Error(`No se pudo subir ${file.name}.`);
+        if (!result) {
+          throw lastError instanceof Error ? lastError : new Error(`No se pudo subir ${file.name}.`);
         }
 
-        if (chunkResult.complete) {
-          uploaded = chunkResult.file ?? null;
-          uploadedBytes.set(index, file.size);
+        if (result.complete) {
+          uploaded = result.file ?? null;
           break;
         }
 
-        offset = chunkResult.nextOffset ?? end;
-        const elapsedSeconds = Math.max(0.1, (performance.now() - chunkStarted) / 1000);
-        const currentBytesPerSecond = chunk.size / elapsedSeconds;
-
-        smoothedBytesPerSecond = smoothedBytesPerSecond > 0
-          ? (smoothedBytesPerSecond * 0.7) + (currentBytesPerSecond * 0.3)
-          : currentBytesPerSecond;
-
-        // Target roughly 10–12 seconds per chunk.
-        // This avoids the old pattern: giant chunk -> timeout -> retry -> pause.
-        const targetChunk = clampChunkSize(smoothedBytesPerSecond * 11);
-
-        if (attemptsUsed > 1) {
-          chunkSize = Math.max(minChunkSize, clampChunkSize(targetChunk / 2));
-        } else {
-          chunkSize = targetChunk;
-        }
-
+        offset = result.nextOffset ?? end;
         updateOverallProgress(index, offset);
       }
 
-      if (!uploaded?.id) {
-        throw new Error('Google Drive no devolvió el identificador del archivo.');
-      }
-
-      const registerResponse = await fetch('/api/media/register', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          remoteId: uploaded.id,
-          accountId: session.account.id,
-          accountEmail: session.account.email,
-          name: uploaded.name || file.name,
-          size: Number(uploaded.size ?? file.size),
-          mimeType: uploaded.mimeType || file.type || 'application/octet-stream',
-          eventName: currentFolder?.name || 'RAÍZ',
-          folderKey: currentFolderKey,
-        }),
-      });
-
-      if (!registerResponse.ok) {
-        throw new Error(`El archivo se subió, pero no se pudo registrar ${file.name}.`);
-      }
-
-      const registered = await registerResponse.json() as { item: MediaRecord };
-      setMediaItems((current) => [
-        registered.item,
-        ...current.filter((item) => item.key !== registered.item.key),
-      ]);
-
-      completed += 1;
-      uploadedBytes.set(index, file.size);
-      updateOverallProgress(index, file.size);
-
-      void fetch('/api/google/accounts/refresh', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: session.account.id }),
-      }).then(async (response) => {
-        if (!response.ok) return;
-        const data = await response.json() as { accounts: GoogleAccount[] };
-        setGoogleAccounts(data.accounts);
-      }).catch(() => undefined);
+      return {
+        file: uploaded ?? {},
+        account: session.account,
+      };
     };
 
+    let wakeLock: { release(): Promise<void> } | null = null;
+
     try {
-      const containsVideo = files.some((file) => file.type.startsWith('video/'));
-      const concurrency = Math.min(files.length, containsVideo ? 1 : 2);
+      if ('wakeLock' in navigator) {
+        wakeLock = await (navigator as Navigator & {
+          wakeLock: { request(type: 'screen'): Promise<{ release(): Promise<void> }> };
+        }).wakeLock.request('screen').catch(() => null);
+      }
+
+      const uploadOne = async (file: File, index: number) => {
+        updateOverallProgress(index, 0);
+        const pendingId = pendingEntries[index]?.id ?? '';
+
+        // Photos and files under 80 MB go through one continuous stream.
+        // Large videos keep the resumable path.
+        const useFastPath = file.type.startsWith('image/') || file.size <= 80 * MiB;
+
+        let result: {
+          file: {
+            id?: string;
+            name?: string;
+            size?: string;
+            mimeType?: string;
+          };
+          account: {
+            id: string;
+            email: string;
+            displayName: string;
+          };
+        };
+
+        if (useFastPath) {
+          let fastError: unknown = null;
+          result = null as unknown as typeof result;
+
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            try {
+              if (attempt > 0) updateOverallProgress(index, 0, true);
+              result = await fastUpload(file, index);
+              fastError = null;
+              break;
+            } catch (error) {
+              fastError = error;
+              await new Promise((resolve) => setTimeout(resolve, 700));
+            }
+          }
+
+          if (fastError) throw fastError;
+        } else {
+          result = await resumableUpload(file, index);
+        }
+
+        await registerUploadedFile(file, result.account, result.file, index, pendingId);
+      };
+
+      const onlyImages = files.every((file) => file.type.startsWith('image/'));
+      const concurrency = Math.min(files.length, onlyImages ? 3 : 2);
       let nextIndex = 0;
 
       const worker = async () => {
@@ -650,13 +732,23 @@ function App() {
         Array.from({ length: concurrency }, () => worker()),
       );
 
+      try {
+        window.localStorage.removeItem('hn_pending_uploads');
+      } catch {
+        // Ignore local storage failures.
+      }
+
       setUploadMessage(
         `${files.length} archivo${files.length === 1 ? '' : 's'} subido${files.length === 1 ? '' : 's'}.`,
       );
+
       void loadPrivateData();
     } catch (error) {
       setUploadMessage(error instanceof Error ? error.message : 'La subida falló.');
     } finally {
+      if (wakeLock) {
+        void wakeLock.release().catch(() => undefined);
+      }
       setUploading(false);
     }
   }
