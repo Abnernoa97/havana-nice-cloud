@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT_DIR"
 
-GRADLE_VERSION="8.9"
+GRADLE_VERSION="8.11.1"
 CMDLINE_TOOLS_VERSION="15859902"
 OUT_NAME="HAVANA-NICE-CLOUD-Media3-v1.1.0-debug.apk"
 LOCAL_SDK="$ROOT_DIR/.android-sdk"
@@ -66,7 +66,7 @@ ensure_sdk_packages() {
 
   "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses || true
 
-  "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT"     "platform-tools"     "platforms;android-35"     "build-tools;35.0.0"
+  "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT"     "platform-tools"     "platforms;android-36"     "build-tools;35.0.0"
 }
 
 run_gradle() {
