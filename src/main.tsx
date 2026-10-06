@@ -151,6 +151,10 @@ function App() {
     window.matchMedia('(display-mode: standalone)').matches,
   );
   const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState('');
+  const [uploadDestination, setUploadDestination] = useState('');
 
   const loadPrivateData = useCallback(async () => {
     const [googleResponse, accountsResponse] = await Promise.all([
@@ -204,6 +208,18 @@ function App() {
     [googleAccounts],
   );
 
+  const usedBytes = useMemo(
+    () => googleAccounts.reduce((total, account) => total + (account.quotaUsage ?? 0), 0),
+    [googleAccounts],
+  );
+
+  const availableBytes = Math.max(0, connectedBytes - usedBytes);
+
+  const selectedBytes = useMemo(
+    () => selectedFiles.reduce((total, file) => total + file.size, 0),
+    [selectedFiles],
+  );
+
   const oauthMessage = new URLSearchParams(window.location.search).get('google');
 
   async function login(event: FormEvent) {
@@ -252,6 +268,91 @@ function App() {
     }
 
     setShowInstallHelp(true);
+  }
+
+  async function uploadFiles() {
+    if (!selectedFiles.length || uploading) {
+      return;
+    }
+
+    setUploading(true);
+    setUploadDestination('');
+
+    try {
+      for (let index = 0; index < selectedFiles.length; index += 1) {
+        const file = selectedFiles[index];
+        setUploadMessage(`Preparing ${index + 1} of ${selectedFiles.length}: ${file.name}`);
+
+        const sessionResponse = await fetch('/api/google/upload/session', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            name: file.name,
+            size: file.size,
+            type: file.type || 'application/octet-stream',
+          }),
+        });
+
+        if (!sessionResponse.ok) {
+          const data = await sessionResponse.json().catch(() => ({})) as { error?: string };
+
+          if (sessionResponse.status === 413) {
+            throw new Error('No connected Google Drive account has enough free space for this file.');
+          }
+
+          throw new Error(data.error || 'Could not prepare the Google Drive upload.');
+        }
+
+        const session = await sessionResponse.json() as {
+          sessionUrl: string;
+          account: {
+            id: string;
+            email: string;
+            displayName: string;
+          };
+        };
+
+        setUploadDestination(session.account.email);
+        setUploadMessage(`Uploading ${index + 1} of ${selectedFiles.length} automatically…`);
+
+        const uploadResponse = await fetch(session.sessionUrl, {
+          method: 'PUT',
+          headers: {
+            'content-type': file.type || 'application/octet-stream',
+          },
+          body: file,
+        });
+
+        if (!uploadResponse.ok) {
+          throw new Error(`Upload failed for ${file.name}.`);
+        }
+
+        const refreshResponse = await fetch('/api/google/accounts/refresh', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ id: session.account.id }),
+        });
+
+        if (refreshResponse.ok) {
+          const refreshed = await refreshResponse.json() as { accounts: GoogleAccount[] };
+          setGoogleAccounts(refreshed.accounts);
+        }
+      }
+
+      setUploadMessage(`${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'} uploaded successfully.`);
+      setSelectedFiles([]);
+      setUploadDestination('');
+    } catch (error) {
+      setUploadMessage(error instanceof Error ? error.message : 'Upload failed.');
+    } finally {
+      setUploading(false);
+    }
   }
 
   async function logout() {
@@ -324,14 +425,32 @@ function App() {
 
       <section className="capacity" aria-label="Storage capacity">
         <span>{googleAccounts.length ? 'CONNECTED GOOGLE CAPACITY' : 'PLANNED FREE CAPACITY'}</span>
-        <strong>
-          {googleAccounts.length ? formatBytes(connectedBytes) : `${totalNominalFreeGB} GB`}
-        </strong>
-        <em>
-          {googleAccounts.length
-            ? `${googleAccounts.length} Google Drive account${googleAccounts.length === 1 ? '' : 's'} connected.`
-            : 'Nominal provider allowance before existing account usage.'}
-        </em>
+        {googleAccounts.length ? (
+          <>
+            <div className="capacityGrid">
+              <div>
+                <small>TOTAL</small>
+                <strong>{formatBytes(connectedBytes)}</strong>
+              </div>
+              <div>
+                <small>USED</small>
+                <strong>{formatBytes(usedBytes)}</strong>
+              </div>
+              <div>
+                <small>AVAILABLE</small>
+                <strong>{formatBytes(availableBytes)}</strong>
+              </div>
+            </div>
+            <em>
+              {googleAccounts.length} Google Drive account{googleAccounts.length === 1 ? '' : 's'} connected.
+            </em>
+          </>
+        ) : (
+          <>
+            <strong>{totalNominalFreeGB} GB</strong>
+            <em>Nominal provider allowance before existing account usage.</em>
+          </>
+        )}
       </section>
 
       {oauthMessage === 'connected' && (
@@ -364,7 +483,7 @@ function App() {
           </button>
         </div>
 
-        {googleAccounts.map((account) => (
+        {view !== 'UPLOAD' && googleAccounts.map((account) => (
           <article key={account.id}>
             <div>
               <b>{account.displayName}</b>
@@ -380,6 +499,54 @@ function App() {
           <div className="notice">
             <b>Connect storage first.</b>
             <p>Uploads stay disabled until the first provider is securely connected.</p>
+          </div>
+        )}
+
+        {view === 'UPLOAD' && googleAccounts.length > 0 && (
+          <div className="uploadPanel">
+            <small>AUTOMATIC STORAGE ROUTING</small>
+            <h3>Choose photos or videos.</h3>
+            <p>
+              HAVANA NICE CLOUD will automatically place each file in the connected
+              Google Drive account with enough available space.
+            </p>
+
+            <label className="filePicker">
+              <span>{selectedFiles.length ? 'CHANGE SELECTION' : 'SELECT FILES'}</span>
+              <input
+                type="file"
+                accept="image/*,video/*"
+                multiple
+                disabled={uploading}
+                onChange={(event) => {
+                  setSelectedFiles(Array.from(event.target.files ?? []));
+                  setUploadMessage('');
+                  setUploadDestination('');
+                }}
+              />
+            </label>
+
+            {selectedFiles.length > 0 && (
+              <div className="uploadSummary">
+                <b>{selectedFiles.length} file{selectedFiles.length === 1 ? '' : 's'}</b>
+                <span>{formatBytes(selectedBytes)}</span>
+              </div>
+            )}
+
+            {uploadMessage && (
+              <div className={`uploadStatus ${uploadMessage.includes('successfully') ? 'success' : ''}`}>
+                {uploadMessage}
+                {uploadDestination && <small>Destination: {uploadDestination}</small>}
+              </div>
+            )}
+
+            <button
+              className="uploadAction"
+              disabled={!selectedFiles.length || uploading}
+              onClick={() => void uploadFiles()}
+            >
+              {uploading ? 'UPLOADING…' : 'UPLOAD AUTOMATICALLY'}
+            </button>
           </div>
         )}
 
