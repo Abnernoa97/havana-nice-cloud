@@ -330,9 +330,16 @@ async function exchangeAuthorizationCode(
   }>;
 }
 
+const googleAccessTokenCache = new Map<string, { token: string; expiresAt: number }>();
+
 async function refreshGoogleAccessToken(refreshToken: string, env: Env) {
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
     throw new Error('google_oauth_not_configured');
+  }
+
+  const cached = googleAccessTokenCache.get(refreshToken);
+  if (cached && cached.expiresAt > Date.now() + 60_000) {
+    return cached.token;
   }
 
   const response = await fetch('https://oauth2.googleapis.com/token', {
@@ -349,13 +356,24 @@ async function refreshGoogleAccessToken(refreshToken: string, env: Env) {
   });
 
   if (!response.ok) {
+    googleAccessTokenCache.delete(refreshToken);
     throw new Error('google_refresh_failed');
   }
 
-  const data = await response.json() as { access_token?: string };
+  const data = await response.json() as {
+    access_token?: string;
+    expires_in?: number;
+  };
+
   if (!data.access_token) {
     throw new Error('google_refresh_missing_access_token');
   }
+
+  const ttlMs = Math.max(5 * 60_000, (Number(data.expires_in) || 3600) * 1000);
+  googleAccessTokenCache.set(refreshToken, {
+    token: data.access_token,
+    expiresAt: Date.now() + ttlMs,
+  });
 
   return data.access_token;
 }
@@ -584,7 +602,7 @@ export default {
           'content-type',
           media.mimeType || driveResponse.headers.get('content-type') || 'application/octet-stream',
         );
-        headers.set('cache-control', 'private, max-age=3600');
+        headers.set('cache-control', 'private, max-age=3600, no-transform');
         headers.set('accept-ranges', driveResponse.headers.get('accept-ranges') || 'bytes');
 
         if (url.searchParams.get('download') === '1') {
