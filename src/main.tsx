@@ -179,7 +179,9 @@ function App() {
     window.matchMedia('(display-mode: standalone)').matches,
   );
   const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const [viewDensity, setViewDensity] = useState<0 | 1 | 2 | 3>(2);
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const pinchDistanceRef = useRef<number | null>(null);
 
   const loadPrivateData = useCallback(async () => {
     const [googleResponse, accountsResponse, foldersResponse, mediaResponse] = await Promise.all([
@@ -482,6 +484,49 @@ function App() {
     }
   }
 
+  const viewModeName = ['LISTA', 'GRANDES', 'MEDIANAS', 'PEQUEÑAS'][viewDensity];
+  const viewModeClass = ['view-list', 'view-large', 'view-medium', 'view-small'][viewDensity];
+
+  function cycleViewMode() {
+    setViewDensity((current) => ((current + 1) % 4) as 0 | 1 | 2 | 3);
+  }
+
+  function touchDistance(touches: React.TouchList) {
+    const first = touches.item(0);
+    const second = touches.item(1);
+    if (!first || !second) return null;
+    return Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY);
+  }
+
+  function handleGalleryTouchStart(event: React.TouchEvent<HTMLDivElement>) {
+    if (event.touches.length !== 2) return;
+    pinchDistanceRef.current = touchDistance(event.touches);
+  }
+
+  function handleGalleryTouchMove(event: React.TouchEvent<HTMLDivElement>) {
+    if (event.touches.length !== 2 || pinchDistanceRef.current === null) return;
+
+    const distance = touchDistance(event.touches);
+    if (distance === null || distance <= 0) return;
+
+    event.preventDefault();
+    const ratio = distance / pinchDistanceRef.current;
+
+    if (ratio > 1.18) {
+      setViewDensity((current) => Math.max(0, current - 1) as 0 | 1 | 2 | 3);
+      pinchDistanceRef.current = distance;
+    } else if (ratio < 0.84) {
+      setViewDensity((current) => Math.min(3, current + 1) as 0 | 1 | 2 | 3);
+      pinchDistanceRef.current = distance;
+    }
+  }
+
+  function handleGalleryTouchEnd(event: React.TouchEvent<HTMLDivElement>) {
+    if (event.touches.length < 2) {
+      pinchDistanceRef.current = null;
+    }
+  }
+
   async function logout() {
     await fetch('/api/auth/logout', {
       method: 'POST',
@@ -581,9 +626,20 @@ function App() {
             <h2>{currentFolder?.name || 'CLOUD'}</h2>
           </div>
         </div>
-        <span className="itemCount">
-          {childFolders.length + visibleMedia.length} ELEMENTO{childFolders.length + visibleMedia.length === 1 ? '' : 'S'}
-        </span>
+        <div className="browserHeaderActions">
+          <span className="itemCount">
+            {childFolders.length + visibleMedia.length} ELEMENTO{childFolders.length + visibleMedia.length === 1 ? '' : 'S'}
+          </span>
+          <button
+            className="viewModeButton"
+            onClick={cycleViewMode}
+            aria-label={`Cambiar vista. Vista actual: ${viewModeName.toLowerCase()}`}
+            title="Cambiar vista"
+          >
+            <span className="viewModeIcon" aria-hidden="true">▦</span>
+            <small>{viewModeName}</small>
+          </button>
+        </div>
       </section>
 
       <section className="browserContents">
@@ -602,31 +658,41 @@ function App() {
           </button>
         ))}
 
-        {visibleMedia.map((item) => (
-          <article className="mediaCard visualMediaCard" key={item.key}>
-            <div className="mediaPreview">
-              {item.mimeType.startsWith('video/') ? (
-                <video
-                  src={`/api/media/${encodeURIComponent(item.key)}/content`}
-                  preload="metadata"
-                  muted
-                  playsInline
-                  controls
-                />
-              ) : (
-                <img
-                  src={`/api/media/${encodeURIComponent(item.key)}/content`}
-                  alt={item.name}
-                  loading="lazy"
-                />
-              )}
-            </div>
-            <div className="mediaInfo">
-              <b>{item.name}</b>
-              <small>{formatFileSize(item.size)}</small>
-            </div>
-          </article>
-        ))}
+        {visibleMedia.length > 0 && (
+          <div
+            className={`mediaCollection ${viewModeClass}`}
+            onTouchStart={handleGalleryTouchStart}
+            onTouchMove={handleGalleryTouchMove}
+            onTouchEnd={handleGalleryTouchEnd}
+            onTouchCancel={handleGalleryTouchEnd}
+          >
+            {visibleMedia.map((item) => (
+              <article className="mediaCard visualMediaCard" key={item.key}>
+                <div className="mediaPreview">
+                  {item.mimeType.startsWith('video/') ? (
+                    <video
+                      src={`/api/media/${encodeURIComponent(item.key)}/content`}
+                      preload="metadata"
+                      muted
+                      playsInline
+                      controls
+                    />
+                  ) : (
+                    <img
+                      src={`/api/media/${encodeURIComponent(item.key)}/content`}
+                      alt={item.name}
+                      loading="lazy"
+                    />
+                  )}
+                </div>
+                <div className="mediaInfo">
+                  <b>{item.name}</b>
+                  <small>{formatFileSize(item.size)}</small>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
 
         {!childFolders.length && !visibleMedia.length && (
           <div className="emptyCloud">
@@ -726,7 +792,7 @@ function App() {
               then tap the three-dot menu and choose “Add to Home screen” or “Install app”.
             </p>
             <button className="secondary" onClick={() => setShowInstallHelp(false)}>
-              CLOSE
+              CERRAR
             </button>
           </div>
         </div>
@@ -749,13 +815,13 @@ function App() {
                 window.location.href = '/api/oauth/google/start';
               }}
             >
-              + ADD GOOGLE DRIVE
+              + AÑADIR GOOGLE DRIVE
             </button>
             <button className="secondary" onClick={() => setShowStorageInfo(false)}>
-              CLOSE
+              CERRAR
             </button>
             <button className="secondary logoutModal" onClick={() => void logout()}>
-              LOG OUT
+              CERRAR SESIÓN
             </button>
           </div>
         </div>
