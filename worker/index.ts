@@ -587,6 +587,11 @@ export default {
         headers.set('cache-control', 'private, max-age=3600');
         headers.set('accept-ranges', driveResponse.headers.get('accept-ranges') || 'bytes');
 
+        if (url.searchParams.get('download') === '1') {
+          const safeName = media.name.replace(/[\r\n"]/g, '_');
+          headers.set('content-disposition', `attachment; filename="${safeName}"`);
+        }
+
         for (const name of ['content-length', 'content-range', 'etag', 'last-modified']) {
           const value = driveResponse.headers.get(name);
           if (value) headers.set(name, value);
