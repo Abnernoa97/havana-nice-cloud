@@ -911,23 +911,17 @@ function App() {
                   setActionMedia(null);
 
                   if (isVideo && window.HavanaNativeMedia?.isAvailable?.()) {
-                    const nativeVideos = visibleMedia.filter((entry) => entry.mimeType.startsWith('video/'));
-                    const nativeIndex = nativeVideos.findIndex((entry) => entry.key === item.key);
-
-                    if (nativeIndex >= 0) {
-                      window.HavanaNativeMedia.openVideos(
-                        JSON.stringify({
-                          index: nativeIndex,
-                          items: nativeVideos.map((entry) => ({
-                            key: entry.key,
-                            name: entry.name,
-                            url: `/api/media/${encodeURIComponent(entry.key)}/content`,
-                            thumbnailUrl: `/api/media/${encodeURIComponent(entry.key)}/thumbnail`,
-                          })),
-                        }),
-                      );
-                      return;
-                    }
+                    window.HavanaNativeMedia.openVideos(
+                      JSON.stringify({
+                        index: 0,
+                        items: [{
+                          key: item.key,
+                          name: item.name,
+                          url: `/api/media/${encodeURIComponent(item.key)}/content`,
+                        }],
+                      }),
+                    );
+                    return;
                   }
 
                   const index = visibleMedia.findIndex((entry) => entry.key === item.key);
