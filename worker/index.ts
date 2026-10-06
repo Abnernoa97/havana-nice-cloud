@@ -71,6 +71,7 @@ const FOLDER_PREFIX = 'folder:';
 const UPLOAD_PREFIX = 'upload:';
 const SESSION_COOKIE = 'hn_cloud_session';
 const SESSION_SECONDS = 60 * 60 * 24 * 365;
+const DEVICE_TOKEN_SECONDS = 60 * 60 * 24 * 365 * 5;
 const LOGIN_LIMIT = 5;
 const LOGIN_BLOCK_MS = 15 * 60 * 1000;
 const encoder = new TextEncoder();
@@ -255,6 +256,29 @@ async function createSessionCookie(secret: string) {
 
   return `${SESSION_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`;
 }
+
+async function createDeviceToken(secret: string) {
+  const expires = Math.floor(Date.now() / 1000) + DEVICE_TOKEN_SECONDS;
+  const nonce = crypto.randomUUID();
+  const payload = `d1.${expires}.${nonce}`;
+  const signature = await signSession(payload, secret);
+  return `${payload}.${signature}`;
+}
+
+async function deviceTokenMatches(token: string, secret: string) {
+  const parts = token.split('.');
+  if (parts.length !== 4 || parts[0] !== 'd1') return false;
+
+  const expires = Number(parts[1]);
+  if (!Number.isFinite(expires) || expires <= Math.floor(Date.now() / 1000)) {
+    return false;
+  }
+
+  const payload = `${parts[0]}.${parts[1]}.${parts[2]}`;
+  const expected = await signSession(payload, secret);
+  return constantTimeStringEqual(parts[3], expected);
+}
+
 
 function getAppAccessPassword(env: Env) {
   return env.APP_ACCESS_PASSWORD ?? env.App_access_password;
@@ -468,6 +492,33 @@ export default {
       );
     }
 
+    if (url.pathname === '/api/auth/device' && request.method === 'POST') {
+      if (!accessPassword) {
+        return json({ error: 'app_access_not_configured' }, { status: 503 });
+      }
+
+      const body = await request.json().catch(() => null) as { token?: string } | null;
+      const valid = Boolean(
+        body?.token &&
+        await deviceTokenMatches(body.token, accessPassword),
+      );
+
+      if (!valid) {
+        return json({ error: 'invalid_device_token' }, { status: 401 });
+      }
+
+      const headers = new Headers();
+      headers.append('set-cookie', await createSessionCookie(accessPassword));
+
+      return json(
+        {
+          ok: true,
+          deviceToken: await createDeviceToken(accessPassword),
+        },
+        { headers },
+      );
+    }
+
     if (url.pathname === '/api/auth/login' && request.method === 'POST') {
       if (!accessPassword) {
         return json({ error: 'app_access_not_configured' }, { status: 503 });
@@ -500,7 +551,13 @@ export default {
       const headers = new Headers();
       headers.append('set-cookie', await createSessionCookie(accessPassword));
 
-      return json({ ok: true }, { headers });
+      return json(
+        {
+          ok: true,
+          deviceToken: await createDeviceToken(accessPassword),
+        },
+        { headers },
+      );
     }
 
     if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
