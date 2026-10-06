@@ -1,16 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
 
-interface AccessIdentity {
-  email?: string;
-  name?: string;
-}
-
-type AccessExecutionContext = ExecutionContext & {
-  access?: {
-    getIdentity(): Promise<AccessIdentity | null>;
-  };
-};
-
 interface StoredGoogleAccount {
   id: string;
   email: string;
@@ -30,14 +19,25 @@ interface PublicGoogleAccount {
   connectedAt: string;
 }
 
+interface LoginState {
+  failures: number;
+  blockedUntil: number;
+}
+
 interface Env {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  APP_ACCESS_PASSWORD?: string;
   GOOGLE_ACCOUNTS: DurableObjectNamespace<GoogleAccountStore>;
 }
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const ACCOUNT_PREFIX = 'google:';
+const SESSION_COOKIE = 'hn_cloud_session';
+const SESSION_SECONDS = 60 * 60 * 24 * 30;
+const LOGIN_LIMIT = 5;
+const LOGIN_BLOCK_MS = 15 * 60 * 1000;
+const encoder = new TextEncoder();
 
 export class GoogleAccountStore extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -55,6 +55,33 @@ export class GoogleAccountStore extends DurableObject<Env> {
       .map((value) => value as StoredGoogleAccount)
       .map(({ refreshToken: _refreshToken, ...account }) => account)
       .sort((a, b) => a.email.localeCompare(b.email));
+  }
+
+  async canAttemptLogin(key: string): Promise<number> {
+    const state = await this.ctx.storage.get<LoginState>(`login:${key}`);
+
+    if (!state || state.blockedUntil <= Date.now()) {
+      return 0;
+    }
+
+    return state.blockedUntil - Date.now();
+  }
+
+  async recordLoginFailure(key: string): Promise<void> {
+    const storageKey = `login:${key}`;
+    const previous = await this.ctx.storage.get<LoginState>(storageKey);
+    const failures = (previous?.blockedUntil && previous.blockedUntil > Date.now())
+      ? previous.failures
+      : (previous?.failures ?? 0) + 1;
+
+    await this.ctx.storage.put<LoginState>(storageKey, {
+      failures,
+      blockedUntil: failures >= LOGIN_LIMIT ? Date.now() + LOGIN_BLOCK_MS : 0,
+    });
+  }
+
+  async clearLoginFailures(key: string): Promise<void> {
+    await this.ctx.storage.delete(`login:${key}`);
   }
 }
 
@@ -82,25 +109,96 @@ function readCookie(request: Request, name: string) {
   return null;
 }
 
+function constantTimeStringEqual(left: string, right: string) {
+  if (left.length !== right.length) {
+    return false;
+  }
+
+  let result = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    result |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  }
+
+  return result === 0;
+}
+
+async function passwordMatches(candidate: string, expected: string) {
+  const [candidateHash, expectedHash] = await Promise.all([
+    crypto.subtle.digest('SHA-256', encoder.encode(candidate)),
+    crypto.subtle.digest('SHA-256', encoder.encode(expected)),
+  ]);
+
+  const left = new Uint8Array(candidateHash);
+  const right = new Uint8Array(expectedHash);
+
+  let result = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    result |= left[index] ^ right[index];
+  }
+
+  return result === 0;
+}
+
+function base64Url(bytes: Uint8Array) {
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '');
+}
+
+async function signSession(payload: string, secret: string) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+
+  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(payload));
+  return base64Url(new Uint8Array(signature));
+}
+
+async function createSessionCookie(secret: string) {
+  const expires = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
+  const payload = `v1.${expires}`;
+  const signature = await signSession(payload, secret);
+  const value = `${payload}.${signature}`;
+
+  return `${SESSION_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`;
+}
+
+async function isAuthenticated(request: Request, env: Env) {
+  if (!env.APP_ACCESS_PASSWORD) {
+    return false;
+  }
+
+  const token = readCookie(request, SESSION_COOKIE);
+  if (!token) {
+    return false;
+  }
+
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts[0] !== 'v1') {
+    return false;
+  }
+
+  const expires = Number(parts[1]);
+  if (!Number.isFinite(expires) || expires <= Math.floor(Date.now() / 1000)) {
+    return false;
+  }
+
+  const payload = `${parts[0]}.${parts[1]}`;
+  const expected = await signSession(payload, env.APP_ACCESS_PASSWORD);
+  return constantTimeStringEqual(parts[2], expected);
+}
+
 function googleStore(env: Env) {
   return env.GOOGLE_ACCOUNTS.getByName('primary');
 }
 
-async function accessIdentity(ctx: ExecutionContext) {
-  const access = (ctx as AccessExecutionContext).access;
-
-  if (!access) {
-    return null;
-  }
-
-  return access.getIdentity();
-}
-
-function clearOAuthState(headers: Headers) {
-  headers.append(
-    'set-cookie',
-    'hn_google_oauth_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0',
-  );
+function clearCookie(name: string) {
+  return `${name}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }
 
 async function exchangeAuthorizationCode(
@@ -166,38 +264,81 @@ async function getDriveAccount(accessToken: string) {
 }
 
 export default {
-  async fetch(request, env, ctx): Promise<Response> {
+  async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
-    const identity = await accessIdentity(ctx);
+    const authenticated = await isAuthenticated(request, env);
 
     if (url.pathname === '/api/health') {
       return json({ ok: true, service: 'havana-nice-cloud' });
     }
 
+    if (url.pathname === '/api/auth/status') {
+      return json({
+        configured: Boolean(env.APP_ACCESS_PASSWORD),
+        authenticated,
+      });
+    }
+
+    if (url.pathname === '/api/auth/login' && request.method === 'POST') {
+      if (!env.APP_ACCESS_PASSWORD) {
+        return json({ error: 'app_access_not_configured' }, { status: 503 });
+      }
+
+      const clientKey = request.headers.get('cf-connecting-ip') ?? 'unknown';
+      const store = googleStore(env);
+      const blockedFor = await store.canAttemptLogin(clientKey);
+
+      if (blockedFor > 0) {
+        return json(
+          { error: 'too_many_attempts', retryAfterSeconds: Math.ceil(blockedFor / 1000) },
+          { status: 429 },
+        );
+      }
+
+      const body = await request.json().catch(() => null) as { password?: string } | null;
+      const valid = Boolean(
+        body?.password &&
+        await passwordMatches(body.password, env.APP_ACCESS_PASSWORD),
+      );
+
+      if (!valid) {
+        await store.recordLoginFailure(clientKey);
+        return json({ error: 'invalid_password' }, { status: 401 });
+      }
+
+      await store.clearLoginFailures(clientKey);
+
+      const headers = new Headers();
+      headers.append('set-cookie', await createSessionCookie(env.APP_ACCESS_PASSWORD));
+
+      return json({ ok: true }, { headers });
+    }
+
+    if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
+      const headers = new Headers();
+      headers.append('set-cookie', clearCookie(SESSION_COOKIE));
+      return json({ ok: true }, { headers });
+    }
+
+    if (!authenticated) {
+      return json({ error: 'authentication_required' }, { status: 401 });
+    }
+
     if (url.pathname === '/api/oauth/google/status') {
       return json({
         configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
-        privateAccess: Boolean(identity?.email),
         callback: `${url.origin}/api/oauth/google/callback`,
         scope: DRIVE_SCOPE,
       });
     }
 
     if (url.pathname === '/api/google/accounts') {
-      if (!identity?.email) {
-        return json({ error: 'private_access_required' }, { status: 401 });
-      }
-
       return json({
         accounts: await googleStore(env).listGoogleAccounts(),
       });
     }
 
     if (url.pathname === '/api/oauth/google/start') {
-      if (!identity?.email) {
-        return json({ error: 'private_access_required' }, { status: 401 });
-      }
-
       if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
         return json({ error: 'google_oauth_not_configured' }, { status: 503 });
       }
@@ -229,10 +370,6 @@ export default {
     }
 
     if (url.pathname === '/api/oauth/google/callback') {
-      if (!identity?.email) {
-        return json({ error: 'private_access_required' }, { status: 401 });
-      }
-
       const expectedState = readCookie(request, 'hn_google_oauth_state');
       const returnedState = url.searchParams.get('state');
       const errorCode = url.searchParams.get('error');
@@ -289,7 +426,7 @@ export default {
           location: '/?google=connected',
           'cache-control': 'no-store',
         });
-        clearOAuthState(headers);
+        headers.append('set-cookie', clearCookie('hn_google_oauth_state'));
 
         return new Response(null, { status: 302, headers });
       } catch (error) {
@@ -299,7 +436,7 @@ export default {
           location: '/?google=error',
           'cache-control': 'no-store',
         });
-        clearOAuthState(headers);
+        headers.append('set-cookie', clearCookie('hn_google_oauth_state'));
 
         return new Response(null, { status: 302, headers });
       }
