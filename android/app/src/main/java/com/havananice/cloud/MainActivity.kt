@@ -117,6 +117,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        CookieManager.getInstance().flush()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        CookieManager.getInstance().flush()
+        super.onStop()
+    }
+
     fun openNativePicker(folderKey: String?, folderName: String) {
         pendingFolderKey = folderKey
         pendingFolderName = folderName
