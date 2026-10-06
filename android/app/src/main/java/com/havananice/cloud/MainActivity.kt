@@ -73,6 +73,10 @@ class MainActivity : ComponentActivity() {
                 NativeUploadBridge(this@MainActivity),
                 "HavanaNativeUploads",
             )
+            addJavascriptInterface(
+                NativeMediaBridge(this@MainActivity),
+                "HavanaNativeMedia",
+            )
         }
 
         setContentView(webView)
@@ -121,6 +125,15 @@ class MainActivity : ComponentActivity() {
 
     fun cancelNativeUploads() {
         WorkManager.getInstance(this).cancelUniqueWork(AppConfig.UPLOAD_WORK_NAME)
+    }
+
+    fun openNativeVideoViewer(payload: String) {
+        val cookie = CookieManager.getInstance().getCookie(AppConfig.BASE_URL).orEmpty()
+        val intent = Intent(this, NativeVideoActivity::class.java).apply {
+            putExtra(NativeVideoActivity.EXTRA_PAYLOAD, payload)
+            putExtra(NativeVideoActivity.EXTRA_COOKIE, cookie)
+        }
+        startActivity(intent)
     }
 
     fun notifyWebStatus() {
