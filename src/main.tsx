@@ -882,7 +882,7 @@ function App() {
                     DETALLES
                   </button>
                   <a
-                    href={`/api/media/${encodeURIComponent(item.key)}/content`}
+                    href={`/api/media/${encodeURIComponent(item.key)}/content?download=1`}
                     download={item.name}
                     onClick={() => setActionMedia(null)}
                   >
