@@ -88,6 +88,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
       .sort((a, b) => a.email.localeCompare(b.email));
   }
 
+  async getStoredGoogleAccount(id: string): Promise<StoredGoogleAccount | null> {
+    return await this.ctx.storage.get<StoredGoogleAccount>(`${ACCOUNT_PREFIX}${id}`) ?? null;
+  }
+
   async registerFolder(record: FolderRecord): Promise<void> {
     await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
   }
@@ -110,6 +114,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return Array.from(entries.values())
       .map((value) => value as MediaRecord)
       .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+  }
+
+  async getMedia(key: string): Promise<MediaRecord | null> {
+    return await this.ctx.storage.get<MediaRecord>(`${MEDIA_PREFIX}${key}`) ?? null;
   }
 
   async canAttemptLogin(key: string): Promise<number> {
@@ -510,6 +518,52 @@ export default {
       return json({
         items: await googleStore(env).listMedia(),
       });
+    }
+
+    const mediaContentMatch = url.pathname.match(/^\/api\/media\/([^/]+)\/content$/);
+    if (mediaContentMatch && request.method === 'GET') {
+      const mediaKey = decodeURIComponent(mediaContentMatch[1]);
+      const store = googleStore(env);
+      const media = await store.getMedia(mediaKey);
+
+      if (!media) {
+        return json({ error: 'media_not_found' }, { status: 404 });
+      }
+
+      const account = await store.getStoredGoogleAccount(media.accountId);
+      if (!account) {
+        return json({ error: 'storage_account_not_found' }, { status: 404 });
+      }
+
+      try {
+        const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+        const driveResponse = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?alt=media`,
+          {
+            headers: {
+              authorization: `Bearer ${accessToken}`,
+            },
+          },
+        );
+
+        if (!driveResponse.ok || !driveResponse.body) {
+          return json({ error: 'media_fetch_failed' }, { status: 502 });
+        }
+
+        const headers = new Headers();
+        headers.set('content-type', media.mimeType || driveResponse.headers.get('content-type') || 'application/octet-stream');
+        headers.set('cache-control', 'private, max-age=300');
+        const contentLength = driveResponse.headers.get('content-length');
+        if (contentLength) headers.set('content-length', contentLength);
+
+        return new Response(driveResponse.body, {
+          status: 200,
+          headers,
+        });
+      } catch (error) {
+        console.error('Media proxy failed', media.key, error);
+        return json({ error: 'media_fetch_failed' }, { status: 502 });
+      }
     }
 
     if (url.pathname === '/api/media/register' && request.method === 'POST') {
