@@ -1,5 +1,7 @@
 package com.havananice.cloud
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
@@ -9,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.widget.ImageView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -28,6 +31,9 @@ import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 import kotlin.math.abs
 
 @UnstableApi
@@ -44,6 +50,7 @@ class NativeVideoActivity : ComponentActivity() {
     private lateinit var durationTime: TextView
     private lateinit var seekBar: SeekBar
     private lateinit var counter: TextView
+    private lateinit var thumbnailLoader: ThumbnailLoader
 
     private val handler = Handler(Looper.getMainLooper())
     private val videos = mutableListOf<NativeVideoItem>()
@@ -71,6 +78,8 @@ class NativeVideoActivity : ComponentActivity() {
             finish()
             return
         }
+
+        thumbnailLoader = ThumbnailLoader(cookie)
 
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("HAVANA NICE CLOUD Android")
@@ -156,7 +165,7 @@ class NativeVideoActivity : ComponentActivity() {
 
         pager = ViewPager2(this).apply {
             orientation = ViewPager2.ORIENTATION_HORIZONTAL
-            adapter = VideoPagerAdapter(videos.size)
+            adapter = VideoPagerAdapter(videos, thumbnailLoader)
             offscreenPageLimit = 1
             setBackgroundColor(Color.BLACK)
         }
@@ -173,7 +182,7 @@ class NativeVideoActivity : ComponentActivity() {
             useController = false
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-            setShutterBackgroundColor(Color.BLACK)
+            setShutterBackgroundColor(Color.TRANSPARENT)
             setBackgroundColor(Color.BLACK)
             player = this@NativeVideoActivity.player
             isClickable = true
@@ -365,7 +374,6 @@ class NativeVideoActivity : ComponentActivity() {
         }
 
         (playerView.parent as? ViewGroup)?.removeView(playerView)
-        holder.container.removeAllViews()
         holder.container.addView(
             playerView,
             FrameLayout.LayoutParams(
@@ -412,6 +420,7 @@ class NativeVideoActivity : ComponentActivity() {
                 val key = item.optString("key")
                 val name = item.optString("name")
                 val rawUrl = item.optString("url")
+                val rawThumbnailUrl = item.optString("thumbnailUrl")
 
                 if (key.isBlank() || rawUrl.isBlank()) continue
 
@@ -422,6 +431,11 @@ class NativeVideoActivity : ComponentActivity() {
                         AppConfig.BASE_URL + rawUrl
                     } else {
                         rawUrl
+                    },
+                    thumbnailUrl = if (rawThumbnailUrl.startsWith("/")) {
+                        AppConfig.BASE_URL + rawThumbnailUrl
+                    } else {
+                        rawThumbnailUrl
                     },
                 )
             }
@@ -476,6 +490,9 @@ class NativeVideoActivity : ComponentActivity() {
         if (::preloadManager.isInitialized) {
             preloadManager.release()
         }
+        if (::thumbnailLoader.isInitialized) {
+            thumbnailLoader.shutdown()
+        }
         super.onDestroy()
     }
 
@@ -483,6 +500,7 @@ class NativeVideoActivity : ComponentActivity() {
         val key: String,
         val name: String,
         val url: String,
+        val thumbnailUrl: String,
     )
 
     private class CarouselPreloadControl(
@@ -503,7 +521,8 @@ class NativeVideoActivity : ComponentActivity() {
     }
 
     private class VideoPagerAdapter(
-        private val count: Int,
+        private val items: List<NativeVideoItem>,
+        private val thumbnailLoader: ThumbnailLoader,
     ) : RecyclerView.Adapter<VideoPagerAdapter.Holder>() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
             val container = FrameLayout(parent.context).apply {
@@ -513,18 +532,85 @@ class NativeVideoActivity : ComponentActivity() {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
             }
-            return Holder(container)
+
+            val thumbnail = ImageView(parent.context).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setBackgroundColor(Color.BLACK)
+            }
+
+            container.addView(
+                thumbnail,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+
+            return Holder(container, thumbnail)
         }
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
-            holder.container.setBackgroundColor(Color.BLACK)
+            holder.thumbnail.setImageDrawable(null)
+            thumbnailLoader.load(items[position].thumbnailUrl) { bitmap ->
+                if (holder.bindingAdapterPosition == position) {
+                    holder.thumbnail.setImageBitmap(bitmap)
+                }
+            }
         }
 
-        override fun getItemCount(): Int = count
+        override fun getItemCount(): Int = items.size
 
         class Holder(
             val container: FrameLayout,
+            val thumbnail: ImageView,
         ) : RecyclerView.ViewHolder(container)
+    }
+
+    private class ThumbnailLoader(
+        private val cookie: String,
+    ) {
+        private val executor = Executors.newFixedThreadPool(2)
+        private val cache = android.util.LruCache<String, Bitmap>(16)
+
+        fun load(url: String, callback: (Bitmap?) -> Unit) {
+            if (url.isBlank()) {
+                callback(null)
+                return
+            }
+
+            val cached = cache.get(url)
+            if (cached != null) {
+                callback(cached)
+                return
+            }
+
+            executor.execute {
+                val bitmap = runCatching {
+                    val connection = URL(url).openConnection() as HttpURLConnection
+                    connection.connectTimeout = 8_000
+                    connection.readTimeout = 12_000
+                    if (cookie.isNotBlank()) {
+                        connection.setRequestProperty("Cookie", cookie)
+                    }
+                    connection.setRequestProperty("Accept-Encoding", "identity")
+                    connection.inputStream.use(BitmapFactory::decodeStream)
+                        .also { connection.disconnect() }
+                }.getOrNull()
+
+                if (bitmap != null) {
+                    cache.put(url, bitmap)
+                }
+
+                Handler(Looper.getMainLooper()).post {
+                    callback(bitmap)
+                }
+            }
+        }
+
+        fun shutdown() {
+            executor.shutdownNow()
+            cache.evictAll()
+        }
     }
 
     companion object {
