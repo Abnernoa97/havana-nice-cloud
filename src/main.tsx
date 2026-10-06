@@ -922,6 +922,7 @@ function App() {
                             key: entry.key,
                             name: entry.name,
                             url: `/api/media/${encodeURIComponent(entry.key)}/content`,
+                            thumbnailUrl: `/api/media/${encodeURIComponent(entry.key)}/thumbnail`,
                           })),
                         }),
                       );
