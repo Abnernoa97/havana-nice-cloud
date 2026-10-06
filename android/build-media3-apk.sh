@@ -101,9 +101,23 @@ run_gradle() {
 ensure_tools
 ensure_sdk_packages
 
+# Persist the SDK path so Gradle can always find it, even in a fresh terminal.
+SDK_ESCAPED="${ANDROID_SDK_ROOT//\\/\\\\}"
+printf 'sdk.dir=%s\n' "$SDK_ESCAPED" > "$ROOT_DIR/local.properties"
+
 echo
 echo "Compilando HAVANA NICE CLOUD Android + Media3..."
-run_gradle --no-daemon --stacktrace :app:assembleDebug
+set +e
+run_gradle --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee "$ROOT_DIR/media3-build.log"
+BUILD_STATUS=${PIPESTATUS[0]}
+set -e
+
+if [[ "$BUILD_STATUS" -ne 0 ]]; then
+  echo
+  echo "BUILD FAILED. Resumen del error:"
+  grep -E "e: |error:|Unresolved reference|FAILURE:|What went wrong|Execution failed" "$ROOT_DIR/media3-build.log" | tail -n 80 || true
+  exit "$BUILD_STATUS"
+fi
 
 APK="$ROOT_DIR/app/build/outputs/apk/debug/app-debug.apk"
 if [[ ! -f "$APK" ]]; then
