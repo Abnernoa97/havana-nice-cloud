@@ -1131,3 +1131,38 @@ article > span {
     bottom: 92px;
   }
 }
+
+
+/* Uploaded media previews */
+.visualMediaCard {
+  display: block;
+  padding: 14px 0 18px;
+}
+
+.mediaPreview {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid #242424;
+  background: #0d0d0d;
+}
+
+.mediaPreview img,
+.mediaPreview video {
+  display: block;
+  width: 100%;
+  max-height: 520px;
+  object-fit: contain;
+  background: #0a0a0a;
+}
+
+.visualMediaCard .mediaInfo {
+  padding: 11px 2px 0;
+}
+
+.visualMediaCard .mediaInfo b {
+  font-size: 14px;
+}
+
+.visualMediaCard .mediaInfo small {
+  margin-top: 6px;
+}
