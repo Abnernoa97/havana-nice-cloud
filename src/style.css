@@ -1166,3 +1166,151 @@ article > span {
 .visualMediaCard .mediaInfo small {
   margin-top: 6px;
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — VISTAS DE GALERÍA + PINCH ZOOM
+   ========================================================= */
+
+.browserHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.viewModeButton {
+  min-width: 70px;
+  display: grid;
+  place-items: center;
+  gap: 3px;
+  border: 1px solid #2f2f2f;
+  background: transparent;
+  color: #f5f2e9;
+  padding: 7px 8px;
+  cursor: pointer;
+}
+
+.viewModeButton small {
+  color: #777;
+  font-size: 7px;
+  letter-spacing: 0.1em;
+}
+
+.viewModeIcon {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.mediaCollection {
+  margin-top: 8px;
+  touch-action: pan-y;
+}
+
+.mediaCollection .visualMediaCard {
+  min-width: 0;
+}
+
+.mediaCollection .mediaPreview {
+  aspect-ratio: 1 / 1;
+}
+
+.mediaCollection .mediaPreview img,
+.mediaCollection .mediaPreview video {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+}
+
+/* LISTA */
+.mediaCollection.view-list {
+  display: block;
+}
+
+.mediaCollection.view-list .visualMediaCard {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+}
+
+.mediaCollection.view-list .mediaPreview {
+  width: 76px;
+  height: 76px;
+  aspect-ratio: auto;
+}
+
+.mediaCollection.view-list .mediaInfo {
+  display: block;
+  padding: 0;
+}
+
+/* GRANDES */
+.mediaCollection.view-large {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mediaCollection.view-large .visualMediaCard {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.mediaCollection.view-large .mediaInfo {
+  padding: 7px 2px 11px;
+}
+
+.mediaCollection.view-large .mediaInfo b {
+  font-size: 11px;
+}
+
+/* MEDIANAS */
+.mediaCollection.view-medium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.mediaCollection.view-medium .visualMediaCard,
+.mediaCollection.view-small .visualMediaCard {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.mediaCollection.view-medium .mediaInfo,
+.mediaCollection.view-small .mediaInfo {
+  display: none;
+}
+
+/* PEQUEÑAS */
+.mediaCollection.view-small {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.mediaCollection.view-medium .mediaPreview,
+.mediaCollection.view-small .mediaPreview {
+  border-color: #151515;
+}
+
+@media (max-width: 520px) {
+  .browserHeader {
+    align-items: center;
+  }
+
+  .browserHeaderActions {
+    gap: 7px;
+  }
+
+  .itemCount {
+    display: none;
+  }
+
+  .viewModeButton {
+    min-width: 62px;
+    padding: 7px 6px;
+  }
+}
