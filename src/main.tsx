@@ -185,6 +185,7 @@ function App() {
   const [loginError, setLoginError] = useState('');
   const [showStorageInfo, setShowStorageInfo] = useState(false);
   const [showAiPanel, setShowAiPanel] = useState(false);
+  const [selectedMedia, setSelectedMedia] = useState<MediaRecord | null>(null);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
   const [folders, setFolders] = useState<FolderRecord[]>([]);
@@ -364,6 +365,10 @@ function App() {
   const currentFolder = folders.find((folder) => folder.key === currentFolderKey) ?? null;
   const childFolders = folders.filter((folder) => folder.parentKey === currentFolderKey);
   const visibleMedia = mediaItems.filter((item) => (item.folderKey ?? null) === currentFolderKey);
+  const recentMedia = useMemo(
+    () => [...mediaItems].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)).slice(0, 8),
+    [mediaItems],
+  );
 
   const oauthMessage = new URLSearchParams(window.location.search).get('google');
 
@@ -850,6 +855,14 @@ function App() {
                 />
               )}
             </div>
+            <button
+              className="mediaDetailsButton"
+              onClick={() => setSelectedMedia(item)}
+              aria-label={`Ver detalles de ${item.name}`}
+              title="Detalles"
+            >
+              ···
+            </button>
             <div className="tileMeta mediaInfo">
               <b>{item.name}</b>
               <small>{formatFileSize(item.size)}</small>
@@ -995,6 +1008,71 @@ function App() {
         </div>
       )}
 
+      {selectedMedia && (
+        <div
+          className="backdrop mediaDetailsBackdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Detalles del archivo"
+          onClick={() => setSelectedMedia(null)}
+        >
+          <div className="modal mediaDetailsSheet" onClick={(event) => event.stopPropagation()}>
+            <small>DETALLES</small>
+            <h2>{selectedMedia.name}</h2>
+
+            <div className="mediaDetailPreview">
+              {selectedMedia.mimeType.startsWith('video/') ? (
+                <video
+                  src={`/api/media/${encodeURIComponent(selectedMedia.key)}/content`}
+                  poster={`/api/media/${encodeURIComponent(selectedMedia.key)}/thumbnail`}
+                  preload="metadata"
+                  muted
+                  playsInline
+                  controls
+                />
+              ) : (
+                <img
+                  src={`/api/media/${encodeURIComponent(selectedMedia.key)}/thumbnail`}
+                  alt={selectedMedia.name}
+                />
+              )}
+            </div>
+
+            <dl className="mediaDetailsList">
+              <div>
+                <dt>UBICACIÓN</dt>
+                <dd>
+                  Google Drive · {
+                    googleAccounts.find((account) => account.id === selectedMedia.accountId)?.displayName
+                    || selectedMedia.accountEmail
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt>CUENTA</dt>
+                <dd>{selectedMedia.accountEmail}</dd>
+              </div>
+              <div>
+                <dt>TAMAÑO</dt>
+                <dd>{formatFileSize(selectedMedia.size)}</dd>
+              </div>
+              <div>
+                <dt>CARPETA</dt>
+                <dd>{folders.find((folder) => folder.key === selectedMedia.folderKey)?.name || 'RAÍZ'}</dd>
+              </div>
+              <div>
+                <dt>SUBIDO</dt>
+                <dd>{new Date(selectedMedia.uploadedAt).toLocaleString('es-MX')}</dd>
+              </div>
+            </dl>
+
+            <button className="profileTextAction detailsClose" onClick={() => setSelectedMedia(null)}>
+              CERRAR
+            </button>
+          </div>
+        </div>
+      )}
+
       {showAiPanel && (
         <div className="backdrop" role="dialog" aria-modal="true" aria-label="IA">
           <div className="modal aiPlaceholder">
@@ -1066,6 +1144,40 @@ function App() {
                     </article>
                   );
                 })}
+              </div>
+            </section>
+
+            <section className="recentFiles" aria-label="Archivos recientes">
+              <div className="profileAccountsTitle">
+                <span>ARCHIVOS RECIENTES</span>
+                <small>{Math.min(recentMedia.length, 8)}</small>
+              </div>
+
+              <div className="recentFilesList">
+                {recentMedia.map((item) => {
+                  const account = googleAccounts.find((entry) => entry.id === item.accountId);
+                  const accountName = account?.displayName || item.accountEmail;
+
+                  return (
+                    <button
+                      className="recentFileRow"
+                      key={item.key}
+                      onClick={() => setSelectedMedia(item)}
+                    >
+                      <span className="recentFileMain">
+                        <b>{item.name}</b>
+                        <small>{formatFileSize(item.size)} · {accountName}</small>
+                      </span>
+                      <span className="recentFileLocation">
+                        {item.accountEmail}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                {!recentMedia.length && (
+                  <p className="recentEmpty">Todavía no hay archivos.</p>
+                )}
               </div>
             </section>
 
