@@ -1011,9 +1011,8 @@ function App() {
       {showStorageInfo && (
         <section className="profileScreen" aria-label="Perfil y almacenamiento">
           <div className="profileContent">
-            <header className="profileHeader">
+            <header className="profileHeader compactProfileHeader">
               <small>ALMACENAMIENTO</small>
-              <h2>{formatStorage(availableBytes)} disponibles</h2>
             </header>
 
             <div className="storageModalStats profileStats">
