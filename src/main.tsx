@@ -241,6 +241,28 @@ function App() {
   }, []);
 
   useEffect(() => {
+    const handlePopState = () => {
+      if (showStorageInfo) {
+        setShowStorageInfo(false);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [showStorageInfo]);
+
+  useEffect(() => {
+    if (!showStorageInfo) return;
+    if (window.history.state?.hnProfile === true) return;
+
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnProfile: true },
+      '',
+      window.location.href,
+    );
+  }, [showStorageInfo]);
+
+  useEffect(() => {
     const handleBeforeInstall = (event: Event) => {
       event.preventDefault();
       setInstallPrompt(event as BeforeInstallPromptEvent);
@@ -987,17 +1009,69 @@ function App() {
       )}
 
       {showStorageInfo && (
-        <div className="backdrop profileBackdrop" role="dialog" aria-modal="true" aria-label="Almacenamiento">
-          <div className="modal profileModal">
-            <small>ALMACENAMIENTO</small>
-            <h2>{formatStorage(availableBytes)} disponibles</h2>
-            <div className="storageModalStats">
+        <section className="profileScreen" aria-label="Perfil y almacenamiento">
+          <div className="profileContent">
+            <header className="profileHeader">
+              <small>ALMACENAMIENTO</small>
+              <h2>{formatStorage(availableBytes)} disponibles</h2>
+            </header>
+
+            <div className="storageModalStats profileStats">
               <div><span>TOTAL</span><b>{formatStorage(connectedBytes)}</b></div>
               <div><span>USADO</span><b>{formatStorage(usedBytes)}</b></div>
               <div><span>LIBRE</span><b>{formatStorage(availableBytes)}</b></div>
             </div>
-            <p>{googleAccounts.length} cuenta{googleAccounts.length === 1 ? '' : 's'} de Google Drive conectada{googleAccounts.length === 1 ? '' : 's'}.</p>
+
+            <div className="generalUsage" aria-label="Uso total de almacenamiento">
+              <div className="usageLabels">
+                <span>CONSUMO GENERAL</span>
+                <b>{connectedBytes > 0 ? Math.round((usedBytes / connectedBytes) * 100) : 0}%</b>
+              </div>
+              <div className="usageTrack">
+                <span
+                  className="usageFill"
+                  style={{ width: `${connectedBytes > 0 ? Math.min(100, (usedBytes / connectedBytes) * 100) : 0}%` }}
+                />
+              </div>
+            </div>
+
+            <section className="profileAccounts" aria-label="Cuentas conectadas">
+              <div className="profileAccountsTitle">
+                <span>CUENTAS CONECTADAS</span>
+                <small>{googleAccounts.length}</small>
+              </div>
+
+              <div className="accountUsageList">
+                {googleAccounts.map((account) => {
+                  const total = account.quotaLimit ?? 0;
+                  const used = account.quotaUsage ?? 0;
+                  const free = Math.max(0, total - used);
+                  const percent = total > 0 ? Math.min(100, (used / total) * 100) : 0;
+
+                  return (
+                    <article className="accountUsageRow" key={account.id}>
+                      <div className="accountUsageTop">
+                        <div>
+                          <b>{account.displayName || account.email}</b>
+                          <small>{account.email}</small>
+                        </div>
+                        <span>{formatStorage(used)} / {formatStorage(total)}</span>
+                      </div>
+                      <div className="usageTrack accountTrack">
+                        <span className="usageFill" style={{ width: `${percent}%` }} />
+                      </div>
+                      <div className="accountUsageBottom">
+                        <small>{formatStorage(used)} usados</small>
+                        <small>{formatStorage(free)} libres</small>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+
             <button
+              className="addDriveButton"
               disabled={!googleStatus?.configured}
               onClick={() => {
                 window.location.href = '/api/oauth/google/start';
@@ -1005,25 +1079,19 @@ function App() {
             >
               + AÑADIR GOOGLE DRIVE
             </button>
-            {!isInstalled && (
-              <button
-                className="secondary"
-                onClick={() => {
-                  setShowStorageInfo(false);
-                  void installApp();
-                }}
-              >
-                INSTALAR APP
+
+            <div className="profileFooterActions">
+              {!isInstalled && (
+                <button className="profileTextAction" onClick={() => void installApp()}>
+                  INSTALAR APP
+                </button>
+              )}
+              <button className="profileTextAction logoutText" onClick={() => void logout()}>
+                CERRAR SESIÓN
               </button>
-            )}
-            <button className="secondary" onClick={() => setShowStorageInfo(false)}>
-              CERRAR
-            </button>
-            <button className="secondary logoutModal" onClick={() => void logout()}>
-              CERRAR SESIÓN
-            </button>
+            </div>
           </div>
-        </div>
+        </section>
       )}
     </main>
   );
