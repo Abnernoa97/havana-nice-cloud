@@ -759,6 +759,81 @@ export default {
       });
     }
 
+    if (url.pathname === '/api/google/upload/fast' && request.method === 'POST') {
+      const rawName = request.headers.get('x-file-name')?.trim();
+      const name = rawName ? decodeURIComponent(rawName) : '';
+      const size = Number(request.headers.get('x-file-size') ?? 0);
+      const type = request.headers.get('x-file-type')?.trim() || 'application/octet-stream';
+
+      if (!request.body || !name || !Number.isFinite(size) || size <= 0) {
+        return json({ error: 'invalid_fast_upload_request' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const accounts = await store.listStoredGoogleAccounts();
+      const eligible = accounts
+        .map((account) => ({
+          account,
+          freeBytes: account.quotaLimit !== null && account.quotaUsage !== null
+            ? Math.max(0, account.quotaLimit - account.quotaUsage)
+            : -1,
+        }))
+        .filter((entry) => entry.freeBytes >= size)
+        .sort((a, b) => b.freeBytes - a.freeBytes);
+
+      if (!eligible.length) {
+        return json({ error: 'no_google_account_has_enough_space' }, { status: 413 });
+      }
+
+      const selected = eligible[0].account;
+
+      try {
+        const accessToken = await refreshGoogleAccessToken(selected.refreshToken, env);
+        const sessionUrl = await initiateDriveUpload(accessToken, name, type, size);
+
+        const googleResponse = await fetch(sessionUrl, {
+          method: 'PUT',
+          redirect: 'manual',
+          headers: {
+            'content-type': type,
+            'content-length': String(size),
+            'content-range': `bytes 0-${size - 1}/${size}`,
+          },
+          body: request.body,
+        });
+
+        if (!googleResponse.ok) {
+          const detail = await googleResponse.text().catch(() => '');
+          console.error('Google fast upload failed', googleResponse.status, detail);
+          return json({ error: 'google_fast_upload_failed' }, { status: 502 });
+        }
+
+        const file = await googleResponse.json() as {
+          id?: string;
+          name?: string;
+          size?: string;
+          mimeType?: string;
+        };
+
+        if (!file.id) {
+          return json({ error: 'google_upload_missing_file_id' }, { status: 502 });
+        }
+
+        return json({
+          file,
+          account: {
+            id: selected.id,
+            email: selected.email,
+            displayName: selected.displayName,
+            freeBytes: eligible[0].freeBytes,
+          },
+        });
+      } catch (error) {
+        console.error('Google fast upload failed', selected.email, error);
+        return json({ error: 'google_fast_upload_failed' }, { status: 502 });
+      }
+    }
+
     if (url.pathname === '/api/google/upload/session' && request.method === 'POST') {
       const body = await request.json().catch(() => null) as {
         name?: string;
