@@ -79,6 +79,14 @@ function formatFileSize(value: number) {
   return `${value} B`;
 }
 
+function formatDuration(value: number | undefined) {
+  if (!value || !Number.isFinite(value) || value <= 0) return '';
+  const total = Math.round(value);
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
 type PublicPage = 'ABOUT' | 'PRIVACY' | 'TERMS';
 
 function PublicInfoPage({ page }: { page: PublicPage }) {
@@ -187,6 +195,7 @@ function App() {
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState<MediaRecord | null>(null);
   const [actionMedia, setActionMedia] = useState<MediaRecord | null>(null);
+  const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
   const [folders, setFolders] = useState<FolderRecord[]>([]);
@@ -833,31 +842,51 @@ function App() {
 
           return (
             <article className="contentTile mediaTile" key={item.key}>
-              <div className="mediaPreview">
-                <img
-                  src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                  alt={item.name}
-                  loading="lazy"
-                  decoding="async"
-                  onError={(event) => {
-                    const image = event.currentTarget;
-                    const fallback = `/api/media/${encodeURIComponent(item.key)}/content`;
-                    if (!isVideo && image.src.endsWith('/thumbnail')) {
-                      image.src = fallback;
-                    }
-                  }}
-                />
+              <button
+                className="mediaPreview mediaOpenButton"
+                onClick={() => setSelectedMedia(item)}
+                aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
+              >
+                {isVideo ? (
+                  <video
+                    src={`/api/media/${encodeURIComponent(item.key)}/content`}
+                    poster={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                    preload="metadata"
+                    muted
+                    playsInline
+                    onLoadedMetadata={(event) => {
+                      const duration = event.currentTarget.duration;
+                      if (Number.isFinite(duration) && duration > 0) {
+                        setVideoDurations((current) => (
+                          current[item.key] === duration
+                            ? current
+                            : { ...current, [item.key]: duration }
+                        ));
+                      }
+                    }}
+                  />
+                ) : (
+                  <img
+                    src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                    alt={item.name}
+                    loading="lazy"
+                    decoding="async"
+                    onError={(event) => {
+                      const image = event.currentTarget;
+                      const fallback = `/api/media/${encodeURIComponent(item.key)}/content`;
+                      if (image.src.endsWith('/thumbnail')) {
+                        image.src = fallback;
+                      }
+                    }}
+                  />
+                )}
 
-                {isVideo && (
-                  <span className="videoTypeLabel" aria-label="Video">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="3.5" y="6" width="11" height="12" rx="2" />
-                      <path d="M14.5 10.2 20 7.5v9l-5.5-2.7z" />
-                    </svg>
-                    VIDEO
+                {isVideo && formatDuration(videoDurations[item.key]) && (
+                  <span className="videoDuration">
+                    {formatDuration(videoDurations[item.key])}
                   </span>
                 )}
-              </div>
+              </button>
 
               <button
                 className="mediaDetailsButton"
