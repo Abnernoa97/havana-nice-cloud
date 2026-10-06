@@ -2572,3 +2572,103 @@ article,
     max-height: calc(100vh - 110px) !important;
   }
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — CLEAN MEDIA TILES
+   ========================================================= */
+
+.mediaTile .mediaInfo {
+  display: none !important;
+}
+
+.mediaTile .mediaPreview {
+  position: relative;
+}
+
+.videoTypeLabel {
+  position: absolute;
+  left: 7px;
+  bottom: 7px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border-radius: 999px;
+  background: rgb(248 243 234 / 88%);
+  color: var(--hn-text);
+  font-size: 6px;
+  letter-spacing: .12em;
+  line-height: 1;
+  backdrop-filter: blur(7px);
+}
+
+.videoTypeLabel svg {
+  width: 9px;
+  height: 9px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.videoTypeLabel svg path {
+  fill: currentColor;
+  stroke: none;
+}
+
+.mediaActionMenu {
+  position: absolute;
+  top: 42px;
+  right: 7px;
+  z-index: 8;
+  width: 108px;
+  overflow: hidden;
+  border: 1px solid var(--hn-line);
+  border-radius: 10px;
+  background: rgb(248 243 234 / 98%);
+  box-shadow: 0 10px 28px rgb(66 52 39 / 16%);
+}
+
+.mediaActionMenu button,
+.mediaActionMenu a {
+  width: 100%;
+  display: block;
+  margin: 0 !important;
+  padding: 10px 12px;
+  border: 0 !important;
+  border-bottom: 1px solid var(--hn-line-soft) !important;
+  background: transparent !important;
+  color: var(--hn-text) !important;
+  font-size: 8px;
+  letter-spacing: .11em;
+  text-align: left;
+  text-decoration: none;
+}
+
+.mediaActionMenu > :last-child {
+  border-bottom: 0 !important;
+}
+
+.contentCollection.view-list .mediaTile .mediaInfo,
+.contentCollection.view-large .mediaTile .mediaInfo,
+.contentCollection.view-medium .mediaTile .mediaInfo,
+.contentCollection.view-small .mediaTile .mediaInfo {
+  display: none !important;
+}
+
+@media (max-width: 520px) {
+  .videoTypeLabel {
+    left: 5px;
+    bottom: 5px;
+    padding: 3px 4px;
+    font-size: 5.5px;
+  }
+
+  .mediaActionMenu {
+    top: 40px;
+    right: 5px;
+    width: 102px;
+  }
+}
