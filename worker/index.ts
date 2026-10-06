@@ -28,6 +28,7 @@ interface Env {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   APP_ACCESS_PASSWORD?: string;
+  App_access_password?: string;
   GOOGLE_ACCOUNTS: DurableObjectNamespace<GoogleAccountStore>;
 }
 
@@ -168,8 +169,14 @@ async function createSessionCookie(secret: string) {
   return `${SESSION_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`;
 }
 
+function getAppAccessPassword(env: Env) {
+  return env.APP_ACCESS_PASSWORD ?? env.App_access_password;
+}
+
 async function isAuthenticated(request: Request, env: Env) {
-  if (!env.APP_ACCESS_PASSWORD) {
+  const accessPassword = getAppAccessPassword(env);
+
+  if (!accessPassword) {
     return false;
   }
 
@@ -189,7 +196,7 @@ async function isAuthenticated(request: Request, env: Env) {
   }
 
   const payload = `${parts[0]}.${parts[1]}`;
-  const expected = await signSession(payload, env.APP_ACCESS_PASSWORD);
+  const expected = await signSession(payload, accessPassword);
   return constantTimeStringEqual(parts[2], expected);
 }
 
@@ -266,6 +273,7 @@ async function getDriveAccount(accessToken: string) {
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
+    const accessPassword = getAppAccessPassword(env);
     const authenticated = await isAuthenticated(request, env);
 
     if (url.pathname === '/api/health') {
@@ -274,13 +282,13 @@ export default {
 
     if (url.pathname === '/api/auth/status') {
       return json({
-        configured: Boolean(env.APP_ACCESS_PASSWORD),
+        configured: Boolean(accessPassword),
         authenticated,
       });
     }
 
     if (url.pathname === '/api/auth/login' && request.method === 'POST') {
-      if (!env.APP_ACCESS_PASSWORD) {
+      if (!accessPassword) {
         return json({ error: 'app_access_not_configured' }, { status: 503 });
       }
 
@@ -298,7 +306,7 @@ export default {
       const body = await request.json().catch(() => null) as { password?: string } | null;
       const valid = Boolean(
         body?.password &&
-        await passwordMatches(body.password, env.APP_ACCESS_PASSWORD),
+        await passwordMatches(body.password, accessPassword),
       );
 
       if (!valid) {
@@ -309,7 +317,7 @@ export default {
       await store.clearLoginFailures(clientKey);
 
       const headers = new Headers();
-      headers.append('set-cookie', await createSessionCookie(env.APP_ACCESS_PASSWORD));
+      headers.append('set-cookie', await createSessionCookie(accessPassword));
 
       return json({ ok: true }, { headers });
     }
