@@ -7,23 +7,34 @@ Private multi-provider media cloud for HAVANA NICE.
 - GitHub: source code only. No photos, videos, OAuth tokens, or storage payloads.
 - Cloudflare Workers: production runtime for the React PWA and backend API.
 - Cloudflare Workers Builds: direct GitHub integration for deploys. GitHub Actions are not required.
+- Cloudflare Access: required before provider connections; the Worker refuses account routes without an authenticated Access identity.
+- Durable Objects (SQLite): secure persistent account registry and Google refresh-token storage. Cloudflare encrypts Durable Object data at rest.
 - Storage providers: Google Drive first, then Cloudflare R2, Backblaze B2, and other legitimate providers.
-- OAuth credentials and refresh tokens: backend-only secrets / encrypted server-side storage.
 - Browser: never receives provider client secrets or long-lived refresh tokens.
 
 ## Google OAuth
 
-The backend route is reserved at:
+Production callback:
 
-`/api/oauth/google/callback`
+`https://havana-nice-cloud.soloaplicaciones97.workers.dev/api/oauth/google/callback`
 
-The exact authorized redirect URI must use the final Cloudflare production origin and match Google exactly.
-
-The initial Google Drive scope is intentionally narrow:
+Google Drive scope:
 
 `https://www.googleapis.com/auth/drive.file`
 
-This allows the app to manage files used with HAVANA NICE CLOUD without requesting blanket access to every Drive file.
+The callback exchanges the authorization code server-side, reads Drive account/quota metadata, and stores the refresh token only in the Durable Object.
+
+## Runtime configuration
+
+Dashboard variable:
+
+- `GOOGLE_CLIENT_ID`
+
+Dashboard secret:
+
+- `GOOGLE_CLIENT_SECRET`
+
+`keep_vars: true` preserves dashboard variables across Wrangler deployments. The secret is declared as required and is never committed.
 
 ## GitHub Actions policy
 
