@@ -2,7 +2,7 @@
   "id": "/",
   "name": "HAVANA NICE CLOUD",
   "short_name": "HN CLOUD",
-  "description": "Private multi-provider media cloud for HAVANA NICE.",
+  "description": "Nube privada de medios para HAVANA NICE con múltiples proveedores.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
