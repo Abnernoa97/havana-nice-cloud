@@ -2542,3 +2542,33 @@ article,
     grid-template-columns: 78px minmax(0, 1fr);
   }
 }
+
+
+/* FILE DETAILS — centered modal above the entire library */
+.mediaDetailsBackdrop {
+  z-index: 120 !important;
+  display: grid !important;
+  place-items: center !important;
+  padding: 18px !important;
+  background: rgb(241 234 223 / 72%) !important;
+  backdrop-filter: blur(14px) !important;
+}
+
+.mediaDetailsSheet {
+  width: min(540px, calc(100vw - 36px)) !important;
+  max-height: min(82vh, 760px) !important;
+  margin: 0 !important;
+  padding: 24px 20px !important;
+  border-radius: 18px !important;
+}
+
+@media (max-width: 520px) {
+  .mediaDetailsBackdrop {
+    padding: 16px !important;
+  }
+
+  .mediaDetailsSheet {
+    width: min(100%, 540px) !important;
+    max-height: calc(100vh - 110px) !important;
+  }
+}
