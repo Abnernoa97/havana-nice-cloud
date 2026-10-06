@@ -358,7 +358,8 @@ function App() {
         }
 
         const session = await sessionResponse.json() as {
-          sessionUrl: string;
+          uploadKey: string;
+          chunkSize: number;
           account: {
             id: string;
             email: string;
@@ -366,24 +367,73 @@ function App() {
           };
         };
 
-        const uploadResponse = await fetch(session.sessionUrl, {
-          method: 'PUT',
-          headers: { 'content-type': file.type || 'application/octet-stream' },
-          body: file,
-        });
-
-        if (!uploadResponse.ok) {
-          throw new Error(`Upload failed for ${file.name}.`);
-        }
-
-        const uploaded = await uploadResponse.json() as {
+        let uploaded: {
           id?: string;
           name?: string;
           size?: string;
           mimeType?: string;
-        };
+        } | null = null;
 
-        if (!uploaded.id) throw new Error('Google Drive did not return a file ID.');
+        let offset = 0;
+        const chunkSize = Math.max(256 * 1024, session.chunkSize || 8 * 1024 * 1024);
+
+        while (offset < file.size) {
+          const end = Math.min(file.size, offset + chunkSize);
+          const chunk = file.slice(offset, end);
+
+          let chunkResponse: Response | null = null;
+          let lastError: unknown = null;
+
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            try {
+              chunkResponse = await fetch('/api/google/upload/chunk', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                  'content-type': 'application/octet-stream',
+                  'x-upload-key': session.uploadKey,
+                  'x-upload-start': String(offset),
+                },
+                body: chunk,
+              });
+
+              if (chunkResponse.ok) break;
+              lastError = new Error(`HTTP ${chunkResponse.status}`);
+            } catch (error) {
+              lastError = error;
+            }
+
+            await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+          }
+
+          if (!chunkResponse || !chunkResponse.ok) {
+            throw lastError instanceof Error
+              ? lastError
+              : new Error(`No se pudo subir ${file.name}.`);
+          }
+
+          const chunkResult = await chunkResponse.json() as {
+            complete: boolean;
+            nextOffset?: number;
+            file?: {
+              id?: string;
+              name?: string;
+              size?: string;
+              mimeType?: string;
+            };
+          };
+
+          if (chunkResult.complete) {
+            uploaded = chunkResult.file ?? null;
+            break;
+          }
+
+          offset = chunkResult.nextOffset ?? end;
+          const percent = Math.min(99, Math.round((offset / file.size) * 100));
+          setUploadMessage(`Subiendo ${index + 1} de ${files.length} · ${percent}%`);
+        }
+
+        if (!uploaded?.id) throw new Error('Google Drive no devolvió el identificador del archivo.');
 
         const registerResponse = await fetch('/api/media/register', {
           method: 'POST',
