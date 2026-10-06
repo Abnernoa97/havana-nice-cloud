@@ -4,13 +4,27 @@ Private multi-provider media cloud for HAVANA NICE.
 
 ## Production architecture
 
-- GitHub: source code only. No photos, videos, OAuth tokens, or storage payloads.
-- Cloudflare Workers: production runtime for the React PWA and backend API.
-- Cloudflare Workers Builds: direct GitHub integration for deploys. GitHub Actions are not required.
-- Cloudflare Access: required before provider connections; the Worker refuses account routes without an authenticated Access identity.
-- Durable Objects (SQLite): secure persistent account registry and Google refresh-token storage. Cloudflare encrypts Durable Object data at rest.
-- Storage providers: Google Drive first, then Cloudflare R2, Backblaze B2, and other legitimate providers.
-- Browser: never receives provider client secrets or long-lived refresh tokens.
+- GitHub: source code only. No photos, videos, passwords, OAuth tokens, or storage payloads.
+- Cloudflare Workers: React PWA plus private backend API.
+- Cloudflare Workers Builds: direct GitHub integration. GitHub Actions are not required.
+- Private app login: one server-side access password stored only as the Cloudflare secret `APP_ACCESS_PASSWORD`.
+- Session: signed HttpOnly + Secure + SameSite=Lax cookie.
+- Login protection: failed attempts are rate-limited in the Durable Object.
+- Durable Objects (SQLite): persistent Google account registry and refresh-token storage.
+- Storage providers: Google Drive first, followed later by R2, Backblaze B2 and other legitimate providers.
+
+## Runtime secrets and variables
+
+Cloudflare dashboard variable:
+
+- `GOOGLE_CLIENT_ID`
+
+Cloudflare dashboard secrets:
+
+- `GOOGLE_CLIENT_SECRET`
+- `APP_ACCESS_PASSWORD`
+
+The access password is deliberately not stored in GitHub.
 
 ## Google OAuth
 
@@ -18,24 +32,12 @@ Production callback:
 
 `https://havana-nice-cloud.soloaplicaciones97.workers.dev/api/oauth/google/callback`
 
-Google Drive scope:
+Scope:
 
 `https://www.googleapis.com/auth/drive.file`
 
-The callback exchanges the authorization code server-side, reads Drive account/quota metadata, and stores the refresh token only in the Durable Object.
-
-## Runtime configuration
-
-Dashboard variable:
-
-- `GOOGLE_CLIENT_ID`
-
-Dashboard secret:
-
-- `GOOGLE_CLIENT_SECRET`
-
-`keep_vars: true` preserves dashboard variables across Wrangler deployments. The secret is declared as required and is never committed.
+The Worker exchanges the authorization code server-side, reads Drive identity/quota metadata, and stores the refresh token only in the Durable Object.
 
 ## GitHub Actions policy
 
-No GitHub Actions workflow is included. Cloudflare's Git integration builds and deploys the app directly from `main`.
+No GitHub Actions workflow is included. Cloudflare's Git integration builds and deploys from `main`.
