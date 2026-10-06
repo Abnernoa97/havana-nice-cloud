@@ -19,6 +19,18 @@ interface PublicGoogleAccount {
   connectedAt: string;
 }
 
+interface MediaRecord {
+  key: string;
+  remoteId: string;
+  accountId: string;
+  accountEmail: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  eventName: string;
+  uploadedAt: string;
+}
+
 interface LoginState {
   failures: number;
   blockedUntil: number;
@@ -34,6 +46,7 @@ interface Env {
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const ACCOUNT_PREFIX = 'google:';
+const MEDIA_PREFIX = 'media:';
 const SESSION_COOKIE = 'hn_cloud_session';
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const LOGIN_LIMIT = 5;
@@ -64,6 +77,18 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return Array.from(entries.values())
       .map((value) => value as StoredGoogleAccount)
       .sort((a, b) => a.email.localeCompare(b.email));
+  }
+
+  async registerMedia(record: MediaRecord): Promise<void> {
+    await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
+  }
+
+  async listMedia(): Promise<MediaRecord[]> {
+    const entries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
+
+    return Array.from(entries.values())
+      .map((value) => value as MediaRecord)
+      .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
   }
 
   async canAttemptLogin(key: string): Promise<number> {
@@ -417,6 +442,61 @@ export default {
       return json({
         accounts: await googleStore(env).listGoogleAccounts(),
       });
+    }
+
+    if (url.pathname === '/api/media') {
+      return json({
+        items: await googleStore(env).listMedia(),
+      });
+    }
+
+    if (url.pathname === '/api/media/register' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as {
+        remoteId?: string;
+        accountId?: string;
+        accountEmail?: string;
+        name?: string;
+        size?: number;
+        mimeType?: string;
+        eventName?: string;
+      } | null;
+
+      const remoteId = body?.remoteId?.trim();
+      const accountId = body?.accountId?.trim();
+      const accountEmail = body?.accountEmail?.trim();
+      const name = body?.name?.trim();
+      const size = Number(body?.size ?? 0);
+      const mimeType = body?.mimeType?.trim() || 'application/octet-stream';
+      const eventName = body?.eventName?.trim() || 'UNSORTED';
+
+      if (!remoteId || !accountId || !accountEmail || !name || !Number.isFinite(size) || size < 0) {
+        return json({ error: 'invalid_media_record' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const accounts = await store.listStoredGoogleAccounts();
+      const validAccount = accounts.some(
+        (account) => account.id === accountId && account.email === accountEmail,
+      );
+
+      if (!validAccount) {
+        return json({ error: 'unknown_storage_account' }, { status: 400 });
+      }
+
+      const record: MediaRecord = {
+        key: crypto.randomUUID(),
+        remoteId,
+        accountId,
+        accountEmail,
+        name,
+        size,
+        mimeType,
+        eventName,
+        uploadedAt: new Date().toISOString(),
+      };
+
+      await store.registerMedia(record);
+      return json({ item: record }, { status: 201 });
     }
 
     if (url.pathname === '/api/google/accounts/refresh' && request.method === 'POST') {
