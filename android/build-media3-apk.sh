@@ -5,17 +5,20 @@ ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT_DIR"
 
 GRADLE_VERSION="8.9"
+CMDLINE_TOOLS_VERSION="15859902"
 OUT_NAME="HAVANA-NICE-CLOUD-Media3-v1.1.0-debug.apk"
+LOCAL_SDK="$ROOT_DIR/.android-sdk"
 
 if [[ -z "${ANDROID_SDK_ROOT:-}" && -n "${ANDROID_HOME:-}" ]]; then
   export ANDROID_SDK_ROOT="$ANDROID_HOME"
 fi
 
 if [[ -z "${ANDROID_SDK_ROOT:-}" ]]; then
-  echo "ERROR: ANDROID_SDK_ROOT/ANDROID_HOME no está configurado."
-  echo "Abre este proyecto con Android Studio una vez o configura el Android SDK antes de compilar."
-  exit 2
+  export ANDROID_SDK_ROOT="$LOCAL_SDK"
 fi
+export ANDROID_HOME="$ANDROID_SDK_ROOT"
+
+mkdir -p "$ANDROID_SDK_ROOT"
 
 if ! command -v java >/dev/null 2>&1; then
   echo "ERROR: Java no está instalado. Se requiere JDK 17 o superior."
@@ -27,6 +30,44 @@ if [[ -n "$JAVA_MAJOR" && "$JAVA_MAJOR" -lt 17 ]]; then
   echo "ERROR: Se requiere JDK 17 o superior. Detectado: $JAVA_MAJOR"
   exit 2
 fi
+
+ensure_tools() {
+  if [[ -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]]; then
+    return
+  fi
+
+  if ! command -v curl >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
+    echo "ERROR: Se necesitan curl y unzip para preparar Android SDK."
+    exit 2
+  fi
+
+  TMP="$ROOT_DIR/.android-sdk-tools"
+  ZIP="$TMP/cmdline-tools.zip"
+  rm -rf "$TMP"
+  mkdir -p "$TMP" "$ANDROID_SDK_ROOT/cmdline-tools"
+
+  echo "Descargando Android Command Line Tools oficiales..."
+  curl -fL --retry 3     "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_VERSION}_latest.zip"     -o "$ZIP"
+
+  unzip -q -o "$ZIP" -d "$TMP/unpacked"
+  rm -rf "$ANDROID_SDK_ROOT/cmdline-tools/latest"
+  mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools/latest"
+  cp -R "$TMP/unpacked/cmdline-tools/." "$ANDROID_SDK_ROOT/cmdline-tools/latest/"
+  rm -rf "$TMP"
+}
+
+ensure_sdk_packages() {
+  SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+
+  echo
+  echo "Google puede pedirte aceptar las licencias oficiales del Android SDK."
+  echo "Lee el texto y escribe 'y' cuando estés de acuerdo."
+  echo
+
+  "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses || true
+
+  "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT"     "platform-tools"     "platforms;android-35"     "build-tools;35.0.0"
+}
 
 run_gradle() {
   if [[ -x "./gradlew" ]]; then
@@ -57,6 +98,10 @@ run_gradle() {
   "$LOCAL_GRADLE" "$@"
 }
 
+ensure_tools
+ensure_sdk_packages
+
+echo
 echo "Compilando HAVANA NICE CLOUD Android + Media3..."
 run_gradle --no-daemon --stacktrace :app:assembleDebug
 
