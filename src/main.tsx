@@ -194,8 +194,13 @@ function App() {
   const [showStorageInfo, setShowStorageInfo] = useState(false);
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState<MediaRecord | null>(null);
+  const [viewerMedia, setViewerMedia] = useState<MediaRecord | null>(null);
+  const [viewerPlaying, setViewerPlaying] = useState(false);
+  const [viewerTime, setViewerTime] = useState(0);
+  const [viewerDuration, setViewerDuration] = useState(0);
   const [actionMedia, setActionMedia] = useState<MediaRecord | null>(null);
   const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
+  const viewerVideoRef = useRef<HTMLVideoElement>(null);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
   const [folders, setFolders] = useState<FolderRecord[]>([]);
@@ -844,7 +849,17 @@ function App() {
             <article className="contentTile mediaTile" key={item.key}>
               <button
                 className="mediaPreview mediaOpenButton"
-                onClick={() => setSelectedMedia(item)}
+                onClick={() => {
+                  setActionMedia(null);
+                  if (isVideo) {
+                    setViewerMedia(item);
+                    setViewerPlaying(false);
+                    setViewerTime(0);
+                    setViewerDuration(videoDurations[item.key] ?? 0);
+                  } else {
+                    setSelectedMedia(item);
+                  }
+                }}
                 aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
               >
                 {isVideo ? (
@@ -1062,6 +1077,87 @@ function App() {
             <button className="secondary" onClick={() => setShowInstallHelp(false)}>
               CERRAR
             </button>
+          </div>
+        </div>
+      )}
+
+      {viewerMedia && (
+        <div
+          className="videoViewerBackdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Reproductor de video"
+          onClick={() => {
+            viewerVideoRef.current?.pause();
+            setViewerMedia(null);
+            setViewerPlaying(false);
+          }}
+        >
+          <div
+            className="videoViewer"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              className="videoTapSurface"
+              aria-label={viewerPlaying ? 'Pausar video' : 'Reproducir video'}
+              onClick={() => {
+                const video = viewerVideoRef.current;
+                if (!video) return;
+
+                if (video.paused) {
+                  void video.play().catch(() => undefined);
+                } else {
+                  video.pause();
+                }
+              }}
+            >
+              <video
+                ref={viewerVideoRef}
+                src={`/api/media/${encodeURIComponent(viewerMedia.key)}/content`}
+                poster={`/api/media/${encodeURIComponent(viewerMedia.key)}/thumbnail`}
+                preload="metadata"
+                playsInline
+                onLoadedMetadata={(event) => {
+                  const duration = event.currentTarget.duration;
+                  if (Number.isFinite(duration) && duration > 0) {
+                    setViewerDuration(duration);
+                    setVideoDurations((current) => ({
+                      ...current,
+                      [viewerMedia.key]: duration,
+                    }));
+                  }
+                }}
+                onTimeUpdate={(event) => setViewerTime(event.currentTarget.currentTime)}
+                onPlay={() => setViewerPlaying(true)}
+                onPause={() => setViewerPlaying(false)}
+                onEnded={() => setViewerPlaying(false)}
+              />
+
+              {!viewerPlaying && (
+                <span className="minimalPlay" aria-hidden="true">▶</span>
+              )}
+            </button>
+
+            <div
+              className="minimalTimeline"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <span>{formatDuration(viewerTime) || '0:00'}</span>
+              <input
+                type="range"
+                min="0"
+                max={viewerDuration || 0}
+                step="0.1"
+                value={Math.min(viewerTime, viewerDuration || 0)}
+                aria-label="Posición del video"
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  setViewerTime(value);
+                  if (viewerVideoRef.current) viewerVideoRef.current.currentTime = value;
+                }}
+              />
+              <span>{formatDuration(viewerDuration) || '0:00'}</span>
+            </div>
           </div>
         </div>
       )}
