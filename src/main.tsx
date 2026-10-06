@@ -167,7 +167,13 @@ function App() {
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
   const [folders, setFolders] = useState<FolderRecord[]>([]);
   const [mediaItems, setMediaItems] = useState<MediaRecord[]>([]);
-  const [currentFolderKey, setCurrentFolderKey] = useState<string | null>(null);
+  const [currentFolderKey, setCurrentFolderKey] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem('hn_current_folder') || null;
+    } catch {
+      return null;
+    }
+  });
   const [showPlusMenu, setShowPlusMenu] = useState(false);
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -238,6 +244,43 @@ function App() {
       window.removeEventListener('appinstalled', handleInstalled);
     };
   }, [loadPrivateData]);
+
+  useEffect(() => {
+    try {
+      if (currentFolderKey) {
+        window.localStorage.setItem('hn_current_folder', currentFolderKey);
+      } else {
+        window.localStorage.removeItem('hn_current_folder');
+      }
+    } catch {
+      // Storage is optional; navigation still works without it.
+    }
+  }, [currentFolderKey]);
+
+  useEffect(() => {
+    if (
+      currentFolderKey &&
+      folders.length > 0 &&
+      !folders.some((folder) => folder.key === currentFolderKey)
+    ) {
+      setCurrentFolderKey(null);
+    }
+  }, [folders, currentFolderKey]);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem('hn_pending_uploads');
+      if (!raw) return;
+      const pending = JSON.parse(raw) as Array<{ name: string }>;
+      if (Array.isArray(pending) && pending.length > 0) {
+        setUploadMessage(
+          `La subida anterior se interrumpió. ${pending.length} archivo${pending.length === 1 ? '' : 's'} quedaron pendientes.`,
+        );
+      }
+    } catch {
+      // Ignore malformed local recovery data.
+    }
+  }, []);
 
   const connectedBytes = useMemo(
     () => googleAccounts.reduce((total, account) => total + (account.quotaLimit ?? 0), 0),
