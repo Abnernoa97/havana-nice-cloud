@@ -56,6 +56,7 @@ class NativeVideoActivity : ComponentActivity() {
     private val videos = mutableListOf<NativeVideoItem>()
     private val mediaItems = mutableListOf<MediaItem>()
     private var currentIndex = 0
+    private var pendingIndex = 0
     private var userSeeking = false
     private var pagerState = ViewPager2.SCROLL_STATE_IDLE
 
@@ -90,6 +91,7 @@ class NativeVideoActivity : ComponentActivity() {
                 },
             )
 
+        pendingIndex = currentIndex
         preloadControl = CarouselPreloadControl(currentIndex)
 
         val loadControl = DefaultLoadControl.Builder()
@@ -313,24 +315,37 @@ class NativeVideoActivity : ComponentActivity() {
             object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageScrollStateChanged(state: Int) {
                     pagerState = state
-                    if (state == ViewPager2.SCROLL_STATE_DRAGGING) {
-                        player.pause()
-                        playIndicator.visibility = View.GONE
+
+                    when (state) {
+                        ViewPager2.SCROLL_STATE_DRAGGING -> {
+                            player.pause()
+                            playIndicator.visibility = View.GONE
+                            timeline.visibility = View.GONE
+                        }
+
+                        ViewPager2.SCROLL_STATE_IDLE -> {
+                            if (pendingIndex != currentIndex) {
+                                currentIndex = pendingIndex
+                                player.pause()
+                                player.clearMediaItems()
+                            }
+
+                            counter.text = "${currentIndex + 1} / ${videos.size}"
+                            preloadControl.currentPlayingIndex = currentIndex
+                            preloadManager.setCurrentPlayingIndex(currentIndex)
+
+                            attachPlayerTo(currentIndex)
+                            prepareCurrent()
+                        }
                     }
                 }
 
                 override fun onPageSelected(position: Int) {
-                    if (position !in videos.indices || position == currentIndex) return
-
-                    currentIndex = position
+                    if (position !in videos.indices) return
+                    pendingIndex = position
                     counter.text = "${position + 1} / ${videos.size}"
                     preloadControl.currentPlayingIndex = position
                     preloadManager.setCurrentPlayingIndex(position)
-
-                    player.pause()
-                    player.clearMediaItems()
-                    attachPlayerTo(position)
-                    prepareCurrent()
                 }
 
                 override fun onPageScrolled(
