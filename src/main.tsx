@@ -339,7 +339,7 @@ function App() {
     try {
       for (let index = 0; index < files.length; index += 1) {
         const file = files[index];
-        setUploadMessage(`Subiendo ${index + 1} de ${files.length}…`);
+        setUploadMessage(`Preparando ${index + 1} de ${files.length}…`);
 
         const sessionResponse = await fetch('/api/google/upload/session', {
           method: 'POST',
@@ -377,7 +377,8 @@ function App() {
         } | null = null;
 
         let offset = 0;
-        const chunkSize = Math.max(256 * 1024, session.chunkSize || 8 * 1024 * 1024);
+        const chunkSize = Math.max(256 * 1024, session.chunkSize || 1024 * 1024);
+        setUploadMessage(`Subiendo ${index + 1} de ${files.length} · 0%`);
 
         while (offset < file.size) {
           const end = Math.min(file.size, offset + chunkSize);
@@ -386,11 +387,21 @@ function App() {
           let chunkResponse: Response | null = null;
           let lastError: unknown = null;
 
-          for (let attempt = 0; attempt < 3; attempt += 1) {
+          for (let attempt = 0; attempt < 4; attempt += 1) {
+            const controller = new AbortController();
+            const timeout = window.setTimeout(() => controller.abort(), 45_000);
+
             try {
+              if (attempt > 0) {
+                setUploadMessage(
+                  `Reintentando ${index + 1} de ${files.length} · ${Math.round((offset / file.size) * 100)}%`,
+                );
+              }
+
               chunkResponse = await fetch('/api/google/upload/chunk', {
                 method: 'POST',
                 credentials: 'same-origin',
+                signal: controller.signal,
                 headers: {
                   'content-type': 'application/octet-stream',
                   'x-upload-key': session.uploadKey,
@@ -402,10 +413,14 @@ function App() {
               if (chunkResponse.ok) break;
               lastError = new Error(`HTTP ${chunkResponse.status}`);
             } catch (error) {
-              lastError = error;
+              lastError = error instanceof DOMException && error.name === 'AbortError'
+                ? new Error('La conexión tardó demasiado. Reintentando…')
+                : error;
+            } finally {
+              window.clearTimeout(timeout);
             }
 
-            await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+            await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
           }
 
           if (!chunkResponse || !chunkResponse.ok) {
