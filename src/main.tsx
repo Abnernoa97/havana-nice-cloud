@@ -14,6 +14,11 @@ interface GoogleStatus {
   configured: boolean;
 }
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
 interface GoogleAccount {
   id: string;
   email: string;
@@ -40,6 +45,11 @@ function App() {
   const [showStorageInfo, setShowStorageInfo] = useState(false);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isInstalled, setIsInstalled] = useState(
+    window.matchMedia('(display-mode: standalone)').matches,
+  );
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
 
   const loadPrivateData = useCallback(async () => {
     const [googleResponse, accountsResponse] = await Promise.all([
@@ -58,6 +68,20 @@ function App() {
   }, []);
 
   useEffect(() => {
+    const handleBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+
+    const handleInstalled = () => {
+      setInstallPrompt(null);
+      setIsInstalled(true);
+      setShowInstallHelp(false);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleInstalled);
+
     void fetch('/api/auth/status', { credentials: 'same-origin' })
       .then((response) => response.json() as Promise<AuthStatus>)
       .then((status) => {
@@ -67,6 +91,11 @@ function App() {
           void loadPrivateData();
         }
       });
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
   }, [loadPrivateData]);
 
   const connectedBytes = useMemo(
@@ -107,6 +136,21 @@ function App() {
     setPassword('');
     setAuth({ configured: true, authenticated: true });
     await loadPrivateData();
+  }
+
+  async function installApp() {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+
+      if (choice.outcome === 'accepted') {
+        setInstallPrompt(null);
+      }
+
+      return;
+    }
+
+    setShowInstallHelp(true);
   }
 
   async function logout() {
@@ -165,7 +209,12 @@ function App() {
           <h1>CLOUD</h1>
           <p>One private library across multiple storage providers.</p>
         </div>
-        <button className="logout" onClick={() => void logout()}>LOG OUT</button>
+        <div className="headerActions">
+          {!isInstalled && (
+            <button className="install" onClick={() => void installApp()}>INSTALL APP</button>
+          )}
+          <button className="logout" onClick={() => void logout()}>LOG OUT</button>
+        </div>
       </header>
 
       <section className="capacity" aria-label="Storage capacity">
@@ -240,6 +289,22 @@ function App() {
             </article>
           ))}
       </section>
+
+      {showInstallHelp && (
+        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Install application">
+          <div className="modal">
+            <small>INSTALL</small>
+            <h2>Install HAVANA NICE CLOUD</h2>
+            <p>
+              If the install window did not open, open this page directly in Chrome,
+              then tap the three-dot menu and choose “Add to Home screen” or “Install app”.
+            </p>
+            <button className="secondary" onClick={() => setShowInstallHelp(false)}>
+              CLOSE
+            </button>
+          </div>
+        </div>
+      )}
 
       {showStorageInfo && (
         <div className="backdrop" role="dialog" aria-modal="true" aria-label="Add storage">
