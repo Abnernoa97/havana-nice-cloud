@@ -1,13 +1,17 @@
-import { StrictMode, useEffect, useMemo, useState } from 'react';
+import { FormEvent, StrictMode, useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import { providers, totalNominalFreeGB } from './storage/providers';
 
 type View = 'EVENTS' | 'MEDIA' | 'UPLOAD';
 
+interface AuthStatus {
+  configured: boolean;
+  authenticated: boolean;
+}
+
 interface GoogleStatus {
   configured: boolean;
-  privateAccess: boolean;
 }
 
 interface GoogleAccount {
@@ -29,26 +33,41 @@ function formatBytes(value: number | null) {
 }
 
 function App() {
+  const [auth, setAuth] = useState<AuthStatus | null>(null);
+  const [password, setPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
   const [view, setView] = useState<View>('EVENTS');
   const [showStorageInfo, setShowStorageInfo] = useState(false);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
 
-  useEffect(() => {
-    void Promise.all([
-      fetch('/api/oauth/google/status', { credentials: 'same-origin' })
-        .then((response) => response.json() as Promise<GoogleStatus>)
-        .then(setGoogleStatus),
-      fetch('/api/google/accounts', { credentials: 'same-origin' }).then(async (response) => {
-        if (!response.ok) {
-          return;
-        }
-
-        const data = (await response.json()) as { accounts: GoogleAccount[] };
-        setGoogleAccounts(data.accounts);
-      }),
+  const loadPrivateData = useCallback(async () => {
+    const [googleResponse, accountsResponse] = await Promise.all([
+      fetch('/api/oauth/google/status', { credentials: 'same-origin' }),
+      fetch('/api/google/accounts', { credentials: 'same-origin' }),
     ]);
+
+    if (googleResponse.ok) {
+      setGoogleStatus(await googleResponse.json() as GoogleStatus);
+    }
+
+    if (accountsResponse.ok) {
+      const data = await accountsResponse.json() as { accounts: GoogleAccount[] };
+      setGoogleAccounts(data.accounts);
+    }
   }, []);
+
+  useEffect(() => {
+    void fetch('/api/auth/status', { credentials: 'same-origin' })
+      .then((response) => response.json() as Promise<AuthStatus>)
+      .then((status) => {
+        setAuth(status);
+
+        if (status.authenticated) {
+          void loadPrivateData();
+        }
+      });
+  }, [loadPrivateData]);
 
   const connectedBytes = useMemo(
     () => googleAccounts.reduce((total, account) => total + (account.quotaLimit ?? 0), 0),
@@ -57,12 +76,96 @@ function App() {
 
   const oauthMessage = new URLSearchParams(window.location.search).get('google');
 
+  async function login(event: FormEvent) {
+    event.preventDefault();
+    setLoginError('');
+
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ password }),
+    });
+
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({})) as {
+        error?: string;
+        retryAfterSeconds?: number;
+      };
+
+      if (data.error === 'too_many_attempts') {
+        setLoginError('Too many attempts. Try again in a few minutes.');
+      } else {
+        setLoginError('Incorrect access password.');
+      }
+
+      return;
+    }
+
+    setPassword('');
+    setAuth({ configured: true, authenticated: true });
+    await loadPrivateData();
+  }
+
+  async function logout() {
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+    });
+
+    setAuth((current) => current ? { ...current, authenticated: false } : current);
+    setGoogleAccounts([]);
+    setGoogleStatus(null);
+  }
+
+  if (!auth) {
+    return <main className="gate"><small>HAVANA NICE</small><h1>CLOUD</h1><p>Loading private cloud…</p></main>;
+  }
+
+  if (!auth.configured) {
+    return (
+      <main className="gate">
+        <small>HAVANA NICE</small>
+        <h1>CLOUD</h1>
+        <p>Private access is not configured yet.</p>
+      </main>
+    );
+  }
+
+  if (!auth.authenticated) {
+    return (
+      <main className="gate">
+        <small>HAVANA NICE</small>
+        <h1>CLOUD</h1>
+        <p>Private storage access.</p>
+        <form onSubmit={login}>
+          <label htmlFor="access-password">PASSWORD</label>
+          <input
+            id="access-password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+          />
+          {loginError && <div className="loginError">{loginError}</div>}
+          <button type="submit">ENTER</button>
+        </form>
+      </main>
+    );
+  }
+
   return (
     <main className="shell">
       <header className="hero">
-        <small>HAVANA NICE</small>
-        <h1>CLOUD</h1>
-        <p>One private library across multiple storage providers.</p>
+        <div>
+          <small>HAVANA NICE</small>
+          <h1>CLOUD</h1>
+          <p>One private library across multiple storage providers.</p>
+        </div>
+        <button className="logout" onClick={() => void logout()}>LOG OUT</button>
       </header>
 
       <section className="capacity" aria-label="Storage capacity">
@@ -143,18 +246,16 @@ function App() {
           <div className="modal">
             <small>STORAGE</small>
             <h2>Add Google Drive</h2>
-            {!googleStatus?.privateAccess ? (
-              <p>Private Cloudflare Access must be enabled before storage accounts can be connected.</p>
-            ) : !googleStatus?.configured ? (
+            {!googleStatus?.configured ? (
               <p>Google OAuth credentials are not available to the Worker yet.</p>
             ) : (
               <p>
-                Connect a Google Drive account. HAVANA NICE CLOUD stores the long-lived
-                refresh token only in encrypted Cloudflare Durable Object storage.
+                Connect a Google Drive account. The long-lived refresh token stays
+                server-side in Cloudflare Durable Object storage.
               </p>
             )}
             <button
-              disabled={!googleStatus?.privateAccess || !googleStatus?.configured}
+              disabled={!googleStatus?.configured}
               onClick={() => {
                 window.location.href = '/api/oauth/google/start';
               }}
