@@ -2672,3 +2672,48 @@ article,
     width: 102px;
   }
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — CLEAN VIDEO THUMBNAILS
+   ========================================================= */
+
+.mediaOpenButton {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+.mediaOpenButton video,
+.mediaOpenButton img {
+  pointer-events: none;
+}
+
+.videoTypeLabel {
+  display: none !important;
+}
+
+.videoDuration {
+  position: absolute;
+  left: 7px;
+  bottom: 6px;
+  z-index: 2;
+  color: #fff;
+  font-size: 7px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  line-height: 1;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 72%);
+}
+
+@media (max-width: 520px) {
+  .videoDuration {
+    left: 5px;
+    bottom: 5px;
+    font-size: 6.5px;
+  }
+}
