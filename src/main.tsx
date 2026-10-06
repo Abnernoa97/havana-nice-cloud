@@ -184,6 +184,7 @@ function App() {
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [showStorageInfo, setShowStorageInfo] = useState(false);
+  const [showAiPanel, setShowAiPanel] = useState(false);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
   const [folders, setFolders] = useState<FolderRecord[]>([]);
@@ -889,34 +890,42 @@ function App() {
           >
             {uploading ? 'SUBIENDO…' : 'SUBIR FOTO / VIDEO'}
           </button>
-          <button
-            onClick={() => {
-              setShowPlusMenu(false);
-              setShowStorageInfo(true);
-            }}
-          >
-            ALMACENAMIENTO
-          </button>
-          {!isInstalled && (
-            <button
-              onClick={() => {
-                setShowPlusMenu(false);
-                void installApp();
-              }}
-            >
-              INSTALAR APP
-            </button>
-          )}
         </div>
       )}
 
-      <button
-        className={`fabPlus ${showPlusMenu ? 'open' : ''}`}
-        onClick={() => setShowPlusMenu((current) => !current)}
-        aria-label="Crear carpeta o subir foto"
-      >
-        +
-      </button>
+      <nav className="bottomDock" aria-label="Navegación principal">
+        <button
+          className="dockItem"
+          onClick={() => {
+            setShowPlusMenu(false);
+            setShowStorageInfo(true);
+          }}
+          aria-label="Perfil y almacenamiento"
+        >
+          <span className="dockIcon" aria-hidden="true">○</span>
+          <small>PERFIL</small>
+        </button>
+
+        <button
+          className={`dockAdd ${showPlusMenu ? 'open' : ''}`}
+          onClick={() => setShowPlusMenu((current) => !current)}
+          aria-label="Crear carpeta o subir foto y video"
+        >
+          +
+        </button>
+
+        <button
+          className="dockItem"
+          onClick={() => {
+            setShowPlusMenu(false);
+            setShowAiPanel(true);
+          }}
+          aria-label="IA"
+        >
+          <span className="dockIcon dockAi" aria-hidden="true">✦</span>
+          <small>IA</small>
+        </button>
+      </nav>
 
       {showCreateFolder && (
         <div className="backdrop" role="dialog" aria-modal="true" aria-label="Crear carpeta">
@@ -964,6 +973,19 @@ function App() {
         </div>
       )}
 
+      {showAiPanel && (
+        <div className="backdrop" role="dialog" aria-modal="true" aria-label="IA">
+          <div className="modal aiPlaceholder">
+            <small>IA</small>
+            <h2>Próximamente</h2>
+            <p>Esta sección queda reservada para integrar la IA de HAVANA NICE CLOUD.</p>
+            <button className="secondary" onClick={() => setShowAiPanel(false)}>
+              CERRAR
+            </button>
+          </div>
+        </div>
+      )}
+
       {showStorageInfo && (
         <div className="backdrop" role="dialog" aria-modal="true" aria-label="Almacenamiento">
           <div className="modal">
@@ -983,6 +1005,17 @@ function App() {
             >
               + AÑADIR GOOGLE DRIVE
             </button>
+            {!isInstalled && (
+              <button
+                className="secondary"
+                onClick={() => {
+                  setShowStorageInfo(false);
+                  void installApp();
+                }}
+              >
+                INSTALAR APP
+              </button>
+            )}
             <button className="secondary" onClick={() => setShowStorageInfo(false)}>
               CERRAR
             </button>
