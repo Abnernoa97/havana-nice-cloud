@@ -732,7 +732,7 @@ export default {
 
         return json({
           uploadKey,
-          chunkSize: 8 * 1024 * 1024,
+          chunkSize: 1024 * 1024,
           account: {
             id: selected.id,
             email: selected.email,
@@ -783,9 +783,13 @@ export default {
         });
 
         if (googleResponse.status === 308) {
+          const committedRange = googleResponse.headers.get('range');
+          const match = committedRange?.match(/bytes=0-(\d+)/i);
+          const nextOffset = match ? Number(match[1]) + 1 : end + 1;
+
           return json({
             complete: false,
-            nextOffset: end + 1,
+            nextOffset,
           });
         }
 
