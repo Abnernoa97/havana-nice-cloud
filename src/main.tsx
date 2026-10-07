@@ -2077,7 +2077,6 @@ function App() {
 
   useEffect(() => {
     if (
-      oauthMessage !== 'connected' ||
       !auth?.authenticated ||
       oauthAutoSyncStartedRef.current ||
       driveSyncing ||
@@ -2086,29 +2085,41 @@ function App() {
       return;
     }
 
-    const target = oauthAccountId
+    const oauthTarget = oauthAccountId
       ? googleAccounts.find((account) => account.id === oauthAccountId)
       : null;
 
-    if (oauthAccountId && !target) return;
+    if (oauthMessage === 'connected' && oauthAccountId && !oauthTarget) return;
 
-    const targets = target
-      ? [target]
-      : googleAccounts.filter((account) => account.fullDriveAccess);
+    const unsyncedAccounts = googleAccounts.filter(
+      (account) => account.fullDriveAccess && !account.lastSyncAt,
+    );
+
+    const targets = oauthMessage === 'connected'
+      ? (oauthTarget
+          ? [oauthTarget]
+          : googleAccounts.filter((account) => account.fullDriveAccess))
+      : unsyncedAccounts;
 
     if (!targets.length) return;
 
     oauthAutoSyncStartedRef.current = true;
-    setDriveSyncText('Cuenta conectada · buscando fotos y videos…');
-
-    const cleanUrl = new URL(window.location.href);
-    cleanUrl.searchParams.delete('google');
-    cleanUrl.searchParams.delete('accountId');
-    window.history.replaceState(
-      window.history.state,
-      '',
-      cleanUrl.pathname + cleanUrl.search + cleanUrl.hash,
+    setDriveSyncText(
+      oauthMessage === 'connected'
+        ? 'Cuenta conectada · buscando fotos y videos…'
+        : 'Buscando fotos y videos de Google Drive…',
     );
+
+    if (oauthMessage === 'connected') {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('google');
+      cleanUrl.searchParams.delete('accountId');
+      window.history.replaceState(
+        window.history.state,
+        '',
+        cleanUrl.pathname + cleanUrl.search + cleanUrl.hash,
+      );
+    }
 
     void syncGoogleDrives(targets.map((account) => account.id));
   }, [
