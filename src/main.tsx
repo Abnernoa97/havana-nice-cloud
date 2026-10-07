@@ -2350,20 +2350,28 @@ function App() {
         )}
 
         {!selectedMediaKeys.length && showGalleryMenu && (
-          <div className="galleryViewMenu" role="menu" aria-label="Vista">
-            <button className={viewDensity === 0 ? 'active' : ''} onClick={() => { setViewDensity(0); setShowGalleryMenu(false); }}>
-              <span>Lista</span><i aria-hidden="true">{viewDensity === 0 ? '✓' : ''}</i>
-            </button>
-            <button className={viewDensity === 1 ? 'active' : ''} onClick={() => { setViewDensity(1); setShowGalleryMenu(false); }}>
-              <span>Grande</span><i aria-hidden="true">{viewDensity === 1 ? '✓' : ''}</i>
-            </button>
-            <button className={viewDensity === 2 ? 'active' : ''} onClick={() => { setViewDensity(2); setShowGalleryMenu(false); }}>
-              <span>Mediana</span><i aria-hidden="true">{viewDensity === 2 ? '✓' : ''}</i>
-            </button>
-            <button className={viewDensity === 3 ? 'active' : ''} onClick={() => { setViewDensity(3); setShowGalleryMenu(false); }}>
-              <span>Pequeña</span><i aria-hidden="true">{viewDensity === 3 ? '✓' : ''}</i>
-            </button>
-          </div>
+          <>
+            <button
+              type="button"
+              className="contextMenuDismissLayer"
+              aria-label="Cerrar opciones de vista"
+              onClick={() => closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false))}
+            />
+            <div className="galleryViewMenu" role="menu" aria-label="Vista">
+              <button className={viewDensity === 0 ? 'active' : ''} onClick={() => { setViewDensity(0); closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false)); }}>
+                <span>Lista</span><i aria-hidden="true">{viewDensity === 0 ? '✓' : ''}</i>
+              </button>
+              <button className={viewDensity === 1 ? 'active' : ''} onClick={() => { setViewDensity(1); closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false)); }}>
+                <span>Grande</span><i aria-hidden="true">{viewDensity === 1 ? '✓' : ''}</i>
+              </button>
+              <button className={viewDensity === 2 ? 'active' : ''} onClick={() => { setViewDensity(2); closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false)); }}>
+                <span>Mediana</span><i aria-hidden="true">{viewDensity === 2 ? '✓' : ''}</i>
+              </button>
+              <button className={viewDensity === 3 ? 'active' : ''} onClick={() => { setViewDensity(3); closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false)); }}>
+                <span>Pequeña</span><i aria-hidden="true">{viewDensity === 3 ? '✓' : ''}</i>
+              </button>
+            </div>
+          </>
         )}
       </header>
 
@@ -2538,25 +2546,41 @@ function App() {
               </button>
 
               {actionMedia?.key === item.key && (
-                <div className="mediaActionMenu" role="menu" aria-label={`Opciones de ${item.name}`}>
+                <>
                   <button
-                    onClick={() => {
-                      setSelectedMedia(item);
-                      setActionMedia(null);
-                    }}
-                  >
-                    DETALLES
-                  </button>
-                  <button onClick={() => downloadMediaRecords([item])}>
-                    DESCARGAR
-                  </button>
-                  <button
-                    className="destructive"
-                    onClick={() => requestDeleteMedia([item.key])}
-                  >
-                    BORRAR
-                  </button>
-                </div>
+                    type="button"
+                    className="contextMenuDismissLayer"
+                    aria-label="Cerrar opciones"
+                    onClick={() => setActionMedia(null)}
+                  />
+                  <div className="mediaActionMenu" role="menu" aria-label={`Opciones de ${item.name}`}>
+                    <button
+                      onClick={() => {
+                        setSelectedMedia(item);
+                        setActionMedia(null);
+                      }}
+                    >
+                      DETALLES
+                    </button>
+                    <button
+                      onClick={() => {
+                        setActionMedia(null);
+                        void downloadMediaRecords([item]);
+                      }}
+                    >
+                      DESCARGAR
+                    </button>
+                    <button
+                      className="destructive"
+                      onClick={() => {
+                        setActionMedia(null);
+                        requestDeleteMedia([item.key]);
+                      }}
+                    >
+                      BORRAR
+                    </button>
+                  </div>
+                </>
               )}
 
               <div className="tileMeta mediaInfo">
@@ -3487,20 +3511,28 @@ function App() {
                   )}
 
                   {!trashSelectedKeys.length && showTrashViewMenu && (
-                    <div className="galleryViewMenu trashViewMenu" role="menu" aria-label="Vista de Papelera">
-                      <button className={viewDensity === 0 ? 'active' : ''} onClick={() => { setViewDensity(0); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
-                        <span>Lista</span><i aria-hidden="true">{viewDensity === 0 ? '✓' : ''}</i>
-                      </button>
-                      <button className={viewDensity === 1 ? 'active' : ''} onClick={() => { setViewDensity(1); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
-                        <span>Grande</span><i aria-hidden="true">{viewDensity === 1 ? '✓' : ''}</i>
-                      </button>
-                      <button className={viewDensity === 2 ? 'active' : ''} onClick={() => { setViewDensity(2); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
-                        <span>Mediana</span><i aria-hidden="true">{viewDensity === 2 ? '✓' : ''}</i>
-                      </button>
-                      <button className={viewDensity === 3 ? 'active' : ''} onClick={() => { setViewDensity(3); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
-                        <span>Pequeña</span><i aria-hidden="true">{viewDensity === 3 ? '✓' : ''}</i>
-                      </button>
-                    </div>
+                    <>
+                      <button
+                        type="button"
+                        className="contextMenuDismissLayer"
+                        aria-label="Cerrar opciones de vista"
+                        onClick={() => closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false))}
+                      />
+                      <div className="galleryViewMenu trashViewMenu" role="menu" aria-label="Vista de Papelera">
+                        <button className={viewDensity === 0 ? 'active' : ''} onClick={() => { setViewDensity(0); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
+                          <span>Lista</span><i aria-hidden="true">{viewDensity === 0 ? '✓' : ''}</i>
+                        </button>
+                        <button className={viewDensity === 1 ? 'active' : ''} onClick={() => { setViewDensity(1); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
+                          <span>Grande</span><i aria-hidden="true">{viewDensity === 1 ? '✓' : ''}</i>
+                        </button>
+                        <button className={viewDensity === 2 ? 'active' : ''} onClick={() => { setViewDensity(2); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
+                          <span>Mediana</span><i aria-hidden="true">{viewDensity === 2 ? '✓' : ''}</i>
+                        </button>
+                        <button className={viewDensity === 3 ? 'active' : ''} onClick={() => { setViewDensity(3); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
+                          <span>Pequeña</span><i aria-hidden="true">{viewDensity === 3 ? '✓' : ''}</i>
+                        </button>
+                      </div>
+                    </>
                   )}
                 </header>
 
