@@ -334,29 +334,6 @@ function App() {
   }, [showStorageInfo]);
 
   useEffect(() => {
-    if (viewerIndex === null) return;
-    if (typeof Image === 'undefined') return;
-
-    const connection = (navigator as Navigator & {
-      connection?: { saveData?: boolean; effectiveType?: string };
-    }).connection;
-
-    if (connection?.saveData) return;
-    if (connection?.effectiveType && /(^|-)2g$/.test(connection.effectiveType)) return;
-
-    const neighbors = [
-      visibleMedia[viewerIndex - 1],
-      visibleMedia[viewerIndex + 1],
-    ].filter((item): item is MediaRecord => Boolean(item && item.mimeType.startsWith('image/')));
-
-    neighbors.forEach((item) => {
-      const image = new Image();
-      image.decoding = 'async';
-      image.src = `/api/media/${encodeURIComponent(item.key)}/content`;
-    });
-  }, [viewerIndex, visibleMedia]);
-
-  useEffect(() => {
     const readNativeDiagnostic = () => {
       try {
         if (!window.HavanaNativeDiagnostics?.isAvailable?.()) return;
@@ -558,6 +535,29 @@ function App() {
     [mediaItems],
   );
   const viewerMedia = viewerIndex !== null ? (visibleMedia[viewerIndex] ?? null) : null;
+
+  useEffect(() => {
+    if (viewerIndex === null) return;
+    if (typeof Image === 'undefined') return;
+
+    const connection = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }).connection;
+
+    if (connection?.saveData) return;
+    if (connection?.effectiveType && /(^|-)2g$/.test(connection.effectiveType)) return;
+
+    const neighbors = [
+      visibleMedia[viewerIndex - 1],
+      visibleMedia[viewerIndex + 1],
+    ].filter((item): item is MediaRecord => Boolean(item && item.mimeType.startsWith('image/')));
+
+    neighbors.forEach((item) => {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = `/api/media/${encodeURIComponent(item.key)}/content`;
+    });
+  }, [viewerIndex, visibleMedia]);
 
   useEffect(() => {
     if (viewerIndex === null || !viewerNeedsPositionRef.current) return;
