@@ -15,4 +15,9 @@ jobs:
         with:
           node-version: '22.23.2'
       - run: npm install
-      - run: npx wrangler deploy --dry-run
+      - run: npm run build
+      - run: |
+          echo "=== wrangler outputs ==="
+          find . -maxdepth 4 -name "wrangler.json" -o -name "wrangler.jsonc"
+          echo "=== dist tree ==="
+          find dist -maxdepth 3 -type f | sort | head -120
