@@ -46,7 +46,6 @@ class UploadWorker(
         try {
             while (true) {
                 val next = UploadStore.pending(applicationContext)
-                    .sortedWith(compareBy<QueueItem> { it.batchId }.thenBy { it.order })
                     .firstOrNull()
                     ?: break
 
