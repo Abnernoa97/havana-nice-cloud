@@ -4250,11 +4250,19 @@ button.viewerMediaSurface {
 }
 
 .gallerySelectionClose,
-.galleryMoveAction {
+.galleryMoveAction,
+.galleryDownloadAction {
   appearance: none;
   border: 0;
   background: transparent;
   color: inherit;
+}
+
+.gallerySelectionActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
 }
 
 .gallerySelectionClose {
@@ -4269,16 +4277,18 @@ button.viewerMediaSurface {
   line-height: 1;
 }
 
-.galleryMoveAction {
+.galleryMoveAction,
+.galleryDownloadAction {
   min-height: 40px;
-  padding: 0 4px 0 14px;
-  font-size: 13px;
+  padding: 0 5px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: .03em;
+  letter-spacing: .025em;
 }
 
 .gallerySelectionClose:active,
-.galleryMoveAction:active {
+.galleryMoveAction:active,
+.galleryDownloadAction:active {
   opacity: .58;
 }
 
