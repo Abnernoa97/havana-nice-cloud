@@ -197,6 +197,9 @@ function App() {
   const [loginError, setLoginError] = useState('');
   const [showStorageInfo, setShowStorageInfo] = useState(false);
   const [showAiPanel, setShowAiPanel] = useState(false);
+  const [showGallerySearch, setShowGallerySearch] = useState(false);
+  const [showGalleryMenu, setShowGalleryMenu] = useState(false);
+  const [gallerySearch, setGallerySearch] = useState('');
   const [selectedMedia, setSelectedMedia] = useState<MediaRecord | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [viewerPlaying, setViewerPlaying] = useState(false);
@@ -428,6 +431,13 @@ function App() {
   const currentFolder = folders.find((folder) => folder.key === currentFolderKey) ?? null;
   const childFolders = folders.filter((folder) => folder.parentKey === currentFolderKey);
   const visibleMedia = mediaItems.filter((item) => (item.folderKey ?? null) === currentFolderKey);
+  const normalizedSearch = gallerySearch.trim().toLocaleLowerCase();
+  const shownFolders = normalizedSearch
+    ? childFolders.filter((folder) => folder.name.toLocaleLowerCase().includes(normalizedSearch))
+    : childFolders;
+  const shownMedia = normalizedSearch
+    ? visibleMedia.filter((item) => item.name.toLocaleLowerCase().includes(normalizedSearch))
+    : visibleMedia;
   const recentMedia = useMemo(
     () => [...mediaItems].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)).slice(0, 8),
     [mediaItems],
@@ -921,18 +931,84 @@ function App() {
         <div className="status error">La conexión con Google Drive falló. Intenta de nuevo.</div>
       )}
 
-      {currentFolder && (
-        <nav className="folderNav" aria-label="Carpeta actual">
-          <button
-            className="backFolder minimalBack"
-            onClick={() => setCurrentFolderKey(currentFolder.parentKey)}
-            aria-label="Volver a la carpeta anterior"
-          >
-            ←
-          </button>
-          <h2>{currentFolder.name}</h2>
-        </nav>
-      )}
+      <header className="galleryHeader">
+        <div className="galleryTitleRow">
+          {currentFolder ? (
+            <>
+              <button
+                className="galleryBack"
+                onClick={() => {
+                  setGallerySearch('');
+                  setShowGallerySearch(false);
+                  setShowGalleryMenu(false);
+                  setCurrentFolderKey(currentFolder.parentKey);
+                }}
+                aria-label="Volver a la carpeta anterior"
+              >
+                ←
+              </button>
+              <h1>{currentFolder.name}</h1>
+            </>
+          ) : (
+            <h1>Álbumes</h1>
+          )}
+
+          <div className="galleryHeaderActions">
+            <button
+              onClick={() => {
+                setShowGalleryMenu(false);
+                setShowGallerySearch((current) => !current);
+              }}
+              aria-label="Buscar"
+              title="Buscar"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.5" />
+                <path d="M16 16l4.5 4.5" />
+              </svg>
+            </button>
+            <button
+              className="galleryMore"
+              onClick={() => {
+                setShowGallerySearch(false);
+                setShowGalleryMenu((current) => !current);
+              }}
+              aria-label="Opciones de vista"
+              title="Opciones de vista"
+            >
+              ⋮
+            </button>
+          </div>
+        </div>
+
+        {showGallerySearch && (
+          <div className="gallerySearchBar">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M16 16l4.5 4.5" />
+            </svg>
+            <input
+              autoFocus
+              value={gallerySearch}
+              onChange={(event) => setGallerySearch(event.target.value)}
+              placeholder={currentFolder ? 'Buscar en ' + currentFolder.name : 'Buscar álbum o archivo'}
+              aria-label="Buscar álbum o archivo"
+            />
+            {gallerySearch && (
+              <button onClick={() => setGallerySearch('')} aria-label="Borrar búsqueda">×</button>
+            )}
+          </div>
+        )}
+
+        {showGalleryMenu && (
+          <div className="galleryViewMenu" role="menu" aria-label="Vista">
+            <button onClick={() => { setViewDensity(0); setShowGalleryMenu(false); }}>LISTA</button>
+            <button onClick={() => { setViewDensity(1); setShowGalleryMenu(false); }}>GRANDE</button>
+            <button onClick={() => { setViewDensity(2); setShowGalleryMenu(false); }}>MEDIANA</button>
+            <button onClick={() => { setViewDensity(3); setShowGalleryMenu(false); }}>PEQUEÑA</button>
+          </div>
+        )}
+      </header>
 
       <section
         className={`contentCollection ${viewModeClass}`}
@@ -941,24 +1017,52 @@ function App() {
         onTouchEnd={handleGalleryTouchEnd}
         onTouchCancel={handleGalleryTouchEnd}
       >
-        {childFolders.map((folder) => (
-          <button
-            key={folder.key}
-            className="contentTile folderTile"
-            onClick={() => setCurrentFolderKey(folder.key)}
-            aria-label={`Abrir carpeta ${folder.name}`}
-          >
-            <span className="folderPreview" aria-hidden="true">
-              <span className="folderShape" />
-            </span>
-            <span className="tileMeta">
-              <b>{folder.name}</b>
-              <small>CARPETA</small>
-            </span>
-          </button>
-        ))}
+        {shownFolders.map((folder) => {
+          const albumMedia = mediaItems.filter((item) => item.folderKey === folder.key);
+          const previewMedia = albumMedia.slice(0, 4);
+          const nestedFolders = folders.filter((entry) => entry.parentKey === folder.key).length;
 
-        {visibleMedia.map((item) => {
+          return (
+            <button
+              key={folder.key}
+              className="contentTile folderTile samsungAlbumTile"
+              onClick={() => {
+                setGallerySearch('');
+                setShowGallerySearch(false);
+                setShowGalleryMenu(false);
+                setCurrentFolderKey(folder.key);
+              }}
+              aria-label={'Abrir álbum ' + folder.name}
+            >
+              <span
+                className={'folderPreview albumCover albumCover-' + Math.max(1, previewMedia.length)}
+                aria-hidden="true"
+              >
+                {previewMedia.length ? (
+                  previewMedia.map((preview) => (
+                    <img
+                      key={preview.key}
+                      src={'/api/media/' + encodeURIComponent(preview.key) + '/thumbnail'}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ))
+                ) : (
+                  <span className="emptyAlbumGlyph">
+                    <span className="folderShape" />
+                  </span>
+                )}
+              </span>
+              <span className="tileMeta albumMeta">
+                <b>{folder.name}</b>
+                <small>{String(albumMedia.length + nestedFolders)}</small>
+              </span>
+            </button>
+          );
+        })}
+
+        {shownMedia.map((item) => {
           const isVideo = item.mimeType.startsWith('video/');
 
           return (
@@ -1078,10 +1182,20 @@ function App() {
           );
         })}
 
-        {!childFolders.length && !visibleMedia.length && (
+        {!shownFolders.length && !shownMedia.length && (
           <div className="emptyCloud unifiedEmpty">
-            <h2>{currentFolder ? 'Carpeta vacía' : 'Tu nube está vacía'}</h2>
-            <p>Toca + para crear una carpeta o subir fotos y videos.</p>
+            <h2>
+              {normalizedSearch
+                ? 'Sin resultados'
+                : currentFolder
+                  ? 'Álbum vacío'
+                  : 'Tu nube está vacía'}
+            </h2>
+            <p>
+              {normalizedSearch
+                ? 'Prueba con otro nombre.'
+                : 'Toca + para crear una carpeta o subir fotos y videos.'}
+            </p>
           </div>
         )}
       </section>
