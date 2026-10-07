@@ -299,6 +299,7 @@ function App() {
   const suppressFolderClickRef = useRef<string | null>(null);
   const navigationHistoryReadyRef = useRef(false);
   const oauthAutoSyncStartedRef = useRef(false);
+  const nativeUploadProgressRef = useRef<{ current: number; completed: boolean } | null>(null);
 
   const loadTrashItems = useCallback(async () => {
     const response = await fetch('/api/trash', {
@@ -776,9 +777,24 @@ function App() {
         const raw = window.HavanaNativeUploads?.getStatus?.();
         if (!raw) return;
         const status = JSON.parse(raw) as NativeUploadStatus;
+        const previous = nativeUploadProgressRef.current;
+
         setNativeUploadStatus(status);
 
-        if (status.completed) {
+        // The native worker registers each file as soon as that file finishes.
+        // Refresh the gallery when the worker advances to the next file so
+        // completed photos/videos appear without leaving the current folder.
+        const advancedToNextFile = status.active
+          && status.current > 1
+          && (previous === null || status.current > previous.current);
+        const batchJustCompleted = status.completed && previous?.completed !== true;
+
+        nativeUploadProgressRef.current = {
+          current: status.current,
+          completed: Boolean(status.completed),
+        };
+
+        if (advancedToNextFile || batchJustCompleted) {
           void loadPrivateData();
         }
       } catch {
@@ -789,6 +805,10 @@ function App() {
     readNativeStatus();
     const timer = window.setInterval(readNativeStatus, 1000);
 
+    const handleNativeStatus = () => {
+      readNativeStatus();
+    };
+
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         readNativeStatus();
@@ -796,10 +816,12 @@ function App() {
       }
     };
 
+    window.addEventListener('hn-native-upload-status', handleNativeStatus);
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener('hn-native-upload-status', handleNativeStatus);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [loadPrivateData]);
