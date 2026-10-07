@@ -534,9 +534,18 @@ function App() {
   );
 
   const availableBytes = Math.max(0, connectedBytes - usedBytes);
-  const currentFolder = folders.find((folder) => folder.key === currentFolderKey) ?? null;
-  const childFolders = folders.filter((folder) => folder.parentKey === currentFolderKey);
-  const visibleMedia = mediaItems.filter((item) => (item.folderKey ?? null) === currentFolderKey);
+  const currentFolder = useMemo(
+    () => folders.find((folder) => folder.key === currentFolderKey) ?? null,
+    [folders, currentFolderKey],
+  );
+  const childFolders = useMemo(
+    () => folders.filter((folder) => folder.parentKey === currentFolderKey),
+    [folders, currentFolderKey],
+  );
+  const visibleMedia = useMemo(
+    () => mediaItems.filter((item) => (item.folderKey ?? null) === currentFolderKey),
+    [mediaItems, currentFolderKey],
+  );
   const normalizedSearch = gallerySearch.trim().toLocaleLowerCase();
   const shownFolders = normalizedSearch
     ? childFolders.filter((folder) => folder.name.toLocaleLowerCase().includes(normalizedSearch))
