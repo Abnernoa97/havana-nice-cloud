@@ -2906,34 +2906,42 @@ function App() {
       />
 
       {showPlusMenu && (
-        <div className="fabMenu" role="menu" aria-label="Añadir">
+        <>
           <button
-            onClick={() => {
-              setShowPlusMenu(false);
-              setShowCreateFolder(true);
-            }}
-          >
-            CREAR CARPETA
-          </button>
-          <button
-            onClick={() => {
-              setShowPlusMenu(false);
+            type="button"
+            className="fabMenuDismissLayer"
+            aria-label="Cerrar menú de añadir"
+            onClick={() => closeHistoryLayer('hnPlus', () => setShowPlusMenu(false))}
+          />
+          <div className="fabMenu" role="menu" aria-label="Añadir">
+            <button
+              onClick={() => {
+                setShowPlusMenu(false);
+                setShowCreateFolder(true);
+              }}
+            >
+              CREAR CARPETA
+            </button>
+            <button
+              onClick={() => {
+                setShowPlusMenu(false);
 
-              if (window.HavanaNativeUploads?.isAvailable?.()) {
-                window.HavanaNativeUploads.pickFiles(
-                  currentFolderKey ?? '',
-                  currentFolder?.name ?? 'RAÍZ',
-                );
-                return;
-              }
+                if (window.HavanaNativeUploads?.isAvailable?.()) {
+                  window.HavanaNativeUploads.pickFiles(
+                    currentFolderKey ?? '',
+                    currentFolder?.name ?? 'RAÍZ',
+                  );
+                  return;
+                }
 
-              uploadInputRef.current?.click();
-            }}
-            disabled={uploading}
-          >
-            {uploading ? 'SUBIENDO…' : 'SUBIR FOTO / VIDEO'}
-          </button>
-        </div>
+                uploadInputRef.current?.click();
+              }}
+              disabled={uploading}
+            >
+              {uploading ? 'SUBIENDO…' : 'SUBIR FOTO / VIDEO'}
+            </button>
+          </div>
+        </>
       )}
 
       <nav className="bottomDock" aria-label="Navegación principal">
