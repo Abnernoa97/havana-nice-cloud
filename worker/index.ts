@@ -32,6 +32,8 @@ interface FolderRecord {
   name: string;
   parentKey: string | null;
   createdAt: string;
+  sortOrder?: number;
+  manualParent?: boolean;
   source?: 'app' | 'google-drive';
   sourceAccountId?: string;
   sourceRemoteId?: string;
@@ -112,6 +114,17 @@ function driveFolderKey(accountId: string, remoteId: string) {
   return `gdrive-folder:${accountId}:${remoteId}`;
 }
 
+function compareFolderDisplayOrder(a: FolderRecord, b: FolderRecord) {
+  const aOrder = Number.isFinite(a.sortOrder) ? (a.sortOrder as number) : null;
+  const bOrder = Number.isFinite(b.sortOrder) ? (b.sortOrder as number) : null;
+
+  if (aOrder !== null && bOrder !== null && aOrder !== bOrder) return aOrder - bOrder;
+  if (aOrder !== null && bOrder === null) return -1;
+  if (aOrder === null && bOrder !== null) return 1;
+
+  return a.name.localeCompare(b.name);
+}
+
 export class GoogleAccountStore extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -150,6 +163,15 @@ export class GoogleAccountStore extends DurableObject<Env> {
     await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
   }
 
+  async updateFolders(records: FolderRecord[]): Promise<void> {
+    if (!records.length) return;
+    const writes: Record<string, FolderRecord> = {};
+    for (const record of records) {
+      writes[`${FOLDER_PREFIX}${record.key}`] = record;
+    }
+    await this.ctx.storage.put(writes);
+  }
+
   async deleteFolders(keys: string[]): Promise<void> {
     const uniqueKeys = [...new Set(keys)].filter(Boolean);
     if (!uniqueKeys.length) return;
@@ -161,7 +183,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
     return Array.from(entries.values())
       .map((value) => value as FolderRecord)
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => {
+        const parentCompare = (a.parentKey ?? '').localeCompare(b.parentKey ?? '');
+        return parentCompare || compareFolderDisplayOrder(a, b);
+      });
   }
 
   async registerMedia(record: MediaRecord): Promise<void> {
@@ -247,18 +272,31 @@ export class GoogleAccountStore extends DurableObject<Env> {
   ): Promise<{ folders: number; media: number; updated: number }> {
     const now = new Date().toISOString();
     const accountFolderKey = driveAccountFolderKey(account.id);
+    const folderEntries = await this.ctx.storage.list({ prefix: FOLDER_PREFIX });
+    const existingFoldersByKey = new Map<string, FolderRecord>();
 
+    for (const value of folderEntries.values()) {
+      const folder = value as FolderRecord;
+      existingFoldersByKey.set(folder.key, folder);
+    }
+
+    const previousAccountFolder = existingFoldersByKey.get(accountFolderKey);
     const accountFolder: FolderRecord = {
       key: accountFolderKey,
       name: `Google Drive · ${account.displayName || account.email}`,
-      parentKey: null,
-      createdAt: account.connectedAt || now,
+      parentKey: previousAccountFolder?.manualParent
+        ? previousAccountFolder.parentKey
+        : null,
+      createdAt: previousAccountFolder?.createdAt ?? account.connectedAt ?? now,
+      sortOrder: previousAccountFolder?.sortOrder,
+      manualParent: previousAccountFolder?.manualParent,
       source: 'google-drive',
       sourceAccountId: account.id,
       sourceRemoteId: rootRemoteId,
       driveSyncRunId: runId,
     };
     await this.ctx.storage.put(`${FOLDER_PREFIX}${accountFolderKey}`, accountFolder);
+    existingFoldersByKey.set(accountFolderKey, accountFolder);
 
     const mediaEntries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
     const existingByRemote = new Map<string, MediaRecord>();
@@ -285,11 +323,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
           : driveFolderKey(account.id, parentRemoteId);
 
       if (file.mimeType === 'application/vnd.google-apps.folder') {
+        const recordKey = driveFolderKey(account.id, file.id);
+        const existingFolder = existingFoldersByKey.get(recordKey);
         const record: FolderRecord = {
-          key: driveFolderKey(account.id, file.id),
+          key: recordKey,
           name: file.name?.trim() || 'Carpeta',
-          parentKey,
-          createdAt: file.createdTime || file.modifiedTime || now,
+          parentKey: existingFolder?.manualParent
+            ? existingFolder.parentKey
+            : parentKey,
+          createdAt: existingFolder?.createdAt ?? file.createdTime ?? file.modifiedTime ?? now,
+          sortOrder: existingFolder?.sortOrder,
+          manualParent: existingFolder?.manualParent,
           source: 'google-drive',
           sourceAccountId: account.id,
           sourceRemoteId: file.id,
@@ -297,6 +341,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         };
 
         pendingWrites[`${FOLDER_PREFIX}${record.key}`] = record;
+        existingFoldersByKey.set(record.key, record);
         folderCount += 1;
         continue;
       }
@@ -913,11 +958,17 @@ export default {
           }
         }
 
+        const siblingOrders = (await store.listFolders())
+          .filter((folder) => folder.parentKey === parentKey)
+          .map((folder) => folder.sortOrder)
+          .filter((value): value is number => Number.isFinite(value));
+
         const record: FolderRecord = {
           key: crypto.randomUUID(),
           name,
           parentKey,
           createdAt: new Date().toISOString(),
+          sortOrder: siblingOrders.length ? Math.max(...siblingOrders) + 1 : undefined,
         };
 
         await store.registerFolder(record);
@@ -979,14 +1030,146 @@ export default {
         }
       }
 
-      const updated: FolderRecord = {
+      const parentChanged = hasParentKey && parentKey !== existing.parentKey;
+      let updated: FolderRecord = {
         ...existing,
         name,
         parentKey,
+        manualParent: parentChanged ? true : existing.manualParent,
       };
 
-      await store.updateFolder(updated);
+      if (parentChanged) {
+        const targetSiblings = folders
+          .filter((folder) => folder.key !== key && folder.parentKey === parentKey)
+          .sort(compareFolderDisplayOrder)
+          .map((folder, index) => ({ ...folder, sortOrder: index }));
+
+        updated = {
+          ...updated,
+          sortOrder: targetSiblings.length,
+        };
+
+        await store.updateFolders([...targetSiblings, updated]);
+      } else {
+        await store.updateFolder(updated);
+      }
+
       return json({ folder: updated });
+    }
+
+    if (url.pathname === '/api/folders/reorder' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as {
+        parentKey?: unknown;
+        orderedKeys?: unknown;
+      } | null;
+
+      const parentKey = typeof body?.parentKey === 'string'
+        ? body.parentKey.trim() || null
+        : null;
+      const orderedKeys = Array.isArray(body?.orderedKeys)
+        ? body.orderedKeys.filter((key): key is string => typeof key === 'string' && key.trim().length > 0)
+        : [];
+
+      const store = googleStore(env);
+      const folders = await store.listFolders();
+      const siblings = folders.filter((folder) => folder.parentKey === parentKey);
+      const siblingKeys = new Set(siblings.map((folder) => folder.key));
+      const uniqueOrderedKeys = [...new Set(orderedKeys)];
+
+      if (
+        uniqueOrderedKeys.length !== siblings.length ||
+        uniqueOrderedKeys.some((key) => !siblingKeys.has(key))
+      ) {
+        return json({ error: 'invalid_folder_order' }, { status: 400 });
+      }
+
+      const byKey = new Map(siblings.map((folder) => [folder.key, folder]));
+      const updated = uniqueOrderedKeys.map((key, index) => ({
+        ...(byKey.get(key) as FolderRecord),
+        sortOrder: index,
+      }));
+
+      await store.updateFolders(updated);
+      return json({ folders: updated });
+    }
+
+    if (url.pathname === '/api/folders/group' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as {
+        sourceKey?: unknown;
+        targetKey?: unknown;
+      } | null;
+
+      const sourceKey = typeof body?.sourceKey === 'string' ? body.sourceKey.trim() : '';
+      const targetKey = typeof body?.targetKey === 'string' ? body.targetKey.trim() : '';
+
+      if (!sourceKey || !targetKey || sourceKey === targetKey) {
+        return json({ error: 'invalid_folder_group' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const folders = await store.listFolders();
+      const source = folders.find((folder) => folder.key === sourceKey);
+      const target = folders.find((folder) => folder.key === targetKey);
+
+      if (!source || !target) {
+        return json({ error: 'folder_not_found' }, { status: 404 });
+      }
+
+      if (source.parentKey !== target.parentKey) {
+        return json({ error: 'folders_must_share_parent' }, { status: 409 });
+      }
+
+      const parentKey = source.parentKey;
+      const siblings = folders
+        .filter((folder) => folder.parentKey === parentKey)
+        .sort(compareFolderDisplayOrder);
+
+      const sourceIndex = siblings.findIndex((folder) => folder.key === sourceKey);
+      const targetIndex = siblings.findIndex((folder) => folder.key === targetKey);
+      const insertIndex = Math.min(sourceIndex, targetIndex);
+
+      const wrapper: FolderRecord = {
+        key: crypto.randomUUID(),
+        name: 'Nueva carpeta',
+        parentKey,
+        createdAt: new Date().toISOString(),
+        sortOrder: insertIndex,
+      };
+
+      const topLevelOrder = siblings
+        .filter((folder) => folder.key !== sourceKey && folder.key !== targetKey);
+      topLevelOrder.splice(insertIndex, 0, wrapper);
+
+      const normalizedTopLevel = topLevelOrder.map((folder, index) => ({
+        ...folder,
+        sortOrder: index,
+      }));
+
+      const sourceUpdated: FolderRecord = {
+        ...source,
+        parentKey: wrapper.key,
+        sortOrder: 0,
+        manualParent: true,
+      };
+      const targetUpdated: FolderRecord = {
+        ...target,
+        parentKey: wrapper.key,
+        sortOrder: 1,
+        manualParent: true,
+      };
+
+      await store.updateFolders([
+        ...normalizedTopLevel,
+        sourceUpdated,
+        targetUpdated,
+      ]);
+
+      const storedWrapper = normalizedTopLevel.find((folder) => folder.key === wrapper.key) ?? wrapper;
+
+      return json({
+        folder: storedWrapper,
+        children: [sourceUpdated, targetUpdated],
+      }, { status: 201 });
     }
 
     if (url.pathname === '/api/folders/delete' && request.method === 'POST') {
