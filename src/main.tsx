@@ -78,6 +78,7 @@ interface MediaRecord {
   eventName: string;
   folderKey: string | null;
   uploadedAt: string;
+  trashedAt?: string | null;
 }
 
 function formatStorage(value: number | null) {
@@ -206,6 +207,10 @@ function App() {
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [showStorageInfo, setShowStorageInfo] = useState(false);
+  const [showTrash, setShowTrash] = useState(false);
+  const [trashItems, setTrashItems] = useState<MediaRecord[]>([]);
+  const [trashBusy, setTrashBusy] = useState(false);
+  const [trashDeleteKeys, setTrashDeleteKeys] = useState<string[] | null>(null);
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [showGallerySearch, setShowGallerySearch] = useState(false);
   const [showGalleryMenu, setShowGalleryMenu] = useState(false);
@@ -265,6 +270,17 @@ function App() {
   const folderLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
   const suppressFolderClickRef = useRef<string | null>(null);
   const navigationHistoryReadyRef = useRef(false);
+
+  const loadTrashItems = useCallback(async () => {
+    const response = await fetch('/api/trash', {
+      credentials: 'same-origin',
+    }).catch(() => null);
+
+    if (!response?.ok) return;
+
+    const data = await response.json() as { items: MediaRecord[] };
+    setTrashItems(data.items);
+  }, []);
 
   const loadPrivateData = useCallback(async () => {
     const bootstrapResponse = await fetch('/api/bootstrap', {
@@ -340,6 +356,7 @@ function App() {
         hnCloud: true,
         hnFolder: null,
         hnProfile: false,
+        hnTrash: false,
         hnViewer: false,
         hnAi: false,
         hnCreateFolder: false,
@@ -382,6 +399,7 @@ function App() {
       setShowGalleryMenu(state.hnGalleryMenu === true);
       setShowPlusMenu(state.hnPlus === true);
       setShowStorageInfo(state.hnProfile === true);
+      setShowTrash(state.hnTrash === true);
       setShowAiPanel(state.hnAi === true);
       setShowCreateFolder(state.hnCreateFolder === true);
       setShowInstallHelp(state.hnInstallHelp === true);
@@ -430,6 +448,15 @@ function App() {
       window.location.href,
     );
   }, [showStorageInfo]);
+
+  useEffect(() => {
+    if (!showTrash || window.history.state?.hnTrash === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnTrash: true },
+      '',
+      window.location.href,
+    );
+  }, [showTrash]);
 
   useEffect(() => {
     if (!showAiPanel || window.history.state?.hnAi === true) return;
@@ -660,6 +687,11 @@ function App() {
     setFolderAction(null);
     setFolderActionMode('details');
   }, [currentFolderKey]);
+
+  useEffect(() => {
+    if (!showStorageInfo) return;
+    void loadTrashItems();
+  }, [showStorageInfo, loadTrashItems]);
 
   useEffect(() => {
     if (!window.HavanaNativeUploads?.isAvailable?.()) return;
@@ -1490,6 +1522,110 @@ function App() {
     closeHistoryLayer('hnDeleteConfirm', () => setDeleteMediaKeys(null));
   }
 
+  async function restoreTrashItems(keys: string[]) {
+    if (!keys.length || trashBusy) return;
+
+    setTrashBusy(true);
+    const restoredItems: MediaRecord[] = [];
+    const failures: Array<{ key: string; error: string }> = [];
+
+    try {
+      for (let index = 0; index < keys.length; index += 25) {
+        const chunk = keys.slice(index, index + 25);
+        const response = await fetch('/api/trash/restore', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ keys: chunk }),
+        });
+
+        const data = await response.json().catch(() => ({})) as {
+          restored?: MediaRecord[];
+          failed?: Array<{ key: string; error: string }>;
+        };
+
+        if (response.ok) {
+          restoredItems.push(...(data.restored ?? []));
+          failures.push(...(data.failed ?? []));
+        } else {
+          chunk.forEach((key) => failures.push({ key, error: 'restore_failed' }));
+        }
+      }
+
+      if (restoredItems.length) {
+        const restoredKeys = new Set(restoredItems.map((item) => item.key));
+        setTrashItems((current) => current.filter((item) => !restoredKeys.has(item.key)));
+        setMediaItems((current) => {
+          const currentKeys = new Set(current.map((item) => item.key));
+          return [
+            ...restoredItems.filter((item) => !currentKeys.has(item.key)),
+            ...current,
+          ];
+        });
+      }
+
+      flashGalleryMessage(
+        failures.length
+          ? `${restoredItems.length} restaurados · ${failures.length} con error.`
+          : restoredItems.length === 1
+            ? 'Archivo restaurado.'
+            : `${restoredItems.length} archivos restaurados.`,
+      );
+    } finally {
+      setTrashBusy(false);
+    }
+  }
+
+  async function permanentlyDeleteTrashItems(keys: string[]) {
+    if (!keys.length || trashBusy) return;
+
+    setTrashBusy(true);
+    const deletedKeys: string[] = [];
+    const failures: Array<{ key: string; error: string }> = [];
+
+    try {
+      for (let index = 0; index < keys.length; index += 25) {
+        const chunk = keys.slice(index, index + 25);
+        const response = await fetch('/api/trash/delete', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ keys: chunk }),
+        });
+
+        const data = await response.json().catch(() => ({})) as {
+          deletedKeys?: string[];
+          failed?: Array<{ key: string; error: string }>;
+        };
+
+        if (response.ok) {
+          deletedKeys.push(...(data.deletedKeys ?? []));
+          failures.push(...(data.failed ?? []));
+        } else {
+          chunk.forEach((key) => failures.push({ key, error: 'delete_failed' }));
+        }
+      }
+
+      if (deletedKeys.length) {
+        const deleted = new Set(deletedKeys);
+        setTrashItems((current) => current.filter((item) => !deleted.has(item.key)));
+        await loadPrivateData();
+      }
+
+      flashGalleryMessage(
+        failures.length
+          ? `${deletedKeys.length} eliminados · ${failures.length} con error.`
+          : deletedKeys.length === 1
+            ? 'Archivo eliminado definitivamente.'
+            : `${deletedKeys.length} archivos eliminados definitivamente.`,
+      );
+
+      setTrashDeleteKeys(null);
+    } finally {
+      setTrashBusy(false);
+    }
+  }
+
   async function confirmDeleteMedia() {
     if (!deleteMediaKeys?.length || deletingMedia) return;
 
@@ -1511,7 +1647,7 @@ function App() {
         });
 
         const data = await response.json().catch(() => ({})) as {
-          deletedKeys?: string[];
+          trashedKeys?: string[];
           failed?: Array<{ key: string; error: string }>;
           error?: string;
         };
@@ -1523,7 +1659,7 @@ function App() {
           continue;
         }
 
-        deletedKeys.push(...(data.deletedKeys ?? []));
+        deletedKeys.push(...(data.trashedKeys ?? []));
         failures.push(...(data.failed ?? []));
       }
 
@@ -1547,19 +1683,19 @@ function App() {
       if (!failures.length) {
         flashGalleryMessage(
           deletedKeys.length === 1
-            ? 'Archivo borrado.'
-            : `${deletedKeys.length} archivos borrados.`,
+            ? 'Archivo movido a Papelera.'
+            : `${deletedKeys.length} archivos movidos a Papelera.`,
         );
       } else if (deletedKeys.length) {
         flashGalleryMessage(
-          `${deletedKeys.length} borrados · ${failures.length} no se pudieron borrar.`,
+          `${deletedKeys.length} a Papelera · ${failures.length} no se pudieron mover.`,
         );
       } else {
-        flashGalleryMessage('No se pudieron borrar los archivos.');
+        flashGalleryMessage('No se pudieron mover los archivos a Papelera.');
       }
 
       if (deletedKeys.length) {
-        await loadPrivateData();
+        await loadTrashItems();
       }
 
       setDeleteMediaKeys(null);
@@ -1626,6 +1762,7 @@ function App() {
           ...(window.history.state ?? {}),
           hnFolder: folderKey,
           hnProfile: false,
+          hnTrash: false,
           hnViewer: false,
           hnAi: false,
           hnCreateFolder: false,
@@ -2145,12 +2282,11 @@ function App() {
             </div>
             <h2>
               {deleteMediaKeys.length === 1
-                ? '¿Borrar este archivo?'
-                : `¿Borrar ${deleteMediaKeys.length} archivos?`}
+                ? '¿Mover este archivo a Papelera?'
+                : `¿Mover ${deleteMediaKeys.length} archivos a Papelera?`}
             </h2>
             <p>
-              Se eliminarán de HAVANA NICE CLOUD y también del Google Drive donde están guardados.
-              Esta acción no se puede deshacer.
+              Dejarán de aparecer en la galería y pasarán a la Papelera. Puedes restaurarlos después.
             </p>
             <div className="deleteMediaActions">
               <button
@@ -2164,7 +2300,7 @@ function App() {
                 onClick={() => void confirmDeleteMedia()}
                 disabled={deletingMedia}
               >
-                {deletingMedia ? 'BORRANDO…' : 'BORRAR'}
+                {deletingMedia ? 'MOVIENDO…' : 'MOVER A PAPELERA'}
               </button>
             </div>
           </div>
