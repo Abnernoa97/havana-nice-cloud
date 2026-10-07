@@ -1632,6 +1632,9 @@ function App() {
       );
 
       setTrashDeleteKeys(null);
+      if (window.history.state?.hnTrashDelete === true) {
+        window.history.back();
+      }
     } finally {
       setTrashBusy(false);
     }
