@@ -293,6 +293,7 @@ function App() {
   const folderLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
   const suppressFolderClickRef = useRef<string | null>(null);
   const navigationHistoryReadyRef = useRef(false);
+  const oauthAutoSyncStartedRef = useRef(false);
 
   const loadTrashItems = useCallback(async () => {
     const response = await fetch('/api/trash', {
@@ -909,7 +910,9 @@ function App() {
     return () => window.removeEventListener('popstate', handleViewerBack);
   }, [viewerMedia?.key]);
 
-  const oauthMessage = new URLSearchParams(window.location.search).get('google');
+  const oauthParams = new URLSearchParams(window.location.search);
+  const oauthMessage = oauthParams.get('google');
+  const oauthAccountId = oauthParams.get('accountId');
 
   async function login(event: FormEvent) {
     event.preventDefault();
@@ -1957,11 +1960,14 @@ function App() {
     window.location.href = `/api/oauth/google/start?accountId=${encodeURIComponent(account.id)}`;
   }
 
-  async function syncGoogleDrives() {
+  async function syncGoogleDrives(accountIds?: string[]) {
     if (driveSyncing) return;
 
-    const eligible = googleAccounts.filter((account) => account.fullDriveAccess);
-    const limited = googleAccounts.filter((account) => !account.fullDriveAccess);
+    const requested = accountIds?.length
+      ? googleAccounts.filter((account) => accountIds.includes(account.id))
+      : googleAccounts;
+    const eligible = requested.filter((account) => account.fullDriveAccess);
+    const limited = requested.filter((account) => !account.fullDriveAccess);
 
     if (!eligible.length) {
       setDriveSyncText('Autoriza acceso completo en al menos una cuenta.');
@@ -2069,7 +2075,51 @@ function App() {
     }
   }
 
-    async function logout() {
+  useEffect(() => {
+    if (
+      oauthMessage !== 'connected' ||
+      !auth?.authenticated ||
+      oauthAutoSyncStartedRef.current ||
+      driveSyncing ||
+      !googleAccounts.length
+    ) {
+      return;
+    }
+
+    const target = oauthAccountId
+      ? googleAccounts.find((account) => account.id === oauthAccountId)
+      : null;
+
+    if (oauthAccountId && !target) return;
+
+    const targets = target
+      ? [target]
+      : googleAccounts.filter((account) => account.fullDriveAccess);
+
+    if (!targets.length) return;
+
+    oauthAutoSyncStartedRef.current = true;
+    setDriveSyncText('Cuenta conectada · buscando fotos y videos…');
+
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('google');
+    cleanUrl.searchParams.delete('accountId');
+    window.history.replaceState(
+      window.history.state,
+      '',
+      cleanUrl.pathname + cleanUrl.search + cleanUrl.hash,
+    );
+
+    void syncGoogleDrives(targets.map((account) => account.id));
+  }, [
+    oauthMessage,
+    oauthAccountId,
+    auth?.authenticated,
+    googleAccounts,
+    driveSyncing,
+  ]);
+
+  async function logout() {
     await fetch('/api/auth/logout', {
       method: 'POST',
       credentials: 'same-origin',
@@ -2164,7 +2214,7 @@ function App() {
       )}
 
       {oauthMessage === 'connected' && (
-        <div className="status success">Google Drive conectado de forma segura.</div>
+        <div className="status success">Google Drive conectado · preparando tus fotos y videos…</div>
       )}
       {oauthMessage === 'error' && (
         <div className="status error">La conexión con Google Drive falló. Intenta de nuevo.</div>

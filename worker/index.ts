@@ -2027,7 +2027,7 @@ export default {
         });
 
         const headers = new Headers({
-          location: '/?google=connected',
+          location: `/?google=connected&accountId=${encodeURIComponent(googleUser.permissionId)}`,
           'cache-control': 'no-store',
         });
         headers.append('set-cookie', clearCookie('hn_google_oauth_state'));
