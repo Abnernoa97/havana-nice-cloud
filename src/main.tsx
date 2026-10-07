@@ -2937,122 +2937,166 @@ function App() {
       )}
 
       {showStorageInfo && (
-        <section className="profileScreen" aria-label="Perfil y almacenamiento">
-          <div className="profileContent">
-            <header className="profileHeader compactProfileHeader">
-              <small>ALMACENAMIENTO</small>
-            </header>
+        <section className="profileScreen galaxyProfileScreen" aria-label="Perfil y almacenamiento">
+          <div className="profileContent galaxyProfileContent">
+            {!showTrash ? (
+              <>
+                <header className="galaxyProfileHeader">
+                  <button className="galaxyProfileBack" onClick={() => closeHistoryLayer('hnProfile', () => setShowStorageInfo(false))} aria-label="Volver">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12 15 19.5" /></svg>
+                  </button>
+                  <h1>Perfil</h1>
+                </header>
 
-            <div className="storageModalStats profileStats">
-              <div><span>TOTAL</span><b>{formatStorage(connectedBytes)}</b></div>
-              <div><span>USADO</span><b>{formatStorage(usedBytes)}</b></div>
-              <div><span>LIBRE</span><b>{formatStorage(availableBytes)}</b></div>
-            </div>
+                <section className="galaxyStorageCard">
+                  <div className="galaxyStorageTop">
+                    <div>
+                      <span>HAVANA NICE CLOUD</span>
+                      <strong>{formatStorage(usedBytes)}</strong>
+                      <small>de {formatStorage(connectedBytes)} usados</small>
+                    </div>
+                    <div className="galaxyStoragePercent">{connectedBytes > 0 ? Math.round((usedBytes / connectedBytes) * 100) : 0}%</div>
+                  </div>
+                  <div className="galaxyStorageTrack"><span style={{ width: `${connectedBytes > 0 ? Math.min(100, (usedBytes / connectedBytes) * 100) : 0}%` }} /></div>
+                  <div className="galaxyStorageSummary">
+                    <span><b>{formatStorage(connectedBytes)}</b><small>Total</small></span>
+                    <span><b>{formatStorage(usedBytes)}</b><small>Usado</small></span>
+                    <span><b>{formatStorage(availableBytes)}</b><small>Disponible</small></span>
+                  </div>
+                </section>
 
-            <div className="generalUsage" aria-label="Uso total de almacenamiento">
-              <div className="usageLabels">
-                <span>CONSUMO GENERAL</span>
-                <b>{connectedBytes > 0 ? Math.round((usedBytes / connectedBytes) * 100) : 0}%</b>
-              </div>
-              <div className="usageTrack">
-                <span
-                  className="usageFill"
-                  style={{ width: `${connectedBytes > 0 ? Math.min(100, (usedBytes / connectedBytes) * 100) : 0}%` }}
-                />
-              </div>
-            </div>
-
-            <section className="profileAccounts" aria-label="Cuentas conectadas">
-              <div className="profileAccountsTitle">
-                <span>CUENTAS CONECTADAS</span>
-                <small>{googleAccounts.length}</small>
-              </div>
-
-              <div className="accountUsageList">
-                {googleAccounts.map((account) => {
-                  const total = account.quotaLimit ?? 0;
-                  const used = account.quotaUsage ?? 0;
-                  const free = Math.max(0, total - used);
-                  const percent = total > 0 ? Math.min(100, (used / total) * 100) : 0;
-
-                  return (
-                    <article className="accountUsageRow" key={account.id}>
-                      <div className="accountUsageTop">
-                        <div>
-                          <b>{account.displayName || account.email}</b>
-                          <small>{account.email}</small>
-                        </div>
-                        <span>{formatStorage(used)} / {formatStorage(total)}</span>
-                      </div>
-                      <div className="usageTrack accountTrack">
-                        <span className="usageFill" style={{ width: `${percent}%` }} />
-                      </div>
-                      <div className="accountUsageBottom">
-                        <small>{formatStorage(used)} usados</small>
-                        <small>{formatStorage(free)} libres</small>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="recentFiles" aria-label="Archivos recientes">
-              <div className="profileAccountsTitle">
-                <span>ARCHIVOS RECIENTES</span>
-                <small>{Math.min(recentMedia.length, 8)}</small>
-              </div>
-
-              <div className="recentFilesList">
-                {recentMedia.map((item) => {
-                  const account = googleAccounts.find((entry) => entry.id === item.accountId);
-                  const accountName = account?.displayName || item.accountEmail;
-
-                  return (
-                    <button
-                      className="recentFileRow"
-                      key={item.key}
-                      onClick={() => setSelectedMedia(item)}
-                    >
-                      <span className="recentFileMain">
-                        <b>{item.name}</b>
-                        <small>{formatFileSize(item.size)} · {accountName}</small>
+                <section className="galaxyProfileSection">
+                  <h2>Administración</h2>
+                  <div className="galaxySettingsCard">
+                    <button className="galaxySettingsRow" onClick={() => setShowTrash(true)}>
+                      <span className="galaxySettingsIcon trash">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9v8M12 9v8M16 9v8" /><path d="M5 6h14M9 6l1-2h4l1 2M7 6l1 14h8l1-14" /></svg>
                       </span>
-                      <span className="recentFileLocation">
-                        {item.accountEmail}
+                      <span className="galaxySettingsText">
+                        <b>Papelera</b>
+                        <small>{trashItems.length ? `${trashItems.length} archivo${trashItems.length === 1 ? '' : 's'} · ${formatFileSize(trashItems.reduce((sum, item) => sum + item.size, 0))}` : 'Sin archivos'}</small>
                       </span>
+                      <span className="galaxySettingsChevron">›</span>
                     </button>
-                  );
-                })}
+                    <div className="galaxySettingsRow static">
+                      <span className="galaxySettingsIcon cloud">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 8.9 4.5 4.5 0 0 0 7 18Z" /></svg>
+                      </span>
+                      <span className="galaxySettingsText"><b>Cuentas conectadas</b><small>{googleAccounts.length} Google Drive</small></span>
+                    </div>
+                  </div>
+                </section>
 
-                {!recentMedia.length && (
-                  <p className="recentEmpty">Todavía no hay archivos.</p>
+                <section className="galaxyProfileSection">
+                  <h2>Almacenamiento por cuenta</h2>
+                  <div className="galaxyAccountsCard">
+                    {googleAccounts.map((account) => {
+                      const total = account.quotaLimit ?? 0;
+                      const used = account.quotaUsage ?? 0;
+                      const free = Math.max(0, total - used);
+                      const percent = total > 0 ? Math.min(100, (used / total) * 100) : 0;
+                      return (
+                        <article className="galaxyAccountRow" key={account.id}>
+                          <div className="galaxyAccountAvatar">{(account.displayName || account.email).trim().charAt(0).toUpperCase()}</div>
+                          <div className="galaxyAccountBody">
+                            <div className="galaxyAccountTitle">
+                              <div><b>{account.displayName || account.email}</b><small>{account.email}</small></div>
+                              <span>{formatStorage(free)} libres</span>
+                            </div>
+                            <div className="galaxyAccountTrack"><span style={{ width: `${percent}%` }} /></div>
+                            <small>{formatStorage(used)} de {formatStorage(total)} usados</small>
+                          </div>
+                        </article>
+                      );
+                    })}
+                    <button className="galaxyAddDrive" disabled={!googleStatus?.configured} onClick={() => { window.location.href = '/api/oauth/google/start'; }}>
+                      <span>＋</span>Añadir Google Drive
+                    </button>
+                  </div>
+                </section>
+
+                <section className="galaxyProfileSection">
+                  <h2>Recientes</h2>
+                  <div className="galaxyRecentCard">
+                    {recentMedia.slice(0, 5).map((item) => (
+                      <button className="galaxyRecentRow" key={item.key} onClick={() => setSelectedMedia(item)}>
+                        <img src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`} alt="" loading="lazy" decoding="async" />
+                        <span><b>{item.name}</b><small>{formatFileSize(item.size)} · {item.accountEmail}</small></span>
+                        <i>›</i>
+                      </button>
+                    ))}
+                    {!recentMedia.length && <div className="galaxyRecentEmpty">Todavía no hay archivos.</div>}
+                  </div>
+                </section>
+
+                <section className="galaxyProfileSection galaxyProfileBottomSection">
+                  <div className="galaxySettingsCard">
+                    {!isInstalled && (
+                      <button className="galaxySettingsRow" onClick={() => void installApp()}>
+                        <span className="galaxySettingsText"><b>Instalar aplicación</b><small>Añadir HAVANA NICE CLOUD al teléfono</small></span>
+                        <span className="galaxySettingsChevron">›</span>
+                      </button>
+                    )}
+                    <button className="galaxySettingsRow logout" onClick={() => void logout()}>
+                      <span className="galaxySettingsText"><b>Cerrar sesión</b></span>
+                    </button>
+                  </div>
+                </section>
+              </>
+            ) : (
+              <section className="galaxyTrashScreen" aria-label="Papelera">
+                <header className="galaxyTrashHeader">
+                  <button className="galaxyProfileBack" onClick={() => closeHistoryLayer('hnTrash', () => setShowTrash(false))} aria-label="Volver a Perfil">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12 15 19.5" /></svg>
+                  </button>
+                  <div><h1>Papelera</h1><small>{trashItems.length} archivo{trashItems.length === 1 ? '' : 's'}</small></div>
+                  {trashItems.length > 0 && <button className="galaxyEmptyTrash" onClick={() => setTrashDeleteKeys(trashItems.map((item) => item.key))} disabled={trashBusy}>VACIAR</button>}
+                </header>
+
+                <div className="galaxyTrashInfo">Los archivos permanecen aquí hasta que los restaures o los elimines definitivamente.</div>
+
+                {trashItems.length ? (
+                  <div className="galaxyTrashGrid">
+                    {trashItems.map((item) => (
+                      <article className="galaxyTrashItem" key={item.key}>
+                        <div className="galaxyTrashThumb">
+                          <img src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`} alt={item.name} loading="lazy" decoding="async" />
+                          {item.mimeType.startsWith('video/') && <span className="videoThumbPlay" aria-hidden="true">▶</span>}
+                        </div>
+                        <div className="galaxyTrashMeta"><b>{item.name}</b><small>{formatFileSize(item.size)}{item.trashedAt ? ` · ${new Date(item.trashedAt).toLocaleDateString('es-MX')}` : ''}</small></div>
+                        <div className="galaxyTrashActions">
+                          <button onClick={() => void restoreTrashItems([item.key])} disabled={trashBusy}>RESTAURAR</button>
+                          <button className="danger" onClick={() => setTrashDeleteKeys([item.key])} disabled={trashBusy}>BORRAR</button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="galaxyTrashEmpty">
+                    <span className="galaxyTrashEmptyIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9v8M12 9v8M16 9v8" /><path d="M5 6h14M9 6l1-2h4l1 2M7 6l1 14h8l1-14" /></svg></span>
+                    <h2>La Papelera está vacía</h2>
+                    <p>Los archivos que borres desde la galería aparecerán aquí.</p>
+                  </div>
                 )}
-              </div>
-            </section>
-
-            <button
-              className="addDriveButton"
-              disabled={!googleStatus?.configured}
-              onClick={() => {
-                window.location.href = '/api/oauth/google/start';
-              }}
-            >
-              + AÑADIR GOOGLE DRIVE
-            </button>
-
-            <div className="profileFooterActions">
-              {!isInstalled && (
-                <button className="profileTextAction" onClick={() => void installApp()}>
-                  INSTALAR APP
-                </button>
-              )}
-              <button className="profileTextAction logoutText" onClick={() => void logout()}>
-                CERRAR SESIÓN
-              </button>
-            </div>
+              </section>
+            )}
           </div>
         </section>
+      )}
+
+      {trashDeleteKeys && trashDeleteKeys.length > 0 && (
+        <div className="trashPermanentBackdrop" role="dialog" aria-modal="true">
+          <div className="trashPermanentSheet">
+            <div className="deleteMediaHandle" aria-hidden="true" />
+            <h2>{trashDeleteKeys.length === 1 ? '¿Eliminar definitivamente?' : `¿Eliminar ${trashDeleteKeys.length} archivos definitivamente?`}</h2>
+            <p>Se borrarán de Google Drive y ya no podrán restaurarse.</p>
+            <div className="deleteMediaActions">
+              <button onClick={() => !trashBusy && setTrashDeleteKeys(null)} disabled={trashBusy}>CANCELAR</button>
+              <button className="danger" onClick={() => void permanentlyDeleteTrashItems(trashDeleteKeys)} disabled={trashBusy}>{trashBusy ? 'BORRANDO…' : 'BORRAR DEFINITIVAMENTE'}</button>
+            </div>
+          </div>
+        </div>
+      )}
       )}
     </main>
   );
