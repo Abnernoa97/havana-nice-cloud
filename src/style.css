@@ -3065,3 +3065,394 @@ button.viewerMediaSurface {
 .viewerTimeline {
   pointer-events: auto;
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — GALAXY GALLERY INSPIRED LIBRARY
+   Keeps HAVANA NICE bottom dock untouched.
+   ========================================================= */
+
+.minimalCloud {
+  width: min(980px, 100%);
+  padding-left: 20px;
+  padding-right: 20px;
+  background: #f7f8fb !important;
+}
+
+.galleryHeader {
+  position: relative;
+  z-index: 12;
+  width: 100%;
+  padding: max(18px, env(safe-area-inset-top)) 0 18px;
+  color: #174f83;
+}
+
+.galleryTitleRow {
+  min-height: 62px;
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+
+.galleryTitleRow h1 {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #174f83 !important;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  font-size: clamp(30px, 8vw, 38px);
+  font-weight: 600;
+  letter-spacing: -.035em;
+  line-height: 1.05;
+}
+
+.galleryBack,
+.galleryHeaderActions button,
+.gallerySearchBar button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #17588f;
+}
+
+.galleryBack {
+  width: 38px;
+  height: 44px;
+  flex: 0 0 auto;
+  padding: 0 4px 2px 0;
+  font-size: 31px;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.galleryHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.galleryHeaderActions button {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.galleryHeaderActions svg,
+.gallerySearchBar svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.galleryHeaderActions .galleryMore {
+  font-size: 31px;
+  line-height: 1;
+}
+
+.gallerySearchBar {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 24px;
+  background: #eceff4;
+  color: #6f7b89;
+}
+
+.gallerySearchBar svg {
+  width: 22px;
+  height: 22px;
+}
+
+.gallerySearchBar input {
+  min-width: 0;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #202833;
+  font: inherit;
+  font-size: 15px;
+}
+
+.gallerySearchBar input::placeholder {
+  color: #8d97a4;
+}
+
+.gallerySearchBar button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 24px;
+  line-height: 1;
+  color: #7b8692;
+}
+
+.galleryViewMenu {
+  position: absolute;
+  top: calc(max(18px, env(safe-area-inset-top)) + 48px);
+  right: 0;
+  z-index: 25;
+  width: 154px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 10px 34px rgb(44 58 75 / 18%);
+}
+
+.galleryViewMenu button {
+  width: 100%;
+  min-height: 43px;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 1px solid #edf0f4;
+  background: #fff;
+  color: #30465c;
+  font-size: 11px;
+  letter-spacing: .04em;
+  text-align: left;
+}
+
+.galleryViewMenu button:last-child {
+  border-bottom: 0;
+}
+
+.contentCollection {
+  align-items: start;
+}
+
+.contentCollection.view-medium {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 14px;
+  row-gap: 22px;
+}
+
+.contentCollection.view-large {
+  column-gap: 16px;
+  row-gap: 24px;
+}
+
+.contentCollection.view-small {
+  column-gap: 7px;
+  row-gap: 14px;
+}
+
+.samsungAlbumTile {
+  overflow: visible !important;
+}
+
+.samsungAlbumTile .albumCover {
+  display: grid !important;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border: 0 !important;
+  border-radius: 22px;
+  background: #e8edf3 !important;
+  box-shadow: inset 0 0 0 1px rgb(33 55 78 / 5%);
+}
+
+.albumCover img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: block;
+  object-fit: cover;
+}
+
+.albumCover-1 {
+  grid-template-columns: 1fr;
+}
+
+.albumCover-2 {
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2px;
+}
+
+.albumCover-3 {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+}
+
+.albumCover-3 img:first-child {
+  grid-row: 1 / span 2;
+}
+
+.albumCover-4 {
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 2px;
+}
+
+.emptyAlbumGlyph {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(145deg, #eef2f6, #dfe6ee);
+}
+
+.emptyAlbumGlyph .folderShape {
+  width: 42%;
+  height: 29%;
+  border-color: #8ca0b3 !important;
+  opacity: .72;
+}
+
+.emptyAlbumGlyph .folderShape::before {
+  border-color: #8ca0b3 !important;
+  background: #e7ecf2 !important;
+}
+
+.samsungAlbumTile .albumMeta,
+.contentCollection.view-medium .folderTile .albumMeta,
+.contentCollection.view-small .folderTile .albumMeta,
+.contentCollection.view-large .folderTile .albumMeta {
+  display: block !important;
+  padding: 9px 3px 0 !important;
+}
+
+.samsungAlbumTile .albumMeta b,
+.contentCollection.view-medium .folderTile .albumMeta b,
+.contentCollection.view-small .folderTile .albumMeta b {
+  color: #194f81 !important;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  font-size: clamp(13px, 3.6vw, 17px) !important;
+  font-weight: 500;
+  letter-spacing: -.015em;
+}
+
+.samsungAlbumTile .albumMeta small,
+.contentCollection.view-medium .folderTile .albumMeta small,
+.contentCollection.view-small .folderTile .albumMeta small {
+  display: block !important;
+  margin-top: 3px;
+  color: #8c98a5 !important;
+  font-size: 12px !important;
+  line-height: 1.2;
+  letter-spacing: 0 !important;
+}
+
+.contentTile .mediaPreview {
+  overflow: hidden;
+  border-radius: 12px;
+  background: #e7ebf0 !important;
+}
+
+.contentTile .mediaPreview img,
+.contentTile .mediaPreview video {
+  background: #e7ebf0 !important;
+}
+
+.mediaDetailsButton {
+  top: 7px;
+  right: 7px;
+  border: 0 !important;
+  background: rgb(255 255 255 / 88%) !important;
+  color: #31506e !important;
+  box-shadow: 0 2px 8px rgb(33 50 68 / 12%);
+}
+
+.videoDuration {
+  padding: 3px 5px;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 46%);
+  text-shadow: none;
+}
+
+.unifiedEmpty {
+  min-height: 50vh;
+  color: #31465a;
+}
+
+.unifiedEmpty h2 {
+  color: #31465a !important;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+
+.unifiedEmpty p {
+  color: #8793a0 !important;
+}
+
+.contentCollection.view-list .contentTile {
+  border-color: #e2e7ed !important;
+}
+
+.contentCollection.view-list .folderPreview,
+.contentCollection.view-list .mediaPreview {
+  border-radius: 16px;
+}
+
+@media (max-width: 520px) {
+  .minimalCloud {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .galleryHeader {
+    padding-top: max(20px, env(safe-area-inset-top));
+    padding-bottom: 16px;
+  }
+
+  .galleryTitleRow {
+    min-height: 56px;
+  }
+
+  .galleryTitleRow h1 {
+    font-size: 31px;
+  }
+
+  .galleryHeaderActions {
+    gap: 4px;
+  }
+
+  .galleryHeaderActions button {
+    width: 39px;
+    height: 39px;
+  }
+
+  .galleryHeaderActions svg {
+    width: 27px;
+    height: 27px;
+  }
+
+  .contentCollection.view-medium {
+    column-gap: 12px;
+    row-gap: 20px;
+  }
+
+  .contentCollection.view-large {
+    column-gap: 12px;
+    row-gap: 20px;
+  }
+
+  .contentCollection.view-small {
+    column-gap: 5px;
+    row-gap: 10px;
+  }
+
+  .samsungAlbumTile .albumCover {
+    border-radius: 20px;
+  }
+
+  .contentTile .mediaPreview {
+    border-radius: 10px;
+  }
+}
