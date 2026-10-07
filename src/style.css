@@ -6980,3 +6980,99 @@ button.viewerMediaSurface {
   opacity: .55;
 }
 
+
+/* =========================================================
+   HAVANA NICE CLOUD — SAMSUNG ALBUM DRAG / GROUP
+   ========================================================= */
+
+.samsungAlbumTile {
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  transition:
+    opacity 140ms ease,
+    transform 160ms ease,
+    filter 160ms ease;
+}
+
+body.hnFolderDragging {
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior: contain;
+}
+
+body.hnFolderDragging .samsungAlbumTile {
+  cursor: grabbing;
+}
+
+.samsungAlbumTile.folderDraggingSource {
+  opacity: .16;
+  transform: scale(.96);
+}
+
+.samsungAlbumTile.folderGroupTarget .albumCover {
+  transform: scale(1.045);
+  box-shadow:
+    0 0 0 4px rgb(23 105 162 / 22%),
+    0 10px 24px rgb(23 105 162 / 16%);
+}
+
+.samsungAlbumTile.folderGroupTarget .albumMeta b {
+  color: #1769a2;
+}
+
+.samsungAlbumTile .albumCover {
+  transition:
+    transform 170ms cubic-bezier(.2,.8,.2,1),
+    box-shadow 170ms ease;
+}
+
+.folderDragGhost {
+  position: fixed;
+  z-index: 180;
+  pointer-events: none;
+  opacity: .97;
+  transform: scale(1.035) rotate(.2deg);
+  transform-origin: center center;
+  filter: drop-shadow(0 14px 20px rgb(24 34 44 / 24%));
+  will-change: left, top, transform;
+}
+
+.folderDragGhost .albumCover {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  display: grid;
+  overflow: hidden;
+  border-radius: inherit;
+  background: #e9edf1;
+}
+
+.folderDragGhost .albumMeta {
+  display: block;
+  margin-top: 7px;
+}
+
+.folderDragGhost .albumMeta b,
+.folderDragGhost .albumMeta small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folderDragGhost .albumMeta b {
+  color: #17639b;
+}
+
+.folderDragGhost .albumMeta small {
+  color: #8d959d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .samsungAlbumTile,
+  .samsungAlbumTile .albumCover,
+  .folderDragGhost {
+    transition: none !important;
+  }
+}
+
