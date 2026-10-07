@@ -158,23 +158,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
     await this.ctx.storage.delete(`${MEDIA_PREFIX}${key}`);
   }
 
-  async getMediaMany(keys: string[]): Promise<MediaRecord[]> {
-    const items: MediaRecord[] = [];
-
-    for (const key of [...new Set(keys)].slice(0, 500)) {
-      const record = await this.ctx.storage.get<MediaRecord>(`${MEDIA_PREFIX}${key}`);
-      if (record) items.push(record);
-    }
-
-    return items;
-  }
-
-  async deleteMediaMany(keys: string[]): Promise<void> {
-    for (const key of [...new Set(keys)].slice(0, 500)) {
-      await this.ctx.storage.delete(`${MEDIA_PREFIX}${key}`);
-    }
-  }
-
   async trashMediaFast(keys: string[], trashedAt: string): Promise<MediaRecord[]> {
     const trashed: MediaRecord[] = [];
 
@@ -923,130 +906,80 @@ export default {
       }
 
       const store = googleStore(env);
-      const records = await store.getMediaMany(keys);
-      const recordByKey = new Map(records.map((item) => [item.key, item]));
       const deletedKeys: string[] = [];
       const failed: Array<{ key: string; error: string }> = [];
+      const affectedAccountIds = new Set<string>();
 
       for (const key of keys) {
-        const media = recordByKey.get(key);
+        const media = await store.getMedia(key);
+
         if (!media) {
           deletedKeys.push(key);
-        } else if (!media.trashedAt) {
+          continue;
+        }
+
+        if (!media.trashedAt) {
           failed.push({ key, error: 'media_not_in_trash' });
+          continue;
+        }
+
+        const account = await store.getStoredGoogleAccount(media.accountId);
+        if (!account) {
+          failed.push({ key, error: 'storage_account_not_found' });
+          continue;
+        }
+
+        try {
+          const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+          const driveResponse = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?supportsAllDrives=true`,
+            {
+              method: 'DELETE',
+              headers: {
+                authorization: `Bearer ${accessToken}`,
+              },
+            },
+          );
+
+          if (!driveResponse.ok && driveResponse.status !== 404) {
+            failed.push({ key, error: 'google_delete_failed' });
+            continue;
+          }
+
+          await store.deleteMedia(key);
+          deletedKeys.push(key);
+          affectedAccountIds.add(media.accountId);
+
+          const thumbnailCacheKey = new Request(
+            `${url.origin}/__hn_thumb_cache/${encodeURIComponent(key)}`,
+            { method: 'GET' },
+          );
+          ctx.waitUntil(caches.default.delete(thumbnailCacheKey));
+        } catch (error) {
+          console.error('Permanent trash delete failed', media.key, error);
+          failed.push({ key, error: 'google_delete_failed' });
         }
       }
 
-      const candidates = records.filter((item) => Boolean(item.trashedAt));
-      const accountIds = [...new Set(candidates.map((item) => item.accountId))];
-      const accountById = new Map<string, StoredGoogleAccount>();
-      const tokenByAccountId = new Map<string, string>();
-
-      await Promise.all(
-        accountIds.map(async (accountId) => {
+      for (const accountId of affectedAccountIds) {
+        try {
           const account = await store.getStoredGoogleAccount(accountId);
-          if (!account) return;
+          if (!account) continue;
 
-          accountById.set(accountId, account);
+          const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+          const about = await getDriveAccount(accessToken);
+          const quotaLimit = about.storageQuota?.limit ? Number(about.storageQuota.limit) : null;
+          const quotaUsage = about.storageQuota?.usage ? Number(about.storageQuota.usage) : null;
 
-          try {
-            const token = await refreshGoogleAccessToken(account.refreshToken, env);
-            tokenByAccountId.set(accountId, token);
-          } catch (error) {
-            console.error('Google token refresh before permanent delete failed', accountId, error);
-          }
-        }),
-      );
-
-      const successfullyDeleted: MediaRecord[] = [];
-
-      for (let index = 0; index < candidates.length; index += 6) {
-        const batch = candidates.slice(index, index + 6);
-
-        const results = await Promise.all(
-          batch.map(async (media) => {
-            const account = accountById.get(media.accountId);
-            const accessToken = tokenByAccountId.get(media.accountId);
-
-            if (!account || !accessToken) {
-              return { media, ok: false, error: 'storage_account_not_found' };
-            }
-
-            try {
-              const driveResponse = await fetch(
-                `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?supportsAllDrives=true`,
-                {
-                  method: 'DELETE',
-                  headers: {
-                    authorization: `Bearer ${accessToken}`,
-                  },
-                },
-              );
-
-              if (!driveResponse.ok && driveResponse.status !== 404) {
-                return { media, ok: false, error: 'google_delete_failed' };
-              }
-
-              return { media, ok: true, error: '' };
-            } catch (error) {
-              console.error('Permanent trash delete failed', media.key, error);
-              return { media, ok: false, error: 'google_delete_failed' };
-            }
-          }),
-        );
-
-        for (const result of results) {
-          if (result.ok) {
-            successfullyDeleted.push(result.media);
-          } else {
-            failed.push({ key: result.media.key, error: result.error });
-          }
+          await store.upsertGoogleAccount({
+            ...account,
+            quotaLimit: Number.isFinite(quotaLimit) ? quotaLimit : null,
+            quotaUsage: Number.isFinite(quotaUsage) ? quotaUsage : null,
+          });
+        } catch (error) {
+          console.error('Quota refresh after trash delete failed', accountId, error);
         }
       }
-
-      if (successfullyDeleted.length) {
-        const successfulKeys = successfullyDeleted.map((item) => item.key);
-        await store.deleteMediaMany(successfulKeys);
-        deletedKeys.push(...successfulKeys);
-
-        ctx.waitUntil(
-          Promise.all(
-            successfulKeys.map((key) => {
-              const thumbnailCacheKey = new Request(
-                `${url.origin}/__hn_thumb_cache/${encodeURIComponent(key)}`,
-                { method: 'GET' },
-              );
-              return caches.default.delete(thumbnailCacheKey);
-            }),
-          ),
-        );
-      }
-
-      const affectedAccountIds = [
-        ...new Set(successfullyDeleted.map((item) => item.accountId)),
-      ];
-
-      await Promise.all(
-        affectedAccountIds.map(async (accountId) => {
-          try {
-            const account = accountById.get(accountId);
-            const accessToken = tokenByAccountId.get(accountId);
-            if (!account || !accessToken) return;
-
-            const about = await getDriveAccount(accessToken);
-            const quotaLimit = about.storageQuota?.limit ? Number(about.storageQuota.limit) : null;
-            const quotaUsage = about.storageQuota?.usage ? Number(about.storageQuota.usage) : null;
-
-            await store.upsertGoogleAccount({
-              ...account,
-              quotaLimit: Number.isFinite(quotaLimit) ? quotaLimit : null,
-              quotaUsage: Number.isFinite(quotaUsage) ? quotaUsage : null,
-            });
-          } catch (error) {
-            console.error('Quota refresh after permanent trash delete failed', accountId, error);
-          }
-        }),
-      );
 
       return json({ deletedKeys, failed });
     }
