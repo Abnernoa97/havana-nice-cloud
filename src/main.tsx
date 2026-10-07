@@ -38,6 +38,10 @@ declare global {
       isAvailable(): boolean;
       openVideos(payload: string): void;
     };
+    HavanaNativeDownloads?: {
+      isAvailable(): boolean;
+      downloadItems(payload: string): number;
+    };
   }
 }
 
@@ -931,6 +935,70 @@ function App() {
     return names.join(' / ');
   }
 
+  function flashGalleryMessage(message: string) {
+    setUploadMessage(message);
+    window.setTimeout(() => {
+      setUploadMessage((current) => current === message ? '' : current);
+    }, 1800);
+  }
+
+  function downloadMediaRecords(items: MediaRecord[]) {
+    if (!items.length) return;
+
+    setActionMedia(null);
+
+    if (window.HavanaNativeDownloads?.isAvailable?.()) {
+      try {
+        const queued = window.HavanaNativeDownloads.downloadItems(
+          JSON.stringify({
+            items: items.map((item) => ({
+              key: item.key,
+              name: item.name,
+              mimeType: item.mimeType,
+              url: `/api/media/${encodeURIComponent(item.key)}/content?download=1`,
+            })),
+          }),
+        );
+
+        if (queued > 0) {
+          flashGalleryMessage(
+            queued === 1
+              ? 'Descarga iniciada.'
+              : `${queued} descargas iniciadas.`,
+          );
+          setSelectedMediaKeys([]);
+          return;
+        }
+      } catch {
+        // Fall through to browser downloads if the native bridge is unavailable.
+      }
+    }
+
+    items.forEach((item, index) => {
+      window.setTimeout(() => {
+        const link = document.createElement('a');
+        link.href = `/api/media/${encodeURIComponent(item.key)}/content?download=1`;
+        link.download = item.name;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      }, index * 180);
+    });
+
+    flashGalleryMessage(
+      items.length === 1
+        ? 'Descarga iniciada.'
+        : `${items.length} descargas iniciadas.`,
+    );
+    setSelectedMediaKeys([]);
+  }
+
+  function downloadSelectedMedia() {
+    const selected = mediaItems.filter((item) => selectedMediaKeys.includes(item.key));
+    downloadMediaRecords(selected);
+  }
+
   async function moveSelectedMedia(folderKey: string | null) {
     if (!selectedMediaKeys.length || movingMedia) return;
 
@@ -1070,13 +1138,22 @@ function App() {
               ×
             </button>
             <strong>{selectedMediaKeys.length}</strong>
-            <button
-              className="galleryMoveAction"
-              onClick={() => setShowMoveMedia(true)}
-              aria-label="Mover archivos seleccionados"
-            >
-              MOVER
-            </button>
+            <div className="gallerySelectionActions">
+              <button
+                className="galleryDownloadAction"
+                onClick={downloadSelectedMedia}
+                aria-label="Descargar archivos seleccionados"
+              >
+                DESCARGAR
+              </button>
+              <button
+                className="galleryMoveAction"
+                onClick={() => setShowMoveMedia(true)}
+                aria-label="Mover archivos seleccionados"
+              >
+                MOVER
+              </button>
+            </div>
           </div>
         )}
 
@@ -1352,13 +1429,9 @@ function App() {
                   >
                     DETALLES
                   </button>
-                  <a
-                    href={`/api/media/${encodeURIComponent(item.key)}/content?download=1`}
-                    download={item.name}
-                    onClick={() => setActionMedia(null)}
-                  >
+                  <button onClick={() => downloadMediaRecords([item])}>
                     DESCARGAR
-                  </a>
+                  </button>
                 </div>
               )}
 
