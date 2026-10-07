@@ -219,6 +219,8 @@ function App() {
   const [selectedMediaKeys, setSelectedMediaKeys] = useState<string[]>([]);
   const [showMoveMedia, setShowMoveMedia] = useState(false);
   const [movingMedia, setMovingMedia] = useState(false);
+  const [deleteMediaKeys, setDeleteMediaKeys] = useState<string[] | null>(null);
+  const [deletingMedia, setDeletingMedia] = useState(false);
   const [folderAction, setFolderAction] = useState<FolderRecord | null>(null);
   const [folderActionMode, setFolderActionMode] = useState<'details' | 'rename' | 'move'>('details');
   const [folderRename, setFolderRename] = useState('');
@@ -345,6 +347,7 @@ function App() {
         hnMediaDetailsKey: null,
         hnFolderActionKey: null,
         hnMoveMedia: false,
+        hnDeleteConfirm: false,
         hnSelection: false,
         hnPlus: false,
         hnSearch: false,
@@ -383,6 +386,10 @@ function App() {
       setShowCreateFolder(state.hnCreateFolder === true);
       setShowInstallHelp(state.hnInstallHelp === true);
       setShowMoveMedia(state.hnMoveMedia === true);
+
+      if (state.hnDeleteConfirm !== true) {
+        setDeleteMediaKeys(null);
+      }
 
       if (state.hnSelection !== true) {
         setSelectedMediaKeys([]);
@@ -477,6 +484,15 @@ function App() {
       window.location.href,
     );
   }, [showMoveMedia]);
+
+  useEffect(() => {
+    if (!deleteMediaKeys?.length || window.history.state?.hnDeleteConfirm === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnDeleteConfirm: true },
+      '',
+      window.location.href,
+    );
+  }, [deleteMediaKeys?.length]);
 
   useEffect(() => {
     if (!selectedMediaKeys.length || window.history.state?.hnSelection === true) return;
@@ -1459,6 +1475,99 @@ function App() {
     downloadMediaRecords(selected);
   }
 
+  function requestDeleteMedia(keys: string[]) {
+    const validKeys = [...new Set(keys)]
+      .filter((key) => mediaItems.some((item) => item.key === key));
+
+    if (!validKeys.length) return;
+
+    setActionMedia(null);
+    setDeleteMediaKeys(validKeys);
+  }
+
+  function cancelDeleteMedia() {
+    if (deletingMedia) return;
+    closeHistoryLayer('hnDeleteConfirm', () => setDeleteMediaKeys(null));
+  }
+
+  async function confirmDeleteMedia() {
+    if (!deleteMediaKeys?.length || deletingMedia) return;
+
+    setDeletingMedia(true);
+    const keys = [...deleteMediaKeys];
+    const deletedKeys: string[] = [];
+    const failures: Array<{ key: string; error: string }> = [];
+
+    try {
+      // Keep each Worker request small enough to stay comfortably below
+      // outbound-request limits even when many files are selected.
+      for (let index = 0; index < keys.length; index += 25) {
+        const chunk = keys.slice(index, index + 25);
+        const response = await fetch('/api/media/delete', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ keys: chunk }),
+        });
+
+        const data = await response.json().catch(() => ({})) as {
+          deletedKeys?: string[];
+          failed?: Array<{ key: string; error: string }>;
+          error?: string;
+        };
+
+        if (!response.ok) {
+          chunk.forEach((key) => {
+            failures.push({ key, error: data.error || 'delete_request_failed' });
+          });
+          continue;
+        }
+
+        deletedKeys.push(...(data.deletedKeys ?? []));
+        failures.push(...(data.failed ?? []));
+      }
+
+      if (deletedKeys.length) {
+        const deleted = new Set(deletedKeys);
+        setMediaItems((current) => current.filter((item) => !deleted.has(item.key)));
+        setSelectedMediaKeys((current) => current.filter((key) => !deleted.has(key)));
+
+        if (selectedMedia && deleted.has(selectedMedia.key)) {
+          setSelectedMedia(null);
+        }
+
+        if (viewerMedia && deleted.has(viewerMedia.key)) {
+          setViewerIndex(null);
+          setViewerPlaying(false);
+          setViewerTime(0);
+          setViewerDuration(0);
+        }
+      }
+
+      if (!failures.length) {
+        flashGalleryMessage(
+          deletedKeys.length === 1
+            ? 'Archivo borrado.'
+            : `${deletedKeys.length} archivos borrados.`,
+        );
+      } else if (deletedKeys.length) {
+        flashGalleryMessage(
+          `${deletedKeys.length} borrados · ${failures.length} no se pudieron borrar.`,
+        );
+      } else {
+        flashGalleryMessage('No se pudieron borrar los archivos.');
+      }
+
+      setDeleteMediaKeys(null);
+
+      if (window.history.state?.hnDeleteConfirm === true) {
+        window.history.back();
+      }
+    } finally {
+      setDeletingMedia(false);
+    }
+  }
+
   async function moveSelectedMedia(folderKey: string | null) {
     if (!selectedMediaKeys.length || movingMedia) return;
 
@@ -1520,6 +1629,7 @@ function App() {
           hnMediaDetailsKey: null,
           hnFolderActionKey: null,
           hnMoveMedia: false,
+          hnDeleteConfirm: false,
           hnSelection: false,
           hnPlus: false,
           hnSearch: false,
@@ -1687,6 +1797,13 @@ function App() {
                 aria-label="Mover archivos seleccionados"
               >
                 MOVER
+              </button>
+              <button
+                className="galleryDeleteAction"
+                onClick={() => requestDeleteMedia(selectedMediaKeys)}
+                aria-label="Borrar archivos seleccionados"
+              >
+                BORRAR
               </button>
             </div>
           </div>
@@ -1971,6 +2088,12 @@ function App() {
                   <button onClick={() => downloadMediaRecords([item])}>
                     DESCARGAR
                   </button>
+                  <button
+                    className="destructive"
+                    onClick={() => requestDeleteMedia([item.key])}
+                  >
+                    BORRAR
+                  </button>
                 </div>
               )}
 
@@ -1999,6 +2122,50 @@ function App() {
           </div>
         )}
       </section>
+
+      {deleteMediaKeys && deleteMediaKeys.length > 0 && (
+        <div
+          className="deleteMediaBackdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar borrado"
+          onClick={cancelDeleteMedia}
+        >
+          <div className="deleteMediaSheet" onClick={(event) => event.stopPropagation()}>
+            <div className="deleteMediaHandle" aria-hidden="true" />
+            <div className="deleteMediaIcon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M8 9v8M12 9v8M16 9v8" />
+                <path d="M5 6h14M9 6l1-2h4l1 2M7 6l1 14h8l1-14" />
+              </svg>
+            </div>
+            <h2>
+              {deleteMediaKeys.length === 1
+                ? '¿Borrar este archivo?'
+                : `¿Borrar ${deleteMediaKeys.length} archivos?`}
+            </h2>
+            <p>
+              Se eliminarán de HAVANA NICE CLOUD y también del Google Drive donde están guardados.
+              Esta acción no se puede deshacer.
+            </p>
+            <div className="deleteMediaActions">
+              <button
+                onClick={cancelDeleteMedia}
+                disabled={deletingMedia}
+              >
+                CANCELAR
+              </button>
+              <button
+                className="danger"
+                onClick={() => void confirmDeleteMedia()}
+                disabled={deletingMedia}
+              >
+                {deletingMedia ? 'BORRANDO…' : 'BORRAR'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showMoveMedia && selectedMediaKeys.length > 0 && (
         <div

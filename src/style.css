@@ -5015,3 +5015,149 @@ button.viewerMediaSurface {
   height: 22px;
   font-size: 9px;
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — SAMSUNG-STYLE MEDIA DELETE
+   ========================================================= */
+
+.gallerySelectionClose,
+.galleryMoveAction,
+.galleryDownloadAction,
+.galleryDeleteAction {
+  appearance: none;
+  border: 0;
+  background: transparent;
+}
+
+.galleryDeleteAction {
+  min-height: 40px;
+  padding: 0 5px;
+  color: #c5362f;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .025em;
+}
+
+.galleryDeleteAction:active {
+  opacity: .58;
+}
+
+.mediaActionMenu button.destructive {
+  color: #c5362f !important;
+}
+
+.deleteMediaBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 112;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(16 21 27 / 32%);
+  backdrop-filter: blur(3px);
+}
+
+.deleteMediaSheet {
+  width: min(620px, 100%);
+  padding:
+    9px
+    22px
+    calc(20px + env(safe-area-inset-bottom));
+  border-radius: 28px 28px 0 0;
+  background: #fff;
+  color: #242a30;
+  box-shadow: 0 -14px 44px rgb(18 28 37 / 22%);
+  text-align: center;
+  font-family: "SamsungOne", "Samsung Sans", "Roboto", system-ui, sans-serif;
+}
+
+.deleteMediaHandle {
+  width: 38px;
+  height: 4px;
+  margin: 0 auto 22px;
+  border-radius: 999px;
+  background: #d5dade;
+}
+
+.deleteMediaIcon {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 13px;
+  border-radius: 50%;
+  background: #fbeceb;
+  color: #c5362f;
+}
+
+.deleteMediaIcon svg {
+  width: 27px;
+  height: 27px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.deleteMediaSheet h2 {
+  margin: 0;
+  color: #252b31;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+.deleteMediaSheet p {
+  max-width: 430px;
+  margin: 10px auto 0;
+  color: #747e87;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.deleteMediaActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.deleteMediaActions button {
+  min-height: 48px;
+  border: 0;
+  border-radius: 16px;
+  background: #eef2f5;
+  color: #35627f;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .025em;
+}
+
+.deleteMediaActions button.danger {
+  background: #c5362f;
+  color: #fff;
+}
+
+.deleteMediaActions button:disabled {
+  opacity: .55;
+}
+
+@media (max-width: 600px) {
+  .gallerySelectionActions {
+    gap: 0;
+  }
+
+  .galleryMoveAction,
+  .galleryDownloadAction,
+  .galleryDeleteAction {
+    padding-left: 4px;
+    padding-right: 4px;
+    font-size: 10.5px;
+  }
+
+  .deleteMediaSheet {
+    border-radius: 26px 26px 0 0;
+  }
+}
