@@ -945,7 +945,9 @@ function App() {
                 }}
                 aria-label="Volver a la carpeta anterior"
               >
-                ←
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M15 4.5 7.5 12 15 19.5" />
+                </svg>
               </button>
               <h1>{currentFolder.name}</h1>
             </>
