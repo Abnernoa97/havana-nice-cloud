@@ -115,6 +115,66 @@ function formatDuration(value: number | undefined) {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
+const VIDEO_THUMBNAIL_RETRY_DELAYS = [2500, 6000, 12000, 25000, 45000, 90000];
+
+function GalleryThumbnail({ item }: { item: MediaRecord }) {
+  const isVideo = item.mimeType.startsWith('video/');
+  const [attempt, setAttempt] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [useOriginal, setUseOriginal] = useState(false);
+  const retryTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+    }
+  }, []);
+
+  const thumbnailBase = `/api/media/${encodeURIComponent(item.key)}/thumbnail`;
+  const src = useOriginal
+    ? `/api/media/${encodeURIComponent(item.key)}/content`
+    : `${thumbnailBase}${attempt > 0 ? `?retry=${attempt}` : ''}`;
+
+  const handleError = () => {
+    setReady(false);
+
+    if (!isVideo) {
+      if (!useOriginal) setUseOriginal(true);
+      return;
+    }
+
+    if (
+      attempt >= VIDEO_THUMBNAIL_RETRY_DELAYS.length ||
+      retryTimerRef.current !== null
+    ) {
+      return;
+    }
+
+    const seed = item.key.charCodeAt(item.key.length - 1) || 0;
+    const jitter = (seed % 5) * 240;
+    const delay = VIDEO_THUMBNAIL_RETRY_DELAYS[attempt] + jitter;
+
+    retryTimerRef.current = window.setTimeout(() => {
+      retryTimerRef.current = null;
+      setAttempt((current) => current + 1);
+    }, delay);
+  };
+
+  return (
+    <img
+      className={`galleryThumbImage ${ready ? 'is-ready' : 'is-pending'}`}
+      src={src}
+      alt=""
+      aria-hidden="true"
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      onLoad={() => setReady(true)}
+      onError={handleError}
+    />
+  );
+}
+
 type PublicPage = 'ABOUT' | 'PRIVACY' | 'TERMS';
 
 function PublicInfoPage({ page }: { page: PublicPage }) {
@@ -2475,13 +2535,7 @@ function App() {
               >
                 {previewMedia.length ? (
                   previewMedia.map((preview) => (
-                    <img
-                      key={preview.key}
-                      src={'/api/media/' + encodeURIComponent(preview.key) + '/thumbnail'}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                    />
+                    <GalleryThumbnail key={preview.key} item={preview} />
                   ))
                 ) : (
                   <span className="emptyAlbumGlyph">
@@ -2563,20 +2617,7 @@ function App() {
                 }}
                 aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
               >
-                <img
-                  src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                  alt={item.name}
-                  loading="lazy"
-                  decoding="async"
-                  onError={(event) => {
-                    if (isVideo) return;
-                    const image = event.currentTarget;
-                    const fallback = `/api/media/${encodeURIComponent(item.key)}/content`;
-                    if (image.src.endsWith('/thumbnail')) {
-                      image.src = fallback;
-                    }
-                  }}
-                />
+                <GalleryThumbnail item={item} />
 
                 {isVideo && (
                   <span className="videoThumbPlay" aria-hidden="true">▶</span>
@@ -3588,7 +3629,7 @@ function App() {
                   <div className="galaxyRecentCard">
                     {recentMedia.slice(0, 5).map((item) => (
                       <button className="galaxyRecentRow" key={item.key} onClick={() => setSelectedMedia(item)}>
-                        <img src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`} alt="" loading="lazy" decoding="async" />
+                        <GalleryThumbnail item={item} />
                         <span><b>{item.name}</b><small>{formatFileSize(item.size)} · {item.accountEmail}</small></span>
                         <i>›</i>
                       </button>
@@ -3751,18 +3792,7 @@ function App() {
                             }}
                             aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
                           >
-                            <img
-                              src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                              alt={item.name}
-                              loading="lazy"
-                              decoding="async"
-                              onError={(event) => {
-                                if (isVideo) return;
-                                const image = event.currentTarget;
-                                const fallback = `/api/media/${encodeURIComponent(item.key)}/content`;
-                                if (image.src !== new URL(fallback, window.location.href).href) image.src = fallback;
-                              }}
-                            />
+                            <GalleryThumbnail item={item} />
                             {isVideo && <span className="videoThumbPlay" aria-hidden="true">▶</span>}
                             {selected && <span className="gallerySelectionMark" aria-hidden="true">✓</span>}
                           </button>
