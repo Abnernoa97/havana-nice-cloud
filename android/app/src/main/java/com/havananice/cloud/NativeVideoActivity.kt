@@ -316,18 +316,12 @@ class NativeVideoActivity : ComponentActivity() {
                 override fun onDown(e: MotionEvent): Boolean = true
 
                 override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                    val width = playerView.width.takeIf { it > 0 }
-                        ?: resources.displayMetrics.widthPixels
-
-                    return when {
-                        e.x < width * 0.30f -> changeVideo(-1)
-                        e.x > width * 0.70f -> changeVideo(1)
-                        else -> {
-                            togglePlayback()
-                            showControls(autoHide = player.isPlaying)
-                            true
-                        }
+                    if (controlsVisible) {
+                        setControlsVisible(false)
+                    } else {
+                        showControls(autoHide = player.isPlaying)
                     }
+                    return true
                 }
 
                 override fun onDoubleTap(e: MotionEvent): Boolean {
@@ -424,13 +418,10 @@ class NativeVideoActivity : ComponentActivity() {
             text = "Ⅱ"
             textSize = 27f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.TRANSPARENT)
-            setShadowLayer(dp(2).toFloat(), 0f, dp(1).toFloat(), Color.argb(180, 0, 0, 0))
-            setOnClickListener {
-                togglePlayback()
-                showControls(autoHide = player.isPlaying)
-            }
+            setTextColor(Color.rgb(25, 21, 17))
+            setBackgroundColor(Color.argb(216, 246, 240, 232))
+            alpha = 0.96f
+            setOnClickListener { togglePlayback() }
         }
 
         root.addView(
