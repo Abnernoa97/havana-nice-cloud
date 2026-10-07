@@ -58,6 +58,10 @@ interface GoogleAccount {
   quotaLimit: number | null;
   quotaUsage: number | null;
   connectedAt: string;
+  driveScope?: string;
+  fullDriveAccess?: boolean;
+  rootRemoteId?: string | null;
+  lastSyncAt?: string | null;
 }
 
 interface FolderRecord {
@@ -65,6 +69,10 @@ interface FolderRecord {
   name: string;
   parentKey: string | null;
   createdAt: string;
+  source?: 'app' | 'google-drive';
+  sourceAccountId?: string;
+  sourceRemoteId?: string;
+  driveSyncRunId?: string;
 }
 
 interface MediaRecord {
@@ -80,6 +88,10 @@ interface MediaRecord {
   uploadedAt: string;
   trashedAt?: string | null;
   driveTrashed?: boolean;
+  source?: 'app' | 'google-drive';
+  driveParentId?: string | null;
+  driveModifiedAt?: string | null;
+  driveSyncRunId?: string;
 }
 
 function formatStorage(value: number | null) {
@@ -117,8 +129,9 @@ function PublicInfoPage({ page }: { page: PublicPage }) {
             connect selected cloud-storage accounts and manage HAVANA NICE media from one place.
           </p>
           <p>
-            Google Drive access is used only to connect accounts chosen by the user, read basic
-            account storage information, and create or manage files handled through HAVANA NICE CLOUD.
+            Google Drive access is used only for accounts explicitly authorized by the user so
+            HAVANA NICE CLOUD can index, display, organize, restore, upload, move, rename, and delete
+            media from one private interface.
           </p>
         </>
       ),
@@ -130,8 +143,9 @@ function PublicInfoPage({ page }: { page: PublicPage }) {
         <>
           <p>
             HAVANA NICE CLOUD uses Google OAuth to connect Google Drive accounts that the user
-            explicitly authorizes. The application requests the Google Drive <code>drive.file</code>
-            scope so it can work with files created or opened through the application.
+            explicitly authorizes. To show and manage existing photos and videos across those accounts,
+            the application requests the Google Drive <code>drive</code> scope. This access is used only
+            to provide the private storage and media-management features requested by the user.
           </p>
           <p>
             To operate the service, HAVANA NICE CLOUD may store the connected account email address,
@@ -242,6 +256,8 @@ function App() {
   const viewerSettledIndexRef = useRef<number | null>(null);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
+  const [driveSyncing, setDriveSyncing] = useState(false);
+  const [driveSyncText, setDriveSyncText] = useState('');
   const [folders, setFolders] = useState<FolderRecord[]>([]);
   const [mediaItems, setMediaItems] = useState<MediaRecord[]>([]);
   const [currentFolderKey, setCurrentFolderKey] = useState<string | null>(() => {
@@ -1936,7 +1952,124 @@ function App() {
     fallback();
   }
 
-  async function logout() {
+  function authorizeFullDrive(account: GoogleAccount) {
+    if (driveSyncing) return;
+    window.location.href = `/api/oauth/google/start?accountId=${encodeURIComponent(account.id)}`;
+  }
+
+  async function syncGoogleDrives() {
+    if (driveSyncing) return;
+
+    const eligible = googleAccounts.filter((account) => account.fullDriveAccess);
+    const limited = googleAccounts.filter((account) => !account.fullDriveAccess);
+
+    if (!eligible.length) {
+      setDriveSyncText('Autoriza acceso completo en al menos una cuenta.');
+      flashGalleryMessage('Primero autoriza una cuenta de Google Drive.');
+      return;
+    }
+
+    setDriveSyncing(true);
+    setDriveSyncText('Preparando sincronización…');
+
+    let newMedia = 0;
+    let updatedMedia = 0;
+    let foldersFound = 0;
+    let removedMedia = 0;
+
+    try {
+      for (let accountIndex = 0; accountIndex < eligible.length; accountIndex += 1) {
+        const account = eligible[accountIndex];
+        const runId = crypto.randomUUID();
+        let pageToken: string | null = null;
+        let pageNumber = 0;
+
+        do {
+          pageNumber += 1;
+          setDriveSyncText(
+            `Cuenta ${accountIndex + 1}/${eligible.length} · ${account.email} · bloque ${pageNumber}`,
+          );
+
+          const response = await fetch('/api/google/sync', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              accountId: account.id,
+              pageToken,
+              runId,
+            }),
+          });
+
+          const data = await response.json().catch(() => ({})) as {
+            error?: string;
+            done?: boolean;
+            nextPageToken?: string | null;
+            counts?: {
+              folders?: number;
+              media?: number;
+              updated?: number;
+            };
+            cleanup?: {
+              removedMedia?: number;
+              removedFolders?: number;
+            } | null;
+          };
+
+          if (!response.ok) {
+            if (data.error === 'drive_full_access_required') {
+              throw new Error(`AUTH:${account.id}`);
+            }
+            throw new Error(data.error || 'google_drive_sync_failed');
+          }
+
+          foldersFound += data.counts?.folders ?? 0;
+          newMedia += data.counts?.media ?? 0;
+          updatedMedia += data.counts?.updated ?? 0;
+          removedMedia += data.cleanup?.removedMedia ?? 0;
+
+          pageToken = data.done ? null : (data.nextPageToken ?? null);
+        } while (pageToken);
+      }
+
+      await loadPrivateData();
+
+      const summary = newMedia > 0
+        ? `Listo · ${newMedia} nuevos · ${updatedMedia} actualizados`
+        : `Listo · ${updatedMedia} actualizados`;
+
+      setDriveSyncText(
+        limited.length
+          ? `${summary} · ${limited.length} cuenta${limited.length === 1 ? '' : 's'} por autorizar`
+          : summary,
+      );
+
+      flashGalleryMessage(
+        newMedia > 0
+          ? `${newMedia} archivos nuevos encontrados.`
+          : 'Google Drive está sincronizado.',
+      );
+
+      if (removedMedia > 0 || foldersFound > 0) {
+        window.setTimeout(() => {
+          void loadPrivateData();
+        }, 400);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+
+      if (message.startsWith('AUTH:')) {
+        setDriveSyncText('Una cuenta necesita autorizar acceso completo.');
+      } else {
+        console.error('Google Drive sync failed', error);
+        setDriveSyncText('No se pudo completar la sincronización.');
+      }
+    } finally {
+      setDriveSyncing(false);
+    }
+  }
+
+    async function logout() {
     await fetch('/api/auth/logout', {
       method: 'POST',
       credentials: 'same-origin',
@@ -3105,7 +3238,33 @@ function App() {
                       </span>
                       <span className="galaxySettingsChevron">›</span>
                     </button>
-                    <div className="galaxySettingsRow static">
+                    <button
+                      className="galaxySettingsRow galaxySyncRow"
+                      onClick={() => void syncGoogleDrives()}
+                      disabled={driveSyncing || !googleAccounts.length}
+                    >
+                      <span className="galaxySettingsIcon sync">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M20 7v5h-5" />
+                          <path d="M4 17v-5h5" />
+                          <path d="M6.2 8.3A7 7 0 0 1 18.5 7L20 12" />
+                          <path d="M17.8 15.7A7 7 0 0 1 5.5 17L4 12" />
+                        </svg>
+                      </span>
+                      <span className="galaxySettingsText">
+                        <b>{driveSyncing ? 'Sincronizando Google Drive…' : 'Sincronizar Google Drive'}</b>
+                        <small>
+                          {driveSyncText || (
+                            googleAccounts.some((account) => !account.fullDriveAccess)
+                              ? `${googleAccounts.filter((account) => account.fullDriveAccess).length} listas · ${googleAccounts.filter((account) => !account.fullDriveAccess).length} por autorizar`
+                              : 'Buscar fotos y videos existentes en todas las cuentas'
+                          )}
+                        </small>
+                      </span>
+                      <span className="galaxySettingsChevron">{driveSyncing ? '…' : '›'}</span>
+                    </button>
+
+                                        <div className="galaxySettingsRow static">
                       <span className="galaxySettingsIcon cloud">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 8.9 4.5 4.5 0 0 0 7 18Z" /></svg>
                       </span>
@@ -3132,6 +3291,22 @@ function App() {
                             </div>
                             <div className="galaxyAccountTrack"><span style={{ width: `${percent}%` }} /></div>
                             <small>{formatStorage(used)} de {formatStorage(total)} usados</small>
+                            <div className="galaxyAccountAccess">
+                              <span className={account.fullDriveAccess ? 'ready' : 'limited'}>
+                                {account.fullDriveAccess ? 'Acceso completo' : 'Acceso limitado'}
+                              </span>
+                              {account.fullDriveAccess ? (
+                                <small>
+                                  {account.lastSyncAt
+                                    ? `Sincronizado ${new Date(account.lastSyncAt).toLocaleString('es-MX')}`
+                                    : 'Lista para sincronizar'}
+                                </small>
+                              ) : (
+                                <button onClick={() => authorizeFullDrive(account)}>
+                                  AUTORIZAR
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </article>
                       );
