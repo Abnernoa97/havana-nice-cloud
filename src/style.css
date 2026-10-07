@@ -6919,3 +6919,64 @@ button.viewerMediaSurface {
   border-radius: 10px;
 }
 
+
+/* =========================================================
+   HAVANA NICE CLOUD — FOLDER DELETE
+   ========================================================= */
+
+.folderActionButtons .folderDeleteAction {
+  grid-column: 1 / -1;
+  background: #fff1f1;
+  color: #c93b3b;
+}
+
+.folderActionButtons .folderDeleteAction:active {
+  background: #ffe5e5;
+}
+
+.folderDeletePanel {
+  padding: 14px 20px 4px;
+}
+
+.folderDeletePanel > strong {
+  display: block;
+  color: #20272d;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+
+.folderDeletePanel > p {
+  margin: 8px 0 0;
+  color: #7f8891;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.folderDeletePanel > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding-top: 18px;
+}
+
+.folderDeletePanel button {
+  min-height: 46px;
+  border: 0;
+  border-radius: 15px;
+  background: #eef3f7;
+  color: #53616d;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .035em;
+}
+
+.folderDeletePanel button.danger {
+  background: #d63c3c;
+  color: #fff;
+}
+
+.folderDeletePanel button:disabled {
+  opacity: .55;
+}
+
