@@ -138,6 +138,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return await this.ctx.storage.get<MediaRecord>(`${MEDIA_PREFIX}${key}`) ?? null;
   }
 
+  async deleteMedia(key: string): Promise<void> {
+    await this.ctx.storage.delete(`${MEDIA_PREFIX}${key}`);
+  }
+
   async moveMedia(keys: string[], folderKey: string | null): Promise<MediaRecord[]> {
     const moved: MediaRecord[] = [];
 
@@ -735,6 +739,113 @@ export default {
 
       await store.updateFolder(updated);
       return json({ folder: updated });
+    }
+
+    if (url.pathname === '/api/media/delete' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as {
+        keys?: unknown;
+      } | null;
+
+      const keys = Array.isArray(body?.keys)
+        ? [...new Set(
+            body.keys.filter(
+              (key): key is string => typeof key === 'string' && key.trim().length > 0,
+            ),
+          )]
+        : [];
+
+      if (!keys.length || keys.length > 30) {
+        return json({ error: 'invalid_media_selection' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const deletedKeys: string[] = [];
+      const failed: Array<{ key: string; error: string }> = [];
+      const affectedAccountIds = new Set<string>();
+
+      for (const key of keys) {
+        const media = await store.getMedia(key);
+
+        if (!media) {
+          // If the catalogue record is already gone, consider it deleted.
+          deletedKeys.push(key);
+          continue;
+        }
+
+        const account = await store.getStoredGoogleAccount(media.accountId);
+        if (!account) {
+          failed.push({ key, error: 'storage_account_not_found' });
+          continue;
+        }
+
+        try {
+          const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+          const driveResponse = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?supportsAllDrives=true`,
+            {
+              method: 'DELETE',
+              headers: {
+                authorization: `Bearer ${accessToken}`,
+              },
+            },
+          );
+
+          // 404 means the original is already absent from Drive; remove stale catalogue metadata.
+          if (!driveResponse.ok && driveResponse.status !== 404) {
+            const detail = await driveResponse.text().catch(() => '');
+            console.error(
+              'Google Drive delete failed',
+              media.accountEmail,
+              media.remoteId,
+              driveResponse.status,
+              detail.slice(0, 500),
+            );
+            failed.push({
+              key,
+              error: driveResponse.status === 403
+                ? 'google_delete_forbidden'
+                : 'google_delete_failed',
+            });
+            continue;
+          }
+
+          await store.deleteMedia(key);
+          deletedKeys.push(key);
+          affectedAccountIds.add(media.accountId);
+
+          const thumbnailCacheKey = new Request(
+            `${url.origin}/__hn_thumb_cache/${encodeURIComponent(key)}`,
+            { method: 'GET' },
+          );
+          ctx.waitUntil(caches.default.delete(thumbnailCacheKey));
+        } catch (error) {
+          console.error('Media delete failed', media.key, error);
+          failed.push({ key, error: 'google_delete_failed' });
+        }
+      }
+
+      // Refresh exact Google quota for accounts affected by successful deletions.
+      for (const accountId of affectedAccountIds) {
+        try {
+          const account = await store.getStoredGoogleAccount(accountId);
+          if (!account) continue;
+
+          const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+          const about = await getDriveAccount(accessToken);
+          const quotaLimit = about.storageQuota?.limit ? Number(about.storageQuota.limit) : null;
+          const quotaUsage = about.storageQuota?.usage ? Number(about.storageQuota.usage) : null;
+
+          await store.upsertGoogleAccount({
+            ...account,
+            quotaLimit: Number.isFinite(quotaLimit) ? quotaLimit : null,
+            quotaUsage: Number.isFinite(quotaUsage) ? quotaUsage : null,
+          });
+        } catch (error) {
+          console.error('Google quota refresh after delete failed', accountId, error);
+        }
+      }
+
+      return json({ deletedKeys, failed });
     }
 
     if (url.pathname === '/api/media/move' && request.method === 'POST') {
