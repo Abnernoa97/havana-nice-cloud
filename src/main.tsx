@@ -2034,6 +2034,10 @@ function App() {
           updatedMedia += data.counts?.updated ?? 0;
           removedMedia += data.cleanup?.removedMedia ?? 0;
 
+          if (pageNumber === 1 || data.done) {
+            await loadPrivateData();
+          }
+
           pageToken = data.done ? null : (data.nextPageToken ?? null);
         } while (pageToken);
       }
@@ -2226,6 +2230,9 @@ function App() {
 
       {oauthMessage === 'connected' && (
         <div className="status success">Google Drive conectado · preparando tus fotos y videos…</div>
+      )}
+      {driveSyncing && (
+        <div className="status success">Sincronizando Google Drive · {driveSyncText || 'buscando fotos y videos…'}</div>
       )}
       {oauthMessage === 'error' && (
         <div className="status error">La conexión con Google Drive falló. Intenta de nuevo.</div>
