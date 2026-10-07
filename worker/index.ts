@@ -38,6 +38,7 @@ interface MediaRecord {
   folderKey: string | null;
   uploadedAt: string;
   trashedAt?: string | null;
+  driveTrashed?: boolean;
 }
 
 interface UploadSessionRecord {
@@ -155,6 +156,27 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   async deleteMedia(key: string): Promise<void> {
     await this.ctx.storage.delete(`${MEDIA_PREFIX}${key}`);
+  }
+
+  async trashMediaFast(keys: string[], trashedAt: string): Promise<MediaRecord[]> {
+    const trashed: MediaRecord[] = [];
+
+    for (const key of [...new Set(keys)].slice(0, 500)) {
+      const storageKey = `${MEDIA_PREFIX}${key}`;
+      const record = await this.ctx.storage.get<MediaRecord>(storageKey);
+      if (!record) continue;
+
+      const updated: MediaRecord = {
+        ...record,
+        trashedAt,
+        driveTrashed: false,
+      };
+
+      await this.ctx.storage.put(storageKey, updated);
+      trashed.push(updated);
+    }
+
+    return trashed;
   }
 
   async moveMedia(keys: string[], folderKey: string | null): Promise<MediaRecord[]> {
@@ -764,75 +786,20 @@ export default {
           ))]
         : [];
 
-      if (!keys.length || keys.length > 30) {
+      if (!keys.length || keys.length > 500) {
         return json({ error: 'invalid_media_selection' }, { status: 400 });
       }
 
-      const store = googleStore(env);
-      const trashedKeys: string[] = [];
-      const failed: Array<{ key: string; error: string }> = [];
-      const trashedAt = new Date().toISOString();
+      // Moving to HAVANA NICE CLOUD's recycle bin is intentionally local-only.
+      // The original stays untouched in its Google Drive account until permanent delete.
+      const trashed = await googleStore(env).trashMediaFast(keys, new Date().toISOString());
 
-      for (const key of keys) {
-        const media = await store.getMedia(key);
-
-        if (!media) {
-          failed.push({ key, error: 'media_not_found' });
-          continue;
-        }
-
-        if (media.trashedAt) {
-          trashedKeys.push(key);
-          continue;
-        }
-
-        const account = await store.getStoredGoogleAccount(media.accountId);
-        if (!account) {
-          failed.push({ key, error: 'storage_account_not_found' });
-          continue;
-        }
-
-        try {
-          const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
-          const driveResponse = await fetch(
-            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?supportsAllDrives=true`,
-            {
-              method: 'PATCH',
-              headers: {
-                authorization: `Bearer ${accessToken}`,
-                'content-type': 'application/json',
-              },
-              body: JSON.stringify({ trashed: true }),
-            },
-          );
-
-          if (!driveResponse.ok) {
-            const detail = await driveResponse.text().catch(() => '');
-            console.error(
-              'Google Drive trash failed',
-              media.accountEmail,
-              media.remoteId,
-              driveResponse.status,
-              detail.slice(0, 500),
-            );
-            failed.push({
-              key,
-              error: driveResponse.status === 403
-                ? 'google_trash_forbidden'
-                : 'google_trash_failed',
-            });
-            continue;
-          }
-
-          await store.updateMedia({ ...media, trashedAt });
-          trashedKeys.push(key);
-        } catch (error) {
-          console.error('Media trash failed', media.key, error);
-          failed.push({ key, error: 'google_trash_failed' });
-        }
-      }
-
-      return json({ trashedKeys, failed });
+      return json({
+        trashedKeys: trashed.map((item) => item.key),
+        failed: keys
+          .filter((key) => !trashed.some((item) => item.key === key))
+          .map((key) => ({ key, error: 'media_not_found' })),
+      });
     }
 
     if (url.pathname === '/api/trash' && request.method === 'GET') {
@@ -873,6 +840,18 @@ export default {
           continue;
         }
 
+        if (media.driveTrashed === false) {
+          const updated: MediaRecord = {
+            ...media,
+            trashedAt: null,
+            driveTrashed: false,
+          };
+          await store.updateMedia(updated);
+          restored.push(updated);
+          continue;
+        }
+
+        // Compatibility for items moved to Google Drive trash by the first recycle-bin version.
         const account = await store.getStoredGoogleAccount(media.accountId);
         if (!account) {
           failed.push({ key, error: 'storage_account_not_found' });
@@ -898,7 +877,11 @@ export default {
             continue;
           }
 
-          const updated: MediaRecord = { ...media, trashedAt: null };
+          const updated: MediaRecord = {
+            ...media,
+            trashedAt: null,
+            driveTrashed: false,
+          };
           await store.updateMedia(updated);
           restored.push(updated);
         } catch (error) {
@@ -1150,6 +1133,22 @@ export default {
         );
 
         if (!metadataResponse.ok) {
+          if (media.trashedAt && media.mimeType.startsWith('image/')) {
+            const original = await fetch(
+              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?alt=media`,
+              { headers: { authorization: `Bearer ${accessToken}` } },
+            );
+            if (original.ok && original.body) {
+              return new Response(original.body, {
+                status: 200,
+                headers: {
+                  'content-type': media.mimeType || 'image/jpeg',
+                  'cache-control': 'private, max-age=3600',
+                  'x-hn-thumbnail-cache': 'LEGACY-ORIGINAL',
+                },
+              });
+            }
+          }
           return json({ error: 'thumbnail_metadata_failed' }, { status: 502 });
         }
 
@@ -1159,6 +1158,22 @@ export default {
         };
 
         if (!metadata.thumbnailLink) {
+          if (media.trashedAt && media.mimeType.startsWith('image/')) {
+            const original = await fetch(
+              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?alt=media`,
+              { headers: { authorization: `Bearer ${accessToken}` } },
+            );
+            if (original.ok && original.body) {
+              return new Response(original.body, {
+                status: 200,
+                headers: {
+                  'content-type': media.mimeType || 'image/jpeg',
+                  'cache-control': 'private, max-age=3600',
+                  'x-hn-thumbnail-cache': 'LEGACY-ORIGINAL',
+                },
+              });
+            }
+          }
           return new Response(null, { status: 404 });
         }
 
@@ -1169,6 +1184,22 @@ export default {
         });
 
         if (!thumbnailResponse.ok || !thumbnailResponse.body) {
+          if (media.trashedAt && media.mimeType.startsWith('image/')) {
+            const original = await fetch(
+              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?alt=media`,
+              { headers: { authorization: `Bearer ${accessToken}` } },
+            );
+            if (original.ok && original.body) {
+              return new Response(original.body, {
+                status: 200,
+                headers: {
+                  'content-type': media.mimeType || 'image/jpeg',
+                  'cache-control': 'private, max-age=3600',
+                  'x-hn-thumbnail-cache': 'LEGACY-ORIGINAL',
+                },
+              });
+            }
+          }
           return new Response(null, { status: 404 });
         }
 
