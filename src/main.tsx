@@ -976,6 +976,7 @@ function App() {
                           key: item.key,
                           name: item.name,
                           url: `/api/media/${encodeURIComponent(item.key)}/content`,
+                          posterUrl: `/api/media/${encodeURIComponent(item.key)}/thumbnail`,
                         }],
                       }),
                     );
