@@ -1809,7 +1809,11 @@ function App() {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sourceKey, targetKey }),
+        body: JSON.stringify({
+          sourceKey,
+          targetKey,
+          orderedKeys: folderDragOrderRef.current ?? childFolders.map((folder) => folder.key),
+        }),
       });
 
       const data = await response.json().catch(() => ({})) as {
