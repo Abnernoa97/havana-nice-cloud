@@ -69,6 +69,8 @@ interface FolderRecord {
   name: string;
   parentKey: string | null;
   createdAt: string;
+  sortOrder?: number;
+  manualParent?: boolean;
   source?: 'app' | 'google-drive';
   sourceAccountId?: string;
   sourceRemoteId?: string;
@@ -113,6 +115,17 @@ function formatDuration(value: number | undefined) {
   const minutes = Math.floor(total / 60);
   const seconds = total % 60;
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function compareFolderDisplayOrder(a: FolderRecord, b: FolderRecord) {
+  const aOrder = Number.isFinite(a.sortOrder) ? (a.sortOrder as number) : null;
+  const bOrder = Number.isFinite(b.sortOrder) ? (b.sortOrder as number) : null;
+
+  if (aOrder !== null && bOrder !== null && aOrder !== bOrder) return aOrder - bOrder;
+  if (aOrder !== null && bOrder === null) return -1;
+  if (aOrder === null && bOrder !== null) return 1;
+
+  return a.name.localeCompare(b.name);
 }
 
 const VIDEO_THUMBNAIL_RETRY_DELAYS = [2500, 6000, 12000, 25000, 45000, 90000];
@@ -311,6 +324,16 @@ function App() {
   const [folderActionMode, setFolderActionMode] = useState<'details' | 'rename' | 'move' | 'delete'>('details');
   const [folderRename, setFolderRename] = useState('');
   const [folderBusy, setFolderBusy] = useState(false);
+  const [folderDragVisual, setFolderDragVisual] = useState<{
+    key: string;
+    x: number;
+    y: number;
+    offsetX: number;
+    offsetY: number;
+    width: number;
+    groupTargetKey: string | null;
+  } | null>(null);
+  const [folderDragOrder, setFolderDragOrder] = useState<string[] | null>(null);
   const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
   const viewerCarouselRef = useRef<HTMLDivElement>(null);
   const viewerVideoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
@@ -355,7 +378,26 @@ function App() {
   const trashLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
   const suppressTrashClickRef = useRef<string | null>(null);
   const folderLongPressTimerRef = useRef<number | null>(null);
-  const folderLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
+  const folderLongPressStartRef = useRef<{
+    key: string;
+    x: number;
+    y: number;
+    pointerId: number;
+    element: HTMLButtonElement;
+  } | null>(null);
+  const folderDragRef = useRef<{
+    key: string;
+    folder: FolderRecord;
+    startX: number;
+    startY: number;
+    pointerId: number;
+    element: HTMLButtonElement;
+    moved: boolean;
+    groupTargetKey: string | null;
+  } | null>(null);
+  const folderDragOrderRef = useRef<string[] | null>(null);
+  const folderGroupHoverTimerRef = useRef<number | null>(null);
+  const folderGroupHoverKeyRef = useRef<string | null>(null);
   const suppressFolderClickRef = useRef<string | null>(null);
   const navigationHistoryReadyRef = useRef(false);
   const oauthAutoSyncStartedRef = useRef(false);
@@ -905,7 +947,9 @@ function App() {
     [folders, currentFolderKey],
   );
   const childFolders = useMemo(
-    () => folders.filter((folder) => folder.parentKey === currentFolderKey),
+    () => folders
+      .filter((folder) => folder.parentKey === currentFolderKey)
+      .sort(compareFolderDisplayOrder),
     [folders, currentFolderKey],
   );
   const visibleMedia = useMemo(
@@ -913,9 +957,14 @@ function App() {
     [mediaItems, currentFolderKey],
   );
   const normalizedSearch = gallerySearch.trim().toLocaleLowerCase();
-  const shownFolders = normalizedSearch
+  const baseShownFolders = normalizedSearch
     ? childFolders.filter((folder) => folder.name.toLocaleLowerCase().includes(normalizedSearch))
     : childFolders;
+  const shownFolders = !normalizedSearch && folderDragOrder
+    ? folderDragOrder
+        .map((key) => childFolders.find((folder) => folder.key === key))
+        .filter((folder): folder is FolderRecord => Boolean(folder))
+    : baseShownFolders;
   const shownMedia = normalizedSearch
     ? visibleMedia.filter((item) => item.name.toLocaleLowerCase().includes(normalizedSearch))
     : visibleMedia;
@@ -1489,6 +1538,45 @@ function App() {
     folderLongPressStartRef.current = null;
   }
 
+  function clearFolderGroupHover() {
+    if (folderGroupHoverTimerRef.current !== null) {
+      window.clearTimeout(folderGroupHoverTimerRef.current);
+      folderGroupHoverTimerRef.current = null;
+    }
+    folderGroupHoverKeyRef.current = null;
+
+    if (folderDragRef.current?.groupTargetKey) {
+      folderDragRef.current.groupTargetKey = null;
+      setFolderDragVisual((current) => current ? { ...current, groupTargetKey: null } : current);
+    }
+  }
+
+  function resetFolderDrag(restoreOrder = false) {
+    clearFolderLongPress();
+    clearFolderGroupHover();
+
+    const drag = folderDragRef.current;
+    if (drag) {
+      try {
+        if (drag.element.hasPointerCapture?.(drag.pointerId)) {
+          drag.element.releasePointerCapture(drag.pointerId);
+        }
+      } catch {
+        // Pointer capture is best-effort.
+      }
+    }
+
+    folderDragRef.current = null;
+    folderDragOrderRef.current = null;
+    setFolderDragVisual(null);
+    setFolderDragOrder(null);
+    document.body.classList.remove('hnFolderDragging');
+
+    if (restoreOrder) {
+      setFolders((current) => [...current]);
+    }
+  }
+
   function openFolderAction(folder: FolderRecord) {
     setFolderAction(folder);
     setFolderActionMode('details');
@@ -1502,31 +1590,291 @@ function App() {
     if (selectedMediaKeys.length > 0) return;
 
     clearFolderLongPress();
+    const element = event.currentTarget;
     folderLongPressStartRef.current = {
       key: folder.key,
       x: event.clientX,
       y: event.clientY,
+      pointerId: event.pointerId,
+      element,
     };
 
     folderLongPressTimerRef.current = window.setTimeout(() => {
+      const start = folderLongPressStartRef.current;
+      if (!start || start.key !== folder.key) return;
+
       suppressFolderClickRef.current = folder.key;
-      openFolderAction(folder);
       folderLongPressTimerRef.current = null;
       folderLongPressStartRef.current = null;
 
-      if ('vibrate' in navigator) {
-        navigator.vibrate?.(18);
+      // Search results keep the familiar long-press action sheet. Reordering only
+      // applies when the full sibling set is visible.
+      if (normalizedSearch) {
+        openFolderAction(folder);
+        if ('vibrate' in navigator) navigator.vibrate?.(18);
+        return;
       }
+
+      const rect = start.element.getBoundingClientRect();
+      const order = childFolders.map((entry) => entry.key);
+
+      folderDragRef.current = {
+        key: folder.key,
+        folder,
+        startX: start.x,
+        startY: start.y,
+        pointerId: start.pointerId,
+        element: start.element,
+        moved: false,
+        groupTargetKey: null,
+      };
+      folderDragOrderRef.current = order;
+      setFolderDragOrder(order);
+      setFolderDragVisual({
+        key: folder.key,
+        x: start.x,
+        y: start.y,
+        offsetX: start.x - rect.left,
+        offsetY: start.y - rect.top,
+        width: rect.width,
+        groupTargetKey: null,
+      });
+
+      document.body.classList.add('hnFolderDragging');
+
+      try {
+        start.element.setPointerCapture(start.pointerId);
+      } catch {
+        // WebView can continue without pointer capture.
+      }
+
+      if ('vibrate' in navigator) navigator.vibrate?.(18);
     }, 430);
   }
 
-  function trackFolderLongPress(event: ReactPointerEvent<HTMLButtonElement>) {
-    const start = folderLongPressStartRef.current;
-    if (!start) return;
+  function scheduleFolderGroupTarget(targetKey: string) {
+    const drag = folderDragRef.current;
+    if (!drag || targetKey === drag.key) return;
 
-    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) {
-      clearFolderLongPress();
+    if (folderGroupHoverKeyRef.current === targetKey) return;
+
+    clearFolderGroupHover();
+    folderGroupHoverKeyRef.current = targetKey;
+    folderGroupHoverTimerRef.current = window.setTimeout(() => {
+      const currentDrag = folderDragRef.current;
+      if (!currentDrag || folderGroupHoverKeyRef.current !== targetKey) return;
+
+      currentDrag.groupTargetKey = targetKey;
+      setFolderDragVisual((current) => (
+        current ? { ...current, groupTargetKey: targetKey } : current
+      ));
+      folderGroupHoverTimerRef.current = null;
+
+      if ('vibrate' in navigator) navigator.vibrate?.(10);
+    }, 420);
+  }
+
+  function reorderFolderDragAround(targetKey: string, event: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = folderDragRef.current;
+    const order = folderDragOrderRef.current;
+    if (!drag || !order || targetKey === drag.key) return;
+
+    const targetElement = document.querySelector<HTMLElement>(
+      `[data-folder-key="${CSS.escape(targetKey)}"]`,
+    );
+    if (!targetElement) return;
+
+    const rect = targetElement.getBoundingClientRect();
+    const withoutSource = order.filter((key) => key !== drag.key);
+    const targetIndex = withoutSource.indexOf(targetKey);
+    if (targetIndex < 0) return;
+
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const verticalDistance = event.clientY - centerY;
+    const placeAfter = Math.abs(verticalDistance) > rect.height * 0.22
+      ? verticalDistance > 0
+      : event.clientX > centerX;
+
+    const insertIndex = Math.max(
+      0,
+      Math.min(withoutSource.length, targetIndex + (placeAfter ? 1 : 0)),
+    );
+    withoutSource.splice(insertIndex, 0, drag.key);
+
+    if (withoutSource.join('|') === order.join('|')) return;
+
+    folderDragOrderRef.current = withoutSource;
+    setFolderDragOrder(withoutSource);
+  }
+
+  function trackFolderLongPress(event: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = folderDragRef.current;
+
+    if (!drag) {
+      const start = folderLongPressStartRef.current;
+      if (!start) return;
+
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) {
+        clearFolderLongPress();
+      }
+      return;
     }
+
+    if (event.pointerId !== drag.pointerId) return;
+    event.preventDefault();
+
+    if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 8) {
+      drag.moved = true;
+    }
+
+    setFolderDragVisual((current) => (
+      current
+        ? {
+            ...current,
+            x: event.clientX,
+            y: event.clientY,
+            groupTargetKey: drag.groupTargetKey,
+          }
+        : current
+    ));
+
+    if (event.clientY < 115) {
+      window.scrollBy({ top: -12, behavior: 'auto' });
+    } else if (event.clientY > window.innerHeight - 145) {
+      window.scrollBy({ top: 12, behavior: 'auto' });
+    }
+
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
+    const targetKey = tile?.dataset.folderKey ?? null;
+
+    if (!targetKey || targetKey === drag.key) {
+      clearFolderGroupHover();
+      return;
+    }
+
+    const cover = tile.querySelector<HTMLElement>('.albumCover');
+    const coverRect = cover?.getBoundingClientRect();
+    const inGroupZone = Boolean(
+      coverRect &&
+      event.clientX > coverRect.left + coverRect.width * 0.22 &&
+      event.clientX < coverRect.right - coverRect.width * 0.22 &&
+      event.clientY > coverRect.top + coverRect.height * 0.18 &&
+      event.clientY < coverRect.bottom - coverRect.height * 0.18
+    );
+
+    if (inGroupZone) {
+      scheduleFolderGroupTarget(targetKey);
+      return;
+    }
+
+    clearFolderGroupHover();
+    reorderFolderDragAround(targetKey, event);
+  }
+
+  async function persistFolderOrder(orderedKeys: string[]) {
+    const originalOrder = childFolders.map((folder) => folder.key);
+    if (orderedKeys.join('|') === originalOrder.join('|')) return;
+
+    const orderIndex = new Map(orderedKeys.map((key, index) => [key, index]));
+    setFolders((current) => current.map((folder) => (
+      folder.parentKey === currentFolderKey && orderIndex.has(folder.key)
+        ? { ...folder, sortOrder: orderIndex.get(folder.key) }
+        : folder
+    )));
+
+    try {
+      const response = await fetch('/api/folders/reorder', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          parentKey: currentFolderKey,
+          orderedKeys,
+        }),
+      });
+
+      if (!response.ok) throw new Error('folder_reorder_failed');
+      flashGalleryMessage('Orden guardado.');
+    } catch {
+      await loadPrivateData();
+      flashGalleryMessage('No se pudo guardar el orden.');
+    }
+  }
+
+  async function groupDraggedFolders(sourceKey: string, targetKey: string) {
+    try {
+      const response = await fetch('/api/folders/group', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sourceKey, targetKey }),
+      });
+
+      const data = await response.json().catch(() => ({})) as {
+        folder?: FolderRecord;
+        error?: string;
+      };
+
+      if (!response.ok || !data.folder) {
+        throw new Error(data.error || 'folder_group_failed');
+      }
+
+      await loadPrivateData();
+
+      setFolderAction(data.folder);
+      setFolderActionMode('rename');
+      setFolderRename(data.folder.name);
+      setShowGalleryMenu(false);
+      setShowGallerySearch(false);
+      setActionMedia(null);
+      flashGalleryMessage('Carpeta creada · ponle un nombre.');
+    } catch {
+      await loadPrivateData();
+      flashGalleryMessage('No se pudieron agrupar las carpetas.');
+    }
+  }
+
+  function finishFolderPointer(folder: FolderRecord, event: ReactPointerEvent<HTMLButtonElement>) {
+    clearFolderLongPress();
+
+    const drag = folderDragRef.current;
+    if (!drag || drag.key !== folder.key) return;
+
+    event.preventDefault();
+    const groupTargetKey = drag.groupTargetKey;
+    const orderedKeys = folderDragOrderRef.current;
+    const moved = drag.moved;
+
+    resetFolderDrag();
+
+    if (!moved) {
+      openFolderAction(folder);
+      return;
+    }
+
+    if (groupTargetKey) {
+      void groupDraggedFolders(folder.key, groupTargetKey);
+      return;
+    }
+
+    if (orderedKeys) {
+      void persistFolderOrder(orderedKeys);
+    }
+  }
+
+  function cancelFolderPointer() {
+    if (folderDragRef.current) {
+      suppressFolderClickRef.current = folderDragRef.current.key;
+      resetFolderDrag(true);
+      return;
+    }
+    clearFolderLongPress();
+  }
+
+  function leaveFolderPointer() {
+    if (!folderDragRef.current) clearFolderLongPress();
   }
 
   function getFolderDescendantKeys(folderKey: string) {
@@ -2586,6 +2934,45 @@ function App() {
         )}
       </header>
 
+      {folderDragVisual && (() => {
+        const dragFolder = folders.find((folder) => folder.key === folderDragVisual.key);
+        if (!dragFolder) return null;
+
+        const dragMedia = mediaItems
+          .filter((item) => item.folderKey === dragFolder.key)
+          .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
+          .slice(0, 4);
+        const dragNested = folders.filter((entry) => entry.parentKey === dragFolder.key).length;
+
+        return (
+          <div
+            className="folderDragGhost"
+            style={{
+              left: folderDragVisual.x - folderDragVisual.offsetX,
+              top: folderDragVisual.y - folderDragVisual.offsetY,
+              width: folderDragVisual.width,
+            }}
+            aria-hidden="true"
+          >
+            <span className={'folderPreview albumCover albumCover-' + Math.max(1, dragMedia.length)}>
+              {dragMedia.length ? (
+                dragMedia.map((preview) => (
+                  <GalleryThumbnail key={preview.key} item={preview} />
+                ))
+              ) : (
+                <span className="emptyAlbumGlyph">
+                  <span className="folderShape" />
+                </span>
+              )}
+            </span>
+            <span className="tileMeta albumMeta">
+              <b>{dragFolder.name}</b>
+              <small>{String(dragMedia.length + dragNested)}</small>
+            </span>
+          </div>
+        );
+      })()}
+
       <section
         className={`contentCollection ${viewModeClass} ${currentFolder ? 'insideAlbumCollection' : 'albumsCollection'} ${shownFolders.length ? 'hasAlbums' : 'mediaOnly'}`}
         onTouchStart={handleGalleryTouchStart}
@@ -2603,15 +2990,16 @@ function App() {
           return (
             <button
               key={folder.key}
-              className="contentTile folderTile samsungAlbumTile"
+              data-folder-key={folder.key}
+              className={`contentTile folderTile samsungAlbumTile ${folderDragVisual?.key === folder.key ? 'folderDraggingSource' : ''} ${folderDragVisual?.groupTargetKey === folder.key ? 'folderGroupTarget' : ''}`}
               onPointerDown={(event) => beginFolderLongPress(folder, event)}
               onPointerMove={trackFolderLongPress}
-              onPointerUp={clearFolderLongPress}
-              onPointerCancel={clearFolderLongPress}
-              onPointerLeave={clearFolderLongPress}
+              onPointerUp={(event) => finishFolderPointer(folder, event)}
+              onPointerCancel={cancelFolderPointer}
+              onPointerLeave={leaveFolderPointer}
               onContextMenu={(event) => {
                 event.preventDefault();
-                openFolderAction(folder);
+                if (!folderDragRef.current) openFolderAction(folder);
               }}
               onClick={() => {
                 if (suppressFolderClickRef.current === folder.key) {
