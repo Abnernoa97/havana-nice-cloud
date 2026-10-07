@@ -15,16 +15,13 @@
     "react-dom": "latest"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "latest",
+    "@cloudflare/vite-plugin": "1.43.0",
     "@cloudflare/workers-types": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "@vitejs/plugin-react": "latest",
     "typescript": "latest",
     "vite": "latest",
-    "wrangler": "latest"
-  },
-  "engines": {
-    "node": ">=22"
+    "wrangler": "4.86.0"
   }
 }
