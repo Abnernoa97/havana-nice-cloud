@@ -31,7 +31,9 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -56,6 +58,7 @@ class NativeVideoActivity : ComponentActivity() {
     private lateinit var titleView: TextView
     private lateinit var counterView: TextView
     private lateinit var simpleCache: SimpleCache
+    private lateinit var mediaSourceFactory: DefaultMediaSourceFactory
 
     private val handler = Handler(Looper.getMainLooper())
     private var userSeeking = false
@@ -65,6 +68,7 @@ class NativeVideoActivity : ComponentActivity() {
     private var playlistItems: List<NativeVideoItem> = emptyList()
     private var currentIndex = 0
     private var mediaCookie = ""
+    private val softwareFallbackAttemptedKeys = mutableSetOf<String>()
 
     private val hideControls = Runnable {
         if (::player.isInitialized && player.isPlaying) {
@@ -141,6 +145,8 @@ class NativeVideoActivity : ComponentActivity() {
                 .setUpstreamDataSourceFactory(httpFactory)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 
+            mediaSourceFactory = DefaultMediaSourceFactory(cacheFactory)
+
             val loadControl = DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
                     15_000,
@@ -152,88 +158,17 @@ class NativeVideoActivity : ComponentActivity() {
                 .build()
 
             VideoDiagnostics.mark(this, "video:player_building")
-            player = ExoPlayer.Builder(this)
-                .setLoadControl(loadControl)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
-                .setSeekBackIncrementMs(10_000)
-                .setSeekForwardIncrementMs(10_000)
-                .build()
-                .apply {
-                    setHandleAudioBecomingNoisy(true)
-                    setWakeMode(C.WAKE_MODE_NETWORK)
-                }
+            player = buildPlayer(
+                loadControl = loadControl,
+                preferSoftwareDecoder = false,
+            )
             VideoDiagnostics.mark(this, "video:player_ready")
 
             buildPlayerUi()
             VideoDiagnostics.mark(this, "video:ui_ready")
             loadPoster(video)
 
-            player.addListener(
-                object : Player.Listener {
-                    override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        runCatching {
-                            playIndicator.text = if (isPlaying) "Ⅱ" else "▶"
-                            if (isPlaying) {
-                                scheduleControlsHide()
-                            } else {
-                                showControls(autoHide = false)
-                            }
-                        }
-                    }
-
-                    override fun onPlaybackStateChanged(playbackState: Int) {
-                        runCatching {
-                            val stateName = when (playbackState) {
-                                Player.STATE_IDLE -> "idle"
-                                Player.STATE_BUFFERING -> "buffering"
-                                Player.STATE_READY -> "ready"
-                                Player.STATE_ENDED -> "ended"
-                                else -> "unknown"
-                            }
-                            VideoDiagnostics.mark(
-                                this@NativeVideoActivity,
-                                "video:playback_$stateName",
-                            )
-
-                            buffering.visibility =
-                                if (playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
-
-                            if (playbackState == Player.STATE_READY) {
-                                updateProgress()
-                            }
-
-                            if (playbackState == Player.STATE_ENDED) {
-                                playIndicator.text = "↻"
-                                showControls(autoHide = false)
-                            }
-                        }
-                    }
-
-                    override fun onRenderedFirstFrame() {
-                        VideoDiagnostics.mark(this@NativeVideoActivity, "video:first_frame")
-                        firstFrameRendered = true
-                        posterView.visibility = View.GONE
-                    }
-
-                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                        VideoDiagnostics.mark(
-                            this@NativeVideoActivity,
-                            "video:item_transition",
-                            "mediaId=${mediaItem?.mediaId.orEmpty()};reason=$reason",
-                        )
-                        currentIndex = player.currentMediaItemIndex.coerceIn(
-                            0,
-                            (playlistItems.size - 1).coerceAtLeast(0),
-                        )
-                        refreshVideoChrome()
-                    }
-
-                    override fun onPlayerError(error: PlaybackException) {
-                        VideoDiagnostics.recordPlayerError(this@NativeVideoActivity, error)
-                        showPlaybackError(error)
-                    }
-                },
-            )
+            attachPlayerListener()
 
             val startPosition = savedInstanceState?.getLong(STATE_POSITION, 0L) ?: 0L
             val savedIndex = savedInstanceState?.getInt(STATE_INDEX, currentIndex) ?: currentIndex
@@ -293,6 +228,206 @@ class NativeVideoActivity : ComponentActivity() {
         setContentView(root)
     }
 
+    private fun buildPlayer(
+        loadControl: DefaultLoadControl,
+        preferSoftwareDecoder: Boolean,
+    ): ExoPlayer {
+        val renderersFactory = DefaultRenderersFactory(this)
+            .setEnableDecoderFallback(true)
+            .apply {
+                if (preferSoftwareDecoder) {
+                    setMediaCodecSelector(MediaCodecSelector.PREFER_SOFTWARE)
+                }
+            }
+
+        return ExoPlayer.Builder(this, renderersFactory)
+            .setLoadControl(loadControl)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setSeekBackIncrementMs(10_000)
+            .setSeekForwardIncrementMs(10_000)
+            .build()
+            .apply {
+                setHandleAudioBecomingNoisy(true)
+                setWakeMode(C.WAKE_MODE_NETWORK)
+            }
+    }
+
+    private fun shouldTrySoftwareDecoderFallback(error: PlaybackException): Boolean {
+        val item = playlistItems.getOrNull(currentIndex) ?: return false
+        if (softwareFallbackAttemptedKeys.contains(item.key)) return false
+
+        val decoderError = error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
+            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+
+        if (!decoderError) return false
+
+        val message = buildString {
+            append(error.message.orEmpty())
+            var cause = error.cause
+            var depth = 0
+            while (cause != null && depth < 8) {
+                append(' ')
+                append(cause.javaClass.name)
+                append(' ')
+                append(cause.message.orEmpty())
+                cause = cause.cause
+                depth += 1
+            }
+        }
+
+        return message.contains("MediaCodecVideo", ignoreCase = true) ||
+            message.contains("video/", ignoreCase = true) ||
+            message.contains("decoder", ignoreCase = true)
+    }
+
+    private fun retryWithSoftwareDecoder(error: PlaybackException) {
+        val item = playlistItems.getOrNull(currentIndex) ?: run {
+            showPlaybackError(error)
+            return
+        }
+
+        softwareFallbackAttemptedKeys.add(item.key)
+
+        val retryIndex = player.currentMediaItemIndex
+            .takeIf { it in playlistItems.indices }
+            ?: currentIndex
+        val retryPosition = player.currentPosition.coerceAtLeast(0L)
+        val shouldPlay = player.playWhenReady || player.isPlaying
+
+        VideoDiagnostics.mark(
+            this,
+            "video:software_decoder_fallback",
+            "index=${retryIndex};position=${retryPosition};name=${item.name.take(120)};errorCode=${error.errorCode}",
+        )
+
+        android.widget.Toast.makeText(
+            this,
+            "Probando modo compatible para este video…",
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
+
+        runCatching {
+            val oldPlayer = player
+            playerView.player = null
+            oldPlayer.release()
+
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    15_000,
+                    50_000,
+                    750,
+                    1_500,
+                )
+                .setBackBuffer(15_000, true)
+                .build()
+
+            player = buildPlayer(
+                loadControl = loadControl,
+                preferSoftwareDecoder = true,
+            )
+            playerView.player = player
+            attachPlayerListener()
+
+            player.setMediaItems(
+                playlistItems.map { video ->
+                    MediaItem.Builder()
+                        .setMediaId(video.key)
+                        .setUri(video.url)
+                        .build()
+                },
+                retryIndex,
+                retryPosition,
+            )
+            currentIndex = retryIndex
+            refreshVideoChrome()
+            player.prepare()
+            player.playWhenReady = shouldPlay
+        }.onFailure { fallbackError ->
+            VideoDiagnostics.recordThrowable(
+                this,
+                "video:software_decoder_fallback_failed",
+                fallbackError,
+            )
+            showPlaybackError(fallbackError)
+        }
+    }
+
+    private fun attachPlayerListener() {
+        player.addListener(
+            object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    runCatching {
+                        playIndicator.text = if (isPlaying) "Ⅱ" else "▶"
+                        if (isPlaying) {
+                            scheduleControlsHide()
+                        } else {
+                            showControls(autoHide = false)
+                        }
+                    }
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    runCatching {
+                        val stateName = when (playbackState) {
+                            Player.STATE_IDLE -> "idle"
+                            Player.STATE_BUFFERING -> "buffering"
+                            Player.STATE_READY -> "ready"
+                            Player.STATE_ENDED -> "ended"
+                            else -> "unknown"
+                        }
+                        VideoDiagnostics.mark(
+                            this@NativeVideoActivity,
+                            "video:playback_$stateName",
+                        )
+
+                        buffering.visibility =
+                            if (playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
+
+                        if (playbackState == Player.STATE_READY) {
+                            updateProgress()
+                        }
+
+                        if (playbackState == Player.STATE_ENDED) {
+                            playIndicator.text = "↻"
+                            showControls(autoHide = false)
+                        }
+                    }
+                }
+
+                override fun onRenderedFirstFrame() {
+                    VideoDiagnostics.mark(this@NativeVideoActivity, "video:first_frame")
+                    firstFrameRendered = true
+                    posterView.visibility = View.GONE
+                }
+
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    VideoDiagnostics.mark(
+                        this@NativeVideoActivity,
+                        "video:item_transition",
+                        "mediaId=${mediaItem?.mediaId.orEmpty()};reason=$reason",
+                    )
+                    currentIndex = player.currentMediaItemIndex.coerceIn(
+                        0,
+                        (playlistItems.size - 1).coerceAtLeast(0),
+                    )
+                    refreshVideoChrome()
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    VideoDiagnostics.recordPlayerError(this@NativeVideoActivity, error)
+
+                    if (shouldTrySoftwareDecoderFallback(error)) {
+                        retryWithSoftwareDecoder(error)
+                        return
+                    }
+
+                    showPlaybackError(error)
+                }
+            },
+        )
+    }
     private fun buildPlayerUi() {
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -744,24 +879,45 @@ class NativeVideoActivity : ComponentActivity() {
     }
 
     private fun showPlaybackError(error: Throwable) {
+        val activeKey = playlistItems.getOrNull(currentIndex)?.key
+        val compatibilityAttempted =
+            activeKey != null && softwareFallbackAttemptedKeys.contains(activeKey)
+
         runCatching {
             player.pause()
             buffering.visibility = View.GONE
-            playIndicator.text = "↻"
+            playIndicator.text = if (compatibilityAttempted) "!" else "↻"
             showControls(autoHide = false)
+
             playIndicator.setOnClickListener {
-                runCatching {
-                    player.prepare()
-                    player.play()
+                if (compatibilityAttempted) {
+                    if (!changeVideo(1)) {
+                        showEdgeFeedback("VIDEO NO COMPATIBLE")
+                    }
+                } else {
+                    runCatching {
+                        player.prepare()
+                        player.play()
+                    }
                 }
             }
         }
 
         android.widget.Toast.makeText(
             this,
-            "No se pudo reproducir el video. Toca ↻ para reintentar.",
+            if (compatibilityAttempted) {
+                "Este video supera la capacidad de reproducción de este teléfono."
+            } else {
+                "No se pudo reproducir el video. Toca ↻ para reintentar."
+            },
             android.widget.Toast.LENGTH_LONG,
         ).show()
+
+        VideoDiagnostics.mark(
+            this,
+            if (compatibilityAttempted) "video:device_codec_limit" else "video:playback_error_ui",
+            error.message.orEmpty().take(500),
+        )
     }
 
     private fun showFatalError(error: Throwable) {
