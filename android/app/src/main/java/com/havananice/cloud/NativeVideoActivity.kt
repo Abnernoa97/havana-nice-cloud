@@ -53,6 +53,8 @@ class NativeVideoActivity : ComponentActivity() {
     private lateinit var currentTime: TextView
     private lateinit var durationTime: TextView
     private lateinit var seekBar: SeekBar
+    private lateinit var titleView: TextView
+    private lateinit var counterView: TextView
     private lateinit var simpleCache: SimpleCache
 
     private val handler = Handler(Looper.getMainLooper())
@@ -60,6 +62,9 @@ class NativeVideoActivity : ComponentActivity() {
     private var controlsVisible = true
     private var resumeOnStart = false
     private var firstFrameRendered = false
+    private var playlistItems: List<NativeVideoItem> = emptyList()
+    private var currentIndex = 0
+    private var mediaCookie = ""
 
     private val hideControls = Runnable {
         if (::player.isInitialized && player.isPlaying) {
@@ -87,9 +92,13 @@ class NativeVideoActivity : ComponentActivity() {
 
         runCatching {
             val payload = intent.getStringExtra(EXTRA_PAYLOAD).orEmpty()
-            val cookie = intent.getStringExtra(EXTRA_COOKIE).orEmpty()
-            val video = parseSelectedVideo(payload)
-                ?: throw IllegalArgumentException("No llegó un video válido al reproductor.")
+            mediaCookie = intent.getStringExtra(EXTRA_COOKIE).orEmpty()
+            val playlist = parsePlaylist(payload)
+                ?: throw IllegalArgumentException("No llegó una lista de videos válida al reproductor.")
+
+            playlistItems = playlist.items
+            currentIndex = playlist.index
+            val video = playlistItems[currentIndex]
 
             val httpFactory = DefaultHttpDataSource.Factory()
                 .setUserAgent("HAVANA NICE CLOUD Android")
@@ -98,7 +107,7 @@ class NativeVideoActivity : ComponentActivity() {
                 .setAllowCrossProtocolRedirects(true)
                 .setDefaultRequestProperties(
                     buildMap {
-                        if (cookie.isNotBlank()) put("Cookie", cookie)
+                        if (mediaCookie.isNotBlank()) put("Cookie", mediaCookie)
                         put("Accept-Encoding", "identity")
                     },
                 )
@@ -135,8 +144,8 @@ class NativeVideoActivity : ComponentActivity() {
                     setWakeMode(C.WAKE_MODE_NETWORK)
                 }
 
-            buildPlayerUi(video.name)
-            loadPoster(video.posterUrl, cookie)
+            buildPlayerUi()
+            loadPoster(video)
 
             player.addListener(
                 object : Player.Listener {
@@ -172,6 +181,14 @@ class NativeVideoActivity : ComponentActivity() {
                         posterView.visibility = View.GONE
                     }
 
+                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        currentIndex = player.currentMediaItemIndex.coerceIn(
+                            0,
+                            (playlistItems.size - 1).coerceAtLeast(0),
+                        )
+                        refreshVideoChrome()
+                    }
+
                     override fun onPlayerError(error: PlaybackException) {
                         showPlaybackError(error)
                     }
@@ -179,13 +196,18 @@ class NativeVideoActivity : ComponentActivity() {
             )
 
             val startPosition = savedInstanceState?.getLong(STATE_POSITION, 0L) ?: 0L
+            val savedIndex = savedInstanceState?.getInt(STATE_INDEX, currentIndex) ?: currentIndex
+            currentIndex = savedIndex.coerceIn(0, playlistItems.lastIndex)
             val shouldPlay = savedInstanceState?.getBoolean(STATE_PLAYING, true) ?: true
 
-            player.setMediaItem(
-                MediaItem.Builder()
-                    .setMediaId(video.key)
-                    .setUri(video.url)
-                    .build(),
+            player.setMediaItems(
+                playlistItems.map { item ->
+                    MediaItem.Builder()
+                        .setMediaId(item.key)
+                        .setUri(item.url)
+                        .build()
+                },
+                currentIndex,
                 startPosition,
             )
             player.prepare()
@@ -224,7 +246,7 @@ class NativeVideoActivity : ComponentActivity() {
         setContentView(root)
     }
 
-    private fun buildPlayerUi(title: String) {
+    private fun buildPlayerUi() {
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
         }
@@ -308,6 +330,32 @@ class NativeVideoActivity : ComponentActivity() {
                     seekBy(delta)
                     return true
                 }
+
+                override fun onFling(
+                    e1: MotionEvent?,
+                    e2: MotionEvent,
+                    velocityX: Float,
+                    velocityY: Float,
+                ): Boolean {
+                    if (e1 == null) return false
+
+                    val deltaX = e2.x - e1.x
+                    val deltaY = e2.y - e1.y
+
+                    if (
+                        kotlin.math.abs(deltaX) < dp(70) ||
+                        kotlin.math.abs(deltaX) < kotlin.math.abs(deltaY) * 1.2f ||
+                        kotlin.math.abs(velocityX) < 350f
+                    ) {
+                        return false
+                    }
+
+                    return if (deltaX < 0) {
+                        changeVideo(1)
+                    } else {
+                        changeVideo(-1)
+                    }
+                }
             },
         )
 
@@ -331,11 +379,18 @@ class NativeVideoActivity : ComponentActivity() {
             setOnClickListener { finish() }
         }
 
-        val titleView = TextView(this).apply {
-            text = title.ifBlank { "VIDEO" }
+        titleView = TextView(this).apply {
+            text = "VIDEO"
             maxLines = 1
             textSize = 11f
             setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+        }
+
+        counterView = TextView(this).apply {
+            textSize = 9f
+            setTextColor(Color.argb(190, 255, 255, 255))
             gravity = Gravity.CENTER
             includeFontPadding = false
         }
@@ -345,9 +400,10 @@ class NativeVideoActivity : ComponentActivity() {
             titleView,
             LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                 marginStart = dp(4)
-                marginEnd = dp(48)
+                marginEnd = dp(4)
             },
         )
+        topBar.addView(counterView, LinearLayout.LayoutParams(dp(52), dp(44)))
 
         root.addView(
             topBar,
@@ -449,9 +505,33 @@ class NativeVideoActivity : ComponentActivity() {
         setContentView(root)
     }
 
-    private fun loadPoster(rawUrl: String?, cookie: String) {
+    private fun refreshVideoChrome() {
+        val item = playlistItems.getOrNull(currentIndex) ?: return
+
+        firstFrameRendered = false
+        posterView.visibility = View.VISIBLE
+        posterView.setImageDrawable(null)
+        buffering.visibility = View.VISIBLE
+        seekBar.progress = 0
+        seekBar.secondaryProgress = 0
+        currentTime.text = "0:00"
+        durationTime.text = "0:00"
+        titleView.text = item.name.ifBlank { "VIDEO" }
+        counterView.text = if (playlistItems.size > 1) {
+            "${currentIndex + 1} / ${playlistItems.size}"
+        } else {
+            ""
+        }
+
+        loadPoster(item)
+        showControls(autoHide = true)
+    }
+
+    private fun loadPoster(item: NativeVideoItem) {
+        val rawUrl = item.posterUrl
         if (rawUrl.isNullOrBlank()) return
 
+        val expectedKey = item.key
         val url = if (rawUrl.startsWith("/")) AppConfig.BASE_URL + rawUrl else rawUrl
 
         Thread {
@@ -461,18 +541,44 @@ class NativeVideoActivity : ComponentActivity() {
                     readTimeout = 15_000
                     setRequestProperty("User-Agent", "HAVANA NICE CLOUD Android")
                     setRequestProperty("Accept-Encoding", "identity")
-                    if (cookie.isNotBlank()) setRequestProperty("Cookie", cookie)
+                    if (mediaCookie.isNotBlank()) setRequestProperty("Cookie", mediaCookie)
                 }
 
                 connection.inputStream.use { BitmapFactory.decodeStream(it) }
             }.getOrNull()?.let { bitmap ->
                 runOnUiThread {
-                    if (!isFinishing && !firstFrameRendered) {
+                    val activeKey = playlistItems.getOrNull(currentIndex)?.key
+                    if (!isFinishing && !firstFrameRendered && activeKey == expectedKey) {
                         posterView.setImageBitmap(bitmap)
                     }
                 }
             }
         }.start()
+    }
+
+    private fun changeVideo(delta: Int): Boolean {
+        if (!::player.isInitialized || playlistItems.size <= 1) return false
+
+        val target = currentIndex + delta
+        if (target !in playlistItems.indices) {
+            showEdgeFeedback(if (delta > 0) "ÚLTIMO VIDEO" else "PRIMER VIDEO")
+            return true
+        }
+
+        currentIndex = target
+        refreshVideoChrome()
+
+        player.seekTo(target, 0L)
+        player.playWhenReady = true
+        player.play()
+        return true
+    }
+
+    private fun showEdgeFeedback(text: String) {
+        seekFeedback.text = text
+        seekFeedback.visibility = View.VISIBLE
+        handler.removeCallbacks(clearSeekFeedback)
+        handler.postDelayed(clearSeekFeedback, 700)
     }
 
     private fun togglePlayback() {
@@ -555,26 +661,37 @@ class NativeVideoActivity : ComponentActivity() {
         }
     }
 
-    private fun parseSelectedVideo(payload: String): NativeVideoItem? {
+    private fun parsePlaylist(payload: String): NativePlaylist? {
         return runCatching {
             val root = JSONObject(payload)
-            val items = root.optJSONArray("items") ?: return@runCatching null
-            val requestedIndex = root.optInt("index", 0)
-                .coerceIn(0, (items.length() - 1).coerceAtLeast(0))
-            val item = items.optJSONObject(requestedIndex) ?: return@runCatching null
+            val itemsJson = root.optJSONArray("items") ?: return@runCatching null
 
-            val key = item.optString("key")
-            val rawUrl = item.optString("url")
-            val rawPoster = item.optString("posterUrl")
-            val name = item.optString("name", "VIDEO")
+            val items = buildList {
+                for (index in 0 until itemsJson.length()) {
+                    val item = itemsJson.optJSONObject(index) ?: continue
+                    val key = item.optString("key")
+                    val rawUrl = item.optString("url")
+                    val rawPoster = item.optString("posterUrl")
+                    val name = item.optString("name", "VIDEO")
 
-            if (key.isBlank() || rawUrl.isBlank()) return@runCatching null
+                    if (key.isBlank() || rawUrl.isBlank()) continue
 
-            NativeVideoItem(
-                key = key,
-                name = name,
-                url = if (rawUrl.startsWith("/")) AppConfig.BASE_URL + rawUrl else rawUrl,
-                posterUrl = rawPoster.takeIf { it.isNotBlank() },
+                    add(
+                        NativeVideoItem(
+                            key = key,
+                            name = name,
+                            url = if (rawUrl.startsWith("/")) AppConfig.BASE_URL + rawUrl else rawUrl,
+                            posterUrl = rawPoster.takeIf { it.isNotBlank() },
+                        ),
+                    )
+                }
+            }
+
+            if (items.isEmpty()) return@runCatching null
+
+            NativePlaylist(
+                items = items,
+                index = root.optInt("index", 0).coerceIn(0, items.lastIndex),
             )
         }.getOrNull()
     }
@@ -712,6 +829,7 @@ class NativeVideoActivity : ComponentActivity() {
         if (::player.isInitialized) {
             outState.putLong(STATE_POSITION, player.currentPosition)
             outState.putBoolean(STATE_PLAYING, player.isPlaying)
+            outState.putInt(STATE_INDEX, player.currentMediaItemIndex.coerceAtLeast(0))
         }
         super.onSaveInstanceState(outState)
     }
@@ -741,11 +859,17 @@ class NativeVideoActivity : ComponentActivity() {
         val posterUrl: String?,
     )
 
+    private data class NativePlaylist(
+        val items: List<NativeVideoItem>,
+        val index: Int,
+    )
+
     companion object {
         const val EXTRA_PAYLOAD = "hn_media_payload"
         const val EXTRA_COOKIE = "hn_media_cookie"
 
         private const val STATE_POSITION = "hn_video_position"
         private const val STATE_PLAYING = "hn_video_playing"
+        private const val STATE_INDEX = "hn_video_index"
     }
 }
