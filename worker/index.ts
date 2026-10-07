@@ -150,6 +150,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
     await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
   }
 
+  async deleteFolders(keys: string[]): Promise<void> {
+    const uniqueKeys = [...new Set(keys)].filter(Boolean);
+    if (!uniqueKeys.length) return;
+    await this.ctx.storage.delete(uniqueKeys.map((key) => `${FOLDER_PREFIX}${key}`));
+  }
+
   async listFolders(): Promise<FolderRecord[]> {
     const entries = await this.ctx.storage.list({ prefix: FOLDER_PREFIX });
 
@@ -981,6 +987,58 @@ export default {
 
       await store.updateFolder(updated);
       return json({ folder: updated });
+    }
+
+    if (url.pathname === '/api/folders/delete' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as { key?: unknown } | null;
+      const key = typeof body?.key === 'string' ? body.key.trim() : '';
+
+      if (!key) {
+        return json({ error: 'folder_key_required' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const folders = await store.listFolders();
+      const rootFolder = folders.find((folder) => folder.key === key);
+
+      if (!rootFolder) {
+        return json({ error: 'folder_not_found' }, { status: 404 });
+      }
+
+      // Account roots represent connected Drive accounts and should not be removed
+      // from the gallery independently of the account connection itself.
+      if (rootFolder.key.startsWith('gdrive-account:')) {
+        return json({ error: 'google_drive_account_root_not_deletable' }, { status: 409 });
+      }
+
+      const deleteKeys = new Set<string>([key]);
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const folder of folders) {
+          if (folder.parentKey && deleteKeys.has(folder.parentKey) && !deleteKeys.has(folder.key)) {
+            deleteKeys.add(folder.key);
+            changed = true;
+          }
+        }
+      }
+
+      const media = await store.listMedia();
+      const affectedMediaKeys = media
+        .filter((item) => item.folderKey !== null && deleteKeys.has(item.folderKey))
+        .map((item) => item.key);
+
+      const trashed = affectedMediaKeys.length
+        ? await store.trashMediaFast(affectedMediaKeys, new Date().toISOString())
+        : [];
+
+      await store.deleteFolders([...deleteKeys]);
+
+      return json({
+        ok: true,
+        deletedFolderKeys: [...deleteKeys],
+        trashedMediaKeys: trashed.map((item) => item.key),
+      });
     }
 
     if (url.pathname === '/api/media/delete' && request.method === 'POST') {
