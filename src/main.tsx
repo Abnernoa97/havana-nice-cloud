@@ -909,7 +909,7 @@ function App() {
   }
 
   return (
-    <main className="shell cloudBrowser minimalCloud">
+    <main className={`shell cloudBrowser minimalCloud ${currentFolder ? 'galleryInsideAlbum' : 'galleryAlbumsRoot'}`}>
       {nativeUploadStatus?.active && (
         <div className="nativeUploadBar" role="status" aria-live="polite">
           <div>
@@ -1002,23 +1002,33 @@ function App() {
 
         {showGalleryMenu && (
           <div className="galleryViewMenu" role="menu" aria-label="Vista">
-            <button onClick={() => { setViewDensity(0); setShowGalleryMenu(false); }}>LISTA</button>
-            <button onClick={() => { setViewDensity(1); setShowGalleryMenu(false); }}>GRANDE</button>
-            <button onClick={() => { setViewDensity(2); setShowGalleryMenu(false); }}>MEDIANA</button>
-            <button onClick={() => { setViewDensity(3); setShowGalleryMenu(false); }}>PEQUEÑA</button>
+            <button className={viewDensity === 0 ? 'active' : ''} onClick={() => { setViewDensity(0); setShowGalleryMenu(false); }}>
+              <span>Lista</span><i aria-hidden="true">{viewDensity === 0 ? '✓' : ''}</i>
+            </button>
+            <button className={viewDensity === 1 ? 'active' : ''} onClick={() => { setViewDensity(1); setShowGalleryMenu(false); }}>
+              <span>Grande</span><i aria-hidden="true">{viewDensity === 1 ? '✓' : ''}</i>
+            </button>
+            <button className={viewDensity === 2 ? 'active' : ''} onClick={() => { setViewDensity(2); setShowGalleryMenu(false); }}>
+              <span>Mediana</span><i aria-hidden="true">{viewDensity === 2 ? '✓' : ''}</i>
+            </button>
+            <button className={viewDensity === 3 ? 'active' : ''} onClick={() => { setViewDensity(3); setShowGalleryMenu(false); }}>
+              <span>Pequeña</span><i aria-hidden="true">{viewDensity === 3 ? '✓' : ''}</i>
+            </button>
           </div>
         )}
       </header>
 
       <section
-        className={`contentCollection ${viewModeClass}`}
+        className={`contentCollection ${viewModeClass} ${currentFolder ? 'insideAlbumCollection' : 'albumsCollection'} ${shownFolders.length ? 'hasAlbums' : 'mediaOnly'}`}
         onTouchStart={handleGalleryTouchStart}
         onTouchMove={handleGalleryTouchMove}
         onTouchEnd={handleGalleryTouchEnd}
         onTouchCancel={handleGalleryTouchEnd}
       >
         {shownFolders.map((folder) => {
-          const albumMedia = mediaItems.filter((item) => item.folderKey === folder.key);
+          const albumMedia = mediaItems
+            .filter((item) => item.folderKey === folder.key)
+            .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
           const previewMedia = albumMedia.slice(0, 4);
           const nestedFolders = folders.filter((entry) => entry.parentKey === folder.key).length;
 
