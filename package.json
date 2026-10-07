@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy": "wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "postinstall": "vite build"
   },
   "dependencies": {
     "react": "latest",
@@ -22,5 +23,8 @@
     "typescript": "latest",
     "vite": "latest",
     "wrangler": "latest"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
