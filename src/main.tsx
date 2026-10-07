@@ -213,6 +213,10 @@ function App() {
   const [selectedMediaKeys, setSelectedMediaKeys] = useState<string[]>([]);
   const [showMoveMedia, setShowMoveMedia] = useState(false);
   const [movingMedia, setMovingMedia] = useState(false);
+  const [folderAction, setFolderAction] = useState<FolderRecord | null>(null);
+  const [folderActionMode, setFolderActionMode] = useState<'details' | 'rename' | 'move'>('details');
+  const [folderRename, setFolderRename] = useState('');
+  const [folderBusy, setFolderBusy] = useState(false);
   const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
   const viewerCarouselRef = useRef<HTMLDivElement>(null);
   const viewerVideoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
@@ -248,6 +252,9 @@ function App() {
   const mediaLongPressTimerRef = useRef<number | null>(null);
   const mediaLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
   const suppressMediaClickRef = useRef<string | null>(null);
+  const folderLongPressTimerRef = useRef<number | null>(null);
+  const folderLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
+  const suppressFolderClickRef = useRef<string | null>(null);
 
   const loadPrivateData = useCallback(async () => {
     const [googleResponse, accountsResponse, foldersResponse, mediaResponse] = await Promise.all([
@@ -400,6 +407,15 @@ function App() {
     }
     mediaLongPressStartRef.current = null;
     suppressMediaClickRef.current = null;
+
+    if (folderLongPressTimerRef.current !== null) {
+      window.clearTimeout(folderLongPressTimerRef.current);
+      folderLongPressTimerRef.current = null;
+    }
+    folderLongPressStartRef.current = null;
+    suppressFolderClickRef.current = null;
+    setFolderAction(null);
+    setFolderActionMode('details');
   }, [currentFolderKey]);
 
   useEffect(() => {
@@ -919,6 +935,159 @@ function App() {
     }
   }
 
+  function clearFolderLongPress() {
+    if (folderLongPressTimerRef.current !== null) {
+      window.clearTimeout(folderLongPressTimerRef.current);
+      folderLongPressTimerRef.current = null;
+    }
+    folderLongPressStartRef.current = null;
+  }
+
+  function openFolderAction(folder: FolderRecord) {
+    setFolderAction(folder);
+    setFolderActionMode('details');
+    setFolderRename(folder.name);
+    setShowGalleryMenu(false);
+    setShowGallerySearch(false);
+    setActionMedia(null);
+  }
+
+  function beginFolderLongPress(folder: FolderRecord, event: ReactPointerEvent<HTMLButtonElement>) {
+    if (selectedMediaKeys.length > 0) return;
+
+    clearFolderLongPress();
+    folderLongPressStartRef.current = {
+      key: folder.key,
+      x: event.clientX,
+      y: event.clientY,
+    };
+
+    folderLongPressTimerRef.current = window.setTimeout(() => {
+      suppressFolderClickRef.current = folder.key;
+      openFolderAction(folder);
+      folderLongPressTimerRef.current = null;
+      folderLongPressStartRef.current = null;
+
+      if ('vibrate' in navigator) {
+        navigator.vibrate?.(18);
+      }
+    }, 430);
+  }
+
+  function trackFolderLongPress(event: ReactPointerEvent<HTMLButtonElement>) {
+    const start = folderLongPressStartRef.current;
+    if (!start) return;
+
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) {
+      clearFolderLongPress();
+    }
+  }
+
+  function getFolderDescendantKeys(folderKey: string) {
+    const descendants = new Set<string>();
+    const queue = [folderKey];
+
+    while (queue.length) {
+      const parentKey = queue.shift();
+      folders.forEach((folder) => {
+        if (folder.parentKey === parentKey && !descendants.has(folder.key)) {
+          descendants.add(folder.key);
+          queue.push(folder.key);
+        }
+      });
+    }
+
+    return descendants;
+  }
+
+  function getFolderStats(folderKey: string) {
+    const descendants = getFolderDescendantKeys(folderKey);
+    const keys = new Set<string>([folderKey, ...descendants]);
+    const items = mediaItems.filter((item) => item.folderKey !== null && keys.has(item.folderKey));
+
+    return {
+      files: items.length,
+      bytes: items.reduce((total, item) => total + item.size, 0),
+      subfolders: descendants.size,
+    };
+  }
+
+  async function updateFolderRecord(
+    folder: FolderRecord,
+    patch: { name?: string; parentKey?: string | null },
+    successMessage: string,
+  ) {
+    if (folderBusy) return;
+
+    setFolderBusy(true);
+    try {
+      const response = await fetch('/api/folders/update', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          key: folder.key,
+          ...patch,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({})) as {
+        folder?: FolderRecord;
+        error?: string;
+      };
+
+      if (!response.ok || !data.folder) {
+        throw new Error(data.error || 'No se pudo actualizar el álbum.');
+      }
+
+      const updated = data.folder;
+      setFolders((current) => current.map((entry) => entry.key === updated.key ? updated : entry));
+      setFolderAction(updated);
+      setFolderRename(updated.name);
+      flashGalleryMessage(successMessage);
+      return updated;
+    } catch (error) {
+      flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo actualizar el álbum.');
+      return null;
+    } finally {
+      setFolderBusy(false);
+    }
+  }
+
+  async function renameFolderAction() {
+    if (!folderAction) return;
+    const name = folderRename.trim();
+    if (!name) {
+      flashGalleryMessage('Escribe un nombre para el álbum.');
+      return;
+    }
+
+    const updated = await updateFolderRecord(
+      folderAction,
+      { name },
+      'Nombre actualizado.',
+    );
+
+    if (updated) {
+      setFolderActionMode('details');
+    }
+  }
+
+  async function moveFolderAction(parentKey: string | null) {
+    if (!folderAction) return;
+
+    const updated = await updateFolderRecord(
+      folderAction,
+      { parentKey },
+      'Álbum movido.',
+    );
+
+    if (updated) {
+      setFolderAction(null);
+      setFolderActionMode('details');
+    }
+  }
+
   function folderDisplayPath(folder: FolderRecord) {
     const names = [folder.name];
     const visited = new Set([folder.key]);
@@ -1263,7 +1432,21 @@ function App() {
             <button
               key={folder.key}
               className="contentTile folderTile samsungAlbumTile"
+              onPointerDown={(event) => beginFolderLongPress(folder, event)}
+              onPointerMove={trackFolderLongPress}
+              onPointerUp={clearFolderLongPress}
+              onPointerCancel={clearFolderLongPress}
+              onPointerLeave={clearFolderLongPress}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                openFolderAction(folder);
+              }}
               onClick={() => {
+                if (suppressFolderClickRef.current === folder.key) {
+                  suppressFolderClickRef.current = null;
+                  return;
+                }
+
                 setGallerySearch('');
                 setShowGallerySearch(false);
                 setShowGalleryMenu(false);
@@ -1520,6 +1703,165 @@ function App() {
           </div>
         </div>
       )}
+
+      {folderAction && (() => {
+        const stats = getFolderStats(folderAction.key);
+        const blockedTargets = getFolderDescendantKeys(folderAction.key);
+        blockedTargets.add(folderAction.key);
+
+        return (
+          <div
+            className="folderActionBackdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={'Opciones de ' + folderAction.name}
+            onClick={() => !folderBusy && setFolderAction(null)}
+          >
+            <div className="folderActionSheet" onClick={(event) => event.stopPropagation()}>
+              <div className="folderActionHandle" aria-hidden="true" />
+
+              <div className="folderActionTop">
+                <span className="folderActionIcon" aria-hidden="true" />
+                <div>
+                  <strong>{folderAction.name}</strong>
+                  <small>{folderDisplayPath(folderAction)}</small>
+                </div>
+                <button
+                  className="folderActionClose"
+                  onClick={() => setFolderAction(null)}
+                  disabled={folderBusy}
+                  aria-label="Cerrar"
+                >
+                  ×
+                </button>
+              </div>
+
+              {folderActionMode === 'details' && (
+                <>
+                  <div className="folderStats">
+                    <div>
+                      <span>ESPACIO USADO</span>
+                      <b>{formatFileSize(stats.bytes)}</b>
+                    </div>
+                    <div>
+                      <span>ARCHIVOS</span>
+                      <b>{stats.files}</b>
+                    </div>
+                    <div>
+                      <span>SUBÁLBUMES</span>
+                      <b>{stats.subfolders}</b>
+                    </div>
+                  </div>
+
+                  <div className="folderDetailLine">
+                    <span>Creado</span>
+                    <b>{new Date(folderAction.createdAt).toLocaleDateString('es-MX')}</b>
+                  </div>
+
+                  <div className="folderActionButtons">
+                    <button
+                      onClick={() => {
+                        setFolderRename(folderAction.name);
+                        setFolderActionMode('rename');
+                      }}
+                    >
+                      RENOMBRAR
+                    </button>
+                    <button onClick={() => setFolderActionMode('move')}>
+                      MOVER
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {folderActionMode === 'rename' && (
+                <div className="folderRenamePanel">
+                  <label htmlFor="folder-rename-input">NOMBRE DEL ÁLBUM</label>
+                  <input
+                    id="folder-rename-input"
+                    autoFocus
+                    value={folderRename}
+                    maxLength={120}
+                    onChange={(event) => setFolderRename(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') void renameFolderAction();
+                    }}
+                  />
+                  <div>
+                    <button
+                      onClick={() => {
+                        setFolderRename(folderAction.name);
+                        setFolderActionMode('details');
+                      }}
+                      disabled={folderBusy}
+                    >
+                      CANCELAR
+                    </button>
+                    <button
+                      className="primary"
+                      onClick={() => void renameFolderAction()}
+                      disabled={folderBusy || !folderRename.trim()}
+                    >
+                      {folderBusy ? 'GUARDANDO…' : 'GUARDAR'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {folderActionMode === 'move' && (
+                <div className="folderMovePanel">
+                  <div className="folderMoveTitle">
+                    <button
+                      onClick={() => setFolderActionMode('details')}
+                      disabled={folderBusy}
+                      aria-label="Volver"
+                    >
+                      ‹
+                    </button>
+                    <div>
+                      <strong>Mover álbum</strong>
+                      <small>Elige una nueva ubicación</small>
+                    </div>
+                  </div>
+
+                  <div className="folderMoveTargets">
+                    <button
+                      className={folderAction.parentKey === null ? 'current' : ''}
+                      disabled={folderBusy || folderAction.parentKey === null}
+                      onClick={() => void moveFolderAction(null)}
+                    >
+                      <span className="moveFolderIcon" aria-hidden="true" />
+                      <span>
+                        <b>Álbumes</b>
+                        <small>Raíz</small>
+                      </span>
+                    </button>
+
+                    {folders
+                      .filter((target) => !blockedTargets.has(target.key))
+                      .map((target) => (
+                        <button
+                          key={target.key}
+                          className={folderAction.parentKey === target.key ? 'current' : ''}
+                          disabled={folderBusy || folderAction.parentKey === target.key}
+                          onClick={() => void moveFolderAction(target.key)}
+                        >
+                          <span className="moveFolderIcon" aria-hidden="true" />
+                          <span>
+                            <b>{target.name}</b>
+                            <small>{folderDisplayPath(target)}</small>
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+
+                  {folderBusy && <div className="folderActionProgress">MOVIENDO…</div>}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {uploadMessage && (
         <div className={`floatingStatus ${uploadMessage.includes('subido') ? 'success' : ''}`}>

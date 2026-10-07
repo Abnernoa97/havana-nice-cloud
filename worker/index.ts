@@ -110,6 +110,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
     await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
   }
 
+  async updateFolder(record: FolderRecord): Promise<void> {
+    await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
+  }
+
   async listFolders(): Promise<FolderRecord[]> {
     const entries = await this.ctx.storage.list({ prefix: FOLDER_PREFIX });
 
@@ -643,6 +647,70 @@ export default {
         await store.registerFolder(record);
         return json({ folder: record }, { status: 201 });
       }
+    }
+
+    if (url.pathname === '/api/folders/update' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as {
+        key?: unknown;
+        name?: unknown;
+        parentKey?: unknown;
+      } | null;
+
+      const key = typeof body?.key === 'string' ? body.key.trim() : '';
+      if (!key) {
+        return json({ error: 'folder_key_required' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const folders = await store.listFolders();
+      const existing = folders.find((folder) => folder.key === key);
+
+      if (!existing) {
+        return json({ error: 'folder_not_found' }, { status: 404 });
+      }
+
+      const hasName = typeof body?.name === 'string';
+      const name = hasName ? (body?.name as string).trim() : existing.name;
+      if (!name) {
+        return json({ error: 'folder_name_required' }, { status: 400 });
+      }
+
+      const hasParentKey = body !== null && Object.prototype.hasOwnProperty.call(body, 'parentKey');
+      const parentKey = hasParentKey
+        ? (typeof body?.parentKey === 'string' ? body.parentKey.trim() || null : null)
+        : existing.parentKey;
+
+      if (parentKey === key) {
+        return json({ error: 'folder_cycle_not_allowed' }, { status: 400 });
+      }
+
+      if (parentKey) {
+        let cursor = folders.find((folder) => folder.key === parentKey);
+        if (!cursor) {
+          return json({ error: 'parent_folder_not_found' }, { status: 400 });
+        }
+
+        const visited = new Set<string>();
+        while (cursor) {
+          if (cursor.key === key) {
+            return json({ error: 'folder_cycle_not_allowed' }, { status: 400 });
+          }
+          if (visited.has(cursor.key)) break;
+          visited.add(cursor.key);
+          cursor = cursor.parentKey
+            ? folders.find((folder) => folder.key === cursor?.parentKey)
+            : undefined;
+        }
+      }
+
+      const updated: FolderRecord = {
+        ...existing,
+        name,
+        parentKey,
+      };
+
+      await store.updateFolder(updated);
+      return json({ folder: updated });
     }
 
     if (url.pathname === '/api/media/move' && request.method === 'POST') {
