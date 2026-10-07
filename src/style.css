@@ -6990,9 +6990,8 @@ button.viewerMediaSurface {
   -webkit-user-select: none;
   user-select: none;
   transition:
-    opacity 140ms ease,
-    transform 160ms ease,
-    filter 160ms ease;
+    opacity 110ms ease,
+    transform 130ms cubic-bezier(.2,.8,.2,1);
 }
 
 body.hnFolderDragging {
@@ -7006,8 +7005,8 @@ body.hnFolderDragging .samsungAlbumTile {
 }
 
 .samsungAlbumTile.folderDraggingSource {
-  opacity: .16;
-  transform: scale(.96);
+  opacity: .12;
+  transform: scale(.975);
 }
 
 .samsungAlbumTile.folderGroupTarget .albumCover {
@@ -7031,11 +7030,16 @@ body.hnFolderDragging .samsungAlbumTile {
   position: fixed;
   z-index: 180;
   pointer-events: none;
-  opacity: .97;
-  transform: scale(1.035) rotate(.2deg);
+  opacity: .98;
+  transform:
+    translate3d(var(--hn-drag-x, 0px), var(--hn-drag-y, 0px), 0)
+    scale(1.03)
+    rotate(.15deg);
   transform-origin: center center;
-  filter: drop-shadow(0 14px 20px rgb(24 34 44 / 24%));
-  will-change: left, top, transform;
+  filter: drop-shadow(0 12px 18px rgb(24 34 44 / 20%));
+  will-change: transform;
+  backface-visibility: hidden;
+  contain: layout paint style;
 }
 
 .folderDragGhost .albumCover {
