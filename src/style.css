@@ -5710,3 +5710,171 @@ button.viewerMediaSurface {
   .galaxySettingsCard, .galaxyAccountsCard, .galaxyRecentCard { border-radius: 22px; }
   .galaxyTrashGrid { gap: 10px; }
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — TRASH VISUAL VIEWER + FAST BIN
+   ========================================================= */
+
+.galaxyTrashItem {
+  border-radius: 18px;
+  background: #fff;
+}
+
+.galaxyTrashThumbButton {
+  width: 100%;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: inherit;
+}
+
+.galaxyTrashThumbButton:active {
+  opacity: .86;
+}
+
+.galaxyTrashThumb {
+  border-radius: 18px 18px 0 0;
+}
+
+.galaxyTrashMeta {
+  padding: 9px 10px 11px;
+}
+
+.galaxyTrashMeta b {
+  font-size: 11px;
+}
+
+.galaxyTrashMeta small {
+  font-size: 9px;
+}
+
+.trashViewer {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #000;
+  color: #fff;
+  font-family: "SamsungOne", "Samsung Sans", "Roboto", system-ui, sans-serif;
+}
+
+.trashViewerHeader {
+  min-height: 72px;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding:
+    max(8px, env(safe-area-inset-top))
+    14px
+    8px;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 74%), rgb(0 0 0 / 18%));
+  z-index: 2;
+}
+
+.trashViewerHeader button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
+  font-size: 31px;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.trashViewerHeader > div {
+  min-width: 0;
+}
+
+.trashViewerHeader strong,
+.trashViewerHeader small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trashViewerHeader strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.trashViewerHeader small {
+  margin-top: 2px;
+  color: rgb(255 255 255 / 64%);
+  font-size: 10px;
+}
+
+.trashViewerMedia {
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.trashViewerMedia img,
+.trashViewerMedia video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  background: #000;
+}
+
+.trashViewerActions {
+  display: grid;
+  grid-template-columns: 1fr 1.45fr;
+  gap: 10px;
+  padding:
+    12px
+    14px
+    calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgb(0 0 0 / 88%), rgb(0 0 0 / 44%));
+}
+
+.trashViewerActions button {
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 14%);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+
+.trashViewerActions button.danger {
+  background: #bb3933;
+}
+
+.trashViewerActions button:disabled {
+  opacity: .5;
+}
+
+@media (max-width: 600px) {
+  .galaxyTrashGrid {
+    gap: 9px;
+  }
+
+  .galaxyTrashItem,
+  .galaxyTrashThumb {
+    border-radius: 16px;
+  }
+
+  .galaxyTrashThumb {
+    border-radius: 16px 16px 0 0;
+  }
+
+  .trashViewerActions {
+    grid-template-columns: 1fr 1.55fr;
+  }
+}
