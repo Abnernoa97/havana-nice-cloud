@@ -1,0 +1,81 @@
+name: Android Diagnostic APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-diagnostic-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: havana-nice-cloud-android-diagnostic
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Stable debug signing key
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.android"
+          base64 -d .ci/debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+
+      - name: Make side-by-side diagnostic package
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle = Path("android/app/build.gradle")
+          text = gradle.read_text()
+          text = text.replace(
+              "applicationId 'com.havananice.cloud'",
+              "applicationId 'com.havananice.cloud.diagnostic'",
+          )
+          text = text.replace(
+              "versionName '1.1.9'",
+              "versionName '1.1.9-diag'",
+          )
+          gradle.write_text(text)
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          text = text.replace(
+              'android:label="HAVANA NICE CLOUD"',
+              'android:label="HAVANA NICE CLOUD DIAG"',
+          )
+          manifest.write_text(text)
+          PY
+
+      - name: Build diagnostic APK
+        shell: bash
+        run: |
+          cd android
+          bash build-media3-apk.sh
+          cp HAVANA-NICE-CLOUD-Media3-v1.1.9-debug.apk HAVANA-NICE-CLOUD-DIAG.apk
+
+      - name: Publish diagnostic APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if ! gh release view android-diagnostic >/dev/null 2>&1; then
+            gh release create android-diagnostic               --title "HAVANA NICE CLOUD · Android diagnostic"               --notes "Temporary side-by-side diagnostic build for video crash investigation."               --prerelease
+          fi
+          gh release upload android-diagnostic             android/HAVANA-NICE-CLOUD-DIAG.apk             --clobber
