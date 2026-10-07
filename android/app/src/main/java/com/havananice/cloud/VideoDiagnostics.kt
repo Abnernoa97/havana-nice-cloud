@@ -132,7 +132,22 @@ object VideoDiagnostics {
                 appendLine("STAGE_TIME: ${formatTime(lastStageAt)}")
             }
 
-            saveReport(context, report)
+            val existingReport = prefs.getString(KEY_REPORT, "").orEmpty()
+            val existingReportAt = prefs.getLong(KEY_REPORT_AT, 0L)
+
+            if (
+                existingReport.isNotBlank() &&
+                existingReportAt >= lastStageAt - 15_000L &&
+                existingReportAt <= exit.timestamp + 60_000L
+            ) {
+                saveReport(
+                    context,
+                    existingReport.trimEnd() + "\n\n--- ANDROID PROCESS EXIT ---\n" + report,
+                )
+            } else {
+                saveReport(context, report)
+            }
+
             prefs.edit().putLong(KEY_LAST_EXIT_SEEN, exit.timestamp).commit()
         }
     }
