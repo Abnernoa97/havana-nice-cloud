@@ -6155,3 +6155,72 @@ button.viewerMediaSurface {
   }
 }
 /* HN deploy trigger — recycle bin gallery parity */
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — GOOGLE DRIVE FULL SYNC
+   ========================================================= */
+
+.galaxySettingsIcon.sync {
+  background: #e7f2f9;
+  color: #126ca6;
+}
+
+.galaxySyncRow:disabled {
+  opacity: .58;
+}
+
+.galaxyAccountAccess {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  margin-top: 8px;
+}
+
+.galaxyAccountAccess > span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .025em;
+  white-space: nowrap;
+}
+
+.galaxyAccountAccess > span.ready {
+  background: #e8f5ed;
+  color: #2c7a4b;
+}
+
+.galaxyAccountAccess > span.limited {
+  background: #fff1df;
+  color: #a36a1b;
+}
+
+.galaxyAccountAccess > small {
+  min-width: 0;
+  overflow: hidden;
+  color: #8d959c;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.galaxyAccountAccess > button {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: #e9f3f9;
+  color: #12639c;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .025em;
+}
+
+.galaxyAccountAccess > button:active {
+  opacity: .62;
+}
