@@ -79,6 +79,7 @@ interface MediaRecord {
   folderKey: string | null;
   uploadedAt: string;
   trashedAt?: string | null;
+  driveTrashed?: boolean;
 }
 
 function formatStorage(value: number | null) {
@@ -210,6 +211,7 @@ function App() {
   const [showTrash, setShowTrash] = useState(false);
   const [trashItems, setTrashItems] = useState<MediaRecord[]>([]);
   const [trashBusy, setTrashBusy] = useState(false);
+  const [trashViewerKey, setTrashViewerKey] = useState<string | null>(null);
   const [trashDeleteKeys, setTrashDeleteKeys] = useState<string[] | null>(null);
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [showGallerySearch, setShowGallerySearch] = useState(false);
@@ -357,6 +359,7 @@ function App() {
         hnFolder: null,
         hnProfile: false,
         hnTrash: false,
+        hnTrashViewerKey: null,
         hnTrashDelete: false,
         hnViewer: false,
         hnAi: false,
@@ -401,6 +404,9 @@ function App() {
       setShowPlusMenu(state.hnPlus === true);
       setShowStorageInfo(state.hnProfile === true);
       setShowTrash(state.hnTrash === true);
+      setTrashViewerKey(
+        typeof state.hnTrashViewerKey === 'string' ? state.hnTrashViewerKey : null,
+      );
       if (state.hnTrashDelete !== true) setTrashDeleteKeys(null);
       setShowAiPanel(state.hnAi === true);
       setShowCreateFolder(state.hnCreateFolder === true);
@@ -459,6 +465,15 @@ function App() {
       window.location.href,
     );
   }, [showTrash]);
+
+  useEffect(() => {
+    if (!trashViewerKey || window.history.state?.hnTrashViewerKey === trashViewerKey) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnTrashViewerKey: trashViewerKey },
+      '',
+      window.location.href,
+    );
+  }, [trashViewerKey]);
 
   useEffect(() => {
     if (!trashDeleteKeys?.length || window.history.state?.hnTrashDelete === true) return;
@@ -751,6 +766,9 @@ function App() {
   );
 
   const availableBytes = Math.max(0, connectedBytes - usedBytes);
+  const trashViewerItem = trashViewerKey
+    ? trashItems.find((item) => item.key === trashViewerKey) ?? null
+    : null;
   const currentFolder = useMemo(
     () => folders.find((folder) => folder.key === currentFolderKey) ?? null,
     [folders, currentFolderKey],
@@ -1582,6 +1600,8 @@ function App() {
             ? 'Archivo restaurado.'
             : `${restoredItems.length} archivos restaurados.`,
       );
+
+      return restoredItems.length > 0;
     } finally {
       setTrashBusy(false);
     }
@@ -1631,9 +1651,22 @@ function App() {
             : `${deletedKeys.length} archivos eliminados definitivamente.`,
       );
 
+      const deleted = new Set(deletedKeys);
+      const deletedOpenViewer = Boolean(
+        trashViewerKey && deleted.has(trashViewerKey),
+      );
+
+      if (deletedOpenViewer) {
+        setTrashViewerKey(null);
+      }
+
       setTrashDeleteKeys(null);
       if (window.history.state?.hnTrashDelete === true) {
-        window.history.back();
+        if (deletedOpenViewer && window.history.state?.hnTrashViewerKey) {
+          window.history.go(-2);
+        } else {
+          window.history.back();
+        }
       }
     } finally {
       setTrashBusy(false);
@@ -1777,6 +1810,7 @@ function App() {
           hnFolder: folderKey,
           hnProfile: false,
           hnTrash: false,
+          hnTrashViewerKey: null,
           hnTrashDelete: false,
           hnViewer: false,
           hnAi: false,
@@ -3074,14 +3108,32 @@ function App() {
                   <div className="galaxyTrashGrid">
                     {trashItems.map((item) => (
                       <article className="galaxyTrashItem" key={item.key}>
-                        <div className="galaxyTrashThumb">
-                          <img src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`} alt={item.name} loading="lazy" decoding="async" />
-                          {item.mimeType.startsWith('video/') && <span className="videoThumbPlay" aria-hidden="true">▶</span>}
-                        </div>
-                        <div className="galaxyTrashMeta"><b>{item.name}</b><small>{formatFileSize(item.size)}{item.trashedAt ? ` · ${new Date(item.trashedAt).toLocaleDateString('es-MX')}` : ''}</small></div>
-                        <div className="galaxyTrashActions">
-                          <button onClick={() => void restoreTrashItems([item.key])} disabled={trashBusy}>RESTAURAR</button>
-                          <button className="danger" onClick={() => setTrashDeleteKeys([item.key])} disabled={trashBusy}>BORRAR</button>
+                        <button
+                          className="galaxyTrashThumbButton"
+                          onClick={() => setTrashViewerKey(item.key)}
+                          aria-label={`Abrir ${item.name}`}
+                        >
+                          <div className="galaxyTrashThumb">
+                            <img
+                              src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                              alt={item.name}
+                              loading="lazy"
+                              decoding="async"
+                              onError={(event) => {
+                                if (!item.mimeType.startsWith('image/')) return;
+                                const image = event.currentTarget;
+                                const fallback = `/api/media/${encodeURIComponent(item.key)}/content`;
+                                if (image.src !== new URL(fallback, window.location.href).href) {
+                                  image.src = fallback;
+                                }
+                              }}
+                            />
+                            {item.mimeType.startsWith('video/') && <span className="videoThumbPlay" aria-hidden="true">▶</span>}
+                          </div>
+                        </button>
+                        <div className="galaxyTrashMeta">
+                          <b>{item.name}</b>
+                          <small>{formatFileSize(item.size)}{item.trashedAt ? ` · ${new Date(item.trashedAt).toLocaleDateString('es-MX')}` : ''}</small>
                         </div>
                       </article>
                     ))}
@@ -3097,6 +3149,60 @@ function App() {
             )}
           </div>
         </section>
+      )}
+
+      {trashViewerItem && (
+        <div className="trashViewer" role="dialog" aria-modal="true" aria-label={trashViewerItem.name}>
+          <header className="trashViewerHeader">
+            <button
+              onClick={() => closeHistoryLayer('hnTrashViewerKey', () => setTrashViewerKey(null))}
+              aria-label="Cerrar"
+            >
+              ×
+            </button>
+            <div>
+              <strong>{trashViewerItem.name}</strong>
+              <small>{formatFileSize(trashViewerItem.size)}</small>
+            </div>
+          </header>
+
+          <div className="trashViewerMedia">
+            {trashViewerItem.mimeType.startsWith('video/') ? (
+              <video
+                src={`/api/media/${encodeURIComponent(trashViewerItem.key)}/content`}
+                controls
+                playsInline
+                preload="metadata"
+              />
+            ) : (
+              <img
+                src={`/api/media/${encodeURIComponent(trashViewerItem.key)}/content`}
+                alt={trashViewerItem.name}
+              />
+            )}
+          </div>
+
+          <div className="trashViewerActions">
+            <button
+              onClick={async () => {
+                const restored = await restoreTrashItems([trashViewerItem.key]);
+                if (restored) {
+                  closeHistoryLayer('hnTrashViewerKey', () => setTrashViewerKey(null));
+                }
+              }}
+              disabled={trashBusy}
+            >
+              RESTAURAR
+            </button>
+            <button
+              className="danger"
+              onClick={() => setTrashDeleteKeys([trashViewerItem.key])}
+              disabled={trashBusy}
+            >
+              BORRAR DEFINITIVAMENTE
+            </button>
+          </div>
+        </div>
       )}
 
       {trashDeleteKeys && trashDeleteKeys.length > 0 && (
