@@ -262,6 +262,7 @@ function App() {
   const folderLongPressTimerRef = useRef<number | null>(null);
   const folderLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
   const suppressFolderClickRef = useRef<string | null>(null);
+  const navigationHistoryReadyRef = useRef(false);
 
   const loadPrivateData = useCallback(async () => {
     const bootstrapResponse = await fetch('/api/bootstrap', {
@@ -312,26 +313,206 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const handlePopState = () => {
-      if (showStorageInfo) {
-        setShowStorageInfo(false);
-      }
-    };
+    if (!auth?.authenticated || navigationHistoryReadyRef.current) return;
 
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, [showStorageInfo]);
+    const initialFolderKey = currentFolderKey;
+    if (initialFolderKey && !folders.some((folder) => folder.key === initialFolderKey)) {
+      return;
+    }
+
+    const chain: string[] = [];
+    const visited = new Set<string>();
+    let cursor = initialFolderKey;
+
+    while (cursor && !visited.has(cursor)) {
+      const folder = folders.find((entry) => entry.key === cursor);
+      if (!folder) break;
+      visited.add(cursor);
+      chain.unshift(folder.key);
+      cursor = folder.parentKey;
+    }
+
+    window.history.replaceState(
+      {
+        ...(window.history.state ?? {}),
+        hnCloud: true,
+        hnFolder: null,
+        hnProfile: false,
+        hnViewer: false,
+        hnAi: false,
+        hnCreateFolder: false,
+        hnInstallHelp: false,
+        hnMediaDetailsKey: null,
+        hnFolderActionKey: null,
+        hnMoveMedia: false,
+        hnSelection: false,
+        hnPlus: false,
+        hnSearch: false,
+        hnGalleryMenu: false,
+      },
+      '',
+      window.location.href,
+    );
+
+    chain.forEach((folderKey) => {
+      window.history.pushState(
+        {
+          ...(window.history.state ?? {}),
+          hnFolder: folderKey,
+        },
+        '',
+        window.location.href,
+      );
+    });
+
+    navigationHistoryReadyRef.current = true;
+  }, [auth?.authenticated, folders, currentFolderKey]);
 
   useEffect(() => {
-    if (!showStorageInfo) return;
-    if (window.history.state?.hnProfile === true) return;
+    const handleCloudBack = (event: PopStateEvent) => {
+      const state = (event.state ?? {}) as Record<string, unknown>;
+      const targetFolderKey = typeof state.hnFolder === 'string' ? state.hnFolder : null;
 
+      setCurrentFolderKey(targetFolderKey);
+      setGallerySearch('');
+      setShowGallerySearch(state.hnSearch === true);
+      setShowGalleryMenu(state.hnGalleryMenu === true);
+      setShowPlusMenu(state.hnPlus === true);
+      setShowStorageInfo(state.hnProfile === true);
+      setShowAiPanel(state.hnAi === true);
+      setShowCreateFolder(state.hnCreateFolder === true);
+      setShowInstallHelp(state.hnInstallHelp === true);
+      setShowMoveMedia(state.hnMoveMedia === true);
+
+      if (state.hnSelection !== true) {
+        setSelectedMediaKeys([]);
+      }
+
+      const mediaDetailsKey =
+        typeof state.hnMediaDetailsKey === 'string' ? state.hnMediaDetailsKey : null;
+      setSelectedMedia(
+        mediaDetailsKey
+          ? mediaItems.find((item) => item.key === mediaDetailsKey) ?? null
+          : null,
+      );
+
+      const folderActionKey =
+        typeof state.hnFolderActionKey === 'string' ? state.hnFolderActionKey : null;
+      setFolderAction(
+        folderActionKey
+          ? folders.find((folder) => folder.key === folderActionKey) ?? null
+          : null,
+      );
+
+      if (!folderActionKey) {
+        setFolderActionMode('details');
+      }
+
+      setActionMedia(null);
+    };
+
+    window.addEventListener('popstate', handleCloudBack);
+    return () => window.removeEventListener('popstate', handleCloudBack);
+  }, [folders, mediaItems]);
+
+  useEffect(() => {
+    if (!showStorageInfo || window.history.state?.hnProfile === true) return;
     window.history.pushState(
       { ...(window.history.state ?? {}), hnProfile: true },
       '',
       window.location.href,
     );
   }, [showStorageInfo]);
+
+  useEffect(() => {
+    if (!showAiPanel || window.history.state?.hnAi === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnAi: true },
+      '',
+      window.location.href,
+    );
+  }, [showAiPanel]);
+
+  useEffect(() => {
+    if (!showCreateFolder || window.history.state?.hnCreateFolder === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnCreateFolder: true },
+      '',
+      window.location.href,
+    );
+  }, [showCreateFolder]);
+
+  useEffect(() => {
+    if (!showInstallHelp || window.history.state?.hnInstallHelp === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnInstallHelp: true },
+      '',
+      window.location.href,
+    );
+  }, [showInstallHelp]);
+
+  useEffect(() => {
+    if (!selectedMedia || window.history.state?.hnMediaDetailsKey === selectedMedia.key) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnMediaDetailsKey: selectedMedia.key },
+      '',
+      window.location.href,
+    );
+  }, [selectedMedia?.key]);
+
+  useEffect(() => {
+    if (!folderAction || window.history.state?.hnFolderActionKey === folderAction.key) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnFolderActionKey: folderAction.key },
+      '',
+      window.location.href,
+    );
+  }, [folderAction?.key]);
+
+  useEffect(() => {
+    if (!showMoveMedia || window.history.state?.hnMoveMedia === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnMoveMedia: true },
+      '',
+      window.location.href,
+    );
+  }, [showMoveMedia]);
+
+  useEffect(() => {
+    if (!selectedMediaKeys.length || window.history.state?.hnSelection === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnSelection: true },
+      '',
+      window.location.href,
+    );
+  }, [selectedMediaKeys.length]);
+
+  useEffect(() => {
+    if (!showPlusMenu || window.history.state?.hnPlus === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnPlus: true },
+      '',
+      window.location.href,
+    );
+  }, [showPlusMenu]);
+
+  useEffect(() => {
+    if (!showGallerySearch || window.history.state?.hnSearch === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnSearch: true },
+      '',
+      window.location.href,
+    );
+  }, [showGallerySearch]);
+
+  useEffect(() => {
+    if (!showGalleryMenu || window.history.state?.hnGalleryMenu === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnGalleryMenu: true },
+      '',
+      window.location.href,
+    );
+  }, [showGalleryMenu]);
 
   useEffect(() => {
     const readNativeDiagnostic = () => {
@@ -1321,6 +1502,62 @@ function App() {
     }
   }
 
+  function openFolderWithHistory(folderKey: string) {
+    setGallerySearch('');
+    setShowGallerySearch(false);
+    setShowGalleryMenu(false);
+
+    if (navigationHistoryReadyRef.current) {
+      window.history.pushState(
+        {
+          ...(window.history.state ?? {}),
+          hnFolder: folderKey,
+          hnProfile: false,
+          hnViewer: false,
+          hnAi: false,
+          hnCreateFolder: false,
+          hnInstallHelp: false,
+          hnMediaDetailsKey: null,
+          hnFolderActionKey: null,
+          hnMoveMedia: false,
+          hnSelection: false,
+          hnPlus: false,
+          hnSearch: false,
+          hnGalleryMenu: false,
+        },
+        '',
+        window.location.href,
+      );
+    }
+
+    setCurrentFolderKey(folderKey);
+  }
+
+  function backFromFolder(fallbackParentKey: string | null) {
+    if (
+      navigationHistoryReadyRef.current &&
+      window.history.state?.hnFolder === currentFolderKey &&
+      window.history.length > 1
+    ) {
+      window.history.back();
+      return;
+    }
+
+    setCurrentFolderKey(fallbackParentKey);
+  }
+
+  function closeHistoryLayer(
+    marker: string,
+    fallback: () => void,
+  ) {
+    const state = (window.history.state ?? {}) as Record<string, unknown>;
+    if (state[marker]) {
+      window.history.back();
+      return;
+    }
+    fallback();
+  }
+
   async function logout() {
     await fetch('/api/auth/logout', {
       method: 'POST',
@@ -1464,7 +1701,7 @@ function App() {
                   setGallerySearch('');
                   setShowGallerySearch(false);
                   setShowGalleryMenu(false);
-                  setCurrentFolderKey(currentFolder.parentKey);
+                  backFromFolder(currentFolder.parentKey);
                 }}
                 aria-label="Volver a la carpeta anterior"
               >
@@ -1482,7 +1719,11 @@ function App() {
             <button
               onClick={() => {
                 setShowGalleryMenu(false);
-                setShowGallerySearch((current) => !current);
+                if (showGallerySearch) {
+                  closeHistoryLayer('hnSearch', () => setShowGallerySearch(false));
+                } else {
+                  setShowGallerySearch(true);
+                }
               }}
               aria-label="Buscar"
               title="Buscar"
@@ -1496,7 +1737,11 @@ function App() {
               className="galleryMore"
               onClick={() => {
                 setShowGallerySearch(false);
-                setShowGalleryMenu((current) => !current);
+                if (showGalleryMenu) {
+                  closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false));
+                } else {
+                  setShowGalleryMenu(true);
+                }
               }}
               aria-label="Opciones de vista"
               title="Opciones de vista"
@@ -1576,10 +1821,7 @@ function App() {
                   return;
                 }
 
-                setGallerySearch('');
-                setShowGallerySearch(false);
-                setShowGalleryMenu(false);
-                setCurrentFolderKey(folder.key);
+                openFolderWithHistory(folder.key);
               }}
               aria-label={'Abrir álbum ' + folder.name}
             >
@@ -1764,7 +2006,7 @@ function App() {
           role="dialog"
           aria-modal="true"
           aria-label="Mover a álbum"
-          onClick={() => !movingMedia && setShowMoveMedia(false)}
+          onClick={() => !movingMedia && closeHistoryLayer('hnMoveMedia', () => setShowMoveMedia(false))}
         >
           <div className="moveSheet" onClick={(event) => event.stopPropagation()}>
             <div className="moveSheetHandle" aria-hidden="true" />
@@ -1776,7 +2018,7 @@ function App() {
                 </small>
               </div>
               <button
-                onClick={() => setShowMoveMedia(false)}
+                onClick={() => closeHistoryLayer('hnMoveMedia', () => setShowMoveMedia(false))}
                 disabled={movingMedia}
                 aria-label="Cerrar"
               >
@@ -1829,7 +2071,7 @@ function App() {
             role="dialog"
             aria-modal="true"
             aria-label={'Opciones de ' + folderAction.name}
-            onClick={() => !folderBusy && setFolderAction(null)}
+            onClick={() => !folderBusy && closeHistoryLayer('hnFolderActionKey', () => setFolderAction(null))}
           >
             <div className="folderActionSheet" onClick={(event) => event.stopPropagation()}>
               <div className="folderActionHandle" aria-hidden="true" />
@@ -1842,7 +2084,7 @@ function App() {
                 </div>
                 <button
                   className="folderActionClose"
-                  onClick={() => setFolderAction(null)}
+                  onClick={() => closeHistoryLayer('hnFolderActionKey', () => setFolderAction(null))}
                   disabled={folderBusy}
                   aria-label="Cerrar"
                 >
@@ -2032,7 +2274,11 @@ function App() {
           className="dockItem"
           onClick={() => {
             setShowPlusMenu(false);
-            setShowStorageInfo(true);
+            if (showStorageInfo) {
+              closeHistoryLayer('hnProfile', () => setShowStorageInfo(false));
+            } else {
+              setShowStorageInfo(true);
+            }
           }}
           aria-label="Perfil y almacenamiento"
         >
@@ -2042,7 +2288,13 @@ function App() {
 
         <button
           className={`dockAdd ${showPlusMenu ? 'open' : ''}`}
-          onClick={() => setShowPlusMenu((current) => !current)}
+          onClick={() => {
+            if (showPlusMenu) {
+              closeHistoryLayer('hnPlus', () => setShowPlusMenu(false));
+            } else {
+              setShowPlusMenu(true);
+            }
+          }}
           aria-label="Crear carpeta o subir foto y video"
         >
           +
@@ -2052,7 +2304,11 @@ function App() {
           className="dockItem"
           onClick={() => {
             setShowPlusMenu(false);
-            setShowAiPanel(true);
+            if (showAiPanel) {
+              closeHistoryLayer('hnAi', () => setShowAiPanel(false));
+            } else {
+              setShowAiPanel(true);
+            }
           }}
           aria-label="IA"
         >
@@ -2081,8 +2337,8 @@ function App() {
               type="button"
               className="secondary"
               onClick={() => {
-                setShowCreateFolder(false);
                 setNewFolderName('');
+                closeHistoryLayer('hnCreateFolder', () => setShowCreateFolder(false));
               }}
             >
               CANCELAR
@@ -2100,7 +2356,7 @@ function App() {
               Si no se abrió la ventana de instalación, abre esta página directamente en Chrome,
               toca el menú de tres puntos y elige “Añadir a pantalla de inicio” o “Instalar aplicación”.
             </p>
-            <button className="secondary" onClick={() => setShowInstallHelp(false)}>
+            <button className="secondary" onClick={() => closeHistoryLayer('hnInstallHelp', () => setShowInstallHelp(false))}>
               CERRAR
             </button>
           </div>
@@ -2301,7 +2557,7 @@ function App() {
           role="dialog"
           aria-modal="true"
           aria-label="Detalles del archivo"
-          onClick={() => setSelectedMedia(null)}
+          onClick={() => closeHistoryLayer('hnMediaDetailsKey', () => setSelectedMedia(null))}
         >
           <div className="modal mediaDetailsSheet" onClick={(event) => event.stopPropagation()}>
             <small>DETALLES</small>
@@ -2353,7 +2609,7 @@ function App() {
               </div>
             </dl>
 
-            <button className="profileTextAction detailsClose" onClick={() => setSelectedMedia(null)}>
+            <button className="profileTextAction detailsClose" onClick={() => closeHistoryLayer('hnMediaDetailsKey', () => setSelectedMedia(null))}>
               CERRAR
             </button>
           </div>
@@ -2366,7 +2622,7 @@ function App() {
             <small>IA</small>
             <h2>Próximamente</h2>
             <p>Esta sección queda reservada para integrar la IA de HAVANA NICE CLOUD.</p>
-            <button className="secondary" onClick={() => setShowAiPanel(false)}>
+            <button className="secondary" onClick={() => closeHistoryLayer('hnAi', () => setShowAiPanel(false))}>
               CERRAR
             </button>
           </div>
