@@ -89,9 +89,12 @@ class NativeVideoActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         VideoDiagnostics.install(this)
         VideoDiagnostics.mark(this, "video:onCreate")
-        enterImmersiveMode()
+
+        VideoDiagnostics.mark(this, "video:loading_ui_start")
         showLoadingUi()
         VideoDiagnostics.mark(this, "video:loading_ui_ready")
+
+        safeEnterImmersiveMode("video:initial_immersive")
 
         runCatching {
             val payload = intent.getStringExtra(EXTRA_PAYLOAD).orEmpty()
@@ -850,7 +853,26 @@ class NativeVideoActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) enterImmersiveMode()
+        if (hasFocus) {
+            safeEnterImmersiveMode("video:focus_immersive")
+        }
+    }
+
+    private fun safeEnterImmersiveMode(stage: String) {
+        VideoDiagnostics.mark(this, "$stage:start")
+
+        runCatching {
+            enterImmersiveMode()
+        }.onSuccess {
+            VideoDiagnostics.mark(this, "$stage:ok")
+        }.onFailure { error ->
+            VideoDiagnostics.recordThrowable(this, stage, error)
+            VideoDiagnostics.mark(
+                this,
+                "$stage:failed",
+                "${error.javaClass.simpleName}: ${error.message.orEmpty().take(500)}",
+            )
+        }
     }
 
     override fun onStart() {
