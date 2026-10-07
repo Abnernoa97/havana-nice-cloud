@@ -985,8 +985,8 @@ function App() {
       const data = await response.json() as { folder: FolderRecord };
       setFolders((current) => [...current, data.folder]);
       setNewFolderName('');
-      setShowCreateFolder(false);
       setShowPlusMenu(false);
+      closeHistoryLayer('hnCreateFolder', () => setShowCreateFolder(false));
     } catch {
       setUploadMessage('No se pudo crear la carpeta.');
     } finally {
@@ -2916,6 +2916,15 @@ function App() {
           <div className="fabMenu" role="menu" aria-label="Añadir">
             <button
               onClick={() => {
+                const state = (window.history.state ?? {}) as Record<string, unknown>;
+                if (state.hnPlus === true) {
+                  window.history.replaceState(
+                    { ...state, hnPlus: false },
+                    '',
+                    window.location.href,
+                  );
+                }
+
                 setShowPlusMenu(false);
                 setShowCreateFolder(true);
               }}
@@ -2924,6 +2933,15 @@ function App() {
             </button>
             <button
               onClick={() => {
+                const state = (window.history.state ?? {}) as Record<string, unknown>;
+                if (state.hnPlus === true) {
+                  window.history.replaceState(
+                    { ...state, hnPlus: false },
+                    '',
+                    window.location.href,
+                  );
+                }
+
                 setShowPlusMenu(false);
 
                 if (window.HavanaNativeUploads?.isAvailable?.()) {
@@ -2964,6 +2982,12 @@ function App() {
         <button
           className={`dockAdd ${showPlusMenu ? 'open' : ''}`}
           onClick={() => {
+            if (showCreateFolder) {
+              setNewFolderName('');
+              closeHistoryLayer('hnCreateFolder', () => setShowCreateFolder(false));
+              return;
+            }
+
             if (showPlusMenu) {
               closeHistoryLayer('hnPlus', () => setShowPlusMenu(false));
             } else {
@@ -2993,8 +3017,22 @@ function App() {
       </nav>
 
       {showCreateFolder && (
-        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Crear carpeta">
-          <form className="modal folderModal" onSubmit={createFolder}>
+        <div
+          className="backdrop createFolderBackdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Crear carpeta"
+          onPointerDown={(event) => {
+            if (event.target !== event.currentTarget) return;
+            setNewFolderName('');
+            closeHistoryLayer('hnCreateFolder', () => setShowCreateFolder(false));
+          }}
+        >
+          <form
+            className="modal folderModal samsungFolderModal"
+            onSubmit={createFolder}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
             <small>NUEVA CARPETA</small>
             <h2>Crear carpeta</h2>
             <input
