@@ -8,6 +8,10 @@ interface StoredGoogleAccount {
   quotaLimit: number | null;
   quotaUsage: number | null;
   connectedAt: string;
+  driveScope?: string;
+  fullDriveAccess?: boolean;
+  rootRemoteId?: string | null;
+  lastSyncAt?: string | null;
 }
 
 interface PublicGoogleAccount {
@@ -17,6 +21,10 @@ interface PublicGoogleAccount {
   quotaLimit: number | null;
   quotaUsage: number | null;
   connectedAt: string;
+  driveScope?: string;
+  fullDriveAccess?: boolean;
+  rootRemoteId?: string | null;
+  lastSyncAt?: string | null;
 }
 
 interface FolderRecord {
@@ -24,6 +32,10 @@ interface FolderRecord {
   name: string;
   parentKey: string | null;
   createdAt: string;
+  source?: 'app' | 'google-drive';
+  sourceAccountId?: string;
+  sourceRemoteId?: string;
+  driveSyncRunId?: string;
 }
 
 interface MediaRecord {
@@ -39,6 +51,10 @@ interface MediaRecord {
   uploadedAt: string;
   trashedAt?: string | null;
   driveTrashed?: boolean;
+  source?: 'app' | 'google-drive';
+  driveParentId?: string | null;
+  driveModifiedAt?: string | null;
+  driveSyncRunId?: string;
 }
 
 interface UploadSessionRecord {
@@ -66,7 +82,7 @@ interface Env {
   GOOGLE_ACCOUNTS: DurableObjectNamespace<GoogleAccountStore>;
 }
 
-const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 const ACCOUNT_PREFIX = 'google:';
 const MEDIA_PREFIX = 'media:';
 const FOLDER_PREFIX = 'folder:';
@@ -77,6 +93,24 @@ const DEVICE_TOKEN_SECONDS = 60 * 60 * 24 * 365 * 5;
 const LOGIN_LIMIT = 5;
 const LOGIN_BLOCK_MS = 15 * 60 * 1000;
 const encoder = new TextEncoder();
+
+interface DriveSyncFile {
+  id: string;
+  name?: string;
+  mimeType?: string;
+  size?: string;
+  createdTime?: string;
+  modifiedTime?: string;
+  parents?: string[];
+}
+
+function driveAccountFolderKey(accountId: string) {
+  return `gdrive-account:${accountId}`;
+}
+
+function driveFolderKey(accountId: string, remoteId: string) {
+  return `gdrive-folder:${accountId}:${remoteId}`;
+}
 
 export class GoogleAccountStore extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -199,7 +233,172 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return moved;
   }
 
-  async registerUploadSession(record: UploadSessionRecord): Promise<void> {
+  async syncDriveBatch(
+    account: StoredGoogleAccount,
+    rootRemoteId: string,
+    runId: string,
+    files: DriveSyncFile[],
+  ): Promise<{ folders: number; media: number; updated: number }> {
+    const now = new Date().toISOString();
+    const accountFolderKey = driveAccountFolderKey(account.id);
+
+    const accountFolder: FolderRecord = {
+      key: accountFolderKey,
+      name: `Google Drive · ${account.displayName || account.email}`,
+      parentKey: null,
+      createdAt: account.connectedAt || now,
+      source: 'google-drive',
+      sourceAccountId: account.id,
+      sourceRemoteId: rootRemoteId,
+      driveSyncRunId: runId,
+    };
+    await this.ctx.storage.put(`${FOLDER_PREFIX}${accountFolderKey}`, accountFolder);
+
+    const mediaEntries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
+    const existingByRemote = new Map<string, MediaRecord>();
+
+    for (const value of mediaEntries.values()) {
+      const record = value as MediaRecord;
+      if (record.accountId === account.id && record.remoteId) {
+        existingByRemote.set(record.remoteId, record);
+      }
+    }
+
+    let folderCount = 0;
+    let mediaCount = 0;
+    let updatedCount = 0;
+
+    for (const file of files) {
+      if (!file.id || !file.mimeType) continue;
+
+      const parentRemoteId = file.parents?.[0] ?? rootRemoteId;
+      const parentKey =
+        parentRemoteId === rootRemoteId
+          ? accountFolderKey
+          : driveFolderKey(account.id, parentRemoteId);
+
+      if (file.mimeType === 'application/vnd.google-apps.folder') {
+        const record: FolderRecord = {
+          key: driveFolderKey(account.id, file.id),
+          name: file.name?.trim() || 'Carpeta',
+          parentKey,
+          createdAt: file.createdTime || file.modifiedTime || now,
+          source: 'google-drive',
+          sourceAccountId: account.id,
+          sourceRemoteId: file.id,
+          driveSyncRunId: runId,
+        };
+
+        await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
+        folderCount += 1;
+        continue;
+      }
+
+      if (!file.mimeType.startsWith('image/') && !file.mimeType.startsWith('video/')) {
+        continue;
+      }
+
+      const existing = existingByRemote.get(file.id);
+      const size = Number(file.size ?? 0);
+      const safeSize = Number.isFinite(size) && size >= 0 ? size : 0;
+
+      if (existing) {
+        const imported = existing.source === 'google-drive';
+        const updated: MediaRecord = {
+          ...existing,
+          name: file.name?.trim() || existing.name,
+          size: safeSize || existing.size,
+          mimeType: file.mimeType,
+          folderKey: imported ? parentKey : existing.folderKey,
+          source: existing.source ?? 'app',
+          driveParentId: parentRemoteId,
+          driveModifiedAt: file.modifiedTime ?? existing.driveModifiedAt ?? null,
+          driveSyncRunId: runId,
+        };
+
+        await this.ctx.storage.put(`${MEDIA_PREFIX}${updated.key}`, updated);
+        updatedCount += 1;
+        continue;
+      }
+
+      const record: MediaRecord = {
+        key: crypto.randomUUID(),
+        remoteId: file.id,
+        accountId: account.id,
+        accountEmail: account.email,
+        name: file.name?.trim() || 'Archivo',
+        size: safeSize,
+        mimeType: file.mimeType,
+        eventName: 'Google Drive',
+        folderKey: parentKey,
+        uploadedAt: file.createdTime || file.modifiedTime || now,
+        source: 'google-drive',
+        driveParentId: parentRemoteId,
+        driveModifiedAt: file.modifiedTime ?? null,
+        driveSyncRunId: runId,
+      };
+
+      await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
+      existingByRemote.set(file.id, record);
+      mediaCount += 1;
+    }
+
+    return {
+      folders: folderCount,
+      media: mediaCount,
+      updated: updatedCount,
+    };
+  }
+
+  async finishDriveSync(
+    accountId: string,
+    rootRemoteId: string,
+    runId: string,
+  ): Promise<{ removedMedia: number; removedFolders: number }> {
+    let removedMedia = 0;
+    let removedFolders = 0;
+
+    const mediaEntries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
+    for (const [storageKey, value] of mediaEntries.entries()) {
+      const record = value as MediaRecord;
+      if (
+        record.accountId === accountId &&
+        record.source === 'google-drive' &&
+        !record.trashedAt &&
+        record.driveSyncRunId !== runId
+      ) {
+        await this.ctx.storage.delete(storageKey);
+        removedMedia += 1;
+      }
+    }
+
+    const folderEntries = await this.ctx.storage.list({ prefix: FOLDER_PREFIX });
+    for (const [storageKey, value] of folderEntries.entries()) {
+      const record = value as FolderRecord;
+      if (
+        record.source === 'google-drive' &&
+        record.sourceAccountId === accountId &&
+        record.sourceRemoteId !== rootRemoteId &&
+        record.driveSyncRunId !== runId
+      ) {
+        await this.ctx.storage.delete(storageKey);
+        removedFolders += 1;
+      }
+    }
+
+    const account = await this.getStoredGoogleAccount(accountId);
+    if (account) {
+      await this.upsertGoogleAccount({
+        ...account,
+        rootRemoteId,
+        lastSyncAt: new Date().toISOString(),
+      });
+    }
+
+    return { removedMedia, removedFolders };
+  }
+
+    async registerUploadSession(record: UploadSessionRecord): Promise<void> {
     await this.ctx.storage.put(`${UPLOAD_PREFIX}${record.key}`, record);
   }
 
@@ -416,6 +615,7 @@ async function exchangeAuthorizationCode(
   return response.json() as Promise<{
     access_token: string;
     refresh_token?: string;
+    scope?: string;
   }>;
 }
 
@@ -1295,7 +1495,134 @@ export default {
       return json({ item: record }, { status: 201 });
     }
 
-    if (url.pathname === '/api/google/accounts/refresh' && request.method === 'POST') {
+    if (url.pathname === '/api/google/sync' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as {
+        accountId?: string;
+        pageToken?: string | null;
+        runId?: string;
+      } | null;
+
+      const accountId = body?.accountId?.trim();
+      const runId = body?.runId?.trim();
+
+      if (!accountId || !runId) {
+        return json({ error: 'invalid_sync_request' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const account = await store.getStoredGoogleAccount(accountId);
+
+      if (!account) {
+        return json({ error: 'storage_account_not_found' }, { status: 404 });
+      }
+
+      if (!account.fullDriveAccess) {
+        return json({
+          error: 'drive_full_access_required',
+          accountId,
+          email: account.email,
+        }, { status: 409 });
+      }
+
+      try {
+        const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+        let rootRemoteId = account.rootRemoteId ?? null;
+
+        if (!rootRemoteId) {
+          const rootResponse = await fetch(
+            'https://www.googleapis.com/drive/v3/files/root?fields=id',
+            {
+              headers: {
+                authorization: `Bearer ${accessToken}`,
+              },
+            },
+          );
+
+          if (!rootResponse.ok) {
+            return json({ error: 'google_drive_root_failed' }, { status: 502 });
+          }
+
+          const root = await rootResponse.json() as { id?: string };
+          rootRemoteId = root.id ?? null;
+
+          if (!rootRemoteId) {
+            return json({ error: 'google_drive_root_missing' }, { status: 502 });
+          }
+
+          await store.upsertGoogleAccount({
+            ...account,
+            rootRemoteId,
+          });
+        }
+
+        const driveUrl = new URL('https://www.googleapis.com/drive/v3/files');
+        driveUrl.searchParams.set(
+          'q',
+          "trashed = false and (mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'image/' or mimeType contains 'video/')",
+        );
+        driveUrl.searchParams.set(
+          'fields',
+          'nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,parents)',
+        );
+        driveUrl.searchParams.set('pageSize', '250');
+        driveUrl.searchParams.set('spaces', 'drive');
+        driveUrl.searchParams.set('corpora', 'user');
+        driveUrl.searchParams.set('includeItemsFromAllDrives', 'true');
+
+        if (body?.pageToken) {
+          driveUrl.searchParams.set('pageToken', body.pageToken);
+        }
+
+        const driveResponse = await fetch(driveUrl.toString(), {
+          headers: {
+            authorization: `Bearer ${accessToken}`,
+          },
+        });
+
+        if (!driveResponse.ok) {
+          const detail = await driveResponse.text().catch(() => '');
+          console.error('Google Drive sync page failed', account.email, driveResponse.status, detail.slice(0, 1000));
+          return json({
+            error: driveResponse.status === 403
+              ? 'drive_full_access_required'
+              : 'google_drive_sync_failed',
+          }, { status: driveResponse.status === 403 ? 409 : 502 });
+        }
+
+        const page = await driveResponse.json() as {
+          nextPageToken?: string;
+          files?: DriveSyncFile[];
+        };
+
+        const counts = await store.syncDriveBatch(
+          account,
+          rootRemoteId,
+          runId,
+          page.files ?? [],
+        );
+
+        let cleanup: { removedMedia: number; removedFolders: number } | null = null;
+        const done = !page.nextPageToken;
+
+        if (done) {
+          cleanup = await store.finishDriveSync(account.id, rootRemoteId, runId);
+        }
+
+        return json({
+          accountId: account.id,
+          email: account.email,
+          done,
+          nextPageToken: page.nextPageToken ?? null,
+          counts,
+          cleanup,
+        });
+      } catch (error) {
+        console.error('Google Drive sync failed', account.email, error);
+        return json({ error: 'google_drive_sync_failed' }, { status: 502 });
+      }
+    }
+
+        if (url.pathname === '/api/google/accounts/refresh' && request.method === 'POST') {
       const body = await request.json().catch(() => null) as { id?: string } | null;
       const store = googleStore(env);
       const accounts = await store.listStoredGoogleAccounts();
@@ -1617,6 +1944,14 @@ export default {
       authorization.searchParams.set('include_granted_scopes', 'true');
       authorization.searchParams.set('state', state);
 
+      const requestedAccountId = url.searchParams.get('accountId')?.trim();
+      if (requestedAccountId) {
+        const requestedAccount = await googleStore(env).getStoredGoogleAccount(requestedAccountId);
+        if (requestedAccount?.email) {
+          authorization.searchParams.set('login_hint', requestedAccount.email);
+        }
+      }
+
       const headers = new Headers({
         location: authorization.toString(),
         'cache-control': 'no-store',
@@ -1673,14 +2008,22 @@ export default {
           ? Number(about.storageQuota.usage)
           : null;
 
-        await googleStore(env).upsertGoogleAccount({
+        const store = googleStore(env);
+        const previousAccount = await store.getStoredGoogleAccount(googleUser.permissionId);
+        const grantedScope = token.scope || DRIVE_SCOPE;
+
+        await store.upsertGoogleAccount({
           id: googleUser.permissionId,
           email: googleUser.emailAddress,
           displayName: googleUser.displayName ?? googleUser.emailAddress,
           refreshToken: token.refresh_token,
           quotaLimit: Number.isFinite(quotaLimit) ? quotaLimit : null,
           quotaUsage: Number.isFinite(quotaUsage) ? quotaUsage : null,
-          connectedAt: new Date().toISOString(),
+          connectedAt: previousAccount?.connectedAt ?? new Date().toISOString(),
+          driveScope: grantedScope,
+          fullDriveAccess: grantedScope.split(/\s+/).includes(DRIVE_SCOPE),
+          rootRemoteId: previousAccount?.rootRemoteId ?? null,
+          lastSyncAt: previousAccount?.lastSyncAt ?? null,
         });
 
         const headers = new Headers({
