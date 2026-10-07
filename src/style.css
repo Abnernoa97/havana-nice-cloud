@@ -6391,3 +6391,106 @@ button.viewerMediaSurface {
   }
 }
 /* HN deploy trigger — create folder One UI stable */
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — FAB MENU — GALAXY ONE UI VISUAL ONLY
+   Visual-only override. No behavior changes.
+   ========================================================= */
+
+.fabMenuDismissLayer {
+  background: rgb(242 244 247 / 10%) !important;
+  backdrop-filter: blur(1.5px) !important;
+  -webkit-backdrop-filter: blur(1.5px) !important;
+}
+
+.minimalCloud .fabMenu,
+.fabMenu {
+  right: 50% !important;
+  bottom: calc(88px + env(safe-area-inset-bottom)) !important;
+  transform: translateX(50%) !important;
+  width: min(356px, calc(100vw - 32px)) !important;
+  padding: 8px !important;
+  overflow: hidden !important;
+  border: 0 !important;
+  border-radius: 26px !important;
+  background: #ffffff !important;
+  box-shadow:
+    0 14px 38px rgb(22 31 40 / 14%),
+    0 2px 8px rgb(22 31 40 / 5%) !important;
+  font-family:
+    "SamsungOne",
+    "Samsung Sans",
+    "Roboto",
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif !important;
+}
+
+.fabMenu button {
+  position: relative;
+  width: 100% !important;
+  min-height: 58px !important;
+  display: flex !important;
+  align-items: center !important;
+  padding: 0 18px !important;
+  border: 0 !important;
+  border-radius: 17px !important;
+  background: transparent !important;
+  color: #24282d !important;
+  font-family: inherit !important;
+  font-size: 15px !important;
+  font-weight: 500 !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  text-align: left !important;
+  transition:
+    background 120ms ease,
+    transform 120ms ease !important;
+}
+
+.fabMenu button + button {
+  margin-top: 2px !important;
+}
+
+.fabMenu button::after {
+  content: "";
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: -1px;
+  height: 1px;
+  background: #eceff2;
+}
+
+.fabMenu button:last-child::after {
+  display: none;
+}
+
+.fabMenu button:active:not(:disabled) {
+  background: #f1f4f7 !important;
+  transform: scale(.992);
+}
+
+.fabMenu button:disabled {
+  color: #a5acb2 !important;
+  opacity: 1 !important;
+}
+
+@media (max-width: 520px) {
+  .minimalCloud .fabMenu,
+  .fabMenu {
+    width: min(344px, calc(100vw - 28px)) !important;
+    bottom: calc(86px + env(safe-area-inset-bottom)) !important;
+    border-radius: 24px !important;
+  }
+
+  .fabMenu button {
+    min-height: 56px !important;
+    padding-left: 17px !important;
+    padding-right: 17px !important;
+    font-size: 15px !important;
+  }
+}
