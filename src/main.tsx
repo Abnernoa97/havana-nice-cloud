@@ -318,6 +318,18 @@ function App() {
   const [selectedMediaKeys, setSelectedMediaKeys] = useState<string[]>([]);
   const [showMoveMedia, setShowMoveMedia] = useState(false);
   const [movingMedia, setMovingMedia] = useState(false);
+  const [mediaDragVisual, setMediaDragVisual] = useState<{
+    keys: string[];
+    key: string;
+    x: number;
+    y: number;
+    offsetX: number;
+    offsetY: number;
+    width: number;
+    height: number;
+    targetFolderKey: string | null;
+    targetMediaKey: string | null;
+  } | null>(null);
   const [deleteMediaKeys, setDeleteMediaKeys] = useState<string[] | null>(null);
   const [deletingMedia, setDeletingMedia] = useState(false);
   const [folderAction, setFolderAction] = useState<FolderRecord | null>(null);
@@ -372,7 +384,27 @@ function App() {
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const pinchDistanceRef = useRef<number | null>(null);
   const mediaLongPressTimerRef = useRef<number | null>(null);
-  const mediaLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
+  const mediaLongPressStartRef = useRef<{
+    key: string;
+    x: number;
+    y: number;
+    pointerId: number;
+    element: HTMLButtonElement;
+  } | null>(null);
+  const mediaDragRef = useRef<{
+    key: string;
+    keys: string[];
+    startX: number;
+    startY: number;
+    pointerId: number;
+    element: HTMLButtonElement;
+    moved: boolean;
+    targetFolderKey: string | null;
+    targetMediaKey: string | null;
+  } | null>(null);
+  const mediaDragGhostRef = useRef<HTMLDivElement | null>(null);
+  const mediaDragFrameRef = useRef<number | null>(null);
+  const mediaDragPendingPointRef = useRef<{ x: number; y: number } | null>(null);
   const suppressMediaClickRef = useRef<string | null>(null);
   const trashLongPressTimerRef = useRef<number | null>(null);
   const trashLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
@@ -408,7 +440,7 @@ function App() {
 
   useEffect(() => {
     const preventNativeScrollWhileDragging = (event: TouchEvent) => {
-      if (!folderDragRef.current) return;
+      if (!folderDragRef.current && !mediaDragRef.current) return;
       event.preventDefault();
     };
 
@@ -1470,36 +1502,306 @@ function App() {
     mediaLongPressStartRef.current = null;
   }
 
+  function resetMediaDrag() {
+    clearMediaLongPress();
+
+    const drag = mediaDragRef.current;
+    if (drag) {
+      try {
+        if (drag.element.hasPointerCapture?.(drag.pointerId)) {
+          drag.element.releasePointerCapture(drag.pointerId);
+        }
+      } catch {
+        // Pointer capture is best-effort in Android WebView.
+      }
+    }
+
+    if (mediaDragFrameRef.current !== null) {
+      window.cancelAnimationFrame(mediaDragFrameRef.current);
+      mediaDragFrameRef.current = null;
+    }
+
+    mediaDragPendingPointRef.current = null;
+    mediaDragRef.current = null;
+    setMediaDragVisual(null);
+    document.body.classList.remove('hnMediaDragging');
+  }
+
   function beginMediaLongPress(key: string, event: ReactPointerEvent<HTMLButtonElement>) {
-    if (selectedMediaKeys.length > 0) return;
+    if (selectedMediaKeys.length > 0 && !selectedMediaKeys.includes(key)) return;
 
     clearMediaLongPress();
+    const element = event.currentTarget;
+
     mediaLongPressStartRef.current = {
       key,
       x: event.clientX,
       y: event.clientY,
+      pointerId: event.pointerId,
+      element,
     };
 
     mediaLongPressTimerRef.current = window.setTimeout(() => {
+      const start = mediaLongPressStartRef.current;
+      if (!start || start.key !== key) return;
+
+      const dragKeys = selectedMediaKeys.length > 0
+        ? [...selectedMediaKeys]
+        : [key];
+      const rect = start.element.getBoundingClientRect();
+
       suppressMediaClickRef.current = key;
-      setSelectedMediaKeys([key]);
+      if (!selectedMediaKeys.length) setSelectedMediaKeys([key]);
       setActionMedia(null);
+
       mediaLongPressTimerRef.current = null;
       mediaLongPressStartRef.current = null;
 
-      if ('vibrate' in navigator) {
-        navigator.vibrate?.(18);
+      mediaDragRef.current = {
+        key,
+        keys: dragKeys,
+        startX: start.x,
+        startY: start.y,
+        pointerId: start.pointerId,
+        element: start.element,
+        moved: false,
+        targetFolderKey: null,
+        targetMediaKey: null,
+      };
+
+      setMediaDragVisual({
+        keys: dragKeys,
+        key,
+        x: start.x,
+        y: start.y,
+        offsetX: start.x - rect.left,
+        offsetY: start.y - rect.top,
+        width: rect.width,
+        height: rect.height,
+        targetFolderKey: null,
+        targetMediaKey: null,
+      });
+
+      document.body.classList.add('hnMediaDragging');
+
+      try {
+        start.element.setPointerCapture(start.pointerId);
+      } catch {
+        // WebView can continue without pointer capture.
       }
-    }, 430);
+
+      if ('vibrate' in navigator) navigator.vibrate?.(18);
+    }, 340);
+  }
+
+  function processMediaDragFrame() {
+    mediaDragFrameRef.current = null;
+
+    const drag = mediaDragRef.current;
+    const point = mediaDragPendingPointRef.current;
+    if (!drag || !point) return;
+
+    const ghost = mediaDragGhostRef.current;
+    if (ghost) {
+      ghost.style.setProperty('--hn-media-drag-x', `${point.x - drag.startX}px`);
+      ghost.style.setProperty('--hn-media-drag-y', `${point.y - drag.startY}px`);
+    }
+
+    if (point.y < 115) {
+      window.scrollBy({ top: -10, behavior: 'auto' });
+    } else if (point.y > window.innerHeight - 145) {
+      window.scrollBy({ top: 10, behavior: 'auto' });
+    }
+
+    const hit = document.elementFromPoint(point.x, point.y);
+    const folderTile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
+    const folderKey = folderTile?.dataset.folderKey ?? null;
+
+    if (folderKey) {
+      if (drag.targetFolderKey !== folderKey || drag.targetMediaKey !== null) {
+        drag.targetFolderKey = folderKey;
+        drag.targetMediaKey = null;
+        setMediaDragVisual((current) => current ? {
+          ...current,
+          targetFolderKey: folderKey,
+          targetMediaKey: null,
+        } : current);
+      }
+      return;
+    }
+
+    const mediaTile = hit?.closest?.('[data-media-key]') as HTMLElement | null;
+    const mediaKey = mediaTile?.dataset.mediaKey ?? null;
+    const validMediaTarget = mediaKey && !drag.keys.includes(mediaKey)
+      ? mediaKey
+      : null;
+
+    if (
+      drag.targetFolderKey !== null ||
+      drag.targetMediaKey !== validMediaTarget
+    ) {
+      drag.targetFolderKey = null;
+      drag.targetMediaKey = validMediaTarget;
+      setMediaDragVisual((current) => current ? {
+        ...current,
+        targetFolderKey: null,
+        targetMediaKey: validMediaTarget,
+      } : current);
+    }
   }
 
   function trackMediaLongPress(event: ReactPointerEvent<HTMLButtonElement>) {
-    const start = mediaLongPressStartRef.current;
-    if (!start) return;
+    const drag = mediaDragRef.current;
 
-    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) {
-      clearMediaLongPress();
+    if (!drag) {
+      const start = mediaLongPressStartRef.current;
+      if (!start) return;
+
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 20) {
+        clearMediaLongPress();
+      }
+      return;
     }
+
+    if (event.pointerId !== drag.pointerId) return;
+    event.preventDefault();
+
+    if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 6) {
+      drag.moved = true;
+    }
+
+    mediaDragPendingPointRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+    };
+
+    if (mediaDragFrameRef.current === null) {
+      mediaDragFrameRef.current = window.requestAnimationFrame(processMediaDragFrame);
+    }
+  }
+
+  async function moveDraggedMedia(keys: string[], folderKey: string) {
+    if (!keys.length || movingMedia) return;
+
+    setMovingMedia(true);
+
+    try {
+      const response = await fetch('/api/media/move', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ keys, folderKey }),
+      });
+
+      const data = await response.json().catch(() => ({})) as {
+        items?: MediaRecord[];
+        error?: string;
+      };
+
+      if (!response.ok || !data.items) {
+        throw new Error(data.error || 'No se pudieron mover los archivos.');
+      }
+
+      const movedByKey = new Map(data.items.map((item) => [item.key, item]));
+      setMediaItems((current) => current.map((item) => movedByKey.get(item.key) ?? item));
+      setSelectedMediaKeys([]);
+      setShowMoveMedia(false);
+
+      flashGalleryMessage(
+        data.items.length === 1
+          ? 'Archivo movido.'
+          : `${data.items.length} archivos movidos.`,
+      );
+    } catch (error) {
+      flashGalleryMessage(error instanceof Error ? error.message : 'No se pudieron mover los archivos.');
+    } finally {
+      setMovingMedia(false);
+    }
+  }
+
+  async function groupDraggedMedia(keys: string[], targetKey: string) {
+    if (!keys.length || movingMedia) return;
+
+    setMovingMedia(true);
+
+    try {
+      const response = await fetch('/api/media/group', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ keys, targetKey }),
+      });
+
+      const data = await response.json().catch(() => ({})) as {
+        folder?: FolderRecord;
+        items?: MediaRecord[];
+        error?: string;
+      };
+
+      if (!response.ok || !data.folder || !data.items) {
+        throw new Error(data.error || 'No se pudo crear la carpeta.');
+      }
+
+      const movedByKey = new Map(data.items.map((item) => [item.key, item]));
+      setMediaItems((current) => current.map((item) => movedByKey.get(item.key) ?? item));
+      setFolders((current) => [...current, data.folder as FolderRecord]);
+      setSelectedMediaKeys([]);
+      setShowMoveMedia(false);
+
+      setFolderAction(data.folder);
+      setFolderActionMode('rename');
+      setFolderRename(data.folder.name);
+      setShowGalleryMenu(false);
+      setShowGallerySearch(false);
+      setActionMedia(null);
+
+      flashGalleryMessage('Carpeta creada · ponle un nombre.');
+    } catch (error) {
+      flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo crear la carpeta.');
+    } finally {
+      setMovingMedia(false);
+    }
+  }
+
+  function finishMediaPointer(key: string, event: ReactPointerEvent<HTMLButtonElement>) {
+    clearMediaLongPress();
+
+    const drag = mediaDragRef.current;
+    if (!drag || drag.key !== key) return;
+
+    event.preventDefault();
+
+    const moved = drag.moved;
+    const keys = [...drag.keys];
+    const targetFolderKey = drag.targetFolderKey;
+    const targetMediaKey = drag.targetMediaKey;
+
+    resetMediaDrag();
+
+    if (!moved) return;
+
+    if (targetFolderKey) {
+      void moveDraggedMedia(keys, targetFolderKey);
+      return;
+    }
+
+    if (targetMediaKey) {
+      void groupDraggedMedia(keys, targetMediaKey);
+    }
+  }
+
+  function cancelMediaPointer() {
+    if (mediaDragRef.current) {
+      suppressMediaClickRef.current = mediaDragRef.current.key;
+      resetMediaDrag();
+      return;
+    }
+
+    clearMediaLongPress();
+  }
+
+  function leaveMediaPointer() {
+    if (!mediaDragRef.current) clearMediaLongPress();
   }
 
   function toggleTrashSelection(key: string) {
@@ -2976,6 +3278,35 @@ function App() {
         )}
       </header>
 
+      {mediaDragVisual && (() => {
+        const dragItem = mediaItems.find((item) => item.key === mediaDragVisual.key);
+        if (!dragItem) return null;
+
+        return (
+          <div
+            ref={mediaDragGhostRef}
+            className="mediaDragGhost"
+            style={{
+              left: mediaDragVisual.x - mediaDragVisual.offsetX,
+              top: mediaDragVisual.y - mediaDragVisual.offsetY,
+              width: mediaDragVisual.width,
+              height: mediaDragVisual.height,
+              '--hn-media-drag-x': '0px',
+              '--hn-media-drag-y': '0px',
+            } as CSSProperties}
+            aria-hidden="true"
+          >
+            <GalleryThumbnail item={dragItem} />
+            {dragItem.mimeType.startsWith('video/') && (
+              <span className="videoThumbPlay" aria-hidden="true">▶</span>
+            )}
+            {mediaDragVisual.keys.length > 1 && (
+              <span className="mediaDragCount">{mediaDragVisual.keys.length}</span>
+            )}
+          </div>
+        );
+      })()}
+
       {folderDragVisual && (() => {
         const dragFolder = folders.find((folder) => folder.key === folderDragVisual.key);
         if (!dragFolder) return null;
@@ -3036,7 +3367,7 @@ function App() {
             <button
               key={folder.key}
               data-folder-key={folder.key}
-              className={`contentTile folderTile samsungAlbumTile ${folderDragVisual?.key === folder.key ? 'folderDraggingSource' : ''} ${folderDragVisual?.groupTargetKey === folder.key ? 'folderGroupTarget' : ''}`}
+              className={`contentTile folderTile samsungAlbumTile ${folderDragVisual?.key === folder.key ? 'folderDraggingSource' : ''} ${folderDragVisual?.groupTargetKey === folder.key ? 'folderGroupTarget' : ''} ${mediaDragVisual?.targetFolderKey === folder.key ? 'mediaDropFolderTarget' : ''}`}
               onPointerDown={(event) => beginFolderLongPress(folder, event)}
               onPointerMove={trackFolderLongPress}
               onPointerUp={(event) => finishFolderPointer(folder, event)}
@@ -3083,16 +3414,17 @@ function App() {
 
           return (
             <article
-              className={`contentTile mediaTile ${selectedMediaKeys.includes(item.key) ? 'selected' : ''}`}
+              data-media-key={item.key}
+              className={`contentTile mediaTile ${selectedMediaKeys.includes(item.key) ? 'selected' : ''} ${mediaDragVisual?.keys.includes(item.key) ? 'mediaDraggingSource' : ''} ${mediaDragVisual?.targetMediaKey === item.key ? 'mediaDropMediaTarget' : ''}`}
               key={item.key}
             >
               <button
                 className="mediaPreview mediaOpenButton"
                 onPointerDown={(event) => beginMediaLongPress(item.key, event)}
                 onPointerMove={trackMediaLongPress}
-                onPointerUp={clearMediaLongPress}
-                onPointerCancel={clearMediaLongPress}
-                onPointerLeave={clearMediaLongPress}
+                onPointerUp={(event) => finishMediaPointer(item.key, event)}
+                onPointerCancel={cancelMediaPointer}
+                onPointerLeave={leaveMediaPointer}
                 onContextMenu={(event) => {
                   event.preventDefault();
                   if (!selectedMediaKeys.includes(item.key)) {
