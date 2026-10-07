@@ -1,4 +1,4 @@
-import { FormEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, PointerEvent as ReactPointerEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
@@ -206,6 +206,9 @@ function App() {
   const [viewerTime, setViewerTime] = useState(0);
   const [viewerDuration, setViewerDuration] = useState(0);
   const [actionMedia, setActionMedia] = useState<MediaRecord | null>(null);
+  const [selectedMediaKeys, setSelectedMediaKeys] = useState<string[]>([]);
+  const [showMoveMedia, setShowMoveMedia] = useState(false);
+  const [movingMedia, setMovingMedia] = useState(false);
   const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
   const viewerCarouselRef = useRef<HTMLDivElement>(null);
   const viewerVideoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
@@ -238,6 +241,9 @@ function App() {
   const [viewDensity, setViewDensity] = useState<0 | 1 | 2 | 3>(2);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const pinchDistanceRef = useRef<number | null>(null);
+  const mediaLongPressTimerRef = useRef<number | null>(null);
+  const mediaLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
+  const suppressMediaClickRef = useRef<string | null>(null);
 
   const loadPrivateData = useCallback(async () => {
     const [googleResponse, accountsResponse, foldersResponse, mediaResponse] = await Promise.all([
@@ -379,7 +385,18 @@ function App() {
     }
   }, [folders, currentFolderKey]);
 
+  useEffect(() => {
+    setSelectedMediaKeys([]);
+    setShowMoveMedia(false);
+    setActionMedia(null);
 
+    if (mediaLongPressTimerRef.current !== null) {
+      window.clearTimeout(mediaLongPressTimerRef.current);
+      mediaLongPressTimerRef.current = null;
+    }
+    mediaLongPressStartRef.current = null;
+    suppressMediaClickRef.current = null;
+  }, [currentFolderKey]);
 
   useEffect(() => {
     if (!window.HavanaNativeUploads?.isAvailable?.()) return;
@@ -849,6 +866,111 @@ function App() {
     }
   }
 
+  function toggleMediaSelection(key: string) {
+    setSelectedMediaKeys((current) => (
+      current.includes(key)
+        ? current.filter((entry) => entry !== key)
+        : [...current, key]
+    ));
+    setActionMedia(null);
+  }
+
+  function clearMediaLongPress() {
+    if (mediaLongPressTimerRef.current !== null) {
+      window.clearTimeout(mediaLongPressTimerRef.current);
+      mediaLongPressTimerRef.current = null;
+    }
+    mediaLongPressStartRef.current = null;
+  }
+
+  function beginMediaLongPress(key: string, event: ReactPointerEvent<HTMLButtonElement>) {
+    if (selectedMediaKeys.length > 0) return;
+
+    clearMediaLongPress();
+    mediaLongPressStartRef.current = {
+      key,
+      x: event.clientX,
+      y: event.clientY,
+    };
+
+    mediaLongPressTimerRef.current = window.setTimeout(() => {
+      suppressMediaClickRef.current = key;
+      setSelectedMediaKeys([key]);
+      setActionMedia(null);
+      mediaLongPressTimerRef.current = null;
+      mediaLongPressStartRef.current = null;
+
+      if ('vibrate' in navigator) {
+        navigator.vibrate?.(18);
+      }
+    }, 430);
+  }
+
+  function trackMediaLongPress(event: ReactPointerEvent<HTMLButtonElement>) {
+    const start = mediaLongPressStartRef.current;
+    if (!start) return;
+
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) {
+      clearMediaLongPress();
+    }
+  }
+
+  function folderDisplayPath(folder: FolderRecord) {
+    const names = [folder.name];
+    const visited = new Set([folder.key]);
+    let parentKey = folder.parentKey;
+
+    while (parentKey) {
+      const parent = folders.find((entry) => entry.key === parentKey);
+      if (!parent || visited.has(parent.key)) break;
+      visited.add(parent.key);
+      names.unshift(parent.name);
+      parentKey = parent.parentKey;
+    }
+
+    return names.join(' / ');
+  }
+
+  async function moveSelectedMedia(folderKey: string | null) {
+    if (!selectedMediaKeys.length || movingMedia) return;
+
+    setMovingMedia(true);
+    setUploadMessage('');
+
+    try {
+      const response = await fetch('/api/media/move', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          keys: selectedMediaKeys,
+          folderKey,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({})) as {
+        items?: MediaRecord[];
+        error?: string;
+      };
+
+      if (!response.ok || !data.items) {
+        throw new Error(data.error || 'No se pudieron mover los archivos.');
+      }
+
+      const movedByKey = new Map(data.items.map((item) => [item.key, item]));
+      setMediaItems((current) => current.map((item) => movedByKey.get(item.key) ?? item));
+      setUploadMessage(
+        `${data.items.length} archivo${data.items.length === 1 ? '' : 's'} movido${data.items.length === 1 ? '' : 's'}.`,
+      );
+      setSelectedMediaKeys([]);
+      setShowMoveMedia(false);
+    } catch (error) {
+      setUploadMessage(error instanceof Error ? error.message : 'No se pudieron mover los archivos.');
+    } finally {
+      setMovingMedia(false);
+    }
+  }
+
   async function logout() {
     await fetch('/api/auth/logout', {
       method: 'POST',
@@ -909,7 +1031,7 @@ function App() {
   }
 
   return (
-    <main className={`shell cloudBrowser minimalCloud ${currentFolder ? 'galleryInsideAlbum' : 'galleryAlbumsRoot'}`}>
+    <main className={`shell cloudBrowser minimalCloud ${currentFolder ? 'galleryInsideAlbum' : 'galleryAlbumsRoot'} ${selectedMediaKeys.length ? 'selectionMode' : ''}`}>
       {nativeUploadStatus?.active && (
         <div className="nativeUploadBar" role="status" aria-live="polite">
           <div>
@@ -932,7 +1054,30 @@ function App() {
       )}
 
       <header className="galleryHeader">
-        <div className="galleryTitleRow">
+        {selectedMediaKeys.length > 0 && (
+          <div className="gallerySelectionHeader">
+            <button
+              className="gallerySelectionClose"
+              onClick={() => {
+                setSelectedMediaKeys([]);
+                setShowMoveMedia(false);
+              }}
+              aria-label="Cancelar selección"
+            >
+              ×
+            </button>
+            <strong>{selectedMediaKeys.length}</strong>
+            <button
+              className="galleryMoveAction"
+              onClick={() => setShowMoveMedia(true)}
+              aria-label="Mover archivos seleccionados"
+            >
+              MOVER
+            </button>
+          </div>
+        )}
+
+        <div className={`galleryTitleRow ${selectedMediaKeys.length ? 'selectionHidden' : ''}`}>
           {currentFolder ? (
             <>
               <button
@@ -983,7 +1128,7 @@ function App() {
           </div>
         </div>
 
-        {showGallerySearch && (
+        {!selectedMediaKeys.length && showGallerySearch && (
           <div className="gallerySearchBar">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="11" cy="11" r="6.5" />
@@ -1002,7 +1147,7 @@ function App() {
           </div>
         )}
 
-        {showGalleryMenu && (
+        {!selectedMediaKeys.length && showGalleryMenu && (
           <div className="galleryViewMenu" role="menu" aria-label="Vista">
             <button className={viewDensity === 0 ? 'active' : ''} onClick={() => { setViewDensity(0); setShowGalleryMenu(false); }}>
               <span>Lista</span><i aria-hidden="true">{viewDensity === 0 ? '✓' : ''}</i>
@@ -1078,10 +1223,34 @@ function App() {
           const isVideo = item.mimeType.startsWith('video/');
 
           return (
-            <article className="contentTile mediaTile" key={item.key}>
+            <article
+              className={`contentTile mediaTile ${selectedMediaKeys.includes(item.key) ? 'selected' : ''}`}
+              key={item.key}
+            >
               <button
                 className="mediaPreview mediaOpenButton"
+                onPointerDown={(event) => beginMediaLongPress(item.key, event)}
+                onPointerMove={trackMediaLongPress}
+                onPointerUp={clearMediaLongPress}
+                onPointerCancel={clearMediaLongPress}
+                onPointerLeave={clearMediaLongPress}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  if (!selectedMediaKeys.includes(item.key)) {
+                    toggleMediaSelection(item.key);
+                  }
+                }}
                 onClick={() => {
+                  if (suppressMediaClickRef.current === item.key) {
+                    suppressMediaClickRef.current = null;
+                    return;
+                  }
+
+                  if (selectedMediaKeys.length > 0) {
+                    toggleMediaSelection(item.key);
+                    return;
+                  }
+
                   setActionMedia(null);
 
                   if (isVideo && window.HavanaNativeMedia?.isAvailable?.()) {
@@ -1152,6 +1321,10 @@ function App() {
                     {formatDuration(videoDurations[item.key])}
                   </span>
                 )}
+
+                {selectedMediaKeys.includes(item.key) && (
+                  <span className="gallerySelectionMark" aria-hidden="true">✓</span>
+                )}
               </button>
 
               <button
@@ -1211,6 +1384,66 @@ function App() {
           </div>
         )}
       </section>
+
+      {showMoveMedia && selectedMediaKeys.length > 0 && (
+        <div
+          className="moveSheetBackdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mover a álbum"
+          onClick={() => !movingMedia && setShowMoveMedia(false)}
+        >
+          <div className="moveSheet" onClick={(event) => event.stopPropagation()}>
+            <div className="moveSheetHandle" aria-hidden="true" />
+            <div className="moveSheetHeader">
+              <div>
+                <strong>Mover a álbum</strong>
+                <small>
+                  {selectedMediaKeys.length} seleccionado{selectedMediaKeys.length === 1 ? '' : 's'}
+                </small>
+              </div>
+              <button
+                onClick={() => setShowMoveMedia(false)}
+                disabled={movingMedia}
+                aria-label="Cerrar"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="moveTargets">
+              <button
+                className={currentFolderKey === null ? 'current' : ''}
+                onClick={() => void moveSelectedMedia(null)}
+                disabled={movingMedia || currentFolderKey === null}
+              >
+                <span className="moveFolderIcon" aria-hidden="true" />
+                <span>
+                  <b>Álbumes</b>
+                  <small>Raíz</small>
+                </span>
+              </button>
+
+              {folders.map((folder) => (
+                <button
+                  key={folder.key}
+                  className={currentFolderKey === folder.key ? 'current' : ''}
+                  onClick={() => void moveSelectedMedia(folder.key)}
+                  disabled={movingMedia || currentFolderKey === folder.key}
+                >
+                  <span className="moveFolderIcon" aria-hidden="true" />
+                  <span>
+                    <b>{folder.name}</b>
+                    <small>{folderDisplayPath(folder)}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {movingMedia && <div className="moveProgress">MOVIENDO…</div>}
+          </div>
+        </div>
+      )}
 
       {uploadMessage && (
         <div className={`floatingStatus ${uploadMessage.includes('subido') ? 'success' : ''}`}>
