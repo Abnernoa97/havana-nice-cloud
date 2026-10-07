@@ -87,18 +87,31 @@ class NativeVideoActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        VideoDiagnostics.install(this)
+        VideoDiagnostics.mark(this, "video:onCreate")
         enterImmersiveMode()
         showLoadingUi()
+        VideoDiagnostics.mark(this, "video:loading_ui_ready")
 
         runCatching {
             val payload = intent.getStringExtra(EXTRA_PAYLOAD).orEmpty()
             mediaCookie = intent.getStringExtra(EXTRA_COOKIE).orEmpty()
+            VideoDiagnostics.mark(
+                this,
+                "video:payload_received",
+                "chars=${payload.length};cookie=${if (mediaCookie.isBlank()) "missing" else "present"}",
+            )
             val playlist = parsePlaylist(payload)
                 ?: throw IllegalArgumentException("No llegó una lista de videos válida al reproductor.")
 
             playlistItems = playlist.items
             currentIndex = playlist.index
             val video = playlistItems[currentIndex]
+            VideoDiagnostics.mark(
+                this,
+                "video:playlist_parsed",
+                "count=${playlistItems.size};index=$currentIndex;name=${video.name.take(120)}",
+            )
 
             val httpFactory = DefaultHttpDataSource.Factory()
                 .setUserAgent("HAVANA NICE CLOUD Android")
@@ -112,11 +125,13 @@ class NativeVideoActivity : ComponentActivity() {
                     },
                 )
 
+            VideoDiagnostics.mark(this, "video:cache_opening")
             simpleCache = SimpleCache(
                 File(cacheDir, "hn_video_cache"),
                 LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
                 StandaloneDatabaseProvider(this),
             )
+            VideoDiagnostics.mark(this, "video:cache_ready")
 
             val cacheFactory = CacheDataSource.Factory()
                 .setCache(simpleCache)
@@ -133,6 +148,7 @@ class NativeVideoActivity : ComponentActivity() {
                 .setBackBuffer(15_000, true)
                 .build()
 
+            VideoDiagnostics.mark(this, "video:player_building")
             player = ExoPlayer.Builder(this)
                 .setLoadControl(loadControl)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
@@ -143,8 +159,10 @@ class NativeVideoActivity : ComponentActivity() {
                     setHandleAudioBecomingNoisy(true)
                     setWakeMode(C.WAKE_MODE_NETWORK)
                 }
+            VideoDiagnostics.mark(this, "video:player_ready")
 
             buildPlayerUi()
+            VideoDiagnostics.mark(this, "video:ui_ready")
             loadPoster(video)
 
             player.addListener(
@@ -162,6 +180,18 @@ class NativeVideoActivity : ComponentActivity() {
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         runCatching {
+                            val stateName = when (playbackState) {
+                                Player.STATE_IDLE -> "idle"
+                                Player.STATE_BUFFERING -> "buffering"
+                                Player.STATE_READY -> "ready"
+                                Player.STATE_ENDED -> "ended"
+                                else -> "unknown"
+                            }
+                            VideoDiagnostics.mark(
+                                this@NativeVideoActivity,
+                                "video:playback_$stateName",
+                            )
+
                             buffering.visibility =
                                 if (playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
 
@@ -177,11 +207,17 @@ class NativeVideoActivity : ComponentActivity() {
                     }
 
                     override fun onRenderedFirstFrame() {
+                        VideoDiagnostics.mark(this@NativeVideoActivity, "video:first_frame")
                         firstFrameRendered = true
                         posterView.visibility = View.GONE
                     }
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        VideoDiagnostics.mark(
+                            this@NativeVideoActivity,
+                            "video:item_transition",
+                            "mediaId=${mediaItem?.mediaId.orEmpty()};reason=$reason",
+                        )
                         currentIndex = player.currentMediaItemIndex.coerceIn(
                             0,
                             (playlistItems.size - 1).coerceAtLeast(0),
@@ -190,6 +226,7 @@ class NativeVideoActivity : ComponentActivity() {
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
+                        VideoDiagnostics.recordPlayerError(this@NativeVideoActivity, error)
                         showPlaybackError(error)
                     }
                 },
@@ -210,12 +247,19 @@ class NativeVideoActivity : ComponentActivity() {
                 currentIndex,
                 startPosition,
             )
+            VideoDiagnostics.mark(
+                this,
+                "video:media_items_set",
+                "count=${playlistItems.size};index=$currentIndex",
+            )
             player.prepare()
+            VideoDiagnostics.mark(this, "video:prepare_called")
             player.playWhenReady = shouldPlay
 
             handler.post(progressUpdater)
             showControls(autoHide = true)
         }.onFailure { error ->
+            VideoDiagnostics.recordThrowable(this, "video_onCreate_failure", error)
             showFatalError(error)
         }
 
@@ -811,6 +855,7 @@ class NativeVideoActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        VideoDiagnostics.mark(this, "video:onStart")
         if (resumeOnStart && ::player.isInitialized) {
             player.play()
             resumeOnStart = false
@@ -818,6 +863,7 @@ class NativeVideoActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        VideoDiagnostics.mark(this, "video:onStop")
         if (::player.isInitialized) {
             resumeOnStart = player.isPlaying
             player.pause()
@@ -839,6 +885,7 @@ class NativeVideoActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        VideoDiagnostics.mark(this, "video:onDestroy")
         handler.removeCallbacksAndMessages(null)
 
         if (::player.isInitialized) {
