@@ -22,9 +22,14 @@ object UploadStore {
         if (uris.isEmpty()) return 0
 
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val existing = readAll(context)
-            .filterNot { it.state == "DONE" }
-            .toMutableList()
+        val currentQueue = readAll(context)
+        val existing = if (currentQueue.any { it.state != "DONE" }) {
+            // Keep the whole active queue, including already-finished items, so adding
+            // another batch extends the same visible FIFO queue instead of resetting it.
+            currentQueue.toMutableList()
+        } else {
+            mutableListOf()
+        }
 
         val batchId = UUID.randomUUID().toString()
         val total = uris.size
@@ -96,16 +101,9 @@ object UploadStore {
 
     @Synchronized
     fun status(context: Context): JSONObject {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val activeBatch = prefs.getString(ACTIVE_BATCH, null)
-        val all = readAll(context)
-        val batch = if (activeBatch != null) {
-            all.filter { it.batchId == activeBatch }.sortedBy { it.order }
-        } else {
-            emptyList()
-        }
+        val queue = readAll(context)
 
-        if (batch.isEmpty()) {
+        if (queue.isEmpty()) {
             return JSONObject()
                 .put("active", false)
                 .put("total", 0)
@@ -115,24 +113,26 @@ object UploadStore {
                 .put("completed", false)
         }
 
-        val totalBytes = batch.sumOf { it.size }.coerceAtLeast(1L)
-        val sentBytes = batch.sumOf { it.uploadedBytes.coerceIn(0L, it.size) }
-        val pending = batch.firstOrNull { it.state != "DONE" }
+        val pendingIndex = queue.indexOfFirst { it.state != "DONE" }
+        val completed = pendingIndex < 0
+        val pending = if (completed) null else queue[pendingIndex]
+        val totalBytes = queue.sumOf { it.size }.coerceAtLeast(1L)
+        val sentBytes = queue.sumOf { it.uploadedBytes.coerceIn(0L, it.size) }
         val percent = ((sentBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
-        val completed = pending == null
+        val current = if (completed) queue.size else pendingIndex + 1
         val error = pending?.error
 
         return JSONObject()
             .put("active", !completed)
-            .put("total", batch.size)
-            .put("current", if (completed) batch.size else (pending?.order ?: 0) + 1)
+            .put("total", queue.size)
+            .put("current", current)
             .put("percent", if (completed) 100 else percent)
             .put(
                 "text",
                 if (completed) {
-                    "${batch.size} archivo${if (batch.size == 1) "" else "s"} subido${if (batch.size == 1) "" else "s"}"
+                    "${queue.size} archivo${if (queue.size == 1) "" else "s"} subido${if (queue.size == 1) "" else "s"}"
                 } else {
-                    "Subiendo ${(pending?.order ?: 0) + 1} de ${batch.size} · ${percent}%"
+                    "Subiendo $current de ${queue.size} · ${percent}%"
                 },
             )
             .put("completed", completed)
