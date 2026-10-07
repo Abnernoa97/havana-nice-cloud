@@ -194,12 +194,45 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async listMedia(): Promise<MediaRecord[]> {
-    const entries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
+    const [mediaEntries, folderEntries] = await Promise.all([
+      this.ctx.storage.list({ prefix: MEDIA_PREFIX }),
+      this.ctx.storage.list({ prefix: FOLDER_PREFIX }),
+    ]);
 
-    return Array.from(entries.values())
-      .map((value) => value as MediaRecord)
+    const validFolderKeys = new Set(
+      Array.from(folderEntries.values()).map((value) => (value as FolderRecord).key),
+    );
+    const records = Array.from(mediaEntries.values()).map((value) => value as MediaRecord);
+    const repairs: Record<string, MediaRecord> = {};
+
+    const visible = records
       .filter((item) => !item.trashedAt)
+      .map((item) => {
+        // Recover files that were already restored after their logical HAVANA NICE
+        // folder had been deleted. Imported Drive folders are excluded here because
+        // they can appear page-by-page during an active Drive sync.
+        if (
+          item.folderKey &&
+          !validFolderKeys.has(item.folderKey) &&
+          !item.folderKey.startsWith('gdrive-')
+        ) {
+          const repaired: MediaRecord = {
+            ...item,
+            folderKey: null,
+          };
+          repairs[`${MEDIA_PREFIX}${repaired.key}`] = repaired;
+          return repaired;
+        }
+
+        return item;
+      })
       .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+
+    if (Object.keys(repairs).length) {
+      await this.ctx.storage.put(repairs);
+    }
+
+    return visible;
   }
 
   async listTrashedMedia(): Promise<MediaRecord[]> {
@@ -223,7 +256,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
     await this.ctx.storage.delete(`${MEDIA_PREFIX}${key}`);
   }
 
-  async trashMediaFast(keys: string[], trashedAt: string): Promise<MediaRecord[]> {
+  async trashMediaFast(
+    keys: string[],
+    trashedAt: string,
+    clearFolderOnRestore = false,
+  ): Promise<MediaRecord[]> {
     const trashed: MediaRecord[] = [];
 
     for (const key of [...new Set(keys)].slice(0, 500)) {
@@ -233,6 +270,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
       const updated: MediaRecord = {
         ...record,
+        folderKey: clearFolderOnRestore ? null : record.folderKey,
         trashedAt,
         driveTrashed: false,
       };
@@ -1223,7 +1261,11 @@ export default {
         .map((item) => item.key);
 
       const trashed = affectedMediaKeys.length
-        ? await store.trashMediaFast(affectedMediaKeys, new Date().toISOString())
+        ? await store.trashMediaFast(
+            affectedMediaKeys,
+            new Date().toISOString(),
+            true,
+          )
         : [];
 
       await store.deleteFolders([...deleteKeys]);
@@ -1284,6 +1326,14 @@ export default {
       const store = googleStore(env);
       const restored: MediaRecord[] = [];
       const failed: Array<{ key: string; error: string }> = [];
+      const folders = await store.listFolders();
+      const validFolderKeys = new Set(folders.map((folder) => folder.key));
+
+      const restoreFolderKey = (media: MediaRecord) => (
+        media.folderKey && validFolderKeys.has(media.folderKey)
+          ? media.folderKey
+          : null
+      );
 
       for (const key of keys) {
         const media = await store.getMedia(key);
@@ -1293,13 +1343,24 @@ export default {
         }
 
         if (!media.trashedAt) {
-          restored.push(media);
+          const targetFolderKey = restoreFolderKey(media);
+          if (targetFolderKey !== media.folderKey) {
+            const repaired: MediaRecord = {
+              ...media,
+              folderKey: targetFolderKey,
+            };
+            await store.updateMedia(repaired);
+            restored.push(repaired);
+          } else {
+            restored.push(media);
+          }
           continue;
         }
 
         if (media.driveTrashed === false) {
           const updated: MediaRecord = {
             ...media,
+            folderKey: restoreFolderKey(media),
             trashedAt: null,
             driveTrashed: false,
           };
@@ -1336,6 +1397,7 @@ export default {
 
           const updated: MediaRecord = {
             ...media,
+            folderKey: restoreFolderKey(media),
             trashedAt: null,
             driveTrashed: false,
           };
