@@ -1529,8 +1529,11 @@ export default {
         }, { status: 409 });
       }
 
+      let syncStage = 'token';
+
       try {
         const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+        syncStage = 'root';
         let rootRemoteId = account.rootRemoteId ?? null;
 
         if (!rootRemoteId) {
@@ -1544,7 +1547,13 @@ export default {
           );
 
           if (!rootResponse.ok) {
-            return json({ error: 'google_drive_root_failed' }, { status: 502 });
+            const detail = await rootResponse.text().catch(() => '');
+            return json({
+              error: 'google_drive_root_failed',
+              stage: 'root',
+              httpStatus: rootResponse.status,
+              detail: detail.slice(0, 500),
+            }, { status: 502 });
           }
 
           const root = await rootResponse.json() as { id?: string };
@@ -1560,6 +1569,7 @@ export default {
           });
         }
 
+        syncStage = 'list';
         const driveUrl = new URL('https://www.googleapis.com/drive/v3/files');
         driveUrl.searchParams.set(
           'q',
@@ -1572,6 +1582,7 @@ export default {
         driveUrl.searchParams.set('pageSize', '40');
         driveUrl.searchParams.set('spaces', 'drive');
         driveUrl.searchParams.set('corpora', 'user');
+        driveUrl.searchParams.set('supportsAllDrives', 'true');
         driveUrl.searchParams.set('includeItemsFromAllDrives', 'true');
 
         if (body?.pageToken) {
@@ -1591,6 +1602,9 @@ export default {
             error: driveResponse.status === 403
               ? 'drive_full_access_required'
               : 'google_drive_sync_failed',
+            stage: 'list',
+            httpStatus: driveResponse.status,
+            detail: detail.slice(0, 500),
           }, { status: driveResponse.status === 403 ? 409 : 502 });
         }
 
@@ -1599,6 +1613,7 @@ export default {
           files?: DriveSyncFile[];
         };
 
+        syncStage = 'catalog';
         const counts = await store.syncDriveBatch(
           account,
           rootRemoteId,
@@ -1622,8 +1637,12 @@ export default {
           cleanup,
         });
       } catch (error) {
-        console.error('Google Drive sync failed', account.email, error);
-        return json({ error: 'google_drive_sync_failed' }, { status: 502 });
+        console.error('Google Drive sync failed', account.email, syncStage, error);
+        return json({
+          error: 'google_drive_sync_failed',
+          stage: syncStage,
+          detail: error instanceof Error ? error.message : 'unknown_sync_error',
+        }, { status: 502 });
       }
     }
 
