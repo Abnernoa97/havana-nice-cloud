@@ -4879,3 +4879,112 @@ button.viewerMediaSurface {
     font-size: 15px;
   }
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — VIDEO CRASH DIAGNOSTICS
+   Only appears when Android has a report to show.
+   ========================================================= */
+
+.videoDiagnosticBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(15 20 25 / 36%);
+  backdrop-filter: blur(3px);
+}
+
+.videoDiagnosticSheet {
+  width: min(680px, 100%);
+  max-height: min(78dvh, 760px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 28px 28px 0 0;
+  background: #fff;
+  color: #252b31;
+  box-shadow: 0 -16px 44px rgb(16 25 34 / 24%);
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  font-family: "SamsungOne", "Samsung Sans", "Roboto", system-ui, sans-serif;
+}
+
+.videoDiagnosticHandle {
+  width: 38px;
+  height: 4px;
+  flex: 0 0 auto;
+  margin: 9px auto 5px;
+  border-radius: 999px;
+  background: #d3d9de;
+}
+
+.videoDiagnosticHeader {
+  flex: 0 0 auto;
+  padding: 10px 20px 12px;
+}
+
+.videoDiagnosticHeader strong,
+.videoDiagnosticHeader small {
+  display: block;
+}
+
+.videoDiagnosticHeader strong {
+  color: #1d252c;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+.videoDiagnosticHeader small {
+  margin-top: 4px;
+  color: #858e97;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.videoDiagnosticSheet pre {
+  flex: 1 1 auto;
+  min-height: 120px;
+  margin: 0 14px;
+  padding: 14px;
+  overflow: auto;
+  border-radius: 16px;
+  background: #f3f5f7;
+  color: #313941;
+  font: 10px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overscroll-behavior: contain;
+}
+
+.videoDiagnosticActions {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 14px 16px 0;
+}
+
+.videoDiagnosticActions button {
+  min-height: 46px;
+  border: 0;
+  border-radius: 15px;
+  background: #edf3f7;
+  color: #17639b;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .035em;
+}
+
+.videoDiagnosticActions button:first-child {
+  background: #1769a2;
+  color: #fff;
+}
+
+@media (max-width: 600px) {
+  .videoDiagnosticSheet {
+    border-radius: 26px 26px 0 0;
+  }
+}
