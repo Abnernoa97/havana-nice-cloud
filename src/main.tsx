@@ -357,6 +357,7 @@ function App() {
         hnFolder: null,
         hnProfile: false,
         hnTrash: false,
+        hnTrashDelete: false,
         hnViewer: false,
         hnAi: false,
         hnCreateFolder: false,
@@ -400,6 +401,7 @@ function App() {
       setShowPlusMenu(state.hnPlus === true);
       setShowStorageInfo(state.hnProfile === true);
       setShowTrash(state.hnTrash === true);
+      if (state.hnTrashDelete !== true) setTrashDeleteKeys(null);
       setShowAiPanel(state.hnAi === true);
       setShowCreateFolder(state.hnCreateFolder === true);
       setShowInstallHelp(state.hnInstallHelp === true);
@@ -457,6 +459,15 @@ function App() {
       window.location.href,
     );
   }, [showTrash]);
+
+  useEffect(() => {
+    if (!trashDeleteKeys?.length || window.history.state?.hnTrashDelete === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnTrashDelete: true },
+      '',
+      window.location.href,
+    );
+  }, [trashDeleteKeys?.length]);
 
   useEffect(() => {
     if (!showAiPanel || window.history.state?.hnAi === true) return;
@@ -1763,6 +1774,7 @@ function App() {
           hnFolder: folderKey,
           hnProfile: false,
           hnTrash: false,
+          hnTrashDelete: false,
           hnViewer: false,
           hnAi: false,
           hnCreateFolder: false,
@@ -3091,12 +3103,11 @@ function App() {
             <h2>{trashDeleteKeys.length === 1 ? '¿Eliminar definitivamente?' : `¿Eliminar ${trashDeleteKeys.length} archivos definitivamente?`}</h2>
             <p>Se borrarán de Google Drive y ya no podrán restaurarse.</p>
             <div className="deleteMediaActions">
-              <button onClick={() => !trashBusy && setTrashDeleteKeys(null)} disabled={trashBusy}>CANCELAR</button>
+              <button onClick={() => !trashBusy && closeHistoryLayer('hnTrashDelete', () => setTrashDeleteKeys(null))} disabled={trashBusy}>CANCELAR</button>
               <button className="danger" onClick={() => void permanentlyDeleteTrashItems(trashDeleteKeys)} disabled={trashBusy}>{trashBusy ? 'BORRANDO…' : 'BORRAR DEFINITIVAMENTE'}</button>
             </div>
           </div>
         </div>
-      )}
       )}
     </main>
   );
