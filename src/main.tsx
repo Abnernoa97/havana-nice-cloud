@@ -969,15 +969,18 @@ function App() {
                   setActionMedia(null);
 
                   if (isVideo && window.HavanaNativeMedia?.isAvailable?.()) {
+                    const videos = visibleMedia.filter((entry) => entry.mimeType.startsWith('video/'));
+                    const nativeIndex = videos.findIndex((entry) => entry.key === item.key);
+
                     window.HavanaNativeMedia.openVideos(
                       JSON.stringify({
-                        index: 0,
-                        items: [{
-                          key: item.key,
-                          name: item.name,
-                          url: `/api/media/${encodeURIComponent(item.key)}/content`,
-                          posterUrl: `/api/media/${encodeURIComponent(item.key)}/thumbnail`,
-                        }],
+                        index: Math.max(0, nativeIndex),
+                        items: videos.map((video) => ({
+                          key: video.key,
+                          name: video.name,
+                          url: `/api/media/${encodeURIComponent(video.key)}/content`,
+                          posterUrl: `/api/media/${encodeURIComponent(video.key)}/thumbnail`,
+                        })),
                       }),
                     );
                     return;
