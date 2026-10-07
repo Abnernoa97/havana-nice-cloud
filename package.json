@@ -7,20 +7,20 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy": "npm run build && wrangler deploy",
-    "postinstall": "vite build"
+    "deploy": "wrangler deploy"
   },
   "dependencies": {
     "react": "latest",
     "react-dom": "latest"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "latest",
     "@cloudflare/workers-types": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "@vitejs/plugin-react": "latest",
     "typescript": "latest",
     "vite": "latest",
-    "wrangler": "4.86.0"
+    "wrangler": "latest"
   }
 }

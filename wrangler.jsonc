@@ -1,9 +1,12 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "havana-nice-cloud",
-  "compatibility_date": "2026-04-26",
+  "compatibility_date": "2026-10-05",
   "main": "./worker/index.ts",
   "keep_vars": true,
+  "secrets": {
+    "required": ["GOOGLE_CLIENT_SECRET"]
+  },
   "durable_objects": {
     "bindings": [
       {
@@ -12,8 +15,13 @@
       }
     ]
   },
+  "exports": {
+    "GoogleAccountStore": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  },
   "assets": {
-    "directory": "./dist/client",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   }
