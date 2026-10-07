@@ -264,6 +264,26 @@ function App() {
   const suppressFolderClickRef = useRef<string | null>(null);
 
   const loadPrivateData = useCallback(async () => {
+    const bootstrapResponse = await fetch('/api/bootstrap', {
+      credentials: 'same-origin',
+    }).catch(() => null);
+
+    if (bootstrapResponse?.ok) {
+      const data = await bootstrapResponse.json() as {
+        google: GoogleStatus;
+        accounts: GoogleAccount[];
+        folders: FolderRecord[];
+        items: MediaRecord[];
+      };
+
+      setGoogleStatus(data.google);
+      setGoogleAccounts(data.accounts);
+      setFolders(data.folders);
+      setMediaItems(data.items);
+      return;
+    }
+
+    // Compatibility fallback if an older Worker is still propagating.
     const [googleResponse, accountsResponse, foldersResponse, mediaResponse] = await Promise.all([
       fetch('/api/oauth/google/status', { credentials: 'same-origin' }),
       fetch('/api/google/accounts', { credentials: 'same-origin' }),
@@ -312,6 +332,29 @@ function App() {
       window.location.href,
     );
   }, [showStorageInfo]);
+
+  useEffect(() => {
+    if (viewerIndex === null) return;
+    if (typeof Image === 'undefined') return;
+
+    const connection = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }).connection;
+
+    if (connection?.saveData) return;
+    if (connection?.effectiveType && /(^|-)2g$/.test(connection.effectiveType)) return;
+
+    const neighbors = [
+      visibleMedia[viewerIndex - 1],
+      visibleMedia[viewerIndex + 1],
+    ].filter((item): item is MediaRecord => Boolean(item && item.mimeType.startsWith('image/')));
+
+    neighbors.forEach((item) => {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = `/api/media/${encodeURIComponent(item.key)}/content`;
+    });
+  }, [viewerIndex, visibleMedia]);
 
   useEffect(() => {
     const readNativeDiagnostic = () => {
@@ -1622,38 +1665,23 @@ function App() {
                 }}
                 aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
               >
-                {isVideo ? (
-                  <video
-                    src={`/api/media/${encodeURIComponent(item.key)}/content`}
-                    poster={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                    preload="metadata"
-                    muted
-                    playsInline
-                    onLoadedMetadata={(event) => {
-                      const duration = event.currentTarget.duration;
-                      if (Number.isFinite(duration) && duration > 0) {
-                        setVideoDurations((current) => (
-                          current[item.key] === duration
-                            ? current
-                            : { ...current, [item.key]: duration }
-                        ));
-                      }
-                    }}
-                  />
-                ) : (
-                  <img
-                    src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                    alt={item.name}
-                    loading="lazy"
-                    decoding="async"
-                    onError={(event) => {
-                      const image = event.currentTarget;
-                      const fallback = `/api/media/${encodeURIComponent(item.key)}/content`;
-                      if (image.src.endsWith('/thumbnail')) {
-                        image.src = fallback;
-                      }
-                    }}
-                  />
+                <img
+                  src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                  alt={item.name}
+                  loading="lazy"
+                  decoding="async"
+                  onError={(event) => {
+                    if (isVideo) return;
+                    const image = event.currentTarget;
+                    const fallback = `/api/media/${encodeURIComponent(item.key)}/content`;
+                    if (image.src.endsWith('/thumbnail')) {
+                      image.src = fallback;
+                    }
+                  }}
+                />
+
+                {isVideo && (
+                  <span className="videoThumbPlay" aria-hidden="true">▶</span>
                 )}
 
                 {isVideo && formatDuration(videoDurations[item.key]) && (
