@@ -489,7 +489,7 @@ async function getDriveAccount(accessToken: string) {
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     const accessPassword = getAppAccessPassword(env);
     const authenticated = await isAuthenticated(request, env);
@@ -592,6 +592,30 @@ export default {
 
     if (!authenticated) {
       return json({ error: 'authentication_required' }, { status: 401 });
+    }
+
+    if (url.pathname === '/api/bootstrap' && request.method === 'GET') {
+      const store = googleStore(env);
+      const [accounts, folders, items] = await Promise.all([
+        store.listGoogleAccounts(),
+        store.listFolders(),
+        store.listMedia(),
+      ]);
+
+      return json({
+        google: {
+          configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+          callback: `${url.origin}/api/oauth/google/callback`,
+          scope: DRIVE_SCOPE,
+        },
+        accounts,
+        folders,
+        items,
+      }, {
+        headers: {
+          'cache-control': 'private, no-cache',
+        },
+      });
     }
 
     if (url.pathname === '/api/oauth/google/status') {
@@ -822,6 +846,22 @@ export default {
     const mediaThumbnailMatch = url.pathname.match(/^\/api\/media\/([^/]+)\/thumbnail$/);
     if (mediaThumbnailMatch && request.method === 'GET') {
       const mediaKey = decodeURIComponent(mediaThumbnailMatch[1]);
+      const thumbnailCache = caches.default;
+      const thumbnailCacheKey = new Request(
+        `${url.origin}/__hn_thumb_cache/${encodeURIComponent(mediaKey)}`,
+        { method: 'GET' },
+      );
+      const cachedThumbnail = await thumbnailCache.match(thumbnailCacheKey);
+
+      if (cachedThumbnail) {
+        const headers = new Headers(cachedThumbnail.headers);
+        headers.set('x-hn-thumbnail-cache', 'HIT');
+        return new Response(cachedThumbnail.body, {
+          status: cachedThumbnail.status,
+          headers,
+        });
+      }
+
       const store = googleStore(env);
       const media = await store.getMedia(mediaKey);
 
@@ -873,14 +913,28 @@ export default {
           'content-type',
           thumbnailResponse.headers.get('content-type') || 'image/jpeg',
         );
-        headers.set('cache-control', 'private, max-age=86400');
+        // Tiny derived previews are safe to keep at the edge. Originals remain only in Drive.
+        headers.set('cache-control', 'public, max-age=86400, s-maxage=604800, immutable');
+        headers.set('x-hn-thumbnail-cache', 'MISS');
         const contentLength = thumbnailResponse.headers.get('content-length');
         if (contentLength) headers.set('content-length', contentLength);
 
-        return new Response(thumbnailResponse.body, {
+        const response = new Response(thumbnailResponse.body, {
           status: 200,
           headers,
         });
+
+        ctx.waitUntil(
+          thumbnailCache.put(
+            thumbnailCacheKey,
+            new Response(response.clone().body, {
+              status: 200,
+              headers: response.headers,
+            }),
+          ),
+        );
+
+        return response;
       } catch (error) {
         console.error('Thumbnail proxy failed', media.key, error);
         return new Response(null, { status: 404 });

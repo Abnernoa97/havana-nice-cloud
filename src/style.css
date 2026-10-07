@@ -4988,3 +4988,30 @@ button.viewerMediaSurface {
     border-radius: 26px 26px 0 0;
   }
 }
+
+
+/* HN CLOUD — FAST VIDEO THUMBNAIL */
+.videoThumbPlay {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 48%);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+}
+
+.galleryInsideAlbum .contentCollection.view-small .videoThumbPlay {
+  width: 22px;
+  height: 22px;
+  font-size: 9px;
+}
