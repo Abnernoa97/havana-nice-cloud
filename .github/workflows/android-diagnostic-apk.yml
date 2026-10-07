@@ -49,8 +49,8 @@ jobs:
               "applicationId 'com.havananice.cloud.diagnostic'",
           )
           text = text.replace(
-              "versionName '1.1.9'",
-              "versionName '1.1.9-diag'",
+              "versionName '1.1.10'",
+              "versionName '1.1.10-diag'",
           )
           gradle.write_text(text)
 
@@ -68,7 +68,7 @@ jobs:
         run: |
           cd android
           bash build-media3-apk.sh
-          cp HAVANA-NICE-CLOUD-Media3-v1.1.9-debug.apk HAVANA-NICE-CLOUD-DIAG.apk
+          cp HAVANA-NICE-CLOUD-Media3-v1.1.10-debug.apk HAVANA-NICE-CLOUD-DIAG.apk
 
       - name: Publish diagnostic APK
         env:
