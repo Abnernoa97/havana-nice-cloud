@@ -134,6 +134,26 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return await this.ctx.storage.get<MediaRecord>(`${MEDIA_PREFIX}${key}`) ?? null;
   }
 
+  async moveMedia(keys: string[], folderKey: string | null): Promise<MediaRecord[]> {
+    const moved: MediaRecord[] = [];
+
+    for (const key of [...new Set(keys)].slice(0, 500)) {
+      const storageKey = `${MEDIA_PREFIX}${key}`;
+      const record = await this.ctx.storage.get<MediaRecord>(storageKey);
+      if (!record) continue;
+
+      const updated: MediaRecord = {
+        ...record,
+        folderKey,
+      };
+
+      await this.ctx.storage.put(storageKey, updated);
+      moved.push(updated);
+    }
+
+    return moved;
+  }
+
   async registerUploadSession(record: UploadSessionRecord): Promise<void> {
     await this.ctx.storage.put(`${UPLOAD_PREFIX}${record.key}`, record);
   }
@@ -623,6 +643,44 @@ export default {
         await store.registerFolder(record);
         return json({ folder: record }, { status: 201 });
       }
+    }
+
+    if (url.pathname === '/api/media/move' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as {
+        keys?: unknown;
+        folderKey?: unknown;
+      } | null;
+
+      const keys = Array.isArray(body?.keys)
+        ? body.keys.filter((key): key is string => typeof key === 'string' && key.trim().length > 0)
+        : [];
+      const folderKey =
+        body?.folderKey === null || body?.folderKey === undefined
+          ? null
+          : typeof body.folderKey === 'string'
+            ? body.folderKey.trim() || null
+            : null;
+
+      if (!keys.length || keys.length > 500) {
+        return json({ error: 'invalid_media_selection' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+
+      if (folderKey) {
+        const folders = await store.listFolders();
+        if (!folders.some((folder) => folder.key === folderKey)) {
+          return json({ error: 'folder_not_found' }, { status: 400 });
+        }
+      }
+
+      const items = await store.moveMedia(keys, folderKey);
+
+      if (!items.length) {
+        return json({ error: 'media_not_found' }, { status: 404 });
+      }
+
+      return json({ items });
     }
 
     if (url.pathname === '/api/media') {
