@@ -6470,3 +6470,268 @@ button.viewerMediaSurface {
     width: 168px !important;
   }
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — VIEWER — GALAXY ONE UI POLISH
+   Web viewer only. Native Android video player untouched.
+   ========================================================= */
+
+.mediaViewerScreen {
+  background: #000 !important;
+  animation: hnViewerIn 180ms ease-out both;
+}
+
+@keyframes hnViewerIn {
+  from {
+    opacity: 0;
+    transform: scale(1.012);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.viewerChrome {
+  transition:
+    opacity 170ms ease,
+    transform 170ms ease;
+}
+
+.viewerChrome.is-hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.viewerTopBar.is-hidden {
+  transform: translateY(-10px);
+}
+
+.viewerBottomBar.is-hidden,
+.viewerTimeline.is-hidden {
+  transform: translate(-50%, 10px);
+}
+
+.mediaViewerSlide,
+.viewerMediaSurface {
+  background: #000 !important;
+}
+
+.viewerTopBar {
+  min-height: 64px !important;
+  grid-template-columns: 48px minmax(0, 1fr) 48px !important;
+  padding:
+    max(10px, env(safe-area-inset-top))
+    10px
+    8px !important;
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 72%), rgb(0 0 0 / 20%), transparent) !important;
+}
+
+.viewerClose {
+  width: 42px !important;
+  height: 42px !important;
+  background: transparent !important;
+  color: #fff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.viewerClose svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.viewerTopMeta {
+  grid-column: 2;
+  min-width: 0;
+  justify-self: center;
+  text-align: center;
+  font-family:
+    "SamsungOne",
+    "Samsung Sans",
+    "Roboto",
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+.viewerTopMeta strong,
+.viewerTopMeta small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewerTopMeta strong {
+  max-width: min(64vw, 520px);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.viewerTopMeta small {
+  margin-top: 3px;
+  color: rgb(255 255 255 / 62%);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+}
+
+.mediaCarousel.photoZoomed {
+  overflow-x: hidden !important;
+  scroll-snap-type: none !important;
+}
+
+.photoSurface {
+  cursor: zoom-in;
+}
+
+.photoSurface.is-zoomed {
+  cursor: zoom-out;
+}
+
+.viewerImage {
+  transition: transform 220ms cubic-bezier(.2,.7,.2,1);
+  transform-origin: center center;
+}
+
+.photoSurface.is-zoomed .viewerImage {
+  will-change: transform;
+}
+
+.viewerPlay {
+  width: 58px !important;
+  height: 58px !important;
+  border: 0 !important;
+  background: rgb(255 255 255 / 84%) !important;
+  color: #101010 !important;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 22%);
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+}
+
+.viewerBottomBar {
+  position: fixed;
+  left: 50%;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  z-index: 146;
+  width: min(430px, calc(100vw - 28px));
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+  padding: 7px 8px;
+  border-radius: 22px;
+  background: rgb(18 18 18 / 72%);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 22%);
+  backdrop-filter: blur(16px) saturate(1.05);
+  -webkit-backdrop-filter: blur(16px) saturate(1.05);
+}
+
+.viewerBottomBar button {
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: rgb(255 255 255 / 88%);
+  font-family:
+    "SamsungOne",
+    "Samsung Sans",
+    "Roboto",
+    system-ui,
+    sans-serif;
+}
+
+.viewerBottomBar button:active {
+  background: rgb(255 255 255 / 10%);
+}
+
+.viewerBottomBar button.danger {
+  color: #ff7770;
+}
+
+.viewerBottomBar svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.viewerBottomBar span {
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.viewerTimeline {
+  bottom: calc(max(8px, env(safe-area-inset-bottom)) + 66px) !important;
+  width: min(620px, calc(100vw - 28px)) !important;
+  min-height: 36px;
+  padding: 7px 10px !important;
+  border-radius: 18px !important;
+  background: rgb(18 18 18 / 64%) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+}
+
+.viewerTimeline span {
+  color: rgb(255 255 255 / 75%) !important;
+  font-size: 9px !important;
+}
+
+.viewerTimeline input[type="range"] {
+  accent-color: #ffffff !important;
+}
+
+@media (max-width: 520px) {
+  .viewerTopBar {
+    min-height: 58px !important;
+    padding-top: max(8px, env(safe-area-inset-top)) !important;
+  }
+
+  .viewerClose {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  .viewerClose svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .viewerTopMeta strong {
+    max-width: 58vw;
+    font-size: 12px;
+  }
+
+  .viewerBottomBar {
+    width: calc(100vw - 20px);
+    bottom: max(7px, env(safe-area-inset-bottom));
+    border-radius: 20px;
+  }
+
+  .viewerBottomBar button {
+    min-height: 46px;
+  }
+
+  .viewerTimeline {
+    bottom: calc(max(7px, env(safe-area-inset-bottom)) + 64px) !important;
+    width: calc(100vw - 20px) !important;
+  }
+}
