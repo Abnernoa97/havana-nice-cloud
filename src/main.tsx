@@ -3016,8 +3016,22 @@ function App() {
       </nav>
 
       {showCreateFolder && (
-        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Crear carpeta">
-          <form className="modal folderModal" onSubmit={createFolder}>
+        <div
+          className="backdrop createFolderBackdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Crear carpeta"
+          onPointerDown={(event) => {
+            if (event.target !== event.currentTarget) return;
+            setNewFolderName('');
+            closeHistoryLayer('hnCreateFolder', () => setShowCreateFolder(false));
+          }}
+        >
+          <form
+            className="modal folderModal samsungFolderModal"
+            onSubmit={createFolder}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
             <small>NUEVA CARPETA</small>
             <h2>Crear carpeta</h2>
             <input
