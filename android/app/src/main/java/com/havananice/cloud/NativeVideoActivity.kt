@@ -2,7 +2,6 @@ package com.havananice.cloud
 
 import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -152,8 +151,7 @@ class NativeVideoActivity : ComponentActivity() {
                 object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         runCatching {
-                            playIndicator.text = if (player.playbackState == Player.STATE_ENDED) "↻" else "▶"
-                            updatePlayIndicatorVisibility()
+                            playIndicator.text = if (isPlaying) "Ⅱ" else "▶"
                             if (isPlaying) {
                                 scheduleControlsHide()
                             } else {
@@ -174,7 +172,6 @@ class NativeVideoActivity : ComponentActivity() {
                             if (playbackState == Player.STATE_ENDED) {
                                 playIndicator.text = "↻"
                                 showControls(autoHide = false)
-                                updatePlayIndicatorVisibility()
                             }
                         }
                     }
@@ -321,12 +318,10 @@ class NativeVideoActivity : ComponentActivity() {
                 override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                     val width = playerView.width.takeIf { it > 0 }
                         ?: resources.displayMetrics.widthPixels
-                    val leftEdge = width * 0.32f
-                    val rightEdge = width * 0.68f
 
                     return when {
-                        e.x <= leftEdge -> changeVideo(-1)
-                        e.x >= rightEdge -> changeVideo(1)
+                        e.x < width * 0.30f -> changeVideo(-1)
+                        e.x > width * 0.70f -> changeVideo(1)
                         else -> {
                             togglePlayback()
                             showControls(autoHide = player.isPlaying)
@@ -426,16 +421,12 @@ class NativeVideoActivity : ComponentActivity() {
         )
 
         playIndicator = TextView(this).apply {
-            text = "▶"
-            textSize = 24f
+            text = "Ⅱ"
+            textSize = 27f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.argb(138, 0, 0, 0))
-                setStroke(dp(1), Color.argb(92, 255, 255, 255))
-            }
-            setPadding(dp(3), 0, 0, 0)
+            setBackgroundColor(Color.TRANSPARENT)
+            setShadowLayer(dp(2).toFloat(), 0f, dp(1).toFloat(), Color.argb(180, 0, 0, 0))
             setOnClickListener {
                 togglePlayback()
                 showControls(autoHide = player.isPlaying)
@@ -652,13 +643,7 @@ class NativeVideoActivity : ComponentActivity() {
 
         topBar.visibility = visibility
         timeline.visibility = visibility
-        updatePlayIndicatorVisibility()
-    }
-
-    private fun updatePlayIndicatorVisibility() {
-        if (!::playIndicator.isInitialized || !::player.isInitialized) return
-        playIndicator.visibility =
-            if (controlsVisible && !player.isPlaying) View.VISIBLE else View.GONE
+        playIndicator.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
     private fun updateProgress() {
