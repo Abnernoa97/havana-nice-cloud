@@ -77,6 +77,10 @@ class MainActivity : ComponentActivity() {
                 NativeMediaBridge(this@MainActivity),
                 "HavanaNativeMedia",
             )
+            addJavascriptInterface(
+                NativeDownloadBridge(this@MainActivity),
+                "HavanaNativeDownloads",
+            )
         }
 
         setContentView(webView)
