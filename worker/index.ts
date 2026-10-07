@@ -267,6 +267,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     let folderCount = 0;
     let mediaCount = 0;
     let updatedCount = 0;
+    const pendingWrites: Record<string, FolderRecord | MediaRecord> = {};
 
     for (const file of files) {
       if (!file.id || !file.mimeType) continue;
@@ -289,7 +290,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
           driveSyncRunId: runId,
         };
 
-        await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
+        pendingWrites[`${FOLDER_PREFIX}${record.key}`] = record;
         folderCount += 1;
         continue;
       }
@@ -316,7 +317,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
           driveSyncRunId: runId,
         };
 
-        await this.ctx.storage.put(`${MEDIA_PREFIX}${updated.key}`, updated);
+        pendingWrites[`${MEDIA_PREFIX}${updated.key}`] = updated;
         updatedCount += 1;
         continue;
       }
@@ -338,9 +339,13 @@ export class GoogleAccountStore extends DurableObject<Env> {
         driveSyncRunId: runId,
       };
 
-      await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
+      pendingWrites[`${MEDIA_PREFIX}${record.key}`] = record;
       existingByRemote.set(file.id, record);
       mediaCount += 1;
+    }
+
+    if (Object.keys(pendingWrites).length) {
+      await this.ctx.storage.put(pendingWrites);
     }
 
     return {
@@ -1564,7 +1569,7 @@ export default {
           'fields',
           'nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,parents)',
         );
-        driveUrl.searchParams.set('pageSize', '250');
+        driveUrl.searchParams.set('pageSize', '40');
         driveUrl.searchParams.set('spaces', 'drive');
         driveUrl.searchParams.set('corpora', 'user');
         driveUrl.searchParams.set('includeItemsFromAllDrives', 'true');
