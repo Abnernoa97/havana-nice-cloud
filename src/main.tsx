@@ -42,6 +42,12 @@ declare global {
       isAvailable(): boolean;
       downloadItems(payload: string): number;
     };
+    HavanaNativeDiagnostics?: {
+      isAvailable(): boolean;
+      getReport(): string;
+      clearReport(): void;
+      copyReport(): boolean;
+    };
   }
 }
 
@@ -246,6 +252,7 @@ function App() {
   );
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [nativeUploadStatus, setNativeUploadStatus] = useState<NativeUploadStatus | null>(null);
+  const [nativeVideoDiagnostic, setNativeVideoDiagnostic] = useState<string | null>(null);
   const [viewDensity, setViewDensity] = useState<0 | 1 | 2 | 3>(2);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const pinchDistanceRef = useRef<number | null>(null);
@@ -305,6 +312,25 @@ function App() {
       window.location.href,
     );
   }, [showStorageInfo]);
+
+  useEffect(() => {
+    const readNativeDiagnostic = () => {
+      try {
+        if (!window.HavanaNativeDiagnostics?.isAvailable?.()) return;
+        const report = window.HavanaNativeDiagnostics.getReport?.().trim();
+        setNativeVideoDiagnostic(report || null);
+      } catch {
+        // Diagnostics are best-effort and must never block the app.
+      }
+    };
+
+    readNativeDiagnostic();
+    window.addEventListener('hn-native-diagnostics', readNativeDiagnostic);
+
+    return () => {
+      window.removeEventListener('hn-native-diagnostics', readNativeDiagnostic);
+    };
+  }, []);
 
   useEffect(() => {
     const handleBeforeInstall = (event: Event) => {
@@ -1104,6 +1130,38 @@ function App() {
     return names.join(' / ');
   }
 
+  async function copyNativeVideoDiagnostic() {
+    if (!nativeVideoDiagnostic) return;
+
+    let copied = false;
+
+    try {
+      copied = window.HavanaNativeDiagnostics?.copyReport?.() === true;
+    } catch {
+      copied = false;
+    }
+
+    if (!copied) {
+      try {
+        await navigator.clipboard.writeText(nativeVideoDiagnostic);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+
+    flashGalleryMessage(copied ? 'Diagnóstico copiado.' : 'No se pudo copiar el diagnóstico.');
+  }
+
+  function dismissNativeVideoDiagnostic() {
+    try {
+      window.HavanaNativeDiagnostics?.clearReport?.();
+    } catch {
+      // Clearing is best-effort.
+    }
+    setNativeVideoDiagnostic(null);
+  }
+
   function flashGalleryMessage(message: string) {
     setUploadMessage(message);
     window.setTimeout(() => {
@@ -1272,6 +1330,25 @@ function App() {
 
   return (
     <main className={`shell cloudBrowser minimalCloud ${currentFolder ? 'galleryInsideAlbum' : 'galleryAlbumsRoot'} ${selectedMediaKeys.length ? 'selectionMode' : ''}`}>
+      {nativeVideoDiagnostic && (
+        <div className="videoDiagnosticBackdrop" role="dialog" aria-modal="true" aria-label="Diagnóstico del reproductor">
+          <div className="videoDiagnosticSheet">
+            <div className="videoDiagnosticHandle" aria-hidden="true" />
+            <div className="videoDiagnosticHeader">
+              <div>
+                <strong>Diagnóstico del reproductor</strong>
+                <small>Android detectó información útil del último cierre.</small>
+              </div>
+            </div>
+            <pre>{nativeVideoDiagnostic}</pre>
+            <div className="videoDiagnosticActions">
+              <button onClick={() => void copyNativeVideoDiagnostic()}>COPIAR</button>
+              <button onClick={dismissNativeVideoDiagnostic}>OCULTAR</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {nativeUploadStatus?.active && (
         <div className="nativeUploadBar" role="status" aria-live="polite">
           <div>
