@@ -212,6 +212,8 @@ function App() {
   const [trashItems, setTrashItems] = useState<MediaRecord[]>([]);
   const [trashBusy, setTrashBusy] = useState(false);
   const [trashViewerKey, setTrashViewerKey] = useState<string | null>(null);
+  const [trashSelectedKeys, setTrashSelectedKeys] = useState<string[]>([]);
+  const [showTrashViewMenu, setShowTrashViewMenu] = useState(false);
   const [trashDeleteKeys, setTrashDeleteKeys] = useState<string[] | null>(null);
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [showGallerySearch, setShowGallerySearch] = useState(false);
@@ -268,6 +270,9 @@ function App() {
   const mediaLongPressTimerRef = useRef<number | null>(null);
   const mediaLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
   const suppressMediaClickRef = useRef<string | null>(null);
+  const trashLongPressTimerRef = useRef<number | null>(null);
+  const trashLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
+  const suppressTrashClickRef = useRef<string | null>(null);
   const folderLongPressTimerRef = useRef<number | null>(null);
   const folderLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
   const suppressFolderClickRef = useRef<string | null>(null);
@@ -360,6 +365,8 @@ function App() {
         hnProfile: false,
         hnTrash: false,
         hnTrashViewerKey: null,
+        hnTrashSelection: false,
+        hnTrashViewMenu: false,
         hnTrashDelete: false,
         hnViewer: false,
         hnAi: false,
@@ -407,6 +414,8 @@ function App() {
       setTrashViewerKey(
         typeof state.hnTrashViewerKey === 'string' ? state.hnTrashViewerKey : null,
       );
+      if (state.hnTrashSelection !== true) setTrashSelectedKeys([]);
+      setShowTrashViewMenu(state.hnTrashViewMenu === true);
       if (state.hnTrashDelete !== true) setTrashDeleteKeys(null);
       setShowAiPanel(state.hnAi === true);
       setShowCreateFolder(state.hnCreateFolder === true);
@@ -474,6 +483,24 @@ function App() {
       window.location.href,
     );
   }, [trashViewerKey]);
+
+  useEffect(() => {
+    if (!trashSelectedKeys.length || window.history.state?.hnTrashSelection === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnTrashSelection: true },
+      '',
+      window.location.href,
+    );
+  }, [trashSelectedKeys.length]);
+
+  useEffect(() => {
+    if (!showTrashViewMenu || window.history.state?.hnTrashViewMenu === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnTrashViewMenu: true },
+      '',
+      window.location.href,
+    );
+  }, [showTrashViewMenu]);
 
   useEffect(() => {
     if (!trashDeleteKeys?.length || window.history.state?.hnTrashDelete === true) return;
@@ -1271,6 +1298,53 @@ function App() {
     }
   }
 
+  function toggleTrashSelection(key: string) {
+    setTrashSelectedKeys((current) => (
+      current.includes(key)
+        ? current.filter((entry) => entry !== key)
+        : [...current, key]
+    ));
+    setShowTrashViewMenu(false);
+  }
+
+  function clearTrashLongPress() {
+    if (trashLongPressTimerRef.current !== null) {
+      window.clearTimeout(trashLongPressTimerRef.current);
+      trashLongPressTimerRef.current = null;
+    }
+    trashLongPressStartRef.current = null;
+  }
+
+  function beginTrashLongPress(key: string, event: ReactPointerEvent<HTMLButtonElement>) {
+    if (trashSelectedKeys.length > 0) return;
+
+    clearTrashLongPress();
+    trashLongPressStartRef.current = {
+      key,
+      x: event.clientX,
+      y: event.clientY,
+    };
+
+    trashLongPressTimerRef.current = window.setTimeout(() => {
+      suppressTrashClickRef.current = key;
+      setTrashSelectedKeys([key]);
+      setShowTrashViewMenu(false);
+      trashLongPressTimerRef.current = null;
+      trashLongPressStartRef.current = null;
+
+      if ('vibrate' in navigator) navigator.vibrate?.(18);
+    }, 430);
+  }
+
+  function trackTrashLongPress(event: ReactPointerEvent<HTMLButtonElement>) {
+    const start = trashLongPressStartRef.current;
+    if (!start) return;
+
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) {
+      clearTrashLongPress();
+    }
+  }
+
   function clearFolderLongPress() {
     if (folderLongPressTimerRef.current !== null) {
       window.clearTimeout(folderLongPressTimerRef.current);
@@ -1584,6 +1658,7 @@ function App() {
       if (restoredItems.length) {
         const restoredKeys = new Set(restoredItems.map((item) => item.key));
         setTrashItems((current) => current.filter((item) => !restoredKeys.has(item.key)));
+        setTrashSelectedKeys((current) => current.filter((key) => !restoredKeys.has(key)));
         setMediaItems((current) => {
           const currentKeys = new Set(current.map((item) => item.key));
           return [
@@ -1640,6 +1715,7 @@ function App() {
       if (deletedKeys.length) {
         const deleted = new Set(deletedKeys);
         setTrashItems((current) => current.filter((item) => !deleted.has(item.key)));
+        setTrashSelectedKeys((current) => current.filter((key) => !deleted.has(key)));
         await loadPrivateData();
       }
 
@@ -1811,6 +1887,8 @@ function App() {
           hnProfile: false,
           hnTrash: false,
           hnTrashViewerKey: null,
+          hnTrashSelection: false,
+          hnTrashViewMenu: false,
           hnTrashDelete: false,
           hnViewer: false,
           hnAi: false,
@@ -3093,54 +3171,162 @@ function App() {
                 </section>
               </>
             ) : (
-              <section className="galaxyTrashScreen" aria-label="Papelera">
-                <header className="galaxyTrashHeader">
-                  <button className="galaxyProfileBack" onClick={() => closeHistoryLayer('hnTrash', () => setShowTrash(false))} aria-label="Volver a Perfil">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12 15 19.5" /></svg>
-                  </button>
-                  <div><h1>Papelera</h1><small>{trashItems.length} archivo{trashItems.length === 1 ? '' : 's'}</small></div>
-                  {trashItems.length > 0 && <button className="galaxyEmptyTrash" onClick={() => setTrashDeleteKeys(trashItems.map((item) => item.key))} disabled={trashBusy}>VACIAR</button>}
+              <section className="galaxyTrashScreen trashGalleryScreen" aria-label="Papelera">
+                <header className="trashGalleryHeader">
+                  {trashSelectedKeys.length > 0 ? (
+                    <div className="gallerySelectionHeader trashSelectionHeader">
+                      <button
+                        className="gallerySelectionClose"
+                        onClick={() => closeHistoryLayer('hnTrashSelection', () => setTrashSelectedKeys([]))}
+                        aria-label="Cancelar selección"
+                      >
+                        ×
+                      </button>
+                      <strong>{trashSelectedKeys.length}</strong>
+                      <div className="gallerySelectionActions">
+                        <button
+                          className="trashRestoreAction"
+                          onClick={() => void restoreTrashItems(trashSelectedKeys)}
+                          disabled={trashBusy}
+                        >
+                          RESTAURAR
+                        </button>
+                        <button
+                          className="galleryDeleteAction"
+                          onClick={() => setTrashDeleteKeys(trashSelectedKeys)}
+                          disabled={trashBusy}
+                        >
+                          BORRAR
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="galleryTitleRow trashTitleRow">
+                      <button
+                        className="galleryBack"
+                        onClick={() => closeHistoryLayer('hnTrash', () => setShowTrash(false))}
+                        aria-label="Volver a Perfil"
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M15 4.5 7.5 12 15 19.5" />
+                        </svg>
+                      </button>
+                      <div className="trashTitleText">
+                        <h1>Papelera</h1>
+                        <small>{trashItems.length} archivo{trashItems.length === 1 ? '' : 's'}</small>
+                      </div>
+                      <div className="galleryHeaderActions">
+                        {trashItems.length > 0 && (
+                          <button
+                            className="trashEmptyHeaderAction"
+                            onClick={() => setTrashDeleteKeys(trashItems.map((item) => item.key))}
+                            disabled={trashBusy}
+                          >
+                            VACIAR
+                          </button>
+                        )}
+                        <button
+                          onClick={() => {
+                            if (showTrashViewMenu) {
+                              closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false));
+                            } else {
+                              setShowTrashViewMenu(true);
+                            }
+                          }}
+                          aria-label="Opciones de vista"
+                          title="Opciones de vista"
+                        >
+                          ⋮
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {!trashSelectedKeys.length && showTrashViewMenu && (
+                    <div className="galleryViewMenu trashViewMenu" role="menu" aria-label="Vista de Papelera">
+                      <button className={viewDensity === 0 ? 'active' : ''} onClick={() => { setViewDensity(0); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
+                        <span>Lista</span><i aria-hidden="true">{viewDensity === 0 ? '✓' : ''}</i>
+                      </button>
+                      <button className={viewDensity === 1 ? 'active' : ''} onClick={() => { setViewDensity(1); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
+                        <span>Grande</span><i aria-hidden="true">{viewDensity === 1 ? '✓' : ''}</i>
+                      </button>
+                      <button className={viewDensity === 2 ? 'active' : ''} onClick={() => { setViewDensity(2); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
+                        <span>Mediana</span><i aria-hidden="true">{viewDensity === 2 ? '✓' : ''}</i>
+                      </button>
+                      <button className={viewDensity === 3 ? 'active' : ''} onClick={() => { setViewDensity(3); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
+                        <span>Pequeña</span><i aria-hidden="true">{viewDensity === 3 ? '✓' : ''}</i>
+                      </button>
+                    </div>
+                  )}
                 </header>
 
-                <div className="galaxyTrashInfo">Los archivos permanecen aquí hasta que los restaures o los elimines definitivamente.</div>
+                <div className="galaxyTrashInfo trashGalleryInfo">
+                  Papelera · restaura o elimina definitivamente cuando quieras.
+                </div>
 
                 {trashItems.length ? (
-                  <div className="galaxyTrashGrid">
-                    {trashItems.map((item) => (
-                      <article className="galaxyTrashItem" key={item.key}>
-                        <button
-                          className="galaxyTrashThumbButton"
-                          onClick={() => setTrashViewerKey(item.key)}
-                          aria-label={`Abrir ${item.name}`}
-                        >
-                          <div className="galaxyTrashThumb">
+                  <section
+                    className={`contentCollection ${viewModeClass} insideAlbumCollection mediaOnly trashCollection ${trashSelectedKeys.length ? 'selectionMode' : ''}`}
+                    onTouchStart={handleGalleryTouchStart}
+                    onTouchMove={handleGalleryTouchMove}
+                    onTouchEnd={handleGalleryTouchEnd}
+                    onTouchCancel={handleGalleryTouchEnd}
+                  >
+                    {trashItems.map((item) => {
+                      const isVideo = item.mimeType.startsWith('video/');
+                      const selected = trashSelectedKeys.includes(item.key);
+
+                      return (
+                        <article className={`contentTile mediaTile ${selected ? 'selected' : ''}`} key={item.key}>
+                          <button
+                            className="mediaPreview mediaOpenButton"
+                            onPointerDown={(event) => beginTrashLongPress(item.key, event)}
+                            onPointerMove={trackTrashLongPress}
+                            onPointerUp={clearTrashLongPress}
+                            onPointerCancel={clearTrashLongPress}
+                            onPointerLeave={clearTrashLongPress}
+                            onContextMenu={(event) => {
+                              event.preventDefault();
+                              if (!selected) toggleTrashSelection(item.key);
+                            }}
+                            onClick={() => {
+                              if (suppressTrashClickRef.current === item.key) {
+                                suppressTrashClickRef.current = null;
+                                return;
+                              }
+                              if (trashSelectedKeys.length > 0) {
+                                toggleTrashSelection(item.key);
+                                return;
+                              }
+                              setTrashViewerKey(item.key);
+                            }}
+                            aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
+                          >
                             <img
                               src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
                               alt={item.name}
                               loading="lazy"
                               decoding="async"
                               onError={(event) => {
-                                if (!item.mimeType.startsWith('image/')) return;
+                                if (isVideo) return;
                                 const image = event.currentTarget;
                                 const fallback = `/api/media/${encodeURIComponent(item.key)}/content`;
-                                if (image.src !== new URL(fallback, window.location.href).href) {
-                                  image.src = fallback;
-                                }
+                                if (image.src !== new URL(fallback, window.location.href).href) image.src = fallback;
                               }}
                             />
-                            {item.mimeType.startsWith('video/') && <span className="videoThumbPlay" aria-hidden="true">▶</span>}
+                            {isVideo && <span className="videoThumbPlay" aria-hidden="true">▶</span>}
+                            {selected && <span className="gallerySelectionMark" aria-hidden="true">✓</span>}
+                          </button>
+                          <div className="tileMeta mediaInfo trashMediaInfo">
+                            <b>{item.name}</b>
+                            <small>{formatFileSize(item.size)}</small>
                           </div>
-                        </button>
-                        <div className="galaxyTrashMeta">
-                          <b>{item.name}</b>
-                          <small>{formatFileSize(item.size)}{item.trashedAt ? ` · ${new Date(item.trashedAt).toLocaleDateString('es-MX')}` : ''}</small>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
+                        </article>
+                      );
+                    })}
+                  </section>
                 ) : (
-                  <div className="galaxyTrashEmpty">
-                    <span className="galaxyTrashEmptyIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9v8M12 9v8M16 9v8" /><path d="M5 6h14M9 6l1-2h4l1 2M7 6l1 14h8l1-14" /></svg></span>
+                  <div className="emptyCloud unifiedEmpty trashEmptyGallery">
                     <h2>La Papelera está vacía</h2>
                     <p>Los archivos que borres desde la galería aparecerán aquí.</p>
                   </div>
