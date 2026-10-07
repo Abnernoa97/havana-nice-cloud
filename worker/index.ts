@@ -1503,6 +1503,64 @@ export default {
       return json({ deletedKeys, failed });
     }
 
+    if (url.pathname === '/api/media/group' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as {
+        keys?: unknown;
+        targetKey?: unknown;
+      } | null;
+
+      const keys = Array.isArray(body?.keys)
+        ? [...new Set(body.keys.filter(
+            (key): key is string => typeof key === 'string' && key.trim().length > 0,
+          ))]
+        : [];
+      const targetKey = typeof body?.targetKey === 'string' ? body.targetKey.trim() : '';
+
+      if (!keys.length || keys.length > 500 || !targetKey || keys.includes(targetKey)) {
+        return json({ error: 'invalid_media_group' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const sourceItems = (await Promise.all(keys.map((key) => store.getMedia(key))))
+        .filter((item): item is MediaRecord => Boolean(item && !item.trashedAt));
+      const target = await store.getMedia(targetKey);
+
+      if (sourceItems.length !== keys.length || !target || target.trashedAt) {
+        return json({ error: 'media_not_found' }, { status: 404 });
+      }
+
+      const parentKey = target.folderKey ?? null;
+      if (sourceItems.some((item) => (item.folderKey ?? null) !== parentKey)) {
+        return json({ error: 'media_must_share_parent' }, { status: 409 });
+      }
+
+      const folders = await store.listFolders();
+      const siblingOrders = folders
+        .filter((folder) => folder.parentKey === parentKey)
+        .map((folder) => folder.sortOrder)
+        .filter((value): value is number => Number.isFinite(value));
+
+      const folder: FolderRecord = {
+        key: crypto.randomUUID(),
+        name: 'Nueva carpeta',
+        parentKey,
+        createdAt: new Date().toISOString(),
+        sortOrder: siblingOrders.length ? Math.max(...siblingOrders) + 1 : undefined,
+      };
+
+      await store.registerFolder(folder);
+
+      const moveKeys = [...keys, targetKey];
+      const items = await store.moveMedia(moveKeys, folder.key);
+
+      if (items.length !== moveKeys.length) {
+        await store.deleteFolders([folder.key]);
+        return json({ error: 'media_group_move_failed' }, { status: 500 });
+      }
+
+      return json({ folder, items }, { status: 201 });
+    }
+
     if (url.pathname === '/api/media/move' && request.method === 'POST') {
       const body = await request.json().catch(() => null) as {
         keys?: unknown;
