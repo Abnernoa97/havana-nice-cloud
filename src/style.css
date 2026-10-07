@@ -7080,3 +7080,134 @@ body.hnFolderDragging .samsungAlbumTile {
   }
 }
 
+
+/* =========================================================
+   HAVANA NICE CLOUD — SAMSUNG MEDIA DRAG / DROP
+   ========================================================= */
+
+.mediaOpenButton {
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+body.hnMediaDragging {
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior: contain;
+}
+
+.mediaTile {
+  transition:
+    opacity 110ms ease,
+    transform 130ms cubic-bezier(.2,.8,.2,1);
+}
+
+.mediaTile.mediaDraggingSource {
+  opacity: .16;
+  transform: scale(.975);
+}
+
+.samsungAlbumTile.mediaDropFolderTarget .albumCover {
+  transform: scale(1.045);
+  box-shadow:
+    0 0 0 4px rgb(23 105 162 / 24%),
+    0 10px 24px rgb(23 105 162 / 16%);
+}
+
+.samsungAlbumTile.mediaDropFolderTarget .albumMeta b {
+  color: #1769a2;
+}
+
+.mediaTile.mediaDropMediaTarget .mediaPreview {
+  transform: scale(1.035);
+  box-shadow:
+    0 0 0 4px rgb(23 105 162 / 24%),
+    0 10px 22px rgb(23 105 162 / 14%);
+}
+
+.mediaTile.mediaDropMediaTarget .mediaPreview::after {
+  content: "NUEVA CARPETA";
+  position: absolute;
+  inset: auto 7px 7px;
+  z-index: 5;
+  min-height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgb(23 105 162 / 88%);
+  color: #fff;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: .07em;
+  pointer-events: none;
+}
+
+.mediaPreview {
+  transition:
+    transform 150ms cubic-bezier(.2,.8,.2,1),
+    box-shadow 150ms ease;
+}
+
+.mediaDragGhost {
+  position: fixed;
+  z-index: 185;
+  overflow: hidden;
+  border-radius: 16px;
+  pointer-events: none;
+  opacity: .98;
+  background: #e9edf1;
+  transform:
+    translate3d(var(--hn-media-drag-x, 0px), var(--hn-media-drag-y, 0px), 0)
+    scale(1.035)
+    rotate(.12deg);
+  transform-origin: center center;
+  filter: drop-shadow(0 12px 18px rgb(24 34 44 / 22%));
+  will-change: transform;
+  backface-visibility: hidden;
+  contain: layout paint style;
+}
+
+.mediaDragGhost .galleryThumbImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mediaDragGhost .videoThumbPlay {
+  z-index: 3;
+}
+
+.mediaDragCount {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 5;
+  min-width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  padding: 0 7px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #1769a2;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  box-sizing: border-box;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 18%);
+}
+
+body.hnMediaDragging .mediaDetailsButton {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mediaTile,
+  .mediaPreview,
+  .mediaDragGhost {
+    transition: none !important;
+  }
+}
+
