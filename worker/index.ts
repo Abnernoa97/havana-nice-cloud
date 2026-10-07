@@ -1097,6 +1097,7 @@ export default {
       const body = await request.json().catch(() => null) as {
         sourceKey?: unknown;
         targetKey?: unknown;
+        orderedKeys?: unknown;
       } | null;
 
       const sourceKey = typeof body?.sourceKey === 'string' ? body.sourceKey.trim() : '';
@@ -1120,9 +1121,19 @@ export default {
       }
 
       const parentKey = source.parentKey;
-      const siblings = folders
-        .filter((folder) => folder.parentKey === parentKey)
-        .sort(compareFolderDisplayOrder);
+      const siblingPool = folders.filter((folder) => folder.parentKey === parentKey);
+      const requestedOrder = Array.isArray(body?.orderedKeys)
+        ? [...new Set(body.orderedKeys.filter(
+            (key): key is string => typeof key === 'string' && key.trim().length > 0,
+          ))]
+        : [];
+      const siblingKeys = new Set(siblingPool.map((folder) => folder.key));
+      const useRequestedOrder = requestedOrder.length === siblingPool.length
+        && requestedOrder.every((key) => siblingKeys.has(key));
+      const byKey = new Map(siblingPool.map((folder) => [folder.key, folder]));
+      const siblings = useRequestedOrder
+        ? requestedOrder.map((key) => byKey.get(key) as FolderRecord)
+        : siblingPool.sort(compareFolderDisplayOrder);
 
       const sourceIndex = siblings.findIndex((folder) => folder.key === sourceKey);
       const targetIndex = siblings.findIndex((folder) => folder.key === targetKey);
