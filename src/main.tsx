@@ -308,7 +308,7 @@ function App() {
   const [deleteMediaKeys, setDeleteMediaKeys] = useState<string[] | null>(null);
   const [deletingMedia, setDeletingMedia] = useState(false);
   const [folderAction, setFolderAction] = useState<FolderRecord | null>(null);
-  const [folderActionMode, setFolderActionMode] = useState<'details' | 'rename' | 'move'>('details');
+  const [folderActionMode, setFolderActionMode] = useState<'details' | 'rename' | 'move' | 'delete'>('details');
   const [folderRename, setFolderRename] = useState('');
   const [folderBusy, setFolderBusy] = useState(false);
   const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
@@ -1634,6 +1634,59 @@ function App() {
     }
   }
 
+  async function deleteFolderAction() {
+    if (!folderAction || folderBusy) return;
+
+    setFolderBusy(true);
+
+    try {
+      const response = await fetch('/api/folders/delete', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ key: folderAction.key }),
+      });
+
+      const data = await response.json().catch(() => ({})) as {
+        ok?: boolean;
+        deletedFolderKeys?: string[];
+        trashedMediaKeys?: string[];
+        error?: string;
+      };
+
+      if (!response.ok || !data.ok) {
+        if (data.error === 'google_drive_account_root_not_deletable') {
+          throw new Error('La carpeta principal de una cuenta de Google Drive no se puede borrar desde aquí.');
+        }
+        throw new Error(data.error || 'No se pudo borrar la carpeta.');
+      }
+
+      const deletedFolderKeys = new Set(data.deletedFolderKeys ?? [folderAction.key]);
+      const trashedMediaKeys = new Set(data.trashedMediaKeys ?? []);
+
+      setFolders((current) => current.filter((entry) => !deletedFolderKeys.has(entry.key)));
+      setMediaItems((current) => current.filter((item) => !trashedMediaKeys.has(item.key)));
+
+      if (currentFolderKey && deletedFolderKeys.has(currentFolderKey)) {
+        setCurrentFolderKey(folderAction.parentKey);
+      }
+
+      setFolderAction(null);
+      setFolderActionMode('details');
+      await loadTrashItems();
+
+      flashGalleryMessage(
+        trashedMediaKeys.size
+          ? 'Carpeta borrada · archivos enviados a Papelera.'
+          : 'Carpeta borrada.',
+      );
+    } catch (error) {
+      flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo borrar la carpeta.');
+    } finally {
+      setFolderBusy(false);
+    }
+  }
+
   function folderDisplayPath(folder: FolderRecord) {
     const names = [folder.name];
     const visited = new Set([folder.key]);
@@ -2920,6 +2973,12 @@ function App() {
                     <button onClick={() => setFolderActionMode('move')}>
                       MOVER
                     </button>
+                    <button
+                      className="folderDeleteAction"
+                      onClick={() => setFolderActionMode('delete')}
+                    >
+                      BORRAR
+                    </button>
                   </div>
                 </>
               )}
@@ -3006,6 +3065,32 @@ function App() {
                   </div>
 
                   {folderBusy && <div className="folderActionProgress">MOVIENDO…</div>}
+                </div>
+              )}
+
+              {folderActionMode === 'delete' && (
+                <div className="folderDeletePanel">
+                  <strong>¿Borrar “{folderAction.name}”?</strong>
+                  <p>
+                    {stats.files > 0 || stats.subfolders > 0
+                      ? `También se quitarán ${stats.subfolders} subálbum${stats.subfolders === 1 ? '' : 'es'} y ${stats.files} archivo${stats.files === 1 ? '' : 's'} de esta carpeta. Los archivos irán a Papelera.`
+                      : 'La carpeta está vacía y se eliminará de HAVANA NICE CLOUD.'}
+                  </p>
+                  <div>
+                    <button
+                      onClick={() => setFolderActionMode('details')}
+                      disabled={folderBusy}
+                    >
+                      CANCELAR
+                    </button>
+                    <button
+                      className="danger"
+                      onClick={() => void deleteFolderAction()}
+                      disabled={folderBusy}
+                    >
+                      {folderBusy ? 'BORRANDO…' : 'BORRAR'}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
