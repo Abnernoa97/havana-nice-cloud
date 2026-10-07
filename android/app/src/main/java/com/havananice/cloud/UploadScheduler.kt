@@ -19,7 +19,7 @@ object UploadScheduler {
 
         WorkManager.getInstance(context).enqueueUniqueWork(
             AppConfig.UPLOAD_WORK_NAME,
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request,
         )
     }
