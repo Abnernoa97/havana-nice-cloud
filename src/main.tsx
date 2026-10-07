@@ -1558,6 +1558,10 @@ function App() {
         flashGalleryMessage('No se pudieron borrar los archivos.');
       }
 
+      if (deletedKeys.length) {
+        await loadPrivateData();
+      }
+
       setDeleteMediaKeys(null);
 
       if (window.history.state?.hnDeleteConfirm === true) {
