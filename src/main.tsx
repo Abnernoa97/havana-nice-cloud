@@ -1,4 +1,4 @@
-import { FormEvent, PointerEvent as ReactPointerEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
@@ -398,10 +398,29 @@ function App() {
   const folderDragOrderRef = useRef<string[] | null>(null);
   const folderGroupHoverTimerRef = useRef<number | null>(null);
   const folderGroupHoverKeyRef = useRef<string | null>(null);
+  const folderDragGhostRef = useRef<HTMLDivElement | null>(null);
+  const folderDragFrameRef = useRef<number | null>(null);
+  const folderDragPendingPointRef = useRef<{ x: number; y: number } | null>(null);
   const suppressFolderClickRef = useRef<string | null>(null);
   const navigationHistoryReadyRef = useRef(false);
   const oauthAutoSyncStartedRef = useRef(false);
   const nativeUploadProgressRef = useRef<{ current: number; completed: boolean } | null>(null);
+
+  useEffect(() => {
+    const preventNativeScrollWhileDragging = (event: TouchEvent) => {
+      if (!folderDragRef.current) return;
+      event.preventDefault();
+    };
+
+    document.addEventListener('touchmove', preventNativeScrollWhileDragging, {
+      passive: false,
+      capture: true,
+    });
+
+    return () => {
+      document.removeEventListener('touchmove', preventNativeScrollWhileDragging, true);
+    };
+  }, []);
 
   const loadTrashItems = useCallback(async () => {
     const response = await fetch('/api/trash', {
@@ -1566,6 +1585,11 @@ function App() {
       }
     }
 
+    if (folderDragFrameRef.current !== null) {
+      window.cancelAnimationFrame(folderDragFrameRef.current);
+      folderDragFrameRef.current = null;
+    }
+    folderDragPendingPointRef.current = null;
     folderDragRef.current = null;
     folderDragOrderRef.current = null;
     setFolderDragVisual(null);
@@ -1649,7 +1673,7 @@ function App() {
       }
 
       if ('vibrate' in navigator) navigator.vibrate?.(18);
-    }, 430);
+    }, 340);
   }
 
   function scheduleFolderGroupTarget(targetKey: string) {
@@ -1671,10 +1695,10 @@ function App() {
       folderGroupHoverTimerRef.current = null;
 
       if ('vibrate' in navigator) navigator.vibrate?.(10);
-    }, 420);
+    }, 360);
   }
 
-  function reorderFolderDragAround(targetKey: string, event: ReactPointerEvent<HTMLButtonElement>) {
+  function reorderFolderDragAround(targetKey: string, clientX: number, clientY: number) {
     const drag = folderDragRef.current;
     const order = folderDragOrderRef.current;
     if (!drag || !order || targetKey === drag.key) return;
@@ -1691,10 +1715,10 @@ function App() {
 
     const centerX = rect.left + rect.width / 2;
     const centerY = rect.top + rect.height / 2;
-    const verticalDistance = event.clientY - centerY;
+    const verticalDistance = clientY - centerY;
     const placeAfter = Math.abs(verticalDistance) > rect.height * 0.22
       ? verticalDistance > 0
-      : event.clientX > centerX;
+      : clientX > centerX;
 
     const insertIndex = Math.max(
       0,
@@ -1708,44 +1732,28 @@ function App() {
     setFolderDragOrder(withoutSource);
   }
 
-  function trackFolderLongPress(event: ReactPointerEvent<HTMLButtonElement>) {
+  function processFolderDragFrame() {
+    folderDragFrameRef.current = null;
+
     const drag = folderDragRef.current;
+    const point = folderDragPendingPointRef.current;
+    if (!drag || !point) return;
 
-    if (!drag) {
-      const start = folderLongPressStartRef.current;
-      if (!start) return;
-
-      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) {
-        clearFolderLongPress();
-      }
-      return;
+    const ghost = folderDragGhostRef.current;
+    if (ghost) {
+      const dx = point.x - drag.startX;
+      const dy = point.y - drag.startY;
+      ghost.style.setProperty('--hn-drag-x', `${dx}px`);
+      ghost.style.setProperty('--hn-drag-y', `${dy}px`);
     }
 
-    if (event.pointerId !== drag.pointerId) return;
-    event.preventDefault();
-
-    if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 8) {
-      drag.moved = true;
+    if (point.y < 115) {
+      window.scrollBy({ top: -10, behavior: 'auto' });
+    } else if (point.y > window.innerHeight - 145) {
+      window.scrollBy({ top: 10, behavior: 'auto' });
     }
 
-    setFolderDragVisual((current) => (
-      current
-        ? {
-            ...current,
-            x: event.clientX,
-            y: event.clientY,
-            groupTargetKey: drag.groupTargetKey,
-          }
-        : current
-    ));
-
-    if (event.clientY < 115) {
-      window.scrollBy({ top: -12, behavior: 'auto' });
-    } else if (event.clientY > window.innerHeight - 145) {
-      window.scrollBy({ top: 12, behavior: 'auto' });
-    }
-
-    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    const hit = document.elementFromPoint(point.x, point.y);
     const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
     const targetKey = tile?.dataset.folderKey ?? null;
 
@@ -1758,10 +1766,10 @@ function App() {
     const coverRect = cover?.getBoundingClientRect();
     const inGroupZone = Boolean(
       coverRect &&
-      event.clientX > coverRect.left + coverRect.width * 0.22 &&
-      event.clientX < coverRect.right - coverRect.width * 0.22 &&
-      event.clientY > coverRect.top + coverRect.height * 0.18 &&
-      event.clientY < coverRect.bottom - coverRect.height * 0.18
+      point.x > coverRect.left + coverRect.width * 0.22 &&
+      point.x < coverRect.right - coverRect.width * 0.22 &&
+      point.y > coverRect.top + coverRect.height * 0.18 &&
+      point.y < coverRect.bottom - coverRect.height * 0.18
     );
 
     if (inGroupZone) {
@@ -1770,7 +1778,37 @@ function App() {
     }
 
     clearFolderGroupHover();
-    reorderFolderDragAround(targetKey, event);
+    reorderFolderDragAround(targetKey, point.x, point.y);
+  }
+
+  function trackFolderLongPress(event: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = folderDragRef.current;
+
+    if (!drag) {
+      const start = folderLongPressStartRef.current;
+      if (!start) return;
+
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 20) {
+        clearFolderLongPress();
+      }
+      return;
+    }
+
+    if (event.pointerId !== drag.pointerId) return;
+    event.preventDefault();
+
+    if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 6) {
+      drag.moved = true;
+    }
+
+    folderDragPendingPointRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+    };
+
+    if (folderDragFrameRef.current === null) {
+      folderDragFrameRef.current = window.requestAnimationFrame(processFolderDragFrame);
+    }
   }
 
   async function persistFolderOrder(orderedKeys: string[]) {
@@ -2950,12 +2988,15 @@ function App() {
 
         return (
           <div
+            ref={folderDragGhostRef}
             className="folderDragGhost"
             style={{
               left: folderDragVisual.x - folderDragVisual.offsetX,
               top: folderDragVisual.y - folderDragVisual.offsetY,
               width: folderDragVisual.width,
-            }}
+              '--hn-drag-x': '0px',
+              '--hn-drag-y': '0px',
+            } as CSSProperties}
             aria-hidden="true"
           >
             <span className={'folderPreview albumCover albumCover-' + Math.max(1, dragMedia.length)}>
