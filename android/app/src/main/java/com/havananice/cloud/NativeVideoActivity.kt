@@ -1,42 +1,77 @@
 package com.havananice.cloud
 
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.GestureDetector
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 @UnstableApi
 class NativeVideoActivity : ComponentActivity() {
     private lateinit var player: ExoPlayer
     private lateinit var playerView: PlayerView
+    private lateinit var posterView: ImageView
+    private lateinit var buffering: ProgressBar
     private lateinit var playIndicator: TextView
+    private lateinit var seekFeedback: TextView
+    private lateinit var topBar: LinearLayout
     private lateinit var timeline: LinearLayout
     private lateinit var currentTime: TextView
     private lateinit var durationTime: TextView
     private lateinit var seekBar: SeekBar
+    private lateinit var simpleCache: SimpleCache
 
     private val handler = Handler(Looper.getMainLooper())
     private var userSeeking = false
+    private var controlsVisible = true
+    private var resumeOnStart = false
+    private var firstFrameRendered = false
+
+    private val hideControls = Runnable {
+        if (::player.isInitialized && player.isPlaying) {
+            setControlsVisible(false)
+        }
+    }
+
+    private val clearSeekFeedback = Runnable {
+        if (::seekFeedback.isInitialized) {
+            seekFeedback.visibility = View.GONE
+        }
+    }
 
     private val progressUpdater = object : Runnable {
         override fun run() {
@@ -47,12 +82,10 @@ class NativeVideoActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
+        enterImmersiveMode()
         showLoadingUi()
 
         runCatching {
-            enterImmersiveMode()
-
             val payload = intent.getStringExtra(EXTRA_PAYLOAD).orEmpty()
             val cookie = intent.getStringExtra(EXTRA_COOKIE).orEmpty()
             val video = parseSelectedVideo(payload)
@@ -60,6 +93,9 @@ class NativeVideoActivity : ComponentActivity() {
 
             val httpFactory = DefaultHttpDataSource.Factory()
                 .setUserAgent("HAVANA NICE CLOUD Android")
+                .setConnectTimeoutMs(15_000)
+                .setReadTimeoutMs(45_000)
+                .setAllowCrossProtocolRedirects(true)
                 .setDefaultRequestProperties(
                     buildMap {
                         if (cookie.isNotBlank()) put("Cookie", cookie)
@@ -67,46 +103,96 @@ class NativeVideoActivity : ComponentActivity() {
                     },
                 )
 
-            player = ExoPlayer.Builder(this)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            simpleCache = SimpleCache(
+                File(cacheDir, "hn_video_cache"),
+                LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
+                StandaloneDatabaseProvider(this),
+            )
+
+            val cacheFactory = CacheDataSource.Factory()
+                .setCache(simpleCache)
+                .setUpstreamDataSourceFactory(httpFactory)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    15_000,
+                    50_000,
+                    750,
+                    1_500,
+                )
+                .setBackBuffer(15_000, true)
                 .build()
 
-            buildPlayerUi()
+            player = ExoPlayer.Builder(this)
+                .setLoadControl(loadControl)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
+                .setSeekBackIncrementMs(10_000)
+                .setSeekForwardIncrementMs(10_000)
+                .build()
+                .apply {
+                    setHandleAudioBecomingNoisy(true)
+                    setWakeMode(C.WAKE_MODE_NETWORK)
+                }
+
+            buildPlayerUi(video.name)
+            loadPoster(video.posterUrl, cookie)
+
+            player.addListener(
+                object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        runCatching {
+                            playIndicator.text = if (isPlaying) "Ⅱ" else "▶"
+                            if (isPlaying) {
+                                scheduleControlsHide()
+                            } else {
+                                showControls(autoHide = false)
+                            }
+                        }
+                    }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        runCatching {
+                            buffering.visibility =
+                                if (playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
+
+                            if (playbackState == Player.STATE_READY) {
+                                updateProgress()
+                            }
+
+                            if (playbackState == Player.STATE_ENDED) {
+                                playIndicator.text = "↻"
+                                showControls(autoHide = false)
+                            }
+                        }
+                    }
+
+                    override fun onRenderedFirstFrame() {
+                        firstFrameRendered = true
+                        posterView.visibility = View.GONE
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        showPlaybackError(error)
+                    }
+                },
+            )
+
+            val startPosition = savedInstanceState?.getLong(STATE_POSITION, 0L) ?: 0L
+            val shouldPlay = savedInstanceState?.getBoolean(STATE_PLAYING, true) ?: true
 
             player.setMediaItem(
                 MediaItem.Builder()
                     .setMediaId(video.key)
                     .setUri(video.url)
                     .build(),
+                startPosition,
             )
-            player.playWhenReady = false
             player.prepare()
-
-            player.addListener(
-                object : Player.Listener {
-                    override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        runCatching {
-                            playIndicator.text = "▶"
-                            playIndicator.visibility = if (isPlaying) View.GONE else View.VISIBLE
-                        }
-                    }
-
-                    override fun onPlaybackStateChanged(playbackState: Int) {
-                        runCatching {
-                            if (playbackState == Player.STATE_READY) {
-                                timeline.visibility = View.VISIBLE
-                                updateProgress()
-                            }
-                        }
-                    }
-
-                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                        showPlaybackError(error)
-                    }
-                },
-            )
+            player.playWhenReady = shouldPlay
 
             handler.post(progressUpdater)
+            showControls(autoHide = true)
         }.onFailure { error ->
             showFatalError(error)
         }
@@ -126,38 +212,44 @@ class NativeVideoActivity : ComponentActivity() {
             setBackgroundColor(Color.BLACK)
         }
 
-        val loading = TextView(this).apply {
-            text = "CARGANDO VIDEO…"
-            setTextColor(Color.argb(180, 255, 255, 255))
-            textSize = 11f
-            gravity = Gravity.CENTER
+        val loading = ProgressBar(this).apply {
+            isIndeterminate = true
         }
 
         root.addView(
             loading,
+            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER),
+        )
+
+        setContentView(root)
+    }
+
+    private fun buildPlayerUi(title: String) {
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+        }
+
+        posterView = ImageView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+
+        root.addView(
+            posterView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             ),
         )
 
-        setContentView(root)
-    }
-
-    private fun buildPlayerUi() {
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-        }
-
         playerView = PlayerView(this).apply {
             useController = false
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-            setShutterBackgroundColor(Color.BLACK)
-            setBackgroundColor(Color.BLACK)
+            setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+            setShutterBackgroundColor(Color.TRANSPARENT)
+            setBackgroundColor(Color.TRANSPARENT)
             player = this@NativeVideoActivity.player
-            isClickable = true
-            setOnClickListener { togglePlayback() }
+            keepScreenOn = true
         }
 
         root.addView(
@@ -168,13 +260,111 @@ class NativeVideoActivity : ComponentActivity() {
             ),
         )
 
+        buffering = ProgressBar(this).apply {
+            isIndeterminate = true
+            visibility = View.VISIBLE
+        }
+
+        root.addView(
+            buffering,
+            FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER),
+        )
+
+        seekFeedback = TextView(this).apply {
+            visibility = View.GONE
+            gravity = Gravity.CENTER
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.argb(135, 0, 0, 0))
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+        }
+
+        root.addView(
+            seekFeedback,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER,
+            ),
+        )
+
+        val gestureDetector = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean = true
+
+                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                    if (controlsVisible) {
+                        setControlsVisible(false)
+                    } else {
+                        showControls(autoHide = player.isPlaying)
+                    }
+                    return true
+                }
+
+                override fun onDoubleTap(e: MotionEvent): Boolean {
+                    val width = playerView.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+                    val delta = if (e.x < width / 2f) -10_000L else 10_000L
+                    seekBy(delta)
+                    return true
+                }
+            },
+        )
+
+        playerView.setOnTouchListener { _, event ->
+            gestureDetector.onTouchEvent(event)
+            true
+        }
+
+        topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setBackgroundColor(Color.argb(92, 0, 0, 0))
+        }
+
+        val close = TextView(this).apply {
+            text = "×"
+            textSize = 30f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setOnClickListener { finish() }
+        }
+
+        val titleView = TextView(this).apply {
+            text = title.ifBlank { "VIDEO" }
+            maxLines = 1
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+        }
+
+        topBar.addView(close, LinearLayout.LayoutParams(dp(44), dp(44)))
+        topBar.addView(
+            titleView,
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginStart = dp(4)
+                marginEnd = dp(48)
+            },
+        )
+
+        root.addView(
+            topBar,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(60),
+                Gravity.TOP,
+            ),
+        )
+
         playIndicator = TextView(this).apply {
-            text = "▶"
-            textSize = 28f
+            text = "Ⅱ"
+            textSize = 27f
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(25, 21, 17))
-            setBackgroundColor(Color.argb(205, 246, 240, 232))
-            alpha = 0.94f
+            setBackgroundColor(Color.argb(216, 246, 240, 232))
+            alpha = 0.96f
             setOnClickListener { togglePlayback() }
         }
 
@@ -183,37 +373,22 @@ class NativeVideoActivity : ComponentActivity() {
             FrameLayout.LayoutParams(dp(62), dp(62), Gravity.CENTER),
         )
 
-        val close = TextView(this).apply {
-            text = "×"
-            textSize = 30f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.argb(80, 0, 0, 0))
-            setOnClickListener { finish() }
-        }
-
-        root.addView(
-            close,
-            FrameLayout.LayoutParams(dp(42), dp(42), Gravity.TOP or Gravity.START).apply {
-                topMargin = dp(10)
-                leftMargin = dp(10)
-            },
-        )
-
         timeline = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundColor(Color.argb(100, 0, 0, 0))
-            visibility = View.INVISIBLE
+            setBackgroundColor(Color.argb(110, 0, 0, 0))
         }
 
         currentTime = timeText()
         durationTime = timeText()
+
         seekBar = SeekBar(this).apply {
             max = 1000
             progress = 0
+            secondaryProgress = 0
             setPadding(0, 0, 0, 0)
+
             setOnSeekBarChangeListener(
                 object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(
@@ -230,44 +405,74 @@ class NativeVideoActivity : ComponentActivity() {
 
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {
                         userSeeking = true
+                        handler.removeCallbacks(hideControls)
                     }
 
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
                         if (!::player.isInitialized) return
+
                         val duration = player.duration
                         if (duration > 0 && seekBar != null) {
                             player.seekTo(duration * seekBar.progress / 1000L)
                         }
+
                         userSeeking = false
+                        if (player.isPlaying) scheduleControlsHide()
                     }
                 },
             )
         }
 
-        timeline.addView(currentTime, LinearLayout.LayoutParams(dp(42), dp(28)))
+        timeline.addView(currentTime, LinearLayout.LayoutParams(dp(46), dp(32)))
         timeline.addView(
             seekBar,
-            LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+            LinearLayout.LayoutParams(0, dp(38), 1f).apply {
                 marginStart = dp(6)
                 marginEnd = dp(6)
             },
         )
-        timeline.addView(durationTime, LinearLayout.LayoutParams(dp(42), dp(28)))
+        timeline.addView(durationTime, LinearLayout.LayoutParams(dp(46), dp(32)))
 
         root.addView(
             timeline,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(52),
+                dp(58),
                 Gravity.BOTTOM,
             ).apply {
-                leftMargin = dp(10)
-                rightMargin = dp(10)
-                bottomMargin = dp(12)
+                leftMargin = dp(8)
+                rightMargin = dp(8)
+                bottomMargin = dp(10)
             },
         )
 
         setContentView(root)
+    }
+
+    private fun loadPoster(rawUrl: String?, cookie: String) {
+        if (rawUrl.isNullOrBlank()) return
+
+        val url = if (rawUrl.startsWith("/")) AppConfig.BASE_URL + rawUrl else rawUrl
+
+        Thread {
+            runCatching {
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10_000
+                    readTimeout = 15_000
+                    setRequestProperty("User-Agent", "HAVANA NICE CLOUD Android")
+                    setRequestProperty("Accept-Encoding", "identity")
+                    if (cookie.isNotBlank()) setRequestProperty("Cookie", cookie)
+                }
+
+                connection.inputStream.use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()?.let { bitmap ->
+                runOnUiThread {
+                    if (!isFinishing && !firstFrameRendered) {
+                        posterView.setImageBitmap(bitmap)
+                    }
+                }
+            }
+        }.start()
     }
 
     private fun togglePlayback() {
@@ -287,21 +492,66 @@ class NativeVideoActivity : ComponentActivity() {
         }
     }
 
+    private fun seekBy(deltaMs: Long) {
+        if (!::player.isInitialized) return
+
+        val duration = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        val target = (player.currentPosition + deltaMs).coerceIn(0L, duration)
+        player.seekTo(target)
+
+        seekFeedback.text = if (deltaMs < 0) "−10 s" else "+10 s"
+        seekFeedback.visibility = View.VISIBLE
+        handler.removeCallbacks(clearSeekFeedback)
+        handler.postDelayed(clearSeekFeedback, 700)
+
+        showControls(autoHide = player.isPlaying)
+    }
+
+    private fun showControls(autoHide: Boolean) {
+        setControlsVisible(true)
+
+        if (autoHide) {
+            scheduleControlsHide()
+        } else {
+            handler.removeCallbacks(hideControls)
+        }
+    }
+
+    private fun scheduleControlsHide() {
+        handler.removeCallbacks(hideControls)
+        handler.postDelayed(hideControls, 2_500)
+    }
+
+    private fun setControlsVisible(visible: Boolean) {
+        controlsVisible = visible
+        val visibility = if (visible) View.VISIBLE else View.GONE
+
+        topBar.visibility = visibility
+        timeline.visibility = visibility
+        playIndicator.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
     private fun updateProgress() {
         if (!::player.isInitialized || userSeeking) return
 
         val duration = player.duration
-        val position = player.currentPosition
+        val position = player.currentPosition.coerceAtLeast(0L)
+        val buffered = player.bufferedPosition.coerceAtLeast(position)
 
-        currentTime.text = formatTime(position.coerceAtLeast(0L))
+        currentTime.text = formatTime(position)
         durationTime.text = if (duration > 0) formatTime(duration) else "0:00"
 
-        seekBar.progress = if (duration > 0) {
-            ((position.coerceAtLeast(0L) * 1000L) / duration)
+        if (duration > 0) {
+            seekBar.progress = ((position * 1000L) / duration)
+                .toInt()
+                .coerceIn(0, 1000)
+
+            seekBar.secondaryProgress = ((buffered * 1000L) / duration)
                 .toInt()
                 .coerceIn(0, 1000)
         } else {
-            0
+            seekBar.progress = 0
+            seekBar.secondaryProgress = 0
         }
     }
 
@@ -315,11 +565,16 @@ class NativeVideoActivity : ComponentActivity() {
 
             val key = item.optString("key")
             val rawUrl = item.optString("url")
+            val rawPoster = item.optString("posterUrl")
+            val name = item.optString("name", "VIDEO")
+
             if (key.isBlank() || rawUrl.isBlank()) return@runCatching null
 
             NativeVideoItem(
                 key = key,
+                name = name,
                 url = if (rawUrl.startsWith("/")) AppConfig.BASE_URL + rawUrl else rawUrl,
+                posterUrl = rawPoster.takeIf { it.isNotBlank() },
             )
         }.getOrNull()
     }
@@ -327,15 +582,20 @@ class NativeVideoActivity : ComponentActivity() {
     private fun showPlaybackError(error: Throwable) {
         runCatching {
             player.pause()
+            buffering.visibility = View.GONE
             playIndicator.text = "↻"
-            playIndicator.visibility = View.VISIBLE
-            timeline.visibility = View.VISIBLE
-            durationTime.text = "ERROR"
+            showControls(autoHide = false)
+            playIndicator.setOnClickListener {
+                runCatching {
+                    player.prepare()
+                    player.play()
+                }
+            }
         }
 
         android.widget.Toast.makeText(
             this,
-            "No se pudo reproducir: ${error.javaClass.simpleName}",
+            "No se pudo reproducir el video. Toca ↻ para reintentar.",
             android.widget.Toast.LENGTH_LONG,
         ).show()
     }
@@ -396,9 +656,15 @@ class NativeVideoActivity : ComponentActivity() {
 
     private fun formatTime(milliseconds: Long): String {
         val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
-        val minutes = totalSeconds / 60L
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
         val seconds = totalSeconds % 60L
-        return "$minutes:${seconds.toString().padStart(2, '0')}"
+
+        return if (hours > 0) {
+            "${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
+        } else {
+            "${minutes}:${seconds.toString().padStart(2, '0')}"
+        }
     }
 
     private fun enterImmersiveMode() {
@@ -421,25 +687,65 @@ class NativeVideoActivity : ComponentActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enterImmersiveMode()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (resumeOnStart && ::player.isInitialized) {
+            player.play()
+            resumeOnStart = false
+        }
+    }
+
+    override fun onStop() {
+        if (::player.isInitialized) {
+            resumeOnStart = player.isPlaying
+            player.pause()
+        }
+        super.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (::player.isInitialized) {
+            outState.putLong(STATE_POSITION, player.currentPosition)
+            outState.putBoolean(STATE_PLAYING, player.isPlaying)
+        }
+        super.onSaveInstanceState(outState)
+    }
+
     private fun dp(value: Int): Int {
         return (value * resources.displayMetrics.density).toInt()
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(progressUpdater)
+        handler.removeCallbacksAndMessages(null)
+
         if (::player.isInitialized) {
             player.release()
         }
+
+        if (::simpleCache.isInitialized) {
+            runCatching { simpleCache.release() }
+        }
+
         super.onDestroy()
     }
 
     private data class NativeVideoItem(
         val key: String,
+        val name: String,
         val url: String,
+        val posterUrl: String?,
     )
 
     companion object {
         const val EXTRA_PAYLOAD = "hn_media_payload"
         const val EXTRA_COOKIE = "hn_media_cookie"
+
+        private const val STATE_POSITION = "hn_video_position"
+        private const val STATE_PLAYING = "hn_video_playing"
     }
 }
