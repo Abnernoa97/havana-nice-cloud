@@ -53,6 +53,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        VideoDiagnostics.install(this)
+        VideoDiagnostics.capturePreviousProcessExit(this)
+        VideoDiagnostics.mark(this, "app:main_onCreate")
+
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
             flush()
@@ -80,6 +84,10 @@ class MainActivity : ComponentActivity() {
             addJavascriptInterface(
                 NativeDownloadBridge(this@MainActivity),
                 "HavanaNativeDownloads",
+            )
+            addJavascriptInterface(
+                NativeDiagnosticsBridge(this@MainActivity),
+                "HavanaNativeDiagnostics",
             )
         }
 
@@ -118,6 +126,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (::webView.isInitialized) {
             notifyWebStatus()
+            notifyDiagnostics()
         }
     }
 
@@ -143,17 +152,37 @@ class MainActivity : ComponentActivity() {
 
     fun openNativeVideoViewer(payload: String) {
         val cookie = CookieManager.getInstance().getCookie(AppConfig.BASE_URL).orEmpty()
+        VideoDiagnostics.mark(
+            this,
+            "video:launch_requested",
+            "payloadChars=${payload.length};cookie=${if (cookie.isBlank()) "missing" else "present"}",
+        )
+
         val intent = Intent(this, NativeVideoActivity::class.java).apply {
             putExtra(NativeVideoActivity.EXTRA_PAYLOAD, payload)
             putExtra(NativeVideoActivity.EXTRA_COOKIE, cookie)
         }
-        startActivity(intent)
+
+        runCatching {
+            startActivity(intent)
+        }.onFailure { error ->
+            VideoDiagnostics.recordThrowable(this, "start_native_video_activity", error)
+            throw error
+        }
     }
 
     fun notifyWebStatus() {
         if (!::webView.isInitialized) return
         webView.evaluateJavascript(
             "window.dispatchEvent(new Event('hn-native-upload-status'));",
+            null,
+        )
+    }
+
+    private fun notifyDiagnostics() {
+        if (!::webView.isInitialized) return
+        webView.evaluateJavascript(
+            "window.dispatchEvent(new Event('hn-native-diagnostics'));",
             null,
         )
     }
