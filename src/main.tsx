@@ -2077,6 +2077,32 @@ function App() {
     window.location.href = `/api/oauth/google/start?accountId=${encodeURIComponent(account.id)}`;
   }
 
+  async function fetchDriveSyncPage(
+    payload: { accountId: string; pageToken: string | null; runId: string },
+    attempt = 0,
+  ): Promise<Response> {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 30000);
+
+    try {
+      return await fetch('/api/google/sync', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (attempt < 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 700));
+        return fetchDriveSyncPage(payload, attempt + 1);
+      }
+      throw error;
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }
+
   async function syncGoogleDrives(accountIds?: string[]) {
     if (driveSyncing) return;
 
@@ -2113,19 +2139,17 @@ function App() {
             `Cuenta ${accountIndex + 1}/${eligible.length} · ${account.email} · bloque ${pageNumber}`,
           );
 
-          const response = await fetch('/api/google/sync', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
-              accountId: account.id,
-              pageToken,
-              runId,
-            }),
+          const response = await fetchDriveSyncPage({
+            accountId: account.id,
+            pageToken,
+            runId,
           });
 
           const data = await response.json().catch(() => ({})) as {
             error?: string;
+            stage?: string;
+            httpStatus?: number;
+            detail?: string;
             done?: boolean;
             nextPageToken?: string | null;
             counts?: {
@@ -2143,13 +2167,22 @@ function App() {
             if (data.error === 'drive_full_access_required') {
               throw new Error(`AUTH:${account.id}`);
             }
-            throw new Error(data.error || 'google_drive_sync_failed');
+
+            const stage = data.stage || 'desconocido';
+            const status = data.httpStatus ? ` · HTTP ${data.httpStatus}` : '';
+            throw new Error(`SYNC:${stage}${status}`);
           }
 
           foldersFound += data.counts?.folders ?? 0;
           newMedia += data.counts?.media ?? 0;
           updatedMedia += data.counts?.updated ?? 0;
           removedMedia += data.cleanup?.removedMedia ?? 0;
+
+          // Refresh after the first block so a newly authorized account and its
+          // initial folders appear immediately instead of waiting for the full Drive scan.
+          if (pageNumber === 1 || data.done) {
+            await loadPrivateData();
+          }
 
           pageToken = data.done ? null : (data.nextPageToken ?? null);
         } while (pageToken);
@@ -2183,9 +2216,14 @@ function App() {
 
       if (message.startsWith('AUTH:')) {
         setDriveSyncText('Una cuenta necesita autorizar acceso completo.');
+      } else if (message.startsWith('SYNC:')) {
+        const stage = message.slice(5);
+        console.error('Google Drive sync failed', error);
+        setDriveSyncText(`Error de sincronización · ${stage}`);
+        flashGalleryMessage(`Google Drive: error en ${stage}`);
       } else {
         console.error('Google Drive sync failed', error);
-        setDriveSyncText('No se pudo completar la sincronización.');
+        setDriveSyncText('La sincronización se detuvo. Toca Sincronizar Google Drive para reintentar.');
       }
     } finally {
       setDriveSyncing(false);
@@ -2343,6 +2381,9 @@ function App() {
 
       {oauthMessage === 'connected' && (
         <div className="status success">Google Drive conectado · preparando tus fotos y videos…</div>
+      )}
+      {driveSyncing && (
+        <div className="status success">Sincronizando Google Drive · {driveSyncText || 'buscando fotos y videos…'}</div>
       )}
       {oauthMessage === 'error' && (
         <div className="status error">La conexión con Google Drive falló. Intenta de nuevo.</div>
