@@ -985,8 +985,8 @@ function App() {
       const data = await response.json() as { folder: FolderRecord };
       setFolders((current) => [...current, data.folder]);
       setNewFolderName('');
+      setShowCreateFolder(false);
       setShowPlusMenu(false);
-      closeHistoryLayer('hnCreateFolder', () => setShowCreateFolder(false));
     } catch {
       setUploadMessage('No se pudo crear la carpeta.');
     } finally {
@@ -1960,33 +1960,7 @@ function App() {
     window.location.href = `/api/oauth/google/start?accountId=${encodeURIComponent(account.id)}`;
   }
 
-  async function fetchDriveSyncPage(
-    payload: { accountId: string; pageToken: string | null; runId: string },
-    attempt = 0,
-  ): Promise<Response> {
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 30000);
-
-    try {
-      return await fetch('/api/google/sync', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-    } catch (error) {
-      if (attempt < 1) {
-        await new Promise((resolve) => window.setTimeout(resolve, 700));
-        return fetchDriveSyncPage(payload, attempt + 1);
-      }
-      throw error;
-    } finally {
-      window.clearTimeout(timeout);
-    }
-  }
-
-    async function syncGoogleDrives(accountIds?: string[]) {
+  async function syncGoogleDrives(accountIds?: string[]) {
     if (driveSyncing) return;
 
     const requested = accountIds?.length
@@ -2022,17 +1996,19 @@ function App() {
             `Cuenta ${accountIndex + 1}/${eligible.length} · ${account.email} · bloque ${pageNumber}`,
           );
 
-          const response = await fetchDriveSyncPage({
-            accountId: account.id,
-            pageToken,
-            runId,
+          const response = await fetch('/api/google/sync', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              accountId: account.id,
+              pageToken,
+              runId,
+            }),
           });
 
           const data = await response.json().catch(() => ({})) as {
             error?: string;
-            stage?: string;
-            httpStatus?: number;
-            detail?: string;
             done?: boolean;
             nextPageToken?: string | null;
             counts?: {
@@ -2050,20 +2026,13 @@ function App() {
             if (data.error === 'drive_full_access_required') {
               throw new Error(`AUTH:${account.id}`);
             }
-
-            const stage = data.stage || 'desconocido';
-            const status = data.httpStatus ? ` · HTTP ${data.httpStatus}` : '';
-            throw new Error(`SYNC:${stage}${status}`);
+            throw new Error(data.error || 'google_drive_sync_failed');
           }
 
           foldersFound += data.counts?.folders ?? 0;
           newMedia += data.counts?.media ?? 0;
           updatedMedia += data.counts?.updated ?? 0;
           removedMedia += data.cleanup?.removedMedia ?? 0;
-
-          if (pageNumber === 1 || data.done) {
-            await loadPrivateData();
-          }
 
           pageToken = data.done ? null : (data.nextPageToken ?? null);
         } while (pageToken);
@@ -2097,14 +2066,9 @@ function App() {
 
       if (message.startsWith('AUTH:')) {
         setDriveSyncText('Una cuenta necesita autorizar acceso completo.');
-      } else if (message.startsWith('SYNC:')) {
-        const stage = message.slice(5);
-        console.error('Google Drive sync failed', error);
-        setDriveSyncText(`Error de sincronización · ${stage}`);
-        flashGalleryMessage(`Google Drive: error en ${stage}`);
       } else {
         console.error('Google Drive sync failed', error);
-        setDriveSyncText('La sincronización se detuvo. Toca aquí para reintentar.');
+        setDriveSyncText('No se pudo completar la sincronización.');
       }
     } finally {
       setDriveSyncing(false);
@@ -2262,9 +2226,6 @@ function App() {
 
       {oauthMessage === 'connected' && (
         <div className="status success">Google Drive conectado · preparando tus fotos y videos…</div>
-      )}
-      {driveSyncing && (
-        <div className="status success">Sincronizando Google Drive · {driveSyncText || 'buscando fotos y videos…'}</div>
       )}
       {oauthMessage === 'error' && (
         <div className="status error">La conexión con Google Drive falló. Intenta de nuevo.</div>
@@ -2916,15 +2877,6 @@ function App() {
           <div className="fabMenu" role="menu" aria-label="Añadir">
             <button
               onClick={() => {
-                const state = (window.history.state ?? {}) as Record<string, unknown>;
-                if (state.hnPlus === true) {
-                  window.history.replaceState(
-                    { ...state, hnPlus: false },
-                    '',
-                    window.location.href,
-                  );
-                }
-
                 setShowPlusMenu(false);
                 setShowCreateFolder(true);
               }}
@@ -2933,15 +2885,6 @@ function App() {
             </button>
             <button
               onClick={() => {
-                const state = (window.history.state ?? {}) as Record<string, unknown>;
-                if (state.hnPlus === true) {
-                  window.history.replaceState(
-                    { ...state, hnPlus: false },
-                    '',
-                    window.location.href,
-                  );
-                }
-
                 setShowPlusMenu(false);
 
                 if (window.HavanaNativeUploads?.isAvailable?.()) {
@@ -2982,12 +2925,6 @@ function App() {
         <button
           className={`dockAdd ${showPlusMenu ? 'open' : ''}`}
           onClick={() => {
-            if (showCreateFolder) {
-              setNewFolderName('');
-              closeHistoryLayer('hnCreateFolder', () => setShowCreateFolder(false));
-              return;
-            }
-
             if (showPlusMenu) {
               closeHistoryLayer('hnPlus', () => setShowPlusMenu(false));
             } else {
@@ -3017,22 +2954,8 @@ function App() {
       </nav>
 
       {showCreateFolder && (
-        <div
-          className="backdrop createFolderBackdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Crear carpeta"
-          onPointerDown={(event) => {
-            if (event.target !== event.currentTarget) return;
-            setNewFolderName('');
-            closeHistoryLayer('hnCreateFolder', () => setShowCreateFolder(false));
-          }}
-        >
-          <form
-            className="modal folderModal samsungFolderModal"
-            onSubmit={createFolder}
-            onPointerDown={(event) => event.stopPropagation()}
-          >
+        <div className="backdrop" role="dialog" aria-modal="true" aria-label="Crear carpeta">
+          <form className="modal folderModal" onSubmit={createFolder}>
             <small>NUEVA CARPETA</small>
             <h2>Crear carpeta</h2>
             <input
