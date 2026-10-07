@@ -37,6 +37,7 @@ interface MediaRecord {
   eventName: string;
   folderKey: string | null;
   uploadedAt: string;
+  trashedAt?: string | null;
 }
 
 interface UploadSessionRecord {
@@ -131,11 +132,25 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
     return Array.from(entries.values())
       .map((value) => value as MediaRecord)
+      .filter((item) => !item.trashedAt)
       .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+  }
+
+  async listTrashedMedia(): Promise<MediaRecord[]> {
+    const entries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
+
+    return Array.from(entries.values())
+      .map((value) => value as MediaRecord)
+      .filter((item) => Boolean(item.trashedAt))
+      .sort((a, b) => (b.trashedAt ?? '').localeCompare(a.trashedAt ?? ''));
   }
 
   async getMedia(key: string): Promise<MediaRecord | null> {
     return await this.ctx.storage.get<MediaRecord>(`${MEDIA_PREFIX}${key}`) ?? null;
+  }
+
+  async updateMedia(record: MediaRecord): Promise<void> {
+    await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
   }
 
   async deleteMedia(key: string): Promise<void> {
@@ -742,16 +757,165 @@ export default {
     }
 
     if (url.pathname === '/api/media/delete' && request.method === 'POST') {
-      const body = await request.json().catch(() => null) as {
-        keys?: unknown;
-      } | null;
-
+      const body = await request.json().catch(() => null) as { keys?: unknown } | null;
       const keys = Array.isArray(body?.keys)
-        ? [...new Set(
-            body.keys.filter(
-              (key): key is string => typeof key === 'string' && key.trim().length > 0,
-            ),
-          )]
+        ? [...new Set(body.keys.filter(
+            (key): key is string => typeof key === 'string' && key.trim().length > 0,
+          ))]
+        : [];
+
+      if (!keys.length || keys.length > 30) {
+        return json({ error: 'invalid_media_selection' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const trashedKeys: string[] = [];
+      const failed: Array<{ key: string; error: string }> = [];
+      const trashedAt = new Date().toISOString();
+
+      for (const key of keys) {
+        const media = await store.getMedia(key);
+
+        if (!media) {
+          failed.push({ key, error: 'media_not_found' });
+          continue;
+        }
+
+        if (media.trashedAt) {
+          trashedKeys.push(key);
+          continue;
+        }
+
+        const account = await store.getStoredGoogleAccount(media.accountId);
+        if (!account) {
+          failed.push({ key, error: 'storage_account_not_found' });
+          continue;
+        }
+
+        try {
+          const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+          const driveResponse = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?supportsAllDrives=true`,
+            {
+              method: 'PATCH',
+              headers: {
+                authorization: `Bearer ${accessToken}`,
+                'content-type': 'application/json',
+              },
+              body: JSON.stringify({ trashed: true }),
+            },
+          );
+
+          if (!driveResponse.ok) {
+            const detail = await driveResponse.text().catch(() => '');
+            console.error(
+              'Google Drive trash failed',
+              media.accountEmail,
+              media.remoteId,
+              driveResponse.status,
+              detail.slice(0, 500),
+            );
+            failed.push({
+              key,
+              error: driveResponse.status === 403
+                ? 'google_trash_forbidden'
+                : 'google_trash_failed',
+            });
+            continue;
+          }
+
+          await store.updateMedia({ ...media, trashedAt });
+          trashedKeys.push(key);
+        } catch (error) {
+          console.error('Media trash failed', media.key, error);
+          failed.push({ key, error: 'google_trash_failed' });
+        }
+      }
+
+      return json({ trashedKeys, failed });
+    }
+
+    if (url.pathname === '/api/trash' && request.method === 'GET') {
+      return json({
+        items: await googleStore(env).listTrashedMedia(),
+      }, {
+        headers: {
+          'cache-control': 'private, no-cache',
+        },
+      });
+    }
+
+    if (url.pathname === '/api/trash/restore' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as { keys?: unknown } | null;
+      const keys = Array.isArray(body?.keys)
+        ? [...new Set(body.keys.filter(
+            (key): key is string => typeof key === 'string' && key.trim().length > 0,
+          ))]
+        : [];
+
+      if (!keys.length || keys.length > 30) {
+        return json({ error: 'invalid_media_selection' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const restored: MediaRecord[] = [];
+      const failed: Array<{ key: string; error: string }> = [];
+
+      for (const key of keys) {
+        const media = await store.getMedia(key);
+        if (!media) {
+          failed.push({ key, error: 'media_not_found' });
+          continue;
+        }
+
+        if (!media.trashedAt) {
+          restored.push(media);
+          continue;
+        }
+
+        const account = await store.getStoredGoogleAccount(media.accountId);
+        if (!account) {
+          failed.push({ key, error: 'storage_account_not_found' });
+          continue;
+        }
+
+        try {
+          const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+          const driveResponse = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?supportsAllDrives=true`,
+            {
+              method: 'PATCH',
+              headers: {
+                authorization: `Bearer ${accessToken}`,
+                'content-type': 'application/json',
+              },
+              body: JSON.stringify({ trashed: false }),
+            },
+          );
+
+          if (!driveResponse.ok) {
+            failed.push({ key, error: 'google_restore_failed' });
+            continue;
+          }
+
+          const updated: MediaRecord = { ...media, trashedAt: null };
+          await store.updateMedia(updated);
+          restored.push(updated);
+        } catch (error) {
+          console.error('Trash restore failed', media.key, error);
+          failed.push({ key, error: 'google_restore_failed' });
+        }
+      }
+
+      return json({ restored, failed });
+    }
+
+    if (url.pathname === '/api/trash/delete' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as { keys?: unknown } | null;
+      const keys = Array.isArray(body?.keys)
+        ? [...new Set(body.keys.filter(
+            (key): key is string => typeof key === 'string' && key.trim().length > 0,
+          ))]
         : [];
 
       if (!keys.length || keys.length > 30) {
@@ -767,8 +931,12 @@ export default {
         const media = await store.getMedia(key);
 
         if (!media) {
-          // If the catalogue record is already gone, consider it deleted.
           deletedKeys.push(key);
+          continue;
+        }
+
+        if (!media.trashedAt) {
+          failed.push({ key, error: 'media_not_in_trash' });
           continue;
         }
 
@@ -790,22 +958,8 @@ export default {
             },
           );
 
-          // 404 means the original is already absent from Drive; remove stale catalogue metadata.
           if (!driveResponse.ok && driveResponse.status !== 404) {
-            const detail = await driveResponse.text().catch(() => '');
-            console.error(
-              'Google Drive delete failed',
-              media.accountEmail,
-              media.remoteId,
-              driveResponse.status,
-              detail.slice(0, 500),
-            );
-            failed.push({
-              key,
-              error: driveResponse.status === 403
-                ? 'google_delete_forbidden'
-                : 'google_delete_failed',
-            });
+            failed.push({ key, error: 'google_delete_failed' });
             continue;
           }
 
@@ -819,12 +973,11 @@ export default {
           );
           ctx.waitUntil(caches.default.delete(thumbnailCacheKey));
         } catch (error) {
-          console.error('Media delete failed', media.key, error);
+          console.error('Permanent trash delete failed', media.key, error);
           failed.push({ key, error: 'google_delete_failed' });
         }
       }
 
-      // Refresh exact Google quota for accounts affected by successful deletions.
       for (const accountId of affectedAccountIds) {
         try {
           const account = await store.getStoredGoogleAccount(accountId);
@@ -841,7 +994,7 @@ export default {
             quotaUsage: Number.isFinite(quotaUsage) ? quotaUsage : null,
           });
         } catch (error) {
-          console.error('Google quota refresh after delete failed', accountId, error);
+          console.error('Quota refresh after trash delete failed', accountId, error);
         }
       }
 
