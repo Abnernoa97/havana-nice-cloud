@@ -962,6 +962,9 @@ function App() {
       setUploadMessage(
         `${data.items.length} archivo${data.items.length === 1 ? '' : 's'} movido${data.items.length === 1 ? '' : 's'}.`,
       );
+      window.setTimeout(() => {
+        setUploadMessage('');
+      }, 1800);
       setSelectedMediaKeys([]);
       setShowMoveMedia(false);
     } catch (error) {
