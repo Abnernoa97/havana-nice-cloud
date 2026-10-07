@@ -238,6 +238,9 @@ function App() {
   const [viewerPlaying, setViewerPlaying] = useState(false);
   const [viewerTime, setViewerTime] = useState(0);
   const [viewerDuration, setViewerDuration] = useState(0);
+  const [viewerControlsVisible, setViewerControlsVisible] = useState(true);
+  const [viewerPhotoZoom, setViewerPhotoZoom] = useState(1);
+  const [viewerZoomOrigin, setViewerZoomOrigin] = useState({ x: 50, y: 50 });
   const [actionMedia, setActionMedia] = useState<MediaRecord | null>(null);
   const [selectedMediaKeys, setSelectedMediaKeys] = useState<string[]>([]);
   const [showMoveMedia, setShowMoveMedia] = useState(false);
@@ -254,6 +257,8 @@ function App() {
   const viewerNeedsPositionRef = useRef(false);
   const viewerScrollTimerRef = useRef<number | null>(null);
   const viewerSettledIndexRef = useRef<number | null>(null);
+  const viewerTapTimerRef = useRef<number | null>(null);
+  const viewerLastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
   const [driveSyncing, setDriveSyncing] = useState(false);
@@ -840,6 +845,33 @@ function App() {
 
   useEffect(() => {
     if (viewerIndex === null) return;
+    setViewerControlsVisible(true);
+    setViewerPhotoZoom(1);
+    setViewerZoomOrigin({ x: 50, y: 50 });
+    viewerLastTapRef.current = null;
+    if (viewerTapTimerRef.current !== null) {
+      window.clearTimeout(viewerTapTimerRef.current);
+      viewerTapTimerRef.current = null;
+    }
+  }, [viewerIndex]);
+
+  useEffect(() => {
+    if (!viewerMedia?.mimeType.startsWith('video/')) return;
+
+    if (!viewerPlaying) {
+      setViewerControlsVisible(true);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setViewerControlsVisible(false);
+    }, 1700);
+
+    return () => window.clearTimeout(timer);
+  }, [viewerPlaying, viewerMedia?.key]);
+
+  useEffect(() => {
+    if (viewerIndex === null) return;
     if (typeof Image === 'undefined') return;
 
     const connection = (navigator as Navigator & {
@@ -899,6 +931,9 @@ function App() {
       setViewerPlaying(false);
       setViewerTime(0);
       setViewerDuration(0);
+      setViewerControlsVisible(true);
+      setViewerPhotoZoom(1);
+      setViewerZoomOrigin({ x: 50, y: 50 });
       viewerSettledIndexRef.current = null;
       if (viewerScrollTimerRef.current !== null) {
         window.clearTimeout(viewerScrollTimerRef.current);
@@ -2500,6 +2535,9 @@ function App() {
                   setViewerPlaying(false);
                   setViewerTime(0);
                   setViewerDuration(videoDurations[item.key] ?? 0);
+                  setViewerControlsVisible(true);
+                  setViewerPhotoZoom(1);
+                  setViewerZoomOrigin({ x: 50, y: 50 });
                 }}
                 aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
               >
@@ -3030,10 +3068,10 @@ function App() {
           aria-modal="true"
           aria-label="Visor de fotos y videos"
         >
-          <div className="viewerTopBar">
+          <div className={`viewerTopBar viewerChrome ${viewerControlsVisible ? 'is-visible' : 'is-hidden'}`}>
             <button
               className="viewerClose"
-              aria-label="Cerrar visor"
+              aria-label="Volver"
               onClick={() => {
                 Object.values(viewerVideoRefs.current).forEach((video) => video?.pause());
                 if (window.history.state?.hnViewer === true) {
@@ -3043,14 +3081,19 @@ function App() {
                 }
               }}
             >
-              ×
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M15 4.5 7.5 12 15 19.5" />
+              </svg>
             </button>
-            <span>{viewerIndex + 1} / {visibleMedia.length}</span>
+            <div className="viewerTopMeta">
+              <strong>{viewerMedia.name}</strong>
+              <small>{viewerIndex + 1} / {visibleMedia.length}</small>
+            </div>
           </div>
 
           <div
             ref={viewerCarouselRef}
-            className="mediaCarousel"
+            className={`mediaCarousel ${viewerPhotoZoom > 1 ? 'photoZoomed' : ''}`}
             onScroll={(event) => {
               const carousel = event.currentTarget;
               if (!carousel.clientWidth || viewerNeedsPositionRef.current) return;
@@ -3086,6 +3129,9 @@ function App() {
                 setViewerDuration(
                   nextItem ? (videoDurations[nextItem.key] ?? 0) : 0,
                 );
+                setViewerControlsVisible(true);
+                setViewerPhotoZoom(1);
+                setViewerZoomOrigin({ x: 50, y: 50 });
               }, 90);
             }}
           >
@@ -3114,6 +3160,8 @@ function App() {
                         if (!isActive) return;
                         const video = viewerVideoRefs.current[item.key];
                         if (!video) return;
+
+                        setViewerControlsVisible(true);
 
                         if (video.paused) {
                           void video.play().catch(() => undefined);
@@ -3154,7 +3202,10 @@ function App() {
                           if (isActive) setViewerPlaying(true);
                         }}
                         onPause={() => {
-                          if (isActive) setViewerPlaying(false);
+                          if (isActive) {
+                            setViewerPlaying(false);
+                            setViewerControlsVisible(true);
+                          }
                         }}
                         onEnded={() => {
                           if (isActive) setViewerPlaying(false);
@@ -3166,7 +3217,48 @@ function App() {
                       )}
                     </div>
                   ) : (
-                    <div className="viewerMediaSurface photoSurface">
+                    <div
+                      className={`viewerMediaSurface photoSurface ${isActive && viewerPhotoZoom > 1 ? 'is-zoomed' : ''}`}
+                      onClick={(event) => {
+                        if (!isActive) return;
+
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        const x = rect.width
+                          ? ((event.clientX - rect.left) / rect.width) * 100
+                          : 50;
+                        const y = rect.height
+                          ? ((event.clientY - rect.top) / rect.height) * 100
+                          : 50;
+                        const now = Date.now();
+                        const last = viewerLastTapRef.current;
+
+                        if (last && now - last.time < 280) {
+                          if (viewerTapTimerRef.current !== null) {
+                            window.clearTimeout(viewerTapTimerRef.current);
+                            viewerTapTimerRef.current = null;
+                          }
+
+                          const nextZoom = viewerPhotoZoom > 1 ? 1 : 2.4;
+                          setViewerZoomOrigin({ x, y });
+                          setViewerPhotoZoom(nextZoom);
+                          setViewerControlsVisible(nextZoom === 1);
+                          viewerLastTapRef.current = null;
+                          return;
+                        }
+
+                        viewerLastTapRef.current = { time: now, x, y };
+
+                        if (viewerTapTimerRef.current !== null) {
+                          window.clearTimeout(viewerTapTimerRef.current);
+                        }
+
+                        viewerTapTimerRef.current = window.setTimeout(() => {
+                          setViewerControlsVisible((current) => !current);
+                          viewerLastTapRef.current = null;
+                          viewerTapTimerRef.current = null;
+                        }, 285);
+                      }}
+                    >
                       <img
                         className="viewerImage"
                         src={
@@ -3177,6 +3269,14 @@ function App() {
                         alt={item.name}
                         loading={isNear ? 'eager' : 'lazy'}
                         decoding="async"
+                        style={
+                          isActive
+                            ? {
+                                transform: `scale(${viewerPhotoZoom})`,
+                                transformOrigin: `${viewerZoomOrigin.x}% ${viewerZoomOrigin.y}%`,
+                              }
+                            : undefined
+                        }
                       />
                     </div>
                   )}
@@ -3187,7 +3287,7 @@ function App() {
 
           {viewerMedia.mimeType.startsWith('video/') && (
             <div
-              className="viewerTimeline"
+              className={`viewerTimeline viewerChrome ${viewerControlsVisible ? 'is-visible' : 'is-hidden'}`}
               onClick={(event) => event.stopPropagation()}
             >
               <span>{formatDuration(viewerTime) || '0:00'}</span>
@@ -3208,6 +3308,43 @@ function App() {
               <span>{formatDuration(viewerDuration) || '0:00'}</span>
             </div>
           )}
+
+          <div className={`viewerBottomBar viewerChrome ${viewerControlsVisible ? 'is-visible' : 'is-hidden'}`}>
+            <button
+              onClick={() => {
+                setSelectedMedia(viewerMedia);
+              }}
+              aria-label="Ver detalles"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="8.25" />
+                <path d="M12 10.7v5.1M12 7.8h.01" />
+              </svg>
+              <span>Detalles</span>
+            </button>
+            <button
+              onClick={() => downloadMediaRecords([viewerMedia])}
+              aria-label="Descargar"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 4v10" />
+                <path d="m8.2 10.4 3.8 3.8 3.8-3.8" />
+                <path d="M5 18.5h14" />
+              </svg>
+              <span>Descargar</span>
+            </button>
+            <button
+              className="danger"
+              onClick={() => requestDeleteMedia([viewerMedia.key])}
+              aria-label="Borrar"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7.5 8.5v9.2c0 .8.6 1.3 1.4 1.3h6.2c.8 0 1.4-.5 1.4-1.3V8.5" />
+                <path d="M6 6.5h12M9.5 6.5V4.8h5v1.7" />
+              </svg>
+              <span>Borrar</span>
+            </button>
+          </div>
         </div>
       )}
 
