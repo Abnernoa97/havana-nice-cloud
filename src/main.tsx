@@ -1309,7 +1309,6 @@ function App() {
     }
 
     try {
-      const next = { ...current };
       let analyzed = 0;
       let processedSincePublish = 0;
       let lastUiPublishAt = performance.now();
@@ -1322,15 +1321,23 @@ function App() {
 
         const batch = candidates.slice(offset, offset + 2);
         const results = await Promise.all(
-          batch.map(async (item) => ({
-            item,
-            analysis: await createVisualFingerprint(item),
-          })),
+          batch.map(async (item) => {
+            const cached = aiFingerprintRef.current[item.key];
+            const validCache = cached &&
+              cached.size === item.size &&
+              cached.mimeType === item.mimeType &&
+              cached.analysisVersion === 2;
+            return {
+              item,
+              analysis: validCache ? cached : await createSharedVisualFingerprint(item),
+            };
+          }),
         );
 
+        const updates: Record<string, AiVisualFingerprint> = {};
         for (const { item, analysis } of results) {
           if (!analysis) continue;
-          next[item.key] = {
+          updates[item.key] = {
             key: item.key,
             size: item.size,
             mimeType: item.mimeType,
@@ -1345,7 +1352,11 @@ function App() {
           processedSincePublish += 1;
         }
 
-        aiFingerprintRef.current = next;
+        if (Object.keys(updates).length) {
+          // Merge fresh results from other simultaneous modules, never replace
+          // them with the snapshot captured when this scan first started.
+          aiFingerprintRef.current = { ...aiFingerprintRef.current, ...updates };
+        }
 
         const processed = Math.min(offset + batch.length, candidates.length);
         const now = performance.now();
@@ -1355,7 +1366,7 @@ function App() {
           now - lastUiPublishAt >= 350;
 
         if (shouldPublish) {
-          setAiFingerprints({ ...next });
+          setAiFingerprints(aiFingerprintRef.current);
           const progress = limit === null
             ? `${Math.min(relevantItems.length, alreadyAnalyzed + processed)} de ${relevantItems.length}`
             : `${processed} de ${candidates.length}`;
@@ -1375,18 +1386,17 @@ function App() {
         // localStorage serialization is intentionally much less frequent than
         // thumbnail analysis because it can momentarily occupy the UI thread.
         if (processed === candidates.length || processed % 60 === 0) {
-          saveAiVisualCache(next);
+          saveAiVisualCache(aiFingerprintRef.current);
         }
       }
 
-      aiFingerprintRef.current = next;
-      setAiFingerprints({ ...next });
-      saveAiVisualCache(next);
+      setAiFingerprints(aiFingerprintRef.current);
+      saveAiVisualCache(aiFingerprintRef.current);
 
       // Quality never triggers the expensive visual-similarity regrouping.
       if (mode !== 'quality') {
         setAiScanMessage('Calculando grupos similares en segundo plano…');
-        const groups = await buildAiSimilarGroupsInBackground(mediaItems, next);
+        const groups = await buildAiSimilarGroupsInBackground(mediaItems, aiFingerprintRef.current);
         setAiSimilarGroups(groups);
       }
 
@@ -2051,10 +2061,6 @@ function App() {
     const validKeys = new Set(mediaItems.map((item) => item.key));
     setAiReviewSelectedKeys((current) => current.filter((key) => validKeys.has(key)));
   }, [mediaItems]);
-
-  useEffect(() => {
-    aiFingerprintRef.current = aiFingerprints;
-  }, [aiFingerprints]);
 
   // A changed library invalidates the previous per-card "up to date" message.
   // Keep cached fingerprints, but don't claim newly added media were reviewed.
