@@ -1001,7 +1001,6 @@ function App() {
   const [aiReviewDetail, setAiReviewDetail] = useState<AiReviewDetailState | null>(null);
   const [aiReviewSelectedKeys, setAiReviewSelectedKeys] = useState<string[]>([]);
   const aiFingerprintRef = useRef<Record<string, AiVisualFingerprint>>(loadAiVisualCache());
-  const aiScanInFlightRef = useRef(false);
   const aiActiveModesRef = useRef<Set<'background' | 'all' | 'similar' | 'quality'>>(new Set());
   const aiFullScanInFlightRef = useRef(false);
   // Mutations continue after closing or switching AI views. The set prevents
@@ -1253,15 +1252,25 @@ function App() {
     limit: number | null = 18,
     mode: 'background' | 'all' | 'similar' | 'quality' = 'background',
   ) => {
+    const activeModes = aiActiveModesRef.current;
     if (
-      aiScanInFlightRef.current ||
       uploading ||
       nativeUploadStatus?.active ||
-      !mediaItems.length
-    ) {
-      return;
+      !mediaItems.length ||
+      activeModes.has(mode) ||
+      (mode === 'background' && (activeModes.size > 0 || aiFullScanInFlightRef.current)) ||
+      (mode === 'all' && activeModes.size > 0) ||
+      ((mode === 'similar' || mode === 'quality') &&
+        (activeModes.has('all') || aiFullScanInFlightRef.current))
+    ) return;
+
+    activeModes.add(mode);
+    setAiScanning(true);
+    if (mode === 'similar' || mode === 'quality') {
+      setAiModuleRunning((previous) => ({ ...previous, [mode]: true }));
     }
 
+    try {
     // Each card runs its own job. Quality only checks photographs; Similar
     // checks photos/videos and builds visual groups. Both reuse fingerprints
     // that were already calculated, avoiding a second thumbnail download.
@@ -1298,9 +1307,6 @@ function App() {
       return;
     }
 
-    aiScanInFlightRef.current = true;
-    setAiScanning(true);
-    if (mode !== 'background') setAiRunMode(mode);
     if (mode === 'similar' || mode === 'quality') {
       setAiModuleMessages((previous) => ({
         ...previous,
@@ -1308,7 +1314,6 @@ function App() {
       }));
     }
 
-    try {
       let analyzed = 0;
       let processedSincePublish = 0;
       let lastUiPublishAt = performance.now();
@@ -1414,15 +1419,24 @@ function App() {
         setAiModuleMessages((previous) => ({ ...previous, [mode]: message }));
       }
     } finally {
-      aiScanInFlightRef.current = false;
-      setAiScanning(false);
-      if (mode !== 'background') setAiRunMode(null);
+      activeModes.delete(mode);
+      setAiScanning(activeModes.size > 0);
+      if (mode === 'similar' || mode === 'quality') {
+        setAiModuleRunning((previous) => ({ ...previous, [mode]: false }));
+      }
     }
   }, [mediaItems, nativeUploadStatus?.active, uploading]);
 
   async function runAiFullAnalysis() {
-    if (aiScanning || duplicateBusy || uploading || nativeUploadStatus?.active) return;
+    if (
+      aiFullScanInFlightRef.current ||
+      aiActiveModesRef.current.size > 0 ||
+      duplicateScanInFlightRef.current ||
+      uploading ||
+      nativeUploadStatus?.active
+    ) return;
 
+    aiFullScanInFlightRef.current = true;
     setAiRunMode('all');
     setAiScanMessage('1 de 2 · Analizando duplicados exactos de inicio a fin…');
 
@@ -1431,6 +1445,7 @@ function App() {
       setAiScanMessage('2 de 2 · Analizando similares y calidad de inicio a fin…');
       await runAiVisualScan(null, 'all');
     } finally {
+      aiFullScanInFlightRef.current = false;
       setAiRunMode(null);
     }
   }
@@ -6377,7 +6392,7 @@ function App() {
                   onClick={() => void runAiFullAnalysis()}
                   disabled={aiScanning || duplicateBusy || uploading || Boolean(nativeUploadStatus?.active)}
                 >
-                  {aiRunMode === 'all' || duplicateBusy
+                  {aiRunMode === 'all'
                     ? 'ANALIZANDO TODO…'
                     : 'ANALIZAR TODO DE INICIO A FIN'}
                 </button>
@@ -6602,8 +6617,10 @@ function App() {
                       <b>Similares</b>
                       <strong>{aiSimilarGroups.length}</strong>
                       <p>
-                        {aiScanning && (aiRunMode === 'similar' || aiRunMode === 'all')
-                          ? aiScanMessage || 'Analizando…'
+                        {aiModuleRunning.similar
+                          ? aiModuleMessages.similar || 'Analizando similares…'
+                          : aiRunMode === 'all' && aiScanning
+                            ? aiScanMessage || 'Analizando…'
                           : aiModuleMessages.similar || (aiSimilarGroups.length
                             ? 'Grupos para revisar'
                             : analyzedCount
@@ -6617,9 +6634,9 @@ function App() {
                             event.stopPropagation();
                             void runAiVisualScan(null, 'similar');
                           }}
-                          disabled={aiScanning || aiRunMode === 'all' || uploading || Boolean(nativeUploadStatus?.active)}
+                          disabled={aiModuleRunning.similar || aiRunMode === 'all' || uploading || Boolean(nativeUploadStatus?.active)}
                         >
-                          {aiScanning && aiRunMode === 'similar' ? 'ANALIZANDO SIMILARES…' : 'ANALIZAR SIMILARES'}
+                          {aiModuleRunning.similar ? 'ANALIZANDO SIMILARES…' : 'ANALIZAR SIMILARES'}
                         </button>
                       </div>
                     </div>
@@ -6752,8 +6769,10 @@ function App() {
                       <b>Revisar</b>
                       <strong>{qualityItems.length}</strong>
                       <p>
-                        {aiScanning && (aiRunMode === 'quality' || aiRunMode === 'all')
-                          ? aiScanMessage || 'Analizando…'
+                        {aiModuleRunning.quality
+                          ? aiModuleMessages.quality || 'Analizando calidad…'
+                          : aiRunMode === 'all' && aiScanning
+                            ? aiScanMessage || 'Analizando…'
                           : aiModuleMessages.quality || (qualityItems.length
                             ? 'Fotos con señales para revisar'
                             : analyzedCount
@@ -6767,9 +6786,9 @@ function App() {
                             event.stopPropagation();
                             void runAiVisualScan(null, 'quality');
                           }}
-                          disabled={aiScanning || aiRunMode === 'all' || uploading || Boolean(nativeUploadStatus?.active)}
+                          disabled={aiModuleRunning.quality || aiRunMode === 'all' || uploading || Boolean(nativeUploadStatus?.active)}
                         >
-                          {aiScanning && aiRunMode === 'quality' ? 'ANALIZANDO CALIDAD…' : 'ANALIZAR CALIDAD'}
+                          {aiModuleRunning.quality ? 'ANALIZANDO CALIDAD…' : 'ANALIZAR CALIDAD'}
                         </button>
                       </div>
                     </div>
