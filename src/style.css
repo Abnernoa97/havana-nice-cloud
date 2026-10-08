@@ -9954,3 +9954,237 @@ button.aiModuleCard:active {
   opacity: .55;
   cursor: default;
 }
+
+
+/* HAVANA NICE CLOUD — TWO-STEP GOOGLE DRIVE ACCOUNT SETUP — OCT 8 */
+.galaxyAddDrive.opened {
+  background: #f4f9fc;
+}
+
+.galaxyAddDrive > span:nth-child(2) {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.galaxyAddDrive > .hnDriveSetupChevron {
+  margin-left: auto;
+  font-size: 19px;
+  color: #8497a5;
+}
+
+.hnDriveSetup {
+  display: grid;
+  gap: 12px;
+  padding: 16px 16px 20px;
+  border-top: 1px solid #e4ebef;
+  background: #f7f9fb;
+  color: #29343a;
+}
+
+.hnDriveSetupIntro {
+  display: grid;
+  gap: 5px;
+  padding: 0 3px 3px;
+}
+
+.hnDriveSetupIntro b {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.hnDriveSetupIntro small {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #7d8990;
+}
+
+.hnDriveSetupStep {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #e5eaee;
+  border-radius: 18px;
+  background: #fff;
+}
+
+.hnDriveSetupStep.completed {
+  border-color: #cfe6d9;
+}
+
+.hnDriveSetupStep.locked {
+  background: #fafbfc;
+}
+
+.hnDriveSetupStepHead {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.hnDriveSetupNumber {
+  display: grid;
+  flex: 0 0 31px;
+  width: 31px;
+  height: 31px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e5f1f8;
+  color: #1574ab;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.hnDriveSetupStep.completed .hnDriveSetupNumber {
+  background: #e0f2e7;
+  color: #287e4f;
+}
+
+.hnDriveSetupStepHead > div {
+  min-width: 0;
+}
+
+.hnDriveSetupStepHead b,
+.hnDriveSetupStepHead small {
+  display: block;
+}
+
+.hnDriveSetupStepHead b {
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: #29343a;
+}
+
+.hnDriveSetupStepHead small {
+  margin-top: 3px;
+  color: #849097;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.hnDriveSetupStep p {
+  margin: 12px 0;
+  color: #68777f;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.hnDriveSetupAction {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 13px;
+  background: #e7f3fb;
+  color: #146b9f;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hnDriveSetupAction > span:last-child {
+  flex-shrink: 0;
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.hnDriveSetupAction:focus-visible,
+.hnDriveSetupConfirm:focus-within,
+.hnDriveSetupFinish:focus-visible {
+  outline: 2px solid #2979bd;
+  outline-offset: 2px;
+}
+
+.hnDriveSetupConnect {
+  background: #1678b2;
+  color: #fff;
+}
+
+.hnDriveSetupConnect:disabled {
+  background: #edf1f4;
+  color: #98a4ab;
+  cursor: not-allowed;
+}
+
+.hnDriveSetupConfirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 13px;
+  padding: 11px 10px;
+  border-radius: 12px;
+  background: #f5f7f9;
+  color: #4f5c63;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.hnDriveSetupConfirm input {
+  width: 19px;
+  height: 19px;
+  flex: 0 0 19px;
+  margin: 0;
+  accent-color: #218153;
+}
+
+.hnDriveSetupStep.completed .hnDriveSetupConfirm {
+  background: #eef9f2;
+  color: #2b7951;
+}
+
+.hnDriveSetupHint,
+.hnDriveSetupError {
+  display: block;
+  margin-top: 9px;
+  color: #88959d;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.hnDriveSetupError {
+  color: #b24a43;
+}
+
+.hnDriveSetupSuccess {
+  margin-top: 11px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #e9f6ee;
+  color: #287e50;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hnDriveSetupFootnote {
+  margin: 1px 4px 0;
+  color: #8a949b;
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.hnDriveSetupFinish {
+  min-height: 46px;
+  border: 0;
+  border-radius: 12px;
+  background: #e9f4ec;
+  color: #267b4d;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+@media (max-width: 360px) {
+  .hnDriveSetup { padding: 12px 10px 15px; }
+  .hnDriveSetupStep { padding: 13px 11px; }
+}
