@@ -3564,26 +3564,59 @@ function App() {
     );
 
     try {
-      const response = await fetch('/api/folders/delete', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ key: originalAction.key }),
-      });
+      const serverTrashedMediaKeys = new Set<string>();
+      let serverDeletedFolderKeys = new Set<string>();
+      let deletionCompleted = false;
 
-      const data = await response.json().catch(() => ({})) as {
-        ok?: boolean;
-        deletedFolderKeys?: string[];
-        trashedMediaKeys?: string[];
-        error?: string;
-      };
+      // A large folder is processed in safe backend batches. Its tree is only
+      // deleted after all its media were moved to the HAVANA NICE CLOUD bin.
+      for (let pass = 0; pass < 1000; pass += 1) {
+        const response = await fetch('/api/folders/delete', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ key: originalAction.key }),
+        });
 
-      if (!response.ok || !data.ok) {
-        throw new Error(data.error || 'No se pudo borrar la carpeta.');
+        const data = await response.json().catch(() => ({})) as {
+          ok?: boolean;
+          partial?: boolean;
+          remaining?: number;
+          deletedFolderKeys?: string[];
+          trashedMediaKeys?: string[];
+          error?: string;
+        };
+
+        if (
+          response.status === 202 &&
+          data.partial === true &&
+          Array.isArray(data.trashedMediaKeys) &&
+          data.trashedMediaKeys.length > 0 &&
+          typeof data.remaining === 'number' &&
+          data.remaining > 0
+        ) {
+          data.trashedMediaKeys.forEach((key) => serverTrashedMediaKeys.add(key));
+          continue;
+        }
+
+        if (
+          !response.ok || data.ok !== true ||
+          !Array.isArray(data.deletedFolderKeys) ||
+          !Array.isArray(data.trashedMediaKeys) ||
+          data.remaining !== 0
+        ) {
+          throw new Error(data.error || 'No se pudo completar el borrado de la carpeta.');
+        }
+
+        serverDeletedFolderKeys = new Set(data.deletedFolderKeys);
+        data.trashedMediaKeys.forEach((key) => serverTrashedMediaKeys.add(key));
+        deletionCompleted = true;
+        break;
       }
 
-      const serverDeletedFolderKeys = new Set(data.deletedFolderKeys ?? [originalAction.key]);
-      const serverTrashedMediaKeys = new Set(data.trashedMediaKeys ?? []);
+      if (!deletionCompleted) {
+        throw new Error('La carpeta es demasiado grande para completar el borrado de una sola vez.');
+      }
 
       setFolders((current) => current.filter((entry) => !serverDeletedFolderKeys.has(entry.key)));
       setMediaItems((current) => current.filter((item) => !serverTrashedMediaKeys.has(item.key)));
@@ -3600,7 +3633,9 @@ function App() {
       setMediaItems(originalMedia);
       setCurrentFolderKey(originalCurrentFolderKey);
       flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo borrar la carpeta.');
+      // Earlier batches might already be in Papelera: server is authoritative.
       void loadPrivateData();
+      void loadTrashItems();
     }
   }
 
