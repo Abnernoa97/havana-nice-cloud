@@ -362,13 +362,7 @@ function App() {
   const [driveSyncText, setDriveSyncText] = useState('');
   const [folders, setFolders] = useState<FolderRecord[]>([]);
   const [mediaItems, setMediaItems] = useState<MediaRecord[]>([]);
-  const [currentFolderKey, setCurrentFolderKey] = useState<string | null>(() => {
-    try {
-      return window.localStorage.getItem('hn_current_folder') || null;
-    } catch {
-      return null;
-    }
-  });
+  const [currentFolderKey, setCurrentFolderKey] = useState<string | null>(null);
   const [showPlusMenu, setShowPlusMenu] = useState(false);
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -938,15 +932,11 @@ function App() {
 
   useEffect(() => {
     try {
-      if (currentFolderKey) {
-        window.localStorage.setItem('hn_current_folder', currentFolderKey);
-      } else {
-        window.localStorage.removeItem('hn_current_folder');
-      }
+      window.localStorage.removeItem('hn_current_folder');
     } catch {
-      // Storage is optional; navigation still works without it.
+      // Old persisted folder state is optional and can be ignored.
     }
-  }, [currentFolderKey]);
+  }, []);
 
   useEffect(() => {
     if (
@@ -3780,7 +3770,7 @@ function App() {
                 </span>
               )}
             </span>
-            <span className="tileMeta albumMeta">
+            <span className="tileMeta albumMeta listInfoPanel">
               <b>{dragFolder.name}</b>
               <small>{String(dragMedia.length + dragNested)}</small>
             </span>
@@ -3943,7 +3933,7 @@ function App() {
                 )}
               </button>
 
-              <div className="tileMeta mediaInfo">
+              <div className="tileMeta mediaInfo listInfoPanel">
                 <b>{item.name}</b>
                 <small>{formatFileSize(item.size)}</small>
                 <span className="listMetaLine" aria-hidden="true">
