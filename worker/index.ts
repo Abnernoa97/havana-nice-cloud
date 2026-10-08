@@ -57,6 +57,8 @@ interface MediaRecord {
   driveParentId?: string | null;
   driveModifiedAt?: string | null;
   driveSyncRunId?: string;
+  md5Checksum?: string | null;
+  sha256Checksum?: string | null;
 }
 
 interface UploadSessionRecord {
@@ -111,6 +113,8 @@ interface DriveSyncFile {
   createdTime?: string;
   modifiedTime?: string;
   parents?: string[];
+  md5Checksum?: string;
+  sha256Checksum?: string;
 }
 
 function driveAccountFolderKey(accountId: string) {
@@ -245,6 +249,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
       eventName: record.eventName || existing.eventName,
       folderKey: record.folderKey ?? existing.folderKey,
       source: existing.source ?? record.source ?? 'app',
+      md5Checksum: record.md5Checksum ?? existing.md5Checksum ?? null,
+      sha256Checksum: record.sha256Checksum ?? existing.sha256Checksum ?? null,
     };
 
     await this.registerMedia(merged);
@@ -473,6 +479,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
           driveParentId: parentRemoteId,
           driveModifiedAt: file.modifiedTime ?? existing.driveModifiedAt ?? null,
           driveSyncRunId: runId,
+          md5Checksum: file.md5Checksum ?? existing.md5Checksum ?? null,
+          sha256Checksum: file.sha256Checksum ?? existing.sha256Checksum ?? null,
         };
 
         pendingWrites[`${MEDIA_PREFIX}${updated.key}`] = updated;
@@ -495,6 +503,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
         driveParentId: parentRemoteId,
         driveModifiedAt: file.modifiedTime ?? null,
         driveSyncRunId: runId,
+        md5Checksum: file.md5Checksum ?? null,
+        sha256Checksum: file.sha256Checksum ?? null,
       };
 
       pendingWrites[`${MEDIA_PREFIX}${record.key}`] = record;
@@ -837,7 +847,7 @@ async function initiateDriveUpload(
   size: number,
 ) {
   const response = await fetch(
-    'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size,mimeType,webViewLink',
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size,mimeType,md5Checksum,sha256Checksum,webViewLink',
     {
       method: 'POST',
       headers: {
@@ -2100,7 +2110,7 @@ export default {
         );
         driveUrl.searchParams.set(
           'fields',
-          'nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,parents)',
+          'nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,parents,md5Checksum,sha256Checksum)',
         );
         driveUrl.searchParams.set('pageSize', '40');
         driveUrl.searchParams.set('spaces', 'drive');
