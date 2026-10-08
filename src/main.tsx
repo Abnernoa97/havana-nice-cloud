@@ -112,6 +112,13 @@ function formatFileSize(value: number) {
   return `${value} B`;
 }
 
+function formatReclaimableSpace(value: number) {
+  if (value >= 1024 * 1024 * 1024) return `${(value / 1024 / 1024 / 1024).toFixed(2)} GB`;
+  if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`;
+  if (value >= 1024) return `${(value / 1024).toFixed(0)} KB`;
+  return `${value} B`;
+}
+
 function formatDuration(value: number | undefined) {
   if (!value || !Number.isFinite(value) || value <= 0) return '';
   const total = Math.round(value);
@@ -1059,6 +1066,18 @@ function App() {
   );
 
   const availableBytes = Math.max(0, connectedBytes - usedBytes);
+  const trashBytes = useMemo(
+    () => trashItems.reduce((total, item) => total + item.size, 0),
+    [trashItems],
+  );
+  const trashDeleteBytes = useMemo(() => {
+    if (!trashDeleteKeys?.length) return 0;
+    const keys = new Set(trashDeleteKeys);
+    return trashItems.reduce(
+      (total, item) => total + (keys.has(item.key) ? item.size : 0),
+      0,
+    );
+  }, [trashItems, trashDeleteKeys]);
   const trashViewerItem = trashViewerKey
     ? trashItems.find((item) => item.key === trashViewerKey) ?? null
     : null;
@@ -5039,7 +5058,10 @@ function App() {
                 </header>
 
                 <div className="galaxyTrashInfo trashGalleryInfo">
-                  Papelera · restaura o elimina definitivamente cuando quieras.
+                  <b>{formatReclaimableSpace(trashBytes)} en Papelera</b>
+                  <span>
+                    {trashItems.length} archivo{trashItems.length === 1 ? '' : 's'} · el espacio se libera al borrar definitivamente.
+                  </span>
                 </div>
 
                 {trashItems.length ? (
@@ -5164,6 +5186,10 @@ function App() {
             <div className="deleteMediaHandle" aria-hidden="true" />
             <h2>{trashDeleteKeys.length === 1 ? '¿Eliminar definitivamente?' : `¿Eliminar ${trashDeleteKeys.length} archivos definitivamente?`}</h2>
             <p>Se borrarán de Google Drive y ya no podrán restaurarse.</p>
+            <div className="trashReclaimAmount">
+              <span>LIBERARÁS</span>
+              <strong>{formatReclaimableSpace(trashDeleteBytes)}</strong>
+            </div>
             <div className="deleteMediaActions">
               <button onClick={() => !trashBusy && closeHistoryLayer('hnTrashDelete', () => setTrashDeleteKeys(null))} disabled={trashBusy}>CANCELAR</button>
               <button className="danger" onClick={() => void permanentlyDeleteTrashItems(trashDeleteKeys)} disabled={trashBusy}>{trashBusy ? 'BORRANDO…' : 'BORRAR DEFINITIVAMENTE'}</button>
