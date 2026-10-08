@@ -943,6 +943,9 @@ function App() {
   // a second tap from sending the same file to the server twice.
   const mediaTrashPendingRef = useRef<Set<string>>(new Set());
   const mediaTrashQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const mediaTrashJobsRef = useRef(0);
+  const mediaTrashReconcileTimerRef = useRef<number | null>(null);
+  const mediaTrashNeedsDuplicateRefreshRef = useRef(false);
   const privateDataReadVersionRef = useRef(0);
   const [showGallerySearch, setShowGallerySearch] = useState(false);
   const [showGalleryMenu, setShowGalleryMenu] = useState(false);
@@ -1424,6 +1427,14 @@ function App() {
     const uniqueKeys = originals.map((item) => item.key);
     const keySet = new Set(uniqueKeys);
     uniqueKeys.forEach((key) => mediaTrashPendingRef.current.add(key));
+    mediaTrashJobsRef.current += 1;
+    mediaTrashNeedsDuplicateRefreshRef.current ||= context === 'ai';
+    // An earlier network read must not undo new optimistic deletions.
+    privateDataReadVersionRef.current += 1;
+    if (mediaTrashReconcileTimerRef.current !== null) {
+      window.clearTimeout(mediaTrashReconcileTimerRef.current);
+      mediaTrashReconcileTimerRef.current = null;
+    }
 
     // Release UI synchronously, before any fetch or catalog reload.
     setMediaItems((current) => current.filter((item) => !keySet.has(item.key)));
@@ -1493,6 +1504,19 @@ function App() {
           });
         });
       } finally {
+        // Only confirmed files enter the visible bin; never invent a success.
+        const succeeded = new Set(success);
+        if (succeeded.size) {
+          const now = new Date().toISOString();
+          const confirmedRecords = originals
+            .filter((item) => succeeded.has(item.key))
+            .map((item) => ({ ...item, trashedAt: now, driveTrashed: false }));
+          setTrashItems((current) => {
+            const existing = new Set(current.map((item) => item.key));
+            const added = confirmedRecords.filter((item) => !existing.has(item.key));
+            return added.length ? [...added, ...current] : current;
+          });
+        }
         // Never leave a pending key locked if the request fails or stalls.
         uniqueKeys.forEach((key) => mediaTrashPendingRef.current.delete(key));
         const failedKeys = new Set(failures.map((entry) => entry.key));
@@ -1512,12 +1536,21 @@ function App() {
               : `${success.length} archivos movidos a Papelera.`,
         );
 
-        // The server is authoritative; refresh only after this job completes.
-        // Do not await these reads or prevent the user from navigating.
-        void loadPrivateData();
-        void loadTrashItems();
-        if (context === 'ai') {
-          window.setTimeout(() => void loadDuplicateGroups(false), 250);
+        // No full catalog / trash / checksum scan per click: one authoritative
+        // reconciliation after ALL queued jobs have settled.
+        mediaTrashJobsRef.current = Math.max(0, mediaTrashJobsRef.current - 1);
+        if (mediaTrashJobsRef.current === 0) {
+          mediaTrashReconcileTimerRef.current = window.setTimeout(() => {
+            mediaTrashReconcileTimerRef.current = null;
+            if (mediaTrashJobsRef.current !== 0) return;
+            privateDataReadVersionRef.current += 1;
+            void loadPrivateData();
+            void loadTrashItems();
+            if (mediaTrashNeedsDuplicateRefreshRef.current) {
+              mediaTrashNeedsDuplicateRefreshRef.current = false;
+              void loadDuplicateGroups(false);
+            }
+          }, 650);
         }
       }
     };
