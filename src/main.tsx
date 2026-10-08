@@ -440,6 +440,80 @@ function buildAiSimilarGroups(
     .sort((a, b) => b.items.length - a.items.length || b.similarity - a.similarity);
 }
 
+async function buildAiSimilarGroupsInBackground(
+  items: MediaRecord[],
+  fingerprints: Record<string, AiVisualFingerprint>,
+): Promise<AiSimilarGroup[]> {
+  if (typeof Worker === 'undefined') {
+    return buildAiSimilarGroups(items, fingerprints);
+  }
+
+  try {
+    const groups = await new Promise<Array<{ id: string; similarity: number; keys: string[] }>>(
+      (resolve, reject) => {
+        const worker = new Worker(
+          new URL('./ai-similarity.worker.ts', import.meta.url),
+          { type: 'module' },
+        );
+        const timeout = window.setTimeout(() => {
+          worker.terminate();
+          reject(new Error('ai_worker_timeout'));
+        }, 30_000);
+
+        worker.onmessage = (event: MessageEvent<{
+          groups?: Array<{ id: string; similarity: number; keys: string[] }>;
+        }>) => {
+          window.clearTimeout(timeout);
+          worker.terminate();
+          resolve(event.data.groups ?? []);
+        };
+
+        worker.onerror = () => {
+          window.clearTimeout(timeout);
+          worker.terminate();
+          reject(new Error('ai_worker_failed'));
+        };
+
+        worker.postMessage({ items, fingerprints });
+      },
+    );
+
+    const byKey = new Map(items.map((item) => [item.key, item]));
+    return groups
+      .map((group) => ({
+        id: group.id,
+        kind: 'visual-similar' as const,
+        similarity: group.similarity,
+        items: group.keys
+          .map((key) => byKey.get(key))
+          .filter((item): item is MediaRecord => Boolean(item)),
+      }))
+      .filter((group) => group.items.length > 1);
+  } catch {
+    // Compatibility fallback for older WebViews without module-worker support.
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    return buildAiSimilarGroups(items, fingerprints);
+  }
+}
+
+function yieldAiWorkToInterface(timeout = 70) {
+  return new Promise<void>((resolve) => {
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (
+        callback: () => void,
+        options?: { timeout?: number },
+      ) => number;
+    };
+
+    if (idleWindow.requestIdleCallback) {
+      idleWindow.requestIdleCallback(() => resolve(), { timeout });
+      return;
+    }
+
+    window.setTimeout(resolve, 16);
+  });
+}
+
 function formatStorage(value: number | null) {
   if (value === null) return '—';
   const gigabytes = value / 1024 / 1024 / 1024;
@@ -905,7 +979,9 @@ function App() {
       : pending.slice(0, Math.max(1, limit));
 
     if (!candidates.length) {
-      setAiSimilarGroups(buildAiSimilarGroups(mediaItems, current));
+      setAiScanMessage('Calculando similares en segundo plano…');
+      const groups = await buildAiSimilarGroupsInBackground(mediaItems, current);
+      setAiSimilarGroups(groups);
       setAiScanMessage('Biblioteca visual al día.');
       return;
     }
@@ -917,10 +993,16 @@ function App() {
     try {
       const next = { ...current };
       let analyzed = 0;
+      let processedSincePublish = 0;
+      let lastUiPublishAt = performance.now();
       const alreadyAnalyzed = Math.max(0, mediaItems.length - pending.length);
 
-      for (let offset = 0; offset < candidates.length; offset += 3) {
-        const batch = candidates.slice(offset, offset + 3);
+      // Two thumbnails at a time keeps network use moving without saturating
+      // the Android WebView/main interface.
+      for (let offset = 0; offset < candidates.length; offset += 2) {
+        await yieldAiWorkToInterface();
+
+        const batch = candidates.slice(offset, offset + 2);
         const results = await Promise.all(
           batch.map(async (item) => ({
             item,
@@ -942,26 +1024,45 @@ function App() {
             analyzedAt: new Date().toISOString(),
           };
           analyzed += 1;
+          processedSincePublish += 1;
         }
 
         aiFingerprintRef.current = next;
-        setAiFingerprints({ ...next });
-        saveAiVisualCache(next);
-        setAiSimilarGroups(buildAiSimilarGroups(mediaItems, next));
 
         const processed = Math.min(offset + batch.length, candidates.length);
-        setAiScanMessage(
-          limit === null
-            ? `Analizando de inicio a fin · ${Math.min(mediaItems.length, alreadyAnalyzed + processed)} de ${mediaItems.length}`
-            : `Estudiando en segundo plano · ${processed} de ${candidates.length}`,
-        );
+        const now = performance.now();
+        const shouldPublish =
+          processed === candidates.length ||
+          processedSincePublish >= 24 ||
+          now - lastUiPublishAt >= 350;
 
-        // Yield briefly so scrolling, playback and navigation stay responsive.
-        await new Promise((resolve) => window.setTimeout(resolve, 24));
+        if (shouldPublish) {
+          setAiFingerprints({ ...next });
+          setAiScanMessage(
+            limit === null
+              ? `Analizando en segundo plano · ${Math.min(mediaItems.length, alreadyAnalyzed + processed)} de ${mediaItems.length}`
+              : `Estudiando en segundo plano · ${processed} de ${candidates.length}`,
+          );
+          processedSincePublish = 0;
+          lastUiPublishAt = now;
+        }
+
+        // localStorage serialization is intentionally much less frequent than
+        // thumbnail analysis because it can momentarily occupy the UI thread.
+        if (processed === candidates.length || processed % 60 === 0) {
+          saveAiVisualCache(next);
+        }
       }
 
+      aiFingerprintRef.current = next;
+      setAiFingerprints({ ...next });
+      saveAiVisualCache(next);
+
+      setAiScanMessage('Calculando similares en segundo plano…');
+      const groups = await buildAiSimilarGroupsInBackground(mediaItems, next);
+      setAiSimilarGroups(groups);
+
       const failed = candidates.length - analyzed;
-      setAiSimilarGroups(buildAiSimilarGroups(mediaItems, next));
       setAiScanMessage(
         limit === null
           ? failed
@@ -1374,11 +1475,25 @@ function App() {
   }, [aiFingerprints]);
 
   useEffect(() => {
+    let cancelled = false;
+
     if (!mediaItems.length) {
       setAiSimilarGroups([]);
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
-    setAiSimilarGroups(buildAiSimilarGroups(mediaItems, aiFingerprintRef.current));
+
+    void buildAiSimilarGroupsInBackground(
+      mediaItems,
+      aiFingerprintRef.current,
+    ).then((groups) => {
+      if (!cancelled) setAiSimilarGroups(groups);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [mediaItems]);
 
   useEffect(() => {
@@ -5548,7 +5663,27 @@ function App() {
               <section className="aiModuleSection">
                 <h2>Limpiar</h2>
                 <div className="aiModuleGrid">
-                  <div className="aiModuleCard active">
+                  <div
+                    className="aiModuleCard active clickable"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setShowAiPanel(false);
+                      clearCurrentHistoryFlag('hnAi');
+                      setShowStorageInfo(true);
+                      setShowTrash(false);
+                      setShowDuplicates(true);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' && event.key !== ' ') return;
+                      event.preventDefault();
+                      setShowAiPanel(false);
+                      clearCurrentHistoryFlag('hnAi');
+                      setShowStorageInfo(true);
+                      setShowTrash(false);
+                      setShowDuplicates(true);
+                    }}
+                  >
                     <span className="aiModuleIcon">≡</span>
                     <small>EXACTOS</small>
                     <b>Duplicados</b>
@@ -5564,27 +5699,29 @@ function App() {
                     </p>
                     <div className="aiModuleActions">
                       <button
-                        onClick={() => void loadDuplicateGroups(true)}
+                        className="aiModuleAnalyze"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void loadDuplicateGroups(true);
+                        }}
                         disabled={duplicateBusy || aiScanning}
                       >
                         {duplicateBusy ? 'ANALIZANDO…' : 'ANALIZAR'}
                       </button>
-                      <button
-                        className="secondary"
-                        onClick={() => {
-                          setShowAiPanel(false);
-                          clearCurrentHistoryFlag('hnAi');
-                          setShowStorageInfo(true);
-                          setShowTrash(false);
-                          setShowDuplicates(true);
-                        }}
-                      >
-                        VER
-                      </button>
                     </div>
                   </div>
 
-                  <div className="aiModuleCard active">
+                  <div
+                    className="aiModuleCard active clickable"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => document.querySelector('.aiSimilarSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' && event.key !== ' ') return;
+                      event.preventDefault();
+                      document.querySelector('.aiSimilarSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                  >
                     <span className="aiModuleIcon">◫</span>
                     <small>VISUAL</small>
                     <b>Similares</b>
@@ -5600,21 +5737,29 @@ function App() {
                     </p>
                     <div className="aiModuleActions">
                       <button
-                        onClick={() => void runAiVisualScan(null, 'similar')}
+                        className="aiModuleAnalyze"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void runAiVisualScan(null, 'similar');
+                        }}
                         disabled={aiScanning || duplicateBusy}
                       >
                         {aiScanning && aiRunMode === 'similar' ? 'ANALIZANDO…' : 'ANALIZAR'}
                       </button>
-                      <button
-                        className="secondary"
-                        onClick={() => document.querySelector('.aiSimilarSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                      >
-                        VER
-                      </button>
                     </div>
                   </div>
 
-                  <div className="aiModuleCard active">
+                  <div
+                    className="aiModuleCard active clickable"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => document.querySelector('.aiQualitySection')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' && event.key !== ' ') return;
+                      event.preventDefault();
+                      document.querySelector('.aiQualitySection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                  >
                     <span className="aiModuleIcon">◎</span>
                     <small>CALIDAD</small>
                     <b>Revisar</b>
@@ -5630,16 +5775,14 @@ function App() {
                     </p>
                     <div className="aiModuleActions">
                       <button
-                        onClick={() => void runAiVisualScan(null, 'quality')}
+                        className="aiModuleAnalyze"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void runAiVisualScan(null, 'quality');
+                        }}
                         disabled={aiScanning || duplicateBusy}
                       >
                         {aiScanning && aiRunMode === 'quality' ? 'ANALIZANDO…' : 'ANALIZAR'}
-                      </button>
-                      <button
-                        className="secondary"
-                        onClick={() => document.querySelector('.aiQualitySection')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                      >
-                        VER
                       </button>
                     </div>
                   </div>
