@@ -7274,11 +7274,15 @@ body.hnMediaDragging .mediaDetailsButton {
 }
 
 .contentCollection.view-list:not(.trashCollection) .mediaInfo,
-.contentCollection.view-list:not(.trashCollection) .albumMeta {
+.contentCollection.view-list:not(.trashCollection) .albumMeta,
+.contentCollection.view-list:not(.trashCollection) .contentTile .listInfoPanel {
   display: block !important;
   min-width: 0 !important;
+  width: 100% !important;
   padding: 0 4px 0 0 !important;
   align-self: center !important;
+  opacity: 1 !important;
+  visibility: visible !important;
 }
 
 .contentCollection.view-list:not(.trashCollection) .mediaInfo > b,
@@ -7370,4 +7374,19 @@ body.hnMediaDragging .mediaDetailsButton {
     gap: 4px;
     font-size: 9.5px;
   }
+}
+
+
+/* Hard override for legacy density rules that used to hide media metadata. */
+.contentCollection.view-list:not(.trashCollection) .mediaTile .listInfoPanel,
+.contentCollection.view-list:not(.trashCollection) .folderTile .listInfoPanel {
+  display: block !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .mediaTile .listInfoPanel > b,
+.contentCollection.view-list:not(.trashCollection) .folderTile .listInfoPanel > b,
+.contentCollection.view-list:not(.trashCollection) .mediaTile .listInfoPanel .listMetaLine,
+.contentCollection.view-list:not(.trashCollection) .folderTile .listInfoPanel .listMetaLine {
+  visibility: visible !important;
+  opacity: 1 !important;
 }
