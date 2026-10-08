@@ -330,13 +330,21 @@ async function createVisualFingerprint(
   sharpness: number;
 } | null> {
   try {
-    const response = await fetch(
-      `/api/media/${encodeURIComponent(item.key)}/thumbnail?ai=1`,
-      { credentials: 'same-origin' },
-    );
-    if (!response.ok) return null;
-
-    const blob = await response.blob();
+    // A stalled Drive/thumbnail request must not occupy one of the two image
+    // decoder slots indefinitely while other module scans are waiting.
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 30_000);
+    let blob: Blob;
+    try {
+      const response = await fetch(
+        `/api/media/${encodeURIComponent(item.key)}/thumbnail?ai=1`,
+        { credentials: 'same-origin', signal: controller.signal },
+      );
+      if (!response.ok) return null;
+      blob = await response.blob();
+    } finally {
+      window.clearTimeout(timeout);
+    }
     const offThread = await analyzeThumbnailInWorker(blob);
     if (offThread) return offThread;
 
