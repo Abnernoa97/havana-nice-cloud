@@ -2223,6 +2223,47 @@ function App() {
   }
 
   async function groupDraggedFolders(sourceKey: string, targetKey: string) {
+    const targetAlreadyContainsSomething =
+      folders.some((folder) => folder.parentKey === targetKey) ||
+      mediaItems.some((item) => item.folderKey === targetKey);
+
+    // Existing container = move directly inside it. No wrapper, no rename prompt.
+    if (targetAlreadyContainsSomething) {
+      try {
+        const response = await fetch('/api/folders/update', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            key: sourceKey,
+            parentKey: targetKey,
+          }),
+        });
+
+        const data = await response.json().catch(() => ({})) as {
+          folder?: FolderRecord;
+          error?: string;
+        };
+
+        if (!response.ok || !data.folder) {
+          throw new Error(data.error || 'folder_move_failed');
+        }
+
+        await loadPrivateData();
+        setFolderAction(null);
+        setFolderActionMode('details');
+        setShowGalleryMenu(false);
+        setShowGallerySearch(false);
+        setActionMedia(null);
+        flashGalleryMessage('Carpeta movida.');
+      } catch {
+        await loadPrivateData();
+        flashGalleryMessage('No se pudo mover la carpeta.');
+      }
+      return;
+    }
+
+    // Two loose folders = create one wrapper once, then ask for its name.
     try {
       const response = await fetch('/api/folders/group', {
         method: 'POST',
