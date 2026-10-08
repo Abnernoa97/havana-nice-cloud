@@ -1016,11 +1016,30 @@ function App() {
         if (!response?.ok) break;
 
         latest = await response.json() as DuplicateScanResponse;
-        setDuplicateScan(latest);
-        setDuplicateGroups(latest.groups ?? []);
+        const visibleGroups = (latest.groups ?? []).flatMap((group) => {
+          const items = group.items.filter((item) =>
+            !mediaTrashPendingRef.current.has(item.key),
+          );
+          if (items.length < 2) return [];
+          const total = items.reduce((sum, item) => sum + item.size, 0);
+          const heaviest = Math.max(...items.map((item) => item.size));
+          return [{
+            ...group,
+            items,
+            count: items.length,
+            reclaimableBytes: Math.max(0, total - heaviest),
+          }];
+        });
+        setDuplicateScan({
+          ...latest,
+          groups: visibleGroups,
+          duplicateFiles: visibleGroups.reduce((sum, group) => sum + group.count, 0),
+          reclaimableBytes: visibleGroups.reduce((sum, group) => sum + group.reclaimableBytes, 0),
+        });
+        setDuplicateGroups(visibleGroups);
         setDuplicateKeepKeys((current) => {
           const next: Record<string, string> = {};
-          for (const group of latest?.groups ?? []) {
+          for (const group of visibleGroups) {
             const existing = current[group.id];
             next[group.id] = group.items.some((item) => item.key === existing)
               ? existing
@@ -3915,7 +3934,10 @@ function App() {
 
   function requestDeleteMedia(keys: string[]) {
     const validKeys = [...new Set(keys)]
-      .filter((key) => mediaItems.some((item) => item.key === key));
+      .filter((key) =>
+        mediaItems.some((item) => item.key === key) &&
+        !mediaTrashPendingRef.current.has(key),
+      );
 
     if (!validKeys.length) return;
 
@@ -4141,7 +4163,7 @@ function App() {
     }
   }
 
-  async function confirmDeleteMedia() {
+  function confirmDeleteMedia() {
     if (!deleteMediaKeys?.length) return;
 
     const keys = [...new Set(deleteMediaKeys)];
@@ -4153,26 +4175,21 @@ function App() {
     }
 
     const keySet = new Set(keys);
-    const originals = mediaItems.filter((item) => keySet.has(item.key));
     const deletingViewer = Boolean(viewerMedia && keySet.has(viewerMedia.key));
 
-    // UI-first: hide files and release all transient history immediately.
-    setMediaItems((current) => current.filter((item) => !keySet.has(item.key)));
-    setSelectedMediaKeys((current) => current.filter((key) => !keySet.has(key)));
+    // Release confirmation/viewer/navigation synchronously; the shared queue
+    // owns server writes, rollback and reconciliation after this function exits.
     setDeleteMediaKeys(null);
     setActionMedia(null);
-
     if (selectedMedia && keySet.has(selectedMedia.key)) {
       setSelectedMedia(null);
     }
-
     if (deletingViewer) {
       setViewerIndex(null);
       setViewerPlaying(false);
       setViewerTime(0);
       setViewerDuration(0);
     }
-
     leaveHistoryLayersImmediately(
       deletingViewer
         ? ['hnDeleteConfirm', 'hnViewer']
@@ -4180,57 +4197,11 @@ function App() {
             ? ['hnDeleteConfirm', 'hnSelection']
             : ['hnDeleteConfirm']),
     );
-
     setDeletingMedia(false);
-    flashGalleryMessage(
-      keys.length === 1 ? 'Moviendo a Papelera…' : `Moviendo ${keys.length} archivos a Papelera…`,
-    );
 
-    const deletedKeys: string[] = [];
-    const failures: Array<{ key: string; error: string }> = [];
-
-    for (let index = 0; index < keys.length; index += 25) {
-      const chunk = keys.slice(index, index + 25);
-      const response = await fetch('/api/media/delete', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ keys: chunk }),
-      }).catch(() => null);
-
-      if (!response?.ok) {
-        chunk.forEach((key) => failures.push({ key, error: 'delete_request_failed' }));
-        continue;
-      }
-
-      const result = validateMediaMutationBatch(await response.json().catch(() => null), chunk, 'trashedKeys');
-      deletedKeys.push(...result.succeeded);
-      failures.push(...result.failed);
-    }
-
-    const failedKeys = new Set(failures.map((entry) => entry.key));
-    if (failedKeys.size) {
-      const failedOriginals = originals.filter((item) => failedKeys.has(item.key));
-      setMediaItems((current) => {
-        const currentKeys = new Set(current.map((item) => item.key));
-        return [
-          ...failedOriginals.filter((item) => !currentKeys.has(item.key)),
-          ...current,
-        ];
-      });
-      void loadPrivateData();
-    }
-
-    flashGalleryMessage(
-      failures.length
-        ? `${deletedKeys.length} a Papelera · ${failures.length} con error.`
-        : deletedKeys.length === 1
-          ? 'Archivo movido a Papelera.'
-          : `${deletedKeys.length} archivos movidos a Papelera.`,
-    );
-
-    void loadPrivateData();
-    void loadTrashItems();
+    // The same nonblocking workflow now powers quick duplicate cleanup and
+    // BORRAR in exact duplicates, visual similarity, quality and the gallery.
+    queueMediaTrash(keys, aiReviewDetail ? 'ai' : 'gallery');
   }
 
   async function moveSelectedMedia(folderKey: string | null) {
