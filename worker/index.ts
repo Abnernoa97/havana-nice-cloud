@@ -2353,6 +2353,19 @@ export default {
       return json({ item }, { status: 201 });
     }
 
+    // Record the first foreground-sync boundary as soon as the application
+    // opens. Old Drive items not already in the catalog are intentionally not
+    // reimported by background sync: some were removed from the gallery earlier.
+    if (url.pathname === '/api/google/auto-sync/baseline' && request.method === 'POST') {
+      const store = googleStore(env);
+      const accounts = (await store.listStoredGoogleAccounts())
+        .filter((account) => account.fullDriveAccess && account.lastSyncAt);
+      for (const account of accounts) {
+        await store.getAutoDriveSyncCutoff(account.id);
+      }
+      return json({ ok: true, prepared: accounts.length });
+    }
+
     if (url.pathname === '/api/google/sync' && request.method === 'POST') {
       const body = await request.json().catch(() => null) as {
         accountId?: string;
