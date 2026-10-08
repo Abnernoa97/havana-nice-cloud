@@ -2398,7 +2398,17 @@ export default {
         if (googleResponse.status === 308) {
           const committedRange = googleResponse.headers.get('range');
           const match = committedRange?.match(/bytes=0-(\d+)/i);
-          const nextOffset = match ? Number(match[1]) + 1 : end + 1;
+          // Drive explicitly documents that a 308 without Range means zero bytes
+          // have been committed. Never skip a chunk just because it was sent.
+          const nextOffset = match ? Number(match[1]) + 1 : 0;
+          const nextSessionUrl = googleResponse.headers.get('location');
+
+          if (nextSessionUrl && nextSessionUrl !== upload.sessionUrl) {
+            await store.registerUploadSession({
+              ...upload,
+              sessionUrl: nextSessionUrl,
+            });
+          }
 
           return json({
             complete: false,
