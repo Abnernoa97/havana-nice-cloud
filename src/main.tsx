@@ -167,6 +167,35 @@ interface AiReviewDetailState {
 
 const AI_VISUAL_CACHE_KEY = 'hn_ai_visual_fingerprints_v1';
 
+// Stabilize server snapshots so a no-op reconciliation does not trigger
+// another full gallery render or expensive similarity/quality regrouping.
+function retainUnchangedCatalogRecords<T extends { key: string }>(
+  existing: T[],
+  incoming: T[],
+): T[] {
+  if (!existing.length) return incoming.length ? incoming : existing;
+  const existingByKey = new Map(existing.map((item) => [item.key, item]));
+  let unchanged = existing.length === incoming.length;
+  const stable = incoming.map((next, index) => {
+    const prev = existingByKey.get(next.key);
+    if (!prev) {
+      unchanged = false;
+      return next;
+    }
+    const nextFields = Object.keys(next) as Array<keyof T>;
+    const prevFields = Object.keys(prev);
+    const same = nextFields.length === prevFields.length &&
+      nextFields.every((field) => prev[field] === next[field]);
+    if (!same) {
+      unchanged = false;
+      return next;
+    }
+    if (existing[index] !== prev) unchanged = false;
+    return prev;
+  });
+  return unchanged ? existing : stable;
+}
+
 function loadAiVisualCache(): Record<string, AiVisualFingerprint> {
   try {
     const raw = window.localStorage.getItem(AI_VISUAL_CACHE_KEY);
@@ -947,6 +976,7 @@ function App() {
   const mediaTrashReconcileTimerRef = useRef<number | null>(null);
   const mediaTrashNeedsDuplicateRefreshRef = useRef(false);
   const privateDataReadVersionRef = useRef(0);
+  const trashReadVersionRef = useRef(0);
   const [showGallerySearch, setShowGallerySearch] = useState(false);
   const [showGalleryMenu, setShowGalleryMenu] = useState(false);
   const [gallerySearch, setGallerySearch] = useState('');
@@ -1100,14 +1130,16 @@ function App() {
   }, []);
 
   const loadTrashItems = useCallback(async () => {
+    const readVersion = ++trashReadVersionRef.current;
     const response = await fetch('/api/trash', {
       credentials: 'same-origin',
     }).catch(() => null);
 
     if (!response?.ok) return;
 
-    const data = await response.json() as { items: MediaRecord[] };
-    setTrashItems(data.items);
+    const data = await response.json().catch(() => null) as { items?: MediaRecord[] } | null;
+    if (readVersion !== trashReadVersionRef.current || !Array.isArray(data?.items)) return;
+    setTrashItems((current) => retainUnchangedCatalogRecords(current, data.items!));
   }, []);
 
   const loadDuplicateGroups = useCallback(async (fullScan = false) => {
@@ -1431,6 +1463,7 @@ function App() {
     mediaTrashNeedsDuplicateRefreshRef.current ||= context === 'ai';
     // An earlier network read must not undo new optimistic deletions.
     privateDataReadVersionRef.current += 1;
+    trashReadVersionRef.current += 1;
     if (mediaTrashReconcileTimerRef.current !== null) {
       window.clearTimeout(mediaTrashReconcileTimerRef.current);
       mediaTrashReconcileTimerRef.current = null;
@@ -1507,6 +1540,8 @@ function App() {
         // Only confirmed files enter the visible bin; never invent a success.
         const succeeded = new Set(success);
         if (succeeded.size) {
+          // Reject a trash response started before these confirmed mutations.
+          trashReadVersionRef.current += 1;
           const now = new Date().toISOString();
           const confirmedRecords = originals
             .filter((item) => succeeded.has(item.key))
@@ -1623,8 +1658,8 @@ function App() {
       if (!isLatestRead()) return;
       setGoogleStatus(data.google);
       setGoogleAccounts(data.accounts);
-      setFolders(data.folders);
-      setMediaItems(visibleRecords(data.items));
+      setFolders((current) => retainUnchangedCatalogRecords(current, data.folders));
+      setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
       return;
     }
 
@@ -1650,12 +1685,12 @@ function App() {
 
     if (foldersResponse.ok) {
       const data = await foldersResponse.json() as { folders: FolderRecord[] };
-      if (isLatestRead()) setFolders(data.folders);
+      if (isLatestRead()) setFolders((current) => retainUnchangedCatalogRecords(current, data.folders));
     }
 
     if (mediaResponse.ok) {
       const data = await mediaResponse.json() as { items: MediaRecord[] };
-      if (isLatestRead()) setMediaItems(visibleRecords(data.items));
+      if (isLatestRead()) setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
     }
   }, []);
 
