@@ -1227,18 +1227,26 @@ function App() {
     const minChunkSize = 1 * MiB;
     const maxChunkSize = 8 * MiB;
     const progress = new Map<number, number>();
+    const totalUploadBytes = files.reduce((sum, file) => sum + file.size, 0);
     let completed = 0;
 
-    const updateOverallProgress = (index: number, percent: number, retrying = false) => {
-      progress.set(index, percent);
-      const totalPercent = Math.round(
-        files.reduce((sum, _file, fileIndex) => sum + (progress.get(fileIndex) ?? 0), 0) / files.length,
+    const updateOverallProgress = (index: number, uploadedBytes: number, retrying = false) => {
+      const safeBytes = Math.max(0, Math.min(files[index]?.size ?? 0, uploadedBytes));
+      progress.set(index, safeBytes);
+
+      const sentBytes = files.reduce(
+        (sum, _file, fileIndex) => sum + (progress.get(fileIndex) ?? 0),
+        0,
       );
+      const totalPercent = totalUploadBytes > 0
+        ? Math.round((sentBytes / totalUploadBytes) * 100)
+        : 0;
+      const bytesText = `${formatFileSize(sentBytes)} de ${formatFileSize(totalUploadBytes)}`;
 
       setUploadMessage(
         retrying
-          ? `Reintentando · ${totalPercent}%`
-          : `Subiendo ${completed + 1} de ${files.length} · ${totalPercent}%`,
+          ? `Reintentando · ${bytesText} · ${totalPercent}%`
+          : `Subiendo ${Math.min(files.length, completed + 1)} de ${files.length} · ${bytesText} · ${totalPercent}%`,
       );
     };
 
@@ -1304,7 +1312,7 @@ function App() {
             if (attempt > 0) {
               updateOverallProgress(
                 index,
-                Math.round((offset / file.size) * 100),
+                offset,
                 true,
               );
             }
@@ -1353,7 +1361,7 @@ function App() {
 
         if (chunkResult.complete) {
           uploaded = chunkResult.file ?? null;
-          progress.set(index, 100);
+          progress.set(index, file.size);
           break;
         }
 
@@ -1369,7 +1377,7 @@ function App() {
 
         updateOverallProgress(
           index,
-          Math.min(99, Math.round((offset / file.size) * 100)),
+          Math.min(file.size, offset),
         );
       }
 
@@ -1377,35 +1385,51 @@ function App() {
         throw new Error('Google Drive no devolvió el identificador del archivo.');
       }
 
-      const registerResponse = await fetch('/api/media/register', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          remoteId: uploaded.id,
-          accountId: session.account.id,
-          accountEmail: session.account.email,
-          name: uploaded.name || file.name,
-          size: Number(uploaded.size ?? file.size),
-          mimeType: uploaded.mimeType || file.type || 'application/octet-stream',
-          eventName: currentFolder?.name || 'RAÍZ',
-          folderKey: currentFolderKey,
-        }),
-      });
+      const registerPayload = {
+        remoteId: uploaded.id,
+        accountId: session.account.id,
+        accountEmail: session.account.email,
+        name: uploaded.name || file.name,
+        size: Number(uploaded.size ?? file.size),
+        mimeType: uploaded.mimeType || file.type || 'application/octet-stream',
+        eventName: currentFolder?.name || 'RAÍZ',
+        folderKey: currentFolderKey,
+      };
 
-      if (!registerResponse.ok) {
-        throw new Error(`El archivo se subió, pero no se pudo registrar ${file.name}.`);
+      let registered: { item: MediaRecord } | null = null;
+
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const registerResponse = await fetch('/api/media/register', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(registerPayload),
+        }).catch(() => null);
+
+        if (registerResponse?.ok) {
+          registered = await registerResponse.json() as { item: MediaRecord };
+          break;
+        }
+
+        if (attempt < 3) {
+          updateOverallProgress(index, file.size, true);
+          await new Promise((resolve) => window.setTimeout(resolve, 500 * (attempt + 1)));
+        }
       }
 
-      const registered = await registerResponse.json() as { item: MediaRecord };
+      if (!registered) {
+        throw new Error(
+          `${file.name} ya está guardado; HAVANA NICE CLOUD reintentará registrarlo al volver a subirlo.`,
+        );
+      }
       setMediaItems((current) => [
         registered.item,
         ...current.filter((item) => item.key !== registered.item.key),
       ]);
 
       completed += 1;
-      progress.set(index, 100);
-      updateOverallProgress(index, 100);
+      progress.set(index, file.size);
+      updateOverallProgress(index, file.size);
 
       void fetch('/api/google/accounts/refresh', {
         method: 'POST',
