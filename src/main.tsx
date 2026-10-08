@@ -2237,6 +2237,8 @@ function App() {
 
       const data = await response.json().catch(() => ({})) as {
         folder?: FolderRecord;
+        created?: boolean;
+        action?: string;
         error?: string;
       };
 
@@ -2246,12 +2248,20 @@ function App() {
 
       await loadPrivateData();
 
-      setFolderAction(data.folder);
-      setFolderActionMode('rename');
-      setFolderRename(data.folder.name);
       setShowGalleryMenu(false);
       setShowGallerySearch(false);
       setActionMedia(null);
+
+      if (data.created === false) {
+        setFolderAction(null);
+        setFolderActionMode('details');
+        flashGalleryMessage('Carpeta agregada.');
+        return;
+      }
+
+      setFolderAction(data.folder);
+      setFolderActionMode('rename');
+      setFolderRename(data.folder.name);
       flashGalleryMessage('Carpeta creada · ponle un nombre.');
     } catch {
       await loadPrivateData();
