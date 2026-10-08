@@ -8642,3 +8642,158 @@ button.aiModuleCard:active {
     border-radius: 12px;
   }
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — AI QUALITY REVIEW
+   Conservative local signals only. No automatic deletion.
+   ========================================================= */
+
+.aiQualitySection {
+  margin-top: 24px;
+}
+
+.aiQualityList {
+  overflow: hidden;
+  border-radius: 22px;
+  background: #fff;
+}
+
+.aiQualityRow {
+  width: 100%;
+  min-height: 78px;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 1px solid #edf0f2;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.aiQualityRow:last-child {
+  border-bottom: 0;
+}
+
+.aiQualityRow:active {
+  background: #f2f5f7;
+}
+
+.aiQualityThumb {
+  width: 58px;
+  height: 58px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #e9edef;
+}
+
+.aiQualityThumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.aiQualityMeta {
+  min-width: 0;
+}
+
+.aiQualityMeta > b,
+.aiQualityMeta > small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiQualityMeta > b {
+  color: #343a3f;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.aiQualityMeta > small {
+  margin-top: 3px;
+  color: #949ba1;
+  font-size: 8px;
+}
+
+.aiQualityReasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 7px;
+}
+
+.aiQualityReasons i {
+  min-height: 20px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #fff3e7;
+  color: #9a692b;
+  font-size: 7px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+.aiQualityEmpty {
+  min-height: 86px;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 22px;
+  background: #fff;
+}
+
+.aiQualityEmpty > span {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #e8f4ed;
+  color: #4a9165;
+  font-size: 17px;
+}
+
+.aiQualityEmpty b,
+.aiQualityEmpty small {
+  display: block;
+}
+
+.aiQualityEmpty b {
+  color: #3d454b;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.aiQualityEmpty small {
+  margin-top: 4px;
+  color: #929aa0;
+  font-size: 8.5px;
+  line-height: 1.35;
+}
+
+@media (max-width: 520px) {
+  .aiQualityRow {
+    min-height: 72px;
+    grid-template-columns: 52px minmax(0, 1fr) 16px;
+    gap: 9px;
+    padding: 9px 11px;
+  }
+
+  .aiQualityThumb {
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+  }
+}
