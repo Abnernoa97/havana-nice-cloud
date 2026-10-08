@@ -2499,25 +2499,57 @@ function App() {
 
   async function renameFolderAction() {
     if (!folderAction) return;
+
     const name = folderRename.trim();
     if (!name) {
       flashGalleryMessage('Escribe un nombre para el álbum.');
       return;
     }
 
-    const updated = await updateFolderRecord(
-      folderAction,
-      { name },
-      'Nombre actualizado.',
-    );
+    const original = folderAction;
+    const optimistic: FolderRecord = { ...original, name };
 
-    if (updated) {
-      closeFolderActionAfterSuccess();
+    setFolders((current) => current.map((entry) => (
+      entry.key === optimistic.key ? optimistic : entry
+    )));
+    closeFolderActionAfterSuccess();
+    flashGalleryMessage('Guardando nombre…');
+
+    try {
+      const response = await fetch('/api/folders/update', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          key: original.key,
+          name,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({})) as {
+        folder?: FolderRecord;
+        error?: string;
+      };
+
+      if (!response.ok || !data.folder) {
+        throw new Error(data.error || 'No se pudo actualizar el álbum.');
+      }
+
+      setFolders((current) => current.map((entry) => (
+        entry.key === data.folder?.key ? data.folder : entry
+      )));
+      flashGalleryMessage('Nombre actualizado.');
+    } catch (error) {
+      setFolders((current) => current.map((entry) => (
+        entry.key === original.key ? original : entry
+      )));
+      flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo actualizar el álbum.');
+      void loadPrivateData();
     }
   }
 
   async function moveFolderAction(parentKey: string | null) {
-    if (!folderAction || folderBusy) return;
+    if (!folderAction) return;
 
     const original = folderAction;
     const targetSiblingCount = folders.filter(
@@ -2536,8 +2568,6 @@ function App() {
     )));
     closeFolderActionAfterSuccess();
     flashGalleryMessage('Moviendo álbum…');
-
-    setFolderBusy(true);
 
     try {
       const response = await fetch('/api/folders/update', {
@@ -2572,22 +2602,49 @@ function App() {
       )));
       flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo mover el álbum.');
       void loadPrivateData();
-    } finally {
-      setFolderBusy(false);
     }
   }
 
   async function deleteFolderAction() {
-    if (!folderAction || folderBusy) return;
+    if (!folderAction) return;
 
-    setFolderBusy(true);
+    const originalAction = folderAction;
+    const originalFolders = folders;
+    const originalMedia = mediaItems;
+    const originalCurrentFolderKey = currentFolderKey;
+
+    const descendantKeys = getFolderDescendantKeys(originalAction.key);
+    const optimisticDeleteKeys = new Set<string>([
+      originalAction.key,
+      ...descendantKeys,
+    ]);
+    const optimisticMediaKeys = new Set(
+      mediaItems
+        .filter((item) => item.folderKey !== null && optimisticDeleteKeys.has(item.folderKey))
+        .map((item) => item.key),
+    );
+
+    // UI-first: disappear immediately, free navigation, finish server work behind it.
+    setFolders((current) => current.filter((entry) => !optimisticDeleteKeys.has(entry.key)));
+    setMediaItems((current) => current.filter((item) => !optimisticMediaKeys.has(item.key)));
+
+    if (currentFolderKey && optimisticDeleteKeys.has(currentFolderKey)) {
+      setCurrentFolderKey(originalAction.parentKey);
+    }
+
+    closeFolderActionAfterSuccess();
+    flashGalleryMessage(
+      optimisticMediaKeys.size
+        ? 'Borrando carpeta · enviando archivos a Papelera…'
+        : 'Borrando carpeta…',
+    );
 
     try {
       const response = await fetch('/api/folders/delete', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ key: folderAction.key }),
+        body: JSON.stringify({ key: originalAction.key }),
       });
 
       const data = await response.json().catch(() => ({})) as {
@@ -2601,28 +2658,25 @@ function App() {
         throw new Error(data.error || 'No se pudo borrar la carpeta.');
       }
 
-      const deletedFolderKeys = new Set(data.deletedFolderKeys ?? [folderAction.key]);
-      const trashedMediaKeys = new Set(data.trashedMediaKeys ?? []);
+      const serverDeletedFolderKeys = new Set(data.deletedFolderKeys ?? [originalAction.key]);
+      const serverTrashedMediaKeys = new Set(data.trashedMediaKeys ?? []);
 
-      setFolders((current) => current.filter((entry) => !deletedFolderKeys.has(entry.key)));
-      setMediaItems((current) => current.filter((item) => !trashedMediaKeys.has(item.key)));
-
-      if (currentFolderKey && deletedFolderKeys.has(currentFolderKey)) {
-        setCurrentFolderKey(folderAction.parentKey);
-      }
-
-      closeFolderActionAfterSuccess();
-      await loadTrashItems();
+      setFolders((current) => current.filter((entry) => !serverDeletedFolderKeys.has(entry.key)));
+      setMediaItems((current) => current.filter((item) => !serverTrashedMediaKeys.has(item.key)));
 
       flashGalleryMessage(
-        trashedMediaKeys.size
+        serverTrashedMediaKeys.size
           ? 'Carpeta borrada · archivos enviados a Papelera.'
           : 'Carpeta borrada.',
       );
+
+      void loadTrashItems();
     } catch (error) {
+      setFolders(originalFolders);
+      setMediaItems(originalMedia);
+      setCurrentFolderKey(originalCurrentFolderKey);
       flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo borrar la carpeta.');
-    } finally {
-      setFolderBusy(false);
+      void loadPrivateData();
     }
   }
 
