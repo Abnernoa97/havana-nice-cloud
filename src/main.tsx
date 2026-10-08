@@ -21,6 +21,8 @@ interface NativeUploadStatus {
   total: number;
   current: number;
   percent: number;
+  sentBytes?: number;
+  totalBytes?: number;
   text: string;
   completed?: boolean;
   error?: string | null;
@@ -3147,7 +3149,12 @@ function App() {
         <div className="nativeUploadBar" role="status" aria-live="polite">
           <div>
             <b>SUBIENDO EN SEGUNDO PLANO</b>
-            <span>{nativeUploadStatus.text}</span>
+            <span>
+              {nativeUploadStatus.text}
+              {nativeUploadStatus.totalBytes
+                ? ` · ${formatFileSize(nativeUploadStatus.sentBytes ?? 0)} de ${formatFileSize(nativeUploadStatus.totalBytes)}`
+                : ''}
+            </span>
           </div>
           <strong>{nativeUploadStatus.percent}%</strong>
         </div>
