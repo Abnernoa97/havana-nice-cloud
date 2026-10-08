@@ -3932,56 +3932,6 @@ function App() {
                 )}
               </button>
 
-              <button
-                className="mediaDetailsButton"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setActionMedia((current) => current?.key === item.key ? null : item);
-                }}
-                aria-label={`Opciones de ${item.name}`}
-                title="Opciones"
-              >
-                ···
-              </button>
-
-              {actionMedia?.key === item.key && (
-                <>
-                  <button
-                    type="button"
-                    className="contextMenuDismissLayer"
-                    aria-label="Cerrar opciones"
-                    onClick={() => setActionMedia(null)}
-                  />
-                  <div className="mediaActionMenu" role="menu" aria-label={`Opciones de ${item.name}`}>
-                    <button
-                      onClick={() => {
-                        setSelectedMedia(item);
-                        setActionMedia(null);
-                      }}
-                    >
-                      DETALLES
-                    </button>
-                    <button
-                      onClick={() => {
-                        setActionMedia(null);
-                        void downloadMediaRecords([item]);
-                      }}
-                    >
-                      DESCARGAR
-                    </button>
-                    <button
-                      className="destructive"
-                      onClick={() => {
-                        setActionMedia(null);
-                        requestDeleteMedia([item.key]);
-                      }}
-                    >
-                      BORRAR
-                    </button>
-                  </div>
-                </>
-              )}
-
               <div className="tileMeta mediaInfo">
                 <b>{item.name}</b>
                 <small>{formatFileSize(item.size)}</small>
