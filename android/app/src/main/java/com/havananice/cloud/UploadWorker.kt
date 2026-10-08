@@ -192,10 +192,19 @@ class UploadWorker(
                         ?.substringAfterLast('-')
                         ?.toLongOrNull()
                         ?.plus(1L)
-                        ?: (startOffset + length)
+                        ?: 0L
+                    val replacementSession = response.header("Location")
+                        ?.takeIf { it.isNotBlank() }
 
-                    offset = committed.coerceAtMost(item.size)
-                    item = item.copy(uploadedBytes = offset, error = null)
+                    offset = committed.coerceIn(0L, item.size)
+                    if (replacementSession != null) {
+                        sessionUrl = replacementSession
+                    }
+                    item = item.copy(
+                        sessionUrl = sessionUrl,
+                        uploadedBytes = offset,
+                        error = null,
+                    )
                     UploadStore.update(applicationContext, item)
                     notifyCurrentStatus()
                     return@use
