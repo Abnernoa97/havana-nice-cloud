@@ -131,6 +131,194 @@ interface DuplicateScanResponse {
   reclaimableBytes: number;
 }
 
+interface AiVisualFingerprint {
+  key: string;
+  size: number;
+  mimeType: string;
+  hash: string;
+  analyzedAt: string;
+}
+
+interface AiSimilarGroup {
+  id: string;
+  kind: 'visual-similar';
+  similarity: number;
+  items: MediaRecord[];
+}
+
+const AI_VISUAL_CACHE_KEY = 'hn_ai_visual_fingerprints_v1';
+
+function loadAiVisualCache(): Record<string, AiVisualFingerprint> {
+  try {
+    const raw = window.localStorage.getItem(AI_VISUAL_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, AiVisualFingerprint>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveAiVisualCache(cache: Record<string, AiVisualFingerprint>) {
+  try {
+    window.localStorage.setItem(AI_VISUAL_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // Local intelligence is best-effort and never blocks the gallery.
+  }
+}
+
+function hexHammingDistance(a: string, b: string) {
+  if (a.length !== b.length) return 64;
+  let distance = 0;
+  for (let index = 0; index < a.length; index += 1) {
+    const value = Number.parseInt(a[index], 16) ^ Number.parseInt(b[index], 16);
+    distance += value.toString(2).replace(/0/g, '').length;
+  }
+  return distance;
+}
+
+async function createVisualFingerprint(item: MediaRecord): Promise<string | null> {
+  try {
+    const response = await fetch(
+      `/api/media/${encodeURIComponent(item.key)}/thumbnail?ai=1`,
+      { credentials: 'same-origin' },
+    );
+    if (!response.ok) return null;
+
+    const blob = await response.blob();
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = 9;
+    canvas.height = 8;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) {
+      bitmap.close();
+      return null;
+    }
+
+    context.drawImage(bitmap, 0, 0, 9, 8);
+    bitmap.close();
+
+    const pixels = context.getImageData(0, 0, 9, 8).data;
+    let binary = '';
+
+    for (let y = 0; y < 8; y += 1) {
+      for (let x = 0; x < 8; x += 1) {
+        const leftIndex = (y * 9 + x) * 4;
+        const rightIndex = (y * 9 + x + 1) * 4;
+        const left =
+          pixels[leftIndex] * 0.299 +
+          pixels[leftIndex + 1] * 0.587 +
+          pixels[leftIndex + 2] * 0.114;
+        const right =
+          pixels[rightIndex] * 0.299 +
+          pixels[rightIndex + 1] * 0.587 +
+          pixels[rightIndex + 2] * 0.114;
+        binary += left > right ? '1' : '0';
+      }
+    }
+
+    let hash = '';
+    for (let index = 0; index < binary.length; index += 4) {
+      hash += Number.parseInt(binary.slice(index, index + 4), 2).toString(16);
+    }
+    return hash.padStart(16, '0');
+  } catch {
+    return null;
+  }
+}
+
+function buildAiSimilarGroups(
+  items: MediaRecord[],
+  fingerprints: Record<string, AiVisualFingerprint>,
+): AiSimilarGroup[] {
+  const exactChecksums = new Map<string, number>();
+  for (const item of items) {
+    const checksum = item.sha256Checksum || item.md5Checksum;
+    if (checksum) exactChecksums.set(checksum, (exactChecksums.get(checksum) ?? 0) + 1);
+  }
+
+  const candidates = items.filter((item) => {
+    const fingerprint = fingerprints[item.key];
+    return Boolean(
+      fingerprint &&
+      fingerprint.size === item.size &&
+      fingerprint.mimeType === item.mimeType &&
+      fingerprint.hash,
+    );
+  });
+
+  const parent = candidates.map((_, index) => index);
+  const find = (index: number): number => {
+    let cursor = index;
+    while (parent[cursor] !== cursor) {
+      parent[cursor] = parent[parent[cursor]];
+      cursor = parent[cursor];
+    }
+    return cursor;
+  };
+  const union = (left: number, right: number) => {
+    const a = find(left);
+    const b = find(right);
+    if (a !== b) parent[b] = a;
+  };
+
+  for (let left = 0; left < candidates.length; left += 1) {
+    const a = candidates[left];
+    const aKind = a.mimeType.startsWith('video/') ? 'video' : 'image';
+    const aChecksum = a.sha256Checksum || a.md5Checksum || '';
+
+    for (let right = left + 1; right < candidates.length; right += 1) {
+      const b = candidates[right];
+      const bKind = b.mimeType.startsWith('video/') ? 'video' : 'image';
+      if (aKind !== bKind) continue;
+
+      const bChecksum = b.sha256Checksum || b.md5Checksum || '';
+      if (aChecksum && bChecksum && aChecksum === bChecksum) continue;
+
+      const distance = hexHammingDistance(
+        fingerprints[a.key].hash,
+        fingerprints[b.key].hash,
+      );
+      const threshold = aKind === 'video' ? 2 : 4;
+      if (distance <= threshold) union(left, right);
+    }
+  }
+
+  const grouped = new Map<number, MediaRecord[]>();
+  candidates.forEach((item, index) => {
+    const root = find(index);
+    const group = grouped.get(root) ?? [];
+    group.push(item);
+    grouped.set(root, group);
+  });
+
+  return Array.from(grouped.values())
+    .filter((group) => group.length > 1)
+    .map((group) => {
+      let worstDistance = 0;
+      for (let left = 0; left < group.length; left += 1) {
+        for (let right = left + 1; right < group.length; right += 1) {
+          worstDistance = Math.max(
+            worstDistance,
+            hexHammingDistance(
+              fingerprints[group[left].key].hash,
+              fingerprints[group[right].key].hash,
+            ),
+          );
+        }
+      }
+
+      return {
+        id: group.map((item) => item.key).sort().join(':'),
+        kind: 'visual-similar' as const,
+        similarity: Math.max(0, Math.round((1 - worstDistance / 64) * 100)),
+        items: [...group].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)),
+      };
+    })
+    .sort((a, b) => b.items.length - a.items.length || b.similarity - a.similarity);
+}
+
 function formatStorage(value: number | null) {
   if (value === null) return '—';
   const gigabytes = value / 1024 / 1024 / 1024;
@@ -352,6 +540,14 @@ function App() {
   const [showTrashViewMenu, setShowTrashViewMenu] = useState(false);
   const [trashDeleteKeys, setTrashDeleteKeys] = useState<string[] | null>(null);
   const [showAiPanel, setShowAiPanel] = useState(false);
+  const [aiFingerprints, setAiFingerprints] = useState<Record<string, AiVisualFingerprint>>(
+    () => loadAiVisualCache(),
+  );
+  const [aiSimilarGroups, setAiSimilarGroups] = useState<AiSimilarGroup[]>([]);
+  const [aiScanning, setAiScanning] = useState(false);
+  const [aiScanMessage, setAiScanMessage] = useState('');
+  const aiFingerprintRef = useRef<Record<string, AiVisualFingerprint>>(loadAiVisualCache());
+  const aiScanInFlightRef = useRef(false);
   const [showGallerySearch, setShowGallerySearch] = useState(false);
   const [showGalleryMenu, setShowGalleryMenu] = useState(false);
   const [gallerySearch, setGallerySearch] = useState('');
@@ -547,6 +743,82 @@ function App() {
       setDuplicateBusy(false);
     }
   }, [duplicateBusy]);
+
+  const runAiVisualScan = useCallback(async (limit = 18) => {
+    if (
+      aiScanInFlightRef.current ||
+      uploading ||
+      nativeUploadStatus?.active ||
+      !mediaItems.length
+    ) {
+      return;
+    }
+
+    const current = aiFingerprintRef.current;
+    const candidates = mediaItems
+      .filter((item) => {
+        const fingerprint = current[item.key];
+        return !fingerprint ||
+          fingerprint.size !== item.size ||
+          fingerprint.mimeType !== item.mimeType;
+      })
+      .slice(0, Math.max(1, limit));
+
+    if (!candidates.length) {
+      setAiSimilarGroups(buildAiSimilarGroups(mediaItems, current));
+      setAiScanMessage('Biblioteca visual al día.');
+      return;
+    }
+
+    aiScanInFlightRef.current = true;
+    setAiScanning(true);
+
+    try {
+      const next = { ...current };
+      let analyzed = 0;
+
+      for (let offset = 0; offset < candidates.length; offset += 3) {
+        const batch = candidates.slice(offset, offset + 3);
+        const results = await Promise.all(
+          batch.map(async (item) => ({
+            item,
+            hash: await createVisualFingerprint(item),
+          })),
+        );
+
+        for (const { item, hash } of results) {
+          if (!hash) continue;
+          next[item.key] = {
+            key: item.key,
+            size: item.size,
+            mimeType: item.mimeType,
+            hash,
+            analyzedAt: new Date().toISOString(),
+          };
+          analyzed += 1;
+        }
+
+        aiFingerprintRef.current = next;
+        setAiFingerprints({ ...next });
+        saveAiVisualCache(next);
+        setAiScanMessage(
+          `Estudiando biblioteca · ${Math.min(offset + batch.length, candidates.length)} de ${candidates.length}`,
+        );
+
+        await new Promise((resolve) => window.setTimeout(resolve, 24));
+      }
+
+      setAiSimilarGroups(buildAiSimilarGroups(mediaItems, next));
+      setAiScanMessage(
+        analyzed
+          ? `${analyzed} archivo${analyzed === 1 ? '' : 's'} estudiado${analyzed === 1 ? '' : 's'} en esta pasada.`
+          : 'No se pudieron estudiar nuevos archivos en esta pasada.',
+      );
+    } finally {
+      aiScanInFlightRef.current = false;
+      setAiScanning(false);
+    }
+  }, [mediaItems, nativeUploadStatus?.active, uploading]);
 
   async function trashExactDuplicateCopies(group: DuplicateGroup) {
     if (duplicateCleaningGroupId || group.items.length < 2) return;
@@ -923,6 +1195,55 @@ function App() {
       window.location.href,
     );
   }, [showAiPanel]);
+
+  useEffect(() => {
+    aiFingerprintRef.current = aiFingerprints;
+  }, [aiFingerprints]);
+
+  useEffect(() => {
+    if (!mediaItems.length) {
+      setAiSimilarGroups([]);
+      return;
+    }
+    setAiSimilarGroups(buildAiSimilarGroups(mediaItems, aiFingerprintRef.current));
+  }, [mediaItems]);
+
+  useEffect(() => {
+    if (!showAiPanel) return;
+    void loadDuplicateGroups(false);
+    void runAiVisualScan(72);
+  }, [showAiPanel, runAiVisualScan]);
+
+  useEffect(() => {
+    if (!auth?.authenticated) return;
+
+    const scanQuietly = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        !showAiPanel &&
+        !uploading &&
+        !nativeUploadStatus?.active
+      ) {
+        void runAiVisualScan(12);
+      }
+    };
+
+    const first = window.setTimeout(scanQuietly, 15_000);
+    const interval = window.setInterval(scanQuietly, 90_000);
+    document.addEventListener('visibilitychange', scanQuietly);
+
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', scanQuietly);
+    };
+  }, [
+    auth?.authenticated,
+    nativeUploadStatus?.active,
+    runAiVisualScan,
+    showAiPanel,
+    uploading,
+  ]);
 
   useEffect(() => {
     if (!showCreateFolder || window.history.state?.hnCreateFolder === true) return;
@@ -4990,18 +5311,197 @@ function App() {
         </div>
       )}
 
-      {showAiPanel && (
-        <div className="backdrop" role="dialog" aria-modal="true" aria-label="IA">
-          <div className="modal aiPlaceholder">
-            <small>IA</small>
-            <h2>Próximamente</h2>
-            <p>Esta sección queda reservada para integrar la IA de HAVANA NICE CLOUD.</p>
-            <button className="secondary" onClick={() => closeHistoryLayer('hnAi', () => setShowAiPanel(false))}>
-              CERRAR
-            </button>
-          </div>
-        </div>
-      )}
+      {showAiPanel && (() => {
+        const analyzedCount = mediaItems.filter((item) => {
+          const fingerprint = aiFingerprints[item.key];
+          return fingerprint &&
+            fingerprint.size === item.size &&
+            fingerprint.mimeType === item.mimeType;
+        }).length;
+        const analysisPercent = mediaItems.length
+          ? Math.round((analyzedCount / mediaItems.length) * 100)
+          : 0;
+        const exactReclaimable = duplicateScan?.reclaimableBytes ??
+          duplicateGroups.reduce((sum, group) => sum + group.reclaimableBytes, 0);
+
+        return (
+          <section className="aiCenterScreen" role="dialog" aria-modal="true" aria-label="IA de HAVANA NICE CLOUD">
+            <div className="aiCenterContent">
+              <header className="aiCenterHeader">
+                <button
+                  className="galleryBack"
+                  onClick={() => closeHistoryLayer('hnAi', () => setShowAiPanel(false))}
+                  aria-label="Volver"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M15 4.5 7.5 12 15 19.5" />
+                  </svg>
+                </button>
+                <div>
+                  <h1>IA</h1>
+                  <small>HAVANA NICE CLOUD</small>
+                </div>
+                <span className="aiZeroCost">0 PESOS</span>
+              </header>
+
+              <section className="aiOverviewCard">
+                <div className="aiOverviewTop">
+                  <div>
+                    <small>BIBLIOTECA INTELIGENTE</small>
+                    <strong>{analyzedCount} <i>de {mediaItems.length}</i></strong>
+                    <p>archivos estudiados visualmente</p>
+                  </div>
+                  <span>{analysisPercent}%</span>
+                </div>
+                <div className="aiProgressTrack">
+                  <span style={{ width: `${analysisPercent}%` }} />
+                </div>
+                <div className="aiPrivacyLine">
+                  <span>✦</span>
+                  <p>Análisis local en este dispositivo. Los originales permanecen en Google Drive.</p>
+                </div>
+                <button
+                  className="aiAnalyzeNow"
+                  onClick={() => void runAiVisualScan(120)}
+                  disabled={aiScanning}
+                >
+                  {aiScanning ? 'ANALIZANDO…' : 'ANALIZAR AHORA'}
+                </button>
+                {aiScanMessage && <small className="aiScanMessage">{aiScanMessage}</small>}
+              </section>
+
+              <section className="aiModuleSection">
+                <h2>Limpiar</h2>
+                <div className="aiModuleGrid">
+                  <button
+                    className="aiModuleCard active"
+                    onClick={() => {
+                      setShowAiPanel(false);
+                      clearCurrentHistoryFlag('hnAi');
+                      setShowStorageInfo(true);
+                      setShowTrash(false);
+                      setShowDuplicates(true);
+                    }}
+                  >
+                    <span className="aiModuleIcon">≡</span>
+                    <small>EXACTOS</small>
+                    <b>Duplicados</b>
+                    <strong>{duplicateGroups.length}</strong>
+                    <p>
+                      {duplicateGroups.length
+                        ? `${formatReclaimableSpace(exactReclaimable)} recuperables`
+                        : duplicateBusy ? 'Analizando…' : 'Sin duplicados exactos'}
+                    </p>
+                  </button>
+
+                  <div className="aiModuleCard active">
+                    <span className="aiModuleIcon">◫</span>
+                    <small>VISUAL</small>
+                    <b>Similares</b>
+                    <strong>{aiSimilarGroups.length}</strong>
+                    <p>
+                      {aiScanning
+                        ? 'Estudiando biblioteca…'
+                        : aiSimilarGroups.length
+                          ? 'Grupos para revisar'
+                          : analyzedCount
+                            ? 'Sin coincidencias cercanas'
+                            : 'Esperando análisis'}
+                    </p>
+                  </div>
+
+                  <div className="aiModuleCard future">
+                    <span className="aiModuleIcon">⌕</span>
+                    <small>PRÓXIMA FASE</small>
+                    <b>Buscar</b>
+                    <p>Encontrar fotos y videos por lo que aparece en ellos.</p>
+                  </div>
+
+                  <div className="aiModuleCard future">
+                    <span className="aiModuleIcon">◇</span>
+                    <small>PRÓXIMA FASE</small>
+                    <b>Organizar</b>
+                    <p>Sugerir álbumes y grupos sin mover nada automáticamente.</p>
+                  </div>
+                </div>
+              </section>
+
+              <section className="aiSimilarSection">
+                <div className="aiSectionTitle">
+                  <div>
+                    <small>ANÁLISIS VISUAL</small>
+                    <h2>Posibles similares</h2>
+                  </div>
+                  <span>{aiSimilarGroups.length}</span>
+                </div>
+
+                {aiSimilarGroups.length ? (
+                  <div className="aiSimilarList">
+                    {aiSimilarGroups.slice(0, 20).map((group, groupIndex) => (
+                      <article className="aiSimilarCard" key={group.id}>
+                        <div className="aiSimilarCardTop">
+                          <div>
+                            <small>GRUPO {groupIndex + 1}</small>
+                            <b>{group.items.length} archivos parecidos</b>
+                          </div>
+                          <span>{group.similarity}% visual</span>
+                        </div>
+                        <div className="aiSimilarThumbs">
+                          {group.items.slice(0, 4).map((item) => (
+                            <button
+                              key={item.key}
+                              onClick={() => {
+                                const index = visibleMedia.findIndex((entry) => entry.key === item.key);
+                                if (index < 0) return;
+                                setShowAiPanel(false);
+                                clearCurrentHistoryFlag('hnAi');
+                                setViewerIndex(index);
+                              }}
+                              aria-label={`Abrir ${item.name}`}
+                            >
+                              <img
+                                src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                              />
+                              {item.mimeType.startsWith('video/') && <i>▶</i>}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="aiSimilarNames">
+                          {group.items.slice(0, 3).map((item) => (
+                            <span key={item.key}>
+                              <b>{item.name}</b>
+                              <small>{formatFileSize(item.size)}</small>
+                            </span>
+                          ))}
+                          {group.items.length > 3 && (
+                            <small>+{group.items.length - 3} más</small>
+                          )}
+                        </div>
+                        <p className="aiReviewOnly">
+                          Solo sugerencia. La IA no elimina ni mueve nada automáticamente.
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="aiSimilarEmpty">
+                    <span>✦</span>
+                    <h3>{aiScanning ? 'Estudiando…' : 'Todavía sin grupos similares'}</h3>
+                    <p>
+                      {aiScanning
+                        ? 'La galería sigue funcionando mientras analizamos pequeñas tandas.'
+                        : 'El análisis continuará automáticamente cuando HAVANA NICE CLOUD esté abierto.'}
+                    </p>
+                  </div>
+                )}
+              </section>
+            </div>
+          </section>
+        );
+      })()}
 
       {showStorageInfo && (
         <section className="profileScreen galaxyProfileScreen" aria-label="Perfil y almacenamiento">
