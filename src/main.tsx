@@ -2021,6 +2021,14 @@ function App() {
     aiFingerprintRef.current = aiFingerprints;
   }, [aiFingerprints]);
 
+  // A changed library invalidates the previous per-card "up to date" message.
+  // Keep cached fingerprints, but don't claim newly added media were reviewed.
+  useEffect(() => {
+    setAiModuleMessages((current) => current.similar || current.quality
+      ? { similar: '', quality: '' }
+      : current);
+  }, [mediaItems]);
+
   useEffect(() => {
     let cancelled = false;
     let debounceTimer: number | null = null;
