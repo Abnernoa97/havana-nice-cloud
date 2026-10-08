@@ -1362,20 +1362,50 @@ export default {
         .filter((item) => item.folderKey !== null && deleteKeys.has(item.folderKey))
         .map((item) => item.key);
 
-      const trashed = affectedMediaKeys.length
+      // A Durable Object trash batch is capped at 500 records. Deleting all
+      // folders after just the first batch would orphan any remaining media.
+      // Process large folders over repeatable requests, and never remove their
+      // structure until every visible media record has reached the recycle bin.
+      const pendingBatch = affectedMediaKeys.length > 500
+        ? affectedMediaKeys.slice(0, 250)
+        : affectedMediaKeys;
+      const trashed = pendingBatch.length
         ? await store.trashMediaFast(
-            affectedMediaKeys,
+            pendingBatch,
             new Date().toISOString(),
             true,
           )
         : [];
+      const trashedKeys = trashed.map((item) => item.key);
+
+      if (trashedKeys.length !== pendingBatch.length) {
+        // Fail closed: leave the folder tree intact for a safe retry/reconcile.
+        return json({
+          ok: false,
+          error: 'folder_trash_incomplete',
+          trashedMediaKeys: trashedKeys,
+          remaining: Math.max(0, affectedMediaKeys.length - trashedKeys.length),
+        }, { status: 409 });
+      }
+
+      if (affectedMediaKeys.length > pendingBatch.length) {
+        // Older frontends correctly treat ok:false as an error rather than
+        // incorrectly announcing that the folder has been deleted.
+        return json({
+          ok: false,
+          partial: true,
+          trashedMediaKeys: trashedKeys,
+          remaining: affectedMediaKeys.length - trashedKeys.length,
+        }, { status: 202 });
+      }
 
       await store.deleteFolders([...deleteKeys]);
 
       return json({
         ok: true,
         deletedFolderKeys: [...deleteKeys],
-        trashedMediaKeys: trashed.map((item) => item.key),
+        trashedMediaKeys: trashedKeys,
+        remaining: 0,
       });
     }
 
