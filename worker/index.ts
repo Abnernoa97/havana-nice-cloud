@@ -1565,7 +1565,10 @@ export default {
         const media = await store.getMedia(key);
 
         if (!media) {
-          deletedKeys.push(key);
+          // Without the catalog entry we cannot verify the remote Drive file
+          // or even determine which connected account owns it. Never report
+          // permanent deletion as successful without that confirmation.
+          failed.push({ key, error: 'media_not_found_delete_unverified' });
           continue;
         }
 
