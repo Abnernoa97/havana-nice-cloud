@@ -829,6 +829,11 @@ function App() {
   const [aiReviewSelectedKeys, setAiReviewSelectedKeys] = useState<string[]>([]);
   const aiFingerprintRef = useRef<Record<string, AiVisualFingerprint>>(loadAiVisualCache());
   const aiScanInFlightRef = useRef(false);
+  // Mutations continue after closing or switching AI views. The set prevents
+  // a second tap from sending the same file to the server twice.
+  const mediaTrashPendingRef = useRef<Set<string>>(new Set());
+  const mediaTrashQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const privateDataReadVersionRef = useRef(0);
   const [showGallerySearch, setShowGallerySearch] = useState(false);
   const [showGalleryMenu, setShowGalleryMenu] = useState(false);
   const [gallerySearch, setGallerySearch] = useState('');
@@ -1277,69 +1282,126 @@ function App() {
     });
   }
 
-  async function trashExactDuplicateCopies(group: DuplicateGroup) {
-    if (duplicateCleaningGroupId || group.items.length < 2) return;
+  // Shared first-response-immediate operation used by Duplicados, Similares,
+  // Calidad and normal gallery deletion. Nothing here deletes a Drive original:
+  // that remains exclusive to the separate confirmed permanent-delete action.
+  function queueMediaTrash(keys: string[], context: 'ai' | 'gallery' = 'gallery') {
+    const requested = [...new Set(keys)];
+    const originals = mediaItems.filter((item) =>
+      requested.includes(item.key) && !mediaTrashPendingRef.current.has(item.key),
+    );
+    if (!originals.length) return;
 
-    const keepKey = duplicateKeepKeys[group.id] || group.items[0]?.key;
-    if (!keepKey) return;
+    const uniqueKeys = originals.map((item) => item.key);
+    const keySet = new Set(uniqueKeys);
+    uniqueKeys.forEach((key) => mediaTrashPendingRef.current.add(key));
 
-    const keys = group.items
-      .filter((item) => item.key !== keepKey)
-      .map((item) => item.key);
+    // Release UI synchronously, before any fetch or catalog reload.
+    setMediaItems((current) => current.filter((item) => !keySet.has(item.key)));
+    setSelectedMediaKeys((current) => current.filter((key) => !keySet.has(key)));
+    setAiReviewSelectedKeys((current) => current.filter((key) => !keySet.has(key)));
+    setDuplicateGroups((current) => current.flatMap((group) => {
+      const remaining = group.items.filter((item) => !keySet.has(item.key));
+      if (remaining.length < 2) return [];
+      const total = remaining.reduce((sum, item) => sum + item.size, 0);
+      const largest = Math.max(...remaining.map((item) => item.size));
+      return [{
+        ...group,
+        items: remaining,
+        count: remaining.length,
+        reclaimableBytes: Math.max(0, total - largest),
+      }];
+    }));
+    flashGalleryMessage(
+      uniqueKeys.length === 1
+        ? 'Moviendo archivo a Papelera en segundo plano…'
+        : `Moviendo ${uniqueKeys.length} archivos a Papelera en segundo plano…`,
+    );
 
-    if (!keys.length) return;
-
-    setDuplicateCleaningGroupId(group.id);
-
-    try {
-      const trashedKeys: string[] = [];
+    const work = async () => {
+      const success: string[] = [];
       const failures: Array<{ key: string; error: string }> = [];
+      try {
+        for (let offset = 0; offset < uniqueKeys.length; offset += 25) {
+          const chunk = uniqueKeys.slice(offset, offset + 25);
+          const response = await fetch('/api/media/delete', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ keys: chunk }),
+          }).catch(() => null);
 
-      for (let index = 0; index < keys.length; index += 25) {
-        const chunk = keys.slice(index, index + 25);
-        const response = await fetch('/api/media/delete', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ keys: chunk }),
-        }).catch(() => null);
+          if (!response?.ok) {
+            chunk.forEach((key) => failures.push({ key, error: 'delete_request_failed' }));
+            continue;
+          }
 
-        if (!response?.ok) {
-          chunk.forEach((key) => failures.push({ key, error: 'delete_request_failed' }));
-          continue;
+          const result = validateMediaMutationBatch(
+            await response.json().catch(() => null),
+            chunk,
+            'trashedKeys',
+          );
+          success.push(...result.succeeded);
+          failures.push(...result.failed);
+        }
+      } catch (error) {
+        // Network or decoding failures must never make a queued job vanish.
+        const processed = new Set([...success, ...failures.map((item) => item.key)]);
+        uniqueKeys.filter((key) => !processed.has(key)).forEach((key) => {
+          failures.push({
+            key,
+            error: error instanceof Error ? error.message : 'background_trash_failed',
+          });
+        });
+      } finally {
+        // Never leave a pending key locked if the request fails or stalls.
+        uniqueKeys.forEach((key) => mediaTrashPendingRef.current.delete(key));
+        const failedKeys = new Set(failures.map((entry) => entry.key));
+        if (failedKeys.size) {
+          const failedRecords = originals.filter((item) => failedKeys.has(item.key));
+          setMediaItems((current) => {
+            const alreadyPresent = new Set(current.map((item) => item.key));
+            return [...failedRecords.filter((item) => !alreadyPresent.has(item.key)), ...current];
+          });
         }
 
-        const result = validateMediaMutationBatch(await response.json().catch(() => null), chunk, 'trashedKeys');
-        trashedKeys.push(...result.succeeded);
-        failures.push(...result.failed);
-      }
+        flashGalleryMessage(
+          failures.length
+            ? `${success.length} enviados a Papelera · ${failures.length} requieren revisión.`
+            : success.length === 1
+              ? 'Archivo movido a Papelera.'
+              : `${success.length} archivos movidos a Papelera.`,
+        );
 
-      if (trashedKeys.length) {
-        const trashedSet = new Set(trashedKeys);
-        setMediaItems((current) => current.filter((item) => !trashedSet.has(item.key)));
-        setDuplicateGroups((current) => current.filter((entry) => entry.id !== group.id));
-        setDuplicateKeepKeys((current) => {
-          const next = { ...current };
-          delete next[group.id];
-          return next;
-        });
+        // The server is authoritative; refresh only after this job completes.
+        // Do not await these reads or prevent the user from navigating.
+        void loadPrivateData();
         void loadTrashItems();
+        if (context === 'ai') {
+          window.setTimeout(() => void loadDuplicateGroups(false), 250);
+        }
       }
+    };
 
-      flashGalleryMessage(
-        failures.length
-          ? `${trashedKeys.length} duplicado${trashedKeys.length === 1 ? '' : 's'} a Papelera · ${failures.length} con error.`
-          : trashedKeys.length === 1
-            ? 'Duplicado movido a Papelera.'
-            : `${trashedKeys.length} duplicados movidos a Papelera.`,
-      );
+    // Serialize server writes while allowing unlimited UI navigation and
+    // unrelated analysis. A rejected job never poisons the next one.
+    const job = mediaTrashQueueRef.current.then(work, work);
+    mediaTrashQueueRef.current = job.catch(() => undefined);
+  }
 
-      void loadPrivateData();
-      void loadTrashItems();
-      window.setTimeout(() => void loadDuplicateGroups(false), 250);
-    } finally {
-      setDuplicateCleaningGroupId(null);
-    }
+  function trashExactDuplicateCopies(group: DuplicateGroup) {
+    if (group.items.length < 2) return;
+    const requestedKeepKey = duplicateKeepKeys[group.id] || group.items[0]?.key;
+    const surviving = group.items.filter((item) =>
+      mediaItems.some((record) => record.key === item.key) &&
+      !mediaTrashPendingRef.current.has(item.key),
+    );
+    if (surviving.length < 2) return;
+    const keepKey = surviving.some((item) => item.key === requestedKeepKey)
+      ? requestedKeepKey
+      : surviving[0].key;
+    const keys = surviving.filter((item) => item.key !== keepKey).map((item) => item.key);
+    if (keys.length) queueMediaTrash(keys, 'ai');
   }
 
   const refreshStorageQuotas = useCallback(async (force = false) => {
@@ -1370,6 +1432,10 @@ function App() {
   }, []);
 
   const loadPrivateData = useCallback(async () => {
+    const readVersion = ++privateDataReadVersionRef.current;
+    const isLatestRead = () => readVersion === privateDataReadVersionRef.current;
+    const visibleRecords = (records: MediaRecord[]) =>
+      records.filter((item) => !mediaTrashPendingRef.current.has(item.key));
     const bootstrapResponse = await fetch('/api/bootstrap', {
       credentials: 'same-origin',
     }).catch(() => null);
@@ -1382,10 +1448,11 @@ function App() {
         items: MediaRecord[];
       };
 
+      if (!isLatestRead()) return;
       setGoogleStatus(data.google);
       setGoogleAccounts(data.accounts);
       setFolders(data.folders);
-      setMediaItems(data.items);
+      setMediaItems(visibleRecords(data.items));
       return;
     }
 
@@ -1397,23 +1464,26 @@ function App() {
       fetch('/api/media', { credentials: 'same-origin' }),
     ]);
 
+    if (!isLatestRead()) return;
+
     if (googleResponse.ok) {
-      setGoogleStatus(await googleResponse.json() as GoogleStatus);
+      const data = await googleResponse.json() as GoogleStatus;
+      if (isLatestRead()) setGoogleStatus(data);
     }
 
     if (accountsResponse.ok) {
       const data = await accountsResponse.json() as { accounts: GoogleAccount[] };
-      setGoogleAccounts(data.accounts);
+      if (isLatestRead()) setGoogleAccounts(data.accounts);
     }
 
     if (foldersResponse.ok) {
       const data = await foldersResponse.json() as { folders: FolderRecord[] };
-      setFolders(data.folders);
+      if (isLatestRead()) setFolders(data.folders);
     }
 
     if (mediaResponse.ok) {
       const data = await mediaResponse.json() as { items: MediaRecord[] };
-      setMediaItems(data.items);
+      if (isLatestRead()) setMediaItems(visibleRecords(data.items));
     }
   }, []);
 
