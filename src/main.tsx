@@ -1548,6 +1548,9 @@ function App() {
           });
         });
       } finally {
+        // Invalidate reads started while Drive was still accepting the delete.
+        // A late /api/bootstrap response must never resurrect a completed job.
+        privateDataReadVersionRef.current += 1;
         // Only confirmed files enter the visible bin; never invent a success.
         const succeeded = new Set(success);
         if (succeeded.size) {
