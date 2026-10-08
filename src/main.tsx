@@ -1214,7 +1214,23 @@ function App() {
     setAiReviewDetail(detail);
   }
 
+  function protectedAiDuplicateKey(): string | null {
+    if (aiReviewDetail?.kind !== 'duplicate') return null;
+    const availableKeys = aiReviewDetail.keys.filter((key) =>
+      mediaItems.some((item) => item.key === key),
+    );
+    if (!availableKeys.length) return null;
+    const preferredKey = duplicateKeepKeys[aiReviewDetail.id];
+    return preferredKey && availableKeys.includes(preferredKey)
+      ? preferredKey
+      : availableKeys[0];
+  }
+
   function toggleAiReviewSelection(key: string) {
+    if (protectedAiDuplicateKey() === key) {
+      flashGalleryMessage('Esta copia está protegida. Siempre conservamos una.');
+      return;
+    }
     setAiReviewSelectedKeys((current) => (
       current.includes(key)
         ? current.filter((entry) => entry !== key)
@@ -3801,6 +3817,14 @@ function App() {
 
     if (!validKeys.length) return;
 
+    // In the exact-duplicate review, never allow even a confirmation prompt
+    // that would remove the group's protected copy.
+    const protectedKey = protectedAiDuplicateKey();
+    if (protectedKey && validKeys.includes(protectedKey)) {
+      flashGalleryMessage('La última copia de este grupo debe conservarse.');
+      return;
+    }
+
     setActionMedia(null);
     setDeleteMediaKeys(validKeys);
   }
@@ -4019,6 +4043,13 @@ function App() {
     if (!deleteMediaKeys?.length) return;
 
     const keys = [...new Set(deleteMediaKeys)];
+    const protectedKey = protectedAiDuplicateKey();
+    if (protectedKey && keys.includes(protectedKey)) {
+      setDeleteMediaKeys(null);
+      flashGalleryMessage('Borrado cancelado: conserva al menos una copia exacta.');
+      return;
+    }
+
     const keySet = new Set(keys);
     const originals = mediaItems.filter((item) => keySet.has(item.key));
     const deletingViewer = Boolean(viewerMedia && keySet.has(viewerMedia.key));
@@ -6360,11 +6391,14 @@ function App() {
           .map((key) => mediaItems.find((item) => item.key === key))
           .filter((item): item is MediaRecord => Boolean(item));
         const maxBytes = detailItems.reduce((largest, item) => Math.max(largest, item.size), 0);
+        const protectedKey = protectedAiDuplicateKey();
+        const selectableItems = detailItems.filter((item) => item.key !== protectedKey);
         const selectedSet = new Set(aiReviewSelectedKeys);
         const selectedBytes = detailItems
           .filter((item) => selectedSet.has(item.key))
           .reduce((sum, item) => sum + item.size, 0);
-        const allSelected = detailItems.length > 0 && detailItems.every((item) => selectedSet.has(item.key));
+        const allSelected = selectableItems.length > 0 &&
+          selectableItems.every((item) => selectedSet.has(item.key));
 
         return (
           <section className="aiReviewScreen" aria-label="Análisis detallado">
@@ -6388,8 +6422,9 @@ function App() {
                 <button
                   className="aiReviewSelectAll"
                   onClick={() => setAiReviewSelectedKeys(
-                    allSelected ? [] : detailItems.map((item) => item.key),
+                    allSelected ? [] : selectableItems.map((item) => item.key),
                   )}
+                  disabled={!selectableItems.length}
                 >
                   {allSelected ? 'NINGUNO' : 'TODO'}
                 </button>
@@ -6416,9 +6451,17 @@ function App() {
                 )}
               </section>
 
+              {protectedKey && (
+                <p className="aiReviewKeepNotice">
+                  <span aria-hidden="true">✓</span>
+                  Una copia de este grupo permanece protegida. Puedes seleccionar las demás.
+                </p>
+              )}
+
               <div className="aiReviewFiles">
                 {detailItems.map((item) => {
-                  const selected = selectedSet.has(item.key);
+                  const isProtected = protectedKey === item.key;
+                  const selected = selectedSet.has(item.key) && !isProtected;
                   const drive = buildDriveLocation(item);
                   const hnPath = buildFolderPath(item.folderKey);
                   const qualityReasons = aiReviewDetail.reasonsByKey?.[item.key] ?? [];
@@ -6429,7 +6472,10 @@ function App() {
                       <button
                         className="aiReviewFileSelect"
                         onClick={() => toggleAiReviewSelection(item.key)}
-                        aria-label={selected ? 'Quitar selección' : 'Seleccionar archivo'}
+                        disabled={isProtected}
+                        aria-label={isProtected
+                          ? 'Copia protegida: se conservará'
+                          : selected ? 'Quitar selección' : 'Seleccionar archivo'}
                       >
                         <span className="aiReviewPreview">
                           <img
@@ -6439,7 +6485,7 @@ function App() {
                             decoding="async"
                           />
                           {item.mimeType.startsWith('video/') && <i>▶</i>}
-                          <em>{selected ? '✓' : ''}</em>
+                          <em>{selected || isProtected ? '✓' : ''}</em>
                         </span>
 
                         <span className="aiReviewPrimary">
@@ -6448,6 +6494,7 @@ function App() {
                             {item.mimeType.startsWith('video/') ? 'VIDEO' : 'FOTO'} · {formatFileSize(item.size)}
                           </small>
                           <span>
+                            {isProtected && <i className="aiProtectedBadge">CONSERVAR · COPIA PROTEGIDA</i>}
                             {isHeaviest && <i className="aiHeaviestBadge">MÁS PESADO</i>}
                             {qualityReasons.map((reason) => (
                               <i className="aiQualityBadge" key={reason}>{reason}</i>
