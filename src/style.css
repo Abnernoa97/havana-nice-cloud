@@ -10188,3 +10188,57 @@ button.aiModuleCard:active {
   .hnDriveSetup { padding: 12px 10px 15px; }
   .hnDriveSetupStep { padding: 13px 11px; }
 }
+
+
+/* HAVANA NICE CLOUD — MANUAL GOOGLE CLOUD URL FIELD */
+.hnDriveSetupUrlLabel {
+  display: block;
+  margin: 14px 1px 7px;
+  color: #667983;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .05em;
+}
+
+.hnDriveSetupUrlInput {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 50px;
+  padding: 0 13px;
+  border: 1px solid #d7e0e6;
+  border-radius: 12px;
+  outline: none;
+  background: #f8fafb;
+  color: #263945;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: normal;
+  -webkit-text-size-adjust: 100%;
+}
+
+.hnDriveSetupUrlInput::placeholder {
+  color: #93a0a8;
+}
+
+.hnDriveSetupUrlInput:focus {
+  border-color: #2386bc;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(35 134 188 / 12%);
+}
+
+.hnDriveSetupUrlHelp {
+  display: block;
+  margin: 7px 2px 12px;
+  color: #818f97;
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.hnDriveSetupAction:disabled {
+  background: #eff2f4;
+  color: #9ba6ac;
+  cursor: not-allowed;
+}
