@@ -4924,28 +4924,8 @@ function App() {
                   </div>
                 </section>
 
-                <section className="galaxyProfileSection">
-                  <h2>Recientes</h2>
-                  <div className="galaxyRecentCard">
-                    {recentMedia.slice(0, 5).map((item) => (
-                      <button className="galaxyRecentRow" key={item.key} onClick={() => setSelectedMedia(item)}>
-                        <GalleryThumbnail item={item} />
-                        <span><b>{item.name}</b><small>{formatFileSize(item.size)} · {item.accountEmail}</small></span>
-                        <i>›</i>
-                      </button>
-                    ))}
-                    {!recentMedia.length && <div className="galaxyRecentEmpty">Todavía no hay archivos.</div>}
-                  </div>
-                </section>
-
                 <section className="galaxyProfileSection galaxyProfileBottomSection">
                   <div className="galaxySettingsCard">
-                    {!isInstalled && (
-                      <button className="galaxySettingsRow" onClick={() => void installApp()}>
-                        <span className="galaxySettingsText"><b>Instalar aplicación</b><small>Añadir HAVANA NICE CLOUD al teléfono</small></span>
-                        <span className="galaxySettingsChevron">›</span>
-                      </button>
-                    )}
                     <button className="galaxySettingsRow logout" onClick={() => void logout()}>
                       <span className="galaxySettingsText"><b>Cerrar sesión</b></span>
                     </button>
