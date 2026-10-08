@@ -2426,9 +2426,6 @@ function App() {
       };
 
       if (!response.ok || !data.ok) {
-        if (data.error === 'google_drive_account_root_not_deletable') {
-          throw new Error('La carpeta principal de una cuenta de Google Drive no se puede borrar desde aquí.');
-        }
         throw new Error(data.error || 'No se pudo borrar la carpeta.');
       }
 
