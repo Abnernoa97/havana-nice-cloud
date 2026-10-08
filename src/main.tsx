@@ -2250,8 +2250,8 @@ function App() {
       if (!response.ok) throw new Error('folder_reorder_failed');
       flashGalleryMessage('Orden guardado.');
     } catch {
-      await loadPrivateData();
       flashGalleryMessage('No se pudo guardar el orden.');
+      void loadPrivateData();
     }
   }
 
@@ -2262,6 +2262,30 @@ function App() {
 
     // Existing container = move directly inside it. No wrapper, no rename prompt.
     if (targetAlreadyContainsSomething) {
+      const original = folders.find((folder) => folder.key === sourceKey);
+      if (!original) {
+        flashGalleryMessage('No se pudo mover la carpeta.');
+        return;
+      }
+
+      const targetChildCount = folders.filter(
+        (folder) => folder.key !== sourceKey && folder.parentKey === targetKey,
+      ).length;
+      const optimistic: FolderRecord = {
+        ...original,
+        parentKey: targetKey,
+        sortOrder: targetChildCount,
+        manualParent: true,
+      };
+
+      setFolders((current) => current.map((folder) => (
+        folder.key === sourceKey ? optimistic : folder
+      )));
+      setShowGalleryMenu(false);
+      setShowGallerySearch(false);
+      setActionMedia(null);
+      flashGalleryMessage('Moviendo carpeta…');
+
       try {
         const response = await fetch('/api/folders/update', {
           method: 'POST',
@@ -2282,15 +2306,17 @@ function App() {
           throw new Error(data.error || 'folder_move_failed');
         }
 
-        await loadPrivateData();
-        closeFolderActionAfterSuccess();
-        setShowGalleryMenu(false);
-        setShowGallerySearch(false);
-        setActionMedia(null);
+        setFolders((current) => current.map((folder) => (
+          folder.key === data.folder?.key ? data.folder : folder
+        )));
         flashGalleryMessage('Carpeta movida.');
+        void loadPrivateData();
       } catch {
-        await loadPrivateData();
+        setFolders((current) => current.map((folder) => (
+          folder.key === original.key ? original : folder
+        )));
         flashGalleryMessage('No se pudo mover la carpeta.');
+        void loadPrivateData();
       }
       return;
     }
@@ -2310,6 +2336,7 @@ function App() {
 
       const data = await response.json().catch(() => ({})) as {
         folder?: FolderRecord;
+        children?: FolderRecord[];
         error?: string;
       };
 
@@ -2317,7 +2344,32 @@ function App() {
         throw new Error(data.error || 'folder_group_failed');
       }
 
-      await loadPrivateData();
+      if (data.children?.length) {
+        const returned = new Map(
+          [data.folder, ...data.children].map((folder) => [folder.key, folder]),
+        );
+        setFolders((current) => {
+          const seen = new Set<string>();
+          const next = current.map((folder) => {
+            const updated = returned.get(folder.key);
+            if (!updated) return folder;
+            seen.add(folder.key);
+            return updated;
+          });
+
+          returned.forEach((folder, key) => {
+            if (!seen.has(key)) next.push(folder);
+          });
+
+          return next;
+        });
+      } else {
+        setFolders((current) => (
+          current.some((folder) => folder.key === data.folder?.key)
+            ? current
+            : [...current, data.folder as FolderRecord]
+        ));
+      }
 
       setFolderAction(data.folder);
       setFolderActionMode('rename');
@@ -2326,9 +2378,10 @@ function App() {
       setShowGallerySearch(false);
       setActionMedia(null);
       flashGalleryMessage('Carpeta creada · ponle un nombre.');
+      void loadPrivateData();
     } catch {
-      await loadPrivateData();
       flashGalleryMessage('No se pudieron agrupar las carpetas.');
+      void loadPrivateData();
     }
   }
 
@@ -2464,16 +2517,63 @@ function App() {
   }
 
   async function moveFolderAction(parentKey: string | null) {
-    if (!folderAction) return;
+    if (!folderAction || folderBusy) return;
 
-    const updated = await updateFolderRecord(
-      folderAction,
-      { parentKey },
-      'Álbum movido.',
-    );
+    const original = folderAction;
+    const targetSiblingCount = folders.filter(
+      (folder) => folder.key !== original.key && folder.parentKey === parentKey,
+    ).length;
+    const optimistic: FolderRecord = {
+      ...original,
+      parentKey,
+      sortOrder: targetSiblingCount,
+      manualParent: true,
+    };
 
-    if (updated) {
-      closeFolderActionAfterSuccess();
+    // Navigation must never wait for the network mutation.
+    setFolders((current) => current.map((entry) => (
+      entry.key === optimistic.key ? optimistic : entry
+    )));
+    closeFolderActionAfterSuccess();
+    flashGalleryMessage('Moviendo álbum…');
+
+    setFolderBusy(true);
+
+    try {
+      const response = await fetch('/api/folders/update', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          key: original.key,
+          parentKey,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({})) as {
+        folder?: FolderRecord;
+        error?: string;
+      };
+
+      if (!response.ok || !data.folder) {
+        throw new Error(data.error || 'No se pudo mover el álbum.');
+      }
+
+      setFolders((current) => current.map((entry) => (
+        entry.key === data.folder?.key ? data.folder : entry
+      )));
+      flashGalleryMessage('Álbum movido.');
+
+      // Reconcile sibling sort order later; never block Back or the next gesture.
+      void loadPrivateData();
+    } catch (error) {
+      setFolders((current) => current.map((entry) => (
+        entry.key === original.key ? original : entry
+      )));
+      flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo mover el álbum.');
+      void loadPrivateData();
+    } finally {
+      setFolderBusy(false);
     }
   }
 
@@ -2995,8 +3095,16 @@ function App() {
   }
 
   function closeFolderActionAfterSuccess() {
+    const state = (window.history.state ?? {}) as Record<string, unknown>;
+
     setFolderAction(null);
     setFolderActionMode('details');
+
+    if (state.hnFolderActionKey) {
+      window.history.back();
+      return;
+    }
+
     clearCurrentHistoryFlag('hnFolderActionKey');
   }
 
