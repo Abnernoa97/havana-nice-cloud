@@ -9901,3 +9901,56 @@ button.aiModuleCard:active {
     padding: 10px 0;
   }
 }
+
+
+/* HAVANA NICE CLOUD — DUPLICATE RETAINED COPY GUARD */
+.aiReviewKeepNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 13px 15px;
+  border: 1px solid #d6e9df;
+  border-radius: 17px;
+  background: #eaf6ef;
+  color: #326d50;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.aiReviewKeepNotice > span {
+  display: grid;
+  flex: 0 0 23px;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  border-radius: 50%;
+  background: #d3eddd;
+  color: #26764b;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.aiReviewFileCard .aiReviewFileSelect:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.aiReviewFileCard .aiReviewFileSelect:disabled .aiReviewPreview > em {
+  border-color: #b7e3c8;
+  background: #2e8656;
+  color: #fff;
+}
+
+.aiReviewFileCard .aiReviewPrimary .aiProtectedBadge {
+  min-height: 25px;
+  background: #e6f4eb;
+  color: #2d774e;
+  font-weight: 700;
+}
+
+.aiReviewSelectAll:disabled {
+  opacity: .55;
+  cursor: default;
+}
