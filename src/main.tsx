@@ -1359,6 +1359,8 @@ function App() {
         hnTrashDelete: false,
         hnViewer: false,
         hnAi: false,
+        hnAiModule: null,
+        hnAiReview: false,
         hnCreateFolder: false,
         hnInstallHelp: false,
         hnMediaDetailsKey: null,
@@ -1423,6 +1425,13 @@ function App() {
       setShowTrashViewMenu(state.hnTrashViewMenu === true);
       if (state.hnTrashDelete !== true) setTrashDeleteKeys(null);
       setShowAiPanel(state.hnAi === true);
+      setAiExpandedModule(
+        state.hnAi === true && (
+          state.hnAiModule === 'duplicates' ||
+          state.hnAiModule === 'similar' ||
+          state.hnAiModule === 'quality'
+        ) ? state.hnAiModule : null,
+      );
       if (state.hnAiReview !== true) {
         setAiReviewDetail(null);
         setAiReviewSelectedKeys([]);
@@ -1562,6 +1571,15 @@ function App() {
       window.location.href,
     );
   }, [showAiPanel]);
+
+  useEffect(() => {
+    if (!showAiPanel || !aiExpandedModule || window.history.state?.hnAiModule === aiExpandedModule) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnAi: true, hnAiModule: aiExpandedModule },
+      '',
+      window.location.href,
+    );
+  }, [showAiPanel, aiExpandedModule]);
 
   useEffect(() => {
     if (!aiReviewDetail || window.history.state?.hnAiReview === true) return;
@@ -4059,6 +4077,8 @@ function App() {
           hnTrashDelete: false,
           hnViewer: false,
           hnAi: false,
+        hnAiModule: null,
+        hnAiReview: false,
           hnCreateFolder: false,
           hnInstallHelp: false,
           hnMediaDetailsKey: null,
@@ -5773,15 +5793,42 @@ function App() {
                 <div className="aiModuleGrid">
                   <div
                     className={`aiModuleCard active clickable ${aiExpandedModule === 'duplicates' ? 'expanded' : ''}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setAiExpandedModule((current) => current === 'duplicates' ? null : 'duplicates')}
+                    role={aiExpandedModule === 'duplicates' ? 'region' : 'button'}
+                    aria-label={aiExpandedModule === 'duplicates' ? 'Duplicados exactos' : undefined}
+                    tabIndex={aiExpandedModule === 'duplicates' ? -1 : 0}
+                    onClick={() => {
+                      if (aiExpandedModule !== 'duplicates') setAiExpandedModule('duplicates');
+                    }}
                     onKeyDown={(event) => {
+                      if (aiExpandedModule === 'duplicates' || event.target !== event.currentTarget) return;
                       if (event.key !== 'Enter' && event.key !== ' ') return;
                       event.preventDefault();
-                      setAiExpandedModule((current) => current === 'duplicates' ? null : 'duplicates');
+                      setAiExpandedModule('duplicates');
                     }}
                   >
+                    {aiExpandedModule === 'duplicates' && (
+                      <header className="aiModuleDetailHeader">
+                        <button
+                          type="button"
+                          className="galleryBack"
+                          aria-label="Volver al Centro IA"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            closeHistoryLayer('hnAiModule', () => setAiExpandedModule(null));
+                          }}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M15 4.5 7.5 12 15 19.5" />
+                          </svg>
+                        </button>
+                        <div>
+                          <small>COPIAS EXACTAS</small>
+                          <h1>Duplicados</h1>
+                        </div>
+                        <span>IA</span>
+                      </header>
+                    )}
+
                     <div className="aiModuleSummary">
                       <span className="aiModuleIcon">≡</span>
                       <small>EXACTOS</small>
@@ -5918,15 +5965,42 @@ function App() {
 
                   <div
                     className={`aiModuleCard active clickable ${aiExpandedModule === 'similar' ? 'expanded' : ''}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setAiExpandedModule((current) => current === 'similar' ? null : 'similar')}
+                    role={aiExpandedModule === 'similar' ? 'region' : 'button'}
+                    aria-label={aiExpandedModule === 'similar' ? 'Similares' : undefined}
+                    tabIndex={aiExpandedModule === 'similar' ? -1 : 0}
+                    onClick={() => {
+                      if (aiExpandedModule !== 'similar') setAiExpandedModule('similar');
+                    }}
                     onKeyDown={(event) => {
+                      if (aiExpandedModule === 'similar' || event.target !== event.currentTarget) return;
                       if (event.key !== 'Enter' && event.key !== ' ') return;
                       event.preventDefault();
-                      setAiExpandedModule((current) => current === 'similar' ? null : 'similar');
+                      setAiExpandedModule('similar');
                     }}
                   >
+                    {aiExpandedModule === 'similar' && (
+                      <header className="aiModuleDetailHeader">
+                        <button
+                          type="button"
+                          className="galleryBack"
+                          aria-label="Volver al Centro IA"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            closeHistoryLayer('hnAiModule', () => setAiExpandedModule(null));
+                          }}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M15 4.5 7.5 12 15 19.5" />
+                          </svg>
+                        </button>
+                        <div>
+                          <small>COINCIDENCIAS VISUALES</small>
+                          <h1>Similares</h1>
+                        </div>
+                        <span>IA</span>
+                      </header>
+                    )}
+
                     <div className="aiModuleSummary">
                       <span className="aiModuleIcon">◫</span>
                       <small>VISUAL</small>
@@ -6041,15 +6115,42 @@ function App() {
 
                   <div
                     className={`aiModuleCard active clickable ${aiExpandedModule === 'quality' ? 'expanded' : ''}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setAiExpandedModule((current) => current === 'quality' ? null : 'quality')}
+                    role={aiExpandedModule === 'quality' ? 'region' : 'button'}
+                    aria-label={aiExpandedModule === 'quality' ? 'Calidad' : undefined}
+                    tabIndex={aiExpandedModule === 'quality' ? -1 : 0}
+                    onClick={() => {
+                      if (aiExpandedModule !== 'quality') setAiExpandedModule('quality');
+                    }}
                     onKeyDown={(event) => {
+                      if (aiExpandedModule === 'quality' || event.target !== event.currentTarget) return;
                       if (event.key !== 'Enter' && event.key !== ' ') return;
                       event.preventDefault();
-                      setAiExpandedModule((current) => current === 'quality' ? null : 'quality');
+                      setAiExpandedModule('quality');
                     }}
                   >
+                    {aiExpandedModule === 'quality' && (
+                      <header className="aiModuleDetailHeader">
+                        <button
+                          type="button"
+                          className="galleryBack"
+                          aria-label="Volver al Centro IA"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            closeHistoryLayer('hnAiModule', () => setAiExpandedModule(null));
+                          }}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M15 4.5 7.5 12 15 19.5" />
+                          </svg>
+                        </button>
+                        <div>
+                          <small>FOTOS PARA REVISAR</small>
+                          <h1>Calidad</h1>
+                        </div>
+                        <span>IA</span>
+                      </header>
+                    )}
+
                     <div className="aiModuleSummary">
                       <span className="aiModuleIcon">◎</span>
                       <small>CALIDAD</small>
