@@ -1261,6 +1261,8 @@ function App() {
           name: file.name,
           size: file.size,
           type: file.type || 'application/octet-stream',
+          folderKey: currentFolderKey,
+          eventName: currentFolder?.name || 'RAÍZ',
         }),
       });
 
@@ -1287,6 +1289,7 @@ function App() {
         size?: string;
         mimeType?: string;
       } | null = null;
+      let registeredFromUpload: MediaRecord | null = null;
 
       let offset = 0;
       let chunkSize = Math.min(
@@ -1357,10 +1360,12 @@ function App() {
             size?: string;
             mimeType?: string;
           };
+          item?: MediaRecord;
         };
 
         if (chunkResult.complete) {
           uploaded = chunkResult.file ?? null;
+          registeredFromUpload = chunkResult.item ?? null;
           progress.set(index, file.size);
           break;
         }
@@ -1385,41 +1390,45 @@ function App() {
         throw new Error('Google Drive no devolvió el identificador del archivo.');
       }
 
-      const registerPayload = {
-        remoteId: uploaded.id,
-        accountId: session.account.id,
-        accountEmail: session.account.email,
-        name: uploaded.name || file.name,
-        size: Number(uploaded.size ?? file.size),
-        mimeType: uploaded.mimeType || file.type || 'application/octet-stream',
-        eventName: currentFolder?.name || 'RAÍZ',
-        folderKey: currentFolderKey,
-      };
+      let registered: { item: MediaRecord } | null = registeredFromUpload
+        ? { item: registeredFromUpload }
+        : null;
 
-      let registered: { item: MediaRecord } | null = null;
+      if (!registered) {
+        const registerPayload = {
+          remoteId: uploaded.id,
+          accountId: session.account.id,
+          accountEmail: session.account.email,
+          name: uploaded.name || file.name,
+          size: Number(uploaded.size ?? file.size),
+          mimeType: uploaded.mimeType || file.type || 'application/octet-stream',
+          eventName: currentFolder?.name || 'RAÍZ',
+          folderKey: currentFolderKey,
+        };
 
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        const registerResponse = await fetch('/api/media/register', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(registerPayload),
-        }).catch(() => null);
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          const registerResponse = await fetch('/api/media/register', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(registerPayload),
+          }).catch(() => null);
 
-        if (registerResponse?.ok) {
-          registered = await registerResponse.json() as { item: MediaRecord };
-          break;
-        }
+          if (registerResponse?.ok) {
+            registered = await registerResponse.json() as { item: MediaRecord };
+            break;
+          }
 
-        if (attempt < 3) {
-          updateOverallProgress(index, file.size, true);
-          await new Promise((resolve) => window.setTimeout(resolve, 500 * (attempt + 1)));
+          if (attempt < 3) {
+            updateOverallProgress(index, file.size, true);
+            await new Promise((resolve) => window.setTimeout(resolve, 500 * (attempt + 1)));
+          }
         }
       }
 
       if (!registered) {
         throw new Error(
-          `${file.name} ya está guardado; HAVANA NICE CLOUD reintentará registrarlo al volver a subirlo.`,
+          `${file.name} ya está guardado; HAVANA NICE CLOUD conservará la sesión para finalizar el registro.`,
         );
       }
       setMediaItems((current) => [
