@@ -438,6 +438,8 @@ function App() {
   const suppressFolderClickRef = useRef<string | null>(null);
   const navigationHistoryReadyRef = useRef(false);
   const oauthAutoSyncStartedRef = useRef(false);
+  const quotaRefreshInFlightRef = useRef(false);
+  const quotaLastRefreshRef = useRef(0);
   const nativeUploadProgressRef = useRef<{ current: number; completed: boolean } | null>(null);
 
   useEffect(() => {
@@ -465,6 +467,33 @@ function App() {
 
     const data = await response.json() as { items: MediaRecord[] };
     setTrashItems(data.items);
+  }, []);
+
+  const refreshStorageQuotas = useCallback(async (force = false) => {
+    if (quotaRefreshInFlightRef.current) return;
+
+    const now = Date.now();
+    if (!force && now - quotaLastRefreshRef.current < 30_000) return;
+
+    quotaRefreshInFlightRef.current = true;
+
+    try {
+      const response = await fetch('/api/google/accounts/refresh', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+
+      if (!response.ok) return;
+      const data = await response.json() as { accounts: GoogleAccount[] };
+      setGoogleAccounts(data.accounts);
+      quotaLastRefreshRef.current = Date.now();
+    } catch {
+      // The next foreground/open retries automatically.
+    } finally {
+      quotaRefreshInFlightRef.current = false;
+    }
   }, []);
 
   const loadPrivateData = useCallback(async () => {
@@ -923,6 +952,21 @@ function App() {
     if (!showStorageInfo) return;
     void loadTrashItems();
   }, [showStorageInfo, loadTrashItems]);
+
+  useEffect(() => {
+    if (!auth?.authenticated || !googleAccounts.length) return;
+
+    void refreshStorageQuotas();
+
+    const handleQuotaVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshStorageQuotas();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleQuotaVisibility);
+    return () => document.removeEventListener('visibilitychange', handleQuotaVisibility);
+  }, [auth?.authenticated, googleAccounts.length, refreshStorageQuotas]);
 
   useEffect(() => {
     if (!window.HavanaNativeUploads?.isAvailable?.()) return;
