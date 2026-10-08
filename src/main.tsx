@@ -946,6 +946,7 @@ function App() {
   const [showDuplicates, setShowDuplicates] = useState(false);
   const [duplicateGroups, setDuplicateGroups] = useState<DuplicateGroup[]>([]);
   const [duplicateBusy, setDuplicateBusy] = useState(false);
+  const duplicateScanInFlightRef = useRef(false);
   const [duplicateScan, setDuplicateScan] = useState<DuplicateScanResponse | null>(null);
   const [duplicateCleaningGroupId, setDuplicateCleaningGroupId] = useState<string | null>(null);
   const [duplicateKeepKeys, setDuplicateKeepKeys] = useState<Record<string, string>>({});
@@ -1145,8 +1146,8 @@ function App() {
   }, []);
 
   const loadDuplicateGroups = useCallback(async (fullScan = false) => {
-    if (duplicateBusy) return;
-
+    if (duplicateScanInFlightRef.current) return;
+    duplicateScanInFlightRef.current = true;
     setDuplicateBusy(true);
 
     try {
@@ -1210,9 +1211,10 @@ function App() {
         await new Promise((resolve) => window.setTimeout(resolve, fullScan ? 80 : 120));
       }
     } finally {
+      duplicateScanInFlightRef.current = false;
       setDuplicateBusy(false);
     }
-  }, [duplicateBusy]);
+  }, []);
 
   const runAiVisualScan = useCallback(async (
     limit: number | null = 18,
@@ -6404,7 +6406,7 @@ function App() {
                             event.stopPropagation();
                             void loadDuplicateGroups(true);
                           }}
-                          disabled={duplicateBusy || aiScanning || uploading || Boolean(nativeUploadStatus?.active)}
+                          disabled={duplicateBusy || aiRunMode === 'all' || uploading || Boolean(nativeUploadStatus?.active)}
                         >
                           {duplicateBusy ? 'ANALIZANDO DUPLICADOS…' : 'ANALIZAR DUPLICADOS'}
                         </button>
@@ -6576,7 +6578,7 @@ function App() {
                             event.stopPropagation();
                             void runAiVisualScan(null, 'similar');
                           }}
-                          disabled={aiScanning || duplicateBusy || uploading || Boolean(nativeUploadStatus?.active)}
+                          disabled={aiScanning || aiRunMode === 'all' || uploading || Boolean(nativeUploadStatus?.active)}
                         >
                           {aiScanning && aiRunMode === 'similar' ? 'ANALIZANDO SIMILARES…' : 'ANALIZAR SIMILARES'}
                         </button>
@@ -6726,7 +6728,7 @@ function App() {
                             event.stopPropagation();
                             void runAiVisualScan(null, 'quality');
                           }}
-                          disabled={aiScanning || duplicateBusy || uploading || Boolean(nativeUploadStatus?.active)}
+                          disabled={aiScanning || aiRunMode === 'all' || uploading || Boolean(nativeUploadStatus?.active)}
                         >
                           {aiScanning && aiRunMode === 'quality' ? 'ANALIZANDO CALIDAD…' : 'ANALIZAR CALIDAD'}
                         </button>
