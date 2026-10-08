@@ -1306,12 +1306,9 @@ export default {
         return json({ error: 'folder_not_found' }, { status: 404 });
       }
 
-      // Account roots represent connected Drive accounts and should not be removed
-      // from the gallery independently of the account connection itself.
-      if (rootFolder.key.startsWith('gdrive-account:')) {
-        return json({ error: 'google_drive_account_root_not_deletable' }, { status: 409 });
-      }
-
+      // A connected storage account can remain available for capacity/uploads even
+      // when its old imported Google Drive root is removed from the HAVANA NICE CLOUD
+      // gallery. Deleting this folder is therefore a logical gallery operation only.
       const deleteKeys = new Set<string>([key]);
       let changed = true;
       while (changed) {
