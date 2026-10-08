@@ -178,11 +178,43 @@ function loadAiVisualCache(): Record<string, AiVisualFingerprint> {
   }
 }
 
-function saveAiVisualCache(cache: Record<string, AiVisualFingerprint>) {
+// Coalesce large JSON writes and perform them when the browser is idle.
+// Persist the latest scan on pagehide so an Android app switch does not lose it.
+let pendingAiVisualCache: Record<string, AiVisualFingerprint> | null = null;
+let aiCacheSaveScheduled = false;
+let aiCachePagehideRegistered = false;
+
+function flushAiVisualCache() {
+  aiCacheSaveScheduled = false;
+  const latest = pendingAiVisualCache;
+  pendingAiVisualCache = null;
+  if (!latest) return;
   try {
-    window.localStorage.setItem(AI_VISUAL_CACHE_KEY, JSON.stringify(cache));
+    window.localStorage.setItem(AI_VISUAL_CACHE_KEY, JSON.stringify(latest));
   } catch {
-    // Local intelligence is best-effort and never blocks the gallery.
+    // Storage limits cannot prevent the gallery or AI from working.
+  }
+}
+
+function saveAiVisualCache(cache: Record<string, AiVisualFingerprint>) {
+  pendingAiVisualCache = cache;
+  if (!aiCachePagehideRegistered) {
+    window.addEventListener('pagehide', flushAiVisualCache);
+    aiCachePagehideRegistered = true;
+  }
+  if (aiCacheSaveScheduled) return;
+  aiCacheSaveScheduled = true;
+  const idle = window as Window & {
+    requestIdleCallback?: (
+      callback: () => void,
+      options?: { timeout?: number },
+    ) => number;
+  };
+  if (idle.requestIdleCallback) {
+    idle.requestIdleCallback(flushAiVisualCache, { timeout: 2500 });
+  } else {
+    // A short deferred write is preferable to blocking every thumbnail batch.
+    window.setTimeout(flushAiVisualCache, 400);
   }
 }
 
@@ -2237,6 +2269,13 @@ function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [loadPrivateData]);
+
+  // Only recompute and sort quality flags when their source data changes,
+  // never for every button press, panel transition or progress message.
+  const aiQualityItems = useMemo(
+    () => buildAiQualityItems(mediaItems, aiFingerprints),
+    [mediaItems, aiFingerprints],
+  );
 
   const connectedBytes = useMemo(
     () => googleAccounts.reduce((total, account) => total + (account.quotaLimit ?? 0), 0),
@@ -6119,7 +6158,7 @@ function App() {
           : 0;
         const exactReclaimable = duplicateScan?.reclaimableBytes ??
           duplicateGroups.reduce((sum, group) => sum + group.reclaimableBytes, 0);
-        const qualityItems = buildAiQualityItems(mediaItems, aiFingerprints);
+        const qualityItems = aiQualityItems;
 
         return (
           <section className="aiCenterScreen" role="dialog" aria-modal="true" aria-label="IA de HAVANA NICE CLOUD">
