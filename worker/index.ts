@@ -1569,6 +1569,90 @@ export default {
       return json({ deletedKeys, failed });
     }
 
+    if (url.pathname === '/api/media/duplicates' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as {
+        files?: Array<{
+          name?: unknown;
+          size?: unknown;
+          type?: unknown;
+        }>;
+      } | null;
+
+      const files = Array.isArray(body?.files)
+        ? body.files.slice(0, 500).map((file, index) => ({
+            index,
+            name: typeof file?.name === 'string' ? file.name.trim() : '',
+            size: Number(file?.size ?? 0),
+            type: typeof file?.type === 'string' && file.type.trim()
+              ? file.type.trim()
+              : 'application/octet-stream',
+          }))
+        : [];
+
+      if (
+        !files.length ||
+        files.some((file) => !file.name || !Number.isFinite(file.size) || file.size <= 0)
+      ) {
+        return json({ error: 'invalid_duplicate_check' }, { status: 400 });
+      }
+
+      const normalizeName = (value: string) => value.trim().normalize('NFC').toLocaleLowerCase();
+      const signature = (name: string, size: number, type: string) =>
+        `${normalizeName(name)}\u0000${size}\u0000${type.toLocaleLowerCase()}`;
+
+      const existing = (await googleStore(env).listMedia())
+        .filter((item) => !item.trashedAt);
+
+      const bySignature = new Map<string, MediaRecord>();
+      existing.forEach((item) => {
+        const key = signature(item.name, item.size, item.mimeType || 'application/octet-stream');
+        if (!bySignature.has(key)) bySignature.set(key, item);
+      });
+
+      const seenBatch = new Map<string, number>();
+      const duplicates: Array<{
+        index: number;
+        source: 'cloud' | 'batch';
+        existingKey?: string;
+        existingName?: string;
+        existingFolderKey?: string | null;
+        duplicateOfIndex?: number;
+      }> = [];
+
+      files.forEach((file) => {
+        const key = signature(file.name, file.size, file.type);
+        const existingItem = bySignature.get(key);
+
+        if (existingItem) {
+          duplicates.push({
+            index: file.index,
+            source: 'cloud',
+            existingKey: existingItem.key,
+            existingName: existingItem.name,
+            existingFolderKey: existingItem.folderKey ?? null,
+          });
+          return;
+        }
+
+        const earlierIndex = seenBatch.get(key);
+        if (earlierIndex !== undefined) {
+          duplicates.push({
+            index: file.index,
+            source: 'batch',
+            duplicateOfIndex: earlierIndex,
+          });
+          return;
+        }
+
+        seenBatch.set(key, file.index);
+      });
+
+      return json({
+        duplicates,
+        checked: files.length,
+      });
+    }
+
     if (url.pathname === '/api/media/group' && request.method === 'POST') {
       const body = await request.json().catch(() => null) as {
         keys?: unknown;
