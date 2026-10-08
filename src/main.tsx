@@ -929,6 +929,11 @@ function App() {
   const suppressFolderClickRef = useRef<string | null>(null);
   const navigationHistoryReadyRef = useRef(false);
   const oauthAutoSyncStartedRef = useRef(false);
+  const foregroundSyncBaselineReadyRef = useRef(false);
+  const foregroundSyncBaselineBusyRef = useRef(false);
+  const foregroundSyncLastAttemptRef = useRef(0);
+  const driveSyncInFlightRef = useRef(false);
+  const driveSyncAutomaticRef = useRef(false);
   const quotaRefreshInFlightRef = useRef(false);
   const quotaLastRefreshRef = useRef(0);
   const nativeUploadProgressRef = useRef<{ current: number; completed: boolean } | null>(null);
@@ -4320,7 +4325,7 @@ function App() {
   }
 
   async function fetchDriveSyncPage(
-    payload: { accountId: string; pageToken: string | null; runId: string },
+    payload: { accountId: string; pageToken: string | null; runId: string; auto?: boolean },
     attempt = 0,
   ): Promise<Response> {
     const controller = new AbortController();
@@ -4345,23 +4350,29 @@ function App() {
     }
   }
 
-  async function syncGoogleDrives(accountIds?: string[]) {
-    if (driveSyncing) return;
+  async function syncGoogleDrives(accountIds?: string[], automatic = false) {
+    if (driveSyncInFlightRef.current || driveSyncing) return;
 
     const requested = accountIds?.length
       ? googleAccounts.filter((account) => accountIds.includes(account.id))
       : googleAccounts;
-    const eligible = requested.filter((account) => account.fullDriveAccess);
+    const eligible = requested.filter((account) =>
+      account.fullDriveAccess && (!automatic || Boolean(account.lastSyncAt)),
+    );
     const limited = requested.filter((account) => !account.fullDriveAccess);
 
+    if (!eligible.length && automatic) return;
     if (!eligible.length) {
       setDriveSyncText('Autoriza acceso completo en al menos una cuenta.');
       flashGalleryMessage('Primero autoriza una cuenta de Google Drive.');
       return;
     }
 
+    driveSyncInFlightRef.current = true;
+    driveSyncAutomaticRef.current = automatic;
+    foregroundSyncLastAttemptRef.current = Date.now();
     setDriveSyncing(true);
-    setDriveSyncText('Preparando sincronización…');
+    if (!automatic) setDriveSyncText('Preparando sincronización…');
 
     let newMedia = 0;
     let updatedMedia = 0;
@@ -4370,21 +4381,30 @@ function App() {
 
     try {
       for (let accountIndex = 0; accountIndex < eligible.length; accountIndex += 1) {
+        if (automatic && document.visibilityState !== 'visible') {
+          throw new Error('AUTO_PAUSED');
+        }
         const account = eligible[accountIndex];
         const runId = crypto.randomUUID();
         let pageToken: string | null = null;
         let pageNumber = 0;
 
         do {
+          if (automatic && document.visibilityState !== 'visible') {
+            throw new Error('AUTO_PAUSED');
+          }
           pageNumber += 1;
-          setDriveSyncText(
-            `Cuenta ${accountIndex + 1}/${eligible.length} · ${account.email} · bloque ${pageNumber}`,
-          );
+          if (!automatic) {
+            setDriveSyncText(
+              `Cuenta ${accountIndex + 1}/${eligible.length} · ${account.email} · bloque ${pageNumber}`,
+            );
+          }
 
           const response = await fetchDriveSyncPage({
             accountId: account.id,
             pageToken,
             runId,
+            auto: automatic,
           });
 
           const data = await response.json().catch(() => ({})) as {
@@ -4422,7 +4442,7 @@ function App() {
 
           // Refresh after the first block so a newly authorized account and its
           // initial folders appear immediately instead of waiting for the full Drive scan.
-          if (pageNumber === 1 || data.done) {
+          if ((!automatic && pageNumber === 1) || data.done) {
             await loadPrivateData();
           }
 
@@ -4436,17 +4456,18 @@ function App() {
         ? `Listo · ${newMedia} nuevos · ${updatedMedia} actualizados`
         : `Listo · ${updatedMedia} actualizados`;
 
-      setDriveSyncText(
-        limited.length
-          ? `${summary} · ${limited.length} cuenta${limited.length === 1 ? '' : 's'} por autorizar`
-          : summary,
-      );
-
-      flashGalleryMessage(
-        newMedia > 0
-          ? `${newMedia} archivos nuevos encontrados.`
-          : 'Google Drive está sincronizado.',
-      );
+      if (!automatic) {
+        setDriveSyncText(
+          limited.length
+            ? `${summary} · ${limited.length} cuenta${limited.length === 1 ? '' : 's'} por autorizar`
+            : summary,
+        );
+        flashGalleryMessage(
+          newMedia > 0
+            ? `${newMedia} archivos nuevos encontrados.`
+            : 'Google Drive está sincronizado.',
+        );
+      }
 
       if (removedMedia > 0 || foldersFound > 0) {
         window.setTimeout(() => {
@@ -4455,8 +4476,11 @@ function App() {
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
-
-      if (message.startsWith('AUTH:')) {
+      if (automatic) {
+        // Foreground synchronization is quiet and best-effort; a paused page
+        // or temporary connection failure must never interrupt the gallery.
+        if (message !== 'AUTO_PAUSED') console.warn('Background Drive sync deferred', message);
+      } else if (message.startsWith('AUTH:')) {
         setDriveSyncText('Una cuenta necesita autorizar acceso completo.');
       } else if (message.startsWith('SYNC:')) {
         const stage = message.slice(5);
@@ -4468,9 +4492,78 @@ function App() {
         setDriveSyncText('La sincronización se detuvo. Toca Sincronizar Google Drive para reintentar.');
       }
     } finally {
+      driveSyncInFlightRef.current = false;
+      driveSyncAutomaticRef.current = false;
       setDriveSyncing(false);
     }
   }
+
+  // Foreground-only: establish a non-destructive Drive import boundary,
+  // then reconcile approximately every ten minutes while the app is visible.
+  useEffect(() => {
+    if (!auth?.authenticated || !googleAccounts.some((account) =>
+      account.fullDriveAccess && account.lastSyncAt
+    )) return;
+
+    let cancelled = false;
+    const prepareBaseline = async () => {
+      if (foregroundSyncBaselineReadyRef.current || foregroundSyncBaselineBusyRef.current) return;
+      foregroundSyncBaselineBusyRef.current = true;
+      try {
+        const response = await fetch('/api/google/auto-sync/baseline', {
+          method: 'POST',
+          credentials: 'same-origin',
+        });
+        if (!cancelled && response.ok) foregroundSyncBaselineReadyRef.current = true;
+      } catch {
+        // A later foreground timer will retry; nothing is imported until then.
+      } finally {
+        foregroundSyncBaselineBusyRef.current = false;
+      }
+    };
+
+    const runForegroundSync = () => {
+      if (!foregroundSyncBaselineReadyRef.current) {
+        void prepareBaseline();
+        return;
+      }
+      if (
+        document.visibilityState !== 'visible' ||
+        !navigator.onLine ||
+        driveSyncInFlightRef.current ||
+        driveSyncing ||
+        uploading ||
+        nativeUploadStatus?.active ||
+        aiScanning ||
+        duplicateBusy
+      ) return;
+
+      if (Date.now() - foregroundSyncLastAttemptRef.current < 10 * 60_000) return;
+      void syncGoogleDrives(undefined, true);
+    };
+
+    void prepareBaseline();
+    const initial = window.setTimeout(runForegroundSync, 45_000);
+    const interval = window.setInterval(runForegroundSync, 2 * 60_000);
+    document.addEventListener('visibilitychange', runForegroundSync);
+    window.addEventListener('online', runForegroundSync);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(initial);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', runForegroundSync);
+      window.removeEventListener('online', runForegroundSync);
+    };
+  }, [
+    auth?.authenticated,
+    googleAccounts.length,
+    driveSyncing,
+    uploading,
+    nativeUploadStatus?.active,
+    aiScanning,
+    duplicateBusy,
+  ]);
 
   useEffect(() => {
     if (
@@ -4629,7 +4722,7 @@ function App() {
       {oauthMessage === 'connected' && (
         <div className="status success">Google Drive conectado · preparando tus fotos y videos…</div>
       )}
-      {driveSyncing && (
+      {driveSyncing && !driveSyncAutomaticRef.current && (
         <div className="status success">Sincronizando Google Drive · {driveSyncText || 'buscando fotos y videos…'}</div>
       )}
       {oauthMessage === 'error' && (
