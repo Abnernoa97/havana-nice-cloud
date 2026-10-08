@@ -96,6 +96,39 @@ interface MediaRecord {
   driveParentId?: string | null;
   driveModifiedAt?: string | null;
   driveSyncRunId?: string;
+  md5Checksum?: string | null;
+  sha256Checksum?: string | null;
+}
+
+interface DuplicateGroupItem {
+  key: string;
+  remoteId: string;
+  accountId: string;
+  accountEmail: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  folderKey: string | null;
+  uploadedAt: string;
+}
+
+interface DuplicateGroup {
+  id: string;
+  kind: 'exact';
+  count: number;
+  reclaimableBytes: number;
+  items: DuplicateGroupItem[];
+}
+
+interface DuplicateScanResponse {
+  engine: string;
+  groups: DuplicateGroup[];
+  enriched: number;
+  remaining: number;
+  checked: number;
+  total: number;
+  duplicateFiles: number;
+  reclaimableBytes: number;
 }
 
 function formatStorage(value: number | null) {
@@ -306,6 +339,10 @@ function App() {
   const [loginError, setLoginError] = useState('');
   const [showStorageInfo, setShowStorageInfo] = useState(false);
   const [showTrash, setShowTrash] = useState(false);
+  const [showDuplicates, setShowDuplicates] = useState(false);
+  const [duplicateGroups, setDuplicateGroups] = useState<DuplicateGroup[]>([]);
+  const [duplicateBusy, setDuplicateBusy] = useState(false);
+  const [duplicateScan, setDuplicateScan] = useState<DuplicateScanResponse | null>(null);
   const [trashItems, setTrashItems] = useState<MediaRecord[]>([]);
   const [trashBusy, setTrashBusy] = useState(false);
   const [trashViewerKey, setTrashViewerKey] = useState<string | null>(null);
@@ -377,12 +414,6 @@ function App() {
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadMessage, setUploadMessage] = useState('');
-  const [duplicateUpload, setDuplicateUpload] = useState<{
-    files: File[];
-    duplicateIndexes: number[];
-    cloudCount: number;
-    batchCount: number;
-  } | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(
     window.matchMedia('(display-mode: standalone)').matches,
@@ -476,6 +507,34 @@ function App() {
     const data = await response.json() as { items: MediaRecord[] };
     setTrashItems(data.items);
   }, []);
+
+  const loadDuplicateGroups = useCallback(async (fullScan = false) => {
+    if (duplicateBusy) return;
+
+    setDuplicateBusy(true);
+
+    try {
+      let latest: DuplicateScanResponse | null = null;
+      const maxPasses = fullScan ? 8 : 1;
+
+      for (let pass = 0; pass < maxPasses; pass += 1) {
+        const response = await fetch('/api/media/duplicates', {
+          credentials: 'same-origin',
+        }).catch(() => null);
+
+        if (!response?.ok) break;
+
+        latest = await response.json() as DuplicateScanResponse;
+        setDuplicateScan(latest);
+        setDuplicateGroups(latest.groups ?? []);
+
+        if (!latest.remaining) break;
+        await new Promise((resolve) => window.setTimeout(resolve, 120));
+      }
+    } finally {
+      setDuplicateBusy(false);
+    }
+  }, [duplicateBusy]);
 
   const refreshStorageQuotas = useCallback(async (force = false) => {
     if (quotaRefreshInFlightRef.current) return;
@@ -579,6 +638,7 @@ function App() {
         hnFolder: null,
         hnProfile: false,
         hnTrash: false,
+        hnDuplicates: false,
         hnTrashViewerKey: null,
         hnTrashSelection: false,
         hnTrashViewMenu: false,
@@ -641,6 +701,7 @@ function App() {
 
       setShowStorageInfo(state.hnProfile === true);
       setShowTrash(state.hnTrash === true);
+      setShowDuplicates(state.hnDuplicates === true);
       setTrashViewerKey(
         typeof state.hnTrashViewerKey === 'string' ? state.hnTrashViewerKey : null,
       );
@@ -704,6 +765,20 @@ function App() {
       window.location.href,
     );
   }, [showTrash]);
+
+  useEffect(() => {
+    if (!showDuplicates || window.history.state?.hnDuplicates === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnDuplicates: true },
+      '',
+      window.location.href,
+    );
+  }, [showDuplicates]);
+
+  useEffect(() => {
+    if (!showDuplicates) return;
+    void loadDuplicateGroups(true);
+  }, [showDuplicates]);
 
   useEffect(() => {
     if (!trashViewerKey || window.history.state?.hnTrashViewerKey === trashViewerKey) return;
