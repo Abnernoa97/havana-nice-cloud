@@ -7978,3 +7978,136 @@ body.hnMediaDragging .mediaDetailsButton {
     font-size: 7px;
   }
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — DUPLICATES MOBILE LAYOUT FIX
+   Reset legacy global <article> flex rules inside this screen.
+   ========================================================= */
+
+.duplicateCenter,
+.duplicateCenter * {
+  box-sizing: border-box;
+}
+
+.duplicateGroupCard {
+  width: 100% !important;
+  max-width: 100% !important;
+  display: block !important;
+  align-items: initial !important;
+  justify-content: initial !important;
+  gap: 0 !important;
+  padding: 0 !important;
+  border-bottom: 0 !important;
+}
+
+.duplicateGroupTop,
+.duplicateCopies,
+.duplicateTrashCopies,
+.duplicateSafetyNote {
+  width: auto;
+  max-width: 100%;
+}
+
+.duplicateCopies {
+  display: block !important;
+}
+
+.duplicateCopyRow {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow: hidden;
+}
+
+.duplicateCopyMeta {
+  width: 100%;
+  min-width: 0;
+}
+
+.duplicateTrashCopies {
+  display: block;
+  width: calc(100% - 28px) !important;
+  max-width: calc(100% - 28px) !important;
+}
+
+.duplicateCenterHeader {
+  padding-top: 10px;
+  min-height: 86px;
+}
+
+@media (max-width: 520px) {
+  .duplicateCenterHeader {
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    min-height: 84px;
+    padding: 12px 0 8px;
+    gap: 6px;
+  }
+
+  .duplicateCenterHeader h1 {
+    font-size: 27px;
+    line-height: 1;
+  }
+
+  .duplicateCenterHeader small {
+    font-size: 7px;
+    letter-spacing: .065em;
+  }
+
+  .duplicateRefresh {
+    min-height: 32px;
+    padding: 0 8px;
+    font-size: 8px;
+  }
+
+  .duplicateSummaryCard {
+    margin-top: 4px;
+    padding: 18px;
+  }
+
+  .duplicateSummaryCard > strong {
+    font-size: 31px;
+  }
+
+  .duplicateGroupTop {
+    padding: 14px 14px 11px;
+  }
+
+  .duplicateGroupTop b {
+    font-size: 13px;
+  }
+
+  .duplicateCopyRow {
+    min-height: 70px;
+    grid-template-columns: 50px minmax(0, 1fr) 52px !important;
+    gap: 8px;
+    padding: 8px 10px !important;
+  }
+
+  .duplicateThumb {
+    width: 50px;
+    height: 50px;
+    border-radius: 12px;
+  }
+
+  .duplicateCopyMeta b {
+    font-size: 11px;
+  }
+
+  .duplicateCopyMeta small {
+    font-size: 8px;
+  }
+
+  .duplicateKeepBadge {
+    min-width: 0;
+    width: 52px;
+    min-height: 23px;
+    padding: 0 4px;
+    font-size: 6.7px;
+  }
+
+  .duplicateTrashCopies {
+    min-height: 42px;
+    margin-top: 12px;
+    font-size: 9px;
+  }
+}
