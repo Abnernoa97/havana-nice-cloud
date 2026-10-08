@@ -2754,46 +2754,83 @@ function App() {
   }
 
   async function restoreTrashItems(keys: string[]) {
-    if (!keys.length || trashBusy) return;
+    if (!keys.length) return false;
+
+    const uniqueKeys = [...new Set(keys)];
+    const originals = trashItems.filter((item) => uniqueKeys.includes(item.key));
+    if (!originals.length) return false;
+
+    const keySet = new Set(uniqueKeys);
+    const restoringViewer = Boolean(trashViewerKey && keySet.has(trashViewerKey));
+
+    // UI-first: leave Papelera selection/view immediately.
+    setTrashItems((current) => current.filter((item) => !keySet.has(item.key)));
+    setTrashSelectedKeys((current) => current.filter((key) => !keySet.has(key)));
+    setMediaItems((current) => {
+      const currentKeys = new Set(current.map((item) => item.key));
+      return [
+        ...originals.filter((item) => !currentKeys.has(item.key)),
+        ...current,
+      ];
+    });
+
+    if (restoringViewer) setTrashViewerKey(null);
+
+    leaveHistoryLayersImmediately(
+      restoringViewer
+        ? ['hnTrashViewerKey']
+        : ['hnTrashSelection'],
+    );
+
+    flashGalleryMessage(
+      originals.length === 1 ? 'Restaurando archivo…' : `Restaurando ${originals.length} archivos…`,
+    );
 
     setTrashBusy(true);
     const restoredItems: MediaRecord[] = [];
     const failures: Array<{ key: string; error: string }> = [];
 
     try {
-      for (let index = 0; index < keys.length; index += 25) {
-        const chunk = keys.slice(index, index + 25);
+      for (let index = 0; index < uniqueKeys.length; index += 25) {
+        const chunk = uniqueKeys.slice(index, index + 25);
         const response = await fetch('/api/trash/restore', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ keys: chunk }),
-        });
+        }).catch(() => null);
+
+        if (!response?.ok) {
+          chunk.forEach((key) => failures.push({ key, error: 'restore_failed' }));
+          continue;
+        }
 
         const data = await response.json().catch(() => ({})) as {
           restored?: MediaRecord[];
           failed?: Array<{ key: string; error: string }>;
         };
 
-        if (response.ok) {
-          restoredItems.push(...(data.restored ?? []));
-          failures.push(...(data.failed ?? []));
-        } else {
-          chunk.forEach((key) => failures.push({ key, error: 'restore_failed' }));
-        }
+        restoredItems.push(...(data.restored ?? []));
+        failures.push(...(data.failed ?? []));
       }
 
-      if (restoredItems.length) {
-        const restoredKeys = new Set(restoredItems.map((item) => item.key));
-        setTrashItems((current) => current.filter((item) => !restoredKeys.has(item.key)));
-        setTrashSelectedKeys((current) => current.filter((key) => !restoredKeys.has(key)));
-        setMediaItems((current) => {
+      const restoredMap = new Map(restoredItems.map((item) => [item.key, item]));
+      const failedKeys = new Set(failures.map((entry) => entry.key));
+
+      setMediaItems((current) => current
+        .filter((item) => !failedKeys.has(item.key))
+        .map((item) => restoredMap.get(item.key) ?? item));
+
+      if (failedKeys.size) {
+        const failedOriginals = originals.filter((item) => failedKeys.has(item.key));
+        setTrashItems((current) => {
           const currentKeys = new Set(current.map((item) => item.key));
           return [
-            ...restoredItems.filter((item) => !currentKeys.has(item.key)),
+            ...failedOriginals.filter((item) => !currentKeys.has(item.key)),
             ...current,
           ];
         });
+        void loadPrivateData();
       }
 
       flashGalleryMessage(
@@ -2811,40 +2848,69 @@ function App() {
   }
 
   async function permanentlyDeleteTrashItems(keys: string[]) {
-    if (!keys.length || trashBusy) return;
+    if (!keys.length) return;
+
+    const uniqueKeys = [...new Set(keys)];
+    const originals = trashItems.filter((item) => uniqueKeys.includes(item.key));
+    const keySet = new Set(uniqueKeys);
+    const deletingOpenViewer = Boolean(trashViewerKey && keySet.has(trashViewerKey));
+
+    // UI-first: remove immediately and release Back/navigation.
+    setTrashItems((current) => current.filter((item) => !keySet.has(item.key)));
+    setTrashSelectedKeys((current) => current.filter((key) => !keySet.has(key)));
+    setTrashDeleteKeys(null);
+    if (deletingOpenViewer) setTrashViewerKey(null);
+
+    leaveHistoryLayersImmediately(
+      deletingOpenViewer
+        ? ['hnTrashDelete', 'hnTrashViewerKey']
+        : (window.history.state?.hnTrashSelection
+            ? ['hnTrashDelete', 'hnTrashSelection']
+            : ['hnTrashDelete']),
+    );
+
+    flashGalleryMessage(
+      uniqueKeys.length === 1 ? 'Eliminando definitivamente…' : `Eliminando ${uniqueKeys.length} archivos…`,
+    );
 
     setTrashBusy(true);
     const deletedKeys: string[] = [];
     const failures: Array<{ key: string; error: string }> = [];
 
     try {
-      for (let index = 0; index < keys.length; index += 25) {
-        const chunk = keys.slice(index, index + 25);
+      for (let index = 0; index < uniqueKeys.length; index += 25) {
+        const chunk = uniqueKeys.slice(index, index + 25);
         const response = await fetch('/api/trash/delete', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ keys: chunk }),
-        });
+        }).catch(() => null);
+
+        if (!response?.ok) {
+          chunk.forEach((key) => failures.push({ key, error: 'delete_failed' }));
+          continue;
+        }
 
         const data = await response.json().catch(() => ({})) as {
           deletedKeys?: string[];
           failed?: Array<{ key: string; error: string }>;
         };
 
-        if (response.ok) {
-          deletedKeys.push(...(data.deletedKeys ?? []));
-          failures.push(...(data.failed ?? []));
-        } else {
-          chunk.forEach((key) => failures.push({ key, error: 'delete_failed' }));
-        }
+        deletedKeys.push(...(data.deletedKeys ?? []));
+        failures.push(...(data.failed ?? []));
       }
 
-      if (deletedKeys.length) {
-        const deleted = new Set(deletedKeys);
-        setTrashItems((current) => current.filter((item) => !deleted.has(item.key)));
-        setTrashSelectedKeys((current) => current.filter((key) => !deleted.has(key)));
-        await loadPrivateData();
+      const failedKeys = new Set(failures.map((entry) => entry.key));
+      if (failedKeys.size) {
+        const failedOriginals = originals.filter((item) => failedKeys.has(item.key));
+        setTrashItems((current) => {
+          const currentKeys = new Set(current.map((item) => item.key));
+          return [
+            ...failedOriginals.filter((item) => !currentKeys.has(item.key)),
+            ...current,
+          ];
+        });
       }
 
       flashGalleryMessage(
@@ -2855,115 +2921,126 @@ function App() {
             : `${deletedKeys.length} archivos eliminados definitivamente.`,
       );
 
-      const deleted = new Set(deletedKeys);
-      const deletedOpenViewer = Boolean(
-        trashViewerKey && deleted.has(trashViewerKey),
-      );
-
-      if (deletedOpenViewer) {
-        setTrashViewerKey(null);
-      }
-
-      setTrashDeleteKeys(null);
-      if (window.history.state?.hnTrashDelete === true) {
-        if (deletedOpenViewer && window.history.state?.hnTrashViewerKey) {
-          window.history.go(-2);
-        } else {
-          window.history.back();
-        }
-      }
+      // Quota/catalog reconciliation is background-only; never block navigation.
+      void loadPrivateData();
+      void refreshStorageQuotas(true);
     } finally {
       setTrashBusy(false);
     }
   }
 
   async function confirmDeleteMedia() {
-    if (!deleteMediaKeys?.length || deletingMedia) return;
+    if (!deleteMediaKeys?.length) return;
 
-    setDeletingMedia(true);
-    const keys = [...deleteMediaKeys];
+    const keys = [...new Set(deleteMediaKeys)];
+    const keySet = new Set(keys);
+    const originals = mediaItems.filter((item) => keySet.has(item.key));
+    const deletingViewer = Boolean(viewerMedia && keySet.has(viewerMedia.key));
+
+    // UI-first: hide files and release all transient history immediately.
+    setMediaItems((current) => current.filter((item) => !keySet.has(item.key)));
+    setSelectedMediaKeys((current) => current.filter((key) => !keySet.has(key)));
+    setDeleteMediaKeys(null);
+    setActionMedia(null);
+
+    if (selectedMedia && keySet.has(selectedMedia.key)) {
+      setSelectedMedia(null);
+    }
+
+    if (deletingViewer) {
+      setViewerIndex(null);
+      setViewerPlaying(false);
+      setViewerTime(0);
+      setViewerDuration(0);
+    }
+
+    leaveHistoryLayersImmediately(
+      deletingViewer
+        ? ['hnDeleteConfirm', 'hnViewer']
+        : (window.history.state?.hnSelection
+            ? ['hnDeleteConfirm', 'hnSelection']
+            : ['hnDeleteConfirm']),
+    );
+
+    setDeletingMedia(false);
+    flashGalleryMessage(
+      keys.length === 1 ? 'Moviendo a Papelera…' : `Moviendo ${keys.length} archivos a Papelera…`,
+    );
+
     const deletedKeys: string[] = [];
     const failures: Array<{ key: string; error: string }> = [];
 
-    try {
-      // Keep each Worker request small enough to stay comfortably below
-      // outbound-request limits even when many files are selected.
-      for (let index = 0; index < keys.length; index += 25) {
-        const chunk = keys.slice(index, index + 25);
-        const response = await fetch('/api/media/delete', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ keys: chunk }),
-        });
+    for (let index = 0; index < keys.length; index += 25) {
+      const chunk = keys.slice(index, index + 25);
+      const response = await fetch('/api/media/delete', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ keys: chunk }),
+      }).catch(() => null);
 
-        const data = await response.json().catch(() => ({})) as {
-          trashedKeys?: string[];
-          failed?: Array<{ key: string; error: string }>;
-          error?: string;
-        };
-
-        if (!response.ok) {
-          chunk.forEach((key) => {
-            failures.push({ key, error: data.error || 'delete_request_failed' });
-          });
-          continue;
-        }
-
-        deletedKeys.push(...(data.trashedKeys ?? []));
-        failures.push(...(data.failed ?? []));
+      if (!response?.ok) {
+        chunk.forEach((key) => failures.push({ key, error: 'delete_request_failed' }));
+        continue;
       }
 
-      if (deletedKeys.length) {
-        const deleted = new Set(deletedKeys);
-        setMediaItems((current) => current.filter((item) => !deleted.has(item.key)));
-        setSelectedMediaKeys((current) => current.filter((key) => !deleted.has(key)));
+      const data = await response.json().catch(() => ({})) as {
+        trashedKeys?: string[];
+        failed?: Array<{ key: string; error: string }>;
+      };
 
-        if (selectedMedia && deleted.has(selectedMedia.key)) {
-          setSelectedMedia(null);
-        }
-
-        if (viewerMedia && deleted.has(viewerMedia.key)) {
-          setViewerIndex(null);
-          setViewerPlaying(false);
-          setViewerTime(0);
-          setViewerDuration(0);
-        }
-      }
-
-      if (!failures.length) {
-        flashGalleryMessage(
-          deletedKeys.length === 1
-            ? 'Archivo movido a Papelera.'
-            : `${deletedKeys.length} archivos movidos a Papelera.`,
-        );
-      } else if (deletedKeys.length) {
-        flashGalleryMessage(
-          `${deletedKeys.length} a Papelera · ${failures.length} no se pudieron mover.`,
-        );
-      } else {
-        flashGalleryMessage('No se pudieron mover los archivos a Papelera.');
-      }
-
-      if (deletedKeys.length) {
-        await loadTrashItems();
-      }
-
-      setDeleteMediaKeys(null);
-
-      if (window.history.state?.hnDeleteConfirm === true) {
-        window.history.back();
-      }
-    } finally {
-      setDeletingMedia(false);
+      deletedKeys.push(...(data.trashedKeys ?? []));
+      failures.push(...(data.failed ?? []));
     }
+
+    const failedKeys = new Set(failures.map((entry) => entry.key));
+    if (failedKeys.size) {
+      const failedOriginals = originals.filter((item) => failedKeys.has(item.key));
+      setMediaItems((current) => {
+        const currentKeys = new Set(current.map((item) => item.key));
+        return [
+          ...failedOriginals.filter((item) => !currentKeys.has(item.key)),
+          ...current,
+        ];
+      });
+      void loadPrivateData();
+    }
+
+    flashGalleryMessage(
+      failures.length
+        ? `${deletedKeys.length} a Papelera · ${failures.length} con error.`
+        : deletedKeys.length === 1
+          ? 'Archivo movido a Papelera.'
+          : `${deletedKeys.length} archivos movidos a Papelera.`,
+    );
+
+    void loadTrashItems();
   }
 
   async function moveSelectedMedia(folderKey: string | null) {
-    if (!selectedMediaKeys.length || movingMedia) return;
+    if (!selectedMediaKeys.length) return;
 
-    setMovingMedia(true);
-    setUploadMessage('');
+    const keys = [...new Set(selectedMediaKeys)];
+    const keySet = new Set(keys);
+    const originals = mediaItems.filter((item) => keySet.has(item.key));
+
+    // UI-first: reflect destination and close selection/move sheet immediately.
+    setMediaItems((current) => current.map((item) => (
+      keySet.has(item.key) ? { ...item, folderKey } : item
+    )));
+    setSelectedMediaKeys([]);
+    setShowMoveMedia(false);
+    setMovingMedia(false);
+
+    leaveHistoryLayersImmediately(
+      window.history.state?.hnSelection
+        ? ['hnMoveMedia', 'hnSelection']
+        : ['hnMoveMedia'],
+    );
+
+    flashGalleryMessage(
+      keys.length === 1 ? 'Moviendo archivo…' : `Moviendo ${keys.length} archivos…`,
+    );
 
     try {
       const response = await fetch('/api/media/move', {
@@ -2971,7 +3048,7 @@ function App() {
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          keys: selectedMediaKeys,
+          keys,
           folderKey,
         }),
       });
@@ -2987,18 +3064,14 @@ function App() {
 
       const movedByKey = new Map(data.items.map((item) => [item.key, item]));
       setMediaItems((current) => current.map((item) => movedByKey.get(item.key) ?? item));
-      setUploadMessage(
+      flashGalleryMessage(
         `${data.items.length} archivo${data.items.length === 1 ? '' : 's'} movido${data.items.length === 1 ? '' : 's'}.`,
       );
-      window.setTimeout(() => {
-        setUploadMessage('');
-      }, 1800);
-      setSelectedMediaKeys([]);
-      setShowMoveMedia(false);
     } catch (error) {
-      setUploadMessage(error instanceof Error ? error.message : 'No se pudieron mover los archivos.');
-    } finally {
-      setMovingMedia(false);
+      const originalByKey = new Map(originals.map((item) => [item.key, item]));
+      setMediaItems((current) => current.map((item) => originalByKey.get(item.key) ?? item));
+      flashGalleryMessage(error instanceof Error ? error.message : 'No se pudieron mover los archivos.');
+      void loadPrivateData();
     }
   }
 
@@ -3092,6 +3165,22 @@ function App() {
       '',
       window.location.href,
     );
+  }
+
+  function leaveHistoryLayersImmediately(markers: string[]) {
+    const state = (window.history.state ?? {}) as Record<string, unknown>;
+    const active = markers.filter((marker) => Boolean(state[marker]));
+
+    if (active.length > 0) {
+      window.history.go(-active.length);
+      return;
+    }
+
+    const next = { ...state };
+    markers.forEach((marker) => {
+      next[marker] = marker.endsWith('Key') ? null : false;
+    });
+    window.history.replaceState(next, '', window.location.href);
   }
 
   function closeFolderActionAfterSuccess() {
