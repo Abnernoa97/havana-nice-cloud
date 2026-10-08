@@ -902,6 +902,32 @@ async function getDriveAccount(accessToken: string) {
   }>;
 }
 
+async function getDriveFileMetadata(accessToken: string, remoteId: string) {
+  const response = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(remoteId)}?fields=id,name,size,mimeType,modifiedTime,md5Checksum,sha256Checksum&supportsAllDrives=true`,
+    {
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(`google_drive_file_metadata_failed_${response.status}`);
+  }
+
+  return response.json() as Promise<{
+    id?: string;
+    name?: string;
+    size?: string;
+    mimeType?: string;
+    modifiedTime?: string;
+    md5Checksum?: string;
+    sha256Checksum?: string;
+  }>;
+}
+
+
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
@@ -2000,7 +2026,7 @@ export default {
 
       const store = googleStore(env);
       const accounts = await store.listStoredGoogleAccounts();
-      const validAccount = accounts.some(
+      const validAccount = accounts.find(
         (account) => account.id === accountId && account.email === accountEmail,
       );
 
@@ -2015,18 +2041,29 @@ export default {
         }
       }
 
+      let driveMetadata: Awaited<ReturnType<typeof getDriveFileMetadata>> | null = null;
+      try {
+        const accessToken = await refreshGoogleAccessToken(validAccount.refreshToken, env);
+        driveMetadata = await getDriveFileMetadata(accessToken, remoteId);
+      } catch (error) {
+        console.error('Checksum enrichment after media registration failed', remoteId, error);
+      }
+
       const record: MediaRecord = {
         key: crypto.randomUUID(),
         remoteId,
         accountId,
         accountEmail,
-        name,
-        size,
-        mimeType,
+        name: driveMetadata?.name?.trim() || name,
+        size: Number(driveMetadata?.size ?? size) || size,
+        mimeType: driveMetadata?.mimeType || mimeType,
         eventName,
         folderKey,
         uploadedAt: new Date().toISOString(),
         source: 'app',
+        driveModifiedAt: driveMetadata?.modifiedTime ?? null,
+        md5Checksum: driveMetadata?.md5Checksum ?? null,
+        sha256Checksum: driveMetadata?.sha256Checksum ?? null,
       };
 
       const item = await store.registerMediaIdempotent(record);
