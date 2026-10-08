@@ -358,10 +358,10 @@ function buildAiQualityItems(
     .sort((a, b) => b.score - a.score);
 }
 
-function buildAiSimilarGroups(
+async function buildAiSimilarGroups(
   items: MediaRecord[],
   fingerprints: Record<string, AiVisualFingerprint>,
-): AiSimilarGroup[] {
+): Promise<AiSimilarGroup[]> {
   const exactChecksums = new Map<string, number>();
   for (const item of items) {
     const checksum = item.sha256Checksum || item.md5Checksum;
@@ -394,11 +394,15 @@ function buildAiSimilarGroups(
   };
 
   for (let left = 0; left < candidates.length; left += 1) {
+    // Compatibility mode must remain navigable on Android WebViews where
+    // module Workers are unsupported or fail to initialize.
+    if (left % 8 === 0) await yieldAiWorkToInterface(35);
     const a = candidates[left];
     const aKind = a.mimeType.startsWith('video/') ? 'video' : 'image';
     const aChecksum = a.sha256Checksum || a.md5Checksum || '';
 
     for (let right = left + 1; right < candidates.length; right += 1) {
+      if ((right - left) % 512 === 0) await yieldAiWorkToInterface(35);
       const b = candidates[right];
       const bKind = b.mimeType.startsWith('video/') ? 'video' : 'image';
       if (aKind !== bKind) continue;
@@ -423,30 +427,34 @@ function buildAiSimilarGroups(
     grouped.set(root, group);
   });
 
-  return Array.from(grouped.values())
-    .filter((group) => group.length > 1)
-    .map((group) => {
-      let worstDistance = 0;
-      for (let left = 0; left < group.length; left += 1) {
-        for (let right = left + 1; right < group.length; right += 1) {
-          worstDistance = Math.max(
-            worstDistance,
-            hexHammingDistance(
-              fingerprints[group[left].key].hash,
-              fingerprints[group[right].key].hash,
-            ),
-          );
-        }
+  const resultGroups: AiSimilarGroup[] = [];
+  const repeated = Array.from(grouped.values()).filter((group) => group.length > 1);
+  for (const group of repeated) {
+    await yieldAiWorkToInterface(35);
+    let worstDistance = 0;
+    for (let left = 0; left < group.length; left += 1) {
+      if (left % 8 === 0) await yieldAiWorkToInterface(35);
+      for (let right = left + 1; right < group.length; right += 1) {
+        if ((right - left) % 512 === 0) await yieldAiWorkToInterface(35);
+        worstDistance = Math.max(
+          worstDistance,
+          hexHammingDistance(
+            fingerprints[group[left].key].hash,
+            fingerprints[group[right].key].hash,
+          ),
+        );
       }
-
-      return {
-        id: group.map((item) => item.key).sort().join(':'),
-        kind: 'visual-similar' as const,
-        similarity: Math.max(0, Math.round((1 - worstDistance / 64) * 100)),
-        items: [...group].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)),
-      };
-    })
-    .sort((a, b) => b.items.length - a.items.length || b.similarity - a.similarity);
+    }
+    resultGroups.push({
+      id: group.map((item) => item.key).sort().join(':'),
+      kind: 'visual-similar',
+      similarity: Math.max(0, Math.round((1 - worstDistance / 64) * 100)),
+      items: [...group].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)),
+    });
+  }
+  return resultGroups.sort(
+    (a, b) => b.items.length - a.items.length || b.similarity - a.similarity,
+  );
 }
 
 async function buildAiSimilarGroupsInBackground(
@@ -454,7 +462,7 @@ async function buildAiSimilarGroupsInBackground(
   fingerprints: Record<string, AiVisualFingerprint>,
 ): Promise<AiSimilarGroup[]> {
   if (typeof Worker === 'undefined') {
-    return buildAiSimilarGroups(items, fingerprints);
+    return await buildAiSimilarGroups(items, fingerprints);
   }
 
   try {
@@ -501,7 +509,7 @@ async function buildAiSimilarGroupsInBackground(
   } catch {
     // Compatibility fallback for older WebViews without module-worker support.
     await new Promise((resolve) => window.setTimeout(resolve, 0));
-    return buildAiSimilarGroups(items, fingerprints);
+    return await buildAiSimilarGroups(items, fingerprints);
   }
 }
 
