@@ -8864,3 +8864,33 @@ button.aiModuleCard:active {
     font-size: 7px;
   }
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — AI RESPONSIVE BACKGROUND MODE
+   ========================================================= */
+
+.aiModuleCard.clickable {
+  cursor: pointer;
+}
+
+.aiModuleCard.clickable:focus-visible {
+  outline: 2px solid #7fb6d8;
+  outline-offset: 2px;
+}
+
+.aiModuleActions {
+  grid-template-columns: 1fr !important;
+}
+
+.aiModuleActions .aiModuleAnalyze {
+  width: 100%;
+}
+
+.aiModuleCard.clickable:active {
+  background: #f7f9fa;
+}
+
+.aiModuleCard.clickable .aiModuleActions {
+  pointer-events: auto;
+}
