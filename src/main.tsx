@@ -783,9 +783,20 @@ function App() {
   const [showAddDriveSetup, setShowAddDriveSetup] = useState(
     () => window.sessionStorage.getItem('hn_drive_setup_open') === '1',
   );
-  const [driveTesterAcknowledged, setDriveTesterAcknowledged] = useState(
-    () => window.sessionStorage.getItem('hn_drive_tester_ack') === '1',
-  );
+  // The admin can paste the exact Google Cloud Console URL they trust.
+  // Store it locally so the next account does not require finding it again.
+  const [driveConsoleLink, setDriveConsoleLink] = useState(() => {
+    try { return window.localStorage.getItem('hn_drive_console_link') ?? ''; }
+    catch { return ''; }
+  });
+  const validDriveConsoleLink = (() => {
+    try {
+      const target = new URL(driveConsoleLink.trim());
+      return target.protocol === 'https:' && target.hostname === 'console.cloud.google.com';
+    } catch {
+      return false;
+    }
+  })();
   // Google confirms OAuth server-side; retain the success indicator after
   // the browser URL is cleaned by the existing auto-sync redirect logic.
   const [driveLinkConfirmed, setDriveLinkConfirmed] = useState(
@@ -6939,17 +6950,13 @@ function App() {
                       onClick={() => {
                         if (showAddDriveSetup) {
                           setShowAddDriveSetup(false);
-                          setDriveTesterAcknowledged(false);
                           setDriveLinkConfirmed(false);
                           window.sessionStorage.removeItem('hn_drive_setup_open');
-                          window.sessionStorage.removeItem('hn_drive_tester_ack');
                           window.sessionStorage.removeItem('hn_drive_link_in_progress');
                         } else {
                           setShowAddDriveSetup(true);
-                          setDriveTesterAcknowledged(false);
                           setDriveLinkConfirmed(false);
                           window.sessionStorage.setItem('hn_drive_setup_open', '1');
-                          window.sessionStorage.removeItem('hn_drive_tester_ack');
                           window.sessionStorage.removeItem('hn_drive_link_in_progress');
                         }
                       }}
@@ -6958,65 +6965,77 @@ function App() {
                       <span>Añadir cuenta</span>
                       <span className="hnDriveSetupChevron" aria-hidden="true">{showAddDriveSetup ? '⌃' : '⌄'}</span>
                     </button>
+
                     {showAddDriveSetup && (
                       <section id="hn-drive-setup" className="hnDriveSetup" aria-label="Añadir una cuenta Google Drive">
                         <div className="hnDriveSetupIntro">
                           <b>Conectar una nueva cuenta</b>
-                          <small>Completa estos dos pasos para habilitar su almacenamiento.</small>
+                          <small>Pega tu enlace de Google Cloud y después vincula el correo con HAVANA NICE CLOUD.</small>
                         </div>
 
-                        <div className={`hnDriveSetupStep ${driveTesterAcknowledged ? 'completed' : ''}`}>
+                        <div className="hnDriveSetupStep">
                           <div className="hnDriveSetupStepHead">
-                            <span className="hnDriveSetupNumber" aria-hidden="true">{driveTesterAcknowledged ? '✓' : '1'}</span>
+                            <span className="hnDriveSetupNumber" aria-hidden="true">1</span>
                             <div>
-                              <b>Autorizar correo</b>
-                              <small>Google Cloud · Público · Usuarios de prueba</small>
+                              <b>Enlace de autorización</b>
+                              <small>Google Cloud · Pega tu propio enlace</small>
                             </div>
                           </div>
-                          <p>Entra con la cuenta administradora del proyecto y agrega el nuevo Gmail en Usuarios de prueba.</p>
-                          <a
+                          <label className="hnDriveSetupUrlLabel" htmlFor="hn-drive-console-url">
+                            ENLACE DE GOOGLE CLOUD
+                          </label>
+                          <input
+                            id="hn-drive-console-url"
+                            className="hnDriveSetupUrlInput"
+                            type="url"
+                            inputMode="url"
+                            autoComplete="url"
+                            autoCapitalize="off"
+                            spellCheck={false}
+                            placeholder="https://console.cloud.google.com/..."
+                            value={driveConsoleLink}
+                            onChange={(event) => {
+                              const link = event.target.value;
+                              setDriveConsoleLink(link);
+                              try { window.localStorage.setItem('hn_drive_console_link', link); }
+                              catch { /* The link remains editable if storage is unavailable. */ }
+                            }}
+                          />
+                          <small className="hnDriveSetupUrlHelp">
+                            {driveConsoleLink.trim() && !validDriveConsoleLink
+                              ? 'Pega un enlace HTTPS de console.cloud.google.com.'
+                              : 'Se guarda en este dispositivo y podrás cambiarlo cuando quieras.'}
+                          </small>
+                          <button
+                            type="button"
                             className="hnDriveSetupAction"
-                            href="https://console.cloud.google.com/auth/audience"
+                            disabled={!validDriveConsoleLink}
                             onClick={() => {
                               window.sessionStorage.setItem('hn_drive_setup_open', '1');
+                              window.location.href = driveConsoleLink.trim();
                             }}
                           >
-                            <span>Abrir usuarios de prueba</span>
+                            <span>Abrir mi enlace</span>
                             <span aria-hidden="true">↗</span>
-                          </a>
-                          <label className="hnDriveSetupConfirm">
-                            <input
-                              type="checkbox"
-                              checked={driveTesterAcknowledged}
-                              onChange={(event) => {
-                                setDriveTesterAcknowledged(event.target.checked);
-                                if (event.target.checked) {
-                                  window.sessionStorage.setItem('hn_drive_tester_ack', '1');
-                                } else {
-                                  window.sessionStorage.removeItem('hn_drive_tester_ack');
-                                }
-                              }}
-                            />
-                            <span>Ya agregué y guardé el correo en Google Cloud</span>
-                          </label>
+                          </button>
                         </div>
 
-                        <div className={`hnDriveSetupStep ${driveTesterAcknowledged ? 'unlocked' : 'locked'}`}>
+                        <div className="hnDriveSetupStep">
                           <div className="hnDriveSetupStepHead">
                             <span className="hnDriveSetupNumber" aria-hidden="true">{driveLinkConfirmed ? '✓' : '2'}</span>
                             <div>
                               <b>Vincular Google Drive</b>
-                              <small>Dar permiso a HAVANA NICE CLOUD</small>
+                              <small>Autorizar almacenamiento en HAVANA NICE CLOUD</small>
                             </div>
                           </div>
-                          <p>Selecciona ese mismo correo cuando Google te pregunte qué cuenta quieres conectar.</p>
+                          <p>Después de autorizar tu correo en Google Cloud, regresa aquí para conectarlo.</p>
                           {driveLinkConfirmed ? (
                             <div className="hnDriveSetupSuccess" role="status">✓ Cuenta vinculada a HAVANA NICE CLOUD</div>
                           ) : (
                             <button
                               type="button"
                               className="hnDriveSetupAction hnDriveSetupConnect"
-                              disabled={!driveTesterAcknowledged || !googleStatus?.configured}
+                              disabled={!googleStatus?.configured}
                               onClick={() => {
                                 window.sessionStorage.setItem('hn_drive_setup_open', '1');
                                 window.sessionStorage.setItem('hn_drive_link_in_progress', '1');
@@ -7027,27 +7046,18 @@ function App() {
                               <span aria-hidden="true">→</span>
                             </button>
                           )}
-                          {!driveTesterAcknowledged && (
-                            <small className="hnDriveSetupHint">Primero confirma que guardaste el correo en Google Cloud.</small>
-                          )}
                           {oauthMessage === 'error' && window.sessionStorage.getItem('hn_drive_link_in_progress') === '1' && (
                             <small className="hnDriveSetupError">Google no completó la vinculación. Puedes intentarlo de nuevo.</small>
                           )}
                         </div>
-                        <p className="hnDriveSetupFootnote">
-                          La primera palomita la confirmas tú; la segunda aparece cuando Google completa la vinculación.
-                          Si Google Cloud muestra otro proyecto, elige el de HAVANA NICE CLOUD.
-                        </p>
                         {driveLinkConfirmed && (
                           <button
                             type="button"
                             className="hnDriveSetupFinish"
                             onClick={() => {
                               setShowAddDriveSetup(false);
-                              setDriveTesterAcknowledged(false);
                               setDriveLinkConfirmed(false);
                               window.sessionStorage.removeItem('hn_drive_setup_open');
-                              window.sessionStorage.removeItem('hn_drive_tester_ack');
                               window.sessionStorage.removeItem('hn_drive_link_in_progress');
                             }}
                           >
