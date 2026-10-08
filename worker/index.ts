@@ -97,6 +97,9 @@ const ACCOUNT_PREFIX = 'google:';
 const MEDIA_PREFIX = 'media:';
 const REMOTE_MEDIA_PREFIX = 'remote-media:';
 const FOLDER_PREFIX = 'folder:';
+const HIDDEN_DRIVE_FOLDER_PREFIX = 'hidden-drive-folder:';
+const DRIVE_FOLDER_PARENT_PREFIX = 'drive-folder-parent:';
+const AUTO_DRIVE_SYNC_CUTOFF_PREFIX = 'auto-drive-sync-cutoff:';
 const UPLOAD_PREFIX = 'upload:';
 const SESSION_COOKIE = 'hn_cloud_session';
 const SESSION_SECONDS = 60 * 60 * 24 * 365;
@@ -168,6 +171,32 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   async getStoredGoogleAccount(id: string): Promise<StoredGoogleAccount | null> {
     return await this.ctx.storage.get<StoredGoogleAccount>(`${ACCOUNT_PREFIX}${id}`) ?? null;
+  }
+
+  // Folder deletions in this gallery do not delete the Drive folder. Retain
+  // Drive IDs so subsequent imports cannot undo the user's organization.
+  async markDriveFoldersHidden(folders: FolderRecord[]): Promise<void> {
+    const updates: Record<string, boolean> = {};
+    for (const folder of folders) {
+      if (!folder.sourceAccountId || !folder.sourceRemoteId || folder.source !== 'google-drive') continue;
+      updates[`${HIDDEN_DRIVE_FOLDER_PREFIX}${folder.sourceAccountId}:${folder.sourceRemoteId}`] = true;
+    }
+    if (Object.keys(updates).length) await this.ctx.storage.put(updates);
+  }
+
+  async getHiddenDriveFolderIds(accountId: string): Promise<Set<string>> {
+    const prefix = `${HIDDEN_DRIVE_FOLDER_PREFIX}${accountId}:`;
+    const entries = await this.ctx.storage.list({ prefix });
+    return new Set([...entries.keys()].map((key) => key.slice(prefix.length)));
+  }
+
+  async getAutoDriveSyncCutoff(accountId: string): Promise<string> {
+    const key = `${AUTO_DRIVE_SYNC_CUTOFF_PREFIX}${accountId}`;
+    const existing = await this.ctx.storage.get<string>(key);
+    if (existing) return existing;
+    const cutoff = new Date().toISOString();
+    await this.ctx.storage.put(key, cutoff);
+    return cutoff;
   }
 
   async registerFolder(record: FolderRecord): Promise<void> {
@@ -1399,6 +1428,11 @@ export default {
         }, { status: 202 });
       }
 
+      // Persist logical Drive-folder exclusions BEFORE removing their
+      // gallery records. This protects manual and future background sync.
+      await store.markDriveFoldersHidden(
+        folders.filter((folder) => deleteKeys.has(folder.key)),
+      );
       await store.deleteFolders([...deleteKeys]);
 
       return json({
