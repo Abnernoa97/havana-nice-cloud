@@ -1228,6 +1228,44 @@ export default {
       }
 
       const parentKey = source.parentKey;
+      const targetChildren = folders
+        .filter((folder) => folder.parentKey === target.key)
+        .sort(compareFolderDisplayOrder);
+
+      // If the target is already a container/group, add the dragged folder
+      // directly inside it. Do NOT create another wrapper or ask for a new name.
+      if (targetChildren.length > 0) {
+        const siblingPool = folders
+          .filter((folder) => folder.parentKey === parentKey)
+          .sort(compareFolderDisplayOrder);
+
+        const remainingSiblings = siblingPool
+          .filter((folder) => folder.key !== source.key)
+          .map((folder, index) => ({
+            ...folder,
+            sortOrder: index,
+          }));
+
+        const sourceUpdated: FolderRecord = {
+          ...source,
+          parentKey: target.key,
+          sortOrder: targetChildren.length,
+          manualParent: true,
+        };
+
+        await store.updateFolders([
+          ...remainingSiblings,
+          sourceUpdated,
+        ]);
+
+        return json({
+          folder: target,
+          children: [...targetChildren, sourceUpdated],
+          created: false,
+          action: 'moved-into-existing-folder',
+        });
+      }
+
       const siblingPool = folders.filter((folder) => folder.parentKey === parentKey);
       const requestedOrder = Array.isArray(body?.orderedKeys)
         ? [...new Set(body.orderedKeys.filter(
@@ -1287,6 +1325,8 @@ export default {
       return json({
         folder: storedWrapper,
         children: [sourceUpdated, targetUpdated],
+        created: true,
+        action: 'created-wrapper-folder',
       }, { status: 201 });
     }
 
