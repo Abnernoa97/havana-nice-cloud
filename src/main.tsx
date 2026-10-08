@@ -377,6 +377,12 @@ function App() {
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadMessage, setUploadMessage] = useState('');
+  const [duplicateUpload, setDuplicateUpload] = useState<{
+    files: File[];
+    duplicateIndexes: number[];
+    cloudCount: number;
+    batchCount: number;
+  } | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(
     window.matchMedia('(display-mode: standalone)').matches,
@@ -1300,6 +1306,53 @@ function App() {
     }
   }
 
+  async function prepareUploadFiles(files: File[]) {
+    if (!files.length || uploading) return;
+
+    setUploadMessage('Revisando duplicados…');
+
+    try {
+      const response = await fetch('/api/media/duplicates', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          files: files.map((file) => ({
+            name: file.name,
+            size: file.size,
+            type: file.type || 'application/octet-stream',
+          })),
+        }),
+      });
+
+      if (!response.ok) throw new Error('duplicate_check_failed');
+
+      const data = await response.json() as {
+        duplicates?: Array<{
+          index: number;
+          source: 'cloud' | 'batch';
+        }>;
+      };
+
+      const duplicates = data.duplicates ?? [];
+      if (!duplicates.length) {
+        setUploadMessage('');
+        await uploadFiles(files);
+        return;
+      }
+
+      setUploadMessage('');
+      setDuplicateUpload({
+        files,
+        duplicateIndexes: [...new Set(duplicates.map((entry) => entry.index))],
+        cloudCount: duplicates.filter((entry) => entry.source === 'cloud').length,
+        batchCount: duplicates.filter((entry) => entry.source === 'batch').length,
+      });
+    } catch {
+      setUploadMessage('');
+      await uploadFiles(files);
+    }
+  }
   async function uploadFiles(files: File[]) {
     if (!files.length || uploading) return;
 
@@ -4306,7 +4359,7 @@ function App() {
         onChange={(event) => {
           const files = Array.from(event.target.files ?? []);
           event.currentTarget.value = '';
-          void uploadFiles(files);
+          void prepareUploadFiles(files);
         }}
       />
 
@@ -4397,6 +4450,82 @@ function App() {
         </button>
       </nav>
 
+      {duplicateUpload && (() => {
+        const duplicateSet = new Set(duplicateUpload.duplicateIndexes);
+        const duplicateFiles = duplicateUpload.files.filter((_, index) => duplicateSet.has(index));
+        const duplicateBytes = duplicateFiles.reduce((total, file) => total + file.size, 0);
+        const uniqueFiles = duplicateUpload.files.filter((_, index) => !duplicateSet.has(index));
+
+        return (
+          <div className="backdrop duplicateUploadBackdrop" role="dialog" aria-modal="true" aria-label="Archivos duplicados">
+            <div className="duplicateUploadSheet">
+              <div className="duplicateUploadHandle" aria-hidden="true" />
+              <small>DUPLICADOS</small>
+              <h2>
+                {duplicateUpload.duplicateIndexes.length === 1
+                  ? 'Ya existe 1 archivo'
+                  : `Ya existen ${duplicateUpload.duplicateIndexes.length} archivos`}
+              </h2>
+              <p>
+                Coinciden por nombre, tamaño y tipo con archivos que ya están en HAVANA NICE CLOUD.
+              </p>
+              <div className="duplicateUploadSummary">
+                <span>
+                  <b>{duplicateUpload.duplicateIndexes.length}</b>
+                  <small>Duplicados</small>
+                </span>
+                <span>
+                  <b>{formatFileSize(duplicateBytes)}</b>
+                  <small>Evitarás subir</small>
+                </span>
+                <span>
+                  <b>{uniqueFiles.length}</b>
+                  <small>Nuevos</small>
+                </span>
+              </div>
+              <div className="duplicateUploadNames">
+                {duplicateFiles.slice(0, 4).map((file, index) => (
+                  <div key={`${file.name}-${file.size}-${index}`}>
+                    <b>{file.name}</b>
+                    <small>{formatFileSize(file.size)}</small>
+                  </div>
+                ))}
+                {duplicateFiles.length > 4 && (
+                  <small>+{duplicateFiles.length - 4} más</small>
+                )}
+              </div>
+              <div className="duplicateUploadActions">
+                <button
+                  className="primary"
+                  onClick={() => {
+                    const nextFiles = [...uniqueFiles];
+                    setDuplicateUpload(null);
+                    if (!nextFiles.length) {
+                      flashGalleryMessage('Todos los archivos seleccionados ya existen.');
+                      return;
+                    }
+                    void uploadFiles(nextFiles);
+                  }}
+                >
+                  OMITIR DUPLICADOS
+                </button>
+                <button
+                  onClick={() => {
+                    const allFiles = [...duplicateUpload.files];
+                    setDuplicateUpload(null);
+                    void uploadFiles(allFiles);
+                  }}
+                >
+                  SUBIR DE TODOS MODOS
+                </button>
+                <button className="secondary" onClick={() => setDuplicateUpload(null)}>
+                  CANCELAR
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {showCreateFolder && (
         <div
           className="backdrop createFolderBackdrop"
