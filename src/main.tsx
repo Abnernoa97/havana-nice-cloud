@@ -786,6 +786,12 @@ function App() {
   const [driveTesterAcknowledged, setDriveTesterAcknowledged] = useState(
     () => window.sessionStorage.getItem('hn_drive_tester_ack') === '1',
   );
+  // Google confirms OAuth server-side; retain the success indicator after
+  // the browser URL is cleaned by the existing auto-sync redirect logic.
+  const [driveLinkConfirmed, setDriveLinkConfirmed] = useState(
+    () => window.sessionStorage.getItem('hn_drive_link_in_progress') === '1' &&
+      new URLSearchParams(window.location.search).get('google') === 'connected',
+  );
   const [showTrash, setShowTrash] = useState(false);
   const [showDuplicates, setShowDuplicates] = useState(false);
   const [duplicateGroups, setDuplicateGroups] = useState<DuplicateGroup[]>([]);
@@ -6934,13 +6940,17 @@ function App() {
                         if (showAddDriveSetup) {
                           setShowAddDriveSetup(false);
                           setDriveTesterAcknowledged(false);
+                          setDriveLinkConfirmed(false);
                           window.sessionStorage.removeItem('hn_drive_setup_open');
                           window.sessionStorage.removeItem('hn_drive_tester_ack');
+                          window.sessionStorage.removeItem('hn_drive_link_in_progress');
                         } else {
                           setShowAddDriveSetup(true);
                           setDriveTesterAcknowledged(false);
+                          setDriveLinkConfirmed(false);
                           window.sessionStorage.setItem('hn_drive_setup_open', '1');
                           window.sessionStorage.removeItem('hn_drive_tester_ack');
+                          window.sessionStorage.removeItem('hn_drive_link_in_progress');
                         }
                       }}
                     >
@@ -6993,14 +7003,14 @@ function App() {
 
                         <div className={`hnDriveSetupStep ${driveTesterAcknowledged ? 'unlocked' : 'locked'}`}>
                           <div className="hnDriveSetupStepHead">
-                            <span className="hnDriveSetupNumber" aria-hidden="true">{oauthMessage === 'connected' ? '✓' : '2'}</span>
+                            <span className="hnDriveSetupNumber" aria-hidden="true">{driveLinkConfirmed ? '✓' : '2'}</span>
                             <div>
                               <b>Vincular Google Drive</b>
                               <small>Dar permiso a HAVANA NICE CLOUD</small>
                             </div>
                           </div>
                           <p>Selecciona ese mismo correo cuando Google te pregunte qué cuenta quieres conectar.</p>
-                          {oauthMessage === 'connected' ? (
+                          {driveLinkConfirmed ? (
                             <div className="hnDriveSetupSuccess" role="status">✓ Cuenta vinculada a HAVANA NICE CLOUD</div>
                           ) : (
                             <button
@@ -7009,6 +7019,7 @@ function App() {
                               disabled={!driveTesterAcknowledged || !googleStatus?.configured}
                               onClick={() => {
                                 window.sessionStorage.setItem('hn_drive_setup_open', '1');
+                                window.sessionStorage.setItem('hn_drive_link_in_progress', '1');
                                 window.location.href = '/api/oauth/google/start';
                               }}
                             >
@@ -7019,7 +7030,7 @@ function App() {
                           {!driveTesterAcknowledged && (
                             <small className="hnDriveSetupHint">Primero confirma que guardaste el correo en Google Cloud.</small>
                           )}
-                          {oauthMessage === 'error' && (
+                          {oauthMessage === 'error' && window.sessionStorage.getItem('hn_drive_link_in_progress') === '1' && (
                             <small className="hnDriveSetupError">Google no completó la vinculación. Puedes intentarlo de nuevo.</small>
                           )}
                         </div>
@@ -7027,15 +7038,17 @@ function App() {
                           La primera palomita la confirmas tú; la segunda aparece cuando Google completa la vinculación.
                           Si Google Cloud muestra otro proyecto, elige el de HAVANA NICE CLOUD.
                         </p>
-                        {oauthMessage === 'connected' && (
+                        {driveLinkConfirmed && (
                           <button
                             type="button"
                             className="hnDriveSetupFinish"
                             onClick={() => {
                               setShowAddDriveSetup(false);
                               setDriveTesterAcknowledged(false);
+                              setDriveLinkConfirmed(false);
                               window.sessionStorage.removeItem('hn_drive_setup_open');
                               window.sessionStorage.removeItem('hn_drive_tester_ack');
+                              window.sessionStorage.removeItem('hn_drive_link_in_progress');
                             }}
                           >
                             LISTO
