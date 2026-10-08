@@ -1343,12 +1343,22 @@ function App() {
       try {
         for (let offset = 0; offset < uniqueKeys.length; offset += 25) {
           const chunk = uniqueKeys.slice(offset, offset + 25);
-          const response = await fetch('/api/media/delete', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ keys: chunk }),
-          }).catch(() => null);
+          // A lost network response must not hold the serial queue forever.
+          // On timeout the result remains unconfirmed and will be reconciled.
+          const controller = new AbortController();
+          const timeoutId = window.setTimeout(() => controller.abort(), 30_000);
+          let response: Response | null = null;
+          try {
+            response = await fetch('/api/media/delete', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ keys: chunk }),
+              signal: controller.signal,
+            }).catch(() => null);
+          } finally {
+            window.clearTimeout(timeoutId);
+          }
 
           if (!response?.ok) {
             chunk.forEach((key) => failures.push({ key, error: 'delete_request_failed' }));
