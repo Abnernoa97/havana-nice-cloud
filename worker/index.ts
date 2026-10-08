@@ -87,6 +87,7 @@ interface Env {
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 const ACCOUNT_PREFIX = 'google:';
 const MEDIA_PREFIX = 'media:';
+const REMOTE_MEDIA_PREFIX = 'remote-media:';
 const FOLDER_PREFIX = 'folder:';
 const UPLOAD_PREFIX = 'upload:';
 const SESSION_COOKIE = 'hn_cloud_session';
@@ -112,6 +113,10 @@ function driveAccountFolderKey(accountId: string) {
 
 function driveFolderKey(accountId: string, remoteId: string) {
   return `gdrive-folder:${accountId}:${remoteId}`;
+}
+
+function remoteMediaIndexKey(accountId: string, remoteId: string) {
+  return `${REMOTE_MEDIA_PREFIX}${accountId}:${remoteId}`;
 }
 
 function compareFolderDisplayOrder(a: FolderRecord, b: FolderRecord) {
@@ -190,7 +195,54 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async registerMedia(record: MediaRecord): Promise<void> {
-    await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
+    await this.ctx.storage.put({
+      [`${MEDIA_PREFIX}${record.key}`]: record,
+      [remoteMediaIndexKey(record.accountId, record.remoteId)]: record.key,
+    });
+  }
+
+  async getMediaByRemoteId(accountId: string, remoteId: string): Promise<MediaRecord | null> {
+    const indexKey = remoteMediaIndexKey(accountId, remoteId);
+    const indexedMediaKey = await this.ctx.storage.get<string>(indexKey);
+
+    if (indexedMediaKey) {
+      const indexed = await this.ctx.storage.get<MediaRecord>(`${MEDIA_PREFIX}${indexedMediaKey}`);
+      if (indexed) return indexed;
+      await this.ctx.storage.delete(indexKey);
+    }
+
+    // Compatibility path for records created before the remote-id index existed.
+    const entries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
+    for (const value of entries.values()) {
+      const record = value as MediaRecord;
+      if (record.accountId === accountId && record.remoteId === remoteId) {
+        await this.ctx.storage.put(indexKey, record.key);
+        return record;
+      }
+    }
+
+    return null;
+  }
+
+  async registerMediaIdempotent(record: MediaRecord): Promise<MediaRecord> {
+    const existing = await this.getMediaByRemoteId(record.accountId, record.remoteId);
+    if (!existing) {
+      await this.registerMedia(record);
+      return record;
+    }
+
+    const merged: MediaRecord = {
+      ...existing,
+      name: record.name || existing.name,
+      size: record.size || existing.size,
+      mimeType: record.mimeType || existing.mimeType,
+      eventName: record.eventName || existing.eventName,
+      folderKey: record.folderKey ?? existing.folderKey,
+      source: existing.source ?? record.source ?? 'app',
+    };
+
+    await this.registerMedia(merged);
+    return merged;
   }
 
   async listMedia(): Promise<MediaRecord[]> {
@@ -253,7 +305,18 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async deleteMedia(key: string): Promise<void> {
-    await this.ctx.storage.delete(`${MEDIA_PREFIX}${key}`);
+    const storageKey = `${MEDIA_PREFIX}${key}`;
+    const record = await this.ctx.storage.get<MediaRecord>(storageKey);
+
+    if (record) {
+      await this.ctx.storage.delete([
+        storageKey,
+        remoteMediaIndexKey(record.accountId, record.remoteId),
+      ]);
+      return;
+    }
+
+    await this.ctx.storage.delete(storageKey);
   }
 
   async trashMediaFast(
@@ -1866,10 +1929,11 @@ export default {
         eventName,
         folderKey,
         uploadedAt: new Date().toISOString(),
+        source: 'app',
       };
 
-      await store.registerMedia(record);
-      return json({ item: record }, { status: 201 });
+      const item = await store.registerMediaIdempotent(record);
+      return json({ item }, { status: 201 });
     }
 
     if (url.pathname === '/api/google/sync' && request.method === 'POST') {
