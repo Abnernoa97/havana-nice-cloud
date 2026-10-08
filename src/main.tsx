@@ -196,6 +196,70 @@ function hexHammingDistance(a: string, b: string) {
   return distance;
 }
 
+type AiThumbnailMetrics = { hash: string; brightness: number; contrast: number; sharpness: number };
+
+// One shared worker for image decoding/metrics, rather than starting dozens
+// of worker instances during a library scan on a memory-limited phone.
+let aiFingerprintWorker: Worker | null = null;
+let aiFingerprintWorkerUnavailable = false;
+let aiFingerprintSequence = 0;
+const aiFingerprintPending = new Map<number, { resolve: (value: AiThumbnailMetrics | null) => void; timeout: number }>();
+
+function stopAiFingerprintWorker() {
+  aiFingerprintWorkerUnavailable = true;
+  aiFingerprintWorker?.terminate();
+  aiFingerprintWorker = null;
+  for (const pending of aiFingerprintPending.values()) {
+    window.clearTimeout(pending.timeout);
+    pending.resolve(null);
+  }
+  aiFingerprintPending.clear();
+}
+
+function analyzeThumbnailInWorker(image: Blob): Promise<AiThumbnailMetrics | null> {
+  if (aiFingerprintWorkerUnavailable || typeof Worker === 'undefined') return Promise.resolve(null);
+  try {
+    if (!aiFingerprintWorker) {
+      const worker = new Worker(new URL('./ai-similarity.worker.ts', import.meta.url), { type: 'module' });
+      worker.onerror = () => stopAiFingerprintWorker();
+      worker.onmessage = (event: MessageEvent<{
+        type?: string;
+        requestId?: number;
+        supported?: boolean;
+        metrics?: AiThumbnailMetrics | null;
+      }>) => {
+        const answer = event.data;
+        if (answer.type !== 'fingerprint-result' || typeof answer.requestId !== 'number') return;
+        const pending = aiFingerprintPending.get(answer.requestId);
+        if (!pending) return;
+        window.clearTimeout(pending.timeout);
+        aiFingerprintPending.delete(answer.requestId);
+        const metrics = answer.metrics;
+        const valid = Boolean(
+          metrics && typeof metrics.hash === 'string' && metrics.hash.length === 16 &&
+          Number.isFinite(metrics.brightness) && Number.isFinite(metrics.contrast) &&
+          Number.isFinite(metrics.sharpness),
+        );
+        pending.resolve(valid ? metrics! : null);
+        if (answer.supported === false) stopAiFingerprintWorker();
+      };
+      aiFingerprintWorker = worker;
+    }
+    return new Promise<AiThumbnailMetrics | null>((resolve) => {
+      const requestId = ++aiFingerprintSequence;
+      const timeout = window.setTimeout(() => stopAiFingerprintWorker(), 15_000);
+      aiFingerprintPending.set(requestId, { resolve, timeout });
+      try {
+        aiFingerprintWorker!.postMessage({ type: 'fingerprint', requestId, image });
+      } catch {
+        stopAiFingerprintWorker();
+      }
+    });
+  } catch {
+    stopAiFingerprintWorker();
+    return Promise.resolve(null);
+  }
+}
 async function createVisualFingerprint(
   item: MediaRecord,
 ): Promise<{
@@ -212,6 +276,12 @@ async function createVisualFingerprint(
     if (!response.ok) return null;
 
     const blob = await response.blob();
+    const offThread = await analyzeThumbnailInWorker(blob);
+    if (offThread) return offThread;
+
+    // Legacy Android WebView fallback: only used when the worker lacks
+    // OffscreenCanvas, fails to load, or cannot decode this particular image.
+    await yieldAiWorkToInterface(35);
     const bitmap = await createImageBitmap(blob);
 
     const metricCanvas = document.createElement('canvas');
