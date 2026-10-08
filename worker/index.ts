@@ -411,9 +411,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
     rootRemoteId: string,
     runId: string,
     files: DriveSyncFile[],
+    auto = false,
   ): Promise<{ folders: number; media: number; updated: number }> {
     const now = new Date().toISOString();
     const accountFolderKey = driveAccountFolderKey(account.id);
+    const [hiddenFolderIds, autoCutoff] = await Promise.all([
+      this.getHiddenDriveFolderIds(account.id),
+      auto ? this.getAutoDriveSyncCutoff(account.id) : Promise.resolve(null),
+    ]);
+    const allowAutoImport = (file: DriveSyncFile) => (
+      !autoCutoff || Boolean(file.createdTime && file.createdTime > autoCutoff)
+    );
     const folderEntries = await this.ctx.storage.list({ prefix: FOLDER_PREFIX });
     const existingFoldersByKey = new Map<string, FolderRecord>();
 
@@ -437,8 +445,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
       sourceRemoteId: rootRemoteId,
       driveSyncRunId: runId,
     };
-    await this.ctx.storage.put(`${FOLDER_PREFIX}${accountFolderKey}`, accountFolder);
-    existingFoldersByKey.set(accountFolderKey, accountFolder);
+    // An imported Drive root intentionally removed in HAVANA NICE CLOUD
+    // must not reappear just because background sync runs again.
+    const allowAccountRoot = !hiddenFolderIds.has(rootRemoteId) &&
+      (!auto || Boolean(previousAccountFolder));
+    if (allowAccountRoot) {
+      await this.ctx.storage.put(`${FOLDER_PREFIX}${accountFolderKey}`, accountFolder);
+      existingFoldersByKey.set(accountFolderKey, accountFolder);
+    }
 
     const mediaEntries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
     const existingByRemote = new Map<string, MediaRecord>();
@@ -453,7 +467,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     let folderCount = 0;
     let mediaCount = 0;
     let updatedCount = 0;
-    const pendingWrites: Record<string, FolderRecord | MediaRecord> = {};
+    const pendingWrites: Record<string, FolderRecord | MediaRecord | string> = {};
 
     for (const file of files) {
       if (!file.id || !file.mimeType) continue;
@@ -465,8 +479,18 @@ export class GoogleAccountStore extends DurableObject<Env> {
           : driveFolderKey(account.id, parentRemoteId);
 
       if (file.mimeType === 'application/vnd.google-apps.folder') {
+        // Preserve the actual Drive parent relationship even for a hidden
+        // folder. Final reconciliation resolves out-of-order page results.
+        pendingWrites[`${DRIVE_FOLDER_PARENT_PREFIX}${account.id}:${file.id}`] = parentRemoteId;
+        if (hiddenFolderIds.has(file.id) || hiddenFolderIds.has(parentRemoteId)) {
+          hiddenFolderIds.add(file.id);
+          continue;
+        }
+
         const recordKey = driveFolderKey(account.id, file.id);
         const existingFolder = existingFoldersByKey.get(recordKey);
+        if (auto && !existingFolder && !allowAutoImport(file)) continue;
+        if (auto && !existingFolder && !existingFoldersByKey.has(parentKey)) continue;
         const record: FolderRecord = {
           key: recordKey,
           name: file.name?.trim() || 'Carpeta',
@@ -493,6 +517,13 @@ export class GoogleAccountStore extends DurableObject<Env> {
       }
 
       const existing = existingByRemote.get(file.id);
+      if (hiddenFolderIds.has(parentRemoteId)) continue;
+      if (auto && !existing) {
+        // The pre-existing catalog is the source of truth for old files.
+        // Only newly created Drive files in already visible folders may be
+        // automatically imported; old discarded folders stay discarded.
+        if (!allowAutoImport(file) || !existingFoldersByKey.has(parentKey)) continue;
+      }
       const size = Number(file.size ?? 0);
       const safeSize = Number.isFinite(size) && size >= 0 ? size : 0;
 
@@ -560,9 +591,41 @@ export class GoogleAccountStore extends DurableObject<Env> {
     let removedMedia = 0;
     let removedFolders = 0;
 
+    // Resolve hidden subtree descendants even if Drive returned a child
+    // BEFORE its parent on earlier pages. Never expose those remote files.
+    const hiddenIds = await this.getHiddenDriveFolderIds(accountId);
+    const parentPrefix = `${DRIVE_FOLDER_PARENT_PREFIX}${accountId}:`;
+    const remoteParentEntries = await this.ctx.storage.list({ prefix: parentPrefix });
+    let foundDescendants = true;
+    while (foundDescendants) {
+      foundDescendants = false;
+      for (const [key, value] of remoteParentEntries.entries()) {
+        const remoteFolderId = key.slice(parentPrefix.length);
+        if (typeof value === 'string' && hiddenIds.has(value) && !hiddenIds.has(remoteFolderId)) {
+          hiddenIds.add(remoteFolderId);
+          foundDescendants = true;
+        }
+      }
+    }
+    const newHidden: Record<string, boolean> = {};
+    for (const remoteFolderId of hiddenIds) {
+      newHidden[`${HIDDEN_DRIVE_FOLDER_PREFIX}${accountId}:${remoteFolderId}`] = true;
+    }
+    if (Object.keys(newHidden).length) await this.ctx.storage.put(newHidden);
+
     const mediaEntries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
     for (const [storageKey, value] of mediaEntries.entries()) {
       const record = value as MediaRecord;
+      if (
+        record.accountId === accountId &&
+        record.source === 'google-drive' &&
+        !record.trashedAt &&
+        Boolean(record.driveParentId && hiddenIds.has(record.driveParentId))
+      ) {
+        await this.deleteMedia(record.key);
+        removedMedia += 1;
+        continue;
+      }
       if (
         record.accountId === accountId &&
         record.source === 'google-drive' &&
@@ -580,8 +643,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if (
         record.source === 'google-drive' &&
         record.sourceAccountId === accountId &&
-        record.sourceRemoteId !== rootRemoteId &&
-        record.driveSyncRunId !== runId
+        (Boolean(record.sourceRemoteId && hiddenIds.has(record.sourceRemoteId)) ||
+          (record.sourceRemoteId !== rootRemoteId && record.driveSyncRunId !== runId))
       ) {
         await this.ctx.storage.delete(storageKey);
         removedFolders += 1;
@@ -2295,6 +2358,7 @@ export default {
         accountId?: string;
         pageToken?: string | null;
         runId?: string;
+        auto?: boolean;
       } | null;
 
       const accountId = body?.accountId?.trim();
@@ -2357,7 +2421,7 @@ export default {
         // authorized Drive visible in HAVANA NICE CLOUD before the first listing
         // page finishes, and also repairs accounts whose first sync was interrupted.
         syncStage = 'account-folder';
-        await store.syncDriveBatch(account, rootRemoteId, runId, []);
+        await store.syncDriveBatch(account, rootRemoteId, runId, [], body?.auto === true);
 
         syncStage = 'list';
         const driveUrl = new URL('https://www.googleapis.com/drive/v3/files');
@@ -2409,6 +2473,7 @@ export default {
           rootRemoteId,
           runId,
           page.files ?? [],
+          body?.auto === true,
         );
 
         let cleanup: { removedMedia: number; removedFolders: number } | null = null;
