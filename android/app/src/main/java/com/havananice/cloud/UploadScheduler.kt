@@ -8,19 +8,29 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 
 object UploadScheduler {
+    private fun request() = OneTimeWorkRequestBuilder<UploadWorker>()
+        .setConstraints(
+            Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build(),
+        )
+        .build()
+
     fun enqueue(context: Context) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-
-        val request = OneTimeWorkRequestBuilder<UploadWorker>()
-            .setConstraints(constraints)
-            .build()
-
         WorkManager.getInstance(context).enqueueUniqueWork(
             AppConfig.UPLOAD_WORK_NAME,
             ExistingWorkPolicy.APPEND_OR_REPLACE,
-            request,
+            request(),
+        )
+    }
+
+    fun ensureRunning(context: Context) {
+        if (UploadStore.pending(context).isEmpty()) return
+
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            AppConfig.UPLOAD_WORK_NAME,
+            ExistingWorkPolicy.KEEP,
+            request(),
         )
     }
 }
