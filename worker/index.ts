@@ -517,7 +517,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
       }
 
       const existing = existingByRemote.get(file.id);
-      if (hiddenFolderIds.has(parentRemoteId)) continue;
+      const oldRemoteParentId = existing?.driveParentId ?? rootRemoteId;
+      const oldDriveFolderKey = oldRemoteParentId === rootRemoteId
+        ? accountFolderKey
+        : driveFolderKey(account.id, oldRemoteParentId);
+      const manuallyPlaced = Boolean(
+        existing && existing.source === 'google-drive' &&
+        existing.folderKey !== oldDriveFolderKey,
+      );
+      // A photo explicitly moved to a different HAVANA NICE CLOUD album
+      // stays there even if its physical Drive parent is now hidden.
+      if (hiddenFolderIds.has(parentRemoteId) && !manuallyPlaced) continue;
       if (auto && !existing) {
         // The pre-existing catalog is the source of truth for old files.
         // Only newly created Drive files in already visible folders may be
@@ -534,7 +544,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
           name: file.name?.trim() || existing.name,
           size: safeSize || existing.size,
           mimeType: file.mimeType,
-          folderKey: imported ? parentKey : existing.folderKey,
+          // A Drive move may change the physical parent, but never overwrite
+          // a folder choice the user made inside HAVANA NICE CLOUD.
+          folderKey: imported && !manuallyPlaced ? parentKey : existing.folderKey,
           source: existing.source ?? 'app',
           driveParentId: parentRemoteId,
           driveModifiedAt: file.modifiedTime ?? existing.driveModifiedAt ?? null,
@@ -620,7 +632,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
         record.accountId === accountId &&
         record.source === 'google-drive' &&
         !record.trashedAt &&
-        Boolean(record.driveParentId && hiddenIds.has(record.driveParentId))
+        Boolean(record.driveParentId && hiddenIds.has(record.driveParentId)) &&
+        record.folderKey === (
+          record.driveParentId === rootRemoteId
+            ? driveAccountFolderKey(accountId)
+            : driveFolderKey(accountId, record.driveParentId ?? '')
+        )
       ) {
         await this.deleteMedia(record.key);
         removedMedia += 1;
