@@ -667,6 +667,7 @@ function App() {
   const [aiSimilarGroups, setAiSimilarGroups] = useState<AiSimilarGroup[]>([]);
   const [aiScanning, setAiScanning] = useState(false);
   const [aiScanMessage, setAiScanMessage] = useState('');
+  const [aiRunMode, setAiRunMode] = useState<'all' | 'similar' | 'quality' | null>(null);
   const aiFingerprintRef = useRef<Record<string, AiVisualFingerprint>>(loadAiVisualCache());
   const aiScanInFlightRef = useRef(false);
   const [showGallerySearch, setShowGallerySearch] = useState(false);
@@ -834,7 +835,9 @@ function App() {
 
     try {
       let latest: DuplicateScanResponse | null = null;
-      const maxPasses = fullScan ? 8 : 1;
+      const maxPasses = fullScan ? 120 : 1;
+      let lastRemaining: number | null = null;
+      let stalledPasses = 0;
 
       for (let pass = 0; pass < maxPasses; pass += 1) {
         const response = await fetch('/api/media/duplicates', {
@@ -858,14 +861,28 @@ function App() {
         });
 
         if (!latest.remaining) break;
-        await new Promise((resolve) => window.setTimeout(resolve, 120));
+
+        if (lastRemaining === latest.remaining) {
+          stalledPasses += 1;
+        } else {
+          stalledPasses = 0;
+        }
+        lastRemaining = latest.remaining;
+
+        // Avoid an endless loop if Google repeatedly refuses metadata for a few files.
+        if (fullScan && stalledPasses >= 4) break;
+
+        await new Promise((resolve) => window.setTimeout(resolve, fullScan ? 80 : 120));
       }
     } finally {
       setDuplicateBusy(false);
     }
   }, [duplicateBusy]);
 
-  const runAiVisualScan = useCallback(async (limit = 18) => {
+  const runAiVisualScan = useCallback(async (
+    limit: number | null = 18,
+    mode: 'background' | 'all' | 'similar' | 'quality' = 'background',
+  ) => {
     if (
       aiScanInFlightRef.current ||
       uploading ||
@@ -876,15 +893,16 @@ function App() {
     }
 
     const current = aiFingerprintRef.current;
-    const candidates = mediaItems
-      .filter((item) => {
-        const fingerprint = current[item.key];
-        return !fingerprint ||
-          fingerprint.size !== item.size ||
-          fingerprint.mimeType !== item.mimeType ||
-          fingerprint.analysisVersion !== 2;
-      })
-      .slice(0, Math.max(1, limit));
+    const pending = mediaItems.filter((item) => {
+      const fingerprint = current[item.key];
+      return !fingerprint ||
+        fingerprint.size !== item.size ||
+        fingerprint.mimeType !== item.mimeType ||
+        fingerprint.analysisVersion !== 2;
+    });
+    const candidates = limit === null
+      ? pending
+      : pending.slice(0, Math.max(1, limit));
 
     if (!candidates.length) {
       setAiSimilarGroups(buildAiSimilarGroups(mediaItems, current));
@@ -894,10 +912,12 @@ function App() {
 
     aiScanInFlightRef.current = true;
     setAiScanning(true);
+    if (mode !== 'background') setAiRunMode(mode);
 
     try {
       const next = { ...current };
       let analyzed = 0;
+      const alreadyAnalyzed = Math.max(0, mediaItems.length - pending.length);
 
       for (let offset = 0; offset < candidates.length; offset += 3) {
         const batch = candidates.slice(offset, offset + 3);
@@ -927,24 +947,51 @@ function App() {
         aiFingerprintRef.current = next;
         setAiFingerprints({ ...next });
         saveAiVisualCache(next);
+        setAiSimilarGroups(buildAiSimilarGroups(mediaItems, next));
+
+        const processed = Math.min(offset + batch.length, candidates.length);
         setAiScanMessage(
-          `Estudiando biblioteca · ${Math.min(offset + batch.length, candidates.length)} de ${candidates.length}`,
+          limit === null
+            ? `Analizando de inicio a fin · ${Math.min(mediaItems.length, alreadyAnalyzed + processed)} de ${mediaItems.length}`
+            : `Estudiando en segundo plano · ${processed} de ${candidates.length}`,
         );
 
+        // Yield briefly so scrolling, playback and navigation stay responsive.
         await new Promise((resolve) => window.setTimeout(resolve, 24));
       }
 
+      const failed = candidates.length - analyzed;
       setAiSimilarGroups(buildAiSimilarGroups(mediaItems, next));
       setAiScanMessage(
-        analyzed
-          ? `${analyzed} archivo${analyzed === 1 ? '' : 's'} estudiado${analyzed === 1 ? '' : 's'} en esta pasada.`
-          : 'No se pudieron estudiar nuevos archivos en esta pasada.',
+        limit === null
+          ? failed
+            ? `Análisis terminado · ${analyzed} estudiados · ${failed} no pudieron leerse.`
+            : 'Análisis completo · biblioteca visual al día.'
+          : analyzed
+            ? `${analyzed} archivo${analyzed === 1 ? '' : 's'} estudiado${analyzed === 1 ? '' : 's'} en segundo plano.`
+            : 'No se pudieron estudiar nuevos archivos en esta pasada.',
       );
     } finally {
       aiScanInFlightRef.current = false;
       setAiScanning(false);
+      if (mode !== 'background') setAiRunMode(null);
     }
   }, [mediaItems, nativeUploadStatus?.active, uploading]);
+
+  async function runAiFullAnalysis() {
+    if (aiScanning || duplicateBusy || uploading || nativeUploadStatus?.active) return;
+
+    setAiRunMode('all');
+    setAiScanMessage('1 de 2 · Analizando duplicados exactos de inicio a fin…');
+
+    try {
+      await loadDuplicateGroups(true);
+      setAiScanMessage('2 de 2 · Analizando similares y calidad de inicio a fin…');
+      await runAiVisualScan(null, 'all');
+    } finally {
+      setAiRunMode(null);
+    }
+  }
 
   async function trashExactDuplicateCopies(group: DuplicateGroup) {
     if (duplicateCleaningGroupId || group.items.length < 2) return;
@@ -1337,8 +1384,7 @@ function App() {
   useEffect(() => {
     if (!showAiPanel) return;
     void loadDuplicateGroups(false);
-    void runAiVisualScan(72);
-  }, [showAiPanel, runAiVisualScan]);
+  }, [showAiPanel]);
 
   useEffect(() => {
     if (!auth?.authenticated) return;
@@ -5489,10 +5535,12 @@ function App() {
                 </div>
                 <button
                   className="aiAnalyzeNow"
-                  onClick={() => void runAiVisualScan(120)}
-                  disabled={aiScanning}
+                  onClick={() => void runAiFullAnalysis()}
+                  disabled={aiScanning || duplicateBusy || uploading || Boolean(nativeUploadStatus?.active)}
                 >
-                  {aiScanning ? 'ANALIZANDO…' : 'ANALIZAR AHORA'}
+                  {aiRunMode === 'all' || duplicateBusy
+                    ? 'ANALIZANDO TODO…'
+                    : 'ANALIZAR TODO DE INICIO A FIN'}
                 </button>
                 {aiScanMessage && <small className="aiScanMessage">{aiScanMessage}</small>}
               </section>
@@ -5500,26 +5548,41 @@ function App() {
               <section className="aiModuleSection">
                 <h2>Limpiar</h2>
                 <div className="aiModuleGrid">
-                  <button
-                    className="aiModuleCard active"
-                    onClick={() => {
-                      setShowAiPanel(false);
-                      clearCurrentHistoryFlag('hnAi');
-                      setShowStorageInfo(true);
-                      setShowTrash(false);
-                      setShowDuplicates(true);
-                    }}
-                  >
+                  <div className="aiModuleCard active">
                     <span className="aiModuleIcon">≡</span>
                     <small>EXACTOS</small>
                     <b>Duplicados</b>
                     <strong>{duplicateGroups.length}</strong>
                     <p>
-                      {duplicateGroups.length
-                        ? `${formatReclaimableSpace(exactReclaimable)} recuperables`
-                        : duplicateBusy ? 'Analizando…' : 'Sin duplicados exactos'}
+                      {duplicateBusy
+                        ? duplicateScan
+                          ? `${duplicateScan.checked} de ${duplicateScan.total} revisados`
+                          : 'Analizando…'
+                        : duplicateGroups.length
+                          ? `${formatReclaimableSpace(exactReclaimable)} recuperables`
+                          : 'Sin duplicados exactos'}
                     </p>
-                  </button>
+                    <div className="aiModuleActions">
+                      <button
+                        onClick={() => void loadDuplicateGroups(true)}
+                        disabled={duplicateBusy || aiScanning}
+                      >
+                        {duplicateBusy ? 'ANALIZANDO…' : 'ANALIZAR'}
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() => {
+                          setShowAiPanel(false);
+                          clearCurrentHistoryFlag('hnAi');
+                          setShowStorageInfo(true);
+                          setShowTrash(false);
+                          setShowDuplicates(true);
+                        }}
+                      >
+                        VER
+                      </button>
+                    </div>
+                  </div>
 
                   <div className="aiModuleCard active">
                     <span className="aiModuleIcon">◫</span>
@@ -5527,14 +5590,28 @@ function App() {
                     <b>Similares</b>
                     <strong>{aiSimilarGroups.length}</strong>
                     <p>
-                      {aiScanning
-                        ? 'Estudiando biblioteca…'
+                      {aiScanning && (aiRunMode === 'similar' || aiRunMode === 'all')
+                        ? aiScanMessage || 'Analizando…'
                         : aiSimilarGroups.length
                           ? 'Grupos para revisar'
                           : analyzedCount
                             ? 'Sin coincidencias cercanas'
                             : 'Esperando análisis'}
                     </p>
+                    <div className="aiModuleActions">
+                      <button
+                        onClick={() => void runAiVisualScan(null, 'similar')}
+                        disabled={aiScanning || duplicateBusy}
+                      >
+                        {aiScanning && aiRunMode === 'similar' ? 'ANALIZANDO…' : 'ANALIZAR'}
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() => document.querySelector('.aiSimilarSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      >
+                        VER
+                      </button>
+                    </div>
                   </div>
 
                   <div className="aiModuleCard active">
@@ -5543,12 +5620,28 @@ function App() {
                     <b>Revisar</b>
                     <strong>{qualityItems.length}</strong>
                     <p>
-                      {qualityItems.length
-                        ? 'Fotos con señales para revisar'
-                        : analyzedCount
-                          ? 'Sin alertas importantes'
-                          : 'Esperando análisis'}
+                      {aiScanning && (aiRunMode === 'quality' || aiRunMode === 'all')
+                        ? aiScanMessage || 'Analizando…'
+                        : qualityItems.length
+                          ? 'Fotos con señales para revisar'
+                          : analyzedCount
+                            ? 'Sin alertas importantes'
+                            : 'Esperando análisis'}
                     </p>
+                    <div className="aiModuleActions">
+                      <button
+                        onClick={() => void runAiVisualScan(null, 'quality')}
+                        disabled={aiScanning || duplicateBusy}
+                      >
+                        {aiScanning && aiRunMode === 'quality' ? 'ANALIZANDO…' : 'ANALIZAR'}
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() => document.querySelector('.aiQualitySection')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      >
+                        VER
+                      </button>
+                    </div>
                   </div>
 
                   <div className="aiModuleCard future">
