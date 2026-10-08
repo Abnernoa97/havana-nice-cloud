@@ -6976,7 +6976,7 @@ function App() {
                           <p>Entra con la cuenta administradora del proyecto y agrega el nuevo Gmail en Usuarios de prueba.</p>
                           <a
                             className="hnDriveSetupAction"
-                            href="https://console.cloud.google.com/auth/audience"
+                            href="https://console.cloud.google.com/auth/audience?project=leafy-outrider-447919-d7"
                             onClick={() => {
                               window.sessionStorage.setItem('hn_drive_setup_open', '1');
                             }}
