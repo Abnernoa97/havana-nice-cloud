@@ -3843,6 +3843,17 @@ function App() {
               <span className="tileMeta albumMeta">
                 <b>{folder.name}</b>
                 <small>{String(albumMedia.length + nestedFolders)}</small>
+                <span className="listMetaLine" aria-hidden="true">
+                  <span>ÁLBUM</span>
+                  <span>·</span>
+                  <span>{albumMedia.length} archivo{albumMedia.length === 1 ? '' : 's'}</span>
+                  {nestedFolders > 0 && (
+                    <>
+                      <span>·</span>
+                      <span>{nestedFolders} subálbum{nestedFolders === 1 ? '' : 'es'}</span>
+                    </>
+                  )}
+                </span>
               </span>
             </button>
           );
@@ -3935,6 +3946,19 @@ function App() {
               <div className="tileMeta mediaInfo">
                 <b>{item.name}</b>
                 <small>{formatFileSize(item.size)}</small>
+                <span className="listMetaLine" aria-hidden="true">
+                  <span>{isVideo ? 'VIDEO' : 'FOTO'}</span>
+                  <span>·</span>
+                  <span>{formatFileSize(item.size)}</span>
+                  <span>·</span>
+                  <span>
+                    {new Date(item.uploadedAt).toLocaleDateString('es-MX', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </span>
+                </span>
               </div>
             </article>
           );
