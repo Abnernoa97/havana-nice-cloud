@@ -39,6 +39,12 @@ class UploadWorker(
         .followRedirects(false)
         .build()
 
+    private data class ResumeStatus(
+        val completedFile: JSONObject? = null,
+        val committedBytes: Long = 0L,
+        val expired: Boolean = false,
+    )
+
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         createChannel()
         setForeground(createForegroundInfo())
@@ -80,18 +86,61 @@ class UploadWorker(
         UploadStore.update(applicationContext, item)
         notifyCurrentStatus()
 
-        if (item.sessionUrl.isNullOrBlank() || item.accountId.isNullOrBlank()) {
-            val session = createNativeSession(item, cookie)
-            item = item.copy(
-                sessionUrl = session.getString("sessionUrl"),
-                accountId = session.getJSONObject("account").getString("id"),
-                accountEmail = session.getJSONObject("account").getString("email"),
-                accountDisplayName = session.getJSONObject("account").optString("displayName"),
-            )
-            UploadStore.update(applicationContext, item)
+        // If Google already confirmed the physical file in a previous attempt,
+        // never upload it again. Registration is idempotent on the server.
+        if (!item.remoteId.isNullOrBlank()) {
+            registerMedia(item, cookie)
+            UploadStore.markDone(applicationContext, item.id)
+            refreshAccount(item.accountId, cookie)
+            notifyCurrentStatus()
+            return
         }
 
-        val sessionUrl = item.sessionUrl ?: error("Sesión de subida no disponible.")
+        val hadExistingSession = !item.sessionUrl.isNullOrBlank()
+
+        if (item.sessionUrl.isNullOrBlank() || item.accountId.isNullOrBlank()) {
+            item = attachNewSession(item, cookie)
+        }
+
+        var sessionUrl = item.sessionUrl ?: error("Sesión de subida no disponible.")
+
+        // After a worker/process restart, ask Google how many bytes it actually has.
+        // This closes the tiny window where the final upload succeeded but the app
+        // had not yet persisted the returned file id.
+        if (hadExistingSession) {
+            val status = queryResumeStatus(item, sessionUrl)
+
+            if (status.completedFile != null) {
+                item = persistCompletedFile(item, status.completedFile)
+                registerMedia(item, cookie)
+                UploadStore.markDone(applicationContext, item.id)
+                refreshAccount(item.accountId, cookie)
+                notifyCurrentStatus()
+                return
+            }
+
+            if (status.expired) {
+                item = item.copy(
+                    sessionUrl = null,
+                    accountId = null,
+                    accountEmail = null,
+                    accountDisplayName = null,
+                    uploadedBytes = 0L,
+                    state = "QUEUED",
+                    error = null,
+                )
+                UploadStore.update(applicationContext, item)
+                item = attachNewSession(item, cookie)
+                sessionUrl = item.sessionUrl ?: error("Sesión de subida no disponible.")
+            } else if (status.committedBytes != item.uploadedBytes) {
+                item = item.copy(
+                    uploadedBytes = status.committedBytes.coerceIn(0L, item.size),
+                    error = null,
+                )
+                UploadStore.update(applicationContext, item)
+            }
+        }
+
         val uri = Uri.parse(item.uri)
         val chunkSize = 8L * 1024L * 1024L
         var offset = item.uploadedBytes.coerceIn(0L, item.size)
@@ -156,6 +205,9 @@ class UploadWorker(
                     if (response.code == 404 || response.code == 410) {
                         item = item.copy(
                             sessionUrl = null,
+                            accountId = null,
+                            accountEmail = null,
+                            accountDisplayName = null,
                             uploadedBytes = 0L,
                             state = "QUEUED",
                         )
@@ -170,11 +222,87 @@ class UploadWorker(
             }
         }
 
-        val file = uploadedFile ?: error("Google Drive no confirmó el archivo.")
-        registerMedia(item, file, cookie)
+        val file = uploadedFile ?: run {
+            // A completed byte count without metadata can happen if Android was
+            // interrupted exactly after Google committed the final chunk.
+            val status = queryResumeStatus(item, sessionUrl)
+            status.completedFile ?: error("Google Drive no confirmó el archivo.")
+        }
+
+        // Persist Google's physical file id BEFORE catalog registration. If the
+        // network dies on the next line, WorkManager retries registration only.
+        item = persistCompletedFile(item, file)
+        registerMedia(item, cookie)
         UploadStore.markDone(applicationContext, item.id)
         refreshAccount(item.accountId, cookie)
         notifyCurrentStatus()
+    }
+
+    private fun attachNewSession(item: QueueItem, cookie: String): QueueItem {
+        val session = createNativeSession(item, cookie)
+        val updated = item.copy(
+            sessionUrl = session.getString("sessionUrl"),
+            accountId = session.getJSONObject("account").getString("id"),
+            accountEmail = session.getJSONObject("account").getString("email"),
+            accountDisplayName = session.getJSONObject("account").optString("displayName"),
+            uploadedBytes = 0L,
+            error = null,
+        )
+        UploadStore.update(applicationContext, updated)
+        return updated
+    }
+
+    private fun queryResumeStatus(item: QueueItem, sessionUrl: String): ResumeStatus {
+        val request = Request.Builder()
+            .url(sessionUrl)
+            .put(ByteArray(0).toRequestBody(item.mimeType.toMediaTypeOrNull()))
+            .header("Content-Length", "0")
+            .header("Content-Range", "bytes */${item.size}")
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            if (response.code == 404 || response.code == 410) {
+                return ResumeStatus(expired = true)
+            }
+
+            if (response.code == 308) {
+                val committed = response.header("Range")
+                    ?.substringAfterLast('-')
+                    ?.toLongOrNull()
+                    ?.plus(1L)
+                    ?: 0L
+                return ResumeStatus(committedBytes = committed.coerceIn(0L, item.size))
+            }
+
+            if (response.isSuccessful) {
+                val body = response.body?.string().orEmpty()
+                if (body.isNotBlank()) {
+                    return ResumeStatus(
+                        completedFile = JSONObject(body),
+                        committedBytes = item.size,
+                    )
+                }
+            }
+
+            error("No se pudo verificar el estado de la subida (HTTP ${response.code}).")
+        }
+    }
+
+    private fun persistCompletedFile(item: QueueItem, file: JSONObject): QueueItem {
+        val remoteId = file.optString("id").takeIf { it.isNotBlank() }
+            ?: error("Google Drive no devolvió el identificador del archivo.")
+
+        val completed = item.copy(
+            uploadedBytes = item.size,
+            remoteId = remoteId,
+            remoteName = file.optString("name", item.name),
+            remoteSize = file.optString("size", item.size.toString()).toLongOrNull() ?: item.size,
+            remoteMimeType = file.optString("mimeType", item.mimeType),
+            error = null,
+        )
+
+        UploadStore.update(applicationContext, completed)
+        return completed
     }
 
     private fun createNativeSession(item: QueueItem, cookie: String): JSONObject {
@@ -203,14 +331,17 @@ class UploadWorker(
         }
     }
 
-    private fun registerMedia(item: QueueItem, file: JSONObject, cookie: String) {
+    private fun registerMedia(item: QueueItem, cookie: String) {
+        val remoteId = item.remoteId
+            ?: error("El archivo físico todavía no tiene identificador confirmado.")
+
         val payload = JSONObject()
-            .put("remoteId", file.getString("id"))
+            .put("remoteId", remoteId)
             .put("accountId", item.accountId)
             .put("accountEmail", item.accountEmail)
-            .put("name", file.optString("name", item.name))
-            .put("size", file.optString("size", item.size.toString()).toLongOrNull() ?: item.size)
-            .put("mimeType", file.optString("mimeType", item.mimeType))
+            .put("name", item.remoteName ?: item.name)
+            .put("size", item.remoteSize ?: item.size)
+            .put("mimeType", item.remoteMimeType ?: item.mimeType)
             .put("eventName", item.folderName)
             .put("folderKey", item.folderKey)
 
@@ -225,7 +356,7 @@ class UploadWorker(
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                error("El archivo llegó a Google Drive, pero no se pudo registrar en la app.")
+                error("El archivo ya está guardado; falta registrarlo en HAVANA NICE CLOUD. Se reintentará.")
             }
         }
     }
