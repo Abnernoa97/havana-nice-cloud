@@ -2673,6 +2673,8 @@ export default {
           name?: string;
           size?: string;
           mimeType?: string;
+          md5Checksum?: string;
+          sha256Checksum?: string;
         };
 
         if (!file.id) {
@@ -2703,6 +2705,8 @@ export default {
           folderKey: upload.folderKey ?? null,
           uploadedAt: new Date().toISOString(),
           source: 'app',
+          md5Checksum: file.md5Checksum ?? null,
+          sha256Checksum: file.sha256Checksum ?? null,
         };
         const item = await store.registerMediaIdempotent(record);
         await store.deleteUploadSession(uploadKey);
