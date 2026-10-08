@@ -615,7 +615,22 @@ function App() {
       setGallerySearch('');
       setShowGallerySearch(state.hnSearch === true);
       setShowGalleryMenu(state.hnGalleryMenu === true);
-      setShowPlusMenu(state.hnPlus === true);
+
+      const exitingMediaSelection = selectedMediaKeys.length > 0 && state.hnSelection !== true;
+      const shouldShowPlusMenu = state.hnPlus === true && !exitingMediaSelection;
+      setShowPlusMenu(shouldShowPlusMenu);
+
+      if (exitingMediaSelection && state.hnPlus === true) {
+        window.history.replaceState(
+          {
+            ...state,
+            hnPlus: false,
+          },
+          '',
+          window.location.href,
+        );
+      }
+
       setShowStorageInfo(state.hnProfile === true);
       setShowTrash(state.hnTrash === true);
       setTrashViewerKey(
@@ -662,7 +677,7 @@ function App() {
 
     window.addEventListener('popstate', handleCloudBack);
     return () => window.removeEventListener('popstate', handleCloudBack);
-  }, [folders, mediaItems]);
+  }, [folders, mediaItems, selectedMediaKeys.length]);
 
   useEffect(() => {
     if (!showStorageInfo || window.history.state?.hnProfile === true) return;
@@ -783,12 +798,29 @@ function App() {
 
   useEffect(() => {
     if (!selectedMediaKeys.length || window.history.state?.hnSelection === true) return;
+
+    const currentState = (window.history.state ?? {}) as Record<string, unknown>;
+    if (currentState.hnPlus === true && !showPlusMenu) {
+      window.history.replaceState(
+        {
+          ...currentState,
+          hnPlus: false,
+        },
+        '',
+        window.location.href,
+      );
+    }
+
     window.history.pushState(
-      { ...(window.history.state ?? {}), hnSelection: true },
+      {
+        ...(window.history.state ?? {}),
+        hnSelection: true,
+        hnPlus: false,
+      },
       '',
       window.location.href,
     );
-  }, [selectedMediaKeys.length]);
+  }, [selectedMediaKeys.length, showPlusMenu]);
 
   useEffect(() => {
     if (!showPlusMenu || window.history.state?.hnPlus === true) return;
@@ -1249,7 +1281,7 @@ function App() {
       setFolders((current) => [...current, data.folder]);
       setNewFolderName('');
       setShowCreateFolder(false);
-      setShowPlusMenu(false);
+      hidePlusMenuWithoutNavigation();
     } catch {
       setUploadMessage('No se pudo crear la carpeta.');
     } finally {
@@ -1266,7 +1298,7 @@ function App() {
     }
 
     setUploading(true);
-    setShowPlusMenu(false);
+    hidePlusMenuWithoutNavigation();
     setUploadMessage('');
 
     const MiB = 1024 * 1024;
@@ -2934,6 +2966,22 @@ function App() {
     fallback();
   }
 
+  function hidePlusMenuWithoutNavigation() {
+    setShowPlusMenu(false);
+
+    const state = (window.history.state ?? {}) as Record<string, unknown>;
+    if (state.hnPlus === true) {
+      window.history.replaceState(
+        {
+          ...state,
+          hnPlus: false,
+        },
+        '',
+        window.location.href,
+      );
+    }
+  }
+
   function authorizeFullDrive(account: GoogleAccount) {
     if (driveSyncing) return;
     window.location.href = `/api/oauth/google/start?accountId=${encodeURIComponent(account.id)}`;
@@ -4015,7 +4063,7 @@ function App() {
           <div className="fabMenu" role="menu" aria-label="Añadir">
             <button
               onClick={() => {
-                setShowPlusMenu(false);
+                hidePlusMenuWithoutNavigation();
                 setShowCreateFolder(true);
               }}
             >
@@ -4023,7 +4071,7 @@ function App() {
             </button>
             <button
               onClick={() => {
-                setShowPlusMenu(false);
+                hidePlusMenuWithoutNavigation();
 
                 if (window.HavanaNativeUploads?.isAvailable?.()) {
                   window.HavanaNativeUploads.pickFiles(
@@ -4047,7 +4095,7 @@ function App() {
         <button
           className="dockItem"
           onClick={() => {
-            setShowPlusMenu(false);
+            hidePlusMenuWithoutNavigation();
             if (showStorageInfo) {
               closeHistoryLayer('hnProfile', () => setShowStorageInfo(false));
             } else {
@@ -4077,7 +4125,7 @@ function App() {
         <button
           className="dockItem"
           onClick={() => {
-            setShowPlusMenu(false);
+            hidePlusMenuWithoutNavigation();
             if (showAiPanel) {
               closeHistoryLayer('hnAi', () => setShowAiPanel(false));
             } else {
