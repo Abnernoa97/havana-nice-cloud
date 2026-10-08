@@ -109,6 +109,8 @@ object UploadStore {
                 .put("total", 0)
                 .put("current", 0)
                 .put("percent", 0)
+                .put("sentBytes", 0L)
+                .put("totalBytes", 0L)
                 .put("text", "")
                 .put("completed", false)
         }
@@ -127,6 +129,8 @@ object UploadStore {
             .put("total", queue.size)
             .put("current", current)
             .put("percent", if (completed) 100 else percent)
+            .put("sentBytes", if (completed) totalBytes else sentBytes)
+            .put("totalBytes", totalBytes)
             .put(
                 "text",
                 if (completed) {
