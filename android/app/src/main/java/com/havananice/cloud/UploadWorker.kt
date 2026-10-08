@@ -452,8 +452,18 @@ class UploadWorker(
             .setContentTitle("HAVANA NICE CLOUD")
             .setContentText(text)
             .setContentIntent(pendingIntent)
+            .setDeleteIntent(
+                if (active) {
+                    UploadNotificationGuard.dismissPendingIntent(applicationContext)
+                } else {
+                    null
+                },
+            )
             .setOngoing(active)
+            .setAutoCancel(false)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setProgress(100, percent, !active && !final && percent == 0)
             .build()
