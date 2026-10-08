@@ -1281,6 +1281,7 @@ function App() {
       setFolders((current) => [...current, data.folder]);
       setNewFolderName('');
       setShowCreateFolder(false);
+      clearCurrentHistoryFlag('hnCreateFolder');
       hidePlusMenuWithoutNavigation();
     } catch {
       setUploadMessage('No se pudo crear la carpeta.');
@@ -2282,8 +2283,7 @@ function App() {
         }
 
         await loadPrivateData();
-        setFolderAction(null);
-        setFolderActionMode('details');
+        closeFolderActionAfterSuccess();
         setShowGalleryMenu(false);
         setShowGallerySearch(false);
         setActionMedia(null);
@@ -2459,7 +2459,7 @@ function App() {
     );
 
     if (updated) {
-      setFolderActionMode('details');
+      closeFolderActionAfterSuccess();
     }
   }
 
@@ -2473,8 +2473,7 @@ function App() {
     );
 
     if (updated) {
-      setFolderAction(null);
-      setFolderActionMode('details');
+      closeFolderActionAfterSuccess();
     }
   }
 
@@ -2512,8 +2511,7 @@ function App() {
         setCurrentFolderKey(folderAction.parentKey);
       }
 
-      setFolderAction(null);
-      setFolderActionMode('details');
+      closeFolderActionAfterSuccess();
       await loadTrashItems();
 
       flashGalleryMessage(
@@ -2980,6 +2978,26 @@ function App() {
         window.location.href,
       );
     }
+  }
+
+  function clearCurrentHistoryFlag(marker: string) {
+    const state = (window.history.state ?? {}) as Record<string, unknown>;
+    if (state[marker] !== true && state[marker] == null) return;
+
+    window.history.replaceState(
+      {
+        ...state,
+        [marker]: marker.endsWith('Key') ? null : false,
+      },
+      '',
+      window.location.href,
+    );
+  }
+
+  function closeFolderActionAfterSuccess() {
+    setFolderAction(null);
+    setFolderActionMode('details');
+    clearCurrentHistoryFlag('hnFolderActionKey');
   }
 
   function authorizeFullDrive(account: GoogleAccount) {
