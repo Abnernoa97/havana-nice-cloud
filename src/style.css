@@ -1528,12 +1528,12 @@ button.contentTile {
 }
 
 /* LISTA */
-.contentCollection.view-list {
+.contentCollection.view-list:not(.trashCollection) {
   grid-template-columns: 1fr;
   gap: 0;
 }
 
-.contentCollection.view-list .contentTile {
+.contentCollection.view-list:not(.trashCollection) .contentTile {
   display: grid;
   grid-template-columns: 74px minmax(0, 1fr);
   align-items: center;
@@ -1543,22 +1543,22 @@ button.contentTile {
   border-bottom: 1px solid #1d1d1d;
 }
 
-.contentCollection.view-list .folderPreview,
-.contentCollection.view-list .mediaPreview {
+.contentCollection.view-list:not(.trashCollection) .folderPreview,
+.contentCollection.view-list:not(.trashCollection) .mediaPreview {
   width: 74px;
   height: 74px;
   aspect-ratio: auto;
 }
 
-.contentCollection.view-list .tileMeta {
+.contentCollection.view-list:not(.trashCollection) .tileMeta {
   padding: 0 8px 0 0;
 }
 
-.contentCollection.view-list .tileMeta b {
+.contentCollection.view-list:not(.trashCollection) .tileMeta b {
   font-size: 15px;
 }
 
-.contentCollection.view-list .tileMeta small {
+.contentCollection.view-list:not(.trashCollection) .tileMeta small {
   font-size: 8px;
 }
 
@@ -1862,7 +1862,7 @@ body {
   background: var(--hn-surface) !important;
 }
 
-.contentCollection.view-list .contentTile,
+.contentCollection.view-list:not(.trashCollection) .contentTile,
 .folderNav,
 .minimalCloud .status,
 .publicHeader,
@@ -2653,7 +2653,7 @@ article,
   border-bottom: 0 !important;
 }
 
-.contentCollection.view-list .mediaTile .mediaInfo,
+.contentCollection.view-list:not(.trashCollection) .mediaTile .mediaInfo,
 .contentCollection.view-large .mediaTile .mediaInfo,
 .contentCollection.view-medium .mediaTile .mediaInfo,
 .contentCollection.view-small .mediaTile .mediaInfo {
@@ -3393,12 +3393,12 @@ button.viewerMediaSurface {
   color: #8793a0 !important;
 }
 
-.contentCollection.view-list .contentTile {
+.contentCollection.view-list:not(.trashCollection) .contentTile {
   border-color: #e2e7ed !important;
 }
 
-.contentCollection.view-list .folderPreview,
-.contentCollection.view-list .mediaPreview {
+.contentCollection.view-list:not(.trashCollection) .folderPreview,
+.contentCollection.view-list:not(.trashCollection) .mediaPreview {
   border-radius: 16px;
 }
 
@@ -3980,19 +3980,19 @@ button.viewerMediaSurface {
   filter: brightness(.94);
 }
 
-.galleryInsideAlbum .contentCollection.view-list .contentTile {
+.galleryInsideAlbum .contentCollection.view-list:not(.trashCollection) .contentTile {
   min-height: 76px;
   padding: 6px 8px;
   border-bottom: 0 !important;
   border-radius: 14px;
 }
 
-.galleryInsideAlbum .contentCollection.view-list .contentTile:active {
+.galleryInsideAlbum .contentCollection.view-list:not(.trashCollection) .contentTile:active {
   background: #eef1f4;
 }
 
-.galleryInsideAlbum .contentCollection.view-list .folderPreview,
-.galleryInsideAlbum .contentCollection.view-list .mediaPreview {
+.galleryInsideAlbum .contentCollection.view-list:not(.trashCollection) .folderPreview,
+.galleryInsideAlbum .contentCollection.view-list:not(.trashCollection) .mediaPreview {
   width: 62px;
   height: 62px;
   border-radius: 12px !important;
@@ -7230,13 +7230,13 @@ body.hnMediaDragging .mediaDetailsButton {
   display: none;
 }
 
-.contentCollection.view-list {
+.contentCollection.view-list:not(.trashCollection) {
   grid-template-columns: 1fr !important;
   gap: 0 !important;
   padding: 0 14px 10px !important;
 }
 
-.contentCollection.view-list .contentTile {
+.contentCollection.view-list:not(.trashCollection) .contentTile {
   width: 100% !important;
   min-width: 0 !important;
   min-height: 94px !important;
@@ -7249,12 +7249,12 @@ body.hnMediaDragging .mediaDetailsButton {
   background: transparent !important;
 }
 
-.contentCollection.view-list .contentTile:last-child {
+.contentCollection.view-list:not(.trashCollection) .contentTile:last-child {
   border-bottom: 0 !important;
 }
 
-.contentCollection.view-list .mediaPreview,
-.contentCollection.view-list .folderPreview {
+.contentCollection.view-list:not(.trashCollection) .mediaPreview,
+.contentCollection.view-list:not(.trashCollection) .folderPreview {
   width: 78px !important;
   height: 78px !important;
   aspect-ratio: auto !important;
@@ -7263,26 +7263,26 @@ body.hnMediaDragging .mediaDetailsButton {
   background: #e8ebee !important;
 }
 
-.contentCollection.view-list .mediaPreview img,
-.contentCollection.view-list .mediaPreview video,
-.contentCollection.view-list .folderPreview img,
-.contentCollection.view-list .folderPreview video {
+.contentCollection.view-list:not(.trashCollection) .mediaPreview img,
+.contentCollection.view-list:not(.trashCollection) .mediaPreview video,
+.contentCollection.view-list:not(.trashCollection) .folderPreview img,
+.contentCollection.view-list:not(.trashCollection) .folderPreview video {
   width: 100% !important;
   height: 100% !important;
   border-radius: inherit !important;
   object-fit: cover !important;
 }
 
-.contentCollection.view-list .mediaInfo,
-.contentCollection.view-list .albumMeta {
+.contentCollection.view-list:not(.trashCollection) .mediaInfo,
+.contentCollection.view-list:not(.trashCollection) .albumMeta {
   display: block !important;
   min-width: 0 !important;
   padding: 0 4px 0 0 !important;
   align-self: center !important;
 }
 
-.contentCollection.view-list .mediaInfo > b,
-.contentCollection.view-list .albumMeta > b {
+.contentCollection.view-list:not(.trashCollection) .mediaInfo > b,
+.contentCollection.view-list:not(.trashCollection) .albumMeta > b {
   display: block !important;
   min-width: 0 !important;
   overflow: hidden !important;
@@ -7294,12 +7294,12 @@ body.hnMediaDragging .mediaDetailsButton {
   white-space: nowrap !important;
 }
 
-.contentCollection.view-list .mediaInfo > small,
-.contentCollection.view-list .albumMeta > small {
+.contentCollection.view-list:not(.trashCollection) .mediaInfo > small,
+.contentCollection.view-list:not(.trashCollection) .albumMeta > small {
   display: none !important;
 }
 
-.contentCollection.view-list .listMetaLine {
+.contentCollection.view-list:not(.trashCollection) .listMetaLine {
   display: flex !important;
   flex-wrap: wrap;
   align-items: center;
@@ -7311,61 +7311,61 @@ body.hnMediaDragging .mediaDetailsButton {
   line-height: 1.25;
 }
 
-.contentCollection.view-list .listMetaLine > span:first-child {
+.contentCollection.view-list:not(.trashCollection) .listMetaLine > span:first-child {
   color: #66717a;
   font-size: 9px;
   font-weight: 700;
   letter-spacing: .06em;
 }
 
-.contentCollection.view-list .videoThumbPlay {
+.contentCollection.view-list:not(.trashCollection) .videoThumbPlay {
   width: 34px !important;
   height: 34px !important;
   font-size: 12px !important;
 }
 
-.contentCollection.view-list .videoDuration {
+.contentCollection.view-list:not(.trashCollection) .videoDuration {
   left: 6px !important;
   bottom: 5px !important;
   font-size: 7px !important;
 }
 
-.contentCollection.view-list .gallerySelectionMark {
+.contentCollection.view-list:not(.trashCollection) .gallerySelectionMark {
   top: 6px !important;
   left: 6px !important;
 }
 
-.contentCollection.view-list .folderShape {
+.contentCollection.view-list:not(.trashCollection) .folderShape {
   width: 46% !important;
   height: 32% !important;
 }
 
 @media (max-width: 520px) {
-  .contentCollection.view-list {
+  .contentCollection.view-list:not(.trashCollection) {
     padding-left: 12px !important;
     padding-right: 12px !important;
   }
 
-  .contentCollection.view-list .contentTile {
+  .contentCollection.view-list:not(.trashCollection) .contentTile {
     min-height: 88px !important;
     grid-template-columns: 72px minmax(0, 1fr) !important;
     gap: 12px !important;
     padding: 8px 0 !important;
   }
 
-  .contentCollection.view-list .mediaPreview,
-  .contentCollection.view-list .folderPreview {
+  .contentCollection.view-list:not(.trashCollection) .mediaPreview,
+  .contentCollection.view-list:not(.trashCollection) .folderPreview {
     width: 72px !important;
     height: 72px !important;
     border-radius: 14px !important;
   }
 
-  .contentCollection.view-list .mediaInfo > b,
-  .contentCollection.view-list .albumMeta > b {
+  .contentCollection.view-list:not(.trashCollection) .mediaInfo > b,
+  .contentCollection.view-list:not(.trashCollection) .albumMeta > b {
     font-size: 14px !important;
   }
 
-  .contentCollection.view-list .listMetaLine {
+  .contentCollection.view-list:not(.trashCollection) .listMetaLine {
     margin-top: 6px;
     gap: 4px;
     font-size: 9.5px;
