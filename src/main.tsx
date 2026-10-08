@@ -443,6 +443,36 @@ async function createVisualFingerprint(
   }
 }
 
+// Concurrent visual jobs share one thumbnail calculation per file and use no
+// more than two decoding slots, protecting memory-limited Android devices.
+const aiSharedImageJobs = new Map<string, Promise<AiThumbnailMetrics | null>>();
+const aiImageQueue: Array<() => void> = [];
+let aiImagesRunning = 0;
+
+async function createSharedVisualFingerprint(item: MediaRecord): Promise<AiThumbnailMetrics | null> {
+  const key = `${item.key}:${item.size}:${item.mimeType}`;
+  const existing = aiSharedImageJobs.get(key);
+  if (existing) return existing;
+  const job = (async () => {
+    if (aiImagesRunning >= 2) {
+      await new Promise<void>((resolve) => aiImageQueue.push(resolve));
+    }
+    aiImagesRunning += 1;
+    try {
+      return await createVisualFingerprint(item);
+    } finally {
+      aiImagesRunning -= 1;
+      aiImageQueue.shift()?.();
+    }
+  })();
+  aiSharedImageJobs.set(key, job);
+  try {
+    return await job;
+  } finally {
+    if (aiSharedImageJobs.get(key) === job) aiSharedImageJobs.delete(key);
+  }
+}
+
 function buildAiQualityItems(
   items: MediaRecord[],
   fingerprints: Record<string, AiVisualFingerprint>,
@@ -963,6 +993,7 @@ function App() {
   const [aiSimilarGroups, setAiSimilarGroups] = useState<AiSimilarGroup[]>([]);
   const [aiSimilarRefreshTick, setAiSimilarRefreshTick] = useState(0);
   const [aiScanning, setAiScanning] = useState(false);
+  const [aiModuleRunning, setAiModuleRunning] = useState({ similar: false, quality: false });
   const [aiScanMessage, setAiScanMessage] = useState('');
   const [aiModuleMessages, setAiModuleMessages] = useState({ similar: '', quality: '' });
   const [aiRunMode, setAiRunMode] = useState<'all' | 'similar' | 'quality' | null>(null);
@@ -971,6 +1002,8 @@ function App() {
   const [aiReviewSelectedKeys, setAiReviewSelectedKeys] = useState<string[]>([]);
   const aiFingerprintRef = useRef<Record<string, AiVisualFingerprint>>(loadAiVisualCache());
   const aiScanInFlightRef = useRef(false);
+  const aiActiveModesRef = useRef<Set<'background' | 'all' | 'similar' | 'quality'>>(new Set());
+  const aiFullScanInFlightRef = useRef(false);
   // Mutations continue after closing or switching AI views. The set prevents
   // a second tap from sending the same file to the server twice.
   const mediaTrashPendingRef = useRef<Set<string>>(new Set());
