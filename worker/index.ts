@@ -68,6 +68,12 @@ interface UploadSessionRecord {
   fileName: string;
   mimeType: string;
   size: number;
+  folderKey?: string | null;
+  eventName?: string;
+  remoteId?: string;
+  remoteName?: string;
+  remoteSize?: number;
+  remoteMimeType?: string;
   createdAt: string;
 }
 
@@ -2244,17 +2250,29 @@ export default {
         name?: string;
         size?: number;
         type?: string;
+        folderKey?: string | null;
+        eventName?: string;
       } | null;
 
       const name = body?.name?.trim();
       const size = Number(body?.size ?? 0);
       const type = body?.type?.trim() || 'application/octet-stream';
+      const folderKey = body?.folderKey?.trim() || null;
+      const eventName = body?.eventName?.trim() || 'RAÍZ';
 
       if (!name || !Number.isFinite(size) || size <= 0) {
         return json({ error: 'invalid_upload_request' }, { status: 400 });
       }
 
       const store = googleStore(env);
+
+      if (folderKey) {
+        const folders = await store.listFolders();
+        if (!folders.some((folder) => folder.key === folderKey)) {
+          return json({ error: 'folder_not_found' }, { status: 400 });
+        }
+      }
+
       const accounts = await store.listStoredGoogleAccounts();
       const eligible = accounts
         .map((account) => ({
@@ -2286,6 +2304,8 @@ export default {
           fileName: name,
           mimeType: type,
           size,
+          folderKey,
+          eventName,
           createdAt: new Date().toISOString(),
         });
 
@@ -2318,6 +2338,40 @@ export default {
 
       if (!upload) {
         return json({ error: 'upload_session_not_found' }, { status: 404 });
+      }
+
+      if (upload.remoteId) {
+        const record: MediaRecord = {
+          key: crypto.randomUUID(),
+          remoteId: upload.remoteId,
+          accountId: upload.accountId,
+          accountEmail: upload.accountEmail,
+          name: upload.remoteName || upload.fileName,
+          size: upload.remoteSize ?? upload.size,
+          mimeType: upload.remoteMimeType || upload.mimeType,
+          eventName: upload.eventName || 'RAÍZ',
+          folderKey: upload.folderKey ?? null,
+          uploadedAt: new Date().toISOString(),
+          source: 'app',
+        };
+        const item = await store.registerMediaIdempotent(record);
+        await store.deleteUploadSession(uploadKey);
+
+        return json({
+          complete: true,
+          file: {
+            id: upload.remoteId,
+            name: item.name,
+            size: String(item.size),
+            mimeType: item.mimeType,
+          },
+          item,
+          account: {
+            id: upload.accountId,
+            email: upload.accountEmail,
+            displayName: upload.accountDisplayName,
+          },
+        });
       }
 
       const chunk = await request.arrayBuffer();
@@ -2369,11 +2423,38 @@ export default {
           return json({ error: 'google_upload_missing_file_id' }, { status: 502 });
         }
 
+        const completedUpload: UploadSessionRecord = {
+          ...upload,
+          remoteId: file.id,
+          remoteName: file.name || upload.fileName,
+          remoteSize: Number(file.size ?? upload.size),
+          remoteMimeType: file.mimeType || upload.mimeType,
+        };
+
+        // Persist physical completion first. If catalog registration is interrupted,
+        // the same uploadKey can finalize later without creating another Drive file.
+        await store.registerUploadSession(completedUpload);
+
+        const record: MediaRecord = {
+          key: crypto.randomUUID(),
+          remoteId: file.id,
+          accountId: upload.accountId,
+          accountEmail: upload.accountEmail,
+          name: file.name || upload.fileName,
+          size: Number(file.size ?? upload.size),
+          mimeType: file.mimeType || upload.mimeType,
+          eventName: upload.eventName || 'RAÍZ',
+          folderKey: upload.folderKey ?? null,
+          uploadedAt: new Date().toISOString(),
+          source: 'app',
+        };
+        const item = await store.registerMediaIdempotent(record);
         await store.deleteUploadSession(uploadKey);
 
         return json({
           complete: true,
           file,
+          item,
           account: {
             id: upload.accountId,
             email: upload.accountEmail,
