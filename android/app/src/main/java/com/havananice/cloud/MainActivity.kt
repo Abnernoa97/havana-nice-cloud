@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
 
         setContentView(webView)
         webView.loadUrl(AppConfig.BASE_URL)
+        UploadScheduler.ensureRunning(this)
 
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -125,6 +126,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (::webView.isInitialized) {
+            UploadScheduler.ensureRunning(this)
             notifyWebStatus()
             notifyDiagnostics()
         }
