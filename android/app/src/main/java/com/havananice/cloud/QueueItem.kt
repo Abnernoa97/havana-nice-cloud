@@ -19,6 +19,10 @@ data class QueueItem(
     val accountId: String? = null,
     val accountEmail: String? = null,
     val accountDisplayName: String? = null,
+    val remoteId: String? = null,
+    val remoteName: String? = null,
+    val remoteSize: Long? = null,
+    val remoteMimeType: String? = null,
     val error: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
@@ -38,6 +42,10 @@ data class QueueItem(
         put("accountId", accountId)
         put("accountEmail", accountEmail)
         put("accountDisplayName", accountDisplayName)
+        put("remoteId", remoteId)
+        put("remoteName", remoteName)
+        put("remoteSize", remoteSize)
+        put("remoteMimeType", remoteMimeType)
         put("error", error)
     }
 
@@ -59,6 +67,10 @@ data class QueueItem(
             accountId = json.optString("accountId").takeIf { it.isNotBlank() && it != "null" },
             accountEmail = json.optString("accountEmail").takeIf { it.isNotBlank() && it != "null" },
             accountDisplayName = json.optString("accountDisplayName").takeIf { it.isNotBlank() && it != "null" },
+            remoteId = json.optString("remoteId").takeIf { it.isNotBlank() && it != "null" },
+            remoteName = json.optString("remoteName").takeIf { it.isNotBlank() && it != "null" },
+            remoteSize = if (json.has("remoteSize") && !json.isNull("remoteSize")) json.optLong("remoteSize") else null,
+            remoteMimeType = json.optString("remoteMimeType").takeIf { it.isNotBlank() && it != "null" },
             error = json.optString("error").takeIf { it.isNotBlank() && it != "null" },
         )
     }
