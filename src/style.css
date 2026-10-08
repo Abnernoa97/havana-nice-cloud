@@ -5933,7 +5933,8 @@ button.viewerMediaSurface {
 }
 
 .trashEmptyHeaderAction,
-.trashRestoreAction {
+.trashRestoreAction,
+.trashSelectAllAction {
   appearance: none;
   min-height: 40px;
   padding: 0 6px;
@@ -5947,12 +5948,14 @@ button.viewerMediaSurface {
 }
 
 .trashEmptyHeaderAction:active,
-.trashRestoreAction:active {
+.trashRestoreAction:active,
+.trashSelectAllAction:active {
   opacity: .58;
 }
 
 .trashRestoreAction:disabled,
-.trashEmptyHeaderAction:disabled {
+.trashEmptyHeaderAction:disabled,
+.trashSelectAllAction:disabled {
   opacity: .42;
 }
 
@@ -6142,11 +6145,12 @@ button.viewerMediaSurface {
     gap: 0;
   }
 
+  .trashSelectAllAction,
   .trashRestoreAction,
   .trashSelectionHeader .galleryDeleteAction {
-    padding-left: 4px;
-    padding-right: 4px;
-    font-size: 10.5px;
+    padding-left: 3px;
+    padding-right: 3px;
+    font-size: 10px;
   }
 
   .trashCollection .gallerySelectionMark {
