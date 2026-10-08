@@ -343,6 +343,8 @@ function App() {
   const [duplicateGroups, setDuplicateGroups] = useState<DuplicateGroup[]>([]);
   const [duplicateBusy, setDuplicateBusy] = useState(false);
   const [duplicateScan, setDuplicateScan] = useState<DuplicateScanResponse | null>(null);
+  const [duplicateCleaningGroupId, setDuplicateCleaningGroupId] = useState<string | null>(null);
+  const [duplicateKeepKeys, setDuplicateKeepKeys] = useState<Record<string, string>>({});
   const [trashItems, setTrashItems] = useState<MediaRecord[]>([]);
   const [trashBusy, setTrashBusy] = useState(false);
   const [trashViewerKey, setTrashViewerKey] = useState<string | null>(null);
@@ -527,6 +529,16 @@ function App() {
         latest = await response.json() as DuplicateScanResponse;
         setDuplicateScan(latest);
         setDuplicateGroups(latest.groups ?? []);
+        setDuplicateKeepKeys((current) => {
+          const next: Record<string, string> = {};
+          for (const group of latest?.groups ?? []) {
+            const existing = current[group.id];
+            next[group.id] = group.items.some((item) => item.key === existing)
+              ? existing
+              : (group.items[0]?.key ?? '');
+          }
+          return next;
+        });
 
         if (!latest.remaining) break;
         await new Promise((resolve) => window.setTimeout(resolve, 120));
@@ -535,6 +547,73 @@ function App() {
       setDuplicateBusy(false);
     }
   }, [duplicateBusy]);
+
+  async function trashExactDuplicateCopies(group: DuplicateGroup) {
+    if (duplicateCleaningGroupId || group.items.length < 2) return;
+
+    const keepKey = duplicateKeepKeys[group.id] || group.items[0]?.key;
+    if (!keepKey) return;
+
+    const keys = group.items
+      .filter((item) => item.key !== keepKey)
+      .map((item) => item.key);
+
+    if (!keys.length) return;
+
+    setDuplicateCleaningGroupId(group.id);
+
+    try {
+      const trashedKeys: string[] = [];
+      const failures: Array<{ key: string; error: string }> = [];
+
+      for (let index = 0; index < keys.length; index += 25) {
+        const chunk = keys.slice(index, index + 25);
+        const response = await fetch('/api/media/delete', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ keys: chunk }),
+        }).catch(() => null);
+
+        if (!response?.ok) {
+          chunk.forEach((key) => failures.push({ key, error: 'delete_request_failed' }));
+          continue;
+        }
+
+        const data = await response.json().catch(() => ({})) as {
+          trashedKeys?: string[];
+          failed?: Array<{ key: string; error: string }>;
+        };
+
+        trashedKeys.push(...(data.trashedKeys ?? []));
+        failures.push(...(data.failed ?? []));
+      }
+
+      if (trashedKeys.length) {
+        const trashedSet = new Set(trashedKeys);
+        setMediaItems((current) => current.filter((item) => !trashedSet.has(item.key)));
+        setDuplicateGroups((current) => current.filter((entry) => entry.id !== group.id));
+        setDuplicateKeepKeys((current) => {
+          const next = { ...current };
+          delete next[group.id];
+          return next;
+        });
+        void loadTrashItems();
+      }
+
+      flashGalleryMessage(
+        failures.length
+          ? `${trashedKeys.length} duplicado${trashedKeys.length === 1 ? '' : 's'} a Papelera · ${failures.length} con error.`
+          : trashedKeys.length === 1
+            ? 'Duplicado movido a Papelera.'
+            : `${trashedKeys.length} duplicados movidos a Papelera.`,
+      );
+
+      window.setTimeout(() => void loadDuplicateGroups(false), 250);
+    } finally {
+      setDuplicateCleaningGroupId(null);
+    }
+  }
 
   const refreshStorageQuotas = useCallback(async (force = false) => {
     if (quotaRefreshInFlightRef.current) return;
@@ -779,6 +858,26 @@ function App() {
     if (!showDuplicates) return;
     void loadDuplicateGroups(true);
   }, [showDuplicates]);
+
+  useEffect(() => {
+    if (!auth?.authenticated) return;
+
+    const run = () => {
+      if (document.visibilityState === 'visible' && !showDuplicates) {
+        void loadDuplicateGroups(false);
+      }
+    };
+
+    const first = window.setTimeout(run, 8_000);
+    const interval = window.setInterval(run, 5 * 60_000);
+    document.addEventListener('visibilitychange', run);
+
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', run);
+    };
+  }, [auth?.authenticated, showDuplicates, loadDuplicateGroups]);
 
   useEffect(() => {
     if (!trashViewerKey || window.history.state?.hnTrashViewerKey === trashViewerKey) return;
@@ -1381,53 +1480,6 @@ function App() {
     }
   }
 
-  async function prepareUploadFiles(files: File[]) {
-    if (!files.length || uploading) return;
-
-    setUploadMessage('Revisando duplicados…');
-
-    try {
-      const response = await fetch('/api/media/duplicates', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          files: files.map((file) => ({
-            name: file.name,
-            size: file.size,
-            type: file.type || 'application/octet-stream',
-          })),
-        }),
-      });
-
-      if (!response.ok) throw new Error('duplicate_check_failed');
-
-      const data = await response.json() as {
-        duplicates?: Array<{
-          index: number;
-          source: 'cloud' | 'batch';
-        }>;
-      };
-
-      const duplicates = data.duplicates ?? [];
-      if (!duplicates.length) {
-        setUploadMessage('');
-        await uploadFiles(files);
-        return;
-      }
-
-      setUploadMessage('');
-      setDuplicateUpload({
-        files,
-        duplicateIndexes: [...new Set(duplicates.map((entry) => entry.index))],
-        cloudCount: duplicates.filter((entry) => entry.source === 'cloud').length,
-        batchCount: duplicates.filter((entry) => entry.source === 'batch').length,
-      });
-    } catch {
-      setUploadMessage('');
-      await uploadFiles(files);
-    }
-  }
   async function uploadFiles(files: File[]) {
     if (!files.length || uploading) return;
 
@@ -3284,6 +3336,7 @@ function App() {
           hnFolder: folderKey,
           hnProfile: false,
           hnTrash: false,
+          hnDuplicates: false,
           hnTrashViewerKey: null,
           hnTrashSelection: false,
           hnTrashViewMenu: false,
@@ -4434,7 +4487,7 @@ function App() {
         onChange={(event) => {
           const files = Array.from(event.target.files ?? []);
           event.currentTarget.value = '';
-          void prepareUploadFiles(files);
+          void uploadFiles(files);
         }}
       />
 
@@ -4525,82 +4578,6 @@ function App() {
         </button>
       </nav>
 
-      {duplicateUpload && (() => {
-        const duplicateSet = new Set(duplicateUpload.duplicateIndexes);
-        const duplicateFiles = duplicateUpload.files.filter((_, index) => duplicateSet.has(index));
-        const duplicateBytes = duplicateFiles.reduce((total, file) => total + file.size, 0);
-        const uniqueFiles = duplicateUpload.files.filter((_, index) => !duplicateSet.has(index));
-
-        return (
-          <div className="backdrop duplicateUploadBackdrop" role="dialog" aria-modal="true" aria-label="Archivos duplicados">
-            <div className="duplicateUploadSheet">
-              <div className="duplicateUploadHandle" aria-hidden="true" />
-              <small>DUPLICADOS</small>
-              <h2>
-                {duplicateUpload.duplicateIndexes.length === 1
-                  ? 'Ya existe 1 archivo'
-                  : `Ya existen ${duplicateUpload.duplicateIndexes.length} archivos`}
-              </h2>
-              <p>
-                Coinciden por nombre, tamaño y tipo con archivos que ya están en HAVANA NICE CLOUD.
-              </p>
-              <div className="duplicateUploadSummary">
-                <span>
-                  <b>{duplicateUpload.duplicateIndexes.length}</b>
-                  <small>Duplicados</small>
-                </span>
-                <span>
-                  <b>{formatFileSize(duplicateBytes)}</b>
-                  <small>Evitarás subir</small>
-                </span>
-                <span>
-                  <b>{uniqueFiles.length}</b>
-                  <small>Nuevos</small>
-                </span>
-              </div>
-              <div className="duplicateUploadNames">
-                {duplicateFiles.slice(0, 4).map((file, index) => (
-                  <div key={`${file.name}-${file.size}-${index}`}>
-                    <b>{file.name}</b>
-                    <small>{formatFileSize(file.size)}</small>
-                  </div>
-                ))}
-                {duplicateFiles.length > 4 && (
-                  <small>+{duplicateFiles.length - 4} más</small>
-                )}
-              </div>
-              <div className="duplicateUploadActions">
-                <button
-                  className="primary"
-                  onClick={() => {
-                    const nextFiles = [...uniqueFiles];
-                    setDuplicateUpload(null);
-                    if (!nextFiles.length) {
-                      flashGalleryMessage('Todos los archivos seleccionados ya existen.');
-                      return;
-                    }
-                    void uploadFiles(nextFiles);
-                  }}
-                >
-                  OMITIR DUPLICADOS
-                </button>
-                <button
-                  onClick={() => {
-                    const allFiles = [...duplicateUpload.files];
-                    setDuplicateUpload(null);
-                    void uploadFiles(allFiles);
-                  }}
-                >
-                  SUBIR DE TODOS MODOS
-                </button>
-                <button className="secondary" onClick={() => setDuplicateUpload(null)}>
-                  CANCELAR
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
       {showCreateFolder && (
         <div
           className="backdrop createFolderBackdrop"
@@ -5029,7 +5006,131 @@ function App() {
       {showStorageInfo && (
         <section className="profileScreen galaxyProfileScreen" aria-label="Perfil y almacenamiento">
           <div className="profileContent galaxyProfileContent">
-            {!showTrash ? (
+            {showDuplicates ? (
+              <section className="duplicateCenter" aria-label="Duplicados">
+                <header className="duplicateCenterHeader">
+                  <button
+                    className="galleryBack"
+                    onClick={() => closeHistoryLayer('hnDuplicates', () => setShowDuplicates(false))}
+                    aria-label="Volver a Perfil"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M15 4.5 7.5 12 15 19.5" />
+                    </svg>
+                  </button>
+                  <div>
+                    <h1>Duplicados</h1>
+                    <small>ANÁLISIS INTELIGENTE · EXACTOS</small>
+                  </div>
+                  <button
+                    className="duplicateRefresh"
+                    onClick={() => void loadDuplicateGroups(true)}
+                    disabled={duplicateBusy}
+                  >
+                    {duplicateBusy ? '…' : 'ACTUALIZAR'}
+                  </button>
+                </header>
+
+                <section className="duplicateSummaryCard">
+                  <small>ESPACIO RECUPERABLE</small>
+                  <strong>{formatReclaimableSpace(duplicateScan?.reclaimableBytes ?? duplicateGroups.reduce((sum, group) => sum + group.reclaimableBytes, 0))}</strong>
+                  <p>
+                    {duplicateScan
+                      ? `${duplicateScan.checked} de ${duplicateScan.total} archivos analizados${duplicateScan.remaining ? ` · ${duplicateScan.remaining} pendientes` : ''}`
+                      : 'HAVANA NICE CLOUD analiza los archivos en segundo plano.'}
+                  </p>
+                  <div className="duplicateEngineStatus">
+                    <span className="readyDot" />
+                    <span>Comparación exacta por huella digital de Google Drive</span>
+                  </div>
+                </section>
+
+                {duplicateGroups.length ? (
+                  <div className="duplicateGroupList">
+                    {duplicateGroups.map((group, groupIndex) => {
+                      const keepKey = duplicateKeepKeys[group.id] || group.items[0]?.key;
+                      const copiesToTrash = group.items.filter((item) => item.key !== keepKey);
+                      const reclaimable = copiesToTrash.reduce((sum, item) => sum + item.size, 0);
+                      const cleaning = duplicateCleaningGroupId === group.id;
+
+                      return (
+                        <article className="duplicateGroupCard" key={group.id}>
+                          <div className="duplicateGroupTop">
+                            <div>
+                              <small>GRUPO {groupIndex + 1}</small>
+                              <b>{group.count} copias exactas</b>
+                            </div>
+                            <span>{formatReclaimableSpace(reclaimable)}</span>
+                          </div>
+
+                          <div className="duplicateCopies">
+                            {group.items.map((item) => {
+                              const keeping = item.key === keepKey;
+                              const folderName = item.folderKey
+                                ? folders.find((folder) => folder.key === item.folderKey)?.name || 'Álbum'
+                                : 'RAÍZ';
+
+                              return (
+                                <button
+                                  className={`duplicateCopyRow ${keeping ? 'keeping' : ''}`}
+                                  key={item.key}
+                                  onClick={() => setDuplicateKeepKeys((current) => ({
+                                    ...current,
+                                    [group.id]: item.key,
+                                  }))}
+                                  disabled={cleaning}
+                                >
+                                  <span className="duplicateThumb">
+                                    <img
+                                      src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                                      alt=""
+                                      loading="lazy"
+                                      decoding="async"
+                                    />
+                                    {item.mimeType.startsWith('video/') && <i>▶</i>}
+                                  </span>
+                                  <span className="duplicateCopyMeta">
+                                    <b>{item.name}</b>
+                                    <small>{formatFileSize(item.size)} · {folderName}</small>
+                                    <small>{item.accountEmail}</small>
+                                  </span>
+                                  <span className={`duplicateKeepBadge ${keeping ? 'active' : ''}`}>
+                                    {keeping ? 'CONSERVAR' : 'COPIA'}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <button
+                            className="duplicateTrashCopies"
+                            onClick={() => void trashExactDuplicateCopies(group)}
+                            disabled={cleaning || !copiesToTrash.length}
+                          >
+                            {cleaning
+                              ? 'MOVIENDO A PAPELERA…'
+                              : `ENVIAR ${copiesToTrash.length} COPIA${copiesToTrash.length === 1 ? '' : 'S'} A PAPELERA`}
+                          </button>
+                          <small className="duplicateSafetyNote">
+                            Nada se elimina definitivamente. Puedes restaurarlo desde Papelera.
+                          </small>
+                        </article>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <section className="duplicateEmpty">
+                    <span>✓</span>
+                    <h2>{duplicateBusy ? 'Analizando…' : 'Todo limpio'}</h2>
+                    <p>
+                      {duplicateBusy
+                        ? 'Revisando huellas digitales sin detener la galería.'
+                        : 'No encontramos copias exactas entre los archivos analizados.'}
+                    </p>
+                  </section>
+                )}
+              </section>
+            ) : !showTrash ? (
               <>
                 <header className="galaxyProfileHeader">
                   <button className="galaxyProfileBack" onClick={() => closeHistoryLayer('hnProfile', () => setShowStorageInfo(false))} aria-label="Volver">
@@ -5058,7 +5159,34 @@ function App() {
                 <section className="galaxyProfileSection">
                   <h2>Administración</h2>
                   <div className="galaxySettingsCard">
-                    <button className="galaxySettingsRow" onClick={() => setShowTrash(true)}>
+                    <button
+                      className="galaxySettingsRow"
+                      onClick={() => {
+                        setShowTrash(false);
+                        setShowDuplicates(true);
+                      }}
+                    >
+                      <span className="galaxySettingsIcon duplicates">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <rect x="7" y="7" width="11" height="11" rx="2" />
+                          <path d="M5 15H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h8a2 2 0 0 1 2 2v1" />
+                        </svg>
+                      </span>
+                      <span className="galaxySettingsText">
+                        <b>Duplicados</b>
+                        <small>
+                          {duplicateBusy && !duplicateScan
+                            ? 'Analizando en segundo plano…'
+                            : duplicateGroups.length
+                              ? `${duplicateGroups.length} grupo${duplicateGroups.length === 1 ? '' : 's'} · liberar ${formatReclaimableSpace(duplicateScan?.reclaimableBytes ?? duplicateGroups.reduce((sum, group) => sum + group.reclaimableBytes, 0))}`
+                              : duplicateScan?.remaining
+                                ? `Analizando · ${duplicateScan.remaining} pendientes`
+                                : 'Sin duplicados exactos'}
+                        </small>
+                      </span>
+                      <span className="galaxySettingsChevron">›</span>
+                    </button>
+                    <button className="galaxySettingsRow" onClick={() => { setShowDuplicates(false); setShowTrash(true); }}>
                       <span className="galaxySettingsIcon trash">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9v8M12 9v8M16 9v8" /><path d="M5 6h14M9 6l1-2h4l1 2M7 6l1 14h8l1-14" /></svg>
                       </span>
