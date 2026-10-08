@@ -742,6 +742,7 @@ function App() {
   const [aiScanning, setAiScanning] = useState(false);
   const [aiScanMessage, setAiScanMessage] = useState('');
   const [aiRunMode, setAiRunMode] = useState<'all' | 'similar' | 'quality' | null>(null);
+  const [aiExpandedModule, setAiExpandedModule] = useState<'duplicates' | 'similar' | 'quality' | null>(null);
   const aiFingerprintRef = useRef<Record<string, AiVisualFingerprint>>(loadAiVisualCache());
   const aiScanInFlightRef = useRef(false);
   const [showGallerySearch, setShowGallerySearch] = useState(false);
@@ -5661,130 +5662,332 @@ function App() {
               </section>
 
               <section className="aiModuleSection">
-                <h2>Limpiar</h2>
+                <h2>Herramientas IA</h2>
                 <div className="aiModuleGrid">
                   <div
-                    className="aiModuleCard active clickable"
+                    className={`aiModuleCard active clickable ${aiExpandedModule === 'duplicates' ? 'expanded' : ''}`}
                     role="button"
                     tabIndex={0}
-                    onClick={() => {
-                      setShowAiPanel(false);
-                      clearCurrentHistoryFlag('hnAi');
-                      setShowStorageInfo(true);
-                      setShowTrash(false);
-                      setShowDuplicates(true);
-                    }}
+                    onClick={() => setAiExpandedModule((current) => current === 'duplicates' ? null : 'duplicates')}
                     onKeyDown={(event) => {
                       if (event.key !== 'Enter' && event.key !== ' ') return;
                       event.preventDefault();
-                      setShowAiPanel(false);
-                      clearCurrentHistoryFlag('hnAi');
-                      setShowStorageInfo(true);
-                      setShowTrash(false);
-                      setShowDuplicates(true);
+                      setAiExpandedModule((current) => current === 'duplicates' ? null : 'duplicates');
                     }}
                   >
-                    <span className="aiModuleIcon">≡</span>
-                    <small>EXACTOS</small>
-                    <b>Duplicados</b>
-                    <strong>{duplicateGroups.length}</strong>
-                    <p>
-                      {duplicateBusy
-                        ? duplicateScan
-                          ? `${duplicateScan.checked} de ${duplicateScan.total} revisados`
-                          : 'Analizando…'
-                        : duplicateGroups.length
-                          ? `${formatReclaimableSpace(exactReclaimable)} recuperables`
-                          : 'Sin duplicados exactos'}
-                    </p>
-                    <div className="aiModuleActions">
-                      <button
-                        className="aiModuleAnalyze"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void loadDuplicateGroups(true);
-                        }}
-                        disabled={duplicateBusy || aiScanning}
-                      >
-                        {duplicateBusy ? 'ANALIZANDO…' : 'ANALIZAR'}
-                      </button>
+                    <div className="aiModuleSummary">
+                      <span className="aiModuleIcon">≡</span>
+                      <small>EXACTOS</small>
+                      <b>Duplicados</b>
+                      <strong>{duplicateGroups.length}</strong>
+                      <p>
+                        {duplicateBusy
+                          ? duplicateScan
+                            ? `${duplicateScan.checked} de ${duplicateScan.total} revisados`
+                            : 'Analizando…'
+                          : duplicateGroups.length
+                            ? `${formatReclaimableSpace(exactReclaimable)} recuperables`
+                            : 'Sin duplicados exactos'}
+                      </p>
+                      <div className="aiModuleActions">
+                        <button
+                          className="aiModuleAnalyze"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void loadDuplicateGroups(true);
+                          }}
+                          disabled={duplicateBusy || aiScanning}
+                        >
+                          {duplicateBusy ? 'ANALIZANDO…' : 'ANALIZAR'}
+                        </button>
+                      </div>
                     </div>
+
+                    {aiExpandedModule === 'duplicates' && (
+                      <div className="aiModulePanel" onClick={(event) => event.stopPropagation()}>
+                        <div className="aiInlineSectionTitle">
+                          <div>
+                            <small>DUPLICADOS EXACTOS</small>
+                            <b>{duplicateGroups.length} grupo{duplicateGroups.length === 1 ? '' : 's'}</b>
+                          </div>
+                          <span>{formatReclaimableSpace(exactReclaimable)}</span>
+                        </div>
+
+                        {duplicateGroups.length ? (
+                          <div className="aiInlineDuplicateList">
+                            {duplicateGroups.map((group, groupIndex) => {
+                              const keepKey = duplicateKeepKeys[group.id] || group.items[0]?.key;
+                              const copiesToTrash = group.items.filter((item) => item.key !== keepKey);
+                              const reclaimable = copiesToTrash.reduce((sum, item) => sum + item.size, 0);
+                              const cleaning = duplicateCleaningGroupId === group.id;
+
+                              return (
+                                <article className="aiInlineDuplicateGroup" key={group.id}>
+                                  <div className="aiInlineGroupTop">
+                                    <div>
+                                      <small>GRUPO {groupIndex + 1}</small>
+                                      <b>{group.count} copias exactas</b>
+                                    </div>
+                                    <span>{formatReclaimableSpace(reclaimable)}</span>
+                                  </div>
+
+                                  <div className="aiInlineDuplicateCopies">
+                                    {group.items.map((item) => {
+                                      const keeping = item.key === keepKey;
+                                      return (
+                                        <button
+                                          key={item.key}
+                                          className={`aiInlineDuplicateRow ${keeping ? 'keeping' : ''}`}
+                                          onClick={() => setDuplicateKeepKeys((current) => ({
+                                            ...current,
+                                            [group.id]: item.key,
+                                          }))}
+                                          disabled={cleaning}
+                                        >
+                                          <span className="aiInlineDuplicateThumb">
+                                            <img
+                                              src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                                              alt=""
+                                              loading="lazy"
+                                              decoding="async"
+                                            />
+                                            {item.mimeType.startsWith('video/') && <i>▶</i>}
+                                          </span>
+                                          <span className="aiInlineDuplicateMeta">
+                                            <b>{item.name}</b>
+                                            <small>{formatFileSize(item.size)} · {item.accountEmail}</small>
+                                          </span>
+                                          <span className={`duplicateKeepBadge ${keeping ? 'active' : ''}`}>
+                                            {keeping ? 'CONSERVAR' : 'COPIA'}
+                                          </span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+
+                                  <button
+                                    className="aiInlineTrashCopies"
+                                    onClick={() => void trashExactDuplicateCopies(group)}
+                                    disabled={cleaning || !copiesToTrash.length}
+                                  >
+                                    {cleaning
+                                      ? 'MOVIENDO…'
+                                      : `ENVIAR ${copiesToTrash.length} COPIA${copiesToTrash.length === 1 ? '' : 'S'} A PAPELERA`}
+                                  </button>
+                                </article>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="aiInlineEmpty">
+                            <span>✓</span>
+                            <div>
+                              <b>{duplicateBusy ? 'Analizando…' : 'Todo limpio'}</b>
+                              <small>No hay duplicados exactos entre los archivos analizados.</small>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div
-                    className="aiModuleCard active clickable"
+                    className={`aiModuleCard active clickable ${aiExpandedModule === 'similar' ? 'expanded' : ''}`}
                     role="button"
                     tabIndex={0}
-                    onClick={() => document.querySelector('.aiSimilarSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    onClick={() => setAiExpandedModule((current) => current === 'similar' ? null : 'similar')}
                     onKeyDown={(event) => {
                       if (event.key !== 'Enter' && event.key !== ' ') return;
                       event.preventDefault();
-                      document.querySelector('.aiSimilarSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      setAiExpandedModule((current) => current === 'similar' ? null : 'similar');
                     }}
                   >
-                    <span className="aiModuleIcon">◫</span>
-                    <small>VISUAL</small>
-                    <b>Similares</b>
-                    <strong>{aiSimilarGroups.length}</strong>
-                    <p>
-                      {aiScanning && (aiRunMode === 'similar' || aiRunMode === 'all')
-                        ? aiScanMessage || 'Analizando…'
-                        : aiSimilarGroups.length
-                          ? 'Grupos para revisar'
-                          : analyzedCount
-                            ? 'Sin coincidencias cercanas'
-                            : 'Esperando análisis'}
-                    </p>
-                    <div className="aiModuleActions">
-                      <button
-                        className="aiModuleAnalyze"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void runAiVisualScan(null, 'similar');
-                        }}
-                        disabled={aiScanning || duplicateBusy}
-                      >
-                        {aiScanning && aiRunMode === 'similar' ? 'ANALIZANDO…' : 'ANALIZAR'}
-                      </button>
+                    <div className="aiModuleSummary">
+                      <span className="aiModuleIcon">◫</span>
+                      <small>VISUAL</small>
+                      <b>Similares</b>
+                      <strong>{aiSimilarGroups.length}</strong>
+                      <p>
+                        {aiScanning && (aiRunMode === 'similar' || aiRunMode === 'all')
+                          ? aiScanMessage || 'Analizando…'
+                          : aiSimilarGroups.length
+                            ? 'Grupos para revisar'
+                            : analyzedCount
+                              ? 'Sin coincidencias cercanas'
+                              : 'Esperando análisis'}
+                      </p>
+                      <div className="aiModuleActions">
+                        <button
+                          className="aiModuleAnalyze"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void runAiVisualScan(null, 'similar');
+                          }}
+                          disabled={aiScanning || duplicateBusy}
+                        >
+                          {aiScanning && aiRunMode === 'similar' ? 'ANALIZANDO…' : 'ANALIZAR'}
+                        </button>
+                      </div>
                     </div>
+
+                    {aiExpandedModule === 'similar' && (
+                      <div className="aiModulePanel" onClick={(event) => event.stopPropagation()}>
+                        <div className="aiInlineSectionTitle">
+                          <div>
+                            <small>ANÁLISIS VISUAL</small>
+                            <b>Posibles similares</b>
+                          </div>
+                          <span>{aiSimilarGroups.length}</span>
+                        </div>
+
+                        {aiSimilarGroups.length ? (
+                          <div className="aiSimilarList">
+                            {aiSimilarGroups.slice(0, 30).map((group, groupIndex) => (
+                              <article className="aiSimilarCard" key={group.id}>
+                                <div className="aiSimilarCardTop">
+                                  <div>
+                                    <small>GRUPO {groupIndex + 1}</small>
+                                    <b>{group.items.length} archivos parecidos</b>
+                                  </div>
+                                  <span>{group.similarity}% visual</span>
+                                </div>
+                                <div className="aiSimilarThumbs">
+                                  {group.items.slice(0, 4).map((item) => (
+                                    <button
+                                      key={item.key}
+                                      onClick={() => {
+                                        const index = visibleMedia.findIndex((entry) => entry.key === item.key);
+                                        if (index < 0) return;
+                                        setShowAiPanel(false);
+                                        clearCurrentHistoryFlag('hnAi');
+                                        setViewerIndex(index);
+                                      }}
+                                      aria-label={`Abrir ${item.name}`}
+                                    >
+                                      <img
+                                        src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                                        alt=""
+                                        loading="lazy"
+                                        decoding="async"
+                                      />
+                                      {item.mimeType.startsWith('video/') && <i>▶</i>}
+                                    </button>
+                                  ))}
+                                </div>
+                                <div className="aiSimilarNames">
+                                  {group.items.slice(0, 3).map((item) => (
+                                    <span key={item.key}>
+                                      <b>{item.name}</b>
+                                      <small>{formatFileSize(item.size)}</small>
+                                    </span>
+                                  ))}
+                                  {group.items.length > 3 && (
+                                    <small>+{group.items.length - 3} más</small>
+                                  )}
+                                </div>
+                              </article>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="aiInlineEmpty">
+                            <span>✦</span>
+                            <div>
+                              <b>{aiScanning ? 'Analizando…' : 'Sin grupos similares'}</b>
+                              <small>La IA seguirá revisando la biblioteca en segundo plano.</small>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div
-                    className="aiModuleCard active clickable"
+                    className={`aiModuleCard active clickable ${aiExpandedModule === 'quality' ? 'expanded' : ''}`}
                     role="button"
                     tabIndex={0}
-                    onClick={() => document.querySelector('.aiQualitySection')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    onClick={() => setAiExpandedModule((current) => current === 'quality' ? null : 'quality')}
                     onKeyDown={(event) => {
                       if (event.key !== 'Enter' && event.key !== ' ') return;
                       event.preventDefault();
-                      document.querySelector('.aiQualitySection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      setAiExpandedModule((current) => current === 'quality' ? null : 'quality');
                     }}
                   >
-                    <span className="aiModuleIcon">◎</span>
-                    <small>CALIDAD</small>
-                    <b>Revisar</b>
-                    <strong>{qualityItems.length}</strong>
-                    <p>
-                      {aiScanning && (aiRunMode === 'quality' || aiRunMode === 'all')
-                        ? aiScanMessage || 'Analizando…'
-                        : qualityItems.length
-                          ? 'Fotos con señales para revisar'
-                          : analyzedCount
-                            ? 'Sin alertas importantes'
-                            : 'Esperando análisis'}
-                    </p>
-                    <div className="aiModuleActions">
-                      <button
-                        className="aiModuleAnalyze"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void runAiVisualScan(null, 'quality');
-                        }}
-                        disabled={aiScanning || duplicateBusy}
-                      >
-                        {aiScanning && aiRunMode === 'quality' ? 'ANALIZANDO…' : 'ANALIZAR'}
-                      </button>
+                    <div className="aiModuleSummary">
+                      <span className="aiModuleIcon">◎</span>
+                      <small>CALIDAD</small>
+                      <b>Revisar</b>
+                      <strong>{qualityItems.length}</strong>
+                      <p>
+                        {aiScanning && (aiRunMode === 'quality' || aiRunMode === 'all')
+                          ? aiScanMessage || 'Analizando…'
+                          : qualityItems.length
+                            ? 'Fotos con señales para revisar'
+                            : analyzedCount
+                              ? 'Sin alertas importantes'
+                              : 'Esperando análisis'}
+                      </p>
+                      <div className="aiModuleActions">
+                        <button
+                          className="aiModuleAnalyze"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void runAiVisualScan(null, 'quality');
+                          }}
+                          disabled={aiScanning || duplicateBusy}
+                        >
+                          {aiScanning && aiRunMode === 'quality' ? 'ANALIZANDO…' : 'ANALIZAR'}
+                        </button>
+                      </div>
                     </div>
+
+                    {aiExpandedModule === 'quality' && (
+                      <div className="aiModulePanel" onClick={(event) => event.stopPropagation()}>
+                        <div className="aiInlineSectionTitle">
+                          <div>
+                            <small>CALIDAD · SOLO REVISIÓN</small>
+                            <b>Fotos para revisar</b>
+                          </div>
+                          <span>{qualityItems.length}</span>
+                        </div>
+
+                        {qualityItems.length ? (
+                          <div className="aiQualityList">
+                            {qualityItems.slice(0, 40).map(({ item, reasons }) => (
+                              <button
+                                className="aiQualityRow"
+                                key={item.key}
+                                onClick={() => setSelectedMedia(item)}
+                              >
+                                <span className="aiQualityThumb">
+                                  <img
+                                    src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                                    alt=""
+                                    loading="lazy"
+                                    decoding="async"
+                                  />
+                                </span>
+                                <span className="aiQualityMeta">
+                                  <b>{item.name}</b>
+                                  <small>{formatFileSize(item.size)}</small>
+                                  <span className="aiQualityReasons">
+                                    {reasons.map((reason) => <i key={reason}>{reason}</i>)}
+                                  </span>
+                                </span>
+                                <span className="galaxySettingsChevron">›</span>
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="aiInlineEmpty">
+                            <span>✓</span>
+                            <div>
+                              <b>{aiScanning ? 'Analizando calidad…' : 'Sin alertas importantes'}</b>
+                              <small>La IA solo marca casos para revisar; nunca elimina por calidad.</small>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="aiModuleCard future">
@@ -5801,126 +6004,6 @@ function App() {
                     <p>Sugerir álbumes y grupos sin mover nada automáticamente.</p>
                   </div>
                 </div>
-              </section>
-
-              <section className="aiQualitySection">
-                <div className="aiSectionTitle">
-                  <div>
-                    <small>CALIDAD · SOLO REVISIÓN</small>
-                    <h2>Fotos para revisar</h2>
-                  </div>
-                  <span>{qualityItems.length}</span>
-                </div>
-
-                {qualityItems.length ? (
-                  <div className="aiQualityList">
-                    {qualityItems.slice(0, 24).map(({ item, reasons }) => (
-                      <button
-                        className="aiQualityRow"
-                        key={item.key}
-                        onClick={() => setSelectedMedia(item)}
-                      >
-                        <span className="aiQualityThumb">
-                          <img
-                            src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        </span>
-                        <span className="aiQualityMeta">
-                          <b>{item.name}</b>
-                          <small>{formatFileSize(item.size)}</small>
-                          <span className="aiQualityReasons">
-                            {reasons.map((reason) => <i key={reason}>{reason}</i>)}
-                          </span>
-                        </span>
-                        <span className="galaxySettingsChevron">›</span>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="aiQualityEmpty">
-                    <span>✓</span>
-                    <div>
-                      <b>{aiScanning ? 'Analizando calidad…' : 'Sin alertas importantes'}</b>
-                      <small>La IA solo marca casos para revisar; nunca borra por calidad.</small>
-                    </div>
-                  </div>
-                )}
-              </section>
-
-              <section className="aiSimilarSection">
-                <div className="aiSectionTitle">
-                  <div>
-                    <small>ANÁLISIS VISUAL</small>
-                    <h2>Posibles similares</h2>
-                  </div>
-                  <span>{aiSimilarGroups.length}</span>
-                </div>
-
-                {aiSimilarGroups.length ? (
-                  <div className="aiSimilarList">
-                    {aiSimilarGroups.slice(0, 20).map((group, groupIndex) => (
-                      <article className="aiSimilarCard" key={group.id}>
-                        <div className="aiSimilarCardTop">
-                          <div>
-                            <small>GRUPO {groupIndex + 1}</small>
-                            <b>{group.items.length} archivos parecidos</b>
-                          </div>
-                          <span>{group.similarity}% visual</span>
-                        </div>
-                        <div className="aiSimilarThumbs">
-                          {group.items.slice(0, 4).map((item) => (
-                            <button
-                              key={item.key}
-                              onClick={() => {
-                                const index = visibleMedia.findIndex((entry) => entry.key === item.key);
-                                if (index < 0) return;
-                                setShowAiPanel(false);
-                                clearCurrentHistoryFlag('hnAi');
-                                setViewerIndex(index);
-                              }}
-                              aria-label={`Abrir ${item.name}`}
-                            >
-                              <img
-                                src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                                alt=""
-                                loading="lazy"
-                                decoding="async"
-                              />
-                              {item.mimeType.startsWith('video/') && <i>▶</i>}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="aiSimilarNames">
-                          {group.items.slice(0, 3).map((item) => (
-                            <span key={item.key}>
-                              <b>{item.name}</b>
-                              <small>{formatFileSize(item.size)}</small>
-                            </span>
-                          ))}
-                          {group.items.length > 3 && (
-                            <small>+{group.items.length - 3} más</small>
-                          )}
-                        </div>
-                        <p className="aiReviewOnly">
-                          Solo sugerencia. La IA no elimina ni mueve nada automáticamente.
-                        </p>
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="aiSimilarEmpty">
-                    <span>✦</span>
-                    <h3>{aiScanning ? 'Estudiando…' : 'Todavía sin grupos similares'}</h3>
-                    <p>
-                      {aiScanning
-                        ? 'La galería sigue funcionando mientras analizamos pequeñas tandas.'
-                        : 'El análisis continuará automáticamente cuando HAVANA NICE CLOUD esté abierto.'}
-                    </p>
-                  </div>
-                )}
               </section>
             </div>
           </section>
