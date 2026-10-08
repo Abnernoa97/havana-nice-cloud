@@ -156,6 +156,15 @@ interface AiSimilarGroup {
   items: MediaRecord[];
 }
 
+interface AiReviewDetailState {
+  kind: 'duplicate' | 'similar' | 'quality';
+  id: string;
+  title: string;
+  keys: string[];
+  similarity?: number;
+  reasonsByKey?: Record<string, string[]>;
+}
+
 const AI_VISUAL_CACHE_KEY = 'hn_ai_visual_fingerprints_v1';
 
 function loadAiVisualCache(): Record<string, AiVisualFingerprint> {
@@ -743,6 +752,8 @@ function App() {
   const [aiScanMessage, setAiScanMessage] = useState('');
   const [aiRunMode, setAiRunMode] = useState<'all' | 'similar' | 'quality' | null>(null);
   const [aiExpandedModule, setAiExpandedModule] = useState<'duplicates' | 'similar' | 'quality' | null>(null);
+  const [aiReviewDetail, setAiReviewDetail] = useState<AiReviewDetailState | null>(null);
+  const [aiReviewSelectedKeys, setAiReviewSelectedKeys] = useState<string[]>([]);
   const aiFingerprintRef = useRef<Record<string, AiVisualFingerprint>>(loadAiVisualCache());
   const aiScanInFlightRef = useRef(false);
   const [showGallerySearch, setShowGallerySearch] = useState(false);
@@ -1095,6 +1106,83 @@ function App() {
     }
   }
 
+  function buildFolderPath(folderKey: string | null) {
+    if (!folderKey) return 'Álbumes / Raíz';
+
+    const parts: string[] = [];
+    const visited = new Set<string>();
+    let cursor = folders.find((folder) => folder.key === folderKey);
+
+    while (cursor && !visited.has(cursor.key)) {
+      visited.add(cursor.key);
+      parts.unshift(cursor.name);
+      cursor = cursor.parentKey
+        ? folders.find((folder) => folder.key === cursor?.parentKey)
+        : undefined;
+    }
+
+    return parts.length ? `Álbumes / ${parts.join(' / ')}` : 'Álbumes / Raíz';
+  }
+
+  function buildDriveLocation(item: MediaRecord) {
+    const account = googleAccounts.find((entry) => entry.id === item.accountId);
+    const driveFolder = item.driveParentId
+      ? folders.find((folder) => (
+          folder.source === 'google-drive' &&
+          folder.sourceAccountId === item.accountId &&
+          folder.sourceRemoteId === item.driveParentId
+        ))
+      : null;
+
+    let folderPath = 'Ubicación de Drive pendiente de indexar';
+
+    if (driveFolder) {
+      const parts: string[] = [];
+      const visited = new Set<string>();
+      let cursor: FolderRecord | undefined = driveFolder;
+
+      while (cursor && !visited.has(cursor.key)) {
+        visited.add(cursor.key);
+        parts.unshift(cursor.name);
+        cursor = cursor.parentKey
+          ? folders.find((folder) => folder.key === cursor?.parentKey)
+          : undefined;
+      }
+
+      folderPath = parts.join(' / ');
+    } else if (item.driveParentId && account?.rootRemoteId === item.driveParentId) {
+      folderPath = 'Google Drive / Raíz';
+    } else if (!item.driveParentId && item.source === 'app') {
+      folderPath = 'Google Drive / ubicación física administrada por HAVANA NICE CLOUD';
+    }
+
+    return {
+      accountEmail: account?.email || item.accountEmail,
+      folderPath,
+      remoteId: item.remoteId,
+    };
+  }
+
+  function openAiReviewDetail(detail: AiReviewDetailState) {
+    setAiReviewSelectedKeys([]);
+    setAiReviewDetail(detail);
+  }
+
+  function toggleAiReviewSelection(key: string) {
+    setAiReviewSelectedKeys((current) => (
+      current.includes(key)
+        ? current.filter((entry) => entry !== key)
+        : [...current, key]
+    ));
+  }
+
+  function closeAiReviewDetail() {
+    closeHistoryLayer('hnAiReview', () => {
+      setAiReviewDetail(null);
+      setAiReviewSelectedKeys([]);
+    });
+  }
+
   async function trashExactDuplicateCopies(group: DuplicateGroup) {
     if (duplicateCleaningGroupId || group.items.length < 2) return;
 
@@ -1335,6 +1423,10 @@ function App() {
       setShowTrashViewMenu(state.hnTrashViewMenu === true);
       if (state.hnTrashDelete !== true) setTrashDeleteKeys(null);
       setShowAiPanel(state.hnAi === true);
+      if (state.hnAiReview !== true) {
+        setAiReviewDetail(null);
+        setAiReviewSelectedKeys([]);
+      }
       setShowCreateFolder(state.hnCreateFolder === true);
       setShowInstallHelp(state.hnInstallHelp === true);
       setShowMoveMedia(state.hnMoveMedia === true);
@@ -1470,6 +1562,21 @@ function App() {
       window.location.href,
     );
   }, [showAiPanel]);
+
+  useEffect(() => {
+    if (!aiReviewDetail || window.history.state?.hnAiReview === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnAiReview: true },
+      '',
+      window.location.href,
+    );
+  }, [aiReviewDetail?.id, aiReviewDetail?.kind]);
+
+  useEffect(() => {
+    if (!aiReviewSelectedKeys.length) return;
+    const validKeys = new Set(mediaItems.map((item) => item.key));
+    setAiReviewSelectedKeys((current) => current.filter((key) => validKeys.has(key)));
+  }, [mediaItems]);
 
   useEffect(() => {
     aiFingerprintRef.current = aiFingerprints;
@@ -5722,7 +5829,19 @@ function App() {
                               const cleaning = duplicateCleaningGroupId === group.id;
 
                               return (
-                                <article className="aiInlineDuplicateGroup" key={group.id}>
+                                <article
+                                  className="aiInlineDuplicateGroup aiReviewOpen"
+                                  key={group.id}
+                                  onClick={() => {
+                                    const keys = group.items.map((item) => item.key);
+                                    openAiReviewDetail({
+                                      kind: 'duplicate',
+                                      id: group.id,
+                                      title: `${group.count} copias exactas`,
+                                      keys,
+                                    });
+                                  }}
+                                >
                                   <div className="aiInlineGroupTop">
                                     <div>
                                       <small>GRUPO {groupIndex + 1}</small>
@@ -5738,10 +5857,13 @@ function App() {
                                         <button
                                           key={item.key}
                                           className={`aiInlineDuplicateRow ${keeping ? 'keeping' : ''}`}
-                                          onClick={() => setDuplicateKeepKeys((current) => ({
+                                          onClick={(event) => {
+                                            event.stopPropagation();
+                                            setDuplicateKeepKeys((current) => ({
                                             ...current,
                                             [group.id]: item.key,
-                                          }))}
+                                          }));
+                                          }}
                                           disabled={cleaning}
                                         >
                                           <span className="aiInlineDuplicateThumb">
@@ -5767,7 +5889,10 @@ function App() {
 
                                   <button
                                     className="aiInlineTrashCopies"
-                                    onClick={() => void trashExactDuplicateCopies(group)}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      void trashExactDuplicateCopies(group);
+                                    }}
                                     disabled={cleaning || !copiesToTrash.length}
                                   >
                                     {cleaning
@@ -5843,7 +5968,17 @@ function App() {
                         {aiSimilarGroups.length ? (
                           <div className="aiSimilarList">
                             {aiSimilarGroups.slice(0, 30).map((group, groupIndex) => (
-                              <article className="aiSimilarCard" key={group.id}>
+                              <article
+                                className="aiSimilarCard aiReviewOpen"
+                                key={group.id}
+                                onClick={() => openAiReviewDetail({
+                                  kind: 'similar',
+                                  id: group.id,
+                                  title: `${group.items.length} archivos parecidos`,
+                                  keys: group.items.map((item) => item.key),
+                                  similarity: group.similarity,
+                                })}
+                              >
                                 <div className="aiSimilarCardTop">
                                   <div>
                                     <small>GRUPO {groupIndex + 1}</small>
@@ -5855,12 +5990,15 @@ function App() {
                                   {group.items.slice(0, 4).map((item) => (
                                     <button
                                       key={item.key}
-                                      onClick={() => {
-                                        const index = visibleMedia.findIndex((entry) => entry.key === item.key);
-                                        if (index < 0) return;
-                                        setShowAiPanel(false);
-                                        clearCurrentHistoryFlag('hnAi');
-                                        setViewerIndex(index);
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        openAiReviewDetail({
+                                          kind: 'similar',
+                                          id: group.id,
+                                          title: `${group.items.length} archivos parecidos`,
+                                          keys: group.items.map((entry) => entry.key),
+                                          similarity: group.similarity,
+                                        });
                                       }}
                                       aria-label={`Abrir ${item.name}`}
                                     >
@@ -5956,7 +6094,13 @@ function App() {
                               <button
                                 className="aiQualityRow"
                                 key={item.key}
-                                onClick={() => setSelectedMedia(item)}
+                                onClick={() => openAiReviewDetail({
+                                  kind: 'quality',
+                                  id: item.key,
+                                  title: 'Revisión de calidad',
+                                  keys: [item.key],
+                                  reasonsByKey: { [item.key]: reasons },
+                                })}
                               >
                                 <span className="aiQualityThumb">
                                   <img
@@ -6005,6 +6149,159 @@ function App() {
                   </div>
                 </div>
               </section>
+            </div>
+          </section>
+        );
+      })()}
+
+      {aiReviewDetail && (() => {
+        const detailItems = aiReviewDetail.keys
+          .map((key) => mediaItems.find((item) => item.key === key))
+          .filter((item): item is MediaRecord => Boolean(item));
+        const maxBytes = detailItems.reduce((largest, item) => Math.max(largest, item.size), 0);
+        const selectedSet = new Set(aiReviewSelectedKeys);
+        const selectedBytes = detailItems
+          .filter((item) => selectedSet.has(item.key))
+          .reduce((sum, item) => sum + item.size, 0);
+        const allSelected = detailItems.length > 0 && detailItems.every((item) => selectedSet.has(item.key));
+
+        return (
+          <section className="aiReviewScreen" aria-label="Análisis detallado">
+            <div className="aiReviewContent">
+              <header className="aiReviewHeader">
+                <button className="galleryBack" onClick={closeAiReviewDetail} aria-label="Volver">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M15 4.5 7.5 12 15 19.5" />
+                  </svg>
+                </button>
+                <div>
+                  <small>
+                    {aiReviewDetail.kind === 'duplicate'
+                      ? 'DUPLICADO EXACTO'
+                      : aiReviewDetail.kind === 'similar'
+                        ? 'SIMILITUD VISUAL'
+                        : 'CALIDAD'}
+                  </small>
+                  <h1>{aiReviewDetail.title}</h1>
+                </div>
+                <button
+                  className="aiReviewSelectAll"
+                  onClick={() => setAiReviewSelectedKeys(
+                    allSelected ? [] : detailItems.map((item) => item.key),
+                  )}
+                >
+                  {allSelected ? 'NINGUNO' : 'TODO'}
+                </button>
+              </header>
+
+              <section className="aiReviewSummary">
+                <span>
+                  <b>{detailItems.length}</b>
+                  <small>Archivos</small>
+                </span>
+                <span>
+                  <b>{formatReclaimableSpace(detailItems.reduce((sum, item) => sum + item.size, 0))}</b>
+                  <small>Peso total</small>
+                </span>
+                <span>
+                  <b>{formatReclaimableSpace(maxBytes)}</b>
+                  <small>Más pesado</small>
+                </span>
+                {typeof aiReviewDetail.similarity === 'number' && (
+                  <span>
+                    <b>{aiReviewDetail.similarity}%</b>
+                    <small>Similitud</small>
+                  </span>
+                )}
+              </section>
+
+              <div className="aiReviewFiles">
+                {detailItems.map((item) => {
+                  const selected = selectedSet.has(item.key);
+                  const drive = buildDriveLocation(item);
+                  const hnPath = buildFolderPath(item.folderKey);
+                  const qualityReasons = aiReviewDetail.reasonsByKey?.[item.key] ?? [];
+                  const isHeaviest = item.size === maxBytes && detailItems.length > 1;
+
+                  return (
+                    <article className={`aiReviewFileCard ${selected ? 'selected' : ''}`} key={item.key}>
+                      <button
+                        className="aiReviewFileSelect"
+                        onClick={() => toggleAiReviewSelection(item.key)}
+                        aria-label={selected ? 'Quitar selección' : 'Seleccionar archivo'}
+                      >
+                        <span className="aiReviewPreview">
+                          <img
+                            src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                          />
+                          {item.mimeType.startsWith('video/') && <i>▶</i>}
+                          <em>{selected ? '✓' : ''}</em>
+                        </span>
+
+                        <span className="aiReviewPrimary">
+                          <b>{item.name}</b>
+                          <small>
+                            {item.mimeType.startsWith('video/') ? 'VIDEO' : 'FOTO'} · {formatFileSize(item.size)}
+                          </small>
+                          <span>
+                            {isHeaviest && <i className="aiHeaviestBadge">MÁS PESADO</i>}
+                            {qualityReasons.map((reason) => (
+                              <i className="aiQualityBadge" key={reason}>{reason}</i>
+                            ))}
+                          </span>
+                        </span>
+                      </button>
+
+                      <div className="aiReviewData">
+                        <div>
+                          <small>HAVANA NICE CLOUD</small>
+                          <b>{hnPath}</b>
+                        </div>
+                        <div>
+                          <small>GOOGLE DRIVE · CUENTA</small>
+                          <b>{drive.accountEmail}</b>
+                        </div>
+                        <div>
+                          <small>GOOGLE DRIVE · CARPETA</small>
+                          <b>{drive.folderPath}</b>
+                        </div>
+                        <div>
+                          <small>DRIVE ID</small>
+                          <code>{drive.remoteId}</code>
+                        </div>
+                        <div>
+                          <small>FECHA</small>
+                          <b>
+                            {new Date(item.uploadedAt).toLocaleString('es-MX', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </b>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              <div className={`aiReviewBottomBar ${aiReviewSelectedKeys.length ? 'visible' : ''}`}>
+                <div>
+                  <b>{aiReviewSelectedKeys.length} seleccionado{aiReviewSelectedKeys.length === 1 ? '' : 's'}</b>
+                  <small>{formatReclaimableSpace(selectedBytes)}</small>
+                </div>
+                <button
+                  onClick={() => requestDeleteMedia(aiReviewSelectedKeys)}
+                  disabled={!aiReviewSelectedKeys.length}
+                >
+                  BORRAR
+                </button>
+              </div>
             </div>
           </section>
         );
