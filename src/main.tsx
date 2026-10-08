@@ -136,7 +136,17 @@ interface AiVisualFingerprint {
   size: number;
   mimeType: string;
   hash: string;
+  brightness?: number;
+  contrast?: number;
+  sharpness?: number;
+  analysisVersion?: number;
   analyzedAt: string;
+}
+
+interface AiQualityItem {
+  item: MediaRecord;
+  reasons: string[];
+  score: number;
 }
 
 interface AiSimilarGroup {
@@ -177,7 +187,14 @@ function hexHammingDistance(a: string, b: string) {
   return distance;
 }
 
-async function createVisualFingerprint(item: MediaRecord): Promise<string | null> {
+async function createVisualFingerprint(
+  item: MediaRecord,
+): Promise<{
+  hash: string;
+  brightness: number;
+  contrast: number;
+  sharpness: number;
+} | null> {
   try {
     const response = await fetch(
       `/api/media/${encodeURIComponent(item.key)}/thumbnail?ai=1`,
@@ -187,19 +204,71 @@ async function createVisualFingerprint(item: MediaRecord): Promise<string | null
 
     const blob = await response.blob();
     const bitmap = await createImageBitmap(blob);
-    const canvas = document.createElement('canvas');
-    canvas.width = 9;
-    canvas.height = 8;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (!context) {
+
+    const metricCanvas = document.createElement('canvas');
+    metricCanvas.width = 32;
+    metricCanvas.height = 32;
+    const metricContext = metricCanvas.getContext('2d', { willReadFrequently: true });
+
+    const hashCanvas = document.createElement('canvas');
+    hashCanvas.width = 9;
+    hashCanvas.height = 8;
+    const hashContext = hashCanvas.getContext('2d', { willReadFrequently: true });
+
+    if (!metricContext || !hashContext) {
       bitmap.close();
       return null;
     }
 
-    context.drawImage(bitmap, 0, 0, 9, 8);
+    metricContext.drawImage(bitmap, 0, 0, 32, 32);
+    hashContext.drawImage(bitmap, 0, 0, 9, 8);
     bitmap.close();
 
-    const pixels = context.getImageData(0, 0, 9, 8).data;
+    const metricPixels = metricContext.getImageData(0, 0, 32, 32).data;
+    const gray = new Float32Array(32 * 32);
+    let brightnessTotal = 0;
+
+    for (let index = 0; index < gray.length; index += 1) {
+      const pixel = index * 4;
+      const value =
+        metricPixels[pixel] * 0.299 +
+        metricPixels[pixel + 1] * 0.587 +
+        metricPixels[pixel + 2] * 0.114;
+      gray[index] = value;
+      brightnessTotal += value;
+    }
+
+    const brightness = brightnessTotal / gray.length;
+    let varianceTotal = 0;
+    for (let index = 0; index < gray.length; index += 1) {
+      const delta = gray[index] - brightness;
+      varianceTotal += delta * delta;
+    }
+    const contrast = Math.sqrt(varianceTotal / gray.length);
+
+    let laplacianTotal = 0;
+    let laplacianSquaredTotal = 0;
+    let laplacianCount = 0;
+    for (let y = 1; y < 31; y += 1) {
+      for (let x = 1; x < 31; x += 1) {
+        const center = gray[y * 32 + x];
+        const laplacian =
+          gray[(y - 1) * 32 + x] +
+          gray[(y + 1) * 32 + x] +
+          gray[y * 32 + x - 1] +
+          gray[y * 32 + x + 1] -
+          4 * center;
+        laplacianTotal += laplacian;
+        laplacianSquaredTotal += laplacian * laplacian;
+        laplacianCount += 1;
+      }
+    }
+    const laplacianMean = laplacianCount ? laplacianTotal / laplacianCount : 0;
+    const sharpness = laplacianCount
+      ? Math.max(0, laplacianSquaredTotal / laplacianCount - laplacianMean * laplacianMean)
+      : 0;
+
+    const pixels = hashContext.getImageData(0, 0, 9, 8).data;
     let binary = '';
 
     for (let y = 0; y < 8; y += 1) {
@@ -222,10 +291,62 @@ async function createVisualFingerprint(item: MediaRecord): Promise<string | null
     for (let index = 0; index < binary.length; index += 4) {
       hash += Number.parseInt(binary.slice(index, index + 4), 2).toString(16);
     }
-    return hash.padStart(16, '0');
+
+    return {
+      hash: hash.padStart(16, '0'),
+      brightness,
+      contrast,
+      sharpness,
+    };
   } catch {
     return null;
   }
+}
+
+function buildAiQualityItems(
+  items: MediaRecord[],
+  fingerprints: Record<string, AiVisualFingerprint>,
+): AiQualityItem[] {
+  return items
+    .filter((item) => item.mimeType.startsWith('image/'))
+    .flatMap((item) => {
+      const fingerprint = fingerprints[item.key];
+      if (
+        !fingerprint ||
+        fingerprint.analysisVersion !== 2 ||
+        typeof fingerprint.brightness !== 'number' ||
+        typeof fingerprint.contrast !== 'number' ||
+        typeof fingerprint.sharpness !== 'number'
+      ) {
+        return [];
+      }
+
+      const reasons: string[] = [];
+      let score = 0;
+
+      if (fingerprint.brightness < 42) {
+        reasons.push('Muy oscura');
+        score += Math.min(45, 42 - fingerprint.brightness);
+      } else if (fingerprint.brightness > 218) {
+        reasons.push('Muy clara');
+        score += Math.min(45, fingerprint.brightness - 218);
+      }
+
+      if (fingerprint.contrast < 13) {
+        reasons.push('Muy poco contraste');
+        score += Math.min(30, 13 - fingerprint.contrast);
+      }
+
+      // A conservative blur/definition flag. It is intentionally only a review
+      // suggestion, because artistic soft-focus images can be intentional.
+      if (fingerprint.sharpness < 85 && fingerprint.contrast > 16) {
+        reasons.push('Poca definición');
+        score += Math.min(40, (85 - fingerprint.sharpness) / 3);
+      }
+
+      return reasons.length ? [{ item, reasons, score }] : [];
+    })
+    .sort((a, b) => b.score - a.score);
 }
 
 function buildAiSimilarGroups(
@@ -760,7 +881,8 @@ function App() {
         const fingerprint = current[item.key];
         return !fingerprint ||
           fingerprint.size !== item.size ||
-          fingerprint.mimeType !== item.mimeType;
+          fingerprint.mimeType !== item.mimeType ||
+          fingerprint.analysisVersion !== 2;
       })
       .slice(0, Math.max(1, limit));
 
@@ -782,17 +904,21 @@ function App() {
         const results = await Promise.all(
           batch.map(async (item) => ({
             item,
-            hash: await createVisualFingerprint(item),
+            analysis: await createVisualFingerprint(item),
           })),
         );
 
-        for (const { item, hash } of results) {
-          if (!hash) continue;
+        for (const { item, analysis } of results) {
+          if (!analysis) continue;
           next[item.key] = {
             key: item.key,
             size: item.size,
             mimeType: item.mimeType,
-            hash,
+            hash: analysis.hash,
+            brightness: analysis.brightness,
+            contrast: analysis.contrast,
+            sharpness: analysis.sharpness,
+            analysisVersion: 2,
             analyzedAt: new Date().toISOString(),
           };
           analyzed += 1;
@@ -5323,6 +5449,7 @@ function App() {
           : 0;
         const exactReclaimable = duplicateScan?.reclaimableBytes ??
           duplicateGroups.reduce((sum, group) => sum + group.reclaimableBytes, 0);
+        const qualityItems = buildAiQualityItems(mediaItems, aiFingerprints);
 
         return (
           <section className="aiCenterScreen" role="dialog" aria-modal="true" aria-label="IA de HAVANA NICE CLOUD">
@@ -5410,6 +5537,20 @@ function App() {
                     </p>
                   </div>
 
+                  <div className="aiModuleCard active">
+                    <span className="aiModuleIcon">◎</span>
+                    <small>CALIDAD</small>
+                    <b>Revisar</b>
+                    <strong>{qualityItems.length}</strong>
+                    <p>
+                      {qualityItems.length
+                        ? 'Fotos con señales para revisar'
+                        : analyzedCount
+                          ? 'Sin alertas importantes'
+                          : 'Esperando análisis'}
+                    </p>
+                  </div>
+
                   <div className="aiModuleCard future">
                     <span className="aiModuleIcon">⌕</span>
                     <small>PRÓXIMA FASE</small>
@@ -5424,6 +5565,53 @@ function App() {
                     <p>Sugerir álbumes y grupos sin mover nada automáticamente.</p>
                   </div>
                 </div>
+              </section>
+
+              <section className="aiQualitySection">
+                <div className="aiSectionTitle">
+                  <div>
+                    <small>CALIDAD · SOLO REVISIÓN</small>
+                    <h2>Fotos para revisar</h2>
+                  </div>
+                  <span>{qualityItems.length}</span>
+                </div>
+
+                {qualityItems.length ? (
+                  <div className="aiQualityList">
+                    {qualityItems.slice(0, 24).map(({ item, reasons }) => (
+                      <button
+                        className="aiQualityRow"
+                        key={item.key}
+                        onClick={() => setSelectedMedia(item)}
+                      >
+                        <span className="aiQualityThumb">
+                          <img
+                            src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        </span>
+                        <span className="aiQualityMeta">
+                          <b>{item.name}</b>
+                          <small>{formatFileSize(item.size)}</small>
+                          <span className="aiQualityReasons">
+                            {reasons.map((reason) => <i key={reason}>{reason}</i>)}
+                          </span>
+                        </span>
+                        <span className="galaxySettingsChevron">›</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="aiQualityEmpty">
+                    <span>✓</span>
+                    <div>
+                      <b>{aiScanning ? 'Analizando calidad…' : 'Sin alertas importantes'}</b>
+                      <small>La IA solo marca casos para revisar; nunca borra por calidad.</small>
+                    </div>
+                  </div>
+                )}
               </section>
 
               <section className="aiSimilarSection">
