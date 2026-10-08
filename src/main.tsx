@@ -963,6 +963,7 @@ function App() {
   const [aiSimilarRefreshTick, setAiSimilarRefreshTick] = useState(0);
   const [aiScanning, setAiScanning] = useState(false);
   const [aiScanMessage, setAiScanMessage] = useState('');
+  const [aiModuleMessages, setAiModuleMessages] = useState({ similar: '', quality: '' });
   const [aiRunMode, setAiRunMode] = useState<'all' | 'similar' | 'quality' | null>(null);
   const [aiExpandedModule, setAiExpandedModule] = useState<'duplicates' | 'similar' | 'quality' | null>(null);
   const [aiReviewDetail, setAiReviewDetail] = useState<AiReviewDetailState | null>(null);
@@ -1226,8 +1227,14 @@ function App() {
       return;
     }
 
+    // Each card runs its own job. Quality only checks photographs; Similar
+    // checks photos/videos and builds visual groups. Both reuse fingerprints
+    // that were already calculated, avoiding a second thumbnail download.
     const current = aiFingerprintRef.current;
-    const pending = mediaItems.filter((item) => {
+    const relevantItems = mode === 'quality'
+      ? mediaItems.filter((item) => item.mimeType.startsWith('image/'))
+      : mediaItems;
+    const pending = relevantItems.filter((item) => {
       const fingerprint = current[item.key];
       return !fingerprint ||
         fingerprint.size !== item.size ||
@@ -1239,23 +1246,39 @@ function App() {
       : pending.slice(0, Math.max(1, limit));
 
     if (!candidates.length) {
-      setAiScanMessage('Calculando similares en segundo plano…');
-      const groups = await buildAiSimilarGroupsInBackground(mediaItems, current);
-      setAiSimilarGroups(groups);
-      setAiScanMessage('Biblioteca visual al día.');
+      if (mode !== 'quality') {
+        setAiScanMessage('Actualizando grupos similares en segundo plano…');
+        const groups = await buildAiSimilarGroupsInBackground(mediaItems, current);
+        setAiSimilarGroups(groups);
+      }
+      const message = mode === 'quality'
+        ? 'Calidad al día · todas las fotos ya fueron revisadas.'
+        : mode === 'similar'
+          ? 'Similares al día · archivos y grupos revisados.'
+          : 'Biblioteca visual al día.';
+      setAiScanMessage(message);
+      if (mode === 'similar' || mode === 'quality') {
+        setAiModuleMessages((previous) => ({ ...previous, [mode]: message }));
+      }
       return;
     }
 
     aiScanInFlightRef.current = true;
     setAiScanning(true);
     if (mode !== 'background') setAiRunMode(mode);
+    if (mode === 'similar' || mode === 'quality') {
+      setAiModuleMessages((previous) => ({
+        ...previous,
+        [mode]: mode === 'quality' ? 'Revisando calidad de las fotos…' : 'Buscando similares…',
+      }));
+    }
 
     try {
       const next = { ...current };
       let analyzed = 0;
       let processedSincePublish = 0;
       let lastUiPublishAt = performance.now();
-      const alreadyAnalyzed = Math.max(0, mediaItems.length - pending.length);
+      const alreadyAnalyzed = Math.max(0, relevantItems.length - pending.length);
 
       // Two thumbnails at a time keeps network use moving without saturating
       // the Android WebView/main interface.
@@ -1298,11 +1321,18 @@ function App() {
 
         if (shouldPublish) {
           setAiFingerprints({ ...next });
-          setAiScanMessage(
-            limit === null
-              ? `Analizando en segundo plano · ${Math.min(mediaItems.length, alreadyAnalyzed + processed)} de ${mediaItems.length}`
-              : `Estudiando en segundo plano · ${processed} de ${candidates.length}`,
-          );
+          const progress = limit === null
+            ? `${Math.min(relevantItems.length, alreadyAnalyzed + processed)} de ${relevantItems.length}`
+            : `${processed} de ${candidates.length}`;
+          const message = mode === 'quality'
+            ? `Revisando calidad · ${progress} fotos`
+            : mode === 'similar'
+              ? `Buscando similares · ${progress} archivos`
+              : `Analizando en segundo plano · ${progress} archivos`;
+          setAiScanMessage(message);
+          if (mode === 'similar' || mode === 'quality') {
+            setAiModuleMessages((previous) => ({ ...previous, [mode]: message }));
+          }
           processedSincePublish = 0;
           lastUiPublishAt = now;
         }
@@ -1318,20 +1348,26 @@ function App() {
       setAiFingerprints({ ...next });
       saveAiVisualCache(next);
 
-      setAiScanMessage('Calculando similares en segundo plano…');
-      const groups = await buildAiSimilarGroupsInBackground(mediaItems, next);
-      setAiSimilarGroups(groups);
+      // Quality never triggers the expensive visual-similarity regrouping.
+      if (mode !== 'quality') {
+        setAiScanMessage('Calculando grupos similares en segundo plano…');
+        const groups = await buildAiSimilarGroupsInBackground(mediaItems, next);
+        setAiSimilarGroups(groups);
+      }
 
       const failed = candidates.length - analyzed;
-      setAiScanMessage(
-        limit === null
-          ? failed
-            ? `Análisis terminado · ${analyzed} estudiados · ${failed} no pudieron leerse.`
-            : 'Análisis completo · biblioteca visual al día.'
-          : analyzed
-            ? `${analyzed} archivo${analyzed === 1 ? '' : 's'} estudiado${analyzed === 1 ? '' : 's'} en segundo plano.`
-            : 'No se pudieron estudiar nuevos archivos en esta pasada.',
-      );
+      const scope = mode === 'quality' ? 'Calidad' : mode === 'similar' ? 'Similares' : 'Análisis';
+      const message = limit === null
+        ? failed
+          ? `${scope} terminado · ${analyzed} estudiados · ${failed} sin lectura.`
+          : `${scope} completo · archivos al día.`
+        : analyzed
+          ? `${analyzed} archivo${analyzed === 1 ? '' : 's'} estudiado${analyzed === 1 ? '' : 's'} en segundo plano.`
+          : 'No se pudieron estudiar nuevos archivos en esta pasada.';
+      setAiScanMessage(message);
+      if (mode === 'similar' || mode === 'quality') {
+        setAiModuleMessages((previous) => ({ ...previous, [mode]: message }));
+      }
     } finally {
       aiScanInFlightRef.current = false;
       setAiScanning(false);
@@ -6360,9 +6396,9 @@ function App() {
                             event.stopPropagation();
                             void loadDuplicateGroups(true);
                           }}
-                          disabled={duplicateBusy || aiScanning}
+                          disabled={duplicateBusy || aiScanning || uploading || Boolean(nativeUploadStatus?.active)}
                         >
-                          {duplicateBusy ? 'ANALIZANDO…' : 'ANALIZAR'}
+                          {duplicateBusy ? 'ANALIZANDO DUPLICADOS…' : 'ANALIZAR DUPLICADOS'}
                         </button>
                       </div>
                     </div>
@@ -6519,11 +6555,11 @@ function App() {
                       <p>
                         {aiScanning && (aiRunMode === 'similar' || aiRunMode === 'all')
                           ? aiScanMessage || 'Analizando…'
-                          : aiSimilarGroups.length
+                          : aiModuleMessages.similar || (aiSimilarGroups.length
                             ? 'Grupos para revisar'
                             : analyzedCount
                               ? 'Sin coincidencias cercanas'
-                              : 'Esperando análisis'}
+                              : 'Esperando análisis')
                       </p>
                       <div className="aiModuleActions">
                         <button
@@ -6532,9 +6568,9 @@ function App() {
                             event.stopPropagation();
                             void runAiVisualScan(null, 'similar');
                           }}
-                          disabled={aiScanning || duplicateBusy}
+                          disabled={aiScanning || duplicateBusy || uploading || Boolean(nativeUploadStatus?.active)}
                         >
-                          {aiScanning && aiRunMode === 'similar' ? 'ANALIZANDO…' : 'ANALIZAR'}
+                          {aiScanning && aiRunMode === 'similar' ? 'ANALIZANDO SIMILARES…' : 'ANALIZAR SIMILARES'}
                         </button>
                       </div>
                     </div>
@@ -6669,11 +6705,11 @@ function App() {
                       <p>
                         {aiScanning && (aiRunMode === 'quality' || aiRunMode === 'all')
                           ? aiScanMessage || 'Analizando…'
-                          : qualityItems.length
+                          : aiModuleMessages.quality || (qualityItems.length
                             ? 'Fotos con señales para revisar'
                             : analyzedCount
                               ? 'Sin alertas importantes'
-                              : 'Esperando análisis'}
+                              : 'Esperando análisis')
                       </p>
                       <div className="aiModuleActions">
                         <button
@@ -6682,9 +6718,9 @@ function App() {
                             event.stopPropagation();
                             void runAiVisualScan(null, 'quality');
                           }}
-                          disabled={aiScanning || duplicateBusy}
+                          disabled={aiScanning || duplicateBusy || uploading || Boolean(nativeUploadStatus?.active)}
                         >
-                          {aiScanning && aiRunMode === 'quality' ? 'ANALIZANDO…' : 'ANALIZAR'}
+                          {aiScanning && aiRunMode === 'quality' ? 'ANALIZANDO CALIDAD…' : 'ANALIZAR CALIDAD'}
                         </button>
                       </div>
                     </div>
