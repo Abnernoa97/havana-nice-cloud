@@ -544,6 +544,52 @@ function formatReclaimableSpace(value: number) {
   return `${value} B`;
 }
 
+type MediaMutationKeyField = 'trashedKeys' | 'deletedKeys';
+
+// A successful HTTP response must account for every requested key.
+// Missing or malformed acknowledgements must NEVER be displayed as success.
+function validateMediaMutationBatch(
+  payload: unknown,
+  requestedKeys: string[],
+  successField: MediaMutationKeyField,
+): { succeeded: string[]; failed: Array<{ key: string; error: string }> } {
+  const unconfirmed = () => ({
+    succeeded: [] as string[],
+    failed: requestedKeys.map((key) => ({ key, error: 'unconfirmed_server_response' })),
+  });
+  if (!payload || typeof payload !== 'object') return unconfirmed();
+  const data = payload as Record<string, unknown>;
+  const successes = data[successField];
+  const errors = data.failed;
+  if (!Array.isArray(successes) || !Array.isArray(errors)) return unconfirmed();
+
+  const allowed = new Set(requestedKeys);
+  const accountedFor = new Set<string>();
+  const succeeded: string[] = [];
+  const failed: Array<{ key: string; error: string }> = [];
+
+  for (const key of successes) {
+    if (typeof key !== 'string' || !allowed.has(key) || accountedFor.has(key)) return unconfirmed();
+    succeeded.push(key);
+    accountedFor.add(key);
+  }
+  for (const entry of errors) {
+    if (!entry || typeof entry !== 'object') return unconfirmed();
+    const failure = entry as Record<string, unknown>;
+    if (
+      typeof failure.key !== 'string' ||
+      !allowed.has(failure.key) ||
+      accountedFor.has(failure.key)
+    ) return unconfirmed();
+    failed.push({ key: failure.key, error: typeof failure.error === 'string' ? failure.error : 'operation_failed' });
+    accountedFor.add(failure.key);
+  }
+  for (const key of requestedKeys) {
+    if (!accountedFor.has(key)) failed.push({ key, error: 'unconfirmed_server_result' });
+  }
+  return { succeeded, failed };
+}
+
 function formatDuration(value: number | undefined) {
   if (!value || !Number.isFinite(value) || value <= 0) return '';
   const total = Math.round(value);
@@ -1215,13 +1261,9 @@ function App() {
           continue;
         }
 
-        const data = await response.json().catch(() => ({})) as {
-          trashedKeys?: string[];
-          failed?: Array<{ key: string; error: string }>;
-        };
-
-        trashedKeys.push(...(data.trashedKeys ?? []));
-        failures.push(...(data.failed ?? []));
+        const result = validateMediaMutationBatch(await response.json().catch(() => null), chunk, 'trashedKeys');
+        trashedKeys.push(...result.succeeded);
+        failures.push(...result.failed);
       }
 
       if (trashedKeys.length) {
@@ -1244,6 +1286,8 @@ function App() {
             : `${trashedKeys.length} duplicados movidos a Papelera.`,
       );
 
+      void loadPrivateData();
+      void loadTrashItems();
       window.setTimeout(() => void loadDuplicateGroups(false), 250);
     } finally {
       setDuplicateCleaningGroupId(null);
@@ -3818,13 +3862,38 @@ function App() {
           continue;
         }
 
-        const data = await response.json().catch(() => ({})) as {
+        const data = await response.json().catch(() => null) as {
           restored?: MediaRecord[];
           failed?: Array<{ key: string; error: string }>;
-        };
+        } | null;
 
-        restoredItems.push(...(data.restored ?? []));
-        failures.push(...(data.failed ?? []));
+        if (
+          !data ||
+          !Array.isArray(data.restored) ||
+          !Array.isArray(data.failed) ||
+          data.restored.some((item) => !item || !chunk.includes(item.key)) ||
+          data.failed.some((item) => !item || !chunk.includes(item.key))
+        ) {
+          chunk.forEach((key) => failures.push({ key, error: 'unconfirmed_restore' }));
+          continue;
+        }
+
+        const confirmed = new Set<string>();
+        data.restored.forEach((item) => {
+          if (!confirmed.has(item.key)) {
+            restoredItems.push(item);
+            confirmed.add(item.key);
+          }
+        });
+        data.failed.forEach((item) => {
+          if (!confirmed.has(item.key)) {
+            failures.push(item);
+            confirmed.add(item.key);
+          }
+        });
+        chunk.filter((key) => !confirmed.has(key)).forEach((key) => {
+          failures.push({ key, error: 'unconfirmed_restore' });
+        });
       }
 
       const restoredMap = new Map(restoredItems.map((item) => [item.key, item]));
@@ -3854,6 +3923,8 @@ function App() {
             : `${restoredItems.length} archivos restaurados.`,
       );
 
+      void loadPrivateData();
+      void loadTrashItems();
       return restoredItems.length > 0;
     } finally {
       setTrashBusy(false);
@@ -3905,13 +3976,9 @@ function App() {
           continue;
         }
 
-        const data = await response.json().catch(() => ({})) as {
-          deletedKeys?: string[];
-          failed?: Array<{ key: string; error: string }>;
-        };
-
-        deletedKeys.push(...(data.deletedKeys ?? []));
-        failures.push(...(data.failed ?? []));
+        const result = validateMediaMutationBatch(await response.json().catch(() => null), chunk, 'deletedKeys');
+        deletedKeys.push(...result.succeeded);
+        failures.push(...result.failed);
       }
 
       const failedKeys = new Set(failures.map((entry) => entry.key));
@@ -3938,6 +4005,7 @@ function App() {
       // Google can report the old quota for a short time after a permanent Drive delete,
       // so refresh now and again after propagation windows.
       void loadPrivateData();
+      void loadTrashItems();
       void refreshStorageQuotas(true);
       window.setTimeout(() => void refreshStorageQuotas(true), 5_000);
       window.setTimeout(() => void refreshStorageQuotas(true), 20_000);
@@ -4002,13 +4070,9 @@ function App() {
         continue;
       }
 
-      const data = await response.json().catch(() => ({})) as {
-        trashedKeys?: string[];
-        failed?: Array<{ key: string; error: string }>;
-      };
-
-      deletedKeys.push(...(data.trashedKeys ?? []));
-      failures.push(...(data.failed ?? []));
+      const result = validateMediaMutationBatch(await response.json().catch(() => null), chunk, 'trashedKeys');
+      deletedKeys.push(...result.succeeded);
+      failures.push(...result.failed);
     }
 
     const failedKeys = new Set(failures.map((entry) => entry.key));
@@ -4032,6 +4096,7 @@ function App() {
           : `${deletedKeys.length} archivos movidos a Papelera.`,
     );
 
+    void loadPrivateData();
     void loadTrashItems();
   }
 
