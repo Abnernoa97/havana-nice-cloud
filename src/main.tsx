@@ -5603,7 +5603,8 @@ function App() {
           const fingerprint = aiFingerprints[item.key];
           return fingerprint &&
             fingerprint.size === item.size &&
-            fingerprint.mimeType === item.mimeType;
+            fingerprint.mimeType === item.mimeType &&
+            fingerprint.analysisVersion === 2;
         }).length;
         const analysisPercent = mediaItems.length
           ? Math.round((analyzedCount / mediaItems.length) * 100)
@@ -5657,7 +5658,6 @@ function App() {
                     ? 'ANALIZANDO TODO…'
                     : 'ANALIZAR TODO DE INICIO A FIN'}
                 </button>
-                {aiScanMessage && <small className="aiScanMessage">{aiScanMessage}</small>}
               </section>
 
               <section className="aiModuleSection">
