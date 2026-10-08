@@ -960,6 +960,7 @@ function App() {
     () => loadAiVisualCache(),
   );
   const [aiSimilarGroups, setAiSimilarGroups] = useState<AiSimilarGroup[]>([]);
+  const [aiSimilarRefreshTick, setAiSimilarRefreshTick] = useState(0);
   const [aiScanning, setAiScanning] = useState(false);
   const [aiScanMessage, setAiScanMessage] = useState('');
   const [aiRunMode, setAiRunMode] = useState<'all' | 'similar' | 'quality' | null>(null);
@@ -1475,6 +1476,7 @@ function App() {
     setAiReviewSelectedKeys((current) => current.filter((key) => !keySet.has(key)));
     setDuplicateGroups((current) => current.flatMap((group) => {
       const remaining = group.items.filter((item) => !keySet.has(item.key));
+      if (remaining.length === group.items.length) return [group];
       if (remaining.length < 2) return [];
       const total = remaining.reduce((sum, item) => sum + item.size, 0);
       const largest = Math.max(...remaining.map((item) => item.size));
@@ -1485,6 +1487,15 @@ function App() {
         reclaimableBytes: Math.max(0, total - largest),
       }];
     }));
+    // Remove affected cards immediately. Do not rerun all similarity pairs
+    // while several items are being processed by the background trash queue.
+    setAiSimilarGroups((current) => {
+      if (!current.some((group) => group.items.some((item) => keySet.has(item.key)))) return current;
+      return current.flatMap((group) => {
+        const remaining = group.items.filter((item) => !keySet.has(item.key));
+        return remaining.length >= 2 ? [{ ...group, items: remaining }] : [];
+      });
+    });
     flashGalleryMessage(
       uniqueKeys.length === 1
         ? 'Moviendo archivo a Papelera en segundo plano…'
@@ -1581,6 +1592,8 @@ function App() {
             privateDataReadVersionRef.current += 1;
             void loadPrivateData();
             void loadTrashItems();
+            // Rebuild visual groups just once after the complete series.
+            setAiSimilarRefreshTick((current) => current + 1);
             if (mediaTrashNeedsDuplicateRefreshRef.current) {
               mediaTrashNeedsDuplicateRefreshRef.current = false;
               void loadDuplicateGroups(false);
@@ -1971,25 +1984,32 @@ function App() {
 
   useEffect(() => {
     let cancelled = false;
-
+    let debounceTimer: number | null = null;
     if (!mediaItems.length) {
-      setAiSimilarGroups([]);
-      return () => {
-        cancelled = true;
-      };
+      setAiSimilarGroups((current) => current.length ? [] : current);
+      return () => { cancelled = true; };
     }
 
-    void buildAiSimilarGroupsInBackground(
-      mediaItems,
-      aiFingerprintRef.current,
-    ).then((groups) => {
-      if (!cancelled) setAiSimilarGroups(groups);
-    });
+    // The queue already patched only the affected cards. Avoid spawning
+    // multiple expensive similarity workers during rapid-fire deletions.
+    if (mediaTrashJobsRef.current > 0) return () => { cancelled = true; };
+
+    debounceTimer = window.setTimeout(() => {
+      void buildAiSimilarGroupsInBackground(
+        mediaItems,
+        aiFingerprintRef.current,
+      ).then((groups) => {
+        if (!cancelled && mediaTrashJobsRef.current === 0) {
+          setAiSimilarGroups(groups);
+        }
+      });
+    }, 420);
 
     return () => {
       cancelled = true;
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
     };
-  }, [mediaItems]);
+  }, [mediaItems, aiSimilarRefreshTick]);
 
   useEffect(() => {
     if (!showAiPanel) return;
