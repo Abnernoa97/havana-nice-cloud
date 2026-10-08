@@ -101,7 +101,8 @@ interface MediaRecord {
 function formatStorage(value: number | null) {
   if (value === null) return '—';
   const gigabytes = value / 1024 / 1024 / 1024;
-  return `${gigabytes.toFixed(gigabytes >= 10 ? 0 : 1)} GB`;
+  const decimals = gigabytes >= 1 ? 2 : 3;
+  return `${gigabytes.toFixed(decimals)} GB`;
 }
 
 function formatFileSize(value: number) {
@@ -2966,8 +2967,13 @@ function App() {
       );
 
       // Quota/catalog reconciliation is background-only; never block navigation.
+      // Google can report the old quota for a short time after a permanent Drive delete,
+      // so refresh now and again after propagation windows.
       void loadPrivateData();
       void refreshStorageQuotas(true);
+      window.setTimeout(() => void refreshStorageQuotas(true), 5_000);
+      window.setTimeout(() => void refreshStorageQuotas(true), 20_000);
+      window.setTimeout(() => void refreshStorageQuotas(true), 60_000);
     } finally {
       setTrashBusy(false);
     }
