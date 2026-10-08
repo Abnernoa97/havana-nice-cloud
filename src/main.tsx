@@ -4680,6 +4680,14 @@ function App() {
                       <strong>{trashSelectedKeys.length}</strong>
                       <div className="gallerySelectionActions">
                         <button
+                          className="trashSelectAllAction"
+                          onClick={() => setTrashSelectedKeys(trashItems.map((item) => item.key))}
+                          disabled={trashBusy || trashSelectedKeys.length === trashItems.length}
+                          aria-label="Seleccionar todos los archivos de la Papelera"
+                        >
+                          TODO
+                        </button>
+                        <button
                           className="trashRestoreAction"
                           onClick={() => void restoreTrashItems(trashSelectedKeys)}
                           disabled={trashBusy}
