@@ -1605,6 +1605,124 @@ export default {
       return json({ deletedKeys, failed });
     }
 
+    if (url.pathname === '/api/media/duplicates' && request.method === 'GET') {
+      const store = googleStore(env);
+      let items = (await store.listMedia()).filter((item) => !item.trashedAt);
+
+      // Older records predate checksum capture. Enrich a small batch per request so
+      // analysis stays responsive and never blocks normal gallery work.
+      const missing = items
+        .filter((item) => !item.sha256Checksum && !item.md5Checksum)
+        .slice(0, 36);
+
+      const byAccount = new Map<string, MediaRecord[]>();
+      missing.forEach((item) => {
+        const list = byAccount.get(item.accountId) ?? [];
+        list.push(item);
+        byAccount.set(item.accountId, list);
+      });
+
+      let enriched = 0;
+
+      for (const [accountId, accountItems] of byAccount.entries()) {
+        const account = await store.getStoredGoogleAccount(accountId);
+        if (!account) continue;
+
+        try {
+          const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+
+          for (let offset = 0; offset < accountItems.length; offset += 6) {
+            const batch = accountItems.slice(offset, offset + 6);
+            const results = await Promise.all(
+              batch.map(async (item) => {
+                try {
+                  const metadata = await getDriveFileMetadata(accessToken, item.remoteId);
+                  const updated: MediaRecord = {
+                    ...item,
+                    name: metadata.name?.trim() || item.name,
+                    size: Number(metadata.size ?? item.size) || item.size,
+                    mimeType: metadata.mimeType || item.mimeType,
+                    driveModifiedAt: metadata.modifiedTime ?? item.driveModifiedAt ?? null,
+                    md5Checksum: metadata.md5Checksum ?? null,
+                    sha256Checksum: metadata.sha256Checksum ?? null,
+                  };
+                  await store.updateMedia(updated);
+                  return Boolean(updated.sha256Checksum || updated.md5Checksum);
+                } catch (error) {
+                  console.error('Duplicate checksum enrichment failed', item.key, error);
+                  return false;
+                }
+              }),
+            );
+
+            enriched += results.filter(Boolean).length;
+          }
+        } catch (error) {
+          console.error('Duplicate account scan failed', accountId, error);
+        }
+      }
+
+      if (enriched > 0) {
+        items = (await store.listMedia()).filter((item) => !item.trashedAt);
+      }
+
+      const groupsByChecksum = new Map<string, MediaRecord[]>();
+      for (const item of items) {
+        const checksum = item.sha256Checksum
+          ? `sha256:${item.sha256Checksum}`
+          : item.md5Checksum
+            ? `md5:${item.md5Checksum}`
+            : null;
+
+        if (!checksum) continue;
+        const group = groupsByChecksum.get(checksum) ?? [];
+        group.push(item);
+        groupsByChecksum.set(checksum, group);
+      }
+
+      const groups = Array.from(groupsByChecksum.entries())
+        .filter(([, group]) => group.length > 1)
+        .map(([checksum, group]) => {
+          const sorted = [...group].sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt));
+          const totalBytes = sorted.reduce((sum, item) => sum + item.size, 0);
+          const keepBytes = sorted.reduce((largest, item) => Math.max(largest, item.size), 0);
+
+          return {
+            id: checksum,
+            kind: 'exact' as const,
+            count: sorted.length,
+            reclaimableBytes: Math.max(0, totalBytes - keepBytes),
+            items: sorted.map((item) => ({
+              key: item.key,
+              remoteId: item.remoteId,
+              accountId: item.accountId,
+              accountEmail: item.accountEmail,
+              name: item.name,
+              size: item.size,
+              mimeType: item.mimeType,
+              folderKey: item.folderKey,
+              uploadedAt: item.uploadedAt,
+            })),
+          };
+        })
+        .sort((a, b) => b.reclaimableBytes - a.reclaimableBytes);
+
+      const remaining = items.filter(
+        (item) => !item.sha256Checksum && !item.md5Checksum,
+      ).length;
+
+      return json({
+        engine: 'google-drive-checksum',
+        groups,
+        enriched,
+        remaining,
+        checked: items.length - remaining,
+        total: items.length,
+        duplicateFiles: groups.reduce((sum, group) => sum + group.count, 0),
+        reclaimableBytes: groups.reduce((sum, group) => sum + group.reclaimableBytes, 0),
+      });
+    }
+
     if (url.pathname === '/api/media/duplicates' && request.method === 'POST') {
       const body = await request.json().catch(() => null) as {
         files?: Array<{
