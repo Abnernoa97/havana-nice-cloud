@@ -8797,3 +8797,70 @@ button.aiModuleCard:active {
     border-radius: 12px;
   }
 }
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — AI ANALYSIS CONTROLS
+   One full-run control + independent module controls.
+   ========================================================= */
+
+.aiModuleCard.active {
+  display: flex;
+  flex-direction: column;
+}
+
+.aiModuleCard.active > p {
+  min-height: 30px;
+}
+
+.aiModuleActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 13px;
+}
+
+.aiModuleActions button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: #e8f3f9;
+  color: #126a9c;
+  font-family: inherit;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: .045em;
+}
+
+.aiModuleActions button.secondary {
+  min-width: 44px;
+  background: #f0f2f4;
+  color: #737c83;
+}
+
+.aiModuleActions button:disabled {
+  opacity: .48;
+}
+
+.aiModuleActions button:active:not(:disabled) {
+  opacity: .64;
+}
+
+@media (max-width: 520px) {
+  .aiModuleCard.active {
+    min-height: 190px;
+  }
+
+  .aiModuleActions {
+    padding-top: 11px;
+  }
+
+  .aiModuleActions button {
+    min-height: 32px;
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 7px;
+  }
+}
