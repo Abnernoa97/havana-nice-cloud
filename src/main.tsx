@@ -7303,11 +7303,22 @@ function App() {
                                     : 'Lista para sincronizar'}
                                 </small>
                               ) : (
-                                <button onClick={() => authorizeFullDrive(account)}>
+                                <button onClick={() => authorizeFullDrive(account)} disabled={driveSyncing}>
                                   AUTORIZAR
                                 </button>
                               )}
                             </div>
+                            {account.fullDriveAccess && (
+                              <button
+                                type="button"
+                                className="galaxyAccountRenewAccess"
+                                aria-label={`Renovar autorización de Google Drive para ${account.email}`}
+                                onClick={() => authorizeFullDrive(account)}
+                                disabled={driveSyncing}
+                              >
+                                RENOVAR ACCESO DE GOOGLE
+                              </button>
+                            )}
                           </div>
                         </article>
                       );
