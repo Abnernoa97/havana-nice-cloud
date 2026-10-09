@@ -6633,7 +6633,7 @@ function App() {
                             ? 'Grupos para revisar'
                             : analyzedCount
                               ? 'Sin coincidencias cercanas'
-                              : 'Esperando análisis')
+                              : 'Esperando análisis')}
                       </p>
                       <div className="aiModuleActions">
                         <button
@@ -6785,7 +6785,7 @@ function App() {
                             ? 'Fotos con señales para revisar'
                             : analyzedCount
                               ? 'Sin alertas importantes'
-                              : 'Esperando análisis')
+                              : 'Esperando análisis')}
                       </p>
                       <div className="aiModuleActions">
                         <button
