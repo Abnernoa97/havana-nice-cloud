@@ -60,6 +60,7 @@ interface GoogleAccount {
   quotaLimit: number | null;
   quotaUsage: number | null;
   connectedAt: string;
+  lastOAuthAuthorizationAt?: string | null;
   driveScope?: string;
   fullDriveAccess?: boolean;
   rootRemoteId?: string | null;
@@ -7276,6 +7277,15 @@ function App() {
 
                 <section className="galaxyProfileSection">
                   <h2>Almacenamiento por cuenta</h2>
+                  <div className="galaxyRenewSummary" role="status">
+                    <strong>
+                      {googleAccounts.filter((account) => account.fullDriveAccess && account.lastOAuthAuthorizationAt).length}
+                      {' de '}
+                      {googleAccounts.filter((account) => account.fullDriveAccess).length}
+                      {' autorizaciones registradas'}
+                    </strong>
+                    <small>Solo se puede confirmar automáticamente una autorización realizada desde esta actualización. Las anteriores pueden estar funcionando aunque no tengan fecha registrada.</small>
+                  </div>
                   <div className="galaxyAccountsCard">
                     {googleAccounts.map((account) => {
                       const total = account.quotaLimit ?? 0;
@@ -7309,15 +7319,25 @@ function App() {
                               )}
                             </div>
                             {account.fullDriveAccess && (
-                              <button
-                                type="button"
-                                className="galaxyAccountRenewAccess"
-                                aria-label={`Renovar autorización de Google Drive para ${account.email}`}
-                                onClick={() => authorizeFullDrive(account)}
-                                disabled={driveSyncing}
-                              >
-                                RENOVAR ACCESO DE GOOGLE
-                              </button>
+                              <>
+                                <div className={`galaxyRenewIndicator ${account.lastOAuthAuthorizationAt ? 'confirmed' : 'unconfirmed'}`}>
+                                  <b>{account.lastOAuthAuthorizationAt ? '✓ AUTORIZACIÓN RENOVADA' : 'RENOVACIÓN SIN REGISTRO'}</b>
+                                  <small>
+                                    {account.lastOAuthAuthorizationAt
+                                      ? `Confirmada por Google el ${new Date(account.lastOAuthAuthorizationAt).toLocaleString('es-MX')}`
+                                      : 'Esta cuenta puede estar renovada; aún no hay fecha guardada.'}
+                                  </small>
+                                </div>
+                                <button
+                                  type="button"
+                                  className={`galaxyAccountRenewAccess ${account.lastOAuthAuthorizationAt ? 'isRenewed' : ''}`}
+                                  aria-label={`Renovar autorización de Google Drive para ${account.email}`}
+                                  onClick={() => authorizeFullDrive(account)}
+                                  disabled={driveSyncing}
+                                >
+                                  {account.lastOAuthAuthorizationAt ? 'RENOVAR NUEVAMENTE' : 'RENOVAR ACCESO DE GOOGLE'}
+                                </button>
+                              </>
                             )}
                           </div>
                         </article>
