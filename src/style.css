@@ -6233,6 +6233,58 @@ button.viewerMediaSurface {
   opacity: .62;
 }
 
+.galaxyRenewSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0 4px 12px;
+  padding: 11px 13px;
+  background: #f7fafc;
+  border: 1px solid #e2eaf0;
+  border-radius: 14px;
+}
+.galaxyRenewSummary strong {
+  color: #27688e;
+  font-size: 12px;
+  font-weight: 700;
+}
+.galaxyRenewSummary small {
+  color: #7b8790;
+  font-size: 10px;
+  line-height: 1.55;
+}
+.galaxyRenewIndicator {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  margin-top: 10px;
+  border-radius: 12px;
+}
+.galaxyRenewIndicator.confirmed {
+  background: #edf8f0;
+  color: #237446;
+}
+.galaxyRenewIndicator.unconfirmed {
+  background: #fff7e9;
+  color: #96631b;
+}
+.galaxyRenewIndicator b {
+  font-size: 10px;
+  letter-spacing: .035em;
+  font-weight: 700;
+}
+.galaxyRenewIndicator small {
+  font-size: 10px;
+  opacity: .85;
+  line-height: 1.4;
+}
+.galaxyAccountRenewAccess.isRenewed {
+  background: transparent;
+  border-color: transparent;
+  color: #788c98;
+  font-weight: 600;
+}
 .galaxyAccountRenewAccess {
   display: block;
   width: 100%;
