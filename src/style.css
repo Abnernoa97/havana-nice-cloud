@@ -6232,6 +6232,32 @@ button.viewerMediaSurface {
 .galaxyAccountAccess > button:active {
   opacity: .62;
 }
+
+.galaxyAccountRenewAccess {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  margin-top: 10px;
+  padding: 7px 12px;
+  border: 1px solid #d6e7f0;
+  border-radius: 10px;
+  background: #f4f9fc;
+  color: #12639c;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-align: center;
+  cursor: pointer;
+}
+
+.galaxyAccountRenewAccess:active:not(:disabled) {
+  background: #e3f0f8;
+}
+
+.galaxyAccountRenewAccess:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
 /* HN deploy trigger — full Google Drive sync */
 /* drive auto-sync branch build */
 /* HN deploy trigger — Drive auto-sync */
