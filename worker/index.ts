@@ -8,6 +8,9 @@ interface StoredGoogleAccount {
   quotaLimit: number | null;
   quotaUsage: number | null;
   connectedAt: string;
+  // Persisted only after Google successfully exchanges a new OAuth consent.
+  // Older connected accounts intentionally remain unconfirmed.
+  lastOAuthAuthorizationAt?: string | null;
   driveScope?: string;
   fullDriveAccess?: boolean;
   rootRemoteId?: string | null;
@@ -21,6 +24,9 @@ interface PublicGoogleAccount {
   quotaLimit: number | null;
   quotaUsage: number | null;
   connectedAt: string;
+  // Persisted only after Google successfully exchanges a new OAuth consent.
+  // Older connected accounts intentionally remain unconfirmed.
+  lastOAuthAuthorizationAt?: string | null;
   driveScope?: string;
   fullDriveAccess?: boolean;
   rootRemoteId?: string | null;
@@ -3018,6 +3024,7 @@ export default {
           quotaLimit: Number.isFinite(quotaLimit) ? quotaLimit : null,
           quotaUsage: Number.isFinite(quotaUsage) ? quotaUsage : null,
           connectedAt: previousAccount?.connectedAt ?? new Date().toISOString(),
+          lastOAuthAuthorizationAt: new Date().toISOString(),
           driveScope: grantedScope,
           fullDriveAccess: grantedScope.split(/\s+/).includes(DRIVE_SCOPE),
           rootRemoteId: previousAccount?.rootRemoteId ?? null,
