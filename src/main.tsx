@@ -1185,7 +1185,6 @@ function ViewerPhotoSurface({
       setControlsVisible(true);
       return;
     }
-    tapRef.current = { time: now, x: event.clientX, y: event.clientY };
     cancelTap();
     tapRef.current = { time: now, x: event.clientX, y: event.clientY };
     tapTimerRef.current = window.setTimeout(() => {
@@ -1198,7 +1197,7 @@ function ViewerPhotoSurface({
   return (
     <div
       ref={surfaceRef}
-      className={\`viewerMediaSurface photoSurface \${isActive && isZoomed ? 'is-zoomed' : ''}\`}
+      className={`viewerMediaSurface photoSurface ${isActive && isZoomed ? 'is-zoomed' : ''}`}
       onClick={handleTap}
       onPointerDown={(event) => {
         if (!isActive || event.pointerType !== 'mouse' || viewRef.current.scale <= 1.015) return;
@@ -1226,7 +1225,7 @@ function ViewerPhotoSurface({
       <img
         ref={previewRef}
         className="viewerImage viewerImagePreview"
-        src={\`/api/media/\${encodeURIComponent(item.key)}/thumbnail\`}
+        src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
         alt=""
         aria-hidden="true"
         decoding="async"
@@ -1236,8 +1235,8 @@ function ViewerPhotoSurface({
       {isActive && (
         <img
           ref={fullImageRef}
-          className={\`viewerImage viewerImageFull \${originalReady ? 'is-ready' : ''}\`}
-          src={\`/api/media/\${encodeURIComponent(item.key)}/content\`}
+          className={`viewerImage viewerImageFull ${originalReady ? 'is-ready' : ''}`}
+          src={`/api/media/${encodeURIComponent(item.key)}/content`}
           alt={item.name}
           decoding="async"
           loading="eager"
