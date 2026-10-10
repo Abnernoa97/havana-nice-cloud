@@ -1501,6 +1501,16 @@ function App() {
   } | null>(null);
   const viewerCarouselRef = useRef<HTMLDivElement>(null);
   const viewerVideoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+  // Pausing hidden WebView videos prevents decoding and audio work in the
+  // background; playback remains user-controlled on returning to the app.
+  useEffect(() => {
+    const pauseWhenHidden = () => {
+      if (document.visibilityState !== 'hidden') return;
+      Object.values(viewerVideoRefs.current).forEach((video) => video?.pause());
+    };
+    document.addEventListener('visibilitychange', pauseWhenHidden);
+    return () => document.removeEventListener('visibilitychange', pauseWhenHidden);
+  }, []);
   const viewerNeedsPositionRef = useRef(false);
   const viewerScrollTimerRef = useRef<number | null>(null);
   const viewerSettledIndexRef = useRef<number | null>(null);
@@ -6651,10 +6661,15 @@ function App() {
                         onLoadedMetadata={(event) => {
                           const duration = event.currentTarget.duration;
                           if (Number.isFinite(duration) && duration > 0) {
-                            setVideoDurations((current) => ({
-                              ...current,
-                              [item.key]: duration,
-                            }));
+                            setVideoDurations((current) => {
+                              if (current[item.key] === duration) return current;
+                              const next = { ...current, [item.key]: duration };
+                              // Only recent viewed videos need duration labels.
+                              // Avoid retaining an unbounded metadata map.
+                              const keys = Object.keys(next);
+                              if (keys.length > 256) delete next[keys[0]];
+                              return next;
+                            });
                             if (isActive) setViewerDuration(duration);
                           }
                         }}
