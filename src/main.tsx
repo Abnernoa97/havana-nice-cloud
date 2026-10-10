@@ -2271,6 +2271,17 @@ function App() {
     const isLatestRead = () => readVersion === privateDataReadVersionRef.current;
     const visibleRecords = (records: MediaRecord[]) =>
       records.filter((item) => !mediaTrashPendingRef.current.has(item.key));
+    if (!navigator.onLine) {
+      const local = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null);
+      if (local && isLatestRead()) {
+        setOfflineMode(true);
+        setGoogleStatus(local.google);
+        setGoogleAccounts(local.accounts);
+        setFolders(local.folders);
+        setMediaItems(visibleRecords(local.items));
+        return;
+      }
+    }
     const bootstrapResponse = await fetch('/api/bootstrap', {
       credentials: 'same-origin',
     }).catch(() => null);
@@ -2888,6 +2899,20 @@ function App() {
     window.addEventListener('appinstalled', handleInstalled);
 
     void (async () => {
+      // No network detected: open the explicitly enabled local library
+      // immediately instead of waiting for an HTTP request to time out.
+      if (!navigator.onLine) {
+        const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null);
+        if (cached) {
+          setAuth({configured: true, authenticated: true});
+          setOfflineMode(true);
+          setGoogleStatus(cached.google);
+          setGoogleAccounts(cached.accounts);
+          setFolders(cached.folders);
+          setMediaItems(cached.items);
+          return;
+        }
+      }
       try {
         const controller = new AbortController();
         const timeout = window.setTimeout(()=>controller.abort(), 9000);
