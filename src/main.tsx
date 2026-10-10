@@ -1117,6 +1117,7 @@ function ViewerPhotoSurface({
       }
     };
     const onEnd = (event: TouchEvent) => {
+      const wasPinching = gestureRef.current?.kind === 'pinch';
       if (event.touches.length >= 2) {
         startPinch(event.touches);
         return;
@@ -1128,8 +1129,9 @@ function ViewerPhotoSurface({
         gestureRef.current = null;
         if (viewRef.current.scale <= 1.045) updateView(1, 0, 0);
       }
-      // A touchend from a pinch must never trigger double-tap zoom.
-      if (event.changedTouches.length && suppressClickRef.current) suppressClickRef.current = Date.now();
+      // A pinch-generated click must not count as one of the double taps.
+      // Ordinary taps after a pinch must still be allowed.
+      if (wasPinching) suppressClickRef.current = Date.now();
     };
     surface.addEventListener('touchstart', onStart, { passive: false });
     surface.addEventListener('touchmove', onMove, { passive: false });
