@@ -1411,6 +1411,16 @@ article > span {
   align-items: start;
 }
 
+/* HAVANA CLOUD 2: preserve the unmounted rows' scroll space in large albums.
+   This is a grid child spanning all columns, not a selectable media tile. */
+.contentCollection > .galleryVirtualSpacer {
+  grid-column: 1 / -1;
+  min-width: 0;
+  width: 100%;
+  pointer-events: none;
+  overflow: hidden;
+}
+
 .contentTile {
   min-width: 0;
   margin: 0;
