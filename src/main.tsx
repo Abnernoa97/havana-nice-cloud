@@ -2289,7 +2289,11 @@ function App() {
       setGoogleAccounts(data.accounts);
       setFolders((current) => retainUnchangedCatalogRecords(current, data.folders));
       setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
-      void saveOfflineCatalog(data).catch(() => { /* Optional local storage. */ });
+      void saveOfflineCatalog(data)
+        .then(async () => {
+          if ((await offlineSettings()).enabled) await pruneOfflineFiles(data.items);
+        })
+        .catch(() => { /* Optional local storage. */ });
       return;
     }
 
@@ -5768,6 +5772,9 @@ function App() {
     }
     try {
       await changeOfflineSettings({enabled: true});
+      // Best effort only: some Android WebViews deny persistent storage.
+      // The UI never promises retention if the platform refuses it.
+      void navigator.storage?.persist?.().catch(() => false);
       await loadPrivateData();
       await refreshOfflineOverview(mediaItems);
       setOfflineNote('Biblioteca offline activada. Pulsa Sincronizar para preparar tus fotos.');
