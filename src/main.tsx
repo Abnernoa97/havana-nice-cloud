@@ -949,20 +949,28 @@ function PublicInfoPage({ page }: { page: PublicPage }) {
 function ViewerPhotoSurface({
   item,
   isActive,
+  nextPhoto,
   onZoomChange,
   setControlsVisible,
 }: {
   item: MediaRecord;
   isActive: boolean;
+  nextPhoto?: MediaRecord | null;
   onZoomChange: (value: number) => void;
   setControlsVisible: (value: boolean | ((previous: boolean) => boolean)) => void;
 }) {
   const [originalReady, setOriginalReady] = useState(false);
+  const [displayReady, setDisplayReady] = useState(false);
+  const [displayFailed, setDisplayFailed] = useState(false);
+  const [loadOriginal, setLoadOriginal] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [isZoomed, setIsZoomed] = useState(false);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLImageElement>(null);
+  const displayRef = useRef<HTMLImageElement>(null);
   const fullImageRef = useRef<HTMLImageElement>(null);
+  const neighborRef = useRef<HTMLImageElement | null>(null);
+  const displayUrl = `/api/media/${encodeURIComponent(item.key)}/preview?v=${encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1')}`;
   const viewRef = useRef({ scale: 1, x: 0, y: 0 });
   const zoomedRef = useRef(false);
   const frameRef = useRef<number | null>(null);
@@ -1000,6 +1008,7 @@ function ViewerPhotoSurface({
     const { scale, x, y } = viewRef.current;
     const value = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + scale + ')';
     if (previewRef.current) previewRef.current.style.transform = value;
+    if (displayRef.current) displayRef.current.style.transform = value;
     if (fullImageRef.current) fullImageRef.current.style.transform = value;
   };
 
@@ -1009,7 +1018,8 @@ function ViewerPhotoSurface({
 
   const limits = (scale: number) => {
     const surface = surfaceRef.current;
-    const image = (fullImageRef.current?.naturalWidth ? fullImageRef.current : previewRef.current);
+    const image = fullImageRef.current?.naturalWidth ? fullImageRef.current
+      : displayRef.current?.naturalWidth ? displayRef.current : previewRef.current;
     const width = surface?.clientWidth || window.innerWidth;
     const height = surface?.clientHeight || window.innerHeight;
     const intrinsicWidth = image?.naturalWidth || width;
@@ -1154,7 +1164,11 @@ function ViewerPhotoSurface({
     zoomedRef.current = false;
     setIsZoomed(false);
     setOriginalReady(false);
+    setDisplayReady(false);
+    setDisplayFailed(false);
+    setLoadOriginal(false);
     setImageError(false);
+    neighborRef.current = null;
     gestureRef.current = null;
     mouseRef.current = null;
     suppressClickRef.current = 0;
@@ -1162,6 +1176,37 @@ function ViewerPhotoSurface({
     stopTapAnimation();
     schedulePaint();
   }, [isActive, item.key]);
+
+  // Prioritize the display-size preview. Start the full image once the
+  // preview has decoded; fall back after 1.8 s or immediately on error.
+  useEffect(() => {
+    if (!isActive || loadOriginal) return;
+    if (displayReady || displayFailed) {
+      setLoadOriginal(true);
+      return;
+    }
+    const fallback = window.setTimeout(() => setLoadOriginal(true), 1800);
+    return () => window.clearTimeout(fallback);
+  }, [isActive, displayReady, displayFailed, loadOriginal]);
+
+  // Preload at most ONE next display-resolution image, after this one is ready.
+  // Browsers manage/evict their private HTTP cache; no extra photo DB or
+  // permanent copy is created inside the app.
+  useEffect(() => {
+    if (!isActive || !displayReady || !nextPhoto || !nextPhoto.mimeType.startsWith('image/')) return;
+    const conn = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }).connection;
+    if (conn?.saveData || /(^|-)2g$|(^|-)3g$/.test(conn?.effectiveType || '')) return;
+    const timer = window.setTimeout(() => {
+      const neighbor = new Image();
+      neighbor.decoding = 'async';
+      neighbor.fetchPriority = 'low';
+      neighbor.src = `/api/media/${encodeURIComponent(nextPhoto.key)}/preview?v=${encodeURIComponent(nextPhoto.driveModifiedAt || nextPhoto.uploadedAt || '1')}`;
+      neighborRef.current = neighbor;
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [isActive, displayReady, nextPhoto?.key, nextPhoto?.driveModifiedAt, nextPhoto?.uploadedAt]);
 
   useEffect(() => () => {
     cancelTap();
@@ -1235,6 +1280,31 @@ function ViewerPhotoSurface({
         onLoad={schedulePaint}
       />
       {isActive && (
+        <img
+          ref={displayRef}
+          className={`viewerImage viewerImageDisplay ${displayReady && !originalReady ? 'is-ready' : ''}`}
+          src={displayUrl}
+          alt=""
+          aria-hidden="true"
+          loading="eager"
+          decoding="async"
+          fetchPriority="high"
+          draggable={false}
+          onLoad={(event) => {
+            const node = event.currentTarget;
+            const source = node.currentSrc;
+            void (async () => {
+              try { if (node.decode) await node.decode(); } catch { /* onLoad succeeded */ }
+              if (node.isConnected && node.currentSrc === source && node.complete && node.naturalWidth) {
+                setDisplayReady(true);
+                schedulePaint();
+              }
+            })();
+          }}
+          onError={() => { setDisplayFailed(true); }}
+        />
+      )}
+      {isActive && loadOriginal && (
         <img
           ref={fullImageRef}
           className={`viewerImage viewerImageFull ${originalReady ? 'is-ready' : ''}`}
@@ -6463,6 +6533,7 @@ function App() {
                       <ViewerPhotoSurface
                         item={item}
                         isActive={isActive}
+                        nextPhoto={visibleMedia[index + 1] ?? null}
                         onZoomChange={setViewerPhotoZoom}
                         setControlsVisible={setViewerControlsVisible}
                       />
