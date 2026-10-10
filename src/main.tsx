@@ -1417,6 +1417,9 @@ function App() {
   const [gallerySearch, setGallerySearch] = useState('');
   const [selectedMedia, setSelectedMedia] = useState<MediaRecord | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  // The viewer only mounts the active slide and a small overscan window.
+  // The absolute scroll positions remain identical to the full carousel.
+  const [viewerWindowAnchor, setViewerWindowAnchor] = useState<number | null>(null);
   const [viewerPlaying, setViewerPlaying] = useState(false);
   const [viewerTime, setViewerTime] = useState(0);
   const [viewerDuration, setViewerDuration] = useState(0);
@@ -2922,9 +2925,17 @@ function App() {
     [mediaItems],
   );
   const viewerMedia = viewerIndex !== null ? (visibleMedia[viewerIndex] ?? null) : null;
+  const viewerWindowCenter = viewerIndex === null ? 0
+    : viewerWindowAnchor !== null && Math.abs(viewerWindowAnchor - viewerIndex) <= 4
+      ? viewerWindowAnchor : viewerIndex;
+  const viewerWindowStart = Math.max(0, viewerWindowCenter - 4);
+  const viewerWindowEnd = Math.min(visibleMedia.length, viewerWindowCenter + 5);
 
   useEffect(() => {
-    if (viewerIndex === null) return;
+    if (viewerIndex === null) {
+      setViewerWindowAnchor(null);
+      return;
+    }
     setViewerControlsVisible(true);
     setViewerPhotoZoom(1);
   }, [viewerIndex]);
@@ -5848,13 +5859,13 @@ function App() {
                   if (index < 0) return;
                   viewerNeedsPositionRef.current = true;
                   viewerSettledIndexRef.current = index;
+                  setViewerWindowAnchor(index);
                   setViewerIndex(index);
                   setViewerPlaying(false);
                   setViewerTime(0);
                   setViewerDuration(videoDurations[item.key] ?? 0);
                   setViewerControlsVisible(true);
                   setViewerPhotoZoom(1);
-                  setViewerZoomOrigin({ x: 50, y: 50 });
                 }}
                 aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
               >
@@ -6411,6 +6422,16 @@ function App() {
               const carousel = event.currentTarget;
               if (!carousel.clientWidth || viewerNeedsPositionRef.current) return;
 
+              // Recenter render window during a rapid multi-slide swipe, not
+              // only after the settled index changes. This prevents blank gaps.
+              const scrollIndex = Math.max(0, Math.min(
+                visibleMedia.length - 1,
+                Math.round(carousel.scrollLeft / carousel.clientWidth),
+              ));
+              if (Math.abs(scrollIndex - viewerWindowCenter) >= 2) {
+                setViewerWindowAnchor(scrollIndex);
+              }
+
               if (viewerScrollTimerRef.current !== null) {
                 window.clearTimeout(viewerScrollTimerRef.current);
               }
@@ -6447,7 +6468,15 @@ function App() {
               }, 90);
             }}
           >
-            {visibleMedia.map((item, index) => {
+            {viewerWindowStart > 0 && (
+              <div
+                className="mediaViewerSpacer"
+                style={{ flexBasis: `${viewerWindowStart * 100}%` }}
+                aria-hidden="true"
+              />
+            )}
+            {visibleMedia.slice(viewerWindowStart, viewerWindowEnd).map((item, offset) => {
+              const index = viewerWindowStart + offset;
               const isVideo = item.mimeType.startsWith('video/');
               const isActive = index === viewerIndex;
               const isNear = Math.abs(index - viewerIndex) <= 1;
@@ -6542,6 +6571,13 @@ function App() {
                 </section>
               );
             })}
+            {viewerWindowEnd < visibleMedia.length && (
+              <div
+                className="mediaViewerSpacer"
+                style={{ flexBasis: `${(visibleMedia.length - viewerWindowEnd) * 100}%` }}
+                aria-hidden="true"
+              />
+            )}
           </div>
 
           {viewerMedia.mimeType.startsWith('video/') && (
