@@ -5763,11 +5763,13 @@ function App() {
       const result = await runOfflinePhotoSync(mediaItems, setOfflineSyncDetail, controller.signal);
       if (!controller.signal.aborted) {
         await pruneOfflineFiles(mediaItems);
-        setOfflineNote(result.completed
-          ? result.errors
-            ? `Sincronización finalizada: ${result.errors} archivos no disponibles.`
-            : 'Biblioteca local actualizada.'
-          : 'Sincronización parcial. Puedes continuar más tarde.');
+        setOfflineNote(result.outOfSpace
+          ? 'Se alcanzó el límite offline configurado o el espacio disponible del teléfono. Amplía el límite o libera copias.'
+          : result.completed
+            ? result.errors
+              ? `Sincronización finalizada: ${result.errors} archivos no disponibles.`
+              : 'Biblioteca local actualizada.'
+            : 'Sincronización parcial. Puedes continuar más tarde.');
       } else {
         setOfflineNote('Sincronización pausada. Se conservan las fotos preparadas.');
       }
