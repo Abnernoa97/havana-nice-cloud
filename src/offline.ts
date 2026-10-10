@@ -16,6 +16,17 @@ export interface OfflineSnapshot<F = unknown, M = OfflineMedia, A = unknown, G =
   accounts: A[];
   google: G;
 }
+/** Live verified counts from the active offline download. */
+export interface OfflineSyncProgress {
+  done: number;
+  total: number;
+  kind: string;
+  errorCount: number;
+  photoCount: number;
+  thumbnailsReady: number;
+  previewsReady: number;
+  storedBytes: number;
+}
 export interface OfflineSettings {
   enabled: boolean;
   autoWifi: boolean;
@@ -211,7 +222,7 @@ async function limitedImageBlob(response: Response, maxSize: number): Promise<Bl
 
 export async function runOfflinePhotoSync(
   items: OfflineMedia[],
-  onProgress: (progress: { done: number; total: number; kind: string; errorCount: number }) => void,
+  onProgress: (progress: OfflineSyncProgress) => void,
   signal: AbortSignal,
 ): Promise<{ completed: boolean; errors: number; outOfSpace?: boolean }> {
   const settings = await offlineSettings();
@@ -226,8 +237,29 @@ export async function runOfflinePhotoSync(
   // Track ALL stored receipts against the configured cap, including stale
   // versions, so the limit never silently grows during repeated syncs.
   let bytes = [...entries.values()].reduce((total,x)=>total+x.bytes,0);
+  // Count only verified copies of the current version. Include existing copies
+  // so pausing and resuming does not reset the live photo counters.
+  let thumbnailsReady = 0, previewsReady = 0, storedBytes = 0;
+  for (const task of tasks) {
+    const receipt = entries.get(idFor(task.item, task.kind));
+    if (!receipt || receipt.version !== versionFor(task.item) ||
+        receipt.url !== offlinePhotoUrl(task.item, task.kind) ||
+        !cachedUrls.has(new URL(receipt.url, location.href).href)) continue;
+    storedBytes += receipt.bytes;
+    if (task.kind === 'thumbnail') thumbnailsReady += 1;
+    else previewsReady += 1;
+  }
   let done = 0, errors = 0, outOfSpace = false;
-  onProgress({ done, total: tasks.length, kind: 'Preparando biblioteca', errorCount: 0 });
+  let lastProgressAt = 0;
+  const emitProgress = (kind: string, force = false) => {
+    const now = Date.now();
+    // Show accurate copies about once per second, without 3254 React renders.
+    if (!force && now - lastProgressAt < 800) return;
+    lastProgressAt = now;
+    onProgress({ done, total: tasks.length, kind, errorCount: errors,
+      photoCount: photos.length, thumbnailsReady, previewsReady, storedBytes });
+  };
+  emitProgress('Preparando biblioteca', true);
   for (const task of tasks) {
     // No retry loop while a device moves out of cell coverage.
     if (signal.aborted || !navigator.onLine) return { completed: false, errors };
@@ -281,6 +313,10 @@ export async function runOfflinePhotoSync(
             if (current && current.url !== url) await cache.delete(current.url);
             bytes += blob.size - (current?.bytes || 0);
             entries.set(id, receipt);
+            // Count only after BOTH Cache Storage and IndexedDB have confirmed.
+            storedBytes += blob.size;
+            if (kind === 'thumbnail') thumbnailsReady += 1;
+            else previewsReady += 1;
           }
         }
       }
@@ -298,17 +334,17 @@ export async function runOfflinePhotoSync(
       if (error instanceof TypeError ||
           (error instanceof DOMException && ['AbortError', 'NetworkError', 'TimeoutError'].includes(error.name))) {
         errors += 1;
-        onProgress({ done, total: tasks.length, kind: 'Conexión interrumpida', errorCount: errors });
+        emitProgress('Conexión interrumpida', true);
         return { completed: false, errors };
       }
       errors += 1;
     }
     done += 1;
-    if (done % 50 === 0 || done === tasks.length || outOfSpace) {
-      onProgress({ done, total: tasks.length,
-        kind: outOfSpace ? 'Límite de almacenamiento alcanzado' :
-          kind === 'thumbnail' ? 'Guardando miniaturas' : 'Preparando fotos',
-        errorCount: errors });
+    const stage = outOfSpace ? 'Límite de almacenamiento alcanzado'
+      : kind === 'thumbnail' ? 'Guardando miniaturas' : 'Preparando fotos';
+    emitProgress(stage, done === photos.length || done === photos.length + 1 ||
+      done === tasks.length || outOfSpace);
+    if (done % 50 === 0) {
       await new Promise<void>(resolve=>setTimeout(resolve, 0));
     }
     if (outOfSpace) break;
