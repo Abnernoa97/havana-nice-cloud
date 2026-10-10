@@ -972,6 +972,12 @@ function ViewerPhotoSurface({
   const neighborRef = useRef<HTMLImageElement | null>(null);
   const displayUrl = `/api/media/${encodeURIComponent(item.key)}/preview?v=${encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1')}`;
   const viewRef = useRef({ scale: 1, x: 0, y: 0 });
+  // A native gallery reads its viewport once per gesture, not on every
+  // touchmove. Keep these dimensions stable until the fingers are released.
+  const gestureGeometryRef = useRef<{
+    left: number; top: number; width: number; height: number;
+    fitWidth: number; fitHeight: number;
+  } | null>(null);
   const zoomedRef = useRef(false);
   const frameRef = useRef<number | null>(null);
   const animationTimerRef = useRef<number | null>(null);
@@ -1016,18 +1022,29 @@ function ViewerPhotoSurface({
     if (frameRef.current === null) frameRef.current = window.requestAnimationFrame(paint);
   };
 
-  const limits = (scale: number) => {
-    const surface = surfaceRef.current;
+  const measureGestureGeometry = () => {
+    const rect = surfaceRef.current?.getBoundingClientRect();
+    const width = rect?.width || window.innerWidth;
+    const height = rect?.height || window.innerHeight;
     const image = fullImageRef.current?.naturalWidth ? fullImageRef.current
       : displayRef.current?.naturalWidth ? displayRef.current : previewRef.current;
-    const width = surface?.clientWidth || window.innerWidth;
-    const height = surface?.clientHeight || window.innerHeight;
     const intrinsicWidth = image?.naturalWidth || width;
     const intrinsicHeight = image?.naturalHeight || height;
     const fit = Math.min(width / intrinsicWidth, height / intrinsicHeight);
+    const geometry = {
+      left: rect?.left ?? 0, top: rect?.top ?? 0, width, height,
+      fitWidth: intrinsicWidth * fit, fitHeight: intrinsicHeight * fit,
+    };
+    gestureGeometryRef.current = geometry;
+    return geometry;
+  };
+
+  const limits = (scale: number) => {
+    const { width, height, fitWidth, fitHeight } =
+      gestureGeometryRef.current ?? measureGestureGeometry();
     return {
-      x: Math.max(0, (intrinsicWidth * fit * scale - width) / 2),
-      y: Math.max(0, (intrinsicHeight * fit * scale - height) / 2),
+      x: Math.max(0, (fitWidth * scale - width) / 2),
+      y: Math.max(0, (fitHeight * scale - height) / 2),
     };
   };
 
@@ -1037,7 +1054,9 @@ function ViewerPhotoSurface({
   };
 
   const markZoomed = (scale: number) => {
-    const zoomed = scale > 1.015;
+    // Hysteresis avoids repeatedly locking/unlocking the carousel when
+    // two fingers tremble around 1x during the end of a pinch.
+    const zoomed = zoomedRef.current ? scale > 1.005 : scale > 1.025;
     if (zoomed === zoomedRef.current) return;
     zoomedRef.current = zoomed;
     setIsZoomed(zoomed);
@@ -1055,16 +1074,18 @@ function ViewerPhotoSurface({
     surfaceRef.current?.classList.add('is-tap-animating');
     updateView(scale, x, y);
     animationTimerRef.current = window.setTimeout(stopTapAnimation, 200);
+    gestureGeometryRef.current = null;
   };
 
   const relativeCenter = (clientX: number, clientY: number) => {
-    const r = surfaceRef.current?.getBoundingClientRect();
-    return { x: clientX - (r?.left || 0) - (r?.width || 0) / 2,
-      y: clientY - (r?.top || 0) - (r?.height || 0) / 2 };
+    const g = gestureGeometryRef.current ?? measureGestureGeometry();
+    return { x: clientX - g.left - g.width / 2,
+      y: clientY - g.top - g.height / 2 };
   };
 
   // Keep the exact photo pixel below the user's fingers while the pinch center moves.
   const startPinch = (touches: TouchList) => {
+    measureGestureGeometry();
     const a = touches.item(0), b = touches.item(1);
     if (!a || !b) return;
     const center = relativeCenter((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
@@ -1081,6 +1102,7 @@ function ViewerPhotoSurface({
   };
 
   const startPan = (clientX: number, clientY: number) => {
+    measureGestureGeometry();
     gestureRef.current = {
       kind: 'pan', distance: 0, centerX: 0, centerY: 0,
       startScale: viewRef.current.scale,
@@ -1138,6 +1160,7 @@ function ViewerPhotoSurface({
       } else {
         gestureRef.current = null;
         if (viewRef.current.scale <= 1.045) updateView(1, 0, 0);
+        gestureGeometryRef.current = null;
       }
       // A pinch-generated click must not count as one of the double taps.
       // Ordinary taps after a pinch must still be allowed.
@@ -1177,6 +1200,7 @@ function ViewerPhotoSurface({
       neighborRef.current = null;
     }
     gestureRef.current = null;
+    gestureGeometryRef.current = null;
     mouseRef.current = null;
     suppressClickRef.current = 0;
     cancelTap();
@@ -1282,6 +1306,7 @@ function ViewerPhotoSurface({
       onClick={handleTap}
       onPointerDown={(event) => {
         if (!isActive || event.pointerType !== 'mouse' || viewRef.current.scale <= 1.015) return;
+        measureGestureGeometry();
         const v = viewRef.current;
         mouseRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY,
           panX: v.x, panY: v.y, dragged: false };
@@ -1299,9 +1324,10 @@ function ViewerPhotoSurface({
         if (g?.id !== event.pointerId) return;
         if (g.dragged) suppressClickRef.current = Date.now();
         mouseRef.current = null;
+        gestureGeometryRef.current = null;
         try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* Best effort. */ }
       }}
-      onPointerCancel={() => { mouseRef.current = null; }}
+      onPointerCancel={() => { mouseRef.current = null; gestureGeometryRef.current = null; }}
     >
       {(!isActive || (!displayReady && !originalReady)) && (
         <img
@@ -6613,7 +6639,10 @@ function App() {
               const index = viewerWindowStart + offset;
               const isVideo = item.mimeType.startsWith('video/');
               const isActive = index === viewerIndex;
-              const isNear = Math.abs(index - viewerIndex) <= 1;
+              // Render lightweight neighboring images around the visible swipe
+              // position too, even before the settled index updates.
+              const isNear = Math.abs(index - viewerIndex) <= 1 ||
+                Math.abs(index - viewerWindowCenter) <= 1;
 
               return (
                 <section
