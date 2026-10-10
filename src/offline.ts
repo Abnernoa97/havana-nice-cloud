@@ -160,6 +160,47 @@ export async function offlineProgress(items: OfflineMedia[]): Promise<OfflinePro
   };
 }
 
+
+/** Remove confirmed deleted/modified files only after an authoritative online catalog. */
+export async function pruneOfflineFiles(items: OfflineMedia[]): Promise<void> {
+  const wanted = new Map<string, string>();
+  for (const item of items) {
+    if (!item.mimeType.startsWith('image/')) continue;
+    for (const kind of ['thumbnail', 'preview'] as const) {
+      wanted.set(idFor(item, kind), offlinePhotoUrl(item, kind));
+    }
+  }
+  const cache = await caches.open(CACHE);
+  for (const entry of await allEntries()) {
+    if (wanted.get(entry.id) === entry.url) continue;
+    await cache.delete(entry.url);
+    await removeRecord('files', entry.id);
+  }
+}
+
+async function limitedImageBlob(response: Response, maxSize: number): Promise<Blob> {
+  const type = response.headers.get('content-type') || '';
+  if (!type.toLowerCase().startsWith('image/')) throw Error('offline_not_image');
+  if (Number(response.headers.get('content-length') || 0) > maxSize) throw Error('offline_too_large');
+  if (!response.body) throw Error('offline_no_body');
+  const reader = response.body.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxSize) throw Error('offline_media_too_large');
+      parts.push(value);
+    }
+  } catch (error) {
+    await reader.cancel().catch(()=>undefined);
+    throw error;
+  } finally {reader.releaseLock();}
+  return new Blob(parts, {type});
+}
+
 export async function runOfflinePhotoSync(
   items: OfflineMedia[],
   onProgress: (progress: { done: number; total: number; kind: string; errorCount: number }) => void,
@@ -180,7 +221,9 @@ export async function runOfflinePhotoSync(
   onProgress({ done, total: tasks.length, kind: 'Preparando biblioteca', errorCount: 0 });
   for (const task of tasks) {
     if (signal.aborted) return { completed: false, errors };
-    if (!(await offlineSettings()).enabled) return { completed: false, errors };
+    // The caller aborts immediately on pause/disable; do not open IndexedDB
+    // thousands of times while checking a simple boolean.
+    if (signal.aborted) return { completed: false, errors };
     const {item,kind} = task, id = idFor(item,kind), url = offlinePhotoUrl(item,kind);
     const current = entries.get(id);
     try {
@@ -196,7 +239,7 @@ export async function runOfflinePhotoSync(
         if (reported && bytes - (current?.bytes || 0) + reported > settings.maxBytes) {
           outOfSpace = true;
         } else {
-          const blob = await response.blob();
+          const blob = await limitedImageBlob(response, MAX_RESPONSE);
           if (blob.size > MAX_RESPONSE || !blob.type.startsWith('image/')) {
             throw Error('offline_invalid_image');
           }
@@ -221,7 +264,7 @@ export async function runOfflinePhotoSync(
       errors += 1;
     }
     done += 1;
-    if (done % 10 === 0 || done === tasks.length || outOfSpace) {
+    if (done % 50 === 0 || done === tasks.length || outOfSpace) {
       onProgress({ done, total: tasks.length,
         kind: outOfSpace ? 'Límite de almacenamiento alcanzado' :
           kind === 'thumbnail' ? 'Guardando miniaturas' : 'Preparando fotos',
