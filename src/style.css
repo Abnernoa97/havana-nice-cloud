@@ -6711,6 +6711,7 @@ button.viewerMediaSurface {
   touch-action: none !important;
 }
 .photoSurface .viewerImagePreview,
+.photoSurface .viewerImageDisplay,
 .photoSurface .viewerImageFull {
   position: absolute;
   inset: 0;
@@ -6719,14 +6720,20 @@ button.viewerMediaSurface {
   height: 100%;
   object-fit: contain;
 }
+.photoSurface .viewerImageDisplay,
 .photoSurface .viewerImageFull {
   opacity: 0;
   visibility: hidden;
 }
+.photoSurface .viewerImageDisplay.is-ready,
 .photoSurface .viewerImageFull.is-ready {
   opacity: 1;
   visibility: visible;
 }
+/* Both decoded layers occupy the same composited plane to avoid flicker. */
+.photoSurface .viewerImagePreview { z-index: 0; }
+.photoSurface .viewerImageDisplay { z-index: 1; }
+.photoSurface .viewerImageFull { z-index: 2; }
 .viewerImageError {
   position: absolute;
   z-index: 2;
