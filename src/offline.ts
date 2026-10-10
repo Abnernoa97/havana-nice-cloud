@@ -250,17 +250,23 @@ export async function runOfflinePhotoSync(
           outOfSpace = true;
         } else {
           const blob = await limitedImageBlob(response, MAX_RESPONSE);
+          if (signal.aborted) return { completed: false, errors };
           if (blob.size > MAX_RESPONSE || !blob.type.startsWith('image/')) {
             throw Error('offline_invalid_image');
           }
           if (bytes - (current?.bytes || 0) + blob.size > settings.maxBytes) {
             outOfSpace = true;
           } else {
+            if (signal.aborted) return { completed: false, errors };
             const stable = new Response(blob, {
               headers: { 'content-type': blob.type, 'cache-control': 'private, max-age=31536000' },
             });
             await cache.put(url, stable);
             if (!(await cache.match(url))) throw Error('offline_cache_write_failed');
+            if (signal.aborted) {
+              await cache.delete(url);
+              return { completed: false, errors };
+            }
             cachedUrls.add(new URL(url, location.href).href);
             const receipt: StoredEntry = { id, url, version: versionFor(item), bytes: blob.size, verifiedAt: new Date().toISOString() };
             try {
@@ -305,6 +311,8 @@ export async function clearOfflinePhotoCopies(): Promise<void> {
     tx.objectStore('files').clear();
     await done;
   } finally {db.close();}
+  const current = await offlineSettings();
+  await setRecord('meta', {id:'settings',...current,lastSyncedAt:null});
 }
 export async function clearAllOfflineData(): Promise<void> {
   await clearOfflinePhotoCopies();
