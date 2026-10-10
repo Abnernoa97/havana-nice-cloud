@@ -1168,7 +1168,14 @@ function ViewerPhotoSurface({
     setDisplayFailed(false);
     setLoadOriginal(false);
     setImageError(false);
-    neighborRef.current = null;
+    // Drop temporary prefetch references as soon as a slide is deactivated.
+    // The browser's private HTTP cache remains available for future opens.
+    if (neighborRef.current) {
+      neighborRef.current.onload = null;
+      neighborRef.current.onerror = null;
+      neighborRef.current.src = '';
+      neighborRef.current = null;
+    }
     gestureRef.current = null;
     mouseRef.current = null;
     suppressClickRef.current = 0;
@@ -1194,18 +1201,44 @@ function ViewerPhotoSurface({
   // permanent copy is created inside the app.
   useEffect(() => {
     if (!isActive || !displayReady || !nextPhoto || !nextPhoto.mimeType.startsWith('image/')) return;
-    const conn = (navigator as Navigator & {
+    const device = navigator as Navigator & {
+      deviceMemory?: number;
       connection?: { saveData?: boolean; effectiveType?: string };
-    }).connection;
-    if (conn?.saveData || /(^|-)2g$|(^|-)3g$/.test(conn?.effectiveType || '')) return;
+    };
+    // Protect memory-constrained Android devices without relying on an
+    // unsupported navigator.deviceMemory property always being present.
+    const memoryGB = device.deviceMemory;
+    if (document.visibilityState === 'hidden' ||
+        (typeof memoryGB === 'number' && memoryGB <= 4) ||
+        device.connection?.saveData ||
+        /(^|-)2g$|(^|-)3g$/.test(device.connection?.effectiveType || '')) return;
+
+    let cancelled = false;
     const timer = window.setTimeout(() => {
+      if (cancelled || document.visibilityState === 'hidden') return;
       const neighbor = new Image();
       neighbor.decoding = 'async';
       neighbor.fetchPriority = 'low';
-      neighbor.src = `/api/media/${encodeURIComponent(nextPhoto.key)}/preview?v=${encodeURIComponent(nextPhoto.driveModifiedAt || nextPhoto.uploadedAt || '1')}`;
+      const release = () => {
+        if (neighborRef.current === neighbor) neighborRef.current = null;
+        neighbor.onload = null;
+        neighbor.onerror = null;
+      };
+      neighbor.onload = release;
+      neighbor.onerror = release;
       neighborRef.current = neighbor;
+      neighbor.src = `/api/media/${encodeURIComponent(nextPhoto.key)}/preview?v=${encodeURIComponent(nextPhoto.driveModifiedAt || nextPhoto.uploadedAt || '1')}`;
     }, 900);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      if (neighborRef.current) {
+        neighborRef.current.onload = null;
+        neighborRef.current.onerror = null;
+        neighborRef.current.src = '';
+        neighborRef.current = null;
+      }
+    };
   }, [isActive, displayReady, nextPhoto?.key, nextPhoto?.driveModifiedAt, nextPhoto?.uploadedAt]);
 
   useEffect(() => () => {
@@ -1269,17 +1302,19 @@ function ViewerPhotoSurface({
       }}
       onPointerCancel={() => { mouseRef.current = null; }}
     >
-      <img
-        ref={previewRef}
-        className="viewerImage viewerImagePreview"
-        src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-        alt=""
-        aria-hidden="true"
-        decoding="async"
-        draggable={false}
-        onLoad={schedulePaint}
-      />
-      {isActive && (
+      {(!isActive || (!displayReady && !originalReady)) && (
+        <img
+          ref={previewRef}
+          className="viewerImage viewerImagePreview"
+          src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+          alt=""
+          aria-hidden="true"
+          decoding="async"
+          draggable={false}
+          onLoad={schedulePaint}
+        />
+      )}
+      {isActive && !originalReady && (
         <img
           ref={displayRef}
           className={`viewerImage viewerImageDisplay ${displayReady && !originalReady ? 'is-ready' : ''}`}
@@ -3056,28 +3091,8 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [viewerPlaying, viewerMedia?.key]);
 
-  useEffect(() => {
-    if (viewerIndex === null) return;
-    if (typeof Image === 'undefined') return;
-
-    const connection = (navigator as Navigator & {
-      connection?: { saveData?: boolean; effectiveType?: string };
-    }).connection;
-
-    if (connection?.saveData) return;
-    if (connection?.effectiveType && /(^|-)2g$/.test(connection.effectiveType)) return;
-
-    const neighbors = [
-      visibleMedia[viewerIndex - 1],
-      visibleMedia[viewerIndex + 1],
-    ].filter((item): item is MediaRecord => Boolean(item && item.mimeType.startsWith('image/')));
-
-    neighbors.forEach((item) => {
-      const image = new Image();
-      image.decoding = 'async';
-      image.src = `/api/media/${encodeURIComponent(item.key)}/thumbnail`;
-    });
-  }, [viewerIndex, visibleMedia]);
+  // The virtual viewer already mounts the preceding and next thumbnail.
+  // Avoid creating two more detached Image objects on every slide change.
 
   useEffect(() => {
     if (viewerIndex === null || !viewerNeedsPositionRef.current) return;
@@ -6621,7 +6636,8 @@ function App() {
                     >
                       <video
                         ref={(node) => {
-                          viewerVideoRefs.current[item.key] = node;
+                          if (node) viewerVideoRefs.current[item.key] = node;
+                          else delete viewerVideoRefs.current[item.key];
                         }}
                         className="viewerVideo"
                         src={isActive ? `/api/media/${encodeURIComponent(item.key)}/content` : undefined}
