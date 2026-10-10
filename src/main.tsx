@@ -943,8 +943,9 @@ function PublicInfoPage({ page }: { page: PublicPage }) {
 }
 
 
-/** Gallery photo: keep the preview visible until the FULL original is decoded.
- * Zoom/pan belong to this one slide, not the horizontal gallery scroll state. */
+/** Preview stays visible until the original completes decoding.
+ * All pinch and drag frames paint imperatively: React re-renders only when the
+ * zoomed/unzoomed state changes, never for every touchmove. */
 function ViewerPhotoSurface({
   item,
   isActive,
@@ -958,87 +959,238 @@ function ViewerPhotoSurface({
 }) {
   const [originalReady, setOriginalReady] = useState(false);
   const [imageError, setImageError] = useState(false);
-  const [zoom, setZoom] = useState(1);
-  const [origin, setOrigin] = useState({ x: 50, y: 50 });
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isZoomed, setIsZoomed] = useState(false);
   const surfaceRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLImageElement>(null);
   const fullImageRef = useRef<HTMLImageElement>(null);
-  const pointerRef = useRef<{ id: number; x: number; y: number; panX: number; panY: number; dragged: boolean } | null>(null);
-  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  const viewRef = useRef({ scale: 1, x: 0, y: 0 });
+  const zoomedRef = useRef(false);
+  const frameRef = useRef<number | null>(null);
+  const animationTimerRef = useRef<number | null>(null);
+  const gestureRef = useRef<{
+    kind: 'pinch' | 'pan';
+    distance: number;
+    centerX: number;
+    centerY: number;
+    startScale: number;
+    startX: number;
+    startY: number;
+    touchX: number;
+    touchY: number;
+  } | null>(null);
+  const mouseRef = useRef<{ id: number; x: number; y: number; panX: number; panY: number; dragged: boolean } | null>(null);
+  const tapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const tapTimerRef = useRef<number | null>(null);
-  const skipClickAtRef = useRef(0);
+  const suppressClickRef = useRef(0);
 
-  useEffect(() => {
-    if (isActive) return;
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-    setOrigin({ x: 50, y: 50 });
-    setOriginalReady(false);
-    pointerRef.current = null;
-    lastTapRef.current = null;
+  const cancelTap = () => {
+    tapRef.current = null;
     if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
     tapTimerRef.current = null;
-  }, [isActive, item.key]);
+  };
 
-  useEffect(() => {
-    if (isActive) onZoomChange(zoom);
-  }, [isActive, onZoomChange, zoom]);
+  const stopTapAnimation = () => {
+    surfaceRef.current?.classList.remove('is-tap-animating');
+    if (animationTimerRef.current !== null) window.clearTimeout(animationTimerRef.current);
+    animationTimerRef.current = null;
+  };
 
-  useEffect(() => () => {
-    if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
-  }, []);
+  const paint = () => {
+    frameRef.current = null;
+    const { scale, x, y } = viewRef.current;
+    const value = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + scale + ')';
+    if (previewRef.current) previewRef.current.style.transform = value;
+    if (fullImageRef.current) fullImageRef.current.style.transform = value;
+  };
 
-  const clampPan = (value: { x: number; y: number }, scale: number, at: { x: number; y: number }) => {
+  const schedulePaint = () => {
+    if (frameRef.current === null) frameRef.current = window.requestAnimationFrame(paint);
+  };
+
+  const limits = (scale: number) => {
     const surface = surfaceRef.current;
-    const img = fullImageRef.current;
+    const image = (fullImageRef.current?.naturalWidth ? fullImageRef.current : previewRef.current);
     const width = surface?.clientWidth || window.innerWidth;
     const height = surface?.clientHeight || window.innerHeight;
-    const imageWidth = img?.naturalWidth || width;
-    const imageHeight = img?.naturalHeight || height;
-    const fit = Math.min(width / imageWidth, height / imageHeight);
-    const boundsX = Math.max(0, (imageWidth * fit * scale - width) / 2);
-    const boundsY = Math.max(0, (imageHeight * fit * scale - height) / 2);
-    const originShiftX = (1 - scale) * (at.x / 100 - .5) * width;
-    const originShiftY = (1 - scale) * (at.y / 100 - .5) * height;
+    const intrinsicWidth = image?.naturalWidth || width;
+    const intrinsicHeight = image?.naturalHeight || height;
+    const fit = Math.min(width / intrinsicWidth, height / intrinsicHeight);
     return {
-      x: Math.max(-boundsX - originShiftX, Math.min(boundsX - originShiftX, value.x)),
-      y: Math.max(-boundsY - originShiftY, Math.min(boundsY - originShiftY, value.y)),
+      x: Math.max(0, (intrinsicWidth * fit * scale - width) / 2),
+      y: Math.max(0, (intrinsicHeight * fit * scale - height) / 2),
     };
   };
 
-  const handleTap = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (!isActive || Date.now() - skipClickAtRef.current < 300) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = rect.width ? (event.clientX - rect.left) / rect.width * 100 : 50;
-    const y = rect.height ? (event.clientY - rect.top) / rect.height * 100 : 50;
-    const now = Date.now();
-    const previous = lastTapRef.current;
-    if (
-      previous && now - previous.time <= 320 &&
-      Math.hypot((x - previous.x) * rect.width / 100, (y - previous.y) * rect.height / 100) < 55
-    ) {
-      if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
-      tapTimerRef.current = null;
-      lastTapRef.current = null;
-      if (zoom > 1) {
-        setZoom(1);
-        setPan({ x: 0, y: 0 });
-        setOrigin({ x: 50, y: 50 });
-      } else {
-        const nextOrigin = { x, y };
-        setOrigin(nextOrigin);
-        setPan(clampPan({ x: 0, y: 0 }, 2.5, nextOrigin));
-        setZoom(2.5);
+  const bound = (scale: number, x: number, y: number) => {
+    const max = limits(scale);
+    return { scale, x: Math.max(-max.x, Math.min(max.x, x)), y: Math.max(-max.y, Math.min(max.y, y)) };
+  };
+
+  const markZoomed = (scale: number) => {
+    const zoomed = scale > 1.015;
+    if (zoomed === zoomedRef.current) return;
+    zoomedRef.current = zoomed;
+    setIsZoomed(zoomed);
+    onZoomChange(zoomed ? scale : 1);
+  };
+
+  const updateView = (scale: number, x: number, y: number) => {
+    viewRef.current = bound(scale, x, y);
+    markZoomed(scale);
+    schedulePaint();
+  };
+
+  const animateTapZoom = (scale: number, x: number, y: number) => {
+    stopTapAnimation();
+    surfaceRef.current?.classList.add('is-tap-animating');
+    updateView(scale, x, y);
+    animationTimerRef.current = window.setTimeout(stopTapAnimation, 200);
+  };
+
+  const relativeCenter = (clientX: number, clientY: number) => {
+    const r = surfaceRef.current?.getBoundingClientRect();
+    return { x: clientX - (r?.left || 0) - (r?.width || 0) / 2,
+      y: clientY - (r?.top || 0) - (r?.height || 0) / 2 };
+  };
+
+  // Keep the exact photo pixel below the user's fingers while the pinch center moves.
+  const startPinch = (touches: TouchList) => {
+    const a = touches.item(0), b = touches.item(1);
+    if (!a || !b) return;
+    const center = relativeCenter((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+    gestureRef.current = {
+      kind: 'pinch',
+      distance: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+      centerX: center.x, centerY: center.y,
+      startScale: viewRef.current.scale, startX: viewRef.current.x, startY: viewRef.current.y,
+      touchX: 0, touchY: 0,
+    };
+    stopTapAnimation();
+    cancelTap();
+    suppressClickRef.current = Date.now();
+  };
+
+  const startPan = (clientX: number, clientY: number) => {
+    gestureRef.current = {
+      kind: 'pan', distance: 0, centerX: 0, centerY: 0,
+      startScale: viewRef.current.scale,
+      startX: viewRef.current.x, startY: viewRef.current.y,
+      touchX: clientX, touchY: clientY,
+    };
+  };
+
+  useEffect(() => {
+    const surface = surfaceRef.current;
+    if (!surface || !isActive) return;
+    const onStart = (event: TouchEvent) => {
+      if (event.touches.length >= 2) {
+        event.preventDefault();
+        startPinch(event.touches);
+      } else if (event.touches.length === 1 && viewRef.current.scale > 1.015) {
+        const t = event.touches.item(0);
+        if (t) startPan(t.clientX, t.clientY);
       }
-      // Keep the back arrow accessible at every zoom level.
+    };
+    const onMove = (event: TouchEvent) => {
+      if (event.touches.length >= 2) {
+        event.preventDefault();
+        if (gestureRef.current?.kind !== 'pinch') startPinch(event.touches);
+        const g = gestureRef.current;
+        const a = event.touches.item(0), b = event.touches.item(1);
+        if (!g || !a || !b) return;
+        const center = relativeCenter((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+        const scale = Math.max(1, Math.min(5, g.startScale *
+          Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / g.distance));
+        const ratio = scale / g.startScale;
+        updateView(scale,
+          center.x - (g.centerX - g.startX) * ratio,
+          center.y - (g.centerY - g.startY) * ratio);
+      } else if (event.touches.length === 1 && viewRef.current.scale > 1.015) {
+        event.preventDefault();
+        const t = event.touches.item(0);
+        if (!t) return;
+        if (gestureRef.current?.kind !== 'pan') startPan(t.clientX, t.clientY);
+        const g = gestureRef.current;
+        if (g) updateView(viewRef.current.scale,
+          g.startX + t.clientX - g.touchX, g.startY + t.clientY - g.touchY);
+        suppressClickRef.current = Date.now();
+      }
+    };
+    const onEnd = (event: TouchEvent) => {
+      if (event.touches.length >= 2) {
+        startPinch(event.touches);
+        return;
+      }
+      if (event.touches.length === 1 && viewRef.current.scale > 1.015) {
+        const t = event.touches.item(0);
+        if (t) startPan(t.clientX, t.clientY);
+      } else {
+        gestureRef.current = null;
+        if (viewRef.current.scale <= 1.045) updateView(1, 0, 0);
+      }
+      // A touchend from a pinch must never trigger double-tap zoom.
+      if (event.changedTouches.length && suppressClickRef.current) suppressClickRef.current = Date.now();
+    };
+    surface.addEventListener('touchstart', onStart, { passive: false });
+    surface.addEventListener('touchmove', onMove, { passive: false });
+    surface.addEventListener('touchend', onEnd);
+    surface.addEventListener('touchcancel', onEnd);
+    return () => {
+      surface.removeEventListener('touchstart', onStart);
+      surface.removeEventListener('touchmove', onMove);
+      surface.removeEventListener('touchend', onEnd);
+      surface.removeEventListener('touchcancel', onEnd);
+    };
+  }, [isActive, onZoomChange]);
+
+  useEffect(() => {
+    if (isActive) {
+      schedulePaint();
+      return;
+    }
+    viewRef.current = { scale: 1, x: 0, y: 0 };
+    zoomedRef.current = false;
+    setIsZoomed(false);
+    setOriginalReady(false);
+    setImageError(false);
+    gestureRef.current = null;
+    mouseRef.current = null;
+    suppressClickRef.current = 0;
+    cancelTap();
+    stopTapAnimation();
+    schedulePaint();
+  }, [isActive, item.key]);
+
+  useEffect(() => () => {
+    cancelTap();
+    stopTapAnimation();
+    if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
+  }, []);
+
+  const handleTap = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!isActive || Date.now() - suppressClickRef.current < 380) return;
+    const now = Date.now();
+    const previous = tapRef.current;
+    if (previous && now - previous.time < 320 && Math.hypot(
+      event.clientX - previous.x, event.clientY - previous.y) < 55) {
+      cancelTap();
+      const current = viewRef.current;
+      if (current.scale > 1.015) {
+        animateTapZoom(1, 0, 0);
+      } else {
+        const center = relativeCenter(event.clientX, event.clientY);
+        const scale = 2.5;
+        animateTapZoom(scale, center.x * (1 - scale), center.y * (1 - scale));
+      }
       setControlsVisible(true);
       return;
     }
-    lastTapRef.current = { time: now, x, y };
-    if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
+    tapRef.current = { time: now, x: event.clientX, y: event.clientY };
+    cancelTap();
+    tapRef.current = { time: now, x: event.clientX, y: event.clientY };
     tapTimerRef.current = window.setTimeout(() => {
-      setControlsVisible((current) => !current);
-      lastTapRef.current = null;
+      setControlsVisible((old) => !old);
+      tapRef.current = null;
       tapTimerRef.current = null;
     }, 330);
   };
@@ -1046,80 +1198,63 @@ function ViewerPhotoSurface({
   return (
     <div
       ref={surfaceRef}
-      className={`viewerMediaSurface photoSurface ${isActive && zoom > 1 ? 'is-zoomed' : ''}`}
+      className={\`viewerMediaSurface photoSurface \${isActive && isZoomed ? 'is-zoomed' : ''}\`}
       onClick={handleTap}
       onPointerDown={(event) => {
-        if (!isActive || zoom <= 1 || event.button !== 0) return;
-        pointerRef.current = {
-          id: event.pointerId, x: event.clientX, y: event.clientY,
-          panX: pan.x, panY: pan.y, dragged: false,
-        };
-        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Older WebViews. */ }
+        if (!isActive || event.pointerType !== 'mouse' || viewRef.current.scale <= 1.015) return;
+        const v = viewRef.current;
+        mouseRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY,
+          panX: v.x, panY: v.y, dragged: false };
+        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Best effort. */ }
       }}
       onPointerMove={(event) => {
-        const start = pointerRef.current;
-        if (!isActive || zoom <= 1 || !start || start.id !== event.pointerId) return;
-        const dx = event.clientX - start.x;
-        const dy = event.clientY - start.y;
-        if (Math.hypot(dx, dy) > 7) start.dragged = true;
-        if (!start.dragged) return;
-        event.preventDefault();
-        setPan(clampPan({ x: start.panX + dx, y: start.panY + dy }, zoom, origin));
+        const g = mouseRef.current;
+        if (!g || g.id !== event.pointerId) return;
+        const dx = event.clientX - g.x, dy = event.clientY - g.y;
+        if (Math.hypot(dx, dy) > 6) g.dragged = true;
+        if (g.dragged) updateView(viewRef.current.scale, g.panX + dx, g.panY + dy);
       }}
       onPointerUp={(event) => {
-        const start = pointerRef.current;
-        if (!start || start.id !== event.pointerId) return;
-        if (start.dragged) {
-          skipClickAtRef.current = Date.now();
-          lastTapRef.current = null;
-        }
-        pointerRef.current = null;
+        const g = mouseRef.current;
+        if (g?.id !== event.pointerId) return;
+        if (g.dragged) suppressClickRef.current = Date.now();
+        mouseRef.current = null;
         try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* Best effort. */ }
       }}
-      onPointerCancel={() => { pointerRef.current = null; }}
+      onPointerCancel={() => { mouseRef.current = null; }}
     >
       <img
+        ref={previewRef}
         className="viewerImage viewerImagePreview"
-        src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+        src={\`/api/media/\${encodeURIComponent(item.key)}/thumbnail\`}
         alt=""
         aria-hidden="true"
         decoding="async"
         draggable={false}
-        style={isActive ? {
-          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-          transformOrigin: `${origin.x}% ${origin.y}%`,
-        } : undefined}
+        onLoad={schedulePaint}
       />
       {isActive && (
         <img
           ref={fullImageRef}
-          className={`viewerImage viewerImageFull ${originalReady ? 'is-ready' : ''}`}
-          src={`/api/media/${encodeURIComponent(item.key)}/content`}
+          className={\`viewerImage viewerImageFull \${originalReady ? 'is-ready' : ''}\`}
+          src={\`/api/media/\${encodeURIComponent(item.key)}/content\`}
           alt={item.name}
           decoding="async"
           loading="eager"
           draggable={false}
           onLoad={(event) => {
             const node = event.currentTarget;
-            // Never reveal partially streamed JPEGs. Wait for complete decode.
-            const loadedSrc = node.currentSrc;
-            const ready = async () => {
-              try { if (node.decode) await node.decode(); } catch { /* onLoad already succeeded */ }
-              if (node.isConnected && node.currentSrc === loadedSrc && node.complete && node.naturalWidth) {
+            const source = node.currentSrc;
+            void (async () => {
+              try { if (node.decode) await node.decode(); } catch { /* onLoad succeeded */ }
+              if (node.isConnected && node.currentSrc === source && node.complete && node.naturalWidth) {
                 setOriginalReady(true);
                 setImageError(false);
+                schedulePaint();
               }
-            };
-            void ready();
+            })();
           }}
-          onError={() => {
-            setOriginalReady(false);
-            setImageError(true);
-          }}
-          style={{
-            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-            transformOrigin: `${origin.x}% ${origin.y}%`,
-          }}
+          onError={() => { setOriginalReady(false); setImageError(true); }}
         />
       )}
       {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original. La vista previa sigue disponible.</span>}
