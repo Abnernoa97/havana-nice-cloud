@@ -6686,10 +6686,16 @@ button.viewerMediaSurface {
 }
 
 .viewerImage {
-  transition: transform 220ms cubic-bezier(.2,.7,.2,1);
   transform-origin: center center;
 }
 
+/* Follow fingers at screen refresh rate. Animate ONLY discrete double taps. */
+.photoSurface .viewerImage {
+  transition: none !important;
+}
+.photoSurface.is-tap-animating .viewerImage {
+  transition: transform 190ms cubic-bezier(.2,.7,.2,1) !important;
+}
 .photoSurface.is-zoomed .viewerImage {
   will-change: transform;
 }
