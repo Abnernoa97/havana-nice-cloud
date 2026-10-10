@@ -6611,6 +6611,7 @@ function App() {
                   aria-label={item.name}
                 >
                   {isVideo ? (
+                    isNear ? (
                     <div
                       className="viewerMediaSurface"
                       role="button"
@@ -6634,15 +6635,16 @@ function App() {
                         }
                       }}
                     >
+                      {isActive ? (
                       <video
                         ref={(node) => {
                           if (node) viewerVideoRefs.current[item.key] = node;
                           else delete viewerVideoRefs.current[item.key];
                         }}
                         className="viewerVideo"
-                        src={isActive ? `/api/media/${encodeURIComponent(item.key)}/content` : undefined}
-                        poster={isNear ? `/api/media/${encodeURIComponent(item.key)}/thumbnail` : undefined}
-                        preload={isActive ? 'auto' : 'none'}
+                        src={`/api/media/${encodeURIComponent(item.key)}/content`}
+                        poster={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                        preload="auto"
                         playsInline
                         disablePictureInPicture
                         onLoadedMetadata={(event) => {
@@ -6676,11 +6678,22 @@ function App() {
                           if (isActive) setViewerPlaying(false);
                         }}
                       />
+                      ) : (
+                        <img
+                          className="viewerVideo viewerVideoPoster"
+                          src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                          alt=""
+                          aria-hidden="true"
+                          decoding="async"
+                          draggable={false}
+                        />
+                      )}
 
                       {isActive && !viewerPlaying && (
                         <span className="viewerPlay" aria-hidden="true">▶</span>
                       )}
                     </div>
+                    ) : null
                   ) : (
                     isNear ? (
                       <ViewerPhotoSurface
