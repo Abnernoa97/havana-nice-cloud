@@ -1459,7 +1459,6 @@ function App() {
   const [folderDragOrder, setFolderDragOrder] = useState<string[] | null>(null);
   const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
   const galleryGridRef = useRef<HTMLElement>(null);
-  const galleryGridRafRef = useRef<number | null>(null);
   const galleryGridMetricsRef = useRef<{ key: string; columns: number; stride: number; gap: number } | null>(null);
   const [galleryGridWindow, setGalleryGridWindow] = useState<{
     key: string; startRow: number; endRow: number; columns: number; stride: number; gap: number;
@@ -2982,7 +2981,8 @@ function App() {
       }
       const bounds = grid.getBoundingClientRect();
       const rows = Math.ceil(shownMedia.length / metrics.columns);
-      const startRow = Math.max(0, Math.floor(-bounds.top / metrics.stride) - 6);
+      const startRow = Math.max(0, Math.min(rows - 1,
+        Math.floor(-bounds.top / metrics.stride) - 6));
       const endRow = Math.min(rows, Math.max(startRow + 10,
         Math.ceil((window.innerHeight - bounds.top) / metrics.stride) + 7));
       setGalleryGridWindow((previous) => (
