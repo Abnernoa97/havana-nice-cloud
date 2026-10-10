@@ -5,7 +5,7 @@ import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
   clearOfflinePhotoCopies, loadOfflineCatalog, offlineProgress,
   offlineSettings, pruneOfflineFiles, runOfflinePhotoSync, saveOfflineCatalog,
-  type OfflineProgress, type OfflineSnapshot, type OfflineSettings,
+  type OfflineProgress, type OfflineSnapshot, type OfflineSettings, type OfflineSyncProgress,
 } from './offline';
 
 interface AuthStatus {
@@ -1431,7 +1431,7 @@ function App() {
   const [offlineMode, setOfflineMode] = useState(false);
   const [offlinePrefs, setOfflinePrefs] = useState<(OfflineSettings & {lastSyncedAt: string | null}) | null>(null);
   const [offlineStats, setOfflineStats] = useState<OfflineProgress | null>(null);
-  const [offlineSyncDetail, setOfflineSyncDetail] = useState<{done:number;total:number;kind:string;errorCount:number} | null>(null);
+  const [offlineSyncDetail, setOfflineSyncDetail] = useState<OfflineSyncProgress | null>(null);
   const [offlineNote, setOfflineNote] = useState('');
   const offlineAbortRef = useRef<AbortController | null>(null);
   const offlineSyncActiveRef = useRef(false);
@@ -5758,7 +5758,11 @@ function App() {
     const controller = new AbortController();
     offlineAbortRef.current = controller;
     setOfflineNote('');
-    setOfflineSyncDetail({done:0,total:0,kind:'Preparando',errorCount:0});
+    setOfflineSyncDetail({done:0,total:0,kind:'Preparando',errorCount:0,
+      photoCount:offlineStats?.photoCount ?? mediaItems.filter(x=>x.mimeType.startsWith('image/')).length,
+      thumbnailsReady:offlineStats?.thumbnailsReady ?? 0,
+      previewsReady:offlineStats?.previewsReady ?? 0,
+      storedBytes:offlineStats?.storedBytes ?? 0});
     try {
       // Use only a confirmed catalog and never download photos already stored
       // at their current version; revalidate receipts on the next sync.
@@ -5780,8 +5784,9 @@ function App() {
     } finally {
       offlineAbortRef.current = null;
       offlineSyncActiveRef.current = false;
-      setOfflineSyncDetail(null);
+      // Keep live values visible until a final authoritative recount completes.
       await refreshOfflineOverview(mediaItems);
+      setOfflineSyncDetail(null);
     }
   }
 
@@ -8086,21 +8091,21 @@ function App() {
                     {offlinePrefs?.enabled ? (
                       <>
                         <div className="hnOfflineNumbers">
-                          <div><b>{offlineStats?.thumbnailsReady ?? 0}<span> / {offlineStats?.photoCount ?? mediaItems.filter(item => item.mimeType.startsWith('image/')).length}</span></b><small>Miniaturas listas</small></div>
-                          <div><b>{offlineStats?.previewsReady ?? 0}<span> / {offlineStats?.photoCount ?? mediaItems.filter(item => item.mimeType.startsWith('image/')).length}</span></b><small>Fotografías para ver offline</small></div>
+                          <div><b>{offlineSyncDetail?.thumbnailsReady ?? offlineStats?.thumbnailsReady ?? 0}<span> / {offlineStats?.photoCount ?? mediaItems.filter(item => item.mimeType.startsWith('image/')).length}</span></b><small>Miniaturas listas</small></div>
+                          <div><b>{offlineSyncDetail?.previewsReady ?? offlineStats?.previewsReady ?? 0}<span> / {offlineStats?.photoCount ?? mediaItems.filter(item => item.mimeType.startsWith('image/')).length}</span></b><small>Fotografías para ver offline</small></div>
                         </div>
                         <div
                           className="hnOfflineTrack"
                           role="progressbar"
                           aria-label="Fotografías preparadas para uso sin conexión"
-                          aria-valuenow={offlineStats?.previewsReady ?? 0}
+                          aria-valuenow={offlineSyncDetail?.previewsReady ?? offlineStats?.previewsReady ?? 0}
                           aria-valuemin={0}
-                          aria-valuemax={Math.max(1, offlineStats?.photoCount ?? 1)}
+                          aria-valuemax={Math.max(1, offlineSyncDetail?.photoCount ?? offlineStats?.photoCount ?? 1)}
                         >
-                          <span style={{width: `${offlineStats?.photoCount ? Math.min(100, offlineStats.previewsReady / offlineStats.photoCount * 100) : 0}%`}}/>
+                          <span style={{width: `${(offlineSyncDetail?.photoCount ?? offlineStats?.photoCount) ? Math.min(100, (offlineSyncDetail?.previewsReady ?? offlineStats?.previewsReady ?? 0) / (offlineSyncDetail?.photoCount ?? offlineStats?.photoCount ?? 1) * 100) : 0}%`}}/>
                         </div>
                         <div className="hnOfflineMeta">
-                          <span>{formatFileSize(offlineStats?.storedBytes ?? 0)} usados en este teléfono</span>
+                          <span>{formatFileSize(offlineSyncDetail?.storedBytes ?? offlineStats?.storedBytes ?? 0)} usados en este teléfono</span>
                           <span>{offlinePrefs.lastSyncedAt ? `Última: ${new Date(offlinePrefs.lastSyncedAt).toLocaleDateString('es-MX')}` : 'Primera sincronización pendiente'}</span>
                         </div>
                         <label className="hnOfflineField">
