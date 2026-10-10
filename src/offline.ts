@@ -31,7 +31,7 @@ export interface OfflineProgress {
   autoWifi: boolean;
   lastSyncedAt: string | null;
 }
-type StoredEntry = { id: string; url: string; bytes: number; verifiedAt: string };
+type StoredEntry = { id: string; url: string; version: string; bytes: number; verifiedAt: string };
 type StoredSnapshot = { id: 'catalog'; data: OfflineSnapshot; savedAt: string };
 type StoredSettings = OfflineSettings & { id: 'settings'; lastSyncedAt: string | null };
 const DATABASE = 'hn-cloud-private-offline-v1';
@@ -127,6 +127,9 @@ export function offlinePhotoUrl(item: OfflineMedia, kind: 'thumbnail' | 'preview
 function idFor(item: OfflineMedia, kind: 'thumbnail' | 'preview') {
   return kind + ':' + item.key;
 }
+function versionFor(item: OfflineMedia) {
+  return item.driveModifiedAt || item.uploadedAt || '1';
+}
 function networkPolicyAllowsAuto() {
   const nav = navigator as Navigator & { connection?: { type?: string; saveData?: boolean } };
   // Unknown connection type is NOT proof of Wi-Fi. User can always start manually.
@@ -137,17 +140,18 @@ export const canAutoSyncOnWifi = networkPolicyAllowsAuto;
 export async function offlineProgress(items: OfflineMedia[]): Promise<OfflineProgress> {
   const settings = await offlineSettings();
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
-  const expected = new Map<string,string>();
+  const expected = new Map<string,{url:string;version:string}>();
   for (const photo of photos) {
-    expected.set(idFor(photo,'thumbnail'), offlinePhotoUrl(photo,'thumbnail'));
-    expected.set(idFor(photo,'preview'), offlinePhotoUrl(photo,'preview'));
+    expected.set(idFor(photo,'thumbnail'), {url:offlinePhotoUrl(photo,'thumbnail'),version:versionFor(photo)});
+    expected.set(idFor(photo,'preview'), {url:offlinePhotoUrl(photo,'preview'),version:versionFor(photo)});
   }
   const all = await allEntries();
   const cache = await caches.open(CACHE);
   let thumbnailsReady = 0, previewsReady = 0, storedBytes = 0;
   // Verify existence, not just IndexedDB counters; browser storage may be evicted.
   for (const record of all) {
-    if (expected.get(record.id) !== record.url) continue;
+    const wanted = expected.get(record.id);
+    if (!wanted || wanted.url !== record.url || wanted.version !== record.version) continue;
     if (!(await cache.match(record.url))) continue;
     storedBytes += record.bytes;
     if (record.id.startsWith('thumbnail:')) thumbnailsReady += 1;
@@ -163,16 +167,17 @@ export async function offlineProgress(items: OfflineMedia[]): Promise<OfflinePro
 
 /** Remove confirmed deleted/modified files only after an authoritative online catalog. */
 export async function pruneOfflineFiles(items: OfflineMedia[]): Promise<void> {
-  const wanted = new Map<string, string>();
+  const wanted = new Map<string, {url:string;version:string}>();
   for (const item of items) {
     if (!item.mimeType.startsWith('image/')) continue;
     for (const kind of ['thumbnail', 'preview'] as const) {
-      wanted.set(idFor(item, kind), offlinePhotoUrl(item, kind));
+      wanted.set(idFor(item, kind), {url:offlinePhotoUrl(item, kind),version:versionFor(item)});
     }
   }
   const cache = await caches.open(CACHE);
   for (const entry of await allEntries()) {
-    if (wanted.get(entry.id) === entry.url) continue;
+    const target = wanted.get(entry.id);
+    if (target && target.url === entry.url && target.version === entry.version) continue;
     await cache.delete(entry.url);
     await removeRecord('files', entry.id);
   }
@@ -227,7 +232,7 @@ export async function runOfflinePhotoSync(
     const {item,kind} = task, id = idFor(item,kind), url = offlinePhotoUrl(item,kind);
     const current = entries.get(id);
     try {
-      if (current?.url === url && await cache.match(url)) {
+      if (current?.url === url && current.version === versionFor(item) && await cache.match(url)) {
         // Confirmed existing entry. No repeat Google Drive download.
       } else if (!outOfSpace) {
         const response = await fetch(url, { credentials: 'same-origin', signal, cache: 'no-store' });
@@ -251,7 +256,7 @@ export async function runOfflinePhotoSync(
             });
             await cache.put(url, stable);
             if (!(await cache.match(url))) throw Error('offline_cache_write_failed');
-            const receipt: StoredEntry = { id, url, bytes: blob.size, verifiedAt: new Date().toISOString() };
+            const receipt: StoredEntry = { id, url, version: versionFor(item), bytes: blob.size, verifiedAt: new Date().toISOString() };
             try {
               await setRecord('files', receipt);
             } catch (error) {
