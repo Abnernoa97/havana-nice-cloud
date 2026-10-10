@@ -6694,6 +6694,47 @@ button.viewerMediaSurface {
   will-change: transform;
 }
 
+/* Never expose a partially streamed original; show a complete cached preview
+   until the image's onLoad + decode promise finishes. */
+.photoSurface {
+  isolation: isolate;
+  overflow: hidden;
+  touch-action: pan-x;
+}
+.photoSurface.is-zoomed {
+  touch-action: none !important;
+}
+.photoSurface .viewerImagePreview,
+.photoSurface .viewerImageFull {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.photoSurface .viewerImageFull {
+  opacity: 0;
+  visibility: hidden;
+}
+.photoSurface .viewerImageFull.is-ready {
+  opacity: 1;
+  visibility: visible;
+}
+.viewerImageError {
+  position: absolute;
+  z-index: 2;
+  bottom: 18%;
+  max-width: 84%;
+  padding: 8px 12px;
+  background: rgba(0,0,0,.72);
+  border-radius: 9px;
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
 .viewerPlay {
   width: 58px !important;
   height: 58px !important;
