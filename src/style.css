@@ -3078,7 +3078,14 @@ button.viewerMediaSurface {
 .viewerImage {
   backface-visibility: hidden;
   transform: translateZ(0);
-  will-change: transform;
+}
+
+/* Keep GPU memory for the image actually being manipulated, not every
+   inactive poster or slide. Android WebView has a limited texture budget. */
+.viewerVideoPoster {
+  transform: none;
+  backface-visibility: visible;
+  will-change: auto;
 }
 
 .viewerVideo {
@@ -6717,7 +6724,8 @@ button.viewerMediaSurface {
 .photoSurface.is-tap-animating .viewerImage {
   transition: transform 190ms cubic-bezier(.2,.7,.2,1) !important;
 }
-.photoSurface.is-zoomed .viewerImage {
+.photoSurface.is-zoomed .viewerImage,
+.photoSurface.is-tap-animating .viewerImage {
   will-change: transform;
 }
 
