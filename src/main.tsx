@@ -5666,7 +5666,119 @@ function App() {
     driveSyncing,
   ]);
 
+  const refreshOfflineOverview = useCallback(async (items: MediaRecord[]) => {
+    try {
+      const settings = await offlineSettings();
+      setOfflinePrefs(settings);
+      const state = await offlineProgress(items);
+      setOfflineStats(state);
+    } catch {
+      setOfflineNote('El almacenamiento offline no está disponible en este dispositivo.');
+    }
+  }, []);
+
+  async function synchronizeOfflinePhotos(automatic = false) {
+    if (!auth?.authenticated || offlineMode || !navigator.onLine ||
+        offlineSyncActiveRef.current || uploading || nativeUploadStatus?.active) return;
+    if (automatic && !canAutoSyncOnWifi()) return;
+    offlineSyncActiveRef.current = true;
+    const controller = new AbortController();
+    offlineAbortRef.current = controller;
+    setOfflineNote('');
+    setOfflineSyncDetail({done:0,total:0,kind:'Preparando',errorCount:0});
+    try {
+      // Use only a confirmed catalog and never download photos already stored
+      // at their current version; revalidate receipts on the next sync.
+      const result = await runOfflinePhotoSync(mediaItems, setOfflineSyncDetail, controller.signal);
+      if (!controller.signal.aborted) {
+        await pruneOfflineFiles(mediaItems);
+        setOfflineNote(result.completed
+          ? result.errors
+            ? `Sincronización finalizada: ${result.errors} archivos no disponibles.`
+            : 'Biblioteca local actualizada.'
+          : 'Sincronización parcial. Puedes continuar más tarde.');
+      } else {
+        setOfflineNote('Sincronización pausada. Se conservan las fotos preparadas.');
+      }
+    } catch (error) {
+      setOfflineNote(error instanceof Error ? error.message : 'No se pudo sincronizar.');
+    } finally {
+      offlineAbortRef.current = null;
+      offlineSyncActiveRef.current = false;
+      setOfflineSyncDetail(null);
+      await refreshOfflineOverview(mediaItems);
+    }
+  }
+
+  async function setOfflineEnabled(enabled: boolean) {
+    if (!enabled) {
+      if (!window.confirm('¿Desactivar la biblioteca offline y borrar sus copias locales? Las fotos de Google Drive no se modificarán.')) return;
+      offlineAbortRef.current?.abort();
+      try {
+        await clearAllOfflineData();
+        setOfflinePrefs(await offlineSettings());
+        setOfflineStats(null);
+        setOfflineNote('Copias locales borradas; Google Drive no se modificó.');
+      } catch {
+        setOfflineNote('No se pudieron borrar todas las copias locales.');
+      }
+      return;
+    }
+    try {
+      await changeOfflineSettings({enabled: true});
+      await loadPrivateData();
+      await refreshOfflineOverview(mediaItems);
+      setOfflineNote('Biblioteca offline activada. Pulsa Sincronizar para preparar tus fotos.');
+    } catch {
+      setOfflineNote('No fue posible habilitar el almacenamiento offline.');
+    }
+  }
+
+  useEffect(() => {
+    if (!auth?.authenticated) return;
+    void refreshOfflineOverview(mediaItems);
+  }, [auth?.authenticated, showStorageInfo, refreshOfflineOverview]);
+
+  useEffect(() => {
+    if (!auth?.authenticated || offlineMode || !offlinePrefs?.enabled || !offlinePrefs.autoWifi) return;
+    const attempt = () => {
+      if (!canAutoSyncOnWifi() || document.visibilityState !== 'visible') return;
+      if (Date.now() - offlineAutoLastRef.current < 15 * 60_000) return;
+      offlineAutoLastRef.current = Date.now();
+      void synchronizeOfflinePhotos(true);
+    };
+    const start = window.setTimeout(attempt, 20_000);
+    const repeat = window.setInterval(attempt, 15 * 60_000);
+    window.addEventListener('online', attempt);
+    document.addEventListener('visibilitychange', attempt);
+    return () => {
+      window.clearTimeout(start);
+      window.clearInterval(repeat);
+      window.removeEventListener('online', attempt);
+      document.removeEventListener('visibilitychange', attempt);
+    };
+  }, [auth?.authenticated, offlineMode, offlinePrefs?.enabled, offlinePrefs?.autoWifi, mediaItems.length, uploading, nativeUploadStatus?.active]);
+
+  useEffect(() => {
+    if (!auth?.authenticated || !offlineMode) return;
+    const reconnect = () => {
+      void fetch('/api/auth/status', {credentials: 'same-origin'}).then(async response => {
+        if (!response.ok) return;
+        const status = await response.json() as AuthStatus;
+        if (!status.authenticated) {
+          setAuth(status);
+          setOfflineMode(false);
+          return;
+        }
+        void loadPrivateData();
+      }).catch(()=>undefined);
+    };
+    window.addEventListener('online', reconnect);
+    return () => window.removeEventListener('online', reconnect);
+  }, [auth?.authenticated, offlineMode, loadPrivateData]);
+
   async function logout() {
+    offlineAbortRef.current?.abort();
     await fetch('/api/auth/logout', {
       method: 'POST',
       credentials: 'same-origin',
@@ -5677,6 +5789,13 @@ function App() {
     } catch {
       // Ignore local storage failures.
     }
+    // No private offline images or catalog remain after explicit logout.
+    await clearAllOfflineData().catch(() => {
+      setOfflineNote('No se pudieron borrar las copias offline locales. Revisa el almacenamiento del dispositivo.');
+    });
+    setOfflinePrefs(null);
+    setOfflineStats(null);
+    setOfflineMode(false);
 
     setAuth((current) => current ? { ...current, authenticated: false } : current);
     setGoogleAccounts([]);
@@ -5764,6 +5883,7 @@ function App() {
       {nativeUploadStatus?.error && !nativeUploadStatus.active && (
         <div className="status error">{nativeUploadStatus.error}</div>
       )}
+      {offlineMode && <div className="status success">Biblioteca sin conexión · mostrando contenido guardado en este teléfono</div>}
 
       {oauthMessage === 'connected' && (
         <div className="status success">Google Drive conectado · preparando tus fotos y videos…</div>
