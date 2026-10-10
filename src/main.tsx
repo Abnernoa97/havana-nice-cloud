@@ -2300,10 +2300,10 @@ function App() {
 
     // Compatibility fallback if an older Worker is still propagating.
     const [googleResponse, accountsResponse, foldersResponse, mediaResponse] = await Promise.all([
-      fetch('/api/oauth/google/status', { credentials: 'same-origin' }),
-      fetch('/api/google/accounts', { credentials: 'same-origin' }),
-      fetch('/api/folders', { credentials: 'same-origin' }),
-      fetch('/api/media', { credentials: 'same-origin' }),
+      fetch('/api/oauth/google/status', { credentials: 'same-origin' }).catch(() => new Response(null, {status: 503})),
+      fetch('/api/google/accounts', { credentials: 'same-origin' }).catch(() => new Response(null, {status: 503})),
+      fetch('/api/folders', { credentials: 'same-origin' }).catch(() => new Response(null, {status: 503})),
+      fetch('/api/media', { credentials: 'same-origin' }).catch(() => new Response(null, {status: 503})),
     ]);
 
     if (!isLatestRead()) return;
@@ -2876,8 +2876,16 @@ function App() {
 
     void (async () => {
       try {
-        const response = await fetch('/api/auth/status', { credentials: 'same-origin' });
-        const status = await response.json() as AuthStatus;
+        const controller = new AbortController();
+        const timeout = window.setTimeout(()=>controller.abort(), 9000);
+        let status: AuthStatus;
+        try {
+          const response = await fetch('/api/auth/status', {
+            credentials: 'same-origin', signal: controller.signal,
+          });
+          if (!response.ok) throw Error('session_check_failed');
+          status = await response.json() as AuthStatus;
+        } finally { window.clearTimeout(timeout); }
 
         if (status.authenticated) {
           setAuth(status);
@@ -2917,6 +2925,20 @@ function App() {
 
         setAuth(status);
       } catch {
+        // Offline access is explicit opt-in on this device. Never override an
+        // authoritative unauthenticated server response with a local snapshot.
+        try {
+          const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>();
+          if (cached) {
+            setAuth({configured: true, authenticated: true});
+            setOfflineMode(true);
+            setGoogleStatus(cached.google);
+            setGoogleAccounts(cached.accounts);
+            setFolders(cached.folders);
+            setMediaItems(cached.items);
+            return;
+          }
+        } catch { /* Offline storage may not be available. */ }
         setAuth({ configured: true, authenticated: false });
       }
     })();
