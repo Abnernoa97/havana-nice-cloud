@@ -942,6 +942,191 @@ function PublicInfoPage({ page }: { page: PublicPage }) {
   );
 }
 
+
+/** Gallery photo: keep the preview visible until the FULL original is decoded.
+ * Zoom/pan belong to this one slide, not the horizontal gallery scroll state. */
+function ViewerPhotoSurface({
+  item,
+  isActive,
+  onZoomChange,
+  setControlsVisible,
+}: {
+  item: MediaRecord;
+  isActive: boolean;
+  onZoomChange: (value: number) => void;
+  setControlsVisible: (value: boolean | ((previous: boolean) => boolean)) => void;
+}) {
+  const [originalReady, setOriginalReady] = useState(false);
+  const [imageError, setImageError] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [origin, setOrigin] = useState({ x: 50, y: 50 });
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const fullImageRef = useRef<HTMLImageElement>(null);
+  const pointerRef = useRef<{ id: number; x: number; y: number; panX: number; panY: number; dragged: boolean } | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  const tapTimerRef = useRef<number | null>(null);
+  const skipClickAtRef = useRef(0);
+
+  useEffect(() => {
+    if (isActive) return;
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setOrigin({ x: 50, y: 50 });
+    setOriginalReady(false);
+    pointerRef.current = null;
+    lastTapRef.current = null;
+    if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
+    tapTimerRef.current = null;
+  }, [isActive, item.key]);
+
+  useEffect(() => {
+    if (isActive) onZoomChange(zoom);
+  }, [isActive, onZoomChange, zoom]);
+
+  useEffect(() => () => {
+    if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
+  }, []);
+
+  const clampPan = (value: { x: number; y: number }, scale: number, at: { x: number; y: number }) => {
+    const surface = surfaceRef.current;
+    const img = fullImageRef.current;
+    const width = surface?.clientWidth || window.innerWidth;
+    const height = surface?.clientHeight || window.innerHeight;
+    const imageWidth = img?.naturalWidth || width;
+    const imageHeight = img?.naturalHeight || height;
+    const fit = Math.min(width / imageWidth, height / imageHeight);
+    const boundsX = Math.max(0, (imageWidth * fit * scale - width) / 2);
+    const boundsY = Math.max(0, (imageHeight * fit * scale - height) / 2);
+    const originShiftX = (1 - scale) * (at.x / 100 - .5) * width;
+    const originShiftY = (1 - scale) * (at.y / 100 - .5) * height;
+    return {
+      x: Math.max(-boundsX - originShiftX, Math.min(boundsX - originShiftX, value.x)),
+      y: Math.max(-boundsY - originShiftY, Math.min(boundsY - originShiftY, value.y)),
+    };
+  };
+
+  const handleTap = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!isActive || Date.now() - skipClickAtRef.current < 300) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = rect.width ? (event.clientX - rect.left) / rect.width * 100 : 50;
+    const y = rect.height ? (event.clientY - rect.top) / rect.height * 100 : 50;
+    const now = Date.now();
+    const previous = lastTapRef.current;
+    if (
+      previous && now - previous.time <= 320 &&
+      Math.hypot((x - previous.x) * rect.width / 100, (y - previous.y) * rect.height / 100) < 55
+    ) {
+      if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
+      tapTimerRef.current = null;
+      lastTapRef.current = null;
+      if (zoom > 1) {
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+        setOrigin({ x: 50, y: 50 });
+      } else {
+        const nextOrigin = { x, y };
+        setOrigin(nextOrigin);
+        setPan(clampPan({ x: 0, y: 0 }, 2.5, nextOrigin));
+        setZoom(2.5);
+      }
+      // Keep the back arrow accessible at every zoom level.
+      setControlsVisible(true);
+      return;
+    }
+    lastTapRef.current = { time: now, x, y };
+    if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
+    tapTimerRef.current = window.setTimeout(() => {
+      setControlsVisible((current) => !current);
+      lastTapRef.current = null;
+      tapTimerRef.current = null;
+    }, 330);
+  };
+
+  return (
+    <div
+      ref={surfaceRef}
+      className={`viewerMediaSurface photoSurface ${isActive && zoom > 1 ? 'is-zoomed' : ''}`}
+      onClick={handleTap}
+      onPointerDown={(event) => {
+        if (!isActive || zoom <= 1 || event.button !== 0) return;
+        pointerRef.current = {
+          id: event.pointerId, x: event.clientX, y: event.clientY,
+          panX: pan.x, panY: pan.y, dragged: false,
+        };
+        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Older WebViews. */ }
+      }}
+      onPointerMove={(event) => {
+        const start = pointerRef.current;
+        if (!isActive || zoom <= 1 || !start || start.id !== event.pointerId) return;
+        const dx = event.clientX - start.x;
+        const dy = event.clientY - start.y;
+        if (Math.hypot(dx, dy) > 7) start.dragged = true;
+        if (!start.dragged) return;
+        event.preventDefault();
+        setPan(clampPan({ x: start.panX + dx, y: start.panY + dy }, zoom, origin));
+      }}
+      onPointerUp={(event) => {
+        const start = pointerRef.current;
+        if (!start || start.id !== event.pointerId) return;
+        if (start.dragged) {
+          skipClickAtRef.current = Date.now();
+          lastTapRef.current = null;
+        }
+        pointerRef.current = null;
+        try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* Best effort. */ }
+      }}
+      onPointerCancel={() => { pointerRef.current = null; }}
+    >
+      <img
+        className="viewerImage viewerImagePreview"
+        src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+        alt=""
+        aria-hidden="true"
+        decoding="async"
+        draggable={false}
+        style={isActive ? {
+          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+          transformOrigin: `${origin.x}% ${origin.y}%`,
+        } : undefined}
+      />
+      {isActive && (
+        <img
+          ref={fullImageRef}
+          className={`viewerImage viewerImageFull ${originalReady ? 'is-ready' : ''}`}
+          src={`/api/media/${encodeURIComponent(item.key)}/content`}
+          alt={item.name}
+          decoding="async"
+          loading="eager"
+          draggable={false}
+          onLoad={(event) => {
+            const node = event.currentTarget;
+            // Never reveal partially streamed JPEGs. Wait for complete decode.
+            const loadedSrc = node.currentSrc;
+            const ready = async () => {
+              try { if (node.decode) await node.decode(); } catch { /* onLoad already succeeded */ }
+              if (node.isConnected && node.currentSrc === loadedSrc && node.complete && node.naturalWidth) {
+                setOriginalReady(true);
+                setImageError(false);
+              }
+            };
+            void ready();
+          }}
+          onError={() => {
+            setOriginalReady(false);
+            setImageError(true);
+          }}
+          style={{
+            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+            transformOrigin: `${origin.x}% ${origin.y}%`,
+          }}
+        />
+      )}
+      {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original. La vista previa sigue disponible.</span>}
+    </div>
+  );
+}
+
 function App() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   const publicPage: PublicPage | null =
@@ -1031,7 +1216,6 @@ function App() {
   const [viewerDuration, setViewerDuration] = useState(0);
   const [viewerControlsVisible, setViewerControlsVisible] = useState(true);
   const [viewerPhotoZoom, setViewerPhotoZoom] = useState(1);
-  const [viewerZoomOrigin, setViewerZoomOrigin] = useState({ x: 50, y: 50 });
   const [actionMedia, setActionMedia] = useState<MediaRecord | null>(null);
   const [selectedMediaKeys, setSelectedMediaKeys] = useState<string[]>([]);
   const [showMoveMedia, setShowMoveMedia] = useState(false);
@@ -1070,8 +1254,6 @@ function App() {
   const viewerNeedsPositionRef = useRef(false);
   const viewerScrollTimerRef = useRef<number | null>(null);
   const viewerSettledIndexRef = useRef<number | null>(null);
-  const viewerTapTimerRef = useRef<number | null>(null);
-  const viewerLastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
   const [driveSyncing, setDriveSyncing] = useState(false);
@@ -2539,12 +2721,6 @@ function App() {
     if (viewerIndex === null) return;
     setViewerControlsVisible(true);
     setViewerPhotoZoom(1);
-    setViewerZoomOrigin({ x: 50, y: 50 });
-    viewerLastTapRef.current = null;
-    if (viewerTapTimerRef.current !== null) {
-      window.clearTimeout(viewerTapTimerRef.current);
-      viewerTapTimerRef.current = null;
-    }
   }, [viewerIndex]);
 
   useEffect(() => {
@@ -2581,7 +2757,7 @@ function App() {
     neighbors.forEach((item) => {
       const image = new Image();
       image.decoding = 'async';
-      image.src = `/api/media/${encodeURIComponent(item.key)}/content`;
+      image.src = `/api/media/${encodeURIComponent(item.key)}/thumbnail`;
     });
   }, [viewerIndex, visibleMedia]);
 
@@ -2625,7 +2801,6 @@ function App() {
       setViewerDuration(0);
       setViewerControlsVisible(true);
       setViewerPhotoZoom(1);
-      setViewerZoomOrigin({ x: 50, y: 50 });
       viewerSettledIndexRef.current = null;
       if (viewerScrollTimerRef.current !== null) {
         window.clearTimeout(viewerScrollTimerRef.current);
@@ -6063,7 +6238,6 @@ function App() {
                 );
                 setViewerControlsVisible(true);
                 setViewerPhotoZoom(1);
-                setViewerZoomOrigin({ x: 50, y: 50 });
               }, 90);
             }}
           >
@@ -6149,68 +6323,14 @@ function App() {
                       )}
                     </div>
                   ) : (
-                    <div
-                      className={`viewerMediaSurface photoSurface ${isActive && viewerPhotoZoom > 1 ? 'is-zoomed' : ''}`}
-                      onClick={(event) => {
-                        if (!isActive) return;
-
-                        const rect = event.currentTarget.getBoundingClientRect();
-                        const x = rect.width
-                          ? ((event.clientX - rect.left) / rect.width) * 100
-                          : 50;
-                        const y = rect.height
-                          ? ((event.clientY - rect.top) / rect.height) * 100
-                          : 50;
-                        const now = Date.now();
-                        const last = viewerLastTapRef.current;
-
-                        if (last && now - last.time < 280) {
-                          if (viewerTapTimerRef.current !== null) {
-                            window.clearTimeout(viewerTapTimerRef.current);
-                            viewerTapTimerRef.current = null;
-                          }
-
-                          const nextZoom = viewerPhotoZoom > 1 ? 1 : 2.4;
-                          setViewerZoomOrigin({ x, y });
-                          setViewerPhotoZoom(nextZoom);
-                          setViewerControlsVisible(nextZoom === 1);
-                          viewerLastTapRef.current = null;
-                          return;
-                        }
-
-                        viewerLastTapRef.current = { time: now, x, y };
-
-                        if (viewerTapTimerRef.current !== null) {
-                          window.clearTimeout(viewerTapTimerRef.current);
-                        }
-
-                        viewerTapTimerRef.current = window.setTimeout(() => {
-                          setViewerControlsVisible((current) => !current);
-                          viewerLastTapRef.current = null;
-                          viewerTapTimerRef.current = null;
-                        }, 285);
-                      }}
-                    >
-                      <img
-                        className="viewerImage"
-                        src={
-                          isActive
-                            ? `/api/media/${encodeURIComponent(item.key)}/content`
-                            : `/api/media/${encodeURIComponent(item.key)}/thumbnail`
-                        }
-                        alt={item.name}
-                        loading={isNear ? 'eager' : 'lazy'}
-                        decoding="async"
-                        style={
-                          isActive
-                            ? {
-                                transform: `scale(${viewerPhotoZoom})`,
-                                transformOrigin: `${viewerZoomOrigin.x}% ${viewerZoomOrigin.y}%`,
-                              }
-                            : undefined
-                        }
+                    isNear ? (
+                      <ViewerPhotoSurface
+                        item={item}
+                        isActive={isActive}
+                        onZoomChange={setViewerPhotoZoom}
+                        setControlsVisible={setViewerControlsVisible}
                       />
-                    </div>
+                    ) : null
                   )}
                 </section>
               );
