@@ -147,12 +147,15 @@ export async function offlineProgress(items: OfflineMedia[]): Promise<OfflinePro
   }
   const all = await allEntries();
   const cache = await caches.open(CACHE);
+  // A single Cache Storage index lookup is far cheaper than thousands of
+  // asynchronous cache.match() roundtrips just to show a counter.
+  const cachedUrls = new Set((await cache.keys()).map(request => request.url));
   let thumbnailsReady = 0, previewsReady = 0, storedBytes = 0;
   // Verify existence, not just IndexedDB counters; browser storage may be evicted.
   for (const record of all) {
     const wanted = expected.get(record.id);
     if (!wanted || wanted.url !== record.url || wanted.version !== record.version) continue;
-    if (!(await cache.match(record.url))) continue;
+    if (!cachedUrls.has(new URL(record.url, location.href).href)) continue;
     storedBytes += record.bytes;
     if (record.id.startsWith('thumbnail:')) thumbnailsReady += 1;
     else if (record.id.startsWith('preview:')) previewsReady += 1;
@@ -216,6 +219,7 @@ export async function runOfflinePhotoSync(
   if (!navigator.onLine) throw Error('Necesitas conexión para sincronizar nuevas fotos');
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
   const cache = await caches.open(CACHE);
+  const cachedUrls = new Set((await cache.keys()).map(request=>request.url));
   const entries = new Map((await allEntries()).map(x=>[x.id,x]));
   // Start with every thumbnail so the WHOLE gallery becomes useful first.
   const tasks = (['thumbnail','preview'] as const).flatMap(kind => photos.map(item => ({ item, kind })));
@@ -232,7 +236,8 @@ export async function runOfflinePhotoSync(
     const {item,kind} = task, id = idFor(item,kind), url = offlinePhotoUrl(item,kind);
     const current = entries.get(id);
     try {
-      if (current?.url === url && current.version === versionFor(item) && await cache.match(url)) {
+      if (current?.url === url && current.version === versionFor(item) &&
+          cachedUrls.has(new URL(url, location.href).href)) {
         // Confirmed existing entry. No repeat Google Drive download.
       } else if (!outOfSpace) {
         const response = await fetch(url, { credentials: 'same-origin', signal, cache: 'no-store' });
@@ -256,6 +261,7 @@ export async function runOfflinePhotoSync(
             });
             await cache.put(url, stable);
             if (!(await cache.match(url))) throw Error('offline_cache_write_failed');
+            cachedUrls.add(new URL(url, location.href).href);
             const receipt: StoredEntry = { id, url, version: versionFor(item), bytes: blob.size, verifiedAt: new Date().toISOString() };
             try {
               await setRecord('files', receipt);
