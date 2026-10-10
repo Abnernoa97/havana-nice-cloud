@@ -198,7 +198,7 @@ async function limitedImageBlob(response: Response, maxSize: number): Promise<Bl
     await reader.cancel().catch(()=>undefined);
     throw error;
   } finally {reader.releaseLock();}
-  return new Blob(parts, {type});
+  return new Blob(parts as BlobPart[], {type});
 }
 
 export async function runOfflinePhotoSync(
@@ -252,7 +252,12 @@ export async function runOfflinePhotoSync(
             await cache.put(url, stable);
             if (!(await cache.match(url))) throw Error('offline_cache_write_failed');
             const receipt: StoredEntry = { id, url, bytes: blob.size, verifiedAt: new Date().toISOString() };
-            await setRecord('files', receipt);
+            try {
+              await setRecord('files', receipt);
+            } catch (error) {
+              await cache.delete(url);
+              throw error;
+            }
             if (current && current.url !== url) await cache.delete(current.url);
             bytes += blob.size - (current?.bytes || 0);
             entries.set(id, receipt);
