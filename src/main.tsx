@@ -2369,6 +2369,45 @@ function App() {
       const state = (event.state ?? {}) as Record<string, unknown>;
       const targetFolderKey = typeof state.hnFolder === 'string' ? state.hnFolder : null;
 
+      // Temporary screens sometimes close directly after moving, organizing or
+      // selecting files, leaving a stale pushState entry behind. Android Back
+      // must NOT replay invisible actions in the same folder. If no overlay is
+      // actually open, skip those entries until a different folder (or the
+      // previous real browser page) is reached.
+      const hasVisibleHistoryLayer = Boolean(
+        viewerIndex !== null ||
+        selectedMediaKeys.length ||
+        selectedMedia ||
+        actionMedia ||
+        folderAction ||
+        showStorageInfo ||
+        showTrash ||
+        showDuplicates ||
+        trashViewerKey ||
+        trashSelectedKeys.length ||
+        showTrashViewMenu ||
+        trashDeleteKeys?.length ||
+        showAiPanel ||
+        aiExpandedModule ||
+        aiReviewDetail ||
+        showCreateFolder ||
+        showInstallHelp ||
+        showMoveMedia ||
+        deleteMediaKeys?.length ||
+        showPlusMenu ||
+        showGallerySearch ||
+        showGalleryMenu
+      );
+      if (
+        navigationHistoryReadyRef.current &&
+        state.hnCloud === true &&
+        targetFolderKey === currentFolderKey &&
+        !hasVisibleHistoryLayer
+      ) {
+        window.history.back();
+        return;
+      }
+
       setCurrentFolderKey(targetFolderKey);
       setGallerySearch('');
       setShowGallerySearch(state.hnSearch === true);
@@ -2447,7 +2486,16 @@ function App() {
 
     window.addEventListener('popstate', handleCloudBack);
     return () => window.removeEventListener('popstate', handleCloudBack);
-  }, [folders, mediaItems, selectedMediaKeys.length]);
+  }, [
+    folders, mediaItems, currentFolderKey, viewerIndex,
+    selectedMediaKeys.length, selectedMedia?.key, actionMedia?.key,
+    folderAction?.key, showStorageInfo, showTrash, showDuplicates,
+    trashViewerKey, trashSelectedKeys.length, showTrashViewMenu,
+    trashDeleteKeys?.length, showAiPanel, aiExpandedModule,
+    aiReviewDetail?.id, showCreateFolder, showInstallHelp,
+    showMoveMedia, deleteMediaKeys?.length, showPlusMenu,
+    showGallerySearch, showGalleryMenu,
+  ]);
 
   useEffect(() => {
     if (!showStorageInfo || window.history.state?.hnProfile === true) return;
