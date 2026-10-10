@@ -1209,9 +1209,10 @@ function ViewerPhotoSurface({
     // unsupported navigator.deviceMemory property always being present.
     const memoryGB = device.deviceMemory;
     if (document.visibilityState === 'hidden' ||
-        (typeof memoryGB === 'number' && memoryGB <= 4) ||
+        (typeof memoryGB === 'number' && memoryGB <= 2) ||
         device.connection?.saveData ||
         /(^|-)2g$|(^|-)3g$/.test(device.connection?.effectiveType || '')) return;
+    const lowMemory = typeof memoryGB === 'number' && memoryGB <= 4;
 
     let cancelled = false;
     const timer = window.setTimeout(() => {
@@ -1228,7 +1229,7 @@ function ViewerPhotoSurface({
       neighbor.onerror = release;
       neighborRef.current = neighbor;
       neighbor.src = `/api/media/${encodeURIComponent(nextPhoto.key)}/preview?v=${encodeURIComponent(nextPhoto.driveModifiedAt || nextPhoto.uploadedAt || '1')}`;
-    }, 900);
+    }, lowMemory ? 1500 : 900);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
