@@ -2981,10 +2981,14 @@ function App() {
       }
       const bounds = grid.getBoundingClientRect();
       const rows = Math.ceil(shownMedia.length / metrics.columns);
+      // Group rows into blocks of four: fewer full React re-renders
+      // during a fast vertical flick while keeping generous overscan.
+      const firstVisibleRow = Math.max(0, Math.floor(-bounds.top / metrics.stride));
       const startRow = Math.max(0, Math.min(rows - 1,
-        Math.floor(-bounds.top / metrics.stride) - 6));
-      const endRow = Math.min(rows, Math.max(startRow + 10,
-        Math.ceil((window.innerHeight - bounds.top) / metrics.stride) + 7));
+        Math.floor(Math.max(0, firstVisibleRow - 8) / 4) * 4));
+      const lastVisibleRow = Math.ceil((window.innerHeight - bounds.top) / metrics.stride);
+      const endRow = Math.min(rows, Math.max(startRow + 16,
+        Math.ceil((lastVisibleRow + 10) / 4) * 4));
       setGalleryGridWindow((previous) => (
         previous?.key === galleryGridKey &&
         previous.startRow === startRow && previous.endRow === endRow &&
