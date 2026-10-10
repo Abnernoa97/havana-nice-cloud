@@ -1,0 +1,259 @@
+/**
+ * HAVANA CLOUD 2 — opt-in offline photo library.
+ * IndexedDB holds a single private catalog, settings and verified file receipts.
+ * Cache Storage holds only small thumbnails and display-resolution previews.
+ * Neither original images nor videos are downloaded by this module.
+ */
+export interface OfflineMedia {
+  key: string;
+  mimeType: string;
+  driveModifiedAt?: string | null;
+  uploadedAt: string;
+}
+export interface OfflineSnapshot<F = unknown, M = OfflineMedia, A = unknown, G = unknown> {
+  folders: F[];
+  items: M[];
+  accounts: A[];
+  google: G;
+}
+export interface OfflineSettings {
+  enabled: boolean;
+  autoWifi: boolean;
+  maxBytes: number;
+}
+export interface OfflineProgress {
+  photoCount: number;
+  thumbnailsReady: number;
+  previewsReady: number;
+  storedBytes: number;
+  maxBytes: number;
+  enabled: boolean;
+  autoWifi: boolean;
+  lastSyncedAt: string | null;
+}
+type StoredEntry = { id: string; url: string; bytes: number; verifiedAt: string };
+type StoredSnapshot = { id: 'catalog'; data: OfflineSnapshot; savedAt: string };
+type StoredSettings = OfflineSettings & { id: 'settings'; lastSyncedAt: string | null };
+const DATABASE = 'hn-cloud-private-offline-v1';
+const CACHE = 'hn-cloud-private-photos-v1';
+const DEFAULT_BYTES = 2 * 1024 * 1024 * 1024;
+const MAX_RESPONSE = 15 * 1024 * 1024; // Reject unexpected originals and huge bodies.
+const DB_VERSION = 1;
+
+function requestValue<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? Error('offline_db_error'));
+  });
+}
+function transactionDone(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? Error('offline_transaction_aborted'));
+    tx.onerror = () => reject(tx.error ?? Error('offline_transaction_failed'));
+  });
+}
+async function openDb(): Promise<IDBDatabase> {
+  if (!('indexedDB' in window)) throw Error('IndexedDB no disponible');
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DATABASE, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'id' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? Error('offline_open_failed'));
+    req.onblocked = () => reject(Error('offline_db_blocked'));
+  });
+}
+async function getRecord<T>(store: 'meta' | 'files', key: string): Promise<T | undefined> {
+  const db = await openDb();
+  try { return await requestValue(db.transaction(store, 'readonly').objectStore(store).get(key)) as T | undefined; }
+  finally { db.close(); }
+}
+async function setRecord(store: 'meta' | 'files', data: unknown): Promise<void> {
+  const db = await openDb();
+  try {
+    const tx = db.transaction(store, 'readwrite');
+    const done = transactionDone(tx);
+    tx.objectStore(store).put(data);
+    await done;
+  } finally { db.close(); }
+}
+async function removeRecord(store: 'meta' | 'files', key: string): Promise<void> {
+  const db = await openDb();
+  try {
+    const tx = db.transaction(store, 'readwrite');
+    const done = transactionDone(tx);
+    tx.objectStore(store).delete(key);
+    await done;
+  } finally { db.close(); }
+}
+async function allEntries(): Promise<StoredEntry[]> {
+  const db = await openDb();
+  try { return await requestValue(db.transaction('files', 'readonly').objectStore('files').getAll()) as StoredEntry[]; }
+  finally { db.close(); }
+}
+export async function offlineSettings(): Promise<OfflineSettings & { lastSyncedAt: string | null }> {
+  const stored = await getRecord<StoredSettings>('meta', 'settings');
+  return {
+    enabled: stored?.enabled === true,
+    autoWifi: stored?.autoWifi === true,
+    maxBytes: [512 * 1024 ** 2, 2 * 1024 ** 3, 5 * 1024 ** 3, 10 * 1024 ** 3].includes(stored?.maxBytes || 0)
+      ? stored!.maxBytes : DEFAULT_BYTES,
+    lastSyncedAt: stored?.lastSyncedAt ?? null,
+  };
+}
+export async function changeOfflineSettings(partial: Partial<OfflineSettings>): Promise<void> {
+  const current = await offlineSettings();
+  await setRecord('meta', { id: 'settings', ...current, ...partial });
+}
+export async function saveOfflineCatalog(snapshot: OfflineSnapshot): Promise<void> {
+  if (!(await offlineSettings()).enabled) return;
+  await setRecord('meta', { id: 'catalog', data: snapshot, savedAt: new Date().toISOString() } satisfies StoredSnapshot);
+}
+export async function loadOfflineCatalog<T extends OfflineSnapshot>(): Promise<T | null> {
+  const settings = await offlineSettings();
+  if (!settings.enabled) return null;
+  const snapshot = await getRecord<StoredSnapshot>('meta', 'catalog');
+  return snapshot?.data as T ?? null;
+}
+export function offlinePhotoUrl(item: OfflineMedia, kind: 'thumbnail' | 'preview') {
+  const base = '/api/media/' + encodeURIComponent(item.key) + '/' + kind;
+  if (kind === 'thumbnail') return base;
+  return base + '?v=' + encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1');
+}
+function idFor(item: OfflineMedia, kind: 'thumbnail' | 'preview') {
+  return kind + ':' + item.key;
+}
+function networkPolicyAllowsAuto() {
+  const nav = navigator as Navigator & { connection?: { type?: string; saveData?: boolean } };
+  // Unknown connection type is NOT proof of Wi-Fi. User can always start manually.
+  return navigator.onLine && !nav.connection?.saveData && nav.connection?.type === 'wifi';
+}
+export const canAutoSyncOnWifi = networkPolicyAllowsAuto;
+
+export async function offlineProgress(items: OfflineMedia[]): Promise<OfflineProgress> {
+  const settings = await offlineSettings();
+  const photos = items.filter(x => x.mimeType.startsWith('image/'));
+  const expected = new Map<string,string>();
+  for (const photo of photos) {
+    expected.set(idFor(photo,'thumbnail'), offlinePhotoUrl(photo,'thumbnail'));
+    expected.set(idFor(photo,'preview'), offlinePhotoUrl(photo,'preview'));
+  }
+  const all = await allEntries();
+  const cache = await caches.open(CACHE);
+  let thumbnailsReady = 0, previewsReady = 0, storedBytes = 0;
+  // Verify existence, not just IndexedDB counters; browser storage may be evicted.
+  for (const record of all) {
+    if (expected.get(record.id) !== record.url) continue;
+    if (!(await cache.match(record.url))) continue;
+    storedBytes += record.bytes;
+    if (record.id.startsWith('thumbnail:')) thumbnailsReady += 1;
+    else if (record.id.startsWith('preview:')) previewsReady += 1;
+  }
+  return {
+    photoCount: photos.length, thumbnailsReady, previewsReady,
+    storedBytes, maxBytes: settings.maxBytes, enabled: settings.enabled,
+    autoWifi: settings.autoWifi, lastSyncedAt: settings.lastSyncedAt,
+  };
+}
+
+export async function runOfflinePhotoSync(
+  items: OfflineMedia[],
+  onProgress: (progress: { done: number; total: number; kind: string; errorCount: number }) => void,
+  signal: AbortSignal,
+): Promise<{ completed: boolean; errors: number }> {
+  const settings = await offlineSettings();
+  if (!settings.enabled) throw Error('Activa primero la biblioteca sin conexión');
+  if (!navigator.onLine) throw Error('Necesitas conexión para sincronizar nuevas fotos');
+  const photos = items.filter(x => x.mimeType.startsWith('image/'));
+  const cache = await caches.open(CACHE);
+  const entries = new Map((await allEntries()).map(x=>[x.id,x]));
+  // Start with every thumbnail so the WHOLE gallery becomes useful first.
+  const tasks = (['thumbnail','preview'] as const).flatMap(kind => photos.map(item => ({ item, kind })));
+  // Track ALL stored receipts against the configured cap, including stale
+  // versions, so the limit never silently grows during repeated syncs.
+  let bytes = [...entries.values()].reduce((total,x)=>total+x.bytes,0);
+  let done = 0, errors = 0, outOfSpace = false;
+  onProgress({ done, total: tasks.length, kind: 'Preparando biblioteca', errorCount: 0 });
+  for (const task of tasks) {
+    if (signal.aborted) return { completed: false, errors };
+    if (!(await offlineSettings()).enabled) return { completed: false, errors };
+    const {item,kind} = task, id = idFor(item,kind), url = offlinePhotoUrl(item,kind);
+    const current = entries.get(id);
+    try {
+      if (current?.url === url && await cache.match(url)) {
+        // Confirmed existing entry. No repeat Google Drive download.
+      } else if (!outOfSpace) {
+        const response = await fetch(url, { credentials: 'same-origin', signal, cache: 'no-store' });
+        if (!response.ok || !response.headers.get('content-type')?.toLowerCase().startsWith('image/')) {
+          throw Error('offline_image_not_available');
+        }
+        const reported = Number(response.headers.get('content-length') || 0);
+        if (reported > MAX_RESPONSE) throw Error('offline_media_too_large');
+        if (reported && bytes - (current?.bytes || 0) + reported > settings.maxBytes) {
+          outOfSpace = true;
+        } else {
+          const blob = await response.blob();
+          if (blob.size > MAX_RESPONSE || !blob.type.startsWith('image/')) {
+            throw Error('offline_invalid_image');
+          }
+          if (bytes - (current?.bytes || 0) + blob.size > settings.maxBytes) {
+            outOfSpace = true;
+          } else {
+            const stable = new Response(blob, {
+              headers: { 'content-type': blob.type, 'cache-control': 'private, max-age=31536000' },
+            });
+            await cache.put(url, stable);
+            if (!(await cache.match(url))) throw Error('offline_cache_write_failed');
+            const receipt: StoredEntry = { id, url, bytes: blob.size, verifiedAt: new Date().toISOString() };
+            await setRecord('files', receipt);
+            if (current && current.url !== url) await cache.delete(current.url);
+            bytes += blob.size - (current?.bytes || 0);
+            entries.set(id, receipt);
+          }
+        }
+      }
+    } catch (error) {
+      if (signal.aborted) return { completed: false, errors };
+      errors += 1;
+    }
+    done += 1;
+    if (done % 10 === 0 || done === tasks.length || outOfSpace) {
+      onProgress({ done, total: tasks.length,
+        kind: outOfSpace ? 'Límite de almacenamiento alcanzado' :
+          kind === 'thumbnail' ? 'Guardando miniaturas' : 'Preparando fotos',
+        errorCount: errors });
+      await new Promise<void>(resolve=>setTimeout(resolve, 0));
+    }
+    if (outOfSpace) break;
+  }
+  const completed = !outOfSpace && !signal.aborted;
+  if (completed) {
+    const fresh = await offlineSettings();
+    await setRecord('meta', { id: 'settings', ...fresh, lastSyncedAt: new Date().toISOString() });
+  }
+  return { completed, errors };
+}
+export async function clearOfflinePhotoCopies(): Promise<void> {
+  await caches.delete(CACHE);
+  const db = await openDb();
+  try {
+    const tx = db.transaction('files','readwrite');
+    const done = transactionDone(tx);
+    tx.objectStore('files').clear();
+    await done;
+  } finally {db.close();}
+}
+export async function clearAllOfflineData(): Promise<void> {
+  await clearOfflinePhotoCopies();
+  const db = await openDb();
+  try {
+    const tx = db.transaction('meta','readwrite');
+    const done = transactionDone(tx);
+    tx.objectStore('meta').clear();
+    await done;
+  } finally {db.close();}
+}
