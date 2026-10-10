@@ -52,6 +52,12 @@ self.addEventListener('fetch', event => {
 
   const imageMatch = url.pathname.match(/^\/api\/media\/[^/]+\/(thumbnail|preview)$/);
   if (imageMatch) {
+    // A sync job must not mistake a cached image for a fresh Drive version.
+    // The regular gallery still has its private offline fallback.
+    if (req.headers.get('x-hn-offline-sync') === '1') {
+      event.respondWith(fetch(req));
+      return;
+    }
     event.respondWith((async () => {
       try {
         const fresh = await fetch(req);

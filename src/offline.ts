@@ -238,7 +238,11 @@ export async function runOfflinePhotoSync(
           cachedUrls.has(new URL(url, location.href).href)) {
         // Confirmed existing entry. No repeat Google Drive download.
       } else if (!outOfSpace) {
-        const response = await fetch(url, { credentials: 'same-origin', signal, cache: 'no-store' });
+        // Sync downloads must be real network responses, never stale SW fallbacks.
+        const response = await fetch(url, {
+          credentials: 'same-origin', signal, cache: 'no-store',
+          headers: { 'x-hn-offline-sync': '1' },
+        });
         if (response.status === 401 || response.status === 403) throw Error('offline_auth_expired');
         if (!response.ok || !response.headers.get('content-type')?.toLowerCase().startsWith('image/')) {
           throw Error('offline_image_not_available');
@@ -288,6 +292,14 @@ export async function runOfflinePhotoSync(
       if ((error instanceof DOMException && error.name === 'QuotaExceededError') ||
           (error instanceof Error && /quota|storage.*full/i.test(error.message))) {
         outOfSpace = true;
+      }
+      // Android can report navigator.onLine=true even after reception dies.
+      // Do not make thousands of doomed requests across the photo library.
+      if (error instanceof TypeError ||
+          (error instanceof DOMException && ['AbortError', 'NetworkError', 'TimeoutError'].includes(error.name))) {
+        errors += 1;
+        onProgress({ done, total: tasks.length, kind: 'Conexión interrumpida', errorCount: errors });
+        return { completed: false, errors };
       }
       errors += 1;
     }
