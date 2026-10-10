@@ -2055,7 +2055,14 @@ function App() {
   // Shared first-response-immediate operation used by Duplicados, Similares,
   // Calidad and normal gallery deletion. Nothing here deletes a Drive original:
   // that remains exclusive to the separate confirmed permanent-delete action.
+  function denyOfflineWrite(): boolean {
+    if (!offlineMode && navigator.onLine) return false;
+    flashGalleryMessage('Sin conexión: puedes ver tus archivos guardados. Para organizarlos o borrarlos, vuelve a conectarte.');
+    return true;
+  }
+
   function queueMediaTrash(keys: string[], context: 'ai' | 'gallery' = 'gallery') {
+    if (denyOfflineWrite()) return;
     const requested = [...new Set(keys)];
     const originals = mediaItems.filter((item) =>
       requested.includes(item.key) && !mediaTrashPendingRef.current.has(item.key),
@@ -3366,6 +3373,7 @@ function App() {
 
   async function createFolder(event: FormEvent) {
     event.preventDefault();
+    if (denyOfflineWrite()) return;
     const name = newFolderName.trim();
     if (!name || creatingFolder) return;
 
@@ -3398,6 +3406,7 @@ function App() {
   }
 
   async function uploadFiles(files: File[]) {
+    if (denyOfflineWrite()) return;
     if (!files.length || uploading) return;
 
     if (!googleAccounts.length) {
@@ -4333,6 +4342,7 @@ function App() {
   }
 
   async function persistFolderOrder(orderedKeys: string[]) {
+    if (denyOfflineWrite()) return;
     const originalOrder = childFolders.map((folder) => folder.key);
     if (orderedKeys.join('|') === originalOrder.join('|')) return;
 
@@ -4363,6 +4373,7 @@ function App() {
   }
 
   async function groupDraggedFolders(sourceKey: string, targetKey: string) {
+    if (denyOfflineWrite()) return;
     const targetAlreadyContainsSomething =
       folders.some((folder) => folder.parentKey === targetKey) ||
       mediaItems.some((item) => item.folderKey === targetKey);
@@ -4605,6 +4616,7 @@ function App() {
   }
 
   async function renameFolderAction() {
+    if (denyOfflineWrite()) return;
     if (!folderAction) return;
 
     const name = folderRename.trim();
@@ -4656,6 +4668,7 @@ function App() {
   }
 
   async function moveFolderAction(parentKey: string | null) {
+    if (denyOfflineWrite()) return;
     if (!folderAction) return;
 
     const original = folderAction;
@@ -4713,6 +4726,7 @@ function App() {
   }
 
   async function deleteFolderAction() {
+    if (denyOfflineWrite()) return;
     if (!folderAction) return;
 
     const originalAction = folderAction;
@@ -4961,6 +4975,7 @@ function App() {
   }
 
   async function restoreTrashItems(keys: string[]) {
+    if (denyOfflineWrite()) return false;
     if (!keys.length) return false;
 
     const uniqueKeys = [...new Set(keys)];
@@ -5082,6 +5097,7 @@ function App() {
   }
 
   async function permanentlyDeleteTrashItems(keys: string[]) {
+    if (denyOfflineWrite()) return;
     if (!keys.length) return;
 
     const uniqueKeys = [...new Set(keys)];
@@ -5207,6 +5223,7 @@ function App() {
   }
 
   async function moveSelectedMedia(folderKey: string | null) {
+    if (denyOfflineWrite()) return;
     if (!selectedMediaKeys.length) return;
 
     const keys = [...new Set(selectedMediaKeys)];
@@ -5421,6 +5438,7 @@ function App() {
   }
 
   async function syncGoogleDrives(accountIds?: string[], automatic = false) {
+    if (offlineMode || !navigator.onLine) return;
     if (driveSyncInFlightRef.current || driveSyncing) return;
 
     const requested = accountIds?.length
@@ -5802,11 +5820,20 @@ function App() {
   }, [auth?.authenticated, offlineMode, loadPrivateData]);
 
   async function logout() {
+    if (offlineMode || !navigator.onLine) {
+      setOfflineNote('Para cerrar sesión con seguridad, necesitas recuperar conexión.');
+      return;
+    }
     offlineAbortRef.current?.abort();
-    await fetch('/api/auth/logout', {
-      method: 'POST',
-      credentials: 'same-origin',
-    });
+    try {
+      const response = await fetch('/api/auth/logout', {
+        method: 'POST', credentials: 'same-origin',
+      });
+      if (!response.ok) throw Error('logout_failed');
+    } catch {
+      setOfflineNote('No se pudo cerrar sesión; comprueba tu conexión.');
+      return;
+    }
 
     try {
       window.localStorage.removeItem('hn_trusted_device_token');
