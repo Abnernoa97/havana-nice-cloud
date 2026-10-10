@@ -2940,9 +2940,12 @@ function App() {
     ? galleryGridWindow : null;
   const gridColumns = gridLayout?.columns || approximateColumns;
   const gridRowCount = Math.ceil(shownMedia.length / gridColumns);
-  const gridStartRow = virtualizeGalleryGrid ? (gridLayout?.startRow ?? 0) : 0;
+  const gridStartRow = virtualizeGalleryGrid
+    ? Math.min(Math.max(0, gridRowCount - 1), gridLayout?.startRow ?? 0)
+    : 0;
   const gridEndRow = virtualizeGalleryGrid
-    ? (gridLayout?.endRow ?? Math.min(gridRowCount, Math.ceil(96 / gridColumns)))
+    ? Math.min(gridRowCount, Math.max(gridStartRow + 1,
+      gridLayout?.endRow ?? Math.min(gridRowCount, Math.ceil(96 / gridColumns))))
     : gridRowCount;
   const gridStride = gridLayout?.stride || (
     viewDensity === 0 ? 80 : Math.max(40, window.innerWidth / gridColumns)
