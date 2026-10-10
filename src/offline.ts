@@ -229,10 +229,8 @@ export async function runOfflinePhotoSync(
   let done = 0, errors = 0, outOfSpace = false;
   onProgress({ done, total: tasks.length, kind: 'Preparando biblioteca', errorCount: 0 });
   for (const task of tasks) {
-    if (signal.aborted) return { completed: false, errors };
-    // The caller aborts immediately on pause/disable; do not open IndexedDB
-    // thousands of times while checking a simple boolean.
-    if (signal.aborted) return { completed: false, errors };
+    // No retry loop while a device moves out of cell coverage.
+    if (signal.aborted || !navigator.onLine) return { completed: false, errors };
     const {item,kind} = task, id = idFor(item,kind), url = offlinePhotoUrl(item,kind);
     const current = entries.get(id);
     try {
@@ -241,6 +239,7 @@ export async function runOfflinePhotoSync(
         // Confirmed existing entry. No repeat Google Drive download.
       } else if (!outOfSpace) {
         const response = await fetch(url, { credentials: 'same-origin', signal, cache: 'no-store' });
+        if (response.status === 401 || response.status === 403) throw Error('offline_auth_expired');
         if (!response.ok || !response.headers.get('content-type')?.toLowerCase().startsWith('image/')) {
           throw Error('offline_image_not_available');
         }
@@ -282,7 +281,14 @@ export async function runOfflinePhotoSync(
         }
       }
     } catch (error) {
-      if (signal.aborted) return { completed: false, errors };
+      if (signal.aborted || !navigator.onLine) return { completed: false, errors };
+      if (error instanceof Error && error.message === 'offline_auth_expired') {
+        throw Error('Tu sesión necesita conectarse de nuevo antes de sincronizar.');
+      }
+      if ((error instanceof DOMException && error.name === 'QuotaExceededError') ||
+          (error instanceof Error && /quota|storage.*full/i.test(error.message))) {
+        outOfSpace = true;
+      }
       errors += 1;
     }
     done += 1;
