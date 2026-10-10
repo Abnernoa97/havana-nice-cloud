@@ -2159,6 +2159,72 @@ export default {
       }
     }
 
+
+    // Intermediate display-resolution JPEG/PNG preview. The URL is protected by
+    // the same session authentication as originals; never store private bytes
+    // in the shared Cloudflare cache. Browsers may privately cache the response.
+    const mediaPreviewMatch = url.pathname.match(/^\/api\/media\/([^/]+)\/preview$/);
+    if (mediaPreviewMatch && request.method === 'GET') {
+      const mediaKey = decodeURIComponent(mediaPreviewMatch[1]);
+      const store = googleStore(env);
+      const media = await store.getMedia(mediaKey);
+      if (!media) return json({ error: 'media_not_found' }, { status: 404 });
+      if (!media.mimeType.startsWith('image/')) {
+        return json({ error: 'preview_only_for_images' }, { status: 415 });
+      }
+      const account = await store.getStoredGoogleAccount(media.accountId);
+      if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
+
+      try {
+        const token = await refreshGoogleAccessToken(account.refreshToken, env);
+        const authorization = { authorization: `Bearer ${token}` };
+        const metadataResult = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?fields=thumbnailLink`,
+          { headers: authorization },
+        );
+        if (!metadataResult.ok) {
+          return json({ error: 'preview_metadata_failed' }, { status: 502 });
+        }
+        const metadata = await metadataResult.json() as { thumbnailLink?: string };
+        if (!metadata.thumbnailLink) {
+          return json({ error: 'preview_unavailable' }, { status: 404 });
+        }
+
+        // Google documents =s220 thumbnails. Larger sizes are a best-effort
+        // convention, not a documented API guarantee. Never expose this URL
+        // to the browser: it is short-lived and requires Google credentials.
+        const requested = metadata.thumbnailLink.replace(/=s\d+(?=$|[?&])/, '=s1600');
+        const enlarged = requested !== metadata.thumbnailLink;
+        let imageResponse = await fetch(requested, { headers: authorization });
+        let resolution = enlarged ? 'requested-1600' : 'drive-default';
+
+        if ((!imageResponse.ok || !imageResponse.body) && enlarged) {
+          imageResponse = await fetch(metadata.thumbnailLink, { headers: authorization });
+          resolution = 'drive-fallback';
+        }
+        if (!imageResponse.ok || !imageResponse.body) {
+          return json({ error: 'preview_fetch_failed' }, { status: 502 });
+        }
+        const mimeType = imageResponse.headers.get('content-type') || 'image/jpeg';
+        if (!mimeType.toLowerCase().startsWith('image/')) {
+          return json({ error: 'invalid_preview_content_type' }, { status: 502 });
+        }
+        const headers = new Headers({
+          'content-type': mimeType,
+          'cache-control': 'private, max-age=86400, no-transform',
+          'x-content-type-options': 'nosniff',
+          'x-hn-preview-quality': resolution,
+          'vary': 'Cookie',
+        });
+        const length = imageResponse.headers.get('content-length');
+        if (length) headers.set('content-length', length);
+        return new Response(imageResponse.body, { status: 200, headers });
+      } catch (error) {
+        console.error('Display preview failed', media.key, error);
+        return json({ error: 'preview_fetch_failed' }, { status: 502 });
+      }
+    }
+
     const mediaThumbnailMatch = url.pathname.match(/^\/api\/media\/([^/]+)\/thumbnail$/);
     if (mediaThumbnailMatch && request.method === 'GET') {
       const mediaKey = decodeURIComponent(mediaThumbnailMatch[1]);
