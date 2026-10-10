@@ -956,12 +956,14 @@ function ViewerPhotoSurface({
   item,
   isActive,
   nextPhoto,
+  offlineMode,
   onZoomChange,
   setControlsVisible,
 }: {
   item: MediaRecord;
   isActive: boolean;
   nextPhoto?: MediaRecord | null;
+  offlineMode: boolean;
   onZoomChange: (value: number) => void;
   setControlsVisible: (value: boolean | ((previous: boolean) => boolean)) => void;
 }) {
@@ -1233,20 +1235,20 @@ function ViewerPhotoSurface({
   // Prioritize the display-size preview. Start the full image once the
   // preview has decoded; fall back after 1.8 s or immediately on error.
   useEffect(() => {
-    if (!isActive || loadOriginal) return;
+    if (!isActive || loadOriginal || offlineMode || !navigator.onLine) return;
     if (displayReady || displayFailed) {
       setLoadOriginal(true);
       return;
     }
     const fallback = window.setTimeout(() => setLoadOriginal(true), 1800);
     return () => window.clearTimeout(fallback);
-  }, [isActive, displayReady, displayFailed, loadOriginal]);
+  }, [isActive, displayReady, displayFailed, loadOriginal, offlineMode]);
 
   // Preload at most ONE next display-resolution image, after this one is ready.
   // Browsers manage/evict their private HTTP cache; no extra photo DB or
   // permanent copy is created inside the app.
   useEffect(() => {
-    if (!isActive || !displayReady || !nextPhoto || !nextPhoto.mimeType.startsWith('image/')) return;
+    if (!isActive || offlineMode || !navigator.onLine || !displayReady || !nextPhoto || !nextPhoto.mimeType.startsWith('image/')) return;
     const device = navigator as Navigator & {
       deviceMemory?: number;
       connection?: { saveData?: boolean; effectiveType?: string };
@@ -1286,7 +1288,7 @@ function ViewerPhotoSurface({
         neighborRef.current = null;
       }
     };
-  }, [isActive, displayReady, nextPhoto?.key, nextPhoto?.driveModifiedAt, nextPhoto?.uploadedAt]);
+  }, [isActive, offlineMode, displayReady, nextPhoto?.key, nextPhoto?.driveModifiedAt, nextPhoto?.uploadedAt]);
 
   useEffect(() => () => {
     cancelTap();
@@ -6993,6 +6995,7 @@ function App() {
                         item={item}
                         isActive={isActive}
                         nextPhoto={visibleMedia[index + 1] ?? null}
+                        offlineMode={offlineMode}
                         onZoomChange={setViewerPhotoZoom}
                         setControlsVisible={setViewerControlsVisible}
                       />
