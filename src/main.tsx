@@ -1,4 +1,4 @@
-import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
@@ -1458,6 +1458,12 @@ function App() {
   } | null>(null);
   const [folderDragOrder, setFolderDragOrder] = useState<string[] | null>(null);
   const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
+  const galleryGridRef = useRef<HTMLElement>(null);
+  const galleryGridRafRef = useRef<number | null>(null);
+  const galleryGridMetricsRef = useRef<{ key: string; columns: number; stride: number; gap: number } | null>(null);
+  const [galleryGridWindow, setGalleryGridWindow] = useState<{
+    key: string; startRow: number; endRow: number; columns: number; stride: number; gap: number;
+  } | null>(null);
   const viewerCarouselRef = useRef<HTMLDivElement>(null);
   const viewerVideoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
   const viewerNeedsPositionRef = useRef(false);
@@ -2920,6 +2926,96 @@ function App() {
   const shownMedia = normalizedSearch
     ? visibleMedia.filter((item) => item.name.toLocaleLowerCase().includes(normalizedSearch))
     : visibleMedia;
+
+  // Render only visible media rows in large, folder-free albums. The fallback
+  // deliberately keeps the original DOM during any drag operation.
+  const galleryGridKey = `${currentFolderKey || 'root'}:${viewDensity}:${normalizedSearch}`;
+  const virtualizeGalleryGrid = Boolean(
+    currentFolderKey && !shownFolders.length && shownMedia.length >= 180 &&
+    !mediaDragVisual && !folderDragVisual
+  );
+  const approximateColumns = viewDensity === 0 ? 1 : viewDensity === 1 ? 3
+    : viewDensity === 2 ? (window.innerWidth > 600 ? 6 : 4)
+      : (window.innerWidth > 600 ? 8 : 5);
+  const gridLayout = virtualizeGalleryGrid && galleryGridWindow?.key === galleryGridKey
+    ? galleryGridWindow : null;
+  const gridColumns = gridLayout?.columns || approximateColumns;
+  const gridRowCount = Math.ceil(shownMedia.length / gridColumns);
+  const gridStartRow = virtualizeGalleryGrid ? (gridLayout?.startRow ?? 0) : 0;
+  const gridEndRow = virtualizeGalleryGrid
+    ? (gridLayout?.endRow ?? Math.min(gridRowCount, Math.ceil(96 / gridColumns)))
+    : gridRowCount;
+  const gridStride = gridLayout?.stride || (
+    viewDensity === 0 ? 80 : Math.max(40, window.innerWidth / gridColumns)
+  );
+  const gridGap = gridLayout?.gap || 0;
+  const galleryRenderMedia = virtualizeGalleryGrid
+    ? shownMedia.slice(gridStartRow * gridColumns, Math.min(shownMedia.length, gridEndRow * gridColumns))
+    : shownMedia;
+  const galleryTopSpacer = gridStartRow ? Math.max(0, gridStartRow * gridStride - gridGap) : 0;
+  const galleryBottomSpacer = gridEndRow < gridRowCount
+    ? Math.max(0, (gridRowCount - gridEndRow) * gridStride - gridGap) : 0;
+
+  useLayoutEffect(() => {
+    if (!virtualizeGalleryGrid) {
+      galleryGridMetricsRef.current = null;
+      return;
+    }
+    const grid = galleryGridRef.current;
+    if (!grid) return;
+    let disposed = false;
+    let pendingFrame: number | null = null;
+
+    const measureAndUpdate = (refresh = false) => {
+      if (disposed) return;
+      let metrics = galleryGridMetricsRef.current;
+      if (refresh || !metrics || metrics.key !== galleryGridKey) {
+        const style = window.getComputedStyle(grid);
+        const columns = Math.max(1, style.gridTemplateColumns.trim().split(/\s+/).length);
+        const gap = Number.parseFloat(style.rowGap) || 0;
+        const firstTile = grid.querySelector<HTMLElement>('.mediaTile');
+        if (!firstTile) return;
+        const height = firstTile.getBoundingClientRect().height;
+        if (height < 1) return;
+        metrics = { key: galleryGridKey, columns, stride: height + gap, gap };
+        galleryGridMetricsRef.current = metrics;
+      }
+      const bounds = grid.getBoundingClientRect();
+      const rows = Math.ceil(shownMedia.length / metrics.columns);
+      const startRow = Math.max(0, Math.floor(-bounds.top / metrics.stride) - 6);
+      const endRow = Math.min(rows, Math.max(startRow + 10,
+        Math.ceil((window.innerHeight - bounds.top) / metrics.stride) + 7));
+      setGalleryGridWindow((previous) => (
+        previous?.key === galleryGridKey &&
+        previous.startRow === startRow && previous.endRow === endRow &&
+        previous.columns === metrics!.columns &&
+        Math.abs(previous.stride - metrics!.stride) < 0.5
+          ? previous
+          : { key: galleryGridKey, startRow, endRow, ...metrics! }
+      ));
+    };
+
+    const onScroll = () => {
+      if (pendingFrame !== null) return;
+      pendingFrame = window.requestAnimationFrame(() => {
+        pendingFrame = null;
+        measureAndUpdate();
+      });
+    };
+    const onResize = () => {
+      galleryGridMetricsRef.current = null;
+      measureAndUpdate(true);
+    };
+    measureAndUpdate(true);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      disposed = true;
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+      if (pendingFrame !== null) window.cancelAnimationFrame(pendingFrame);
+    };
+  }, [galleryGridKey, virtualizeGalleryGrid, shownMedia.length]);
   const recentMedia = useMemo(
     () => [...mediaItems].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)).slice(0, 8),
     [mediaItems],
@@ -5732,6 +5828,7 @@ function App() {
       })()}
 
       <section
+        ref={galleryGridRef}
         className={`contentCollection ${viewModeClass} ${currentFolder ? 'insideAlbumCollection' : 'albumsCollection'} ${shownFolders.length ? 'hasAlbums' : 'mediaOnly'}`}
         onTouchStart={handleGalleryTouchStart}
         onTouchMove={handleGalleryTouchMove}
@@ -5802,7 +5899,10 @@ function App() {
           );
         })}
 
-        {shownMedia.map((item) => {
+        {virtualizeGalleryGrid && galleryTopSpacer > 0 && (
+          <div className="galleryVirtualSpacer" style={{ height: galleryTopSpacer }} aria-hidden="true" />
+        )}
+        {galleryRenderMedia.map((item) => {
           const isVideo = item.mimeType.startsWith('video/');
 
           return (
@@ -5906,6 +6006,9 @@ function App() {
             </article>
           );
         })}
+        {virtualizeGalleryGrid && galleryBottomSpacer > 0 && (
+          <div className="galleryVirtualSpacer" style={{ height: galleryBottomSpacer }} aria-hidden="true" />
+        )}
 
         {!shownFolders.length && !shownMedia.length && (
           <div className="emptyCloud unifiedEmpty">
