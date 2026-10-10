@@ -2870,6 +2870,17 @@ article,
   display: none;
 }
 
+/* Virtualized carousel: spacers preserve each file's real horizontal position
+   without mounting hundreds or thousands of slide components. */
+.mediaViewerSpacer {
+  flex: 0 0 auto;
+  height: 100%;
+  min-width: 0;
+  background: #000;
+  pointer-events: none;
+  scroll-snap-align: none;
+}
+
 .mediaViewerSlide {
   position: relative;
   flex: 0 0 100%;
