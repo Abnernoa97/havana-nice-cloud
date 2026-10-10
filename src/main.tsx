@@ -1,6 +1,12 @@
 import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
+import {
+  canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
+  clearOfflinePhotoCopies, loadOfflineCatalog, offlineProgress,
+  offlineSettings, pruneOfflineFiles, runOfflinePhotoSync, saveOfflineCatalog,
+  type OfflineProgress, type OfflineSnapshot, type OfflineSettings,
+} from './offline';
 
 interface AuthStatus {
   configured: boolean;
@@ -1420,6 +1426,14 @@ function App() {
     null;
 
   const [auth, setAuth] = useState<AuthStatus | null>(null);
+  const [offlineMode, setOfflineMode] = useState(false);
+  const [offlinePrefs, setOfflinePrefs] = useState<(OfflineSettings & {lastSyncedAt: string | null}) | null>(null);
+  const [offlineStats, setOfflineStats] = useState<OfflineProgress | null>(null);
+  const [offlineSyncDetail, setOfflineSyncDetail] = useState<{done:number;total:number;kind:string;errorCount:number} | null>(null);
+  const [offlineNote, setOfflineNote] = useState('');
+  const offlineAbortRef = useRef<AbortController | null>(null);
+  const offlineSyncActiveRef = useRef(false);
+  const offlineAutoLastRef = useRef(0);
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   // Preserve the two-step Drive setup when returning from Google Cloud
@@ -2261,11 +2275,27 @@ function App() {
       };
 
       if (!isLatestRead()) return;
+      setOfflineMode(false);
       setGoogleStatus(data.google);
       setGoogleAccounts(data.accounts);
       setFolders((current) => retainUnchangedCatalogRecords(current, data.folders));
       setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
+      void saveOfflineCatalog(data).catch(() => { /* Optional local storage. */ });
       return;
+    }
+
+    // When the connection is truly absent, use the last complete verified
+    // snapshot instead of making four more doomed requests.
+    if (!navigator.onLine && bootstrapResponse?.status !== 401) {
+      const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null);
+      if (cached && isLatestRead()) {
+        setOfflineMode(true);
+        setGoogleStatus(cached.google);
+        setGoogleAccounts(cached.accounts);
+        setFolders(cached.folders);
+        setMediaItems(visibleRecords(cached.items));
+        return;
+      }
     }
 
     // Compatibility fallback if an older Worker is still propagating.
@@ -2296,6 +2326,18 @@ function App() {
     if (mediaResponse.ok) {
       const data = await mediaResponse.json() as { items: MediaRecord[] };
       if (isLatestRead()) setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
+    }
+    if ((!mediaResponse.ok || !foldersResponse.ok) && bootstrapResponse?.status !== 401) {
+      const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null);
+      if (cached && isLatestRead()) {
+        setOfflineMode(true);
+        setGoogleStatus(cached.google);
+        setGoogleAccounts(cached.accounts);
+        setFolders(cached.folders);
+        setMediaItems(visibleRecords(cached.items));
+      }
+    } else if (mediaResponse.ok && foldersResponse.ok && isLatestRead()) {
+      setOfflineMode(false);
     }
   }, []);
 
