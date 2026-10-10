@@ -213,7 +213,7 @@ export async function runOfflinePhotoSync(
   items: OfflineMedia[],
   onProgress: (progress: { done: number; total: number; kind: string; errorCount: number }) => void,
   signal: AbortSignal,
-): Promise<{ completed: boolean; errors: number }> {
+): Promise<{ completed: boolean; errors: number; outOfSpace?: boolean }> {
   const settings = await offlineSettings();
   if (!settings.enabled) throw Error('Activa primero la biblioteca sin conexión');
   if (!navigator.onLine) throw Error('Necesitas conexión para sincronizar nuevas fotos');
@@ -306,7 +306,7 @@ export async function runOfflinePhotoSync(
     const fresh = await offlineSettings();
     await setRecord('meta', { id: 'settings', ...fresh, lastSyncedAt: new Date().toISOString() });
   }
-  return { completed, errors };
+  return { completed, errors, outOfSpace };
 }
 export async function clearOfflinePhotoCopies(): Promise<void> {
   await caches.delete(CACHE);
