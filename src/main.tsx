@@ -3028,9 +3028,7 @@ function App() {
     [mediaItems],
   );
   const viewerMedia = viewerIndex !== null ? (visibleMedia[viewerIndex] ?? null) : null;
-  const viewerWindowCenter = viewerIndex === null ? 0
-    : viewerWindowAnchor !== null && Math.abs(viewerWindowAnchor - viewerIndex) <= 4
-      ? viewerWindowAnchor : viewerIndex;
+  const viewerWindowCenter = viewerIndex === null ? 0 : (viewerWindowAnchor ?? viewerIndex);
   const viewerWindowStart = Math.max(0, viewerWindowCenter - 4);
   const viewerWindowEnd = Math.min(visibleMedia.length, viewerWindowCenter + 5);
 
