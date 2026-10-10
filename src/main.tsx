@@ -1159,8 +1159,10 @@ function ViewerPhotoSurface({
         if (t) startPan(t.clientX, t.clientY);
       } else {
         gestureRef.current = null;
-        if (viewRef.current.scale <= 1.045) updateView(1, 0, 0);
         gestureGeometryRef.current = null;
+        const view = viewRef.current;
+        if (view.scale <= 1.045) updateView(1, 0, 0);
+        else updateView(view.scale, view.x, view.y);
       }
       // A pinch-generated click must not count as one of the double taps.
       // Ordinary taps after a pinch must still be allowed.
@@ -1177,6 +1179,20 @@ function ViewerPhotoSurface({
       surface.removeEventListener('touchcancel', onEnd);
     };
   }, [isActive, onZoomChange]);
+
+  // Rotation, browser viewport changes and split-screen resizing can alter
+  // the visible bounds. Re-clamp only after the current gesture has ended.
+  useEffect(() => {
+    if (!isActive) return;
+    const remeasure = () => {
+      if (gestureRef.current || mouseRef.current) return;
+      gestureGeometryRef.current = null;
+      const view = viewRef.current;
+      updateView(view.scale, view.x, view.y);
+    };
+    window.addEventListener('resize', remeasure, { passive: true });
+    return () => window.removeEventListener('resize', remeasure);
+  }, [isActive, item.key]);
 
   useEffect(() => {
     if (isActive) {
