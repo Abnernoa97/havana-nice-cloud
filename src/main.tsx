@@ -1436,6 +1436,8 @@ function App() {
   const offlineAbortRef = useRef<AbortController | null>(null);
   const offlineSyncActiveRef = useRef(false);
   const offlineAutoLastRef = useRef(0);
+  const offlineSyncTaskRef = useRef<Promise<void> | null>(null);
+  const offlineCatalogSaveRef = useRef<Promise<void>>(Promise.resolve());
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   // Preserve the two-step Drive setup when returning from Google Cloud
@@ -2300,7 +2302,7 @@ function App() {
       setGoogleAccounts(data.accounts);
       setFolders((current) => retainUnchangedCatalogRecords(current, data.folders));
       setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
-      void saveOfflineCatalog(data)
+      offlineCatalogSaveRef.current = saveOfflineCatalog(data)
         .then(async () => {
           if ((await offlineSettings()).enabled) await pruneOfflineFiles(data.items);
         })
@@ -5783,11 +5785,21 @@ function App() {
     }
   }
 
+  function queueOfflinePhotoSync(automatic = false) {
+    const work = synchronizeOfflinePhotos(automatic);
+    offlineSyncTaskRef.current = work;
+    void work.finally(() => {
+      if (offlineSyncTaskRef.current === work) offlineSyncTaskRef.current = null;
+    }).catch(()=>undefined);
+  }
+
   async function setOfflineEnabled(enabled: boolean) {
     if (!enabled) {
       if (!window.confirm('¿Desactivar la biblioteca offline y borrar sus copias locales? Las fotos de Google Drive no se modificarán.')) return;
       offlineAbortRef.current?.abort();
       try {
+        await offlineSyncTaskRef.current?.catch(()=>undefined);
+        await offlineCatalogSaveRef.current.catch(()=>undefined);
         await clearAllOfflineData();
         setOfflinePrefs(await offlineSettings());
         setOfflineStats(null);
@@ -5821,7 +5833,7 @@ function App() {
       if (!canAutoSyncOnWifi() || document.visibilityState !== 'visible') return;
       if (Date.now() - offlineAutoLastRef.current < 15 * 60_000) return;
       offlineAutoLastRef.current = Date.now();
-      void synchronizeOfflinePhotos(true);
+      queueOfflinePhotoSync(true);
     };
     const start = window.setTimeout(attempt, 20_000);
     const repeat = window.setInterval(attempt, 15 * 60_000);
@@ -5859,6 +5871,7 @@ function App() {
       return;
     }
     offlineAbortRef.current?.abort();
+    privateDataReadVersionRef.current += 1;
     try {
       const response = await fetch('/api/auth/logout', {
         method: 'POST', credentials: 'same-origin',
@@ -5874,6 +5887,9 @@ function App() {
     } catch {
       // Ignore local storage failures.
     }
+    // Wait for in-flight photo/catalog writes before removing private copies.
+    await offlineSyncTaskRef.current?.catch(()=>undefined);
+    await offlineCatalogSaveRef.current.catch(()=>undefined);
     // No private offline images or catalog remain after explicit logout.
     await clearAllOfflineData().catch(() => {
       setOfflineNote('No se pudieron borrar las copias offline locales. Revisa el almacenamiento del dispositivo.');
@@ -8126,7 +8142,7 @@ function App() {
                           <button
                             type="button"
                             disabled={Boolean(offlineSyncDetail) || offlineMode || !navigator.onLine}
-                            onClick={() => void synchronizeOfflinePhotos()}
+                            onClick={() => queueOfflinePhotoSync()}
                           >
                             {offlineSyncDetail ? 'SINCRONIZANDO…' : 'SINCRONIZAR AHORA'}
                           </button>
