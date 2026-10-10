@@ -1,4 +1,4 @@
-import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
@@ -1006,7 +1006,7 @@ function ViewerPhotoSurface({
     };
   };
 
-  const handleTap = (event: React.MouseEvent<HTMLDivElement>) => {
+  const handleTap = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (!isActive || Date.now() - skipClickAtRef.current < 300) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const x = rect.width ? (event.clientX - rect.left) / rect.width * 100 : 50;
