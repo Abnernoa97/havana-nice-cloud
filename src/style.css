@@ -10779,3 +10779,54 @@ button.aiModuleCard:active {
     transition: none !important;
   }
 }
+
+
+/* HAVANA CLOUD 3 — AI review guidance from existing local visual metrics.
+   No new scans, requests, image effects, or automatic file actions. */
+.aiSimilarSuggestion {
+  min-width: 0;
+  margin-top: 11px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #edf5fa;
+}
+
+.aiSimilarSuggestion small,
+.aiSimilarSuggestion b {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiSimilarSuggestion small {
+  color: #3d779e;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .025em;
+}
+
+.aiSimilarSuggestion b {
+  margin-top: 4px;
+  color: #314b60;
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.aiReviewSimilarityNote {
+  margin: 0 0 13px;
+  padding: 12px 14px;
+  border: 1px solid #d8e9f4;
+  border-radius: 15px;
+  background: #edf5fa;
+  color: #3e627d;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.aiReviewPrimary .aiSuggestedBadge {
+  background: #e7f3fa;
+  color: #276a97;
+  font-size: 9px;
+}

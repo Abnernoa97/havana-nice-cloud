@@ -534,6 +534,51 @@ function buildAiQualityItems(
     .sort((a, b) => b.score - a.score);
 }
 
+
+/**
+ * A conservative review hint from metrics already stored on the device.
+ * It does NOT detect faces, artistic quality or the "best" image, and does
+ * not request images or mutate originals. With close/incomplete metrics,
+ * show no hint rather than inventing a winner.
+ */
+function suggestSimilarReviewPhoto(
+  items: MediaRecord[],
+  fingerprints: Record<string, AiVisualFingerprint>,
+): { key: string; name: string; reason: string } | null {
+  if (items.length < 2 || items.some((item) => !item.mimeType.startsWith('image/'))) return null;
+
+  const candidates: Array<{ item: MediaRecord; alerts: number; sharpness: number }> = [];
+  for (const item of items) {
+    const fp = fingerprints[item.key];
+    if (!fp || fp.analysisVersion !== 2 || fp.size !== item.size ||
+        fp.mimeType !== item.mimeType ||
+        typeof fp.brightness !== 'number' || !Number.isFinite(fp.brightness) ||
+        typeof fp.contrast !== 'number' || !Number.isFinite(fp.contrast) ||
+        typeof fp.sharpness !== 'number' || !Number.isFinite(fp.sharpness)) {
+      return null;
+    }
+    const alerts =
+      (fp.brightness < 42 || fp.brightness > 218 ? 1 : 0) +
+      (fp.contrast < 13 ? 1 : 0) +
+      (fp.sharpness < 85 && fp.contrast > 16 ? 1 : 0);
+    candidates.push({ item, alerts, sharpness: fp.sharpness });
+  }
+
+  candidates.sort((a, b) => a.alerts - b.alerts || b.sharpness - a.sharpness);
+  const first = candidates[0], second = candidates[1];
+  if (!first || !second) return null;
+
+  if (first.alerts < second.alerts) {
+    return { key: first.item.key, name: first.item.name, reason: 'Menos alertas técnicas' };
+  }
+  if (first.sharpness >= 100 &&
+      first.sharpness > second.sharpness * 1.35 &&
+      first.sharpness - second.sharpness > 20) {
+    return { key: first.item.key, name: first.item.name, reason: 'Mayor definición estimada' };
+  }
+  return null;
+}
+
 async function buildAiSimilarGroups(
   items: MediaRecord[],
   fingerprints: Record<string, AiVisualFingerprint>,
@@ -5040,6 +5085,16 @@ function App() {
     downloadMediaRecords(selected);
   }
 
+  function removesEveryPhotoFromSimilarReview(keys: string[]) {
+    if (aiReviewDetail?.kind !== 'similar') return false;
+    const wanted = new Set(keys);
+    const active = new Set(mediaItems.map((item) => item.key));
+    const group = aiReviewDetail.keys.filter((key) => active.has(key));
+    // Never submit a whole visually similar group to trash in one operation.
+    // The user can decide which photo to keep after comparing full previews.
+    return group.length >= 2 && group.every((key) => wanted.has(key));
+  }
+
   function requestDeleteMedia(keys: string[]) {
     const validKeys = [...new Set(keys)]
       .filter((key) =>
@@ -5048,6 +5103,10 @@ function App() {
       );
 
     if (!validKeys.length) return;
+    if (removesEveryPhotoFromSimilarReview(validKeys)) {
+      flashGalleryMessage('Conserva al menos una foto de este grupo antes de mover las demás a Papelera.');
+      return;
+    }
 
     // In the exact-duplicate review, never allow even a confirmation prompt
     // that would remove the group's protected copy.
@@ -5277,6 +5336,11 @@ function App() {
     if (!deleteMediaKeys?.length) return;
 
     const keys = [...new Set(deleteMediaKeys)];
+    if (removesEveryPhotoFromSimilarReview(keys)) {
+      setDeleteMediaKeys(null);
+      flashGalleryMessage('Borrado cancelado: conserva al menos una foto de este grupo.');
+      return;
+    }
     const protectedKey = protectedAiDuplicateKey();
     if (protectedKey && keys.includes(protectedKey)) {
       setDeleteMediaKeys(null);
@@ -7598,7 +7662,9 @@ function App() {
 
                         {aiSimilarGroups.length ? (
                           <div className="aiSimilarList">
-                            {aiSimilarGroups.slice(0, 30).map((group, groupIndex) => (
+                            {aiSimilarGroups.slice(0, 30).map((group, groupIndex) => {
+                              const suggestion = suggestSimilarReviewPhoto(group.items, aiFingerprints);
+                              return (
                               <article
                                 className="aiSimilarCard aiReviewOpen"
                                 key={group.id}
@@ -7617,6 +7683,12 @@ function App() {
                                   </div>
                                   <span>{group.similarity}% visual</span>
                                 </div>
+                                {suggestion && (
+                                  <div className="aiSimilarSuggestion">
+                                    <small>✦ REVISAR PRIMERO · {suggestion.reason}</small>
+                                    <b>{suggestion.name}</b>
+                                  </div>
+                                )}
                                 <div className="aiSimilarThumbs">
                                   {group.items.slice(0, 4).map((item) => (
                                     <button
@@ -7655,7 +7727,8 @@ function App() {
                                   )}
                                 </div>
                               </article>
-                            ))}
+                              );
+                            })}
                           </div>
                         ) : (
                           <div className="aiInlineEmpty">
@@ -7818,6 +7891,8 @@ function App() {
         const detailItems = aiReviewDetail.keys
           .map((key) => mediaItems.find((item) => item.key === key))
           .filter((item): item is MediaRecord => Boolean(item));
+        const reviewSuggestion = aiReviewDetail.kind === 'similar'
+          ? suggestSimilarReviewPhoto(detailItems, aiFingerprints) : null;
         const maxBytes = detailItems.reduce((largest, item) => Math.max(largest, item.size), 0);
         const protectedKey = protectedAiDuplicateKey();
         const selectableItems = detailItems.filter((item) => item.key !== protectedKey);
@@ -7879,6 +7954,16 @@ function App() {
                 )}
               </section>
 
+              {aiReviewDetail.kind === 'similar' && (
+                <p className="aiReviewSimilarityNote">
+                  {reviewSuggestion
+                    ? `✦ Revisa primero "${reviewSuggestion.name}": ${reviewSuggestion.reason.toLowerCase()}.`
+                    : 'Compara las fotos antes de elegir qué conservar.'}
+                  {' '}Es una sugerencia técnica, no una evaluación artística.
+                  Conserva al menos una foto del grupo.
+                </p>
+              )}
+
               {protectedKey && (
                 <p className="aiReviewKeepNotice">
                   <span aria-hidden="true">✓</span>
@@ -7923,6 +8008,9 @@ function App() {
                           </small>
                           <span>
                             {isProtected && <i className="aiProtectedBadge">CONSERVAR · COPIA PROTEGIDA</i>}
+                            {reviewSuggestion?.key === item.key && (
+                              <i className="aiSuggestedBadge">✦ REVISAR PRIMERO</i>
+                            )}
                             {isHeaviest && <i className="aiHeaviestBadge">MÁS PESADO</i>}
                             {qualityReasons.map((reason) => (
                               <i className="aiQualityBadge" key={reason}>{reason}</i>
