@@ -1,6 +1,7 @@
 import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
+import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
   clearOfflinePhotoCopies, loadOfflineCatalog, offlineProgress,
@@ -1540,6 +1541,7 @@ function App() {
   const [showTrashViewMenu, setShowTrashViewMenu] = useState(false);
   const [trashDeleteKeys, setTrashDeleteKeys] = useState<string[] | null>(null);
   const [showAiPanel, setShowAiPanel] = useState(false);
+  const [showSemanticSearch, setShowSemanticSearch] = useState(false);
   const [aiFingerprints, setAiFingerprints] = useState<Record<string, AiVisualFingerprint>>(
     () => loadAiVisualCache(),
   );
@@ -6033,6 +6035,11 @@ function App() {
     await clearAllOfflineData().catch(() => {
       setOfflineNote('No se pudieron borrar las copias offline locales. Revisa el almacenamiento del dispositivo.');
     });
+    // Semantic embeddings are private to this WebView account; erase them on logout.
+    setShowSemanticSearch(false);
+    await clearSemanticSearchIndex().catch(() => {
+      setOfflineNote('No se pudo limpiar el índice visual local.');
+    });
     setOfflinePrefs(null);
     setOfflineStats(null);
     setOfflineMode(false);
@@ -7876,12 +7883,17 @@ function App() {
                     )}
                   </div>
 
-                  <div className="aiModuleCard future">
+                  <button
+                    type="button"
+                    className="aiModuleCard aiSemanticEntry"
+                    onClick={() => setShowSemanticSearch(true)}
+                    aria-label="Abrir búsqueda visual con IA"
+                  >
                     <span className="aiModuleIcon">⌕</span>
-                    <small>PRÓXIMA FASE</small>
-                    <b>Buscar</b>
-                    <p>Encontrar fotos y videos por lo que aparece en ellos.</p>
-                  </div>
+                    <small>BÚSQUEDA VISUAL</small>
+                    <b>Buscar con IA</b>
+                    <p>Usa una imagen de referencia o describe lo que buscas.</p>
+                  </button>
 
                   <div className="aiModuleCard future">
                     <span className="aiModuleIcon">◇</span>
@@ -7895,6 +7907,21 @@ function App() {
           </section>
         );
       })()}
+
+      {showSemanticSearch && showAiPanel && (
+        <SemanticSearch
+          items={mediaItems}
+          folders={folders}
+          onClose={() => setShowSemanticSearch(false)}
+          onOpenFolder={(folderKey) => {
+            setShowSemanticSearch(false);
+            setShowAiPanel(false);
+            setAiExpandedModule(null);
+            if (folderKey) openFolderWithHistory(folderKey);
+            else setCurrentFolderKey(null);
+          }}
+        />
+      )}
 
       {aiReviewDetail && (() => {
         const detailItems = aiReviewDetail.keys
