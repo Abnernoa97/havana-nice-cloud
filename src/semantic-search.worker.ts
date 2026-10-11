@@ -34,7 +34,7 @@ type Stored = {
 };
 type Reply =
   | { type: 'status'; ready: number; total: number }
-  | { type: 'progress'; done: number; total: number; available: number; skipped: number }
+  | { type: 'progress'; done: number; total: number; available: number; skipped: number; perMinute: number }
   | { type: 'stage'; message: string }
   | { type: 'results'; results: Array<{ key: string; score: number; kind: string }> }
   | { type: 'complete'; indexed: number; skipped: number; total: number }
@@ -181,48 +181,70 @@ async function status(items: CatalogEntry[]) {
     send({ type: 'status', ready, total: items.length });
   } finally { db.close(); }
 }
+async function fetchThumbnail(item: CatalogEntry): Promise<Blob> {
+  const response = await fetch('/api/media/' + encodeURIComponent(item.key) + '/thumbnail', {
+    credentials: 'same-origin', cache: 'force-cache',
+  });
+  if (!response.ok) throw new Error('thumbnail_unavailable');
+  const blob = await response.blob();
+  if (!blob.type.startsWith('image/') || blob.size > 12 * 1024 * 1024) {
+    throw new Error('unsupported_thumbnail');
+  }
+  return blob;
+}
 async function index(items: CatalogEntry[]) {
   const db = await openDb();
   let available = 0, skipped = 0, done = 0;
+  const startedAt = performance.now();
   try {
-    // The model is never downloaded until this explicit user action.
-    for (const item of items) {
-      const previous = await get(db, item.key);
-      if (previous?.version === versionOf(item)) {
-        available++; done++;
-      } else {
+    // Prefetch no more than three small posters while one image is being
+    // inferred. Inference itself stays strictly sequential on a single WASM
+    // thread, protecting Android memory and the responsive gallery.
+    // Existing vectors are reused without fetching anything.
+    for (let offset = 0; offset < items.length; offset += 3) {
+      const batch = items.slice(offset, offset + 3);
+      const preparations = batch.map(async (item) => {
         try {
-          // Only thumbnails/posters. Never download full-quality media or
-          // decode entire videos while building this preliminary index.
-          const response = await fetch('/api/media/' + encodeURIComponent(item.key) + '/thumbnail', {
-            credentials: 'same-origin', cache: 'force-cache',
-          });
-          if (!response.ok) throw new Error('thumbnail_unavailable');
-          const blob = await response.blob();
-          if (!blob.type.startsWith('image/') || blob.size > 12 * 1024 * 1024) {
-            throw new Error('unsupported_thumbnail');
-          }
-          const vector = await imageEmbedding(blob);
-          await put(db, {
-            id: recordId(item.key), version: versionOf(item), vector,
-            kind: item.mimeType.startsWith('video/') ? 'poster' : 'image',
-          });
+          const previous = await get(db, item.key);
+          if (previous?.version === versionOf(item)) return { cached: true as const };
+          return { cached: false as const, blob: await fetchThumbnail(item) };
+        } catch {
+          return { cached: false as const, blob: null };
+        }
+      });
+      for (let pos = 0; pos < batch.length; pos++) {
+        const item = batch[pos];
+        const prepared = await preparations[pos];
+        if (prepared.cached) {
           available++;
-        } catch (error) {
-          // Failed thumbnails are retryable. Model setup failure is fatal for
-          // this run: never issue thousands of repeated model downloads.
-          if (String(error).includes('semantic_model_unavailable') ||
-              String(error).includes('semantic_model_inference_failed')) {
-            send({ type: 'error', message: 'No se pudo iniciar el modelo visual. La galería y las fotos offline están a salvo.',
-              ...diagnostic(error) });
-            return;
-          }
+        } else if (!prepared.blob) {
           skipped++;
+        } else {
+          try {
+            const vector = await imageEmbedding(prepared.blob);
+            await put(db, {
+              id: recordId(item.key), version: versionOf(item), vector,
+              kind: item.mimeType.startsWith('video/') ? 'poster' : 'image',
+            });
+            available++;
+          } catch (error) {
+            if (String(error).includes('semantic_model_unavailable') ||
+                String(error).includes('semantic_model_inference_failed')) {
+              send({ type: 'error',
+                message: 'No se pudo iniciar el modelo visual. La galería y las fotos offline están a salvo.',
+                ...diagnostic(error) });
+              return;
+            }
+            skipped++;
+          }
         }
         done++;
+        if (done % 4 === 0 || done === items.length) {
+          const elapsedMinutes = Math.max(0.001, (performance.now() - startedAt) / 60000);
+          send({ type: 'progress', done, total: items.length, available, skipped,
+            perMinute: Math.max(0, Math.round(done / elapsedMinutes)) });
+        }
       }
-      if (done % 4 === 0 || done === items.length)
-        send({ type: 'progress', done, total: items.length, available, skipped });
     }
     send({ type: 'complete', indexed: available, skipped, total: items.length });
   } finally { db.close(); }

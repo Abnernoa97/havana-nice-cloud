@@ -45,3 +45,18 @@
 .hnSemanticDiagnostic summary{cursor:pointer;font-weight:600;min-height:29px}
 .hnSemanticDiagnostic p{overflow-wrap:anywhere;margin:6px 0}
 .hnSemanticDiagnostic button{min-height:36px;margin-top:6px;border:1px solid #c78c7a;border-radius:10px;background:white;color:#934c3a;font-size:11px;font-weight:600;padding:6px 11px}
+
+
+/* Optional image reference chooser built into the gallery; no Android access needed. */
+.hnSemanticReferenceChoice{display:grid;gap:10px}
+.hnSemanticCloudChoose{width:100%;min-height:46px;border:1px solid #bad4e5;border-radius:14px;background:#eef6fb;color:#176da7;font-size:12px;font-weight:700}
+.hnSemanticCloudPicker{padding:12px;border:1px solid #e0eaf1;border-radius:15px;background:#f9fbfc}
+.hnSemanticCloudPicker>label{display:block;font-size:12px;color:#637c8d;font-weight:600;margin-bottom:7px}
+.hnSemanticCloudPicker>input{box-sizing:border-box;width:100%;min-height:44px;padding:9px 12px;border:1px solid #d9e3ea;border-radius:11px;background:white;color:#293d4b;font-size:14px}
+.hnSemanticCloudPicker>small{display:block;margin-top:8px;font-size:10px;color:#7e8b96}
+.hnSemanticCloudGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;max-height:320px;overflow:auto;overscroll-behavior:contain;margin-top:12px}
+.hnSemanticCloudGrid button{min-width:0;padding:0 0 6px;border:0;border-radius:11px;overflow:hidden;background:white;text-align:left}
+.hnSemanticCloudGrid button:active{opacity:.7}
+.hnSemanticCloudGrid button:disabled{opacity:.55}
+.hnSemanticCloudGrid img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#e7eef3}
+.hnSemanticCloudGrid button small{display:block;padding:5px 5px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;color:#435969}
