@@ -21,7 +21,7 @@ type WorkerReply =
   | { type: 'complete'; indexed: number; skipped: number; total: number }
   | { type: 'results'; results: SearchResult[] }
   | { type: 'stage'; message: string }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; code?: string; detail?: string }
   | { type: 'cleared' };
 
 let activeSemanticWorker: Worker | null = null;
@@ -49,6 +49,7 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
   const [progress, setProgress] = useState({ done: 0, total: 0, skipped: 0 });
   const [stage, setStage] = useState('Preparado para crear tu índice visual.');
   const [error, setError] = useState('');
+  const [diagnostic, setDiagnostic] = useState<{ code: string; detail: string } | null>(null);
   const [mode, setMode] = useState<'image' | 'text'>('image');
   const [query, setQuery] = useState('');
   const [reference, setReference] = useState<File | null>(null);
@@ -67,7 +68,11 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
   // Model inference starts only after the user's explicit action.
   function attachWorker(): Worker {
     const worker = new Worker(new URL('./semantic-search.worker.ts', import.meta.url), { type: 'module' });
-    worker.onerror = () => { setError('La búsqueda local no pudo iniciarse en este teléfono.'); setBusy(null); };
+    worker.onerror = () => {
+      setError('El motor de búsqueda se detuvo antes de terminar.');
+      setDiagnostic({ code: 'WORKER_STOPPED', detail: 'El sistema detuvo el trabajador o no pudo cargar su código.' });
+      setBusy(null);
+    };
     worker.onmessage = (event: MessageEvent<WorkerReply>) => {
       const msg = event.data;
       if (msg.type === 'status') setCount({ ready: msg.ready, total: msg.total });
@@ -94,7 +99,11 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
         setBusy(null); setResults([]); setSearched(false);
         setCount({ ready: 0, total: safeItems.length }); setStage('Índice local borrado.');
       }
-      if (msg.type === 'error') { setBusy(null); setError(msg.message); }
+      if (msg.type === 'error') {
+        setBusy(null); setError(msg.message);
+        setStage('Modelo detenido; revisa el diagnóstico a continuación.');
+        setDiagnostic({ code: msg.code || 'UNCLASSIFIED', detail: msg.detail || 'El modelo no proporcionó detalles.' });
+      }
     };
     workerRef.current = worker;
     activeSemanticWorker = worker;
@@ -126,6 +135,7 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
   }
   function beginIndex() {
     setError('');
+    setDiagnostic(null);
     if (!navigator.onLine || !canAutoSyncOnWifi()) {
       setError('Para crear el índice necesitamos Wi-Fi confirmado. Tus originales no se descargan.');
       return;
@@ -160,7 +170,7 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
     if (count.ready === 0) { setError('Primero crea el índice visual de la galería.'); return; }
     if (mode === 'image' && !reference) { setError('Selecciona una fotografía o captura de referencia.'); return; }
     if (mode === 'text' && !query.trim()) { setError('Escribe qué quieres encontrar.'); return; }
-    setError(''); setBusy('search'); setSearched(false);
+    setError(''); setDiagnostic(null); setBusy('search'); setSearched(false);
     workerRef.current?.postMessage({
       type: 'search', items: safeItems,
       query: mode === 'text' ? query.trim() : '',
@@ -233,7 +243,18 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
             {busy === 'search' ? 'BUSCANDO…' : 'BUSCAR EN MI GALERÍA'}
           </button>
         </div>
-        {error && <div className="hnSemanticError" role="alert">{error}</div>}
+        {error && <div className="hnSemanticError" role="alert">
+          <strong>{error}</strong>
+          {diagnostic && <details className="hnSemanticDiagnostic">
+            <summary>Ver diagnóstico técnico</summary>
+            <p><b>Código:</b> {diagnostic.code}</p>
+            <p><b>Detalle:</b> {diagnostic.detail}</p>
+            <button type="button" onClick={() => {
+              const value = 'HAVANA CLOUD 3 — IA VISUAL\\n' + diagnostic.code + '\\n' + diagnostic.detail;
+              void navigator.clipboard?.writeText(value).catch(() => undefined);
+            }}>COPIAR DIAGNÓSTICO</button>
+          </details>}
+        </div>}
         {searched && (
           <section className="hnSemanticResults" aria-live="polite">
             <h2>{results.length ? 'Resultados por afinidad visual' : 'Sin resultados indexados'}</h2>
