@@ -38,3 +38,10 @@
 .aiModuleGrid .aiSemanticEntry{cursor:pointer;text-align:left;font:inherit}
 .aiModuleGrid .aiSemanticEntry:active{background:#f0f5f9}
 @media(prefers-reduced-motion:reduce){.hnSemanticScreen *{scroll-behavior:auto!important;transition:none!important}}
+
+/* Diagnostic detail is available only after a model failure. */
+.hnSemanticError strong{display:block;font-size:12px;font-weight:600;line-height:1.5}
+.hnSemanticDiagnostic{margin-top:10px;padding-top:8px;border-top:1px solid #e6c8b9;font-size:11px;line-height:1.5}
+.hnSemanticDiagnostic summary{cursor:pointer;font-weight:600;min-height:29px}
+.hnSemanticDiagnostic p{overflow-wrap:anywhere;margin:6px 0}
+.hnSemanticDiagnostic button{min-height:36px;margin-top:6px;border:1px solid #c78c7a;border-radius:10px;background:white;color:#934c3a;font-size:11px;font-weight:600;padding:6px 11px}

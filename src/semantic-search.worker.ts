@@ -3,11 +3,17 @@
 // existing Smart Offline Sync, image fingerprint worker or Google Drive writes.
 import {
   AutoProcessor, AutoTokenizer, CLIPVisionModelWithProjection,
-  CLIPTextModelWithProjection, RawImage,
+  CLIPTextModelWithProjection, RawImage, env,
 } from '@huggingface/transformers';
 
 const MODEL = 'Xenova/clip-vit-base-patch32';
-const MODEL_REV = 'clip-vit-base-patch32-q8-v1';
+const MODEL_REV = 'clip-vit-base-patch32-q4-v2';
+// Android WebView: one WASM thread avoids attempting unsupported shared-memory workers.
+const wasmBackend = env.backends.onnx.wasm;
+if (wasmBackend) {
+  wasmBackend.numThreads = 1;
+  wasmBackend.proxy = false;
+}
 const DB_NAME = 'hn_semantic_visual_search_v1';
 const TABLE = 'vectors';
 
@@ -30,8 +36,20 @@ type Reply =
   | { type: 'results'; results: Array<{ key: string; score: number; kind: string }> }
   | { type: 'complete'; indexed: number; skipped: number; total: number }
   | { type: 'cleared' }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string; code?: string; detail?: string };
 function send(message: Reply) { self.postMessage(message); }
+function diagnostic(error: unknown) {
+  const raw = error instanceof Error ? error.message : String(error);
+  // No stack, URL parameters, cookies, model requests or file names are sent out.
+  const detail = raw.replace(/https?:\/\/[^\s\x22\x27]+/g, '[URL]').slice(0, 220);
+  const lower = raw.toLowerCase();
+  const code = /fetch|network|cors|failed to load|http/.test(lower) ? 'NETWORK_OR_MODEL_DOWNLOAD'
+    : /memory|allocation|out of bounds|oom/.test(lower) ? 'MEMORY_LIMIT'
+    : /wasm|webassembly|runtime|ort/.test(lower) ? 'WASM_RUNTIME'
+    : /missing|not found|404|unauthorized|403/.test(lower) ? 'MODEL_FILE'
+    : 'MODEL_INITIALIZATION';
+  return { code, detail: detail || 'Sin detalles adicionales del motor.' };
+}
 function versionOf(x: CatalogEntry) {
   return [MODEL_REV, x.size, x.mimeType, x.md5Checksum || '', x.driveModifiedAt || ''].join('|');
 }
@@ -89,7 +107,7 @@ async function visionReady() {
     send({ type: 'stage', message: 'Preparando modelo visual local (primera vez: descarga grande)…' });
     visionPromise = (async () => {
       const processor = await AutoProcessor.from_pretrained(MODEL);
-      const model = await CLIPVisionModelWithProjection.from_pretrained(MODEL, { dtype: 'q8', device: 'wasm' });
+      const model = await CLIPVisionModelWithProjection.from_pretrained(MODEL, { dtype: 'q4', device: 'wasm' });
       return { model, processor };
     })().catch((error) => {
       visionPromise = null;
@@ -172,8 +190,8 @@ async function index(items: CatalogEntry[]) {
           // this run: never issue thousands of repeated model downloads.
           if (String(error).includes('semantic_model_unavailable') ||
               String(error).includes('semantic_model_inference_failed')) {
-            send({ type: 'error', message: 'Modelo visual no disponible en este dispositivo. ' +
-              'La indexación se detuvo sin afectar fotografías ni resultados anteriores.' });
+            send({ type: 'error', message: 'No se pudo iniciar el modelo visual. La galería y las fotos offline están a salvo.',
+              ...diagnostic(error) });
             return;
           }
           skipped++;
@@ -221,6 +239,6 @@ self.onmessage = (event: MessageEvent<Request>) => {
     }
   })().catch((error) => {
     const message = error instanceof Error ? error.message : String(error);
-    send({ type: 'error', message: 'No se pudo completar la búsqueda local: ' + message.slice(0, 130) });
+    send({ type: 'error', message: 'No se pudo completar la búsqueda local.', ...diagnostic(error) });
   }).finally(() => { busy = false; });
 };
