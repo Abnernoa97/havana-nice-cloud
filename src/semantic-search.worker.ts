@@ -84,8 +84,6 @@ function txResult<T>(db: IDBDatabase, mode: IDBTransactionMode, action: (store: 
   });
 }
 function recordId(key: string) { return MODEL_REV + ':' + key; }
-const get = (db: IDBDatabase, key: string) =>
-  txResult<Stored | undefined>(db, 'readonly', (store) => store.get(recordId(key)));
 const put = (db: IDBDatabase, record: Stored) =>
   txResult<IDBValidKey>(db, 'readwrite', (store) => store.put(record));
 const getAll = (db: IDBDatabase) =>
@@ -343,12 +341,12 @@ async function search(items: CatalogEntry[], query: string, image?: Blob) {
   } finally { db.close(); }
 }
 
-let busy = false;
+// Serialize quick status/feedback requests; do not drop rapid user corrections.
+// Indexing still runs in its dedicated worker and is cancelled by terminating it.
+let commandQueue: Promise<void> = Promise.resolve();
 self.onmessage = (event: MessageEvent<Request>) => {
-  if (busy) { send({ type: 'error', message: 'Espera a que termine la operación anterior.' }); return; }
-  busy = true;
   const command = event.data;
-  void (async () => {
+  commandQueue = commandQueue.then(async () => {
     if (command.type === 'status') return status(command.items);
     if (command.type === 'index') return index(command.items);
     if (command.type === 'search') return search(command.items, command.query, command.image);
@@ -358,8 +356,7 @@ self.onmessage = (event: MessageEvent<Request>) => {
       try { await clear(db); } finally { db.close(); }
       send({ type: 'cleared' });
     }
-  })().catch((error) => {
-    const message = error instanceof Error ? error.message : String(error);
-    send({ type: 'error', message: 'No se pudo completar la búsqueda local.', ...diagnostic(error) });
-  }).finally(() => { busy = false; });
+  }).catch((error) => {
+    send({ type: 'error', message: 'No se pudo completar la operación local.', ...diagnostic(error) });
+  });
 };
