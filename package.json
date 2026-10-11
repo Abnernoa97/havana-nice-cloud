@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy": "wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "postbuild": "node scripts/stage-onnx-runtime.mjs"
   },
   "dependencies": {
     "react": "latest",
