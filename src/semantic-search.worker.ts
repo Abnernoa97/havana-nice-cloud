@@ -249,11 +249,26 @@ async function index(items: CatalogEntry[]) {
     send({ type: 'complete', indexed: available, skipped, total: items.length });
   } finally { db.close(); }
 }
+// CLIP embeds reference images and text in the same joint space.
+function informativeInstruction(query: string): string {
+  const trimmed = query.trim();
+  // A generic command adds no visual detail; keep the reference embedding
+  // alone rather than reducing relevance with text about "similar photos".
+  if (/^(?:(?:busca|búscame|encuentra|muestra|quiero)\s+)?(?:(?:fotos?|imágenes?)\s+)?(?:parecid[ao]s?|similares|relacionad[ao]s?)(?:\s+(?:a|con)\s+(?:esta|la)\s+(?:foto|imagen))?[\s.!?]*$/i.test(trimmed)) return '';
+  return trimmed;
+}
 async function search(items: CatalogEntry[], query: string, image?: Blob) {
   if (!image && !query.trim()) throw new Error('Escribe una descripción o selecciona una imagen.');
   const db = await openDb();
   try {
-    const vector = image ? await imageEmbedding(image) : await textEmbedding(query.slice(0, 240));
+    const visualVector = image ? await imageEmbedding(image) : null;
+    const instruction = image ? informativeInstruction(query) : query.trim();
+    const textVector = instruction ? await textEmbedding(instruction.slice(0, 240)) : null;
+    const vector = visualVector && textVector
+      // Reference first (80%), optional description second (20%). Do not
+      // keep two ONNX calls running concurrently on a memory-limited phone.
+      ? normalize(Array.from(visualVector, (value, i) => value * 0.8 + textVector[i] * 0.2))
+      : (visualVector ?? textVector!);
     const versions = new Map(items.map((item) => [recordId(item.key), versionOf(item)]));
     const results = (await getAll(db))
       .filter((entry) => entry.version === versions.get(entry.id))
