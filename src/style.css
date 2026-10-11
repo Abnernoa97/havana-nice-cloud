@@ -10830,3 +10830,6 @@ button.aiModuleCard:active {
   color: #276a97;
   font-size: 9px;
 }
+
+/* Offline catalog reconnection: small optional action, no cache changes. */
+.hnOfflineRetry{display:inline-block;margin-left:12px;padding:6px 9px;border:1px solid var(--hn-line-soft,#bbb);background:transparent;color:inherit;border-radius:9px;font-size:11px;font-weight:650}
