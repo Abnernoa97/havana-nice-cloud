@@ -101,6 +101,7 @@ interface Env {
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 const ACCOUNT_PREFIX = 'google:';
 const MEDIA_PREFIX = 'media:';
+const CATALOG_REVISION_KEY = 'meta:catalog-revision';
 const REMOTE_MEDIA_PREFIX = 'remote-media:';
 const FOLDER_PREFIX = 'folder:';
 const HIDDEN_DRIVE_FOLDER_PREFIX = 'hidden-drive-folder:';
@@ -154,8 +155,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
     super(ctx, env);
   }
 
+  // A single Durable Object key allows an inexpensive unchanged response.
+  async getCatalogRevision(): Promise<string> {
+    return await this.ctx.storage.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
+  }
+  private async catalogChanged(): Promise<void> {
+    await this.ctx.storage.put(CATALOG_REVISION_KEY, crypto.randomUUID());
+  }
+
   async upsertGoogleAccount(account: StoredGoogleAccount): Promise<void> {
     await this.ctx.storage.put(`${ACCOUNT_PREFIX}${account.id}`, account);
+    await this.catalogChanged();
   }
 
   async listGoogleAccounts(): Promise<PublicGoogleAccount[]> {
@@ -187,7 +197,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if (!folder.sourceAccountId || !folder.sourceRemoteId || folder.source !== 'google-drive') continue;
       updates[`${HIDDEN_DRIVE_FOLDER_PREFIX}${folder.sourceAccountId}:${folder.sourceRemoteId}`] = true;
     }
-    if (Object.keys(updates).length) await this.ctx.storage.put(updates);
+    if (Object.keys(updates).length) {
+      await this.ctx.storage.put(updates);
+      await this.catalogChanged();
+    }
   }
 
   async getHiddenDriveFolderIds(accountId: string): Promise<Set<string>> {
@@ -207,10 +220,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   async registerFolder(record: FolderRecord): Promise<void> {
     await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
+    await this.catalogChanged();
   }
 
   async updateFolder(record: FolderRecord): Promise<void> {
     await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
+    await this.catalogChanged();
   }
 
   async updateFolders(records: FolderRecord[]): Promise<void> {
@@ -220,12 +235,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
       writes[`${FOLDER_PREFIX}${record.key}`] = record;
     }
     await this.ctx.storage.put(writes);
+    await this.catalogChanged();
   }
 
   async deleteFolders(keys: string[]): Promise<void> {
     const uniqueKeys = [...new Set(keys)].filter(Boolean);
     if (!uniqueKeys.length) return;
     await this.ctx.storage.delete(uniqueKeys.map((key) => `${FOLDER_PREFIX}${key}`));
+    await this.catalogChanged();
   }
 
   async listFolders(): Promise<FolderRecord[]> {
@@ -244,6 +261,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       [`${MEDIA_PREFIX}${record.key}`]: record,
       [remoteMediaIndexKey(record.accountId, record.remoteId)]: record.key,
     });
+    await this.catalogChanged();
   }
 
   async getMediaByRemoteId(accountId: string, remoteId: string): Promise<MediaRecord | null> {
@@ -333,6 +351,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     for (let index = 0; index < repairEntries.length; index += 100) {
       await this.ctx.storage.put(Object.fromEntries(repairEntries.slice(index, index + 100)));
     }
+    if (repairEntries.length) await this.catalogChanged();
 
     return visible;
   }
@@ -352,6 +371,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   async updateMedia(record: MediaRecord): Promise<void> {
     await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
+    await this.catalogChanged();
   }
 
   async deleteMedia(key: string): Promise<void> {
@@ -363,10 +383,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
         storageKey,
         remoteMediaIndexKey(record.accountId, record.remoteId),
       ]);
+      await this.catalogChanged();
       return;
     }
 
     await this.ctx.storage.delete(storageKey);
+    await this.catalogChanged();
   }
 
   async trashMediaFast(
@@ -392,6 +414,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       trashed.push(updated);
     }
 
+    if (trashed.length) await this.catalogChanged();
     return trashed;
   }
 
@@ -412,6 +435,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       moved.push(updated);
     }
 
+    if (moved.length) await this.catalogChanged();
     return moved;
   }
 
@@ -597,6 +621,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       await this.ctx.storage.put(pendingWrites);
     }
 
+    await this.catalogChanged();
     return {
       folders: folderCount,
       media: mediaCount,
@@ -686,6 +711,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       });
     }
 
+    if (removedMedia || removedFolders) await this.catalogChanged();
     return { removedMedia, removedFolders };
   }
 
@@ -1053,7 +1079,7 @@ export default {
     const authenticated = await isAuthenticated(request, env);
 
     if (url.pathname === '/api/health') {
-      return json({ ok: true, service: 'havana-nice-cloud' });
+      return json({ ok: true, service: 'havana-nice-cloud', catalogProtocol: 'etag-v1' });
     }
 
     if (url.pathname === '/api/auth/status') {
@@ -1154,6 +1180,7 @@ export default {
 
     if (url.pathname === '/api/bootstrap' && request.method === 'GET') {
       const store = googleStore(env);
+      let etag = '';
       // Fetch in stages so a Durable Object failure identifies its specific
       // read without exposing account names, tokens, paths or original files.
       let stage = 'accounts';
@@ -1161,6 +1188,11 @@ export default {
       let folders: FolderRecord[];
       let items: MediaRecord[];
       try {
+        const revision = await store.getCatalogRevision();
+        etag = '"hn-catalog-' + revision + '"';
+        if (request.headers.get('if-none-match') === etag) {
+          return new Response(null, { status: 304, headers: { etag, 'cache-control': 'no-store' } });
+        }
         accounts = await store.listGoogleAccounts();
         stage = 'folders';
         folders = await store.listFolders();
@@ -1203,6 +1235,7 @@ export default {
       }, {
         headers: {
           'cache-control': 'private, no-cache',
+          etag,
         },
       });
     }

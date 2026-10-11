@@ -4,7 +4,7 @@ import './style.css';
 import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
-  clearOfflinePhotoCopies, loadOfflineCatalog, offlineProgress,
+  clearOfflinePhotoCopies, loadOfflineCatalog, loadOfflineCatalogVersion, offlineProgress,
   offlineSettings, pruneOfflineFiles, runOfflinePhotoSync, saveOfflineCatalog,
   type OfflineProgress, type OfflineSnapshot, type OfflineSettings, type OfflineSyncProgress,
 } from './offline';
@@ -1506,6 +1506,12 @@ function App() {
   const offlineAutoLastRef = useRef(0);
   const offlineSyncTaskRef = useRef<Promise<void> | null>(null);
   const offlineCatalogSaveRef = useRef<Promise<void>>(Promise.resolve());
+  // Reuse one trusted catalog in memory even when opt-in offline is disabled.
+  // The in-memory copy is never persisted unless Smart Offline Sync is enabled.
+  const liveCatalogRef = useRef<{
+    data: OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>;
+    etag: string | null;
+  } | null>(null);
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   // Preserve the two-step Drive setup when returning from Google Cloud
@@ -2358,14 +2364,17 @@ function App() {
       }
       return null;
     }
-    // Network-first: navigator.onLine is not trustworthy in Android WebView.
-    // A confirmed live catalog, not the device's connectivity flag, decides
-    // whether the app is online. Bound the request so offline stays usable.
+    // Use the saved version only with its corresponding verified local
+    // snapshot. A 304 response then needs no account/folder/media scans.
+    const localCatalog = liveCatalogRef.current ?? await loadOfflineCatalogVersion<
+      OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
+    >().catch(() => null);
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 9000);
     const bootstrapResponse = await fetch('/api/bootstrap', {
       credentials: 'same-origin',
       cache: 'no-store',
+      headers: localCatalog?.etag ? { 'If-None-Match': localCatalog.etag } : {},
       signal: controller.signal,
     }).catch((error: unknown) => {
       const kind = controller.signal.aborted ? 'tiempo de espera agotado (9 s)' :
@@ -2373,6 +2382,19 @@ function App() {
       if (isLatestRead()) setOfflineConnectionInfo('Catálogo: sin respuesta · ' + kind);
       return null;
     }).finally(() => window.clearTimeout(timeout));
+    if (bootstrapResponse?.status === 304 && localCatalog) {
+      if (isLatestRead()) {
+        setOfflineConnectionInfo('');
+        setOfflineMode(false);
+        // Already loaded in memory? Avoid resetting list/scroll/selection.
+        // These setters only run when recovering a previously offline screen.
+        setGoogleStatus(localCatalog.data.google);
+        setGoogleAccounts(localCatalog.data.accounts);
+        setFolders((current) => current.length ? current : localCatalog.data.folders);
+        setMediaItems((current) => current.length ? current : visibleRecords(localCatalog.data.items));
+      }
+      return localCatalog.data.items;
+    }
     if (bootstrapResponse && !bootstrapResponse.ok && isLatestRead()) {
       const detail = await bootstrapResponse.clone().json().catch(() => null) as
         { error?: string; stage?: string; reason?: string } | null;
@@ -2419,11 +2441,19 @@ function App() {
       try { window.localStorage.removeItem('hn-cloud-quota-until'); } catch { /* optional */ }
       setOfflineConnectionInfo('');
       setOfflineMode(false);
+      liveCatalogRef.current = {
+        data,
+        etag: bootstrapResponse.headers.get('etag'),
+      };
       setGoogleStatus(data.google);
       setGoogleAccounts(data.accounts);
       setFolders((current) => retainUnchangedCatalogRecords(current, data.folders));
       setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
-      offlineCatalogSaveRef.current = saveOfflineCatalog(data)
+      offlineCatalogSaveRef.current = offlineCatalogSaveRef.current
+        .catch(() => undefined)
+        .then(() => saveOfflineCatalog(
+          data, bootstrapResponse.headers.get('etag') ?? undefined,
+        ))
         .then(async () => {
           if ((await offlineSettings()).enabled) await pruneOfflineFiles(data.items);
         })
@@ -3056,19 +3086,22 @@ function App() {
     window.addEventListener('appinstalled', handleInstalled);
 
     void (async () => {
-      // No network detected: open the explicitly enabled local library
-      // immediately instead of waiting for an HTTP request to time out.
-      if (!navigator.onLine) {
-        const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null);
-        if (cached) {
-          setAuth({configured: true, authenticated: true});
-          setOfflineMode(true);
-          setGoogleStatus(cached.google);
-          setGoogleAccounts(cached.accounts);
-          setFolders(cached.folders);
-          setMediaItems(cached.items);
-          return;
-        }
+      // Render the already verified phone catalog IMMEDIATELY, whether
+      // Android reports Wi-Fi or not. Authentication is then checked silently.
+      // Nothing here downloads photos or turns on offline storage for opt-outs.
+      const previous = await loadOfflineCatalogVersion<
+        OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
+      >().catch(() => null);
+      const cached = previous?.data;
+      if (cached) {
+        liveCatalogRef.current = previous;
+        setAuth({ configured: true, authenticated: true });
+        setOfflineMode(!navigator.onLine);
+        setGoogleStatus(cached.google);
+        setGoogleAccounts(cached.accounts);
+        setFolders(cached.folders);
+        setMediaItems(cached.items);
+        if (!navigator.onLine) return;
       }
       try {
         const controller = new AbortController();
