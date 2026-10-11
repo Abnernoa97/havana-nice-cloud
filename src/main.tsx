@@ -2330,12 +2330,12 @@ function App() {
     }
   }, []);
 
-  const loadPrivateData = useCallback(async () => {
+  const loadPrivateData = useCallback(async (verifyConnectivity = false) => {
     const readVersion = ++privateDataReadVersionRef.current;
     const isLatestRead = () => readVersion === privateDataReadVersionRef.current;
     const visibleRecords = (records: MediaRecord[]) =>
       records.filter((item) => !mediaTrashPendingRef.current.has(item.key));
-    if (!navigator.onLine) {
+    if (!verifyConnectivity && !navigator.onLine) {
       const local = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null);
       if (local && isLatestRead()) {
         setOfflineMode(true);
@@ -2374,7 +2374,7 @@ function App() {
 
     // When the connection is truly absent, use the last complete verified
     // snapshot instead of making four more doomed requests.
-    if (!navigator.onLine && bootstrapResponse?.status !== 401) {
+    if (!verifyConnectivity && !navigator.onLine && bootstrapResponse?.status !== 401) {
       const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null);
       if (cached && isLatestRead()) {
         setOfflineMode(true);
@@ -6027,7 +6027,7 @@ function App() {
           setOfflineMode(false);
           return;
         }
-        await loadPrivateData();
+        await loadPrivateData(true);
       }).catch(() => undefined).finally(() => {
         window.clearTimeout(timeout);
         reconnectInProgress = false;
@@ -6044,7 +6044,6 @@ function App() {
     window.addEventListener('online', reconnect);
     window.addEventListener('focus', reconnect);
     window.addEventListener('pageshow', reconnect);
-    window.addEventListener('hn-cloud-retry', reconnect);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearTimeout(first);
@@ -6052,7 +6051,6 @@ function App() {
       window.removeEventListener('online', reconnect);
       window.removeEventListener('focus', reconnect);
       window.removeEventListener('pageshow', reconnect);
-      window.removeEventListener('hn-cloud-retry', reconnect);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [auth?.authenticated, offlineMode, loadPrivateData]);
@@ -6181,15 +6179,7 @@ function App() {
       {nativeUploadStatus?.error && !nativeUploadStatus.active && (
         <div className="status error">{nativeUploadStatus.error}</div>
       )}
-      {offlineMode && (
-        <div className="status success">
-          Biblioteca offline · contenido guardado en este teléfono
-          <button type="button" className="hnOfflineRetry"
-            onClick={() => window.dispatchEvent(new Event('hn-cloud-retry'))}>
-            REINTENTAR
-          </button>
-        </div>
-      )}
+      {offlineMode && <div className="status success">Biblioteca sin conexión · mostrando contenido guardado en este teléfono</div>}
 
       {oauthMessage === 'connected' && (
         <div className="status success">Google Drive conectado · preparando tus fotos y videos…</div>
