@@ -1081,7 +1081,8 @@ function ViewerPhotoSurface({
     stopTapAnimation();
     surfaceRef.current?.classList.add('is-tap-animating');
     updateView(scale, x, y);
-    animationTimerRef.current = window.setTimeout(stopTapAnimation, 200);
+    // Slightly longer than the CSS ease so the class is not removed mid-frame.
+    animationTimerRef.current = window.setTimeout(stopTapAnimation, 225);
     gestureGeometryRef.current = null;
   };
 
@@ -1110,6 +1111,8 @@ function ViewerPhotoSurface({
   };
 
   const startPan = (clientX: number, clientY: number) => {
+    // A new finger gesture must immediately override any visual easing.
+    stopTapAnimation();
     measureGestureGeometry();
     gestureRef.current = {
       kind: 'pan', distance: 0, centerX: 0, centerY: 0,
@@ -1169,8 +1172,15 @@ function ViewerPhotoSurface({
         gestureRef.current = null;
         gestureGeometryRef.current = null;
         const view = viewRef.current;
-        if (view.scale <= 1.045) updateView(1, 0, 0);
-        else updateView(view.scale, view.x, view.y);
+        if (view.scale > 1.005 && view.scale <= 1.045) {
+          // Smooth only the tiny final settle after pinch; full pinch/drag
+          // still follows the fingers without transitions.
+          animateTapZoom(1, 0, 0);
+        } else if (view.scale <= 1.045) {
+          updateView(1, 0, 0);
+        } else {
+          updateView(view.scale, view.x, view.y);
+        }
       }
       // A pinch-generated click must not count as one of the double taps.
       // Ordinary taps after a pinch must still be allowed.

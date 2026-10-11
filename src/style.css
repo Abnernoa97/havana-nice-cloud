@@ -6608,9 +6608,10 @@ button.viewerMediaSurface {
 }
 
 .viewerChrome {
+  /* Brief One UI-like easing; no ongoing animation while swiping photos. */
   transition:
-    opacity 170ms ease,
-    transform 170ms ease;
+    opacity 200ms cubic-bezier(.22,.78,.22,1),
+    transform 200ms cubic-bezier(.22,.78,.22,1);
 }
 
 .viewerChrome.is-hidden {
@@ -6717,12 +6718,19 @@ button.viewerMediaSurface {
   transform-origin: center center;
 }
 
-/* Follow fingers at screen refresh rate. Animate ONLY discrete double taps. */
+/* Fingers and dragging remain immediate; ease only double taps or the
+   tiny post-pinch reset to 1x. No extra GPU layers or recurring timers. */
 .photoSurface .viewerImage {
   transition: none !important;
 }
 .photoSurface.is-tap-animating .viewerImage {
-  transition: transform 190ms cubic-bezier(.2,.7,.2,1) !important;
+  transition: transform 205ms cubic-bezier(.22,.75,.20,1) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .photoSurface.is-tap-animating .viewerImage,
+  .viewerChrome {
+    transition: none !important;
+  }
 }
 .photoSurface.is-zoomed .viewerImage,
 .photoSurface.is-tap-animating .viewerImage {
