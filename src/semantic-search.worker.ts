@@ -13,6 +13,9 @@ const wasmBackend = env.backends.onnx.wasm;
 if (wasmBackend) {
   wasmBackend.numThreads = 1;
   wasmBackend.proxy = false;
+  // Never dynamically import executable ONNX modules from a third-party CDN.
+  // The Vite postbuild stages exact matching runtime assets on our origin.
+  wasmBackend.wasmPaths = new URL('/ort/', self.location.origin).href;
 }
 const DB_NAME = 'hn_semantic_visual_search_v1';
 const TABLE = 'vectors';
@@ -43,7 +46,8 @@ function diagnostic(error: unknown) {
   // No stack, URL parameters, cookies, model requests or file names are sent out.
   const detail = raw.replace(/https?:\/\/[^\s\x22\x27]+/g, '[URL]').slice(0, 220);
   const lower = raw.toLowerCase();
-  const code = /fetch|network|cors|failed to load|http/.test(lower) ? 'NETWORK_OR_MODEL_DOWNLOAD'
+  const code = /local_runtime_asset_unavailable|local_runtime_network_error/.test(lower) ? 'LOCAL_RUNTIME_ASSET'
+    : /fetch|network|cors|failed to load|http/.test(lower) ? 'NETWORK_OR_MODEL_DOWNLOAD'
     : /memory|allocation|out of bounds|oom/.test(lower) ? 'MEMORY_LIMIT'
     : /wasm|webassembly|runtime|ort/.test(lower) ? 'WASM_RUNTIME'
     : /missing|not found|404|unauthorized|403/.test(lower) ? 'MODEL_FILE'
@@ -102,10 +106,29 @@ function similarity(a: Int8Array, b: Int8Array) {
 }
 let visionPromise: Promise<{ model: Awaited<ReturnType<typeof CLIPVisionModelWithProjection.from_pretrained>>; processor: Awaited<ReturnType<typeof AutoProcessor.from_pretrained>> }> | null = null;
 let textPromise: Promise<{ model: Awaited<ReturnType<typeof CLIPTextModelWithProjection.from_pretrained>>; tokenizer: Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>> }> | null = null;
+async function verifySameOriginRuntime(): Promise<void> {
+  // Verify exact MIME for the dynamic JS module. A 200 text/html response
+  // indicates the SPA fallback, not a real runnable local ONNX module.
+  for (const filename of ['ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm']) {
+    const url = new URL('/ort/' + filename, self.location.origin);
+    let response: Response;
+    try {
+      response = await fetch(url, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store' });
+    } catch {
+      throw new Error('local_runtime_network_error: ' + filename);
+    }
+    const contentType = response.headers.get('content-type') || '';
+    if (!response.ok || contentType.includes('text/html')) {
+      throw new Error('local_runtime_asset_unavailable: ' + filename + ' HTTP ' + response.status);
+    }
+  }
+}
 async function visionReady() {
   if (!visionPromise) {
-    send({ type: 'stage', message: 'Preparando modelo visual local (primera vez: descarga grande)…' });
+    send({ type: 'stage', message: 'Verificando motor WASM alojado en HAVANA CLOUD…' });
     visionPromise = (async () => {
+      await verifySameOriginRuntime();
+      send({ type: 'stage', message: 'Preparando modelo visual local (primera vez: descarga grande)…' });
       const processor = await AutoProcessor.from_pretrained(MODEL);
       const model = await CLIPVisionModelWithProjection.from_pretrained(MODEL, { dtype: 'q4', device: 'wasm' });
       return { model, processor };
