@@ -2168,15 +2168,29 @@ export default {
     if (mediaContentMatch && request.method === 'GET') {
       const mediaKey = decodeURIComponent(mediaContentMatch[1]);
       const store = googleStore(env);
-      const media = await store.getMedia(mediaKey);
 
-      if (!media) {
-        return json({ error: 'media_not_found' }, { status: 404 });
-      }
-
-      const account = await store.getStoredGoogleAccount(media.accountId);
-      if (!account) {
-        return json({ error: 'storage_account_not_found' }, { status: 404 });
+      // Unlike a decoding error, a failing Durable Object lookup must not
+      // become an unexplained 500 in Android Media3. Return a safe 503 while
+      // retaining the verified offline library and existing source records.
+      let media: MediaRecord | null;
+      let account: StoredGoogleAccount | null;
+      try {
+        media = await store.getMedia(mediaKey);
+        if (!media) return json({ error: 'media_not_found' }, { status: 404 });
+        account = await store.getStoredGoogleAccount(media.accountId);
+        if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
+      } catch (error) {
+        console.error('Media source Durable Object lookup failed', error);
+        const message = error instanceof Error ? error.message.toLowerCase() : '';
+        const quota = /free tier|daily.*limit|exceeded.*limit|quota|row.read.limit|row.write.limit/i.test(message);
+        const reason = quota ? 'daily_quota' : 'storage_unavailable';
+        const now = new Date();
+        const utcReset = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+        const retrySeconds = Math.max(60, Math.ceil((utcReset - Date.now()) / 1000));
+        return json(
+          { error: 'media_catalog_unavailable', reason },
+          { status: 503, headers: { 'retry-after': String(quota ? retrySeconds : 60), 'cache-control': 'no-store' } },
+        );
       }
 
       try {
