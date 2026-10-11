@@ -3169,6 +3169,15 @@ function App() {
     () => buildAiQualityItems(mediaItems, aiFingerprints),
     [mediaItems, aiFingerprints],
   );
+  // Review hints reuse current local metrics and do not re-sort on ordinary
+  // photo swipes, progress updates or other unrelated React renders.
+  const aiSimilarReviewHints = useMemo(() => {
+    const hints = new Map<string, ReturnType<typeof suggestSimilarReviewPhoto>>();
+    for (const group of aiSimilarGroups.slice(0, 30)) {
+      hints.set(group.id, suggestSimilarReviewPhoto(group.items, aiFingerprints));
+    }
+    return hints;
+  }, [aiSimilarGroups, aiFingerprints]);
 
   const connectedBytes = useMemo(
     () => googleAccounts.reduce((total, account) => total + (account.quotaLimit ?? 0), 0),
@@ -7663,7 +7672,7 @@ function App() {
                         {aiSimilarGroups.length ? (
                           <div className="aiSimilarList">
                             {aiSimilarGroups.slice(0, 30).map((group, groupIndex) => {
-                              const suggestion = suggestSimilarReviewPhoto(group.items, aiFingerprints);
+                              const suggestion = aiSimilarReviewHints.get(group.id) ?? null;
                               return (
                               <article
                                 className="aiSimilarCard aiReviewOpen"
@@ -7892,7 +7901,10 @@ function App() {
           .map((key) => mediaItems.find((item) => item.key === key))
           .filter((item): item is MediaRecord => Boolean(item));
         const reviewSuggestion = aiReviewDetail.kind === 'similar'
-          ? suggestSimilarReviewPhoto(detailItems, aiFingerprints) : null;
+          ? (aiSimilarReviewHints.has(aiReviewDetail.id)
+              ? aiSimilarReviewHints.get(aiReviewDetail.id) ?? null
+              : suggestSimilarReviewPhoto(detailItems, aiFingerprints))
+          : null;
         const maxBytes = detailItems.reduce((largest, item) => Math.max(largest, item.size), 0);
         const protectedKey = protectedAiDuplicateKey();
         const selectableItems = detailItems.filter((item) => item.key !== protectedKey);
