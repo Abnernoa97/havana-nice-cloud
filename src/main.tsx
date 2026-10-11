@@ -1293,7 +1293,7 @@ function ViewerPhotoSurface({
   // Prioritize the display-size preview. Start the full image once the
   // preview has decoded; fall back after 1.8 s or immediately on error.
   useEffect(() => {
-    if (!isActive || loadOriginal || offlineMode || !navigator.onLine) return;
+    if (!isActive || loadOriginal || offlineMode) return;
     if (displayReady || displayFailed) {
       setLoadOriginal(true);
       return;
@@ -1306,7 +1306,7 @@ function ViewerPhotoSurface({
   // Browsers manage/evict their private HTTP cache; no extra photo DB or
   // permanent copy is created inside the app.
   useEffect(() => {
-    if (!isActive || offlineMode || !navigator.onLine || !displayReady || !nextPhoto || !nextPhoto.mimeType.startsWith('image/')) return;
+    if (!isActive || offlineMode || !displayReady || !nextPhoto || !nextPhoto.mimeType.startsWith('image/')) return;
     const device = navigator as Navigator & {
       deviceMemory?: number;
       connection?: { saveData?: boolean; effectiveType?: string };
@@ -2120,7 +2120,7 @@ function App() {
   // Calidad and normal gallery deletion. Nothing here deletes a Drive original:
   // that remains exclusive to the separate confirmed permanent-delete action.
   function denyOfflineWrite(): boolean {
-    if (!offlineMode && navigator.onLine) return false;
+    if (!offlineMode) return false;
     flashGalleryMessage('Sin conexión: puedes ver tus archivos guardados. Para organizarlos o borrarlos, vuelve a conectarte.');
     return true;
   }
@@ -2330,25 +2330,21 @@ function App() {
     }
   }, []);
 
-  const loadPrivateData = useCallback(async (verifyConnectivity = false) => {
+  const loadPrivateData = useCallback(async () => {
     const readVersion = ++privateDataReadVersionRef.current;
     const isLatestRead = () => readVersion === privateDataReadVersionRef.current;
     const visibleRecords = (records: MediaRecord[]) =>
       records.filter((item) => !mediaTrashPendingRef.current.has(item.key));
-    if (!verifyConnectivity && !navigator.onLine) {
-      const local = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null);
-      if (local && isLatestRead()) {
-        setOfflineMode(true);
-        setGoogleStatus(local.google);
-        setGoogleAccounts(local.accounts);
-        setFolders(local.folders);
-        setMediaItems(visibleRecords(local.items));
-        return;
-      }
-    }
+    // Network-first: navigator.onLine is not trustworthy in Android WebView.
+    // A confirmed live catalog, not the device's connectivity flag, decides
+    // whether the app is online. Bound the request so offline stays usable.
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 9000);
     const bootstrapResponse = await fetch('/api/bootstrap', {
       credentials: 'same-origin',
-    }).catch(() => null);
+      cache: 'no-store',
+      signal: controller.signal,
+    }).catch(() => null).finally(() => window.clearTimeout(timeout));
 
     if (bootstrapResponse?.ok) {
       const data = await bootstrapResponse.json() as {
@@ -2358,7 +2354,7 @@ function App() {
         items: MediaRecord[];
       };
 
-      if (!isLatestRead()) return;
+      if (!isLatestRead()) return visibleRecords(data.items);
       setOfflineMode(false);
       setGoogleStatus(data.google);
       setGoogleAccounts(data.accounts);
@@ -2369,12 +2365,12 @@ function App() {
           if ((await offlineSettings()).enabled) await pruneOfflineFiles(data.items);
         })
         .catch(() => { /* Optional local storage. */ });
-      return;
+      return data.items;
     }
 
     // When the connection is truly absent, use the last complete verified
     // snapshot instead of making four more doomed requests.
-    if (!verifyConnectivity && !navigator.onLine && bootstrapResponse?.status !== 401) {
+    if (!bootstrapResponse && isLatestRead()) {
       const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null);
       if (cached && isLatestRead()) {
         setOfflineMode(true);
@@ -2411,8 +2407,10 @@ function App() {
       if (isLatestRead()) setFolders((current) => retainUnchangedCatalogRecords(current, data.folders));
     }
 
+    let validatedMedia: MediaRecord[] | null = null;
     if (mediaResponse.ok) {
       const data = await mediaResponse.json() as { items: MediaRecord[] };
+      validatedMedia = data.items;
       if (isLatestRead()) setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
     }
     if ((!mediaResponse.ok || !foldersResponse.ok) && bootstrapResponse?.status !== 401) {
@@ -2426,7 +2424,9 @@ function App() {
       }
     } else if (mediaResponse.ok && foldersResponse.ok && isLatestRead()) {
       setOfflineMode(false);
+      return validatedMedia;
     }
+    return null;
   }, []);
 
   useEffect(() => {
@@ -5624,7 +5624,7 @@ function App() {
   }
 
   async function syncGoogleDrives(accountIds?: string[], automatic = false) {
-    if (offlineMode || !navigator.onLine) return;
+    if (offlineMode) return;
     if (driveSyncInFlightRef.current || driveSyncing) return;
 
     const requested = accountIds?.length
@@ -5803,7 +5803,6 @@ function App() {
       }
       if (
         document.visibilityState !== 'visible' ||
-        !navigator.onLine ||
         driveSyncInFlightRef.current ||
         driveSyncing ||
         uploading ||
@@ -5906,24 +5905,35 @@ function App() {
   }, []);
 
   async function synchronizeOfflinePhotos(automatic = false) {
-    if (!auth?.authenticated || offlineMode || !navigator.onLine ||
+    if (!auth?.authenticated ||
         offlineSyncActiveRef.current || uploading || nativeUploadStatus?.active) return;
-    if (automatic && !canAutoSyncOnWifi()) return;
+    // Automatic downloads still require confirmed Wi-Fi. Manual downloads may
+    // recover from stale Android connectivity indicators after checking the server.
+    if (automatic && (offlineMode || !canAutoSyncOnWifi())) return;
     offlineSyncActiveRef.current = true;
     const controller = new AbortController();
     offlineAbortRef.current = controller;
+    let catalogForSync = mediaItems;
     setOfflineNote('');
-    setOfflineSyncDetail({done:0,total:0,kind:'Preparando',errorCount:0,
+    setOfflineSyncDetail({done:0,total:0,kind:'Verificando acceso a HAVANA CLOUD',errorCount:0,
       photoCount:offlineStats?.photoCount ?? mediaItems.filter(x=>x.mimeType.startsWith('image/')).length,
       thumbnailsReady:offlineStats?.thumbnailsReady ?? 0,
       previewsReady:offlineStats?.previewsReady ?? 0,
       storedBytes:offlineStats?.storedBytes ?? 0});
     try {
-      // Use only a confirmed catalog and never download photos already stored
-      // at their current version; revalidate receipts on the next sync.
-      const result = await runOfflinePhotoSync(mediaItems, setOfflineSyncDetail, controller.signal);
+      // Never synchronize or prune using a stale offline catalog. The API
+      // response proves access to this private gallery on this device.
+      const liveItems = await loadPrivateData();
+      if (controller.signal.aborted) return;
+      if (!liveItems) {
+        throw Error('No se pudo comprobar la conexión con HAVANA CLOUD. Tus fotos guardadas siguen disponibles.');
+      }
+      catalogForSync = liveItems;
+      const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal);
       if (!controller.signal.aborted) {
-        await pruneOfflineFiles(mediaItems);
+        // Partial transfers may leave older useful copies behind; do not
+        // prune them until a successful complete download.
+        if (result.completed && result.errors === 0) await pruneOfflineFiles(liveItems);
         setOfflineNote(result.outOfSpace
           ? 'Se alcanzó el límite offline configurado o el espacio disponible del teléfono. Amplía el límite o libera copias.'
           : result.completed
@@ -5939,8 +5949,7 @@ function App() {
     } finally {
       offlineAbortRef.current = null;
       offlineSyncActiveRef.current = false;
-      // Keep live values visible until a final authoritative recount completes.
-      await refreshOfflineOverview(mediaItems);
+      await refreshOfflineOverview(catalogForSync);
       setOfflineSyncDetail(null);
     }
   }
@@ -6027,7 +6036,7 @@ function App() {
           setOfflineMode(false);
           return;
         }
-        await loadPrivateData(true);
+        await loadPrivateData();
       }).catch(() => undefined).finally(() => {
         window.clearTimeout(timeout);
         reconnectInProgress = false;
@@ -6056,7 +6065,7 @@ function App() {
   }, [auth?.authenticated, offlineMode, loadPrivateData]);
 
   async function logout() {
-    if (offlineMode || !navigator.onLine) {
+    if (offlineMode) {
       setOfflineNote('Para cerrar sesión con seguridad, necesitas recuperar conexión.');
       return;
     }
@@ -6179,7 +6188,7 @@ function App() {
       {nativeUploadStatus?.error && !nativeUploadStatus.active && (
         <div className="status error">{nativeUploadStatus.error}</div>
       )}
-      {offlineMode && <div className="status success">Biblioteca sin conexión · mostrando contenido guardado en este teléfono</div>}
+      {offlineMode && <div className="status success">Biblioteca local · mostrando fotos guardadas mientras se recupera el acceso a HAVANA CLOUD</div>}
 
       {oauthMessage === 'connected' && (
         <div className="status success">Google Drive conectado · preparando tus fotos y videos…</div>
@@ -8389,7 +8398,7 @@ function App() {
                         <div className="hnOfflineActions">
                           <button
                             type="button"
-                            disabled={Boolean(offlineSyncDetail) || offlineMode || !navigator.onLine}
+                            disabled={Boolean(offlineSyncDetail)}
                             onClick={() => queueOfflinePhotoSync()}
                           >
                             {offlineSyncDetail ? 'SINCRONIZANDO…' : 'SINCRONIZAR AHORA'}
