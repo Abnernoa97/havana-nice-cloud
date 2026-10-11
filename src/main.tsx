@@ -6070,7 +6070,7 @@ function App() {
                   <path d="M15 4.5 7.5 12 15 19.5" />
                 </svg>
               </button>
-              <h1>{currentFolder.name}</h1>
+              <h1 key={currentFolder.key}>{currentFolder.name}</h1>
             </>
           ) : (
             <h1>Álbumes</h1>
