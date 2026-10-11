@@ -10656,3 +10656,38 @@ button.aiModuleCard:active {
     transition: none !important;
   }
 }
+
+
+/* HAVANA CLOUD 3 — Samsung-inspired full-screen viewer control feedback. */
+/* Restrict all feedback to the web photo viewer. No image transitions,
+   scroll snapping, decoding, offline storage or native video player changes. */
+.mediaViewerScreen .viewerClose,
+.mediaViewerScreen .viewerBottomBar button {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 115ms ease,
+    color 115ms ease;
+}
+
+.mediaViewerScreen .viewerClose:active {
+  background-color: rgb(255 255 255 / 13%) !important;
+}
+
+.mediaViewerScreen .viewerBottomBar button:active {
+  background-color: rgb(255 255 255 / 14%);
+}
+
+.mediaViewerScreen .viewerClose:focus-visible,
+.mediaViewerScreen .viewerBottomBar button:focus-visible,
+.mediaViewerScreen .viewerTimeline input[type="range"]:focus-visible {
+  outline: 2px solid rgb(255 255 255 / 94%);
+  outline-offset: 2px;
+}
+
+/* Keep native accessibility settings authoritative. */
+@media (prefers-reduced-motion: reduce) {
+  .mediaViewerScreen .viewerClose,
+  .mediaViewerScreen .viewerBottomBar button {
+    transition: none !important;
+  }
+}
