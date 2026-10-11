@@ -10591,3 +10591,68 @@ button.aiModuleCard:active {
     animation: none !important;
   }
 }
+
+
+/* HAVANA CLOUD 3 — One UI album navigation & selection finishing. */
+/* Selection indicators are mounted only for chosen files: no work during
+   ordinary scrolling, and no changes to long-press / drag / thumbnails. */
+@keyframes hnOneUiSelectedCheck {
+  from {
+    opacity: .55;
+    transform: scale(.82);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes hnOneUiSelectedOverlay {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.galleryInsideAlbum.selectionMode .mediaTile.selected .gallerySelectionMark,
+.galleryAlbumsRoot.selectionMode .mediaTile.selected .gallerySelectionMark {
+  animation: hnOneUiSelectedCheck 145ms cubic-bezier(.22,.75,.2,1) both;
+}
+
+.galleryInsideAlbum.selectionMode .mediaTile.selected .mediaPreview::after,
+.galleryAlbumsRoot.selectionMode .mediaTile.selected .mediaPreview::after {
+  animation: hnOneUiSelectedOverlay 130ms ease-out both;
+}
+
+/* Back-navigation feedback is on the button only. Leave the title, grid,
+   touch target, folder history and native Android back behavior unchanged. */
+.galleryInsideAlbum .galleryBack {
+  border-radius: 50%;
+  transition:
+    background-color 125ms ease,
+    transform 125ms cubic-bezier(.22,.75,.2,1);
+}
+
+.galleryInsideAlbum .galleryBack:active {
+  background-color: rgb(20 95 155 / 9%);
+}
+
+.galleryInsideAlbum .galleryBack svg {
+  transition: transform 125ms cubic-bezier(.22,.75,.2,1);
+}
+
+.galleryInsideAlbum .galleryBack:active svg {
+  transform: translate3d(-1.5px,0,0);
+}
+
+/* Motion and photo rendering remain predictable on accessibility devices. */
+@media (prefers-reduced-motion: reduce) {
+  .galleryInsideAlbum.selectionMode .mediaTile.selected .gallerySelectionMark,
+  .galleryAlbumsRoot.selectionMode .mediaTile.selected .gallerySelectionMark,
+  .galleryInsideAlbum.selectionMode .mediaTile.selected .mediaPreview::after,
+  .galleryAlbumsRoot.selectionMode .mediaTile.selected .mediaPreview::after {
+    animation: none !important;
+  }
+  .galleryInsideAlbum .galleryBack,
+  .galleryInsideAlbum .galleryBack svg {
+    transition: none !important;
+  }
+}
