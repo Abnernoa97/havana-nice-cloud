@@ -1487,6 +1487,8 @@ function App() {
 
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [offlineMode, setOfflineMode] = useState(false);
+  // Read-only, device-local diagnosis of private API access; no secrets or tokens.
+  const [offlineConnectionInfo, setOfflineConnectionInfo] = useState('');
   const [offlinePrefs, setOfflinePrefs] = useState<(OfflineSettings & {lastSyncedAt: string | null}) | null>(null);
   const [offlineStats, setOfflineStats] = useState<OfflineProgress | null>(null);
   const [offlineSyncDetail, setOfflineSyncDetail] = useState<OfflineSyncProgress | null>(null);
@@ -2344,7 +2346,15 @@ function App() {
       credentials: 'same-origin',
       cache: 'no-store',
       signal: controller.signal,
-    }).catch(() => null).finally(() => window.clearTimeout(timeout));
+    }).catch((error: unknown) => {
+      const kind = controller.signal.aborted ? 'tiempo de espera agotado (9 s)' :
+        error instanceof Error ? error.name : 'error de red';
+      if (isLatestRead()) setOfflineConnectionInfo('Catálogo: sin respuesta · ' + kind);
+      return null;
+    }).finally(() => window.clearTimeout(timeout));
+    if (bootstrapResponse && !bootstrapResponse.ok && isLatestRead()) {
+      setOfflineConnectionInfo('Catálogo: HTTP ' + bootstrapResponse.status);
+    }
 
     if (bootstrapResponse?.ok) {
       const data = await bootstrapResponse.json() as {
@@ -2355,6 +2365,7 @@ function App() {
       };
 
       if (!isLatestRead()) return visibleRecords(data.items);
+      setOfflineConnectionInfo('');
       setOfflineMode(false);
       setGoogleStatus(data.google);
       setGoogleAccounts(data.accounts);
@@ -6029,15 +6040,25 @@ function App() {
         cache: 'no-store',
         signal: controller.signal,
       }).then(async response => {
-        if (!response.ok) return;
+        if (!response.ok) {
+          setOfflineConnectionInfo('Sesión: HTTP ' + response.status);
+          return;
+        }
         const status = await response.json() as AuthStatus;
+        setOfflineConnectionInfo(status.authenticated
+          ? 'Sesión confirmada · consultando catálogo…'
+          : 'Sesión no autenticada · recuperación de acceso necesaria');
         if (!status.authenticated) {
           setAuth(status);
           setOfflineMode(false);
           return;
         }
         await loadPrivateData();
-      }).catch(() => undefined).finally(() => {
+      }).catch((error: unknown) => {
+        const kind = controller.signal.aborted ? 'tiempo de espera agotado (9 s)' :
+          error instanceof Error ? error.name : 'error de red';
+        setOfflineConnectionInfo('Sesión: sin respuesta · ' + kind);
+      }).finally(() => {
         window.clearTimeout(timeout);
         reconnectInProgress = false;
       });
@@ -6188,7 +6209,14 @@ function App() {
       {nativeUploadStatus?.error && !nativeUploadStatus.active && (
         <div className="status error">{nativeUploadStatus.error}</div>
       )}
-      {offlineMode && <div className="status success">Biblioteca local · mostrando fotos guardadas mientras se recupera el acceso a HAVANA CLOUD</div>}
+      {offlineMode && (
+        <div className="status success">
+          Biblioteca local · mostrando fotos guardadas mientras se recupera el acceso a HAVANA CLOUD
+          {offlineConnectionInfo && (
+            <small style={{display:'block', marginTop:6}} role="status">Conexión privada: {offlineConnectionInfo}</small>
+          )}
+        </div>
+      )}
 
       {oauthMessage === 'connected' && (
         <div className="status success">Google Drive conectado · preparando tus fotos y videos…</div>
