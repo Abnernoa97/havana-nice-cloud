@@ -43,7 +43,7 @@ export interface OfflineProgress {
   lastSyncedAt: string | null;
 }
 type StoredEntry = { id: string; url: string; version: string; bytes: number; verifiedAt: string };
-type StoredSnapshot = { id: 'catalog'; data: OfflineSnapshot; savedAt: string };
+type StoredSnapshot = { id: 'catalog'; data: OfflineSnapshot; savedAt: string; etag?: string };
 type StoredSettings = OfflineSettings & { id: 'settings'; lastSyncedAt: string | null };
 const DATABASE = 'hn-cloud-private-offline-v1';
 const CACHE = 'hn-cloud-private-photos-v1';
@@ -120,15 +120,24 @@ export async function changeOfflineSettings(partial: Partial<OfflineSettings>): 
   const current = await offlineSettings();
   await setRecord('meta', { id: 'settings', ...current, ...partial });
 }
-export async function saveOfflineCatalog(snapshot: OfflineSnapshot): Promise<void> {
+export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: string): Promise<void> {
   if (!(await offlineSettings()).enabled) return;
-  await setRecord('meta', { id: 'catalog', data: snapshot, savedAt: new Date().toISOString() } satisfies StoredSnapshot);
+  // The version and its corresponding data are stored in the SAME atomic IDB
+  // record; it is impossible to answer 304 with an unrelated local catalog.
+  await setRecord('meta', {
+    id: 'catalog', data: snapshot, savedAt: new Date().toISOString(),
+    etag: etag?.startsWith('"hn-catalog-') ? etag : undefined,
+  } satisfies StoredSnapshot);
 }
-export async function loadOfflineCatalog<T extends OfflineSnapshot>(): Promise<T | null> {
+export async function loadOfflineCatalogVersion<T extends OfflineSnapshot>():
+  Promise<{ data: T; etag: string | null } | null> {
   const settings = await offlineSettings();
   if (!settings.enabled) return null;
   const snapshot = await getRecord<StoredSnapshot>('meta', 'catalog');
-  return snapshot?.data as T ?? null;
+  return snapshot ? { data: snapshot.data as T, etag: snapshot.etag ?? null } : null;
+}
+export async function loadOfflineCatalog<T extends OfflineSnapshot>(): Promise<T | null> {
+  return (await loadOfflineCatalogVersion<T>())?.data ?? null;
 }
 export function offlinePhotoUrl(item: OfflineMedia, kind: 'thumbnail' | 'preview') {
   const base = '/api/media/' + encodeURIComponent(item.key) + '/' + kind;
