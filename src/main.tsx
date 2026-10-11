@@ -973,6 +973,8 @@ function ViewerPhotoSurface({
   const [loadOriginal, setLoadOriginal] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [isZoomed, setIsZoomed] = useState(false);
+  // Visual-only transition state. Never updated for each finger movement.
+  const [isTapAnimating, setIsTapAnimating] = useState(false);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLImageElement>(null);
   const displayRef = useRef<HTMLImageElement>(null);
@@ -1012,7 +1014,7 @@ function ViewerPhotoSurface({
   };
 
   const stopTapAnimation = () => {
-    surfaceRef.current?.classList.remove('is-tap-animating');
+    setIsTapAnimating(false);
     if (animationTimerRef.current !== null) window.clearTimeout(animationTimerRef.current);
     animationTimerRef.current = null;
   };
@@ -1079,7 +1081,7 @@ function ViewerPhotoSurface({
 
   const animateTapZoom = (scale: number, x: number, y: number) => {
     stopTapAnimation();
-    surfaceRef.current?.classList.add('is-tap-animating');
+    setIsTapAnimating(true);
     updateView(scale, x, y);
     // Slightly longer than the CSS ease so the class is not removed mid-frame.
     animationTimerRef.current = window.setTimeout(stopTapAnimation, 225);
@@ -1336,7 +1338,7 @@ function ViewerPhotoSurface({
   return (
     <div
       ref={surfaceRef}
-      className={`viewerMediaSurface photoSurface ${isActive && isZoomed ? 'is-zoomed' : ''}`}
+      className={`viewerMediaSurface photoSurface ${isActive && isZoomed ? 'is-zoomed' : ''} ${isActive && isTapAnimating ? 'is-tap-animating' : ''}`}
       onClick={handleTap}
       onPointerDown={(event) => {
         if (!isActive || event.pointerType !== 'mouse' || viewRef.current.scale <= 1.015) return;
