@@ -7902,6 +7902,8 @@ function App() {
           .reduce((sum, item) => sum + item.size, 0);
         const allSelected = selectableItems.length > 0 &&
           selectableItems.every((item) => selectedSet.has(item.key));
+        const similarGroupFullySelected = aiReviewDetail.kind === 'similar' &&
+          detailItems.length >= 2 && detailItems.every((item) => selectedSet.has(item.key));
 
         return (
           <section className="aiReviewScreen" aria-label="Análisis detallado">
@@ -8057,13 +8059,17 @@ function App() {
               <div className={`aiReviewBottomBar ${aiReviewSelectedKeys.length ? 'visible' : ''}`}>
                 <div>
                   <b>{aiReviewSelectedKeys.length} seleccionado{aiReviewSelectedKeys.length === 1 ? '' : 's'}</b>
-                  <small>{formatReclaimableSpace(selectedBytes)}</small>
+                  <small>
+                    {similarGroupFullySelected
+                      ? 'Desmarca una foto para conservarla.'
+                      : formatReclaimableSpace(selectedBytes)}
+                  </small>
                 </div>
                 <button
                   onClick={() => requestDeleteMedia(aiReviewSelectedKeys)}
-                  disabled={!aiReviewSelectedKeys.length}
+                  disabled={!aiReviewSelectedKeys.length || similarGroupFullySelected}
                 >
-                  BORRAR
+                  {similarGroupFullySelected ? 'CONSERVA UNA' : 'BORRAR'}
                 </button>
               </div>
             </div>
