@@ -6593,13 +6593,13 @@ button.viewerMediaSurface {
 
 .mediaViewerScreen {
   background: #000 !important;
-  animation: hnViewerIn 180ms ease-out both;
+  animation: hnViewerIn 185ms cubic-bezier(.22,.78,.22,1) both;
 }
 
 @keyframes hnViewerIn {
   from {
-    opacity: 0;
-    transform: scale(1.012);
+    opacity: .3;
+    transform: scale(1.006);
   }
   to {
     opacity: 1;
@@ -10559,5 +10559,35 @@ button.aiModuleCard:active {
   .galleryAlbumsRoot .gallerySelectionHeader button,
   .galleryInsideAlbum .gallerySelectionHeader button {
     transition: none !important;
+  }
+}
+
+
+/* HAVANA CLOUD 3 — One UI album navigation: heading-only microtransition. */
+/* Animate the lightweight title node, never the entire media grid.
+   The folder heading has a stable React key, so this replays when entering
+   another album without changing scrolling, image decoding, or swipe. */
+@keyframes hnOneUiAlbumHeading {
+  from {
+    opacity: .45;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.galleryAlbumsRoot .galleryTitleRow h1,
+.galleryInsideAlbum .galleryTitleRow h1 {
+  animation: hnOneUiAlbumHeading 160ms cubic-bezier(.2,.78,.2,1) both;
+}
+
+/* Reduced-motion users get instant opening with no scale or fade. */
+@media (prefers-reduced-motion: reduce) {
+  .galleryAlbumsRoot .galleryTitleRow h1,
+  .galleryInsideAlbum .galleryTitleRow h1,
+  .mediaViewerScreen {
+    animation: none !important;
   }
 }
