@@ -6009,8 +6009,17 @@ function App() {
 
   useEffect(() => {
     if (!auth?.authenticated || !offlineMode) return;
+    let reconnectInProgress = false;
     const reconnect = () => {
-      void fetch('/api/auth/status', {credentials: 'same-origin'}).then(async response => {
+      if (reconnectInProgress || document.visibilityState === 'hidden') return;
+      reconnectInProgress = true;
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 9_000);
+      void fetch('/api/auth/status', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: controller.signal,
+      }).then(async response => {
         if (!response.ok) return;
         const status = await response.json() as AuthStatus;
         if (!status.authenticated) {
@@ -6018,11 +6027,34 @@ function App() {
           setOfflineMode(false);
           return;
         }
-        void loadPrivateData();
-      }).catch(()=>undefined);
+        await loadPrivateData();
+      }).catch(() => undefined).finally(() => {
+        window.clearTimeout(timeout);
+        reconnectInProgress = false;
+      });
     };
+    // Android WebView sometimes resumes without emitting a new 'online' event.
+    // Retry when the app returns to the foreground and periodically while
+    // using the saved offline library. These reads never alter saved photos.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') reconnect();
+    };
+    const first = window.setTimeout(reconnect, 600);
+    const interval = window.setInterval(reconnect, 45_000);
     window.addEventListener('online', reconnect);
-    return () => window.removeEventListener('online', reconnect);
+    window.addEventListener('focus', reconnect);
+    window.addEventListener('pageshow', reconnect);
+    window.addEventListener('hn-cloud-retry', reconnect);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(interval);
+      window.removeEventListener('online', reconnect);
+      window.removeEventListener('focus', reconnect);
+      window.removeEventListener('pageshow', reconnect);
+      window.removeEventListener('hn-cloud-retry', reconnect);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [auth?.authenticated, offlineMode, loadPrivateData]);
 
   async function logout() {
@@ -6149,7 +6181,15 @@ function App() {
       {nativeUploadStatus?.error && !nativeUploadStatus.active && (
         <div className="status error">{nativeUploadStatus.error}</div>
       )}
-      {offlineMode && <div className="status success">Biblioteca sin conexión · mostrando contenido guardado en este teléfono</div>}
+      {offlineMode && (
+        <div className="status success">
+          Biblioteca offline · contenido guardado en este teléfono
+          <button type="button" className="hnOfflineRetry"
+            onClick={() => window.dispatchEvent(new Event('hn-cloud-retry'))}>
+            REINTENTAR
+          </button>
+        </div>
+      )}
 
       {oauthMessage === 'connected' && (
         <div className="status success">Google Drive conectado · preparando tus fotos y videos…</div>
