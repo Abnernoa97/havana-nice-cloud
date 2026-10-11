@@ -10691,3 +10691,91 @@ button.aiModuleCard:active {
     transition: none !important;
   }
 }
+
+
+/* HAVANA CLOUD 3 — IA One UI readability and touch refinement. */
+/* Visual-only adjustments to the existing IA screens. No changes to
+   fingerprints, worker jobs, downloads, navigation, or the gallery. */
+
+/* Existing compact metrics remain in place, but secondary explanations
+   are readable without changing the two-column card structure. */
+.aiCenterScreen .aiCenterHeader small,
+.aiCenterScreen .aiOverviewTop small {
+  font-size: 10px;
+}
+
+.aiCenterScreen .aiOverviewTop p,
+.aiCenterScreen .aiPrivacyLine p {
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.aiCenterScreen .aiModuleSummary > small,
+.aiCenterScreen .aiModuleCard.future > small {
+  font-size: 9px;
+}
+
+.aiCenterScreen .aiModuleSummary > b,
+.aiCenterScreen .aiModuleCard.future > b {
+  font-size: 15px;
+}
+
+.aiCenterScreen .aiModuleSummary > p,
+.aiCenterScreen .aiModuleCard.future > p {
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+/* Larger real touch areas: keep button labels, click handlers and
+   module behavior exactly as before. */
+.aiCenterScreen .aiAnalyzeNow {
+  min-height: 48px;
+  font-size: 11px;
+  letter-spacing: .025em;
+}
+
+.aiCenterScreen .aiModuleActions .aiModuleAnalyze {
+  min-height: 43px;
+  font-size: 10px;
+  line-height: 1.2;
+  letter-spacing: .01em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.aiCenterScreen .aiAnalyzeNow,
+.aiCenterScreen .aiModuleActions .aiModuleAnalyze {
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.aiCenterScreen .aiAnalyzeNow:active:not(:disabled),
+.aiCenterScreen .aiModuleActions .aiModuleAnalyze:active:not(:disabled) {
+  background-color: #d7ebf7;
+}
+
+.aiCenterScreen .aiAnalyzeNow:focus-visible,
+.aiCenterScreen .aiModuleActions .aiModuleAnalyze:focus-visible,
+.aiCenterScreen .galleryBack:focus-visible,
+.aiCenterScreen .aiModuleCard.clickable:focus-visible {
+  outline: 2px solid #267eb6;
+  outline-offset: 3px;
+}
+
+/* Readability in an expanded IA module, without moving result thumbnails. */
+.aiCenterScreen .aiModuleDetailHeader small,
+.aiCenterScreen .aiInlineSectionTitle small {
+  font-size: 9.5px;
+}
+
+.aiCenterScreen .aiInlineEmpty small {
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aiCenterScreen .aiAnalyzeNow,
+  .aiCenterScreen .aiModuleActions .aiModuleAnalyze {
+    transition: none !important;
+  }
+}
