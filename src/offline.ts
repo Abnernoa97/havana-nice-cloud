@@ -144,7 +144,8 @@ function versionFor(item: OfflineMedia) {
 function networkPolicyAllowsAuto() {
   const nav = navigator as Navigator & { connection?: { type?: string; saveData?: boolean } };
   // Unknown connection type is NOT proof of Wi-Fi. User can always start manually.
-  return navigator.onLine && !nav.connection?.saveData && nav.connection?.type === 'wifi';
+  // navigator.onLine can remain false in Android WebViews with live Wi-Fi.
+  return !nav.connection?.saveData && nav.connection?.type === 'wifi';
 }
 export const canAutoSyncOnWifi = networkPolicyAllowsAuto;
 
@@ -227,7 +228,6 @@ export async function runOfflinePhotoSync(
 ): Promise<{ completed: boolean; errors: number; outOfSpace?: boolean }> {
   const settings = await offlineSettings();
   if (!settings.enabled) throw Error('Activa primero la biblioteca sin conexión');
-  if (!navigator.onLine) throw Error('Necesitas conexión para sincronizar nuevas fotos');
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
   const cache = await caches.open(CACHE);
   const cachedUrls = new Set((await cache.keys()).map(request=>request.url));
@@ -262,7 +262,7 @@ export async function runOfflinePhotoSync(
   emitProgress('Preparando biblioteca', true);
   for (const task of tasks) {
     // No retry loop while a device moves out of cell coverage.
-    if (signal.aborted || !navigator.onLine) return { completed: false, errors };
+    if (signal.aborted) return { completed: false, errors };
     const {item,kind} = task, id = idFor(item,kind), url = offlinePhotoUrl(item,kind);
     const current = entries.get(id);
     try {
@@ -321,7 +321,7 @@ export async function runOfflinePhotoSync(
         }
       }
     } catch (error) {
-      if (signal.aborted || !navigator.onLine) return { completed: false, errors };
+      if (signal.aborted) return { completed: false, errors };
       if (error instanceof Error && error.message === 'offline_auth_expired') {
         throw Error('Tu sesión necesita conectarse de nuevo antes de sincronizar.');
       }
