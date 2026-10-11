@@ -327,8 +327,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
       })
       .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
 
-    if (Object.keys(repairs).length) {
-      await this.ctx.storage.put(repairs);
+    // Durable Object bulk put accepts at most 128 entries. A large group
+    // of orphaned album records must never make the entire catalog return 500.
+    const repairEntries = Object.entries(repairs);
+    for (let index = 0; index < repairEntries.length; index += 100) {
+      await this.ctx.storage.put(Object.fromEntries(repairEntries.slice(index, index + 100)));
     }
 
     return visible;
@@ -1151,11 +1154,25 @@ export default {
 
     if (url.pathname === '/api/bootstrap' && request.method === 'GET') {
       const store = googleStore(env);
-      const [accounts, folders, items] = await Promise.all([
-        store.listGoogleAccounts(),
-        store.listFolders(),
-        store.listMedia(),
-      ]);
+      // Fetch in stages so a Durable Object failure identifies its specific
+      // read without exposing account names, tokens, paths or original files.
+      let stage = 'accounts';
+      let accounts: PublicGoogleAccount[];
+      let folders: FolderRecord[];
+      let items: MediaRecord[];
+      try {
+        accounts = await store.listGoogleAccounts();
+        stage = 'folders';
+        folders = await store.listFolders();
+        stage = 'media';
+        items = await store.listMedia();
+      } catch (error) {
+        console.error('bootstrap storage read failed', stage, error);
+        return json(
+          { error: 'bootstrap_storage_read_failed', stage },
+          { status: 503 },
+        );
+      }
 
       return json({
         google: {

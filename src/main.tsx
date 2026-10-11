@@ -2353,7 +2353,14 @@ function App() {
       return null;
     }).finally(() => window.clearTimeout(timeout));
     if (bootstrapResponse && !bootstrapResponse.ok && isLatestRead()) {
-      setOfflineConnectionInfo('Catálogo: HTTP ' + bootstrapResponse.status);
+      const detail = await bootstrapResponse.clone().json().catch(() => null) as
+        { error?: string; stage?: string } | null;
+      const stage = detail?.error === 'bootstrap_storage_read_failed' &&
+        ['accounts', 'folders', 'media'].includes(detail.stage ?? '')
+        ? ' · fallo interno: ' + detail?.stage : '';
+      if (isLatestRead()) {
+        setOfflineConnectionInfo('Catálogo: HTTP ' + bootstrapResponse.status + stage);
+      }
     }
 
     if (bootstrapResponse?.ok) {
