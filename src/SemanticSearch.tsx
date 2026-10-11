@@ -16,6 +16,51 @@ interface SearchProps {
   onOpenFolder: (key: string | null) => void;
 }
 type SearchResult = { key: string; score: number; kind: 'image' | 'poster' };
+type Relevance = 'positive' | 'negative';
+
+// Save corrections from the page, not the inference worker. A user may open
+// an album immediately afterwards; hiding the screen terminates that worker.
+function persistSemanticFeedback(id: string, key: string, relevant: boolean): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('hn_semantic_visual_search_v1', 2);
+    open.onupgradeneeded = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains('vectors')) db.createObjectStore('vectors', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('feedback')) db.createObjectStore('feedback', { keyPath: 'id' });
+    };
+    open.onerror = () => reject(open.error ?? new Error('feedback_db_open_failed'));
+    open.onblocked = () => reject(new Error('feedback_db_blocked'));
+    open.onsuccess = () => {
+      const db = open.result;
+      db.onversionchange = () => db.close();
+      let settled = false;
+      const done = (error?: unknown) => {
+        if (settled) return;
+        settled = true;
+        db.close();
+        if (error) reject(error);
+        else resolve();
+      };
+      try {
+        const tx = db.transaction('feedback', 'readwrite');
+        const store = tx.objectStore('feedback');
+        const get = store.get(id);
+        get.onsuccess = () => {
+          const old = get.result as { id: string; positive: string[]; negative: string[] } | undefined;
+          const positive = (old?.positive ?? []).filter((item) => item !== key);
+          const negative = (old?.negative ?? []).filter((item) => item !== key);
+          (relevant ? positive : negative).push(key);
+          store.put({ id, positive, negative });
+        };
+        tx.oncomplete = () => done();
+        tx.onerror = tx.onabort = () => done(tx.error ?? new Error('feedback_write_failed'));
+      } catch (error) {
+        done(error);
+      }
+    };
+  });
+}
+
 type WorkerReply =
   | { type: 'status'; ready: number; total: number }
   | { type: 'progress'; done: number; total: number; available: number; skipped: number; perMinute?: number }
@@ -62,7 +107,10 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searched, setSearched] = useState(false);
   const [queryId, setQueryId] = useState('');
-  const [votes, setVotes] = useState<Record<string, 'positive' | 'negative'>>({});
+  const [votes, setVotes] = useState<Record<string, Relevance>>({});
+  const feedbackWritesRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingFeedbackRef = useRef(0);
+  const [feedbackStatus, setFeedbackStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [showMore, setShowMore] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const searchScreenRef = useRef<HTMLElement | null>(null);
@@ -109,6 +157,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
         setResults(msg.results);
         setQueryId(msg.queryId);
         setVotes(msg.feedback);
+        setFeedbackStatus('idle');
         setShowMore(false);
         setSearched(true);
         setStage('Resultados ordenados por afinidad visual.');
@@ -249,22 +298,56 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
     }
     setBusy('search'); setSearched(false); setShowMore(false);
     setStage(`Buscando entre ${count.ready} archivos preparados. Puedes continuar indexando después.`);
-    workerRef.current?.postMessage({
-      type: 'search', items: safeItems,
-      query: mode === 'text' ? query.trim() : imageInstruction.trim(),
-      image: mode === 'image' ? reference ?? undefined : undefined,
+    // The next search must read only fully committed relevance feedback.
+    void feedbackWritesRef.current.catch(() => undefined).then(() => {
+      const worker = workerRef.current;
+      if (!worker) {
+        setBusy(null);
+        setError('La búsqueda se cerró. Abre la pantalla para continuar.');
+        return;
+      }
+      worker.postMessage({
+        type: 'search', items: safeItems,
+        query: mode === 'text' ? query.trim() : imageInstruction.trim(),
+        image: mode === 'image' ? reference ?? undefined : undefined,
+      });
     });
   }
   function markResult(key: string, relevant: boolean) {
-    if (!queryId || busy || !workerRef.current) return;
-    setVotes((current) => ({ ...current, [key]: relevant ? 'positive' : 'negative' }));
-    workerRef.current.postMessage({ type: 'feedback', queryId, key, relevant });
+    if (!queryId || busy) return;
+    const value: Relevance = relevant ? 'positive' : 'negative';
+    const previous = votes[key];
+    // Immediate visual response; saving is independent of the AI worker.
+    setVotes((current) => ({ ...current, [key]: value }));
+    pendingFeedbackRef.current += 1;
+    setFeedbackStatus('saving');
+    const next = feedbackWritesRef.current.catch(() => undefined)
+      .then(() => persistSemanticFeedback(queryId, key, relevant));
+    feedbackWritesRef.current = next;
+    void next.then(() => {
+      pendingFeedbackRef.current -= 1;
+      if (pendingFeedbackRef.current === 0) setFeedbackStatus('saved');
+    }).catch(() => {
+      pendingFeedbackRef.current -= 1;
+      setFeedbackStatus('error');
+      setVotes((current) => {
+        if (current[key] !== value) return current;
+        const restored = { ...current };
+        if (previous === undefined) delete restored[key];
+        else restored[key] = previous;
+        return restored;
+      });
+    });
   }
   const strictResults = useMemo(() => {
     if (!results.length) return [];
-    const threshold = Math.max(0.14, results[0].score - 0.075);
-    return results.filter((hit) => hit.score >= threshold && votes[hit.key] !== 'negative').slice(0, 12);
-  }, [results, votes]);
+    // Prefer precision: don't fill the screen with low-ranked, unrelated photos.
+    // Relative CLIP scores are estimates, not calibrated probabilities.
+    const threshold = Math.max(0.12, results[0].score - (mode === 'image' ? 0.04 : 0.035));
+    return results.filter((hit) => hit.score >= threshold)
+      .slice(0, 8)
+      .filter((hit) => votes[hit.key] !== 'negative');
+  }, [results, votes, mode]);
   const visibleResults = showMore
     ? results.filter((hit) => votes[hit.key] !== 'negative')
     : strictResults;
@@ -403,7 +486,14 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
         {searched && (
           <section className="hnSemanticResults" aria-live="polite">
             <h2>{visibleResults.length ? 'Fotos que mejor coinciden' : 'Sin coincidencias suficientemente claras'}</h2>
-            <p>Buscamos entre {count.ready} de {count.total} archivos. Primero mostramos las coincidencias más fuertes; puedes ampliar la búsqueda. Marca las fotos correctas o incorrectas para mejorar la próxima búsqueda con esta referencia o descripción.</p>
+            <p>Buscamos entre {count.ready} de {count.total} archivos. Mostramos primero los resultados más cercanos, sin rellenar automáticamente con coincidencias débiles. Puedes ver más resultados si lo deseas.</p>
+            <p className="hnSemanticFeedbackStatus" role="status">
+              {feedbackStatus === 'saving' ? 'Guardando tus correcciones…'
+                : feedbackStatus === 'saved' ? '✓ Correcciones guardadas en este teléfono.'
+                : feedbackStatus === 'error' ? 'No se pudo guardar una corrección. Intenta marcarla de nuevo.'
+                : 'Marca lo que sí y lo que no coincide. Las correcciones solo se aplican a esta misma búsqueda.'}
+              {' '}({Object.values(votes).filter((value) => value === 'negative').length} descartadas, {Object.values(votes).filter((value) => value === 'positive').length} relevantes)
+            </p>
             {visibleResults.map((hit) => {
               const item = mediaByKey.get(hit.key);
               if (!item) return null;
@@ -436,7 +526,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
                 MOSTRAR SOLO LOS MÁS PARECIDOS
               </button>
             )}
-            <small className="hnSemanticLearnNote">Tus correcciones quedan guardadas únicamente en este teléfono. No modifican fotos ni entrenan un modelo externo.</small>
+            <small className="hnSemanticLearnNote">«No corresponde» descarta esa foto para la misma referencia o descripción. «Sí corresponde» ayuda a priorizar fotos similares en esa búsqueda. No es entrenamiento general del modelo y puede seguir habiendo errores nuevos.</small>
           </section>
         )}
         <div className="hnSemanticFooter">

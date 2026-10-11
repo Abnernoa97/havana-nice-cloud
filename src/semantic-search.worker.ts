@@ -29,7 +29,6 @@ type Request =
   | { type: 'status'; items: CatalogEntry[] }
   | { type: 'index'; items: CatalogEntry[] }
   | { type: 'search'; items: CatalogEntry[]; query: string; image?: Blob }
-  | { type: 'feedback'; queryId: string; key: string; relevant: boolean }
   | { type: 'clear' };
 type Stored = {
   id: string; version: string; vector: Int8Array; kind: 'image' | 'poster';
@@ -40,7 +39,6 @@ type Reply =
   | { type: 'progress'; done: number; total: number; available: number; skipped: number; perMinute: number }
   | { type: 'stage'; message: string }
   | { type: 'results'; results: Array<{ key: string; score: number; kind: string }>; queryId: string; feedback: Record<string, 'positive' | 'negative'> }
-  | { type: 'feedbackSaved'; key: string; relevant: boolean }
   | { type: 'complete'; indexed: number; skipped: number; total: number }
   | { type: 'cleared' }
   | { type: 'error'; message: string; code?: string; detail?: string };
@@ -90,8 +88,6 @@ const getAll = (db: IDBDatabase) =>
   txResult<Stored[]>(db, 'readonly', (store) => store.getAll());
 const getFeedback = (db: IDBDatabase, id: string) =>
   txResult<Feedback | undefined>(db, 'readonly', (store) => store.get(id), FEEDBACK_TABLE);
-const putFeedback = (db: IDBDatabase, feedback: Feedback) =>
-  txResult<IDBValidKey>(db, 'readwrite', (store) => store.put(feedback), FEEDBACK_TABLE);
 function clear(db: IDBDatabase): Promise<void> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction([TABLE, FEEDBACK_TABLE], 'readwrite');
@@ -286,17 +282,6 @@ async function feedbackId(query: string, image?: Blob): Promise<string> {
   const hex = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
   return 'image:' + image.size + ':' + hex + ':' + text;
 }
-async function saveFeedback(queryId: string, key: string, relevant: boolean) {
-  const db = await openDb();
-  try {
-    const previous = await getFeedback(db, queryId) ?? { id: queryId, positive: [], negative: [] };
-    const positive = previous.positive.filter((entry) => entry !== key);
-    const negative = previous.negative.filter((entry) => entry !== key);
-    (relevant ? positive : negative).push(key);
-    await putFeedback(db, { id: queryId, positive, negative });
-    send({ type: 'feedbackSaved', key, relevant });
-  } finally { db.close(); }
-}
 async function search(items: CatalogEntry[], query: string, image?: Blob) {
   if (!image && !query.trim()) throw new Error('Escribe una descripción o selecciona una imagen.');
   const db = await openDb();
@@ -331,9 +316,13 @@ async function search(items: CatalogEntry[], query: string, image?: Blob) {
           kind: entry.kind,
         };
       })
-      .filter((entry) => !negatives.has(entry.key) && entry.score > -1)
+      .filter((entry) => entry.score > -1)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 40);
+      // Preserve a fixed top-40 relevance window before removing explicitly
+      // rejected files. Otherwise 20 rejected photos simply pull 20 more
+      // weak matches into the screen.
+      .slice(0, 40)
+      .filter((entry) => !negatives.has(entry.key));
     const votes: Record<string, 'positive' | 'negative'> = {};
     feedback.positive.forEach((key) => { votes[key] = 'positive'; });
     feedback.negative.forEach((key) => { votes[key] = 'negative'; });
@@ -341,8 +330,8 @@ async function search(items: CatalogEntry[], query: string, image?: Blob) {
   } finally { db.close(); }
 }
 
-// Serialize quick status/feedback requests; do not drop rapid user corrections.
-// Indexing still runs in its dedicated worker and is cancelled by terminating it.
+// Serialize inference requests. Feedback writes are handled independently by
+// the page so leaving to view an album cannot interrupt their persistence.
 let commandQueue: Promise<void> = Promise.resolve();
 self.onmessage = (event: MessageEvent<Request>) => {
   const command = event.data;
@@ -350,7 +339,6 @@ self.onmessage = (event: MessageEvent<Request>) => {
     if (command.type === 'status') return status(command.items);
     if (command.type === 'index') return index(command.items);
     if (command.type === 'search') return search(command.items, command.query, command.image);
-    if (command.type === 'feedback') return saveFeedback(command.queryId, command.key, command.relevant);
     if (command.type === 'clear') {
       const db = await openDb();
       try { await clear(db); } finally { db.close(); }
