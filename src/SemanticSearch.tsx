@@ -17,7 +17,7 @@ interface SearchProps {
 type SearchResult = { key: string; score: number; kind: 'image' | 'poster' };
 type WorkerReply =
   | { type: 'status'; ready: number; total: number }
-  | { type: 'progress'; done: number; total: number; available: number; skipped: number }
+  | { type: 'progress'; done: number; total: number; available: number; skipped: number; perMinute?: number }
   | { type: 'complete'; indexed: number; skipped: number; total: number }
   | { type: 'results'; results: SearchResult[] }
   | { type: 'stage'; message: string }
@@ -46,13 +46,16 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
       ({ key, name, mimeType, size, md5Checksum, driveModifiedAt })), [items]);
   const [count, setCount] = useState({ ready: 0, total: safeItems.length });
   const [busy, setBusy] = useState<'index' | 'search' | 'clear' | null>(null);
-  const [progress, setProgress] = useState({ done: 0, total: 0, skipped: 0 });
+  const [progress, setProgress] = useState({ done: 0, total: 0, skipped: 0, perMinute: 0 });
   const [stage, setStage] = useState('Preparado para crear tu índice visual.');
   const [error, setError] = useState('');
   const [diagnostic, setDiagnostic] = useState<{ code: string; detail: string } | null>(null);
   const [mode, setMode] = useState<'image' | 'text'>('image');
   const [query, setQuery] = useState('');
   const [reference, setReference] = useState<File | null>(null);
+  const [showCloudPicker, setShowCloudPicker] = useState(false);
+  const [cloudSearch, setCloudSearch] = useState('');
+  const [cloudPicking, setCloudPicking] = useState(false);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searched, setSearched] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -78,7 +81,7 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
       if (msg.type === 'status') setCount({ ready: msg.ready, total: msg.total });
       if (msg.type === 'stage') setStage(msg.message);
       if (msg.type === 'progress') {
-        setProgress({ done: msg.done, total: msg.total, skipped: msg.skipped });
+        setProgress({ done: msg.done, total: msg.total, skipped: msg.skipped, perMinute: msg.perMinute ?? 0 });
         setCount({ ready: msg.available, total: msg.total });
         setStage('Creando índice visual en este dispositivo…');
       }
@@ -118,6 +121,13 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
   }, []);
 
   const mediaByKey = useMemo(() => new Map(items.map((item) => [item.key, item])), [items]);
+  const cloudCandidates = useMemo(() => {
+    const term = cloudSearch.trim().toLocaleLowerCase('es-MX');
+    return items.filter((item) =>
+      item.mimeType.startsWith('image/') &&
+      (!term || item.name.toLocaleLowerCase('es-MX').includes(term))
+    ).slice(0, 72);
+  }, [items, cloudSearch]);
   const foldersByKey = useMemo(() => new Map(folders.map((folder) => [folder.key, folder])), [folders]);
   function pathOf(folderKey: string | null) {
     if (!folderKey) return 'Álbumes / Raíz';
@@ -141,7 +151,7 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
       return;
     }
     if (busy) return;
-    setResults([]); setSearched(false); setProgress({ done: 0, total: safeItems.length, skipped: 0 });
+    setResults([]); setSearched(false); setProgress({ done: 0, total: safeItems.length, skipped: 0, perMinute: 0 });
     setBusy('index');
     workerRef.current?.postMessage({ type: 'index', items: safeItems });
   }
@@ -164,6 +174,33 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
     }, 4000);
     return () => window.clearInterval(timer);
   }, [busy]);
+
+  async function chooseCloudReference(key: string) {
+    if (cloudPicking) return;
+    setCloudPicking(true);
+    setError('');
+    try {
+      const response = await fetch('/api/media/' + encodeURIComponent(key) + '/thumbnail', {
+        credentials: 'same-origin',
+        cache: 'force-cache',
+      });
+      if (!response.ok) throw Error('thumbnail_fetch_failed');
+      const blob = await response.blob();
+      if (!blob.type.startsWith('image/') || blob.size > 15 * 1024 * 1024) {
+        throw Error('thumbnail_not_supported');
+      }
+      const item = mediaByKey.get(key);
+      const file = new File([blob], item?.name || 'referencia.jpg', { type: blob.type });
+      setReference(file);
+      setMode('image');
+      setShowCloudPicker(false);
+      setSearched(false);
+    } catch {
+      setError('No se pudo cargar esa referencia. Prueba con otra fotografía.');
+    } finally {
+      setCloudPicking(false);
+    }
+  }
 
   function runSearch() {
     if (busy) return;
@@ -203,7 +240,10 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
           </div>
           <progress max={Math.max(1, count.total)} value={count.ready} />
           <p>{stage}</p>
-          {busy === 'index' && <small>{progress.done} revisados · {progress.skipped} sin miniatura</small>}
+          {busy === 'index' && <small>
+            {progress.done} revisados · {progress.skipped} sin miniatura
+            {progress.perMinute > 0 ? ` · aprox. ${progress.perMinute} archivos/min` : ''}
+          </small>}
           <div className="hnSemanticActions">
             <button disabled={Boolean(busy) || !safeItems.length} onClick={beginIndex}>
               {count.ready ? 'CONTINUAR INDEXANDO' : 'PREPARAR BÚSQUEDA CON WI-FI'}
@@ -219,18 +259,49 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
             <button className={mode === 'text' ? 'active' : ''} onClick={() => setMode('text')}>Por descripción</button>
           </div>
           {mode === 'image' ? (
-            <label className="hnSemanticUpload">
-              {previewUrl ? <img src={previewUrl} alt="Foto de referencia seleccionada"/> : <span>+ Elegir captura o foto de referencia</span>}
-              <input type="file" accept="image/*" onChange={(event) => {
-                const file = event.currentTarget.files?.[0] ?? null;
-                if (file && file.size > 15 * 1024 * 1024) {
-                  setError('La imagen de referencia debe pesar menos de 15 MB.');
-                  return;
-                }
-                setReference(file); setError(''); setSearched(false);
-              }}/>
-              {reference && <small>{reference.name}</small>}
-            </label>
+            <div className="hnSemanticReferenceChoice">
+              <label className="hnSemanticUpload">
+                {previewUrl ? <img src={previewUrl} alt="Foto de referencia seleccionada"/> : <span>+ Elegir captura o foto del teléfono</span>}
+                <input type="file" accept="image/*" onChange={(event) => {
+                  const file = event.currentTarget.files?.[0] ?? null;
+                  if (file && file.size > 15 * 1024 * 1024) {
+                    setError('La imagen de referencia debe pesar menos de 15 MB.');
+                    return;
+                  }
+                  setReference(file); setError(''); setSearched(false);
+                }}/>
+                {reference && <small>{reference.name}</small>}
+              </label>
+              <button type="button" className="hnSemanticCloudChoose"
+                onClick={() => setShowCloudPicker((open) => !open)} aria-expanded={showCloudPicker}>
+                {showCloudPicker ? 'CERRAR MIS FOTOS' : 'ELEGIR FOTO DE HAVANA CLOUD'}
+              </button>
+              {showCloudPicker && (
+                <div className="hnSemanticCloudPicker">
+                  <label htmlFor="hn-reference-filter">Busca por nombre una foto de tus álbumes</label>
+                  <input id="hn-reference-filter" type="search" value={cloudSearch}
+                    onChange={(event) => setCloudSearch(event.target.value)}
+                    placeholder="Nombre de la fotografía..." />
+                  <div className="hnSemanticCloudGrid">
+                    {cloudCandidates.map((item) => (
+                      <button type="button" key={item.key} disabled={cloudPicking}
+                        onClick={() => void chooseCloudReference(item.key)}
+                        aria-label={'Utilizar como referencia ' + item.name}>
+                        <img src={'/api/media/' + encodeURIComponent(item.key) + '/thumbnail'}
+                          alt="" loading="lazy" decoding="async" />
+                        <small>{item.name}</small>
+                      </button>
+                    ))}
+                  </div>
+                  <small>
+                    {cloudPicking ? 'Cargando referencia…'
+                      : cloudCandidates.length
+                        ? 'Mostrando hasta 72 fotos. Escribe un nombre para encontrar otras.'
+                        : 'No hay fotografías con ese nombre.'}
+                  </small>
+                </div>
+              )}
+            </div>
           ) : (
             <>
               <textarea value={query} onChange={(event) => setQuery(event.target.value)}
