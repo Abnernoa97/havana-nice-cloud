@@ -1,0 +1,226 @@
+// HAVANA CLOUD 3 — optional semantic image search (CLIP).
+// Runs only after the user requests indexing/search. No relationship to
+// existing Smart Offline Sync, image fingerprint worker or Google Drive writes.
+import {
+  AutoProcessor, AutoTokenizer, CLIPVisionModelWithProjection,
+  CLIPTextModelWithProjection, RawImage,
+} from '@huggingface/transformers';
+
+const MODEL = 'Xenova/clip-vit-base-patch32';
+const MODEL_REV = 'clip-vit-base-patch32-q8-v1';
+const DB_NAME = 'hn_semantic_visual_search_v1';
+const TABLE = 'vectors';
+
+type CatalogEntry = {
+  key: string; name: string; mimeType: string; size: number;
+  md5Checksum?: string | null; driveModifiedAt?: string | null;
+};
+type Request =
+  | { type: 'status'; items: CatalogEntry[] }
+  | { type: 'index'; items: CatalogEntry[] }
+  | { type: 'search'; items: CatalogEntry[]; query: string; image?: Blob }
+  | { type: 'clear' };
+type Stored = {
+  id: string; version: string; vector: Int8Array; kind: 'image' | 'poster';
+};
+type Reply =
+  | { type: 'status'; ready: number; total: number }
+  | { type: 'progress'; done: number; total: number; available: number; skipped: number }
+  | { type: 'stage'; message: string }
+  | { type: 'results'; results: Array<{ key: string; score: number; kind: string }> }
+  | { type: 'complete'; indexed: number; skipped: number; total: number }
+  | { type: 'cleared' }
+  | { type: 'error'; message: string };
+function send(message: Reply) { self.postMessage(message); }
+function versionOf(x: CatalogEntry) {
+  return [MODEL_REV, x.size, x.mimeType, x.md5Checksum || '', x.driveModifiedAt || ''].join('|');
+}
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(TABLE)) db.createObjectStore(TABLE, { keyPath: 'id' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function txResult<T>(db: IDBDatabase, mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(TABLE, mode);
+    const request = action(tx.objectStore(TABLE));
+    let value: T;
+    request.onsuccess = () => { value = request.result; };
+    tx.oncomplete = () => resolve(value);
+    tx.onabort = tx.onerror = () => reject(tx.error || new Error('index_db_failed'));
+  });
+}
+function recordId(key: string) { return MODEL_REV + ':' + key; }
+const get = (db: IDBDatabase, key: string) =>
+  txResult<Stored | undefined>(db, 'readonly', (store) => store.get(recordId(key)));
+const put = (db: IDBDatabase, record: Stored) =>
+  txResult<IDBValidKey>(db, 'readwrite', (store) => store.put(record));
+const getAll = (db: IDBDatabase) =>
+  txResult<Stored[]>(db, 'readonly', (store) => store.getAll());
+const clear = (db: IDBDatabase) =>
+  txResult<undefined>(db, 'readwrite', (store) => store.clear());
+
+function normalize(values: Float32Array | number[]): Int8Array {
+  const x = Array.from(values);
+  const norm = Math.sqrt(x.reduce((sum, v) => sum + v * v, 0));
+  if (!norm || !Number.isFinite(norm)) throw new Error('invalid_visual_embedding');
+  return Int8Array.from(x.map((v) => Math.max(-127, Math.min(127, Math.round(127 * v / norm)))));
+}
+function similarity(a: Int8Array, b: Int8Array) {
+  if (a.length !== b.length) return -1;
+  let dot = 0, n1 = 0, n2 = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    n1 += a[i] * a[i];
+    n2 += b[i] * b[i];
+  }
+  return n1 && n2 ? dot / Math.sqrt(n1 * n2) : -1;
+}
+let visionPromise: Promise<{ model: Awaited<ReturnType<typeof CLIPVisionModelWithProjection.from_pretrained>>; processor: Awaited<ReturnType<typeof AutoProcessor.from_pretrained>> }> | null = null;
+let textPromise: Promise<{ model: Awaited<ReturnType<typeof CLIPTextModelWithProjection.from_pretrained>>; tokenizer: Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>> }> | null = null;
+async function visionReady() {
+  if (!visionPromise) {
+    send({ type: 'stage', message: 'Preparando modelo visual local (primera vez: descarga grande)…' });
+    visionPromise = (async () => {
+      const processor = await AutoProcessor.from_pretrained(MODEL);
+      const model = await CLIPVisionModelWithProjection.from_pretrained(MODEL, { dtype: 'q8', device: 'wasm' });
+      return { model, processor };
+    })().catch((error) => {
+      visionPromise = null;
+      throw new Error('semantic_model_unavailable: ' +
+        (error instanceof Error ? error.message : String(error)));
+    });
+  }
+  return visionPromise;
+}
+async function textReady() {
+  if (!textPromise) {
+    send({ type: 'stage', message: 'Preparando comprensión de texto local…' });
+    textPromise = (async () => {
+      const tokenizer = await AutoTokenizer.from_pretrained(MODEL);
+      const model = await CLIPTextModelWithProjection.from_pretrained(MODEL, { dtype: 'q8', device: 'wasm' });
+      return { model, tokenizer };
+    })().catch((error) => { textPromise = null; throw error; });
+  }
+  return textPromise;
+}
+async function imageEmbedding(blob: Blob): Promise<Int8Array> {
+  // Decode errors belong to the individual thumbnail; model failures do not.
+  const image = await RawImage.fromBlob(blob);
+  const { model, processor } = await visionReady();
+  try {
+    const inputs = await processor(image);
+    const output = await model(inputs);
+    return normalize(output.image_embeds.data as Float32Array);
+  } catch (error) {
+    throw new Error('semantic_model_inference_failed: ' +
+      (error instanceof Error ? error.message : String(error)));
+  }
+}
+async function textEmbedding(query: string): Promise<Int8Array> {
+  const { model, tokenizer } = await textReady();
+  const inputs = tokenizer([query], { padding: true, truncation: true });
+  const output = await model(inputs);
+  return normalize(output.text_embeds.data as Float32Array);
+}
+async function status(items: CatalogEntry[]) {
+  const db = await openDb();
+  try {
+    const versions = new Map(items.map((item) => [recordId(item.key), versionOf(item)]));
+    let ready = 0;
+    for (const record of await getAll(db)) {
+      if (versions.get(record.id) === record.version) ready++;
+    }
+    send({ type: 'status', ready, total: items.length });
+  } finally { db.close(); }
+}
+async function index(items: CatalogEntry[]) {
+  const db = await openDb();
+  let available = 0, skipped = 0, done = 0;
+  try {
+    // The model is never downloaded until this explicit user action.
+    for (const item of items) {
+      const previous = await get(db, item.key);
+      if (previous?.version === versionOf(item)) {
+        available++; done++;
+      } else {
+        try {
+          // Only thumbnails/posters. Never download full-quality media or
+          // decode entire videos while building this preliminary index.
+          const response = await fetch('/api/media/' + encodeURIComponent(item.key) + '/thumbnail', {
+            credentials: 'same-origin', cache: 'force-cache',
+          });
+          if (!response.ok) throw new Error('thumbnail_unavailable');
+          const blob = await response.blob();
+          if (!blob.type.startsWith('image/') || blob.size > 12 * 1024 * 1024) {
+            throw new Error('unsupported_thumbnail');
+          }
+          const vector = await imageEmbedding(blob);
+          await put(db, {
+            id: recordId(item.key), version: versionOf(item), vector,
+            kind: item.mimeType.startsWith('video/') ? 'poster' : 'image',
+          });
+          available++;
+        } catch (error) {
+          // Failed thumbnails are retryable. Model setup failure is fatal for
+          // this run: never issue thousands of repeated model downloads.
+          if (String(error).includes('semantic_model_unavailable') ||
+              String(error).includes('semantic_model_inference_failed')) {
+            send({ type: 'error', message: 'Modelo visual no disponible en este dispositivo. ' +
+              'La indexación se detuvo sin afectar fotografías ni resultados anteriores.' });
+            return;
+          }
+          skipped++;
+        }
+        done++;
+      }
+      if (done % 4 === 0 || done === items.length)
+        send({ type: 'progress', done, total: items.length, available, skipped });
+    }
+    send({ type: 'complete', indexed: available, skipped, total: items.length });
+  } finally { db.close(); }
+}
+async function search(items: CatalogEntry[], query: string, image?: Blob) {
+  if (!image && !query.trim()) throw new Error('Escribe una descripción o selecciona una imagen.');
+  const db = await openDb();
+  try {
+    const vector = image ? await imageEmbedding(image) : await textEmbedding(query.slice(0, 240));
+    const versions = new Map(items.map((item) => [recordId(item.key), versionOf(item)]));
+    const results = (await getAll(db))
+      .filter((entry) => entry.version === versions.get(entry.id))
+      .map((entry) => ({
+        key: entry.id.slice(MODEL_REV.length + 1),
+        score: similarity(vector, entry.vector),
+        kind: entry.kind,
+      }))
+      .filter((entry) => entry.score > -1)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 40);
+    send({ type: 'results', results });
+  } finally { db.close(); }
+}
+let busy = false;
+self.onmessage = (event: MessageEvent<Request>) => {
+  if (busy) { send({ type: 'error', message: 'Espera a que termine la operación anterior.' }); return; }
+  busy = true;
+  const command = event.data;
+  void (async () => {
+    if (command.type === 'status') return status(command.items);
+    if (command.type === 'index') return index(command.items);
+    if (command.type === 'search') return search(command.items, command.query, command.image);
+    if (command.type === 'clear') {
+      const db = await openDb();
+      try { await clear(db); } finally { db.close(); }
+      send({ type: 'cleared' });
+    }
+  })().catch((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    send({ type: 'error', message: 'No se pudo completar la búsqueda local: ' + message.slice(0, 130) });
+  }).finally(() => { busy = false; });
+};

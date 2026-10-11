@@ -1,0 +1,266 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { canAutoSyncOnWifi } from './offline';
+import './semantic-search.css';
+
+interface SearchMedia {
+  key: string; name: string; mimeType: string; size: number;
+  folderKey: string | null; md5Checksum?: string | null;
+  driveModifiedAt?: string | null;
+}
+interface SearchFolder { key: string; name: string; parentKey: string | null }
+interface SearchProps {
+  items: SearchMedia[];
+  folders: SearchFolder[];
+  onClose: () => void;
+  onOpenFolder: (key: string | null) => void;
+}
+type SearchResult = { key: string; score: number; kind: 'image' | 'poster' };
+type WorkerReply =
+  | { type: 'status'; ready: number; total: number }
+  | { type: 'progress'; done: number; total: number; available: number; skipped: number }
+  | { type: 'complete'; indexed: number; skipped: number; total: number }
+  | { type: 'results'; results: SearchResult[] }
+  | { type: 'stage'; message: string }
+  | { type: 'error'; message: string }
+  | { type: 'cleared' };
+
+let activeSemanticWorker: Worker | null = null;
+export function clearSemanticSearchIndex(): Promise<void> {
+  activeSemanticWorker?.terminate();
+  activeSemanticWorker = null;
+  // Only the semantic-search database; the photo offline cache is separate.
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') { resolve(); return; }
+    const request = indexedDB.deleteDatabase('hn_semantic_visual_search_v1');
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error || new Error('semantic_index_clear_failed'));
+    request.onblocked = () => reject(new Error('semantic_index_blocked'));
+  });
+}
+
+export default function SemanticSearch({ items, folders, onClose, onOpenFolder }: SearchProps) {
+  const workerRef = useRef<Worker | null>(null);
+  const safeItems = useMemo(() => items
+    .filter((item) => item.mimeType.startsWith('image/') || item.mimeType.startsWith('video/'))
+    .map(({ key, name, mimeType, size, md5Checksum, driveModifiedAt }) =>
+      ({ key, name, mimeType, size, md5Checksum, driveModifiedAt })), [items]);
+  const [count, setCount] = useState({ ready: 0, total: safeItems.length });
+  const [busy, setBusy] = useState<'index' | 'search' | 'clear' | null>(null);
+  const [progress, setProgress] = useState({ done: 0, total: 0, skipped: 0 });
+  const [stage, setStage] = useState('Preparado para crear tu índice visual.');
+  const [error, setError] = useState('');
+  const [mode, setMode] = useState<'image' | 'text'>('image');
+  const [query, setQuery] = useState('');
+  const [reference, setReference] = useState<File | null>(null);
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [searched, setSearched] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!reference) { setPreviewUrl(null); return; }
+    const url = URL.createObjectURL(reference);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [reference]);
+
+  // A worker is created on opening this screen but does NOT load model weights.
+  // Model inference starts only after the user's explicit action.
+  function attachWorker(): Worker {
+    const worker = new Worker(new URL('./semantic-search.worker.ts', import.meta.url), { type: 'module' });
+    worker.onerror = () => { setError('La búsqueda local no pudo iniciarse en este teléfono.'); setBusy(null); };
+    worker.onmessage = (event: MessageEvent<WorkerReply>) => {
+      const msg = event.data;
+      if (msg.type === 'status') setCount({ ready: msg.ready, total: msg.total });
+      if (msg.type === 'stage') setStage(msg.message);
+      if (msg.type === 'progress') {
+        setProgress({ done: msg.done, total: msg.total, skipped: msg.skipped });
+        setCount({ ready: msg.available, total: msg.total });
+        setStage('Creando índice visual en este dispositivo…');
+      }
+      if (msg.type === 'complete') {
+        setBusy(null);
+        setCount({ ready: msg.indexed, total: msg.total });
+        setStage(msg.skipped
+          ? `Índice actualizado. ${msg.skipped} archivos sin miniatura; podrás reintentarlo.`
+          : 'Índice visual al día.');
+      }
+      if (msg.type === 'results') {
+        setBusy(null);
+        setResults(msg.results);
+        setSearched(true);
+        setStage('Resultados ordenados por afinidad visual.');
+      }
+      if (msg.type === 'cleared') {
+        setBusy(null); setResults([]); setSearched(false);
+        setCount({ ready: 0, total: safeItems.length }); setStage('Índice local borrado.');
+      }
+      if (msg.type === 'error') { setBusy(null); setError(msg.message); }
+    };
+    workerRef.current = worker;
+    activeSemanticWorker = worker;
+    return worker;
+  }
+  useEffect(() => {
+    const worker = attachWorker();
+    worker.postMessage({ type: 'status', items: safeItems });
+    return () => { worker.terminate(); workerRef.current = null; if (activeSemanticWorker === worker) activeSemanticWorker = null; };
+    // Mount once. Reopening screen picks up changed media catalog.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const mediaByKey = useMemo(() => new Map(items.map((item) => [item.key, item])), [items]);
+  const foldersByKey = useMemo(() => new Map(folders.map((folder) => [folder.key, folder])), [folders]);
+  function pathOf(folderKey: string | null) {
+    if (!folderKey) return 'Álbumes / Raíz';
+    const parents: string[] = [];
+    const seen = new Set<string>();
+    let key: string | null = folderKey;
+    while (key && !seen.has(key)) {
+      seen.add(key);
+      const folder: SearchFolder | undefined = foldersByKey.get(key);
+      if (!folder) { parents.unshift('Álbum desconocido'); break; }
+      parents.unshift(folder.name);
+      key = folder.parentKey;
+    }
+    return 'Álbumes / ' + parents.join(' / ');
+  }
+  function beginIndex() {
+    setError('');
+    if (!navigator.onLine || !canAutoSyncOnWifi()) {
+      setError('Para crear el índice necesitamos Wi-Fi confirmado. Tus originales no se descargan.');
+      return;
+    }
+    if (busy) return;
+    setResults([]); setSearched(false); setProgress({ done: 0, total: safeItems.length, skipped: 0 });
+    setBusy('index');
+    workerRef.current?.postMessage({ type: 'index', items: safeItems });
+  }
+  function stopIndex() {
+    workerRef.current?.terminate();
+    setBusy(null);
+    setStage('Pausado. Las fotos ya indexadas se conservan; puedes continuar después.');
+    const worker = attachWorker();
+    worker.postMessage({ type: 'status', items: safeItems });
+  }
+  useEffect(() => {
+    if (busy !== 'index') return;
+    // A Wi-Fi-to-cellular handover pauses immediately on the next short
+    // check. This timer exists ONLY during a user-started index operation.
+    const timer = window.setInterval(() => {
+      if (!navigator.onLine || !canAutoSyncOnWifi()) {
+        stopIndex();
+        setStage('Pausado: Wi-Fi desconectado. Continúa cuando vuelvas a conectarte.');
+      }
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [busy]);
+
+  function runSearch() {
+    if (busy) return;
+    if (count.ready === 0) { setError('Primero crea el índice visual de la galería.'); return; }
+    if (mode === 'image' && !reference) { setError('Selecciona una fotografía o captura de referencia.'); return; }
+    if (mode === 'text' && !query.trim()) { setError('Escribe qué quieres encontrar.'); return; }
+    setError(''); setBusy('search'); setSearched(false);
+    workerRef.current?.postMessage({
+      type: 'search', items: safeItems,
+      query: mode === 'text' ? query.trim() : '',
+      image: mode === 'image' ? reference : undefined,
+    });
+  }
+  function clearIndex() {
+    if (busy) return;
+    if (!window.confirm('¿Borrar únicamente el índice de búsqueda IA guardado en este teléfono? No se borrará ninguna fotografía.')) return;
+    setBusy('clear'); setError('');
+    workerRef.current?.postMessage({ type: 'clear' });
+  }
+
+  return (
+    <section className="hnSemanticScreen" role="dialog" aria-modal="true" aria-label="Búsqueda visual IA">
+      <div className="hnSemanticContent">
+        <header className="hnSemanticHeader">
+          <button type="button" onClick={onClose} aria-label="Volver a IA">‹</button>
+          <div><small>HAVANA CLOUD 3 · IA LOCAL</small><h1>Búsqueda visual</h1></div>
+        </header>
+        <div className="hnSemanticIntro">
+          <strong>Encuentra fotos usando otra foto o una descripción.</strong>
+          <p>El modelo compara el contenido de las imágenes, no solo sus nombres. Tu foto de referencia no se envía a un servidor de IA.</p>
+        </div>
+
+        <div className="hnSemanticIndex">
+          <div className="hnSemanticIndexTitle">
+            <div><b>Índice de tu galería</b><small>{count.ready} de {count.total} archivos preparados</small></div>
+            <span>{count.total ? Math.round(count.ready / count.total * 100) : 0}%</span>
+          </div>
+          <progress max={Math.max(1, count.total)} value={count.ready} />
+          <p>{stage}</p>
+          {busy === 'index' && <small>{progress.done} revisados · {progress.skipped} sin miniatura</small>}
+          <div className="hnSemanticActions">
+            <button disabled={Boolean(busy) || !safeItems.length} onClick={beginIndex}>
+              {count.ready ? 'CONTINUAR INDEXANDO' : 'PREPARAR BÚSQUEDA CON WI-FI'}
+            </button>
+            {busy === 'index' && <button className="secondary" onClick={stopIndex}>PAUSAR</button>}
+          </div>
+          <small>Solo al tocar preparar: el teléfono descarga un modelo abierto, que puede ocupar más de 150 MB, y analiza una miniatura por archivo. Puede tardar bastante; no requiere computadora ni servicios de pago. Los videos se buscan por su portada, no por todas sus escenas.</small>
+        </div>
+
+        <div className="hnSemanticQuery">
+          <div className="hnSemanticMode" role="group" aria-label="Tipo de búsqueda">
+            <button className={mode === 'image' ? 'active' : ''} onClick={() => setMode('image')}>Por imagen</button>
+            <button className={mode === 'text' ? 'active' : ''} onClick={() => setMode('text')}>Por descripción</button>
+          </div>
+          {mode === 'image' ? (
+            <label className="hnSemanticUpload">
+              {previewUrl ? <img src={previewUrl} alt="Foto de referencia seleccionada"/> : <span>+ Elegir captura o foto de referencia</span>}
+              <input type="file" accept="image/*" onChange={(event) => {
+                const file = event.currentTarget.files?.[0] ?? null;
+                if (file && file.size > 15 * 1024 * 1024) {
+                  setError('La imagen de referencia debe pesar menos de 15 MB.');
+                  return;
+                }
+                setReference(file); setError(''); setSearched(false);
+              }}/>
+              {reference && <small>{reference.name}</small>}
+            </label>
+          ) : (
+            <>
+              <textarea value={query} onChange={(event) => setQuery(event.target.value)}
+                placeholder="Ejemplo: A trumpet player on stage with blue lights at night"
+                rows={3} maxLength={240} aria-label="Describe lo que estás buscando" />
+              <small>El modelo inicial CLIP entiende mejor las descripciones en inglés. Mejoraremos el español tras probarlo.</small>
+            </>
+          )}
+          <button className="hnSemanticFind" disabled={Boolean(busy) || count.ready === 0} onClick={runSearch}>
+            {busy === 'search' ? 'BUSCANDO…' : 'BUSCAR EN MI GALERÍA'}
+          </button>
+        </div>
+        {error && <div className="hnSemanticError" role="alert">{error}</div>}
+        {searched && (
+          <section className="hnSemanticResults" aria-live="polite">
+            <h2>{results.length ? 'Resultados por afinidad visual' : 'Sin resultados indexados'}</h2>
+            <p>Ordenados por parecido estimado, no por identidad exacta. Comprueba cada resultado antes de usarlo.</p>
+            {results.map((hit) => {
+              const item = mediaByKey.get(hit.key);
+              if (!item) return null;
+              return (
+                <article key={hit.key} className="hnSemanticResult">
+                  <img loading="lazy" decoding="async"
+                    src={`/api/media/${encodeURIComponent(hit.key)}/thumbnail`} alt="" />
+                  <div>
+                    <b>{item.name}</b>
+                    <small>{pathOf(item.folderKey)}</small>
+                    <small>{hit.kind === 'poster' ? 'VIDEO · portada solamente' : 'FOTOGRAFÍA'} · Afinidad {hit.score.toFixed(2)}</small>
+                    <button onClick={() => onOpenFolder(item.folderKey)}>ABRIR ÁLBUM</button>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+        )}
+        <div className="hnSemanticFooter">
+          <button onClick={clearIndex} disabled={Boolean(busy) || count.ready === 0}>Borrar solamente el índice de búsqueda IA</button>
+          <small>Las fotos originales, Smart Offline Sync y los análisis actuales permanecen intactos.</small>
+        </div>
+      </div>
+    </section>
+  );
+}

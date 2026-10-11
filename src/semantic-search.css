@@ -1,0 +1,40 @@
+/* Isolated optional multimodal AI search. No gallery/AI engine selectors changed. */
+.hnSemanticScreen{position:fixed;inset:0;z-index:190;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#f5f6f8;color:#27323b;font-family:"SamsungOne","Roboto",system-ui,sans-serif;padding:max(12px,env(safe-area-inset-top)) 0 calc(32px + env(safe-area-inset-bottom))}
+.hnSemanticContent{width:min(700px,100%);margin:auto;padding:0 16px 30px}
+.hnSemanticHeader{display:flex;align-items:center;gap:12px;min-height:72px}
+.hnSemanticHeader>button{width:44px;height:44px;flex:none;border:0;border-radius:50%;background:transparent;color:#145f9b;font-size:34px}
+.hnSemanticHeader small{color:#82909b;font-size:10px;font-weight:700;letter-spacing:.06em}
+.hnSemanticHeader h1{margin:3px 0 0;color:#145f9b;font-size:28px;letter-spacing:-.035em;font-weight:600}
+.hnSemanticIntro,.hnSemanticIndex,.hnSemanticQuery,.hnSemanticResults,.hnSemanticFooter{margin:12px 0;padding:18px;border-radius:22px;background:white}
+.hnSemanticIntro strong{font-size:16px;line-height:1.3}.hnSemanticIntro p,.hnSemanticIndex p,.hnSemanticResults p{color:#75828c;font-size:12px;line-height:1.5}
+.hnSemanticIndexTitle{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.hnSemanticIndexTitle b,.hnSemanticIndexTitle small{display:block}
+.hnSemanticIndexTitle b{font-size:14px}.hnSemanticIndexTitle small{font-size:11px;color:#82909b;margin-top:5px}
+.hnSemanticIndexTitle>span{color:#126a9c;font-size:14px;font-weight:700}
+.hnSemanticIndex progress{width:100%;height:8px;accent-color:#1681c4;margin:12px 0}
+.hnSemanticIndex>small,.hnSemanticQuery>small,.hnSemanticFooter>small{display:block;color:#85919b;font-size:11px;line-height:1.5;margin-top:10px}
+.hnSemanticActions{display:flex;gap:9px;margin-top:13px;flex-wrap:wrap}
+.hnSemanticActions button,.hnSemanticFind,.hnSemanticResult button{min-height:45px;padding:9px 13px;border:0;border-radius:13px;background:#176da7;color:white;font-size:12px;font-weight:650}
+.hnSemanticActions .secondary{background:#ebf0f4;color:#416176}
+.hnSemanticActions button:disabled,.hnSemanticFind:disabled{opacity:.45}
+.hnSemanticMode{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:14px;padding:4px;border-radius:16px;background:#f0f3f6}
+.hnSemanticMode button{min-height:43px;border:0;border-radius:12px;background:transparent;color:#697782;font-size:13px;font-weight:600}
+.hnSemanticMode button.active{background:white;color:#126a9c;box-shadow:0 1px 7px #0000000c}
+.hnSemanticUpload{position:relative;display:grid;place-items:center;gap:8px;min-height:150px;overflow:hidden;border:1px dashed #afc2d2;border-radius:16px;background:#f6f9fb;color:#41687f;font-size:13px;text-align:center;cursor:pointer}
+.hnSemanticUpload img{max-width:100%;max-height:210px;object-fit:contain}
+.hnSemanticUpload input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.hnSemanticUpload small{font-size:10px;color:#708494;overflow-wrap:anywhere;padding:4px}
+.hnSemanticQuery textarea{box-sizing:border-box;width:100%;min-height:95px;padding:13px;border:1px solid #d7e1e9;border-radius:13px;background:#f8fafc;font:inherit;font-size:14px;resize:vertical}
+.hnSemanticFind{width:100%;margin-top:14px}
+.hnSemanticError{margin:12px 0;padding:13px 16px;border-radius:14px;background:#fff0e9;color:#a14731;font-size:12px;line-height:1.4}
+.hnSemanticResults h2{margin:0;font-size:17px;font-weight:600}
+.hnSemanticResult{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid #edf1f4}
+.hnSemanticResult img{width:88px;height:88px;border-radius:11px;object-fit:cover;background:#eef1f3}
+.hnSemanticResult>div{min-width:0;display:grid;gap:5px;align-content:start}
+.hnSemanticResult b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600}
+.hnSemanticResult small{font-size:10px;color:#7e8b95;overflow-wrap:anywhere}
+.hnSemanticResult button{min-height:32px;justify-self:start;padding:5px 11px;font-size:10px}
+.hnSemanticFooter>button{border:0;background:transparent;color:#6a7e8c;text-decoration:underline;font-size:11px;padding:7px}
+.aiModuleGrid .aiSemanticEntry{cursor:pointer;text-align:left;font:inherit}
+.aiModuleGrid .aiSemanticEntry:active{background:#f0f5f9}
+@media(prefers-reduced-motion:reduce){.hnSemanticScreen *{scroll-behavior:auto!important;transition:none!important}}
