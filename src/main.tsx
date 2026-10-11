@@ -1489,6 +1489,14 @@ function App() {
   const [offlineMode, setOfflineMode] = useState(false);
   // Read-only, device-local diagnosis of private API access; no secrets or tokens.
   const [offlineConnectionInfo, setOfflineConnectionInfo] = useState('');
+  // Cloudflare's free Durable Object row quota resets at midnight UTC.
+  // Keep this local backoff across WebView restarts, never in the photo cache.
+  const cloudQuotaUntilRef = useRef<number>((() => {
+    try {
+      const stored = Number(window.localStorage.getItem('hn-cloud-quota-until') || 0);
+      return Number.isFinite(stored) && stored > Date.now() ? stored : 0;
+    } catch { return 0; }
+  })());
   const [offlinePrefs, setOfflinePrefs] = useState<(OfflineSettings & {lastSyncedAt: string | null}) | null>(null);
   const [offlineStats, setOfflineStats] = useState<OfflineProgress | null>(null);
   const [offlineSyncDetail, setOfflineSyncDetail] = useState<OfflineSyncProgress | null>(null);
@@ -2337,6 +2345,19 @@ function App() {
     const isLatestRead = () => readVersion === privateDataReadVersionRef.current;
     const visibleRecords = (records: MediaRecord[]) =>
       records.filter((item) => !mediaTrashPendingRef.current.has(item.key));
+    // A confirmed daily quota error means further reads are pointless until
+    // the next UTC day. Preserve the verified on-device catalog instead.
+    if (Date.now() < cloudQuotaUntilRef.current) {
+      const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(() => null);
+      if (cached && isLatestRead()) {
+        setOfflineMode(true);
+        setGoogleStatus(cached.google);
+        setGoogleAccounts(cached.accounts);
+        setFolders(cached.folders);
+        setMediaItems(visibleRecords(cached.items));
+      }
+      return null;
+    }
     // Network-first: navigator.onLine is not trustworthy in Android WebView.
     // A confirmed live catalog, not the device's connectivity flag, decides
     // whether the app is online. Bound the request so offline stays usable.
@@ -2366,6 +2387,23 @@ function App() {
       if (isLatestRead()) {
         setOfflineConnectionInfo('Catálogo: HTTP ' + bootstrapResponse.status + stage + reason);
       }
+      if (detail?.error === 'bootstrap_storage_read_failed' && detail.reason === 'daily_quota') {
+        const now = new Date();
+        const reset = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 15);
+        cloudQuotaUntilRef.current = reset;
+        try { window.localStorage.setItem('hn-cloud-quota-until', String(reset)); } catch { /* optional */ }
+        const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(() => null);
+        if (cached && isLatestRead()) {
+          setOfflineMode(true);
+          setGoogleStatus(cached.google);
+          setGoogleAccounts(cached.accounts);
+          setFolders(cached.folders);
+          setMediaItems(visibleRecords(cached.items));
+        }
+        // Do not retry older catalog endpoints: they hit the same exhausted
+        // SQLite quota and amplify daily read usage.
+        return null;
+      }
     }
 
     if (bootstrapResponse?.ok) {
@@ -2377,6 +2415,8 @@ function App() {
       };
 
       if (!isLatestRead()) return visibleRecords(data.items);
+      cloudQuotaUntilRef.current = 0;
+      try { window.localStorage.removeItem('hn-cloud-quota-until'); } catch { /* optional */ }
       setOfflineConnectionInfo('');
       setOfflineMode(false);
       setGoogleStatus(data.google);
@@ -2389,6 +2429,21 @@ function App() {
         })
         .catch(() => { /* Optional local storage. */ });
       return data.items;
+    }
+
+    // The legacy API routes share the same Durable Object. Retrying them
+    // after a server 5xx multiplies storage reads during an outage and cannot
+    // repair an exhausted quota. Keep the already-verified local catalog.
+    if (bootstrapResponse && bootstrapResponse.status >= 500) {
+      const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(() => null);
+      if (cached && isLatestRead()) {
+        setOfflineMode(true);
+        setGoogleStatus(cached.google);
+        setGoogleAccounts(cached.accounts);
+        setFolders(cached.folders);
+        setMediaItems(visibleRecords(cached.items));
+      }
+      return null;
     }
 
     // When the connection is truly absent, use the last complete verified
@@ -6045,6 +6100,7 @@ function App() {
     let lastAttemptAt = 0;
     const reconnect = () => {
       if (reconnectInProgress || document.visibilityState === 'hidden') return;
+      if (Date.now() < cloudQuotaUntilRef.current) return;
       // Avoid repeatedly scanning thousands of Durable Object records on
       // simultaneous foreground, focus and online events from Android.
       if (Date.now() - lastAttemptAt < 90_000) return;
