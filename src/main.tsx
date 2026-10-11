@@ -1542,6 +1542,9 @@ function App() {
   const [trashDeleteKeys, setTrashDeleteKeys] = useState<string[] | null>(null);
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [showSemanticSearch, setShowSemanticSearch] = useState(false);
+  // Preserve the full semantic-search session when opening a result's album.
+  // The component stays mounted but hidden; its AI worker pauses separately.
+  const [semanticSessionMounted, setSemanticSessionMounted] = useState(false);
   const [aiFingerprints, setAiFingerprints] = useState<Record<string, AiVisualFingerprint>>(
     () => loadAiVisualCache(),
   );
@@ -2531,6 +2534,7 @@ function App() {
         navigationHistoryReadyRef.current &&
         state.hnCloud === true &&
         targetFolderKey === currentFolderKey &&
+        state.hnAi !== true &&
         !hasVisibleHistoryLayer
       ) {
         window.history.back();
@@ -5462,7 +5466,7 @@ function App() {
     }
   }
 
-  function openFolderWithHistory(folderKey: string) {
+  function openFolderWithHistory(folderKey: string | null) {
     setGallerySearch('');
     setShowGallerySearch(false);
     setShowGalleryMenu(false);
@@ -7901,7 +7905,7 @@ function App() {
                   <button
                     type="button"
                     className="aiModuleCard aiSemanticEntry"
-                    onClick={() => setShowSemanticSearch(true)}
+                    onClick={() => { setSemanticSessionMounted(true); setShowSemanticSearch(true); }}
                     aria-label="Abrir búsqueda visual con IA"
                   >
                     <span className="aiModuleIcon">⌕</span>
@@ -7923,18 +7927,20 @@ function App() {
         );
       })()}
 
-      {showAiPanel && (
+      {semanticSessionMounted && (
         <SemanticSearch
-          visible={showSemanticSearch}
+          visible={showAiPanel && showSemanticSearch}
           items={mediaItems}
           folders={folders}
           onClose={() => closeHistoryLayer('hnSemantic', () => setShowSemanticSearch(false))}
           onOpenFolder={(folderKey) => {
+            // Leave the current search entry in history. The next native
+            // Android Back restores it, without losing the reference,
+            // description, feedback or ranked results.
             setShowSemanticSearch(false);
             setShowAiPanel(false);
             setAiExpandedModule(null);
-            if (folderKey) openFolderWithHistory(folderKey);
-            else setCurrentFolderKey(null);
+            openFolderWithHistory(folderKey);
           }}
         />
       )}

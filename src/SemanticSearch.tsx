@@ -65,6 +65,12 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
   const [votes, setVotes] = useState<Record<string, 'positive' | 'negative'>>({});
   const [showMore, setShowMore] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const searchScreenRef = useRef<HTMLElement | null>(null);
+  const savedScrollRef = useRef(0);
+
+  useEffect(() => {
+    if (visible && searchScreenRef.current) searchScreenRef.current.scrollTop = savedScrollRef.current;
+  }, [visible]);
 
   useEffect(() => {
     if (!reference) { setPreviewUrl(null); return; }
@@ -271,7 +277,9 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
   }
 
   return (
-    <section hidden={!visible} className="hnSemanticScreen" role="dialog" aria-modal="true" aria-label="Búsqueda visual IA">
+    <section hidden={!visible} ref={searchScreenRef}
+      onScroll={(event) => { if (visible) savedScrollRef.current = event.currentTarget.scrollTop; }}
+      className="hnSemanticScreen" role="dialog" aria-modal="true" aria-label="Búsqueda visual IA">
       <div className="hnSemanticContent">
         <header className="hnSemanticHeader">
           <button type="button" onClick={onClose} aria-label="Volver a IA">‹</button>
