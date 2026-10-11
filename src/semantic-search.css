@@ -60,3 +60,11 @@
 .hnSemanticCloudGrid button:disabled{opacity:.55}
 .hnSemanticCloudGrid img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#e7eef3}
 .hnSemanticCloudGrid button small{display:block;padding:5px 5px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;color:#435969}
+
+/* Optional image-reference instruction and partial-index search. */
+.hnSemanticInstruction{display:grid;gap:7px;margin-top:4px}
+.hnSemanticInstruction>span{color:#354b5a;font-size:12px;font-weight:650}
+.hnSemanticInstruction>span small{color:#89959d;font-size:10px;font-weight:400}
+.hnSemanticInstruction textarea{box-sizing:border-box;width:100%;min-height:72px;padding:12px;border:1px solid #d7e1e9;border-radius:13px;background:#f8fafc;color:#273b49;font-family:inherit;font-size:13px;line-height:1.5;resize:vertical}
+.hnSemanticInstruction>small{color:#8895a0;font-size:10px;line-height:1.4}
+.hnSemanticPartialNotice{margin:12px 0 0;padding:11px 12px;border-radius:12px;background:#eaf4fa;color:#38677e;font-size:11px;line-height:1.5}

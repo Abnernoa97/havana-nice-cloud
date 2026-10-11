@@ -52,6 +52,7 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
   const [diagnostic, setDiagnostic] = useState<{ code: string; detail: string } | null>(null);
   const [mode, setMode] = useState<'image' | 'text'>('image');
   const [query, setQuery] = useState('');
+  const [imageInstruction, setImageInstruction] = useState('');
   const [reference, setReference] = useState<File | null>(null);
   const [showCloudPicker, setShowCloudPicker] = useState(false);
   const [cloudSearch, setCloudSearch] = useState('');
@@ -115,7 +116,12 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
   useEffect(() => {
     const worker = attachWorker();
     worker.postMessage({ type: 'status', items: safeItems });
-    return () => { worker.terminate(); workerRef.current = null; if (activeSemanticWorker === worker) activeSemanticWorker = null; };
+    // A search can replace the indexing worker; close whichever worker is live.
+    return () => {
+      workerRef.current?.terminate();
+      workerRef.current = null;
+      activeSemanticWorker = null;
+    };
     // Mount once. Reopening screen picks up changed media catalog.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -203,15 +209,27 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
   }
 
   function runSearch() {
-    if (busy) return;
-    if (count.ready === 0) { setError('Primero crea el índice visual de la galería.'); return; }
+    // Never run two CLIP inference tasks at once: preserve Android memory.
+    if (busy && busy !== 'index') return;
+    if (count.ready === 0) {
+      setError('La IA todavía está preparando la primera foto. Espera a que indique 1 o más archivos preparados.');
+      return;
+    }
     if (mode === 'image' && !reference) { setError('Selecciona una fotografía o captura de referencia.'); return; }
     if (mode === 'text' && !query.trim()) { setError('Escribe qué quieres encontrar.'); return; }
-    setError(''); setDiagnostic(null); setBusy('search'); setSearched(false);
+    setError(''); setDiagnostic(null);
+    // Stop indexing and create one clean worker for the search. Vectors
+    // already committed to IndexedDB survive; do not delete or re-index them.
+    if (busy === 'index') {
+      workerRef.current?.terminate();
+      attachWorker();
+    }
+    setBusy('search'); setSearched(false);
+    setStage(`Buscando entre ${count.ready} archivos preparados. Puedes continuar indexando después.`);
     workerRef.current?.postMessage({
       type: 'search', items: safeItems,
-      query: mode === 'text' ? query.trim() : '',
-      image: mode === 'image' ? reference : undefined,
+      query: mode === 'text' ? query.trim() : imageInstruction.trim(),
+      image: mode === 'image' ? reference ?? undefined : undefined,
     });
   }
   function clearIndex() {
@@ -301,6 +319,15 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
                   </small>
                 </div>
               )}
+              <label className="hnSemanticInstruction">
+                <span>¿Qué quieres encontrar? <small>(opcional)</small></span>
+                <textarea value={imageInstruction}
+                  onChange={(event) => setImageInstruction(event.target.value)}
+                  placeholder="Ej.: Cielo naranja al atardecer, edificios al fondo."
+                  rows={2} maxLength={240}
+                  aria-label="Describe detalles adicionales para buscar con esta imagen"/>
+                <small>No necesitas escribir “búscame fotos parecidas”: tu imagen ya es la referencia.</small>
+              </label>
             </div>
           ) : (
             <>
@@ -310,8 +337,16 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
               <small>El modelo inicial CLIP entiende mejor las descripciones en inglés. Mejoraremos el español tras probarlo.</small>
             </>
           )}
-          <button className="hnSemanticFind" disabled={Boolean(busy) || count.ready === 0} onClick={runSearch}>
-            {busy === 'search' ? 'BUSCANDO…' : 'BUSCAR EN MI GALERÍA'}
+          {busy === 'index' && count.ready > 0 && (
+            <p className="hnSemanticPartialNotice">
+              Ya puedes buscar entre {count.ready} archivos preparados. La indexación se pausará al buscar y podrás reanudarla después.
+            </p>
+          )}
+          <button className="hnSemanticFind"
+            disabled={(busy !== null && busy !== 'index') || count.ready === 0}
+            onClick={runSearch}>
+            {busy === 'search' ? 'BUSCANDO COINCIDENCIAS…'
+              : mode === 'image' ? 'BUSCAR FOTOS PARECIDAS' : 'BUSCAR POR DESCRIPCIÓN'}
           </button>
         </div>
         {error && <div className="hnSemanticError" role="alert">
@@ -329,7 +364,7 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
         {searched && (
           <section className="hnSemanticResults" aria-live="polite">
             <h2>{results.length ? 'Resultados por afinidad visual' : 'Sin resultados indexados'}</h2>
-            <p>Ordenados por parecido estimado, no por identidad exacta. Comprueba cada resultado antes de usarlo.</p>
+            <p>Buscamos entre los archivos ya preparados ({count.ready} de {count.total}). Los resultados se ordenan por afinidad estimada; no garantizan coincidencia exacta. Puedes continuar preparando el resto después.</p>
             {results.map((hit) => {
               const item = mediaByKey.get(hit.key);
               if (!item) return null;
