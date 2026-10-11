@@ -10469,3 +10469,95 @@ button.aiModuleCard:active {
   .hnOfflineCard { padding: 14px; }
   .hnOfflineNumbers b { font-size: 19px; }
 }
+
+
+/* HAVANA CLOUD 3 — One UI touch polish: album gallery only. */
+/* Pure CSS: no DOM changes, no image work, no alterations to gestures,
+   background jobs, thumbnails, offline storage, or the HAVANA NICE dock. */
+@keyframes hnOneUiMenuAppear {
+  from { opacity: 0; transform: translate3d(0, -5px, 0) scale(.985); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes hnOneUiSearchAppear {
+  from { opacity: .5; transform: translate3d(0, -4px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes hnOneUiSelectionAppear {
+  from { opacity: .6; transform: translate3d(0, -3px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.galleryAlbumsRoot .galleryViewMenu,
+.galleryInsideAlbum .galleryViewMenu {
+  transform-origin: top right;
+  animation: hnOneUiMenuAppear 145ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.galleryAlbumsRoot .gallerySearchBar,
+.galleryInsideAlbum .gallerySearchBar {
+  animation: hnOneUiSearchAppear 155ms cubic-bezier(.2, .8, .2, 1) both;
+  transition: background-color 130ms ease;
+}
+
+.galleryAlbumsRoot .galleryViewMenu button,
+.galleryInsideAlbum .galleryViewMenu button {
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.galleryAlbumsRoot .gallerySelectionHeader,
+.galleryInsideAlbum .gallerySelectionHeader {
+  animation: hnOneUiSelectionAppear 145ms ease-out both;
+}
+
+.galleryAlbumsRoot .gallerySelectionClose,
+.galleryInsideAlbum .gallerySelectionClose,
+.galleryAlbumsRoot .gallerySelectionActions button,
+.galleryInsideAlbum .gallerySelectionActions button {
+  transition: opacity 115ms ease, background-color 115ms ease;
+}
+
+/* Touch feedback is intentionally limited to selection actions.
+   Album/thumbnail press and long-press drag behavior remain untouched. */
+.galleryAlbumsRoot .gallerySelectionClose:active,
+.galleryInsideAlbum .gallerySelectionClose:active {
+  background: rgb(20 95 155 / 8%);
+}
+
+.galleryAlbumsRoot .gallerySelectionActions button:active,
+.galleryInsideAlbum .gallerySelectionActions button:active {
+  opacity: .64;
+}
+
+.galleryAlbumsRoot .galleryHeaderActions button:focus-visible,
+.galleryInsideAlbum .galleryHeaderActions button:focus-visible,
+.galleryAlbumsRoot .galleryBack:focus-visible,
+.galleryInsideAlbum .galleryBack:focus-visible,
+.galleryAlbumsRoot .galleryViewMenu button:focus-visible,
+.galleryInsideAlbum .galleryViewMenu button:focus-visible,
+.galleryAlbumsRoot .gallerySelectionHeader button:focus-visible,
+.galleryInsideAlbum .gallerySelectionHeader button:focus-visible {
+  outline: 2px solid #257fb9;
+  outline-offset: 2px;
+}
+
+/* One UI-style transitions are optional for people reducing motion. */
+@media (prefers-reduced-motion: reduce) {
+  .galleryAlbumsRoot .galleryViewMenu,
+  .galleryInsideAlbum .galleryViewMenu,
+  .galleryAlbumsRoot .gallerySearchBar,
+  .galleryInsideAlbum .gallerySearchBar,
+  .galleryAlbumsRoot .gallerySelectionHeader,
+  .galleryInsideAlbum .gallerySelectionHeader {
+    animation: none !important;
+  }
+  .galleryAlbumsRoot .galleryViewMenu button,
+  .galleryInsideAlbum .galleryViewMenu button,
+  .galleryAlbumsRoot .gallerySearchBar,
+  .galleryInsideAlbum .gallerySearchBar,
+  .galleryAlbumsRoot .gallerySelectionHeader button,
+  .galleryInsideAlbum .gallerySelectionHeader button {
+    transition: none !important;
+  }
+}
