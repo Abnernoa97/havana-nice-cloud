@@ -19,6 +19,7 @@ if (wasmBackend) {
 }
 const DB_NAME = 'hn_semantic_visual_search_v1';
 const TABLE = 'vectors';
+const FEEDBACK_TABLE = 'feedback';
 
 type CatalogEntry = {
   key: string; name: string; mimeType: string; size: number;
@@ -28,15 +29,18 @@ type Request =
   | { type: 'status'; items: CatalogEntry[] }
   | { type: 'index'; items: CatalogEntry[] }
   | { type: 'search'; items: CatalogEntry[]; query: string; image?: Blob }
+  | { type: 'feedback'; queryId: string; key: string; relevant: boolean }
   | { type: 'clear' };
 type Stored = {
   id: string; version: string; vector: Int8Array; kind: 'image' | 'poster';
 };
+type Feedback = { id: string; positive: string[]; negative: string[] };
 type Reply =
   | { type: 'status'; ready: number; total: number }
   | { type: 'progress'; done: number; total: number; available: number; skipped: number; perMinute: number }
   | { type: 'stage'; message: string }
-  | { type: 'results'; results: Array<{ key: string; score: number; kind: string }> }
+  | { type: 'results'; results: Array<{ key: string; score: number; kind: string }>; queryId: string; feedback: Record<string, 'positive' | 'negative'> }
+  | { type: 'feedbackSaved'; key: string; relevant: boolean }
   | { type: 'complete'; indexed: number; skipped: number; total: number }
   | { type: 'cleared' }
   | { type: 'error'; message: string; code?: string; detail?: string };
@@ -59,19 +63,20 @@ function versionOf(x: CatalogEntry) {
 }
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, 2);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(TABLE)) db.createObjectStore(TABLE, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(FEEDBACK_TABLE)) db.createObjectStore(FEEDBACK_TABLE, { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
-function txResult<T>(db: IDBDatabase, mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+function txResult<T>(db: IDBDatabase, mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>, table = TABLE): Promise<T> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(TABLE, mode);
-    const request = action(tx.objectStore(TABLE));
+    const tx = db.transaction(table, mode);
+    const request = action(tx.objectStore(table));
     let value: T;
     request.onsuccess = () => { value = request.result; };
     tx.oncomplete = () => resolve(value);
@@ -85,8 +90,19 @@ const put = (db: IDBDatabase, record: Stored) =>
   txResult<IDBValidKey>(db, 'readwrite', (store) => store.put(record));
 const getAll = (db: IDBDatabase) =>
   txResult<Stored[]>(db, 'readonly', (store) => store.getAll());
-const clear = (db: IDBDatabase) =>
-  txResult<undefined>(db, 'readwrite', (store) => store.clear());
+const getFeedback = (db: IDBDatabase, id: string) =>
+  txResult<Feedback | undefined>(db, 'readonly', (store) => store.get(id), FEEDBACK_TABLE);
+const putFeedback = (db: IDBDatabase, feedback: Feedback) =>
+  txResult<IDBValidKey>(db, 'readwrite', (store) => store.put(feedback), FEEDBACK_TABLE);
+function clear(db: IDBDatabase): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([TABLE, FEEDBACK_TABLE], 'readwrite');
+    tx.objectStore(TABLE).clear();
+    tx.objectStore(FEEDBACK_TABLE).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error || new Error('index_db_clear_failed'));
+  });
+}
 
 function normalize(values: Float32Array | number[]): Int8Array {
   const x = Array.from(values);
@@ -197,6 +213,12 @@ async function index(items: CatalogEntry[]) {
   let available = 0, skipped = 0, done = 0;
   const startedAt = performance.now();
   try {
+    // Reuse previously committed visual vectors; never analyze them twice.
+    const versions = new Map(items.map((item) => [recordId(item.key), versionOf(item)]));
+    const readyKeys = new Set(
+      (await getAll(db)).filter((record) => versions.get(record.id) === record.version).map((record) => record.id),
+    );
+    available = readyKeys.size;
     // Prefetch no more than three small posters while one image is being
     // inferred. Inference itself stays strictly sequential on a single WASM
     // thread, protecting Android memory and the responsive gallery.
@@ -205,8 +227,7 @@ async function index(items: CatalogEntry[]) {
       const batch = items.slice(offset, offset + 3);
       const preparations = batch.map(async (item) => {
         try {
-          const previous = await get(db, item.key);
-          if (previous?.version === versionOf(item)) return { cached: true as const };
+          if (readyKeys.has(recordId(item.key))) return { cached: true as const };
           return { cached: false as const, blob: await fetchThumbnail(item) };
         } catch {
           return { cached: false as const, blob: null };
@@ -216,7 +237,7 @@ async function index(items: CatalogEntry[]) {
         const item = batch[pos];
         const prepared = await preparations[pos];
         if (prepared.cached) {
-          available++;
+          // Already included in the initial ready total.
         } else if (!prepared.blob) {
           skipped++;
         } else {
@@ -227,6 +248,7 @@ async function index(items: CatalogEntry[]) {
               kind: item.mimeType.startsWith('video/') ? 'poster' : 'image',
             });
             available++;
+            readyKeys.add(recordId(item.key));
           } catch (error) {
             if (String(error).includes('semantic_model_unavailable') ||
                 String(error).includes('semantic_model_inference_failed')) {
@@ -257,32 +279,70 @@ function informativeInstruction(query: string): string {
   if (/^(?:(?:busca|búscame|encuentra|muestra|quiero)\s+)?(?:(?:fotos?|imágenes?)\s+)?(?:parecid[ao]s?|similares|relacionad[ao]s?)(?:\s+(?:a|con)\s+(?:esta|la)\s+(?:foto|imagen))?[\s.!?]*$/i.test(trimmed)) return '';
   return trimmed;
 }
+async function feedbackId(query: string, image?: Blob): Promise<string> {
+  const text = query.trim().toLocaleLowerCase('es-MX').replace(/\s+/g, ' ');
+  if (!image) return 'text:' + text;
+  // A small local fingerprint reliably identifies a repeated photo reference.
+  const prefix = await image.slice(0, 256 * 1024).arrayBuffer();
+  const hash = await crypto.subtle.digest('SHA-256', prefix);
+  const hex = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return 'image:' + image.size + ':' + hex + ':' + text;
+}
+async function saveFeedback(queryId: string, key: string, relevant: boolean) {
+  const db = await openDb();
+  try {
+    const previous = await getFeedback(db, queryId) ?? { id: queryId, positive: [], negative: [] };
+    const positive = previous.positive.filter((entry) => entry !== key);
+    const negative = previous.negative.filter((entry) => entry !== key);
+    (relevant ? positive : negative).push(key);
+    await putFeedback(db, { id: queryId, positive, negative });
+    send({ type: 'feedbackSaved', key, relevant });
+  } finally { db.close(); }
+}
 async function search(items: CatalogEntry[], query: string, image?: Blob) {
   if (!image && !query.trim()) throw new Error('Escribe una descripción o selecciona una imagen.');
   const db = await openDb();
   try {
-    const visualVector = image ? await imageEmbedding(image) : null;
     const instruction = image ? informativeInstruction(query) : query.trim();
+    const queryId = await feedbackId(instruction, image);
+    const visualVector = image ? await imageEmbedding(image) : null;
     const textVector = instruction ? await textEmbedding(instruction.slice(0, 240)) : null;
     const vector = visualVector && textVector
-      // Reference first (80%), optional description second (20%). Do not
-      // keep two ONNX calls running concurrently on a memory-limited phone.
       ? normalize(Array.from(visualVector, (value, i) => value * 0.8 + textVector[i] * 0.2))
       : (visualVector ?? textVector!);
     const versions = new Map(items.map((item) => [recordId(item.key), versionOf(item)]));
-    const results = (await getAll(db))
-      .filter((entry) => entry.version === versions.get(entry.id))
-      .map((entry) => ({
-        key: entry.id.slice(MODEL_REV.length + 1),
-        score: similarity(vector, entry.vector),
-        kind: entry.kind,
-      }))
-      .filter((entry) => entry.score > -1)
+    const valid = (await getAll(db)).filter((entry) => entry.version === versions.get(entry.id));
+    const feedback = await getFeedback(db, queryId) ?? { id: queryId, positive: [], negative: [] };
+    const positives = new Set(feedback.positive);
+    const negatives = new Set(feedback.negative);
+    const good = valid.filter((entry) => positives.has(entry.id.slice(MODEL_REV.length + 1)));
+    const bad = valid.filter((entry) => negatives.has(entry.id.slice(MODEL_REV.length + 1)));
+    // Relevance feedback: Rocchio-style adjustment in existing CLIP space.
+    // No model training, upload or change to saved image vectors.
+    const tunedVector = good.length || bad.length ? normalize(Array.from(vector, (value, i) => {
+      const plus = good.length ? good.reduce((sum, entry) => sum + entry.vector[i], 0) / good.length : 0;
+      const minus = bad.length ? bad.reduce((sum, entry) => sum + entry.vector[i], 0) / bad.length : 0;
+      return value + 0.30 * plus - 0.20 * minus;
+    })) : vector;
+    const results = valid
+      .map((entry) => {
+        const key = entry.id.slice(MODEL_REV.length + 1);
+        return {
+          key,
+          score: similarity(tunedVector, entry.vector) + (positives.has(key) ? 0.04 : 0),
+          kind: entry.kind,
+        };
+      })
+      .filter((entry) => !negatives.has(entry.key) && entry.score > -1)
       .sort((a, b) => b.score - a.score)
       .slice(0, 40);
-    send({ type: 'results', results });
+    const votes: Record<string, 'positive' | 'negative'> = {};
+    feedback.positive.forEach((key) => { votes[key] = 'positive'; });
+    feedback.negative.forEach((key) => { votes[key] = 'negative'; });
+    send({ type: 'results', results, queryId, feedback: votes });
   } finally { db.close(); }
 }
+
 let busy = false;
 self.onmessage = (event: MessageEvent<Request>) => {
   if (busy) { send({ type: 'error', message: 'Espera a que termine la operación anterior.' }); return; }
@@ -292,6 +352,7 @@ self.onmessage = (event: MessageEvent<Request>) => {
     if (command.type === 'status') return status(command.items);
     if (command.type === 'index') return index(command.items);
     if (command.type === 'search') return search(command.items, command.query, command.image);
+    if (command.type === 'feedback') return saveFeedback(command.queryId, command.key, command.relevant);
     if (command.type === 'clear') {
       const db = await openDb();
       try { await clear(db); } finally { db.close(); }

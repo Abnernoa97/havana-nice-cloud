@@ -9,6 +9,7 @@ interface SearchMedia {
 }
 interface SearchFolder { key: string; name: string; parentKey: string | null }
 interface SearchProps {
+  visible: boolean;
   items: SearchMedia[];
   folders: SearchFolder[];
   onClose: () => void;
@@ -19,7 +20,8 @@ type WorkerReply =
   | { type: 'status'; ready: number; total: number }
   | { type: 'progress'; done: number; total: number; available: number; skipped: number; perMinute?: number }
   | { type: 'complete'; indexed: number; skipped: number; total: number }
-  | { type: 'results'; results: SearchResult[] }
+  | { type: 'results'; results: SearchResult[]; queryId: string; feedback: Record<string, 'positive' | 'negative'> }
+  | { type: 'feedbackSaved'; key: string; relevant: boolean }
   | { type: 'stage'; message: string }
   | { type: 'error'; message: string; code?: string; detail?: string }
   | { type: 'cleared' };
@@ -38,7 +40,7 @@ export function clearSemanticSearchIndex(): Promise<void> {
   });
 }
 
-export default function SemanticSearch({ items, folders, onClose, onOpenFolder }: SearchProps) {
+export default function SemanticSearch({ visible, items, folders, onClose, onOpenFolder }: SearchProps) {
   const workerRef = useRef<Worker | null>(null);
   const safeItems = useMemo(() => items
     .filter((item) => item.mimeType.startsWith('image/') || item.mimeType.startsWith('video/'))
@@ -59,6 +61,9 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
   const [cloudPicking, setCloudPicking] = useState(false);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searched, setSearched] = useState(false);
+  const [queryId, setQueryId] = useState('');
+  const [votes, setVotes] = useState<Record<string, 'positive' | 'negative'>>({});
+  const [showMore, setShowMore] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -96,6 +101,9 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
       if (msg.type === 'results') {
         setBusy(null);
         setResults(msg.results);
+        setQueryId(msg.queryId);
+        setVotes(msg.feedback);
+        setShowMore(false);
         setSearched(true);
         setStage('Resultados ordenados por afinidad visual.');
       }
@@ -113,17 +121,26 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
     activeSemanticWorker = worker;
     return worker;
   }
+  // Keep the search session (reference, description and results) while navigating
+  // inside the AI hub. Release the inference worker when the panel is hidden.
   useEffect(() => {
-    const worker = attachWorker();
-    worker.postMessage({ type: 'status', items: safeItems });
-    // A search can replace the indexing worker; close whichever worker is live.
-    return () => {
+    if (!visible) {
       workerRef.current?.terminate();
       workerRef.current = null;
       activeSemanticWorker = null;
-    };
-    // Mount once. Reopening screen picks up changed media catalog.
+      setBusy(null);
+      return;
+    }
+    if (!workerRef.current) {
+      const worker = attachWorker();
+      worker.postMessage({ type: 'status', items: safeItems });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+  useEffect(() => () => {
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    activeSemanticWorker = null;
   }, []);
 
   const mediaByKey = useMemo(() => new Map(items.map((item) => [item.key, item])), [items]);
@@ -224,7 +241,7 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
       workerRef.current?.terminate();
       attachWorker();
     }
-    setBusy('search'); setSearched(false);
+    setBusy('search'); setSearched(false); setShowMore(false);
     setStage(`Buscando entre ${count.ready} archivos preparados. Puedes continuar indexando después.`);
     workerRef.current?.postMessage({
       type: 'search', items: safeItems,
@@ -232,6 +249,20 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
       image: mode === 'image' ? reference ?? undefined : undefined,
     });
   }
+  function markResult(key: string, relevant: boolean) {
+    if (!queryId || busy || !workerRef.current) return;
+    setVotes((current) => ({ ...current, [key]: relevant ? 'positive' : 'negative' }));
+    workerRef.current.postMessage({ type: 'feedback', queryId, key, relevant });
+  }
+  const strictResults = useMemo(() => {
+    if (!results.length) return [];
+    const threshold = Math.max(0.14, results[0].score - 0.075);
+    return results.filter((hit) => hit.score >= threshold && votes[hit.key] !== 'negative').slice(0, 12);
+  }, [results, votes]);
+  const visibleResults = showMore
+    ? results.filter((hit) => votes[hit.key] !== 'negative')
+    : strictResults;
+
   function clearIndex() {
     if (busy) return;
     if (!window.confirm('¿Borrar únicamente el índice de búsqueda IA guardado en este teléfono? No se borrará ninguna fotografía.')) return;
@@ -240,7 +271,7 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
   }
 
   return (
-    <section className="hnSemanticScreen" role="dialog" aria-modal="true" aria-label="Búsqueda visual IA">
+    <section hidden={!visible} className="hnSemanticScreen" role="dialog" aria-modal="true" aria-label="Búsqueda visual IA">
       <div className="hnSemanticContent">
         <header className="hnSemanticHeader">
           <button type="button" onClick={onClose} aria-label="Volver a IA">‹</button>
@@ -363,9 +394,9 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
         </div>}
         {searched && (
           <section className="hnSemanticResults" aria-live="polite">
-            <h2>{results.length ? 'Resultados por afinidad visual' : 'Sin resultados indexados'}</h2>
-            <p>Buscamos entre los archivos ya preparados ({count.ready} de {count.total}). Los resultados se ordenan por afinidad estimada; no garantizan coincidencia exacta. Puedes continuar preparando el resto después.</p>
-            {results.map((hit) => {
+            <h2>{visibleResults.length ? 'Fotos que mejor coinciden' : 'Sin coincidencias suficientemente claras'}</h2>
+            <p>Buscamos entre {count.ready} de {count.total} archivos. Primero mostramos las coincidencias más fuertes; puedes ampliar la búsqueda. Marca las fotos correctas o incorrectas para mejorar la próxima búsqueda con esta referencia o descripción.</p>
+            {visibleResults.map((hit) => {
               const item = mediaByKey.get(hit.key);
               if (!item) return null;
               return (
@@ -377,10 +408,27 @@ export default function SemanticSearch({ items, folders, onClose, onOpenFolder }
                     <small>{pathOf(item.folderKey)}</small>
                     <small>{hit.kind === 'poster' ? 'VIDEO · portada solamente' : 'FOTOGRAFÍA'} · Afinidad {hit.score.toFixed(2)}</small>
                     <button onClick={() => onOpenFolder(item.folderKey)}>ABRIR ÁLBUM</button>
+                    <div className="hnSemanticVoteRow" role="group" aria-label={'¿Coincide ' + item.name + '?'}>
+                      <button type="button" aria-pressed={votes[hit.key] === 'positive'}
+                        className={votes[hit.key] === 'positive' ? 'chosen' : ''}
+                        onClick={() => markResult(hit.key, true)}>✓ Sí corresponde</button>
+                      <button type="button" onClick={() => markResult(hit.key, false)}>✕ No corresponde</button>
+                    </div>
                   </div>
                 </article>
               );
             })}
+            {!showMore && results.filter((hit) => votes[hit.key] !== 'negative').length > strictResults.length && (
+              <button className="hnSemanticMore" type="button" onClick={() => setShowMore(true)}>
+                VER MÁS RESULTADOS
+              </button>
+            )}
+            {showMore && (
+              <button className="hnSemanticMore" type="button" onClick={() => setShowMore(false)}>
+                MOSTRAR SOLO LOS MÁS PARECIDOS
+              </button>
+            )}
+            <small className="hnSemanticLearnNote">Tus correcciones quedan guardadas únicamente en este teléfono. No modifican fotos ni entrenan un modelo externo.</small>
           </section>
         )}
         <div className="hnSemanticFooter">
