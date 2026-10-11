@@ -2460,6 +2460,7 @@ function App() {
         hnTrashDelete: false,
         hnViewer: false,
         hnAi: false,
+        hnSemantic: false,
         hnAiModule: null,
         hnAiReview: false,
         hnCreateFolder: false,
@@ -2515,6 +2516,7 @@ function App() {
         showTrashViewMenu ||
         trashDeleteKeys?.length ||
         showAiPanel ||
+        showSemanticSearch ||
         aiExpandedModule ||
         aiReviewDetail ||
         showCreateFolder ||
@@ -2565,6 +2567,7 @@ function App() {
       setShowTrashViewMenu(state.hnTrashViewMenu === true);
       if (state.hnTrashDelete !== true) setTrashDeleteKeys(null);
       setShowAiPanel(state.hnAi === true);
+      setShowSemanticSearch(state.hnAi === true && state.hnSemantic === true);
       setAiExpandedModule(
         state.hnAi === true && (
           state.hnAiModule === 'duplicates' ||
@@ -2618,7 +2621,7 @@ function App() {
     selectedMediaKeys.length, selectedMedia?.key, actionMedia?.key,
     folderAction?.key, showStorageInfo, showTrash, showDuplicates,
     trashViewerKey, trashSelectedKeys.length, showTrashViewMenu,
-    trashDeleteKeys?.length, showAiPanel, aiExpandedModule,
+    trashDeleteKeys?.length, showAiPanel, showSemanticSearch, aiExpandedModule,
     aiReviewDetail?.id, showCreateFolder, showInstallHelp,
     showMoveMedia, deleteMediaKeys?.length, showPlusMenu,
     showGallerySearch, showGalleryMenu,
@@ -2720,6 +2723,17 @@ function App() {
       window.location.href,
     );
   }, [showAiPanel]);
+
+  // Android's native Back gesture returns from semantic search to the AI hub.
+  // The semantic layer must have its own history entry, just like other panels.
+  useEffect(() => {
+    if (!showAiPanel || !showSemanticSearch || window.history.state?.hnSemantic === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnAi: true, hnSemantic: true },
+      '',
+      window.location.href,
+    );
+  }, [showAiPanel, showSemanticSearch]);
 
   useEffect(() => {
     if (!showAiPanel || !aiExpandedModule || window.history.state?.hnAiModule === aiExpandedModule) return;
@@ -5467,6 +5481,7 @@ function App() {
           hnTrashDelete: false,
           hnViewer: false,
           hnAi: false,
+        hnSemantic: false,
         hnAiModule: null,
         hnAiReview: false,
           hnCreateFolder: false,
@@ -7908,11 +7923,12 @@ function App() {
         );
       })()}
 
-      {showSemanticSearch && showAiPanel && (
+      {showAiPanel && (
         <SemanticSearch
+          visible={showSemanticSearch}
           items={mediaItems}
           folders={folders}
-          onClose={() => setShowSemanticSearch(false)}
+          onClose={() => closeHistoryLayer('hnSemantic', () => setShowSemanticSearch(false))}
           onOpenFolder={(folderKey) => {
             setShowSemanticSearch(false);
             setShowAiPanel(false);

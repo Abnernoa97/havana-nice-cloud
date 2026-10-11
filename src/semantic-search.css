@@ -68,3 +68,12 @@
 .hnSemanticInstruction textarea{box-sizing:border-box;width:100%;min-height:72px;padding:12px;border:1px solid #d7e1e9;border-radius:13px;background:#f8fafc;color:#273b49;font-family:inherit;font-size:13px;line-height:1.5;resize:vertical}
 .hnSemanticInstruction>small{color:#8895a0;font-size:10px;line-height:1.4}
 .hnSemanticPartialNotice{margin:12px 0 0;padding:11px 12px;border-radius:12px;background:#eaf4fa;color:#38677e;font-size:11px;line-height:1.5}
+
+
+/* Local relevance feedback and Android in-app navigation. */
+.hnSemanticScreen[hidden]{display:none!important}
+.hnSemanticVoteRow{display:flex;flex-wrap:wrap;gap:7px;margin-top:4px}
+.hnSemanticVoteRow button{background:#edf4f8;color:#376179;border:1px solid #dce9f1;font-size:10px;min-height:32px}
+.hnSemanticVoteRow button.chosen{background:#dff1e7;color:#245c45;border-color:#aed6c1}
+.hnSemanticMore{display:block;width:100%;margin-top:14px;min-height:42px;padding:9px;border-radius:12px;border:1px solid #bad3e3;background:#edf6fc;color:#195f8a;font-weight:650;font-size:11px}
+.hnSemanticLearnNote{display:block;margin-top:12px;color:#8794a0;font-size:10px;line-height:1.5}
