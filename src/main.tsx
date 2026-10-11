@@ -2354,12 +2354,17 @@ function App() {
     }).finally(() => window.clearTimeout(timeout));
     if (bootstrapResponse && !bootstrapResponse.ok && isLatestRead()) {
       const detail = await bootstrapResponse.clone().json().catch(() => null) as
-        { error?: string; stage?: string } | null;
+        { error?: string; stage?: string; reason?: string } | null;
       const stage = detail?.error === 'bootstrap_storage_read_failed' &&
         ['accounts', 'folders', 'media'].includes(detail.stage ?? '')
         ? ' · fallo interno: ' + detail?.stage : '';
+      const reason = detail?.reason === 'daily_quota' ? ' · límite diario de Cloudflare'
+        : detail?.reason === 'overloaded' ? ' · servidor sobrecargado'
+        : detail?.reason === 'storage_full' ? ' · almacenamiento lleno'
+        : detail?.reason === 'storage_error' ? ' · error de almacenamiento'
+        : '';
       if (isLatestRead()) {
-        setOfflineConnectionInfo('Catálogo: HTTP ' + bootstrapResponse.status + stage);
+        setOfflineConnectionInfo('Catálogo: HTTP ' + bootstrapResponse.status + stage + reason);
       }
     }
 
@@ -6037,8 +6042,13 @@ function App() {
   useEffect(() => {
     if (!auth?.authenticated || !offlineMode) return;
     let reconnectInProgress = false;
+    let lastAttemptAt = 0;
     const reconnect = () => {
       if (reconnectInProgress || document.visibilityState === 'hidden') return;
+      // Avoid repeatedly scanning thousands of Durable Object records on
+      // simultaneous foreground, focus and online events from Android.
+      if (Date.now() - lastAttemptAt < 90_000) return;
+      lastAttemptAt = Date.now();
       reconnectInProgress = true;
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 9_000);
@@ -6077,7 +6087,9 @@ function App() {
       if (document.visibilityState === 'visible') reconnect();
     };
     const first = window.setTimeout(reconnect, 600);
-    const interval = window.setInterval(reconnect, 45_000);
+    // 15 minutes is enough for recovery while foreground/online events give
+    // faster wakeups; a 45-second full catalog scan can exhaust free read quota.
+    const interval = window.setInterval(reconnect, 15 * 60_000);
     window.addEventListener('online', reconnect);
     window.addEventListener('focus', reconnect);
     window.addEventListener('pageshow', reconnect);
