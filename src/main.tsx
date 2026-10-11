@@ -3165,6 +3165,55 @@ function App() {
     () => mediaItems.filter((item) => (item.folderKey ?? null) === currentFolderKey),
     [mediaItems, currentFolderKey],
   );
+
+  // Calculate at most four cover thumbnails per album, once per catalog change.
+  // Parents containing only subalbums borrow photos from descendants. The
+  // original direct-photo cover order, counters and folder structure stay intact.
+  const albumCoverIndex = useMemo(() => {
+    const parentByKey = new Map(folders.map((folder) => [folder.key, folder.parentKey] as const));
+    const directCovers = new Map<string, MediaRecord[]>();
+    const descendantCovers = new Map<string, MediaRecord[]>();
+    const directCounts = new Map<string, number>();
+    const childCounts = new Map<string, number>();
+
+    for (const folder of folders) {
+      if (!folder.parentKey) continue;
+      childCounts.set(folder.parentKey, (childCounts.get(folder.parentKey) ?? 0) + 1);
+    }
+
+    const addCover = (covers: Map<string, MediaRecord[]>, key: string, item: MediaRecord) => {
+      let top = covers.get(key);
+      if (!top) {
+        covers.set(key, [item]);
+        return;
+      }
+      const position = top.findIndex((existing) => existing.uploadedAt.localeCompare(item.uploadedAt) < 0);
+      if (position < 0) {
+        if (top.length < 4) top.push(item);
+      } else {
+        top.splice(position, 0, item);
+        if (top.length > 4) top.pop();
+      }
+    };
+
+    for (const item of mediaItems) {
+      if (!item.folderKey) continue;
+      directCounts.set(item.folderKey, (directCounts.get(item.folderKey) ?? 0) + 1);
+      addCover(directCovers, item.folderKey, item);
+
+      // Use the existing in-memory catalog; never fetch images or traverse
+      // folders during each render. Guard malformed parent cycles.
+      const seen = new Set<string>([item.folderKey]);
+      let ancestor = parentByKey.get(item.folderKey);
+      while (ancestor && !seen.has(ancestor)) {
+        addCover(descendantCovers, ancestor, item);
+        seen.add(ancestor);
+        ancestor = parentByKey.get(ancestor);
+      }
+    }
+
+    return { directCovers, descendantCovers, directCounts, childCounts };
+  }, [folders, mediaItems]);
   const normalizedSearch = gallerySearch.trim().toLocaleLowerCase();
   const baseShownFolders = normalizedSearch
     ? childFolders.filter((folder) => folder.name.toLocaleLowerCase().includes(normalizedSearch))
@@ -6190,11 +6239,9 @@ function App() {
         const dragFolder = folders.find((folder) => folder.key === folderDragVisual.key);
         if (!dragFolder) return null;
 
-        const dragMedia = mediaItems
-          .filter((item) => item.folderKey === dragFolder.key)
-          .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
-          .slice(0, 4);
-        const dragNested = folders.filter((entry) => entry.parentKey === dragFolder.key).length;
+        const dragMedia = albumCoverIndex.directCovers.get(dragFolder.key)
+          ?? albumCoverIndex.descendantCovers.get(dragFolder.key) ?? [];
+        const dragNested = albumCoverIndex.childCounts.get(dragFolder.key) ?? 0;
 
         return (
           <div
@@ -6237,11 +6284,10 @@ function App() {
         onTouchCancel={handleGalleryTouchEnd}
       >
         {shownFolders.map((folder) => {
-          const albumMedia = mediaItems
-            .filter((item) => item.folderKey === folder.key)
-            .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
-          const previewMedia = albumMedia.slice(0, 4);
-          const nestedFolders = folders.filter((entry) => entry.parentKey === folder.key).length;
+          const previewMedia = albumCoverIndex.directCovers.get(folder.key)
+            ?? albumCoverIndex.descendantCovers.get(folder.key) ?? [];
+          const albumMediaCount = albumCoverIndex.directCounts.get(folder.key) ?? 0;
+          const nestedFolders = albumCoverIndex.childCounts.get(folder.key) ?? 0;
 
           return (
             <button
@@ -6283,11 +6329,11 @@ function App() {
               </span>
               <span className="tileMeta albumMeta">
                 <b>{folder.name}</b>
-                <small>{String(albumMedia.length + nestedFolders)}</small>
+                <small>{String(albumMediaCount + nestedFolders)}</small>
                 <span className="listMetaLine" aria-hidden="true">
                   <span>ÁLBUM</span>
                   <span>·</span>
-                  <span>{albumMedia.length} archivo{albumMedia.length === 1 ? '' : 's'}</span>
+                  <span>{albumMediaCount} archivo{albumMediaCount === 1 ? '' : 's'}</span>
                   {nestedFolders > 0 && (
                     <>
                       <span>·</span>
