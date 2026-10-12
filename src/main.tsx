@@ -1558,6 +1558,9 @@ function App() {
   const [trashDeleteKeys, setTrashDeleteKeys] = useState<string[] | null>(null);
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [showSemanticSearch, setShowSemanticSearch] = useState(false);
+  // The semantic-search worker runs independently of the older AI scan state.
+  // Its flag must immediately block costly automatic cloud operations.
+  const semanticIndexingRef = useRef(false);
   // Preserve the full semantic-search session when opening a result's album.
   // The component stays mounted but hidden; its AI worker pauses separately.
   const [semanticSessionMounted, setSemanticSessionMounted] = useState(false);
@@ -1767,7 +1770,7 @@ function App() {
   }, []);
 
   const loadDuplicateGroups = useCallback(async (fullScan = false) => {
-    if (duplicateScanInFlightRef.current) return;
+    if (semanticIndexingRef.current || duplicateScanInFlightRef.current) return;
     duplicateScanInFlightRef.current = true;
     setDuplicateBusy(true);
 
@@ -1778,6 +1781,8 @@ function App() {
       let stalledPasses = 0;
 
       for (let pass = 0; pass < maxPasses; pass += 1) {
+        // A scan started just before indexing must stop before its next full catalog read.
+        if (semanticIndexingRef.current) break;
         const response = await fetch('/api/media/duplicates', {
           credentials: 'same-origin',
         }).catch(() => null);
@@ -1845,6 +1850,7 @@ function App() {
     if (
       uploading ||
       nativeUploadStatus?.active ||
+      (mode === 'background' && semanticIndexingRef.current) ||
       !mediaItems.length ||
       activeModes.has(mode) ||
       (mode === 'background' && (activeModes.size > 0 || aiFullScanInFlightRef.current)) ||
@@ -2781,7 +2787,8 @@ function App() {
     };
 
     const first = window.setTimeout(run, 8_000);
-    const interval = window.setInterval(run, 5 * 60_000);
+    // Duplicates are refreshed on demand; avoid reading the entire catalog every five minutes.
+    const interval = window.setInterval(run, 30 * 60_000);
     document.addEventListener('visibilitychange', run);
 
     return () => {
@@ -5735,7 +5742,7 @@ function App() {
   }
 
   async function syncGoogleDrives(accountIds?: string[], automatic = false) {
-    if (offlineMode) return;
+    if (offlineMode || (automatic && semanticIndexingRef.current)) return;
     if (driveSyncInFlightRef.current || driveSyncing) return;
 
     const requested = accountIds?.length
@@ -5775,7 +5782,7 @@ function App() {
         let pageNumber = 0;
 
         do {
-          if (automatic && document.visibilityState !== 'visible') {
+          if (automatic && (document.visibilityState !== 'visible' || semanticIndexingRef.current)) {
             throw new Error('AUTO_PAUSED');
           }
           pageNumber += 1;
@@ -5836,6 +5843,10 @@ function App() {
       }
 
       await loadPrivateData();
+      // A successful full scan is a reliable checkpoint across app restarts.
+      // Manual sync also counts: no redundant automatic full scan immediately afterwards.
+      try { window.localStorage.setItem('hn-cloud-drive-last-full-sync-v1', String(Date.now())); }
+      catch { /* Optional device hint; never block synchronization. */ }
 
       const summary = newMedia > 0
         ? `Listo · ${newMedia} nuevos · ${updatedMedia} actualizados`
@@ -5919,9 +5930,16 @@ function App() {
         uploading ||
         nativeUploadStatus?.active ||
         aiScanning ||
+        semanticIndexingRef.current ||
         duplicateBusy
       ) return;
 
+      // A full Drive scan rewrites the catalog. Keep it infrequent across
+      // restarts; users can always request an immediate manual synchronization.
+      let lastFullSync = 0;
+      try { lastFullSync = Number(window.localStorage.getItem('hn-cloud-drive-last-full-sync-v1')) || 0; }
+      catch { /* Private browsing may reject localStorage. */ }
+      if (Date.now() - lastFullSync < 4 * 60 * 60_000) return;
       if (Date.now() - foregroundSyncLastAttemptRef.current < 10 * 60_000) return;
       void syncGoogleDrives(undefined, true);
     };
@@ -6016,7 +6034,7 @@ function App() {
   }, []);
 
   async function synchronizeOfflinePhotos(automatic = false) {
-    if (!auth?.authenticated ||
+    if ((automatic && semanticIndexingRef.current) || !auth?.authenticated ||
         offlineSyncActiveRef.current || uploading || nativeUploadStatus?.active) return;
     // Automatic downloads still require confirmed Wi-Fi. Manual downloads may
     // recover from stale Android connectivity indicators after checking the server.
@@ -6110,7 +6128,7 @@ function App() {
   useEffect(() => {
     if (!auth?.authenticated || offlineMode || !offlinePrefs?.enabled || !offlinePrefs.autoWifi) return;
     const attempt = () => {
-      if (!canAutoSyncOnWifi() || document.visibilityState !== 'visible') return;
+      if (semanticIndexingRef.current || !canAutoSyncOnWifi() || document.visibilityState !== 'visible') return;
       if (Date.now() - offlineAutoLastRef.current < 15 * 60_000) return;
       offlineAutoLastRef.current = Date.now();
       queueOfflinePhotoSync(true);
@@ -8105,6 +8123,7 @@ function App() {
       {semanticSessionMounted && (
         <SemanticSearch
           visible={showAiPanel && showSemanticSearch}
+          onIndexingChange={(active) => { semanticIndexingRef.current = active; }}
           items={mediaItems}
           folders={folders}
           onClose={() => closeHistoryLayer('hnSemantic', () => setShowSemanticSearch(false))}
