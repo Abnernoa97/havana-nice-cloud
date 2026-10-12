@@ -94,7 +94,8 @@ class NativeVideoActivity : ComponentActivity() {
     // classified by Media3 instead of this timer.
     private val firstFrameWatchdog = Runnable {
         if (::player.isInitialized && !isFinishing && !firstFrameRendered &&
-            player.playbackState == Player.STATE_BUFFERING) {
+            (player.playbackState == Player.STATE_BUFFERING ||
+                player.playbackState == Player.STATE_READY)) {
             val kind = if (hasValidatedInternet()) VideoFailureKind.STALLED
                 else VideoFailureKind.OFFLINE
             VideoDiagnostics.mark(this, "video:first_frame_timeout", "network=${kind.name}")
@@ -504,7 +505,9 @@ class NativeVideoActivity : ComponentActivity() {
                         buffering.visibility =
                             if (playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
                         handler.removeCallbacks(firstFrameWatchdog)
-                        if (playbackState == Player.STATE_BUFFERING && !firstFrameRendered) {
+                        if (!firstFrameRendered &&
+                            (playbackState == Player.STATE_BUFFERING ||
+                                playbackState == Player.STATE_READY)) {
                             handler.postDelayed(firstFrameWatchdog, 60_000L)
                         }
                         if (playbackState == Player.STATE_READY) {
