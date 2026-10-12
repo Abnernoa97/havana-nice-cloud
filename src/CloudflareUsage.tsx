@@ -60,7 +60,7 @@ export default function CloudflareUsage() {
     return () => { alive.current = false; };
   }, []);
   const refresh = useCallback(async (force = false) => {
-    if (inFlight.current || (!force && Date.now() - lastAttempt.current < 120_000)) return;
+    if (inFlight.current || Date.now() - lastAttempt.current < (force ? 60_000 : 120_000)) return;
     inFlight.current = true;
     lastAttempt.current = Date.now();
     setLoading(true);
@@ -112,7 +112,7 @@ export default function CloudflareUsage() {
       {open && <div className="hnCloudContent">
         <div className="hnCloudHeader">
           <div><b>Durable Objects · UTC</b><small>Solo lectura · cifras de Cloudflare Analytics</small></div>
-          <button type="button" disabled={loading || Date.now() - lastAttempt.current < 60_000}
+          <button type="button" disabled={loading}
             onClick={() => { void refresh(true); }}>
             {loading ? 'Consultando…' : 'Actualizar'}
           </button>
