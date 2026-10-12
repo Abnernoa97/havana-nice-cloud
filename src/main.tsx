@@ -7,6 +7,7 @@ import { recordCloudActivity } from './cloud-activity';
 import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
 import { sameLocalPhotoVersion } from './local-first-cache';
 import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
+import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
 import { observeGalleryMediaResources } from './gallery-resource-telemetry';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './cloud-diagnostics';
 import {
@@ -6002,7 +6003,7 @@ function App() {
   }
 
   async function syncGoogleDrives(accountIds?: string[], automatic = false) {
-    if (offlineMode || (automatic && (semanticIndexingRef.current || aiPanelOpenRef.current))) return;
+    if (offlineMode || (automatic && (semanticIndexingRef.current || aiPanelOpenRef.current || offlineSyncActiveRef.current))) return;
     if (driveSyncInFlightRef.current || driveSyncing) return;
 
     const requested = accountIds?.length
@@ -6186,6 +6187,7 @@ function App() {
       }
       if (
         document.visibilityState !== 'visible' ||
+        offlineSyncActiveRef.current ||
         driveSyncInFlightRef.current ||
         driveSyncing ||
         uploading ||
@@ -6296,7 +6298,10 @@ function App() {
   }, []);
 
   async function synchronizeOfflinePhotos(automatic = false) {
-    if ((automatic && semanticIndexingRef.current) || !auth?.authenticated ||
+    if ((automatic && (
+          semanticIndexingRef.current || aiPanelOpenRef.current ||
+          driveSyncInFlightRef.current || driveSyncing || aiScanning || duplicateBusy
+        )) || !auth?.authenticated ||
         offlineSyncActiveRef.current || uploading || nativeUploadStatus?.active) return;
     // Automatic downloads still require confirmed Wi-Fi. Manual downloads may
     // recover from stale Android connectivity indicators after checking the server.
@@ -6321,6 +6326,10 @@ function App() {
         throw Error('No se pudo comprobar la conexión con HAVANA CLOUD. Tus fotos guardadas siguen disponibles.');
       }
       catalogForSync = liveItems;
+      // An automatic Drive scan may begin during the awaited authenticated
+      // catalog read. Never start bulk local preparation against that moving
+      // catalog. The next idle foreground attempt will try again.
+      if (automatic && driveSyncInFlightRef.current) return;
       if (automatic) {
         // The authoritative online catalog has just been checked. Before
         // repeating thousands of per-photo tasks, cheaply verify receipts,
@@ -6405,9 +6414,25 @@ function App() {
   useEffect(() => {
     if (!auth?.authenticated || offlineMode || !offlinePrefs?.enabled || !offlinePrefs.autoWifi) return;
     const attempt = () => {
-      if (semanticIndexingRef.current || !canAutoSyncOnWifi() || document.visibilityState !== 'visible') return;
-      if (Date.now() - offlineAutoLastRef.current < 15 * 60_000) return;
-      offlineAutoLastRef.current = Date.now();
+      // A busy phone is NOT a completed attempt. Defer silently, do not
+      // consume the 15-minute cooldown; keep all manual actions unchanged.
+      const now = Date.now();
+      if (!canStartAutomaticOfflineSync({
+        authenticated: auth?.authenticated === true,
+        offlineMode,
+        enabled: offlinePrefs.enabled,
+        autoWifi: offlinePrefs.autoWifi,
+        confirmedWifi: canAutoSyncOnWifi(),
+        visible: document.visibilityState === 'visible',
+        offlineSyncBusy: offlineSyncActiveRef.current,
+        driveSyncBusy: driveSyncInFlightRef.current || driveSyncing,
+        uploadBusy: uploading || Boolean(nativeUploadStatus?.active),
+        analysisBusy: semanticIndexingRef.current || aiPanelOpenRef.current ||
+          aiScanning || duplicateBusy,
+        now,
+        lastAttemptAt: offlineAutoLastRef.current,
+      })) return;
+      offlineAutoLastRef.current = now;
       queueOfflinePhotoSync(true);
     };
     const start = window.setTimeout(attempt, 20_000);
@@ -6420,7 +6445,7 @@ function App() {
       window.removeEventListener('online', attempt);
       document.removeEventListener('visibilitychange', attempt);
     };
-  }, [auth?.authenticated, offlineMode, offlinePrefs?.enabled, offlinePrefs?.autoWifi, mediaItems.length, uploading, nativeUploadStatus?.active]);
+  }, [auth?.authenticated, offlineMode, offlinePrefs?.enabled, offlinePrefs?.autoWifi, mediaItems.length, uploading, nativeUploadStatus?.active, driveSyncing, aiScanning, duplicateBusy]);
 
   useEffect(() => {
     if (!auth?.authenticated || !offlineMode) return;
