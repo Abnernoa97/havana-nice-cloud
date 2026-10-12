@@ -2600,11 +2600,14 @@ export default {
           });
         }
 
-        // Create/refresh the logical account root immediately. This makes a newly
-        // authorized Drive visible in HAVANA NICE CLOUD before the first listing
-        // page finishes, and also repairs accounts whose first sync was interrupted.
-        syncStage = 'account-folder';
-        await store.syncDriveBatch(account, rootRemoteId, runId, [], body?.auto === true);
+        // Initialize the account root only on the first page. Every call to
+        // syncDriveBatch reads the complete existing media/folder catalogue;
+        // re-running an empty batch before EACH Drive page doubled those
+        // SQLite reads and wrote an unnecessary catalog revision.
+        if (!body?.pageToken) {
+          syncStage = 'account-folder';
+          await store.syncDriveBatch(account, rootRemoteId, runId, [], body?.auto === true);
+        }
 
         syncStage = 'list';
         const driveUrl = new URL('https://www.googleapis.com/drive/v3/files');
