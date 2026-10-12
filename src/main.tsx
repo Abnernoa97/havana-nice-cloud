@@ -1106,6 +1106,7 @@ function PublicInfoPage({ page }: { page: PublicPage }) {
 function ViewerPhotoSurface({
   item,
   isActive,
+  prepareLocal,
   offlineMode,
   localMode,
   authenticatedItem,
@@ -1114,6 +1115,7 @@ function ViewerPhotoSurface({
 }: {
   item: MediaRecord;
   isActive: boolean;
+  prepareLocal: boolean;
   offlineMode: boolean;
   localMode: LocalThumbnailPermission;
   authenticatedItem?: MediaRecord;
@@ -1126,6 +1128,7 @@ function ViewerPhotoSurface({
   const [loadOriginal, setLoadOriginal] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [localPreview, setLocalPreview] = useState<{ identity: string; url: string | null } | null>(null);
+  const [localThumbnail, setLocalThumbnail] = useState<{ identity: string; url: string | null } | null>(null);
   const originalRequestedRef = useRef(false);
   const [isZoomed, setIsZoomed] = useState(false);
   // Visual-only transition state. Never updated for each finger movement.
@@ -1152,10 +1155,14 @@ function ViewerPhotoSurface({
     authenticatedItem?.driveModifiedAt || authenticatedItem?.uploadedAt || '1',
     authenticatedItem?.trashedAt || '',
   ].join('|');
+  // Only the active slide and its immediate neighbor can prepare media.
+  // These are reads of the same verified photo Cache Storage, with NO network
+  // prefetch. This gives the next slide a decoded photo before the swipe lands.
   useEffect(() => {
-    if (!isActive || !canReadLocal) return;
+    if (!prepareLocal || !canReadLocal) return;
     let cancelled = false;
-    let objectUrl: string | null = null;
+    let previewObjectUrl: string | null = null;
+    let thumbnailObjectUrl: string | null = null;
     const access = localMode === 'offline'
       ? { mode: 'offline' as const, offlineOptIn: true as const }
       : { mode: 'authenticated' as const, sessionConfirmed: true as const, catalogItem: authenticatedItem! };
@@ -1165,20 +1172,39 @@ function ViewerPhotoSurface({
         return;
       }
       if (result.status === 'hit') {
-        objectUrl = result.url;
+        previewObjectUrl = result.url;
         setLocalPreview({ identity: previewIdentity, url: result.url });
       } else {
-        recordCloudActivity('galleryLocalPreviewMiss');
+        // Count only the active photo, not unviewed neighbors.
+        if (isActive) recordCloudActivity('galleryLocalPreviewMiss');
         setLocalPreview({ identity: previewIdentity, url: null });
       }
     }).catch(() => {
       if (!cancelled) setLocalPreview({ identity: previewIdentity, url: null });
     });
+    // A cached thumbnail is a genuine photo immediately available while the
+    // larger cached preview finishes reading/decoding. It MUST NOT trigger a
+    // remote thumbnail request merely because a neighbor is being prepared.
+    void readLocalPhotoObjectUrl(item, 'thumbnail', access).then(result => {
+      if (cancelled) {
+        if (result.status === 'hit') URL.revokeObjectURL(result.url);
+        return;
+      }
+      if (result.status === 'hit') {
+        thumbnailObjectUrl = result.url;
+        setLocalThumbnail({ identity: previewIdentity, url: result.url });
+      } else {
+        setLocalThumbnail({ identity: previewIdentity, url: null });
+      }
+    }).catch(() => {
+      if (!cancelled) setLocalThumbnail({ identity: previewIdentity, url: null });
+    });
     return () => {
       cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+      if (thumbnailObjectUrl) URL.revokeObjectURL(thumbnailObjectUrl);
     };
-  }, [previewIdentity, canReadLocal, isActive]);
+  }, [previewIdentity, canReadLocal, prepareLocal]);
 
   // A catalog version, account or authorization change invalidates decoded
   // viewer state as well as the object URL, preventing a previous photo from
@@ -1190,17 +1216,34 @@ function ViewerPhotoSurface({
     setLoadOriginal(false);
     setImageError(false);
     setLocalPreview(null);
+    setLocalThumbnail(null);
     originalRequestedRef.current = false;
   }, [previewIdentity]);
+
+  // Leaving the small preload window releases decoded layers and cached blob
+  // URLs; no unbounded preloading when swiping through hundreds of photos.
+  useEffect(() => {
+    if (prepareLocal) return;
+    setLocalPreview(null);
+    setLocalThumbnail(null);
+    setDisplayReady(false);
+  }, [prepareLocal]);
 
   // Never load a remote preview before the local receipt is checked.
   // If the catalog is awaiting authentication, do not start a network
   // preview request merely because a cached startup screen exists.
   const localUrl = canReadLocal && localPreview?.identity === previewIdentity
     ? localPreview.url : undefined;
-  const previewSrc = !isActive || localMode === 'pending' ? undefined
-    : !canReadLocal ? displayUrl
-      : localUrl === undefined ? undefined : localUrl || displayUrl;
+  const previewSrc = localMode === 'pending' ? undefined
+    : !canReadLocal ? (isActive ? displayUrl : undefined)
+      : localUrl === undefined ? undefined : localUrl || (isActive ? displayUrl : undefined);
+  // Display a genuine local photo in place of a black slide while the
+  // higher-resolution preview decodes. NEVER load remote thumbnails for
+  // inactive neighbors or unverified online sessions.
+  const placeholderSrc = !prepareLocal || localMode === 'pending' ? undefined
+    : canReadLocal && localThumbnail?.identity === previewIdentity && localThumbnail.url
+      ? localThumbnail.url
+      : isActive && displayFailed ? `/api/media/${encodeURIComponent(item.key)}/thumbnail` : undefined;
 
   const viewRef = useRef({ scale: 1, x: 0, y: 0 });
   // A native gallery reads its viewport once per gesture, not on every
@@ -1453,7 +1496,6 @@ function ViewerPhotoSurface({
     setOriginalReady(false);
     setDisplayReady(false);
     setDisplayFailed(false);
-    setLocalPreview(null);
     setLoadOriginal(false);
     originalRequestedRef.current = false;
     setImageError(false);
@@ -1533,11 +1575,11 @@ function ViewerPhotoSurface({
       }}
       onPointerCancel={() => { mouseRef.current = null; gestureGeometryRef.current = null; }}
     >
-      {isActive && displayFailed && !displayReady && !originalReady && localMode !== 'pending' && (
+      {!displayReady && !originalReady && placeholderSrc && (
         <img
           ref={previewRef}
           className="viewerImage viewerImagePreview"
-          src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+          src={placeholderSrc}
           alt=""
           aria-hidden="true"
           decoding="async"
@@ -1545,7 +1587,7 @@ function ViewerPhotoSurface({
           onLoad={schedulePaint}
         />
       )}
-      {isActive && !originalReady && (
+      {(isActive || (prepareLocal && previewSrc?.startsWith('blob:'))) && !originalReady && (
         <img
           ref={displayRef}
           className={`viewerImage viewerImageDisplay ${displayReady && !originalReady ? 'is-ready' : ''}`}
@@ -7641,6 +7683,7 @@ function App() {
                       <ViewerPhotoSurface
                         item={item}
                         isActive={isActive}
+                        prepareLocal={Math.abs(index - viewerIndex) <= 1}
                         offlineMode={offlineMode}
                         localMode={thumbnailLocalMode}
                         authenticatedItem={onlineCatalogVerified?.get(item.key)}
