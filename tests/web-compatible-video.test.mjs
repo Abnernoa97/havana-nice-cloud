@@ -7,16 +7,17 @@ import {
 
 // Only synthetic IDs. No actual video, Drive, Cloudflare or private accounts.
 const original=Object.freeze({
-  key:'video-original',mimeType:'video/mp4',accountId:'account-a',
+  key:'video-original',name:'20260726_125627.mp4',mimeType:'video/mp4',accountId:'account-a',
   folderKey:'album-a',trashedAt:null,compatibleVideoKey:'video-sdr',
 });
 const alternate=Object.freeze({
-  key:'video-sdr',mimeType:'video/mp4',accountId:'account-a',
+  key:'video-sdr',name:'20260726_125627_compatible.mp4',mimeType:'video/mp4',accountId:'account-a',
   folderKey:'album-a',trashedAt:null,compatibleVideoKey:null,
 });
 const scenarios=[
   ['valid H.264-candidate entry already uploaded',alternate,true],
   ['same video cannot alias itself',original,false],
+  ['unrelated MP4 does not match source filename',{...alternate,name:'another_video.mp4'},false],
   ['alternate is not in catalog',null,false],
   ['alternate is a photo',{...alternate,mimeType:'image/jpeg'},false],
   ['alternate is another video container',{...alternate,mimeType:'video/quicktime'},false],
@@ -60,4 +61,4 @@ assert(!/fetch\s*\(|deleteMedia|trashMedia|registerMedia\(|drive\/v3|refreshGoog
   'link endpoint has no media network transfer, Drive write or destructive operation');
 const nativeSource=readFileSync('android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt','utf8');
 assert(nativeSource.includes('player.setMediaItems('),'old native Media3 accepts web URL payload');
-console.log('PASS: 17 synthetic variant cases and web/native/worker integration protections.');
+console.log('PASS: 18 synthetic variant cases and web/native/worker integration protections.');
