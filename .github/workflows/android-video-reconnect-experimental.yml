@@ -56,9 +56,16 @@ jobs:
           aapt="$(find "$sdk/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           [[ -x "$signer" && -x "$aapt" ]] || { echo 'ERROR: apksigner or aapt tool missing'; exit 1; }
           echo 'PASS: Android SDK signing and package inspection tools found'
-          old_cert="$("$signer" verify --print-certs "$old" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-          new_cert="$("$signer" verify --print-certs "$new" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-          [[ -n "$old_cert" && -n "$new_cert" ]] || { echo 'ERROR: signer certificate fingerprint was not reported'; exit 1; }
+          old_report="$("$signer" verify --print-certs "$old")"
+          new_report="$("$signer" verify --print-certs "$new")"
+          old_cert="$(printf '%s\n' "$old_report" | awk 'tolower($0) ~ /sha-256 digest/ { v=$NF; gsub(/[^0-9A-Fa-f]/,"",v); print tolower(v); exit }')"
+          new_cert="$(printf '%s\n' "$new_report" | awk 'tolower($0) ~ /sha-256 digest/ { v=$NF; gsub(/[^0-9A-Fa-f]/,"",v); print tolower(v); exit }')"
+          if [[ "${#old_cert}" -ne 64 || "${#new_cert}" -ne 64 ]]; then
+            echo "ERROR: unexpected signer output; old digest digits=${#old_cert}, new digest digits=${#new_cert}"
+            printf '%s\n' "$old_report" | sed -E 's/[[:xdigit:]]{20,}/[digest]/g'
+            printf '%s\n' "$new_report" | sed -E 's/[[:xdigit:]]{20,}/[digest]/g'
+            exit 1
+          fi
           [[ "$old_cert" == "$new_cert" ]] || { echo 'ERROR: certificates differ; DO NOT install as update'; exit 1; }
           echo 'PASS: signature matches existing published APK'
           old_meta="$("$aapt" dump badging "$old" | sed -n '1p')"
