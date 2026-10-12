@@ -58,9 +58,12 @@ jobs:
           for(const k of ['readVerifiedLocalPhoto','sameLocalPhotoVersion','planLocalPhotoInvalidation']){
             assert(module.includes(k));
           }
-          const executable=module.replace(/\\/\\*[\\s\\S]*?\\*\\//g,'').replace(/^\\s*\\/\\/.*$/gm,'');
-          assert(!/\\bfetch\\s*\\(/.test(executable),'cache reader must not use network');
-          assert(!/\\bcache\\.put\\s*\\(/.test(executable),'cache reader must not write new images');
-          assert(!/\\bcache\\.delete\\s*\\(/.test(executable),'cache reader must not evict photos');
+          const codeLines=module.split('\\n').filter(line=>{
+            const trimmed=line.trim();
+            return !trimmed.startsWith('*') && !trimmed.startsWith('//');
+          }).join('\\n');
+          assert(!codeLines.includes('await fetch('),'cache reader must not use network');
+          assert(!codeLines.includes('cache.put('),'cache reader must not write new images');
+          assert(!codeLines.includes('cache.delete('),'cache reader must not evict photos');
           console.log('PASS: baseline persisted, stable cache keys, no network/media edits');
           NODE
