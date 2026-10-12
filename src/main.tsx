@@ -4,6 +4,7 @@ import './style.css';
 import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
 import { recordCloudActivity } from './cloud-activity';
+import { observeGalleryMediaResources } from './gallery-resource-telemetry';
 import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
   clearOfflinePhotoCopies, loadOfflineCatalog, loadOfflineCatalogVersion, offlineProgress,
@@ -1647,6 +1648,8 @@ function App() {
   } | null>(null);
   const viewerCarouselRef = useRef<HTMLDivElement>(null);
   const viewerVideoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+  // Passive resource timings do not trigger any gallery or backend requests.
+  useEffect(() => observeGalleryMediaResources(), []);
   // Pausing hidden WebView videos prevents decoding and audio work in the
   // background; playback remains user-controlled on returning to the app.
   useEffect(() => {
@@ -2384,6 +2387,7 @@ function App() {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 9000);
     recordCloudActivity('bootstrapRequests');
+    if (!localCatalog?.etag) recordCloudActivity('bootstrapWithoutEtag');
     const bootstrapResponse = await fetch('/api/bootstrap', {
       credentials: 'same-origin',
       cache: 'no-store',
@@ -2395,6 +2399,11 @@ function App() {
       if (isLatestRead()) setOfflineConnectionInfo('Catálogo: sin respuesta · ' + kind);
       return null;
     }).finally(() => window.clearTimeout(timeout));
+    // Report response outcomes once per request, not SQL cost per response.
+    if (!bootstrapResponse) recordCloudActivity('bootstrapFailed');
+    else if (bootstrapResponse.status === 304) recordCloudActivity('bootstrapNotModified');
+    else if (bootstrapResponse.ok) recordCloudActivity('bootstrapFullResponse');
+    else recordCloudActivity('bootstrapFailed');
     if (bootstrapResponse?.status === 304 && localCatalog) {
       if (isLatestRead()) {
         setOfflineConnectionInfo('');
@@ -2906,36 +2915,9 @@ function App() {
 
   // Opening Centro IA never starts a costly duplicate checksum scan.
 
-  useEffect(() => {
-    if (!auth?.authenticated) return;
-
-    const scanQuietly = () => {
-      if (
-        document.visibilityState === 'visible' &&
-        !showAiPanel &&
-        !uploading &&
-        !nativeUploadStatus?.active
-      ) {
-        void runAiVisualScan(12);
-      }
-    };
-
-    const first = window.setTimeout(scanQuietly, 15_000);
-    const interval = window.setInterval(scanQuietly, 90_000);
-    document.addEventListener('visibilitychange', scanQuietly);
-
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', scanQuietly);
-    };
-  }, [
-    auth?.authenticated,
-    nativeUploadStatus?.active,
-    runAiVisualScan,
-    showAiPanel,
-    uploading,
-  ]);
+  // Similares y Calidad are now strictly opt-in. Preserve cached results,
+  // existing explicit analysis buttons, and the full "Analizar todo" action.
+  // Never download thumbnails on a foreground timer or during gallery browsing.
 
   useEffect(() => {
     if (!showCreateFolder || window.history.state?.hnCreateFolder === true) return;

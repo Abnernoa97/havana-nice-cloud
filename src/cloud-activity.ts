@@ -12,12 +12,21 @@ export type CloudOperation =
   | 'semanticFailedThumbnail'
   | 'duplicateRequests'
   | 'driveSyncPageRequests'
-  | 'bootstrapRequests';
+  | 'bootstrapRequests'
+  | 'bootstrapNotModified'
+  | 'bootstrapFullResponse'
+  | 'bootstrapFailed'
+  | 'bootstrapWithoutEtag'
+  | 'galleryThumbnailResources'
+  | 'galleryPreviewResources'
+  | 'galleryOriginalResources';
 export const CLOUD_OPS_STORAGE = 'hn-cloud-activity-diagnostics-v1';
 const OPERATIONS: CloudOperation[] = [
   'semanticLocalThumbnail', 'semanticOnlineThumbnail', 'semanticEdgeHit',
   'semanticEdgeMiss', 'semanticFailedThumbnail',
   'duplicateRequests', 'driveSyncPageRequests', 'bootstrapRequests',
+  'bootstrapNotModified', 'bootstrapFullResponse', 'bootstrapFailed', 'bootstrapWithoutEtag',
+  'galleryThumbnailResources', 'galleryPreviewResources', 'galleryOriginalResources',
 ];
 export type CloudActivity = {
   date: string;
@@ -47,12 +56,23 @@ export function readCloudActivity(): CloudActivity {
   } catch { /* Private WebViews may disable localStorage */ }
   return blank(date);
 }
-export function recordCloudActivity(kind: CloudOperation, count = 1): void {
-  if (!OPERATIONS.includes(kind) || !Number.isSafeInteger(count) || count <= 0) return;
+export function recordCloudActivityBatch(batch: Partial<Record<CloudOperation, number>>): void {
   try {
+    // One small update for a whole batch of image resources instead of
+    // writing localStorage for every image and blocking Android's UI thread.
     const previous = readCloudActivity();
-    previous.counts[kind] += count;
+    let changed = false;
+    for (const key of OPERATIONS) {
+      const count = batch[key];
+      if (typeof count !== 'number' || !Number.isSafeInteger(count) || count <= 0) continue;
+      previous.counts[key] += count;
+      changed = true;
+    }
+    if (!changed) return;
     previous.updatedAt = new Date().toISOString();
     window.localStorage.setItem(CLOUD_OPS_STORAGE, JSON.stringify(previous));
   } catch { /* diagnostics are strictly optional; never block the gallery */ }
+}
+export function recordCloudActivity(kind: CloudOperation, count = 1): void {
+  recordCloudActivityBatch({ [kind]: count });
 }
