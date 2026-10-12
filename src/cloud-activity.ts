@@ -18,6 +18,9 @@ export type CloudOperation =
   | 'bootstrapFailed'
   | 'bootstrapWithoutEtag'
   | 'galleryThumbnailResources'
+  | 'galleryLocalThumbnailHit'
+  | 'galleryLocalThumbnailMiss'
+  | 'galleryLocalThumbnailFallback'
   | 'galleryPreviewResources'
   | 'galleryOriginalResources';
 export const CLOUD_OPS_STORAGE = 'hn-cloud-activity-diagnostics-v1';
@@ -26,7 +29,8 @@ const OPERATIONS: CloudOperation[] = [
   'semanticEdgeMiss', 'semanticFailedThumbnail',
   'duplicateRequests', 'driveSyncPageRequests', 'bootstrapRequests',
   'bootstrapNotModified', 'bootstrapFullResponse', 'bootstrapFailed', 'bootstrapWithoutEtag',
-  'galleryThumbnailResources', 'galleryPreviewResources', 'galleryOriginalResources',
+  'galleryThumbnailResources', 'galleryLocalThumbnailHit', 'galleryLocalThumbnailMiss',
+  'galleryLocalThumbnailFallback', 'galleryPreviewResources', 'galleryOriginalResources',
 ];
 export type CloudActivity = {
   date: string;
