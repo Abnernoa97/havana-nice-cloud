@@ -1,0 +1,61 @@
+name: HAVANA CLOUD Local First — Fase 05.2 (experimental sin deploy)
+
+on:
+  push:
+    branches:
+      - experimental-local-first-phase-05-02
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync-coordination:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Regression tests — local gallery phases 02, 03 and 04
+        run: |
+          ./node_modules/.bin/esbuild src/local-first-cache.ts --bundle --platform=node --format=esm --outfile=src/local-first-cache-test-build.mjs
+          node tests/local-first-phase02.test.mjs
+          ./node_modules/.bin/esbuild src/local-first-thumbnails.ts --bundle --platform=node --format=esm --outfile=src/local-first-thumbnails-test-build.mjs
+          node tests/local-first-phase03.test.mjs
+          node tests/local-first-phase04.test.mjs
+          node tests/local-first-phase04-no-black-gap.test.mjs
+      - name: Regression test — 05.1 skips already prepared auto sync
+        run: |
+          ./node_modules/.bin/esbuild src/offline-sync-guard.ts --bundle --platform=node --format=esm --outfile=src/offline-sync-guard-test-build.mjs
+          node tests/local-first-phase05-01.test.mjs
+      - name: New 05.2 synthetic sync scheduling tests
+        run: |
+          ./node_modules/.bin/esbuild src/offline-sync-coordination.ts --bundle --platform=node --format=esm --outfile=src/offline-sync-coordination-test-build.mjs
+          node tests/local-first-phase05-02.test.mjs
+      - name: Strict typecheck — pure 05.1 + 05.2 helpers
+        run: npx tsc --ignoreConfig --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler src/offline-sync-guard.ts src/offline-sync-coordination.ts
+      - name: Prevent any newly introduced React/TypeScript errors
+        run: |
+          npx tsc --noEmit -p tsconfig.app.json > /tmp/hn-phase05-02-types.txt 2>&1 || true
+          if grep -E '^src/(offline-sync-coordination\.ts|offline-sync-guard\.ts|cloud-diagnostics\.ts|local-first-cache\.ts|local-first-thumbnails\.ts).*error TS' /tmp/hn-phase05-02-types.txt; then
+            exit 1
+          fi
+          if grep -E '^src/main\.tsx.*error TS' /tmp/hn-phase05-02-types.txt | grep -Ev "error TS2783: 'key' is specified more than once|error TS2741: Property '\[Symbol.iterator\]' is missing in type 'React.TouchList'|error TS18047: 'tile' is possibly 'null'"; then
+            exit 1
+          fi
+      - name: Build web app without publication
+        run: npm run build
+      - name: Verify unchanged Cloudflare Worker typing
+        run: npx tsc --noEmit -p tsconfig.worker.json
+      - name: Confirm multimedia/cache backend and native code untouched
+        run: |
+          git diff --exit-code 734e63805f8ebfdf832e2ef473caaad740b6fae7 HEAD -- worker src/offline.ts src/local-first-cache.ts src/local-first-thumbnails.ts src/offline-sync-guard.ts src/cloud-diagnostics.ts src/style.css public/sw.js android
+          git diff --name-only 734e63805f8ebfdf832e2ef473caaad740b6fae7 HEAD
+          echo "PASS: Only automatic scheduling coordination, synthetic tests, CI and docs changed"

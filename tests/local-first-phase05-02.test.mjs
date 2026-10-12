@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  AUTO_OFFLINE_SYNC_MIN_INTERVAL_MS,
+  canStartAutomaticOfflineSync,
+} from '../src/offline-sync-coordination-test-build.mjs';
+
+// Strictly synthetic: no real photos, Cache Storage, Google accounts, network,
+// active timers, file mutation or Cloudflare operations.
+const baseline = Object.freeze({
+  authenticated: true, offlineMode: false,
+  enabled: true, autoWifi: true, confirmedWifi: true, visible: true,
+  offlineSyncBusy: false, driveSyncBusy: false,
+  uploadBusy: false, analysisBusy: false,
+  now: 1800_000, lastAttemptAt: 0,
+});
+const testCases = [
+  ['idle online Wi-Fi starts', {}, true],
+  ['still running offline prep', {offlineSyncBusy:true}, false],
+  ['Google Drive reconciliation running', {driveSyncBusy:true}, false],
+  ['web/native upload running', {uploadBusy:true}, false],
+  ['visual AI running', {analysisBusy:true}, false],
+  ['app in background', {visible:false}, false],
+  ['no confirmed wifi', {confirmedWifi:false}, false],
+  ['offline snapshot in use', {offlineMode:true}, false],
+  ['signed out', {authenticated:false}, false],
+  ['offline opt-in disabled', {enabled:false}, false],
+  ['automatic wifi disabled', {autoWifi:false}, false],
+  ['just completed auto attempt', {lastAttemptAt:baseline.now-3000}, false],
+  ['cooldown not elapsed', {lastAttemptAt:baseline.now-AUTO_OFFLINE_SYNC_MIN_INTERVAL_MS+1}, false],
+  ['cooldown exactly elapsed', {lastAttemptAt:baseline.now-AUTO_OFFLINE_SYNC_MIN_INTERVAL_MS}, true],
+  ['invalid clock', {now:NaN}, false],
+  ['clock moved backwards', {lastAttemptAt:baseline.now+100}, false],
+  ['negative timestamp', {lastAttemptAt:-1}, false],
+];
+for (const [label, override, expected] of testCases) {
+  assert.equal(canStartAutomaticOfflineSync({...baseline,...override}),expected,label);
+}
+
+// Important retry invariant: deferral must NOT consume cooldown.
+const prior=baseline.lastAttemptAt;
+assert.equal(canStartAutomaticOfflineSync({...baseline,driveSyncBusy:true}),false);
+assert.equal(canStartAutomaticOfflineSync({...baseline,driveSyncBusy:false,lastAttemptAt:prior}),true);
+
+const source=readFileSync('src/main.tsx','utf8');
+const driveStart=source.indexOf('async function syncGoogleDrives(accountIds?: string[], automatic = false)');
+const driveEnd=source.indexOf('// Foreground-only: establish',driveStart);
+assert(driveStart>=0 && driveEnd>driveStart);
+const drive=source.slice(driveStart,driveEnd);
+assert(drive.includes('automatic && (semanticIndexingRef.current || aiPanelOpenRef.current || offlineSyncActiveRef.current)'),
+  'automatic Drive must not begin during active offline photo preparation');
+assert(drive.includes('if (!automatic)'),
+  'manual Drive synchronization must preserve its original path');
+const autoDrive=source.slice(source.indexOf('const runForegroundSync = () => {'),source.indexOf('const initial = window.setTimeout(runForegroundSync,'));
+assert(autoDrive.includes('offlineSyncActiveRef.current'), 'foreground Drive scheduler must respect photo downloads');
+const offlineStart=source.indexOf('async function synchronizeOfflinePhotos(automatic = false)');
+const offlineEnd=source.indexOf('function queueOfflinePhotoSync(automatic = false)',offlineStart);
+assert(offlineStart>=0 && offlineEnd>offlineStart);
+const offline=source.slice(offlineStart,offlineEnd);
+assert(offline.includes('driveSyncInFlightRef.current || driveSyncing || aiScanning || duplicateBusy'),
+  'automatic offline synchronization must respect Drive/AI state');
+assert(offline.includes('const liveItems = await loadPrivateData();'),
+  'authenticated catalogue check must remain');
+assert(offline.includes('if (automatic && driveSyncInFlightRef.current) return;'),
+  're-check an ongoing Drive scan after awaited catalog read');
+assert(offline.includes('const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal);'),
+  'unchanged copy motor is still used for missing/new/modified photos');
+const effect=source.slice(source.indexOf('const attempt = () => {\n      // A busy phone'),source.indexOf('const start = window.setTimeout(attempt, 20_000);'));
+assert(effect.includes('if (!canStartAutomaticOfflineSync({'));
+assert(effect.indexOf('offlineAutoLastRef.current = now;')>effect.indexOf('if (!canStartAutomaticOfflineSync({'),
+  'cooldown must not be consumed by deferred work');
+assert(effect.includes('queueOfflinePhotoSync(true);'));
+assert(source.includes('onClick={() => queueOfflinePhotoSync()}'),
+  'manual user initiated offline sync must stay callable');
+const unchanged=readFileSync('src/offline.ts','utf8');
+assert(unchanged.includes('export async function runOfflinePhotoSync('));
+const guard=readFileSync('src/offline-sync-coordination.ts','utf8');
+assert(!/fetch\s*\(|caches\.delete|cache\.put|indexedDB|googleStore|ctx\.storage/.test(guard),
+  'coordination is pure and has no remote/local destructive I/O');
+console.log('PASS Local First 05.2: 17 synthetic conditions, drive/offline mutual exclusion, retry cooldown, manual sync unchanged.');
