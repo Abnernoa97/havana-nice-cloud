@@ -1600,6 +1600,53 @@ function App() {
       return Number.isFinite(stored) && stored > Date.now() ? stored : 0;
     } catch { return 0; }
   })());
+  // One inexpensive authentication check per ~5 min WHILE an online local
+  // catalog gate is active. This does not query Durable Objects / SQL rows,
+  // and revokes cached-image authorization if the server revokes the session.
+  // Never poll per thumbnail, and never replace an explicit denial with cache.
+  useEffect(() => {
+    if (!auth?.authenticated || !onlineCatalogVerified || offlineMode) return;
+    let disposed = false;
+    let checking = false;
+    let last = Date.now();
+    const verify = () => {
+      if (checking || disposed || document.visibilityState !== 'visible' ||
+          Date.now() - last < 5 * 60_000) return;
+      last = Date.now();
+      checking = true;
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 9000);
+      void fetch('/api/auth/status', {
+        credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+      }).then(async response => {
+        if (disposed) return;
+        if (response.status === 401 || response.status === 403) {
+          setOnlineCatalogVerified(null);
+          clearThumbnailManifest();
+          setAuth(current => current ? { ...current, authenticated: false } : current);
+          return;
+        }
+        if (!response.ok) return; // Network errors use existing offline flow.
+        const status = await response.json() as AuthStatus;
+        if (!disposed && !status.authenticated) {
+          setOnlineCatalogVerified(null);
+          clearThumbnailManifest();
+          setAuth(status);
+        }
+      }).catch(() => undefined).finally(() => {
+        window.clearTimeout(timeout);
+        checking = false;
+      });
+    };
+    const id = window.setInterval(verify, 60_000);
+    document.addEventListener('visibilitychange', verify);
+    return () => {
+      disposed = true;
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', verify);
+    };
+  }, [auth?.authenticated, onlineCatalogVerified, offlineMode]);
+
   const [offlinePrefs, setOfflinePrefs] = useState<(OfflineSettings & {lastSyncedAt: string | null}) | null>(null);
   const [offlineStats, setOfflineStats] = useState<OfflineProgress | null>(null);
   const [offlineSyncDetail, setOfflineSyncDetail] = useState<OfflineSyncProgress | null>(null);
