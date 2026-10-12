@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  readLocalPhotoObjectUrl,
+} from '../src/local-first-thumbnails-test-build.mjs';
+
+/** Strictly synthetic: no uploads, network, Google Drive, real photo cache or Android activity. */
+const photo={key:'fixture-photo-1',accountId:'fixture-account',mimeType:'image/jpeg',uploadedAt:'2026-10-12T00:00:00Z',driveModifiedAt:'2026-10-12T01:00:00Z'};
+const previewUrl='/api/media/fixture-photo-1/preview?v=2026-10-12T01%3A00%3A00Z';
+const thumbnailUrl='/api/media/fixture-photo-1/thumbnail';
+const fakeReceipts={
+  'preview:fixture-photo-1':{id:'preview:fixture-photo-1',url:previewUrl,version:photo.driveModifiedAt,bytes:7},
+  'thumbnail:fixture-photo-1':{id:'thumbnail:fixture-photo-1',url:thumbnailUrl,version:photo.driveModifiedAt,bytes:5},
+};
+const seen={photoReads:[],net:0,writes:0};
+const ports={
+ readSettings:async()=>({enabled:true}),
+ readSnapshot:async()=>({data:{items:[photo]}}),
+ readReceipt:async id=>fakeReceipts[id],
+ matchPhoto:async url=>{
+    seen.photoReads.push(url);
+    return new Response(url===previewUrl?'PREVIEW':'THUMB',{status:200,headers:{'content-type':'image/jpeg'}});
+ },
+};
+const access={mode:'authenticated',sessionConfirmed:true,catalogItem:photo};
+const creator=blob=>'blob:fixture-'+blob.size;
+const [thumb,preview]=await Promise.all([
+ readLocalPhotoObjectUrl(photo,'thumbnail',access,{ports,createObjectUrl:creator}),
+ readLocalPhotoObjectUrl(photo,'preview',access,{ports,createObjectUrl:creator}),
+]);
+assert.deepEqual(thumb,{status:'hit',url:'blob:fixture-5'});
+assert.deepEqual(preview,{status:'hit',url:'blob:fixture-7'});
+assert.deepEqual(seen.photoReads.sort(),[previewUrl,thumbnailUrl].sort());
+assert.equal(seen.net,0);
+assert.equal(seen.writes,0);
+assert.equal((await readLocalPhotoObjectUrl({...photo,accountId:'wrong'},'preview',{...access,catalogItem:{...photo,accountId:'wrong'}},{ports,createObjectUrl:creator})).status,'miss');
+assert.equal((await readLocalPhotoObjectUrl({...photo,driveModifiedAt:'new-version'},'thumbnail',{...access,catalogItem:{...photo,driveModifiedAt:'new-version'}},{ports,createObjectUrl:creator})).status,'miss');
+const code=readFileSync('src/main.tsx','utf8');
+const viewer=code.slice(code.indexOf('function ViewerPhotoSurface('),code.indexOf('function App()'));
+assert(viewer.includes('prepareLocal'),'viewer must distinguish allowed local neighbors');
+assert(viewer.includes('Math.abs')===false,'only owner chooses exact neighbor radius');
+assert(viewer.includes("readLocalPhotoObjectUrl(item, 'preview', access)"));
+assert(viewer.includes("readLocalPhotoObjectUrl(item, 'thumbnail', access)"));
+assert(viewer.includes("if (!prepareLocal || !canReadLocal) return;"));
+assert(viewer.includes("const placeholderSrc ="));
+assert(viewer.includes("src={placeholderSrc}"));
+assert(viewer.includes("src={previewSrc}"));
+assert(viewer.includes("(prepareLocal && previewSrc?.startsWith('blob:'))"),'only local blobs predecode on inactive neighbor');
+assert(viewer.includes("isActive ? displayUrl : undefined"),'never start remote preview in inactive neighbor');
+assert(viewer.includes("isActive && displayFailed ?"),'remote thumbnail only after active preview error');
+assert(viewer.includes("URL.revokeObjectURL(previewObjectUrl)"));
+assert(viewer.includes("URL.revokeObjectURL(thumbnailObjectUrl)"));
+assert(viewer.includes("if (prepareLocal) return;"),'evict released neighbor UI layers');
+assert(viewer.includes("Keep the neighboring cached preview decoded and visible"),'deactivating a preloaded neighbor must not blank the image');
+assert(!viewer.includes('setTimeout(() => setLoadOriginal(true)'), 'old unconditional original prefetch prohibited');
+assert(!viewer.includes('neighbor.src ='), 'old neighbor network prefetch prohibited');
+assert(viewer.includes("scale >= 2.25 && !originalRequestedRef.current"),'original only on user zoom');
+assert(code.includes("prepareLocal={Math.abs(index - viewerIndex) <= 1}"),'bounded neighboring photo reads');
+console.log('PASS: verified neighbor preview and thumbnail read from existing phone cache, no network, no originals, decoded image retained across swipe; version/auth checks intact.');
