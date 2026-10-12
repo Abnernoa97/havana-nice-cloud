@@ -9,6 +9,7 @@ import { sameLocalPhotoVersion } from './local-first-cache';
 import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
 import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from './native-video-cache-recovery';
+import { describeBrowserVideoError, isTargetVideoDecoderProbe } from './video-decoder-audit';
 import { observeGalleryMediaResources } from './gallery-resource-telemetry';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './cloud-diagnostics';
 import {
@@ -1849,6 +1850,7 @@ function App() {
   const [viewerPlaying, setViewerPlaying] = useState(false);
   const [viewerTime, setViewerTime] = useState(0);
   const [viewerDuration, setViewerDuration] = useState(0);
+  const [videoDecoderProbeStatus, setVideoDecoderProbeStatus] = useState('');
   const [viewerControlsVisible, setViewerControlsVisible] = useState(true);
   const [viewerPhotoZoom, setViewerPhotoZoom] = useState(1);
   const [actionMedia, setActionMedia] = useState<MediaRecord | null>(null);
@@ -6983,7 +6985,9 @@ function App() {
 
                   setActionMedia(null);
 
-                  if (isVideo && window.HavanaNativeMedia?.isAvailable?.()) {
+                  // Compare the preexisting browser playback path ONLY for
+                  // the previously working video. All others stay on Media3.
+                  if (isVideo && window.HavanaNativeMedia?.isAvailable?.() && !isTargetVideoDecoderProbe(item)) {
                     const videos = visibleMedia.filter((entry) => entry.mimeType.startsWith('video/'));
                     const nativeIndex = videos.findIndex((entry) => entry.key === item.key);
 
@@ -7017,6 +7021,9 @@ function App() {
 
                   const index = visibleMedia.findIndex((entry) => entry.key === item.key);
                   if (index < 0) return;
+                  if (isTargetVideoDecoderProbe(item)) {
+                    setVideoDecoderProbeStatus('Visor alternativo listo. Toca ▶ para probar este video.');
+                  }
                   viewerNeedsPositionRef.current = true;
                   viewerSettledIndexRef.current = index;
                   setViewerWindowAnchor(index);
@@ -7707,10 +7714,18 @@ function App() {
                             if (isActive) setViewerDuration(duration);
                           }
                         }}
-                        onError={() => {
+                        onError={(event) => {
                           recordDiagnosticAction('webVideoError');
                           recordDiagnosticIssue('Video web', 'Error multimedia');
+                          if (isTargetVideoDecoderProbe(item)) {
+                            setVideoDecoderProbeStatus(describeBrowserVideoError(event.currentTarget.error?.code));
+                          }
                         }}
+                        onLoadedData={() => {
+                          if (isTargetVideoDecoderProbe(item)) {
+                            setVideoDecoderProbeStatus('El visor web pudo decodificar el primer fotograma.');
+                          }
+                        }
                         onCanPlay={(event) => {
                           if (isActive && viewerTime > 0 && Math.abs(event.currentTarget.currentTime - viewerTime) > 0.5) {
                             event.currentTarget.currentTime = viewerTime;
@@ -7721,7 +7736,10 @@ function App() {
                         }}
                         onPlay={() => {
                           if (isActive) setViewerPlaying(true);
-                        }}
+                          if (isTargetVideoDecoderProbe(item)) {
+                            setVideoDecoderProbeStatus('El visor web está reproduciendo este video.');
+                          }
+                        }
                         onPause={() => {
                           if (isActive) {
                             setViewerPlaying(false);
@@ -7743,6 +7761,11 @@ function App() {
                         />
                       )}
 
+                      {isActive && isTargetVideoDecoderProbe(item) && videoDecoderProbeStatus && (
+                        <span className="videoDecoderProbeStatus" role="status">
+                          {videoDecoderProbeStatus}
+                        </span>
+                      )}
                       {isActive && !viewerPlaying && (
                         <span className="viewerPlay" aria-hidden="true">▶</span>
                       )}
