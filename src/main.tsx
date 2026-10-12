@@ -6420,8 +6420,8 @@ function App() {
       if (!canStartAutomaticOfflineSync({
         authenticated: auth?.authenticated === true,
         offlineMode,
-        enabled: offlinePrefs.enabled,
-        autoWifi: offlinePrefs.autoWifi,
+        enabled: offlinePrefs?.enabled === true,
+        autoWifi: offlinePrefs?.autoWifi === true,
         confirmedWifi: canAutoSyncOnWifi(),
         visible: document.visibilityState === 'visible',
         offlineSyncBusy: offlineSyncActiveRef.current,
