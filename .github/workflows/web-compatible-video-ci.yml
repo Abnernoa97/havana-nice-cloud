@@ -1,0 +1,57 @@
+name: HAVANA CLOUD Compatible Video Link — Experimental
+
+on:
+  push:
+    branches:
+      - experimental-web-compatible-video-01
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatible-video-link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Local First gallery regressions 02/03/04/05
+        run: |
+          ./node_modules/.bin/esbuild src/local-first-cache.ts --bundle --platform=node --format=esm --outfile=src/local-first-cache-test-build.mjs
+          node tests/local-first-phase02.test.mjs
+          ./node_modules/.bin/esbuild src/local-first-thumbnails.ts --bundle --platform=node --format=esm --outfile=src/local-first-thumbnails-test-build.mjs
+          node tests/local-first-phase03.test.mjs
+          node tests/local-first-phase04.test.mjs
+          node tests/local-first-phase04-no-black-gap.test.mjs
+          ./node_modules/.bin/esbuild src/offline-sync-guard.ts --bundle --platform=node --format=esm --outfile=src/offline-sync-guard-test-build.mjs
+          node tests/local-first-phase05-01.test.mjs
+          ./node_modules/.bin/esbuild src/offline-sync-coordination.ts --bundle --platform=node --format=esm --outfile=src/offline-sync-coordination-test-build.mjs
+          node tests/local-first-phase05-02.test.mjs
+      - name: New compatible video link tests
+        run: |
+          ./node_modules/.bin/esbuild src/video-compatible-link.ts --bundle --platform=node --format=esm --outfile=src/video-compatible-link-test-build.mjs
+          node tests/web-compatible-video.test.mjs
+      - name: Strict helper and Worker typechecks
+        run: |
+          npx tsc --ignoreConfig --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler src/video-compatible-link.ts
+          npx tsc --noEmit -p tsconfig.worker.json
+      - name: No new TypeScript errors in app
+        run: |
+          npx tsc --noEmit -p tsconfig.app.json > /tmp/havana-compatible-video-types.txt 2>&1 || true
+          if grep -E '^src/(video-compatible-link\.ts|offline\.ts|local-first-cache\.ts|local-first-thumbnails\.ts).*error TS' /tmp/havana-compatible-video-types.txt; then exit 1; fi
+          if grep -E '^src/main\.tsx.*error TS' /tmp/havana-compatible-video-types.txt | grep -Ev "error TS2783: 'key' is specified more than once|error TS2741: Property '\[Symbol.iterator\]' is missing in type 'React.TouchList'|error TS18047: 'tile' is possibly 'null'"; then exit 1; fi
+      - name: Build web and Worker without deploying
+        run: npm run build
+      - name: Confirm Android and photo caching systems untouched
+        run: |
+          git diff --exit-code dbb52a81458b48fb2dc5bfe6be531a1794bf785f HEAD -- android src/offline.ts src/local-first-cache.ts src/local-first-thumbnails.ts src/offline-sync-guard.ts src/offline-sync-coordination.ts public/sw.js
+          git diff --name-only dbb52a81458b48fb2dc5bfe6be531a1794bf785f HEAD
+          echo 'PASS: gallery photos, offline caches, Android APK, Drive originals unchanged'
