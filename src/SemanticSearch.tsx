@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { canAutoSyncOnWifi } from './offline';
+import { recordCloudActivity, type CloudOperation } from './cloud-activity';
 import './semantic-search.css';
 
 interface SearchMedia {
@@ -68,6 +69,7 @@ type WorkerReply =
   | { type: 'complete'; indexed: number; skipped: number; total: number }
   | { type: 'results'; results: SearchResult[]; queryId: string; feedback: Record<string, 'positive' | 'negative'> }
   | { type: 'feedbackSaved'; key: string; relevant: boolean }
+  | { type: 'telemetry'; metric: CloudOperation }
   | { type: 'stage'; message: string }
   | { type: 'error'; message: string; code?: string; detail?: string }
   | { type: 'cleared' };
@@ -140,6 +142,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onInd
     };
     worker.onmessage = (event: MessageEvent<WorkerReply>) => {
       const msg = event.data;
+      if (msg.type === 'telemetry') recordCloudActivity(msg.metric);
       if (msg.type === 'status') setCount({ ready: msg.ready, total: msg.total });
       if (msg.type === 'stage') setStage(msg.message);
       if (msg.type === 'progress') {
