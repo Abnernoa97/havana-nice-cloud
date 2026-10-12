@@ -1299,7 +1299,7 @@ function ViewerPhotoSurface({
     markZoomed(scale);
     // Fetch the original only if the user intentionally zooms beyond the
     // display-size preview. Never fetch originals just by opening/swiping.
-    if (isActive && !offlineMode && scale >= 2.25 && !originalRequestedRef.current) {
+    if (isActive && localMode !== 'pending' && !offlineMode && scale >= 2.25 && !originalRequestedRef.current) {
       originalRequestedRef.current = true;
       recordCloudActivity('galleryOriginalOnDemand');
       setLoadOriginal(true);
