@@ -159,13 +159,13 @@ export default function CloudflareUsage() {
           <strong>Solicitudes por operación · hoy UTC · este teléfono</strong>
           <small>Contadores locales desde esta versión; no son filas SQL facturadas.</small>
           <div>Miniaturas IA desde copia offline: {format(activity.counts.semanticLocalThumbnail)}</div>
-          <div>Miniaturas IA solicitadas online: {format(activity.counts.semanticOnlineThumbnail)}</div>
-          <div>Caché Cloudflare confirmado: {format(activity.counts.semanticEdgeHit)} HIT · {format(activity.counts.semanticEdgeMiss)} MISS</div>
+          <div>Solicitudes fetch de miniaturas IA: {format(activity.counts.semanticOnlineThumbnail)}</div>
+          <div>Cabeceras de caché: {format(activity.counts.semanticEdgeHit)} HIT · {format(activity.counts.semanticEdgeMiss)} MISS</div>
           <div>Miniaturas IA con error HTTP: {format(activity.counts.semanticFailedThumbnail)}</div>
           <div>Consultas Duplicados: {format(activity.counts.duplicateRequests)}</div>
           <div>Páginas de sincronización Drive: {format(activity.counts.driveSyncPageRequests)}</div>
           <div>Comprobaciones de catálogo: {format(activity.counts.bootstrapRequests)}</div>
-          <small>El consumo SQL real se obtiene arriba de Cloudflare Analytics. No puede atribuirse con exactitud a estas operaciones: existen otras solicitudes, dos teléfonos y retraso de métricas.</small>
+          <small>Estos conteos incluyen posibles respuestas de caché HTTP del navegador; no equivalen a solicitudes cobradas. El SQL real se obtiene arriba de Cloudflare Analytics y no puede atribuirse con exactitud por operación: existen otros procesos, dos teléfonos y retraso de métricas.</small>
         </div>
         {usage && <p className="hnCloudFooter">
           {usage.status === 'ready' ? 'Consulta: ' + new Date(usage.updatedAt).toLocaleString('es-MX') + '. ' : ''}
