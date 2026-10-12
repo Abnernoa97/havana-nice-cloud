@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { readCloudflareUsage } from './cloudflare-usage';
+import { googleQuotaChanged } from './account-quota';
 
 interface StoredGoogleAccount {
   id: string;
@@ -2719,11 +2720,16 @@ export default {
           const quotaLimit = about.storageQuota?.limit ? Number(about.storageQuota.limit) : null;
           const quotaUsage = about.storageQuota?.usage ? Number(about.storageQuota.usage) : null;
 
-          await store.upsertGoogleAccount({
-            ...account,
+          const nextQuota = {
             quotaLimit: Number.isFinite(quotaLimit) ? quotaLimit : null,
             quotaUsage: Number.isFinite(quotaUsage) ? quotaUsage : null,
-          });
+          };
+          // Most foreground resumes return the same quota. An identical
+          // Durable Object put would increment catalog revision, causing every
+          // phone's next ETag check to download and scan the complete library.
+          if (googleQuotaChanged(account, nextQuota)) {
+            await store.upsertGoogleAccount({ ...account, ...nextQuota });
+          }
         } catch (error) {
           console.error('Google quota refresh failed', account.email, error);
         }
