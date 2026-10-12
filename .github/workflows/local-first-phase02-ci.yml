@@ -34,7 +34,7 @@ jobs:
           (cd /tmp/hn-phase01 && node tests/local-first-phase01.test.mjs)
           git worktree remove /tmp/hn-phase01
       - name: Typecheck only new cache engine
-        run: npx tsc --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler src/local-first-cache.ts
+        run: npx tsc --ignoreConfig --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler src/local-first-cache.ts
       - name: Bundle synthetic test-only module
         run: ./node_modules/.bin/esbuild src/local-first-cache.ts --bundle --platform=node --format=esm --outfile=src/local-first-cache-test-build.mjs
       - name: Test local cache contract without real data
