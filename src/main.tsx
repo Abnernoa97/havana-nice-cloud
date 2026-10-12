@@ -5,6 +5,7 @@ import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
 import { recordCloudActivity } from './cloud-activity';
 import { observeGalleryMediaResources } from './gallery-resource-telemetry';
+import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './cloud-diagnostics';
 import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
   clearOfflinePhotoCopies, loadOfflineCatalog, loadOfflineCatalogVersion, offlineProgress,
@@ -863,10 +864,14 @@ function GalleryThumbnail({ item }: { item: MediaRecord }) {
     : `${thumbnailBase}${attempt > 0 ? `?retry=${attempt}` : ''}`;
 
   const handleError = () => {
+    recordDiagnosticAction('thumbnailError');
     setReady(false);
 
     if (!isVideo) {
-      if (!useOriginal) setUseOriginal(true);
+      if (!useOriginal) {
+        recordDiagnosticAction('photoOriginalFallback');
+        setUseOriginal(true);
+      }
       return;
     }
 
@@ -881,6 +886,7 @@ function GalleryThumbnail({ item }: { item: MediaRecord }) {
     const jitter = (seed % 5) * 240;
     const delay = VIDEO_THUMBNAIL_RETRY_DELAYS[attempt] + jitter;
 
+    recordDiagnosticAction('videoThumbnailRetry');
     retryTimerRef.current = window.setTimeout(() => {
       retryTimerRef.current = null;
       setAttempt((current) => current + 1);
@@ -1648,6 +1654,8 @@ function App() {
   } | null>(null);
   const viewerCarouselRef = useRef<HTMLDivElement>(null);
   const viewerVideoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+  // Central request/action monitor: local only; no extra backend requests.
+  useEffect(() => installCloudDiagnostics(), []);
   // Passive resource timings do not trigger any gallery or backend requests.
   useEffect(() => observeGalleryMediaResources(), []);
   // Pausing hidden WebView videos prevents decoding and audio work in the
@@ -1869,6 +1877,9 @@ function App() {
     ) return;
 
     activeModes.add(mode);
+    if (mode === 'similar') recordDiagnosticAction('aiSimilarStart');
+    if (mode === 'quality') recordDiagnosticAction('aiQualityStart');
+    if (mode === 'all') recordDiagnosticAction('aiAllStart');
     setAiScanning(true);
     if (mode === 'similar' || mode === 'quality') {
       setAiModuleRunning((previous) => ({ ...previous, [mode]: true }));
@@ -3027,10 +3038,13 @@ function App() {
   }, [showGalleryMenu]);
 
   useEffect(() => {
+    let lastReported = '';
     const readNativeDiagnostic = () => {
       try {
         if (!window.HavanaNativeDiagnostics?.isAvailable?.()) return;
         const report = window.HavanaNativeDiagnostics.getReport?.().trim();
+        if (report && report !== lastReported) recordDiagnosticAction('nativeVideoError');
+        lastReported = report || '';
         setNativeVideoDiagnostic(report || null);
       } catch {
         // Diagnostics are best-effort and must never block the app.
@@ -3231,6 +3245,10 @@ function App() {
           && status.current > 1
           && (previous === null || status.current > previous.current);
         const batchJustCompleted = status.completed && previous?.completed !== true;
+        if (batchJustCompleted) {
+          recordDiagnosticAction(status.error ? 'uploadNativeError' : 'uploadNativeDone');
+          if (status.error) recordDiagnosticIssue('Subida Android', 'Error Android');
+        }
 
         nativeUploadProgressRef.current = {
           current: status.current,
@@ -3489,6 +3507,11 @@ function App() {
     [mediaItems],
   );
   const viewerMedia = viewerIndex !== null ? (visibleMedia[viewerIndex] ?? null) : null;
+  // Counts actual viewer transitions, independent of which tile opened it.
+  useEffect(() => {
+    if (!viewerMedia) return;
+    recordDiagnosticAction(viewerMedia.mimeType.startsWith('video/') ? 'openVideoWeb' : 'openPhoto');
+  }, [viewerMedia?.key]);
   const viewerWindowCenter = viewerIndex === null ? 0 : (viewerWindowAnchor ?? viewerIndex);
   const viewerWindowStart = Math.max(0, viewerWindowCenter - 4);
   const viewerWindowEnd = Math.min(visibleMedia.length, viewerWindowCenter + 5);
@@ -3666,6 +3689,7 @@ function App() {
       return;
     }
 
+    recordDiagnosticAction('uploadWebStart');
     setUploading(true);
     hidePlusMenuWithoutNavigation();
     setUploadMessage('');
@@ -3919,8 +3943,10 @@ function App() {
       setUploadMessage(
         `${files.length} archivo${files.length === 1 ? '' : 's'} subido${files.length === 1 ? '' : 's'}.`,
       );
+      recordDiagnosticAction('uploadWebDone');
       void loadPrivateData();
     } catch (error) {
+      recordDiagnosticAction('uploadWebError');
       setUploadMessage(error instanceof Error ? error.message : 'La subida falló.');
     } finally {
       setUploading(false);
@@ -5553,6 +5579,7 @@ function App() {
   }
 
   function openFolderWithHistory(folderKey: string | null) {
+    if (folderKey) recordDiagnosticAction('openFolder');
     setGallerySearch('');
     setShowGallerySearch(false);
     setShowGalleryMenu(false);
@@ -5729,6 +5756,7 @@ function App() {
       return;
     }
 
+    recordDiagnosticAction('driveSyncStart');
     driveSyncInFlightRef.current = true;
     driveSyncAutomaticRef.current = automatic;
     foregroundSyncLastAttemptRef.current = Date.now();
@@ -6009,6 +6037,7 @@ function App() {
     // Automatic downloads still require confirmed Wi-Fi. Manual downloads may
     // recover from stale Android connectivity indicators after checking the server.
     if (automatic && (offlineMode || !canAutoSyncOnWifi())) return;
+    recordDiagnosticAction('offlineSyncStart');
     offlineSyncActiveRef.current = true;
     const controller = new AbortController();
     offlineAbortRef.current = controller;
@@ -6650,6 +6679,7 @@ function App() {
                     const videos = visibleMedia.filter((entry) => entry.mimeType.startsWith('video/'));
                     const nativeIndex = videos.findIndex((entry) => entry.key === item.key);
 
+                    recordDiagnosticAction('openVideoNative');
                     window.HavanaNativeMedia.openVideos(
                       JSON.stringify({
                         index: Math.max(0, nativeIndex),
@@ -7072,6 +7102,7 @@ function App() {
                 hidePlusMenuWithoutNavigation();
 
                 if (window.HavanaNativeUploads?.isAvailable?.()) {
+                  recordDiagnosticAction('uploadNativeSelected');
                   window.HavanaNativeUploads.pickFiles(
                     currentFolderKey ?? '',
                     currentFolder?.name ?? 'RAÍZ',
@@ -7269,6 +7300,7 @@ function App() {
                   }
                 });
 
+                recordDiagnosticAction('viewerSwipe');
                 setViewerIndex(nextIndex);
                 setViewerPlaying(false);
                 setViewerTime(0);
@@ -7353,6 +7385,10 @@ function App() {
                             });
                             if (isActive) setViewerDuration(duration);
                           }
+                        }}
+                        onError={() => {
+                          recordDiagnosticAction('webVideoError');
+                          recordDiagnosticIssue('Video web', 'Error multimedia');
                         }}
                         onCanPlay={(event) => {
                           if (isActive && viewerTime > 0 && Math.abs(event.currentTarget.currentTime - viewerTime) > 0.5) {

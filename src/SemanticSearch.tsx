@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { canAutoSyncOnWifi } from './offline';
 import { recordCloudActivity, type CloudOperation } from './cloud-activity';
+import { recordDiagnosticAction } from './cloud-diagnostics';
 import './semantic-search.css';
 
 interface SearchMedia {
@@ -135,6 +136,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onInd
   function attachWorker(): Worker {
     const worker = new Worker(new URL('./semantic-search.worker.ts', import.meta.url), { type: 'module' });
     worker.onerror = () => {
+      recordDiagnosticAction('semanticError');
       onIndexingChange(false);
       setError('El motor de búsqueda se detuvo antes de terminar.');
       setDiagnostic({ code: 'WORKER_STOPPED', detail: 'El sistema detuvo el trabajador o no pudo cargar su código.' });
@@ -151,6 +153,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onInd
         setStage('Creando índice visual en este dispositivo…');
       }
       if (msg.type === 'complete') {
+        recordDiagnosticAction('semanticComplete');
         onIndexingChange(false);
         setBusy(null);
         setCount({ ready: msg.indexed, total: msg.total });
@@ -173,6 +176,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onInd
         setCount({ ready: 0, total: safeItems.length }); setStage('Índice local borrado.');
       }
       if (msg.type === 'error') {
+        recordDiagnosticAction('semanticError');
         onIndexingChange(false);
         setBusy(null); setError(msg.message);
         setStage('Modelo detenido; revisa el diagnóstico a continuación.');
@@ -240,11 +244,13 @@ export default function SemanticSearch({ visible, items, folders, onClose, onInd
     if (busy) return;
     setResults([]); setSearched(false); setProgress({ done: 0, total: safeItems.length, skipped: 0, perMinute: 0 });
     if (!workerRef.current) return;
+    recordDiagnosticAction('semanticStart');
     onIndexingChange(true);
     setBusy('index');
     workerRef.current.postMessage({ type: 'index', items: safeItems });
   }
   function stopIndex() {
+    recordDiagnosticAction('semanticPause');
     onIndexingChange(false);
     workerRef.current?.terminate();
     setBusy(null);
