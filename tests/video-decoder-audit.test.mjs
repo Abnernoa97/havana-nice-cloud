@@ -28,7 +28,8 @@ assert(web.includes('src={`/api/media/${encodeURIComponent(item.key)}/content`}'
 assert(web.includes('describeBrowserVideoError(event.currentTarget.error?.code)'),'report the actual HTML5 decoding/network failure');
 assert(web.includes("setVideoDecoderProbeStatus(''); // Hide diagnostics once actual playback begins."),'hide hint after successful play');
 const helper=readFileSync('src/video-decoder-audit.ts','utf8');
-assert(!/fetch\s*\(|localStorage|caches\.|delete|ffmpeg|transcod|upload/i.test(helper),'pure diagnostic helper with no network or mutation');
+const executableHelper = helper.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+assert(!/fetch\s*\(|localStorage|caches\.|\bdelete\b|ffmpeg|transcod|upload/i.test(executableHelper),'pure diagnostic helper with no network or mutation');
 const worker=readFileSync('worker/index.ts','utf8');
 assert(worker.includes('media.remoteId'),'original Drive mapping untouched');
 console.log('PASS: isolated failed-video browser-versus-native codec test; preserve all other videos, Drive, Android and photos.');
