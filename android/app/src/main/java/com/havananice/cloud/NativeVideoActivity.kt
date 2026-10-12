@@ -228,6 +228,32 @@ class NativeVideoActivity : ComponentActivity() {
         setContentView(root)
     }
 
+    // Android 16 on vivo V2333 has reported a MediaCodec.setOutputSurface
+    // race against a codec already in the Released state. Restrict the
+    // synchronous-codec workaround to this observed device, so all other
+    // phones keep their existing playback performance.
+    private fun needsSynchronousCodecWorkaround(): Boolean =
+        android.os.Build.MANUFACTURER.equals("vivo", ignoreCase = true) &&
+            android.os.Build.MODEL.equals("V2333", ignoreCase = true) &&
+            android.os.Build.VERSION.SDK_INT >= 36
+
+    private fun hasReleasedCodecSurfaceError(error: Throwable): Boolean {
+        var cause: Throwable? = error
+        var depth = 0
+        while (cause != null && depth < 10) {
+            val detail = cause.message.orEmpty()
+            if (cause is IllegalStateException &&
+                detail.contains("Released state", ignoreCase = true) &&
+                (detail.contains("surface", ignoreCase = true) ||
+                    detail.contains("setOutputSurface", ignoreCase = true))) {
+                return true
+            }
+            cause = cause.cause
+            depth += 1
+        }
+        return false
+    }
+
     private fun buildPlayer(
         loadControl: DefaultLoadControl,
         preferSoftwareDecoder: Boolean,
@@ -235,6 +261,11 @@ class NativeVideoActivity : ComponentActivity() {
         val renderersFactory = DefaultRenderersFactory(this)
             .setEnableDecoderFallback(true)
             .apply {
+                if (needsSynchronousCodecWorkaround()) {
+                    // Prevent asynchronous MediaCodec surface operations from
+                    // racing with codec release on this affected vivo model.
+                    forceDisableMediaCodecAsynchronousQueueing()
+                }
                 if (preferSoftwareDecoder) {
                     setMediaCodecSelector(MediaCodecSelector.PREFER_SOFTWARE)
                 }
@@ -261,6 +292,10 @@ class NativeVideoActivity : ComponentActivity() {
             error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
             error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
 
+        // This surfaces as "Unexpected runtime error", not a decoder error.
+        // On the reported vivo, retry only once with a fresh synchronous
+        // player and software decoder. Do not loop on other phones or errors.
+        if (needsSynchronousCodecWorkaround() && hasReleasedCodecSurfaceError(error)) return true
         if (!decoderError) return false
 
         val message = buildString {
@@ -289,6 +324,7 @@ class NativeVideoActivity : ComponentActivity() {
         }
 
         softwareFallbackAttemptedKeys.add(item.key)
+        val surfaceReleased = hasReleasedCodecSurfaceError(error)
 
         val retryIndex = player.currentMediaItemIndex
             .takeIf { it in playlistItems.indices }
@@ -298,8 +334,8 @@ class NativeVideoActivity : ComponentActivity() {
 
         VideoDiagnostics.mark(
             this,
-            "video:software_decoder_fallback",
-            "index=${retryIndex};position=${retryPosition};name=${item.name.take(120)};errorCode=${error.errorCode}",
+            if (surfaceReleased) "video:released_surface_recovery" else "video:software_decoder_fallback",
+            "index=${retryIndex};position=${retryPosition};errorCode=${error.errorCode};syncCodec=${needsSynchronousCodecWorkaround()}",
         )
 
         android.widget.Toast.makeText(
@@ -344,6 +380,11 @@ class NativeVideoActivity : ComponentActivity() {
             refreshVideoChrome()
             player.prepare()
             player.playWhenReady = shouldPlay
+            VideoDiagnostics.mark(
+                this,
+                "video:decoder_recovery_prepared",
+                "syncCodec=${needsSynchronousCodecWorkaround()};software=true",
+            )
         }.onFailure { fallbackError ->
             VideoDiagnostics.recordThrowable(
                 this,
@@ -1067,7 +1108,14 @@ class NativeVideoActivity : ComponentActivity() {
         handler.removeCallbacksAndMessages(null)
 
         if (::player.isInitialized) {
-            player.release()
+            // Detach UI output first: don't leave a SurfaceView pointing at
+            // a player/codec that has already been released.
+            runCatching {
+                if (::playerView.isInitialized) playerView.player = null
+            }
+            runCatching { player.release() }.onFailure { error ->
+                VideoDiagnostics.recordThrowable(this, "video:release_failed", error)
+            }
         }
 
         if (::simpleCache.isInitialized) {
