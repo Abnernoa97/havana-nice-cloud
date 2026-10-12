@@ -47,7 +47,7 @@ assert.equal(d.actions.openVideoNative,1);
 assert.equal(d.actions.openFolder,1);
 assert.equal(d.requests.bootstrap.requests,1);
 assert.equal(d.requests.bootstrap.http304,1);
-assert.equal(d.requests.imageThumbnail.requests,1);
+assert.equal(d.requests.imageThumbnail.requests,2); // one success and one network error
 assert.equal(d.requests.imageThumbnail.networkErrors,1);
 assert.equal(d.requests.imagePreview.http4xx,1);
 assert.equal(d.requests.duplicateScan.http5xx,1);
