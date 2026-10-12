@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 
 GRADLE_VERSION="8.11.1"
 CMDLINE_TOOLS_VERSION="15859902"
-OUT_NAME="HAVANA-NICE-CLOUD-Media3-v1.1.15-debug.apk"
+OUT_NAME="HAVANA-NICE-CLOUD-Media3-v1.1.16-debug.apk"
 LOCAL_SDK="$ROOT_DIR/.android-sdk"
 
 if [[ -z "${ANDROID_SDK_ROOT:-}" && -n "${ANDROID_HOME:-}" ]]; then
