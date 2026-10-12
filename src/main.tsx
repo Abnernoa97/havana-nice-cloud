@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
+import { recordCloudActivity } from './cloud-activity';
 import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
   clearOfflinePhotoCopies, loadOfflineCatalog, loadOfflineCatalogVersion, offlineProgress,
@@ -1787,6 +1788,7 @@ function App() {
       for (let pass = 0; pass < maxPasses; pass += 1) {
         // A scan started just before indexing must stop before its next full catalog read.
         if (semanticIndexingRef.current) break;
+        recordCloudActivity('duplicateRequests');
         const response = await fetch('/api/media/duplicates', {
           credentials: 'same-origin',
         }).catch(() => null);
@@ -2381,6 +2383,7 @@ function App() {
     >().catch(() => null);
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 9000);
+    recordCloudActivity('bootstrapRequests');
     const bootstrapResponse = await fetch('/api/bootstrap', {
       credentials: 'same-origin',
       cache: 'no-store',
@@ -5706,6 +5709,7 @@ function App() {
     const timeout = window.setTimeout(() => controller.abort(), 30000);
 
     try {
+      recordCloudActivity('driveSyncPageRequests');
       return await fetch('/api/google/sync', {
         method: 'POST',
         credentials: 'same-origin',
