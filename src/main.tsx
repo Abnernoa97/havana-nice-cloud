@@ -9,6 +9,7 @@ import { sameLocalPhotoVersion } from './local-first-cache';
 import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
 import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from './native-video-cache-recovery';
+import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from './video-web-probe';
 import { observeGalleryMediaResources } from './gallery-resource-telemetry';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './cloud-diagnostics';
 import {
@@ -1847,6 +1848,8 @@ function App() {
   // The absolute scroll positions remain identical to the full carousel.
   const [viewerWindowAnchor, setViewerWindowAnchor] = useState<number | null>(null);
   const [viewerPlaying, setViewerPlaying] = useState(false);
+  // Diagnostic UI is shown only for the one previously working HEVC video.
+  const [videoWebProbeResult, setVideoWebProbeResult] = useState<{key: string; message: string} | null>(null);
   const [viewerTime, setViewerTime] = useState(0);
   const [viewerDuration, setViewerDuration] = useState(0);
   const [viewerControlsVisible, setViewerControlsVisible] = useState(true);
@@ -6983,7 +6986,8 @@ function App() {
 
                   setActionMedia(null);
 
-                  if (isVideo && window.HavanaNativeMedia?.isAvailable?.()) {
+                  if (isVideo && window.HavanaNativeMedia?.isAvailable?.() &&
+                      !shouldProbeWithExistingWebViewer(item, true)) {
                     const videos = visibleMedia.filter((entry) => entry.mimeType.startsWith('video/'));
                     const nativeIndex = videos.findIndex((entry) => entry.key === item.key);
 
@@ -7017,6 +7021,10 @@ function App() {
 
                   const index = visibleMedia.findIndex((entry) => entry.key === item.key);
                   if (index < 0) return;
+                  if (isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.()) {
+                    setVideoWebProbeResult({key: item.key, message: 'Prueba web: toca ▶ para comprobar si este visor reproduce el video.'});
+                    recordDiagnosticAction('openVideoWeb');
+                  }
                   viewerNeedsPositionRef.current = true;
                   viewerSettledIndexRef.current = index;
                   setViewerWindowAnchor(index);
@@ -7707,9 +7715,14 @@ function App() {
                             if (isActive) setViewerDuration(duration);
                           }
                         }}
-                        onError={() => {
+                        onError={(event) => {
                           recordDiagnosticAction('webVideoError');
                           recordDiagnosticIssue('Video web', 'Error multimedia');
+                          if (isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.()) {
+                            const video = event.currentTarget;
+                            setVideoWebProbeResult({key:item.key,
+                              message: describeWebVideoError(video.error?.code, video.networkState, video.readyState)});
+                          }
                         }}
                         onCanPlay={(event) => {
                           if (isActive && viewerTime > 0 && Math.abs(event.currentTarget.currentTime - viewerTime) > 0.5) {
@@ -7721,6 +7734,12 @@ function App() {
                         }}
                         onPlay={() => {
                           if (isActive) setViewerPlaying(true);
+                        }}
+                        onPlaying={() => {
+                          if (isActive && isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.()) {
+                            setVideoWebProbeResult({key:item.key,
+                              message:'Prueba web: reproduciendo correctamente con el visor existente.'});
+                          }
                         }}
                         onPause={() => {
                           if (isActive) {
@@ -7743,6 +7762,11 @@ function App() {
                         />
                       )}
 
+                      {isActive && isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.() && (
+                        <small role="status" aria-live="polite" style={{position:'absolute',top:14,left:12,right:12,zIndex:5,padding:'8px 10px',borderRadius:8,background:'rgba(0,0,0,.78)',color:'#fff',fontSize:12,lineHeight:1.35}}>
+                          {videoWebProbeResult?.key === item.key ? videoWebProbeResult.message : 'Prueba de reproducción web (solo este video).'}
+                        </small>
+                      )}
                       {isActive && !viewerPlaying && (
                         <span className="viewerPlay" aria-hidden="true">▶</span>
                       )}
