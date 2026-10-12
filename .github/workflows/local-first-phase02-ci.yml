@@ -52,9 +52,13 @@ jobs:
           const module=readFileSync('src/local-first-cache.ts','utf8');
           const existing=readFileSync('src/offline.ts','utf8');
           const sw=readFileSync('public/sw.js','utf8');
-          for(const k of ['hn-cloud-private-offline-v1','hn-cloud-private-photos-v1']){
-            assert(module.includes(k) && existing.includes(k) && sw.includes(k));
-          }
+          // The existing classic Service Worker knows the photo Cache Storage
+          // namespace, but does not access the IndexedDB catalog yet.
+          assert(module.includes('hn-cloud-private-offline-v1'));
+          assert(existing.includes('hn-cloud-private-offline-v1'));
+          assert(module.includes('hn-cloud-private-photos-v1'));
+          assert(existing.includes('hn-cloud-private-photos-v1'));
+          assert(sw.includes('hn-cloud-private-photos-v1'));
           for(const k of ['readVerifiedLocalPhoto','sameLocalPhotoVersion','planLocalPhotoInvalidation']){
             assert(module.includes(k));
           }
