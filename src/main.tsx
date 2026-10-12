@@ -4,6 +4,8 @@ import './style.css';
 import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
 import { recordCloudActivity } from './cloud-activity';
+import { readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
+import { sameLocalPhotoVersion } from './local-first-cache';
 import { observeGalleryMediaResources } from './gallery-resource-telemetry';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './cloud-diagnostics';
 import {
@@ -845,27 +847,122 @@ function compareFolderDisplayOrder(a: FolderRecord, b: FolderRecord) {
 
 const VIDEO_THUMBNAIL_RETRY_DELAYS = [2500, 6000, 12000, 25000, 45000, 90000];
 
-function GalleryThumbnail({ item }: { item: MediaRecord }) {
+type LocalThumbnailPermission = 'online' | 'offline' | 'pending' | null;
+
+/** Every album cover and gallery tile goes through this one component.
+ * Online local thumbnails require a server-confirmed catalog record.
+ * Offline thumbnails require the user's existing opt-in/saved snapshot.
+ * Missing/unverified images retain the exact original network fallback.
+ */
+function GalleryThumbnail({
+  item,
+  localMode,
+  authenticatedItem,
+}: {
+  item: MediaRecord;
+  localMode: LocalThumbnailPermission;
+  authenticatedItem?: MediaRecord;
+}) {
   const isVideo = item.mimeType.startsWith('video/');
   const [attempt, setAttempt] = useState(0);
   const [ready, setReady] = useState(false);
   const [useOriginal, setUseOriginal] = useState(false);
   const retryTimerRef = useRef<number | null>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const [localResult, setLocalResult] = useState<{ identity: string; url: string | null } | null>(null);
 
   useEffect(() => () => {
-    if (retryTimerRef.current !== null) {
-      window.clearTimeout(retryTimerRef.current);
-    }
+    if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
   }, []);
 
+  const canReadLocal = !isVideo && !item.trashedAt &&
+    (localMode === 'offline' || (
+      localMode === 'online' && authenticatedItem !== undefined &&
+      sameLocalPhotoVersion(item, authenticatedItem) &&
+      !authenticatedItem.trashedAt
+    ));
+  const identity = [
+    item.key, item.accountId, item.mimeType,
+    item.driveModifiedAt || item.uploadedAt || '1',
+    localMode || 'remote',
+    authenticatedItem?.key || '',
+    authenticatedItem?.accountId || '',
+    authenticatedItem?.mimeType || '',
+    authenticatedItem?.driveModifiedAt || authenticatedItem?.uploadedAt || '1',
+    authenticatedItem?.trashedAt || '',
+    item.trashedAt || '',
+  ].join('|');
+
+  useEffect(() => {
+    if (!canReadLocal) return;
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    let observer: IntersectionObserver | null = null;
+    const start = () => {
+      observer?.disconnect();
+      observer = null;
+      const access = localMode === 'offline'
+        ? { mode: 'offline' as const, offlineOptIn: true as const }
+        : { mode: 'authenticated' as const, sessionConfirmed: true as const, catalogItem: authenticatedItem! };
+      void readLocalThumbnailObjectUrl(item, access).then(result => {
+        if (cancelled) {
+          if (result.status === 'hit') URL.revokeObjectURL(result.url);
+          return;
+        }
+        if (result.status === 'hit') {
+          objectUrl = result.url;
+          setLocalResult({ identity, url: result.url });
+        } else {
+          recordCloudActivity('galleryLocalThumbnailMiss');
+          setLocalResult({ identity, url: null });
+        }
+      }).catch(() => {
+        if (!cancelled) setLocalResult({ identity, url: null });
+      });
+    };
+
+    // Only check visible/nearby thumbnails. Avoid opening thousands of
+    // IndexedDB transactions for an album that hasn't been scrolled into view.
+    const image = imageRef.current;
+    if (!image || typeof IntersectionObserver === 'undefined') {
+      start();
+    } else {
+      observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) start();
+      }, { rootMargin: '500px' });
+      observer.observe(image);
+    }
+
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [identity, canReadLocal]);
+
   const thumbnailBase = `/api/media/${encodeURIComponent(item.key)}/thumbnail`;
-  const src = useOriginal
+  const remoteSrc = useOriginal
     ? `/api/media/${encodeURIComponent(item.key)}/content`
     : `${thumbnailBase}${attempt > 0 ? `?retry=${attempt}` : ''}`;
+  const localUrl = canReadLocal && localResult?.identity === identity
+    ? localResult.url : undefined;
+  // undefined = wait for nearby local verification; null = verified miss.
+  // Never start a remote image request before this lookup has finished.
+  const src = localMode === 'pending' && !isVideo ? undefined
+    : !canReadLocal ? remoteSrc
+      : localUrl === undefined ? undefined : localUrl || remoteSrc;
 
   const handleError = () => {
     recordDiagnosticAction('thumbnailError');
     setReady(false);
+
+    if (src?.startsWith('blob:')) {
+      // One corrupt local photo must not poison the entire gallery or trigger
+      // original-size downloads. First fall back to the prior thumbnail path.
+      recordCloudActivity('galleryLocalThumbnailFallback');
+      setLocalResult({ identity, url: null });
+      return;
+    }
 
     if (!isVideo) {
       if (!useOriginal) {
@@ -875,12 +972,7 @@ function GalleryThumbnail({ item }: { item: MediaRecord }) {
       return;
     }
 
-    if (
-      attempt >= VIDEO_THUMBNAIL_RETRY_DELAYS.length ||
-      retryTimerRef.current !== null
-    ) {
-      return;
-    }
+    if (attempt >= VIDEO_THUMBNAIL_RETRY_DELAYS.length || retryTimerRef.current !== null) return;
 
     const seed = item.key.charCodeAt(item.key.length - 1) || 0;
     const jitter = (seed % 5) * 240;
@@ -895,6 +987,7 @@ function GalleryThumbnail({ item }: { item: MediaRecord }) {
 
   return (
     <img
+      ref={imageRef}
       className={`galleryThumbImage ${ready ? 'is-ready' : 'is-pending'}`}
       src={src}
       alt=""
@@ -902,7 +995,10 @@ function GalleryThumbnail({ item }: { item: MediaRecord }) {
       loading="lazy"
       decoding="async"
       draggable={false}
-      onLoad={() => setReady(true)}
+      onLoad={() => {
+        setReady(true);
+        if (src?.startsWith('blob:')) recordCloudActivity('galleryLocalThumbnailHit');
+      }}
       onError={handleError}
     />
   );
@@ -1496,6 +1592,11 @@ function App() {
 
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [offlineMode, setOfflineMode] = useState(false);
+  // Only a successful, authenticated /api/bootstrap (200 or 304) grants
+  // cache-first thumbnail access while online. Never trust the optimistic
+  // saved-catalog state at startup before the server answers.
+  const [onlineCatalogVerified, setOnlineCatalogVerified] = useState<Map<string, MediaRecord> | null>(null);
+  const [awaitingOnlineSession, setAwaitingOnlineSession] = useState(false);
   // Read-only, device-local diagnosis of private API access; no secrets or tokens.
   const [offlineConnectionInfo, setOfflineConnectionInfo] = useState('');
   // Cloudflare's free Durable Object row quota resets at midnight UTC.
@@ -1506,6 +1607,53 @@ function App() {
       return Number.isFinite(stored) && stored > Date.now() ? stored : 0;
     } catch { return 0; }
   })());
+  // One inexpensive authentication check per ~5 min WHILE an online local
+  // catalog gate is active. This does not query Durable Objects / SQL rows,
+  // and revokes cached-image authorization if the server revokes the session.
+  // Never poll per thumbnail, and never replace an explicit denial with cache.
+  useEffect(() => {
+    if (!auth?.authenticated || !onlineCatalogVerified || offlineMode) return;
+    let disposed = false;
+    let checking = false;
+    let last = Date.now();
+    const verify = () => {
+      if (checking || disposed || document.visibilityState !== 'visible' ||
+          Date.now() - last < 5 * 60_000) return;
+      last = Date.now();
+      checking = true;
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 9000);
+      void fetch('/api/auth/status', {
+        credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+      }).then(async response => {
+        if (disposed) return;
+        if (response.status === 401 || response.status === 403) {
+          setOnlineCatalogVerified(null);
+          clearThumbnailManifest();
+          setAuth(current => current ? { ...current, authenticated: false } : current);
+          return;
+        }
+        if (!response.ok) return; // Network errors use existing offline flow.
+        const status = await response.json() as AuthStatus;
+        if (!disposed && !status.authenticated) {
+          setOnlineCatalogVerified(null);
+          clearThumbnailManifest();
+          setAuth(status);
+        }
+      }).catch(() => undefined).finally(() => {
+        window.clearTimeout(timeout);
+        checking = false;
+      });
+    };
+    const id = window.setInterval(verify, 60_000);
+    document.addEventListener('visibilitychange', verify);
+    return () => {
+      disposed = true;
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', verify);
+    };
+  }, [auth?.authenticated, onlineCatalogVerified, offlineMode]);
+
   const [offlinePrefs, setOfflinePrefs] = useState<(OfflineSettings & {lastSyncedAt: string | null}) | null>(null);
   const [offlineStats, setOfflineStats] = useState<OfflineProgress | null>(null);
   const [offlineSyncDetail, setOfflineSyncDetail] = useState<OfflineSyncProgress | null>(null);
@@ -2417,6 +2565,8 @@ function App() {
     else recordCloudActivity('bootstrapFailed');
     if (bootstrapResponse?.status === 304 && localCatalog) {
       if (isLatestRead()) {
+        setOnlineCatalogVerified(new Map(localCatalog.data.items.map(item => [item.key, item])));
+        clearThumbnailManifest();
         setOfflineConnectionInfo('');
         setOfflineMode(false);
         // Already loaded in memory? Avoid resetting list/scroll/selection.
@@ -2429,6 +2579,8 @@ function App() {
       return localCatalog.data.items;
     }
     if (bootstrapResponse && !bootstrapResponse.ok && isLatestRead()) {
+      // Never allow the transient local-first gate to survive an auth error.
+      if (bootstrapResponse.status === 401 || bootstrapResponse.status === 403) setOnlineCatalogVerified(null);
       const detail = await bootstrapResponse.clone().json().catch(() => null) as
         { error?: string; stage?: string; reason?: string } | null;
       const stage = detail?.error === 'bootstrap_storage_read_failed' &&
@@ -2474,6 +2626,8 @@ function App() {
       try { window.localStorage.removeItem('hn-cloud-quota-until'); } catch { /* optional */ }
       setOfflineConnectionInfo('');
       setOfflineMode(false);
+      setOnlineCatalogVerified(new Map(data.items.map(item => [item.key, item])));
+      clearThumbnailManifest();
       liveCatalogRef.current = {
         data,
         etag: bootstrapResponse.headers.get('etag'),
@@ -3084,6 +3238,15 @@ function App() {
       const cached = previous?.data;
       if (cached) {
         liveCatalogRef.current = previous;
+        // The verified offline snapshot only exists for explicit opt-in.
+        // Load the existing setting before first gallery render, so cached
+        // images are considered immediately after online authentication.
+        const existingOfflinePrefs = await offlineSettings().catch(() => null);
+        if (existingOfflinePrefs) setOfflinePrefs(existingOfflinePrefs);
+        // Withhold online thumbnail requests while restoring an existing
+        // offline catalog; the server still must confirm session/canonical
+        // catalog before a local-first image can be exposed.
+        if (navigator.onLine) setAwaitingOnlineSession(true);
         setAuth({ configured: true, authenticated: true });
         setOfflineMode(!navigator.onLine);
         setGoogleStatus(cached.google);
@@ -3106,7 +3269,8 @@ function App() {
 
         if (status.authenticated) {
           setAuth(status);
-          await loadPrivateData();
+          try { await loadPrivateData(); }
+          finally { setAwaitingOnlineSession(false); }
           return;
         }
 
@@ -3132,7 +3296,8 @@ function App() {
               }
 
               setAuth({ configured: true, authenticated: true });
-              await loadPrivateData();
+              try { await loadPrivateData(); }
+              finally { setAwaitingOnlineSession(false); }
               return;
             }
 
@@ -3140,8 +3305,12 @@ function App() {
           }
         }
 
+        setOnlineCatalogVerified(null);
+        clearThumbnailManifest();
+        setAwaitingOnlineSession(false);
         setAuth(status);
       } catch {
+        setAwaitingOnlineSession(false);
         // Offline access is explicit opt-in on this device. Never override an
         // authoritative unauthenticated server response with a local snapshot.
         try {
@@ -3329,6 +3498,14 @@ function App() {
   const trashViewerItem = trashViewerKey
     ? trashItems.find((item) => item.key === trashViewerKey) ?? null
     : null;
+  // Existing Smart Offline Sync opt-in controls whether the very same copies
+  // can be used for faster thumbnails while online. Videos keep their path.
+  const thumbnailLocalMode: LocalThumbnailPermission = !auth?.authenticated
+    ? null : offlineMode
+      ? (offlinePrefs?.enabled ? 'offline' : null)
+      : awaitingOnlineSession ? 'pending'
+        : onlineCatalogVerified && offlinePrefs?.enabled ? 'online' : null;
+
   const currentFolder = useMemo(
     () => folders.find((folder) => folder.key === currentFolderKey) ?? null,
     [folders, currentFolderKey],
@@ -6172,6 +6349,8 @@ function App() {
           ? 'Sesión confirmada · consultando catálogo…'
           : 'Sesión no autenticada · recuperación de acceso necesaria');
         if (!status.authenticated) {
+          setOnlineCatalogVerified(null);
+          clearThumbnailManifest();
           setAuth(status);
           setOfflineMode(false);
           return;
@@ -6247,6 +6426,8 @@ function App() {
     setOfflinePrefs(null);
     setOfflineStats(null);
     setOfflineMode(false);
+    setOnlineCatalogVerified(null);
+    clearThumbnailManifest();
 
     setAuth((current) => current ? { ...current, authenticated: false } : current);
     setGoogleAccounts([]);
@@ -6515,7 +6696,7 @@ function App() {
             } as CSSProperties}
             aria-hidden="true"
           >
-            <GalleryThumbnail item={dragItem} />
+            <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(dragItem.key)} item={dragItem} />
             {dragItem.mimeType.startsWith('video/') && (
               <span className="videoThumbPlay" aria-hidden="true">▶</span>
             )}
@@ -6550,7 +6731,7 @@ function App() {
             <span className={'folderPreview albumCover albumCover-' + Math.max(1, dragMedia.length)}>
               {dragMedia.length ? (
                 dragMedia.map((preview) => (
-                  <GalleryThumbnail key={preview.key} item={preview} />
+                  <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(preview.key)} key={preview.key} item={preview} />
                 ))
               ) : (
                 <span className="emptyAlbumGlyph">
@@ -6610,7 +6791,7 @@ function App() {
               >
                 {previewMedia.length ? (
                   previewMedia.map((preview) => (
-                    <GalleryThumbnail key={preview.key} item={preview} />
+                    <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(preview.key)} key={preview.key} item={preview} />
                   ))
                 ) : (
                   <span className="emptyAlbumGlyph">
@@ -6708,7 +6889,7 @@ function App() {
                 }}
                 aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
               >
-                <GalleryThumbnail item={item} />
+                <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(item.key)} item={item} />
 
                 {isVideo && (
                   <span className="videoThumbPlay" aria-hidden="true">▶</span>
@@ -9018,7 +9199,7 @@ function App() {
                             }}
                             aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
                           >
-                            <GalleryThumbnail item={item} />
+                            <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(item.key)} item={item} />
                             {isVideo && <span className="videoThumbPlay" aria-hidden="true">▶</span>}
                             {selected && <span className="gallerySelectionMark" aria-hidden="true">✓</span>}
                           </button>
