@@ -1180,6 +1180,19 @@ function ViewerPhotoSurface({
     };
   }, [previewIdentity, canReadLocal, isActive]);
 
+  // A catalog version, account or authorization change invalidates decoded
+  // viewer state as well as the object URL, preventing a previous photo from
+  // staying visible after session/catalog transitions.
+  useEffect(() => {
+    setDisplayReady(false);
+    setDisplayFailed(false);
+    setOriginalReady(false);
+    setLoadOriginal(false);
+    setImageError(false);
+    setLocalPreview(null);
+    originalRequestedRef.current = false;
+  }, [previewIdentity]);
+
   // Never load a remote preview before the local receipt is checked.
   // If the catalog is awaiting authentication, do not start a network
   // preview request merely because a cached startup screen exists.
