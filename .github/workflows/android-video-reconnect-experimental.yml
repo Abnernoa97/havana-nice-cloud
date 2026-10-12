@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: hn-android-video-compatibility
+  cancel-in-progress: true
+
 jobs:
   android-video-recovery:
     runs-on: ubuntu-latest
@@ -25,10 +29,42 @@ jobs:
           java-version: '17'
       - name: Run local regression checks
         run: node tests/native-video-reconnect-contract.test.mjs
+      - name: Use SAME stable signing certificate as existing installed releases
+        run: |
+          mkdir -p "$HOME/.android"
+          base64 -d .ci/debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
       - name: Build native Android APK without publishing or installing
         run: |
           cd android
           bash build-media3-apk.sh
+      - name: Verify in-place update: same package, signer, higher versionCode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/hn-previous-apk
+          gh release download android-latest --repo "${{ github.repository }}" \
+            --pattern 'HAVANA-NICE-CLOUD-latest.apk' \
+            --dir /tmp/hn-previous-apk --clobber
+          old=/tmp/hn-previous-apk/HAVANA-NICE-CLOUD-latest.apk
+          new=android/HAVANA-NICE-CLOUD-Media3-v1.1.16-debug.apk
+          test -s "$old" && test -s "$new"
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$PWD/android/.android-sdk}}"
+          signer="$sdk/build-tools/35.0.0/apksigner"
+          aapt="$sdk/build-tools/35.0.0/aapt"
+          test -x "$signer" && test -x "$aapt"
+          old_cert="$("$signer" verify --print-certs "$old" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          new_cert="$("$signer" verify --print-certs "$new" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          test -n "$old_cert" && test "$old_cert" = "$new_cert"
+          old_meta="$("$aapt" dump badging "$old" | head -n 1)"
+          new_meta="$("$aapt" dump badging "$new" | head -n 1)"
+          [[ "$old_meta" == *"name='com.havananice.cloud'"* ]]
+          [[ "$new_meta" == *"name='com.havananice.cloud'"* ]]
+          [[ "$new_meta" == *"versionCode='18'"* ]]
+          [[ "$new_meta" == *"versionName='1.1.16'"* ]]
+          old_code="$(printf '%s' "$old_meta" | sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p")"
+          test -n "$old_code" && test "$old_code" -lt 18
+          echo 'PASS: Android will accept this as a signed in-place upgrade; no data uninstall.'
       - name: Run isolated JUnit tests for failure classification/reconnect
         run: |
           cd android
