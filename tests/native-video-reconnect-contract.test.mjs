@@ -24,6 +24,9 @@ assert(player.includes('handler.postDelayed(firstFrameWatchdog, 60_000L)') &&
        'indefinite initial spinner must be bounded and callbacks cancelled');
 assert(player.includes('waitingForNetworkRecovery = false'),
        'switching media must disarm stale auto-retry');
+assert(player.includes('if (nextIndex != currentIndex) {') &&
+       player.includes('networkRecoveryRetried = false'),
+       'repreparing the same video must not reset the single automatic reconnect attempt');
 assert(player.includes('playIndicator.setOnClickListener { togglePlayback() }'),
        'normal playback button must be restored after failures/transitions');
 assert(player.includes('setMediaCodecSelector(MediaCodecSelector.PREFER_SOFTWARE)'),
