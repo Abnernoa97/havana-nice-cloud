@@ -23,7 +23,7 @@ const FEEDBACK_TABLE = 'feedback';
 
 type CatalogEntry = {
   key: string; name: string; mimeType: string; size: number;
-  md5Checksum?: string | null; driveModifiedAt?: string | null;
+  uploadedAt?: string; md5Checksum?: string | null; driveModifiedAt?: string | null;
 };
 type Request =
   | { type: 'status'; items: CatalogEntry[] }
@@ -191,10 +191,64 @@ async function status(items: CatalogEntry[]) {
     send({ type: 'status', ready, total: items.length });
   } finally { db.close(); }
 }
-async function fetchThumbnail(item: CatalogEntry): Promise<Blob> {
-  const response = await fetch('/api/media/' + encodeURIComponent(item.key) + '/thumbnail', {
-    credentials: 'same-origin', cache: 'force-cache',
-  });
+type OfflineThumbnails = { cache: Cache; keys: Set<string> };
+/**
+ * Read-only reuse of Smart Offline Sync receipts. An older cached thumbnail
+ * is never used unless its saved Drive version matches this catalog entry.
+ * No cache/IndexedDB records are changed, deleted or reset by visual search.
+ */
+async function verifiedOfflineThumbnails(items: CatalogEntry[]): Promise<OfflineThumbnails | null> {
+  try {
+    const db = await new Promise<IDBDatabase | null>((resolve) => {
+      const request = indexedDB.open('hn-cloud-private-offline-v1');
+      // If Smart Offline Sync was never enabled, do not create its database.
+      request.onupgradeneeded = () => { request.transaction?.abort(); };
+      request.onerror = request.onblocked = () => resolve(null);
+      request.onsuccess = () => resolve(request.result);
+    });
+    if (!db) return null;
+    let receipts: Array<{ id: string; url: string; version: string }>;
+    try {
+      if (!db.objectStoreNames.contains('files')) return null;
+      receipts = await txResult<Array<{ id: string; url: string; version: string }>>(
+        db, 'readonly', (store) => store.getAll(), 'files',
+      );
+    } finally { db.close(); }
+    const expected = new Map(
+      items.filter((item) => item.mimeType.startsWith('image/')).map((item) => [
+        'thumbnail:' + item.key, {
+          key: item.key,
+          url: '/api/media/' + encodeURIComponent(item.key) + '/thumbnail',
+          version: item.driveModifiedAt || item.uploadedAt || '1',
+        },
+      ]),
+    );
+    const keys = new Set<string>();
+    for (const receipt of receipts) {
+      const candidate = expected.get(receipt.id);
+      if (candidate && receipt.url === candidate.url && receipt.version === candidate.version) {
+        keys.add(candidate.key);
+      }
+    }
+    if (!keys.size) return null;
+    return { cache: await caches.open('hn-cloud-private-photos-v1'), keys };
+  } catch {
+    // Unsupported IndexedDB/Cache Storage in older WebViews: network fallback.
+    return null;
+  }
+}
+async function fetchThumbnail(item: CatalogEntry, offline: OfflineThumbnails | null): Promise<Blob> {
+  const path = '/api/media/' + encodeURIComponent(item.key) + '/thumbnail';
+  if (offline?.keys.has(item.key)) {
+    try {
+      const response = await offline.cache.match(path);
+      if (response?.ok) {
+        const blob = await response.blob();
+        if (blob.type.startsWith('image/') && blob.size <= 12 * 1024 * 1024) return blob;
+      }
+    } catch { /* A missing/evicted receipt falls back to the live thumbnail. */ }
+  }
+  const response = await fetch(path, { credentials: 'same-origin', cache: 'force-cache' });
   if (!response.ok) throw new Error('thumbnail_unavailable');
   const blob = await response.blob();
   if (!blob.type.startsWith('image/') || blob.size > 12 * 1024 * 1024) {
@@ -213,6 +267,7 @@ async function index(items: CatalogEntry[]) {
       (await getAll(db)).filter((record) => versions.get(record.id) === record.version).map((record) => record.id),
     );
     available = readyKeys.size;
+    const offline = await verifiedOfflineThumbnails(items);
     // Prefetch no more than three small posters while one image is being
     // inferred. Inference itself stays strictly sequential on a single WASM
     // thread, protecting Android memory and the responsive gallery.
@@ -222,7 +277,7 @@ async function index(items: CatalogEntry[]) {
       const preparations = batch.map(async (item) => {
         try {
           if (readyKeys.has(recordId(item.key))) return { cached: true as const };
-          return { cached: false as const, blob: await fetchThumbnail(item) };
+          return { cached: false as const, blob: await fetchThumbnail(item, offline) };
         } catch {
           return { cached: false as const, blob: null };
         }
