@@ -1,7 +1,11 @@
 package com.havananice.cloud
 
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -69,6 +73,35 @@ class NativeVideoActivity : ComponentActivity() {
     private var currentIndex = 0
     private var mediaCookie = ""
     private val softwareFallbackAttemptedKeys = mutableSetOf<String>()
+    private val connectivity by lazy {
+        getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    }
+    private var networkCallbackRegistered = false
+    private var waitingForNetworkRecovery = false
+    private var networkRecoveryRetried = false
+    private var lastVideoFailure = VideoFailureKind.OTHER
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                handler.post { retryAfterConnectionRestored() }
+            }
+        }
+    }
+
+    // Never leave a video displaying an endless loading spinner. A stalled
+    // source remains retryable, and a decoder error remains independently
+    // classified by Media3 instead of this timer.
+    private val firstFrameWatchdog = Runnable {
+        if (::player.isInitialized && !isFinishing && !firstFrameRendered &&
+            player.playbackState == Player.STATE_BUFFERING) {
+            val kind = if (hasValidatedInternet()) VideoFailureKind.STALLED
+                else VideoFailureKind.OFFLINE
+            VideoDiagnostics.mark(this, "video:first_frame_timeout", "network=${kind.name}")
+            player.stop()
+            showPlaybackError(IllegalStateException("Video initial buffering timed out"), kind)
+        }
+    }
 
     private val hideControls = Runnable {
         if (::player.isInitialized && player.isPlaying) {
@@ -283,14 +316,59 @@ class NativeVideoActivity : ComponentActivity() {
             }
     }
 
+    private fun hasValidatedInternet(): Boolean = runCatching {
+        val active = connectivity.activeNetwork ?: return@runCatching false
+        connectivity.getNetworkCapabilities(active)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }.getOrDefault(false)
+
+    private fun isNetworkPlaybackError(error: PlaybackException): Boolean =
+        error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+
+    private fun isDecoderPlaybackError(error: PlaybackException): Boolean =
+        error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
+            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+
+    private fun retryCurrentVideo() {
+        if (!::player.isInitialized || isFinishing || currentIndex !in playlistItems.indices) return
+        waitingForNetworkRecovery = false
+        lastVideoFailure = VideoFailureKind.OTHER
+        handler.removeCallbacks(firstFrameWatchdog)
+        VideoDiagnostics.mark(this, "video:retry_same_item", "index=$currentIndex")
+        runCatching {
+            refreshVideoChrome()
+            player.stop()
+            player.seekTo(currentIndex, 0L)
+            player.prepare()
+            player.playWhenReady = true
+            player.play()
+        }.onFailure { error ->
+            VideoDiagnostics.recordThrowable(this, "video:retry_failed", error)
+            showPlaybackError(error, VideoFailureKind.OTHER)
+        }
+    }
+
+    private fun retryAfterConnectionRestored() {
+        if (!waitingForNetworkRecovery || !::player.isInitialized || isFinishing ||
+            !hasValidatedInternet()) return
+        if (!VideoPlaybackRecovery.shouldAutoRetryAfterReconnect(
+                lastVideoFailure, internetRestored = true,
+                alreadyRetried = networkRecoveryRetried,
+            )) return
+        networkRecoveryRetried = true
+        VideoDiagnostics.mark(this, "video:network_restored_retry", "index=$currentIndex")
+        retryCurrentVideo()
+    }
+
     private fun shouldTrySoftwareDecoderFallback(error: PlaybackException): Boolean {
         val item = playlistItems.getOrNull(currentIndex) ?: return false
         if (softwareFallbackAttemptedKeys.contains(item.key)) return false
 
-        val decoderError = error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
-            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
-            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
-            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+        val decoderError = isDecoderPlaybackError(error)
 
         // This surfaces as "Unexpected runtime error", not a decoder error.
         // On the reported vivo, retry only once with a fresh synchronous
@@ -425,7 +503,10 @@ class NativeVideoActivity : ComponentActivity() {
 
                         buffering.visibility =
                             if (playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
-
+                        handler.removeCallbacks(firstFrameWatchdog)
+                        if (playbackState == Player.STATE_BUFFERING && !firstFrameRendered) {
+                            handler.postDelayed(firstFrameWatchdog, 60_000L)
+                        }
                         if (playbackState == Player.STATE_READY) {
                             updateProgress()
                         }
@@ -440,6 +521,9 @@ class NativeVideoActivity : ComponentActivity() {
                 override fun onRenderedFirstFrame() {
                     VideoDiagnostics.mark(this@NativeVideoActivity, "video:first_frame")
                     firstFrameRendered = true
+                    waitingForNetworkRecovery = false
+                    lastVideoFailure = VideoFailureKind.OTHER
+                    handler.removeCallbacks(firstFrameWatchdog)
                     posterView.visibility = View.GONE
                 }
 
@@ -453,18 +537,32 @@ class NativeVideoActivity : ComponentActivity() {
                         0,
                         (playlistItems.size - 1).coerceAtLeast(0),
                     )
+                    waitingForNetworkRecovery = false
+                    networkRecoveryRetried = false
+                    handler.removeCallbacks(firstFrameWatchdog)
                     refreshVideoChrome()
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
                     VideoDiagnostics.recordPlayerError(this@NativeVideoActivity, error)
-
+                    handler.removeCallbacks(firstFrameWatchdog)
+                    val activeKey = playlistItems.getOrNull(currentIndex)?.key
+                    val kind = VideoPlaybackRecovery.classify(
+                        hasValidatedInternet = hasValidatedInternet(),
+                        networkError = isNetworkPlaybackError(error),
+                        decoderError = isDecoderPlaybackError(error),
+                        softwareFallbackAttempted = activeKey != null &&
+                            softwareFallbackAttemptedKeys.contains(activeKey),
+                    )
+                    if (kind == VideoFailureKind.OFFLINE || kind == VideoFailureKind.CONNECTION) {
+                        showPlaybackError(error, kind)
+                        return
+                    }
                     if (shouldTrySoftwareDecoderFallback(error)) {
                         retryWithSoftwareDecoder(error)
                         return
                     }
-
-                    showPlaybackError(error)
+                    showPlaybackError(error, kind)
                 }
             },
         )
@@ -731,6 +829,7 @@ class NativeVideoActivity : ComponentActivity() {
     private fun refreshVideoChrome() {
         val item = playlistItems.getOrNull(currentIndex) ?: return
 
+        playIndicator.setOnClickListener { togglePlayback() }
         firstFrameRendered = false
         posterView.visibility = View.VISIBLE
         posterView.setImageDrawable(null)
@@ -789,6 +888,9 @@ class NativeVideoActivity : ComponentActivity() {
         }
 
         currentIndex = target
+        waitingForNetworkRecovery = false
+        networkRecoveryRetried = false
+        handler.removeCallbacks(firstFrameWatchdog)
         refreshVideoChrome()
 
         player.seekTo(target, 0L)
@@ -919,44 +1021,55 @@ class NativeVideoActivity : ComponentActivity() {
         }.getOrNull()
     }
 
-    private fun showPlaybackError(error: Throwable) {
-        val activeKey = playlistItems.getOrNull(currentIndex)?.key
-        val compatibilityAttempted =
-            activeKey != null && softwareFallbackAttemptedKeys.contains(activeKey)
+    private fun showPlaybackError(
+        error: Throwable,
+        kind: VideoFailureKind = VideoFailureKind.OTHER,
+    ) {
+        lastVideoFailure = kind
+        waitingForNetworkRecovery =
+            kind == VideoFailureKind.OFFLINE || kind == VideoFailureKind.CONNECTION
+        val codecLimited = kind == VideoFailureKind.CODEC_LIMIT
 
+        handler.removeCallbacks(firstFrameWatchdog)
         runCatching {
             player.pause()
             buffering.visibility = View.GONE
-            playIndicator.text = if (compatibilityAttempted) "!" else "↻"
+            playIndicator.text = if (codecLimited) "!" else "↻"
             showControls(autoHide = false)
-
             playIndicator.setOnClickListener {
-                if (compatibilityAttempted) {
-                    if (!changeVideo(1)) {
-                        showEdgeFeedback("VIDEO NO COMPATIBLE")
-                    }
+                if (codecLimited) {
+                    if (!changeVideo(1)) showEdgeFeedback("VIDEO NO COMPATIBLE")
                 } else {
-                    runCatching {
-                        player.prepare()
-                        player.play()
-                    }
+                    // A retry always targets the same media item, and rebuilds
+                    // playback from its first byte after the source failure.
+                    networkRecoveryRetried = false
+                    retryCurrentVideo()
                 }
             }
         }
 
-        android.widget.Toast.makeText(
-            this,
-            if (compatibilityAttempted) {
-                "Este video supera la capacidad de reproducción de este teléfono."
-            } else {
+        val message = when (kind) {
+            VideoFailureKind.OFFLINE ->
+                "Sin internet. El video necesita conexión. Reintentaremos al conectarte."
+            VideoFailureKind.CONNECTION ->
+                "Se interrumpió el video. Toca ↻ para reintentar."
+            VideoFailureKind.CODEC_LIMIT ->
+                "Este video HDR supera la capacidad de reproducción de este teléfono."
+            VideoFailureKind.STALLED ->
+                "El video tardó demasiado en cargar. Toca ↻ para reintentar."
+            VideoFailureKind.OTHER ->
                 "No se pudo reproducir el video. Toca ↻ para reintentar."
-            },
-            android.widget.Toast.LENGTH_LONG,
-        ).show()
-
+        }
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
         VideoDiagnostics.mark(
             this,
-            if (compatibilityAttempted) "video:device_codec_limit" else "video:playback_error_ui",
+            when (kind) {
+                VideoFailureKind.OFFLINE -> "video:offline_waiting"
+                VideoFailureKind.CONNECTION -> "video:connection_retry_available"
+                VideoFailureKind.CODEC_LIMIT -> "video:device_codec_limit"
+                VideoFailureKind.STALLED -> "video:initial_buffer_timeout_ui"
+                VideoFailureKind.OTHER -> "video:playback_error_ui"
+            },
             error.message.orEmpty().take(500),
         )
     }
@@ -1075,6 +1188,15 @@ class NativeVideoActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         VideoDiagnostics.mark(this, "video:onStart")
+        if (!networkCallbackRegistered) {
+            runCatching {
+                connectivity.registerDefaultNetworkCallback(networkCallback)
+                networkCallbackRegistered = true
+            }.onFailure { error ->
+                VideoDiagnostics.mark(this, "video:network_callback_unavailable", error.javaClass.simpleName)
+            }
+        }
+        retryAfterConnectionRestored()
         if (resumeOnStart && ::player.isInitialized) {
             player.play()
             resumeOnStart = false
@@ -1083,6 +1205,11 @@ class NativeVideoActivity : ComponentActivity() {
 
     override fun onStop() {
         VideoDiagnostics.mark(this, "video:onStop")
+        handler.removeCallbacks(firstFrameWatchdog)
+        if (networkCallbackRegistered) {
+            runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
+            networkCallbackRegistered = false
+        }
         if (::player.isInitialized) {
             resumeOnStart = player.isPlaying
             player.pause()
