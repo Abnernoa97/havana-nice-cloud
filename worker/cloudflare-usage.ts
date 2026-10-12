@@ -95,6 +95,7 @@ export async function readCloudflareUsage(
     date, rowsRead: 0, rowsWritten: 0, accountRowsRead: 0, accountRowsWritten: 0,
   }));
   let valid = 0;
+  let matchedNamespace = false;
   for (const group of groups) {
     const day = days.find(d => d.date === group.dimensions?.date);
     const groupNamespace = group.dimensions?.namespaceId?.toLowerCase();
@@ -108,11 +109,14 @@ export async function readCloudflareUsage(
     day.accountRowsRead += read!;
     day.accountRowsWritten += written!;
     if (groupNamespace === namespaceId) {
+      matchedNamespace = true;
       day.rowsRead += read!;
       day.rowsWritten += written!;
     }
   }
   if (!valid) return { ...base, status: 'no_data', reason: 'analytics_no_samples' };
+  // An incorrect namespace ID must not appear as HAVANA CLOUD using zero rows.
+  if (!matchedNamespace) return { ...base, status: 'no_data', reason: 'analytics_namespace_no_samples_or_wrong_id' };
   const payload = { ...base, status: 'ready' as const, days };
   ephemeralCache = { key: cacheKey, payload, until: Date.now() + CACHE_MS };
   return payload;
