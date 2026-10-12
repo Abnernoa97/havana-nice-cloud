@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { googleQuotaChanged } from '../worker/account-quota-test-build.mjs';
+const same = { quotaLimit: 1000, quotaUsage: 100 };
+assert.equal(googleQuotaChanged(same, { ...same }), false, 'identical quota must not write');
+assert.equal(googleQuotaChanged({ quotaLimit: null, quotaUsage: null }, { quotaLimit: null, quotaUsage: null }), false);
+assert.equal(googleQuotaChanged({ quotaLimit: 0, quotaUsage: 0 }, { quotaLimit: 0, quotaUsage: 0 }), false);
+assert.equal(googleQuotaChanged(same, { quotaLimit: 1000, quotaUsage: 101 }), true, 'usage change must persist');
+assert.equal(googleQuotaChanged(same, { quotaLimit: 2000, quotaUsage: 100 }), true, 'limit change must persist');
+assert.equal(googleQuotaChanged(same, { quotaLimit: null, quotaUsage: 100 }), true, 'unknown limit must persist');
+assert.equal(googleQuotaChanged(same, { quotaLimit: 1000, quotaUsage: null }), true, 'unknown usage must persist');
+console.log('Quota no-op test passed: unchanged data does not trigger catalog mutation.');
