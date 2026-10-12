@@ -5,7 +5,7 @@ import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
 import { recordCloudActivity } from './cloud-activity';
 import { observeGalleryMediaResources } from './gallery-resource-telemetry';
-import { installCloudDiagnostics, recordDiagnosticAction } from './cloud-diagnostics';
+import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './cloud-diagnostics';
 import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
   clearOfflinePhotoCopies, loadOfflineCatalog, loadOfflineCatalogVersion, offlineProgress,
@@ -864,10 +864,14 @@ function GalleryThumbnail({ item }: { item: MediaRecord }) {
     : `${thumbnailBase}${attempt > 0 ? `?retry=${attempt}` : ''}`;
 
   const handleError = () => {
+    recordDiagnosticAction('thumbnailError');
     setReady(false);
 
     if (!isVideo) {
-      if (!useOriginal) setUseOriginal(true);
+      if (!useOriginal) {
+        recordDiagnosticAction('photoOriginalFallback');
+        setUseOriginal(true);
+      }
       return;
     }
 
@@ -882,6 +886,7 @@ function GalleryThumbnail({ item }: { item: MediaRecord }) {
     const jitter = (seed % 5) * 240;
     const delay = VIDEO_THUMBNAIL_RETRY_DELAYS[attempt] + jitter;
 
+    recordDiagnosticAction('videoThumbnailRetry');
     retryTimerRef.current = window.setTimeout(() => {
       retryTimerRef.current = null;
       setAttempt((current) => current + 1);
@@ -3242,6 +3247,7 @@ function App() {
         const batchJustCompleted = status.completed && previous?.completed !== true;
         if (batchJustCompleted) {
           recordDiagnosticAction(status.error ? 'uploadNativeError' : 'uploadNativeDone');
+          if (status.error) recordDiagnosticIssue('Subida Android', 'Error Android');
         }
 
         nativeUploadProgressRef.current = {
@@ -7379,6 +7385,10 @@ function App() {
                             });
                             if (isActive) setViewerDuration(duration);
                           }
+                        }}
+                        onError={() => {
+                          recordDiagnosticAction('webVideoError');
+                          recordDiagnosticIssue('Video web', 'Error multimedia');
                         }}
                         onCanPlay={(event) => {
                           if (isActive && viewerTime > 0 && Math.abs(event.currentTarget.currentTime - viewerTime) > 0.5) {
