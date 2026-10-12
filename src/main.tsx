@@ -7727,7 +7727,7 @@ function App() {
                           if (isTargetVideoDecoderProbe(item)) {
                             setVideoDecoderProbeStatus('El visor web pudo decodificar el primer fotograma.');
                           }
-                        }
+                        }}
                         onCanPlay={(event) => {
                           if (isActive && viewerTime > 0 && Math.abs(event.currentTarget.currentTime - viewerTime) > 0.5) {
                             event.currentTarget.currentTime = viewerTime;
@@ -7741,7 +7741,7 @@ function App() {
                           if (isTargetVideoDecoderProbe(item)) {
                             setVideoDecoderProbeStatus(''); // Hide diagnostics once actual playback begins.
                           }
-                        }
+                        }}
                         onPause={() => {
                           if (isActive) {
                             setViewerPlaying(false);
