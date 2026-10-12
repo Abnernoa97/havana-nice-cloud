@@ -7737,7 +7737,7 @@ function App() {
                         onPlay={() => {
                           if (isActive) setViewerPlaying(true);
                           if (isTargetVideoDecoderProbe(item)) {
-                            setVideoDecoderProbeStatus('El visor web está reproduciendo este video.');
+                            setVideoDecoderProbeStatus(''); // Hide diagnostics once actual playback begins.
                           }
                         }
                         onPause={() => {
