@@ -34,6 +34,30 @@ jobs:
           mkdir -p "$HOME/.android"
           base64 -d .ci/debug.keystore.b64 > "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
+      - name: Audit published APK against committed stable signing keystore
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/hn-previous-apk
+          gh release download android-latest --repo "${{ github.repository }}" \
+            --pattern HAVANA-NICE-CLOUD-latest.apk \
+            --dir /tmp/hn-previous-apk --clobber
+          old=/tmp/hn-previous-apk/HAVANA-NICE-CLOUD-latest.apk
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          signer="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$signer" && test -s "$old"
+          old_report="$("$signer" verify --print-certs "$old")"
+          old_fp="$(printf '%s\n' "$old_report" | awk 'tolower($0) ~ /sha-256 digest/ { v=$NF; gsub(/[^0-9A-Fa-f]/,"",v); print tolower(v); exit }')"
+          stable_report="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey)"
+          stable_fp="$(printf '%s\n' "$stable_report" | awk '/SHA256:/ {v=$0; sub(/.*SHA256:[[:space:]]*/,"",v); gsub(/[^0-9A-Fa-f]/,"",v); print tolower(v); exit}')"
+          echo "Certificate digits: published=${#old_fp}, committed-stable-key=${#stable_fp}"
+          test "${#old_fp}" -eq 64 && test "${#stable_fp}" -eq 64
+          if [[ "$old_fp" != "$stable_fp" ]]; then
+            echo 'BLOCKED: current published APK uses a DIFFERENT certificate from the stored stable key.'
+            echo 'Do not ask the user to uninstall or reset. Investigate original signing key first.'
+            exit 1
+          fi
+          echo 'PASS: stable keystore is the signing key for the published APK'
       - name: Build native Android APK without publishing or installing
         run: |
           cd android
