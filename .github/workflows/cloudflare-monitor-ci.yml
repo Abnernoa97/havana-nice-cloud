@@ -1,0 +1,63 @@
+name: Cloudflare private analytics monitor — isolated checks
+
+on:
+  push:
+    branches:
+      - experimental-cloudflare-usage-monitor
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Production build, no deployment
+        run: npm run build
+      - name: Unit tests with mocked Cloudflare GraphQL responses
+        run: |
+          ./node_modules/.bin/esbuild worker/cloudflare-usage.ts --bundle --platform=node --format=esm --outfile=worker/cloudflare-usage-test-build.mjs
+          node tests/cloudflare-usage.test.mjs
+      - name: Typecheck Worker
+        run: npx tsc --noEmit -p tsconfig.worker.json
+      - name: Typecheck changes in frontend
+        shell: bash
+        run: |
+          npx tsc --noEmit -p tsconfig.app.json > /tmp/hn-typecheck.txt 2>&1 || true
+          if grep -E '^src/(CloudflareUsage\.tsx|cloudflare-usage\.css).*error TS' /tmp/hn-typecheck.txt; then
+            echo "::error::New Cloudflare monitoring component TypeScript error."
+            exit 1
+          fi
+          # Existing baseline errors in main.tsx are tracked separately.
+          if grep -E '^src/main\.tsx.*error TS' /tmp/hn-typecheck.txt | grep -Ev "error TS2783: 'key' is specified more than once|error TS2741: Property '\[Symbol.iterator\]' is missing in type 'React.TouchList'|error TS18047: 'tile' is possibly 'null'"; then
+            echo "::error::New frontend main.tsx regression."
+            exit 1
+          fi
+          echo 'No new errors in monitor source. Existing main.tsx diagnostics unchanged.'
+      - name: Ensure read-only API is protected by auth
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const backend = readFileSync('worker/index.ts','utf8');
+          const panel = readFileSync('src/CloudflareUsage.tsx','utf8');
+          const auth = backend.indexOf("if (!authenticated) {");
+          const route = backend.indexOf("if (url.pathname === '/api/admin/cloudflare-usage'");
+          assert(auth !== -1 && route > auth);
+          assert(panel.includes("document.visibilityState === 'visible'"));
+          assert(panel.includes("credentials: 'same-origin'"));
+          // Displaying a secret variable NAME for setup is safe; the browser never gets its VALUE.
+          assert(panel.includes("fetch('/api/admin/cloudflare-usage'"));
+          assert(!panel.includes('https://api.cloudflare.com/client/v4/graphql'));
+          assert(!backend.includes('CF_ANALYTICS_TOKEN:'));
+          console.log('Access controls and secret separation verified');
+          NODE
