@@ -56,7 +56,8 @@ El workflow de la rama comprueba también que `src/offline.ts`, `public/sw.js`, 
 - [x] Protocolos de la caché actual auditados y reutilizados.
 - [x] Motor lector nuevo con validación de cuenta, versión, consentimiento y tipo de archivo.
 - [x] Matriz de invalidación no destructiva preparada.
-- [ ] Workflow fase 02 verde y SHA finales de producción/respaldo verificados.
-- [ ] Aprobación del usuario para la fase 03.
+- [x] Workflow fase 02 en verde: https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/38299631222 (`completed / success`): fase 01 en snapshot aislado, TypeScript estricto, pruebas sintéticas de copias, compilación web, tipos Worker y diferencias de producción cero.
+- [ ] SHAs finales de `main` y ambos respaldos por verificar al cerrar la fase.
+- [ ] Aprobación expresa del usuario para la fase 03.
 
 **La fase 03 será la primera en cambiar el comportamiento de miniaturas online**. El lector todavía no acelera la galería por sí solo. Se deberá probar autorización, caché HIT local, descarga si falta y SW sin ningún riesgo de servir material revocado.
