@@ -53,7 +53,7 @@ assert.equal(d.requests.imagePreview.http4xx,1);
 assert.equal(d.requests.duplicateScan.http5xx,1);
 assert.equal(d.requests.driveQuota.successes,1);
 assert.equal(d.requests.offlineImage.requests,1);
-assert.equal(d.recentIssues.length,3);
+assert.equal(d.recentIssues.length,4); // preview 401, offline 401, duplicates 503, network error
 saveCloudDiagnosticsNow();
 const raw=store.get('hn-cloud-ops-summary-v1');
 assert(raw && !raw.includes('testkey') && !raw.includes('PRIVATE_TOKEN') && !raw.includes('etag-private'));
