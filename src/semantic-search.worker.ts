@@ -244,12 +244,24 @@ async function fetchThumbnail(item: CatalogEntry, offline: OfflineThumbnails | n
       const response = await offline.cache.match(path);
       if (response?.ok) {
         const blob = await response.blob();
-        if (blob.type.startsWith('image/') && blob.size <= 12 * 1024 * 1024) return blob;
+        if (blob.type.startsWith('image/') && blob.size <= 12 * 1024 * 1024) {
+          send({ type: 'telemetry', metric: 'semanticLocalThumbnail' });
+          return blob;
+        }
       }
     } catch { /* A missing/evicted receipt falls back to the live thumbnail. */ }
   }
+  // Record actual HTTP thumbnail fetches separately from cached local copies.
+  // No photo names, IDs or file contents ever leave this worker as telemetry.
+  send({ type: 'telemetry', metric: 'semanticOnlineThumbnail' });
   const response = await fetch(path, { credentials: 'same-origin', cache: 'force-cache' });
-  if (!response.ok) throw new Error('thumbnail_unavailable');
+  if (!response.ok) {
+    send({ type: 'telemetry', metric: 'semanticFailedThumbnail' });
+    throw new Error('thumbnail_unavailable');
+  }
+  const edgeStatus = response.headers.get('x-hn-thumbnail-cache');
+  if (edgeStatus === 'HIT') send({ type: 'telemetry', metric: 'semanticEdgeHit' });
+  else if (edgeStatus === 'MISS') send({ type: 'telemetry', metric: 'semanticEdgeMiss' });
   const blob = await response.blob();
   if (!blob.type.startsWith('image/') || blob.size > 12 * 1024 * 1024) {
     throw new Error('unsupported_thumbnail');
