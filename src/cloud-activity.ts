@@ -22,6 +22,10 @@ export type CloudOperation =
   | 'galleryLocalThumbnailMiss'
   | 'galleryLocalThumbnailFallback'
   | 'galleryPreviewResources'
+  | 'galleryLocalPreviewHit'
+  | 'galleryLocalPreviewMiss'
+  | 'galleryLocalPreviewFallback'
+  | 'galleryOriginalOnDemand'
   | 'galleryOriginalResources';
 export const CLOUD_OPS_STORAGE = 'hn-cloud-activity-diagnostics-v1';
 const OPERATIONS: CloudOperation[] = [
@@ -30,7 +34,9 @@ const OPERATIONS: CloudOperation[] = [
   'duplicateRequests', 'driveSyncPageRequests', 'bootstrapRequests',
   'bootstrapNotModified', 'bootstrapFullResponse', 'bootstrapFailed', 'bootstrapWithoutEtag',
   'galleryThumbnailResources', 'galleryLocalThumbnailHit', 'galleryLocalThumbnailMiss',
-  'galleryLocalThumbnailFallback', 'galleryPreviewResources', 'galleryOriginalResources',
+  'galleryLocalThumbnailFallback', 'galleryPreviewResources',
+  'galleryLocalPreviewHit', 'galleryLocalPreviewMiss', 'galleryLocalPreviewFallback',
+  'galleryOriginalOnDemand', 'galleryOriginalResources',
 ];
 export type CloudActivity = {
   date: string;
