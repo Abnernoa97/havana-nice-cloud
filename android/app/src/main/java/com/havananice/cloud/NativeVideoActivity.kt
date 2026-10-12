@@ -533,12 +533,17 @@ class NativeVideoActivity : ComponentActivity() {
                         "video:item_transition",
                         "mediaId=${mediaItem?.mediaId.orEmpty()};reason=$reason",
                     )
-                    currentIndex = player.currentMediaItemIndex.coerceIn(
+                    val nextIndex = player.currentMediaItemIndex.coerceIn(
                         0,
                         (playlistItems.size - 1).coerceAtLeast(0),
                     )
-                    waitingForNetworkRecovery = false
-                    networkRecoveryRetried = false
+                    if (nextIndex != currentIndex) {
+                        // Do not reset the retry limit for a seek/reprepare of
+                        // the SAME failed video after network restoration.
+                        waitingForNetworkRecovery = false
+                        networkRecoveryRetried = false
+                    }
+                    currentIndex = nextIndex
                     handler.removeCallbacks(firstFrameWatchdog)
                     refreshVideoChrome()
                 }
@@ -1054,7 +1059,7 @@ class NativeVideoActivity : ComponentActivity() {
             VideoFailureKind.CONNECTION ->
                 "Se interrumpió el video. Toca ↻ para reintentar."
             VideoFailureKind.CODEC_LIMIT ->
-                "Este video HDR supera la capacidad de reproducción de este teléfono."
+                "Este video supera la capacidad de reproducción de este teléfono."
             VideoFailureKind.STALLED ->
                 "El video tardó demasiado en cargar. Toca ↻ para reintentar."
             VideoFailureKind.OTHER ->
