@@ -37,6 +37,7 @@ type Feedback = { id: string; positive: string[]; negative: string[] };
 type Reply =
   | { type: 'status'; ready: number; total: number }
   | { type: 'progress'; done: number; total: number; available: number; skipped: number; perMinute: number }
+  | { type: 'telemetry'; metric: 'semanticLocalThumbnail' | 'semanticOnlineThumbnail' | 'semanticEdgeHit' | 'semanticEdgeMiss' | 'semanticFailedThumbnail' }
   | { type: 'stage'; message: string }
   | { type: 'results'; results: Array<{ key: string; score: number; kind: string }>; queryId: string; feedback: Record<string, 'positive' | 'negative'> }
   | { type: 'complete'; indexed: number; skipped: number; total: number }
