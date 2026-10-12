@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
+import { DriveRunSnapshotCache } from './drive-run-cache';
 
 interface StoredGoogleAccount {
   id: string;
@@ -157,6 +158,8 @@ function compareFolderDisplayOrder(a: FolderRecord, b: FolderRecord) {
 }
 
 export class GoogleAccountStore extends DurableObject<Env> {
+  private readonly driveRunCache = new DriveRunSnapshotCache<FolderRecord, MediaRecord>();
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
   }
@@ -198,6 +201,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   // Folder deletions in this gallery do not delete the Drive folder. Retain
   // Drive IDs so subsequent imports cannot undo the user's organization.
   async markDriveFoldersHidden(folders: FolderRecord[]): Promise<void> {
+    this.driveRunCache.clear();
     const updates: Record<string, boolean> = {};
     for (const folder of folders) {
       if (!folder.sourceAccountId || !folder.sourceRemoteId || folder.source !== 'google-drive') continue;
@@ -225,16 +229,19 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async registerFolder(record: FolderRecord): Promise<void> {
+    this.driveRunCache.clear();
     await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
     await this.catalogChanged();
   }
 
   async updateFolder(record: FolderRecord): Promise<void> {
+    this.driveRunCache.clear();
     await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
     await this.catalogChanged();
   }
 
   async updateFolders(records: FolderRecord[]): Promise<void> {
+    this.driveRunCache.clear();
     if (!records.length) return;
     const writes: Record<string, FolderRecord> = {};
     for (const record of records) {
@@ -245,6 +252,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async deleteFolders(keys: string[]): Promise<void> {
+    this.driveRunCache.clear();
     const uniqueKeys = [...new Set(keys)].filter(Boolean);
     if (!uniqueKeys.length) return;
     await this.ctx.storage.delete(uniqueKeys.map((key) => `${FOLDER_PREFIX}${key}`));
@@ -263,6 +271,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async registerMedia(record: MediaRecord): Promise<void> {
+    this.driveRunCache.clear();
     await this.ctx.storage.put({
       [`${MEDIA_PREFIX}${record.key}`]: record,
       [remoteMediaIndexKey(record.accountId, record.remoteId)]: record.key,
@@ -357,7 +366,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
     for (let index = 0; index < repairEntries.length; index += 100) {
       await this.ctx.storage.put(Object.fromEntries(repairEntries.slice(index, index + 100)));
     }
-    if (repairEntries.length) await this.catalogChanged();
+    if (repairEntries.length) {
+      this.driveRunCache.clear();
+      await this.catalogChanged();
+    }
 
     return visible;
   }
@@ -376,11 +388,13 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async updateMedia(record: MediaRecord): Promise<void> {
+    this.driveRunCache.clear();
     await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
     await this.catalogChanged();
   }
 
   async deleteMedia(key: string): Promise<void> {
+    this.driveRunCache.clear();
     const storageKey = `${MEDIA_PREFIX}${key}`;
     const record = await this.ctx.storage.get<MediaRecord>(storageKey);
 
@@ -402,6 +416,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     trashedAt: string,
     clearFolderOnRestore = false,
   ): Promise<MediaRecord[]> {
+    this.driveRunCache.clear();
     const trashed: MediaRecord[] = [];
 
     for (const key of [...new Set(keys)].slice(0, 500)) {
@@ -425,6 +440,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async moveMedia(keys: string[], folderKey: string | null): Promise<MediaRecord[]> {
+    this.driveRunCache.clear();
     const moved: MediaRecord[] = [];
 
     for (const key of [...new Set(keys)].slice(0, 500)) {
@@ -461,14 +477,30 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const allowAutoImport = (file: DriveSyncFile) => (
       !autoCutoff || Boolean(file.createdTime && file.createdTime > autoCutoff)
     );
-    const folderEntries = await this.ctx.storage.list({ prefix: FOLDER_PREFIX });
-    const existingFoldersByKey = new Map<string, FolderRecord>();
-
-    for (const value of folderEntries.values()) {
-      const folder = value as FolderRecord;
-      existingFoldersByKey.set(folder.key, folder);
-    }
-
+    // Each 40-file Drive page used to read ALL folders and ALL media again.
+    // Reuse an in-memory snapshot only for the same account and runId. Any
+    // eviction, timeout, edit or competing sync causes a safe fresh SQL read.
+    const snapshot = await this.driveRunCache.getOrLoad(account.id, runId, async () => {
+      const [folderEntries, mediaEntries] = await Promise.all([
+        this.ctx.storage.list({ prefix: FOLDER_PREFIX }),
+        this.ctx.storage.list({ prefix: MEDIA_PREFIX }),
+      ]);
+      const foldersByKey = new Map<string, FolderRecord>();
+      const mediaByRemoteId = new Map<string, MediaRecord>();
+      for (const value of folderEntries.values()) {
+        const folder = value as FolderRecord;
+        foldersByKey.set(folder.key, folder);
+      }
+      for (const value of mediaEntries.values()) {
+        const record = value as MediaRecord;
+        if (record.accountId === account.id && record.remoteId) {
+          mediaByRemoteId.set(record.remoteId, record);
+        }
+      }
+      return { foldersByKey, mediaByRemoteId };
+    });
+    const existingFoldersByKey = snapshot.foldersByKey;
+    const existingByRemote = snapshot.mediaByRemoteId;
     const previousAccountFolder = existingFoldersByKey.get(accountFolderKey);
     const accountFolder: FolderRecord = {
       key: accountFolderKey,
@@ -488,19 +520,16 @@ export class GoogleAccountStore extends DurableObject<Env> {
     // must not reappear just because background sync runs again.
     const allowAccountRoot = !hiddenFolderIds.has(rootRemoteId) &&
       (!auto || Boolean(previousAccountFolder));
-    if (allowAccountRoot) {
-      await this.ctx.storage.put(`${FOLDER_PREFIX}${accountFolderKey}`, accountFolder);
-      existingFoldersByKey.set(accountFolderKey, accountFolder);
-    }
-
-    const mediaEntries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
-    const existingByRemote = new Map<string, MediaRecord>();
-
-    for (const value of mediaEntries.values()) {
-      const record = value as MediaRecord;
-      if (record.accountId === account.id && record.remoteId) {
-        existingByRemote.set(record.remoteId, record);
+    let wroteRoot = false;
+    if (allowAccountRoot && JSON.stringify(previousAccountFolder) !== JSON.stringify(accountFolder)) {
+      try {
+        await this.ctx.storage.put(`${FOLDER_PREFIX}${accountFolderKey}`, accountFolder);
+      } catch (error) {
+        this.driveRunCache.clear();
+        throw error;
       }
+      existingFoldersByKey.set(accountFolderKey, accountFolder);
+      wroteRoot = true;
     }
 
     let folderCount = 0;
@@ -595,6 +624,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         };
 
         pendingWrites[`${MEDIA_PREFIX}${updated.key}`] = updated;
+        existingByRemote.set(file.id, updated);
         updatedCount += 1;
         continue;
       }
@@ -623,11 +653,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
       mediaCount += 1;
     }
 
-    if (Object.keys(pendingWrites).length) {
-      await this.ctx.storage.put(pendingWrites);
+    const wroteEntries = Object.keys(pendingWrites).length > 0;
+    try {
+      if (wroteEntries) await this.ctx.storage.put(pendingWrites);
+      // Keep ETag correct for actual per-page catalog changes. A no-op page
+      // no longer invalidates the whole gallery on both phones.
+      if (wroteRoot || wroteEntries) await this.catalogChanged();
+    } catch (error) {
+      // Snapshot may contain unsaved in-memory mutations. Never reuse it.
+      this.driveRunCache.clear();
+      throw error;
     }
-
-    await this.catalogChanged();
     return {
       folders: folderCount,
       media: mediaCount,
@@ -640,6 +676,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
     rootRemoteId: string,
     runId: string,
   ): Promise<{ removedMedia: number; removedFolders: number }> {
+    // The final reconciliation MUST use current SQL state, never a page cache.
+    this.driveRunCache.clear();
     let removedMedia = 0;
     let removedFolders = 0;
 
@@ -2618,15 +2656,8 @@ export default {
           });
         }
 
-        // Initialize the account root only on the first page. Every call to
-        // syncDriveBatch reads the complete existing media/folder catalogue;
-        // re-running an empty batch before EACH Drive page doubled those
-        // SQLite reads and wrote an unnecessary catalog revision.
-        if (!body?.pageToken) {
-          syncStage = 'account-folder';
-          await store.syncDriveBatch(account, rootRemoteId, runId, [], body?.auto === true);
-        }
-
+        // The first actual Drive page initializes the account root inside
+        // syncDriveBatch. Avoid an extra empty batch and full catalog read.
         syncStage = 'list';
         const driveUrl = new URL('https://www.googleapis.com/drive/v3/files');
         driveUrl.searchParams.set(
