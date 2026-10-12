@@ -1,0 +1,67 @@
+name: Gallery manual AI and media telemetry — validation only
+
+on:
+  push:
+    branches:
+      - experimental-manual-ai-gallery-telemetry
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Production build without deployment
+        run: npm run build
+      - name: TypeScript regression check (allow pre-existing main.tsx errors)
+        shell: bash
+        run: |
+          npx tsc --noEmit -p tsconfig.app.json > /tmp/hn-typecheck.txt 2>&1 || true
+          if grep -E '^src/(gallery-resource-telemetry\.ts|cloud-activity\.ts|CloudflareUsage\.tsx).*error TS' /tmp/hn-typecheck.txt; then
+            echo "::error::New gallery telemetry module TypeScript errors"
+            exit 1
+          fi
+          if grep -E '^src/main\.tsx.*error TS' /tmp/hn-typecheck.txt | grep -Ev "error TS2783: 'key' is specified more than once|error TS2741: Property '\[Symbol.iterator\]' is missing in type 'React.TouchList'|error TS18047: 'tile' is possibly 'null'"; then
+            echo "::error::Unexpected TypeScript error in main.tsx"
+            exit 1
+          fi
+          echo "New modules typed and no unexpected main.tsx errors."
+      - name: Cloudflare Worker typecheck
+        run: npx tsc --noEmit -p tsconfig.worker.json
+      - name: Test resource observer with synthetic loads only
+        run: |
+          ./node_modules/.bin/esbuild src/gallery-resource-telemetry.ts --bundle --platform=node --format=esm --outfile=src/gallery-resource-telemetry-test-build.mjs
+          node tests/gallery-resource-telemetry.test.mjs
+      - name: Check explicit analysis and bootstrap diagnostics
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const main = readFileSync('src/main.tsx','utf8');
+          const monitor = readFileSync('src/CloudflareUsage.tsx','utf8');
+          const store = readFileSync('src/cloud-activity.ts','utf8');
+          assert(!main.includes('const scanQuietly = () => {'), 'foreground scan remained');
+          assert(!main.includes('runAiVisualScan(12)'), 'automatic scan remained');
+          assert(main.includes("void runAiVisualScan(null, 'similar');"));
+          assert(main.includes("void runAiVisualScan(null, 'quality');"));
+          assert(main.includes("await runAiVisualScan(null, 'all');"));
+          assert(main.includes("void loadDuplicateGroups(true);"));
+          assert(main.includes("recordCloudActivity('bootstrapNotModified')"));
+          assert(main.includes("recordCloudActivity('bootstrapFullResponse')"));
+          assert(main.includes("recordCloudActivity('bootstrapWithoutEtag')"));
+          assert(main.includes("recordCloudActivity('bootstrapFailed')"));
+          assert(main.includes("useEffect(() => observeGalleryMediaResources(), []);"));
+          assert(monitor.includes('PerformanceObserver'));
+          assert(monitor.includes('Miniaturas IA desde copia offline'));
+          assert(store.includes('recordCloudActivityBatch'));
+          console.log('Explicit-only AI and nonintrusive diagnostics verified.');
+          NODE
