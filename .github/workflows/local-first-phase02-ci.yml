@@ -58,10 +58,10 @@ jobs:
           for(const k of ['readVerifiedLocalPhoto','sameLocalPhotoVersion','planLocalPhotoInvalidation']){
             assert(module.includes(k));
           }
-          const codeLines=module.split('\\n').filter(line=>{
+          const codeLines=module.split(String.fromCharCode(10)).filter(line=>{
             const trimmed=line.trim();
             return !trimmed.startsWith('*') && !trimmed.startsWith('//');
-          }).join('\\n');
+          }).join(' ');
           assert(!codeLines.includes('await fetch('),'cache reader must not use network');
           assert(!codeLines.includes('cache.put('),'cache reader must not write new images');
           assert(!codeLines.includes('cache.delete('),'cache reader must not evict photos');
