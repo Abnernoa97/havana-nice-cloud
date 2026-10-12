@@ -1,0 +1,58 @@
+/**
+ * Local, low-overhead request counters for one UTC day, per device.
+ * These are NOT billed SQL row measurements; Cloudflare Analytics separately
+ * supplies authoritative account-wide Rows Read/Written totals.
+ * No file names, IDs, image bytes, tokens, or server writes are recorded.
+ */
+export type CloudOperation =
+  | 'semanticLocalThumbnail'
+  | 'semanticOnlineThumbnail'
+  | 'semanticEdgeHit'
+  | 'semanticEdgeMiss'
+  | 'semanticFailedThumbnail'
+  | 'duplicateRequests'
+  | 'driveSyncPageRequests'
+  | 'bootstrapRequests';
+export const CLOUD_OPS_STORAGE = 'hn-cloud-activity-diagnostics-v1';
+const OPERATIONS: CloudOperation[] = [
+  'semanticLocalThumbnail', 'semanticOnlineThumbnail', 'semanticEdgeHit',
+  'semanticEdgeMiss', 'semanticFailedThumbnail',
+  'duplicateRequests', 'driveSyncPageRequests', 'bootstrapRequests',
+];
+export type CloudActivity = {
+  date: string;
+  updatedAt: string;
+  counts: Record<CloudOperation, number>;
+};
+function blank(date: string): CloudActivity {
+  return { date, updatedAt: new Date().toISOString(),
+    counts: Object.fromEntries(OPERATIONS.map(key => [key, 0])) as Record<CloudOperation, number> };
+}
+export function readCloudActivity(): CloudActivity {
+  const date = new Date().toISOString().slice(0, 10);
+  try {
+    const raw = window.localStorage.getItem(CLOUD_OPS_STORAGE);
+    if (raw) {
+      const parsed = JSON.parse(raw) as CloudActivity;
+      if (parsed.date === date && parsed.counts && typeof parsed.counts === 'object') {
+        const result = blank(date);
+        for (const key of OPERATIONS) {
+          const v = parsed.counts[key];
+          result.counts[key] = Number.isSafeInteger(v) && v >= 0 ? v : 0;
+        }
+        result.updatedAt = parsed.updatedAt || result.updatedAt;
+        return result;
+      }
+    }
+  } catch { /* Private WebViews may disable localStorage */ }
+  return blank(date);
+}
+export function recordCloudActivity(kind: CloudOperation, count = 1): void {
+  if (!OPERATIONS.includes(kind) || !Number.isSafeInteger(count) || count <= 0) return;
+  try {
+    const previous = readCloudActivity();
+    previous.counts[kind] += count;
+    previous.updatedAt = new Date().toISOString();
+    window.localStorage.setItem(CLOUD_OPS_STORAGE, JSON.stringify(previous));
+  } catch { /* diagnostics are strictly optional; never block the gallery */ }
+}
