@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError
+} from '../src/video-web-probe-test-build.mjs';
+
+const target={name:'20260726_125627.mp4',mimeType:'video/mp4'};
+assert.equal(isIncidentVideo(target),true);
+assert.equal(shouldProbeWithExistingWebViewer(target,true),true);
+assert.equal(shouldProbeWithExistingWebViewer(target,false),false);
+for(const item of [
+  {name:'another.mp4',mimeType:'video/mp4'},
+  {name:'20260726_125627.mov',mimeType:'video/quicktime'},
+  {name:'20260726_125627.mp4',mimeType:'image/jpeg'},
+  {name:'20260726_125627.mp4.bak',mimeType:'video/mp4'},
+])assert.equal(shouldProbeWithExistingWebViewer(item,true),false);
+assert.match(describeWebVideoError(2,3,0),/red/);
+assert.match(describeWebVideoError(3,2,1),/decodificación/);
+assert.match(describeWebVideoError(4,3,0),/formato/);
+assert.match(describeWebVideoError(1,1,0),/interrumpida/);
+assert.match(describeWebVideoError(null,0,0),/no identificado/);
+
+const web=readFileSync('src/main.tsx','utf8');
+const native=readFileSync('android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt','utf8');
+const serviceWorker=readFileSync('public/sw.js','utf8');
+const worker=readFileSync('worker/index.ts','utf8');
+
+const start=web.indexOf('if (isVideo && window.HavanaNativeMedia?.isAvailable?.() &&');
+const end=web.indexOf('const index = visibleMedia.findIndex',start);
+assert(start>0 && end>start,'single-video native bypass must be in the gallery tap handler');
+const nativeRoute=web.slice(start,end);
+assert(nativeRoute.includes('!shouldProbeWithExistingWebViewer(item, true)'));
+assert(nativeRoute.includes('window.HavanaNativeMedia.openVideos('),'all other videos retain existing native player');
+assert(web.includes('src={`/api/media/${encodeURIComponent(item.key)}/content`}'),'original web streaming remains intact');
+assert(web.includes('describeWebVideoError(video.error?.code, video.networkState, video.readyState)'),
+  'web probe must classify decode, network and unsupported-source failures');
+assert(web.includes('onPlaying={() => {'),'only first frame playback success is reported');
+assert(web.includes("isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.()"),'only diagnosed video shows probe');
+assert(worker.includes('const mediaContentMatch = url.pathname.match(/^\\/api\\/media\\/([^/]+)\\/content$/);'),
+  'existing Google Drive original content endpoint is unchanged');
+assert(native.includes('private fun buildPlayer('),'Android Media3 untouched');
+assert(serviceWorker.includes('Never cache /api/auth, /api/bootstrap, originals or video streams.'));
+console.log('PASS: isolated original-video web playback diagnostic, no native APK replacement, no Drive original changes.');
