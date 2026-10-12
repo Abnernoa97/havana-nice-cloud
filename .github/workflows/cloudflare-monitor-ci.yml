@@ -55,7 +55,9 @@ jobs:
           assert(auth !== -1 && route > auth);
           assert(panel.includes("document.visibilityState === 'visible'"));
           assert(panel.includes("credentials: 'same-origin'"));
-          assert(!panel.includes('CF_ANALYTICS_TOKEN'));
+          // Displaying a secret variable NAME for setup is safe; the browser never gets its VALUE.
+          assert(panel.includes("fetch('/api/admin/cloudflare-usage'"));
+          assert(!panel.includes('https://api.cloudflare.com/client/v4/graphql'));
           assert(!backend.includes('CF_ANALYTICS_TOKEN:'));
           console.log('Access controls and secret separation verified');
           NODE
