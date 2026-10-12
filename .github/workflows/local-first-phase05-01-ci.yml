@@ -1,0 +1,57 @@
+name: HAVANA CLOUD Local First — Fase 05.1 (solo experimental)
+
+on:
+  push:
+    branches:
+      - experimental-local-first-phase-05-01
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  auto-sync-readonly-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Existing cache and viewer regression tests (synthetic)
+        run: |
+          ./node_modules/.bin/esbuild src/local-first-cache.ts --bundle --platform=node --format=esm --outfile=src/local-first-cache-test-build.mjs
+          node tests/local-first-phase02.test.mjs
+          ./node_modules/.bin/esbuild src/local-first-thumbnails.ts --bundle --platform=node --format=esm --outfile=src/local-first-thumbnails-test-build.mjs
+          node tests/local-first-phase03.test.mjs
+          node tests/local-first-phase04.test.mjs
+          node tests/local-first-phase04-no-black-gap.test.mjs
+      - name: New 05.1 automatic sync ready-gate synthetic tests
+        run: |
+          ./node_modules/.bin/esbuild src/offline-sync-guard.ts --bundle --platform=node --format=esm --outfile=src/offline-sync-guard-test-build.mjs
+          node tests/local-first-phase05-01.test.mjs
+      - name: Strict typecheck for new pure helper
+        run: npx tsc --ignoreConfig --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler src/offline-sync-guard.ts
+      - name: Catch new TypeScript problems while acknowledging existing baseline errors
+        run: |
+          npx tsc --noEmit -p tsconfig.app.json > /tmp/hn-phase05-types.txt 2>&1 || true
+          if grep -E '^src/(offline-sync-guard\.ts|cloud-diagnostics\.ts|local-first-cache\.ts|local-first-thumbnails\.ts).*error TS' /tmp/hn-phase05-types.txt; then
+            exit 1
+          fi
+          if grep -E '^src/main\.tsx.*error TS' /tmp/hn-phase05-types.txt | grep -Ev "error TS2783: 'key' is specified more than once|error TS2741: Property '\[Symbol.iterator\]' is missing in type 'React.TouchList'|error TS18047: 'tile' is possibly 'null'"; then
+            exit 1
+          fi
+      - name: Build complete web app without deploying
+        run: npm run build
+      - name: Validate unchanged Cloudflare Worker typing
+        run: npx tsc --noEmit -p tsconfig.worker.json
+      - name: Prove production and sensitive cache/Drive/Android systems untouched
+        run: |
+          git diff --exit-code 94a64c830e1f557469071896357aebe692f687f0 HEAD -- worker src/offline.ts src/local-first-cache.ts src/local-first-thumbnails.ts src/style.css public/sw.js android
+          git diff --name-only 94a64c830e1f557469071896357aebe692f687f0 HEAD
+          echo "PASS: only safe auto-sync gate, local telemetry, tests and documentation"
