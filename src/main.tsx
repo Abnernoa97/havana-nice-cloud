@@ -4,7 +4,7 @@ import './style.css';
 import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
 import { recordCloudActivity } from './cloud-activity';
-import { readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
+import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
 import { sameLocalPhotoVersion } from './local-first-cache';
 import { observeGalleryMediaResources } from './gallery-resource-telemetry';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './cloud-diagnostics';
@@ -1108,6 +1108,8 @@ function ViewerPhotoSurface({
   isActive,
   nextPhoto,
   offlineMode,
+  localMode,
+  authenticatedItem,
   onZoomChange,
   setControlsVisible,
 }: {
@@ -1115,6 +1117,8 @@ function ViewerPhotoSurface({
   isActive: boolean;
   nextPhoto?: MediaRecord | null;
   offlineMode: boolean;
+  localMode: LocalThumbnailPermission;
+  authenticatedItem?: MediaRecord;
   onZoomChange: (value: number) => void;
   setControlsVisible: (value: boolean | ((previous: boolean) => boolean)) => void;
 }) {
@@ -1123,6 +1127,8 @@ function ViewerPhotoSurface({
   const [displayFailed, setDisplayFailed] = useState(false);
   const [loadOriginal, setLoadOriginal] = useState(false);
   const [imageError, setImageError] = useState(false);
+  const [localPreview, setLocalPreview] = useState<{ identity: string; url: string | null } | null>(null);
+  const originalRequestedRef = useRef(false);
   const [isZoomed, setIsZoomed] = useState(false);
   // Visual-only transition state. Never updated for each finger movement.
   const [isTapAnimating, setIsTapAnimating] = useState(false);
@@ -1130,8 +1136,61 @@ function ViewerPhotoSurface({
   const previewRef = useRef<HTMLImageElement>(null);
   const displayRef = useRef<HTMLImageElement>(null);
   const fullImageRef = useRef<HTMLImageElement>(null);
-  const neighborRef = useRef<HTMLImageElement | null>(null);
   const displayUrl = `/api/media/${encodeURIComponent(item.key)}/preview?v=${encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1')}`;
+  // The online proof is shared with cache-first thumbnails. For snapshots
+  // saved offline, the existing consent and receipt verification still applies.
+  const canReadLocal = !item.trashedAt && (
+    localMode === 'offline' || (
+      localMode === 'online' && authenticatedItem !== undefined &&
+      !authenticatedItem.trashedAt && sameLocalPhotoVersion(item, authenticatedItem)
+    )
+  );
+  const previewIdentity = [
+    item.key, item.accountId, item.mimeType,
+    item.driveModifiedAt || item.uploadedAt || '1', item.trashedAt || '',
+    localMode || 'remote',
+    authenticatedItem?.key || '', authenticatedItem?.accountId || '',
+    authenticatedItem?.mimeType || '',
+    authenticatedItem?.driveModifiedAt || authenticatedItem?.uploadedAt || '1',
+    authenticatedItem?.trashedAt || '',
+  ].join('|');
+  useEffect(() => {
+    if (!isActive || !canReadLocal) return;
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    const access = localMode === 'offline'
+      ? { mode: 'offline' as const, offlineOptIn: true as const }
+      : { mode: 'authenticated' as const, sessionConfirmed: true as const, catalogItem: authenticatedItem! };
+    void readLocalPhotoObjectUrl(item, 'preview', access).then(result => {
+      if (cancelled) {
+        if (result.status === 'hit') URL.revokeObjectURL(result.url);
+        return;
+      }
+      if (result.status === 'hit') {
+        objectUrl = result.url;
+        setLocalPreview({ identity: previewIdentity, url: result.url });
+      } else {
+        recordCloudActivity('galleryLocalPreviewMiss');
+        setLocalPreview({ identity: previewIdentity, url: null });
+      }
+    }).catch(() => {
+      if (!cancelled) setLocalPreview({ identity: previewIdentity, url: null });
+    });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [previewIdentity, canReadLocal, isActive]);
+
+  // Never load a remote preview before the local receipt is checked.
+  // If the catalog is awaiting authentication, do not start a network
+  // preview request merely because a cached startup screen exists.
+  const localUrl = canReadLocal && localPreview?.identity === previewIdentity
+    ? localPreview.url : undefined;
+  const previewSrc = !isActive || localMode === 'pending' ? undefined
+    : !canReadLocal ? displayUrl
+      : localUrl === undefined ? undefined : localUrl || displayUrl;
+
   const viewRef = useRef({ scale: 1, x: 0, y: 0 });
   // A native gallery reads its viewport once per gesture, not on every
   // touchmove. Keep these dimensions stable until the fingers are released.
@@ -1227,6 +1286,13 @@ function ViewerPhotoSurface({
   const updateView = (scale: number, x: number, y: number) => {
     viewRef.current = bound(scale, x, y);
     markZoomed(scale);
+    // Fetch the original only if the user intentionally zooms beyond the
+    // display-size preview. Never fetch originals just by opening/swiping.
+    if (isActive && !offlineMode && scale >= 2.25 && !originalRequestedRef.current) {
+      originalRequestedRef.current = true;
+      recordCloudActivity('galleryOriginalOnDemand');
+      setLoadOriginal(true);
+    }
     schedulePaint();
   };
 
@@ -1377,15 +1443,8 @@ function ViewerPhotoSurface({
     setDisplayReady(false);
     setDisplayFailed(false);
     setLoadOriginal(false);
+    originalRequestedRef.current = false;
     setImageError(false);
-    // Drop temporary prefetch references as soon as a slide is deactivated.
-    // The browser's private HTTP cache remains available for future opens.
-    if (neighborRef.current) {
-      neighborRef.current.onload = null;
-      neighborRef.current.onerror = null;
-      neighborRef.current.src = '';
-      neighborRef.current = null;
-    }
     gestureRef.current = null;
     gestureGeometryRef.current = null;
     mouseRef.current = null;
@@ -1395,63 +1454,9 @@ function ViewerPhotoSurface({
     schedulePaint();
   }, [isActive, item.key]);
 
-  // Prioritize the display-size preview. Start the full image once the
-  // preview has decoded; fall back after 1.8 s or immediately on error.
-  useEffect(() => {
-    if (!isActive || loadOriginal || offlineMode) return;
-    if (displayReady || displayFailed) {
-      setLoadOriginal(true);
-      return;
-    }
-    const fallback = window.setTimeout(() => setLoadOriginal(true), 1800);
-    return () => window.clearTimeout(fallback);
-  }, [isActive, displayReady, displayFailed, loadOriginal, offlineMode]);
-
-  // Preload at most ONE next display-resolution image, after this one is ready.
-  // Browsers manage/evict their private HTTP cache; no extra photo DB or
-  // permanent copy is created inside the app.
-  useEffect(() => {
-    if (!isActive || offlineMode || !displayReady || !nextPhoto || !nextPhoto.mimeType.startsWith('image/')) return;
-    const device = navigator as Navigator & {
-      deviceMemory?: number;
-      connection?: { saveData?: boolean; effectiveType?: string };
-    };
-    // Protect memory-constrained Android devices without relying on an
-    // unsupported navigator.deviceMemory property always being present.
-    const memoryGB = device.deviceMemory;
-    if (document.visibilityState === 'hidden' ||
-        (typeof memoryGB === 'number' && memoryGB <= 2) ||
-        device.connection?.saveData ||
-        /(^|-)2g$|(^|-)3g$/.test(device.connection?.effectiveType || '')) return;
-    const lowMemory = typeof memoryGB === 'number' && memoryGB <= 4;
-
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      if (cancelled || document.visibilityState === 'hidden') return;
-      const neighbor = new Image();
-      neighbor.decoding = 'async';
-      neighbor.fetchPriority = 'low';
-      const release = () => {
-        if (neighborRef.current === neighbor) neighborRef.current = null;
-        neighbor.onload = null;
-        neighbor.onerror = null;
-      };
-      neighbor.onload = release;
-      neighbor.onerror = release;
-      neighborRef.current = neighbor;
-      neighbor.src = `/api/media/${encodeURIComponent(nextPhoto.key)}/preview?v=${encodeURIComponent(nextPhoto.driveModifiedAt || nextPhoto.uploadedAt || '1')}`;
-    }, lowMemory ? 1500 : 900);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      if (neighborRef.current) {
-        neighborRef.current.onload = null;
-        neighborRef.current.onerror = null;
-        neighborRef.current.src = '';
-        neighborRef.current = null;
-      }
-    };
-  }, [isActive, offlineMode, displayReady, nextPhoto?.key, nextPhoto?.driveModifiedAt, nextPhoto?.uploadedAt]);
+  // Local First phase 04: no timer-triggered originals and no background
+  // HTTP prefetch of the next photo. Swipe uses existing in-memory catalog,
+  // and only the active slide reads its verified local preview.
 
   useEffect(() => () => {
     cancelTap();
@@ -1516,7 +1521,7 @@ function ViewerPhotoSurface({
       }}
       onPointerCancel={() => { mouseRef.current = null; gestureGeometryRef.current = null; }}
     >
-      {(!isActive || (!displayReady && !originalReady)) && (
+      {isActive && displayFailed && !displayReady && !originalReady && localMode !== 'pending' && (
         <img
           ref={previewRef}
           className="viewerImage viewerImagePreview"
@@ -1532,7 +1537,7 @@ function ViewerPhotoSurface({
         <img
           ref={displayRef}
           className={`viewerImage viewerImageDisplay ${displayReady && !originalReady ? 'is-ready' : ''}`}
-          src={displayUrl}
+          src={previewSrc}
           alt=""
           aria-hidden="true"
           loading="eager"
@@ -1546,11 +1551,22 @@ function ViewerPhotoSurface({
               try { if (node.decode) await node.decode(); } catch { /* onLoad succeeded */ }
               if (node.isConnected && node.currentSrc === source && node.complete && node.naturalWidth) {
                 setDisplayReady(true);
+                setDisplayFailed(false);
+                if (source.startsWith('blob:')) recordCloudActivity('galleryLocalPreviewHit');
                 schedulePaint();
               }
             })();
           }}
-          onError={() => { setDisplayFailed(true); }}
+          onError={() => {
+            if (previewSrc?.startsWith('blob:')) {
+              // Do not bypass authorization or download an original if a
+              // cached display copy is corrupt. Retry normal preview path.
+              recordCloudActivity('galleryLocalPreviewFallback');
+              setLocalPreview({ identity: previewIdentity, url: null });
+            } else {
+              setDisplayFailed(true);
+            }
+          }}
         />
       )}
       {isActive && loadOriginal && (
@@ -7615,6 +7631,8 @@ function App() {
                         isActive={isActive}
                         nextPhoto={visibleMedia[index + 1] ?? null}
                         offlineMode={offlineMode}
+                        localMode={thumbnailLocalMode}
+                        authenticatedItem={onlineCatalogVerified?.get(item.key)}
                         onZoomChange={setViewerPhotoZoom}
                         setControlsVisible={setViewerControlsVisible}
                       />
