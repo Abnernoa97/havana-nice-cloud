@@ -13,7 +13,9 @@ export type DiagnosticAction =
   | 'offlineSyncStart' | 'driveSyncStart' | 'aiSimilarStart'
   | 'aiQualityStart' | 'aiAllStart' | 'semanticStart'
   | 'semanticPause' | 'semanticComplete' | 'semanticError'
-  | 'nativeVideoError';
+  | 'nativeVideoError'
+  | 'webVideoError' | 'thumbnailError'
+  | 'photoOriginalFallback' | 'videoThumbnailRetry';
 export type DiagnosticRequest =
   | 'bootstrap' | 'imageThumbnail' | 'imagePreview' | 'mediaContent'
   | 'offlineImage' | 'mediaMutation' | 'mediaList'
@@ -46,6 +48,10 @@ export const ACTION_LABELS: Record<DiagnosticAction, string> = {
   semanticComplete: 'Indexaciones semánticas completadas',
   semanticError: 'Errores del motor de IA semántica',
   nativeVideoError: 'Errores detectados por el reproductor Android',
+  webVideoError: 'Errores de video en el navegador',
+  thumbnailError: 'Miniaturas que fallaron al cargarse',
+  photoOriginalFallback: 'Fotos cuyo original se cargó como alternativa',
+  videoThumbnailRetry: 'Reintentos de miniatura de video',
 };
 export const REQUEST_LABELS: Record<DiagnosticRequest, string> = {
   bootstrap: 'Catálogo completo / comprobación ETag',
@@ -153,7 +159,7 @@ export function recordDiagnosticIssue(source: string, status: string): void {
   // Only controlled category and status strings, never actual error messages.
   const snap = current();
   const safeSource = source.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ 0-9_-]/g, '').slice(0, 40);
-  const safeStatus = /^(?:HTTP [0-9]{3}|Sin conexión|Error de JavaScript|Promesa rechazada|Falló motor local|Error Android)$/.test(status)
+  const safeStatus = /^(?:HTTP [0-9]{3}|Sin conexión|Error de JavaScript|Promesa rechazada|Falló motor local|Error Android|Error multimedia)$/.test(status)
     ? status : 'Error de JavaScript';
   snap.recentIssues.unshift({ at: new Date().toISOString(), source: safeSource, status: safeStatus });
   snap.recentIssues = snap.recentIssues.slice(0, 25);
