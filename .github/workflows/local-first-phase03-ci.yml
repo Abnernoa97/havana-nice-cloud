@@ -35,6 +35,18 @@ jobs:
         run: ./node_modules/.bin/esbuild src/local-first-thumbnails.ts --bundle --platform=node --format=esm --outfile=src/local-first-thumbnails-test-build.mjs
       - name: Synthetic thumbnail cache-first tests
         run: node tests/local-first-phase03.test.mjs
+      - name: Check frontend TypeScript changes, excluding established baseline warnings
+        run: |
+          npx tsc --noEmit -p tsconfig.app.json > /tmp/hn-ts-phase03.txt 2>&1 || true
+          if grep -E '^src/(local-first-cache\\.ts|local-first-thumbnails\\.ts|cloud-activity\\.ts|UnifiedCloudDiagnostics\\.tsx).*error TS' /tmp/hn-ts-phase03.txt; then
+            echo "::error::New Local First modules have type errors"
+            exit 1
+          fi
+          if grep -E '^src/main\\.tsx.*error TS' /tmp/hn-ts-phase03.txt | grep -Ev "error TS2783: 'key' is specified more than once|error TS2741: Property '\\[Symbol.iterator\\]' is missing in type 'React.TouchList'|error TS18047: 'tile' is possibly 'null'"; then
+            echo "::error::Unexpected TypeScript issue in gallery entrypoint"
+            exit 1
+          fi
+          echo "Phase 03 source typechecked; existing main.tsx baseline warnings ignored."
       - name: Build full app (NO DEPLOY)
         run: npm run build
       - name: Validate Cloudflare Worker is unchanged and type-correct
@@ -62,6 +74,9 @@ jobs:
           assert(main.includes("typeof IntersectionObserver === 'undefined'"),'near-viewport reads');
           assert(main.includes("URL.revokeObjectURL"),'no leaking object URLs');
           assert(main.includes("localUrl === undefined ? undefined : localUrl || remoteSrc"),'never prefetch network before local lookup');
+          assert(main.includes("awaitingOnlineSession ? 'pending'"),'online warm start must wait for auth verification');
+          assert(main.includes("localMode === 'pending' && !isVideo ? undefined"),'suppress network thumbnail burst before auth');
+          assert(main.includes("setAwaitingOnlineSession(false)"),'warm startup must release pending on success or failure');
           assert(read.includes("readVerifiedLocalPhoto(item, 'thumbnail'"),'must use existing receipt gate');
           assert(!read.includes('await fetch('),'local reader must not access network');
           assert(!read.includes('cache.put('),'local reader must not store duplicates');
