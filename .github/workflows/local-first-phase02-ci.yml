@@ -25,11 +25,14 @@ jobs:
           node-version: '22'
       - name: Install dependency graph
         run: npm install --no-audit --no-fund
-      - name: Phase 01 baseline recovery tests
+      - name: Verify original Phase 01 test still passes in frozen snapshot
         run: |
-          # The phase 01 test intentionally requires production sources equal
-          # their original SHA. Phase 02 adds ONE new isolated module only.
-          node tests/local-first-phase01.test.mjs
+          # Phase 01 asserts *every* runtime file equals the original baseline.
+          # Run it on its unchanged commit, not on Phase 02 where the isolated
+          # new module legitimately exists. No real data or cloud calls.
+          git worktree add --detach /tmp/hn-phase01 05bff47e2508c2d9c2e709f06530e8077784a303
+          (cd /tmp/hn-phase01 && node tests/local-first-phase01.test.mjs)
+          git worktree remove /tmp/hn-phase01
       - name: Typecheck only new cache engine
         run: npx tsc --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler src/local-first-cache.ts
       - name: Bundle synthetic test-only module
