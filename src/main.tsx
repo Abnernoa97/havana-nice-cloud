@@ -6,6 +6,7 @@ import CloudflareUsage from './CloudflareUsage';
 import { recordCloudActivity } from './cloud-activity';
 import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
 import { sameLocalPhotoVersion } from './local-first-cache';
+import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
 import { observeGalleryMediaResources } from './gallery-resource-telemetry';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './cloud-diagnostics';
 import {
@@ -6320,6 +6321,20 @@ function App() {
         throw Error('No se pudo comprobar la conexión con HAVANA CLOUD. Tus fotos guardadas siguen disponibles.');
       }
       catalogForSync = liveItems;
+      if (automatic) {
+        // The authoritative online catalog has just been checked. Before
+        // repeating thousands of per-photo tasks, cheaply verify receipts,
+        // exact versions and Cache Storage existence using the existing
+        // offlineProgress reader. NO network/media downloads occur here.
+        // Missing, evicted, stale or unreadable local state falls through
+        // to the unchanged recovery/synchronization engine.
+        const currentLocal = await offlineProgress(liveItems).catch(() => null);
+        if (controller.signal.aborted) return;
+        if (currentLocal && canSkipPreparedAutoPhotoSync(currentLocal)) {
+          recordDiagnosticAction('offlineAutoSyncSkippedReady');
+          return;
+        }
+      }
       const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal);
       if (!controller.signal.aborted) {
         // Partial transfers may leave older useful copies behind; do not
