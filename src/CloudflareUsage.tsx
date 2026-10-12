@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './cloudflare-usage.css';
+import { readCloudActivity } from './cloud-activity';
 
 type Day = {
   date: string;
@@ -48,6 +49,7 @@ function Metric({ label, count, limit, accountTotal }: {
 
 export default function CloudflareUsage() {
   const [open, setOpen] = useState(false);
+  const [activity, setActivity] = useState(() => readCloudActivity());
   const [usage, setUsage] = useState<Usage | null>(null);
   const [loading, setLoading] = useState(false);
   const [networkError, setNetworkError] = useState('');
@@ -81,7 +83,10 @@ export default function CloudflareUsage() {
       if (alive.current) setNetworkError(error instanceof Error ? error.message : 'No hay conexión.');
     } finally {
       inFlight.current = false;
-      if (alive.current) setLoading(false);
+      if (alive.current) {
+        setActivity(readCloudActivity());
+        setLoading(false);
+      }
     }
   }, []);
   useEffect(() => {
@@ -150,6 +155,18 @@ export default function CloudflareUsage() {
           </div>
           <small>Cuota compartida entre todos los Durable Objects de la cuenta. El porcentaje no corresponde exclusivamente a HAVANA CLOUD.</small>
         </>}
+        <div className="hnCloudBreakdown" aria-label="Diagnóstico local de operaciones">
+          <strong>Solicitudes por operación · hoy UTC · este teléfono</strong>
+          <small>Contadores locales desde esta versión; no son filas SQL facturadas.</small>
+          <div>Miniaturas IA desde copia offline: {format(activity.counts.semanticLocalThumbnail)}</div>
+          <div>Solicitudes fetch de miniaturas IA: {format(activity.counts.semanticOnlineThumbnail)}</div>
+          <div>Cabeceras de caché: {format(activity.counts.semanticEdgeHit)} HIT · {format(activity.counts.semanticEdgeMiss)} MISS</div>
+          <div>Miniaturas IA con error HTTP: {format(activity.counts.semanticFailedThumbnail)}</div>
+          <div>Consultas Duplicados: {format(activity.counts.duplicateRequests)}</div>
+          <div>Páginas de sincronización Drive: {format(activity.counts.driveSyncPageRequests)}</div>
+          <div>Comprobaciones de catálogo: {format(activity.counts.bootstrapRequests)}</div>
+          <small>Estos conteos incluyen posibles respuestas de caché HTTP del navegador; no equivalen a solicitudes cobradas. El SQL real se obtiene arriba de Cloudflare Analytics y no puede atribuirse con exactitud por operación: existen otros procesos, dos teléfonos y retraso de métricas.</small>
+        </div>
         {usage && <p className="hnCloudFooter">
           {usage.status === 'ready' ? 'Consulta: ' + new Date(usage.updatedAt).toLocaleString('es-MX') + '. ' : ''}
           Reinicio diario: 00:00 UTC. Los datos pueden llegar con retraso.
