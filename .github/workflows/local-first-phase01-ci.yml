@@ -1,0 +1,37 @@
+name: HAVANA CLOUD Local First — Fase 01 (solo pruebas)
+
+on:
+  push:
+    branches:
+      - experimental-local-first-phase-01
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  safety-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout with exact baseline history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Assert immutable baseline and simulate offline recovery
+        run: node tests/local-first-phase01.test.mjs
+      - name: Dependencies (CI isolated; no production deploy)
+        run: npm install --no-audit --no-fund
+      - name: Verify unchanged web app builds
+        run: npm run build
+      - name: Verify unchanged Cloudflare Worker types
+        run: npx tsc --noEmit -p tsconfig.worker.json
+      - name: Check only docs/tests/branch workflow changed
+        run: |
+          git diff --exit-code aa8d6e0e89a18274748c9909399e728e438e99b3 HEAD -- src worker public android index.html wrangler.jsonc vite.config.ts
+          echo "PASS: zero changes to runtime code; no production deployment was requested"
