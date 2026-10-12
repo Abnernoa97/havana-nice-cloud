@@ -2975,6 +2975,25 @@ button.viewerMediaSurface {
   backdrop-filter: blur(8px);
 }
 
+/* One-file browser-vs-Media3 diagnostic; never affects photos or other videos. */
+.videoDecoderProbeStatus {
+  position: absolute;
+  left: 50%;
+  bottom: max(110px, calc(env(safe-area-inset-bottom) + 100px));
+  transform: translateX(-50%);
+  z-index: 4;
+  width: min(calc(100% - 32px), 430px);
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 80%);
+  color: #fff;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+  pointer-events: none;
+}
+
 .viewerPlay {
   position: absolute;
   left: 50%;
