@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './cloudflare-usage.css';
 import { readCloudActivity } from './cloud-activity';
+import UnifiedCloudDiagnostics from './UnifiedCloudDiagnostics';
 
 type Day = {
   date: string;
@@ -155,27 +156,7 @@ export default function CloudflareUsage() {
           </div>
           <small>Cuota compartida entre todos los Durable Objects de la cuenta. El porcentaje no corresponde exclusivamente a HAVANA CLOUD.</small>
         </>}
-        <div className="hnCloudBreakdown" aria-label="Diagnóstico local de operaciones">
-          <strong>Solicitudes por operación · hoy UTC · este teléfono</strong>
-          <small>Contadores locales desde esta versión; no son filas SQL facturadas.</small>
-          <div>Miniaturas IA desde copia offline: {format(activity.counts.semanticLocalThumbnail)}</div>
-          <div>Solicitudes fetch de miniaturas IA: {format(activity.counts.semanticOnlineThumbnail)}</div>
-          <div>Cabeceras de caché: {format(activity.counts.semanticEdgeHit)} HIT · {format(activity.counts.semanticEdgeMiss)} MISS</div>
-          <div>Miniaturas IA con error HTTP: {format(activity.counts.semanticFailedThumbnail)}</div>
-          <div>Consultas Duplicados: {format(activity.counts.duplicateRequests)}</div>
-          <div>Páginas de sincronización Drive: {format(activity.counts.driveSyncPageRequests)}</div>
-          <div>Comprobaciones de catálogo: {format(activity.counts.bootstrapRequests)}</div>
-          <div>Catálogo sin cambios (HTTP 304): {format(activity.counts.bootstrapNotModified)}</div>
-          <div>Catálogo completo (HTTP 200): {format(activity.counts.bootstrapFullResponse)}</div>
-          <div>Catálogo con error / sin respuesta: {format(activity.counts.bootstrapFailed)}</div>
-          <div>Consultas sin versión ETag disponible: {format(activity.counts.bootstrapWithoutEtag)}</div>
-          <strong>Cargas de recursos observadas en la galería</strong>
-          <div>Miniaturas: {format(activity.counts.galleryThumbnailResources)}</div>
-          <div>Vistas optimizadas: {format(activity.counts.galleryPreviewResources)}</div>
-          <div>Originales (foto o video web): {format(activity.counts.galleryOriginalResources)}</div>
-          <small>Cargas completadas observadas por PerformanceObserver: incluyen respuestas desde caché y no garantizan conteo exhaustivo en todas las versiones de Android WebView. No incluyen reproducción nativa de Media3 ni las cargas de otros teléfonos.</small>
-          <small>Estos conteos incluyen posibles respuestas de caché HTTP del navegador; no equivalen a solicitudes cobradas. El SQL real se obtiene arriba de Cloudflare Analytics y no puede atribuirse con exactitud por operación: existen otros procesos, dos teléfonos y retraso de métricas.</small>
-        </div>
+        <UnifiedCloudDiagnostics official={usage} activity={activity}/>
         {usage && <p className="hnCloudFooter">
           {usage.status === 'ready' ? 'Consulta: ' + new Date(usage.updatedAt).toLocaleString('es-MX') + '. ' : ''}
           Reinicio diario: 00:00 UTC. Los datos pueden llegar con retraso.
