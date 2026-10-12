@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
 import { DriveRunSnapshotCache } from './drive-run-cache';
+import { isEligiblePlaybackVariant } from '../src/video-compatible-link';
 
 interface StoredGoogleAccount {
   id: string;
@@ -68,6 +69,8 @@ interface MediaRecord {
   driveSyncRunId?: string;
   md5Checksum?: string | null;
   sha256Checksum?: string | null;
+  // Optional link only: originals and download URLs always remain unchanged.
+  compatibleVideoKey?: string | null;
 }
 
 interface UploadSessionRecord {
@@ -2212,6 +2215,39 @@ export default {
       }
 
       return json({ items });
+    }
+
+    if (url.pathname === '/api/media/video-compatible' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as {
+        originalKey?: unknown; compatibleKey?: unknown;
+      } | null;
+      const originalKey = typeof body?.originalKey === 'string' ? body.originalKey.trim() : '';
+      const compatibleKey =
+        body?.compatibleKey === null ? null :
+        typeof body?.compatibleKey === 'string' ? body.compatibleKey.trim() : '';
+      if (!originalKey || originalKey.length > 200 ||
+          (compatibleKey !== null && (!compatibleKey || compatibleKey.length > 200))) {
+        return json({ error: 'invalid_compatible_video' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      // Exactly two indexed lookups and one source-record write; do not scan
+      // thousands of photos or change Google Drive / the alternate video.
+      const original = await store.getMedia(originalKey);
+      if (!original || original.trashedAt || !original.mimeType.startsWith('video/')) {
+        return json({ error: 'original_video_not_found' }, { status: 404 });
+      }
+      const candidate = compatibleKey ? await store.getMedia(compatibleKey) : null;
+      if (compatibleKey && !isEligiblePlaybackVariant(original, candidate)) {
+        return json({ error: 'invalid_compatible_video' }, { status: 409 });
+      }
+      if ((original.compatibleVideoKey ?? null) !== compatibleKey) {
+        await store.updateMedia({ ...original, compatibleVideoKey: compatibleKey });
+      }
+      return json({
+        originalKey,
+        compatibleKey,
+      }, { headers: { 'cache-control': 'no-store' } });
     }
 
     if (url.pathname === '/api/media') {
