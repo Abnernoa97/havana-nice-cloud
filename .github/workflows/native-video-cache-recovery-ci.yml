@@ -27,7 +27,7 @@ jobs:
         run: |
           ./node_modules/.bin/esbuild src/native-video-cache-recovery.ts --bundle --platform=node --format=esm --outfile=src/native-video-cache-recovery-test-build.mjs
           node tests/native-video-cache-recovery.test.mjs
-      - name: Regression: Local First gallery and Smart Offline Sync
+      - name: 'Regression: Local First gallery and Smart Offline Sync'
         run: |
           ./node_modules/.bin/esbuild src/local-first-cache.ts --bundle --platform=node --format=esm --outfile=src/local-first-cache-test-build.mjs
           node tests/local-first-phase02.test.mjs
