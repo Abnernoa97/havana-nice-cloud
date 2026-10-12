@@ -16,7 +16,7 @@ const number = (x: number) => new Intl.NumberFormat('es-MX').format(x);
 const diagnosticGroups: Array<{label:string;items:CloudOperation[]}> = [
   {label:'IA visual y caché',items:['semanticLocalThumbnail','semanticOnlineThumbnail','semanticEdgeHit','semanticEdgeMiss','semanticFailedThumbnail']},
   {label:'Catálogo y sincronización',items:['bootstrapRequests','bootstrapNotModified','bootstrapFullResponse','bootstrapWithoutEtag','bootstrapFailed','driveSyncPageRequests','duplicateRequests']},
-  {label:'Galería: cargas observadas',items:['galleryLocalThumbnailHit','galleryLocalThumbnailMiss','galleryLocalThumbnailFallback','galleryThumbnailResources','galleryPreviewResources','galleryOriginalResources']},
+  {label:'Galería: cargas observadas',items:['galleryLocalThumbnailHit','galleryLocalThumbnailMiss','galleryLocalThumbnailFallback','galleryLocalPreviewHit','galleryLocalPreviewMiss','galleryLocalPreviewFallback','galleryOriginalOnDemand','galleryThumbnailResources','galleryPreviewResources','galleryOriginalResources']},
 ];
 const OLD_LABELS: Record<CloudOperation,string> = {
   semanticLocalThumbnail:'Miniaturas IA desde copia offline',
@@ -35,6 +35,10 @@ const OLD_LABELS: Record<CloudOperation,string> = {
   galleryLocalThumbnailMiss:'Miniaturas no preparadas (ruta online original)',
   galleryLocalThumbnailFallback:'Miniaturas locales ilegibles (recuperación online)',
   galleryThumbnailResources:'Miniaturas observadas por navegador',
+  galleryLocalPreviewHit:'Fotografías abiertas desde la memoria del teléfono',
+  galleryLocalPreviewMiss:'Vistas previas que necesitaron la nube',
+  galleryLocalPreviewFallback:'Vistas previas locales ilegibles (recuperación remota)',
+  galleryOriginalOnDemand:'Originales solicitados por zoom intencional',
   galleryPreviewResources:'Previsualizaciones observadas por navegador',
   galleryOriginalResources:'Originales web observados por navegador',
 };

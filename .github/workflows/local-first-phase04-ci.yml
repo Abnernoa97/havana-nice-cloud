@@ -1,0 +1,73 @@
+name: HAVANA CLOUD Local First — Fase 04 (visor local sin deploy)
+
+on:
+  push:
+    branches:
+      - experimental-local-first-phase-04
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  viewer-previews:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated dependencies
+        run: npm install --no-audit --no-fund
+      - name: Verify established phase 02/03 cache readers
+        run: |
+          ./node_modules/.bin/esbuild src/local-first-cache.ts --bundle --platform=node --format=esm --outfile=src/local-first-cache-test-build.mjs
+          node tests/local-first-phase02.test.mjs
+          ./node_modules/.bin/esbuild src/local-first-thumbnails.ts --bundle --platform=node --format=esm --outfile=src/local-first-thumbnails-test-build.mjs
+          node tests/local-first-phase03.test.mjs
+      - name: Validate new Local First preview scenarios
+        run: node tests/local-first-phase04.test.mjs
+      - name: Typecheck cache adapter and preview logic
+        run: npx tsc --ignoreConfig --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler src/local-first-cache.ts src/local-first-thumbnails.ts
+      - name: Verify frontend source changes don't add TS errors
+        run: |
+          npx tsc --noEmit -p tsconfig.app.json > /tmp/hn-phase04-types.txt 2>&1 || true
+          if grep -E '^src/(local-first-cache\.ts|local-first-thumbnails\.ts|cloud-activity\.ts|UnifiedCloudDiagnostics\.tsx).*error TS' /tmp/hn-phase04-types.txt; then
+            echo "New cache module/telemetry errors"
+            exit 1
+          fi
+          if grep -E '^src/main\.tsx.*error TS' /tmp/hn-phase04-types.txt | grep -Ev "error TS2783: 'key' is specified more than once|error TS2741: Property '\[Symbol.iterator\]' is missing in type 'React.TouchList'|error TS18047: 'tile' is possibly 'null'"; then
+            echo "Unexpected error in full-screen gallery viewer"
+            exit 1
+          fi
+          echo "No new frontend TypeScript errors"
+      - name: Build complete web app without deployment
+        run: npm run build
+      - name: Validate Worker unchanged and compiles
+        run: npx tsc --noEmit -p tsconfig.worker.json
+      - name: Assert existing sync/original/Android code not modified
+        run: |
+          git diff --exit-code 3ca66a4fd38318a8488c60318f8bc2e6d6804bb5 HEAD -- worker public/sw.js src/offline.ts android
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const main=fs.readFileSync('src/main.tsx','utf8');
+          const module=fs.readFileSync('src/local-first-thumbnails.ts','utf8');
+          const activity=fs.readFileSync('src/cloud-activity.ts','utf8');
+          const monitor=fs.readFileSync('src/UnifiedCloudDiagnostics.tsx','utf8');
+          assert(module.includes("readVerifiedLocalPhoto(item, kind, access"),'both derivatives must use the same receipt-checking reader');
+          assert(main.includes('src={previewSrc}'));
+          assert(!main.includes("setTimeout(() => setLoadOriginal(true)"));
+          assert(!main.includes('neighbor.src ='));
+          assert(main.includes("scale >= 2.25 && !originalRequestedRef.current"));
+          assert(main.includes('setOnlineCatalogVerified(new Map(data.items.map(item => [item.key, item])))'));
+          assert(main.includes("localMode={thumbnailLocalMode}"));
+          for(const key of ['galleryLocalPreviewHit','galleryLocalPreviewMiss','galleryLocalPreviewFallback','galleryOriginalOnDemand']) {
+            assert(main.includes(key)&&activity.includes(key)&&monitor.includes(key),'missing device-only counter '+key);
+          }
+          console.log('PASS: online/offline viewer previews verified; no original preloads, no remote/backend modifications');
+          NODE
