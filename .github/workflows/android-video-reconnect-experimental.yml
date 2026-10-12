@@ -50,21 +50,29 @@ jobs:
           new=android/HAVANA-NICE-CLOUD-Media3-v1.1.16-debug.apk
           test -s "$old" && test -s "$new"
           sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$PWD/android/.android-sdk}}"
-          signer="$sdk/build-tools/35.0.0/apksigner"
-          aapt="$sdk/build-tools/35.0.0/aapt"
-          test -x "$signer" && test -x "$aapt"
+          echo "Android SDK location selected: $sdk"
+          test -d "$sdk/build-tools" || { echo 'ERROR: Android build-tools not present in expected SDK'; exit 1; }
+          signer="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          aapt="$(find "$sdk/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          [[ -x "$signer" && -x "$aapt" ]] || { echo 'ERROR: apksigner or aapt tool missing'; exit 1; }
+          echo 'PASS: Android SDK signing and package inspection tools found'
           old_cert="$("$signer" verify --print-certs "$old" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
           new_cert="$("$signer" verify --print-certs "$new" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-          test -n "$old_cert" && test "$old_cert" = "$new_cert"
-          old_meta="$("$aapt" dump badging "$old" | head -n 1)"
-          new_meta="$("$aapt" dump badging "$new" | head -n 1)"
-          [[ "$old_meta" == *"name='com.havananice.cloud'"* ]]
-          [[ "$new_meta" == *"name='com.havananice.cloud'"* ]]
-          [[ "$new_meta" == *"versionCode='18'"* ]]
-          [[ "$new_meta" == *"versionName='1.1.16'"* ]]
-          old_code="$(printf '%s' "$old_meta" | sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p")"
-          test -n "$old_code" && test "$old_code" -lt 18
-          echo 'PASS: Android will accept this as a signed in-place upgrade; no data uninstall.'
+          [[ -n "$old_cert" && -n "$new_cert" ]] || { echo 'ERROR: signer certificate fingerprint was not reported'; exit 1; }
+          [[ "$old_cert" == "$new_cert" ]] || { echo 'ERROR: certificates differ; DO NOT install as update'; exit 1; }
+          echo 'PASS: signature matches existing published APK'
+          old_meta="$("$aapt" dump badging "$old" | sed -n '1p')"
+          new_meta="$("$aapt" dump badging "$new" | sed -n '1p')"
+          echo "Previous APK: $old_meta"
+          echo "New APK: $new_meta"
+          [[ "$old_meta" == *"name='com.havananice.cloud'"* ]] || { echo 'ERROR: prior package mismatch'; exit 1; }
+          [[ "$new_meta" == *"name='com.havananice.cloud'"* ]] || { echo 'ERROR: new package mismatch'; exit 1; }
+          [[ "$new_meta" == *"versionCode='18'"* && "$new_meta" == *"versionName='1.1.16'"* ]] || {
+            echo 'ERROR: new APK version mismatch'; exit 1;
+          }
+          old_code="$(printf '%s' "$old_meta" | grep -oE "versionCode='[0-9]+'" | grep -oE '[0-9]+')"
+          [[ -n "$old_code" && "$old_code" -lt 18 ]] || { echo 'ERROR: versionCode did not increase'; exit 1; }
+          echo 'PASS: signature, package ID and versionCode support an in-place upgrade.'
       - name: Run isolated JUnit tests for failure classification/reconnect
         run: |
           cd android
