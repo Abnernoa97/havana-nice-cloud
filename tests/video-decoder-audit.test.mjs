@@ -16,10 +16,11 @@ assert.match(describeBrowserVideoError(1),/cancelada/);
 assert.match(describeBrowserVideoError(undefined),/sin código/);
 
 const web=readFileSync('src/main.tsx','utf8');
-const nativeCondition='if (isVideo && window.HavanaNativeMedia?.isAvailable?.() && !isTargetVideoDecoderProbe(item))';
+const nativeCondition='if (isVideo && window.HavanaNativeMedia?.isAvailable?.()) {';
 assert(web.includes(nativeCondition),'native Media3 remains unchanged for all normal video files');
 const open=web.slice(web.indexOf(nativeCondition),web.indexOf('aria-label={isVideo ? `Abrir video'));
 assert(open.includes('window.HavanaNativeMedia.openVideos('),'unchanged native bridge for every other video');
+assert(open.includes('if (!isTargetVideoDecoderProbe(item)) {'),'only failing video is exempt from native launch');
 assert(open.includes('url: nativeVideoContentUrl(video, noConnection, offlineOpenedKeys)'),'retain previous native video cache recovery implementation');
 assert(open.includes("setVideoDecoderProbeStatus('Visor alternativo listo."),'one target goes through existing HTML5 viewer');
 assert(open.includes('setViewerIndex(index);'),'preserve viewer navigation');
