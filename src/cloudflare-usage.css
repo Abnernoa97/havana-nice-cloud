@@ -31,3 +31,30 @@
 .hnCloudBreakdown { display:grid; gap:8px; padding:12px 0; border-top:1px solid #e8eff3; border-bottom:1px solid #e8eff3; }
 .hnCloudBreakdown > div { font-size:12px; line-height:1.45; }
 .hnCloudFooter { font-size:11px; color:#6d8189; line-height:1.6; margin:0; }
+
+/* Full diagnostics: compact, readable even in a narrow Android WebView. */
+.hnDiagPanel { display:grid; gap:12px; padding:15px 0; border-top:1px solid #e0e9ee; color:#193d51; }
+.hnDiagTitle { display:flex; justify-content:space-between; gap:12px; align-items:start; }
+.hnDiagTitle>div { display:grid; gap:5px; }
+.hnDiagTitle strong { font-size:14px; line-height:1.35; }
+.hnDiagTitle small,.hnDiagPanel>small,.hnDiagDisclaimer { font-size:11px; color:#6b818c; line-height:1.5; }
+.hnDiagSummary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.hnDiagSummary>div { display:grid; gap:5px; padding:11px; background:#f3f8fa; border-radius:12px; }
+.hnDiagSummary b { font-size:19px; font-variant-numeric:tabular-nums; }
+.hnDiagSummary span { font-size:11px; color:#617786; line-height:1.3; }
+.hnDiagButtons { display:flex; flex-wrap:wrap; gap:7px; }
+.hnDiagButtons button { border:1px solid #afcad8; border-radius:10px; padding:9px; color:#155d80; background:#f5f9fa; font-size:12px; font-weight:600; }
+.hnDiagButtons button.hnDiagPrimary { background:#1676a7; border-color:#1676a7; color:#fff; }
+.hnDiagPanel h4 { font-size:13px; margin:6px 0 0; color:#1d465b; }
+.hnDiagTableWrap { width:100%; max-width:100%; overflow-x:auto; border:1px solid #e1eaee; border-radius:11px; -webkit-overflow-scrolling:touch; }
+.hnDiagTable { border-collapse:collapse; width:100%; font-size:11px; background:#fff; }
+.hnDiagTable th,.hnDiagTable td { padding:9px 8px; border-bottom:1px solid #edf2f4; text-align:left; vertical-align:top; }
+.hnDiagTable thead th { font-weight:700; color:#315a6a; background:#f1f6f9; white-space:nowrap; }
+.hnDiagTable td:first-child { min-width:130px; }
+.hnDiagTable td:not(:first-child) { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.hnDiagTable tbody tr:last-child td { border-bottom:0; }
+.hnDiagTable .hnDiagGroup th { background:#edf4f7; color:#24546b; font-size:11px; }
+.hnDiagBad { color:#a23b3b; font-weight:700; }
+.hnDiagMessage { background:#f1f6f9; border-radius:10px; padding:9px 11px; color:#315668; font-size:11px; line-height:1.5; margin:0; }
+.hnDiagManual { display:grid; gap:5px; font-size:11px; color:#506a78; }
+.hnDiagManual textarea { width:100%; box-sizing:border-box; background:#f6fafb; color:#23455a; border:1px solid #c2d4dd; border-radius:8px; padding:8px; font-size:11px; }
