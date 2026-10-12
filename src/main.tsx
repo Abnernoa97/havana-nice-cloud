@@ -6993,10 +6993,13 @@ function App() {
                     // entry on subsequent online opens. All other videos,
                     // photo caches and Google Drive originals are unchanged.
                     const noConnection = offlineMode || navigator.onLine === false;
+                    const recoveryStorage = (() => {
+                      try { return window.localStorage; } catch { return null; }
+                    })();
                     if (noConnection) {
-                      noteNativeVideoOpenedOffline(item.key, window.localStorage);
+                      noteNativeVideoOpenedOffline(item.key, recoveryStorage);
                     }
-                    const offlineOpenedKeys = readPreviouslyOpenedOfflineVideos(window.localStorage);
+                    const offlineOpenedKeys = readPreviouslyOpenedOfflineVideos(recoveryStorage);
                     recordDiagnosticAction('openVideoNative');
                     window.HavanaNativeMedia.openVideos(
                       JSON.stringify({
