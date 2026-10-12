@@ -1106,7 +1106,6 @@ function PublicInfoPage({ page }: { page: PublicPage }) {
 function ViewerPhotoSurface({
   item,
   isActive,
-  nextPhoto,
   offlineMode,
   localMode,
   authenticatedItem,
@@ -1115,7 +1114,6 @@ function ViewerPhotoSurface({
 }: {
   item: MediaRecord;
   isActive: boolean;
-  nextPhoto?: MediaRecord | null;
   offlineMode: boolean;
   localMode: LocalThumbnailPermission;
   authenticatedItem?: MediaRecord;
@@ -1442,6 +1440,7 @@ function ViewerPhotoSurface({
     setOriginalReady(false);
     setDisplayReady(false);
     setDisplayFailed(false);
+    setLocalPreview(null);
     setLoadOriginal(false);
     originalRequestedRef.current = false;
     setImageError(false);
@@ -7629,7 +7628,6 @@ function App() {
                       <ViewerPhotoSurface
                         item={item}
                         isActive={isActive}
-                        nextPhoto={visibleMedia[index + 1] ?? null}
                         offlineMode={offlineMode}
                         localMode={thumbnailLocalMode}
                         authenticatedItem={onlineCatalogVerified?.get(item.key)}
