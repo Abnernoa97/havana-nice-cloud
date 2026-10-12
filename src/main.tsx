@@ -6721,7 +6721,7 @@ function App() {
               >
                 {previewMedia.length ? (
                   previewMedia.map((preview) => (
-                    <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(item.key)} key={preview.key} item={preview} />
+                    <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(preview.key)} key={preview.key} item={preview} />
                   ))
                 ) : (
                   <span className="emptyAlbumGlyph">
