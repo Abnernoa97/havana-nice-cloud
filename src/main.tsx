@@ -885,7 +885,12 @@ function GalleryThumbnail({
     item.key, item.accountId, item.mimeType,
     item.driveModifiedAt || item.uploadedAt || '1',
     localMode || 'remote',
+    authenticatedItem?.key || '',
+    authenticatedItem?.accountId || '',
+    authenticatedItem?.mimeType || '',
     authenticatedItem?.driveModifiedAt || authenticatedItem?.uploadedAt || '1',
+    authenticatedItem?.trashedAt || '',
+    item.trashedAt || '',
   ].join('|');
 
   useEffect(() => {
@@ -933,7 +938,7 @@ function GalleryThumbnail({
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [identity, canReadLocal, authenticatedItem, item, localMode]);
+  }, [identity, canReadLocal]);
 
   const thumbnailBase = `/api/media/${encodeURIComponent(item.key)}/thumbnail`;
   const remoteSrc = useOriginal
