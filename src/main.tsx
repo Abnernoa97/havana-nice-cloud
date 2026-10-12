@@ -6987,7 +6987,7 @@ function App() {
 
                   // Compare the preexisting browser playback path ONLY for
                   // the previously working video. All others stay on Media3.
-                  if (isVideo && window.HavanaNativeMedia?.isAvailable?.() && !isTargetVideoDecoderProbe(item)) {
+                  if (isVideo && window.HavanaNativeMedia?.isAvailable?.()) {
                     const videos = visibleMedia.filter((entry) => entry.mimeType.startsWith('video/'));
                     const nativeIndex = videos.findIndex((entry) => entry.key === item.key);
 
@@ -7004,6 +7004,7 @@ function App() {
                       noteNativeVideoOpenedOffline(item.key, recoveryStorage);
                     }
                     const offlineOpenedKeys = readPreviouslyOpenedOfflineVideos(recoveryStorage);
+                    if (!isTargetVideoDecoderProbe(item)) {
                     recordDiagnosticAction('openVideoNative');
                     window.HavanaNativeMedia.openVideos(
                       JSON.stringify({
@@ -7017,6 +7018,7 @@ function App() {
                       }),
                     );
                     return;
+                    }
                   }
 
                   const index = visibleMedia.findIndex((entry) => entry.key === item.key);
