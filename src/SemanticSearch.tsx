@@ -4,7 +4,7 @@ import './semantic-search.css';
 
 interface SearchMedia {
   key: string; name: string; mimeType: string; size: number;
-  folderKey: string | null; md5Checksum?: string | null;
+  folderKey: string | null; uploadedAt: string; md5Checksum?: string | null;
   driveModifiedAt?: string | null;
 }
 interface SearchFolder { key: string; name: string; parentKey: string | null }
@@ -90,8 +90,8 @@ export default function SemanticSearch({ visible, items, folders, onClose, onInd
   const workerRef = useRef<Worker | null>(null);
   const safeItems = useMemo(() => items
     .filter((item) => item.mimeType.startsWith('image/') || item.mimeType.startsWith('video/'))
-    .map(({ key, name, mimeType, size, md5Checksum, driveModifiedAt }) =>
-      ({ key, name, mimeType, size, md5Checksum, driveModifiedAt })), [items]);
+    .map(({ key, name, mimeType, size, uploadedAt, md5Checksum, driveModifiedAt }) =>
+      ({ key, name, mimeType, size, uploadedAt, md5Checksum, driveModifiedAt })), [items]);
   const [count, setCount] = useState({ ready: 0, total: safeItems.length });
   const [busy, setBusy] = useState<'index' | 'search' | 'clear' | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0, skipped: 0, perMinute: 0 });
