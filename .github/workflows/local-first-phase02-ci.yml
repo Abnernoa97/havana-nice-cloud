@@ -1,0 +1,62 @@
+name: HAVANA CLOUD Local First — Fase 02 (sin publicación)
+
+on:
+  push:
+    branches:
+      - experimental-local-first-phase-02
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cache-safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependency graph
+        run: npm install --no-audit --no-fund
+      - name: Phase 01 baseline recovery tests
+        run: |
+          # The phase 01 test intentionally requires production sources equal
+          # their original SHA. Phase 02 adds ONE new isolated module only.
+          node tests/local-first-phase01.test.mjs
+      - name: Typecheck only new cache engine
+        run: npx tsc --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler src/local-first-cache.ts
+      - name: Bundle synthetic test-only module
+        run: ./node_modules/.bin/esbuild src/local-first-cache.ts --bundle --platform=node --format=esm --outfile=src/local-first-cache-test-build.mjs
+      - name: Test local cache contract without real data
+        run: node tests/local-first-phase02.test.mjs
+      - name: Build existing frontend without deployment
+        run: npm run build
+      - name: Validate existing Worker types
+        run: npx tsc --noEmit -p tsconfig.worker.json
+      - name: Ensure phase 02 changes only isolated code/docs/tests
+        run: |
+          git diff --exit-code 05bff47e2508c2d9c2e709f06530e8077784a303 HEAD -- public/sw.js src/offline.ts src/main.tsx src/SemanticSearch.tsx src/semantic-search.worker.ts worker android
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const module=readFileSync('src/local-first-cache.ts','utf8');
+          const existing=readFileSync('src/offline.ts','utf8');
+          const sw=readFileSync('public/sw.js','utf8');
+          for(const k of ['hn-cloud-private-offline-v1','hn-cloud-private-photos-v1']){
+            assert(module.includes(k) && existing.includes(k) && sw.includes(k));
+          }
+          for(const k of ['readVerifiedLocalPhoto','sameLocalPhotoVersion','planLocalPhotoInvalidation']){
+            assert(module.includes(k));
+          }
+          assert(!module.includes('fetch('),'cache reader must not use network');
+          assert(!module.includes('cache.put('),'cache reader must not write new images');
+          assert(!module.includes('cache.delete('),'cache reader must not evict photos');
+          console.log('PASS: baseline persisted, stable cache keys, no network/media edits');
+          NODE
