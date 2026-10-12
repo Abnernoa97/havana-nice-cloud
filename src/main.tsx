@@ -8,6 +8,7 @@ import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailMan
 import { sameLocalPhotoVersion } from './local-first-cache';
 import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
 import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
+import { isEligiblePlaybackVariant, resolveVideoPlaybackKey } from './video-compatible-link';
 import { observeGalleryMediaResources } from './gallery-resource-telemetry';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './cloud-diagnostics';
 import {
@@ -114,6 +115,7 @@ interface MediaRecord {
   driveSyncRunId?: string;
   md5Checksum?: string | null;
   sha256Checksum?: string | null;
+  compatibleVideoKey?: string | null;
 }
 
 interface DuplicateGroupItem {
@@ -1841,6 +1843,58 @@ function App() {
   const [showGalleryMenu, setShowGalleryMenu] = useState(false);
   const [gallerySearch, setGallerySearch] = useState('');
   const [selectedMedia, setSelectedMedia] = useState<MediaRecord | null>(null);
+  const [compatibleVideoChoice, setCompatibleVideoChoice] = useState('');
+  const [compatibleVideoSaving, setCompatibleVideoSaving] = useState(false);
+  const [compatibleVideoMessage, setCompatibleVideoMessage] = useState('');
+  useEffect(() => {
+    setCompatibleVideoChoice(selectedMedia?.compatibleVideoKey || '');
+    setCompatibleVideoMessage('');
+  }, [selectedMedia?.key, selectedMedia?.compatibleVideoKey]);
+
+  async function saveVideoCompatibilityLink() {
+    const original = selectedMedia;
+    if (!original || !original.mimeType.startsWith('video/') || compatibleVideoSaving) return;
+    const chosenKey = compatibleVideoChoice || null;
+    const candidate = chosenKey ? mediaItems.find(item => item.key === chosenKey) : null;
+    if (chosenKey && !isEligiblePlaybackVariant(original, candidate)) {
+      setCompatibleVideoMessage('Selecciona un MP4 válido de esta misma carpeta.');
+      return;
+    }
+    setCompatibleVideoSaving(true);
+    setCompatibleVideoMessage('');
+    const controller = new AbortController();
+    const deadline = window.setTimeout(() => controller.abort(), 20_000);
+    try {
+      const response = await fetch('/api/media/video-compatible', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ originalKey: original.key, compatibleKey: chosenKey }),
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error('link_not_saved');
+      const result = await response.json() as { originalKey?: string; compatibleKey?: string | null };
+      if (result.originalKey !== original.key || result.compatibleKey !== chosenKey) {
+        throw new Error('link_not_confirmed');
+      }
+      // Only apply a server-confirmed link. Originals, downloads, previews,
+      // thumbnails, photo cache and Smart Offline Sync remain unchanged.
+      privateDataReadVersionRef.current += 1;
+      setMediaItems(items => items.map(item => item.key === original.key
+        ? { ...item, compatibleVideoKey: chosenKey } : item));
+      setSelectedMedia(current => current?.key === original.key
+        ? { ...current, compatibleVideoKey: chosenKey } : current);
+      setCompatibleVideoMessage(chosenKey
+        ? 'Versión vinculada. Al reproducir se usará ese MP4; el original permanece intacto.'
+        : 'Vínculo quitado. Se usará el video original.');
+    } catch {
+      setCompatibleVideoMessage('No se pudo guardar. Comprueba internet e inténtalo otra vez.');
+    } finally {
+      window.clearTimeout(deadline);
+      setCompatibleVideoSaving(false);
+    }
+  }
+
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   // The viewer only mounts the active slide and a small overscan window.
   // The absolute scroll positions remain identical to the full carousel.
@@ -6993,7 +7047,7 @@ function App() {
                         items: videos.map((video) => ({
                           key: video.key,
                           name: video.name,
-                          url: `/api/media/${encodeURIComponent(video.key)}/content`,
+                          url: `/api/media/${encodeURIComponent(resolveVideoPlaybackKey(video, mediaItems))}/content`,
                           posterUrl: `/api/media/${encodeURIComponent(video.key)}/thumbnail`,
                         })),
                       }),
@@ -7673,7 +7727,7 @@ function App() {
                           else delete viewerVideoRefs.current[item.key];
                         }}
                         className="viewerVideo"
-                        src={`/api/media/${encodeURIComponent(item.key)}/content`}
+                        src={`/api/media/${encodeURIComponent(resolveVideoPlaybackKey(item, mediaItems))}/content`}
                         poster={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
                         preload="auto"
                         playsInline
@@ -7838,7 +7892,7 @@ function App() {
             <div className="mediaDetailPreview">
               {selectedMedia.mimeType.startsWith('video/') ? (
                 <video
-                  src={`/api/media/${encodeURIComponent(selectedMedia.key)}/content`}
+                  src={`/api/media/${encodeURIComponent(resolveVideoPlaybackKey(selectedMedia, mediaItems))}/content`}
                   poster={`/api/media/${encodeURIComponent(selectedMedia.key)}/thumbnail`}
                   preload="metadata"
                   muted
@@ -7880,6 +7934,40 @@ function App() {
                 <dd>{new Date(selectedMedia.uploadedAt).toLocaleString('es-MX')}</dd>
               </div>
             </dl>
+
+            {selectedMedia.mimeType.startsWith('video/') && (
+              <div className="mediaCompatibleVideo">
+                <label htmlFor="hn-compatible-video-choice">VERSIÓN COMPATIBLE PARA REPRODUCCIÓN</label>
+                <p>Si este video no abre, vincula una copia MP4 H.264/SDR ya subida a esta misma carpeta. El original nunca se reemplaza.</p>
+                <select
+                  id="hn-compatible-video-choice"
+                  value={compatibleVideoChoice}
+                  onChange={event => {
+                    setCompatibleVideoChoice(event.currentTarget.value);
+                    setCompatibleVideoMessage('');
+                  }}
+                  disabled={compatibleVideoSaving}
+                >
+                  <option value="">Sin versión compatible (reproducir original)</option>
+                  {mediaItems
+                    .filter(item => isEligiblePlaybackVariant(selectedMedia, item))
+                    .map(item => (
+                      <option value={item.key} key={item.key}>{item.name}</option>
+                    ))}
+                </select>
+                <button
+                  type="button"
+                  className="profileTextAction"
+                  disabled={compatibleVideoSaving ||
+                    compatibleVideoChoice === (selectedMedia.compatibleVideoKey || '')}
+                  onClick={() => void saveVideoCompatibilityLink()}
+                >
+                  {compatibleVideoSaving ? 'GUARDANDO…' : 'GUARDAR VERSIÓN COMPATIBLE'}
+                </button>
+                <small role="status">{compatibleVideoMessage ||
+                  'La copia compatible debe haberse convertido previamente; no basta con cambiar la extensión a .mp4.'}</small>
+              </div>
+            )}
 
             <button className="profileTextAction detailsClose" onClick={() => closeHistoryLayer('hnMediaDetailsKey', () => setSelectedMedia(null))}>
               CERRAR
