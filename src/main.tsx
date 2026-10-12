@@ -3238,6 +3238,11 @@ function App() {
       const cached = previous?.data;
       if (cached) {
         liveCatalogRef.current = previous;
+        // The verified offline snapshot only exists for explicit opt-in.
+        // Load the existing setting before first gallery render, so cached
+        // images are considered immediately after online authentication.
+        const existingOfflinePrefs = await offlineSettings().catch(() => null);
+        if (existingOfflinePrefs) setOfflinePrefs(existingOfflinePrefs);
         // Withhold online thumbnail requests while restoring an existing
         // offline catalog; the server still must confirm session/canonical
         // catalog before a local-first image can be exposed.
@@ -3495,10 +3500,11 @@ function App() {
     : null;
   // Existing Smart Offline Sync opt-in controls whether the very same copies
   // can be used for faster thumbnails while online. Videos keep their path.
-  const thumbnailLocalMode: LocalThumbnailPermission = !auth?.authenticated || !offlinePrefs?.enabled
-    ? null : offlineMode ? 'offline'
-      : onlineCatalogVerified ? 'online'
-        : awaitingOnlineSession ? 'pending' : null;
+  const thumbnailLocalMode: LocalThumbnailPermission = !auth?.authenticated
+    ? null : offlineMode
+      ? (offlinePrefs?.enabled ? 'offline' : null)
+      : awaitingOnlineSession ? 'pending'
+        : onlineCatalogVerified && offlinePrefs?.enabled ? 'online' : null;
 
   const currentFolder = useMemo(
     () => folders.find((folder) => folder.key === currentFolderKey) ?? null,
