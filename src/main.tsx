@@ -1562,6 +1562,9 @@ function App() {
   // The semantic-search worker runs independently of the older AI scan state.
   // Its flag must immediately block costly automatic cloud operations.
   const semanticIndexingRef = useRef(false);
+  // Timers must see the latest view state, even before indexing begins.
+  const aiPanelOpenRef = useRef(false);
+  aiPanelOpenRef.current = showAiPanel;
   // Preserve the full semantic-search session when opening a result's album.
   // The component stays mounted but hidden; its AI worker pauses separately.
   const [semanticSessionMounted, setSemanticSessionMounted] = useState(false);
@@ -2778,26 +2781,8 @@ function App() {
     void loadDuplicateGroups(true);
   }, [showDuplicates]);
 
-  useEffect(() => {
-    if (!auth?.authenticated) return;
-
-    const run = () => {
-      if (document.visibilityState === 'visible' && !showDuplicates) {
-        void loadDuplicateGroups(false);
-      }
-    };
-
-    const first = window.setTimeout(run, 8_000);
-    // Duplicates are refreshed on demand; avoid reading the entire catalog every five minutes.
-    const interval = window.setInterval(run, 30 * 60_000);
-    document.addEventListener('visibilitychange', run);
-
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', run);
-    };
-  }, [auth?.authenticated, showDuplicates, loadDuplicateGroups]);
+  // No speculative checksum scans at startup or while resuming the app.
+  // The Duplicados screen and explicit ANALIZAR buttons still work normally.
 
   useEffect(() => {
     if (!trashViewerKey || window.history.state?.hnTrashViewerKey === trashViewerKey) return;
@@ -2916,10 +2901,7 @@ function App() {
     };
   }, [mediaItems, aiSimilarRefreshTick]);
 
-  useEffect(() => {
-    if (!showAiPanel) return;
-    void loadDuplicateGroups(false);
-  }, [showAiPanel]);
+  // Opening Centro IA never starts a costly duplicate checksum scan.
 
   useEffect(() => {
     if (!auth?.authenticated) return;
@@ -5743,7 +5725,7 @@ function App() {
   }
 
   async function syncGoogleDrives(accountIds?: string[], automatic = false) {
-    if (offlineMode || (automatic && semanticIndexingRef.current)) return;
+    if (offlineMode || (automatic && (semanticIndexingRef.current || aiPanelOpenRef.current))) return;
     if (driveSyncInFlightRef.current || driveSyncing) return;
 
     const requested = accountIds?.length
@@ -5774,7 +5756,7 @@ function App() {
 
     try {
       for (let accountIndex = 0; accountIndex < eligible.length; accountIndex += 1) {
-        if (automatic && document.visibilityState !== 'visible') {
+        if (automatic && (document.visibilityState !== 'visible' || aiPanelOpenRef.current || semanticIndexingRef.current)) {
           throw new Error('AUTO_PAUSED');
         }
         const account = eligible[accountIndex];
@@ -5783,7 +5765,7 @@ function App() {
         let pageNumber = 0;
 
         do {
-          if (automatic && (document.visibilityState !== 'visible' || semanticIndexingRef.current)) {
+          if (automatic && (document.visibilityState !== 'visible' || aiPanelOpenRef.current || semanticIndexingRef.current)) {
             throw new Error('AUTO_PAUSED');
           }
           pageNumber += 1;
@@ -5932,6 +5914,7 @@ function App() {
         nativeUploadStatus?.active ||
         aiScanning ||
         semanticIndexingRef.current ||
+        aiPanelOpenRef.current ||
         duplicateBusy
       ) return;
 
