@@ -122,12 +122,13 @@ export async function readVerifiedLocalPhoto(
     const settings = await ports.readSettings();
     if (settings?.enabled !== true) return { status: 'not-prepared' };
 
-    if (access.mode === 'offline') {
-      const snapshot = await ports.readSnapshot();
-      const verified = snapshot?.data?.items?.find(x => x.key === item.key);
-      if (!verified || !isVisiblePhoto(verified) || !sameLocalPhotoVersion(item, verified)) {
-        return { status: 'unauthorized' };
-      }
+    // A receipt has no accountId in the original offline schema. The saved
+    // catalog supplies its account binding without changing/migrating legacy
+    // receipts. Require this match in BOTH modes before trusting cached bytes.
+    const snapshot = await ports.readSnapshot();
+    const verified = snapshot?.data?.items?.find(x => x.key === item.key);
+    if (!verified || !isVisiblePhoto(verified) || !sameLocalPhotoVersion(item, verified)) {
+      return { status: 'unauthorized' };
     }
 
     const receipt = await ports.readReceipt(localPhotoReceiptId(item, kind));
