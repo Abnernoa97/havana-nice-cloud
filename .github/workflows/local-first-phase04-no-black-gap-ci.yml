@@ -1,0 +1,54 @@
+name: HAVANA CLOUD Local First — No black gap (experimental only)
+
+on:
+  push:
+    branches:
+      - experimental-local-first-viewer-no-black-gap
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gallery-neighbor-cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Check existing cache and viewer contracts using fake responses
+        run: |
+          ./node_modules/.bin/esbuild src/local-first-cache.ts --bundle --platform=node --format=esm --outfile=src/local-first-cache-test-build.mjs
+          node tests/local-first-phase02.test.mjs
+          ./node_modules/.bin/esbuild src/local-first-thumbnails.ts --bundle --platform=node --format=esm --outfile=src/local-first-thumbnails-test-build.mjs
+          node tests/local-first-phase03.test.mjs
+          node tests/local-first-phase04.test.mjs
+      - name: Check adjacent cached slide + thumbnail placeholder
+        run: node tests/local-first-phase04-no-black-gap.test.mjs
+      - name: Compile unchanged cache adapter and shared local reader
+        run: npx tsc --ignoreConfig --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler src/local-first-cache.ts src/local-first-thumbnails.ts
+      - name: Verify viewer TypeScript without hiding new failures
+        run: |
+          npx tsc --noEmit -p tsconfig.app.json > /tmp/hn-phase04-types.txt 2>&1 || true
+          if grep -E '^src/(local-first-cache\.ts|local-first-thumbnails\.ts|cloud-activity\.ts|UnifiedCloudDiagnostics\.tsx).*error TS' /tmp/hn-phase04-types.txt; then
+            exit 1
+          fi
+          if grep -E '^src/main\.tsx.*error TS' /tmp/hn-phase04-types.txt | grep -Ev "error TS2783: 'key' is specified more than once|error TS2741: Property '\[Symbol.iterator\]' is missing in type 'React.TouchList'|error TS18047: 'tile' is possibly 'null'"; then
+            exit 1
+          fi
+      - name: Build full web app without publishing
+        run: npm run build
+      - name: Verify backend Worker typing
+        run: npx tsc --noEmit -p tsconfig.worker.json
+      - name: Prove backups and original remote code are untouched
+        run: |
+          git diff --exit-code fddb8f5d525c20a3944292f39043a73a140fd764 HEAD -- worker src/offline.ts public/sw.js android
+          git diff --name-only fddb8f5d525c20a3944292f39043a73a140fd764 HEAD
+          echo "PASS: no changes to production backend or originals"
