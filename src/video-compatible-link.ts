@@ -8,6 +8,7 @@
  */
 export interface PlaybackVideoRecord {
   key: string;
+  name: string;
   accountId: string;
   folderKey: string | null;
   mimeType: string;
@@ -19,13 +20,16 @@ export function isEligiblePlaybackVariant(
   original: PlaybackVideoRecord,
   candidate: PlaybackVideoRecord | null | undefined,
 ): boolean {
+  const expectedName = original.name.replace(/\.mp4$/i, '_compatible.mp4');
   return Boolean(
     original.mimeType.startsWith('video/') &&
+    original.name.toLowerCase().endsWith('.mp4') &&
     !original.trashedAt &&
     candidate &&
     candidate.key !== original.key &&
     !candidate.trashedAt &&
     candidate.mimeType === 'video/mp4' &&
+    candidate.name.toLowerCase() === expectedName.toLowerCase() &&
     candidate.accountId === original.accountId &&
     (candidate.folderKey ?? null) === (original.folderKey ?? null) &&
     !candidate.compatibleVideoKey,
