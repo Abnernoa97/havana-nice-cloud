@@ -8,6 +8,7 @@ import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailMan
 import { sameLocalPhotoVersion } from './local-first-cache';
 import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
 import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
+import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from './native-video-cache-recovery';
 import { observeGalleryMediaResources } from './gallery-resource-telemetry';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './cloud-diagnostics';
 import {
@@ -6986,6 +6987,16 @@ function App() {
                     const videos = visibleMedia.filter((entry) => entry.mimeType.startsWith('video/'));
                     const nativeIndex = videos.findIndex((entry) => entry.key === item.key);
 
+                    // WebView can keep an incomplete Media3 cache entry after
+                    // a video was attempted with no internet. Record that
+                    // particular key and bypass ONLY its original URL cache
+                    // entry on subsequent online opens. All other videos,
+                    // photo caches and Google Drive originals are unchanged.
+                    const noConnection = offlineMode || navigator.onLine === false;
+                    if (noConnection) {
+                      noteNativeVideoOpenedOffline(item.key, window.localStorage);
+                    }
+                    const offlineOpenedKeys = readPreviouslyOpenedOfflineVideos(window.localStorage);
                     recordDiagnosticAction('openVideoNative');
                     window.HavanaNativeMedia.openVideos(
                       JSON.stringify({
@@ -6993,7 +7004,7 @@ function App() {
                         items: videos.map((video) => ({
                           key: video.key,
                           name: video.name,
-                          url: `/api/media/${encodeURIComponent(video.key)}/content`,
+                          url: nativeVideoContentUrl(video, noConnection, offlineOpenedKeys),
                           posterUrl: `/api/media/${encodeURIComponent(video.key)}/thumbnail`,
                         })),
                       }),
