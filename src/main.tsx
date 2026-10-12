@@ -847,7 +847,7 @@ function compareFolderDisplayOrder(a: FolderRecord, b: FolderRecord) {
 
 const VIDEO_THUMBNAIL_RETRY_DELAYS = [2500, 6000, 12000, 25000, 45000, 90000];
 
-type LocalThumbnailPermission = 'online' | 'offline' | null;
+type LocalThumbnailPermission = 'online' | 'offline' | 'pending' | null;
 
 /** Every album cover and gallery tile goes through this one component.
  * Online local thumbnails require a server-confirmed catalog record.
@@ -948,8 +948,9 @@ function GalleryThumbnail({
     ? localResult.url : undefined;
   // undefined = wait for nearby local verification; null = verified miss.
   // Never start a remote image request before this lookup has finished.
-  const src = !canReadLocal ? remoteSrc
-    : localUrl === undefined ? undefined : localUrl || remoteSrc;
+  const src = localMode === 'pending' && !isVideo ? undefined
+    : !canReadLocal ? remoteSrc
+      : localUrl === undefined ? undefined : localUrl || remoteSrc;
 
   const handleError = () => {
     recordDiagnosticAction('thumbnailError');
@@ -1595,6 +1596,7 @@ function App() {
   // cache-first thumbnail access while online. Never trust the optimistic
   // saved-catalog state at startup before the server answers.
   const [onlineCatalogVerified, setOnlineCatalogVerified] = useState<Map<string, MediaRecord> | null>(null);
+  const [awaitingOnlineSession, setAwaitingOnlineSession] = useState(false);
   // Read-only, device-local diagnosis of private API access; no secrets or tokens.
   const [offlineConnectionInfo, setOfflineConnectionInfo] = useState('');
   // Cloudflare's free Durable Object row quota resets at midnight UTC.
@@ -3236,6 +3238,10 @@ function App() {
       const cached = previous?.data;
       if (cached) {
         liveCatalogRef.current = previous;
+        // Withhold online thumbnail requests while restoring an existing
+        // offline catalog; the server still must confirm session/canonical
+        // catalog before a local-first image can be exposed.
+        if (navigator.onLine) setAwaitingOnlineSession(true);
         setAuth({ configured: true, authenticated: true });
         setOfflineMode(!navigator.onLine);
         setGoogleStatus(cached.google);
@@ -3258,7 +3264,8 @@ function App() {
 
         if (status.authenticated) {
           setAuth(status);
-          await loadPrivateData();
+          try { await loadPrivateData(); }
+          finally { setAwaitingOnlineSession(false); }
           return;
         }
 
@@ -3284,7 +3291,8 @@ function App() {
               }
 
               setAuth({ configured: true, authenticated: true });
-              await loadPrivateData();
+              try { await loadPrivateData(); }
+              finally { setAwaitingOnlineSession(false); }
               return;
             }
 
@@ -3294,8 +3302,10 @@ function App() {
 
         setOnlineCatalogVerified(null);
         clearThumbnailManifest();
+        setAwaitingOnlineSession(false);
         setAuth(status);
       } catch {
+        setAwaitingOnlineSession(false);
         // Offline access is explicit opt-in on this device. Never override an
         // authoritative unauthenticated server response with a local snapshot.
         try {
@@ -3486,7 +3496,9 @@ function App() {
   // Existing Smart Offline Sync opt-in controls whether the very same copies
   // can be used for faster thumbnails while online. Videos keep their path.
   const thumbnailLocalMode: LocalThumbnailPermission = !auth?.authenticated || !offlinePrefs?.enabled
-    ? null : offlineMode ? 'offline' : onlineCatalogVerified ? 'online' : null;
+    ? null : offlineMode ? 'offline'
+      : onlineCatalogVerified ? 'online'
+        : awaitingOnlineSession ? 'pending' : null;
 
   const currentFolder = useMemo(
     () => folders.find((folder) => folder.key === currentFolderKey) ?? null,
