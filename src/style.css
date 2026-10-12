@@ -2539,6 +2539,52 @@ article,
   margin: 22px auto 0;
 }
 
+/* Only video details expose a playback alternate. This never changes
+   gallery tiles, photo previews, touch controls or Smart Offline Sync. */
+.mediaCompatibleVideo {
+  width: min(100%, 460px);
+  margin: 18px auto 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--hn-line-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.mediaCompatibleVideo label {
+  color: var(--hn-text);
+  font-size: 9px;
+  letter-spacing: .11em;
+  font-weight: 600;
+}
+.mediaCompatibleVideo p,
+.mediaCompatibleVideo small {
+  margin: 0;
+  color: var(--hn-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.mediaCompatibleVideo select {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--hn-line-soft);
+  border-radius: 8px;
+  color: var(--hn-text);
+  background: var(--hn-surface-2);
+  font: inherit;
+  font-size: 12px;
+}
+.mediaCompatibleVideo button {
+  align-self: flex-start;
+}
+.mediaCompatibleVideo button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
 @media (max-width: 520px) {
   .recentFileLocation {
     max-width: 120px;
