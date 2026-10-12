@@ -7676,7 +7676,7 @@ function App() {
                             : 'Analizando…'
                           : duplicateGroups.length
                             ? `${formatReclaimableSpace(exactReclaimable)} recuperables`
-                            : 'Sin duplicados exactos'}
+                            : duplicateScan ? 'Sin duplicados exactos' : 'Pulsa ANALIZAR DUPLICADOS para revisar'}
                       </p>
                       <div className="aiModuleActions">
                         <button
