@@ -1244,6 +1244,20 @@ function ViewerPhotoSurface({
     : canReadLocal && localThumbnail?.identity === previewIdentity && localThumbnail.url
       ? localThumbnail.url
       : isActive && displayFailed ? `/api/media/${encodeURIComponent(item.key)}/thumbnail` : undefined;
+  // A neighboring preview may decode before it becomes active. Count a
+  // successful local view when the user actually sees it, not when preload
+  // happens silently. Count at most once per active visit.
+  const reportedLocalPreviewRef = useRef(false);
+  useEffect(() => {
+    if (!isActive) {
+      reportedLocalPreviewRef.current = false;
+      return;
+    }
+    if (displayReady && previewSrc?.startsWith('blob:') && !reportedLocalPreviewRef.current) {
+      reportedLocalPreviewRef.current = true;
+      recordCloudActivity('galleryLocalPreviewHit');
+    }
+  }, [isActive, displayReady, previewSrc]);
 
   const viewRef = useRef({ scale: 1, x: 0, y: 0 });
   // A native gallery reads its viewport once per gesture, not on every
@@ -1494,7 +1508,9 @@ function ViewerPhotoSurface({
     zoomedRef.current = false;
     setIsZoomed(false);
     setOriginalReady(false);
-    setDisplayReady(false);
+    // Keep the neighboring cached preview decoded and visible. Clearing
+    // displayReady here would hide a photo just as the user starts swiping
+    // toward it, recreating the black gap we are eliminating.
     setDisplayFailed(false);
     setLoadOriginal(false);
     originalRequestedRef.current = false;
@@ -1606,7 +1622,7 @@ function ViewerPhotoSurface({
               if (node.isConnected && node.currentSrc === source && node.complete && node.naturalWidth) {
                 setDisplayReady(true);
                 setDisplayFailed(false);
-                if (source.startsWith('blob:')) recordCloudActivity('galleryLocalPreviewHit');
+                // A local view is recorded only when this slide is active.
                 schedulePaint();
               }
             })();
