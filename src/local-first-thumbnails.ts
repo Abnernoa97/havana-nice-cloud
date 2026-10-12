@@ -12,6 +12,7 @@ import {
   readVerifiedLocalPhoto,
   type LocalCacheReadPorts,
   type LocalPhotoAccess,
+  type LocalPhotoKind,
   type LocalPhotoRecord,
 } from './local-first-cache';
 
@@ -59,15 +60,16 @@ const normalPorts: LocalCacheReadPorts = {
 /** Object URLs are transient: caller MUST URL.revokeObjectURL() on unmount,
  * version changes, logout, and fallback. No URL is saved into storage.
  */
-export async function readLocalThumbnailObjectUrl(
+export async function readLocalPhotoObjectUrl(
   item: LocalPhotoRecord,
+  kind: LocalPhotoKind,
   access: LocalPhotoAccess,
   options: {
     ports?: LocalCacheReadPorts;
     createObjectUrl?: (blob: Blob) => string;
   } = {},
 ): Promise<ThumbnailObjectUrlResult> {
-  const result = await readVerifiedLocalPhoto(item, 'thumbnail', access, options.ports ?? normalPorts);
+  const result = await readVerifiedLocalPhoto(item, kind, access, options.ports ?? normalPorts);
   if (result.status !== 'hit') return { status: 'miss', reason: result.status };
   try {
     const blob = await result.response.blob();
@@ -80,4 +82,16 @@ export async function readLocalThumbnailObjectUrl(
   } catch {
     return { status: 'miss', reason: 'decode-unavailable' };
   }
+}
+
+/** Backwards-compatible thumbnail entry point. Photo previews share exactly
+ * the same verified receipts, consent and manifest; they do not create a
+ * second cache or bypass the online authorization check.
+ */
+export function readLocalThumbnailObjectUrl(
+  item: LocalPhotoRecord,
+  access: LocalPhotoAccess,
+  options: { ports?: LocalCacheReadPorts; createObjectUrl?: (blob: Blob) => string } = {},
+): Promise<ThumbnailObjectUrlResult> {
+  return readLocalPhotoObjectUrl(item, 'thumbnail', access, options);
 }
