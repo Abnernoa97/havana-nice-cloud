@@ -2,6 +2,7 @@ import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, MouseEvent
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
+import CloudflareUsage from './CloudflareUsage';
 import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
   clearOfflinePhotoCopies, loadOfflineCatalog, loadOfflineCatalogVersion, offlineProgress,
@@ -8579,6 +8580,8 @@ function App() {
                     <small className="hnOfflineDisclaimer">Solo se guardan copias optimizadas. Los originales y videos completos siguen en Google Drive. Si falta espacio o Android borra datos de la app, los archivos no preparados requerirán internet. El acceso offline en este dispositivo debe protegerse con bloqueo de pantalla.</small>
                   </div>
                 </section>
+
+                <CloudflareUsage />
 
                 <section className="galaxyProfileSection">
                   <h2>Administración</h2>

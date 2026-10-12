@@ -1,0 +1,33 @@
+.hnCloudCard { border: 1px solid rgba(30,59,76,.12); border-radius: 20px; overflow: hidden; background: #fff; color: #18394b; }
+.hnCloudToggle { appearance: none; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 14px; background: transparent; border: 0; color: inherit; padding: 20px 18px; text-align: left; cursor: pointer; }
+.hnCloudToggle > span:first-child { display: grid; gap: 5px; }
+.hnCloudToggle b { font-size: 15px; }
+.hnCloudToggle small { color: #647781; font-size: 12px; }
+.hnCloudToggle > span:last-child { font-size: 26px; font-weight: 300; }
+.hnCloudContent { padding: 0 18px 20px; display: grid; gap: 16px; font-size: 13px; }
+.hnCloudHeader { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-top:16px; border-top:1px solid #edf0f2; }
+.hnCloudHeader > div { display:grid; gap:4px; }
+.hnCloudHeader small, .hnCloudBreakdown small { font-size: 11px; color: #6d8189; }
+.hnCloudHeader button { padding:8px 10px; border:1px solid #b4cbd8; border-radius:10px; color:#19688e; background:#f5f9fb; font-size:12px; }
+.hnCloudHeader button:disabled { opacity:.6; }
+.hnCloudNote { background:#f4f7f8; border-radius:12px; padding:13px; color:#546a76; line-height:1.5; margin:0; overflow-wrap:anywhere; }
+.hnCloudAlert { padding:12px; display:grid; gap:4px; border:1px solid #d5e3e9; border-radius:12px; }
+.hnCloudAlert b { font-size:14px; }
+.hnCloudAlert small { font-size:11px; color:#657a84; }
+.hnCloudAlert.warning { color:#8a5400; border-color:#dfbf81; }
+.hnCloudAlert.critical { color:#ac3232; border-color:#e4aaaa; }
+.hnCloudMetrics { display:grid; gap:10px; }
+.hnCloudMetric { padding:15px; background:#f5f8fa; border-radius:14px; display:grid; gap:6px; }
+.hnCloudMetric > span:first-child { color:#5d7480; font-size:12px; }
+.hnCloudMetric strong { font-size:25px; font-variant-numeric:tabular-nums; font-weight:700; }
+.hnCloudMetric small { font-size:11px; color:#637884; overflow-wrap:anywhere; }
+.hnCloudMeter { width:100%; height:7px; background:#dde7ec; border-radius:99px; overflow:hidden; }
+.hnCloudMeterFill { display:block; height:100%; background:#247ba4; border-radius:99px; }
+.hnCloudMeterFill.warning { background:#c48a37; }
+.hnCloudMeterFill.critical { background:#c64a49; }
+.hnCloudPercent { font-size:12px; color:#236b90; }
+.hnCloudPercent.warning { color:#95631f; }
+.hnCloudPercent.critical { color:#b33b3b; }
+.hnCloudBreakdown { display:grid; gap:8px; padding:12px 0; border-top:1px solid #e8eff3; border-bottom:1px solid #e8eff3; }
+.hnCloudBreakdown > div { font-size:12px; line-height:1.45; }
+.hnCloudFooter { font-size:11px; color:#6d8189; line-height:1.6; margin:0; }
