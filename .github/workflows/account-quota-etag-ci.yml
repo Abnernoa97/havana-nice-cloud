@@ -1,0 +1,47 @@
+name: Cloudflare ETag quota refresh — isolated validation
+
+on:
+  push:
+    branches:
+      - experimental-idempotent-google-quota-refresh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Compile production bundle without deployment
+        run: npm run build
+      - name: Typecheck Cloudflare Worker
+        run: npx tsc --noEmit -p tsconfig.worker.json
+      - name: Test quota idempotence without API or database
+        run: |
+          ./node_modules/.bin/esbuild worker/account-quota.ts --bundle --platform=node --format=esm --outfile=worker/account-quota-test-build.mjs
+          node tests/account-quota.test.mjs
+      - name: Verify catalog ETag invalidation only on actual quota changes
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const worker = readFileSync('worker/index.ts','utf8');
+          const start = worker.indexOf("if (url.pathname === '/api/google/accounts/refresh'");
+          const end = worker.indexOf("if (url.pathname === '/api/google/upload/fast'", start);
+          assert(start > 0 && end > start);
+          const segment = worker.slice(start,end);
+          assert(segment.includes('if (googleQuotaChanged(account, nextQuota)) {'));
+          assert(segment.includes('await store.upsertGoogleAccount({ ...account, ...nextQuota });'));
+          assert(!segment.includes('await store.updateMedia('));
+          assert(worker.includes("if (request.headers.get('if-none-match') === etag)"));
+          assert(worker.includes("return new Response(null, { status: 304"));
+          console.log('Only changed account quotas rewrite catalog; bootstrap ETag short-circuit retained.');
+          NODE
