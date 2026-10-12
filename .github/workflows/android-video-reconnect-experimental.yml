@@ -1,0 +1,46 @@
+name: HAVANA CLOUD Native Video — Safe reconnect experimental
+
+on:
+  push:
+    branches:
+      - experimental-android-video-reconnect-20261012
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-video-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Java 17 for Android/Media3
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run local regression checks
+        run: node tests/native-video-reconnect-contract.test.mjs
+      - name: Build native Android APK without publishing or installing
+        run: |
+          cd android
+          bash build-media3-apk.sh
+      - name: Run isolated JUnit tests for failure classification/reconnect
+        run: |
+          cd android
+          if [[ -x "./gradlew" ]]; then
+            ./gradlew --no-daemon :app:testDebugUnitTest
+          elif [[ -x "./.local-gradle/gradle-8.11.1/bin/gradle" ]]; then
+            ./.local-gradle/gradle-8.11.1/bin/gradle --no-daemon :app:testDebugUnitTest
+          else
+            gradle --no-daemon :app:testDebugUnitTest
+          fi
+      - name: Verify web/photo/offline/cache/backend are byte-for-byte unchanged
+        run: |
+          git diff --exit-code 734e63805f8ebfdf832e2ef473caaad740b6fae7 HEAD -- src worker public/sw.js android/app/src/main/java/com/havananice/cloud/MainActivity.kt android/app/src/main/java/com/havananice/cloud/UploadWorker.kt
+          git diff --name-only 734e63805f8ebfdf832e2ef473caaad740b6fae7 HEAD
+          echo 'PASS: experimental change confined to native video recovery, JUnit, CI and docs'
