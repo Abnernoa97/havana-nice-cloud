@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { readCloudflareUsage } from './cloudflare-usage';
 
 interface StoredGoogleAccount {
   id: string;
@@ -95,6 +96,10 @@ interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   APP_ACCESS_PASSWORD?: string;
   App_access_password?: string;
+  // Configure in Cloudflare dashboard, never commit token or IDs in source.
+  CF_ANALYTICS_TOKEN?: string;
+  CF_ANALYTICS_ACCOUNT_ID?: string;
+  CF_ANALYTICS_NAMESPACE_ID?: string;
   GOOGLE_ACCOUNTS: DurableObjectNamespace<GoogleAccountStore>;
 }
 
@@ -1176,6 +1181,18 @@ export default {
 
     if (!authenticated) {
       return json({ error: 'authentication_required' }, { status: 401 });
+    }
+
+    if (url.pathname === '/api/admin/cloudflare-usage' && request.method === 'GET') {
+      // Never return account IDs, namespace IDs or the API token to the browser.
+      // Auth happens above; this endpoint never calls our Durable Object.
+      const usage = await readCloudflareUsage(env);
+      return json(usage, {
+        headers: {
+          'cache-control': 'private, no-store, max-age=0',
+          'x-content-type-options': 'nosniff',
+        },
+      });
     }
 
     if (url.pathname === '/api/bootstrap' && request.method === 'GET') {
