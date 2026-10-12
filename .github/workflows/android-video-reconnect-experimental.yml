@@ -38,7 +38,7 @@ jobs:
         run: |
           cd android
           bash build-media3-apk.sh
-      - name: Verify in-place update: same package, signer, higher versionCode
+      - name: 'Verify in-place update: same package, signer, higher versionCode'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
