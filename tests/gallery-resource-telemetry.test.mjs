@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { observeGalleryMediaResources } from '../src/gallery-resource-telemetry-test-build.mjs';
+
+// Do not use real DOM, Google Drive, Durable Objects or Cloudflare.
+const storage = new Map();
+const timers = new Map();
+let counter = 0;
+const listeners = new Map();
+const day = new Date().toISOString().slice(0, 10);
+globalThis.window = {
+  location: { origin: 'https://havana-cloud.test' },
+  localStorage: {
+    getItem: k => storage.get(k) ?? null,
+    setItem: (k, v) => storage.set(k, v),
+  },
+  setTimeout: callback => { const id = ++counter; timers.set(id, callback); return id; },
+  clearTimeout: id => timers.delete(id),
+  addEventListener: (name, fn) => listeners.set(name, fn),
+  removeEventListener: name => listeners.delete(name),
+};
+globalThis.document = {
+  visibilityState: 'visible',
+  addEventListener: (name, fn) => listeners.set(name, fn),
+  removeEventListener: name => listeners.delete(name),
+};
+let observed = null;
+let disconnected = false;
+globalThis.PerformanceObserver = class {
+  constructor(callback) { observed = callback; }
+  observe(opts) { assert.equal(opts.type, 'resource'); }
+  disconnect() { disconnected = true; }
+};
+const stop = observeGalleryMediaResources();
+assert.equal(typeof stop,'function');
+assert.equal(disconnected,false);
+const resources = [
+ {initiatorType:'img',name:'https://havana-cloud.test/api/media/private-key-1/thumbnail?retry=1'},
+ {initiatorType:'img',name:'https://havana-cloud.test/api/media/private-key-2/thumbnail'},
+ {initiatorType:'img',name:'https://havana-cloud.test/api/media/private-key-2/preview?v=2'},
+ {initiatorType:'img',name:'https://havana-cloud.test/api/media/private-key-2/content'},
+ {initiatorType:'video',name:'https://havana-cloud.test/api/media/private-key-3/content'},
+ {initiatorType:'fetch',name:'https://havana-cloud.test/api/media/private-key-3/thumbnail'},
+ {initiatorType:'img',name:'https://attacker.test/api/media/private-key-3/thumbnail'},
+ {initiatorType:'img',name:'https://havana-cloud.test/api/media/private-key-4/metadata'},
+ {initiatorType:'img',name:'https://havana-cloud.test/assets/logo.png'},
+];
+observed({getEntries:()=>resources});
+assert.equal(timers.size, 1, 'only one batched localStorage flush for nine resources');
+for(const callback of timers.values()) callback();
+const saved = JSON.parse(storage.get('hn-cloud-activity-diagnostics-v1'));
+assert.equal(saved.date,day);
+assert.equal(saved.counts.galleryThumbnailResources,2);
+assert.equal(saved.counts.galleryPreviewResources,1);
+assert.equal(saved.counts.galleryOriginalResources,2);
+assert.equal(saved.counts.semanticOnlineThumbnail,0);
+assert(!JSON.stringify(saved).includes('private-key'), 'no filenames, IDs or URLs in metrics');
+assert(!JSON.stringify(saved).includes('attacker.test'));
+stop();
+assert.equal(disconnected,true);
+console.log('Passive Resource Timing counters passed; no media requests made.');

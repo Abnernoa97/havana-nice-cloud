@@ -165,6 +165,15 @@ export default function CloudflareUsage() {
           <div>Consultas Duplicados: {format(activity.counts.duplicateRequests)}</div>
           <div>Páginas de sincronización Drive: {format(activity.counts.driveSyncPageRequests)}</div>
           <div>Comprobaciones de catálogo: {format(activity.counts.bootstrapRequests)}</div>
+          <div>Catálogo sin cambios (HTTP 304): {format(activity.counts.bootstrapNotModified)}</div>
+          <div>Catálogo completo (HTTP 200): {format(activity.counts.bootstrapFullResponse)}</div>
+          <div>Catálogo con error / sin respuesta: {format(activity.counts.bootstrapFailed)}</div>
+          <div>Consultas sin versión ETag disponible: {format(activity.counts.bootstrapWithoutEtag)}</div>
+          <strong>Cargas de recursos observadas en la galería</strong>
+          <div>Miniaturas: {format(activity.counts.galleryThumbnailResources)}</div>
+          <div>Vistas optimizadas: {format(activity.counts.galleryPreviewResources)}</div>
+          <div>Originales (foto o video web): {format(activity.counts.galleryOriginalResources)}</div>
+          <small>Cargas completadas observadas por PerformanceObserver: incluyen respuestas desde caché y no garantizan conteo exhaustivo en todas las versiones de Android WebView. No incluyen reproducción nativa de Media3 ni las cargas de otros teléfonos.</small>
           <small>Estos conteos incluyen posibles respuestas de caché HTTP del navegador; no equivalen a solicitudes cobradas. El SQL real se obtiene arriba de Cloudflare Analytics y no puede atribuirse con exactitud por operación: existen otros procesos, dos teléfonos y retraso de métricas.</small>
         </div>
         {usage && <p className="hnCloudFooter">
