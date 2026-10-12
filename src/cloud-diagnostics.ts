@@ -10,7 +10,7 @@ export type DiagnosticAction =
   | 'openVideoWeb' | 'openVideoNative' | 'viewerSwipe'
   | 'uploadWebStart' | 'uploadWebDone' | 'uploadWebError'
   | 'uploadNativeSelected' | 'uploadNativeDone' | 'uploadNativeError'
-  | 'offlineSyncStart' | 'driveSyncStart' | 'aiSimilarStart'
+  | 'offlineSyncStart' | 'offlineAutoSyncSkippedReady' | 'driveSyncStart' | 'aiSimilarStart'
   | 'aiQualityStart' | 'aiAllStart' | 'semanticStart'
   | 'semanticPause' | 'semanticComplete' | 'semanticError'
   | 'nativeVideoError'
@@ -39,6 +39,7 @@ export const ACTION_LABELS: Record<DiagnosticAction, string> = {
   uploadNativeDone: 'Lotes de subida Android finalizados',
   uploadNativeError: 'Lotes de subida Android con error',
   offlineSyncStart: 'Sincronizaciones offline iniciadas',
+  offlineAutoSyncSkippedReady: 'Revisiones automáticas de fotos ya preparadas evitadas',
   driveSyncStart: 'Sincronizaciones Drive iniciadas',
   aiSimilarStart: 'Análisis de Similares iniciados',
   aiQualityStart: 'Análisis de Calidad iniciados',
