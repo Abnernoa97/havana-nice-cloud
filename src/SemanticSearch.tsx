@@ -4,7 +4,7 @@ import './semantic-search.css';
 
 interface SearchMedia {
   key: string; name: string; mimeType: string; size: number;
-  folderKey: string | null; md5Checksum?: string | null;
+  folderKey: string | null; uploadedAt: string; md5Checksum?: string | null;
   driveModifiedAt?: string | null;
 }
 interface SearchFolder { key: string; name: string; parentKey: string | null }
@@ -13,6 +13,7 @@ interface SearchProps {
   items: SearchMedia[];
   folders: SearchFolder[];
   onClose: () => void;
+  onIndexingChange: (active: boolean) => void;
   onOpenFolder: (key: string | null) => void;
 }
 type SearchResult = { key: string; score: number; kind: 'image' | 'poster' };
@@ -85,12 +86,12 @@ export function clearSemanticSearchIndex(): Promise<void> {
   });
 }
 
-export default function SemanticSearch({ visible, items, folders, onClose, onOpenFolder }: SearchProps) {
+export default function SemanticSearch({ visible, items, folders, onClose, onIndexingChange, onOpenFolder }: SearchProps) {
   const workerRef = useRef<Worker | null>(null);
   const safeItems = useMemo(() => items
     .filter((item) => item.mimeType.startsWith('image/') || item.mimeType.startsWith('video/'))
-    .map(({ key, name, mimeType, size, md5Checksum, driveModifiedAt }) =>
-      ({ key, name, mimeType, size, md5Checksum, driveModifiedAt })), [items]);
+    .map(({ key, name, mimeType, size, uploadedAt, md5Checksum, driveModifiedAt }) =>
+      ({ key, name, mimeType, size, uploadedAt, md5Checksum, driveModifiedAt })), [items]);
   const [count, setCount] = useState({ ready: 0, total: safeItems.length });
   const [busy, setBusy] = useState<'index' | 'search' | 'clear' | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0, skipped: 0, perMinute: 0 });
@@ -132,6 +133,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
   function attachWorker(): Worker {
     const worker = new Worker(new URL('./semantic-search.worker.ts', import.meta.url), { type: 'module' });
     worker.onerror = () => {
+      onIndexingChange(false);
       setError('El motor de búsqueda se detuvo antes de terminar.');
       setDiagnostic({ code: 'WORKER_STOPPED', detail: 'El sistema detuvo el trabajador o no pudo cargar su código.' });
       setBusy(null);
@@ -146,6 +148,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
         setStage('Creando índice visual en este dispositivo…');
       }
       if (msg.type === 'complete') {
+        onIndexingChange(false);
         setBusy(null);
         setCount({ ready: msg.indexed, total: msg.total });
         setStage(msg.skipped
@@ -167,6 +170,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
         setCount({ ready: 0, total: safeItems.length }); setStage('Índice local borrado.');
       }
       if (msg.type === 'error') {
+        onIndexingChange(false);
         setBusy(null); setError(msg.message);
         setStage('Modelo detenido; revisa el diagnóstico a continuación.');
         setDiagnostic({ code: msg.code || 'UNCLASSIFIED', detail: msg.detail || 'El modelo no proporcionó detalles.' });
@@ -180,6 +184,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
   // inside the AI hub. Release the inference worker when the panel is hidden.
   useEffect(() => {
     if (!visible) {
+      onIndexingChange(false);
       workerRef.current?.terminate();
       workerRef.current = null;
       activeSemanticWorker = null;
@@ -193,6 +198,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
   useEffect(() => () => {
+    onIndexingChange(false);
     workerRef.current?.terminate();
     workerRef.current = null;
     activeSemanticWorker = null;
@@ -230,10 +236,13 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
     }
     if (busy) return;
     setResults([]); setSearched(false); setProgress({ done: 0, total: safeItems.length, skipped: 0, perMinute: 0 });
+    if (!workerRef.current) return;
+    onIndexingChange(true);
     setBusy('index');
-    workerRef.current?.postMessage({ type: 'index', items: safeItems });
+    workerRef.current.postMessage({ type: 'index', items: safeItems });
   }
   function stopIndex() {
+    onIndexingChange(false);
     workerRef.current?.terminate();
     setBusy(null);
     setStage('Pausado. Las fotos ya indexadas se conservan; puedes continuar después.');
@@ -293,6 +302,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onOpe
     // Stop indexing and create one clean worker for the search. Vectors
     // already committed to IndexedDB survive; do not delete or re-index them.
     if (busy === 'index') {
+      onIndexingChange(false);
       workerRef.current?.terminate();
       attachWorker();
     }
