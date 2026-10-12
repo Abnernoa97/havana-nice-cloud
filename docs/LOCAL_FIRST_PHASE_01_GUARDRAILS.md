@@ -95,6 +95,7 @@ Pruebas **sintéticas**, sobre script real de Service Worker en sandbox Node (`t
 - [x] Ambas ramas de respaldo identificadas por SHA.
 - [x] Rama experimental separada creada.
 - [x] Inventario y reglas de no pérdida documentadas.
-- [ ] CI sintético y compilación branch-only deben finalizar en verde.
-- [ ] Comprobación final por GitHub: `main` y dos backups siguen en sus SHAs.
-- [ ] Presentar resultados para aprobación del usuario antes de fase 02.
+- [x] **CI sintético y compilación branch-only exitosos**: https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/38297853182 (conclusión: `success`; baseline recovery, build y tipos Worker aprobados).
+- [x] **GitHub verificado nuevamente después de las pruebas**: `main` = `aa8d6e0e89a18274748c9909399e728e438e99b3`; `havana-cloud-2` = `e7649637b64ea160635aec563c829b85940e4ee1`; `havana-cloud-3` = `bf80ea5984015bb17845e2d707b1a03aedf81ca1`.
+- [x] Prueba de diff vacío para todo el código ejecutable de app, Worker, Service Worker y Android contra el commit base.
+- [ ] Aprobación expresa del usuario para avanzar a fase 02 (no empezar sin ella).
