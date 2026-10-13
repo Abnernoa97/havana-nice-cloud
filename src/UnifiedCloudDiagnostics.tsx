@@ -15,7 +15,7 @@ type Props = { official: OfficialUsage | null; activity: CloudActivity };
 const number = (x: number) => new Intl.NumberFormat('es-MX').format(x);
 const diagnosticGroups: Array<{label:string;items:CloudOperation[]}> = [
   {label:'IA visual y caché',items:['semanticLocalThumbnail','semanticOnlineThumbnail','semanticEdgeHit','semanticEdgeMiss','semanticFailedThumbnail']},
-  {label:'Catálogo y sincronización',items:['bootstrapRequests','bootstrapNotModified','bootstrapFullResponse','bootstrapWithoutEtag','bootstrapFailed','driveSyncPageRequests','duplicateRequests']},
+  {label:'Catálogo y sincronización',items:['bootstrapRequests','bootstrapNotModified','bootstrapFullResponse','bootstrapWithoutEtag','bootstrapFullMatchingEtag','bootstrapFullChangedEtag','bootstrapFullMissingResponseEtag','bootstrapFailed','driveSyncPageRequests','duplicateRequests']},
   {label:'Galería: cargas observadas',items:['galleryLocalThumbnailHit','galleryLocalThumbnailMiss','galleryLocalThumbnailFallback','galleryLocalPreviewHit','galleryLocalPreviewMiss','galleryLocalPreviewFallback','galleryOriginalOnDemand','galleryThumbnailResources','galleryPreviewResources','galleryOriginalResources']},
 ];
 const OLD_LABELS: Record<CloudOperation,string> = {
@@ -31,6 +31,9 @@ const OLD_LABELS: Record<CloudOperation,string> = {
   bootstrapFullResponse:'Catálogo completo (HTTP 2xx)',
   bootstrapFailed:'Catálogo con fallo',
   bootstrapWithoutEtag:'Catálogo solicitado sin ETag conocido',
+  bootstrapFullMatchingEtag:'Catálogo HTTP 2xx con ETag de respuesta IGUAL al enviado',
+  bootstrapFullChangedEtag:'Catálogo HTTP 2xx con ETag de respuesta DIFERENTE al enviado',
+  bootstrapFullMissingResponseEtag:'Catálogo HTTP 2xx sin ETag en la respuesta',
   galleryLocalThumbnailHit:'Miniaturas mostradas desde la memoria local',
   galleryLocalThumbnailMiss:'Miniaturas no preparadas (ruta online original)',
   galleryLocalThumbnailFallback:'Miniaturas locales ilegibles (recuperación online)',
