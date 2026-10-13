@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
 import { DriveRunSnapshotCache } from './drive-run-cache';
+import { clientHasCurrentCatalogVersion } from '../src/catalog-conditional-version';
 
 interface StoredGoogleAccount {
   id: string;
@@ -1246,7 +1247,7 @@ export default {
       try {
         const revision = await store.getCatalogRevision();
         etag = '"hn-catalog-' + revision + '"';
-        if (request.headers.get('if-none-match') === etag) {
+        if (clientHasCurrentCatalogVersion(request.headers, etag)) {
           return new Response(null, { status: 304, headers: { etag, 'cache-control': 'no-store' } });
         }
         accounts = await store.listGoogleAccounts();
