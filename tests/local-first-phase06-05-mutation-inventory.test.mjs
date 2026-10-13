@@ -15,8 +15,8 @@ test('catalog read invalidations include reconciliation and logout', () => {
   assert.match(s, /async function logout\(\) \{[\s\S]*?offlineAbortRef\.current\?\.abort\(\);\s*privateDataReadVersionRef\.current \+= 1;/);
 });
 
-test('snapshot of four explicit invalidation sites; review if this count changes', () => {
-  assert.equal(all.length, 4);
+test('mutation invalidation inventory includes original and added safety sites', () => {
+  assert.equal(all.length, 8);
 });
 
 test('catalog 304 and responses still use latest-read guard', () => {
