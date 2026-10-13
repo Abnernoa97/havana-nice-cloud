@@ -1,0 +1,50 @@
+name: HAVANA CLOUD Local First — Fase 05.3 (experimental sin deploy)
+
+on:
+  push:
+    branches:
+      - experimental-local-first-phase-05-03
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-partial-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: New 05.3 partial sync regression
+        run: node --test tests/local-first-phase05-03.test.mjs
+      - name: Regression tests — Local First 02–05.2
+        run: |
+          ./node_modules/.bin/esbuild src/local-first-cache.ts --bundle --platform=node --format=esm --outfile=src/local-first-cache-test-build.mjs
+          node tests/local-first-phase02.test.mjs
+          ./node_modules/.bin/esbuild src/local-first-thumbnails.ts --bundle --platform=node --format=esm --outfile=src/local-first-thumbnails-test-build.mjs
+          node tests/local-first-phase03.test.mjs
+          node tests/local-first-phase04.test.mjs
+          node tests/local-first-phase04-no-black-gap.test.mjs
+          ./node_modules/.bin/esbuild src/offline-sync-guard.ts --bundle --platform=node --format=esm --outfile=src/offline-sync-guard-test-build.mjs
+          node tests/local-first-phase05-01.test.mjs
+          ./node_modules/.bin/esbuild src/offline-sync-coordination.ts --bundle --platform=node --format=esm --outfile=src/offline-sync-coordination-test-build.mjs
+          node tests/local-first-phase05-02.test.mjs
+      - name: TypeScript validation — newly changed offline engine
+        run: |
+          npx tsc --noEmit -p tsconfig.app.json > /tmp/hn-types.txt 2>&1 || true
+          if grep -E '^src/offline\\.ts.*error TS' /tmp/hn-types.txt; then exit 1; fi
+      - name: Build web app without publication
+        run: npm run build
+      - name: Cloudflare Worker typecheck
+        run: npx tsc --noEmit -p tsconfig.worker.json
+      - name: Guard sensitive paths and originals
+        run: |
+          git diff --exit-code 4347b99f5954e4b56eb4e5f3fb718cf17dc078af HEAD -- worker public/sw.js android src/local-first-cache.ts src/local-first-thumbnails.ts src/style.css
