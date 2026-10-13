@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { createRequire } from 'node:module';
-// TypeScript publishes a CommonJS compiler API. Require it explicitly to avoid
-// Node ESM interop returning an object without ModuleKind/ScriptTarget.
-const ts = createRequire(import.meta.url)('typescript');
+import { stripTypeScriptTypes } from 'node:module';
 
+// Node 22 can strip TypeScript types directly. Avoid relying on a third-party
+// compiler module whose enum exports vary across package versions.
 const file = readFileSync(new URL('../src/auto-drive-sync-schedule.ts', import.meta.url), 'utf8');
-const compiled = ts.transpileModule(file, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+const compiled = stripTypeScriptTypes(file, { mode: 'strip' });
 const { dueAutoDriveAccounts, AUTO_DRIVE_FULL_SYNC_COOLDOWN_MS, AUTO_DRIVE_INTERACTION_IDLE_MS } =
   await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 
