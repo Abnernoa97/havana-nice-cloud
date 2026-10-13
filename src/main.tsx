@@ -5236,6 +5236,8 @@ function App() {
       manualParent: true,
     };
 
+    // Reject catalog reads started before this optimistic folder move.
+    privateDataReadVersionRef.current += 1;
     // Navigation must never wait for the network mutation.
     setFolders((current) => current.map((entry) => (
       entry.key === optimistic.key ? optimistic : entry
@@ -5553,6 +5555,8 @@ function App() {
     const keySet = new Set(uniqueKeys);
     const restoringViewer = Boolean(trashViewerKey && keySet.has(trashViewerKey));
 
+    // Invalidate any older catalog read before optimistic restoration.
+    privateDataReadVersionRef.current += 1;
     // UI-first: leave Papelera selection/view immediately.
     setTrashItems((current) => current.filter((item) => !keySet.has(item.key)));
     setTrashSelectedKeys((current) => current.filter((key) => !keySet.has(key)));
@@ -6032,6 +6036,8 @@ function App() {
       return;
     }
 
+    // Drive may change the catalog across pages. Discard older pending reads.
+    privateDataReadVersionRef.current += 1;
     recordDiagnosticAction('driveSyncStart');
     driveSyncInFlightRef.current = true;
     driveSyncAutomaticRef.current = automatic;
@@ -6105,6 +6111,8 @@ function App() {
           updatedMedia += data.counts?.updated ?? 0;
           removedMedia += data.cleanup?.removedMedia ?? 0;
 
+          // Any successful page may mutate the remote catalog revision.
+          privateDataReadVersionRef.current += 1;
           // Refresh after the first block so a newly authorized account and its
           // initial folders appear immediately instead of waiting for the full Drive scan.
           if ((!automatic && pageNumber === 1) || data.done) {
