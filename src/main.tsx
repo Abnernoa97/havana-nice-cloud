@@ -1986,6 +1986,8 @@ function App() {
   const folderDragGhostRef = useRef<HTMLDivElement | null>(null);
   const folderDragFrameRef = useRef<number | null>(null);
   const folderDragPendingPointRef = useRef<{ x: number; y: number } | null>(null);
+  const folderDocumentPointerUpRef = useRef<((event: PointerEvent) => void) | null>(null);
+  const folderDocumentPointerCancelRef = useRef<((event: PointerEvent) => void) | null>(null);
   const suppressFolderClickRef = useRef<string | null>(null);
   const navigationHistoryReadyRef = useRef(false);
   const oauthAutoSyncStartedRef = useRef(false);
@@ -4673,6 +4675,16 @@ function App() {
     clearFolderLongPress();
     clearFolderGroupHover();
 
+    // Android may lose pointer capture when the finger leaves the source tile.
+    if (folderDocumentPointerUpRef.current) {
+      document.removeEventListener('pointerup', folderDocumentPointerUpRef.current, true);
+      folderDocumentPointerUpRef.current = null;
+    }
+    if (folderDocumentPointerCancelRef.current) {
+      document.removeEventListener('pointercancel', folderDocumentPointerCancelRef.current, true);
+      folderDocumentPointerCancelRef.current = null;
+    }
+
     const drag = folderDragRef.current;
     if (drag) {
       try {
@@ -4768,8 +4780,21 @@ function App() {
       try {
         start.element.setPointerCapture(start.pointerId);
       } catch {
-        // WebView can continue without pointer capture.
+        // Document-level release still works without pointer capture.
       }
+
+      const handleDocumentPointerUp = (pointerEvent: PointerEvent) => {
+        if (pointerEvent.pointerId === start.pointerId) {
+          finishFolderPointer(folder, pointerEvent);
+        }
+      };
+      const handleDocumentPointerCancel = (pointerEvent: PointerEvent) => {
+        if (pointerEvent.pointerId === start.pointerId) cancelFolderPointer();
+      };
+      folderDocumentPointerUpRef.current = handleDocumentPointerUp;
+      folderDocumentPointerCancelRef.current = handleDocumentPointerCancel;
+      document.addEventListener('pointerup', handleDocumentPointerUp, true);
+      document.addEventListener('pointercancel', handleDocumentPointerCancel, true);
 
       if ('vibrate' in navigator) navigator.vibrate?.(18);
     }, 340);
@@ -4831,6 +4856,22 @@ function App() {
     setFolderDragOrder(withoutSource);
   }
 
+  function folderDropTargetAt(clientX: number, clientY: number, sourceKey: string): string | null {
+    const hit = document.elementFromPoint(clientX, clientY);
+    const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
+    const targetKey = tile?.dataset.folderKey ?? null;
+    if (!targetKey || targetKey === sourceKey) return null;
+
+    const coverRect = tile.querySelector<HTMLElement>('.albumCover')?.getBoundingClientRect();
+    if (!coverRect) return null;
+    const overCoverCenter =
+      clientX > coverRect.left + coverRect.width * 0.22 &&
+      clientX < coverRect.right - coverRect.width * 0.22 &&
+      clientY > coverRect.top + coverRect.height * 0.18 &&
+      clientY < coverRect.bottom - coverRect.height * 0.18;
+    return overCoverCenter ? targetKey : null;
+  }
+
   function processFolderDragFrame() {
     folderDragFrameRef.current = null;
 
@@ -4861,17 +4902,7 @@ function App() {
       return;
     }
 
-    const cover = tile.querySelector<HTMLElement>('.albumCover');
-    const coverRect = cover?.getBoundingClientRect();
-    const inGroupZone = Boolean(
-      coverRect &&
-      point.x > coverRect.left + coverRect.width * 0.22 &&
-      point.x < coverRect.right - coverRect.width * 0.22 &&
-      point.y > coverRect.top + coverRect.height * 0.18 &&
-      point.y < coverRect.bottom - coverRect.height * 0.18
-    );
-
-    if (inGroupZone) {
+    if (folderDropTargetAt(point.x, point.y, drag.key) === targetKey) {
       scheduleFolderGroupTarget(targetKey);
       return;
     }
@@ -4941,147 +4972,76 @@ function App() {
     }
   }
 
-  async function groupDraggedFolders(sourceKey: string, targetKey: string) {
+  async function moveDraggedFolderInto(sourceKey: string, targetKey: string) {
     if (denyOfflineWrite()) return;
-    const targetAlreadyContainsSomething =
-      folders.some((folder) => folder.parentKey === targetKey) ||
-      mediaItems.some((item) => item.folderKey === targetKey);
-
-    // Existing container = move directly inside it. No wrapper, no rename prompt.
-    if (targetAlreadyContainsSomething) {
-      const original = folders.find((folder) => folder.key === sourceKey);
-      if (!original) {
-        flashGalleryMessage('No se pudo mover la carpeta.');
-        return;
-      }
-
-      const targetChildCount = folders.filter(
-        (folder) => folder.key !== sourceKey && folder.parentKey === targetKey,
-      ).length;
-      const optimistic: FolderRecord = {
-        ...original,
-        parentKey: targetKey,
-        sortOrder: targetChildCount,
-        manualParent: true,
-      };
-
-      setFolders((current) => current.map((folder) => (
-        folder.key === sourceKey ? optimistic : folder
-      )));
-      setShowGalleryMenu(false);
-      setShowGallerySearch(false);
-      setActionMedia(null);
-      flashGalleryMessage('Moviendo carpeta…');
-
-      try {
-        const response = await fetch('/api/folders/update', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            key: sourceKey,
-            parentKey: targetKey,
-          }),
-        });
-
-        const data = await response.json().catch(() => ({})) as {
-          folder?: FolderRecord;
-          error?: string;
-        };
-
-        if (!response.ok || !data.folder) {
-          throw new Error(data.error || 'folder_move_failed');
-        }
-
-        setFolders((current) => current.map((folder) => (
-          folder.key === data.folder?.key ? data.folder : folder
-        )));
-        flashGalleryMessage('Carpeta movida.');
-        void loadPrivateData();
-      } catch {
-        setFolders((current) => current.map((folder) => (
-          folder.key === original.key ? original : folder
-        )));
-        flashGalleryMessage('No se pudo mover la carpeta.');
-        void loadPrivateData();
-      }
+    const original = folders.find((folder) => folder.key === sourceKey);
+    const target = folders.find((folder) => folder.key === targetKey);
+    if (!original || !target || sourceKey === targetKey ||
+        getFolderDescendantKeys(sourceKey).has(targetKey)) {
+      flashGalleryMessage('No se puede mover un álbum dentro de sí mismo.');
       return;
     }
+    if (original.parentKey === targetKey) return;
 
-    // Two loose folders = create one wrapper once, then ask for its name.
+    // Any destination album, even empty, receives the original folder directly.
+    // Never create an unexpected wrapper or move/delete any original media.
+    const targetChildCount = folders.filter(
+      (folder) => folder.key !== sourceKey && folder.parentKey === targetKey,
+    ).length;
+    const optimistic: FolderRecord = {
+      ...original,
+      parentKey: targetKey,
+      sortOrder: targetChildCount,
+      manualParent: true,
+    };
+
+    setFolders((current) => current.map((folder) => (
+      folder.key === sourceKey ? optimistic : folder
+    )));
+    setShowGalleryMenu(false);
+    setShowGallerySearch(false);
+    setActionMedia(null);
+    flashGalleryMessage('Moviendo carpeta…');
+
     try {
-      const response = await fetch('/api/folders/group', {
+      const response = await fetch('/api/folders/update', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          sourceKey,
-          targetKey,
-          orderedKeys: folderDragOrderRef.current ?? childFolders.map((folder) => folder.key),
-        }),
+        body: JSON.stringify({ key: sourceKey, parentKey: targetKey }),
       });
-
       const data = await response.json().catch(() => ({})) as {
         folder?: FolderRecord;
-        children?: FolderRecord[];
         error?: string;
       };
+      if (!response.ok || !data.folder) throw new Error(data.error || 'folder_move_failed');
 
-      if (!response.ok || !data.folder) {
-        throw new Error(data.error || 'folder_group_failed');
-      }
-
-      if (data.children?.length) {
-        const returned = new Map(
-          [data.folder, ...data.children].map((folder) => [folder.key, folder]),
-        );
-        setFolders((current) => {
-          const seen = new Set<string>();
-          const next = current.map((folder) => {
-            const updated = returned.get(folder.key);
-            if (!updated) return folder;
-            seen.add(folder.key);
-            return updated;
-          });
-
-          returned.forEach((folder, key) => {
-            if (!seen.has(key)) next.push(folder);
-          });
-
-          return next;
-        });
-      } else {
-        setFolders((current) => (
-          current.some((folder) => folder.key === data.folder?.key)
-            ? current
-            : [...current, data.folder as FolderRecord]
-        ));
-      }
-
-      setFolderAction(data.folder);
-      setFolderActionMode('rename');
-      setFolderRename(data.folder.name);
-      setShowGalleryMenu(false);
-      setShowGallerySearch(false);
-      setActionMedia(null);
-      flashGalleryMessage('Carpeta creada · ponle un nombre.');
+      setFolders((current) => current.map((folder) => (
+        folder.key === data.folder?.key ? data.folder : folder
+      )));
+      flashGalleryMessage('Carpeta movida.');
       void loadPrivateData();
     } catch {
-      flashGalleryMessage('No se pudieron agrupar las carpetas.');
+      setFolders((current) => current.map((folder) => (
+        folder.key === original.key ? original : folder
+      )));
+      flashGalleryMessage('No se pudo mover la carpeta.');
       void loadPrivateData();
     }
   }
 
-  function finishFolderPointer(folder: FolderRecord, event: ReactPointerEvent<HTMLButtonElement>) {
+  function finishFolderPointer(folder: FolderRecord, event: ReactPointerEvent<HTMLButtonElement> | PointerEvent) {
     clearFolderLongPress();
 
     const drag = folderDragRef.current;
-    if (!drag || drag.key !== folder.key) return;
+    if (!drag || drag.key !== folder.key || event.pointerId !== drag.pointerId) return;
 
     event.preventDefault();
-    const groupTargetKey = drag.groupTargetKey;
+    // Evaluate the release position directly: no 360ms hover wait required.
+    const dropTargetKey = folderDropTargetAt(event.clientX, event.clientY, folder.key);
     const orderedKeys = folderDragOrderRef.current;
-    const moved = drag.moved;
+    const moved = drag.moved ||
+      Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 6;
 
     resetFolderDrag();
 
@@ -5090,8 +5050,8 @@ function App() {
       return;
     }
 
-    if (groupTargetKey) {
-      void groupDraggedFolders(folder.key, groupTargetKey);
+    if (dropTargetKey) {
+      void moveDraggedFolderInto(folder.key, dropTargetKey);
       return;
     }
 
