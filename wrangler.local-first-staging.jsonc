@@ -7,7 +7,7 @@
   "secrets": { "required": ["GOOGLE_CLIENT_SECRET"] },
   "durable_objects": {
     "bindings": [
-      { "name": "GOOGLE_ACCOUNTS", "class_name": "GoogleAccountStore", "script_name": "havana-nice-cloud-local-first-staging" }
+      { "name": "GOOGLE_ACCOUNTS", "class_name": "GoogleAccountStore" }
     ]
   },
   "exports": {
