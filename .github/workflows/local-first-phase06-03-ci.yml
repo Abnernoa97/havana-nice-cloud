@@ -1,0 +1,31 @@
+name: HAVANA CLOUD Local First 06.3 — isolated coalescing tests
+
+on:
+  push:
+    branches:
+      - experimental-local-first-phase-06-03
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-no-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - name: Bundle pure helper for Node tests
+        run: ./node_modules/.bin/esbuild src/catalog-request-coalescer.ts --bundle --platform=node --format=esm --outfile=src/catalog-request-coalescer-test-build.mjs
+      - name: 06.3 concurrency, mutation and retry tests
+        run: node --test tests/local-first-phase06-03.test.mjs
+      - name: Build without deployment
+        run: npm run build
+      - name: Verify production-sensitive paths unchanged
+        run: git diff --exit-code 38b7252958deee60e864a6eb0f5ed295a2844044 HEAD -- worker android public/sw.js src/main.tsx src/offline.ts src/style.css
