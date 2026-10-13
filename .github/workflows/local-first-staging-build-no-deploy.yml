@@ -25,6 +25,8 @@ jobs:
         run: |
           npm run build
           npx tsc --noEmit -p tsconfig.worker.json
+      - name: Validate staging Wrangler bundle without upload or deployment
+        run: npx wrangler deploy --dry-run --config wrangler.local-first-staging.jsonc --outdir /tmp/hn-local-first-staging-dryrun
       - name: Assert staging is not the production Worker
         run: |
           node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('wrangler.jsonc')); const s=JSON.parse(fs.readFileSync('wrangler.local-first-staging.jsonc')); if(p.name===s.name || !s.name.endsWith('-staging')) process.exit(1);"
