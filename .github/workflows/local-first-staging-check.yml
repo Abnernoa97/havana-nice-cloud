@@ -1,0 +1,23 @@
+name: HAVANA CLOUD Local First staging — config only
+on:
+  push:
+    branches:
+      - experimental-local-first-staging-preparation
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-no-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Offline staging configuration assertions
+        run: node --test tests/local-first-staging-config.test.mjs
+      - name: Verify production Wrangler configuration was not changed
+        run: git diff --exit-code HEAD~1 HEAD -- wrangler.jsonc
