@@ -1,4 +1,4 @@
-name: HAVANA CLOUD — Nested album Android drag fix (no deploy)
+name: HAVANA CLOUD — Smooth Android album drag (no deploy)
 on:
   push:
     branches:
@@ -19,7 +19,7 @@ jobs:
           node-version: '22'
       - name: Install
         run: npm install --no-audit --no-fund
-      - name: Nested folder/Android gesture regressions
+      - name: Photo-rich album drag performance regressions
         run: node --test tests/folder-nesting-android.test.mjs tests/local-first-minimal-release.test.mjs tests/native-upload-completion-baseline.test.mjs tests/auto-drive-sync-eligibility.test.mjs tests/catalog-conditional-header-fallback.test.mjs
       - name: Web and Worker production build — without publishing
         run: npm run build
