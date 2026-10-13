@@ -4,6 +4,7 @@ import './style.css';
 import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
 import { recordCloudActivity } from './cloud-activity';
+import { catalogVersionRequestHeaders } from './catalog-conditional-version';
 import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
 import { sameLocalPhotoVersion } from './local-first-cache';
@@ -2644,7 +2645,7 @@ function App() {
     const bootstrapResponse = await fetch('/api/bootstrap', {
       credentials: 'same-origin',
       cache: 'no-store',
-      headers: localCatalog?.etag ? { 'If-None-Match': localCatalog.etag } : {},
+      headers: catalogVersionRequestHeaders(localCatalog?.etag),
       signal: controller.signal,
     }).catch((error: unknown) => {
       const kind = controller.signal.aborted ? 'tiempo de espera agotado (9 s)' :
