@@ -6,7 +6,7 @@ export const AUTO_DRIVE_INTERACTION_IDLE_MS = 2 * 60_000;
 
 export type AutoDriveAccountStatus = {
   id: string;
-  fullDriveAccess: boolean;
+  fullDriveAccess?: boolean | null;
   lastSyncAt?: string | null;
 };
 
