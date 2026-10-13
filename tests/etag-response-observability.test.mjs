@@ -10,8 +10,8 @@ const region = main.slice(
   main.indexOf("if (bootstrapResponse?.status === 304 && localCatalog)")
 );
 
-test('existing If-None-Match condition is still submitted from the local catalog', () => {
-  assert.ok(region.includes("headers: localCatalog?.etag ? { 'If-None-Match': localCatalog.etag } : {}"));
+test('existing conditional catalog version is still submitted from the local catalog', () => {
+  assert.ok(region.includes("headers: catalogVersionRequestHeaders(localCatalog?.etag)"));
 });
 
 test('the existing 304 and 200 outcome counters are not replaced', () => {
