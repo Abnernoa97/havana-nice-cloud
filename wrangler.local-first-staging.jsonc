@@ -3,11 +3,11 @@
   "name": "havana-nice-cloud-local-first-staging",
   "compatibility_date": "2026-10-05",
   "main": "./worker/index.ts",
-  "keep_vars": true,
+  "keep_vars": false,
   "secrets": { "required": ["GOOGLE_CLIENT_SECRET"] },
   "durable_objects": {
     "bindings": [
-      { "name": "GOOGLE_ACCOUNTS", "class_name": "GoogleAccountStore" }
+      { "name": "GOOGLE_ACCOUNTS", "class_name": "GoogleAccountStore", "script_name": "havana-nice-cloud-local-first-staging" }
     ]
   },
   "exports": {
