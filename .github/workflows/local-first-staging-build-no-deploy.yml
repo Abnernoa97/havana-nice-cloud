@@ -1,0 +1,30 @@
+name: HAVANA CLOUD staging — isolated preflight (no deploy)
+on:
+  push:
+    branches:
+      - experimental-local-first-staging-preparation
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies without running cloud commands
+        run: npm install --no-audit --no-fund
+      - name: Verify staging configuration is distinct
+        run: node --test tests/local-first-staging-config.test.mjs
+      - name: Compile web and Worker without deploying
+        run: |
+          npm run build
+          npx tsc --noEmit -p tsconfig.worker.json
+      - name: Assert staging is not the production Worker
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('wrangler.jsonc')); const s=JSON.parse(fs.readFileSync('wrangler.local-first-staging.jsonc')); if(p.name===s.name || !s.name.endsWith('-staging')) process.exit(1);"
