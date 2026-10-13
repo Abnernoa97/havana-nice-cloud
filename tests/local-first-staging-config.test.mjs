@@ -26,6 +26,8 @@ test('staging binds only its own declared Durable Object class', () => {
   ]);
   assert.equal(stage.exports.GoogleAccountStore.storage, 'sqlite');
   assert.equal(stage.services, undefined);
+  assert.equal(stage.durable_objects.bindings[0].script_name, undefined);
+  assert.equal(stage.keep_vars, false);
 });
 
 test('stage configuration retains the same API routing and code entry without deployment', () => {
