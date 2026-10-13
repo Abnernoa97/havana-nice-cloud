@@ -22,7 +22,8 @@ export class CatalogRequestCoalescer {
     fetcher: () => Promise<Response>,
   ): Promise<Response> {
     // Same revision is necessary, not sufficient: invalidation changes epoch.
-    const key = this.generation + ':' + url + ':' + (etag ?? '');
+    const epoch = this.generation;
+    const key = epoch + ':' + url + ':' + (etag ?? '');
     let running = this.pending.get(key);
     if (!running) {
       running = Promise.resolve().then(fetcher);
@@ -37,7 +38,7 @@ export class CatalogRequestCoalescer {
     // An invalidation (logout, trash, restore, folder/Drive mutation) while
     // waiting makes this result unsafe even if the network request succeeded.
     // Never hand stale private catalog data back to a late caller.
-    if (this.generation !== Number(key.slice(0, key.indexOf(':')))) {
+    if (this.generation !== epoch) {
       throw new Error('catalog_request_invalidated');
     }
     return response.clone();
