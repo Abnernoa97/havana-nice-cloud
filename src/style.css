@@ -7208,12 +7208,10 @@ body.hnFolderDragging .samsungAlbumTile {
   z-index: 180;
   pointer-events: none;
   opacity: .98;
-  transform:
-    translate3d(var(--hn-drag-x, 0px), var(--hn-drag-y, 0px), 0)
-    scale(1.03)
-    rotate(.15deg);
+  transform: translate3d(0, 0, 0) scale(1.03);
   transform-origin: center center;
-  filter: drop-shadow(0 12px 18px rgb(24 34 44 / 20%));
+  /* Keep the dragged tile in a composited layer; expensive blur filters on
+     moving photo mosaics stall Android WebView during pointer gestures. */
   will-change: transform;
   backface-visibility: hidden;
   contain: layout paint style;
@@ -7226,6 +7224,7 @@ body.hnFolderDragging .samsungAlbumTile {
   overflow: hidden;
   border-radius: inherit;
   background: #e9edf1;
+  box-shadow: 0 6px 14px rgb(24 34 44 / 14%);
 }
 
 .folderDragGhost .albumMeta {
