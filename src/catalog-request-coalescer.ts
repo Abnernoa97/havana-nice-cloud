@@ -33,6 +33,13 @@ export class CatalogRequestCoalescer {
       }).catch(() => undefined);
     }
     // Every caller gets its own body stream; no one consumes the shared base.
-    return (await running).clone();
+    const response = await running;
+    // An invalidation (logout, trash, restore, folder/Drive mutation) while
+    // waiting makes this result unsafe even if the network request succeeded.
+    // Never hand stale private catalog data back to a late caller.
+    if (this.generation !== Number(key.slice(0, key.indexOf(':')))) {
+      throw new Error('catalog_request_invalidated');
+    }
+    return response.clone();
   }
 }
