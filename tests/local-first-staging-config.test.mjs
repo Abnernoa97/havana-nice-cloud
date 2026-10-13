@@ -32,5 +32,7 @@ test('staging binds only its own declared Durable Object class', () => {
 
 test('stage configuration retains the same API routing and code entry without deployment', () => {
   assert.equal(stage.main, prod.main);
-  assert.deepEqual(stage.assets, prod.assets);
+  assert.equal(stage.assets.directory, './dist/client');
+  const { directory, ...stagingAssetOptions } = stage.assets;
+  assert.deepEqual(stagingAssetOptions, prod.assets);
 });
