@@ -27,7 +27,7 @@ test('invalidate makes an in-flight request ineligible for new readers', async (
     return new Response('new');
   });
   finish(new Response('old'));
-  assert.equal(await (await first).text(), 'old');
+  await assert.rejects(first, /catalog_request_invalidated/);
   assert.equal(await (await second).text(), 'new');
   assert.equal(fresh, 1);
 });
