@@ -1,0 +1,29 @@
+name: HAVANA CLOUD Local First 06.5 — catalog mutation safety inventory
+
+on:
+  push:
+    branches:
+      - experimental-local-first-phase-06-05
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutation-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - name: Catalog mutation invalidation contract
+        run: node --test tests/local-first-phase06-05-mutation-inventory.test.mjs tests/local-first-phase06-03-integration-gate.test.mjs
+      - name: Build without deployment
+        run: npm run build
+      - name: Ensure runtime and backend untouched
+        run: git diff --exit-code a3b71e38a187cea430d35e45f0ff1c96b64ff67b HEAD -- src/main.tsx src/offline.ts worker android public/sw.js
