@@ -3531,9 +3531,16 @@ function App() {
       readNativeStatus();
     };
 
+    // Android can dispatch duplicate visible events on a single resume.
+    // Suppress only a duplicate event within 2 seconds; all explicit,
+    // upload-completion, login and remote-operation catalog reads remain intact.
+    let lastVisibleCatalogRefreshAt = 0;
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         readNativeStatus();
+        const now = Date.now();
+        if (now - lastVisibleCatalogRefreshAt < 2_000) return;
+        lastVisibleCatalogRefreshAt = now;
         void loadPrivateData();
       }
     };
