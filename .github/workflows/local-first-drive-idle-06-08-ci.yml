@@ -1,0 +1,27 @@
+name: HAVANA CLOUD Local First 06.8 — Drive idle scan protection
+on:
+  push:
+    branches:
+      - local-first-drive-idle-freshness-06-08
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate-no-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Prove Drive idle, multi-device and previous Local First contracts
+        run: node --test tests/auto-drive-sync-eligibility.test.mjs tests/native-upload-completion-baseline.test.mjs tests/local-first-minimal-release.test.mjs
+      - name: Production web build (no deployment)
+        run: npm run build
+      - name: Worker typecheck (no deployment)
+        run: npx tsc --noEmit -p tsconfig.worker.json
