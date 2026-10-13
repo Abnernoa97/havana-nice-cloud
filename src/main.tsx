@@ -4,6 +4,7 @@ import './style.css';
 import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
 import { recordCloudActivity } from './cloud-activity';
+import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
 import { sameLocalPhotoVersion } from './local-first-cache';
 import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
@@ -1990,6 +1991,7 @@ function App() {
   const foregroundSyncBaselineReadyRef = useRef(false);
   const foregroundSyncBaselineBusyRef = useRef(false);
   const foregroundSyncLastAttemptRef = useRef(0);
+  const lastUserInteractionRef = useRef(Date.now());
   const driveSyncInFlightRef = useRef(false);
   const driveSyncAutomaticRef = useRef(false);
   const quotaRefreshInFlightRef = useRef(false);
@@ -6179,6 +6181,18 @@ function App() {
     }
   }
 
+  // User gestures pause expensive full scans; manual sync remains immediate.
+  // A simple timestamp is sufficient: never record gesture location or content.
+  useEffect(() => {
+    const noteInteraction = () => { lastUserInteractionRef.current = Date.now(); };
+    document.addEventListener('pointerdown', noteInteraction, { passive: true });
+    document.addEventListener('keydown', noteInteraction);
+    return () => {
+      document.removeEventListener('pointerdown', noteInteraction);
+      document.removeEventListener('keydown', noteInteraction);
+    };
+  }, []);
+
   // Foreground-only: establish a non-destructive Drive import boundary,
   // then reconcile approximately every ten minutes while the app is visible.
   useEffect(() => {
@@ -6226,9 +6240,14 @@ function App() {
       let lastFullSync = 0;
       try { lastFullSync = Number(window.localStorage.getItem('hn-cloud-drive-last-full-sync-v1')) || 0; }
       catch { /* Private browsing may reject localStorage. */ }
-      if (Date.now() - lastFullSync < 4 * 60 * 60_000) return;
+      const dueAccountIds = dueAutoDriveAccounts(
+        googleAccounts, Date.now(), lastFullSync, lastUserInteractionRef.current,
+      );
+      if (!dueAccountIds.length) return;
       if (Date.now() - foregroundSyncLastAttemptRef.current < 10 * 60_000) return;
-      void syncGoogleDrives(undefined, true);
+      // Only old accounts need a scan; another phone's recent successful
+      // Drive reconciliation is already visible in server lastSyncAt.
+      void syncGoogleDrives(dueAccountIds, true);
     };
 
     void prepareBaseline();
@@ -6246,7 +6265,7 @@ function App() {
     };
   }, [
     auth?.authenticated,
-    googleAccounts.length,
+    googleAccounts,
     driveSyncing,
     uploading,
     nativeUploadStatus?.active,
