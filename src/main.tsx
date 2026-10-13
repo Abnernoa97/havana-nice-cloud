@@ -3505,7 +3505,11 @@ function App() {
         const advancedToNextFile = status.active
           && status.current > 1
           && (previous === null || status.current > previous.current);
-        const batchJustCompleted = status.completed && previous?.completed !== true;
+        // First poll after reopening can report an OLD completed native batch.
+        // Establish that status as a baseline, never count it as a fresh upload
+        // or launch a second catalog refresh beside the startup auth refresh.
+        const batchJustCompleted = status.completed
+          && previous !== null && previous.completed !== true;
         if (batchJustCompleted) {
           recordDiagnosticAction(status.error ? 'uploadNativeError' : 'uploadNativeDone');
           if (status.error) recordDiagnosticIssue('Subida Android', 'Error Android');
