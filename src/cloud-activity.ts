@@ -17,6 +17,9 @@ export type CloudOperation =
   | 'bootstrapFullResponse'
   | 'bootstrapFailed'
   | 'bootstrapWithoutEtag'
+  | 'bootstrapFullMatchingEtag'
+  | 'bootstrapFullChangedEtag'
+  | 'bootstrapFullMissingResponseEtag'
   | 'galleryThumbnailResources'
   | 'galleryLocalThumbnailHit'
   | 'galleryLocalThumbnailMiss'
@@ -33,6 +36,7 @@ const OPERATIONS: CloudOperation[] = [
   'semanticEdgeMiss', 'semanticFailedThumbnail',
   'duplicateRequests', 'driveSyncPageRequests', 'bootstrapRequests',
   'bootstrapNotModified', 'bootstrapFullResponse', 'bootstrapFailed', 'bootstrapWithoutEtag',
+  'bootstrapFullMatchingEtag', 'bootstrapFullChangedEtag', 'bootstrapFullMissingResponseEtag',
   'galleryThumbnailResources', 'galleryLocalThumbnailHit', 'galleryLocalThumbnailMiss',
   'galleryLocalThumbnailFallback', 'galleryPreviewResources',
   'galleryLocalPreviewHit', 'galleryLocalPreviewMiss', 'galleryLocalPreviewFallback',

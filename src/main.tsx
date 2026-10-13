@@ -2655,7 +2655,15 @@ function App() {
     // Report response outcomes once per request, not SQL cost per response.
     if (!bootstrapResponse) recordCloudActivity('bootstrapFailed');
     else if (bootstrapResponse.status === 304) recordCloudActivity('bootstrapNotModified');
-    else if (bootstrapResponse.ok) recordCloudActivity('bootstrapFullResponse');
+    else if (bootstrapResponse.ok) {
+      recordCloudActivity('bootstrapFullResponse');
+      // Diagnostics only: compare conditional-request/response ETags locally.
+      // Record no tag values, file IDs, URLs, or server mutations.
+      const responseEtag = bootstrapResponse.headers.get('etag');
+      if (!responseEtag) recordCloudActivity('bootstrapFullMissingResponseEtag');
+      else if (localCatalog?.etag === responseEtag) recordCloudActivity('bootstrapFullMatchingEtag');
+      else if (localCatalog?.etag) recordCloudActivity('bootstrapFullChangedEtag');
+    }
     else recordCloudActivity('bootstrapFailed');
     if (bootstrapResponse?.status === 304 && localCatalog) {
       if (isLatestRead()) {
