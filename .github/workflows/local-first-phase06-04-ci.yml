@@ -1,0 +1,28 @@
+name: HAVANA CLOUD Local First 06.4 — stale catalog response rejection
+on:
+  push:
+    branches:
+      - experimental-local-first-phase-06-04
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  catalog-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - name: Bundle isolated TypeScript helper
+        run: ./node_modules/.bin/esbuild src/catalog-request-coalescer.ts --bundle --platform=node --format=esm --outfile=src/catalog-request-coalescer-test-build.mjs
+      - name: Concurrency and integration gate
+        run: node --test tests/local-first-phase06-03.test.mjs tests/local-first-phase06-03-integration-gate.test.mjs
+      - name: Web build without deployment
+        run: npm run build
+      - name: Protect existing runtime and backend
+        run: git diff --exit-code 2cc9cd74424c13004128e7b21c9dd5884acb87dd HEAD -- worker android public/sw.js src/main.tsx src/offline.ts src/style.css
