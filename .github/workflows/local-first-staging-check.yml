@@ -19,5 +19,3 @@ jobs:
           node-version: '22'
       - name: Offline staging configuration assertions
         run: node --test tests/local-first-staging-config.test.mjs
-      - name: Verify staging and production config names are distinct
-        run: node --test tests/local-first-staging-config.test.mjs
