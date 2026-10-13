@@ -2720,23 +2720,30 @@ function App() {
       setOfflineMode(false);
       setOnlineCatalogVerified(new Map(data.items.map(item => [item.key, item])));
       clearThumbnailManifest();
-      liveCatalogRef.current = {
-        data,
-        etag: bootstrapResponse.headers.get('etag'),
-      };
+      const catalogEtag = bootstrapResponse.headers.get('etag');
+      if (!catalogEtag?.startsWith('"hn-catalog-')) {
+        // Metadata only: never log a token, ETag, catalog contents or file ID.
+        recordDiagnosticIssue('ETag catálogo', 'Error de JavaScript');
+      }
+      liveCatalogRef.current = { data, etag: catalogEtag };
       setGoogleStatus(data.google);
       setGoogleAccounts(data.accounts);
       setFolders((current) => retainUnchangedCatalogRecords(current, data.folders));
       setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
-      offlineCatalogSaveRef.current = offlineCatalogSaveRef.current
+      // The gallery has already been updated. Commit its versioned snapshot
+      // before this refresh resolves, rather than leaving the only ETag save
+      // entirely detached when Android suspends the app after startup.
+      const catalogSave = offlineCatalogSaveRef.current
         .catch(() => undefined)
-        .then(() => saveOfflineCatalog(
-          data, bootstrapResponse.headers.get('etag') ?? undefined,
-        ))
+        .then(() => saveOfflineCatalog(data, catalogEtag ?? undefined));
+      offlineCatalogSaveRef.current = catalogSave
         .then(async () => {
           if ((await offlineSettings()).enabled) await pruneOfflineFiles(data.items);
         })
-        .catch(() => { /* Optional local storage. */ });
+        .catch(() => { /* Cleanup remains optional and asynchronous. */ });
+      await catalogSave.catch(() => {
+        recordDiagnosticIssue('Persistencia catálogo', 'Error de JavaScript');
+      });
       return data.items;
     }
 
