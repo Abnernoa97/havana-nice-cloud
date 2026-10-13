@@ -2720,30 +2720,23 @@ function App() {
       setOfflineMode(false);
       setOnlineCatalogVerified(new Map(data.items.map(item => [item.key, item])));
       clearThumbnailManifest();
-      const catalogEtag = bootstrapResponse.headers.get('etag');
-      if (!catalogEtag?.startsWith('"hn-catalog-')) {
-        // Metadata only: never log a token, ETag, catalog contents or file ID.
-        recordDiagnosticIssue('ETag catálogo', 'Error de JavaScript');
-      }
-      liveCatalogRef.current = { data, etag: catalogEtag };
+      liveCatalogRef.current = {
+        data,
+        etag: bootstrapResponse.headers.get('etag'),
+      };
       setGoogleStatus(data.google);
       setGoogleAccounts(data.accounts);
       setFolders((current) => retainUnchangedCatalogRecords(current, data.folders));
       setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
-      // The gallery has already been updated. Commit its versioned snapshot
-      // before this refresh resolves, rather than leaving the only ETag save
-      // entirely detached when Android suspends the app after startup.
-      const catalogSave = offlineCatalogSaveRef.current
+      offlineCatalogSaveRef.current = offlineCatalogSaveRef.current
         .catch(() => undefined)
-        .then(() => saveOfflineCatalog(data, catalogEtag ?? undefined));
-      offlineCatalogSaveRef.current = catalogSave
+        .then(() => saveOfflineCatalog(
+          data, bootstrapResponse.headers.get('etag') ?? undefined,
+        ))
         .then(async () => {
           if ((await offlineSettings()).enabled) await pruneOfflineFiles(data.items);
         })
-        .catch(() => { /* Cleanup remains optional and asynchronous. */ });
-      await catalogSave.catch(() => {
-        recordDiagnosticIssue('Persistencia catálogo', 'Error de JavaScript');
-      });
+        .catch(() => { /* Optional local storage. */ });
       return data.items;
     }
 
@@ -3512,7 +3505,11 @@ function App() {
         const advancedToNextFile = status.active
           && status.current > 1
           && (previous === null || status.current > previous.current);
-        const batchJustCompleted = status.completed && previous?.completed !== true;
+        // First poll after reopening can report an OLD completed native batch.
+        // Establish that status as a baseline, never count it as a fresh upload
+        // or launch a second catalog refresh beside the startup auth refresh.
+        const batchJustCompleted = status.completed
+          && previous !== null && previous.completed !== true;
         if (batchJustCompleted) {
           recordDiagnosticAction(status.error ? 'uploadNativeError' : 'uploadNativeDone');
           if (status.error) recordDiagnosticIssue('Subida Android', 'Error Android');
