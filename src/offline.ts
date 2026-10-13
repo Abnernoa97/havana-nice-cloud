@@ -358,7 +358,10 @@ export async function runOfflinePhotoSync(
     }
     if (outOfSpace) break;
   }
-  const completed = !outOfSpace && !signal.aborted;
+  // A pass with failed media is not a fully synchronized library. Preserve
+  // verified receipts and retry missing items next time; never report a false
+  // successful sync timestamp when HTTP/media errors occurred.
+  const completed = !outOfSpace && !signal.aborted && errors === 0;
   if (completed) {
     const fresh = await offlineSettings();
     await setRecord('meta', { id: 'settings', ...fresh, lastSyncedAt: new Date().toISOString() });
