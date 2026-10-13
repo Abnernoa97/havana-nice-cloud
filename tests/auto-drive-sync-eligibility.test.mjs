@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import ts from 'typescript';
+
+const file = readFileSync(new URL('../src/auto-drive-sync-schedule.ts', import.meta.url), 'utf8');
+const compiled = ts.transpileModule(file, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const { dueAutoDriveAccounts, AUTO_DRIVE_FULL_SYNC_COOLDOWN_MS, AUTO_DRIVE_INTERACTION_IDLE_MS } =
+  await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
+
+const H = 60 * 60_000;
+const now = Date.parse('2026-10-13T04:00:00.000Z');
+const account = (id, hoursAgo) => ({
+  id, fullDriveAccess: true, lastSyncAt: new Date(now - hoursAgo * H).toISOString(),
+});
+
+test('recent gallery interaction prevents an automatic full Drive scan', () => {
+  assert.deepEqual(dueAutoDriveAccounts([account('a', 9)], now, 0, now - 10_000), []);
+  assert.equal(AUTO_DRIVE_INTERACTION_IDLE_MS, 2 * 60_000);
+});
+
+test('idle eligible stale account is allowed to sync', () => {
+  assert.deepEqual(dueAutoDriveAccounts([account('a', 9)], now, 0, now - 3 * 60_000), ['a']);
+});
+
+test('a recent server sync on another device avoids duplicate scans', () => {
+  assert.deepEqual(dueAutoDriveAccounts([account('a', 1)], now, 0, now - 4 * 60_000), []);
+  assert.equal(AUTO_DRIVE_FULL_SYNC_COOLDOWN_MS, 4 * H);
+});
+
+test('only stale authorized accounts are scanned', () => {
+  const recent = account('recent', 1);
+  const stale = account('stale', 5);
+  const unauthorized = { ...account('unlinked', 7), fullDriveAccess: false };
+  assert.deepEqual(dueAutoDriveAccounts([recent, stale, unauthorized], now, 0, now - 3 * 60_000), ['stale']);
+});
+
+test('local successful full sync still protects all accounts for four hours', () => {
+  assert.deepEqual(dueAutoDriveAccounts([account('a', 9)], now, now - H, now - 3 * 60_000), []);
+});
+
+test('invalid or future server times never suppress a reconciliation', () => {
+  assert.deepEqual(dueAutoDriveAccounts([
+    { id:'invalid', fullDriveAccess:true, lastSyncAt:'not-a-date' },
+    { id:'future', fullDriveAccess:true, lastSyncAt:new Date(now + H).toISOString() },
+  ], now, 0, now - 3 * 60_000), ['invalid','future']);
+});
+
+test('manual synchronization, mutation reconciliation and storage implementation are untouched', () => {
+  const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+  assert.match(main, /onClick=\{\(\) => void syncGoogleDrives\(\)\}/);
+  assert.match(main, /void syncGoogleDrives\(dueAccountIds, true\)/);
+  assert.match(main, /document\.addEventListener\('pointerdown', noteInteraction/);
+  assert.match(main, /document\.removeEventListener\('pointerdown', noteInteraction/);
+  assert.match(main, /await loadPrivateData\(\);[\s\S]*?hn-cloud-drive-last-full-sync-v1/);
+});
