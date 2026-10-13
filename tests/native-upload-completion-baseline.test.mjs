@@ -7,7 +7,7 @@ const nativeBlock = source.slice(
   source.indexOf('const readNativeStatus = () => {'),
   source.indexOf('    readNativeStatus();\n    const timer =', source.indexOf('const readNativeStatus = () => {')),
 );
-const expression = nativeBlock.match(/const batchJustCompleted = ([\\s\\S]*?);/)?.[1];
+const expression = nativeBlock.match(/const batchJustCompleted = ([\s\S]*?);/)?.[1];
 assert.ok(expression, 'native completion expression is present');
 // Evaluate exactly the source expression, not a reimplementation.
 const completed = new Function('status', 'previous', 'return ' + expression);
