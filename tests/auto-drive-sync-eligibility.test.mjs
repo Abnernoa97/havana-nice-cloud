@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import ts from 'typescript';
+import { createRequire } from 'node:module';
+// TypeScript publishes a CommonJS compiler API. Require it explicitly to avoid
+// Node ESM interop returning an object without ModuleKind/ScriptTarget.
+const ts = createRequire(import.meta.url)('typescript');
 
 const file = readFileSync(new URL('../src/auto-drive-sync-schedule.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(file, {
