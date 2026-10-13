@@ -16,5 +16,6 @@ test('existing gallery rejects catalog data from obsolete local read versions', 
 
 test('shared requests remain invalidatable and responses are cloned', () => {
   assert.match(helper, /invalidate\(\): void/);
-  assert.match(helper, /return \(await running\)\.clone\(\)/);
+  assert.match(helper, /return response\.clone\(\)/);
+  assert.match(helper, /throw new Error\('catalog_request_invalidated'\)/);
 });
