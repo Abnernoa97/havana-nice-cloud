@@ -145,7 +145,7 @@ class MainActivity : ComponentActivity() {
     fun openNativePicker(folderKey: String?, folderName: String) {
         pendingFolderKey = folderKey
         pendingFolderName = folderName
-        picker.launch(arrayOf("image/*", "video/*"))
+        picker.launch(arrayOf("image/*", "video/*", "audio/*"))
     }
 
     fun cancelNativeUploads() {

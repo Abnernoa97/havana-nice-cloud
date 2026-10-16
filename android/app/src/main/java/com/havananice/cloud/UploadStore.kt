@@ -46,7 +46,7 @@ object UploadStore {
                 uri = uri.toString(),
                 name = metadata.first,
                 size = metadata.second,
-                mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream",
+                mimeType = resolvedMimeType(context.contentResolver.getType(uri), metadata.first),
                 folderKey = folderKey,
                 folderName = folderName.ifBlank { "RAÍZ" },
             )
@@ -158,6 +158,21 @@ object UploadStore {
             .edit()
             .putString(QUEUE, array.toString())
             .apply()
+    }
+
+    private fun resolvedMimeType(provided: String?, name: String): String {
+        if (!provided.isNullOrBlank() && provided != "application/octet-stream") return provided
+        return when (name.substringAfterLast('.', "").lowercase()) {
+            "mp3" -> "audio/mpeg"
+            "wav" -> "audio/wav"
+            "m4a" -> "audio/mp4"
+            "aac" -> "audio/aac"
+            "flac" -> "audio/flac"
+            "ogg", "oga" -> "audio/ogg"
+            "opus" -> "audio/opus"
+            "aif", "aiff" -> "audio/aiff"
+            else -> provided ?: "application/octet-stream"
+        }
     }
 
     private fun metadata(context: Context, uri: Uri): Pair<String, Long> {

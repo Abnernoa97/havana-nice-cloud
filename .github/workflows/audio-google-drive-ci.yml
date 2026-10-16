@@ -1,0 +1,70 @@
+name: HAVANA CLOUD Audio Google Drive — isolated CI (no deploy)
+on:
+  push:
+    branches:
+      - audio-google-drive-complete-20261016
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate-audio-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Validate audio formats and integration
+        run: |
+          npx esbuild src/audio-support.ts --bundle --platform=node --format=esm --outfile=/tmp/hn-audio-support.mjs
+          node --test tests/audio-google-drive.test.mjs
+      - name: Typecheck Worker
+        run: npx tsc --noEmit -p tsconfig.worker.json
+      - name: Check frontend types
+        run: npx tsc --noEmit -p tsconfig.app.json
+      - name: Build complete web application without deployment
+        run: npm run build
+  validate-audio-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Reuse existing Android debug signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          base64 -d .ci/debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+      - name: Compile Android APK (not installed)
+        working-directory: android
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Store APK in private DRAFT release only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="audio-google-drive-test-${GITHUB_SHA:0:12}"
+          gh release create "$TAG" \
+            "android/app/build/outputs/apk/debug/app-debug.apk#HAVANA-CLOUD-AUDIO-test.apk" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title "HAVANA CLOUD - Audio Google Drive - prueba privada" \
+            --notes "APK de rama aislada. No desplegar Worker ni fusionar main sin aprobación."
