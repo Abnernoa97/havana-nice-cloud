@@ -45,6 +45,10 @@ interface NativeUploadStatus {
   text: string;
   completed?: boolean;
   error?: string | null;
+  workerState?: string;
+  transferring?: boolean;
+  stalled?: boolean;
+  lastProgressAt?: number;
 }
 
 declare global {
@@ -3508,14 +3512,25 @@ function App() {
         const status = JSON.parse(raw) as NativeUploadStatus;
         const previous = nativeUploadProgressRef.current;
 
-        setNativeUploadStatus(status);
+        setNativeUploadStatus((old) =>
+          old && old.current === status.current
+          && old.percent === status.percent
+          && old.text === status.text
+          && old.workerState === status.workerState
+          && old.sentBytes === status.sentBytes
+          && old.completed === status.completed
+          && old.error === status.error
+          ? old : status);
 
         // The native worker registers each file as soon as that file finishes.
         // Refresh the gallery when the worker advances to the next file so
         // completed photos/videos appear without leaving the current folder.
+        // A resumed WebView must not refetch the whole catalog just because
+        // the native queue already reached file 8 while the app was closed.
         const advancedToNextFile = status.active
           && status.current > 1
-          && (previous === null || status.current > previous.current);
+          && previous !== null
+          && status.current > previous.current;
         // First poll after reopening can report an OLD completed native batch.
         // Establish that status as a baseline, never count it as a fresh upload
         // or launch a second catalog refresh beside the startup auth refresh.
@@ -3531,7 +3546,9 @@ function App() {
           completed: Boolean(status.completed),
         };
 
-        if (advancedToNextFile || batchJustCompleted) {
+        // One catalog refresh on completion, not repeated heavyweight reads
+        // while each file advances in a 19-file native upload batch.
+        if (batchJustCompleted) {
           void loadPrivateData();
         }
       } catch {
@@ -6686,6 +6703,11 @@ function App() {
             </span>
           </div>
           <strong>{nativeUploadStatus.percent}%</strong>
+          {nativeUploadStatus.workerState && nativeUploadStatus.workerState !== 'RUNNING' && (
+            <small style={{ display: 'block', width: '100%', marginTop: 4 }}>
+              La cola permanece guardada. Android intentará reanudarla sin repetir los archivos confirmados.
+            </small>
+          )}
         </div>
       )}
 

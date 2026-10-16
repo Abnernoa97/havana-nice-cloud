@@ -19,7 +19,7 @@ class NativeUploadBridge(
     }
 
     @JavascriptInterface
-    fun getStatus(): String = UploadStore.status(activity).toString()
+    fun getStatus(): String = UploadScheduler.status(activity).toString()
 
     @JavascriptInterface
     fun cancelAll() {

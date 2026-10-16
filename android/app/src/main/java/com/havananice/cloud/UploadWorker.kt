@@ -15,6 +15,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
@@ -46,10 +47,12 @@ class UploadWorker(
     )
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        createChannel()
-        setForeground(createForegroundInfo())
-
         try {
+            // A foreground-service start can fail after Android restrictions;
+            // keep the queue and request WorkManager retry instead of leaving
+            // an eternally active-looking pending queue.
+            createChannel()
+            setForeground(createForegroundInfo())
             while (true) {
                 val next = UploadStore.pending(applicationContext)
                     .firstOrNull()
@@ -61,6 +64,7 @@ class UploadWorker(
             notifyCurrentStatus(final = true)
             Result.success()
         } catch (error: Throwable) {
+            if (error is CancellationException) throw error
             val next = UploadStore.pending(applicationContext).firstOrNull()
 
             if (next != null) {
@@ -150,6 +154,8 @@ class UploadWorker(
             val length = minOf(chunkSize, item.size - offset)
             val startOffset = offset
             var lastNotification = 0L
+            var lastPersistedAt = 0L
+            var lastPersistedBytes = offset
 
             val requestBody = UriChunkRequestBody(
                 context = applicationContext,
@@ -159,17 +165,24 @@ class UploadWorker(
                 mediaType = item.mimeType.toMediaTypeOrNull(),
             ) { bytesInsideChunk ->
                 val absolute = (startOffset + bytesInsideChunk).coerceAtMost(item.size)
-                UploadStore.update(
-                    applicationContext,
-                    item.copy(
-                        state = "UPLOADING",
-                        uploadedBytes = absolute,
-                        error = null,
-                    ),
-                )
-
                 val now = System.currentTimeMillis()
-                if (now - lastNotification > 350L) {
+                // The file callback runs for each 256-KB block. Writing the
+                // complete 19-item SharedPreferences queue for every block
+                // creates disk churn and repeated WebView updates.
+                // Server-confirmed progress is still persisted after each 308.
+                if (absolute > lastPersistedBytes && now - lastPersistedAt >= 1200L) {
+                    UploadStore.update(
+                        applicationContext,
+                        item.copy(
+                            state = "UPLOADING",
+                            uploadedBytes = absolute,
+                            error = null,
+                        ),
+                    )
+                    lastPersistedAt = now
+                    lastPersistedBytes = absolute
+                }
+                if (now - lastNotification >= 1200L) {
                     lastNotification = now
                     notifyCurrentStatus()
                 }

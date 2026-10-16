@@ -1332,6 +1332,9 @@ article > span {
   min-width: 0;
 }
 
+.nativeUploadBar { flex-wrap: wrap; }
+.nativeUploadBar > small { flex: 1 0 100%; color: #8b8b8b; font-size: 11px; line-height: 1.35; }
+
 .nativeUploadBar b,
 .nativeUploadBar span {
   display: block;

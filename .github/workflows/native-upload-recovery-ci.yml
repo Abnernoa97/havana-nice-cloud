@@ -1,0 +1,66 @@
+name: HAVANA CLOUD — native upload recovery (isolated, no deploy)
+on:
+  push:
+    branches:
+      - fix-native-upload-recovery-20261016
+    paths:
+      - "android/**"
+      - "src/main.tsx"
+      - "src/style.css"
+      - "tests/native-upload-recovery.test.mjs"
+      - ".github/workflows/native-upload-recovery-ci.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  validate-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout isolated branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check recovery invariants
+        run: node --test tests/native-upload-recovery.test.mjs
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install web dependencies
+        run: npm install --no-audit --no-fund
+      - name: Verify web build without deployment
+        run: npm run build
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Install Android SDK 36
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - name: Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Reuse existing app debug signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          base64 -d .ci/debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+      - name: Compile Android without installing
+        working-directory: android
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Save private draft recovery APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="native-upload-recovery-${GITHUB_SHA:0:12}"
+          gh release create "$TAG" \
+            "android/app/build/outputs/apk/debug/app-debug.apk#HAVANA-CLOUD-RECOVERY-TEST.apk" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --draft --title "HAVANA CLOUD - subida segura - APK privada" \
+            --notes "Prueba de rama aislada; no fusionar main ni desplegar sin aprobación. No borrar datos ni desinstalar la app."

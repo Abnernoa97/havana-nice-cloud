@@ -93,6 +93,8 @@ class MainActivity : ComponentActivity() {
 
         setContentView(webView)
         webView.loadUrl(AppConfig.BASE_URL)
+        // Observe the real WorkManager lifecycle, not just pending queue items.
+        UploadScheduler.observe(this, this) { notifyWebStatus() }
         UploadScheduler.ensureRunning(this)
 
         if (
