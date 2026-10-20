@@ -15,6 +15,24 @@ android {
         versionName '1.1.15'
     }
 
+    // The official APK NEVER activates the experimental Android gallery engine.
+    // Only the separately installable nativePilot app has this feature enabled.
+    buildTypes {
+        debug {
+            buildConfigField 'boolean', 'NATIVE_GALLERY_ENGINE_ENABLED', 'false'
+        }
+        release {
+            buildConfigField 'boolean', 'NATIVE_GALLERY_ENGINE_ENABLED', 'false'
+        }
+        nativePilot {
+            initWith debug
+            applicationIdSuffix '.nativepilot'
+            versionNameSuffix '-NATIVE-ENGINE-LAB'
+            buildConfigField 'boolean', 'NATIVE_GALLERY_ENGINE_ENABLED', 'true'
+            matchingFallbacks = ['debug']
+        }
+    }
+
     buildFeatures {
         buildConfig true
     }

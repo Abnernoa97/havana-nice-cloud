@@ -1,0 +1,66 @@
+name: Android Native Gallery Engine 01 — pilot only, NO deployment
+
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'docs/android-native-gallery-engine-01.md'
+      - 'tests/native-gallery-engine-01-contract.py'
+      - '.github/workflows/android-native-gallery-engine-01-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  native-engine-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository without write token
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Stable existing debug test signature
+        run: |
+          mkdir -p "$HOME/.android"
+          base64 -d .ci/debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+      - name: Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Validate no PWA redesign, backend, originals or official APK changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 tests/native-gallery-engine-01-contract.py
+          git diff --exit-code "$BASE_SHA" HEAD -- src public worker wrangler.jsonc
+          git diff --exit-code "$BASE_SHA" HEAD -- android/app/src/main/AndroidManifest.xml android/app/src/main/java/com/havananice/cloud/AppConfig.kt android/app/src/main/java/com/havananice/cloud/UploadWorker.kt android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt
+      - name: Compile nativePilot separately - NEVER build/publish official APK
+        working-directory: android
+        run: gradle --no-daemon :app:assembleNativePilot
+      - name: Check pilot APK present
+        run: test -s android/app/build/outputs/apk/nativePilot/app-nativePilot.apk
+      - name: Upload separate test APK only, quota permitting
+        id: artifacts
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: HAVANA-CLOUD-NATIVE-ENGINE-01-PILOT-NOT-OFFICIAL
+          path: android/app/build/outputs/apk/nativePilot/app-nativePilot.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Document output
+        if: always()
+        env:
+          ARTIFACT_OUTCOME: ${{ steps.artifacts.outcome }}
+        run: |
+          echo "### Android Native Gallery Engine 01" >> "$GITHUB_STEP_SUMMARY"
+          echo "Test-only pilot APK artifact: $ARTIFACT_OUTCOME (may be blocked by Actions storage quota)." >> "$GITHUB_STEP_SUMMARY"
+          echo "Official HAVANA CLOUD 1.1.13 installation untouched. No merges, releases, installs, deployments or backend changes." >> "$GITHUB_STEP_SUMMARY"

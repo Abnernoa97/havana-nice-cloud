@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
             settings.allowFileAccess = true
             settings.allowContentAccess = true
             webChromeClient = WebChromeClient()
-            webViewClient = WebViewClient()
+            webViewClient = NativeGalleryWebViewClient(this@MainActivity)
             addJavascriptInterface(
                 NativeUploadBridge(this@MainActivity),
                 "HavanaNativeUploads",
