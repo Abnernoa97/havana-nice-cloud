@@ -28,21 +28,24 @@ internal class NativeGalleryThumbCache(
     }
 
     @Synchronized
-    fun read(key: String): ByteArray? {
+    fun read(key: String, session: String): ByteArray? {
+        if (activeSession != session) return null
         val file = entry(key)
         if (!file.isFile) return null
-        if (now() - file.lastModified() !in 0..ttlMs ||
-            file.length() !in 1..MAX_THUMBNAIL_BYTES.toLong()) {
+        val age = now() - file.lastModified()
+        if (age < 0L || age > ttlMs ||
+            file.length() !in 1L..MAX_THUMBNAIL_BYTES.toLong()) {
             file.delete()
             return null
         }
         return runCatching {
-            file.readBytes().also { file.setLastModified(now()) }
+            file.readBytes()
         }.getOrNull()
     }
 
     @Synchronized
-    fun write(key: String, bytes: ByteArray) {
+    fun write(key: String, bytes: ByteArray, session: String) {
+        if (activeSession != session) return
         if (bytes.isEmpty() || bytes.size > MAX_THUMBNAIL_BYTES) return
         if (!root.exists() && !root.mkdirs()) return
         val target = entry(key)
