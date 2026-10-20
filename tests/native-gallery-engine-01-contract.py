@@ -17,6 +17,8 @@ image_store=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryI
 bitmap_engine=(root/"android/app/src/main/java/com/havananice/cloud/NativePhotoBitmapEngine.kt").read_text()
 identity=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryImageIdentity.kt").read_text()
 video=(root/"android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt").read_text()
+video_policy=(root/"android/app/src/main/java/com/havananice/cloud/NativeVideoCachePolicy.kt").read_text()
+video_timing=(root/"android/app/src/main/java/com/havananice/cloud/NativeVideoStartupTiming.kt").read_text()
 
 assert "val nativeGalleryClient = NativeGalleryWebViewClient(applicationContext, nativePhotoSecret)" in main
 assert "webViewClient = nativeGalleryClient" in main
@@ -58,6 +60,16 @@ assert 'NativeGalleryRoutePolicy.Tier.DISPLAY_PREVIEW' in bitmap_engine
 assert 'if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED' in video
 assert 'recoverTransientVideoOnce(error)' in video
 assert 'networkRecoveryAttemptedKeys.add(video.key)' in video
+# A production-only cache from 1.1.13 must NOT be reused by an experimental
+# login with another session; nativePilot uses its own private session namespace.
+assert 'NativeVideoCachePolicy.privateDirectoryName(mediaCookie)' in video
+assert 'NativeVideoCachePolicy.MAX_PILOT_SESSION_BYTES' in video
+assert 'video:pilot_cache_disabled_no_session' in video
+assert 'hn_video_cache_nativepilot_v2_' in video_policy
+assert 'MAX_PILOT_SESSION_BYTES = 96L * 1024L * 1024L' in video_policy
+assert 'nativeVideoTiming.firstFrame(SystemClock.elapsedRealtime())' in video
+assert 'NativeVideoStartupTiming()' in video
+assert 'firstFrameRecorded' in video_timing
 assert 'isLegacyOriginal' in engine
 assert '"LEGACY-ORIGINAL"' in engine
 assert 'client.newCall' in engine
