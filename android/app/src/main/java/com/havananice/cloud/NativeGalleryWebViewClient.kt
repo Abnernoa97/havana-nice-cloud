@@ -97,15 +97,13 @@ internal class NativeGalleryWebViewClient(
         // fingerprint: previews may never masquerade as album thumbnails.
         val key = NativeGalleryImageIdentity.imageKey(tier, session, url)
 
-        // A cookie hash only proves local identity. Warm disk cache is
-        // eligible ONLY after a current authenticated server image response.
-        // Expired proof falls back to the existing network-first route.
-        val cached = if (privateImages.authorization.recentlyAuthorized(session)) {
-            cache.read(key, session)
-        } else null
-        if (cached != null) {
+        // A stale proof now triggers ONE small authenticated status check
+        // rather than fetching the entire same photo again. No status check
+        // is needed for cold/missing entries; they use the existing stream.
+        val cached = cache.read(key, session)
+        if (cached != null && privateImages.verifier.verifyWhenStale(session, cookies)) {
             val format = imageType(cached)
-            if (format != null) {
+            if (format != null && privateImages.mayUseNativeCache(session)) {
                 NativeGalleryPerfCounters.cacheResult(tier, true)
                 return webImage(ByteArrayInputStream(cached), format)
             }
