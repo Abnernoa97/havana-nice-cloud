@@ -24,7 +24,24 @@ import java.util.concurrent.TimeUnit
  * The production Android build is disabled by feature flag, the UI unchanged.
  */
 internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
+    private val appContext = context.applicationContext
     private val base = Uri.parse(AppConfig.BASE_URL)
+
+    override fun onPageFinished(view: WebView?, url: String?) {
+        super.onPageFinished(view, url)
+        if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED || view == null || url == null) return
+        val page = runCatching { Uri.parse(url) }.getOrNull() ?: return
+        if (page.scheme != "https" || page.host != base.host ||
+            page.port != base.port) return
+        // The pilot loads the existing live PWA. The Android-owned adapter is
+        // bundled INSIDE nativePilot to test gestures without deploying a
+        // modified web interface or touching Cloudflare.
+        val script = runCatching {
+            appContext.assets.open("native_photo_hook.js").bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+        }.getOrNull() ?: return
+        view.evaluateJavascript(script, null)
+    }
     // Both WebView and the Android bitmap viewer share the SAME cache source.
     // The existing storage directories, budgets and session scope do not move.
     private val privateImages = NativeGalleryImageStore.get(context)
