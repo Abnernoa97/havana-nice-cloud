@@ -51,3 +51,35 @@ phase does not yet implement the native viewer, prefetch or offline gallery.
 
 This PR must stay DRAFT / unmerged and must not be released as the
 official APK. It is an engine pilot, not a second visual application.
+
+## 20 October 2026 — NativePilot slow gray thumbnails: field diagnosis
+
+Observed in user's nativePilot screenshots: gallery album metadata, UI and
+video play badges rendered quickly, but many photo and video thumbnails remained
+gray. This is a **real pilot regression** and no speedup can be claimed.
+
+Root-cause analysis of the first native pilot: its intercept handler blocked
+until the entire cold image downloaded into memory (up to 3 MiB; upstream read
+timeout 12s), then returned the WebView response. On non-200 statuses the
+handler gave WebView `null`, making a second same-URL network fetch possible.
+The private 45-second cache TTL offered limited warm-hit reuse. Cloudflare /
+network and unprepared server video thumbnails may still contribute; these
+must be measured on-device before claiming a complete fix.
+
+Changes in Engine 01 streaming pilot:
+- Authenticated cold image requests return a live InputStream after only a
+  tiny file-signature check. WebView begins consuming immediately.
+- The response/body belongs to that stream and stays open until EOF or close.
+- Only complete images <=3 MiB are saved. Too-large images still display
+  through WebView but are not saved in private Android storage.
+- 401, 403, 404 and 5xx return their real HTTP status to the unchanged
+  network-first PWA Service Worker; it still applies its offline fallback.
+- Native interception excludes explicit `x-hn-offline-sync: 1` fetches.
+- A mid-download session change cannot populate the new session's cache.
+- No changes to layout, CSS, catalog, photos, originals, permissions or cloud.
+- Tests cover first-chunk delivery, EOF-only caching, interrupted responses,
+  size limits, original private-cache session/TTL protection.
+
+Do NOT declare FPS/latency improvement until physical comparison against
+stable 1.1.13; no scripts should write/move/delete originals during testing.
+This is a draft pilot, not an approved production version.
