@@ -69,7 +69,7 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         if (cookies.isBlank()) return null
 
         val session = sha256(cookies)
-        val cache = if (tier == ImageTier.THUMBNAIL) privateCache else displayPreviewCache
+        val cache = if (tier == NativeGalleryRoutePolicy.Tier.THUMBNAIL) privateCache else displayPreviewCache
         cache.setSession(session)
         val url = request.url.toString()
         // Include the image tier, exact versioned URL and cookie session
@@ -134,7 +134,7 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
                 return@runCatching null
             }
 
-            val limit = if (tier == ImageTier.THUMBNAIL) {
+            val limit = if (tier == NativeGalleryRoutePolicy.Tier.THUMBNAIL) {
                 NativeGalleryThumbCache.MAX_THUMBNAIL_BYTES
             } else MAX_PREVIEW_BYTES
             val cacheControl = response.header("Cache-Control").orEmpty().lowercase()
@@ -164,20 +164,17 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         }.getOrNull()
     }
 
-    private enum class ImageTier { THUMBNAIL, DISPLAY_PREVIEW }
-
-    private fun classifyImage(url: Uri): ImageTier? {
-        if (url.scheme != "https" || url.host != base.host) return null
-        if (url.port != base.port || url.encodedUserInfo != null || url.fragment != null) return null
-        val path = url.encodedPath ?: return null
-        if (path.matches(Regex("^/api/media/[^/]+/thumbnail$"))) {
-            return ImageTier.THUMBNAIL
-        }
-        if (path.matches(Regex("^/api/media/[^/]+/preview$"))) {
-            return ImageTier.DISPLAY_PREVIEW
-        }
-        return null
-    }
+    private fun classifyImage(url: Uri): NativeGalleryRoutePolicy.Tier? =
+        NativeGalleryRoutePolicy.classify(
+            scheme = url.scheme,
+            host = url.host,
+            port = url.port,
+            expectedHost = base.host,
+            expectedPort = base.port,
+            encodedUserInfo = url.encodedUserInfo,
+            fragment = url.fragment,
+            encodedPath = url.encodedPath,
+        )
 
     private fun webImage(stream: java.io.InputStream, mime: String): WebResourceResponse {
         return WebResourceResponse(
