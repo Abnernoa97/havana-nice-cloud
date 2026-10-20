@@ -928,7 +928,7 @@ class NativeVideoActivity : ComponentActivity() {
             pilotPosterExecutor.submit {
                 var connection: HttpURLConnection? = null
                 try {
-                    connection = (URL(safeUrl).openConnection() as HttpURLConnection).apply {
+                    val opened = (URL(safeUrl).openConnection() as HttpURLConnection).apply {
                         instanceFollowRedirects = false
                         connectTimeout = 5_000
                         readTimeout = 12_000
@@ -936,14 +936,15 @@ class NativeVideoActivity : ComponentActivity() {
                         setRequestProperty("Accept-Encoding", "identity")
                         if (mediaCookie.isNotBlank()) setRequestProperty("Cookie", mediaCookie)
                     }
-                    pilotPosterConnection = connection
-                    if (connection.responseCode != HttpURLConnection.HTTP_OK ||
-                        !connection.contentType.orEmpty().startsWith("image/",ignoreCase=true)) {
+                    connection = opened
+                    pilotPosterConnection = opened
+                    if (opened.responseCode != HttpURLConnection.HTTP_OK ||
+                        !opened.contentType.orEmpty().startsWith("image/",ignoreCase=true)) {
                         return@submit
                     }
                     val maxBytes = 3 * 1024 * 1024
                     val compressed = ByteArrayOutputStream()
-                    connection.inputStream.use { stream ->
+                    opened.inputStream.use { stream ->
                         val buffer = ByteArray(8192)
                         var size = 0
                         while (!Thread.currentThread().isInterrupted) {
@@ -973,6 +974,8 @@ class NativeVideoActivity : ComponentActivity() {
                             posterView.setImageBitmap(bitmap)
                         }
                     }
+                } catch (_: OutOfMemoryError) {
+                    // Oversized or malformed poster never kills video playback.
                 } catch (_: Exception) {
                     // Poster is decorative; a failed poster MUST NOT block
                     // Media3's independent video buffering and first frame.
