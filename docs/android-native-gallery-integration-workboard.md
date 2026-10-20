@@ -38,7 +38,7 @@ local sin política explícita.
 | VID-02 | Clasificar errores HTTP/codec/red de forma nativa | 🟡 | Integrado ya en Media3 piloto para 408/5xx y separa los errores; falta verificar datos diagnósticos reales |
 | VID-03 | Reintento limitado / recuperación controlada | 🟡 | Media3 piloto reintenta una vez HTTP 408/5xx; falta ensayo con video real, 401/403, Range y compatibilidad |
 | VID-04 | Compatibilidad HEVC/HDR y fallback | ⬜ | Probar real vivo/Samsung; original en Drive intacto |
-| VID-05 | Inicio rápido/video siguiente y buffer | 🟡 | Métrica anónima desde prepare hasta primer fotograma y reintentos; no reduce tiempo de inicio por sí sola, falta medir en teléfono |
+| VID-05 | Inicio rápido/video siguiente y buffer | 🟡 | Métrica anónima de primer fotograma; posters piloto con una solicitud activa, cancelación, descodificación acotada y prohibición de redirecciones; falta medir en teléfono |
 | VID-06 | Caché Media3 segregada por sesión | 🟡 | Pilot-only: directorio hash SHA-256 de cookie y máximo 96 MiB por sesión, anónimos sin caché; falta revocación en servidor, límites globales y validación multicuentas |
 | NET-01 | Separación rutas thumbnails/previews/content | ✅ | Policy test valida sólo GET same-origin imagen |
 | NET-02 | Métricas sin PII en RAM | 🟡 | Contadores de cache, primer byte; falta usar en pruebas reales |
@@ -134,3 +134,20 @@ visor y Media3 ya se hayan migrado. No eliminar backups ni datos existentes.
   en rutas y métricas válidas, además de la guardia estática del CI.
 - Pendiente: pruebas físicas, estado de Media3 al pausar/reanudar y
   alternativas para videos 10 bits HEVC/HDR que el hardware no soporta.
+
+## Control nuevo de portadas de video (Media3, piloto)
+
+La auditoría detectó que el reproductor anterior creaba un hilo independiente
+en cada `loadPoster`. Al deslizar rápidamente, las solicitudes podían
+acumularse aunque el video hubiera cambiado. En el piloto, `loadPilotPoster`
+ahora utiliza un ejecutor de un trabajador y una tarea en espera; cancela la
+anterior, desconecta la solicitud al cerrar el reproductor y no permite
+redirecciones. Las portadas con cookie deben venir exclusivamente de endpoints
+HTTPS de imagen **de nuestra misma nube**, comprobados con
+`NativeVideoPosterPolicy`. Las respuestas se limitan a 3 MiB comprimidos y
+se descodifican para miniatura de hasta 720 px y 800 mil píxeles.
+
+La ruta anterior de la aplicación oficial **no se ha alterado**. Solo está
+implementado en la rama del paquete `nativePilot`; falta comprobarlo en el
+teléfono y medir su efecto real. La caché de segmentos mantiene cuota por
+sesión, pendiente de control agregado global y revocación.
