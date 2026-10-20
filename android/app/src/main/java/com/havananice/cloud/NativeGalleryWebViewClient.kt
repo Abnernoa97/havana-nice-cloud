@@ -87,6 +87,9 @@ internal class NativeGalleryWebViewClient(
         if (cookies.isBlank()) return null
 
         val session = NativeGalleryImageIdentity.session(cookies)
+        // User deliberately logged out: avoid serving or storing media from
+        // in-flight requests under the old authenticated cookie.
+        if (!privateImages.mayUseNativeCache(session)) return null
         val cache = privateImages.forTier(tier)
         cache.setSession(session)
         val url = request.url.toString()
@@ -173,6 +176,10 @@ internal class NativeGalleryWebViewClient(
 
             // We have a real authenticated image response from the server,
             // not just a possibly stale cookie or local disk entry.
+            if (!privateImages.mayUseNativeCache(session)) {
+                response.close()
+                return@runCatching null
+            }
             privateImages.authorization.verifiedByAuthenticatedResponse(session)
 
             val limit = if (tier == NativeGalleryRoutePolicy.Tier.THUMBNAIL) {
@@ -191,7 +198,9 @@ internal class NativeGalleryWebViewClient(
                 onComplete = { complete ->
                     // An account switch during the request cannot authorize
                     // a late write to the new session.
-                    if (mayStore) runCatching { cache.write(key, complete, session) }
+                    if (mayStore && privateImages.mayUseNativeCache(session)) {
+                        runCatching { cache.write(key, complete, session) }
+                    }
                 },
                 onClose = { response.close() },
             )
