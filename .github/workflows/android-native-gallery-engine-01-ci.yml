@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'android/**'
+      - 'src/main.tsx'
       - 'docs/android-native-gallery-engine-01.md'
       - 'tests/native-gallery-engine-01-contract.py'
       - '.github/workflows/android-native-gallery-engine-01-ci.yml'
@@ -35,6 +36,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Node 22 for unchanged PWA visual contract
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -44,8 +49,37 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           python3 tests/native-gallery-engine-01-contract.py
-          git diff --exit-code "$BASE_SHA" HEAD -- src public worker wrangler.jsonc
+          # Only logic-only pilot bridge hooks may touch src/main.tsx.
+          git diff --exit-code "$BASE_SHA" HEAD -- src/style.css public worker wrangler.jsonc
+          if git diff --name-only "$BASE_SHA" HEAD -- src | grep -v '^src/main.tsx
+      - name: Compile Kotlin nativo - test only; no distributable APK
+        working-directory: android
+        run: gradle --no-daemon :app:compileNativePilotKotlin
+      - name: JVM media-engine regression tests
+        working-directory: android
+        run: gradle --no-daemon :app:testNativePilotUnitTest
+      - name: Verify no APK or release was produced
+        run: |
+          if find android/app/build/outputs/apk -type f -name '*.apk' 2>/dev/null | grep -q .; then
+            echo "::error::CI tests must not create a distributable APK"
+            exit 1
+          fi
+      - name: Summary - code validation only
+        if: always()
+        run: |
+          echo "### Native Gallery integrated development validation" >> "$GITHUB_STEP_SUMMARY"
+          echo "No APK, artifact, private release draft, deployment, merge or production install." >> "$GITHUB_STEP_SUMMARY"
+          echo "Device benchmarks and visual equivalence required before any release." >> "$GITHUB_STEP_SUMMARY"
+; then
+            echo "::error::Unexpected PWA source change outside pilot bridge"
+            exit 1
+          fi
+          python3 tests/native-photo-web-visual-contract.py "$BASE_SHA"
           git diff --exit-code "$BASE_SHA" HEAD -- android/app/src/main/AndroidManifest.xml android/app/src/main/java/com/havananice/cloud/AppConfig.kt android/app/src/main/java/com/havananice/cloud/UploadWorker.kt
+      - name: Build PWA visual layer - no deployment
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
       - name: Compile Kotlin nativo - test only; no distributable APK
         working-directory: android
         run: gradle --no-daemon :app:compileNativePilotKotlin
