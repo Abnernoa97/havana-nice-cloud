@@ -18,7 +18,7 @@ bitmap_engine=(root/"android/app/src/main/java/com/havananice/cloud/NativePhotoB
 identity=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryImageIdentity.kt").read_text()
 video=(root/"android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt").read_text()
 
-assert "val nativeGalleryClient = NativeGalleryWebViewClient(applicationContext)" in main
+assert "val nativeGalleryClient = NativeGalleryWebViewClient(applicationContext, nativePhotoSecret)" in main
 assert "webViewClient = nativeGalleryClient" in main
 assert "ServiceWorkerController.getInstance().setServiceWorkerClient(" in main
 assert "nativeGalleryClient.interceptThumbnail(request)" in main
