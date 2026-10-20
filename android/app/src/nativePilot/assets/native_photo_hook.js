@@ -17,6 +17,8 @@
   let currentSurface = null;
   let scheduled = false;
   let destroyed = false;
+  let scrolling = false;
+  let scrollSettleTimer = null;
 
   function restoreSurface() {
     if (currentSurface) currentSurface.style.removeProperty('visibility');
@@ -58,6 +60,8 @@
   function refresh() {
     scheduled = false;
     if (destroyed) return;
+    // Never mount an Android bitmap while a WebView carousel is moving.
+    if (scrolling) { withdraw(); return; }
     const match = selectedPhoto();
     if (!match) {
       withdraw();
@@ -148,13 +152,22 @@
   let watchedCarousel = null;
   function onCarouselScroll() {
     if (currentUrl) withdraw(); // never leave a stale native photo on a new slide
-    schedule();
+    scrolling = true;
+    if (scrollSettleTimer !== null) clearTimeout(scrollSettleTimer);
+    scrollSettleTimer = setTimeout(() => {
+      scrollSettleTimer = null;
+      scrolling = false;
+      schedule(); // only decode the settled slide, never every scroll frame
+    }, 140);
   }
   function bindViewer() {
     const viewer = document.querySelector('.mediaViewerScreen');
     if (viewer === watchedViewer) return;
     if (viewerWatcher) viewerWatcher.disconnect();
     if (watchedCarousel) watchedCarousel.removeEventListener('scroll', onCarouselScroll);
+    if (scrollSettleTimer !== null) clearTimeout(scrollSettleTimer);
+    scrollSettleTimer = null;
+    scrolling = false;
     watchedViewer = viewer;
     watchedCarousel = viewer && viewer.querySelector('.mediaCarousel');
     viewerWatcher = null;
@@ -182,6 +195,7 @@
   window.addEventListener('pagehide', () => {
     destroyed = true;
     structureWatcher.disconnect();
+    if (scrollSettleTimer !== null) clearTimeout(scrollSettleTimer);
     if (viewerWatcher) viewerWatcher.disconnect();
     if (watchedCarousel) watchedCarousel.removeEventListener('scroll', onCarouselScroll);
     withdraw();
