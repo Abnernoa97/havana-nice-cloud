@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  // This is injected into the verified TOP document, never an iframe.
+  if (window.top !== window) return;
+  const pilotSecret = "__HN_NATIVE_PHOTO_NONCE__";
 
   // Bundled ONLY in the independent Android nativePilot APK. The remote PWA,
   // Cloudflare Worker and React viewer source are unchanged.
@@ -10,6 +13,7 @@
   window.__hnNativePhotoPilotHookInstalled = true;
 
   let currentUrl = '';
+  let currentGeometry = '';
   let currentSurface = null;
   let scheduled = false;
   let destroyed = false;
@@ -22,8 +26,9 @@
   function withdraw() {
     if (currentUrl) {
       currentUrl = '';
+      currentGeometry = '';
       restoreSurface();
-      native.hidePreview();
+      native.hidePreview(pilotSecret);
     } else restoreSurface();
   }
 
@@ -69,11 +74,29 @@
       withdraw();
       return;
     }
-    if (url === currentUrl && currentSurface === match.surface) return;
+    const viewer = document.querySelector('.mediaViewerScreen');
+    const toolbar = viewer && viewer.querySelector('.viewerTopBar');
+    const actions = viewer && viewer.querySelector('.viewerBottomBar');
+    if (!viewer || !toolbar || !actions) { withdraw(); return; }
+    const viewportHeight = viewer.getBoundingClientRect().height;
+    const top = toolbar.getBoundingClientRect().bottom - viewer.getBoundingClientRect().top;
+    const bottom = viewer.getBoundingClientRect().bottom - actions.getBoundingClientRect().top;
+    // Bail out completely rather than cover a button with a guessed inset.
+    if (![viewportHeight, top, bottom].every(Number.isFinite) ||
+        viewportHeight < 200 || top < 0 || bottom < 0 ||
+        top > viewportHeight * 0.35 || bottom > viewportHeight * 0.35) {
+      withdraw();
+      return;
+    }
+    const geometry = [viewportHeight, top, bottom].map(n => Math.round(n * 10) / 10);
+    const geometryKey = geometry.join(':');
+    if (url === currentUrl && currentSurface === match.surface &&
+        currentGeometry === geometryKey) return;
     withdraw();
     currentUrl = url;
+    currentGeometry = geometryKey;
     currentSurface = match.surface;
-    native.showPreview(url);
+    native.showPreview(url, ...geometry, pilotSecret);
   }
 
   function schedule() {
@@ -128,6 +151,7 @@
     else schedule();
   });
   window.addEventListener('popstate', schedule);
+  window.addEventListener('resize', schedule, {passive:true});
   window.addEventListener('pagehide', () => {
     destroyed = true;
     watcher.disconnect();
