@@ -12,6 +12,7 @@ gradle=(root/"android/app/build.gradle").read_text()
 engine=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryWebViewClient.kt").read_text()
 cache=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryThumbCache.kt").read_text()
 pilot=(root/"android/app/src/nativePilot/AndroidManifest.xml").read_text()
+routes=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryRoutePolicy.kt").read_text()
 
 assert "val nativeGalleryClient = NativeGalleryWebViewClient(applicationContext)" in main
 assert "webViewClient = nativeGalleryClient" in main
@@ -27,13 +28,24 @@ assert 'HAVANA CLOUD · NATIVO LAB' in pilot
 assert "android:label" not in main
 assert "android.permission" not in pilot
 assert 'request.method != "GET"' in engine
-assert '/api/media/[^/]+/thumbnail' in engine
-assert 'url.scheme != "https"' in engine
-assert 'url.host != base.host' in engine
+assert '/api/media/[^/]+/thumbnail' in routes
+assert '/api/media/[^/]+/preview' in routes
+assert 'scheme != "https"' in routes
+assert 'host.equals(expectedHost, ignoreCase = true)' in routes
+assert 'NativeGalleryRoutePolicy.classify(' in engine
+assert 'classifyImage(request.url)' in engine
+assert 'DISPLAY_PREVIEW' in engine
+assert 'File(context.cacheDir, "hn-native-gallery-previews-pilot-v1")' in engine
+assert 'maxBytes = 64L * 1024 * 1024' in engine
+assert 'maxEntryBytes = MAX_PREVIEW_BYTES' in engine
+assert 'MAX_PREVIEW_BYTES = 6 * 1024 * 1024' in engine
 assert 'CookieManager.getInstance().getCookie(AppConfig.BASE_URL)' in engine
 assert 'sha256(cookies)' in engine
 assert '.followRedirects(false)' in engine
-assert 'privateCache.write' in engine
+assert 'cache.write(key, complete, session)' in engine
+assert 'cache.read(key, session)' in engine
+assert 'isLegacyOriginal' in engine
+assert '"LEGACY-ORIGINAL"' in engine
 assert 'client.newCall' in engine
 assert 'internal fun interceptThumbnail(request: WebResourceRequest?)' in engine
 assert '"Cache-Control" to "no-store"' in engine
@@ -49,5 +61,5 @@ for dangerous in ['MediaStore', 'Environment.DIRECTORY_PICTURES', 'Environment.D
                   'publicDownloads','clearAllOfflineData','deleteDatabase','removeAllCookies',
                   'getExternalFilesDir', 'contentResolver.delete','https://drive.google.com']:
     assert dangerous not in executable, dangerous
-print('PASS: Android native request engine present; official debug/release OFF; isolated pilot ON; read-only thumbnails, cookie scoped, private 48 MiB cache.')
+print('PASS: Android native image engine; official builds OFF; pilot ON; thumbnails and display previews only, originals/videos excluded; cookie-scoped 48+64 MiB private cache.')
 print('NOTE: physical device benchmarks and live auth/session boundary testing pending.')
