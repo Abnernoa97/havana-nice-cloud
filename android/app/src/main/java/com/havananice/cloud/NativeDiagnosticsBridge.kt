@@ -11,6 +11,13 @@ class NativeDiagnosticsBridge(
     @JavascriptInterface
     fun isAvailable(): Boolean = true
 
+    /** Native media measurements without URLs, filenames, cookies or tokens. */
+    @JavascriptInterface
+    fun getGalleryPerfReport(): String =
+        if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
+            NativeGalleryPerfCounters.report()
+        } else ""
+
     @JavascriptInterface
     fun getReport(): String = VideoDiagnostics.getReport(context)
 
