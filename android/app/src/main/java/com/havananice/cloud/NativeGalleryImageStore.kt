@@ -16,9 +16,9 @@ internal class NativeGalleryImageStore private constructor(cacheRoot: File) {
     // Shared proof for both native WebView image responses and BitmapFactory
     // cache reads. No additional network requests; an expired proof causes
     // one normal upstream image fetch, which can renew the proof on HTTP 200.
-    val authorization = NativeGallerySessionFreshness {
-        SystemClock.elapsedRealtime()
-    }
+    val authorization = NativeGallerySessionFreshness(
+        nowElapsedMs = { SystemClock.elapsedRealtime() },
+    )
 
     private val thumbnail = NativeGalleryThumbCache(
         File(cacheRoot, "hn-native-gallery-thumbs-pilot-v1"),
