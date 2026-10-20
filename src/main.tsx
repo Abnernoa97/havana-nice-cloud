@@ -3696,10 +3696,13 @@ function App() {
     : childFolders;
   // Drag order is a lookup, not an O(n²) series of Array.find calls
   // during rapid pointer updates. Retain the exact original order and filter.
-  const childFolderLookup = useMemo(
-    () => new Map(childFolders.map((folder) => [folder.key, folder] as const)),
-    [childFolders],
-  );
+  const childFolderLookup = useMemo(() => {
+    const lookup = new Map<string, FolderRecord>();
+    for (const folder of childFolders) {
+      if (!lookup.has(folder.key)) lookup.set(folder.key, folder);
+    }
+    return lookup;
+  }, [childFolders]);
   const shownFolders = !normalizedSearch && folderDragOrder
     ? folderDragOrder
         .map((key) => childFolderLookup.get(key))
