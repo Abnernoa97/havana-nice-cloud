@@ -70,6 +70,10 @@ internal class NativePhotoBitmapEngine(context: Context) {
         }.getOrNull().orEmpty()
         if (currentCookies.isBlank()) return null
         val session = NativeGalleryImageIdentity.session(currentCookies)
+        // A cached bitmap never bypasses the network freshness proof. No
+        // additional fetch is made here: on expiry the PWA viewer remains
+        // visible while its normal network image refreshes the proof.
+        if (!imageStore.authorization.recentlyAuthorized(session)) return null
         val key = NativeGalleryImageIdentity.imageKey(tier, session, exactUrl)
 
         synchronized(decoded) {
@@ -79,7 +83,8 @@ internal class NativePhotoBitmapEngine(context: Context) {
             }
             decoded.get(key)?.let { already ->
                 mainHandler.post {
-                    if (!released && sameSession(session)) onReady(already)
+                    if (!released && sameSession(session) &&
+                        imageStore.authorization.recentlyAuthorized(session)) onReady(already)
                 }
                 return null
             }
@@ -100,14 +105,16 @@ internal class NativePhotoBitmapEngine(context: Context) {
                 } catch (_: Exception) {
                     null
                 }
-                if (!released && !Thread.currentThread().isInterrupted && sameSession(session)) {
+                if (!released && !Thread.currentThread().isInterrupted &&
+                    sameSession(session) && imageStore.authorization.recentlyAuthorized(session)) {
                     if (decodedBitmap != null) {
                         synchronized(decoded) {
                             if (activeSession == session) decoded.put(key, decodedBitmap)
                         }
                     }
                     mainHandler.post {
-                        if (!released && sameSession(session)) onReady(decodedBitmap)
+                        if (!released && sameSession(session) &&
+                            imageStore.authorization.recentlyAuthorized(session)) onReady(decodedBitmap)
                     }
                 }
             }
