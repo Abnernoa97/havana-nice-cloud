@@ -218,3 +218,23 @@ sesión, pendiente de control agregado global y revocación.
 - **Pendiente todavía:** bloqueo de sesiones revocadas desde servidor sin cambio
   de cookie (Cloudflare no tiene un registro central de revocación), prueba en
   teléfono y continuidad visual/fluidez. Este cambio nunca modifica backend.
+
+## Optimización de revalidación de imágenes (20 oct — siguiente etapa)
+
+- `NativeGalleryAuthVerifier` utiliza el endpoint público de la **propia
+  aplicación** `GET /api/auth/status`, que ya existía en Cloudflare. Sólo
+  se invoca en Android piloto cuando hay una miniatura/preview previamente
+  guardada y se venció la prueba de sesión reciente (20 segundos).
+- La respuesta debe ser HTTP 200, `application/json`, cuerpo pequeño y
+  `authenticated: true` explícito. **HTTP 200 por sí solo no autoriza**.
+  No sigue redirecciones, no escribe cookies ni despliega Workers.
+- El verificador serializa comprobaciones, limita llamadas a 3 segundos y
+  comprueba que la cookie actual sigue perteneciendo a la misma sesión.
+  Si el servidor falla o deniega acceso, **no muestra bytes privados** y
+  se mantiene la solicitud normal del visor.
+- Meta: evitar la descarga completa y repetida de fotografías ya guardadas
+  simplemente porque venció la comprobación a los 20 segundos. Esto es una
+  optimización implementada en código; todavía NO está medido en dispositivo
+  ni garantiza que Cloudflare revocaría inmediatamente una cookie firmada.
+- Pruebas JVM cubren respuesta autenticada real, respuesta no autenticada,
+  JSON mal formado, redirecciones, contenido HTML y valores falsificados.
