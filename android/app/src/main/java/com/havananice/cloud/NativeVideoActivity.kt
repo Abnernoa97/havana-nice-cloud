@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
@@ -71,6 +72,7 @@ class NativeVideoActivity : ComponentActivity() {
     private var mediaCookie = ""
     private val softwareFallbackAttemptedKeys = mutableSetOf<String>()
     private val networkRecoveryAttemptedKeys = mutableSetOf<String>()
+    private val nativeVideoTiming = NativeVideoStartupTiming()
 
     private val hideControls = Runnable {
         if (::player.isInitialized && player.isPlaying) {
@@ -216,6 +218,9 @@ class NativeVideoActivity : ComponentActivity() {
             )
             player.prepare()
             VideoDiagnostics.mark(this, "video:prepare_called")
+            if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
+                nativeVideoTiming.begin(SystemClock.elapsedRealtime())
+            }
             player.playWhenReady = shouldPlay
 
             handler.post(progressUpdater)
@@ -475,6 +480,9 @@ class NativeVideoActivity : ComponentActivity() {
             runCatching {
                 player.seekTo(desiredIndex, desiredPosition)
                 player.prepare()
+                if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
+                    nativeVideoTiming.begin(SystemClock.elapsedRealtime())
+                }
                 player.playWhenReady = desiredPlayback
                 VideoDiagnostics.mark(
                     this,
@@ -532,7 +540,14 @@ class NativeVideoActivity : ComponentActivity() {
                 }
 
                 override fun onRenderedFirstFrame() {
-                    VideoDiagnostics.mark(this@NativeVideoActivity, "video:first_frame")
+                    val latency = if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
+                        nativeVideoTiming.firstFrame(SystemClock.elapsedRealtime())
+                    } else null
+                    VideoDiagnostics.mark(
+                        this@NativeVideoActivity,
+                        "video:first_frame",
+                        if (latency != null) "pilot_startup_ms=$latency" else "",
+                    )
                     firstFrameRendered = true
                     posterView.visibility = View.GONE
                 }
@@ -547,6 +562,9 @@ class NativeVideoActivity : ComponentActivity() {
                         0,
                         (playlistItems.size - 1).coerceAtLeast(0),
                     )
+                    if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
+                        nativeVideoTiming.begin(SystemClock.elapsedRealtime())
+                    }
                     refreshVideoChrome()
                 }
 
