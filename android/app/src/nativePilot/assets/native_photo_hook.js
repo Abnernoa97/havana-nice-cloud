@@ -36,7 +36,17 @@
 
   function selectedPhoto() {
     const viewer = document.querySelector('.mediaViewerScreen');
-    const carousel = viewer && viewer.querySelector('.mediaCarousel');
+    if (!viewer) return null;
+    // Details, delete confirmation and any other dialog must be entirely
+    // owned by the original WebView, not covered by Android Canvas.
+    for (const dialog of document.querySelectorAll('[aria-modal="true"]')) {
+      if (dialog === viewer) continue;
+      const styles = getComputedStyle(dialog);
+      const bounds = dialog.getBoundingClientRect();
+      if (styles.display !== 'none' && styles.visibility !== 'hidden' &&
+          bounds.width > 0 && bounds.height > 0) return null;
+    }
+    const carousel = viewer.querySelector('.mediaCarousel');
     if (!carousel || !carousel.clientWidth) return null;
     const center = carousel.getBoundingClientRect().left + carousel.clientWidth / 2;
     const slides = carousel.querySelectorAll('.mediaViewerSlide');
