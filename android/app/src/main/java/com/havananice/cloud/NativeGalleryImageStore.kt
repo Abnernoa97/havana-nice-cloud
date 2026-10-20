@@ -31,6 +31,18 @@ internal class NativeGalleryImageStore private constructor(cacheRoot: File) {
         maxEntryBytes = 6 * 1024 * 1024,
     )
 
+    /** Explicit sign-out revokes native-only cached images, never offline sync. */
+    fun revokeAndErasePilotImageEntries() {
+        authorization.invalidateAll()
+        thumbnail.clearOwnEntriesOnLogout()
+        displayPreview.clearOwnEntriesOnLogout()
+    }
+
+    /** Backgrounding revokes in-memory authorization without deleting storage. */
+    fun suspendAuthorization() {
+        authorization.invalidateAll()
+    }
+
     fun forTier(tier: NativeGalleryRoutePolicy.Tier): NativeGalleryThumbCache =
         when (tier) {
             NativeGalleryRoutePolicy.Tier.THUMBNAIL -> thumbnail
