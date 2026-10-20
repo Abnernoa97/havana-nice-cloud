@@ -59,6 +59,11 @@ declare global {
       isAvailable(): boolean;
       openVideos(payload: string): void;
     };
+    HavanaNativePhotos?: {
+      isAvailable(): boolean;
+      showPreview(exactUrl: string): void;
+      hidePreview(): void;
+    };
     HavanaNativeDownloads?: {
       isAvailable(): boolean;
       downloadItems(payload: string): number;
@@ -1290,6 +1295,29 @@ function ViewerPhotoSurface({
   const tapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const tapTimerRef = useRef<number | null>(null);
   const suppressClickRef = useRef(0);
+
+  // Only nativePilot supplies this bridge. It layers Android-rendered, already
+  // authorized cached pixels over the photo; ALL chrome, history and actions
+  // remain the existing WebView. Cache misses leave the current photo intact.
+  useEffect(() => {
+    if (!window.HavanaNativePhotos?.isAvailable?.() || !isActive ||
+        !displayReady || !canReadLocal || offlineMode ||
+        localMode !== 'online' || !authenticatedItem || isZoomed) return;
+    const onNativeReady = (event: Event) => {
+      const active = (event as CustomEvent<{ active: boolean }>).detail?.active === true;
+      if (surfaceRef.current) {
+        surfaceRef.current.style.visibility = active ? 'hidden' : 'visible';
+      }
+    };
+    window.addEventListener('hn-native-photo-ready', onNativeReady);
+    window.HavanaNativePhotos.showPreview(new URL(displayUrl, window.location.origin).href);
+    return () => {
+      window.removeEventListener('hn-native-photo-ready', onNativeReady);
+      window.HavanaNativePhotos?.hidePreview();
+      surfaceRef.current?.style.removeProperty('visibility');
+    };
+  }, [isActive, displayReady, canReadLocal, localMode, offlineMode,
+      previewIdentity, isZoomed]);
 
   const cancelTap = () => {
     tapRef.current = null;
@@ -3815,6 +3843,41 @@ function App() {
     setViewerControlsVisible(true);
     setViewerPhotoZoom(1);
   }, [viewerIndex]);
+
+  // Native pilot's photo Canvas drives the existing viewer index/chrome.
+  // React's visual markup is unchanged, and standard PWA / official Android
+  // builds never receive these events.
+  useEffect(() => {
+    if (!window.HavanaNativePhotos?.isAvailable?.() || viewerIndex === null) return;
+    const onSwipe = (event: Event) => {
+      const direction = (event as CustomEvent<{ direction: number }>).detail?.direction;
+      if ((direction !== -1 && direction !== 1) || viewerPhotoZoom > 1) return;
+      const next = Math.max(0, Math.min(visibleMedia.length - 1, viewerIndex + direction));
+      if (next === viewerIndex) return;
+      viewerNeedsPositionRef.current = true;
+      viewerSettledIndexRef.current = next;
+      setViewerWindowAnchor(next);
+      setViewerIndex(next);
+      setViewerPlaying(false);
+      setViewerTime(0);
+      setViewerDuration(videoDurations[visibleMedia[next]?.key] ?? 0);
+      setViewerControlsVisible(true);
+      setViewerPhotoZoom(1);
+    };
+    const onTap = () => setViewerControlsVisible(current => !current);
+    const onZoom = (event: Event) => {
+      const zoomed = (event as CustomEvent<{ zoomed: boolean }>).detail?.zoomed === true;
+      setViewerPhotoZoom(zoomed ? 2 : 1);
+    };
+    window.addEventListener('hn-native-photo-swipe', onSwipe);
+    window.addEventListener('hn-native-photo-tap', onTap);
+    window.addEventListener('hn-native-photo-zoom', onZoom);
+    return () => {
+      window.removeEventListener('hn-native-photo-swipe', onSwipe);
+      window.removeEventListener('hn-native-photo-tap', onTap);
+      window.removeEventListener('hn-native-photo-zoom', onZoom);
+    };
+  }, [viewerIndex, viewerPhotoZoom, visibleMedia, videoDurations]);
 
   useEffect(() => {
     if (!viewerMedia?.mimeType.startsWith('video/')) return;
