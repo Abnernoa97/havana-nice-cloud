@@ -19,6 +19,9 @@ internal class NativeGalleryImageStore private constructor(cacheRoot: File) {
     val authorization = NativeGallerySessionFreshness(
         nowElapsedMs = { SystemClock.elapsedRealtime() },
     )
+    private val loggedOut = NativePhotoLogoutGuard()
+
+    fun mayUseNativeCache(session: String): Boolean = loggedOut.allows(session)
 
     private val thumbnail = NativeGalleryThumbCache(
         File(cacheRoot, "hn-native-gallery-thumbs-pilot-v1"),
@@ -32,7 +35,10 @@ internal class NativeGalleryImageStore private constructor(cacheRoot: File) {
     )
 
     /** Explicit sign-out revokes native-only cached images, never offline sync. */
-    fun revokeAndErasePilotImageEntries() {
+    fun revokeAndErasePilotImageEntries(cookieHeader: String) {
+        if (cookieHeader.isNotBlank()) {
+            loggedOut.block(NativeGalleryImageIdentity.session(cookieHeader))
+        }
         authorization.invalidateAll()
         thumbnail.clearOwnEntriesOnLogout()
         displayPreview.clearOwnEntriesOnLogout()
