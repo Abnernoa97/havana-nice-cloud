@@ -13,13 +13,17 @@ import java.io.File
  * NO MediaStore, public Pictures gallery or original/video storage.
  */
 internal class NativeGalleryImageStore private constructor(cacheRoot: File) {
-    // Shared proof for both native WebView image responses and BitmapFactory
-    // cache reads. No additional network requests; an expired proof causes
-    // one normal upstream image fetch, which can renew the proof on HTTP 200.
+    // A successful upstream image read grants a short-lived proof; a small
+    // auth-status check can refresh a stale proof without downloading the
+    // whole cached image again. No extra requests for already-fresh entries.
     val authorization = NativeGallerySessionFreshness(
         nowElapsedMs = { SystemClock.elapsedRealtime() },
     )
     private val loggedOut = NativePhotoLogoutGuard()
+    val verifier = NativeGalleryAuthVerifier(
+        proof = authorization,
+        allowsSession = { fingerprint -> mayUseNativeCache(fingerprint) },
+    )
 
     fun mayUseNativeCache(session: String): Boolean = loggedOut.allows(session)
 
