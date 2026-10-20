@@ -24,7 +24,7 @@ phase does not yet implement the native viewer, prefetch or offline gallery.
   or Cloudflare backend changes. No originals, videos or full photos saved.
 * Never write to or delete existing offline/Media3/WebView/upload caches.
 * Native cache is `context.cacheDir/hn-native-gallery-thumbs-pilot-v1`,
-  48 MiB maximum, 45-second thumbnail TTL, max 3 MiB per item.
+  48 MiB maximum, five-minute thumbnail TTL, max 3 MiB per item.
 * Every native read requires the WebView's current same-origin Cookie header,
   and disk keys are scoped to SHA256(cookie string + exact thumbnail URL).
   Cookie contents/tokens are never persisted. Cookie changes prune only
@@ -62,7 +62,7 @@ Root-cause analysis of the first native pilot: its intercept handler blocked
 until the entire cold image downloaded into memory (up to 3 MiB; upstream read
 timeout 12s), then returned the WebView response. On non-200 statuses the
 handler gave WebView `null`, making a second same-URL network fetch possible.
-The private 45-second cache TTL offered limited warm-hit reuse. Cloudflare /
+The original pilot's private 45-second cache TTL offered limited warm-hit reuse. Cloudflare /
 network and unprepared server video thumbnails may still contribute; these
 must be measured on-device before claiming a complete fix.
 
@@ -70,7 +70,7 @@ Changes in Engine 01 streaming pilot:
 - Authenticated cold image requests return a live InputStream after only a
   tiny file-signature check. WebView begins consuming immediately.
 - The response/body belongs to that stream and stays open until EOF or close.
-- Only complete images <=3 MiB are saved. Too-large images still display
+- Private cache TTL in this pilot is now five minutes rather than 45 seconds;\n  session changes still invalidate it, and 48 MiB remains the storage bound.\n- Only complete images <=3 MiB are saved. Too-large images still display
   through WebView but are not saved in private Android storage.
 - 401, 403, 404 and 5xx return their real HTTP status to the unchanged
   network-first PWA Service Worker; it still applies its offline fallback.
