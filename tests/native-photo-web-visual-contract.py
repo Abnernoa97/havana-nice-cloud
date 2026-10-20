@@ -31,6 +31,8 @@ for token in (
     "native.showPreview(url, ...geometry, pilotSecret)",
     "native.hidePreview(pilotSecret)",
     ".mediaViewerScreen", ".mediaCarousel", ".photoSurface",
+    "document.querySelectorAll('[aria-modal=\"true\"]')",
+    "if (dialog === viewer) continue;",
 ):
     assert token in js, f"Native pilot UI adapter missing: {token}"
 
