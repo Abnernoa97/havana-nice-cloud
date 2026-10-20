@@ -27,6 +27,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -69,6 +70,7 @@ class NativeVideoActivity : ComponentActivity() {
     private var currentIndex = 0
     private var mediaCookie = ""
     private val softwareFallbackAttemptedKeys = mutableSetOf<String>()
+    private val networkRecoveryAttemptedKeys = mutableSetOf<String>()
 
     private val hideControls = Runnable {
         if (::player.isInitialized && player.isPlaying) {
@@ -395,6 +397,76 @@ class NativeVideoActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Collect only upstream status codes, never video URLs, cookies or IDs.
+     * In the isolated pilot, transient 408/5xx responses can retry ONCE.
+     * 401/403, 429 and device codec limitations are NOT network retries.
+     */
+    private fun videoHttpStatus(error: Throwable): Int? {
+        var cause: Throwable? = error
+        var depth = 0
+        while (cause != null && depth < 12) {
+            if (cause is HttpDataSource.InvalidResponseCodeException) {
+                return cause.responseCode
+            }
+            cause = cause.cause
+            depth++
+        }
+        return null
+    }
+
+    private fun recoverTransientVideoOnce(error: PlaybackException): Boolean {
+        if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED || !::player.isInitialized) {
+            return false
+        }
+        val video = playlistItems.getOrNull(currentIndex) ?: return false
+        val previouslyAttempted = networkRecoveryAttemptedKeys.contains(video.key)
+        val status = videoHttpStatus(error)
+        val action = NativeVideoFailurePolicy.classify(
+            httpStatus = status,
+            diagnostic = error.message.orEmpty(),
+            retryAlreadyAttempted = previouslyAttempted,
+        )
+        VideoDiagnostics.mark(
+            this,
+            "video:native_failure_classified",
+            "httpStatus=${status ?: 0};action=${action.name};retried=$previouslyAttempted",
+        )
+        if (action != NativeVideoFailurePolicy.Action.RETRY_NETWORK_ONCE) {
+            return false
+        }
+        networkRecoveryAttemptedKeys.add(video.key)
+        val desiredIndex = currentIndex
+        val desiredPosition = player.currentPosition.coerceAtLeast(0L)
+        val desiredPlayback = player.playWhenReady
+        buffering.visibility = View.VISIBLE
+        // Schedule AFTER the current player callback unwinds to avoid reentrant
+        // ExoPlayer prepare() on an existing onPlayerError callback.
+        handler.postDelayed({
+            if (isFinishing || isDestroyed || !::player.isInitialized) {
+                return@postDelayed
+            }
+            if (currentIndex != desiredIndex ||
+                playlistItems.getOrNull(currentIndex)?.key != video.key) {
+                return@postDelayed
+            }
+            runCatching {
+                player.seekTo(desiredIndex, desiredPosition)
+                player.prepare()
+                player.playWhenReady = desiredPlayback
+                VideoDiagnostics.mark(
+                    this,
+                    "video:network_recovery_prepared",
+                    "status=${status ?: 0};once=true",
+                )
+            }.onFailure { failure ->
+                VideoDiagnostics.recordThrowable(this, "video:network_recovery_failed", failure)
+                showPlaybackError(failure)
+            }
+        }, 650L)
+        return true
+    }
+
     private fun attachPlayerListener() {
         player.addListener(
             object : Player.Listener {
@@ -458,6 +530,8 @@ class NativeVideoActivity : ComponentActivity() {
 
                 override fun onPlayerError(error: PlaybackException) {
                     VideoDiagnostics.recordPlayerError(this@NativeVideoActivity, error)
+
+                    if (recoverTransientVideoOnce(error)) return
 
                     if (shouldTrySoftwareDecoderFallback(error)) {
                         retryWithSoftwareDecoder(error)
