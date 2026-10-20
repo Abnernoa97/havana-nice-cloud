@@ -13,6 +13,7 @@ import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from './native-video-cache-recovery';
 import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from './video-web-probe';
 import { observeGalleryMediaResources } from './gallery-resource-telemetry';
+import { buildGalleryNavigationIndex } from './gallery-navigation-index';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './cloud-diagnostics';
 import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
@@ -3620,19 +3621,25 @@ function App() {
       : awaitingOnlineSession ? 'pending'
         : onlineCatalogVerified && offlinePrefs?.enabled ? 'online' : null;
 
+  // Index the unchanged catalogs once. Folder taps now read only the selected
+  // parent bucket; order, naming, auth and source records remain untouched.
+  const galleryNavigationIndex = useMemo(
+    () => buildGalleryNavigationIndex(folders, mediaItems),
+    [folders, mediaItems],
+  );
   const currentFolder = useMemo(
-    () => folders.find((folder) => folder.key === currentFolderKey) ?? null,
-    [folders, currentFolderKey],
+    () => currentFolderKey === null
+      ? null : galleryNavigationIndex.folderByKey.get(currentFolderKey) ?? null,
+    [galleryNavigationIndex, currentFolderKey],
   );
   const childFolders = useMemo(
-    () => folders
-      .filter((folder) => folder.parentKey === currentFolderKey)
+    () => [...(galleryNavigationIndex.childrenByParent.get(currentFolderKey) ?? [])]
       .sort(compareFolderDisplayOrder),
-    [folders, currentFolderKey],
+    [galleryNavigationIndex, currentFolderKey],
   );
   const visibleMedia = useMemo(
-    () => mediaItems.filter((item) => (item.folderKey ?? null) === currentFolderKey),
-    [mediaItems, currentFolderKey],
+    () => galleryNavigationIndex.mediaByParent.get(currentFolderKey) ?? [],
+    [galleryNavigationIndex, currentFolderKey],
   );
 
   // Calculate at most four cover thumbnails per album, once per catalog change.
@@ -3687,9 +3694,15 @@ function App() {
   const baseShownFolders = normalizedSearch
     ? childFolders.filter((folder) => folder.name.toLocaleLowerCase().includes(normalizedSearch))
     : childFolders;
+  // Drag order is a lookup, not an O(n²) series of Array.find calls
+  // during rapid pointer updates. Retain the exact original order and filter.
+  const childFolderLookup = useMemo(
+    () => new Map(childFolders.map((folder) => [folder.key, folder] as const)),
+    [childFolders],
+  );
   const shownFolders = !normalizedSearch && folderDragOrder
     ? folderDragOrder
-        .map((key) => childFolders.find((folder) => folder.key === key))
+        .map((key) => childFolderLookup.get(key))
         .filter((folder): folder is FolderRecord => Boolean(folder))
     : baseShownFolders;
   const shownMedia = normalizedSearch
