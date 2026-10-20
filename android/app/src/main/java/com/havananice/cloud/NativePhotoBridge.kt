@@ -37,6 +37,18 @@ internal class NativePhotoBridge(
         }
     }
 
+    /**
+     * Invoked only after a direct user interaction with the app's existing
+     * Log out control (inside the pilot's top-level same-origin adapter).
+     * Revokes the overlay immediately even if the network logout fails.
+     */
+    @JavascriptInterface
+    fun beginLogout(authorization: String) {
+        if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED ||
+            authorization != nonce) return
+        activity.runOnUiThread { activity.revokeNativePhotoSessionOnLogout() }
+    }
+
     @JavascriptInterface
     fun hidePreview(authorization: String) {
         if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED ||
