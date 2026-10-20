@@ -1,0 +1,137 @@
+(() => {
+  'use strict';
+
+  // Bundled ONLY in the independent Android nativePilot APK. The remote PWA,
+  // Cloudflare Worker and React viewer source are unchanged.
+  if (window.__hnNativePhotoPilotHookInstalled) return;
+  const native = window.HavanaNativePhotos;
+  if (!native || typeof native.isAvailable !== 'function' ||
+      native.isAvailable() !== true) return;
+  window.__hnNativePhotoPilotHookInstalled = true;
+
+  let currentUrl = '';
+  let currentSurface = null;
+  let scheduled = false;
+  let destroyed = false;
+
+  function restoreSurface() {
+    if (currentSurface) currentSurface.style.removeProperty('visibility');
+    currentSurface = null;
+  }
+
+  function withdraw() {
+    if (currentUrl) {
+      currentUrl = '';
+      restoreSurface();
+      native.hidePreview();
+    } else restoreSurface();
+  }
+
+  function selectedPhoto() {
+    const viewer = document.querySelector('.mediaViewerScreen');
+    const carousel = viewer && viewer.querySelector('.mediaCarousel');
+    if (!carousel || !carousel.clientWidth) return null;
+    const center = carousel.getBoundingClientRect().left + carousel.clientWidth / 2;
+    const slides = carousel.querySelectorAll('.mediaViewerSlide');
+    let best = null;
+    let distance = Infinity;
+    for (const slide of slides) {
+      const bounds = slide.getBoundingClientRect();
+      const difference = Math.abs(bounds.left + bounds.width / 2 - center);
+      if (difference < distance) {
+        best = slide;
+        distance = difference;
+      }
+    }
+    if (!best || distance > carousel.clientWidth / 2) return null;
+    const surface = best.querySelector('.photoSurface');
+    const preview = surface && surface.querySelector('img.viewerImageDisplay.is-ready');
+    return preview && preview.complete && preview.naturalWidth
+      ? { surface, preview } : null;
+  }
+
+  function refresh() {
+    scheduled = false;
+    if (destroyed) return;
+    const match = selectedPhoto();
+    if (!match) {
+      withdraw();
+      return;
+    }
+    const url = match.preview.currentSrc || match.preview.src;
+    let parsed;
+    try { parsed = new URL(url, location.href); } catch { withdraw(); return; }
+    // Local-first blob: URLs already belong to the unchanged viewer.
+    // The pilot NEVER moves, downloads or reads them a second time.
+    if (parsed.protocol !== 'https:' || parsed.origin !== location.origin ||
+        !/^\/api\/media\/[^/]+\/preview$/.test(parsed.pathname) ||
+        !parsed.searchParams.get('v')) {
+      withdraw();
+      return;
+    }
+    if (url === currentUrl && currentSurface === match.surface) return;
+    withdraw();
+    currentUrl = url;
+    currentSurface = match.surface;
+    native.showPreview(url);
+  }
+
+  function schedule() {
+    if (scheduled || destroyed) return;
+    scheduled = true;
+    requestAnimationFrame(refresh);
+  }
+
+  window.addEventListener('hn-native-photo-ready', event => {
+    if (event.detail && event.detail.active === true && currentSurface) {
+      currentSurface.style.visibility = 'hidden';
+    } else {
+      restoreSurface();
+    }
+  });
+
+  window.addEventListener('hn-native-photo-swipe', event => {
+    const direction = event.detail && event.detail.direction;
+    if (direction !== 1 && direction !== -1) return;
+    const carousel = document.querySelector('.mediaViewerScreen .mediaCarousel');
+    if (!carousel || !carousel.clientWidth) return;
+    withdraw(); // no stale Android image during swipe transition
+    const index = Math.round(carousel.scrollLeft / carousel.clientWidth);
+    const last = Math.max(0, Math.round(carousel.scrollWidth / carousel.clientWidth) - 1);
+    const next = Math.max(0, Math.min(last, index + direction));
+    carousel.scrollTo({left: next * carousel.clientWidth, behavior: 'auto'});
+    setTimeout(schedule, 140);
+  });
+
+  window.addEventListener('hn-native-photo-tap', () => {
+    const surface = currentSurface;
+    if (surface) surface.click(); // original PWA chrome/hide logic
+  });
+
+  window.addEventListener('hn-native-photo-zoom', event => {
+    const carousel = document.querySelector('.mediaViewerScreen .mediaCarousel');
+    if (carousel) {
+      carousel.classList.toggle('photoZoomed',
+        Boolean(event.detail && event.detail.zoomed));
+    }
+  });
+
+  const watcher = new MutationObserver(schedule);
+  watcher.observe(document.documentElement, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['class', 'src'],
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) withdraw();
+    else schedule();
+  });
+  window.addEventListener('popstate', schedule);
+  window.addEventListener('pagehide', () => {
+    destroyed = true;
+    watcher.disconnect();
+    withdraw();
+  });
+  schedule();
+})();
