@@ -19,6 +19,7 @@ identity=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryImag
 video=(root/"android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt").read_text()
 video_policy=(root/"android/app/src/main/java/com/havananice/cloud/NativeVideoCachePolicy.kt").read_text()
 video_timing=(root/"android/app/src/main/java/com/havananice/cloud/NativeVideoStartupTiming.kt").read_text()
+poster_policy=(root/"android/app/src/main/java/com/havananice/cloud/NativeVideoPosterPolicy.kt").read_text()
 
 assert "val nativeGalleryClient = NativeGalleryWebViewClient(applicationContext, nativePhotoSecret)" in main
 assert "webViewClient = nativeGalleryClient" in main
@@ -70,6 +71,14 @@ assert 'MAX_PILOT_SESSION_BYTES = 96L * 1024L * 1024L' in video_policy
 assert 'nativeVideoTiming.firstFrame(SystemClock.elapsedRealtime())' in video
 assert 'NativeVideoStartupTiming()' in video
 assert 'firstFrameRecorded' in video_timing
+assert 'NativeVideoPosterPolicy.allow(rawUrl, AppConfig.BASE_URL)' in video
+assert 'instanceFollowRedirects = false' in video
+assert 'pilotPosterRequest?.cancel(true)' in video
+assert 'maxBytes = 3 * 1024 * 1024' in video
+assert 'ThreadPoolExecutor(' in video
+assert 'resolved.rawUserInfo != null' in poster_policy
+assert 'resolved.rawFragment != null' in poster_policy
+assert 'Regex("^/api/media/[^/]+/(thumbnail|preview)$")' in poster_policy
 assert 'isLegacyOriginal' in engine
 assert '"LEGACY-ORIGINAL"' in engine
 assert 'client.newCall' in engine
