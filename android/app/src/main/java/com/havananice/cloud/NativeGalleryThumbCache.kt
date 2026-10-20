@@ -30,6 +30,21 @@ internal class NativeGalleryThumbCache(
         activeSession = cookieFingerprint
     }
 
+    /**
+     * An explicit user logout can erase ONLY this engine's image entries.
+     * This does not clear Android app data, WebView caches, offline-sync data,
+     * original photos, media/video segments or the official app's storage.
+     * Concurrent downloads for the old session cannot write after revocation.
+     */
+    @Synchronized
+    fun clearOwnEntriesOnLogout() {
+        activeSession = null
+        root.listFiles()?.asSequence()
+            ?.filter { it.isFile && (it.name.endsWith(".thumb") ||
+                (it.name.startsWith(".") && it.name.endsWith(".tmp"))) }
+            ?.forEach { it.delete() }
+    }
+
     @Synchronized
     fun read(key: String, session: String): ByteArray? {
         if (activeSession != session) return null
