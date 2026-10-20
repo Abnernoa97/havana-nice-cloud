@@ -8,6 +8,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.webkit.CookieManager
+import android.webkit.ServiceWorkerController
+import android.webkit.ServiceWorkerClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -62,6 +66,24 @@ class MainActivity : ComponentActivity() {
             flush()
         }
 
+        val nativeGalleryClient = NativeGalleryWebViewClient(applicationContext)
+        // Android's Service Worker may fetch the exact same thumbnail URLs.
+        // The pilot routes those requests through the SAME protected native
+        // engine; official debug/release builds never install this hook.
+        if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            runCatching {
+                ServiceWorkerController.getInstance().setServiceWorkerClient(
+                    object : ServiceWorkerClient() {
+                        override fun shouldInterceptRequest(
+                            request: WebResourceRequest?,
+                        ): WebResourceResponse? =
+                            nativeGalleryClient.interceptThumbnail(request)
+                    },
+                )
+            }
+        }
+
         webView = WebView(this).apply {
             setBackgroundColor(Color.rgb(8, 8, 8))
             settings.javaScriptEnabled = true
@@ -72,7 +94,7 @@ class MainActivity : ComponentActivity() {
             settings.allowFileAccess = true
             settings.allowContentAccess = true
             webChromeClient = WebChromeClient()
-            webViewClient = NativeGalleryWebViewClient(this@MainActivity)
+            webViewClient = nativeGalleryClient
             addJavascriptInterface(
                 NativeUploadBridge(this@MainActivity),
                 "HavanaNativeUploads",
