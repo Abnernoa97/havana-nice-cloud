@@ -30,12 +30,12 @@ local sin política explícita.
 | IMG-03 | Acceso sólo sesión autenticada/versionado | 🟡 | Cookies scoped por solicitud; probar cambio de cuenta, cierre sesión y versión en dispositivo |
 | IMG-04 | Vista previa solamente; nunca `/content` | ✅ | Unit tests rechazan originales/videos y otros orígenes |
 | IMG-05 | Motor Kotlin de selección de foto activa + vecinas | 🟡 | Política y tests; falta integrarlo con visor real sin precarga masiva |
-| IMG-06 | Decode eficiente + presupuesto de RAM nativo | 🟡 | BitmapFactory off-main + LruCache 48 MiB + cola 2 hilos/3 tareas, mismas vistas previas privadas; falta conectarlo al visor y medir |
-| IMG-07 | Visor táctil Android realmente nativo | ⬜ | Swipe, pinch y animaciones fluidas; CSS-like pixel-match previo |
-| IMG-08 | Información / descargas / borrar / volver | ⬜ | Mismas funciones/autorización/historial que WebView sin duplicación |
+| IMG-06 | Decode eficiente + presupuesto de RAM nativo | 🟡 | BitmapFactory off-main + LruCache 48 MiB + cola 2 hilos/3 tareas; conectado al overlay piloto, falta prueba física |
+| IMG-07 | Visor táctil Android realmente nativo | 🟡 | Android Canvas con pinch, pan, doble toque y swipe conectado vía adaptador piloto; pendiente de probar gestos, superposición y coincidencia visual en dispositivos |
+| IMG-08 | Información / descargas / borrar / volver | 🟡 | Acciones y JSX React originales conservados sin modificar, pero la superposición requiere probar en dispositivo que no obstaculiza botones/historial |
 | IMG-09 | Previsualizar siguiente sólo si conviene | ⬜ | Sólo vecinos y prioridad actual, presupuesto de red 0 por defecto |
 | VID-01 | Media3 ExoPlayer existente | ✅ EXISTENTE | Conservado, con incidencias reales de inicio y HEVC/HDR |
-| VID-02 | Clasificar errores HTTP/codec/red de forma nativa | 🟡 | Kotlin puro/tests; integración Media3 todavía pendiente |
+| VID-02 | Clasificar errores HTTP/codec/red de forma nativa | 🟡 | Integrado ya en Media3 piloto para 408/5xx y separa los errores; falta verificar datos diagnósticos reales |
 | VID-03 | Reintento limitado / recuperación controlada | 🟡 | Media3 piloto reintenta una vez HTTP 408/5xx; falta ensayo con video real, 401/403, Range y compatibilidad |
 | VID-04 | Compatibilidad HEVC/HDR y fallback | ⬜ | Probar real vivo/Samsung; original en Drive intacto |
 | VID-05 | Inicio rápido/video siguiente y buffer | ⬜ | Medir startup/first-frame/buffering; sin descargas masivas |
@@ -77,14 +77,16 @@ local sin política explícita.
 - `NativePhotoBitmapEngine` descodifica copias autorizadas con BitmapFactory,
   fuera del hilo UI, RAM LruCache limitada a 48 MiB, dos trabajadores y cola
   limitada; ningún fetch extra y cancelación al cerrar.
-- **No existe todavía un visor táctil Android conectado ni una mejora de
-  reproducción demostrada.** Todos esos trabajos siguen como PARCIAL o
-  PENDIENTE hasta verificarlos en vivo.
+- El visor Android **ya está conectado en código al piloto** mediante un
+  adaptador JavaScript empaquetado solo en la APK experimental, sin modificar
+  React ni Cloudflare. **Aún no se ha probado físicamente ni demostrado mejor
+  rendimiento**. La capa de visualización usa los mismos botones existentes;
+  no se permiten cambios visuales sin aprobación.
 
 ## Foco técnico inmediato
-1. Conectar pipeline de imágenes nativas al viewer manteniendo su contrato
-   visual y de sesión; decidir arquitectura de componente visual Android con
-   comparación previa.
+1. Verificar en dispositivo el overlay Android, compararlo visualmente y
+   corregir si oculta botones, desalineación, recortes o saltos de foto; no
+   distribuir ni fusionar sin pasar este control.
 2. Integrar el clasificador de fallos con Media3 dentro del piloto y verificar
    rangos HTTP/compatibilidad de codecs.
 3. Medir y usar métricas RAM-only sin URLs, cuentas ni fotos.
@@ -92,3 +94,23 @@ local sin política explícita.
 
 La compilación aislada demuestra **validez técnica**, no FPS reales o que el
 visor y Media3 ya se hayan migrado. No eliminar backups ni datos existentes.
+
+## Auditoría posterior a las capturas de error (22:35, 20 oct)
+
+- El error de la ejecución **#48**, sobre `assert 'displayPreviewCache' in
+  engine`, fue real pero era una prueba desactualizada de una revisión anterior.
+  El motor ya obtiene esa caché mediante `NativeGalleryImageStore`.
+- Ejecuciones posteriores **39507717481** y **39508521522**: SUCCESS;
+  esta afirmación no cubre los cambios añadidos posteriormente.
+- El adaptador exclusivo de Android piloto ahora usa un **nonce aleatorio
+  por Activity** para proteger la interfaz `@JavascriptInterface` que
+  Android expone a los marcos WebView. Una solicitud externa sin nonce
+  no puede activar ni esconder la foto nativa.
+- Se eliminaron las alturas fijas de 68/92dp: el overlay calcula las franjas
+  de controles a partir de sus rectángulos reales en WebView y se desactiva
+  si la geometría no es válida. La coincidencia visual sigue pendiente.
+- Al minimizar el piloto, el overlay deja de mostrar el Bitmap privado.
+- El adaptador ahora limita la observación de cambios de clase/src a la
+  pantalla de visor abierta, y oculta imágenes antiguas al desplazar el carrusel.
+- Toda la implementación sigue dentro del PR #39 en borrador; no se ha
+  modificado `main`, publicado nueva APK, afectado fotos o Cloudflare.
