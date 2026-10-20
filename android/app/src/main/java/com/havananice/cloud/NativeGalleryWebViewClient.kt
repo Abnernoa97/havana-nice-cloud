@@ -23,7 +23,10 @@ import java.util.concurrent.TimeUnit
  * NOT downloaded into an intermediate ByteArray before being displayed.
  * The production Android build is disabled by feature flag, the UI unchanged.
  */
-internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
+internal class NativeGalleryWebViewClient(
+    context: Context,
+    private val photoBridgeNonce: String,
+) : WebViewClient() {
     private val appContext = context.applicationContext
     private val base = Uri.parse(AppConfig.BASE_URL)
 
@@ -40,7 +43,15 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
             appContext.assets.open("native_photo_hook.js").bufferedReader(Charsets.UTF_8)
                 .use { it.readText() }
         }.getOrNull() ?: return
-        view.evaluateJavascript(script, null)
+        // The nonce is a random UUID per Activity and never placed in a
+        // window global. Android bridge methods reject calls from child
+        // frames that cannot access this same-origin closure.
+        if (!photoBridgeNonce.matches(Regex("[a-f0-9-]{36}")) ||
+            !script.contains("__HN_NATIVE_PHOTO_NONCE__")) return
+        view.evaluateJavascript(
+            script.replace("__HN_NATIVE_PHOTO_NONCE__", photoBridgeNonce),
+            null,
+        )
     }
     // Both WebView and the Android bitmap viewer share the SAME cache source.
     // The existing storage directories, budgets and session scope do not move.
