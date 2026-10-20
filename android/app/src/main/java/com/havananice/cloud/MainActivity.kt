@@ -15,6 +15,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.widget.FrameLayout
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -24,6 +25,7 @@ import androidx.work.WorkManager
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
+    private var nativePhotoOverlay: NativePhotoOverlayController? = null
     private var pendingFolderKey: String? = null
     private var pendingFolderName: String = "RAÍZ"
 
@@ -111,9 +113,33 @@ class MainActivity : ComponentActivity() {
                 NativeDiagnosticsBridge(this@MainActivity),
                 "HavanaNativeDiagnostics",
             )
+            if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
+                addJavascriptInterface(
+                    NativePhotoBridge(this@MainActivity),
+                    "HavanaNativePhotos",
+                )
+            }
         }
 
-        setContentView(webView)
+        // The official Android app keeps the ORIGINAL single-WebView layout.
+        // Only the separate nativePilot can overlay cached Android bitmap
+        // pixels; WebView retains its exact viewer controls and CSS.
+        if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
+            val photoRoot = FrameLayout(this)
+            photoRoot.addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            nativePhotoOverlay = NativePhotoOverlayController(
+                this, photoRoot, webView,
+            )
+            setContentView(photoRoot)
+        } else {
+            setContentView(webView)
+        }
         webView.loadUrl(AppConfig.BASE_URL)
         UploadScheduler.ensureRunning(this)
 
@@ -193,6 +219,23 @@ class MainActivity : ComponentActivity() {
             VideoDiagnostics.recordThrowable(this, "start_native_video_activity", error)
             throw error
         }
+    }
+
+    // Calls from NativePhotoBridge arrive on the Android UI thread.
+    fun showNativePhotoPreview(url: String) {
+        if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) return
+        nativePhotoOverlay?.show(url)
+    }
+
+    fun hideNativePhotoPreview() {
+        if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) return
+        nativePhotoOverlay?.hide()
+    }
+
+    override fun onDestroy() {
+        nativePhotoOverlay?.release()
+        nativePhotoOverlay = null
+        super.onDestroy()
     }
 
     fun notifyWebStatus() {
