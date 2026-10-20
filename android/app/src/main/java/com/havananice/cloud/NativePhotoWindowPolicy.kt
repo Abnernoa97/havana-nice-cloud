@@ -49,8 +49,8 @@ internal object NativePhotoWindowPolicy {
         val adjacent = buildList {
             val visited = mutableSetOf(current.key)
             for (position in listOf(index - 1, index + 1)) {
-                val candidate = playlist.getOrNull(position)
-                if (eligible(candidate) && visited.add(candidate!!.key)) add(candidate)
+                val candidate = playlist.getOrNull(position) ?: continue
+                if (eligible(candidate) && visited.add(candidate.key)) add(candidate)
             }
         }
         return Plan(active = current, adjacent = adjacent)
