@@ -28,7 +28,8 @@ main = (root / "android/app/src/main/java/com/havananice/cloud/MainActivity.kt")
 for token in (
     "hn-native-photo-ready", "hn-native-photo-swipe",
     "hn-native-photo-tap", "hn-native-photo-zoom",
-    "native.showPreview(url)", "native.hidePreview()",
+    "native.showPreview(url, ...geometry, pilotSecret)",
+    "native.hidePreview(pilotSecret)",
     ".mediaViewerScreen", ".mediaCarousel", ".photoSurface",
 ):
     assert token in js, f"Native pilot UI adapter missing: {token}"
@@ -36,6 +37,11 @@ for token in (
 assert 'BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED' in client
 assert 'appContext.assets.open("native_photo_hook.js")' in client
 assert 'page.host != base.host' in client
+assert 'photoBridgeNonce' in client
+assert '__HN_NATIVE_PHOTO_NONCE__' in client
+assert 'viewer.querySelector(\'.viewerTopBar\')' in js
+assert 'viewer.querySelector(\'.viewerBottomBar\')' in js
+assert 'window.top !== window' in js
 assert '"HavanaNativePhotos"' in main
 assert 'if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED)' in main
 assert "fetch(" not in js and "XMLHttpRequest" not in js, "Pilot adapter must not cause new network downloads"
