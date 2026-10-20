@@ -1,60 +1,45 @@
 #!/usr/bin/env python3
-"""Proof that pilot-only Android touch integration never redraws React chrome.
+"""No web redesign proof for pilot-only Android photo gestures.
 
-Only logic-only hooks may be added to src/main.tsx. The existing visible
-fullscreen mediaViewerScreen JSX, ViewerPhotoSurface JSX and style.css are
-byte-for-byte identical to the stable main branch. No network/deployment.
+The deployed PWA and all its React components MUST match stable main byte for
+byte. Only the Android pilot APK contains the optional interaction adapter.
 """
-import pathlib
+from pathlib import Path
 import subprocess
 import sys
 
+root = Path(__file__).resolve().parents[1]
 base = sys.argv[1]
-root = pathlib.Path(__file__).resolve().parents[1]
-original = subprocess.check_output(
-    ["git", "show", f"{base}:src/main.tsx"], cwd=root, text=True,
-)
-current = (root / "src/main.tsx").read_text(encoding="utf-8")
-changed_src = subprocess.check_output(
-    ["git", "diff", "--name-only", base, "HEAD", "--", "src"], cwd=root, text=True,
+
+for path in ("src/main.tsx", "src/style.css"):
+    stable = subprocess.check_output(["git", "show", f"{base}:{path}"], cwd=root)
+    actual = (root / path).read_bytes()
+    assert actual == stable, f"Web interface modified: {path}"
+
+changed = subprocess.check_output(
+    ["git", "diff", "--name-only", base, "HEAD", "--", "src"], cwd=root, text=True
 ).splitlines()
-assert set(changed_src) <= {"src/main.tsx"}, "PWA source changes outside pilot viewer bridge"
+assert not changed, f"Production PWA files changed unexpectedly: {changed}"
 
-def section(source, start, end):
-    pos = source.find(start)
-    assert pos >= 0, f"Baseline anchor missing: {start[:50]}"
-    finish = source.find(end, pos + len(start))
-    assert finish >= 0, f"End anchor missing: {end[:50]}"
-    return source[pos:finish]
+js = (root / "android/app/src/nativePilot/assets/native_photo_hook.js").read_text()
+client = (root / "android/app/src/main/java/com/havananice/cloud/NativeGalleryWebViewClient.kt").read_text()
+main = (root / "android/app/src/main/java/com/havananice/cloud/MainActivity.kt").read_text()
 
-# The original viewer's chrome, carousel, action buttons and markup MUST be
-# untouched. Android draws the pixels only when authorized preview bytes are
-# present and never replaces or re-styles these controls.
-opening = "      {viewerMedia && viewerIndex !== null && ("
-ending = "      {selectedMedia && ("
-assert section(current, opening, ending) == section(original, opening, ending), \
-    "Fullscreen WebView viewer and actions were changed!"
+for token in (
+    "hn-native-photo-ready", "hn-native-photo-swipe",
+    "hn-native-photo-tap", "hn-native-photo-zoom",
+    "native.showPreview(url)", "native.hidePreview()",
+    ".mediaViewerScreen", ".mediaCarousel", ".photoSurface",
+):
+    assert token in js, f"Native pilot UI adapter missing: {token}"
 
-# The photo viewer's JSX and React touch fallbacks remain exactly identical.
-opening = "  const handleTap = (event: ReactMouseEvent<HTMLDivElement>) => {"
-ending = "\nfunction App() {"
-assert section(current, opening, ending) == section(original, opening, ending), \
-    "Visible photo component/gesture fallback markup was changed!"
+assert 'BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED' in client
+assert 'appContext.assets.open("native_photo_hook.js")' in client
+assert 'page.host != base.host' in client
+assert '"HavanaNativePhotos"' in main
+assert 'if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED)' in main
+assert "fetch(" not in js and "XMLHttpRequest" not in js, "Pilot adapter must not cause new network downloads"
+assert "localStorage" not in js and "indexedDB" not in js, "No offline library storage modifications"
 
-for important in [
-    'HavanaNativePhotos?: {',
-    'window.HavanaNativePhotos?.isAvailable?.()',
-    "hn-native-photo-ready",
-    "hn-native-photo-swipe",
-    "hn-native-photo-zoom",
-    "hn-native-photo-tap",
-    "window.HavanaNativePhotos.showPreview(",
-    "window.HavanaNativePhotos?.hidePreview()",
-]:
-    assert important in current, f"Pilot-only photo hook missing: {important}"
-
-assert (root / "src/style.css").read_bytes() == subprocess.check_output(
-    ["git", "show", f"{base}:src/style.css"], cwd=root,
-), "Visual stylesheet changed"
-print("PASS: WebView viewer JSX, action buttons, photo fallback and CSS untouched.")
-print("Android pilot hook is optional; original PWA path remains operational.")
+print("PASS: React, viewer controls and CSS byte-identical to stable main.")
+print("Only independent nativePilot assets may attach Android touch behavior.")
