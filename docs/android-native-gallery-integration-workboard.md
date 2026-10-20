@@ -38,8 +38,8 @@ local sin política explícita.
 | VID-02 | Clasificar errores HTTP/codec/red de forma nativa | 🟡 | Integrado ya en Media3 piloto para 408/5xx y separa los errores; falta verificar datos diagnósticos reales |
 | VID-03 | Reintento limitado / recuperación controlada | 🟡 | Media3 piloto reintenta una vez HTTP 408/5xx; falta ensayo con video real, 401/403, Range y compatibilidad |
 | VID-04 | Compatibilidad HEVC/HDR y fallback | ⬜ | Probar real vivo/Samsung; original en Drive intacto |
-| VID-05 | Inicio rápido/video siguiente y buffer | ⬜ | Medir startup/first-frame/buffering; sin descargas masivas |
-| VID-06 | Caché Media3 segregada por sesión | ⬜ | No reproducir bytes de otro perfil; revocación segura sin limpiar caché oficial |
+| VID-05 | Inicio rápido/video siguiente y buffer | 🟡 | Métrica anónima desde prepare hasta primer fotograma y reintentos; no reduce tiempo de inicio por sí sola, falta medir en teléfono |
+| VID-06 | Caché Media3 segregada por sesión | 🟡 | Pilot-only: directorio hash SHA-256 de cookie y máximo 96 MiB por sesión, anónimos sin caché; falta revocación en servidor, límites globales y validación multicuentas |
 | NET-01 | Separación rutas thumbnails/previews/content | ✅ | Policy test valida sólo GET same-origin imagen |
 | NET-02 | Métricas sin PII en RAM | 🟡 | Contadores de cache, primer byte; falta usar en pruebas reales |
 | NET-03 | Cloudflare→Drive upstream y Range | ⬜ | Medir TTFB/status, caché edge, solicitudes, coste real |
@@ -87,8 +87,8 @@ local sin política explícita.
 1. Verificar en dispositivo el overlay Android, compararlo visualmente y
    corregir si oculta botones, desalineación, recortes o saltos de foto; no
    distribuir ni fusionar sin pasar este control.
-2. Integrar el clasificador de fallos con Media3 dentro del piloto y verificar
-   rangos HTTP/compatibilidad de codecs.
+2. Verificar en teléfono reintentos Media3, Range HTTP, fallos HEVC/HDR,
+   tiempo hasta primer fotograma y autorización entre sesiones.
 3. Medir y usar métricas RAM-only sin URLs, cuentas ni fotos.
 4. Sólo entonces solicitar prueba integrada en dispositivo.
 
@@ -114,3 +114,23 @@ visor y Media3 ya se hayan migrado. No eliminar backups ni datos existentes.
   pantalla de visor abierta, y oculta imágenes antiguas al desplazar el carrusel.
 - Toda la implementación sigue dentro del PR #39 en borrador; no se ha
   modificado `main`, publicado nueva APK, afectado fotos o Cloudflare.
+
+## Nueva implementación parcial Media3 (20 oct 2026, siguiente bloque)
+
+- `NativeVideoCachePolicy`: los segmentos del reproductor de **nativePilot**
+  (y solo nativePilot) pasan a un directorio privado derivado del hash de la
+  cookie de la sesión; no aparece el secreto, nombre, URL o cuenta en el
+  directorio. Cuota LRU de 96 MiB **por sesión**. Sin cookie: sin caché de
+  video persistente; se usa red en modo lectura. El caché existente
+  `hn_video_cache` de la app oficial **NO** se abre, borra ni modifica.
+- Limitación documentada: el máximo de 96 MiB es **por sesión**, no el
+  máximo global de todas las sesiones históricas del piloto. Antes de
+  distribuir es necesario validar limpieza/evicción segura y revocación
+  server-side incluso si una cookie permanece igual.
+- `NativeVideoStartupTiming`: registra en RAM la duración desde preparación
+  hasta primer fotograma y la incorpora a VideoDiagnostics como
+  `pilot_startup_ms`, sin identidad personal. El tiempo NO mide FPS.
+- Pruebas JVM para aislamiento entre cuentas, ausencia de texto secreto
+  en rutas y métricas válidas, además de la guardia estática del CI.
+- Pendiente: pruebas físicas, estado de Media3 al pausar/reanudar y
+  alternativas para videos 10 bits HEVC/HDR que el hardware no soporta.
