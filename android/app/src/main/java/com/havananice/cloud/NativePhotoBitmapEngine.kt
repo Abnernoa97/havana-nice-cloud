@@ -143,6 +143,17 @@ internal class NativePhotoBitmapEngine(context: Context) {
         return cookies.isNotBlank() && NativeGalleryImageIdentity.session(cookies) == expected
     }
 
+    /**
+     * Forget decoded private pixels on logout or background. In-flight jobs
+     * still check authorization before returning anything to the view.
+     */
+    fun evictDecodedPrivateImages() {
+        synchronized(decoded) {
+            decoded.evictAll()
+            activeSession = null
+        }
+    }
+
     fun release() {
         released = true
         pool.shutdownNow()
