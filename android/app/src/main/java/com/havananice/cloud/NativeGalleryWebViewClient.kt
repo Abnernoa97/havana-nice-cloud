@@ -63,9 +63,7 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
 
         val cached = privateCache.read(key)
         if (cached != null) {
-            // Conservatively serve a generic binary image only when the stored
-            // MIME marker is known. Format is kept alongside bytes in the
-            // explicit suffix generated below.
+            // The stored bytes must still pass image-format validation.
             val format = imageType(cached) ?: return null
             return webImage(cached, format)
         }
@@ -90,20 +88,7 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
                     return@use null
                 }
 
-                val bytes = body.byteStream().use { stream ->
-                    val out = ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val amount = stream.read(buffer)
-                        if (amount < 0) break
-                        if (out.size() + amount > NativeGalleryThumbCache.MAX_THUMBNAIL_BYTES) {
-                            return@use null
-                        }
-                        out.write(buffer, 0, amount)
-                    }
-                    out.toByteArray()
-                }
-                if (bytes.isEmpty()) return@use null
+                val bytes = readLimitedImage(body.byteStream()) ?: return@use null
                 // A mislabeled HTML login page must not enter the native cache.
                 val actualMime = imageType(bytes) ?: return@use null
                 if (actualMime != declaredMime) return@use null
@@ -114,9 +99,23 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         }.getOrNull()
     }
 
+    private fun readLimitedImage(stream: java.io.InputStream): ByteArray? = stream.use {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val amount = it.read(buffer)
+            if (amount < 0) break
+            if (out.size() + amount > NativeGalleryThumbCache.MAX_THUMBNAIL_BYTES) {
+                return@use null
+            }
+            out.write(buffer, 0, amount)
+        }
+        out.toByteArray().takeIf { it.isNotEmpty() }
+    }
+
     private fun isAllowedThumbnail(url: Uri): Boolean {
         if (url.scheme != "https" || url.host != base.host) return false
-        if (url.port != base.port || url.userInfo != null || url.fragment != null) return false
+        if (url.port != base.port || url.encodedUserInfo != null || url.fragment != null) return false
         val path = url.encodedPath ?: return false
         return path.matches(Regex("^/api/media/[^/]+/thumbnail$"))
     }
