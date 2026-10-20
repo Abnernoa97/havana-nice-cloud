@@ -61,7 +61,7 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         val url = request.url.toString()
         val key = sha256("hn-native-thumb-v1|$session|$url")
 
-        val cached = privateCache.read(key)
+        val cached = privateCache.read(key, session)
         if (cached != null) {
             // The stored bytes must still pass image-format validation.
             val format = imageType(cached) ?: return null
@@ -93,7 +93,7 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
                 val actualMime = imageType(bytes) ?: return@use null
                 if (actualMime != declaredMime) return@use null
 
-                privateCache.write(key, bytes)
+                privateCache.write(key, bytes, session)
                 webImage(bytes, actualMime)
             }
         }.getOrNull()
