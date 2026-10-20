@@ -33,6 +33,9 @@ for token in (
     ".mediaViewerScreen", ".mediaCarousel", ".photoSurface",
     "document.querySelectorAll('[aria-modal=\"true\"]')",
     "if (dialog === viewer) continue;",
+    "native.beginLogout(pilotSecret)",
+    "target.closest('.galaxySettingsRow.logout')",
+    "document.removeEventListener('click', onLogoutTap, true)",
 ):
     assert token in js, f"Native pilot UI adapter missing: {token}"
 
