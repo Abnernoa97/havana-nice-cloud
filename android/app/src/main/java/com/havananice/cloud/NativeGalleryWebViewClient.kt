@@ -94,7 +94,12 @@ internal class NativeGalleryWebViewClient(
         // fingerprint: previews may never masquerade as album thumbnails.
         val key = NativeGalleryImageIdentity.imageKey(tier, session, url)
 
-        val cached = cache.read(key, session)
+        // A cookie hash only proves local identity. Warm disk cache is
+        // eligible ONLY after a current authenticated server image response.
+        // Expired proof falls back to the existing network-first route.
+        val cached = if (privateImages.authorization.recentlyAuthorized(session)) {
+            cache.read(key, session)
+        } else null
         if (cached != null) {
             val format = imageType(cached)
             if (format != null) {
@@ -120,6 +125,9 @@ internal class NativeGalleryWebViewClient(
             val response = client.newCall(httpRequest).execute()
             openedResponse = response
             if (response.code != 200) {
+                if (response.code == 401 || response.code == 403) {
+                    privateImages.authorization.revoke(session)
+                }
                 NativeGalleryPerfCounters.upstreamFailure()
                 val code = response.code
                 response.close()
@@ -162,6 +170,10 @@ internal class NativeGalleryWebViewClient(
                 response.close()
                 return@runCatching null
             }
+
+            // We have a real authenticated image response from the server,
+            // not just a possibly stale cookie or local disk entry.
+            privateImages.authorization.verifiedByAuthenticatedResponse(session)
 
             val limit = if (tier == NativeGalleryRoutePolicy.Tier.THUMBNAIL) {
                 NativeGalleryThumbCache.MAX_THUMBNAIL_BYTES
