@@ -135,19 +135,41 @@ class NativeVideoActivity : ComponentActivity() {
                 )
 
             VideoDiagnostics.mark(this, "video:cache_opening")
-            simpleCache = SimpleCache(
-                File(cacheDir, "hn_video_cache"),
-                LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
-                StandaloneDatabaseProvider(this),
-            )
-            VideoDiagnostics.mark(this, "video:cache_ready")
-
-            val cacheFactory = CacheDataSource.Factory()
-                .setCache(simpleCache)
-                .setUpstreamDataSourceFactory(httpFactory)
-                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-
-            mediaSourceFactory = DefaultMediaSourceFactory(cacheFactory)
+            val pilotPrivateDir = if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
+                NativeVideoCachePolicy.privateDirectoryName(mediaCookie)
+            } else null
+            if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED &&
+                pilotPrivateDir == null) {
+                // No verified session fingerprint: never persist segments
+                // that could later be delivered to another anonymous user.
+                mediaSourceFactory = DefaultMediaSourceFactory(httpFactory)
+                VideoDiagnostics.mark(this, "video:pilot_cache_disabled_no_session")
+            } else {
+                val cacheDirectory = if (pilotPrivateDir != null) {
+                    File(cacheDir, pilotPrivateDir)
+                } else {
+                    // OFFICIAL/legacy behavior is byte-for-byte equivalent:
+                    // this branch is only exercised when the flag is OFF.
+                    File(cacheDir, "hn_video_cache")
+                }
+                val capBytes = if (pilotPrivateDir != null) {
+                    NativeVideoCachePolicy.MAX_PILOT_SESSION_BYTES
+                } else 512L * 1024L * 1024L
+                simpleCache = SimpleCache(
+                    cacheDirectory,
+                    LeastRecentlyUsedCacheEvictor(capBytes),
+                    StandaloneDatabaseProvider(this),
+                )
+                val cacheFactory = CacheDataSource.Factory()
+                    .setCache(simpleCache)
+                    .setUpstreamDataSourceFactory(httpFactory)
+                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+                mediaSourceFactory = DefaultMediaSourceFactory(cacheFactory)
+                VideoDiagnostics.mark(
+                    this, "video:cache_ready",
+                    "pilotSessionScoped=${pilotPrivateDir != null};maxBytes=$capBytes",
+                )
+            }
 
             val loadControl = DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
