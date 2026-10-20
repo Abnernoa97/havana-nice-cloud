@@ -138,6 +138,22 @@ internal class NativePhotoOverlayController(
         )
     }
 
+    /** Never erase the official/offline libraries. Only pilot image bytes. */
+    fun revokeSessionOnExplicitLogout() {
+        hide()
+        engine.evictDecodedPrivateImages()
+        NativeGalleryImageStore.get(activity.applicationContext)
+            .revokeAndErasePilotImageEntries()
+    }
+
+    /** App background: lock the display and RAM, retain private disk entries. */
+    fun suspendPrivateImageDisplay() {
+        hide()
+        engine.evictDecodedPrivateImages()
+        NativeGalleryImageStore.get(activity.applicationContext)
+            .suspendAuthorization()
+    }
+
     fun release() {
         hide()
         root.removeView(surface)
