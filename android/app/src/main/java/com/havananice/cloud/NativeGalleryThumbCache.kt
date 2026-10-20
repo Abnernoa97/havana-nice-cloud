@@ -18,13 +18,14 @@ internal class NativeGalleryThumbCache(
     // the 48 MiB private limit. Session changes still revoke old entries.
     private val ttlMs: Long = 5L * 60L * 1000L,
     private val now: () -> Long = System::currentTimeMillis,
+    private val maxEntryBytes: Int = MAX_THUMBNAIL_BYTES,
 ) {
     private var activeSession: String? = null
 
     @Synchronized
     fun setSession(cookieFingerprint: String) {
         if (activeSession != null && activeSession != cookieFingerprint) {
-            root.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
+            root.listFiles()?.filter { it.isFile && it.name.endsWith(".thumb") }?.forEach { it.delete() }
         }
         activeSession = cookieFingerprint
     }
@@ -36,7 +37,7 @@ internal class NativeGalleryThumbCache(
         if (!file.isFile) return null
         val age = now() - file.lastModified()
         if (age < 0L || age > ttlMs ||
-            file.length() !in 1L..MAX_THUMBNAIL_BYTES.toLong()) {
+            file.length() !in 1L..maxEntryBytes.toLong()) {
             file.delete()
             return null
         }
@@ -48,7 +49,7 @@ internal class NativeGalleryThumbCache(
     @Synchronized
     fun write(key: String, bytes: ByteArray, session: String) {
         if (activeSession != session) return
-        if (bytes.isEmpty() || bytes.size > MAX_THUMBNAIL_BYTES) return
+        if (bytes.isEmpty() || bytes.size > maxEntryBytes) return
         if (!root.exists() && !root.mkdirs()) return
         val target = entry(key)
         val temp = File(root, ".${UUID.randomUUID()}.tmp")
