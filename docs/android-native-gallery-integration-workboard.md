@@ -27,12 +27,12 @@ local sin política explícita.
 | SEG-01 | Aislar piloto `com.havananice.cloud.nativepilot` | ✅ | Debug/release oficiales con función apagada; `main` intacta |
 | IMG-01 | Miniatura Kotlin streaming + caché 48 MiB | ✅ | Construye, pruebas, paquete independiente; campo mostró mejora de miniaturas |
 | IMG-02 | Preview Kotlin streaming + caché 64 MiB | ✅ | Compila y pruebas de rutas; medición en teléfono pendiente |
-| IMG-03 | Acceso sólo sesión autenticada/versionado | 🟡 | Cookies scoped por solicitud; probar cambio de cuenta, cierre sesión y versión en dispositivo |
+| IMG-03 | Acceso sólo sesión autenticada/versionado | 🟡 | Exigir prueba de HTTP 200 reciente (20 s) antes de reutilizar caché de imágenes; 401/403 invalida. Falta revocación inmediata y prueba entre cuentas |
 | IMG-04 | Vista previa solamente; nunca `/content` | ✅ | Unit tests rechazan originales/videos y otros orígenes |
 | IMG-05 | Motor Kotlin de selección de foto activa + vecinas | 🟡 | Política y tests; falta integrarlo con visor real sin precarga masiva |
 | IMG-06 | Decode eficiente + presupuesto de RAM nativo | 🟡 | BitmapFactory off-main + LruCache 48 MiB + cola 2 hilos/3 tareas; conectado al overlay piloto, falta prueba física |
 | IMG-07 | Visor táctil Android realmente nativo | 🟡 | Android Canvas con pinch, pan, doble toque y swipe conectado vía adaptador piloto; pendiente de probar gestos, superposición y coincidencia visual en dispositivos |
-| IMG-08 | Información / descargas / borrar / volver | 🟡 | Acciones y JSX React originales conservados sin modificar, pero la superposición requiere probar en dispositivo que no obstaculiza botones/historial |
+| IMG-08 | Información / descargas / borrar / volver | 🟡 | Corregida entrega de toques del overlay a WebView (no basta devolver false); pruebas matemáticas JVM. Verificar botones reales, modales y Android atrás físicamente |
 | IMG-09 | Previsualizar siguiente sólo si conviene | ⬜ | Sólo vecinos y prioridad actual, presupuesto de red 0 por defecto |
 | VID-01 | Media3 ExoPlayer existente | ✅ EXISTENTE | Conservado, con incidencias reales de inicio y HEVC/HDR |
 | VID-02 | Clasificar errores HTTP/codec/red de forma nativa | 🟡 | Integrado ya en Media3 piloto para 408/5xx y separa los errores; falta verificar datos diagnósticos reales |
@@ -151,3 +151,31 @@ La ruta anterior de la aplicación oficial **no se ha alterado**. Solo está
 implementado en la rama del paquete `nativePilot`; falta comprobarlo en el
 teléfono y medir su efecto real. La caché de segmentos mantiene cuota por
 sesión, pendiente de control agregado global y revocación.
+
+## Bloque de seguridad y controles originales — siguiente iteración
+
+- Se confirmó un riesgo de interacción: en Android, devolver `false`
+  desde la vista que recubre el WebView **no garantiza** que la pulsación
+  llegue al botón visible debajo. `NativePhotoOverlayController` ahora
+  reenvía todos los eventos de un gesto iniciado dentro del encabezado o
+  barra inferior al WebView original, con política
+  `NativePhotoChromeTouchPolicy` y pruebas de límites.
+- Se comprobó que una cookie hash y bytes privados presentes en disco no
+  demuestran que el servidor siga aceptando la sesión. El piloto exige
+  `NativeGallerySessionFreshness` (prueba de imagen HTTP 200 en los últimos
+  20 segundos, por fingerprint de cookie), tanto para los bytes del gateway
+  WebView como para los del decodificador Android. Un 401/403 revoca la
+  prueba. Sin prueba reciente, **no se entrega el archivo desde esta caché**
+  y se usa la petición normal. No toca la galería pública ni Smart Offline Sync.
+- **Límite de seguridad importante:** una sesión revocada en servidor entre
+  las comprobaciones puede conservar acceso hasta 20 segundos a una copia
+  previamente autorizada. No confundir una ventana acotada con revocación
+  inmediata. Antes de distribuir se necesita una verificación o invalidación
+  explícita al cerrar sesión/cambiar cuenta, además de ensayos reales.
+- **Límite de rendimiento:** un vencimiento de la prueba fuerza al menos una
+  carga nueva del servidor antes de reutilizar la caché; medir latencia,
+  volumen Cloudflare y comportamiento sin internet antes de decidir política
+  definitiva. No presentar esta protección como mejora de FPS.
+- El diseño React/CSS de producción y sus acciones siguen sin modificación.
+  La validación de código tampoco reemplaza ensayos de clics, deslizamiento,
+  modales y scroll con dispositivos físicos.
