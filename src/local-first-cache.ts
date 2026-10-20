@@ -80,6 +80,34 @@ export function sameLocalPhotoVersion(a: LocalPhotoRecord, b: LocalPhotoRecord):
     localPhotoVersion(a) === localPhotoVersion(b);
 }
 
+/**
+ * The gallery may verify hundreds of nearby thumbnails against one saved
+ * offline snapshot. Build a first-record-wins lookup once per snapshot so
+ * every thumbnail does not scan the entire catalog again.
+ *
+ * Weak keys let snapshots and their indexes be garbage-collected together.
+ * We intentionally preserve Array.find()'s FIRST duplicate-key semantics:
+ * a later duplicate must never override the original account/version check.
+ * This index is metadata-only and performs no cache read or write.
+ */
+const verifiedSnapshotIndexes = new WeakMap<LocalPhotoSnapshot, Map<string, LocalPhotoRecord>>();
+
+function verifiedSnapshotRecord(
+  snapshot: LocalPhotoSnapshot | undefined,
+  key: string,
+): LocalPhotoRecord | undefined {
+  if (!snapshot) return undefined;
+  let records = verifiedSnapshotIndexes.get(snapshot);
+  if (!records) {
+    records = new Map();
+    for (const record of snapshot.data.items) {
+      if (!records.has(record.key)) records.set(record.key, record);
+    }
+    verifiedSnapshotIndexes.set(snapshot, records);
+  }
+  return records.get(key);
+}
+
 function isVisiblePhoto(record: LocalPhotoRecord): boolean {
   return typeof record.key === 'string' && record.key.length > 0 &&
     typeof record.accountId === 'string' && record.accountId.length > 0 &&
@@ -126,7 +154,7 @@ export async function readVerifiedLocalPhoto(
     // catalog supplies its account binding without changing/migrating legacy
     // receipts. Require this match in BOTH modes before trusting cached bytes.
     const snapshot = await ports.readSnapshot();
-    const verified = snapshot?.data?.items?.find(x => x.key === item.key);
+    const verified = verifiedSnapshotRecord(snapshot, item.key);
     if (!verified || !isVisiblePhoto(verified) || !sameLocalPhotoVersion(item, verified)) {
       return { status: 'unauthorized' };
     }
