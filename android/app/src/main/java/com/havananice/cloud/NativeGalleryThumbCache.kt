@@ -14,7 +14,9 @@ import java.util.UUID
 internal class NativeGalleryThumbCache(
     private val root: File,
     private val maxBytes: Long = 48L * 1024 * 1024,
-    private val ttlMs: Long = 45_000L,
+    // Keep verified thumbnails warm between album visits without changing
+    // the 48 MiB private limit. Session changes still revoke old entries.
+    private val ttlMs: Long = 5L * 60L * 1000L,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private var activeSession: String? = null
