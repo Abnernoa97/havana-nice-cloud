@@ -22,7 +22,7 @@ import kotlin.math.min
  *
  * This view contains no network and never modifies gallery/media records.
  */
-internal class NativePhotoGestureView(context: Context) : View(context) {
+internal open class NativePhotoGestureView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var bitmap: Bitmap? = null
     private var position = NativePhotoGestureMath.Position(1f, 0f, 0f)
