@@ -5,6 +5,8 @@ on:
     paths:
       - 'src/main.tsx'
       - 'src/local-first-cache.ts'
+      - 'src/gallery-navigation-index.ts'
+      - 'tests/hybrid-pwa-navigation-02.test.mjs'
       - 'tests/hybrid-pwa-fluidity-01.test.mjs'
       - '.github/workflows/hybrid-pwa-fluidity-01-ci.yml'
 
@@ -35,6 +37,12 @@ jobs:
         run: node tests/local-first-phase02.test.mjs
       - name: New hybrid gallery smoothness and security regression
         run: node tests/hybrid-pwa-fluidity-01.test.mjs
+      - name: Typecheck gallery index and compile synthetic-only test module
+        run: |
+          npx tsc --ignoreConfig --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler src/gallery-navigation-index.ts
+          ./node_modules/.bin/esbuild src/gallery-navigation-index.ts --bundle --platform=node --format=esm --outfile=src/gallery-navigation-index-test-build.mjs
+      - name: Verify album navigation and reorder behavior at scale
+        run: node tests/hybrid-pwa-navigation-02.test.mjs
       - name: Ensure the visual design, backend, Android and offline schema are unchanged
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
