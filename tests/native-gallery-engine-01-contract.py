@@ -13,6 +13,10 @@ engine=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryWebVie
 cache=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryThumbCache.kt").read_text()
 pilot=(root/"android/app/src/nativePilot/AndroidManifest.xml").read_text()
 routes=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryRoutePolicy.kt").read_text()
+image_store=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryImageStore.kt").read_text()
+bitmap_engine=(root/"android/app/src/main/java/com/havananice/cloud/NativePhotoBitmapEngine.kt").read_text()
+identity=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryImageIdentity.kt").read_text()
+video=(root/"android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt").read_text()
 
 assert "val nativeGalleryClient = NativeGalleryWebViewClient(applicationContext)" in main
 assert "webViewClient = nativeGalleryClient" in main
@@ -35,16 +39,25 @@ assert 'host.equals(expectedHost, ignoreCase = true)' in routes
 assert 'NativeGalleryRoutePolicy.classify(' in engine
 assert 'classifyImage(request.url)' in engine
 assert 'DISPLAY_PREVIEW' in routes
-assert 'displayPreviewCache' in engine
-assert 'File(context.cacheDir, "hn-native-gallery-previews-pilot-v1")' in engine
-assert 'maxBytes = 64L * 1024 * 1024' in engine
-assert 'maxEntryBytes = MAX_PREVIEW_BYTES' in engine
+assert 'privateImages = NativeGalleryImageStore.get(context)' in engine
+assert 'File(cacheRoot, "hn-native-gallery-previews-pilot-v1")' in image_store
+assert 'maxBytes = 64L * 1024 * 1024' in image_store
+assert 'maxEntryBytes = 6 * 1024 * 1024' in image_store
 assert 'MAX_PREVIEW_BYTES = 6 * 1024 * 1024' in engine
 assert 'CookieManager.getInstance().getCookie(AppConfig.BASE_URL)' in engine
-assert 'sha256(cookies)' in engine
+assert 'NativeGalleryImageIdentity.session(cookies)' in engine
 assert '.followRedirects(false)' in engine
 assert 'cache.write(key, complete, session)' in engine
 assert 'cache.read(key, session)' in engine
+assert 'NativeGalleryImageIdentity.imageKey(tier, session, url)' in engine
+assert 'hn-native-image-v2' in identity
+assert 'NativePhotoDecodeSizing.sampleSize(' in bitmap_engine
+assert 'requestCachedPreview(' in bitmap_engine
+assert 'ThreadPoolExecutor(' in bitmap_engine
+assert 'NativeGalleryRoutePolicy.Tier.DISPLAY_PREVIEW' in bitmap_engine
+assert 'if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED' in video
+assert 'recoverTransientVideoOnce(error)' in video
+assert 'networkRecoveryAttemptedKeys.add(video.key)' in video
 assert 'isLegacyOriginal' in engine
 assert '"LEGACY-ORIGINAL"' in engine
 assert 'client.newCall' in engine
@@ -54,7 +67,7 @@ assert 'return null' in engine
 assert 'MAX_THUMBNAIL_BYTES = 3 * 1024 * 1024' in cache
 assert '48L * 1024 * 1024' in cache
 assert '5L * 60L * 1000L' in cache
-assert 'context.cacheDir' in engine
+assert 'context.applicationContext.cacheDir' in image_store
 # Search Kotlin executable text, not explanatory comments in safety docs.
 executable = re.sub(r'/\*.*?\*/', '', main+engine+cache, flags=re.DOTALL)
 executable = re.sub(r'//[^\n]*', '', executable)
