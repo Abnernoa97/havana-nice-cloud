@@ -45,7 +45,7 @@ assert "DemoCatalog" in fixture and "DemoCatalog" in app
 
 # No production network, authentication, storage, upload or WebView bridges.
 for unsafe in (
-    "WebView(", "CookieManager", "WorkManager", "MediaStore",
+    "WebView(", "CookieManager", "WorkManager.getInstance(", "androidx.work.", "MediaStore",
     "https://havana-nice-cloud.", "/api/bootstrap", "Firebase", "GoogleDrive",
     "java.net.", "OkHttpClient", "UploadWorker", "FileOutputStream",
 ):
