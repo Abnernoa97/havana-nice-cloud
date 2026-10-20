@@ -1,0 +1,61 @@
+name: Hybrid PWA Fluidity 01 - tests only (no deployment)
+
+on:
+  pull_request:
+    paths:
+      - 'src/main.tsx'
+      - 'src/local-first-cache.ts'
+      - 'tests/hybrid-pwa-fluidity-01.test.mjs'
+      - '.github/workflows/hybrid-pwa-fluidity-01-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  safe-pwa-performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout read-only
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies (no deployment)
+        run: npm install --no-audit --no-fund
+      - name: Typecheck existing local-first cache gates
+        run: npx tsc --ignoreConfig --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution Bundler src/local-first-cache.ts src/local-first-thumbnails.ts
+      - name: Compile synthetic test-only cache module
+        run: ./node_modules/.bin/esbuild src/local-first-cache.ts --bundle --platform=node --format=esm --outfile=src/local-first-cache-test-build.mjs
+      - name: Existing verified-cache authorization regression
+        run: node tests/local-first-phase02.test.mjs
+      - name: New hybrid gallery smoothness and security regression
+        run: node tests/hybrid-pwa-fluidity-01.test.mjs
+      - name: Ensure the visual design, backend, Android and offline schema are unchanged
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --exit-code "$BASE_SHA" HEAD -- src/style.css android worker public/sw.js src/offline.ts src/local-first-thumbnails.ts
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const main=fs.readFileSync('src/main.tsx','utf8');
+          assert.equal((main.match(/<GalleryThumbnail /g)||[]).length,5);
+          assert(main.includes('const GalleryThumbnail = memo(function GalleryThumbnail('));
+          assert(main.includes('onPointerDown={(event) => beginFolderLongPress(folder, event)}'));
+          assert(main.includes('onTouchMove={handleGalleryTouchMove}'));
+          assert(main.includes('galleryInsideAlbum'));
+          assert(main.includes('<nav className="bottomDock"'));
+          console.log('PASS: native gestures, current photo viewer, original visual classes remain unchanged.');
+          NODE
+      - name: Build existing PWA ONLY (no deployment)
+        run: npm run build
+      - name: Final summary
+        run: |
+          echo "### HYBRID PWA — first safe optimization batch" >> "$GITHUB_STEP_SUMMARY"
+          echo "UI, existing Android app, Worker, backend, photo storage and cache schema unchanged." >> "$GITHUB_STEP_SUMMARY"
+          echo "NO merge, deploy, installation, release, database operation or public file deletion." >> "$GITHUB_STEP_SUMMARY"
