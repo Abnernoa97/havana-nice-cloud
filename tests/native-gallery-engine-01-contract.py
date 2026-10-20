@@ -34,7 +34,8 @@ assert 'scheme != "https"' in routes
 assert 'host.equals(expectedHost, ignoreCase = true)' in routes
 assert 'NativeGalleryRoutePolicy.classify(' in engine
 assert 'classifyImage(request.url)' in engine
-assert 'DISPLAY_PREVIEW' in engine
+assert 'DISPLAY_PREVIEW' in routes
+assert 'displayPreviewCache' in engine
 assert 'File(context.cacheDir, "hn-native-gallery-previews-pilot-v1")' in engine
 assert 'maxBytes = 64L * 1024 * 1024' in engine
 assert 'maxEntryBytes = MAX_PREVIEW_BYTES' in engine
