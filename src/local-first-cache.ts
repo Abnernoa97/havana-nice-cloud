@@ -90,22 +90,29 @@ export function sameLocalPhotoVersion(a: LocalPhotoRecord, b: LocalPhotoRecord):
  * a later duplicate must never override the original account/version check.
  * This index is metadata-only and performs no cache read or write.
  */
-const verifiedSnapshotIndexes = new WeakMap<LocalPhotoSnapshot, Map<string, LocalPhotoRecord>>();
+const verifiedSnapshotIndexes = new WeakMap<
+  LocalPhotoSnapshot,
+  { items: LocalPhotoRecord[]; byKey: Map<string, LocalPhotoRecord> }
+>();
 
 function verifiedSnapshotRecord(
   snapshot: LocalPhotoSnapshot | undefined,
   key: string,
 ): LocalPhotoRecord | undefined {
   if (!snapshot) return undefined;
-  let records = verifiedSnapshotIndexes.get(snapshot);
-  if (!records) {
-    records = new Map();
-    for (const record of snapshot.data.items) {
-      if (!records.has(record.key)) records.set(record.key, record);
+  const items = snapshot.data.items;
+  let index = verifiedSnapshotIndexes.get(snapshot);
+  // A replacement of data.items on the same wrapper object is not allowed
+  // to reuse old authorization metadata.
+  if (!index || index.items !== items) {
+    const byKey = new Map<string, LocalPhotoRecord>();
+    for (const record of items) {
+      if (!byKey.has(record.key)) byKey.set(record.key, record);
     }
-    verifiedSnapshotIndexes.set(snapshot, records);
+    index = { items, byKey };
+    verifiedSnapshotIndexes.set(snapshot, index);
   }
-  return records.get(key);
+  return index.byKey.get(key);
 }
 
 function isVisiblePhoto(record: LocalPhotoRecord): boolean {
