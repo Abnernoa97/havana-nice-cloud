@@ -142,8 +142,11 @@ internal class NativePhotoOverlayController(
     fun revokeSessionOnExplicitLogout() {
         hide()
         engine.evictDecodedPrivateImages()
+        val cookieHeader = runCatching {
+            android.webkit.CookieManager.getInstance().getCookie(AppConfig.BASE_URL)
+        }.getOrNull().orEmpty()
         NativeGalleryImageStore.get(activity.applicationContext)
-            .revokeAndErasePilotImageEntries()
+            .revokeAndErasePilotImageEntries(cookieHeader)
     }
 
     /** App background: lock the display and RAM, retain private disk entries. */
