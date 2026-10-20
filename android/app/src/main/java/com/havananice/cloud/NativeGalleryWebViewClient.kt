@@ -80,8 +80,10 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
 
         // Never read the entire cold thumbnail before WebView can draw it.
         // The OkHttp response owns the stream until EOF/close from WebView.
+        var openedResponse: okhttp3.Response? = null
         return runCatching {
             val response = client.newCall(httpRequest).execute()
+            openedResponse = response
             if (response.code != 200) {
                 val code = response.code
                 response.close()
@@ -130,7 +132,13 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
                 },
                 onClose = { response.close() },
             )
-            webImage(stream, actual)
+            webImage(stream, actual).also {
+                // The WebView-owned streaming body will close this response.
+                openedResponse = null
+            }
+        }.onFailure {
+            // Signature/stream setup failure must never leak an HTTP socket.
+            openedResponse?.close()
         }.getOrNull()
     }
 
