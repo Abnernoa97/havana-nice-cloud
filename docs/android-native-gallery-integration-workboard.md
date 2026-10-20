@@ -30,13 +30,13 @@ local sin política explícita.
 | IMG-03 | Acceso sólo sesión autenticada/versionado | 🟡 | Cookies scoped por solicitud; probar cambio de cuenta, cierre sesión y versión en dispositivo |
 | IMG-04 | Vista previa solamente; nunca `/content` | ✅ | Unit tests rechazan originales/videos y otros orígenes |
 | IMG-05 | Motor Kotlin de selección de foto activa + vecinas | 🟡 | Política y tests; falta integrarlo con visor real sin precarga masiva |
-| IMG-06 | Decode eficiente + presupuesto de RAM nativo | ⬜ | Controlar bitmap/zoom con cancelación, recycler y soporte de formatos |
+| IMG-06 | Decode eficiente + presupuesto de RAM nativo | 🟡 | BitmapFactory off-main + LruCache 48 MiB + cola 2 hilos/3 tareas, mismas vistas previas privadas; falta conectarlo al visor y medir |
 | IMG-07 | Visor táctil Android realmente nativo | ⬜ | Swipe, pinch y animaciones fluidas; CSS-like pixel-match previo |
 | IMG-08 | Información / descargas / borrar / volver | ⬜ | Mismas funciones/autorización/historial que WebView sin duplicación |
 | IMG-09 | Previsualizar siguiente sólo si conviene | ⬜ | Sólo vecinos y prioridad actual, presupuesto de red 0 por defecto |
 | VID-01 | Media3 ExoPlayer existente | ✅ EXISTENTE | Conservado, con incidencias reales de inicio y HEVC/HDR |
 | VID-02 | Clasificar errores HTTP/codec/red de forma nativa | 🟡 | Kotlin puro/tests; integración Media3 todavía pendiente |
-| VID-03 | Reintento limitado / recuperación controlada | ⬜ | Sin bucles, sin ocultar 401/403, sin repetir Range de forma incorrecta |
+| VID-03 | Reintento limitado / recuperación controlada | 🟡 | Media3 piloto reintenta una vez HTTP 408/5xx; falta ensayo con video real, 401/403, Range y compatibilidad |
 | VID-04 | Compatibilidad HEVC/HDR y fallback | ⬜ | Probar real vivo/Samsung; original en Drive intacto |
 | VID-05 | Inicio rápido/video siguiente y buffer | ⬜ | Medir startup/first-frame/buffering; sin descargas masivas |
 | VID-06 | Caché Media3 segregada por sesión | ⬜ | No reproducir bytes de otro perfil; revocación segura sin limpiar caché oficial |
@@ -63,6 +63,23 @@ local sin política explícita.
 6. APK piloto firmada y verificable, siempre separada del paquete original.
 7. Entrega sólo cuando el conjunto esté aprobado. **No generar distribuciones
    en cada commit**. GitHub Actions cancela CI obsoleto.
+
+## Evidencia de integración posterior (20 octubre, etapa siguiente)
+
+- `NativeVideoActivity` incorpora recuperación HTTP 408/5xx limitada a **un**
+  intento, sólo en `nativePilot`; la aplicación oficial mantiene el
+  comportamiento anterior.
+- `NativeGalleryImageStore` comparte las MISMAS dos carpetas de caché
+  privadas con WebView y la futura capa de decodificación Android;
+  no introduce copias del mismo preview.
+- `NativeGalleryImageIdentity` genera claves iguales para ambos motores,
+  separadas por cookie de sesión, tier, URL exacta y versión; pruebas JVM.
+- `NativePhotoBitmapEngine` descodifica copias autorizadas con BitmapFactory,
+  fuera del hilo UI, RAM LruCache limitada a 48 MiB, dos trabajadores y cola
+  limitada; ningún fetch extra y cancelación al cerrar.
+- **No existe todavía un visor táctil Android conectado ni una mejora de
+  reproducción demostrada.** Todos esos trabajos siguen como PARCIAL o
+  PENDIENTE hasta verificarlos en vivo.
 
 ## Foco técnico inmediato
 1. Conectar pipeline de imágenes nativas al viewer manteniendo su contrato
