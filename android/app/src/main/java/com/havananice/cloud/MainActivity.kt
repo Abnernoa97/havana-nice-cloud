@@ -183,6 +183,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        // Hide private decoded pixels immediately when the pilot is sent to
+        // the background; WebView's original viewer remains unaffected.
+        if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
+            nativePhotoOverlay?.hide()
+        }
         CookieManager.getInstance().flush()
         super.onPause()
     }
