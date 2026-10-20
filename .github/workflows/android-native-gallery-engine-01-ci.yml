@@ -48,8 +48,10 @@ jobs:
         run: |
           python3 tests/native-gallery-engine-01-contract.py
           python3 tests/native-photo-web-visual-contract.py "$BASE_SHA"
-          git diff --exit-code "$BASE_SHA" HEAD -- src/style.css public worker wrangler.jsonc
+          git diff --exit-code "$BASE_SHA" HEAD -- src public worker wrangler.jsonc
           git diff --exit-code "$BASE_SHA" HEAD -- android/app/src/main/AndroidManifest.xml android/app/src/main/java/com/havananice/cloud/AppConfig.kt android/app/src/main/java/com/havananice/cloud/UploadWorker.kt
+      - name: Validate Android-only pilot adapter JavaScript syntax
+        run: node --check android/app/src/nativePilot/assets/native_photo_hook.js
       - name: Build current PWA visual layer - NO deployment
         run: |
           npm install --no-audit --no-fund
