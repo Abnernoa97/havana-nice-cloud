@@ -4,6 +4,7 @@
 This does not constitute an on-device performance or auth-security test.
 """
 from pathlib import Path
+import re
 
 root=Path(__file__).resolve().parents[1]
 main=(root/"android/app/src/main/java/com/havananice/cloud/MainActivity.kt").read_text()
@@ -36,9 +37,12 @@ assert 'MAX_THUMBNAIL_BYTES = 3 * 1024 * 1024' in cache
 assert '48L * 1024 * 1024' in cache
 assert '45_000L' in cache
 assert 'context.cacheDir' in engine
+# Search Kotlin executable text, not explanatory comments in safety docs.
+executable = re.sub(r'/\\*.*?\\*/', '', main+engine+cache, flags=re.DOTALL)
+executable = re.sub(r'//[^\\n]*', '', executable)
 for dangerous in ['MediaStore', 'Environment.DIRECTORY_PICTURES', 'Environment.DIRECTORY_DCIM',
                   'publicDownloads','clearAllOfflineData','deleteDatabase','removeAllCookies',
                   'getExternalFilesDir', 'contentResolver.delete','https://drive.google.com']:
-    assert dangerous not in main+engine+cache, dangerous
+    assert dangerous not in executable, dangerous
 print('PASS: Android native request engine present; official debug/release OFF; isolated pilot ON; read-only thumbnails, cookie scoped, private 48 MiB cache.')
 print('NOTE: physical device benchmarks and live auth/session boundary testing pending.')
