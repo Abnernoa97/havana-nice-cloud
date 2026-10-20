@@ -43,7 +43,11 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
     override fun shouldInterceptRequest(
         view: WebView?,
         request: WebResourceRequest?,
-    ): WebResourceResponse? {
+    ): WebResourceResponse? = interceptThumbnail(request)
+
+    // ServiceWorkerClient uses the SAME gate for network fetches made by
+    // the existing network-first PWA service worker in nativePilot only.
+    internal fun interceptThumbnail(request: WebResourceRequest?): WebResourceResponse? {
         if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED || request == null) return null
         // WebView normally invokes interception off the UI thread. Never
         // accidentally run disk or network operations on the main thread.
@@ -124,7 +128,7 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         return WebResourceResponse(
             mime, null, 200, "OK",
             mapOf(
-                "Cache-Control" to "private, max-age=30",
+                "Cache-Control" to "no-store",
                 "X-Content-Type-Options" to "nosniff",
             ),
             ByteArrayInputStream(bytes),
