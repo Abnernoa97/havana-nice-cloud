@@ -206,11 +206,24 @@
     if (document.hidden) withdraw();
     else schedule();
   });
+  // The existing Logout button remains owned by React. Before its network
+  // request completes, revoke ONLY Android pilot previews and their private
+  // cache. Do not intercept fetch, modify logout logic or clear offline sync.
+  function onLogoutTap(event) {
+    const target = event.target;
+    if (!(target instanceof Element) ||
+        !target.closest('.galaxySettingsRow.logout')) return;
+    withdraw();
+    native.beginLogout(pilotSecret);
+  }
+  document.addEventListener('click', onLogoutTap, true);
+
   window.addEventListener('popstate', schedule);
   window.addEventListener('resize', schedule, {passive:true});
   window.addEventListener('pagehide', () => {
     destroyed = true;
     structureWatcher.disconnect();
+    document.removeEventListener('click', onLogoutTap, true);
     if (scrollSettleTimer !== null) clearTimeout(scrollSettleTimer);
     if (viewerWatcher) viewerWatcher.disconnect();
     if (watchedCarousel) watchedCarousel.removeEventListener('scroll', onCarouselScroll);
