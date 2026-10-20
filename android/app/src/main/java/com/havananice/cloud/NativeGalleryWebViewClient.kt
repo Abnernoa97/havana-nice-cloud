@@ -12,7 +12,6 @@ import android.webkit.WebViewClient
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
-import java.io.File
 import java.io.PushbackInputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -27,18 +26,9 @@ import java.util.concurrent.TimeUnit
  */
 internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
     private val base = Uri.parse(AppConfig.BASE_URL)
-    private val privateCache = NativeGalleryThumbCache(
-        File(context.cacheDir, "hn-native-gallery-thumbs-pilot-v1"),
-    )
-    // The display preview is NOT an original; it is the server's image-only
-    // /preview response, kept separately with a bounded and evictable budget.
-    // No MediaStore or public gallery. Nothing is downloaded speculatively.
-    private val displayPreviewCache = NativeGalleryThumbCache(
-        File(context.cacheDir, "hn-native-gallery-previews-pilot-v1"),
-        maxBytes = 64L * 1024 * 1024,
-        ttlMs = 10L * 60L * 1000L,
-        maxEntryBytes = MAX_PREVIEW_BYTES,
-    )
+    // Both WebView and the Android bitmap viewer share the SAME cache source.
+    // The existing storage directories, budgets and session scope do not move.
+    private val privateImages = NativeGalleryImageStore.get(context)
     private val client = OkHttpClient.Builder()
         .followRedirects(false)
         .followSslRedirects(false)
@@ -70,7 +60,7 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         if (cookies.isBlank()) return null
 
         val session = sha256(cookies)
-        val cache = if (tier == NativeGalleryRoutePolicy.Tier.THUMBNAIL) privateCache else displayPreviewCache
+        val cache = privateImages.forTier(tier)
         cache.setSession(session)
         val url = request.url.toString()
         // Include the image tier, exact versioned URL and cookie session
