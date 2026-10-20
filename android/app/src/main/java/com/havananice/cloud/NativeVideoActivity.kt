@@ -41,6 +41,11 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import org.json.JSONObject
 import java.io.File
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.Future
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -73,6 +78,12 @@ class NativeVideoActivity : ComponentActivity() {
     private val softwareFallbackAttemptedKeys = mutableSetOf<String>()
     private val networkRecoveryAttemptedKeys = mutableSetOf<String>()
     private val nativeVideoTiming = NativeVideoStartupTiming()
+    private val pilotPosterExecutor = ThreadPoolExecutor(
+        1, 1, 10L, TimeUnit.SECONDS, ArrayBlockingQueue(1),
+        ThreadPoolExecutor.DiscardOldestPolicy(),
+    )
+    private var pilotPosterRequest: Future<*>? = null
+    @Volatile private var pilotPosterConnection: HttpURLConnection? = null
 
     private val hideControls = Runnable {
         if (::player.isInitialized && player.isPlaying) {
@@ -865,6 +876,10 @@ class NativeVideoActivity : ComponentActivity() {
     }
 
     private fun loadPoster(item: NativeVideoItem) {
+        if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
+            loadPilotPoster(item)
+            return
+        }
         val rawUrl = item.posterUrl
         if (rawUrl.isNullOrBlank()) return
 
@@ -891,6 +906,82 @@ class NativeVideoActivity : ComponentActivity() {
                 }
             }
         }.start()
+    }
+
+    /**
+     * Pilot-only: one in-flight poster at a time, no redirect, no external
+     * authenticated image URL, no unbounded photo decode or download.
+     * Rapid video swipes cancel old previews rather than spawn more threads.
+     */
+    private fun loadPilotPoster(item: NativeVideoItem) {
+        pilotPosterRequest?.cancel(true)
+        pilotPosterConnection?.disconnect()
+        pilotPosterRequest = null
+        val rawUrl = item.posterUrl ?: return
+        val safeUrl = NativeVideoPosterPolicy.allow(rawUrl, AppConfig.BASE_URL)
+            ?: run {
+                VideoDiagnostics.mark(this, "video:poster_rejected_untrusted_origin")
+                return
+            }
+        val expectedKey = item.key
+        pilotPosterRequest = runCatching {
+            pilotPosterExecutor.submit {
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = (URL(safeUrl).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = 5_000
+                        readTimeout = 12_000
+                        setRequestProperty("User-Agent", "HAVANA NICE CLOUD Android")
+                        setRequestProperty("Accept-Encoding", "identity")
+                        if (mediaCookie.isNotBlank()) setRequestProperty("Cookie", mediaCookie)
+                    }
+                    pilotPosterConnection = connection
+                    if (connection.responseCode != HttpURLConnection.HTTP_OK ||
+                        !connection.contentType.orEmpty().startsWith("image/",ignoreCase=true)) {
+                        return@submit
+                    }
+                    val maxBytes = 3 * 1024 * 1024
+                    val compressed = ByteArrayOutputStream()
+                    connection.inputStream.use { stream ->
+                        val buffer = ByteArray(8192)
+                        var size = 0
+                        while (!Thread.currentThread().isInterrupted) {
+                            val n = stream.read(buffer)
+                            if (n < 0) break
+                            size += n
+                            if (size > maxBytes) return@submit
+                            compressed.write(buffer, 0, n)
+                        }
+                        if (Thread.currentThread().isInterrupted) return@submit
+                    }
+                    val bytes = compressed.toByteArray()
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@submit
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = NativePhotoDecodeSizing.sampleSize(
+                            bounds.outWidth, bounds.outHeight,
+                            maxSide = 720, maxPixels = 800_000L,
+                        )
+                    }
+                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                        ?: return@submit
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed && !firstFrameRendered &&
+                            playlistItems.getOrNull(currentIndex)?.key == expectedKey) {
+                            posterView.setImageBitmap(bitmap)
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Poster is decorative; a failed poster MUST NOT block
+                    // Media3's independent video buffering and first frame.
+                } finally {
+                    if (pilotPosterConnection === connection) pilotPosterConnection = null
+                    connection?.disconnect()
+                }
+            }
+        }.getOrNull()
     }
 
     private fun changeVideo(delta: Int): Boolean {
@@ -1196,6 +1287,10 @@ class NativeVideoActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
+            pilotPosterRequest?.cancel(true)
+            pilotPosterConnection?.disconnect()
+        }
         VideoDiagnostics.mark(this, "video:onStop")
         if (::player.isInitialized) {
             resumeOnStart = player.isPlaying
@@ -1218,6 +1313,11 @@ class NativeVideoActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
+            pilotPosterRequest?.cancel(true)
+            pilotPosterConnection?.disconnect()
+        }
+        pilotPosterExecutor.shutdownNow()
         VideoDiagnostics.mark(this, "video:onDestroy")
         handler.removeCallbacksAndMessages(null)
 
