@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+# A rapid series of protected commits should run only the latest validation
+# for PR #39, never 5-10 overlapping Gradle compiles or email alerts.
+concurrency:
+  group: native-gallery-integrated-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   native-engine-validation:
     if: github.event.pull_request.number == 39 && github.event.pull_request.head.repo.full_name == github.repository
