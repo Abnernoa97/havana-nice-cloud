@@ -207,3 +207,14 @@ sesión, pendiente de control agregado global y revocación.
 - También requiere prueba física del cierre de sesión bajo mala conexión y
   bloqueo de peticiones anteriores durante el intervalo entre clic y respuesta.
   **No considerar todavía resuelto el hito de seguridad extremo a extremo**.
+
+- Endurecimiento posterior: `NativePhotoLogoutGuard` bloquea el fingerprint
+  de la cookie usada cuando comenzó el logout. Incluso si una descarga anterior
+  llega tarde, `NativeGalleryWebViewClient` rechaza la caché, la validación
+  de una nueva respuesta y los writes tardíos de esa sesión; BitmapFactory
+  tampoco puede volver a pintar sus bytes. Una cookie nueva puede utilizar
+  el piloto de nuevo después de confirmar autorización de upstream.
+  Se añadió prueba JVM del bloqueo de la sesión antigua.
+- **Pendiente todavía:** bloqueo de sesiones revocadas desde servidor sin cambio
+  de cookie (Cloudflare no tiene un registro central de revocación), prueba en
+  teléfono y continuidad visual/fluidez. Este cambio nunca modifica backend.
