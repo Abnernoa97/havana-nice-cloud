@@ -42,6 +42,7 @@ internal class NativePhotoBitmapEngine(context: Context) {
                 .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
     private var activeSession: String? = null
+    @Volatile private var released = false
 
     /**
      * Returns null if the request is invalid or the bounded decoder is busy.
@@ -49,6 +50,7 @@ internal class NativePhotoBitmapEngine(context: Context) {
      * No network request is made by this method.
      */
     fun requestCachedPreview(exactUrl: String, onReady: (Bitmap?) -> Unit): Future<*>? {
+        if (released) return null
         val url = runCatching { Uri.parse(exactUrl) }.getOrNull() ?: return null
         val tier = NativeGalleryRoutePolicy.classify(
             scheme = url.scheme,
@@ -77,7 +79,7 @@ internal class NativePhotoBitmapEngine(context: Context) {
             }
             decoded.get(key)?.let { already ->
                 mainHandler.post {
-                    if (sameSession(session)) onReady(already)
+                    if (!released && sameSession(session)) onReady(already)
                 }
                 return null
             }
@@ -91,17 +93,21 @@ internal class NativePhotoBitmapEngine(context: Context) {
                     val bytes = cache.read(key, session)
                     if (bytes == null || Thread.currentThread().isInterrupted) null
                     else decodeBounded(bytes)
+                } catch (_: OutOfMemoryError) {
+                    // Decoding an unusually large/hostile image must not kill
+                    // the app. WebView can retain its existing visual fallback.
+                    null
                 } catch (_: Exception) {
                     null
                 }
-                if (!Thread.currentThread().isInterrupted && sameSession(session)) {
+                if (!released && !Thread.currentThread().isInterrupted && sameSession(session)) {
                     if (decodedBitmap != null) {
                         synchronized(decoded) {
                             if (activeSession == session) decoded.put(key, decodedBitmap)
                         }
                     }
                     mainHandler.post {
-                        if (sameSession(session)) onReady(decodedBitmap)
+                        if (!released && sameSession(session)) onReady(decodedBitmap)
                     }
                 }
             }
@@ -131,6 +137,7 @@ internal class NativePhotoBitmapEngine(context: Context) {
     }
 
     fun release() {
+        released = true
         pool.shutdownNow()
         synchronized(decoded) {
             decoded.evictAll()
