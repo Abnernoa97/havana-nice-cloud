@@ -8,11 +8,14 @@ on:
       - 'tests/native-gallery-engine-01-contract.py'
       - '.github/workflows/android-native-gallery-engine-01-ci.yml'
 
+# This same-repository PR alone may upload its isolated test APK to a PRIVATE
+# draft release. It cannot publish or merge the main Android application.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   native-engine-pilot:
+    if: github.event.pull_request.number == 39 && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -48,9 +51,23 @@ jobs:
       - name: Native private thumbnail cache JVM security tests
         working-directory: android
         run: gradle --no-daemon :app:testNativePilotUnitTest
-      - name: Check pilot APK present
-        run: test -s android/app/build/outputs/apk/nativePilot/app-nativePilot.apk
-      - name: Upload separate test APK only, quota permitting
+      - name: Verify the APK is NOT the official Android package
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/nativePilot/app-nativePilot.apk"
+          test -s "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name aapt -type f | sort -V | tail -1)"
+          test -n "$AAPT"
+          PACKAGE="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -1)"
+          test "$PACKAGE" = "com.havananice.cloud.nativepilot" || {
+            echo "::error::REFUSING distribution: wrong application ID: $PACKAGE"
+            exit 1
+          }
+          "$AAPT" dump badging "$APK" | grep -F "HAVANA CLOUD"
+          echo "Verified isolated test application ID: $PACKAGE"
+
+      - name: Upload test APK to Actions artifacts (quota permitting)
         id: artifacts
         continue-on-error: true
         uses: actions/upload-artifact@v4
@@ -59,11 +76,48 @@ jobs:
           path: android/app/build/outputs/apk/nativePilot/app-nativePilot.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Private unpublished DRAFT delivery if Actions artifact quota blocks upload
+        if: steps.artifacts.outcome == 'failure'
+        id: private_draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # Never distribute to a public repo or as a published release.
+          VISIBILITY="$(gh repo view "$GH_REPO" --json visibility --jq '.visibility')"
+          test "$VISIBILITY" = "PRIVATE" || {
+            echo "::error::This delivery requires a PRIVATE repository"
+            exit 1
+          }
+          SHORT_SHA="${HEAD_SHA:0:12}"
+          TAG="android-native-engine-01-pilot-${SHORT_SHA}"
+          APK="android/app/build/outputs/apk/nativePilot/app-nativePilot.apk"
+          ASSET="HAVANA-CLOUD-NATIVE-ENGINE-01-PILOT-ONLY.apk"
+          CURRENT="$(gh release view "$TAG" --json isDraft --jq '.isDraft' 2>/dev/null || true)"
+          if [ -z "$CURRENT" ]; then
+            gh release create "$TAG" --target "$HEAD_SHA" --draft --prerelease \
+              --title "Android Native Engine 01 / TEST ONLY / ${SHORT_SHA} (UNPUBLISHED)" \
+              --notes "PRIVATE UNPUBLISHED LAB. APK applicationId: com.havananice.cloud.nativepilot. Original HAVANA CLOUD com.havananice.cloud version 1.1.13 remains installed and untouched. Preserves existing visual React/CSS interface. No releases to production, no merging, no deployment. Performance and account-session checks still require testing on a real device."
+          elif [ "$CURRENT" != "true" ]; then
+            echo "::error::Refusing to upload to a PUBLISHED release"
+            exit 1
+          fi
+          gh release upload "$TAG" "$APK#$ASSET" --clobber
+          test "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" = "true"
+          echo "Private UNPUBLISHED draft tag: $TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "Look under repository GitHub Releases > Drafts while signed in." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Document output
         if: always()
         env:
           ARTIFACT_OUTCOME: ${{ steps.artifacts.outcome }}
+          DRAFT_OUTCOME: ${{ steps.private_draft.outcome }}
         run: |
           echo "### Android Native Gallery Engine 01" >> "$GITHUB_STEP_SUMMARY"
-          echo "Test-only pilot APK artifact: $ARTIFACT_OUTCOME (may be blocked by Actions storage quota)." >> "$GITHUB_STEP_SUMMARY"
-          echo "Official HAVANA CLOUD 1.1.13 installation untouched. No merges, releases, installs, deployments or backend changes." >> "$GITHUB_STEP_SUMMARY"
+          echo "Actions artifact: $ARTIFACT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          echo "Private, UNPUBLISHED GitHub release draft: $DRAFT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          echo "Official HAVANA CLOUD 1.1.13 installation untouched. No merges, published releases, installs, deployments or backend changes." >> "$GITHUB_STEP_SUMMARY"
