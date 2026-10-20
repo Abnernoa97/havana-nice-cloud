@@ -70,6 +70,7 @@ internal class NativePhotoBitmapEngine(context: Context) {
         }.getOrNull().orEmpty()
         if (currentCookies.isBlank()) return null
         val session = NativeGalleryImageIdentity.session(currentCookies)
+        if (!imageStore.mayUseNativeCache(session)) return null
         // A cached bitmap never bypasses the network freshness proof. No
         // additional fetch is made here: on expiry the PWA viewer remains
         // visible while its normal network image refreshes the proof.
@@ -84,6 +85,7 @@ internal class NativePhotoBitmapEngine(context: Context) {
             decoded.get(key)?.let { already ->
                 mainHandler.post {
                     if (!released && sameSession(session) &&
+                        imageStore.mayUseNativeCache(session) &&
                         imageStore.authorization.recentlyAuthorized(session)) onReady(already)
                 }
                 return null
@@ -106,7 +108,8 @@ internal class NativePhotoBitmapEngine(context: Context) {
                     null
                 }
                 if (!released && !Thread.currentThread().isInterrupted &&
-                    sameSession(session) && imageStore.authorization.recentlyAuthorized(session)) {
+                    sameSession(session) && imageStore.mayUseNativeCache(session) &&
+                    imageStore.authorization.recentlyAuthorized(session)) {
                     if (decodedBitmap != null) {
                         synchronized(decoded) {
                             if (activeSession == session) decoded.put(key, decodedBitmap)
@@ -114,6 +117,7 @@ internal class NativePhotoBitmapEngine(context: Context) {
                     }
                     mainHandler.post {
                         if (!released && sameSession(session) &&
+                            imageStore.mayUseNativeCache(session) &&
                             imageStore.authorization.recentlyAuthorized(session)) onReady(decodedBitmap)
                     }
                 }
