@@ -172,7 +172,13 @@
   }
   function bindViewer() {
     const viewer = document.querySelector('.mediaViewerScreen');
-    if (viewer === watchedViewer) return;
+    if (viewer === watchedViewer) {
+      // Modals are mounted as SIBLINGS of the viewer, so its observer does
+      // not see them. Recheck once after structural changes to hide the
+      // native surface for Details/Delete dialogs and restore it on close.
+      if (viewer) schedule();
+      return;
+    }
     if (viewerWatcher) viewerWatcher.disconnect();
     if (watchedCarousel) watchedCarousel.removeEventListener('scroll', onCarouselScroll);
     if (scrollSettleTimer !== null) clearTimeout(scrollSettleTimer);
