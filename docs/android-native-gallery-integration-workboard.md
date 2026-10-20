@@ -179,3 +179,31 @@ sesión, pendiente de control agregado global y revocación.
 - El diseño React/CSS de producción y sus acciones siguen sin modificación.
   La validación de código tampoco reemplaza ensayos de clics, deslizamiento,
   modales y scroll con dispositivos físicos.
+
+## Cierre de sesión explícito Android piloto (siguiente bloque)
+
+- La web original conserva el mismo botón `.galaxySettingsRow.logout`
+  y su petición `POST /api/auth/logout`. El adaptador JavaScript que **solo
+  existe dentro de nativePilot** escucha el clic, sin interceptar ni reescribir
+  `fetch`. Envía `beginLogout(nonce)` a Kotlin y oculta el overlay.
+- `NativePhotoOverlayController.revokeSessionOnExplicitLogout()` esconde
+  la superficie nativa, borra los Bitmap en RAM e invalida la prueba
+  `NativeGallerySessionFreshness` antes de eliminar únicamente archivos
+  `.thumb` y temporales de las dos carpetas propias del piloto (48/64 MiB).
+  Tras ello, descargas pendientes de la sesión anterior dejan de poder
+  escribir si no se activa otra sesión. **No se vacía la caché oficial,
+  almacenamiento de sincronización offline, Google Drive, originales, ni
+  almacenamiento de la galería del dispositivo**.
+- Al mandar la aplicación piloto al fondo, se ocultan los píxeles privados,
+  se vacía su caché de bitmaps RAM y caduca la autorización del gateway,
+  **sin eliminar** bytes privados del disco.
+- Pruebas Kotlin simulan cierre de sesión, escritura en vuelo, nueva
+  sesión y archivos de sincronización adyacentes que deben seguir intactos.
+- Advertencia crítica: Cloudflare usa actualmente cookies firmadas sin lista
+  central de tokens revocados. Cerrar sesión borra la cookie en el navegador,
+  pero no revoca de manera central los tokens que alguien pudiera conservar.
+  Antes de producción es necesario diseñar e implementar una revocación real
+  de sesiones (del lado servidor) y ensayos de cambio de usuario/dispositivo.
+- También requiere prueba física del cierre de sesión bajo mala conexión y
+  bloqueo de peticiones anteriores durante el intervalo entre clic y respuesta.
+  **No considerar todavía resuelto el hito de seguridad extremo a extremo**.
