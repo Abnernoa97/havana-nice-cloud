@@ -16,6 +16,9 @@ routes=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryRouteP
 image_store=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryImageStore.kt").read_text()
 bitmap_engine=(root/"android/app/src/main/java/com/havananice/cloud/NativePhotoBitmapEngine.kt").read_text()
 identity=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryImageIdentity.kt").read_text()
+security=(root/"android/app/src/main/java/com/havananice/cloud/NativeGallerySessionFreshness.kt").read_text()
+image_overlay=(root/"android/app/src/main/java/com/havananice/cloud/NativePhotoOverlayController.kt").read_text()
+chrome_policy=(root/"android/app/src/main/java/com/havananice/cloud/NativePhotoChromeTouchPolicy.kt").read_text()
 video=(root/"android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt").read_text()
 video_policy=(root/"android/app/src/main/java/com/havananice/cloud/NativeVideoCachePolicy.kt").read_text()
 video_timing=(root/"android/app/src/main/java/com/havananice/cloud/NativeVideoStartupTiming.kt").read_text()
@@ -58,6 +61,14 @@ assert 'NativePhotoDecodeSizing.sampleSize(' in bitmap_engine
 assert 'requestCachedPreview(' in bitmap_engine
 assert 'ThreadPoolExecutor(' in bitmap_engine
 assert 'NativeGalleryRoutePolicy.Tier.DISPLAY_PREVIEW' in bitmap_engine
+assert 'privateImages.authorization.recentlyAuthorized(session)' in engine
+assert 'privateImages.authorization.revoke(session)' in engine
+assert 'privateImages.authorization.verifiedByAuthenticatedResponse(session)' in engine
+assert 'imageStore.authorization.recentlyAuthorized(session)' in bitmap_engine
+assert 'recentlyAuthorized(candidate: String)' in security
+assert 'NativePhotoChromeTouchPolicy.shouldPassToWeb(' in image_overlay
+assert 'webView.dispatchTouchEvent(event)' in image_overlay
+assert 'topFraction + bottomFraction >= 0.7' in chrome_policy
 assert 'if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED' in video
 assert 'recoverTransientVideoOnce(error)' in video
 assert 'networkRecoveryAttemptedKeys.add(video.key)' in video
