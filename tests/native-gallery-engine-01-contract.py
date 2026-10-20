@@ -61,7 +61,15 @@ assert 'NativePhotoDecodeSizing.sampleSize(' in bitmap_engine
 assert 'requestCachedPreview(' in bitmap_engine
 assert 'ThreadPoolExecutor(' in bitmap_engine
 assert 'NativeGalleryRoutePolicy.Tier.DISPLAY_PREVIEW' in bitmap_engine
-assert 'privateImages.authorization.recentlyAuthorized(session)' in engine
+assert 'privateImages.verifier.verifyWhenStale(session, cookies)' in engine
+assert 'NativeGalleryAuthVerifier(' in image_store
+verifier=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryAuthVerifier.kt").read_text()
+auth_status=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryAuthStatusPolicy.kt").read_text()
+assert '"/api/auth/status"' in verifier
+assert 'followRedirects(false)' in verifier
+assert 'response.peekBody(512).string()' in verifier
+assert 'NativeGalleryAuthStatusPolicy.permits(' in verifier
+assert '"authenticated"' in auth_status
 assert 'privateImages.authorization.revoke(session)' in engine
 assert 'privateImages.authorization.verifiedByAuthenticatedResponse(session)' in engine
 assert 'imageStore.authorization.recentlyAuthorized(session)' in bitmap_engine
