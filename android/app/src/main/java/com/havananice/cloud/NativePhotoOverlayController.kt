@@ -24,22 +24,32 @@ internal class NativePhotoOverlayController(
 ) {
     private val engine = NativePhotoBitmapEngine(activity.applicationContext)
     private val surface = object : NativePhotoGestureView(activity) {
+        private var visibleTopFraction = 0.0
+        private var visibleBottomFraction = 0.0
+
+        fun setChromeFractions(top: Double, bottom: Double) {
+            visibleTopFraction = top
+            visibleBottomFraction = bottom
+            invalidate()
+        }
+
         override fun onDraw(canvas: Canvas) {
             canvas.save()
-            // Do not overpaint WebView's existing upper/lower controls.
-            val top = (68f * resources.displayMetrics.density).toInt()
-            val bottom = (92f * resources.displayMetrics.density).toInt()
+            // Use actual React toolbar bounds rather than guessed dp heights.
+            // If geometry cannot be measured, Android never activates.
+            val top = (height * visibleTopFraction).toInt().coerceIn(0, height)
+            val bottom = (height * visibleBottomFraction).toInt().coerceIn(0, height)
             canvas.clipRect(0, top, width, (height - bottom).coerceAtLeast(top))
             super.onDraw(canvas)
             canvas.restore()
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            val top = 68f * resources.displayMetrics.density
-            val bottom = 92f * resources.displayMetrics.density
+            val top = (height * visibleTopFraction).toFloat()
+            val bottom = (height * visibleBottomFraction).toFloat()
             if (event.actionMasked == MotionEvent.ACTION_DOWN &&
                 (event.y < top || event.y > height - bottom)) {
-                return false // Original WebView receives the user's tap.
+                return false // Real WebView buttons remain interactive.
             }
             return super.onTouchEvent(event)
         }
@@ -64,7 +74,18 @@ internal class NativePhotoOverlayController(
         ))
     }
 
-    fun show(exactPreviewUrl: String) {
+    fun show(
+        exactPreviewUrl: String,
+        cssViewportHeight: Double,
+        cssTop: Double,
+        cssBottom: Double,
+    ) {
+        // Dimensions originate from actual existing WebView elements and
+        // are independently range-checked by the JS interface.
+        if (cssViewportHeight <= 0) return
+        surface.setChromeFractions(
+            cssTop / cssViewportHeight, cssBottom / cssViewportHeight,
+        )
         generation++
         pending?.cancel(true)
         pending = null
