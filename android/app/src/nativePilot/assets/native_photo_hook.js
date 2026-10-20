@@ -139,13 +139,40 @@
     }
   });
 
-  const watcher = new MutationObserver(schedule);
-  watcher.observe(document.documentElement, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: ['class', 'src'],
-  });
+  // A document-wide observer of EVERY class mutation creates needless work
+  // while the user browses albums, searches, uploads or runs AI. Observe
+  // structural changes globally, but photo class/src changes ONLY while the
+  // fullscreen viewer exists. No polling and no extra media requests.
+  let viewerWatcher = null;
+  let watchedViewer = null;
+  let watchedCarousel = null;
+  function onCarouselScroll() {
+    if (currentUrl) withdraw(); // never leave a stale native photo on a new slide
+    schedule();
+  }
+  function bindViewer() {
+    const viewer = document.querySelector('.mediaViewerScreen');
+    if (viewer === watchedViewer) return;
+    if (viewerWatcher) viewerWatcher.disconnect();
+    if (watchedCarousel) watchedCarousel.removeEventListener('scroll', onCarouselScroll);
+    watchedViewer = viewer;
+    watchedCarousel = viewer && viewer.querySelector('.mediaCarousel');
+    viewerWatcher = null;
+    if (watchedViewer) {
+      viewerWatcher = new MutationObserver(schedule);
+      viewerWatcher.observe(watchedViewer, {
+        subtree: true, childList: true,
+        attributes: true, attributeFilter: ['class', 'src'],
+      });
+      if (watchedCarousel) {
+        watchedCarousel.addEventListener('scroll', onCarouselScroll, {passive:true});
+      }
+    } else withdraw();
+    schedule();
+  }
+  const structureWatcher = new MutationObserver(bindViewer);
+  structureWatcher.observe(document.body, {subtree:true, childList:true});
+  bindViewer();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) withdraw();
     else schedule();
@@ -154,7 +181,9 @@
   window.addEventListener('resize', schedule, {passive:true});
   window.addEventListener('pagehide', () => {
     destroyed = true;
-    watcher.disconnect();
+    structureWatcher.disconnect();
+    if (viewerWatcher) viewerWatcher.disconnect();
+    if (watchedCarousel) watchedCarousel.removeEventListener('scroll', onCarouselScroll);
     withdraw();
   });
   schedule();
