@@ -71,6 +71,11 @@ assert 'webView.dispatchTouchEvent(event)' in image_overlay
 assert 'topFraction + bottomFraction >= 0.7' in chrome_policy
 assert 'revokeAndErasePilotImageEntries()' in image_overlay
 assert 'clearOwnEntriesOnLogout()' in image_store
+assert 'NativePhotoLogoutGuard()' in image_store
+assert 'loggedOut.block(NativeGalleryImageIdentity.session(cookieHeader))' in image_store
+assert 'privateImages.mayUseNativeCache(session)' in engine
+assert 'privateImages.mayUseNativeCache(session)' in (root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryWebViewClient.kt").read_text()
+assert 'imageStore.mayUseNativeCache(session)' in bitmap_engine
 assert 'suspendAuthorization()' in image_store
 assert 'fun beginLogout(authorization: String)' in (root/"android/app/src/main/java/com/havananice/cloud/NativePhotoBridge.kt").read_text()
 assert 'nativePhotoOverlay?.revokeSessionOnExplicitLogout()' in main
