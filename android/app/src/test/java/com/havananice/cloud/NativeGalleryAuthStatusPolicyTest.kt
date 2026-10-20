@@ -21,6 +21,8 @@ class NativeGalleryAuthStatusPolicyTest {
             Triple(200, """{"authenticated":1}""", "application/json"),
             Triple(200, """{"configured":true}""", "application/json"),
             Triple(200, """{"message":"authenticated":true}""", "application/json"),
+            Triple(200, """{"authenticated":false,"nested":{"authenticated":true}}""", "application/json"),
+            Triple(200, """{"authenticated":false,"authenticated":true}""", "application/json"),
             Triple(401, """{"authenticated":true}""", "application/json"),
             Triple(302, """{"authenticated":true}""", "application/json"),
             Triple(200, """{"authenticated":true}""", "text/html"),
