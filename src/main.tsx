@@ -1,4 +1,4 @@
-import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, StrictMode, memo, TouchEvent as ReactTouchEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
@@ -860,7 +860,7 @@ type LocalThumbnailPermission = 'online' | 'offline' | 'pending' | null;
  * Offline thumbnails require the user's existing opt-in/saved snapshot.
  * Missing/unverified images retain the exact original network fallback.
  */
-function GalleryThumbnail({
+const GalleryThumbnail = memo(function GalleryThumbnail({
   item,
   localMode,
   authenticatedItem,
@@ -1008,7 +1008,7 @@ function GalleryThumbnail({
       onError={handleError}
     />
   );
-}
+});
 
 type PublicPage = 'ABOUT' | 'PRIVACY' | 'TERMS';
 
