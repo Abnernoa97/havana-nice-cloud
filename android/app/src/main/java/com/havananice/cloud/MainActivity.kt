@@ -22,10 +22,12 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.work.WorkManager
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var nativePhotoOverlay: NativePhotoOverlayController? = null
+    private val nativePhotoSecret = UUID.randomUUID().toString()
     private var pendingFolderKey: String? = null
     private var pendingFolderName: String = "RAÍZ"
 
@@ -68,7 +70,7 @@ class MainActivity : ComponentActivity() {
             flush()
         }
 
-        val nativeGalleryClient = NativeGalleryWebViewClient(applicationContext)
+        val nativeGalleryClient = NativeGalleryWebViewClient(applicationContext, nativePhotoSecret)
         // Android's Service Worker may fetch the exact same thumbnail URLs.
         // The pilot routes those requests through the SAME protected native
         // engine; official debug/release builds never install this hook.
@@ -115,7 +117,7 @@ class MainActivity : ComponentActivity() {
             )
             if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
                 addJavascriptInterface(
-                    NativePhotoBridge(this@MainActivity),
+                    NativePhotoBridge(this@MainActivity, nativePhotoSecret),
                     "HavanaNativePhotos",
                 )
             }
@@ -222,9 +224,14 @@ class MainActivity : ComponentActivity() {
     }
 
     // Calls from NativePhotoBridge arrive on the Android UI thread.
-    fun showNativePhotoPreview(url: String) {
+    fun showNativePhotoPreview(
+        url: String,
+        cssViewportHeight: Double,
+        cssTop: Double,
+        cssBottom: Double,
+    ) {
         if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) return
-        nativePhotoOverlay?.show(url)
+        nativePhotoOverlay?.show(url, cssViewportHeight, cssTop, cssBottom)
     }
 
     fun hideNativePhotoPreview() {
