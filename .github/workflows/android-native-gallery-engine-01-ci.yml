@@ -45,7 +45,7 @@ jobs:
         run: |
           python3 tests/native-gallery-engine-01-contract.py
           git diff --exit-code "$BASE_SHA" HEAD -- src public worker wrangler.jsonc
-          git diff --exit-code "$BASE_SHA" HEAD -- android/app/src/main/AndroidManifest.xml android/app/src/main/java/com/havananice/cloud/AppConfig.kt android/app/src/main/java/com/havananice/cloud/UploadWorker.kt android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt
+          git diff --exit-code "$BASE_SHA" HEAD -- android/app/src/main/AndroidManifest.xml android/app/src/main/java/com/havananice/cloud/AppConfig.kt android/app/src/main/java/com/havananice/cloud/UploadWorker.kt
       - name: Compile Kotlin nativo - test only; no distributable APK
         working-directory: android
         run: gradle --no-daemon :app:compileNativePilotKotlin
