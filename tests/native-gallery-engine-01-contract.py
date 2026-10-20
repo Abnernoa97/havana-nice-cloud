@@ -69,6 +69,12 @@ assert 'recentlyAuthorized(candidate: String)' in security
 assert 'NativePhotoChromeTouchPolicy.shouldPassToWeb(' in image_overlay
 assert 'webView.dispatchTouchEvent(event)' in image_overlay
 assert 'topFraction + bottomFraction >= 0.7' in chrome_policy
+assert 'revokeAndErasePilotImageEntries()' in image_overlay
+assert 'clearOwnEntriesOnLogout()' in image_store
+assert 'suspendAuthorization()' in image_store
+assert 'fun beginLogout(authorization: String)' in (root/"android/app/src/main/java/com/havananice/cloud/NativePhotoBridge.kt").read_text()
+assert 'nativePhotoOverlay?.revokeSessionOnExplicitLogout()' in main
+assert 'nativePhotoOverlay?.suspendPrivateImageDisplay()' in main
 assert 'if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED' in video
 assert 'recoverTransientVideoOnce(error)' in video
 assert 'networkRecoveryAttemptedKeys.add(video.key)' in video
