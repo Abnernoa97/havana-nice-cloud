@@ -69,7 +69,7 @@ assert 'recentlyAuthorized(candidate: String)' in security
 assert 'NativePhotoChromeTouchPolicy.shouldPassToWeb(' in image_overlay
 assert 'webView.dispatchTouchEvent(event)' in image_overlay
 assert 'topFraction + bottomFraction >= 0.7' in chrome_policy
-assert 'revokeAndErasePilotImageEntries()' in image_overlay
+assert 'revokeAndErasePilotImageEntries(cookieHeader)' in image_overlay
 assert 'clearOwnEntriesOnLogout()' in image_store
 assert 'NativePhotoLogoutGuard()' in image_store
 assert 'loggedOut.block(NativeGalleryImageIdentity.session(cookieHeader))' in image_store
