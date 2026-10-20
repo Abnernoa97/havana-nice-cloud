@@ -13,7 +13,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
 import java.io.PushbackInputStream
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
@@ -59,13 +58,13 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         }.getOrNull().orEmpty()
         if (cookies.isBlank()) return null
 
-        val session = sha256(cookies)
+        val session = NativeGalleryImageIdentity.session(cookies)
         val cache = privateImages.forTier(tier)
         cache.setSession(session)
         val url = request.url.toString()
         // Include the image tier, exact versioned URL and cookie session
         // fingerprint: previews may never masquerade as album thumbnails.
-        val key = sha256("hn-native-image-v2|${tier.name}|$session|$url")
+        val key = NativeGalleryImageIdentity.imageKey(tier, session, url)
 
         val cached = cache.read(key, session)
         if (cached != null) {
@@ -210,10 +209,6 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
             else -> null
         }
     }
-
-    private fun sha256(text: String): String = MessageDigest.getInstance("SHA-256")
-        .digest(text.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
 
     companion object {
         private const val MAX_PREVIEW_BYTES = 6 * 1024 * 1024
