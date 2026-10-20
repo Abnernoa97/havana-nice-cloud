@@ -71,6 +71,25 @@ class NativeGalleryThumbCacheTest {
         }
     }
 
+    @Test fun explicitLogoutPurgesOnlyPilotImagesAndRejectsOldDownloads() {
+        val root = folder.newFolder("only-native-pilot-images")
+        val unrelated = folder.newFile("offline-catalog-do-not-touch")
+        unrelated.writeText("private offline library must remain")
+        val cache = NativeGalleryThumbCache(root)
+        cache.setSession("session-before-logout")
+        cache.write(keyA, byteArrayOf(1, 2, 3), "session-before-logout")
+        assertNotNull(cache.read(keyA, "session-before-logout"))
+        cache.clearOwnEntriesOnLogout()
+        assertNull(cache.read(keyA, "session-before-logout"))
+        assertTrue(root.listFiles().orEmpty().none { it.name.endsWith(".thumb") })
+        cache.write(keyB, byteArrayOf(8, 9), "session-before-logout")
+        assertFalse(root.resolve("$keyB.thumb").exists())
+        assertEquals("private offline library must remain", unrelated.readText())
+        cache.setSession("session-after-login")
+        cache.write(keyA, byteArrayOf(4, 5), "session-after-login")
+        assertArrayEquals(byteArrayOf(4, 5), cache.read(keyA, "session-after-login"))
+    }
+
     @Test fun neverStoresOriginalSizedMedia() {
         val cache = NativeGalleryThumbCache(folder.newFolder("private-four"))
         cache.setSession("only-one")
