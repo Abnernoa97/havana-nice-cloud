@@ -43,8 +43,8 @@ assert '48L * 1024 * 1024' in cache
 assert '45_000L' in cache
 assert 'context.cacheDir' in engine
 # Search Kotlin executable text, not explanatory comments in safety docs.
-executable = re.sub(r'/\\*.*?\\*/', '', main+engine+cache, flags=re.DOTALL)
-executable = re.sub(r'//[^\\n]*', '', executable)
+executable = re.sub(r'/\*.*?\*/', '', main+engine+cache, flags=re.DOTALL)
+executable = re.sub(r'/\*.*?\*/', '', main+engine+cache, flags=re.DOTALL)
 for dangerous in ['MediaStore', 'Environment.DIRECTORY_PICTURES', 'Environment.DIRECTORY_DCIM',
                   'publicDownloads','clearAllOfflineData','deleteDatabase','removeAllCookies',
                   'getExternalFilesDir', 'contentResolver.delete','https://drive.google.com']:
