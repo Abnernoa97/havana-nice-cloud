@@ -29,6 +29,15 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
     private val privateCache = NativeGalleryThumbCache(
         File(context.cacheDir, "hn-native-gallery-thumbs-pilot-v1"),
     )
+    // The display preview is NOT an original; it is the server's image-only
+    // /preview response, kept separately with a bounded and evictable budget.
+    // No MediaStore or public gallery. Nothing is downloaded speculatively.
+    private val displayPreviewCache = NativeGalleryThumbCache(
+        File(context.cacheDir, "hn-native-gallery-previews-pilot-v1"),
+        maxBytes = 64L * 1024 * 1024,
+        ttlMs = 10L * 60L * 1000L,
+        maxEntryBytes = MAX_PREVIEW_BYTES,
+    )
     private val client = OkHttpClient.Builder()
         .followRedirects(false)
         .followSslRedirects(false)
@@ -42,13 +51,13 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         request: WebResourceRequest?,
     ): WebResourceResponse? = interceptThumbnail(request)
 
-    // The existing service worker uses this same native engine for its own
-    // actual image GETs, not for the application's offline-sync verification.
+    // The same gateway serves WebView and network-first Service Worker image
+    // GETs, but NEVER intercepts /content (full originals or videos).
     internal fun interceptThumbnail(request: WebResourceRequest?): WebResourceResponse? {
         if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED || request == null) return null
         if (Looper.myLooper() == Looper.getMainLooper()) return null
         if (request.isForMainFrame || request.method != "GET") return null
-        if (!isAllowedThumbnail(request.url)) return null
+        val tier = classifyImage(request.url) ?: return null
         if (request.requestHeaders.keys.any { it.equals("Range", ignoreCase = true) }) return null
         if (request.requestHeaders.entries.any {
             it.key.equals("x-hn-offline-sync", ignoreCase = true) && it.value == "1"
@@ -60,11 +69,14 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         if (cookies.isBlank()) return null
 
         val session = sha256(cookies)
-        privateCache.setSession(session)
+        val cache = if (tier == ImageTier.THUMBNAIL) privateCache else displayPreviewCache
+        cache.setSession(session)
         val url = request.url.toString()
-        val key = sha256("hn-native-thumb-v1|$session|$url")
+        // Include the image tier, exact versioned URL and cookie session
+        // fingerprint: previews may never masquerade as album thumbnails.
+        val key = sha256("hn-native-image-v2|${tier.name}|$session|$url")
 
-        val cached = privateCache.read(key, session)
+        val cached = cache.read(key, session)
         if (cached != null) {
             val format = imageType(cached) ?: return null
             return webImage(ByteArrayInputStream(cached), format)
@@ -122,13 +134,23 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
                 return@runCatching null
             }
 
+            val limit = if (tier == ImageTier.THUMBNAIL) {
+                NativeGalleryThumbCache.MAX_THUMBNAIL_BYTES
+            } else MAX_PREVIEW_BYTES
+            val cacheControl = response.header("Cache-Control").orEmpty().lowercase()
+            val isLegacyOriginal = response.header("x-hn-thumbnail-cache")
+                ?.equals("LEGACY-ORIGINAL", ignoreCase = true) == true
+            // The backend can occasionally return ORIGINAL bytes from its
+            // thumbnail route for old trashed media. Never persist those.
+            val mayStore = !isLegacyOriginal && !cacheControl.contains("no-store") &&
+                !cacheControl.contains("no-cache") && !cacheControl.contains("private, no-store")
             val stream = NativeGalleryStreamingBody(
                 source = source,
-                maxCacheBytes = NativeGalleryThumbCache.MAX_THUMBNAIL_BYTES,
+                maxCacheBytes = if (mayStore) limit else 0,
                 onComplete = { complete ->
-                    // A logout/account switch while a request is in flight
-                    // cannot populate another session's private cache.
-                    runCatching { privateCache.write(key, complete, session) }
+                    // An account switch during the request cannot authorize
+                    // a late write to the new session.
+                    if (mayStore) runCatching { cache.write(key, complete, session) }
                 },
                 onClose = { response.close() },
             )
@@ -142,11 +164,19 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         }.getOrNull()
     }
 
-    private fun isAllowedThumbnail(url: Uri): Boolean {
-        if (url.scheme != "https" || url.host != base.host) return false
-        if (url.port != base.port || url.encodedUserInfo != null || url.fragment != null) return false
-        val path = url.encodedPath ?: return false
-        return path.matches(Regex("^/api/media/[^/]+/thumbnail$"))
+    private enum class ImageTier { THUMBNAIL, DISPLAY_PREVIEW }
+
+    private fun classifyImage(url: Uri): ImageTier? {
+        if (url.scheme != "https" || url.host != base.host) return null
+        if (url.port != base.port || url.encodedUserInfo != null || url.fragment != null) return null
+        val path = url.encodedPath ?: return null
+        if (path.matches(Regex("^/api/media/[^/]+/thumbnail$"))) {
+            return ImageTier.THUMBNAIL
+        }
+        if (path.matches(Regex("^/api/media/[^/]+/preview$"))) {
+            return ImageTier.DISPLAY_PREVIEW
+        }
+        return null
     }
 
     private fun webImage(stream: java.io.InputStream, mime: String): WebResourceResponse {
@@ -186,6 +216,7 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         .joinToString("") { "%02x".format(it) }
 
     companion object {
+        private const val MAX_PREVIEW_BYTES = 6 * 1024 * 1024
         private val ACCEPTED_TYPES = setOf(
             "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif",
         )
