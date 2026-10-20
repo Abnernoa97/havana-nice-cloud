@@ -26,6 +26,7 @@ internal class NativePhotoOverlayController(
     private val surface = object : NativePhotoGestureView(activity) {
         private var visibleTopFraction = 0.0
         private var visibleBottomFraction = 0.0
+        private var gestureOwnedByWeb = false
 
         fun setChromeFractions(top: Double, bottom: Double) {
             visibleTopFraction = top
@@ -45,13 +46,25 @@ internal class NativePhotoOverlayController(
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            val top = (height * visibleTopFraction).toFloat()
-            val bottom = (height * visibleBottomFraction).toFloat()
-            if (event.actionMasked == MotionEvent.ACTION_DOWN &&
-                (event.y < top || event.y > height - bottom)) {
-                return false // Real WebView buttons remain interactive.
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                // Returning false here does NOT cause Android to redeliver the
+                // touch to a sibling WebView. Forward the COMPLETE gesture,
+                // using shared full-screen parent coordinates instead.
+                gestureOwnedByWeb = NativePhotoChromeTouchPolicy.shouldPassToWeb(
+                    event.y, height, visibleTopFraction, visibleBottomFraction,
+                )
             }
-            return super.onTouchEvent(event)
+            val useWeb = gestureOwnedByWeb
+            val handled = if (useWeb) {
+                webView.dispatchTouchEvent(event)
+            } else {
+                super.onTouchEvent(event)
+            }
+            if (event.actionMasked == MotionEvent.ACTION_UP ||
+                event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                gestureOwnedByWeb = false
+            }
+            return handled || useWeb
         }
     }
     private var generation = 0L
