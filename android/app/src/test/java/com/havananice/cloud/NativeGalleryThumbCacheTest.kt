@@ -26,6 +26,20 @@ class NativeGalleryThumbCacheTest {
         assertNull("Repeated reads must NOT indefinitely renew stale content", cache.read(keyA, "cookie-sha-a"))
     }
 
+    @Test fun defaultFiveMinuteRetentionServesReopenedAlbumsWithoutNewNetwork() {
+        var time = 1_000_000L
+        val cache = NativeGalleryThumbCache(
+            folder.newFolder("private-warm"), now = { time },
+        )
+        cache.setSession("same-session")
+        cache.write(keyA, byteArrayOf(1, 2, 3), "same-session")
+        time += 299_999L
+        assertArrayEquals(byteArrayOf(1, 2, 3), cache.read(keyA, "same-session"))
+        time += 2L
+        assertNull("Expiring the cache must not retain stale thumbnails forever",
+            cache.read(keyA, "same-session"))
+    }
+
     @Test fun sessionChangeErasesOnlyItsOwnNativeCacheAndRejectsInFlightWrites() {
         val root = folder.newFolder("private-two")
         val adjacent = folder.newFile("unrelated-private-data")
