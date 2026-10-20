@@ -40,7 +40,7 @@ assert '"Cache-Control" to "no-store"' in engine
 assert 'return null' in engine
 assert 'MAX_THUMBNAIL_BYTES = 3 * 1024 * 1024' in cache
 assert '48L * 1024 * 1024' in cache
-assert '45_000L' in cache
+assert '5L * 60L * 1000L' in cache
 assert 'context.cacheDir' in engine
 # Search Kotlin executable text, not explanatory comments in safety docs.
 executable = re.sub(r'/\*.*?\*/', '', main+engine+cache, flags=re.DOTALL)
