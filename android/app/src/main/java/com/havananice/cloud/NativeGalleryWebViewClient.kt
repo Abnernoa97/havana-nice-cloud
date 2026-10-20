@@ -3,6 +3,7 @@ package com.havananice.cloud
 import android.content.Context
 import android.net.Uri
 import android.os.Looper
+import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -78,9 +79,13 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
 
         val cached = cache.read(key, session)
         if (cached != null) {
-            val format = imageType(cached) ?: return null
-            return webImage(ByteArrayInputStream(cached), format)
+            val format = imageType(cached)
+            if (format != null) {
+                NativeGalleryPerfCounters.cacheResult(tier, true)
+                return webImage(ByteArrayInputStream(cached), format)
+            }
         }
+        NativeGalleryPerfCounters.cacheResult(tier, false)
 
         val httpRequest = Request.Builder()
             .url(url)
@@ -93,10 +98,12 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         // Never read the entire cold thumbnail before WebView can draw it.
         // The OkHttp response owns the stream until EOF/close from WebView.
         var openedResponse: okhttp3.Response? = null
+        val upstreamStartedAt = SystemClock.elapsedRealtime()
         return runCatching {
             val response = client.newCall(httpRequest).execute()
             openedResponse = response
             if (response.code != 200) {
+                NativeGalleryPerfCounters.upstreamFailure()
                 val code = response.code
                 response.close()
                 // Return original HTTP status to the existing PWA service
@@ -126,6 +133,11 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
                 val read = source.read(header, bytesRead, header.size - bytesRead)
                 if (read < 0) break
                 bytesRead += read
+            }
+            if (bytesRead > 0) {
+                NativeGalleryPerfCounters.firstByte(
+                    SystemClock.elapsedRealtime() - upstreamStartedAt,
+                )
             }
             val actual = imageType(header.copyOf(bytesRead))
             if (bytesRead > 0) source.unread(header, 0, bytesRead)
@@ -159,6 +171,7 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
                 openedResponse = null
             }
         }.onFailure {
+            NativeGalleryPerfCounters.upstreamFailure()
             // Signature/stream setup failure must never leak an HTTP socket.
             openedResponse?.close()
         }.getOrNull()
