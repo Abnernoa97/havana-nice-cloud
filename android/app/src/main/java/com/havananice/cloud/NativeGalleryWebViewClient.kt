@@ -11,21 +11,18 @@ import android.webkit.WebViewClient
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.PushbackInputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * Native Gallery Engine 01.
+ * Native Gallery Engine 01 (streaming pilot).
  *
- * Replaces ONLY the byte delivery for same-origin authenticated THUMBNAIL
- * image requests in the isolated nativePilot build. The existing React
- * markup, gestures, layout, routes, folders and displayed image URLs do not
- * change. A failure returns null to WebView's original network path.
- *
- * Not a second gallery, not access to MediaStore, and NOT enabled in debug
- * or release production variants.
+ * Intercepts ONLY existing same-origin authenticated thumbnail GETs. Cached
+ * bytes are served privately; cold images are streamed directly to WebView,
+ * NOT downloaded into an intermediate ByteArray before being displayed.
+ * The production Android build is disabled by feature flag, the UI unchanged.
  */
 internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
     private val base = Uri.parse(AppConfig.BASE_URL)
@@ -45,16 +42,18 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         request: WebResourceRequest?,
     ): WebResourceResponse? = interceptThumbnail(request)
 
-    // ServiceWorkerClient uses the SAME gate for network fetches made by
-    // the existing network-first PWA service worker in nativePilot only.
+    // The existing service worker uses this same native engine for its own
+    // actual image GETs, not for the application's offline-sync verification.
     internal fun interceptThumbnail(request: WebResourceRequest?): WebResourceResponse? {
         if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED || request == null) return null
-        // WebView normally invokes interception off the UI thread. Never
-        // accidentally run disk or network operations on the main thread.
         if (Looper.myLooper() == Looper.getMainLooper()) return null
         if (request.isForMainFrame || request.method != "GET") return null
         if (!isAllowedThumbnail(request.url)) return null
         if (request.requestHeaders.keys.any { it.equals("Range", ignoreCase = true) }) return null
+        if (request.requestHeaders.entries.any {
+            it.key.equals("x-hn-offline-sync", ignoreCase = true) && it.value == "1"
+        }) return null
+
         val cookies = runCatching {
             CookieManager.getInstance().getCookie(AppConfig.BASE_URL)
         }.getOrNull().orEmpty()
@@ -67,9 +66,8 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
 
         val cached = privateCache.read(key, session)
         if (cached != null) {
-            // The stored bytes must still pass image-format validation.
             val format = imageType(cached) ?: return null
-            return webImage(cached, format)
+            return webImage(ByteArrayInputStream(cached), format)
         }
 
         val httpRequest = Request.Builder()
@@ -80,41 +78,60 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
             .header("User-Agent", "HAVANA NICE CLOUD Android NativeGallery/01")
             .build()
 
+        // Never read the entire cold thumbnail before WebView can draw it.
+        // The OkHttp response owns the stream until EOF/close from WebView.
         return runCatching {
-            client.newCall(httpRequest).execute().use { response ->
-                if (response.code != 200) return@use null
-                val body = response.body ?: return@use null
-                val declaredMime = response.header("Content-Type")
-                    ?.substringBefore(';')?.trim()?.lowercase()
-                    ?: return@use null
-                if (declaredMime !in ACCEPTED_TYPES) return@use null
-                if (body.contentLength() > NativeGalleryThumbCache.MAX_THUMBNAIL_BYTES) {
-                    return@use null
-                }
-
-                val bytes = readLimitedImage(body.byteStream()) ?: return@use null
-                // A mislabeled HTML login page must not enter the native cache.
-                val actualMime = imageType(bytes) ?: return@use null
-                if (actualMime != declaredMime) return@use null
-
-                privateCache.write(key, bytes, session)
-                webImage(bytes, actualMime)
+            val response = client.newCall(httpRequest).execute()
+            if (response.code != 200) {
+                val code = response.code
+                response.close()
+                // Return original HTTP status to the existing PWA service
+                // worker (401/403/404 preserved, 5xx can use offline fallback),
+                // rather than issue an identical network request twice.
+                return@runCatching if (code in 400..599) webError(code) else null
             }
+            val body = response.body
+            if (body == null) {
+                response.close()
+                return@runCatching null
+            }
+            val declared = response.header("Content-Type")
+                ?.substringBefore(';')?.trim()?.lowercase()
+            if (declared !in ACCEPTED_TYPES) {
+                response.close()
+                return@runCatching null
+            }
+
+            // Reading only the fixed signature is enough to reject login HTML
+            // and malicious SVG. The remaining image bytes stream straight to
+            // WebView and are cached only if the entire body reaches EOF.
+            val source = PushbackInputStream(body.byteStream(), 16)
+            val header = ByteArray(16)
+            var bytesRead = 0
+            while (bytesRead < header.size) {
+                val read = source.read(header, bytesRead, header.size - bytesRead)
+                if (read < 0) break
+                bytesRead += read
+            }
+            val actual = imageType(header.copyOf(bytesRead))
+            if (bytesRead > 0) source.unread(header, 0, bytesRead)
+            if (actual == null || actual != declared) {
+                response.close()
+                return@runCatching null
+            }
+
+            val stream = NativeGalleryStreamingBody(
+                source = source,
+                maxCacheBytes = NativeGalleryThumbCache.MAX_THUMBNAIL_BYTES,
+                onComplete = { complete ->
+                    // A logout/account switch while a request is in flight
+                    // cannot populate another session's private cache.
+                    runCatching { privateCache.write(key, complete, session) }
+                },
+                onClose = { response.close() },
+            )
+            webImage(stream, actual)
         }.getOrNull()
-    }
-
-    private fun readLimitedImage(stream: java.io.InputStream): ByteArray? = stream.use {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (true) {
-            val amount = it.read(buffer)
-            if (amount < 0) break
-            if (out.size() + amount > NativeGalleryThumbCache.MAX_THUMBNAIL_BYTES) {
-                return@use null
-            }
-            out.write(buffer, 0, amount)
-        }
-        out.toByteArray().takeIf { it.isNotEmpty() }
     }
 
     private fun isAllowedThumbnail(url: Uri): Boolean {
@@ -124,26 +141,30 @@ internal class NativeGalleryWebViewClient(context: Context) : WebViewClient() {
         return path.matches(Regex("^/api/media/[^/]+/thumbnail$"))
     }
 
-    private fun webImage(bytes: ByteArray, mime: String): WebResourceResponse {
+    private fun webImage(stream: java.io.InputStream, mime: String): WebResourceResponse {
         return WebResourceResponse(
             mime, null, 200, "OK",
             mapOf(
                 "Cache-Control" to "no-store",
                 "X-Content-Type-Options" to "nosniff",
             ),
-            ByteArrayInputStream(bytes),
+            stream,
         )
     }
 
-    // The native decoder's header checks here reject HTML, SVG, JSON and
-    // arbitrary binary data before the WebView image renderer receives bytes.
+    private fun webError(code: Int) = WebResourceResponse(
+        "text/plain", "UTF-8", code, "Native thumbnail upstream",
+        mapOf("Cache-Control" to "no-store"),
+        ByteArrayInputStream(ByteArray(0)),
+    )
+
     private fun imageType(bytes: ByteArray): String? {
         if (bytes.size < 12) return null
         val prefix = bytes.take(12).map { it.toInt() and 0xff }
         return when {
             prefix[0] == 0xff && prefix[1] == 0xd8 && prefix[2] == 0xff -> "image/jpeg"
             prefix.take(8) == listOf(137,80,78,71,13,10,26,10) -> "image/png"
-            bytes.size >= 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+            String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
                 String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP" -> "image/webp"
             String(bytes, 0, 6, Charsets.US_ASCII) in listOf("GIF87a", "GIF89a") -> "image/gif"
             bytes.size >= 16 && String(bytes, 4, 8, Charsets.US_ASCII) in
