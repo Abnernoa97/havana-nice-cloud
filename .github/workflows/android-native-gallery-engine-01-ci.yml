@@ -45,6 +45,9 @@ jobs:
       - name: Compile nativePilot separately - NEVER build/publish official APK
         working-directory: android
         run: gradle --no-daemon :app:assembleNativePilot
+      - name: Native private thumbnail cache JVM security tests
+        working-directory: android
+        run: gradle --no-daemon :app:testNativePilotUnitTest
       - name: Check pilot APK present
         run: test -s android/app/build/outputs/apk/nativePilot/app-nativePilot.apk
       - name: Upload separate test APK only, quota permitting
