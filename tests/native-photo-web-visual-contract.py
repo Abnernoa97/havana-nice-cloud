@@ -15,6 +15,10 @@ original = subprocess.check_output(
     ["git", "show", f"{base}:src/main.tsx"], cwd=root, text=True,
 )
 current = (root / "src/main.tsx").read_text(encoding="utf-8")
+changed_src = subprocess.check_output(
+    ["git", "diff", "--name-only", base, "HEAD", "--", "src"], cwd=root, text=True,
+).splitlines()
+assert set(changed_src) <= {"src/main.tsx"}, "PWA source changes outside pilot viewer bridge"
 
 def section(source, start, end):
     pos = source.find(start)
