@@ -6,11 +6,14 @@ on:
       - 'native-gallery-lab/**'
       - '.github/workflows/native-gallery-lab-ci.yml'
 
+# The test APK may be stored ONLY as an unpublished draft asset in this private
+# repository when GitHub Actions artifact storage is exhausted.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-native-lab:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.number == 37
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -29,7 +32,7 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug
       - name: Confirm compiled APK exists
         run: test -s native-gallery-lab/app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload laboratory APK only (subject to GitHub storage quota)
+      - name: Upload laboratory APK (GitHub Actions storage quota permitting)
         id: lab_artifact
         continue-on-error: true
         uses: actions/upload-artifact@v4
@@ -38,18 +41,45 @@ jobs:
           path: native-gallery-lab/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-      - name: Record build versus delivery status
-        if: always()
+
+      - name: Deliver only as unpublished DRAFT release if artifact quota blocks upload
+        if: steps.lab_artifact.outcome == 'failure'
+        id: private_draft
         shell: bash
         env:
-          UPLOAD_OUTCOME: ${{ steps.lab_artifact.outcome }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "$UPLOAD_OUTCOME" = "success" ]; then
-            echo "### NATIVE GALLERY 01 — COMPILED, artifact AVAILABLE" >> "$GITHUB_STEP_SUMMARY"
-            echo "Private debug APK uploaded for the isolated test package only." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "### NATIVE GALLERY 01 — artifact NOT AVAILABLE" >> "$GITHUB_STEP_SUMMARY"
-            echo "Compilation is evaluated by the previous build step. GitHub artifact delivery failed (for example, storage quota); the test APK is not downloadable from this run." >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning title=Lab APK unavailable::The laboratory APK was not uploaded. Check GitHub Actions artifact quota. Never replace the official application."
+          set -euo pipefail
+          # No public repository, no published release, no production APK.
+          VISIBILITY="$(gh repo view "$GH_REPO" --json visibility --jq '.visibility')"
+          test "$VISIBILITY" = "PRIVATE" || { echo "::error::Refusing to upload test APK outside a private repo"; exit 1; }
+          SHORT_SHA="${HEAD_SHA:0:12}"
+          TAG="native-gallery-01-lab-${SHORT_SHA}"
+          APK="native-gallery-lab/app/build/outputs/apk/debug/app-debug.apk"
+          ASSET="HAVANA-CLOUD-NATIVE-GALLERY-01-LAB-debug.apk"
+          DRAFT="$(gh release view "$TAG" --json isDraft --jq '.isDraft' 2>/dev/null || true)"
+          if [ -z "$DRAFT" ]; then
+            gh release create "$TAG" --target "$HEAD_SHA" --draft --prerelease \
+              --title "Native Gallery 01 LAB - ${SHORT_SHA} (UNPUBLISHED)" \
+              --notes "Isolated Android sample app. Package com.havananice.cloud.nativegallerylab. No Google Drive, Cloudflare, photo permissions, or real content. Do not install over or replace HAVANA CLOUD 1.1.13. DO NOT PUBLISH or merge."
+          elif [ "$DRAFT" != "true" ]; then
+            echo "::error::Refusing upload: target release is already published."
+            exit 1
           fi
-          echo "No main merge, GitHub Release, Cloudflare deployment, installation or production Android modification." >> "$GITHUB_STEP_SUMMARY"
+          gh release upload "$TAG" "$APK#$ASSET" --clobber
+          echo "### Private APK delivery: unpublished DRAFT" >> "$GITHUB_STEP_SUMMARY"
+          echo "Tag: \`$TAG\`. Find under GitHub Releases > Drafts (repository collaborator access required)." >> "$GITHUB_STEP_SUMMARY"
+          echo "The draft is NOT published. The official package, branch main and backend remain untouched." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record build and distribution independently
+        if: always()
+        env:
+          UPLOAD_OUTCOME: ${{ steps.lab_artifact.outcome }}
+          DRAFT_OUTCOME: ${{ steps.private_draft.outcome }}
+        run: |
+          echo "### Native Gallery 01 distribution status" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Normal Actions artifact: $UPLOAD_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Unpublished private draft fallback: $DRAFT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          echo "- No merge of main, no public GitHub Release, no Cloudflare deployment and no production Android changes." >> "$GITHUB_STEP_SUMMARY"
