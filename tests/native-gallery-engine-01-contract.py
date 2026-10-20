@@ -13,7 +13,10 @@ engine=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryWebVie
 cache=(root/"android/app/src/main/java/com/havananice/cloud/NativeGalleryThumbCache.kt").read_text()
 pilot=(root/"android/app/src/nativePilot/AndroidManifest.xml").read_text()
 
-assert "webViewClient = NativeGalleryWebViewClient(this@MainActivity)" in main
+assert "val nativeGalleryClient = NativeGalleryWebViewClient(applicationContext)" in main
+assert "webViewClient = nativeGalleryClient" in main
+assert "ServiceWorkerController.getInstance().setServiceWorkerClient(" in main
+assert "nativeGalleryClient.interceptThumbnail(request)" in main
 assert "BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED" in engine
 assert "if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED || request == null) return null" in engine
 assert "applicationIdSuffix '.nativepilot'" in gradle
@@ -32,6 +35,8 @@ assert 'sha256(cookies)' in engine
 assert '.followRedirects(false)' in engine
 assert 'privateCache.write' in engine
 assert 'client.newCall' in engine
+assert 'internal fun interceptThumbnail(request: WebResourceRequest?)' in engine
+assert '"Cache-Control" to "no-store"' in engine
 assert 'return null' in engine
 assert 'MAX_THUMBNAIL_BYTES = 3 * 1024 * 1024' in cache
 assert '48L * 1024 * 1024' in cache
