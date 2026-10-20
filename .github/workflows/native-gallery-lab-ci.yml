@@ -22,12 +22,34 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - name: Confirm isolation and visual design contract
+        run: python3 native-gallery-lab/verify_contract.py
       - name: Compile isolated gallery (not official Android app)
         working-directory: native-gallery-lab
         run: gradle --no-daemon :app:assembleDebug
-      - uses: actions/upload-artifact@v4
+      - name: Confirm compiled APK exists
+        run: test -s native-gallery-lab/app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload laboratory APK only (subject to GitHub storage quota)
+        id: lab_artifact
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
         with:
           name: HAVANA-CLOUD-NATIVE-GALLERY-01-LAB-ONLY
           path: native-gallery-lab/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Record build versus delivery status
+        if: always()
+        shell: bash
+        env:
+          UPLOAD_OUTCOME: ${{ steps.lab_artifact.outcome }}
+        run: |
+          if [ "$UPLOAD_OUTCOME" = "success" ]; then
+            echo "### NATIVE GALLERY 01 — COMPILED, artifact AVAILABLE" >> "$GITHUB_STEP_SUMMARY"
+            echo "Private debug APK uploaded for the isolated test package only." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### NATIVE GALLERY 01 — artifact NOT AVAILABLE" >> "$GITHUB_STEP_SUMMARY"
+            echo "Compilation is evaluated by the previous build step. GitHub artifact delivery failed (for example, storage quota); the test APK is not downloadable from this run." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=Lab APK unavailable::The laboratory APK was not uploaded. Check GitHub Actions artifact quota. Never replace the official application."
+          fi
+          echo "No main merge, GitHub Release, Cloudflare deployment, installation or production Android modification." >> "$GITHUB_STEP_SUMMARY"
