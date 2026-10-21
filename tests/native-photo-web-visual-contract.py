@@ -63,6 +63,26 @@ assert "detail.selected !== currentUrl" in js
 assert "currentMode !== 'pilot'" in js
 assert "currentMode !== 'legacy'" in js
 assert "currentMode = pilotReady ? 'pilot' : 'legacy';" in js
+# IMG-07/08: native gesture completion can race React carousel navigation,
+# back, Details, Delete confirmation, or session changes. Every pilot action
+# must carry the selected preview URL, and JS must fail closed on stale state.
+assert 'val selected = visibleSelectedUrl' in host
+assert '"hn-native-photo-swipe"' in host
+assert '"hn-native-photo-tap"' in host
+assert '"hn-native-photo-zoom"' in host
+assert host.count('JSONObject.quote(selected)') >= 3
+assert 'if (direction != 0 && active && selected != null)' in host
+assert 'if (active && selected != null)' in host
+assert 'function ownsCurrentGesture(detail)' in js
+assert "detail.selected !== currentUrl" in js
+assert "const match = selectedPhoto();" in js
+assert 'const detail = event.detail || {};' in js
+assert js.count('!ownsCurrentGesture(') == 3
+assert 'function clearPilotZoom()' in js
+assert 'pilotAddedZoomClass = true' in js
+assert "clearPilotZoom();\n    if (currentUrl)" in js
+assert "if (detail.zoomed)" in js
+
 
 
 print("PASS: React, viewer controls and CSS byte-identical to stable main.")
