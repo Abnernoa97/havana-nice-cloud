@@ -148,8 +148,11 @@ function harness() {
     body:{},
     hidden:false,
     querySelector(selector) {
-      assert.equal(selector, '.mediaViewerScreen');
-      return viewerOpen ? viewer : null;
+      if (selector === '.mediaViewerScreen')
+        return viewerOpen ? viewer : null;
+      if (selector === '.mediaViewerScreen .mediaCarousel')
+        return viewerOpen ? carousel : null;
+      assert.fail('unknown document selector: ' + selector);
     },
     querySelectorAll(selector) {
       assert.equal(selector, '[aria-modal="true"]');
