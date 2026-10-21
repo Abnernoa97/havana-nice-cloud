@@ -16,6 +16,9 @@
   let currentGeometry = '';
   let currentSurface = null;
   let currentMode = 'none';
+  // A repeated URL is NOT the same viewer instance. Every withdraw advances
+  // this counter; delayed Android events from an earlier opening fail closed.
+  let currentFrameEpoch = 0;
   let pilotAddedZoomClass = false;
   let pilotZoomCarousel = null;
   let scheduled = false;
@@ -55,6 +58,7 @@
   }
 
   function withdraw() {
+    currentFrameEpoch++;
     clearPilotZoom();
     if (currentUrl) {
       currentUrl = '';
@@ -178,7 +182,8 @@
       pilotSignal('WINDOW', {
         selected: url, previous, next,
         height: geometry[0], top: geometry[1], bottom: geometry[2],
-        viewerVisible: true, modalVisible: false
+        viewerVisible: true, modalVisible: false,
+        frameEpoch: currentFrameEpoch
       });
     } else {
       native.showPreview(url, ...geometry, pilotSecret);
@@ -197,7 +202,9 @@
     // AFTER the viewer changes slides. Never hide the current WebView photo
     // when the callback refers to a stale image or a previous mode.
     if (detail.pilot === true) {
-      if (currentMode !== 'pilot' || detail.selected !== currentUrl) return;
+      if (currentMode !== 'pilot' ||
+          detail.selected !== currentUrl ||
+          detail.frameEpoch !== currentFrameEpoch) return;
       if (detail.active === true && currentSurface) {
         currentSurface.style.visibility = 'hidden';
       } else {
@@ -220,7 +227,9 @@
     // Reject delayed native actions if the React viewer has advanced, closed,
     // opened Details/Delete confirmation, or switched native overlays.
     if (detail.pilot === true) {
-      if (currentMode !== 'pilot' || detail.selected !== currentUrl) return false;
+      if (currentMode !== 'pilot' ||
+          detail.selected !== currentUrl ||
+          detail.frameEpoch !== currentFrameEpoch) return false;
     } else if (currentMode !== 'legacy') return false;
     const match = selectedPhoto(); // also fails closed for ANY visible modal
     return Boolean(match &&
