@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application
+        android:name=".NativePilotGalleryApplication"
         android:label="HAVANA CLOUD · NATIVO LAB"
         tools:replace="android:label" />
 </manifest>
