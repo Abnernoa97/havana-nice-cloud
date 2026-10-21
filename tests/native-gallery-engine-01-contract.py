@@ -74,6 +74,22 @@ assert 'privateImages.authorization.revoke(session)' in engine
 assert 'privateImages.authorization.verifiedByAuthenticatedResponse(session)' in engine
 assert 'imageStore.authorization.recentlyAuthorized(session)' in bitmap_engine
 assert 'recentlyAuthorized(candidate: String)' in security
+# Next-gen swipe code must exist ONLY in the experimental build variant.
+pilot_swipe_model=(root/"android/app/src/nativePilot/java/com/havananice/cloud/NativePilotSwipePhysics.kt").read_text()
+pilot_swipe_view=(root/"android/app/src/nativePilot/java/com/havananice/cloud/NativePilotPhotoSwipeView.kt").read_text()
+pilot_swipe_tests=(root/"android/app/src/test/java/com/havananice/cloud/NativePilotSwipePhysicsTest.kt").read_text()
+assert 'internal object NativePilotSwipePhysics' in pilot_swipe_model
+assert 'fun dragOffset(' in pilot_swipe_model
+assert 'fun destination(' in pilot_swipe_model
+assert 'internal class NativePilotPhotoSwipeView' in pilot_swipe_view
+assert 'override fun onDraw(canvas: Canvas)' in pilot_swipe_view
+assert 'MotionEvent.ACTION_MOVE' in pilot_swipe_view
+assert 'onMoveCommitted' in pilot_swipe_view
+assert 'followsFingerOnEveryMoveWithoutWaitingForRelease' in pilot_swipe_tests
+assert 'preventsSwipeIntoMissingOrUnverifiedNeighbors' in pilot_swipe_tests
+for forbidden in ('CookieManager', 'HttpURLConnection', 'MediaStore',
+                  'setContentView', 'startActivity', 'OkHttp', 'WebView'):
+    assert forbidden not in pilot_swipe_model + pilot_swipe_view, forbidden
 assert 'NativePhotoChromeTouchPolicy.shouldPassToWeb(' in image_overlay
 assert 'webView.dispatchTouchEvent(event)' in image_overlay
 assert 'topFraction + bottomFraction >= 0.7' in chrome_policy
