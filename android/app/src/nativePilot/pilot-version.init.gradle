@@ -1,0 +1,27 @@
+// Applies ONLY to Android build variant nativePilot. This script is passed
+// with gradle -I by the pilot release pipeline; it does not alter shared
+// build.gradle, any official APK, the production PWA or its signing.
+def cfg = new Properties()
+def cfgFile = new File(initscript.sourceFile.parentFile, 'pilot-version.properties')
+if (!cfgFile.isFile()) throw new GradleException('Missing private nativePilot version source')
+cfgFile.withInputStream { cfg.load(it) }
+def codeText = cfg.getProperty('versionCode', '').trim()
+def nameText = cfg.getProperty('versionName', '').trim()
+if (!(codeText ==~ /[1-9][0-9]*/)) throw new GradleException('Invalid nativePilot versionCode')
+def code = Integer.parseInt(codeText)
+if (code < 390001 || code > 2000000000) throw new GradleException('Unacceptable nativePilot versionCode')
+if (!(nameText ==~ /[A-Za-z0-9][A-Za-z0-9._-]{0,59}/)) throw new GradleException('Invalid nativePilot versionName')
+
+gradle.beforeProject { project ->
+    if (project.path != ':app') return
+    project.plugins.withId('com.android.application') {
+        def components = project.extensions.findByName('androidComponents')
+        if (components == null) throw new GradleException('AGP androidComponents missing for pilot')
+        components.onVariants(components.selector().withBuildType('nativePilot')) { variant ->
+            variant.outputs.each { output ->
+                output.versionCode.set(code)
+                output.versionName.set(nameText)
+            }
+        }
+    }
+}
