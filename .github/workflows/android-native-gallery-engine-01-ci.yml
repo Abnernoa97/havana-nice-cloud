@@ -48,6 +48,8 @@ jobs:
           git diff --exit-code "$BASE_SHA" HEAD -- android/app/src/main/AndroidManifest.xml android/app/src/main/java/com/havananice/cloud/AppConfig.kt android/app/src/main/java/com/havananice/cloud/UploadWorker.kt
       - name: Validate Android-only pilot adapter JavaScript syntax
         run: node --check android/app/src/nativePilot/assets/native_photo_hook.js
+      - name: Pilot-only viewer behavior smoke tests - NO device or network
+        run: node tests/nativepilot-adapter-smoke.cjs
       - name: Build current PWA visual layer - NO deployment
         run: |
           npm install --no-audit --no-fund
