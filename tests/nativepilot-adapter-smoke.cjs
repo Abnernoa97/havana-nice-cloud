@@ -220,9 +220,9 @@ function lastWindow(h) {
   assert.ok(line,'nativePilot did not publish its authorized window');
   return JSON.parse(line.split('::WINDOW::')[1]);
 }
-function ready(h,index,active=true) {
+function ready(h,index,active=true,frameEpoch=lastWindow(h).frameEpoch) {
   h.fire('hn-native-photo-ready',{
-    pilot:true,selected:photoUrls[index],active,
+    pilot:true,selected:photoUrls[index],active,frameEpoch,
   });
 }
 
@@ -233,37 +233,42 @@ function ready(h,index,active=true) {
   assert.equal(lastWindow(h).selected,photoUrls[0]);
   assert.equal(lastWindow(h).previous,null);
   assert.equal(lastWindow(h).next,photoUrls[1]);
+  const firstEpoch = lastWindow(h).frameEpoch;
+  assert.ok(Number.isSafeInteger(firstEpoch) && firstEpoch > 0);
   ready(h,0);
   assert.equal(h.photos[0].surface.style.visibility,'hidden');
-  h.fire('hn-native-photo-tap',{pilot:true,selected:photoUrls[0]});
+  h.fire('hn-native-photo-tap',{pilot:true,selected:photoUrls[0],frameEpoch:firstEpoch});
   assert.equal(h.clicks,1,'pilot tap should keep React controls');
-  h.fire('hn-native-photo-tap',{pilot:true,selected:photoUrls[2]});
+  h.fire('hn-native-photo-tap',{pilot:true,selected:photoUrls[2],frameEpoch:firstEpoch});
   assert.equal(h.clicks,1,'stale native tap must be ignored');
-  h.fire('hn-native-photo-swipe',{pilot:true,selected:photoUrls[2],direction:1});
+  h.fire('hn-native-photo-swipe',{pilot:true,selected:photoUrls[2],direction:1,frameEpoch:firstEpoch});
   assert.equal(h.carousel.scrollLeft,0,'stale swipe must be rejected');
-  h.fire('hn-native-photo-swipe',{pilot:true,selected:photoUrls[0],direction:1});
+  h.fire('hn-native-photo-swipe',{pilot:true,selected:photoUrls[0],direction:1,frameEpoch:firstEpoch});
   assert.equal(h.carousel.scrollLeft,360,'authorized native swipe should select next React slide');
   assert.equal(h.photos[0].surface.style.visibility,'','old WebView photo restored');
   h.flush();
   h.changeIndex(1);
   assert.equal(lastWindow(h).selected,photoUrls[1]);
-  ready(h,0);
+  const secondEpoch = lastWindow(h).frameEpoch;
+  assert.notEqual(secondEpoch,firstEpoch);
+  ready(h,0,true,firstEpoch);
   assert.equal(h.photos[1].surface.style.visibility,'','stale ready cannot hide new photo');
   ready(h,1);
   assert.equal(h.photos[1].surface.style.visibility,'hidden');
   h.modal(true);
   assert.equal(h.photos[1].surface.style.visibility,'','modal restores native-covered photo');
-  h.fire('hn-native-photo-tap',{pilot:true,selected:photoUrls[1]});
+  h.fire('hn-native-photo-tap',{pilot:true,selected:photoUrls[1],frameEpoch:secondEpoch});
   assert.equal(h.clicks,1,'modal blocks taps');
-  h.fire('hn-native-photo-swipe',{pilot:true,selected:photoUrls[1],direction:1});
+  h.fire('hn-native-photo-swipe',{pilot:true,selected:photoUrls[1],direction:1,frameEpoch:secondEpoch});
   assert.equal(h.carousel.scrollLeft,360,'modal blocks navigation');
 }
 
 {
   const h=harness();
   h.receive();
+  const frameEpoch = lastWindow(h).frameEpoch;
   ready(h,0);
-  h.fire('hn-native-photo-zoom',{pilot:true,selected:photoUrls[0],zoomed:true});
+  h.fire('hn-native-photo-zoom',{pilot:true,selected:photoUrls[0],zoomed:true,frameEpoch});
   assert.equal(h.carousel.classList.contains('photoZoomed'),true);
   h.closeViewer();
   assert.equal(h.photos[0].surface.style.visibility,'','Back restores hidden WebView photo immediately');
@@ -275,7 +280,8 @@ function ready(h,index,active=true) {
   const h=harness();
   h.receive();
   h.carousel.classList.add('photoZoomed'); // React owns this class already.
-  h.fire('hn-native-photo-zoom',{pilot:true,selected:photoUrls[0],zoomed:true});
+  const frameEpoch = lastWindow(h).frameEpoch;
+  h.fire('hn-native-photo-zoom',{pilot:true,selected:photoUrls[0],zoomed:true,frameEpoch});
   h.closeViewer();
   assert.equal(h.carousel.classList.contains('photoZoomed'),true,
     'pilot must not remove React-owned zoom class');
@@ -293,4 +299,33 @@ function ready(h,index,active=true) {
   assert.equal(h.logs.some(x=>x.includes('::WINDOW::')),false,
     'do not mount Canvas over ongoing React double-tap');
 }
-console.log('PASS: nativePilot adapter smoke tests: handshake, stale frames/gestures, modals, Back, zoom ownership.');
+{
+  // Closing and reopening EXACTLY the same photo must not accept the prior
+  // opening's delayed native events, even if selected URL matches.
+  const h=harness();
+  h.receive();
+  const previousEpoch = lastWindow(h).frameEpoch;
+  ready(h,0);
+  h.modal(true);
+  h.modal(false);
+  const currentEpoch = lastWindow(h).frameEpoch;
+  assert.notEqual(currentEpoch,previousEpoch);
+  ready(h,0,true,previousEpoch);
+  assert.equal(h.photos[0].surface.style.visibility,'',
+    'stale ready for the same URL must not hide the newly reopened photo');
+  h.fire('hn-native-photo-swipe',{
+    pilot:true,selected:photoUrls[0],frameEpoch:previousEpoch,direction:1,
+  });
+  assert.equal(h.carousel.scrollLeft,0,'stale previous-opening swipe rejected');
+  h.fire('hn-native-photo-tap',{
+    pilot:true,selected:photoUrls[0],frameEpoch:previousEpoch,
+  });
+  assert.equal(h.clicks,0,'stale previous-opening tap rejected');
+  ready(h,0,true,currentEpoch);
+  assert.equal(h.photos[0].surface.style.visibility,'hidden');
+  h.fire('hn-native-photo-swipe',{
+    pilot:true,selected:photoUrls[0],frameEpoch:currentEpoch,direction:1,
+  });
+  assert.equal(h.carousel.scrollLeft,360,'current opening swipe accepted');
+}
+console.log('PASS: nativePilot adapter smoke tests: handshake, stale frames/gestures, same-URL epoch, modals, Back, zoom ownership.');
