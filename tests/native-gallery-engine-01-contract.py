@@ -90,10 +90,10 @@ assert 'preventsSwipeIntoMissingOrUnverifiedNeighbors' in pilot_swipe_tests
 # Ignore explanatory comments: reject actual imports/usage, not a sentence
 # saying that this pilot-only component does NOT use WebView.
 pilot_executable = re.sub(
-    r'/\\*.*?\\*/', '', pilot_swipe_model + pilot_swipe_view,
+    r'/\*.*?\*/', '', pilot_swipe_model + pilot_swipe_view,
     flags=re.DOTALL,
 )
-pilot_executable = re.sub(r'//[^\\n]*', '', pilot_executable)
+pilot_executable = re.sub(r'//[^\n]*', '', pilot_executable)
 for forbidden in ('CookieManager', 'HttpURLConnection', 'MediaStore',
                   'setContentView', 'startActivity', 'OkHttp', 'WebView'):
     assert forbidden not in pilot_executable, forbidden
