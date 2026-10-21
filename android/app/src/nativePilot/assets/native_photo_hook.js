@@ -149,12 +149,15 @@
       return;
     }
     const geometry = [viewportHeight, top, bottom].map(n => Math.round(n * 10) / 10);
-    // If adjacent frames are not already decoded, keep the existing viewer.
+    // Neighbors do NOT need to be decoded by the WebView before the
+    // selected image can enter Canvas. They do need to exist in React's
+    // actual slide DOM with a verified versioned preview URL. A missing
+    // URL/virtualized slide remains a WebView-only case (no invented edge).
     const adjacent = index => {
-      if (index < 0 || index >= match.slides.length) return null;
+      if (index < 0 || index >= match.slides.length) return undefined;
       const neighbor = match.slides[index].querySelector(
-        '.photoSurface img.viewerImageDisplay.is-ready');
-      if (!neighbor || !neighbor.complete || !neighbor.naturalWidth) return undefined;
+        '.photoSurface img.viewerImageDisplay');
+      if (!neighbor) return undefined;
       const raw = neighbor.currentSrc || neighbor.src;
       try {
         const parsed = new URL(raw, location.href);
@@ -165,8 +168,13 @@
           parsed.searchParams.get('v') ? parsed.href : undefined;
       } catch { return undefined; }
     };
-    const previous = labNonce ? adjacent(match.index - 1) : null;
-    const next = labNonce ? adjacent(match.index + 1) : null;
+    const globalIndex = Math.round(carousel.scrollLeft / carousel.clientWidth);
+    const globalLast = Math.max(0,
+      Math.round(carousel.scrollWidth / carousel.clientWidth) - 1);
+    const previous = labNonce
+      ? (globalIndex > 0 ? adjacent(match.index - 1) : null) : null;
+    const next = labNonce
+      ? (globalIndex < globalLast ? adjacent(match.index + 1) : null) : null;
     const pilotReady = Boolean(labNonce && previous !== undefined && next !== undefined);
     const geometryKey = geometry.join(':') + (pilotReady ?
       ':pilot:' + previous + ':' + next : ':legacy');
