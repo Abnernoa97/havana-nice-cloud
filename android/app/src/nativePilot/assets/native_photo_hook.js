@@ -17,6 +17,7 @@
   let currentSurface = null;
   let currentMode = 'none';
   let pilotAddedZoomClass = false;
+  let pilotZoomCarousel = null;
   let scheduled = false;
   let destroyed = false;
   let scrolling = false;
@@ -43,11 +44,14 @@
   }
 
   function clearPilotZoom() {
-    if (pilotAddedZoomClass) {
-      const carousel = document.querySelector('.mediaViewerScreen .mediaCarousel');
-      if (carousel) carousel.classList.remove('photoZoomed');
+    // React may already have detached its viewer before our popstate handler
+    // executes. Retain only the carousel whose class WE added; never search
+    // a potentially different/new viewer or strip a React-owned zoom state.
+    if (pilotAddedZoomClass && pilotZoomCarousel) {
+      pilotZoomCarousel.classList.remove('photoZoomed');
     }
     pilotAddedZoomClass = false;
+    pilotZoomCarousel = null;
   }
 
   function withdraw() {
@@ -255,6 +259,7 @@
         if (!carousel.classList.contains('photoZoomed')) {
           carousel.classList.add('photoZoomed');
           pilotAddedZoomClass = true;
+          pilotZoomCarousel = carousel;
         }
       } else clearPilotZoom();
     } else {
