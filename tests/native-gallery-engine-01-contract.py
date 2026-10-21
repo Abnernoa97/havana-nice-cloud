@@ -87,9 +87,16 @@ assert 'MotionEvent.ACTION_MOVE' in pilot_swipe_view
 assert 'onMoveCommitted' in pilot_swipe_view
 assert 'followsFingerOnEveryMoveWithoutWaitingForRelease' in pilot_swipe_tests
 assert 'preventsSwipeIntoMissingOrUnverifiedNeighbors' in pilot_swipe_tests
+# Ignore explanatory comments: reject actual imports/usage, not a sentence
+# saying that this pilot-only component does NOT use WebView.
+pilot_executable = re.sub(
+    r'/\\*.*?\\*/', '', pilot_swipe_model + pilot_swipe_view,
+    flags=re.DOTALL,
+)
+pilot_executable = re.sub(r'//[^\\n]*', '', pilot_executable)
 for forbidden in ('CookieManager', 'HttpURLConnection', 'MediaStore',
                   'setContentView', 'startActivity', 'OkHttp', 'WebView'):
-    assert forbidden not in pilot_swipe_model + pilot_swipe_view, forbidden
+    assert forbidden not in pilot_executable, forbidden
 assert 'NativePhotoChromeTouchPolicy.shouldPassToWeb(' in image_overlay
 assert 'webView.dispatchTouchEvent(event)' in image_overlay
 assert 'topFraction + bottomFraction >= 0.7' in chrome_policy
