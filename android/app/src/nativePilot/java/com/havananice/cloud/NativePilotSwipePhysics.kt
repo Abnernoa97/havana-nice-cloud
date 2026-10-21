@@ -64,6 +64,32 @@ internal object NativePilotSwipePhysics {
         }
     }
 
+    /**
+     * Use the untouched React carousel when a DOM-confirmed neighbor exists,
+     * but its authorized bitmap has not arrived in the native cache.
+     * Unlike a native strip, this path changes pages ONLY on release; it
+     * never draws an empty neighbor or requests a network download.
+     */
+    fun missingNeighborFallback(
+        dragX: Float,
+        velocityX: Float,
+        viewportWidth: Float,
+        expectedPrevious: Boolean,
+        expectedNext: Boolean,
+        decodedPrevious: Boolean,
+        decodedNext: Boolean,
+    ): Destination {
+        val desired = destination(
+            dragX, velocityX, viewportWidth,
+            expectedPrevious, expectedNext,
+        )
+        return when (desired) {
+            Destination.PREVIOUS -> if (expectedPrevious && !decodedPrevious) desired else Destination.CURRENT
+            Destination.NEXT -> if (expectedNext && !decodedNext) desired else Destination.CURRENT
+            Destination.CURRENT -> Destination.CURRENT
+        }
+    }
+
     /** Target translation used by the native Canvas animator after ACTION_UP. */
     fun targetOffset(destination: Destination, viewportWidth: Float): Float {
         if (!viewportWidth.isFinite() || viewportWidth <= 0f) return 0f
