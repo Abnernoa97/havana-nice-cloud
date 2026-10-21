@@ -15,6 +15,7 @@
   let currentUrl = '';
   let currentGeometry = '';
   let currentSurface = null;
+  let currentMode = 'none';
   let scheduled = false;
   let destroyed = false;
   let scrolling = false;
@@ -44,10 +45,14 @@
     if (currentUrl) {
       currentUrl = '';
       currentGeometry = '';
+      currentMode = 'none';
       restoreSurface();
       pilotSignal('HIDE');
       native.hidePreview(pilotSecret);
-    } else restoreSurface();
+    } else {
+      currentMode = 'none';
+      restoreSurface();
+    }
   }
 
   function selectedPhoto() {
@@ -147,6 +152,7 @@
     currentUrl = url;
     currentGeometry = geometryKey;
     currentSurface = match.surface;
+    currentMode = pilotReady ? 'pilot' : 'legacy';
     if (pilotReady) {
       native.hidePreview(pilotSecret);
       pilotSignal('WINDOW', {
@@ -166,7 +172,23 @@
   }
 
   window.addEventListener('hn-native-photo-ready', event => {
-    if (event.detail && event.detail.active === true && currentSurface) {
+    const detail = event.detail || {};
+    // The pilot has a separate Canvas, and its bitmap callback can arrive
+    // AFTER the viewer changes slides. Never hide the current WebView photo
+    // when the callback refers to a stale image or a previous mode.
+    if (detail.pilot === true) {
+      if (currentMode !== 'pilot' || detail.selected !== currentUrl) return;
+      if (detail.active === true && currentSurface) {
+        currentSurface.style.visibility = 'hidden';
+      } else {
+        restoreSurface();
+      }
+      return;
+    }
+    // The original native overlay still uses the same event name. Its
+    // acknowledgements are relevant ONLY while the legacy path owns pixels.
+    if (currentMode !== 'legacy') return;
+    if (detail.active === true && currentSurface) {
       currentSurface.style.visibility = 'hidden';
     } else {
       restoreSurface();
