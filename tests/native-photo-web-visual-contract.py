@@ -106,6 +106,11 @@ assert 'missingNeighborFallback(' in pilot_view
 assert 'fun missingNeighborFallback(' in pilot_physics
 assert 'expectedPrevious && !decodedPrevious' in pilot_physics
 assert 'expectedNext && !decodedNext' in pilot_physics
+assert 'gesturePreviousDecoded = previous != null' in pilot_view
+assert 'gestureNextDecoded = next != null' in pilot_view
+assert 'gesturePreviousDecoded, gestureNextDecoded' in pilot_view
+assert 'val ownedByWeb = chromeGesture' in pilot_view
+assert 'return forwarded || ownedByWeb' in pilot_view
 
 assert "if (surface && (surface.classList.contains" in js
 
