@@ -20,6 +20,29 @@ class NativeVideoFailurePolicyTest {
         assertEquals(NativeVideoFailurePolicy.Action.MANUAL_DIAGNOSIS, decision(503, retried = true))
     }
 
+    @Test fun cloudflareRetryAfterSuppressesRepeatRequestOnQuotaExceeded() {
+        assertEquals(
+            NativeVideoFailurePolicy.Action.THROTTLED_WAIT,
+            NativeVideoFailurePolicy.classify(
+                httpStatus=503, retryAfterHeader="3600",
+            ),
+        )
+        assertEquals(
+            NativeVideoFailurePolicy.Action.THROTTLED_WAIT,
+            NativeVideoFailurePolicy.classify(
+                httpStatus=502, retryAfterHeader="Wed, 21 Oct 2026 00:00:00 GMT",
+            ),
+        )
+        assertEquals(
+            NativeVideoFailurePolicy.Action.RETRY_NETWORK_ONCE,
+            NativeVideoFailurePolicy.classify(httpStatus=503, retryAfterHeader=null),
+        )
+        assertEquals(
+            NativeVideoFailurePolicy.Action.RETRY_NETWORK_ONCE,
+            NativeVideoFailurePolicy.classify(httpStatus=503, retryAfterHeader=" "),
+        )
+    }
+
     @Test fun knownVivoHevcHdrCapabilityErrorDoesNotLoopRecreatingPlayer() {
         assertEquals(
             NativeVideoFailurePolicy.Action.DEVICE_DECODER_UNSUPPORTED,
