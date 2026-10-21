@@ -93,7 +93,8 @@ function harness() {
       },
       querySelector(selector) {
         if (selector === '.photoSurface') return surface;
-        if (selector === '.photoSurface img.viewerImageDisplay.is-ready') return image;
+        if (selector === '.photoSurface img.viewerImageDisplay.is-ready' ||
+            selector === '.photoSurface img.viewerImageDisplay') return image;
         assert.fail('unknown slide selector: ' + selector);
       },
     };
@@ -328,4 +329,39 @@ function ready(h,index,active=true,frameEpoch=lastWindow(h).frameEpoch) {
   });
   assert.equal(h.carousel.scrollLeft,360,'current opening swipe accepted');
 }
-console.log('PASS: nativePilot adapter smoke tests: handshake, stale frames/gestures, same-URL epoch, modals, Back, zoom ownership.');
+{
+  // A known neighboring slide can still have a pending WebView image
+  // decode. The pilot should show CURRENT first and request the cached
+  // neighbor independently, without waiting for is-ready/naturalWidth.
+  const h=harness();
+  h.photos[1].image.complete=false;
+  h.photos[1].image.naturalWidth=0;
+  h.receive();
+  assert.equal(lastWindow(h).selected,photoUrls[0]);
+  assert.equal(lastWindow(h).next,photoUrls[1],
+    'known pending neighbor is admitted without WebView decode');
+}
+{
+  // A virtualized/missing neighbor must NOT be treated as the last photo.
+  // React retains the whole navigation instead of a native false edge.
+  const h=harness();
+  const original=h.photos[1].slide.querySelector;
+  h.photos[1].slide.querySelector=function(selector) {
+    if (selector === '.photoSurface img.viewerImageDisplay') return null;
+    return original.call(this,selector);
+  };
+  h.receive();
+  assert.equal(h.logs.some(x=>x.includes('::WINDOW::')),false,
+    'a missing expected DOM neighbor must leave the legacy viewer active');
+  assert.ok(h.nativeActions.filter(x=>x.name==='show').length>=2);
+}
+{
+  // Do not trade the normal viewer for a foreign/invalid preview URL,
+  // even if the adjacent HTML image appears complete.
+  const h=harness();
+  h.photos[1].image.currentSrc='https://invalid.example.net/api/media/x/preview?v=1';
+  h.receive();
+  assert.equal(h.logs.some(x=>x.includes('::WINDOW::')),false,
+    'foreign neighbor does not enter private native cache');
+}
+console.log('PASS: nativePilot adapter smoke tests: current-first neighbors, fallback, stale frames/gestures, same-URL epoch, modals, Back, zoom ownership.');
