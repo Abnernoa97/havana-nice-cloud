@@ -69,6 +69,7 @@ internal class NativePilotGalleryHost private constructor(
     private val surface = NativePilotPhotoSwipeView(activity)
     private val jobs = mutableListOf<Future<*>>()
     private var active = false
+    private var visibleSelectedUrl: String? = null
     private var released = false
 
     private fun trustedDocument(): Boolean {
@@ -88,13 +89,23 @@ internal class NativePilotGalleryHost private constructor(
     }
 
     private fun hide() {
+        val previousSelected = if (active) visibleSelectedUrl else null
         lease.invalidate()
         jobs.forEach { it.cancel(true) }
         jobs.clear()
+        // Mark inactive BEFORE resetting native gestures: reset callbacks
+        // must not emit zoom events for an already-hidden viewer.
+        active = false
+        visibleSelectedUrl = null
         surface.visibility = View.GONE
         surface.clearPrivateFrames()
-        if (active) sendEvent("hn-native-photo-ready", "{\"active\":false}")
-        active = false
+        if (previousSelected != null) {
+            sendEvent(
+                "hn-native-photo-ready",
+                "{\"active\":false,\"pilot\":true,\"selected\":" +
+                    JSONObject.quote(previousSelected) + "}",
+            )
+        }
     }
 
     fun suspendPrivateFrames() {
@@ -183,9 +194,16 @@ internal class NativePilotGalleryHost private constructor(
                 window.previous?.let(decoded::get), current,
                 window.next?.let(decoded::get),
             )
+            // A delayed ready event is accepted by JS only for this same
+            // selected URL, never for a previous React carousel slide.
+            visibleSelectedUrl = window.selected
             surface.visibility = View.VISIBLE
             active = true
-            sendEvent("hn-native-photo-ready", "{\"active\":true}")
+            sendEvent(
+                "hn-native-photo-ready",
+                "{\"active\":true,\"pilot\":true,\"selected\":" +
+                    JSONObject.quote(window.selected) + "}",
+            )
         }
 
         for (url in urls) {
