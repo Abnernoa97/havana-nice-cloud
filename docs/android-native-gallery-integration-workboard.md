@@ -238,3 +238,21 @@ sesión, pendiente de control agregado global y revocación.
   ni garantiza que Cloudflare revocaría inmediatamente una cookie firmada.
 - Pruebas JVM cubren respuesta autenticada real, respuesta no autenticada,
   JSON mal formado, redirecciones, contenido HTML y valores falsificados.
+
+## Medición de red y retención de multimedia — iteración adicional
+
+- Media3 en `nativePilot` inspecciona ahora la cabecera
+  `Retry-After` devuelta por la ruta `/api/media/.../content`.
+  Un 503/502/5xx con espera indicada **no se reintenta 650ms después**:
+  se clasifica como saturación/espera. Un error transitorio sin cabecera
+  conserva el único reintento permitido. Evita sobrecargar aún más
+  Cloudflare cuando se alcanza una cuota; no altera Media3 oficial.
+- La comprobación de autorización de caché se ha optimizado usando el
+  endpoint ya publicado `/api/auth/status`; el verificador exige JSON
+  plano con `authenticated: true` explícito y rechaza campos anidados o
+  duplicados, respuestas HTML y redirecciones. Sólo se consulta al tener
+  imagen cacheada pero prueba de sesión vencida.
+- Ambas optimizaciones requieren todavía medición en Vivo/Samsung, revisión
+  de métricas Cloudflare y validación de sesiones revocadas del lado servidor
+  antes de producir una APK integrada. La reproducción HEVC/HDR de archivos
+  fuera de capacidades del decodificador sigue pendiente.
