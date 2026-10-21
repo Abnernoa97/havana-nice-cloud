@@ -35,6 +35,10 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
     private var previous: Bitmap? = null
     private var current: Bitmap? = null
     private var next: Bitmap? = null
+    // The DOM establishes whether a neighboring slide actually exists;
+    // the bitmap may become available only after we show the current frame.
+    private var expectedPrevious = false
+    private var expectedNext = false
     private var offsetX = 0f
     private var downX = 0f
     private var downY = 0f
@@ -142,7 +146,25 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
         invalidate()
     }
 
+    /**
+     * Record only DOM-verified neighbors. An absent neighbor is a real edge;
+     * a present but not decoded neighbor may use the old React carousel.
+     */
+    fun setExpectedNeighbors(before: Boolean, after: Boolean) {
+        expectedPrevious = before
+        expectedNext = after
+    }
+
+    /** Add authorized neighbors without resetting a moving/zoomed frame. */
+    fun updateNeighborFrames(before: Bitmap?, after: Bitmap?) {
+        previous = before
+        next = after
+        invalidate()
+    }
+
     fun clearPrivateFrames() {
+        expectedPrevious = false
+        expectedNext = false
         bindFrames(null, null, null)
     }
 
@@ -261,11 +283,31 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
                 tracker?.addMovement(event)
                 tracker?.computeCurrentVelocity(1000)
                 val velocity = tracker?.xVelocity ?: 0f
-                val destination = if (dragging) physics.destination(
+                // A cached neighbor animates through the native strip.
+                // A valid DOM neighbor without a cached bitmap must NOT trap
+                // swipes. Snap out to the original React carousel on release,
+                // instead of dragging an empty native page into view.
+                val nativeDestination = if (dragging) physics.destination(
                     offsetX, velocity, width.toFloat(),
                     previous != null, next != null,
                 ) else NativePilotSwipePhysics.Destination.CURRENT
-                settle(destination)
+                val fallbackDestination = if (dragging &&
+                    nativeDestination == NativePilotSwipePhysics.Destination.CURRENT) {
+                    physics.destination(
+                        event.x - downX, velocity, width.toFloat(),
+                        expectedPrevious, expectedNext,
+                    )
+                } else NativePilotSwipePhysics.Destination.CURRENT
+                val missingNeighbor = when (fallbackDestination) {
+                    NativePilotSwipePhysics.Destination.PREVIOUS -> previous == null
+                    NativePilotSwipePhysics.Destination.NEXT -> next == null
+                    NativePilotSwipePhysics.Destination.CURRENT -> false
+                }
+                if (missingNeighbor) {
+                    // The host restores the old viewer synchronously before
+                    // JS scrollTo; never attempt to animate an absent bitmap.
+                    onMoveCommitted?.invoke(fallbackDestination)
+                } else settle(nativeDestination)
                 tracker?.recycle()
                 tracker = null
                 return true
