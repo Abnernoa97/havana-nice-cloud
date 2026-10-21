@@ -407,4 +407,24 @@ function ready(h,index,active=true,frameEpoch=lastWindow(h).frameEpoch) {
   ready(h,0,true,resumed.frameEpoch);
   assert.equal(h.photos[0].surface.style.visibility,'hidden');
 }
-console.log('PASS: nativePilot adapter smoke tests: pause/resume, current-first neighbors, fallback, stale frames/gestures, same-URL epoch, modals, Back, zoom ownership.');
+{
+  // Some Android Activity pauses do not toggle document.hidden. The native
+  // lifecycle signal must re-arm authorization, not rely on visibilitychange.
+  const h=harness();
+  h.receive();
+  const before=lastWindow(h).frameEpoch;
+  ready(h,0);
+  h.fire('hn-native-pilot-resume');
+  h.flush();
+  const after=lastWindow(h).frameEpoch;
+  assert.notEqual(after,before,'Activity resume must invalidate old lease');
+  assert.equal(h.photos[0].surface.style.visibility,'',
+    'Activity resume restores original viewer while cache proof is checked');
+  ready(h,0,true,before);
+  assert.equal(h.photos[0].surface.style.visibility,'',
+    'stale Activity lease cannot hide same WebView photo');
+  ready(h,0,true,after);
+  assert.equal(h.photos[0].surface.style.visibility,'hidden',
+    'new Activity lease can re-enter Canvas after fresh cache proof');
+}
+console.log('PASS: nativePilot adapter smoke tests: Activity resume, visibility, current-first neighbors, fallback, stale frames/gestures, same-URL epoch, modals, Back, zoom ownership.');
