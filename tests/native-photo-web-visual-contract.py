@@ -125,6 +125,12 @@ assert 'sendEvent("hn-native-pilot-resume", "{}")' in host
 assert "window.addEventListener('hn-native-pilot-resume'" in js
 assert "document.addEventListener('visibilitychange'" in js
 assert 'if (!document.hidden) schedule();' in js
+# React controls/Android Back must preempt a pending native swipe animation;
+# viewport changes cannot keep stale Canvas geometry or private pixels.
+assert 'if (event.actionMasked == MotionEvent.ACTION_DOWN) {' in pilot_view
+assert 'animator?.cancel()\n                animator = null\n                offsetX = 0f' in pilot_view
+assert "window.addEventListener('resize', () => {" in js
+assert 'withdraw();\n    schedule();\n  }, {passive:true});' in js
 
 assert "if (surface && (surface.classList.contains" in js
 
