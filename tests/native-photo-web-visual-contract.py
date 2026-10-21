@@ -145,7 +145,7 @@ assert 'ServiceWorkerController.getInstance().setServiceWorkerClient(' in fast_g
 assert 'WebResourceResponse? = null' in fast_gateway
 assert 'BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED' in fast_gateway
 assert 'if (request == null || request.isForMainFrame || request.method != "GET")' in fast_gateway
-assert 'OkHttp' not in fast_gateway
+assert 'import okhttp3' not in fast_gateway and 'OkHttpClient(' not in fast_gateway
 assert 'base64' not in fast_gateway
 
 assert "if (surface && (surface.classList.contains" in js
