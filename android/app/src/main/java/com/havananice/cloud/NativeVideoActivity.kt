@@ -453,6 +453,21 @@ class NativeVideoActivity : ComponentActivity() {
         return null
     }
 
+    private fun videoRetryAfterHeader(error: Throwable): String? {
+        var cause: Throwable? = error
+        var depth = 0
+        while (cause != null && depth < 12) {
+            if (cause is HttpDataSource.InvalidResponseCodeException) {
+                return cause.headerFields.entries.firstOrNull {
+                    it.key.equals("retry-after", ignoreCase = true)
+                }?.value?.firstOrNull()?.takeIf { it.isNotBlank() }
+            }
+            cause = cause.cause
+            depth++
+        }
+        return null
+    }
+
     private fun recoverTransientVideoOnce(error: PlaybackException): Boolean {
         if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED || !::player.isInitialized) {
             return false
@@ -464,6 +479,7 @@ class NativeVideoActivity : ComponentActivity() {
             httpStatus = status,
             diagnostic = error.message.orEmpty(),
             retryAlreadyAttempted = previouslyAttempted,
+            retryAfterHeader = videoRetryAfterHeader(error),
         )
         VideoDiagnostics.mark(
             this,
