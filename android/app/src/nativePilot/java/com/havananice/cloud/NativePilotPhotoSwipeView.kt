@@ -221,6 +221,18 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
             )
         }
         if (chromeGesture) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                // Back, Details, Download and Delete always take precedence
+                // over a settling photo swipe. Cancel the animator before
+                // forwarding the COMPLETE chrome gesture to the WebView, so
+                // its delayed completion cannot navigate after React closes
+                // the original viewer.
+                animator?.cancel()
+                animator = null
+                offsetX = 0f
+                dragging = false
+                invalidate()
+            }
             val forwarded = onChromeTouch?.invoke(event) ?: false
             val ownedByWeb = chromeGesture
             if (event.actionMasked == MotionEvent.ACTION_UP ||
