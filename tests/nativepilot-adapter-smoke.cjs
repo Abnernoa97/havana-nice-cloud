@@ -427,4 +427,36 @@ function ready(h,index,active=true,frameEpoch=lastWindow(h).frameEpoch) {
   assert.equal(h.photos[0].surface.style.visibility,'hidden',
     'new Activity lease can re-enter Canvas after fresh cache proof');
 }
-console.log('PASS: nativePilot adapter smoke tests: Activity resume, visibility, current-first neighbors, fallback, stale frames/gestures, same-URL epoch, modals, Back, zoom ownership.');
+{
+  // A rotate/split-screen resize must immediately restore WebView pixels,
+  // retire the old bitmap lease, and re-measure before showing the Canvas.
+  const h=harness();
+  h.receive();
+  const originalEpoch=lastWindow(h).frameEpoch;
+  ready(h,0,true,originalEpoch);
+  assert.equal(h.photos[0].surface.style.visibility,'hidden');
+  h.fire('hn-native-photo-zoom',{
+    pilot:true,selected:photoUrls[0],frameEpoch:originalEpoch,zoomed:true,
+  });
+  assert.equal(h.carousel.classList.contains('photoZoomed'),true);
+  h.fire('resize');
+  assert.equal(h.photos[0].surface.style.visibility,'',
+    'rotation immediately restores the React photo');
+  assert.equal(h.carousel.classList.contains('photoZoomed'),false,
+    'rotation removes only nativePilot zoom ownership');
+  h.flush();
+  const newEpoch=lastWindow(h).frameEpoch;
+  assert.notEqual(newEpoch,originalEpoch,'resize requires a fresh preview lease');
+  ready(h,0,true,originalEpoch);
+  assert.equal(h.photos[0].surface.style.visibility,'',
+    'old-size frame cannot hide the resized WebView');
+  h.fire('hn-native-photo-swipe',{
+    pilot:true,selected:photoUrls[0],frameEpoch:originalEpoch,direction:1,
+  });
+  assert.equal(h.carousel.scrollLeft,0,
+    'late gesture from the old window size cannot move the carousel');
+  ready(h,0,true,newEpoch);
+  assert.equal(h.photos[0].surface.style.visibility,'hidden',
+    'the current-sized authorized Canvas can become visible');
+}
+console.log('PASS: nativePilot adapter smoke tests: rotation/resize, Activity resume, visibility, current-first neighbors, fallback, stale gestures, modals, Back and zoom ownership.');
