@@ -92,8 +92,9 @@ function harness() {
         return {left: index * carousel.clientWidth - carousel.scrollLeft, width: 360};
       },
       querySelector(selector) {
-        assert.equal(selector, '.photoSurface');
-        return surface;
+        if (selector === '.photoSurface') return surface;
+        if (selector === '.photoSurface img.viewerImageDisplay.is-ready') return image;
+        assert.fail('unknown slide selector: ' + selector);
       },
     };
     return {image,surface,slide};
