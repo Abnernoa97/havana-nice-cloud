@@ -91,6 +91,22 @@ assert "if (detail.zoomed)" in js
 # The original PWA owns pinch/double-tap while a photo is already enlarged.
 assert "surface.classList.contains('is-zoomed')" in js
 assert "surface.classList.contains('is-tap-animating')" in js
+
+# IMG-05 / IMG-07: draw the authorized CURRENT bitmap before optional
+# neighboring decodes; absent neighbors fall back to the original React
+# carousel instead of creating empty native pages or extra cloud traffic.
+pilot_view = (root / "android/app/src/nativePilot/java/com/havananice/cloud/NativePilotPhotoSwipeView.kt").read_text()
+pilot_physics = (root / "android/app/src/nativePilot/java/com/havananice/cloud/NativePilotSwipePhysics.kt").read_text()
+assert host.index('engine.requestCachedPreview(window.selected)') < host.index('window.previous?.let { requestNeighbor(it, true) }')
+assert 'surface.bindFrames(null, bitmap, null)' in host
+assert 'surface.updateNeighborFrames(before, after)' in host
+assert 'surface.setExpectedNeighbors(' in host
+assert 'totalBudget = 48L * 1024L * 1024L' in host
+assert 'missingNeighborFallback(' in pilot_view
+assert 'fun missingNeighborFallback(' in pilot_physics
+assert 'expectedPrevious && !decodedPrevious' in pilot_physics
+assert 'expectedNext && !decodedNext' in pilot_physics
+
 assert "if (surface && (surface.classList.contains" in js
 
 
