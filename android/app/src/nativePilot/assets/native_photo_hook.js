@@ -328,7 +328,12 @@
   }
   document.addEventListener('click', onLogoutTap, true);
 
-  window.addEventListener('popstate', schedule);
+  window.addEventListener('popstate', () => {
+    // Android Back and React's Volver button can close the viewer before the
+    // next animation frame. Release private pixels immediately, not after RAF.
+    withdraw();
+    schedule();
+  });
   window.addEventListener('resize', schedule, {passive:true});
   window.addEventListener('pagehide', () => {
     destroyed = true;
