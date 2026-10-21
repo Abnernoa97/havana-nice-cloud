@@ -6,7 +6,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write  # TEMPORARY, private draft only; revert after one asset
 
 concurrency:
   group: native-photo-integration-${{ github.event.pull_request.number }}
@@ -60,12 +60,57 @@ jobs:
       - name: Kotlin media and gesture JVM tests
         working-directory: android
         run: gradle --no-daemon :app:testNativePilotUnitTest
-      - name: Require no APK or release
+      # EXPLICITLY AUTHORIZED ONE-TIME REPLACEMENT PILOT BUILD.
+      # No main, public release, production credentials or production changes.
+      # Remove this block and restore read-only permission after the asset is
+      # confirmed in the existing PRIVATE DRAFT release, not before.
+      - name: Restore the exact pilot test signing identity
+        shell: bash
         run: |
-          if find android/app/build/outputs/apk -type f -name '*.apk' 2>/dev/null | grep -q .; then
-            echo "Unexpected APK generated in validation-only workflow"
-            exit 1
-          fi
+          set -euo pipefail
+          test -s .ci/debug.keystore.b64
+          mkdir -p "$HOME/.android"
+          base64 --decode .ci/debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+      - name: Build signed independent fast-path pilot APK
+        working-directory: android
+        run: gradle --no-daemon :app:assembleNativePilot
+      - name: Verify independently installable pilot APK before delivery
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find android/app/build/outputs/apk/nativePilot -maxdepth 1 -name '*.apk' -type f | sort)
+          test "${#apks[@]}" -eq 1
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          aapt="$(find "$sdk/build-tools" -maxdepth 2 -type f -name aapt | sort -V | tail -1)"
+          signer="$(find "$sdk/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -1)"
+          test -x "$aapt" && test -x "$signer"
+          "$aapt" dump badging "${apks[0]}" | grep -F "package: name='com.havananice.cloud.nativepilot'"
+          "$aapt" dump badging "${apks[0]}" | grep -F "application-label:'HAVANA CLOUD · NATIVO LAB'"
+          "$signer" verify --verbose --print-certs "${apks[0]}"
+          mkdir -p pilot-delivery
+          cp "${apks[0]}" pilot-delivery/HAVANA-CLOUD-NATIVO-LAB-PR39-FASTPATH-TEST.apk
+          sha256sum pilot-delivery/HAVANA-CLOUD-NATIVO-LAB-PR39-FASTPATH-TEST.apk | tee pilot-delivery/SHA256.txt
+      - name: Keep original pilot and add fast-path test in PRIVATE DRAFT only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          release_id=419811609
+          gh api "repos/$repo" --jq '.private' | grep -Fx 'true'
+          gh api "repos/$repo/releases/$release_id" --jq '.draft' | grep -Fx 'true'
+          gh api "repos/$repo/releases/$release_id" --jq '.tag_name' | grep -Fx 'nativepilot-pr39-20261021-private-test'
+          gh release upload nativepilot-pr39-20261021-private-test \
+            pilot-delivery/HAVANA-CLOUD-NATIVO-LAB-PR39-FASTPATH-TEST.apk --clobber
+          gh api "repos/$repo/releases/$release_id/assets" \
+            --jq '.[].name' | grep -Fx 'HAVANA-CLOUD-NATIVO-LAB-PR39-FASTPATH-TEST.apk'
+          gh api "repos/$repo/releases/$release_id/assets" \
+            --jq '.[].name' | grep -Fx 'HAVANA-CLOUD-NATIVO-LAB-PR39-TEST.apk'
+          gh api "repos/$repo/releases/$release_id" --jq '.draft' | grep -Fx 'true'
+          echo "Private draft: original pilot retained, signed independent fast-path baseline uploaded." >> "$GITHUB_STEP_SUMMARY"
+          echo "No official app deployment, merge, or public release." >> "$GITHUB_STEP_SUMMARY"
       - name: Outcome - NO publish, merge or install
         if: always()
         run: |
