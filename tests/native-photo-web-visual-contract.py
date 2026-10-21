@@ -138,7 +138,7 @@ assert 'withdraw();\n    schedule();\n  }, {passive:true});' in js
 # never edit the frozen shared Android client or production web files.
 fast_gateway = (root / "android/app/src/nativePilot/java/com/havananice/cloud/NativePilotFastMediaGateway.kt").read_text()
 assert 'NativePilotFastMediaGateway.install(activity)' in host
-assert 'previous is NativeGalleryWebViewClient' in fast_gateway
+assert 'previous !is NativeGalleryWebViewClient' in fast_gateway
 assert 'if (isMediaRequest(request)) null' in fast_gateway
 assert 'previous.onPageFinished(view, url)' in fast_gateway
 assert 'ServiceWorkerController.getInstance().setServiceWorkerClient(' in fast_gateway
