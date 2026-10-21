@@ -168,7 +168,7 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
         }
         animator = ValueAnimator.ofFloat(start, end).apply {
             duration = physics.settleDurationMs(start, end, width.toFloat())
-            interpolator = PathInterpolator(.22f, .78f, .22f, 1f)
+            interpolator = PathInterpolator(0.22f, 0.78f, 0.22f, 1f)
             addUpdateListener {
                 offsetX = it.animatedValue as Float
                 invalidate()
