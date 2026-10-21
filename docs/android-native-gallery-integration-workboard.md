@@ -28,7 +28,7 @@ Cada columna representa una etapa **diferente**. No confundirlas:
 | IMG-04 | Restringir interceptación a thumbnails/previews, nunca originales `/content` | ✅ | ✅ | ⬜ | 🟡 | Comprobar tráfico de dispositivo y formatos con medios reales |
 | IMG-05 | Política Kotlin de ventana/imagen seleccionada y vecinas | 🟡 | ✅ | ⬜ | 🟡 | Conectar planificación bajo presupuesto de recursos; nunca precarga masiva |
 | IMG-06 | Decodificación de fotos con BitmapFactory fuera del UI thread y RAM limitada | ✅ | ✅ | ⬜ | 🟡 | Medir OOM, latencia, apertura y retorno al visor web |
-| IMG-07 | Visor Android Canvas con pellizco, pan, doble toque y swipe básico | ✅ | ✅ | ⬜ | 🟡 | Comprobar gestos reales; **deslizamiento continuo siguiendo el dedo NO terminado** |
+| IMG-07 | Visor Android Canvas con pellizco, pan, doble toque y swipe básico | ✅ | ✅ | ⬜ | 🟡 | Nuevo motor aislado `NativePilotPhotoSwipeView` con dibujo por movimiento, vecinas y física; **todavía NO conectado al visor de la app**, validar en teléfono |
 | IMG-08 | Conservar título, Detalles, Descargar, Borrar, Volver y modales React | ✅ | ✅ | ⬜ | 🟡 | Probar todas las áreas táctiles, modales y navegación de atrás sin acciones destructivas |
 | IMG-09 | Zoom de alta resolución con original autorizado bajo demanda | ⬜ | ⬜ | ⬜ | ⬜ | Diseñar acceso/decodificación nativa sin descargar originales masivamente |
 | IMG-10 | Precarga inteligente de 1–2 vecinos, red y memoria controladas | ⬜ | ⬜ | ⬜ | ⬜ | Priorizar foto visible y evitar aumentar consumo Cloudflare |
@@ -68,6 +68,14 @@ Cada columna representa una etapa **diferente**. No confundirlas:
 - `PR #37` y `#38` anteriores están cerrados sin fusionar; no reabrirlos.
 - `PR #34`, `#35`, `#36` siguen separados. **No fusionar PR #39** ni desplegar backend por una compilación verde.
 - Los botones peligrosos de borrado y traslado **no se deben ejecutar** durante pruebas del piloto conectado a nube real.
+
+## IMG-07 — Motor adicional de deslizamiento exclusivo de nativePilot
+
+- Nueva implementación `android/app/src/nativePilot/java/com/havananice/cloud/NativePilotSwipePhysics.kt`: cálculo de desplazamiento continuo, resistencia en extremos, umbral 24 %, criterio de velocidad con movimiento mínimo, duración de asentamiento 120–250 ms.
+- Nueva vista `NativePilotPhotoSwipeView.kt`: dibuja foto actual + anterior + siguiente **ya autorizadas y recibidas** en un mismo Android Canvas; `ACTION_MOVE` actualiza posición inmediatamente. `ValueAnimator` mueve la foto al soltar. Si no hay foto vecina, nunca crea una petición ni abre otra imagen.
+- Pruebas JVM `NativePilotSwipePhysicsTest.kt` cubren arrastre continuo, retorno, distancia, gesto rápido, inversión de dirección, falta de vecinas y entradas inválidas.
+- **Límite honesto:** `MainActivity.kt` y `NativePhotoOverlayController.kt` compartidos están congelados. La nueva vista **existe/compila exclusivamente en nativePilot pero no se monta aún en el visor visible**. IMG-07 continúa 🟡 (parcial) hasta disponer de integración segura y pruebas físicas. Ninguna mejora de FPS queda demostrada en esta etapa.
+- **IMG-09 (zoom nativo con original)** sigue ⬜: no hacer descargas de `/content` ni modificar el visor React para simularlo; diseñar el enlace aislado antes de tocar red o memoria.
 
 ## Congelación reforzada de la aplicación existente — contrato vigente
 
