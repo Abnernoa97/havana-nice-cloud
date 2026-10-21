@@ -56,7 +56,7 @@ jobs:
           npm run build
       - name: Compile native Android pilot sources - NOT a distributable APK
         working-directory: android
-        run: gradle --no-daemon :app:compileNativePilotKotlin
+        run: gradle --no-daemon -I app/src/nativePilot/pilot-version.init.gradle :app:compileNativePilotKotlin :app:processNativePilotMainManifest
       - name: Kotlin media and gesture JVM tests
         working-directory: android
         run: gradle --no-daemon :app:testNativePilotUnitTest
