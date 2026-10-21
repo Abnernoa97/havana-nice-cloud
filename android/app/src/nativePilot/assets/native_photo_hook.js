@@ -338,8 +338,12 @@
   structureWatcher.observe(document.body, {subtree:true, childList:true});
   bindViewer();
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) withdraw();
-    else schedule();
+    // Android's Activity.onPause evicts private decoded bitmaps. On resume,
+    // the visible URL and geometry can be byte-identical, but native pixels
+    // no longer exist. Clear the local handshake before re-admitting ONLY
+    // cached/session-authorized previews; never keep stale hidden WebView UI.
+    withdraw();
+    if (!document.hidden) schedule();
   });
   // The existing Logout button remains owned by React. Before its network
   // request completes, revoke ONLY Android pilot previews and their private
