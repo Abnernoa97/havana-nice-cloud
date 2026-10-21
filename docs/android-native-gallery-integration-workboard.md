@@ -21,7 +21,7 @@ Cada columna representa una etapa **diferente**. No confundirlas:
 
 | ID | Trabajo / requisito | Código | CI | Teléfono | Cierre | Lo que falta para cerrarlo |
 |---|---|:---:|:---:|:---:|:---:|---|
-| SEG-01 | Piloto Android independiente `com.havananice.cloud.nativepilot`; oficial intacta | ✅ | ✅ | ✅ | ✅ | Mantener separación en futuras builds |
+| SEG-01 | Piloto Android independiente `com.havananice.cloud.nativepilot`; oficial intacta | ✅ | ✅ | ✅ | ✅ | Identidad/flags segregados; guardia CI congela PWA y Android compartido; no fusionar ni distribuir sin autorización |
 | IMG-01 | Miniaturas HTTP Kotlin + caché privada 48 MiB | ✅ | ✅ | 🟡 | 🟡 | Usuario observó miniaturas más rápidas en primer piloto; medir frío/caliente, cuentas y red |
 | IMG-02 | Vistas previas progresivas Kotlin + caché privada 64 MiB | ✅ | ✅ | ⬜ | 🟡 | Medir apertura de fotos, errores, velocidad y coherencia de cache |
 | IMG-03 | Verificación de sesión para imágenes/versiones | ✅ | ✅ | ⬜ | 🟡 | Probar cambios de cuenta, cierre, conectividad y acceso revocado; backend sin revocación central |
@@ -44,7 +44,7 @@ Cada columna representa una etapa **diferente**. No confundirlas:
 | NET-01 | Políticas de ruta, origen HTTPS y tamaño/formato de imágenes | ✅ | ✅ | ⬜ | 🟡 | Validar fallos reales, uso de datos y respuesta del servidor |
 | NET-02 | Métricas RAM sin datos personales (caché, primer byte/fotograma) | ✅ | ✅ | ⬜ | 🟡 | Tomar resultados reproducibles y comparar original vs piloto |
 | NET-03 | Tráfico Cloudflare→Drive: Range, TTFB, coste y límites | ⬜ | ⬜ | ⬜ | ⬜ | Auditar métricas en condiciones reales y evitar descargas duplicadas |
-| QA-01 | CI Kotlin/JVM + contrato visual PWA intacto en la rama piloto | ✅ | ✅ | — | ✅ | Mantener pruebas en verde en cada modificación; no publicar APK |
+| QA-01 | CI Kotlin/JVM + contrato visual PWA intacto en la rama piloto | ✅ | ✅ | — | ✅ | Verificar guardia de congelación en todos los cambios del PR; no publicar APK |
 | QA-02 | Auditoría multi-cuenta, logout y privacidad real | 🟡 | ✅ | ⬜ | 🟡 | Prueba extremo a extremo con cuentas autorizadas y cachés existentes |
 | QA-03 | Benchmarks de fluidez, RAM, FPS/jank, foto/video en Vivo y Samsung | ⬜ | ⬜ | ⬜ | ⬜ | Medir y comparar frío/caliente en conexiones representativas |
 | QA-04 | Equivalencia visual exacta con HAVANA CLOUD original | 🟡 | ✅ | ⬜ | 🟡 | Comparación de capturas reales, controles, dimensiones, modales y animaciones |
@@ -68,6 +68,23 @@ Cada columna representa una etapa **diferente**. No confundirlas:
 - `PR #37` y `#38` anteriores están cerrados sin fusionar; no reabrirlos.
 - `PR #34`, `#35`, `#36` siguen separados. **No fusionar PR #39** ni desplegar backend por una compilación verde.
 - Los botones peligrosos de borrado y traslado **no se deben ejecutar** durante pruebas del piloto conectado a nube real.
+
+## Congelación reforzada de la aplicación existente — contrato vigente
+
+A petición expresa del propietario, **cualquier cambio futuro** de esta rama experimental debe superar `tests/nativepilot-protection-guard.py`. Se ejecuta en el workflow de validación de PR #39 **sin filtro de rutas**.
+
+- La PWA, `src/`, `public/`, `worker/`, funciones Cloudflare, manifiestos web, paquete npm y configuración visual se comparan con el commit oficial **`cb3b651b644125f92738a805983b382f6877795d`**. Ninguna creación, modificación o eliminación de esos archivos pasa la guardia.
+- Todos los archivos de `android/app/src/main`, `src/debug`, `src/release`, Gradle compartido y configuración Android común quedan congelados respecto al snapshot ya validado del piloto **`249ccebeb40d0584fc16b9e6b2e862296a983f78`**. Ese snapshot incluye integraciones Kotlin piloto anteriores; **no equivale** a afirmar que esos archivos sean idénticos a `main`. La prohibición impide **seguir alterándolos**.
+- Las nuevas funciones deberán residir en componentes exclusivos de `nativePilot` y sus pruebas aisladas. Un refactor que necesite tocar lo compartido obliga a diseñar primero una variante independiente y a solicitar autorización expresa para cambiar el contrato; nunca efectuarlo silenciosamente.
+- No se admiten nuevos workflows de publicación/despliegue desde esta rama. El workflow permitido contiene únicamente checkout sin credenciales persistentes, pruebas y compilación Kotlin; **no genera, firma, distribuye ni instala APK**.
+- Este control es una **guardia CI del PR**, no una regla administrativa inalterable del repositorio. Puede detectarse y rechazarse una violación si el workflow corre; la protección completa contra merges directos a `main` requeriría permisos/reglas de GitHub adicionales que **no se han configurado**.
+- La aplicación experimental sigue reutilizando la nube y la presentación PWA remota. No ejecutar operaciones destructivas de biblioteca real en el piloto, ni asumir que el almacenamiento en nube está aislado. **Ningún cambio a backend ni datos de Drive autorizado.**
+
+### Orden seguro antes de IMG-07/IMG-09
+
+1. Guardas CI en verde; mantener `main` y la PWA byte idénticos.
+2. Aislar nuevos gestos/alta resolución en código exclusivo de `nativePilot`, sin alterar `MainActivity.kt` o `NativeVideoActivity.kt` compartidos.
+3. Ensayos físicos supervisados y posterior decisión sobre la única APK independiente.
 
 ## Regla para informes posteriores
 
