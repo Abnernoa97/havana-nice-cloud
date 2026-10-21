@@ -2,7 +2,9 @@
 // with gradle -I by the pilot release pipeline; it does not alter shared
 // build.gradle, any official APK, the production PWA or its signing.
 def cfg = new Properties()
-def cfgFile = new File(initscript.sourceFile.parentFile, 'pilot-version.properties')
+def initFile = gradle.startParameter.initScripts.find { it.name == 'pilot-version.init.gradle' }
+if (initFile == null) throw new GradleException('NativePilot version init script not selected')
+def cfgFile = new File(initFile.parentFile, 'pilot-version.properties')
 if (!cfgFile.isFile()) throw new GradleException('Missing private nativePilot version source')
 cfgFile.withInputStream { cfg.load(it) }
 def codeText = cfg.getProperty('versionCode', '').trim()
