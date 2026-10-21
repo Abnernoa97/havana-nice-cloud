@@ -20,6 +20,7 @@ const uuid = '12345678-1234-1234-1234-123456789abc';
 
 function harness() {
   const callbacks = new Map();
+  const documentCallbacks = new Map();
   const logs = [];
   const nativeActions = [];
   const rafs = [];
@@ -159,8 +160,14 @@ function harness() {
       assert.equal(selector, '[aria-modal="true"]');
       return viewerOpen ? (hasModal ? [viewer,modal] : [viewer]) : [];
     },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(name, fn) {
+      if (!documentCallbacks.has(name)) documentCallbacks.set(name, []);
+      documentCallbacks.get(name).push(fn);
+    },
+    removeEventListener(name, fn) {
+      documentCallbacks.set(name,
+        (documentCallbacks.get(name)||[]).filter(entry=>entry!==fn));
+    },
   };
   const context = {
     window:win, document:doc, location, MutationObserver:MockMutationObserver,
@@ -190,6 +197,13 @@ function harness() {
     receive() {
       assert.equal(typeof win.__hnNativePilotReceive,'function');
       win.__hnNativePilotReceive(uuid);
+      api.flush();
+    },
+    setHidden(hidden) {
+      doc.hidden = hidden;
+      for (const listener of documentCallbacks.get('visibilitychange')||[]) {
+        listener({type:'visibilitychange'});
+      }
       api.flush();
     },
     changeIndex(index) {
@@ -364,4 +378,33 @@ function ready(h,index,active=true,frameEpoch=lastWindow(h).frameEpoch) {
   assert.equal(h.logs.some(x=>x.includes('::WINDOW::')),false,
     'foreign neighbor does not enter private native cache');
 }
-console.log('PASS: nativePilot adapter smoke tests: current-first neighbors, fallback, stale frames/gestures, same-URL epoch, modals, Back, zoom ownership.');
+{
+  // Android onPause evicts private bitmaps, yet React can resume at exactly
+  // the same preview URL/geometry. Never get stuck on a hidden/stale view:
+  // release private pixels on pause and explicitly request a fresh admission
+  // on resume, with a new epoch protecting the previous Activity session.
+  const h=harness();
+  h.receive();
+  const firstEpoch=lastWindow(h).frameEpoch;
+  ready(h,0);
+  assert.equal(h.photos[0].surface.style.visibility,'hidden');
+  const windowsBefore=h.logs.filter(x=>x.includes('::WINDOW::')).length;
+  h.setHidden(true);
+  assert.equal(h.photos[0].surface.style.visibility,'',
+    'background restores WebView before Activity suspends native pixels');
+  assert.equal(h.logs.filter(x=>x.includes('::WINDOW::')).length,windowsBefore,
+    'background must never start native decoding');
+  h.setHidden(false);
+  const resumed=lastWindow(h);
+  assert.equal(resumed.selected,photoUrls[0]);
+  assert.notEqual(resumed.frameEpoch,firstEpoch,
+    'same URL after resume must get fresh lease and private cache proof');
+  assert.equal(h.logs.filter(x=>x.includes('::WINDOW::')).length,windowsBefore+1,
+    'foreground resumes pilot even when URL and geometry are unchanged');
+  ready(h,0,true,firstEpoch);
+  assert.equal(h.photos[0].surface.style.visibility,'',
+    'outstanding pre-pause callback is ignored after resume');
+  ready(h,0,true,resumed.frameEpoch);
+  assert.equal(h.photos[0].surface.style.visibility,'hidden');
+}
+console.log('PASS: nativePilot adapter smoke tests: pause/resume, current-first neighbors, fallback, stale frames/gestures, same-URL epoch, modals, Back, zoom ownership.');
