@@ -37,7 +37,9 @@ class NativePilotGalleryApplication : Application() {
                 }
             }
             override fun onActivityStarted(activity: Activity) {}
-            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityResumed(activity: Activity) {
+                hosts[activity]?.resumeVisiblePhoto()
+            }
             override fun onActivityPaused(activity: Activity) {
                 hosts[activity]?.suspendPrivateFrames()
             }
@@ -115,6 +117,15 @@ internal class NativePilotGalleryHost private constructor(
     fun suspendPrivateFrames() {
         hide()
         engine.evictDecodedPrivateImages()
+    }
+
+    /** Activity resume is authoritative even when WebView visibilitychange
+     * does not fire (e.g. Android dialogs or app switches). Invalidate the
+     * prior private lease and let the pilot JS re-check the currently visible
+     * React slide, its session, and the existing authenticated cache.
+     */
+    fun resumeVisiblePhoto() {
+        sendEvent("hn-native-pilot-resume", "{}")
     }
 
     private fun onPilotConsole(message: ConsoleMessage): Boolean {
