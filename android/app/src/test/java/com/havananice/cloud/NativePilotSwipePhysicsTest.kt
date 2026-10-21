@@ -42,6 +42,49 @@ class NativePilotSwipePhysicsTest {
             model.destination(-28f, 1100f, 400f, true, true))
     }
 
+    @Test fun uncachedButExistingNeighborFallsBackToOriginalReactWithoutBlankCanvas() {
+        // Slow long drag and fast fling both navigate an EXISTING neighbor
+        // even before its optional private-cache bitmap is decoded.
+        assertEquals(NativePilotSwipePhysics.Destination.NEXT,
+            model.missingNeighborFallback(
+                -112f, -180f, 400f,
+                false, true, false, false,
+            ))
+        assertEquals(NativePilotSwipePhysics.Destination.PREVIOUS,
+            model.missingNeighborFallback(
+                28f, 1100f, 400f,
+                true, false, false, false,
+            ))
+        // Native Canvas already owns a loaded neighbor: never double-navigate.
+        assertEquals(NativePilotSwipePhysics.Destination.CURRENT,
+            model.missingNeighborFallback(
+                -112f, -180f, 400f,
+                false, true, false, true,
+            ))
+        // A true end of the gallery must NOT invent a neighboring slide.
+        assertEquals(NativePilotSwipePhysics.Destination.CURRENT,
+            model.missingNeighborFallback(
+                -180f, -2000f, 400f,
+                false, false, false, false,
+            ))
+        // Small, contradictory, or invalid gestures must not change photos.
+        assertEquals(NativePilotSwipePhysics.Destination.CURRENT,
+            model.missingNeighborFallback(
+                -12f, -150f, 400f,
+                false, true, false, false,
+            ))
+        assertEquals(NativePilotSwipePhysics.Destination.CURRENT,
+            model.missingNeighborFallback(
+                -30f, 1200f, 400f,
+                false, true, false, false,
+            ))
+        assertEquals(NativePilotSwipePhysics.Destination.CURRENT,
+            model.missingNeighborFallback(
+                -120f, -1500f, Float.NaN,
+                false, true, false, false,
+            ))
+    }
+
     @Test fun invalidDimensionsOrNaNAlwaysFailClosed() {
         assertEquals(0f, model.dragOffset(Float.NaN, 300f, true, true), 0f)
         assertEquals(0f, model.dragOffset(120f, 0f, true, true), 0f)
