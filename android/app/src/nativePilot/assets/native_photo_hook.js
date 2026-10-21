@@ -135,9 +135,13 @@
       return;
     }
     const viewer = document.querySelector('.mediaViewerScreen');
+    const carousel = viewer && viewer.querySelector('.mediaCarousel');
     const toolbar = viewer && viewer.querySelector('.viewerTopBar');
     const actions = viewer && viewer.querySelector('.viewerBottomBar');
-    if (!viewer || !toolbar || !actions) { withdraw(); return; }
+    if (!carousel || !carousel.clientWidth || !toolbar || !actions) {
+      withdraw();
+      return;
+    }
     const viewportHeight = viewer.getBoundingClientRect().height;
     const top = toolbar.getBoundingClientRect().bottom - viewer.getBoundingClientRect().top;
     const bottom = viewer.getBoundingClientRect().bottom - actions.getBoundingClientRect().top;
