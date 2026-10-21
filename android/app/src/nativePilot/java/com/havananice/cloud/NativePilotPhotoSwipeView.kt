@@ -7,7 +7,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
@@ -16,14 +18,14 @@ import kotlin.math.abs
 import kotlin.math.min
 
 /**
- * An independent Android-rendered image strip for the NATIVE PILOT variant.
+ * Pilot-only Android Canvas photo strip. Bitmap objects MUST already have
+ * passed the existing authenticated, session-scoped preview cache checks.
  *
- * The user sees each horizontal MOVE immediately in Canvas with current and
- * already-provided neighboring bitmaps. The PWA does not animate these frames.
+ * Preserves native pinch, zoom, pan and double-tap while implementing the
+ * continuous horizontal drag. NO WebView, network, filesystem, or PWA edits.
  *
- * NOT mounted by the frozen MainActivity: integration must be accomplished in
- * pilot-only code after verifying the shell boundary. This component by
- * itself is NOT proof that the app already has continuous native swiping.
+ * Still not mounted in MainActivity. A separate pilot-only host must first
+ * enforce NativePilotSwipeWindowPolicy and Chrome/modal touch ownership.
  */
 internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -36,13 +38,92 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
     private var offsetX = 0f
     private var downX = 0f
     private var downY = 0f
+    private var lastX = 0f
+    private var lastY = 0f
     private var dragging = false
     private var cancelledByMultitouch = false
+    private var chromeGesture = false
+    private var topFraction = 0.0
+    private var bottomFraction = 0.0
     private var tracker: VelocityTracker? = null
     private var animator: ValueAnimator? = null
+    private var position = NativePhotoGestureMath.Position(1f, 0f, 0f)
 
-    /** A receiver must update frames using authenticated already-decoded data. */
+    /** The pilot host, never the bitmap view, owns selection and session. */
     var onMoveCommitted: ((NativePilotSwipePhysics.Destination) -> Unit)? = null
+    /** Delegate existing toolbar touches to the untouched WebView. */
+    var onChromeTouch: ((MotionEvent) -> Boolean)? = null
+    /** Toggle the original WebView photo controls on a single tap. */
+    var onPhotoTap: (() -> Unit)? = null
+    var onZoomChanged: ((Float) -> Unit)? = null
+
+    private fun photoExtent(): NativePhotoGestureMath.Extent {
+        val photo = current
+        return if (photo == null) NativePhotoGestureMath.Extent(0f, 0f)
+        else NativePhotoGestureMath.Extent(photo.width.toFloat(), photo.height.toFloat())
+    }
+
+    private fun viewport() = NativePhotoGestureMath.Extent(width.toFloat(), height.toFloat())
+
+    private val scaleDetector = ScaleGestureDetector(context,
+        object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                if (current == null) return false
+                cancelledByMultitouch = true
+                offsetX = 0f
+                val before = position
+                position = NativePhotoGestureMath.scaleAt(
+                    before, detector.scaleFactor, detector.focusX, detector.focusY,
+                    photoExtent(), viewport(),
+                )
+                if (position.zoom != before.zoom) onZoomChanged?.invoke(position.zoom)
+                invalidate()
+                return true
+            }
+        },
+    )
+
+    private val taps = GestureDetector(context,
+        object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(event: MotionEvent): Boolean = current != null
+
+            override fun onSingleTapConfirmed(event: MotionEvent): Boolean {
+                if (current == null || dragging || cancelledByMultitouch) return false
+                onPhotoTap?.invoke()
+                return true
+            }
+
+            override fun onDoubleTap(event: MotionEvent): Boolean {
+                if (current == null) return false
+                // Zooming has precedence over swiping. Tap again to return
+                // to the natural, centered photo with no page navigation.
+                position = if (NativePhotoGestureMath.isZoomed(position)) {
+                    NativePhotoGestureMath.Position(1f, 0f, 0f)
+                } else {
+                    NativePhotoGestureMath.scaleAt(
+                        position, 2.5f, event.x, event.y,
+                        photoExtent(), viewport(),
+                    )
+                }
+                offsetX = 0f
+                animator?.cancel()
+                animator = null
+                onZoomChanged?.invoke(position.zoom)
+                invalidate()
+                return true
+            }
+        },
+    )
+
+    /** Bound to real React toolbar dimensions; never a guessed dp inset. */
+    fun setChromeFractions(top: Double, bottom: Double) {
+        if (!top.isFinite() || !bottom.isFinite() ||
+            top < 0.0 || bottom < 0.0 ||
+            top > 0.35 || bottom > 0.35 || top + bottom >= 0.7) return
+        topFraction = top
+        bottomFraction = bottom
+        invalidate()
+    }
 
     fun bindFrames(before: Bitmap?, displayed: Bitmap?, after: Bitmap?) {
         animator?.cancel()
@@ -52,9 +133,12 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
         next = after
         dragging = false
         cancelledByMultitouch = false
+        chromeGesture = false
         offsetX = 0f
+        position = NativePhotoGestureMath.Position(1f, 0f, 0f)
         tracker?.recycle()
         tracker = null
+        onZoomChanged?.invoke(1f)
         invalidate()
     }
 
@@ -64,36 +148,64 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (width <= 0 || height <= 0) return
-        current ?: return
-
-        // Always draw current AND the authenticated neighboring bitmap in
-        // one Canvas pass. No black placeholder, WebView scroll or bitmap
-        // fetching occurs during a swipe. The incoming frame is optional.
-        drawFitted(canvas, previous, offsetX - width)
-        drawFitted(canvas, current, offsetX)
-        drawFitted(canvas, next, offsetX + width)
+        if (width <= 0 || height <= 0 || current == null) return
+        val top = (height * topFraction).toInt().coerceIn(0, height)
+        val bottom = (height * bottomFraction).toInt().coerceIn(0, height)
+        canvas.save()
+        canvas.clipRect(0, top, width, (height - bottom).coerceAtLeast(top))
+        // Current and already-decoded neighbors are composed in one Canvas
+        // frame on EVERY MOVE; zoomed pictures stay on their own page.
+        if (!NativePhotoGestureMath.isZoomed(position)) {
+            drawFitted(canvas, previous, offsetX - width, false)
+            drawFitted(canvas, next, offsetX + width, false)
+        }
+        drawFitted(canvas, current, offsetX, true)
+        canvas.restore()
     }
 
-    private fun drawFitted(canvas: Canvas, bitmap: Bitmap?, translateX: Float) {
+    private fun drawFitted(
+        canvas: Canvas, bitmap: Bitmap?, translateX: Float, isCurrent: Boolean,
+    ) {
         if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) return
         val fitted = min(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height)
+        val transform = if (isCurrent) position
+        else NativePhotoGestureMath.Position(1f, 0f, 0f)
         canvas.save()
         canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
-        canvas.translate(translateX + width / 2f, height / 2f)
-        canvas.scale(fitted, fitted)
+        canvas.translate(
+            translateX + width / 2f + transform.x,
+            height / 2f + transform.y,
+        )
+        canvas.scale(fitted * transform.zoom, fitted * transform.zoom)
         canvas.drawBitmap(bitmap, -bitmap.width / 2f, -bitmap.height / 2f, paint)
         canvas.restore()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (current == null) return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            chromeGesture = NativePhotoChromeTouchPolicy.shouldPassToWeb(
+                event.y, height, topFraction, bottomFraction,
+            )
+        }
+        if (chromeGesture) {
+            val forwarded = onChromeTouch?.invoke(event) ?: false
+            if (event.actionMasked == MotionEvent.ACTION_UP ||
+                event.actionMasked == MotionEvent.ACTION_CANCEL) chromeGesture = false
+            return forwarded
+        }
+
+        scaleDetector.onTouchEvent(event)
+        taps.onTouchEvent(event)
+
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 animator?.cancel()
                 animator = null
                 downX = event.x
                 downY = event.y
+                lastX = event.x
+                lastY = event.y
                 dragging = false
                 cancelledByMultitouch = false
                 tracker?.recycle()
@@ -105,26 +217,46 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
                 cancelledByMultitouch = true
                 offsetX = 0f
                 invalidate()
-                return false
+                return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (cancelledByMultitouch || event.pointerCount != 1) return false
+                if (event.pointerCount != 1 || scaleDetector.isInProgress) {
+                    cancelledByMultitouch = true
+                    offsetX = 0f
+                    invalidate()
+                    return true
+                }
                 val dx = event.x - downX
                 val dy = event.y - downY
-                if (!dragging &&
-                    abs(dx) >= touchSlop &&
-                    abs(dx) > abs(dy) * 1.25f) dragging = true
-                if (dragging) {
-                    tracker?.addMovement(event)
-                    offsetX = physics.dragOffset(dx, width.toFloat(), previous != null, next != null)
+                if (NativePhotoGestureMath.isZoomed(position)) {
+                    // Zoomed photo pans within existing bitmap bounds and
+                    // must NEVER accidentally trigger a page change.
+                    position = NativePhotoGestureMath.constrain(
+                        position.zoom,
+                        position.x + event.x - lastX,
+                        position.y + event.y - lastY,
+                        photoExtent(), viewport(),
+                    )
                     invalidate()
+                } else if (!cancelledByMultitouch) {
+                    if (!dragging && abs(dx) >= touchSlop &&
+                        abs(dx) > abs(dy) * 1.25f) dragging = true
+                    if (dragging) {
+                        tracker?.addMovement(event)
+                        offsetX = physics.dragOffset(
+                            dx, width.toFloat(), previous != null, next != null,
+                        )
+                        invalidate()
+                    }
                 }
+                lastX = event.x
+                lastY = event.y
                 return true
             }
             MotionEvent.ACTION_UP -> {
-                if (cancelledByMultitouch) {
+                if (cancelledByMultitouch || NativePhotoGestureMath.isZoomed(position)) {
                     resetGesture()
-                    return false
+                    return true
                 }
                 tracker?.addMovement(event)
                 tracker?.computeCurrentVelocity(1000)
@@ -181,8 +313,6 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
                 override fun onAnimationEnd(animation: Animator) {
                     if (wasCancelled) return
                     if (destination != NativePilotSwipePhysics.Destination.CURRENT) {
-                        // Do not invent a destination or fetch its pixels.
-                        // The controller alone may provide the next frame.
                         onMoveCommitted?.invoke(destination)
                     }
                 }
@@ -196,6 +326,9 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
         animator = null
         clearPrivateFrames()
         onMoveCommitted = null
+        onChromeTouch = null
+        onPhotoTap = null
+        onZoomChanged = null
         super.onDetachedFromWindow()
     }
 }
