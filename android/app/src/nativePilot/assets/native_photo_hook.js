@@ -19,6 +19,21 @@
   let destroyed = false;
   let scrolling = false;
   let scrollSettleTimer = null;
+  let labNonce = '';
+  // A per-Activity secret is sent only to this top-level injected adapter.
+  window.__hnNativePilotReceive = value => {
+    if (typeof value !== 'string' || !/^[a-f0-9-]{36}$/.test(value)) return;
+    labNonce = value;
+    withdraw();
+    schedule();
+  };
+  console.info('HN_NATIVE_PILOT_HELLO');
+
+  function pilotSignal(operation, payload) {
+    if (!labNonce) return;
+    console.info('HN_NATIVE_PILOT::' + labNonce + '::' + operation +
+      (payload ? '::' + JSON.stringify(payload) : ''));
+  }
 
   function restoreSurface() {
     if (currentSurface) currentSurface.style.removeProperty('visibility');
@@ -30,6 +45,7 @@
       currentUrl = '';
       currentGeometry = '';
       restoreSurface();
+      pilotSignal('HIDE');
       native.hidePreview(pilotSecret);
     } else restoreSurface();
   }
@@ -64,7 +80,8 @@
     const surface = best.querySelector('.photoSurface');
     const preview = surface && surface.querySelector('img.viewerImageDisplay.is-ready');
     return preview && preview.complete && preview.naturalWidth
-      ? { surface, preview } : null;
+      ? { surface, preview, slides: Array.from(slides),
+          index: Array.from(slides).indexOf(best) } : null;
   }
 
   function refresh() {
@@ -103,14 +120,43 @@
       return;
     }
     const geometry = [viewportHeight, top, bottom].map(n => Math.round(n * 10) / 10);
-    const geometryKey = geometry.join(':');
+    // If adjacent frames are not already decoded, keep the existing viewer.
+    const adjacent = index => {
+      if (index < 0 || index >= match.slides.length) return null;
+      const neighbor = match.slides[index].querySelector(
+        '.photoSurface img.viewerImageDisplay.is-ready');
+      if (!neighbor || !neighbor.complete || !neighbor.naturalWidth) return undefined;
+      const raw = neighbor.currentSrc || neighbor.src;
+      try {
+        const parsed = new URL(raw, location.href);
+        const parts = parsed.pathname.split('/');
+        return parsed.protocol === 'https:' && parsed.origin === location.origin &&
+          parts.length === 5 && parts[1] === 'api' && parts[2] === 'media' &&
+          Boolean(parts[3]) && parts[4] === 'preview' &&
+          parsed.searchParams.get('v') ? parsed.href : undefined;
+      } catch { return undefined; }
+    };
+    const previous = labNonce ? adjacent(match.index - 1) : null;
+    const next = labNonce ? adjacent(match.index + 1) : null;
+    const pilotReady = Boolean(labNonce && previous !== undefined && next !== undefined);
+    const geometryKey = geometry.join(':') + (pilotReady ?
+      ':pilot:' + previous + ':' + next : ':legacy');
     if (url === currentUrl && currentSurface === match.surface &&
         currentGeometry === geometryKey) return;
     withdraw();
     currentUrl = url;
     currentGeometry = geometryKey;
     currentSurface = match.surface;
-    native.showPreview(url, ...geometry, pilotSecret);
+    if (pilotReady) {
+      native.hidePreview(pilotSecret);
+      pilotSignal('WINDOW', {
+        selected: url, previous, next,
+        height: geometry[0], top: geometry[1], bottom: geometry[2],
+        viewerVisible: true, modalVisible: false
+      });
+    } else {
+      native.showPreview(url, ...geometry, pilotSecret);
+    }
   }
 
   function schedule() {
@@ -213,6 +259,7 @@
     const target = event.target;
     if (!(target instanceof Element) ||
         !target.closest('.galaxySettingsRow.logout')) return;
+    pilotSignal('LOGOUT');
     withdraw();
     native.beginLogout(pilotSecret);
   }
@@ -228,6 +275,7 @@
     if (viewerWatcher) viewerWatcher.disconnect();
     if (watchedCarousel) watchedCarousel.removeEventListener('scroll', onCarouselScroll);
     withdraw();
+    delete window.__hnNativePilotReceive;
   });
   schedule();
 })();
