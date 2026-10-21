@@ -59,6 +59,10 @@ function harness() {
     getBoundingClientRect() {
       return { left: 0, width: 360 };
     },
+    querySelectorAll(selector) {
+      assert.equal(selector, '.mediaViewerSlide');
+      return photos.map(photo => photo.slide);
+    },
     scrollTo({left}) {
       this.scrollLeft = left;
       this.listeners.get('scroll')?.();
