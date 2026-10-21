@@ -90,6 +90,9 @@ assert 'nativePhotoOverlay?.revokeSessionOnExplicitLogout()' in main
 assert 'nativePhotoOverlay?.suspendPrivateImageDisplay()' in main
 assert 'if (!BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED' in video
 assert 'recoverTransientVideoOnce(error)' in video
+assert 'videoRetryAfterHeader(error)' in video
+assert 'retryAfterHeader = videoRetryAfterHeader(error)' in video
+assert 'cause.headerFields.entries.firstOrNull' in video
 assert 'networkRecoveryAttemptedKeys.add(video.key)' in video
 # A production-only cache from 1.1.13 must NOT be reused by an experimental
 # login with another session; nativePilot uses its own private session namespace.
