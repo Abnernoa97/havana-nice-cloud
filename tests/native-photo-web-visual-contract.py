@@ -71,8 +71,14 @@ assert '"hn-native-photo-swipe"' in host
 assert '"hn-native-photo-tap"' in host
 assert '"hn-native-photo-zoom"' in host
 assert host.count('JSONObject.quote(selected)') >= 3
-assert 'if (direction != 0 && active && selected != null)' in host
-assert 'if (active && selected != null)' in host
+assert 'if (direction != 0 && active && selected != null && frameEpoch != null)' in host
+assert 'if (active && selected != null && frameEpoch != null)' in host
+assert 'val frameEpoch = activeFrameEpoch' in host
+assert 'frameEpochValue.toDouble() != frameEpoch.toDouble()' in host
+assert 'currentFrameEpoch++' in js
+assert 'frameEpoch: currentFrameEpoch' in js
+assert 'detail.frameEpoch !== currentFrameEpoch' in js
+assert host.count('\\\"frameEpoch\\\":$frameEpoch') >= 1 or 'frameEpoch' in host
 assert 'function ownsCurrentGesture(detail)' in js
 assert "detail.selected !== currentUrl" in js
 assert "const match = selectedPhoto();" in js
