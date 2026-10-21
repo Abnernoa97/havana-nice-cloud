@@ -183,54 +183,73 @@ internal class NativePilotGalleryHost private constructor(
         val token = lease.begin(window)
         activeFrameEpoch = frameEpoch
         surface.setChromeFractions(window.topFraction, window.bottomFraction)
-        // Only cached, authenticated previews will be decoded. No network
-        // request or original /content endpoint is ever used by this host.
-        val urls = listOfNotNull(window.selected, window.previous, window.next).distinct()
-        val decoded = mutableMapOf<String, Bitmap>()
-        var pending = urls.size
-        val totalBudget = 48L * 1024L * 1024L
 
-        fun finish(url: String, bitmap: Bitmap?) {
-            if (!lease.accepts(token, url) || released) return
-            if (bitmap == null) {
-                // Missing neighbor? Revert to untouched PWA rather than
-                // trapping a finger swipe at the edge of the native canvas.
+        // The selected photo is the ONLY prerequisite to mount the pilot.
+        // Request it first; independent, authenticated neighbor reads start
+        // only after that image is shown. All reads hit the existing PRIVATE
+        // preview cache; no new network request, original or video is used.
+        val totalBudget = 48L * 1024L * 1024L
+        var decodedBytes = 0L
+        var before: Bitmap? = null
+        var after: Bitmap? = null
+
+        fun isCurrent(url: String): Boolean =
+            !released && activeFrameEpoch == frameEpoch && lease.accepts(token, url)
+
+        fun requestNeighbor(url: String, isPrevious: Boolean) {
+            engine.requestCachedPreview(url) { bitmap ->
+                if (!isCurrent(url) || !active || bitmap == null) return@requestCachedPreview
+                val bytes = bitmap.allocationByteCount.toLong()
+                if (bytes <= 0L || decodedBytes + bytes > totalBudget) return@requestCachedPreview
+                decodedBytes += bytes
+                if (isPrevious) before = bitmap else after = bitmap
+                // Does NOT rebind the selected frame, reset zoom or
+                // interrupt a running native drag.
+                surface.updateNeighborFrames(before, after)
+            }?.let(jobs::add)
+            // Null may mean a RAM-cache hit with a posted callback OR
+            // a cache/session miss. Both leave this neighbor optional.
+        }
+
+        engine.requestCachedPreview(window.selected) { bitmap ->
+            if (!isCurrent(window.selected)) return@requestCachedPreview
+            if (bitmap == null ||
+                bitmap.allocationByteCount <= 0 ||
+                bitmap.allocationByteCount.toLong() > totalBudget
+            ) {
+                // No authorized local pixels: leave the old WebView viewer
+                // completely untouched, without attempting network reads.
                 hide()
-                return
+                return@requestCachedPreview
             }
-            decoded[url] = bitmap
-            pending--
-            if (pending != 0) return
-            if (decoded.values.sumOf { it.allocationByteCount.toLong() } > totalBudget) {
-                hide()
-                return
-            }
-            val current = decoded[window.selected] ?: run { hide(); return }
-            surface.bindFrames(
-                window.previous?.let(decoded::get), current,
-                window.next?.let(decoded::get),
+
+            decodedBytes = bitmap.allocationByteCount.toLong()
+            surface.setExpectedNeighbors(
+                window.previous != null,
+                window.next != null,
             )
-            // A delayed ready event is accepted by JS only for this same
-            // selected URL, never for a previous React carousel slide.
+            surface.bindFrames(null, bitmap, null)
             visibleSelectedUrl = window.selected
-            surface.visibility = View.VISIBLE
             active = true
+            surface.visibility = View.VISIBLE
             sendEvent(
                 "hn-native-photo-ready",
                 "{\"active\":true,\"pilot\":true,\"selected\":" +
                     JSONObject.quote(window.selected) +
                     ",\"frameEpoch\":$frameEpoch}",
             )
-        }
 
-        for (url in urls) {
-            engine.requestCachedPreview(url) { bitmap -> finish(url, bitmap) }
-                ?.let(jobs::add)
-        }
-        // Cache misses and rejected sessions can return without a callback.
-        // The original PWA stays visible and interactive in that case.
+            // Never wait for neighbors before making the current
+            // authenticated photo visible. Each neighbor is optional and
+            // independently bounded; a cache miss routes that swipe to React.
+            window.previous?.let { requestNeighbor(it, true) }
+            window.next?.let { requestNeighbor(it, false) }
+        }?.let(jobs::add)
+
+        // requestCachedPreview may reject a stale/invalid session without
+        // invoking its callback. Time out only if CURRENT is still absent.
         mainHandler.postDelayed({
-            if (!released && lease.accepts(token, window.selected) && !active) hide()
+            if (isCurrent(window.selected) && !active) hide()
         }, 1100L)
     }
 
