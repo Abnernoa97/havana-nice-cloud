@@ -106,6 +106,10 @@ assert 'missingNeighborFallback(' in pilot_view
 assert 'fun missingNeighborFallback(' in pilot_physics
 assert 'expectedPrevious && !decodedPrevious' in pilot_physics
 assert 'expectedNext && !decodedNext' in pilot_physics
+assert "'.photoSurface img.viewerImageDisplay'" in js
+assert "globalIndex > 0 ? adjacent(match.index - 1) : null" in js
+assert "globalIndex < globalLast ? adjacent(match.index + 1) : null" in js
+assert "if (index < 0 || index >= match.slides.length) return undefined;" in js
 assert 'gesturePreviousDecoded = previous != null' in pilot_view
 assert 'gestureNextDecoded = next != null' in pilot_view
 assert 'gesturePreviousDecoded, gestureNextDecoded' in pilot_view
