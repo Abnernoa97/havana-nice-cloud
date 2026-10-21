@@ -118,10 +118,11 @@ function harness() {
     hidePreview(...args) { nativeActions.push({name:'hide',args}); },
     beginLogout(...args) { nativeActions.push({name:'logout',args}); },
   };
+  const location = {href:origin+'/gallery',origin};
   const win = {
     HavanaNativePhotos:bridge,
     history:{state:{hnViewer:true}},
-    location:{href:origin+'/gallery'},
+    location,
     addEventListener(name, listener) {
       if (!callbacks.has(name)) callbacks.set(name, []);
       callbacks.get(name).push(listener);
@@ -153,7 +154,7 @@ function harness() {
     removeEventListener() {},
   };
   const context = {
-    window:win, document:doc, MutationObserver:MockMutationObserver,
+    window:win, document:doc, location, MutationObserver:MockMutationObserver,
     URL, console:{info:(...args)=>logs.push(args.join(' '))},
     getComputedStyle:()=>({display:'block',visibility:'visible'}),
     requestAnimationFrame:fn=>win.requestAnimationFrame(fn),
