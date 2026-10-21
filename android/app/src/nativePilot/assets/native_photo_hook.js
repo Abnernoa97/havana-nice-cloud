@@ -93,6 +93,12 @@
     }
     if (!best || distance > carousel.clientWidth / 2) return null;
     const surface = best.querySelector('.photoSurface');
+    // React owns any zoom/tap animation it already started. Never cover an
+    // enlarged or animating WebView photo with a fresh unzoomed Canvas frame.
+    // When React returns to the stable preview, its class mutation retriggers
+    // the observer and the pilot may safely offer the native surface again.
+    if (surface && (surface.classList.contains('is-zoomed') ||
+                    surface.classList.contains('is-tap-animating'))) return null;
     const preview = surface && surface.querySelector('img.viewerImageDisplay.is-ready');
     return preview && preview.complete && preview.naturalWidth
       ? { surface, preview, slides: Array.from(slides),
