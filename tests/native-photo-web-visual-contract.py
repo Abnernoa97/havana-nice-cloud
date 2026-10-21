@@ -132,6 +132,22 @@ assert 'animator?.cancel()\n                animator = null\n                off
 assert "window.addEventListener('resize', () => {" in js
 assert 'withdraw();\n    schedule();\n  }, {passive:true});' in js
 
+# PR39 phone regression isolation: pilot-only gateway bypasses a synchronous
+# 12-second native cold-image read, using the official browser+SW image path.
+# Preserve the existing photo hook's verified onPageFinished injection and
+# never edit the frozen shared Android client or production web files.
+fast_gateway = (root / "android/app/src/nativePilot/java/com/havananice/cloud/NativePilotFastMediaGateway.kt").read_text()
+assert 'NativePilotFastMediaGateway.install(activity)' in host
+assert 'previous is NativeGalleryWebViewClient' in fast_gateway
+assert 'if (isMediaRequest(request)) null' in fast_gateway
+assert 'previous.onPageFinished(view, url)' in fast_gateway
+assert 'ServiceWorkerController.getInstance().setServiceWorkerClient(' in fast_gateway
+assert 'WebResourceResponse? = null' in fast_gateway
+assert 'BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED' in fast_gateway
+assert 'if (request == null || request.isForMainFrame || request.method != "GET")' in fast_gateway
+assert 'OkHttp' not in fast_gateway
+assert 'base64' not in fast_gateway
+
 assert "if (surface && (surface.classList.contains" in js
 
 
