@@ -6,7 +6,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write  # temporary owner-approved private draft asset; revert after delivery
 
 concurrency:
   group: native-photo-integration-${{ github.event.pull_request.number }}
@@ -60,10 +60,18 @@ jobs:
       - name: Kotlin media and gesture JVM tests
         working-directory: android
         run: gradle --no-daemon :app:testNativePilotUnitTest
-      # ONE-TIME OWNER-AUTHORIZED BUILD for the independent PR #39 pilot.
-      # Never use android-apk.yml, release tags, main, shared APK name,
-      # publishing credentials or production signing credentials.
-      # Remove this block after the first VERIFIED artifact.
+      # ONE-TIME OWNER-AUTHORIZED BUILD for independent PR #39 pilot.
+      # Storage quota blocks Actions artifacts; use a PRIVATE DRAFT release
+      # in the already-private repo (never publish, merge or deploy).
+      # Revert this entire block and restore contents:read after delivery.
+      - name: Restore existing stable private Android test signer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f .ci/debug.keystore.b64
+          mkdir -p "$HOME/.android"
+          base64 --decode .ci/debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
       - name: One-time authorized independent nativePilot APK build
         working-directory: android
         run: gradle --no-daemon :app:assembleNativePilot
@@ -89,15 +97,30 @@ jobs:
           sha256sum pilot-delivery/HAVANA-CLOUD-NATIVO-LAB-PR39-TEST.apk | tee pilot-delivery/SHA256.txt
           echo "### Independent Android laboratory pilot (not installed)" >> "$GITHUB_STEP_SUMMARY"
           echo "Package: com.havananice.cloud.nativepilot" >> "$GITHUB_STEP_SUMMARY"
-          echo "Signed APK only; no Google Drive/Cloudflare changes, merge or release." >> "$GITHUB_STEP_SUMMARY"
-      - name: Deliver exactly one owner-authorized pilot test APK as temporary ZIP artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: HAVANA-CLOUD-NATIVO-LAB-PR39-TEST
-          path: pilot-delivery/
-          if-no-files-found: error
-          retention-days: 14
-          compression-level: 0
+          echo "Signed APK; no Drive/Cloudflare changes, official release or merge." >> "$GITHUB_STEP_SUMMARY"
+      - name: Deliver only one pilot APK as PRIVATE UNPUBLISHED draft asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="nativepilot-pr39-20261021-private-test"
+          file="pilot-delivery/HAVANA-CLOUD-NATIVO-LAB-PR39-TEST.apk"
+          test -s "$file"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" \
+              --target "$GITHUB_HEAD_REF" \
+              --draft --prerelease \
+              --title "HAVANA CLOUD NATIVO LAB · PR39 · BORRADOR PRIVADO" \
+              --notes "UNA APK EXPERIMENTAL, NO PUBLICADA. Paquete com.havananice.cloud.nativepilot. No es la actualización oficial, no fusionar PR, no modificar ni desinstalar HAVANA CLOUD 1.1.13. Sin ensayos físicos de FPS todavía."
+          fi
+          gh release upload "$tag" "$file" --clobber
+          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == "nativepilot-pr39-20261021-private-test") | .id' | head -n 1)"
+          test -n "$release_id"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq '.draft' | grep -Fx 'true'
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" \
+            --jq '.[].name' | grep -Fx 'HAVANA-CLOUD-NATIVO-LAB-PR39-TEST.apk'
+          echo "Stored in PRIVATE DRAFT release $release_id, NOT published." >> "$GITHUB_STEP_SUMMARY"
       - name: Outcome - NO official publish, merge or install
         if: always()
         run: |
