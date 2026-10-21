@@ -22,12 +22,17 @@ internal object NativeVideoFailurePolicy {
         httpStatus: Int? = null,
         diagnostic: String = "",
         retryAlreadyAttempted: Boolean = false,
+        retryAfterHeader: String? = null,
     ): Action {
         when (httpStatus) {
             401, 403 -> return Action.REAUTHENTICATE
             404, 410 -> return Action.FILE_MISSING
             429 -> return Action.THROTTLED_WAIT
             408, 500, 502, 503, 504 -> {
+                // Cloudflare may return 503 with Retry-After until the daily
+                // quota reset. Retrying after 650ms would only double the
+                // request load while no playback could possibly recover.
+                if (!retryAfterHeader.isNullOrBlank()) return Action.THROTTLED_WAIT
                 return if (retryAlreadyAttempted) Action.MANUAL_DIAGNOSIS
                 else Action.RETRY_NETWORK_ONCE
             }
