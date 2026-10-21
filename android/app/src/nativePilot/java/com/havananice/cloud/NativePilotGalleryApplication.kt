@@ -242,17 +242,34 @@ internal class NativePilotGalleryHost private constructor(
                 NativePilotSwipePhysics.Destination.PREVIOUS -> -1
                 NativePilotSwipePhysics.Destination.CURRENT -> 0
             }
-            if (direction != 0 && active) {
+            val selected = visibleSelectedUrl
+            if (direction != 0 && active && selected != null) {
                 hide()
-                sendEvent("hn-native-photo-swipe", "{\"direction\":$direction}")
+                sendEvent(
+                    "hn-native-photo-swipe",
+                    "{\"direction\":$direction,\"pilot\":true,\"selected\":" +
+                        JSONObject.quote(selected) + "}",
+                )
             }
         }
         surface.onChromeTouch = { event -> webView.dispatchTouchEvent(event) }
-        surface.onPhotoTap = { sendEvent("hn-native-photo-tap", "{}") }
+        surface.onPhotoTap = {
+            val selected = visibleSelectedUrl
+            if (active && selected != null) {
+                sendEvent(
+                    "hn-native-photo-tap",
+                    "{\"pilot\":true,\"selected\":" + JSONObject.quote(selected) + "}",
+                )
+            }
+        }
         surface.onZoomChanged = { zoom ->
-            if (active) {
-                sendEvent("hn-native-photo-zoom",
-                    "{\"zoomed\":" + (zoom > 1.01f) + "}")
+            val selected = visibleSelectedUrl
+            if (active && selected != null) {
+                sendEvent(
+                    "hn-native-photo-zoom",
+                    "{\"zoomed\":" + (zoom > 1.01f) +
+                        ",\"pilot\":true,\"selected\":" + JSONObject.quote(selected) + "}",
+                )
             }
         }
         root.addView(surface, FrameLayout.LayoutParams(
