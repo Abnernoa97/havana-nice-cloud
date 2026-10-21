@@ -70,6 +70,7 @@ internal class NativePilotGalleryHost private constructor(
     private val jobs = mutableListOf<Future<*>>()
     private var active = false
     private var visibleSelectedUrl: String? = null
+    private var activeFrameEpoch: Long? = null
     private var released = false
 
     private fun trustedDocument(): Boolean {
@@ -90,6 +91,7 @@ internal class NativePilotGalleryHost private constructor(
 
     private fun hide() {
         val previousSelected = if (active) visibleSelectedUrl else null
+        val previousEpoch = if (active) activeFrameEpoch else null
         lease.invalidate()
         jobs.forEach { it.cancel(true) }
         jobs.clear()
@@ -97,13 +99,15 @@ internal class NativePilotGalleryHost private constructor(
         // must not emit zoom events for an already-hidden viewer.
         active = false
         visibleSelectedUrl = null
+        activeFrameEpoch = null
         surface.visibility = View.GONE
         surface.clearPrivateFrames()
-        if (previousSelected != null) {
+        if (previousSelected != null && previousEpoch != null) {
             sendEvent(
                 "hn-native-photo-ready",
                 "{\"active\":false,\"pilot\":true,\"selected\":" +
-                    JSONObject.quote(previousSelected) + "}",
+                    JSONObject.quote(previousSelected) +
+                    ",\"frameEpoch\":$previousEpoch}",
             )
         }
     }
@@ -159,13 +163,25 @@ internal class NativePilotGalleryHost private constructor(
             viewerVisible = objectValue.optBoolean("viewerVisible", false),
             modalVisible = objectValue.optBoolean("modalVisible", true),
         )
-        if (window == null) hide() else beginWindow(window)
+        val frameEpochValue = objectValue.opt("frameEpoch") as? Number
+        val frameEpoch = frameEpochValue?.toLong() ?: 0L
+        // Reject epoch-free or malformed console messages, including a
+        // fractional, negative or oversized integer. A URL alone cannot
+        // distinguish closing and reopening the same photograph.
+        if (window == null || frameEpoch !in 1L..2_147_483_646L ||
+            frameEpochValue == null ||
+            frameEpochValue.toDouble() != frameEpoch.toDouble()
+        ) hide() else beginWindow(window, frameEpoch)
         return true
     }
 
-    private fun beginWindow(window: NativePilotSwipeWindowPolicy.Window) {
+    private fun beginWindow(
+        window: NativePilotSwipeWindowPolicy.Window,
+        frameEpoch: Long,
+    ) {
         hide()
         val token = lease.begin(window)
+        activeFrameEpoch = frameEpoch
         surface.setChromeFractions(window.topFraction, window.bottomFraction)
         // Only cached, authenticated previews will be decoded. No network
         // request or original /content endpoint is ever used by this host.
@@ -202,7 +218,8 @@ internal class NativePilotGalleryHost private constructor(
             sendEvent(
                 "hn-native-photo-ready",
                 "{\"active\":true,\"pilot\":true,\"selected\":" +
-                    JSONObject.quote(window.selected) + "}",
+                    JSONObject.quote(window.selected) +
+                    ",\"frameEpoch\":$frameEpoch}",
             )
         }
 
@@ -243,32 +260,40 @@ internal class NativePilotGalleryHost private constructor(
                 NativePilotSwipePhysics.Destination.CURRENT -> 0
             }
             val selected = visibleSelectedUrl
-            if (direction != 0 && active && selected != null) {
+            val frameEpoch = activeFrameEpoch
+            if (direction != 0 && active && selected != null && frameEpoch != null) {
+                // Release private pixels before posting selection to the
+                // existing WebView carousel. The JS handler validates BOTH
+                // the current URL and the epoch before it moves the page.
                 hide()
                 sendEvent(
                     "hn-native-photo-swipe",
                     "{\"direction\":$direction,\"pilot\":true,\"selected\":" +
-                        JSONObject.quote(selected) + "}",
+                        JSONObject.quote(selected) + ",\"frameEpoch\":$frameEpoch}",
                 )
             }
         }
         surface.onChromeTouch = { event -> webView.dispatchTouchEvent(event) }
         surface.onPhotoTap = {
             val selected = visibleSelectedUrl
-            if (active && selected != null) {
+            val frameEpoch = activeFrameEpoch
+            if (active && selected != null && frameEpoch != null) {
                 sendEvent(
                     "hn-native-photo-tap",
-                    "{\"pilot\":true,\"selected\":" + JSONObject.quote(selected) + "}",
+                    "{\"pilot\":true,\"selected\":" + JSONObject.quote(selected) +
+                        ",\"frameEpoch\":$frameEpoch}",
                 )
             }
         }
         surface.onZoomChanged = { zoom ->
             val selected = visibleSelectedUrl
-            if (active && selected != null) {
+            val frameEpoch = activeFrameEpoch
+            if (active && selected != null && frameEpoch != null) {
                 sendEvent(
                     "hn-native-photo-zoom",
                     "{\"zoomed\":" + (zoom > 1.01f) +
-                        ",\"pilot\":true,\"selected\":" + JSONObject.quote(selected) + "}",
+                        ",\"pilot\":true,\"selected\":" + JSONObject.quote(selected) +
+                        ",\"frameEpoch\":$frameEpoch}",
                 )
             }
         }
