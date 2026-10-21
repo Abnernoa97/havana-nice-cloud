@@ -51,6 +51,19 @@ assert '"HavanaNativePhotos"' in main
 assert 'if (BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED)' in main
 assert "fetch(" not in js and "XMLHttpRequest" not in js, "Pilot adapter must not cause new network downloads"
 assert "localStorage" not in js and "indexedDB" not in js, "No offline library storage modifications"
+# The pilot native Canvas may finish decoding after the React viewer has
+# navigated. Ignore stale ready callbacks; never hide a newer photo.
+host = (root / "android/app/src/nativePilot/java/com/havananice/cloud/NativePilotGalleryApplication.kt").read_text()
+assert "visibleSelectedUrl = window.selected" in host
+assert "JSONObject.quote(window.selected)" in host
+assert "JSONObject.quote(previousSelected)" in host
+assert 'active = false\n        visibleSelectedUrl = null' in host
+assert 'detail.pilot === true' in js
+assert "detail.selected !== currentUrl" in js
+assert "currentMode !== 'pilot'" in js
+assert "currentMode !== 'legacy'" in js
+assert "currentMode = pilotReady ? 'pilot' : 'legacy';" in js
+
 
 print("PASS: React, viewer controls and CSS byte-identical to stable main.")
 print("Only independent nativePilot assets may attach Android touch behavior.")
