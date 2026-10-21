@@ -1,0 +1,287 @@
+#!/usr/bin/env node
+'use strict';
+
+// Isolated Node/VM contract for the bundled nativePilot adapter.
+// No browser/network/file mutations: mock DOM and native bridges only.
+// Real-device visual behavior still requires separate Android tests.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(
+  path.resolve(__dirname, '../android/app/src/nativePilot/assets/native_photo_hook.js'), 'utf8',
+);
+const origin = 'https://cloud.example.com';
+const photoUrls = ['alpha', 'bravo', 'charlie'].map((name, i) =>
+  origin + '/api/media/' + name + '/preview?v=' + (i + 1),
+);
+const uuid = '12345678-1234-1234-1234-123456789abc';
+
+function harness() {
+  const callbacks = new Map();
+  const logs = [];
+  const nativeActions = [];
+  const rafs = [];
+  const timeouts = new Map();
+  const observers = [];
+  let timerSequence = 0;
+  let viewerOpen = true;
+  let hasModal = false;
+  let clickCount = 0;
+
+  function classList() {
+    const entries = new Set();
+    return {
+      add: name => entries.add(name),
+      remove: name => entries.delete(name),
+      contains: name => entries.has(name),
+      toggle(name, enabled) {
+        if (enabled === undefined) enabled = !entries.has(name);
+        if (enabled) entries.add(name);
+        else entries.delete(name);
+        return enabled;
+      },
+    };
+  }
+  const carousel = {
+    clientWidth: 360,
+    scrollWidth: 1080,
+    scrollLeft: 0,
+    classList: classList(),
+    listeners: new Map(),
+    addEventListener(name, fn) {
+      this.listeners.set(name, fn);
+    },
+    removeEventListener(name) {
+      this.listeners.delete(name);
+    },
+    getBoundingClientRect() {
+      return { left: 0, width: 360 };
+    },
+    scrollTo({left}) {
+      this.scrollLeft = left;
+      this.listeners.get('scroll')?.();
+    },
+  };
+  const photos = photoUrls.map((url, index) => {
+    const style = {
+      visibility: '',
+      removeProperty(key) {
+        if (key === 'visibility') this.visibility = '';
+      },
+    };
+    const image = {currentSrc:url,src:url,complete:true,naturalWidth:1600};
+    const surface = {
+      style,
+      classList: classList(),
+      querySelector(selector) {
+        assert.equal(selector, 'img.viewerImageDisplay.is-ready');
+        return image;
+      },
+      click() {
+        clickCount++;
+      },
+    };
+    const slide = {
+      getBoundingClientRect() {
+        return {left: index * carousel.clientWidth - carousel.scrollLeft, width: 360};
+      },
+      querySelector(selector) {
+        assert.equal(selector, '.photoSurface');
+        return surface;
+      },
+    };
+    return {image,surface,slide};
+  });
+  const viewer = {
+    querySelector(selector) {
+      if (selector === '.mediaCarousel') return carousel;
+      if (selector === '.viewerTopBar')
+        return {getBoundingClientRect:()=>({bottom:70})};
+      if (selector === '.viewerBottomBar')
+        return {getBoundingClientRect:()=>({top:735})};
+      return null;
+    },
+    querySelectorAll(selector) {
+      assert.equal(selector, '.mediaViewerSlide');
+      return photos.map(photo => photo.slide);
+    },
+    getBoundingClientRect() {
+      return {top:0,bottom:800,height:800};
+    },
+  };
+  const modal = {getBoundingClientRect:()=>({width:200,height:100})};
+  const bridge = {
+    isAvailable:()=>true,
+    showPreview(...args) { nativeActions.push({name:'show',args}); },
+    hidePreview(...args) { nativeActions.push({name:'hide',args}); },
+    beginLogout(...args) { nativeActions.push({name:'logout',args}); },
+  };
+  const win = {
+    HavanaNativePhotos:bridge,
+    history:{state:{hnViewer:true}},
+    location:{href:origin+'/gallery'},
+    addEventListener(name, listener) {
+      if (!callbacks.has(name)) callbacks.set(name, []);
+      callbacks.get(name).push(listener);
+    },
+    dispatchEvent(event) {
+      (callbacks.get(event.type)||[]).forEach(fn=>fn(event));
+    },
+    requestAnimationFrame(fn) { rafs.push(fn); return rafs.length; },
+  };
+  win.top = win;
+
+  class MockMutationObserver {
+    constructor(cb) { this.cb=cb; observers.push(this); }
+    observe() {}
+    disconnect() {}
+  }
+  const doc = {
+    body:{},
+    hidden:false,
+    querySelector(selector) {
+      assert.equal(selector, '.mediaViewerScreen');
+      return viewerOpen ? viewer : null;
+    },
+    querySelectorAll(selector) {
+      assert.equal(selector, '[aria-modal="true"]');
+      return viewerOpen ? (hasModal ? [viewer,modal] : [viewer]) : [];
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const context = {
+    window:win, document:doc, MutationObserver:MockMutationObserver,
+    URL, console:{info:(...args)=>logs.push(args.join(' '))},
+    getComputedStyle:()=>({display:'block',visibility:'visible'}),
+    requestAnimationFrame:fn=>win.requestAnimationFrame(fn),
+    setTimeout(fn) {
+      const id=++timerSequence;
+      timeouts.set(id,fn);
+      return id;
+    },
+    clearTimeout:id=>timeouts.delete(id),
+  };
+  vm.runInNewContext(source,context,{filename:'native_photo_hook.js'});
+  const api = {
+    win,carousel,photos,logs,nativeActions,
+    flush() {
+      let remaining=30;
+      while (rafs.length) {
+        assert.ok(remaining-- > 0, 'unexpected RAF loop');
+        rafs.shift()();
+      }
+    },
+    fire(type,detail={}) {
+      win.dispatchEvent({type,detail});
+    },
+    receive() {
+      assert.equal(typeof win.__hnNativePilotReceive,'function');
+      win.__hnNativePilotReceive(uuid);
+      api.flush();
+    },
+    changeIndex(index) {
+      carousel.scrollTo({left:index*carousel.clientWidth});
+      const tasks=[...timeouts.values()];
+      timeouts.clear();
+      tasks.forEach(fn=>fn());
+      api.flush();
+    },
+    modal(visible) {
+      hasModal=visible;
+      // Last observer is the document-wide structure observer; notify
+      // it just as the real React mount/unmount changes the DOM.
+      observers.at(-1).cb();
+      api.flush();
+    },
+    closeViewer() {
+      viewerOpen=false;
+      win.history.state={hnViewer:false};
+      api.fire('popstate');
+    },
+    get clicks() { return clickCount; },
+  };
+  api.flush();
+  return api;
+}
+function lastWindow(h) {
+  const line=h.logs.filter(text=>text.startsWith('HN_NATIVE_PILOT::'+uuid+'::WINDOW::')).at(-1);
+  assert.ok(line,'nativePilot did not publish its authorized window');
+  return JSON.parse(line.split('::WINDOW::')[1]);
+}
+function ready(h,index,active=true) {
+  h.fire('hn-native-photo-ready',{
+    pilot:true,selected:photoUrls[index],active,
+  });
+}
+
+{
+  const h=harness();
+  assert.ok(h.nativeActions.some(x=>x.name==='show'),'legacy viewer should still work');
+  h.receive();
+  assert.equal(lastWindow(h).selected,photoUrls[0]);
+  assert.equal(lastWindow(h).previous,null);
+  assert.equal(lastWindow(h).next,photoUrls[1]);
+  ready(h,0);
+  assert.equal(h.photos[0].surface.style.visibility,'hidden');
+  h.fire('hn-native-photo-tap',{pilot:true,selected:photoUrls[0]});
+  assert.equal(h.clicks,1,'pilot tap should keep React controls');
+  h.fire('hn-native-photo-tap',{pilot:true,selected:photoUrls[2]});
+  assert.equal(h.clicks,1,'stale native tap must be ignored');
+  h.fire('hn-native-photo-swipe',{pilot:true,selected:photoUrls[2],direction:1});
+  assert.equal(h.carousel.scrollLeft,0,'stale swipe must be rejected');
+  h.fire('hn-native-photo-swipe',{pilot:true,selected:photoUrls[0],direction:1});
+  assert.equal(h.carousel.scrollLeft,360,'authorized native swipe should select next React slide');
+  assert.equal(h.photos[0].surface.style.visibility,'','old WebView photo restored');
+  h.flush();
+  h.changeIndex(1);
+  assert.equal(lastWindow(h).selected,photoUrls[1]);
+  ready(h,0);
+  assert.equal(h.photos[1].surface.style.visibility,'','stale ready cannot hide new photo');
+  ready(h,1);
+  assert.equal(h.photos[1].surface.style.visibility,'hidden');
+  h.modal(true);
+  assert.equal(h.photos[1].surface.style.visibility,'','modal restores native-covered photo');
+  h.fire('hn-native-photo-tap',{pilot:true,selected:photoUrls[1]});
+  assert.equal(h.clicks,1,'modal blocks taps');
+  h.fire('hn-native-photo-swipe',{pilot:true,selected:photoUrls[1],direction:1});
+  assert.equal(h.carousel.scrollLeft,360,'modal blocks navigation');
+}
+
+{
+  const h=harness();
+  h.receive();
+  ready(h,0);
+  h.fire('hn-native-photo-zoom',{pilot:true,selected:photoUrls[0],zoomed:true});
+  assert.equal(h.carousel.classList.contains('photoZoomed'),true);
+  h.closeViewer();
+  assert.equal(h.photos[0].surface.style.visibility,'','Back restores hidden WebView photo immediately');
+  assert.equal(h.carousel.classList.contains('photoZoomed'),false,
+    'pilot-owned zoom class is released on Back');
+}
+
+{
+  const h=harness();
+  h.receive();
+  h.carousel.classList.add('photoZoomed'); // React owns this class already.
+  h.fire('hn-native-photo-zoom',{pilot:true,selected:photoUrls[0],zoomed:true});
+  h.closeViewer();
+  assert.equal(h.carousel.classList.contains('photoZoomed'),true,
+    'pilot must not remove React-owned zoom class');
+}
+
+{
+  const h=harness();
+  h.photos[0].surface.classList.add('is-zoomed');
+  h.receive();
+  assert.equal(h.logs.some(x=>x.includes('::WINDOW::')),false,
+    'do not mount Canvas over existing React pinch-zoom');
+  h.photos[0].surface.classList.remove('is-zoomed');
+  h.photos[0].surface.classList.add('is-tap-animating');
+  h.modal(false);
+  assert.equal(h.logs.some(x=>x.includes('::WINDOW::')),false,
+    'do not mount Canvas over ongoing React double-tap');
+}
+console.log('PASS: nativePilot adapter smoke tests: handshake, stale frames/gestures, modals, Back, zoom ownership.');
