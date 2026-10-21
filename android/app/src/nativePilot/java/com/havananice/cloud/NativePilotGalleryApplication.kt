@@ -33,6 +33,10 @@ class NativePilotGalleryApplication : Application() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, state: Bundle?) {
                 if (activity is MainActivity && BuildConfig.NATIVE_GALLERY_ENGINE_ENABLED) {
+                    // Restore the official WebView network fetch path ONLY in
+                    // nativePilot. The frozen 12-second blocking image gateway
+                    // remains untouched for all other variants.
+                    NativePilotFastMediaGateway.install(activity)
                     NativePilotGalleryHost.attach(activity)?.let { hosts[activity] = it }
                 }
             }
