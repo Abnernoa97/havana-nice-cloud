@@ -6,7 +6,7 @@ on:
   pull_request:
 
 permissions:
-  contents: write # TEMPORARY for private draft APK 390001; revert immediately
+  contents: read
 
 concurrency:
   group: native-photo-integration-${{ github.event.pull_request.number }}
@@ -60,63 +60,12 @@ jobs:
       - name: Kotlin media and gesture JVM tests
         working-directory: android
         run: gradle --no-daemon :app:testNativePilotUnitTest
-      # ONE-TIME owner-authorized update, PRIVATE DRAFT asset only.
-      # Restore this workflow to contents:read and NO APK after delivery.
-      - name: Load the SAME permanent pilot debug signing certificate
-        shell: bash
+      - name: Require no APK or release
         run: |
-          set -euo pipefail
-          test -s .ci/debug.keystore.b64
-          mkdir -p "$HOME/.android"
-          base64 --decode .ci/debug.keystore.b64 > "$HOME/.android/debug.keystore"
-          chmod 600 "$HOME/.android/debug.keystore"
-      - name: Assemble upgradeable nativePilot version 390001
-        working-directory: android
-        run: gradle --no-daemon -I app/src/nativePilot/pilot-version.init.gradle :app:assembleNativePilot
-      - name: Prove package identity, increased version and SAME signing certificate
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          expected="f60cd4556dcdd0815914cf446ebe6d19282001c0c13740971246da213887ff6b"
-          tag="nativepilot-pr39-20261021-private-test"
-          mapfile -t apks < <(find android/app/build/outputs/apk/nativePilot -maxdepth 1 -type f -name '*.apk' | sort)
-          test "${#apks[@]}" -eq 1
-          apk="${apks[0]}"
-          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          aapt="$(find "$sdk/build-tools" -maxdepth 2 -type f -name aapt | sort -V | tail -n 1)"
-          signer="$(find "$sdk/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
-          test -x "$aapt" && test -x "$signer"
-          "$aapt" dump badging "$apk" | grep -F "package: name='com.havananice.cloud.nativepilot' versionCode='390001' versionName='0.3.1-NATIVE-LAB'"
-          "$aapt" dump badging "$apk" | grep -F "application-label:'HAVANA CLOUD · NATIVO LAB'"
-          "$signer" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/new-pilot-signature.txt"
-          grep -Fi "$expected" "$RUNNER_TEMP/new-pilot-signature.txt"
-          gh api "repos/$GITHUB_REPOSITORY" --jq '.private' | grep -Fx true
-          gh api "repos/$GITHUB_REPOSITORY/releases/419811609" --jq '.draft' | grep -Fx true
-          gh api "repos/$GITHUB_REPOSITORY/releases/419811609" --jq '.tag_name' | grep -Fx "$tag"
-          mkdir -p pilot-previous pilot-delivery
-          gh release download "$tag" -p 'HAVANA-CLOUD-NATIVO-LAB-PR39-FASTPATH-TEST.apk' -D pilot-previous
-          previous="pilot-previous/HAVANA-CLOUD-NATIVO-LAB-PR39-FASTPATH-TEST.apk"
-          "$aapt" dump badging "$previous" | grep -F "versionCode='17'"
-          "$signer" verify --verbose --print-certs "$previous" | tee "$RUNNER_TEMP/prior-pilot-signature.txt"
-          grep -Fi "$expected" "$RUNNER_TEMP/prior-pilot-signature.txt"
-          cp "$apk" pilot-delivery/HAVANA-CLOUD-NATIVO-LAB-PR39-UPDATE-390001.apk
-          sha256sum pilot-delivery/*.apk | tee pilot-delivery/SHA256.txt
-          echo "### NATIVO LAB 390001: same package and signer as prior PR39 draft, strictly greater versionCode" >> "$GITHUB_STEP_SUMMARY"
-          echo "Official HAVANA CLOUD untouched. Updating OTHER legacy-signed pilot APKs is not guaranteed." >> "$GITHUB_STEP_SUMMARY"
-      - name: Save one signed update ONLY in existing private DRAFT
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag="nativepilot-pr39-20261021-private-test"
-          gh release upload "$tag" pilot-delivery/HAVANA-CLOUD-NATIVO-LAB-PR39-UPDATE-390001.apk --clobber
-          gh api "repos/$GITHUB_REPOSITORY/releases/419811609/assets" --jq '.[].name' | grep -Fx 'HAVANA-CLOUD-NATIVO-LAB-PR39-UPDATE-390001.apk'
-          gh api "repos/$GITHUB_REPOSITORY/releases/419811609/assets" --jq '.[].name' | grep -Fx 'HAVANA-CLOUD-NATIVO-LAB-PR39-FASTPATH-TEST.apk'
-          gh api "repos/$GITHUB_REPOSITORY/releases/419811609" --jq '.draft' | grep -Fx true
-          echo "Private draft APK update saved. No public release / official deploy / PR merge." >> "$GITHUB_STEP_SUMMARY"
+          if find android/app/build/outputs/apk -type f -name '*.apk' 2>/dev/null | grep -q .; then
+            echo "Unexpected APK generated in validation-only workflow"
+            exit 1
+          fi
       - name: Outcome - NO publish, merge or install
         if: always()
         run: |
