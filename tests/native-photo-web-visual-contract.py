@@ -116,6 +116,16 @@ assert 'gesturePreviousDecoded, gestureNextDecoded' in pilot_view
 assert 'val ownedByWeb = chromeGesture' in pilot_view
 assert 'return forwarded || ownedByWeb' in pilot_view
 
+# IMG-08 lifecycle: Android pause drops decoded private bitmaps, so
+# resuming the same React image requires revalidation even without a
+# browser visibilitychange event. No PWA source or network API changes.
+assert 'hosts[activity]?.resumeVisiblePhoto()' in host
+assert 'fun resumeVisiblePhoto()' in host
+assert 'sendEvent("hn-native-pilot-resume", "{}")' in host
+assert "window.addEventListener('hn-native-pilot-resume'" in js
+assert "document.addEventListener('visibilitychange'" in js
+assert 'if (!document.hidden) schedule();' in js
+
 assert "if (surface && (surface.classList.contains" in js
 
 
