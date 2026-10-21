@@ -371,7 +371,14 @@
     withdraw();
     schedule();
   });
-  window.addEventListener('resize', schedule, {passive:true});
+  window.addEventListener('resize', () => {
+    // Rotations, split-screen and changing window insets invalidate the
+    // Canvas' old pixel geometry and any in-flight swipe animation. Release
+    // private pixels immediately; re-measure the existing React chrome on
+    // the next frame. The original WebView photo remains available.
+    withdraw();
+    schedule();
+  }, {passive:true});
   window.addEventListener('pagehide', () => {
     destroyed = true;
     structureWatcher.disconnect();
