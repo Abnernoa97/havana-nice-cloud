@@ -82,6 +82,11 @@ assert 'function clearPilotZoom()' in js
 assert 'pilotAddedZoomClass = true' in js
 assert "clearPilotZoom();\n    if (currentUrl)" in js
 assert "if (detail.zoomed)" in js
+# The original PWA owns pinch/double-tap while a photo is already enlarged.
+assert "surface.classList.contains('is-zoomed')" in js
+assert "surface.classList.contains('is-tap-animating')" in js
+assert "if (surface && (surface.classList.contains" in js
+
 
 
 
