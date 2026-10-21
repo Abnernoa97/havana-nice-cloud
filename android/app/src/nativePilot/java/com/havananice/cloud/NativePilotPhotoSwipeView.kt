@@ -39,6 +39,10 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
     // the bitmap may become available only after we show the current frame.
     private var expectedPrevious = false
     private var expectedNext = false
+    // Freeze decoded-neighbor ownership for each touch gesture. A late
+    // cache callback must not switch from WebView fallback to Canvas halfway.
+    private var gesturePreviousDecoded = false
+    private var gestureNextDecoded = false
     private var offsetX = 0f
     private var downX = 0f
     private var downY = 0f
@@ -136,6 +140,8 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
         current = displayed
         next = after
         dragging = false
+        gesturePreviousDecoded = false
+        gestureNextDecoded = false
         cancelledByMultitouch = false
         chromeGesture = false
         offsetX = 0f
@@ -178,8 +184,12 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
         // Current and already-decoded neighbors are composed in one Canvas
         // frame on EVERY MOVE; zoomed pictures stay on their own page.
         if (!NativePhotoGestureMath.isZoomed(position)) {
-            drawFitted(canvas, previous, offsetX - width, false)
-            drawFitted(canvas, next, offsetX + width, false)
+            drawFitted(canvas,
+                if (!dragging || gesturePreviousDecoded) previous else null,
+                offsetX - width, false)
+            drawFitted(canvas,
+                if (!dragging || gestureNextDecoded) next else null,
+                offsetX + width, false)
         }
         drawFitted(canvas, current, offsetX, true)
         canvas.restore()
@@ -212,9 +222,12 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
         }
         if (chromeGesture) {
             val forwarded = onChromeTouch?.invoke(event) ?: false
+            val ownedByWeb = chromeGesture
             if (event.actionMasked == MotionEvent.ACTION_UP ||
                 event.actionMasked == MotionEvent.ACTION_CANCEL) chromeGesture = false
-            return forwarded
+            // Mirror the frozen legacy overlay: if WebView declines DOWN,
+            // Android must still deliver the rest of this chrome gesture.
+            return forwarded || ownedByWeb
         }
 
         scaleDetector.onTouchEvent(event)
@@ -229,6 +242,8 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
                 lastX = event.x
                 lastY = event.y
                 dragging = false
+                gesturePreviousDecoded = previous != null
+                gestureNextDecoded = next != null
                 cancelledByMultitouch = false
                 tracker?.recycle()
                 tracker = VelocityTracker.obtain()
@@ -266,7 +281,8 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
                     if (dragging) {
                         tracker?.addMovement(event)
                         offsetX = physics.dragOffset(
-                            dx, width.toFloat(), previous != null, next != null,
+                            dx, width.toFloat(),
+                            gesturePreviousDecoded, gestureNextDecoded,
                         )
                         invalidate()
                     }
@@ -289,14 +305,14 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
                 // instead of dragging an empty native page into view.
                 val nativeDestination = if (dragging) physics.destination(
                     offsetX, velocity, width.toFloat(),
-                    previous != null, next != null,
+                    gesturePreviousDecoded, gestureNextDecoded,
                 ) else NativePilotSwipePhysics.Destination.CURRENT
                 val fallbackDestination = if (dragging &&
                     nativeDestination == NativePilotSwipePhysics.Destination.CURRENT) {
                     physics.missingNeighborFallback(
                         event.x - downX, velocity, width.toFloat(),
                         expectedPrevious, expectedNext,
-                        previous != null, next != null,
+                        gesturePreviousDecoded, gestureNextDecoded,
                     )
                 } else NativePilotSwipePhysics.Destination.CURRENT
                 if (fallbackDestination != NativePilotSwipePhysics.Destination.CURRENT) {
