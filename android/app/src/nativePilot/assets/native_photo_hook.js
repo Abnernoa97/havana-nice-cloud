@@ -345,6 +345,13 @@
     withdraw();
     if (!document.hidden) schedule();
   });
+  window.addEventListener('hn-native-pilot-resume', () => {
+    // Some Android pauses do not cause document.hidden or visibilitychange.
+    // Activity lifecycle is authoritative: require a new preview lease.
+    if (destroyed || document.hidden) return;
+    withdraw();
+    schedule();
+  });
   // The existing Logout button remains owned by React. Before its network
   // request completes, revoke ONLY Android pilot previews and their private
   // cache. Do not intercept fetch, modify logout logic or clear offline sync.
