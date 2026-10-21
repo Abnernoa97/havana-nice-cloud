@@ -3,7 +3,7 @@
 **Edición:** 2026-10-20 · Tablero v2 · **ÚNICA FUENTE DE VERDAD DE ESTADOS**
 **Proyecto:** `Abnernoa97/havana-nice-cloud` · rama `feature/android-native-gallery-engine-01-20261020` · [PR #39](https://github.com/Abnernoa97/havana-nice-cloud/pull/39) **DRAFT, sin fusionar**.
 **Base oficial:** `main` = `cb3b651b644125f92738a805983b382f6877795d`; HAVANA CLOUD instalada **1.1.13 (15)**, paquete `com.havananice.cloud`, sin tocar.
-**Última validación de CÓDIGO que respalda esta edición:** [GitHub Actions #39632996290 — SUCCESS](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/39632996290), HEAD `0de2641ba57ec981ef6563930ed6f902e6ff21d6`. Esta validación **NO** prueba FPS, fidelidad visual ni reproducción real en el teléfono.
+**Última validación de CÓDIGO que respalda esta edición:** [GitHub Actions #39637637972 — SUCCESS](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/39637637972), HEAD `e624d5d64460e793c0701562036e6d4323113054` (incluye APK piloto privada firmada; **no** prueba FPS). El flujo de solo validación se restauró en `7465ca7955b92ddc1fa1dc44fb1d2049af8c3656`. Esta validación **NO** prueba FPS, fidelidad visual ni reproducción real en el teléfono.
 
 > **Regla obligatoria:** no añadir otra tabla de estado en este documento. Actualizar SIEMPRE la misma fila e ID. Los relatos de cambios antiguos están [archivados aquí](./android-native-gallery-integration-history-20261020.md); **nunca** deben contradecir el estado actual.
 
@@ -48,7 +48,7 @@ Cada columna representa una etapa **diferente**. No confundirlas:
 | QA-02 | Auditoría multi-cuenta, logout y privacidad real | 🟡 | ✅ | ⬜ | 🟡 | Prueba extremo a extremo con cuentas autorizadas y cachés existentes |
 | QA-03 | Benchmarks de fluidez, RAM, FPS/jank, foto/video en Vivo y Samsung | ⬜ | ⬜ | ⬜ | ⬜ | Medir y comparar frío/caliente en conexiones representativas |
 | QA-04 | Equivalencia visual exacta con HAVANA CLOUD original | 🟡 | ✅ | ⬜ | 🟡 | Comparación de capturas reales, controles, dimensiones, modales y animaciones |
-| REL-01 | **Una única** APK piloto integrada para pruebas finales | ⬜ | ⬜ | ⬜ | ⬜ | Bloqueos críticos resueltos, compilación verificable y aprobación antes de distribuir |
+| REL-01 | **Una única** APK piloto integrada para pruebas finales | 🟡 | ✅ | ⬜ | 🟡 | APK independiente creada, firmada y verificada en Actions #39637637972; asset único `HAVANA-CLOUD-NATIVO-LAB-PR39-TEST.apk` en borrador PRIVADO GitHub Release #419811609, sin publicación ni merge. Es piloto de diagnóstico anticipado autorizado; faltan instalación supervisada, pruebas físicas y corrección de bloqueos antes de cierre final |
 | REL-02 | Migración o publicación de paquete oficial | ⬜ | ⬜ | ⬜ | ⬜ | Autorización explícita separada, respaldo, plan de reversión y tests completos |
 
 ## Prioridades de ejecución (orden fijo, salvo bloqueo justificado)
