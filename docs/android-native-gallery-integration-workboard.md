@@ -3,7 +3,7 @@
 **Edición:** 2026-10-20 · Tablero v2 · **ÚNICA FUENTE DE VERDAD DE ESTADOS**
 **Proyecto:** `Abnernoa97/havana-nice-cloud` · rama `feature/android-native-gallery-engine-01-20261020` · [PR #39](https://github.com/Abnernoa97/havana-nice-cloud/pull/39) **DRAFT, sin fusionar**.
 **Base oficial:** `main` = `cb3b651b644125f92738a805983b382f6877795d`; HAVANA CLOUD instalada **1.1.13 (15)**, paquete `com.havananice.cloud`, sin tocar.
-**Última validación de CÓDIGO que respalda esta edición:** [GitHub Actions #39556144928 — SUCCESS](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/39556144928), HEAD `ce95f26180ef23094aacef2f572f35d9643fc01e`. Esta validación **NO** prueba FPS, fidelidad visual ni reproducción real en el teléfono.
+**Última validación de CÓDIGO que respalda esta edición:** [GitHub Actions #39557941696 — SUCCESS](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/39557941696), HEAD `145114dda033aefaad6245e6b2373a612fd31d2d`. Esta validación **NO** prueba FPS, fidelidad visual ni reproducción real en el teléfono.
 
 > **Regla obligatoria:** no añadir otra tabla de estado en este documento. Actualizar SIEMPRE la misma fila e ID. Los relatos de cambios antiguos están [archivados aquí](./android-native-gallery-integration-history-20261020.md); **nunca** deben contradecir el estado actual.
 
@@ -26,12 +26,12 @@ Cada columna representa una etapa **diferente**. No confundirlas:
 | IMG-02 | Vistas previas progresivas Kotlin + caché privada 64 MiB | ✅ | ✅ | ⬜ | 🟡 | Medir apertura de fotos, errores, velocidad y coherencia de cache |
 | IMG-03 | Verificación de sesión para imágenes/versiones | ✅ | ✅ | ⬜ | 🟡 | Probar cambios de cuenta, cierre, conectividad y acceso revocado; backend sin revocación central |
 | IMG-04 | Restringir interceptación a thumbnails/previews, nunca originales `/content` | ✅ | ✅ | ⬜ | 🟡 | Comprobar tráfico de dispositivo y formatos con medios reales |
-| IMG-05 | Política Kotlin de ventana/imagen seleccionada y vecinas | 🟡 | ✅ | ⬜ | 🟡 | Conectar planificación bajo presupuesto de recursos; nunca precarga masiva |
+| IMG-05 | Política Kotlin de ventana/imagen seleccionada y vecinas | 🟡 | ✅ | ⬜ | 🟡 | Se prioriza la imagen actual y se decodifican hasta 2 vecinas opcionales desde caché privada, 48 MiB máximo; vecinos sin bitmap usan carrusel React. Falta validar fluidez y planificación completa de recursos |
 | IMG-06 | Decodificación de fotos con BitmapFactory fuera del UI thread y RAM limitada | ✅ | ✅ | ⬜ | 🟡 | Medir OOM, latencia, apertura y retorno al visor web |
-| IMG-07 | Visor Android Canvas con pellizco, pan, doble toque y swipe básico | ✅ | ✅ | ⬜ | 🟡 | Canvas y bridge aislados; ahora cada ventana de foto tiene `frameEpoch` y Android rechaza gestos/bitmaps de aperturas anteriores aunque el URL sea el mismo. Simulador Node y Kotlin CI aprobados. **FPS/fluidez reales aún NO probados en teléfono** |
+| IMG-07 | Visor Android Canvas con pellizco, pan, doble toque y swipe básico | ✅ | ✅ | ⬜ | 🟡 | Canvas aislado: foto actual antes que vecinas; carga tardía sin reiniciar zoom o gesto, destino fijado al iniciar el toque y fallback React si la vecina válida aún no tiene bitmap. Test JS/JVM SUCCESS. **Sin medición física de FPS** |
 | IMG-08 | Conservar título, Detalles, Descargar, Borrar, Volver y modales React | ✅ | ✅ | ⬜ | 🟡 | Pruebas dinámicas del adaptador comprueban Atrás, zoom y modales, además de rechazo de acciones atrasadas tras cerrar/reabrir la misma fotografía. Falta prueba física de áreas táctiles, navegación y modales, sin ejecutar Borrar |
 | IMG-09 | Zoom de alta resolución con original autorizado bajo demanda | ⬜ | ⬜ | ⬜ | ⬜ | Diseñar acceso/decodificación nativa sin descargar originales masivamente |
-| IMG-10 | Precarga inteligente de 1–2 vecinos, red y memoria controladas | ⬜ | ⬜ | ⬜ | ⬜ | Priorizar foto visible y evitar aumentar consumo Cloudflare |
+| IMG-10 | Precarga inteligente de 1–2 vecinos, red y memoria controladas | ⬜ | ⬜ | ⬜ | ⬜ | Pendiente precarga predictiva real; IMG-05 solo descodifica vecinas ya presentes en caché privada, sin nuevos accesos a Cloudflare ni a Drive |
 | VID-01 | Reproductor Media3/ExoPlayer ya existente | ✅ | ✅ | 🟡 | 🟡 | Funciona en casos compatibles; hay fallos de apertura y HEVC/HDR reportados |
 | VID-02 | Clasificador de errores de red, permiso y códec | ✅ | ✅ | ⬜ | 🟡 | Verificar diagnósticos reales con videos problemáticos |
 | VID-03 | Reintento único y respeto a `Retry-After` de Cloudflare | ✅ | ✅ | ⬜ | 🟡 | Probar 401/403, 429, 5xx, Range y recuperación sin bucles |
