@@ -16,6 +16,7 @@
   let currentGeometry = '';
   let currentSurface = null;
   let currentMode = 'none';
+  let pilotAddedZoomClass = false;
   let scheduled = false;
   let destroyed = false;
   let scrolling = false;
@@ -41,7 +42,16 @@
     currentSurface = null;
   }
 
+  function clearPilotZoom() {
+    if (pilotAddedZoomClass) {
+      const carousel = document.querySelector('.mediaViewerScreen .mediaCarousel');
+      if (carousel) carousel.classList.remove('photoZoomed');
+    }
+    pilotAddedZoomClass = false;
+  }
+
   function withdraw() {
+    clearPilotZoom();
     if (currentUrl) {
       currentUrl = '';
       currentGeometry = '';
@@ -181,6 +191,7 @@
       if (detail.active === true && currentSurface) {
         currentSurface.style.visibility = 'hidden';
       } else {
+        clearPilotZoom();
         restoreSurface();
       }
       return;
@@ -195,9 +206,22 @@
     }
   });
 
+  function ownsCurrentGesture(detail) {
+    // Reject delayed native actions if the React viewer has advanced, closed,
+    // opened Details/Delete confirmation, or switched native overlays.
+    if (detail.pilot === true) {
+      if (currentMode !== 'pilot' || detail.selected !== currentUrl) return false;
+    } else if (currentMode !== 'legacy') return false;
+    const match = selectedPhoto(); // also fails closed for ANY visible modal
+    return Boolean(match &&
+      (match.preview.currentSrc || match.preview.src) === currentUrl);
+  }
+
   window.addEventListener('hn-native-photo-swipe', event => {
-    const direction = event.detail && event.detail.direction;
-    if (direction !== 1 && direction !== -1) return;
+    const detail = event.detail || {};
+    const direction = detail.direction;
+    if ((direction !== 1 && direction !== -1) ||
+        !ownsCurrentGesture(detail)) return;
     const carousel = document.querySelector('.mediaViewerScreen .mediaCarousel');
     if (!carousel || !carousel.clientWidth) return;
     withdraw(); // no stale Android image during swipe transition
@@ -208,16 +232,27 @@
     setTimeout(schedule, 140);
   });
 
-  window.addEventListener('hn-native-photo-tap', () => {
+  window.addEventListener('hn-native-photo-tap', event => {
+    if (!ownsCurrentGesture(event.detail || {})) return;
     const surface = currentSurface;
-    if (surface) surface.click(); // original PWA chrome/hide logic
+    if (surface) surface.click(); // original PWA controls/tap logic
   });
 
   window.addEventListener('hn-native-photo-zoom', event => {
+    const detail = event.detail || {};
+    if (!ownsCurrentGesture(detail)) return;
     const carousel = document.querySelector('.mediaViewerScreen .mediaCarousel');
-    if (carousel) {
-      carousel.classList.toggle('photoZoomed',
-        Boolean(event.detail && event.detail.zoomed));
+    if (!carousel) return;
+    if (detail.pilot === true) {
+      // Never remove a photoZoomed class owned by React's own state.
+      if (detail.zoomed) {
+        if (!carousel.classList.contains('photoZoomed')) {
+          carousel.classList.add('photoZoomed');
+          pilotAddedZoomClass = true;
+        }
+      } else clearPilotZoom();
+    } else {
+      carousel.classList.toggle('photoZoomed', Boolean(detail.zoomed));
     }
   });
 
