@@ -3,7 +3,7 @@
 **Edición:** 2026-10-20 · Tablero v2 · **ÚNICA FUENTE DE VERDAD DE ESTADOS**
 **Proyecto:** `Abnernoa97/havana-nice-cloud` · rama `feature/android-native-gallery-engine-01-20261020` · [PR #39](https://github.com/Abnernoa97/havana-nice-cloud/pull/39) **DRAFT, sin fusionar**.
 **Base oficial:** `main` = `cb3b651b644125f92738a805983b382f6877795d`; HAVANA CLOUD instalada **1.1.13 (15)**, paquete `com.havananice.cloud`, sin tocar.
-**Última validación de CÓDIGO que respalda esta edición:** [GitHub Actions #39547043772 — SUCCESS](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/39547043772), HEAD `79024c3fb13a9ccc8009bf39665022ee273d6baf`. Esta validación **NO** prueba FPS, fidelidad visual ni reproducción real en el teléfono.
+**Última validación de CÓDIGO que respalda esta edición:** [GitHub Actions #39550146913 — SUCCESS](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/39550146913), HEAD `a5cd79b10773b9a58c61f341f5d45257a35a0ae1`. Esta validación **NO** prueba FPS, fidelidad visual ni reproducción real en el teléfono.
 
 > **Regla obligatoria:** no añadir otra tabla de estado en este documento. Actualizar SIEMPRE la misma fila e ID. Los relatos de cambios antiguos están [archivados aquí](./android-native-gallery-integration-history-20261020.md); **nunca** deben contradecir el estado actual.
 
@@ -28,7 +28,7 @@ Cada columna representa una etapa **diferente**. No confundirlas:
 | IMG-04 | Restringir interceptación a thumbnails/previews, nunca originales `/content` | ✅ | ✅ | ⬜ | 🟡 | Comprobar tráfico de dispositivo y formatos con medios reales |
 | IMG-05 | Política Kotlin de ventana/imagen seleccionada y vecinas | 🟡 | ✅ | ⬜ | 🟡 | Conectar planificación bajo presupuesto de recursos; nunca precarga masiva |
 | IMG-06 | Decodificación de fotos con BitmapFactory fuera del UI thread y RAM limitada | ✅ | ✅ | ⬜ | 🟡 | Medir OOM, latencia, apertura y retorno al visor web |
-| IMG-07 | Visor Android Canvas con pellizco, pan, doble toque y swipe básico | ✅ | ✅ | ⬜ | 🟡 | Motor aislado actualizado: deslizamiento continuo, zoom/pan/doble toque, validación de previews y control de callbacks antiguos; **todavía NO conectado al visor visible**, validar en teléfono |
+| IMG-07 | Visor Android Canvas con pellizco, pan, doble toque y swipe básico | ✅ | ✅ | ⬜ | 🟡 | Conexión piloto exclusiva implementada mediante `NativePilotGalleryApplication` y adaptador JS local, sin tocar Android compartido; callbacks de fotos antiguas protegidos. **Activación, gestos y fluidez reales aún NO comprobados en teléfono** |
 | IMG-08 | Conservar título, Detalles, Descargar, Borrar, Volver y modales React | ✅ | ✅ | ⬜ | 🟡 | Probar todas las áreas táctiles, modales y navegación de atrás sin acciones destructivas |
 | IMG-09 | Zoom de alta resolución con original autorizado bajo demanda | ⬜ | ⬜ | ⬜ | ⬜ | Diseñar acceso/decodificación nativa sin descargar originales masivamente |
 | IMG-10 | Precarga inteligente de 1–2 vecinos, red y memoria controladas | ⬜ | ⬜ | ⬜ | ⬜ | Priorizar foto visible y evitar aumentar consumo Cloudflare |
@@ -76,7 +76,9 @@ Cada columna representa una etapa **diferente**. No confundirlas:
 - Pruebas JVM `NativePilotSwipePhysicsTest.kt` cubren arrastre continuo, retorno, distancia, gesto rápido, inversión de dirección, falta de vecinas y entradas inválidas.
 - Validación adicional `NativePilotSwipeWindowPolicy.kt` y `NativePilotSwipeWindowPolicyTest.kt`: origen HTTPS idéntico, preview versionado, veto a originales/videos y modales, geometría de controles y descarte de callbacks de decodificación de un visor/sesión anterior. El motor de bitmaps compartido mantiene la responsabilidad de comprobar autorización actual antes de servir píxeles.
 - La vista `NativePilotPhotoSwipeView.kt` conserva además gestos Android de pellizco, pan y doble toque, sin depender del bucle de animación React.
-- **Límite honesto:** `MainActivity.kt` y `NativePhotoOverlayController.kt` compartidos están congelados. La nueva vista **existe/compila exclusivamente en nativePilot pero no se monta aún en el visor visible**. IMG-07 continúa 🟡 (parcial) hasta disponer de integración segura y pruebas físicas. Ninguna mejora de FPS queda demostrada en esta etapa.
+- **Integración pilot-only creada:** `NativePilotGalleryApplication` se registra exclusivamente en el manifiesto `nativePilot`, comprueba el layout congelado y añade una superficie Canvas sobre la WebView sin editar `MainActivity.kt`, `NativePhotoOverlayController.kt` ni React. El adaptador JS local detecta previews vecinas que ya están cargadas y entrega un snapshot al host mediante un nonce por Activity. Solo se dibujan bitmaps autorizados de la caché privada.
+- **Prevención de pantallas en blanco:** las señales nativas de fotografía lista incorporan el URL seleccionado y un identificador `pilot`; el adaptador ignora señales viejas cuando el usuario ya cambió de foto o cuando volvió al visor anterior. Contrato de regresión agregado a `tests/native-photo-web-visual-contract.py`.
+- **Límite honesto:** la ruta está **conectada en código** en la variante experimental, no validada en pantalla real ni en benchmarks; ante un vecino ausente o sesión inválida, vuelve al visor original. `MainActivity.kt` y `NativePhotoOverlayController.kt` siguen congelados. IMG-07 permanece 🟡 hasta pruebas de teléfono. Ninguna mejora de FPS queda demostrada en esta etapa.
 - **IMG-09 (zoom nativo con original)** sigue ⬜: no hacer descargas de `/content` ni modificar el visor React para simularlo; diseñar el enlace aislado antes de tocar red o memoria.
 
 ## Congelación reforzada de la aplicación existente — contrato vigente
