@@ -1,0 +1,60 @@
+package com.havananice.cloud
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class NativePilotSwipePhysicsTest {
+    private val model = NativePilotSwipePhysics
+
+    @Test fun followsFingerOnEveryMoveWithoutWaitingForRelease() {
+        assertEquals(-28f, model.dragOffset(-28f, 400f, true, true), 0.01f)
+        assertEquals(-135f, model.dragOffset(-135f, 400f, true, true), 0.01f)
+        assertEquals(84f, model.dragOffset(84f, 400f, true, true), 0.01f)
+        assertEquals(-400f, model.dragOffset(-900f, 400f, true, true), 0.01f)
+    }
+
+    @Test fun preventsSwipeIntoMissingOrUnverifiedNeighbors() {
+        assertEquals(-16f, model.dragOffset(-100f, 400f, true, false), 0.01f)
+        assertEquals(16f, model.dragOffset(100f, 400f, false, true), 0.01f)
+        assertEquals(model.Destination.CURRENT,
+            model.destination(-200f, -1600f, 400f, true, false))
+        assertEquals(model.Destination.CURRENT,
+            model.destination(200f, 1600f, 400f, false, true))
+    }
+
+    @Test fun shortReleaseReturnsToCurrentPhoto() {
+        assertEquals(model.Destination.CURRENT,
+            model.destination(-40f, -200f, 400f, true, true))
+        assertEquals(model.Destination.CURRENT,
+            model.destination(35f, 250f, 400f, true, true))
+    }
+
+    @Test fun dragAndVelocityChooseCorrectNeighbor() {
+        assertEquals(model.Destination.NEXT,
+            model.destination(-102f, -80f, 400f, true, true))
+        assertEquals(model.Destination.PREVIOUS,
+            model.destination(102f, 80f, 400f, true, true))
+        assertEquals(model.Destination.NEXT,
+            model.destination(-28f, -1000f, 400f, true, true))
+        assertEquals(model.Destination.PREVIOUS,
+            model.destination(28f, 1100f, 400f, true, true))
+        assertEquals(model.Destination.CURRENT,
+            model.destination(-28f, 1100f, 400f, true, true))
+    }
+
+    @Test fun invalidDimensionsOrNaNAlwaysFailClosed() {
+        assertEquals(0f, model.dragOffset(Float.NaN, 300f, true, true), 0f)
+        assertEquals(0f, model.dragOffset(120f, 0f, true, true), 0f)
+        assertEquals(model.Destination.CURRENT,
+            model.destination(-99f, -1300f, Float.NaN, true, true))
+        assertEquals(0f, model.targetOffset(model.Destination.NEXT, Float.NaN), 0f)
+    }
+
+    @Test fun settlementIsBoundedAndDirectionMatchesReactCarousel() {
+        assertEquals(-400f, model.targetOffset(model.Destination.NEXT, 400f), 0.01f)
+        assertEquals(400f, model.targetOffset(model.Destination.PREVIOUS, 400f), 0.01f)
+        assertEquals(0f, model.targetOffset(model.Destination.CURRENT, 400f), 0.01f)
+        assertTrue(model.settleDurationMs(-200f, -400f, 400f) in 120L..250L)
+        assertTrue(model.settleDurationMs(0f, 0f, 400f) in 120L..250L)
+    }
+}
