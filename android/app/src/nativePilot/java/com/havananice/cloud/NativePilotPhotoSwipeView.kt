@@ -293,17 +293,13 @@ internal class NativePilotPhotoSwipeView(context: Context) : View(context) {
                 ) else NativePilotSwipePhysics.Destination.CURRENT
                 val fallbackDestination = if (dragging &&
                     nativeDestination == NativePilotSwipePhysics.Destination.CURRENT) {
-                    physics.destination(
+                    physics.missingNeighborFallback(
                         event.x - downX, velocity, width.toFloat(),
                         expectedPrevious, expectedNext,
+                        previous != null, next != null,
                     )
                 } else NativePilotSwipePhysics.Destination.CURRENT
-                val missingNeighbor = when (fallbackDestination) {
-                    NativePilotSwipePhysics.Destination.PREVIOUS -> previous == null
-                    NativePilotSwipePhysics.Destination.NEXT -> next == null
-                    NativePilotSwipePhysics.Destination.CURRENT -> false
-                }
-                if (missingNeighbor) {
+                if (fallbackDestination != NativePilotSwipePhysics.Destination.CURRENT) {
                     // The host restores the old viewer synchronously before
                     // JS scrollTo; never attempt to animate an absent bitmap.
                     onMoveCommitted?.invoke(fallbackDestination)
