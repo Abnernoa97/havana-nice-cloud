@@ -78,7 +78,7 @@ assert 'frameEpochValue.toDouble() != frameEpoch.toDouble()' in host
 assert 'currentFrameEpoch++' in js
 assert 'frameEpoch: currentFrameEpoch' in js
 assert 'detail.frameEpoch !== currentFrameEpoch' in js
-assert host.count('\\\"frameEpoch\\\":$frameEpoch') >= 1 or 'frameEpoch' in host
+assert host.count('$frameEpoch}') >= 4  # ready, swipe, tap, zoom include current opening
 assert 'function ownsCurrentGesture(detail)' in js
 assert "detail.selected !== currentUrl" in js
 assert "const match = selectedPhoto();" in js
