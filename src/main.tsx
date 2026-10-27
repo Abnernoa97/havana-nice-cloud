@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
+import HavanaNiceAppProfile from './HavanaNiceAppProfile';
 import { recordCloudActivity } from './cloud-activity';
 import { catalogVersionRequestHeaders } from './catalog-conditional-version';
 import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
@@ -8979,6 +8980,8 @@ function App() {
                     <small className="hnOfflineDisclaimer">Solo se guardan copias optimizadas. Los originales y videos completos siguen en Google Drive. Si falta espacio o Android borra datos de la app, los archivos no preparados requerirán internet. El acceso offline en este dispositivo debe protegerse con bloqueo de pantalla.</small>
                   </div>
                 </section>
+
+                <HavanaNiceAppProfile />
 
                 <CloudflareUsage />
 
