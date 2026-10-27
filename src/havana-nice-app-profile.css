@@ -1,0 +1,87 @@
+/* HAVANA NICE APP inside HAVANA CLOUD Profile. Scoped, no gallery overrides. */
+.hnAppProfileCard {
+  background: #fff;
+  border-radius: 26px;
+  overflow: hidden;
+  color: #2d3439;
+}
+.hnAppProfileEntry {
+  min-height: 82px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 24px;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 18px;
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.hnAppProfileEntry::-webkit-details-marker { display: none; }
+.hnAppProfileEntry::marker { content: ''; }
+.hnAppProfileEntry:focus-visible { outline: 2px solid #1279b6; outline-offset: -3px; }
+.hnAppProfileIcon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #ebf4fa;
+  color: #1875a7;
+}
+.hnAppProfileIcon svg { width: 25px; height: 25px; }
+.hnAppProfileTitle { min-width: 0; display: block; }
+.hnAppProfileTitle strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #242e36;
+  line-height: 1.4;
+}
+.hnAppProfileTitle small {
+  display: block;
+  font-size: 10px;
+  line-height: 1.4;
+  margin-top: 3px;
+  color: #8b959c;
+}
+.hnAppProfileArrow {
+  font-size: 21px;
+  color: #8f9aa2;
+  text-align: center;
+  transition: transform .16s ease;
+}
+.hnAppProfileCard[open] .hnAppProfileArrow { transform: rotate(180deg); }
+.hnAppProfileBody {
+  border-top: 1px solid #edf0f2;
+  padding: 16px 18px 20px;
+}
+.hnAppProfileBody p {
+  margin: 12px 0;
+  color: #5e6870;
+  font-size: 11px;
+  line-height: 1.65;
+}
+.hnAppProfileStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #6a7280;
+}
+.hnAppProfileStatusDot { width: 7px; height: 7px; border-radius: 50%; background: #b7c2cb; }
+.hnAppProfileCategories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 15px 0; }
+.hnAppProfileCategories > div {
+  min-width: 0;
+  padding: 14px 11px;
+  background: #f4f7f9;
+  border-radius: 14px;
+}
+.hnAppProfileCategories > div > span { display: block; font-size: 20px; color: #4183a8; line-height: 1; }
+.hnAppProfileCategories strong { display: block; margin-top: 10px; font-size: 12px; font-weight: 600; }
+.hnAppProfileCategories small { display: block; margin-top: 5px; color: #89959e; font-size: 10px; }
+.hnAppProfileUsage { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 12px 0; border-top: 1px solid #edf0f2; border-bottom: 1px solid #edf0f2; }
+.hnAppProfileUsage span { color: #73808a; font-size: 10px; }
+.hnAppProfileUsage strong { color: #4d5b65; font-size: 11px; font-weight: 600; }
+.hnAppProfileDisclaimer { display: block; margin-top: 12px; color: #98a2aa; font-size: 10px; line-height: 1.55; }
+@media (max-width: 480px) { .hnAppProfileCard { border-radius: 22px; } .hnAppProfileEntry { padding: 12px 14px; gap: 11px; } .hnAppProfileBody { padding: 15px 14px; } }
