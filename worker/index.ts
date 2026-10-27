@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { readCloudflareUsage } from './cloudflare-usage';
+import {HAVANA_APP_MEDIA_PREFIX,summarizeHavanaAppAssets} from './havana-v2-app-space';
 import { googleQuotaChanged } from './account-quota';
 import { DriveRunSnapshotCache } from './drive-run-cache';
 import { clientHasCurrentCatalogVersion } from '../src/catalog-conditional-version';
@@ -185,6 +186,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
       .map((value) => value as StoredGoogleAccount)
       .map(({ refreshToken: _refreshToken, ...account }) => account)
       .sort((a, b) => a.email.localeCompare(b.email));
+  }
+
+  // Isolated HAVANA NICE APP counters; strictly read-only, not the personal gallery.
+  async getHavanaNiceAppStatus() {
+    const rows=await this.ctx.storage.list({prefix:HAVANA_APP_MEDIA_PREFIX});
+    return summarizeHavanaAppAssets(rows.values());
   }
 
   async listStoredGoogleAccounts(): Promise<StoredGoogleAccount[]> {
@@ -1221,6 +1228,19 @@ export default {
 
     if (!authenticated) {
       return json({ error: 'authentication_required' }, { status: 401 });
+    }
+
+    // Existing Cloud login protects this GET: no Drive calls or writes.
+    if (url.pathname === '/api/havana-nice-app/status' && request.method === 'GET') {
+      try{
+        return json(await googleStore(env).getHavanaNiceAppStatus(),{
+          headers:{'cache-control':'private, no-store, max-age=0','x-content-type-options':'nosniff'}
+        });
+      }catch{
+        return json({error:'havana_app_status_unavailable'},{
+          status:503,headers:{'cache-control':'no-store'}
+        });
+      }
     }
 
     if (url.pathname === '/api/admin/cloudflare-usage' && request.method === 'GET') {
