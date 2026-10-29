@@ -33,6 +33,14 @@
 
 **Estado de cambios ejecutables después de esta ola:** ningún Worker/archivo de app/APK/configuración fue cambiado; no se cerró PR, no se eliminó rama ni workflow. Solo documentación en PR #40 DRAFT.
 
+## Decisión del propietario — UNA SOLA LÍNEA (2026-10-29)
+
+**Prioridad rectora que prevalece sobre cualquier terminología anterior:** HAVANA CLOUD debe terminar con **un único `main` permanente, una sola aplicación/producto con clientes PWA y Android oficial, sin ramas paralelas vivas, pruebas que dependan de ramas abandonadas ni código zombie**. Las ramas auxiliares son transitorias: extraer lo útil, integrar de manera controlada o descartar y, tras comprobar consumidores y tener recuperación, **eliminar referencias sobrantes**; no reubicar basura ni dejar otras ramas principales.
+
+`Cloudflare` solo es la forma de publicar la nube cuando se actualiza `main`. La revisión de su despliegue evita accidentes; no es otra aplicación, rama o proyecto. **NATIVO LAB queda fuera del trabajo inicial y se resolverá al final.**
+
+Esto **no autoriza** borrar a ciegas las 67 referencias previas, porque 26 tienen commits exclusivos y 22 workflows citan ramas históricas. El objetivo final es eliminarlas efectivamente cuando sus dependencias estén resueltas. Estado actual: **0 ramas eliminadas, 0 cambios ejecutables en `main`**.
+
 ## Decisiones arquitectónicas que se mantienen hasta revisión explícita
 
 | ADR | Decisión | Motivo | Puede cambiarse solo si… |
