@@ -4,7 +4,19 @@
 
 **Fecha de corte:** 2026-10-29 · **Repositorio:** `Abnernoa97/havana-nice-cloud` · **Main de referencia:** `9e22460751a4de7e3b85aca8096752e1372eb14d`.
 
-> OBJETIVO INNEGOCIABLE: una arquitectura entendible, reproducible, rápida y protegida. Conservamos lo que funciona. No se borran datos, cachés, funciones, ramas, commits ni versiones hasta demostrar que son prescindibles y contar con una ruta de recuperación verificada.
+> OBJETIVO INNEGOCIABLE — **UN SOLO TRONCO:** un único `main` permanente con TODO el código realmente necesario y probado de HAVANA CLOUD, un solo producto coherente (PWA y Android oficial como dos clientes del MISMO backend), sin ramas paralelas permanentes, parches sustituidos ni funciones inservibles. Las ramas de trabajo, cuando sean imprescindibles para pruebas seguras, son TEMPORALES, se integran o descartan y se ELIMINAN al concluir. NATIVO LAB se revisa al FINAL. No borrar datos/cachés del usuario ni funcionalidades antes de demostrar que son prescindibles.
+
+## Resultado final exigido: tronco único, sin brazos huérfanos
+
+1. **UNA rama permanente:** `main`. Las 67 ramas adicionales que existían en el corte inicial (y esta rama documental transitoria) deben tener resolución: integrar únicamente lo útil a `main` y **borrar la referencia** cuando se compruebe que ya no es necesaria. Excepción temporal: mantener NATIVO LAB aislada hasta la última ola; no es una segunda producción.
+2. **UN producto:** HAVANA CLOUD con PWA y Android oficial como clientes del mismo backend/catálogo; no significa eliminar el cliente Android ni la PWA. Ambos deben compartir la misma lógica contractual, sin implementaciones rivales.
+3. **CERO ramas históricas permanentes:** los 40 antecesores, 1 rama idéntica y 26 divergentes se resuelven individualmente. Si un cambio divergente ya fue reemplazado, se descarta; si falta una función útil, se integra selectivamente, no se fusiona el desorden entero.
+4. **CERO código zombie:** excepciones temporales, CSS duplicado real, código inalcanzable, workflows y PR obsoletos se eliminan **después** de verificar que ninguna función activa depende de ellos. No mandar la basura a otro directorio.
+5. **Una cadena de construcción/mantenimiento:** pruebas de toda la aplicación desde `main`, no 22 automatizaciones perpetuas para ramas abandonadas.
+6. **Borrado real y medido:** cada retirada aprobada elimina la rama/código/workflow correspondiente, en lugar de marcarlo simplemente como 'archivado'; se registra qué se eliminó, qué se integró y cuántas referencias quedan.
+7. **GitHub y Cloudflare son herramientas, no otros troncos.** Cloudflare despliega `main` en producción; la revisión del disparador solo impide romper la app durante la limpieza, no constituye un proyecto nuevo.
+
+**Prioridad del objetivo de simplicidad por encima de burocracia:** la seguridad se resuelve con las comprobaciones mínimas necesarias para poder BORRAR e INTEGRAR de forma efectiva; no crear subplanes ni ramas persistentes. `main` solo se modifica mediante cambios probados para no activar la publicación automática por error.
 
 ## Abrir siempre en este orden
 
