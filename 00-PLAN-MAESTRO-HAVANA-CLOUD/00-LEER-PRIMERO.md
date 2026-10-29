@@ -82,6 +82,25 @@ que pueda incrustarse sin contrato y autorización.
 - El porcentaje de avance, cuando se informe, se calcula de casillas completadas dividido entre las existentes **en el tablero**; no se inventa progreso por cantidad de commits.
 - Aumentar el número de puntos si aparecen riesgos nuevos. No abrir otro plan paralelo.
 
+## Orden real de ejecución — actualizado por instrucción 2026-10-29
+
+**NATIVO LAB QUEDA PARA EL FINAL.** Esta prioridad prevalece sobre el orden numérico del tablero; ningún trabajo de integración, versión, APK o refactor del piloto se ejecutará durante las primeras fases.
+
+| Ola | Prioridad | Se trabaja ahora | Fuera de alcance por ahora |
+|---|---|---|---|
+| **A — ahora** | Crítica | Despliegue `main → Cloudflare`, política de permisos, rollback, inventario de dependencias de ramas/workflows | NATIVO LAB, media de usuarios, purgas |
+| **B** | Crítica | CI web/Worker central de solo validación; versiones reproducibles; controles que eviten despliegues involuntarios | Cambios visuales o de datos |
+| **C** | Alta | Clasificar ramas y PR por dependencias, resolver las históricas sin valor activo, consolidar workflows con pruebas equivalentes | Borrado en bloque |
+| **D** | Alta | Backend/auth/Google Drive/SQL, sincronización y cachés; después refactor CSS/React sin cambiar apariencia | Piloto Android |
+| **E** | Alta | Android oficial y vídeo/subida existentes solo si lo exige la seguridad o regresiones, con actualización in-place | NATIVO LAB |
+| **F — último** | Final | **NATIVO LAB**, su firma, visor Canvas/Media3, benchmark y eventual integración | Sin mezclar con oficial hasta validar |
+
+**Bloqueo ya demostrado:** Cloudflare Workers Builds tiene `auto_build_enabled=true` para `main`; trigger GitHub `path_includes=["*"]`, `path_excludes=[]`, ejecuta `npm run build` y `npx wrangler deploy`. **Fusionar este plan a main dispararía build/deploy aunque solo contenga Markdown. Mantener PR #40 DRAFT y sin merge mientras no exista un control de despliegue verificado.**
+
+**Protección adicional:** GitHub informa `main.protected=false`; la consulta de reglas de repositorio devolvió 403 por limitación de plan y la consulta de protección devolvió 403 por permisos de integración. No fingir que la protección ya está habilitada ni hacer público el repositorio. Buscar una alternativa compatible y ensayarla antes del primer cambio productivo.
+
+**Evidencia:** Cloudflare Workers Build `00874af9-caa9-447d-a9fc-a46b505937cf` = push de `main` SHA `9e22460751a4de7e3b85aca8096752e1372eb14d`, resultado `success`, despliegue temporalmente coincidente `6dc2be77-9520-4c48-967b-a7ee307d7314`. No hay ID explícito de la versión desplegada dentro del detalle del build; se mantiene pendiente certificación criptográfica de la correspondencia exacta binario→commit.
+
 ## Fase actual
 
 **G0: inventario, protección y línea base.** Solo se autoriza crear los documentos de este directorio y el PR draft correspondiente. Todos los demás cambios permanecen pendientes de verificación.
