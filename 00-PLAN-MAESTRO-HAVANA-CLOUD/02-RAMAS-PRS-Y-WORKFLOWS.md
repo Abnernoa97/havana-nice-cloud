@@ -191,3 +191,47 @@
 | Estado final | verificado y actualizado en tablero + bitácora |
 
 **Nada de la lista anterior ha sido borrado, fusionado, cerrado o publicado por esta auditoría.**
+
+## H. Verificación de dependencias CI — ola A, 2026-10-29
+
+**Resultado comprobado leyendo los 24 archivos YAML de `main`:** 22 workflows tienen un disparador `push` sobre **una rama histórica cada uno**, y también `workflow_dispatch`; los únicos dos con `push` a `main` son `android-apk.yml` y `android-diagnostic-apk.yml` (ambos con permisos `contents:write` y publicación de releases). **No existe en estos YAML un flujo central de validación React/Worker automático por cada push/PR a `main`.** Cloudflare Builds sí compila `main` y publica Worker, pero no sustituye una suite pre-merge.
+
+### Las 22 ramas históricas con un workflow que las menciona
+
+1. `experimental-idempotent-google-quota-refresh`
+2. `experimental-ai-sql-read-isolation`
+3. `experimental-cloudflare-usage-monitor`
+4. `experimental-visual-index-quota-fix`
+5. `experimental-drive-sync-catalog-snapshot`
+6. `local-first-catalog-etag-fallback-06-10`
+7. `local-first-drive-idle-freshness-06-08`
+8. `local-first-etag-response-diagnostics-06-09`
+9. `release-local-first-minimal-05-06`
+10. `experimental-local-first-etag-save-06-07`
+11. `experimental-local-first-phase-01`
+12. `experimental-local-first-phase-02`
+13. `experimental-local-first-phase-03`
+14. `experimental-local-first-phase-04`
+15. `experimental-local-first-viewer-no-black-gap`
+16. `experimental-local-first-phase-05-01`
+17. `experimental-local-first-phase-05-02`
+18. `experimental-manual-ai-gallery-telemetry`
+19. `experimental-video-cache-one-file-recovery`
+20. `experimental-vivo-specific-web-video-probe-20261012`
+21. `experimental-unified-cloud-diagnostics`
+22. `experimental-vivo-media3-surface-recovery`
+
+**Clasificación correcta de las 41 candidatas históricas:**
+
+- **22/40** antecesoras **referenciadas por workflow** de `main`: NO archivarlas antes de consolidar, reorientar y comprobar que las pruebas equivalentes pasan en CI.
+- **18/40** antecesoras sin disparador específico en estos 24 YAML: siguen siendo candidatas **NO aprobadas**, comprobar tags, backups, PR cerrados, enlaces y referencias externas.
+- **1** rama idéntica `havana-nice-v2-cloud-bridge-lab`: no se detectó workflow específico, pero su vínculo conceptual con V2 exige comprobación adicional.
+
+**Prueba de seguridad:** quitar un branch con workflow de `push` inhabilita ese trigger aunque las pruebas del archivo YAML sigan presentes en GitHub. Reordenar CI **antes** de archivar refs.
+
+### Estado de releases y referencias externas
+
+La consulta de los **17 releases** halló **15 borradores** y **2 prereleases publicados** (`android-latest`, `android-diagnostic`). Un draft `nativepilot-pr39-20261021-private-test` apunta por nombre a la rama del piloto, **por tanto no archivar ese branch**. Los demás drafts suelen apuntar a commit SHA específico y no a una rama histórica por nombre; esto **no demuestra** que sus commits sean prescindibles. La API de tags no se obtuvo en esta conexión, así que no hay verificación exhaustiva de referencias por tags.
+
+**Importante:** ningún branch ni workflow fue retirado. La clasificación de este apartado reduce incertidumbre pero no autoriza borrado.
+
