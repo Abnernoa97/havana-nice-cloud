@@ -4,7 +4,7 @@
 
 **Norma:** las marcas [x] abajo reflejan **auditoría documental verificable**, NO correcciones realizadas. Cada corrección permanece [ ] hasta que exista evidencia de test, rollback y aprobación. No marcar por “código escrito” solamente.
 
-**Tablero actual: 233 hitos; 27 verificaciones documentadas y 206 hitos pendientes.** Línea base original: 229 hitos / 23 verificaciones. Se agregaron cuatro controles y se cerraron tres verificaciones de solo lectura (mapa CI / despliegues), además de una nueva verificación específica de dependencias. **0 depuraciones destructivas realizadas.** Esta cuenta cubre 15 fases, con identificadores estables G00–G14. Las tareas nuevas se incorporarán con nuevos IDs; nunca se reutilizará un ID cerrado.
+**Tablero actual: 234 hitos; 28 verificaciones documentadas y 206 hitos pendientes.** Línea base original: 229 hitos / 23 verificaciones. Se agregaron cuatro controles y se cerraron tres verificaciones de solo lectura (mapa CI / despliegues), además de una nueva verificación específica de dependencias. **0 depuraciones destructivas realizadas.** Esta cuenta cubre 15 fases, con identificadores estables G00–G14. Las tareas nuevas se incorporarán con nuevos IDs; nunca se reutilizará un ID cerrado.
 
 **Antes de tachar:** fecha · pruebas · SHA/PR · comprobación de dispositivos si aplica · destino del cambio · rollback probado · evidencia en [05-BITACORA-Y-DECISIONES.md](05-BITACORA-Y-DECISIONES.md).
 
@@ -53,6 +53,7 @@
 - [ ] **G01-17** — Archivar/eliminar únicamente referencias aprobadas. **Cierre:** Prueba de que main/tags/PR conservan el código.
 - [ ] **G01-18** — Actualizar inventario y links tras cada operación. **Cierre:** Sin refs huérfanas ni PR rotos.
 - [x] **G01-19** — Mapear dependencias de los 22 workflows históricos sobre sus ramas originales. **Cierre:** Matriz nominal de 22/40 con referencia en 02-RAMAS-PRS-Y-WORKFLOWS.md; NO autoriza borrar.
+- [x] **G01-20** — Comprobar primer lote de 18 ramas históricas sin commits exclusivos ni referencia directa conocida en PR/YAML/releases. **Cierre:** 18 comparaciones ahead=0 y matriz nominativa 13 comunes + 5 backup en inventario 02; tags/enlaces externos y ejecución de borrado siguen pendientes.
 
 ## G02 · Workflows, CI y reproducibilidad de builds
 
