@@ -19,6 +19,20 @@
 
 **Atención a los IDs:** esta tabla resume grupos de evidencias y no sustituye verificar casilla por casilla. Si aparece una discrepancia entre bitácora y tablero, prevalece el criterio de cierre del tablero; corregir ambos en el mismo PR.
 
+## Ola A ejecutada: trazabilidad y dependencias (2026-10-29)
+
+| ID | Resultado de SOLO LECTURA | Evidencia | Decisión |
+|---|---|---|---|
+| **G05-06** | Compilación automática GitHub → Cloudflare confirmada. `auto_build_enabled=true` en Worker `havana-nice-cloud`; trigger GitHub incluye `main`, `path_includes=["*"]`, `path_excludes=[]`, comandos `npm run build` + `npx wrangler deploy` | Cloudflare GET Workers Builds trigger de `havana-nice-cloud`; build `00874af9-caa9-447d-a9fc-a46b505937cf` successful, `build_trigger_source=push_event`, `branch=main`, commit `9e22460751a4de7e3b85aca8096752e1372eb14d` | **[x] Mecanismo confirmado.** No merge PR #40 antes del gate anti-deploy |
+| **G02-02** | Triggers de los **24** YAML `.github/workflows/` revisados: 22 branch-only manual/push y 2 Android `main` con publicación; ambos de APK usan `contents:write`. No PR main general web | Árbol y lecturas YAML GitHub en `main` SHA de corte | **[x] Matriz de triggers verificada**, no CI consolidada |
+| **G02-03 + G01-19** | **22** workflows nombran una rama antecedente histórica distinta; **18** históricas no citadas en los workflows; idéntica rama puente tampoco | Listado nominal en `02-RAMAS-PRS-Y-WORKFLOWS.md` apartado H | **[x] Dependencias de CI mapeadas; cero ramas archivadas** |
+| **G00-05** | Build y commit `main` identificados, último deploy Worker temporalmente coincidente; falta prueba directa de vinculación de ID de versión binaria/commit | Build ID anterior + despliegue Worker `6dc2be77-9520-4c48-967b-a7ee307d7314`, versión `a5165b9e-b952-42b3-9468-e86da0190a11` | **[ ] Sigue pendiente cierre exigente**: no afirmar correspondencia criptográfica sin artefacto verificable |
+| **G00-15** | GitHub indica `main.protected=false`; API rulesets respondió 403 con aviso de plan; API branch protection 403 por permisos de integración | GitHub GET rama/protección/rulesets (sin cambios) | **[ ] Buscar control alterno**, no exponer repo privado ni alterar permisos sin autorización |
+| **G00-14, G02-19** | El PR documental #40, si se fusiona a `main`, puede activar Workers Build/Deploy por `path_includes=["*"]`; no hay suite general de frontend+Worker obligatoria para PR en estos workflows | Cloudflare trigger + configuración YAML | **[ ] Gate anti-deploy y CI premerge pendientes** |
+| **Prioridad del propietario** | Dejar `NATIVO LAB` **hasta el final**, comenzar seguridad main/Cloudflare → CI → dependencias/ramas → backend/caché/web → piloto | Instrucción expresa 2026-10-29 | **Vigente**; cambio de orden documentado en 00-LEER-PRIMERO |
+
+**Estado de cambios ejecutables después de esta ola:** ningún Worker/archivo de app/APK/configuración fue cambiado; no se cerró PR, no se eliminó rama ni workflow. Solo documentación en PR #40 DRAFT.
+
 ## Decisiones arquitectónicas que se mantienen hasta revisión explícita
 
 | ADR | Decisión | Motivo | Puede cambiarse solo si… |
