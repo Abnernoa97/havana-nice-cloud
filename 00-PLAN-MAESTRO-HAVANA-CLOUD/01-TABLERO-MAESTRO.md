@@ -1,0 +1,300 @@
+# 01 · TABLERO ÚNICO DE EJECUCIÓN
+
+**Línea base:** 2026-10-29 · **Directorio rector:** [00-LEER-PRIMERO.md](00-LEER-PRIMERO.md)
+
+**Norma:** las marcas [x] abajo reflejan **auditoría documental verificable**, NO correcciones realizadas. Cada corrección permanece [ ] hasta que exista evidencia de test, rollback y aprobación. No marcar por “código escrito” solamente.
+
+**Total inicial: 229 hitos; 23 hallazgos preliminares documentados y 206 hitos pendientes.** Esta cuenta cubre 15 fases, con identificadores estables G00–G14. Las tareas nuevas se incorporarán con nuevos IDs; nunca se reutilizará un ID cerrado.
+
+**Antes de tachar:** fecha · pruebas · SHA/PR · comprobación de dispositivos si aplica · destino del cambio · rollback probado · evidencia en [05-BITACORA-Y-DECISIONES.md](05-BITACORA-Y-DECISIONES.md).
+
+**Puertas obligatorias:** G00 antes de intervención; G02+G03 antes de nuevo APK; G04–G11 antes de cambio productivo; G13 antes de cualquier eliminación; G14 antes de declarar limpieza final.
+
+## G00 · Gobierno, límites y preservación
+
+- [x] **G00-01** — Confirmar repositorio, main, SHA de corte y carácter privado. **Cierre:** Consulta GitHub identificable, SHA registrado.
+- [x] **G00-02** — Contar y clasificar las ramas respecto de main. **Cierre:** 68 ramas, 26 divergentes, 40 antecesoras, 1 idéntica y main.
+- [x] **G00-03** — Inventariar PR abiertos, workflows y releases. **Cierre:** 16 PR, 24 workflows, 17 releases en el corte.
+- [ ] **G00-04** — Registrar arquitectura de producción y diagrama de flujos validado. **Cierre:** Backend + clientes + almacenamiento contrastados con ejecución.
+- [ ] **G00-05** — Confirmar origen exacto del despliegue automático de producción. **Cierre:** Commit/versión de Worker vinculados inequívocamente.
+- [ ] **G00-06** — Establecer criterio formal de 'sin cambio visual' y evidencia de referencia. **Cierre:** Capturas/perfiles y pruebas de regresión verificables.
+- [ ] **G00-07** — Verificar responsables y autorización de cualquier operación destructiva. **Cierre:** Registro de alcance y aprobación previa.
+- [ ] **G00-08** — Verificar punto de recuperación del repo, despliegue y configuración. **Cierre:** Restauración ensayada y sin exponer secretos.
+- [ ] **G00-09** — Documentar entornos producción/lab/staging y sus accesos. **Cierre:** Tabla de endpoints, cuentas, claves, usuarios y reglas sin valores secretos.
+- [ ] **G00-10** — Establecer política de cambios por PR único, con fases y rollback. **Cierre:** Procedimiento aplicado en al menos un PR de solo documentación.
+- [ ] **G00-11** — Crear lista maestra de activos intocables (PWA, app oficial, datos). **Cierre:** Firmada por revisión de dependencias y dispositivo.
+- [ ] **G00-12** — Establecer definición objetiva de deuda, residuo y código obsoleto. **Cierre:** Criterios auditables, sin interpretar tamaño como basura.
+- [ ] **G00-13** — Verificar cumplimiento de requisitos antes de pasar a G01. **Cierre:** Puerta G0 aprobada y documentada.
+
+## G01 · Ramas, tags, PR y commits no integrados
+
+- [x] **G01-01** — Completar comparación estructural 67 ramas contra main. **Cierre:** 40 antecesoras, 1 idéntica y 26 divergentes.
+- [ ] **G01-02** — Verificar destino de cada una de las 40 antecesoras. **Cierre:** PR, tags, releases, respaldos y referencias examinados.
+- [ ] **G01-03** — Verificar destino de la rama idéntica a main. **Cierre:** Referencias externas y documentación comprobadas.
+- [ ] **G01-04** — Inventariar 26 divergentes con diff, autor, fecha y pruebas. **Cierre:** Registro individual de decisiones.
+- [ ] **G01-05** — Comprobar PR #39 NATIVO LAB respecto al main de 29/10. **Cierre:** Refrescar 237 commits exclusivos, 2 detrás y 62 archivos diferentes.
+- [ ] **G01-06** — Comprobar PR #14 y #17 sobre HEVC y decodificador. **Cierre:** Conservar soluciones útiles sin duplicar fallbacks.
+- [ ] **G01-07** — Comprobar PR #19–#28 Local First y sus bases encadenadas. **Cierre:** Grafo de dependencias completado.
+- [ ] **G01-08** — Comprobar PR #34 drag álbumes Android. **Cierre:** Integrar/rechazar/archivar con comparativas.
+- [ ] **G01-09** — Comprobar PR #35 audio Drive. **Cierre:** Sin duplicar rutas activas de media.
+- [ ] **G01-10** — Comprobar PR #36 recuperación de subida. **Cierre:** Sin pérdida de colas o permisos URI.
+- [ ] **G01-11** — Clasificar los 16 PR abiertos, uno por uno. **Cierre:** Destino explícito, pruebas y aprobación.
+- [ ] **G01-12** — Verificar branches usados por CI y releases. **Cierre:** Sin romper triggers ni enlaces antes de archivar.
+- [ ] **G01-13** — Identificar commits únicos pero semánticamente reemplazados. **Cierre:** Hash no es prueba de funcionalidad necesaria.
+- [ ] **G01-14** — Preparar manifiesto de ramas candidatas a archivo seguro. **Cierre:** Contar candidatas verificadas, sin eliminar aún.
+- [ ] **G01-15** — Ensayar retiro de rama redundante en entorno no productivo. **Cierre:** Rollback y referencias verificados.
+- [ ] **G01-16** — Solicitar aprobación de lista exacta antes de borrar refs. **Cierre:** Ninguna eliminación sin autorización.
+- [ ] **G01-17** — Archivar/eliminar únicamente referencias aprobadas. **Cierre:** Prueba de que main/tags/PR conservan el código.
+- [ ] **G01-18** — Actualizar inventario y links tras cada operación. **Cierre:** Sin refs huérfanas ni PR rotos.
+
+## G02 · Workflows, CI y reproducibilidad de builds
+
+- [x] **G02-01** — Contar 24 workflows rastreados en main. **Cierre:** Árbol GitHub verificado.
+- [ ] **G02-02** — Mapear triggers de cada workflow: main/branch/manual/PR. **Cierre:** Matriz completa de 24.
+- [ ] **G02-03** — Localizar workflows referidos a ramas ya históricas. **Cierre:** Sin asumir que son inútiles por nombre.
+- [ ] **G02-04** — Verificar si PR y push a main obligan pruebas PWA. **Cierre:** Control de rama y protección efectivos.
+- [ ] **G02-05** — Unificar tests esenciales sin borrar pruebas de regresión. **Cierre:** Suites en un único pipeline con historial.
+- [ ] **G02-06** — Añadir pruebas de tipos React y Worker en puerta de release. **Cierre:** Build y typecheck repetibles.
+- [ ] **G02-07** — Verificar que cada workflow usa permisos mínimos. **Cierre:** contents:read salvo entrega aprobada.
+- [ ] **G02-08** — Revisar dos workflows que publican APK y sus permisos write. **Cierre:** No hay publicación accidental por push.
+- [ ] **G02-09** — Reparar referencia v1.1.10 en diagnóstico Android. **Cierre:** Nombre real y versionName verificados.
+- [ ] **G02-10** — Verificar script build-media3-apk.sh y outputs v1.1.15. **Cierre:** Generación, etiqueta y ruta coincidentes.
+- [ ] **G02-11** — Eliminar dependencia de 'latest' en paquetes críticos. **Cierre:** Versiones fijadas y revisión deliberada.
+- [ ] **G02-12** — Generar y versionar lockfile íntegro. **Cierre:** npm ci reproduce dependencia idéntica.
+- [ ] **G02-13** — Verificar integridad del postbuild ONNX. **Cierre:** WASM paquete/hash same-origin verificables.
+- [ ] **G02-14** — Probar cache de dependencias de CI sin introducir binarios obsoletos. **Cierre:** Tiempo/consistencia medidos.
+- [ ] **G02-15** — Verificar seguridad de terceros y acciones GitHub. **Cierre:** Versiones y permisos inventariados.
+- [ ] **G02-16** — Realizar CI comparativa limpia en entorno aislado. **Cierre:** Resultado y logs guardados.
+- [ ] **G02-17** — Archivar workflows obsoletos con plan de reversión. **Cierre:** Pruebas equivalentes ya cubiertas.
+- [ ] **G02-18** — Documentar un único circuito release + validación + bloqueo. **Cierre:** Responsable y gate formal.
+
+## G03 · Android oficial, NATIVO LAB y firmas
+
+- [x] **G03-01** — Inventariar aplicación oficial y nombre de paquete actual. **Cierre:** main: com.havananice.cloud, versionCode 17, versionName 1.1.15 del código.
+- [x] **G03-02** — Inventariar módulo nativo de reproducción Media3 y cola WorkManager. **Cierre:** Fuentes rastreadas en main.
+- [ ] **G03-03** — Obtener certificados SHA256 de APK instalada oficial y archivo previo. **Cierre:** Identidades comparadas desde artefactos y teléfono.
+- [ ] **G03-04** — Obtener certificados de todas las APK NATIVO LAB publicadas. **Cierre:** Identidad completa con huella de firma.
+- [ ] **G03-05** — Resolver discrepancias de firmantes de piloto y keystore. **Cierre:** Actualización in-place verificada, sin borrar datos.
+- [ ] **G03-06** — Fijar versionCode monotónico para oficial y piloto separadamente. **Cierre:** Manifiesto de versiones por paquete.
+- [ ] **G03-07** — Aislar por configuración Gradle los buildTypes oficiales y de test. **Cierre:** No mutar build.gradle temporalmente al compilar.
+- [ ] **G03-08** — Prohibir merge del piloto hasta adaptar shared Android. **Cierre:** No introducir interceptores en oficial sin pruebas.
+- [ ] **G03-09** — Verificar aislamiento de datos y procesos por applicationId. **Cierre:** Storage/WorkManager/cache/notificaciones separados.
+- [ ] **G03-10** — Verificar permisos Android 16 y compatibilidad minSdk 26. **Cierre:** Pruebas de plataforma, no solo manifest.
+- [ ] **G03-11** — Probar reinstalación SOLO en entorno de test vacío. **Cierre:** No tocar instalación oficial del usuario.
+- [ ] **G03-12** — Asegurar actualización encima del piloto preservando su caché. **Cierre:** Mismo paquete, firma, versionCode y pruebas.
+- [ ] **G03-13** — Revisar WebView JavaScript bridges y validación de origen. **Cierre:** Superficie JS evaluada por seguridad.
+- [ ] **G03-14** — Verificar apertura de documentos SAF, URI persistentes y permisos. **Cierre:** No perder acceso en segundo plano.
+- [ ] **G03-15** — Verificar notificaciones y foreground services de subida. **Cierre:** Android 13–16 sin bloqueo.
+- [ ] **G03-16** — Verificar back button, orientación, recuperación de actividad. **Cierre:** Sin navegación perdida ni cierres.
+- [ ] **G03-17** — Documentar política y custodia de claves de firma. **Cierre:** Acceso restringido, rotación planificada y backups.
+- [ ] **G03-18** — Retirar rutas de APK obsoletas SOLO tras migración estable. **Cierre:** No enlaces/artefactos aún necesarios.
+
+## G04 · PWA, interfaz, CSS y modularidad
+
+- [x] **G04-01** — Medir tamaño de archivos monolíticos. **Cierre:** main.tsx 9.528 líneas, style.css 10.833.
+- [x] **G04-02** — Cuantificar indicadores CSS estáticos. **Cierre:** 498 !important, 232 selectores repetidos por conteo heurístico.
+- [ ] **G04-03** — Medir selectores duplicados semánticos por contexto @media/keyframes. **Cierre:** Descartar falsos positivos del conteo inicial.
+- [ ] **G04-04** — Capturar snapshot visual móvil/tableta/escritorio y accesibilidad. **Cierre:** Referencia visual aprobada.
+- [ ] **G04-05** — Crear inventario de estados de main.tsx. **Cierre:** Responsable, alcance y eventos por estado.
+- [ ] **G04-06** — Separar UI de datos/catalogo/operaciones sin alterar comportamiento. **Cierre:** Tests de snapshot y flujo.
+- [ ] **G04-07** — Separar modal, visor, galería, perfil, ajustes y acciones. **Cierre:** Componentes con contratos explícitos.
+- [ ] **G04-08** — Aislar hooks de red y sincronización de presentación. **Cierre:** No disparar fetch extras en render.
+- [ ] **G04-09** — Inspeccionar useEffect en main.tsx (61 contados). **Cierre:** Dependencias, cleanup y retries justificados.
+- [ ] **G04-10** — Inspeccionar 37 temporizadores de main.tsx. **Cierre:** Evitar timeouts superpuestos y memory leaks.
+- [ ] **G04-11** — Revisar 5 intervalos, eventos online/focus/visibility. **Cierre:** No producir ráfagas de consultas.
+- [ ] **G04-12** — Consolidar estilos globales manteniendo pixel-parity. **Cierre:** Diferencias visuales 0 en resoluciones objetivo.
+- [ ] **G04-13** — Eliminar reglas CSS solo tras comprobar todas las pantallas. **Cierre:** No perder comportamiento responsivo.
+- [ ] **G04-14** — Revisar 52 media queries para jerarquía clara. **Cierre:** Puntos de corte únicos donde proceda.
+- [ ] **G04-15** — Eliminar !important solo cuando la cascada sea equivalente. **Cierre:** Tests visuales pasan.
+- [ ] **G04-16** — Verificar lector de pantalla, zoom, focus y gestos. **Cierre:** Sin regresión accesible.
+- [ ] **G04-17** — Revisar tamaño del bundle y tiempos JS startup. **Cierre:** Medición antes/después.
+- [ ] **G04-18** — Comprobar PWA install, manifest, scope, SW, iconografía. **Cierre:** Sin cambios visuales ni pérdida de instalación.
+
+## G05 · Backend Cloudflare, API y Durable Object
+
+- [x] **G05-01** — Confirmar Worker de producción y vinculación DO. **Cierre:** Cloudflare: havana-nice-cloud y GOOGLE_ACCOUNTS.
+- [x] **G05-02** — Confirmar último deployment observado del Worker oficial. **Cierre:** 2026-10-27 23:52:58 UTC.
+- [ ] **G05-03** — Definir mapa por endpoint con método/auth/latencia/errores. **Cierre:** Contrato API versionado.
+- [ ] **G05-04** — Separar rutas auth/catalog/Drive/media/mutaciones/admin. **Cierre:** Módulos equivalentes sin cambio de API.
+- [ ] **G05-05** — Auditar monolito worker/index.ts (3.282 líneas). **Cierre:** Objetivo de extracción y test de compatibilidad.
+- [ ] **G05-06** — Verificar mecanismo real de despliegue GitHub→Cloudflare. **Cierre:** SHA Git vs versión Worker trazados.
+- [ ] **G05-07** — Comprobar cookies HttpOnly Secure SameSite y expiración. **Cierre:** Pruebas 401/403 y renovación.
+- [ ] **G05-08** — Revisar alias APP_ACCESS_PASSWORD/App_access_password. **Cierre:** Nombres normalizados solo con migración segura.
+- [ ] **G05-09** — Revisar protección login/rate-limit y tokens de dispositivo. **Cierre:** Sin bypass por clientes Android.
+- [ ] **G05-10** — Revisar aislamiento cuentas y tokens en DO SQLite. **Cierre:** Accesos mínimos; no exponer secretos.
+- [ ] **G05-11** — Verificar catalog revision/ETag 304/fallback sin inconsistencias. **Cierre:** Freshness y error 503 demostrados.
+- [ ] **G05-12** — Revisar lectura costosa getCatalogRevision/listMedia/listFolders. **Cierre:** Instrumentar latencia y filas SQL.
+- [ ] **G05-13** — Comprobar límites de cuota SQL y cache DO. **Cierre:** Presupuesto y throttling registrados.
+- [ ] **G05-14** — Comprobar mutaciones atomicidad/idempotencia y transacciones. **Cierre:** Sin pérdida en errores parciales.
+- [ ] **G05-15** — Revisar OAuth y scopes existentes contra documentación. **Cierre:** Confirmar scope live; sin cambios de permisos.
+- [ ] **G05-16** — Verificar configuración de observabilidad/errores y logs privados. **Cierre:** Sin exponer nombres o tokens.
+- [ ] **G05-17** — Definir rollback de despliegue Worker y pruebas de contrato. **Cierre:** Versión anterior verificablemente restaurable.
+- [ ] **G05-18** — Validar Worker de producción sin modificar D1/DO ni secrets. **Cierre:** GETs seguros y evidencias guardadas.
+
+## G06 · Almacenamiento, proveedores y límites de alcance
+
+- [x] **G06-01** — Confirmar backend operativo Google Drive. **Cierre:** worker/index.ts y bindings Cloudflare.
+- [x] **G06-02** — Confirmar R2 no ligado al Worker oficial en la lectura del corte. **Cierre:** Settings de producción sin binding R2.
+- [x] **G06-03** — Confirmar providers.ts presenta R2/B2/Oracle como preparados. **Cierre:** Registro sin adaptadores operativos demostrados.
+- [ ] **G06-04** — Inventariar todas las rutas por proveedor y operaciones soportadas. **Cierre:** Capacidades reales vs aspiracionales.
+- [ ] **G06-05** — Definir contrato único de storage adapter y errores. **Cierre:** No simular proveedor 'connected'.
+- [ ] **G06-06** — Inspeccionar que ningún supuesto R2 se mezcle con Drive oficial. **Cierre:** Autorización explícita requerida.
+- [ ] **G06-07** — Comparar uso OAuth Drive y manejo de archivos entre variantes. **Cierre:** No accesos innecesarios.
+- [ ] **G06-08** — Auditar subidas multiparte, reintentos y reconciliación. **Cierre:** Sin duplicaciones/corrupción.
+- [ ] **G06-09** — Auditar papelera/borrado/movimiento y reversibilidad. **Cierre:** Pruebas sin datos reales.
+- [ ] **G06-10** — Definir futura integración R2 con namespace separado y rollback. **Cierre:** Diseño aprobado, no activación.
+- [ ] **G06-11** — Verificar continuidad Google Drive si proveedor futuro falla. **Cierre:** Fallback sin cambiar catálogo.
+- [ ] **G06-12** — Documentar invariantes de metadata/versiones entre proveedores. **Cierre:** Un solo identificador lógico.
+
+## G07 · Caché privada, offline, invalidez y recuperación
+
+- [x] **G07-01** — Inventariar cachés SW, IDB, Cache Storage y Media3. **Cierre:** Código activo y nombres auditados.
+- [x] **G07-02** — Confirmar reutilización de hn-cloud-private-photos-v1. **Cierre:** offline.ts/local-first-cache.ts/sw.js.
+- [ ] **G07-03** — Distinguir RAM, HTTP cache, WebView, SW, IDB, blobs, Media3. **Cierre:** Jerarquía y capacidad de cada capa.
+- [ ] **G07-04** — Verificar que caché de fotos no crea archivos en galería pública. **Cierre:** Comprobación Android real.
+- [ ] **G07-05** — Verificar seguridad de cache offline ante logout y sesión 401/403. **Cierre:** No servir contenido entre identidades.
+- [ ] **G07-06** — Validar esquema IDB y migración de versiones. **Cierre:** No invalidar catálogos por actualización.
+- [ ] **G07-07** — Probar catálogos 200/304 con ETag y cache local atómica. **Cierre:** Consistencia tras reinicio y desconexión.
+- [ ] **G07-08** — Probar invalidaciones de thumbnail/previews tras edición/borrado. **Cierre:** No imágenes obsoletas.
+- [ ] **G07-09** — Verificar red primero y fallback offline en SW. **Cierre:** Errores 401/403/404 no se suplantan.
+- [ ] **G07-10** — Auditar consulta cache.keys/cache.match por tamaño de librería. **Cierre:** Costo por apertura cuantificado.
+- [ ] **G07-11** — Evaluar cuotas de fotos por dispositivo y política de podado. **Cierre:** Sin crecimiento descontrolado.
+- [ ] **G07-12** — Comprobar invariantes tamaños máximos 15 MiB en derivados. **Cierre:** No cachear originales enormes.
+- [ ] **G07-13** — Verificar SimpleCache Media3 512 MiB y liberación de instancia. **Cierre:** No locks ni cache corrupta.
+- [ ] **G07-14** — Validar recuperación de cache corrupta y error parcial. **Cierre:** No loops ni repetir descarga.
+- [ ] **G07-15** — Verificar coexistencia de múltiples instalaciones web/nativa. **Cierre:** Caches por origen/paquete sin cruces peligrosos.
+- [ ] **G07-16** — Pruebas logout/upgrade/almacenamiento agotado/offline. **Cierre:** Sin pérdida de información principal.
+- [ ] **G07-17** — Solo consolidar caches tras benchmark de retención. **Cierre:** No borrar caches reales del usuario.
+
+## G08 · Rendimiento, fotos, visor, miniaturas y video
+
+- [x] **G08-01** — Registrar regresión NATIVO LAB vs oficial en Vivo. **Cierre:** Oficial ~1 s; piloto ~13–15 s inicial y ~30–40 s total, relato usuario.
+- [ ] **G08-02** — Instrumentar arranque: sesión, bootstrap, portada y primer píxel. **Cierre:** Timeline frío/caliente con logs.
+- [ ] **G08-03** — Medir TTFB, descarga y decode por imagen en PWA. **Cierre:** Resultados por percentiles.
+- [ ] **G08-04** — Comprobar interceptor Kotlin readTimeout 12 s y fallback. **Cierre:** Pruebas A/B sin cambios prod.
+- [ ] **G08-05** — Comprobar fast-path del piloto sin bloquear SW. **Cierre:** Mejora medida en teléfono.
+- [ ] **G08-06** — Evaluar preload vecinos y política de memoria 48 MiB piloto. **Cierre:** No empeorar scrolling.
+- [ ] **G08-07** — Medir pinch/zoom/swipe/gestos y FPS reales. **Cierre:** jank/percepción documentados.
+- [ ] **G08-08** — Comprobar imagen original full resolution solo bajo demanda. **Cierre:** No bloquear primera pintura.
+- [ ] **G08-09** — Comparar primera carga y carga caliente de mismo álbum. **Cierre:** Red y dispositivo constantes.
+- [ ] **G08-10** — Medir apertura de video hasta primer fotograma Media3. **Cierre:** Diferenciar póster de reproducción.
+- [ ] **G08-11** — Medir seeks, buffer, reintentos y consumo de red. **Cierre:** Sin loops de solicitudes.
+- [ ] **G08-12** — Probar HEVC/HDR 10-bit y H264 compatibles en Vivo. **Cierre:** Errores reales vs capacidades de códec.
+- [ ] **G08-13** — Probar fallback software/decoder y liberación de Surface. **Cierre:** Sin congelamiento ni crash.
+- [ ] **G08-14** — Comprobar streams Range, cookies, caché y duración HTTP. **Cierre:** Sin errores 206/416.
+- [ ] **G08-15** — Comparar Android oficial, piloto y PWA mismo dispositivo. **Cierre:** Métricas equivalentes.
+- [ ] **G08-16** — Medir memoria/CPU/batería/almacenamiento 10–30 min. **Cierre:** Sin degradación progresiva.
+- [ ] **G08-17** — Probar Samsung además del Vivo con distintas redes. **Cierre:** Sin resultados exclusivos de un dispositivo.
+- [ ] **G08-18** — No cerrar hasta aceptar umbrales acordados de carga. **Cierre:** Evidencia física reproducible.
+
+## G09 · Subida, sincronización y segundo plano
+
+- [x] **G09-01** — Inventariar colas WorkManager/UploadStore/UploadWorker. **Cierre:** MainActivity y código de Android en main.
+- [ ] **G09-02** — Probar archivos grandes y carga multisegmento en red estable. **Cierre:** Reintentos seguros.
+- [ ] **G09-03** — Probar interrupción, pantalla apagada y cambio Wi-Fi/datos. **Cierre:** Subida recuperable.
+- [ ] **G09-04** — Verificar que URI persistentes de SAF sobreviven reinicio. **Cierre:** No referencia inválida.
+- [ ] **G09-05** — Verificar cancelación y no duplicación de cola única. **Cierre:** WorkManager no lanza duplicados.
+- [ ] **G09-06** — Validar confirmación servidor de fin de carga vs UI. **Cierre:** No mostrar subida antes de persistir.
+- [ ] **G09-07** — Verificar sincronización Drive automática vs manual. **Cierre:** Enfriamiento de 4 h y criterios de inactividad.
+- [ ] **G09-08** — Verificar coordinación con AI index, uploads y offline sync. **Cierre:** No competir por ancho de banda.
+- [ ] **G09-09** — Probar sincronización con dos dispositivos simultáneos. **Cierre:** No invalidar catálogo más nuevo.
+- [ ] **G09-10** — Simular fallos parciales de Drive/DO y reconciliación. **Cierre:** Idempotencia comprobada.
+- [ ] **G09-11** — Auditar actividad al volver online/foreground. **Cierre:** No ráfagas SQL recurrentes.
+- [ ] **G09-12** — Probar borrado/movimiento mientras sync está activo. **Cierre:** No reintroducir elementos eliminados.
+- [ ] **G09-13** — Medir red, cuota y CPU por ciclo de sync. **Cierre:** Presupuesto operativo estable.
+- [ ] **G09-14** — Integrar PR #36 solo si supera matriz sin pérdida. **Cierre:** No quitar colas actuales antes.
+
+## G10 · IA visual, búsqueda, automatización y consumo
+
+- [x] **G10-01** — Identificar índice semántico IndexedDB y worker propio. **Cierre:** semantic-search.worker.ts verificado.
+- [x] **G10-02** — Confirmar inicio del modelo tras acción explícita. **Cierre:** Código SemanticSearch indica indexación manual.
+- [ ] **G10-03** — Auditar descargas WASM/modelos y errores wasm dinámicos. **Cierre:** Sin bloqueo de la galería.
+- [ ] **G10-04** — Verificar caché y huellas de IA por versión de archivo. **Cierre:** No rehacer índice sin necesidad.
+- [ ] **G10-05** — Medir CPU, RAM, datos y tiempo de indexación por lote. **Cierre:** Límites de trabajo establecidos.
+- [ ] **G10-06** — Comprobar suspensión de IA al cerrar visor o perder Wi-Fi. **Cierre:** No consumo nocturno oculto.
+- [ ] **G10-07** — Comprobar aislamiento de índices entre sesiones/dispositivos. **Cierre:** Borrado seguro por logout.
+- [ ] **G10-08** — Revisar funciones de detección de duplicados y calidad. **Cierre:** Sin indexación redundante.
+- [ ] **G10-09** — Determinar si hay motores de IA duplicados o complementarios. **Cierre:** Contrato por motor documentado.
+- [ ] **G10-10** — Auditar cuota Cloudflare producida por diagnóstico/IA. **Cierre:** No consultas costosas por thumbnails.
+- [ ] **G10-11** — Probar errores al no disponer de backend WASM. **Cierre:** Fallback funcional.
+- [ ] **G10-12** — Eliminar prototipos AI solo con sustituto probado. **Cierre:** Sin afectar herramientas ya usadas.
+
+## G11 · Seguridad, privacidad, auditoría y monitoreo
+
+- [x] **G11-01** — Confirmar acceso privado del repositorio y origen Cloudflare. **Cierre:** API GitHub/Workers verificados.
+- [ ] **G11-02** — Evaluar exposición de debug.keystore.b64 y política de custodia. **Cierre:** Inventario de certificados sin revelar clave.
+- [ ] **G11-03** — Revisar procedencia de acciones y dependencias con supply-chain. **Cierre:** Checks reproducibles.
+- [ ] **G11-04** — Examinar permisos de GitHub para publicación de releases. **Cierre:** Minimizar token write.
+- [ ] **G11-05** — Verificar que secrets no aparecen en logs/código/artefactos. **Cierre:** Escaneo de secretos y false positives.
+- [ ] **G11-06** — Revisar WebView JS interfaces y accesibilidad por origin. **Cierre:** No aceptar contenido de orígenes no confiables.
+- [ ] **G11-07** — Revisar CSRF, cookies, CORS, CSP, headers y HTTPS. **Cierre:** Pruebas automatizadas.
+- [ ] **G11-08** — Verificar autorización objeto por objeto en media/folders/admin. **Cierre:** Sin IDOR.
+- [ ] **G11-09** — Auditar revocación de sesiones y dispositivos. **Cierre:** No solo vencimiento del cliente.
+- [ ] **G11-10** — Verificar comportamiento de cierre de sesión offline. **Cierre:** Cache privada inaccesible tras logout.
+- [ ] **G11-11** — Auditar API de delete, trash, move, permisos y límites. **Cierre:** No operación sin login y validación.
+- [ ] **G11-12** — Verificar logs y diagnósticos sin identificadores sensibles. **Cierre:** Política de redacción.
+- [ ] **G11-13** — Auditar alertas de cuotas/errores/tiempo fuera. **Cierre:** Umbrales y responsables definidos.
+- [ ] **G11-14** — Realizar prueba de restauración segura de cuentas y config. **Cierre:** Sin extraer tokens ni datos reales.
+- [ ] **G11-15** — Aprobar seguridad antes de fusionar cambios de backend. **Cierre:** Gate obligatorio.
+
+## G12 · Separación con HAVANA NICE APP V2 y espacios reservados
+
+- [x] **G12-01** — Confirmar Worker V2-dev separado del Worker oficial. **Cierre:** Cloudflare cuenta productiva, settings separados.
+- [x] **G12-02** — Confirmar espacio reservado HAVANA NICE APP en main. **Cierre:** Componente read-only y endpoint status.
+- [ ] **G12-03** — Verificar que HAVANA NICE V2 no depende de main de HAVANA CLOUD sin contrato. **Cierre:** Endpoints/credenciales documentados.
+- [ ] **G12-04** — Verificar que Worker V2 no escribe DO de CLOUD oficial. **Cierre:** Bindings separados comprobados.
+- [ ] **G12-05** — Comprobar rutas y permiso de futuras fotos/chat sin mutación. **Cierre:** No mezclar namespaces media.
+- [ ] **G12-06** — Revisar trazabilidad de despliegues API vs Wrangler y triggers. **Cierre:** Versiones verificables.
+- [ ] **G12-07** — Decidir destino de rama puente idéntica a main. **Cierre:** Sin perder documentación ni referencias.
+- [ ] **G12-08** — Asegurar límites de acceso de admin/chat vs Drive oficial. **Cierre:** Contrato y autorización.
+- [ ] **G12-09** — Separar documentación y releases V2 de la nube original. **Cierre:** Sin unificación artificial.
+- [ ] **G12-10** — Cerrar como 'sin integración' hasta contrato aprobado. **Cierre:** Ningún cambio lateral a la nube.
+
+## G13 · Control de limpieza: prueba antes de retirada
+
+- [ ] **G13-01** — Crear inventario de usos import/export/rutas por archivo. **Cierre:** Graficar consumidores directos y transitivos.
+- [ ] **G13-02** — Etiquetar cada archivo como activo/candidato/incierto/histórico. **Cierre:** Riesgo y dependencia.
+- [ ] **G13-03** — Aislar exceptions específicas por video y aclarar propósito. **Cierre:** Decisión para video-web-probe.ts.
+- [ ] **G13-04** — Validar recuperación de video vía query especial. **Cierre:** Decisión para native-video-cache-recovery.ts.
+- [ ] **G13-05** — Examinar CSS duplicado con contexto real. **Cierre:** Sólo retirar reglas efectivamente inalcanzables.
+- [ ] **G13-06** — Verificar todos los docs antiguos y referencias vigentes. **Cierre:** No descartar conocimiento técnico válido.
+- [ ] **G13-07** — Detectar rutas muertas de frontend/worker mediante tests. **Cierre:** Cobertura funcional y control de versiones.
+- [ ] **G13-08** — Inventariar código AI experimental ya no ejecutado. **Cierre:** No borrar sin analizar imports dinámicos.
+- [ ] **G13-09** — Verificar proveedores declarativos sin implementación. **Cierre:** Mostrar 'futuro' con claridad.
+- [ ] **G13-10** — Clasificar workflows que apuntan a ramas ya integradas. **Cierre:** Reemplazo centralizado y cobertura.
+- [ ] **G13-11** — Simular retiro en rama de ensayo con reversión. **Cierre:** Resultado se compara con línea base.
+- [ ] **G13-12** — Autorizar exclusivamente retiro sin regresión. **Cierre:** Alcance exacto por PR y checkbox.
+- [ ] **G13-13** — Ejecutar cambios uno por uno y cerrar evidencias. **Cierre:** No lote masivo de borrado.
+- [ ] **G13-14** — Reevaluar residuos tras cambios y contar deuda remanente. **Cierre:** Sin dejar archivos zombie.
+
+## G14 · Puertas finales, publicación y seguimiento permanente
+
+- [ ] **G14-01** — Definir umbrales objetivos de p50/p95, FPS, memoria, consumo. **Cierre:** Valores reales y metas aprobadas.
+- [ ] **G14-02** — Implementar matriz de regresión web, Android, red y sesión. **Cierre:** CI y pruebas físicas sin duplicación.
+- [ ] **G14-03** — Aprobar gate documental y revisión de PR. **Cierre:** Checklist verificable.
+- [ ] **G14-04** — Validar paquete, firma y versionCode de cada APK. **Cierre:** Instalación in-place sin borrar datos.
+- [ ] **G14-05** — Validar rollback de APK/lado servidor con datos intactos. **Cierre:** Ensayo no destructivo.
+- [ ] **G14-06** — Desplegar solo tras autorización específica de producción. **Cierre:** No confundir green CI con permiso.
+- [ ] **G14-07** — Vigilar despliegue con métricas y logs seguros. **Cierre:** Observabilidad por versión.
+- [ ] **G14-08** — Verificar cero regresión de PWA visual y galería. **Cierre:** Comparación tras publicación.
+- [ ] **G14-09** — Comprobar mantenimiento de cachés entre actualizaciones. **Cierre:** Sin vaciar datos sin consentimiento.
+- [ ] **G14-10** — Consolidar PR y archivo de ramas al cerrar hito. **Cierre:** No dejar nuevos experimentos huérfanos.
+- [ ] **G14-11** — Recontar ramas, PR, workflows, archivos obsoletos. **Cierre:** Reporte antes/después.
+- [ ] **G14-12** — Certificar arquitectura y documentación coherentes. **Cierre:** Ningún desajuste README/realidad.
+- [ ] **G14-13** — Mantener auditoría periódica de dependencias/versiones. **Cierre:** Proceso definido y evidencias.
+- [ ] **G14-14** — Cerrar plan solo si todos los gates están probados. **Cierre:** Acta de aceptación final, sin pendientes críticos.
+
+---
+
+## Criterio de aceptación del programa completo
+
+1. Un único backend productivo identificado, clientes PWA/Android alineados y laboratorios separados.
+2. Todo PR/branch con estado explícito. **No se exige borrar ramas por cuota**: las referencias históricas útiles pueden conservarse como tags/archivo documentado.
+3. Una sola estrategia de caché documentada, con capas justificadas; ninguna galería pública local obligatoria.
+4. CI reproducible, gates de seguridad, rollback y publicación independiente del resultado de un test.
+5. Identidades de firma y versiones Android compatibles sin desinstalaciones forzosas.
+6. Sin degradación visual, de catálogo, descarga, subida, video ni rendimiento respecto de la base oficial.
+7. Inventario verificable de residuos efectivamente retirados y deuda técnica restante.
+8. El usuario aprueba el cierre final; nunca se infiere por cantidad de commits.
+
+**Prohibido:** borrar datos de Drive/Cloudflare, reiniciar sesiones o limpiar caches del usuario para “mejorar métricas”.
