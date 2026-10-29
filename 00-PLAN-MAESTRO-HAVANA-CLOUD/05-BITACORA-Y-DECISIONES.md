@@ -33,6 +33,13 @@
 
 **Estado de cambios ejecutables después de esta ola:** ningún Worker/archivo de app/APK/configuración fue cambiado; no se cerró PR, no se eliminó rama ni workflow. Solo documentación en PR #40 DRAFT.
 
+## Primer lote concreto de retirada — solo verificación (2026-10-29)
+
+- **G01-20 [x]:** se comprobaron 18 ramas antecesoras adicionales contra `main`; todas con `ahead_by=0`, sin vínculo nominal en el inventario de 40 PR (`state=all`), 24 YAML de workflow ni 17 releases. Lista exacta en `02-RAMAS-PRS-Y-WORKFLOWS.md` apartado I.
+- **13 ramas funcionales históricas:** primer lote de candidatos; **5 ramas `backup-...`** separadas hasta comprobar restauración. Antes de retirar cualquier ref, verificar tags y dependencias externas; no dar por hecho que `ahead_by=0` equivale a autorización destructiva.
+- **Capacidad de herramientas en esta conversación:** la conexión GitHub disponible no expone una acción de borrado de ramas, por lo que no se intentó simularlo moviendo referencias. Se necesita una ejecución GitHub validada por una herramienta con permiso para eliminar refs.
+- **Resultado físico:** 0 ramas, archivos, PR, releases, Workers o datos eliminados; `main` permanece igual. El progreso de 28/234 refleja comprobaciones y no la reducción de ramas.
+
 ## Decisión del propietario — UNA SOLA LÍNEA (2026-10-29)
 
 **Prioridad rectora que prevalece sobre cualquier terminología anterior:** HAVANA CLOUD debe terminar con **un único `main` permanente, una sola aplicación/producto con clientes PWA y Android oficial, sin ramas paralelas vivas, pruebas que dependan de ramas abandonadas ni código zombie**. Las ramas auxiliares son transitorias: extraer lo útil, integrar de manera controlada o descartar y, tras comprobar consumidores y tener recuperación, **eliminar referencias sobrantes**; no reubicar basura ni dejar otras ramas principales.
