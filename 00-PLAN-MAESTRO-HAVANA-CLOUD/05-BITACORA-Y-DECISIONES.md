@@ -56,4 +56,5 @@ Copiar una sola fila por intervención; enlazar commit y PR, sin publicar secret
 ## Historial inicial del propio plan
 
 - 2026-10-29: creado **un único branch de documentación** `audit/plan-maestro-unico-20261029` desde SHA de `main` antes indicado. Directorio `00-PLAN-MAESTRO-HAVANA-CLOUD/`. Alcance exclusivo: archivos Markdown dentro del directorio. `main` y las apps no se modifican.
+- [PR #40 — PLAN MAESTRO ÚNICO](https://github.com/Abnernoa97/havana-nice-cloud/pull/40) abierto en **DRAFT** con **siete archivos Markdown y cero cambios fuera de este directorio**, comparados con main; no desplegado ni fusionado. A partir de su creación el repositorio tiene **69 ramas y 17 PR abiertos** (frente a 68 y 16 en la línea base).
 - El PR de aceptación de plan se mantiene **DRAFT**; fusionar solo después de comprobar que no dispara despliegue productivo no deseado. Ninguna limpieza de producción ha empezado.
