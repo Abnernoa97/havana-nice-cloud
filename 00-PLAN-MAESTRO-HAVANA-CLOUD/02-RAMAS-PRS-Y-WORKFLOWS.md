@@ -235,3 +235,41 @@ La consulta de los **17 releases** halló **15 borradores** y **2 prereleases pu
 
 **Importante:** ningún branch ni workflow fue retirado. La clasificación de este apartado reduce incertidumbre pero no autoriza borrado.
 
+
+## I. PRIMERA LOTE DE LIMPIEZA — 18 ramas antecesoras sin referencias directas conocidas (2026-10-29)
+
+**Resultado verificable:** se compararon nuevamente estas 18 referencias contra `main` actual y todas devolvieron `ahead_by=0`. Se consultaron los **40 PR del historial disponible** (`state=all`, hasta 100), los **24 workflows rastreados en main** y los **17 releases registrados**. Ninguno tiene `head/base` abierto o cerrado, disparador de CI ni `target_commitish` directo **por nombre de estas 18 ramas**.
+
+**NO significa que se hayan eliminado:** faltan comprobación de tags, scripts externos, marcadores en dispositivos, backups usados como puntos de recuperación y autorización de la eliminación del grupo enumerado. Tampoco se dispone en esta integración de GitHub de una acción para borrar referencias de rama: no falsificar ejecución.
+
+### Grupo 1 — 13 ramas funcionales históricas a retirar tras comprobaciones pendientes
+
+| Rama exacta | Commits únicos vs `main` | Commits detrás de `main` | PR/YAML/release nominal | Estado |
+|---|---:|---:|---|---|
+| `HAVANA-CLOUD-1` | **0** | 337 | no detectado | [ ] verificar tags/enlaces externos; [ ] autorización; [ ] ELIMINADA |
+| `android-hevc-fallback-20261007` | **0** | 414 | no detectado | [ ] verificar tags/enlaces externos; [ ] autorización; [ ] ELIMINADA |
+| `downloads-20261007` | **0** | 510 | no detectado | [ ] verificar tags/enlaces externos; [ ] autorización; [ ] ELIMINADA |
+| `drive-auto-sync-20261007` | **0** | 461 | no detectado | [ ] verificar tags/enlaces externos; [ ] autorización; [ ] ELIMINADA |
+| `drive-full-sync-20261007` | **0** | 467 | no detectado | [ ] verificar tags/enlaces externos; [ ] autorización; [ ] ELIMINADA |
+| `drive-sync-fast-blocks-20261007` | **0** | 456 | no detectado | [ ] verificar tags/enlaces externos; [ ] autorización; [ ] ELIMINADA |
+| `drive-sync-list-fix-20261007` | **0** | 452 | no detectado | [ ] verificar tags/enlaces externos; [ ] autorización; [ ] ELIMINADA |
+| `havana-cloud-3` | **0** | 217 | no detectado | [ ] verificar tags/enlaces externos; [ ] autorización; [ ] ELIMINADA |
+| `profile-trash-20261007` | **0** | 481 | no detectado | [ ] verificar tags/enlaces externos; [ ] autorización; [ ] ELIMINADA |
+| `trash-gallery-parity-20261007` | **0** | 474 | no detectado | [ ] verificar tags/enlaces externos; [ ] autorización; [ ] ELIMINADA |
+| `trash-viewer-speed-20261007` | **0** | 477 | no detectado | [ ] verificar tags/enlaces externos; [ ] autorización; [ ] ELIMINADA |
+| `video-diagnostics-20261007` | **0** | 500 | no detectado | [ ] verificar tags/enlaces externos; [ ] autorización; [ ] ELIMINADA |
+| `viewer-oneui-polish-20261007` | **0** | 420 | no detectado | [ ] verificar tags/enlaces externos; [ ] autorización; [ ] ELIMINADA |
+
+### Grupo 2 — 5 ramas de copia histórica: conservar hasta confirmar que NO son necesarias para reversión
+
+| Rama exacta | Commits únicos vs `main` | Commits detrás de `main` | Estado |
+|---|---:|---:|---|
+| `backup-main-before-local-first-release-20261012` | **0** | 38 | [ ] anotar SHA de punto de recuperación; [ ] comprobar tags/backup; [ ] autorización; [ ] ELIMINADA |
+| `backup-main-before-pr30-20261013` | **0** | 33 | [ ] anotar SHA de punto de recuperación; [ ] comprobar tags/backup; [ ] autorización; [ ] ELIMINADA |
+| `backup-main-before-pr31-20261013` | **0** | 23 | [ ] anotar SHA de punto de recuperación; [ ] comprobar tags/backup; [ ] autorización; [ ] ELIMINADA |
+| `backup-main-before-pr32-20261013` | **0** | 15 | [ ] anotar SHA de punto de recuperación; [ ] comprobar tags/backup; [ ] autorización; [ ] ELIMINADA |
+| `backup-main-before-pr33-20261013` | **0** | 9 | [ ] anotar SHA de punto de recuperación; [ ] comprobar tags/backup; [ ] autorización; [ ] ELIMINADA |
+
+**Regla de simplificación:** no crear otra rama o versión para conservar estos mismos commits; ya son ancestros de `main`. Una etiqueta temporal de recuperación puede mantenerse por seguridad si se demuestra necesaria, sin transformarse en segundo `main`. Eliminar refs después de cerrar dependencias, no solo ocultarlas.
+
+**Acciones completadas:** lectura GitHub, comparación de ancestros, mapa de consumidores PR/YAML/release y lista de 18; **0 borrados.** Próxima acción: resolver la última comprobación de tags/referencias y ejecutar retiro del primer lote autorizado con herramienta de eliminación efectiva, no `update_ref` que solo movería el nombre de rama.
