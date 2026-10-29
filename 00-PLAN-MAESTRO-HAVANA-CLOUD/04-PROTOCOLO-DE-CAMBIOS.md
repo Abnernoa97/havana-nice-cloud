@@ -1,0 +1,115 @@
+# 04 · PROTOCOLO INNEGOCIABLE DE CAMBIOS, LIMPIEZA Y RELEASE
+
+Este protocolo aplica a **todas** las fases del [tablero](01-TABLERO-MAESTRO.md). El objetivo no es borrar mucho: es **demostrar que se eliminó complejidad sin pérdida, regresiones, reinstalaciones ni riesgo de datos**.
+
+## Semáforo de intervención
+
+| Nivel | Ejemplos | Requisito |
+|---|---|---|
+| **L0 · Leer** | Inventarios, métricas que no mutan, comparación Git, revisión código | Permitido en auditoría |
+| **L1 · Documentar** | Este directorio, actas, matriz de pruebas | Rama aislada, PR draft; no despliegue |
+| **L2 · Ensayo** | Tests, prototipo en paquete Android distinto, refactor de test en PR | G0 aprobado, snapshot y cero acción en producción |
+| **L3 · Cambio reversible** | Refactor/CI en rama, consolidación comprobada | CI + diff + revisión de alcance + rollback |
+| **L4 · Publicación** | Deploy Worker, app PWA, release APK | Autorización separada del usuario + métricas + rollback probado |
+| **L5 · Destructivo** | Borrar rama/tag/asset, quitar código, purgar caches, migrar storage | Autorización explícita *por lote enumerado*; sin datos de usuario; gates completos |
+
+**Nota:** crear este plan requiere L1 y no autoriza L3–L5. Un “adelante” posterior al inventario **no se interpreta como permiso para borrar datos ni desplegar a producción**; se define alcance concreto antes de intervenir.
+
+## Puerta G0 · Referencia protegida
+
+1. Confirmar `main` actual y comparar SHA del Worker desplegado con referencia Git.
+2. Identificar exactamente qué paquete, versión y firma están instalados en los dispositivos; no pedir desinstalación como remedio.
+3. Inventariar sesiones/cookies/IndexedDB/Cache Storage, DO y rutas de archivos sin leer contenidos privados.
+4. Verificar rollback de código, deployment y de configuraciones; comprobar que el usuario conserva sus caches locales.
+5. Habilitar/validar protección de `main` contra pushes directos y comprobaciones obligatorias; **acción futura, no hecha**.
+6. Fijar pruebas comparativas y aceptar alcance del siguiente PR de manera explícita.
+
+**Si falla uno, NO ejecutar limpieza con impacto en producción.**
+
+## Procedimiento por cada tarea ID
+
+**ANTES**
+- Especificar `ID`, línea base, archivos exactos, objetivo y comportamiento que se conserva.
+- Escanear consumidores en imports, código dinámico, tests, CI, PR, tags, assets y enlaces externos.
+- Marcar clasificación: `ACTIVO/HISTÓRICO/CANDIDATO/INCIERTO/PROHIBIDO`.
+- Establecer prueba de regresión negativa: qué NO debe cambiar.
+- Confirmar rollback viable sin reset ni desinstalar la app.
+- Obtener autorización para el *tipo de cambio*; archivo/capacidad de alcance.
+
+**DURANTE**
+- Una sola línea de cambios; preferir commits pequeños y PR enfocado.
+- Mantener CI de lectura, compilación y tests; no conceder acceso de escritura si no es necesario.
+- Prohibido modificar `main` mientras el PR no está aprobado.
+- Si algún test falla, **bloquear**. Nunca debilitar guardas para hacerlo verde.
+- No mezclar limpieza de CSS con backend + firma Android + Drive en el mismo PR.
+- Medir antes y después en el mismo entorno.
+
+**DESPUÉS**
+- Registrar `commit`, PR, resultado de pruebas y dispositivos, rendimiento y cambios observables.
+- Confirmar que no se modificaron datos/media/caché del usuario y que `main` sigue protegida.
+- Actualizar [tablero](01-TABLERO-MAESTRO.md) `[x]` solo con criterio satisfecho.
+- Documentar deuda residual y el próximo paso; solo entonces evaluar retirar referencia antigua.
+
+## Antes de eliminar ramas o PR
+
+1. Listar rama exacta y compararla con `main` actual (ahead/behind).
+2. Verificar base/head de PR abierto y PR encadenados. Si abierta, resolver destino **antes** de tocar rama.
+3. Comprobar tags, releases, Action triggers, documentación, clientes externos.
+4. Identificar commits únicos y comprobar si contenido equivalente ya está en `main` por cherry-pick/reimplementación.
+5. Confirmar que la recuperación por SHA/tag y copia del mapa está disponible.
+6. Probar no impacto en CI y validar ausencia de artefactos referenciados.
+7. Presentar propuesta con **NOMBRES ENUMERADOS** y pedir autorización.
+8. Archivar o eliminar **solo referencias aprobadas**. Nunca forzar `git push --force` ni borrar `main`.
+
+## Antes de eliminar CSS/código
+
+1. Detectar reglas realmente no utilizadas, considerando JS dinámico, clases CSS generadas, `@media`, `@keyframes`, PWA pública.
+2. Confirmar imports directos/transitivos, listeners, uso de `window.*`, `postMessage`, worker, APIs y rutas de código activadas por plataforma.
+3. Crear comparación visual automatizada y prueba de funciones críticas.
+4. Extraer/refactorizar en etapas: **primero equivalencia, después retirar duplicado**, no ambos a ciegas.
+5. Hacer revisión humana si se afecta tipografía, imagen, visor o navegación.
+6. Mantener versión previa lista para revertir sin migración.
+
+## Actualizaciones APK (sin desinstalación)
+
+El paquete debe coincidir con el instalado (`applicationId`), el certificado de firma debe coincidir **exactamente** y `versionCode` debe ser monotónico. Además:
+- Nunca cambiar debug signing identity por reiniciar el runner.
+- No firmar con clave de producción por comodidad de laboratorio.
+- No publicar nueva APK por tener CI verde sin aprobación.
+- No marcar “actualiza encima” sólo por manifest: validar con APK anterior real o Android PackageManager en dispositivo de prueba.
+- Validar que la cola de subidas, cookies y caché siguen en su lugar al actualizar.
+- Si hay firma incompatible: **freno**, diagnóstico y propuesta de migración sin prometer una actualización técnicamente imposible.
+
+## Cloudflare: deployment y rollback
+
+- Worker oficial `havana-nice-cloud` y Worker `havana-nice-v2-dev` **NO** se cruzan.
+- Antes de aplicar Wrangler o API, verificar account ID, script, ambiente, bindings y ruta.
+- Registrar ID de versión anterior, contrato HTTP y pruebas de autenticación, bootstrap y caché; no capturar secrets en logs.
+- Validar que `keep_vars` preserva valores pero no sustituye revisión del binding.
+- Ensayar rollback a versión verificable y documentar el impacto de cambios de esquema en DO.
+- No hacer pruebas de carga, mutaciones ni purgas en el DO real bajo pretexto de auditoría.
+
+## Criterios mínimos para publicar
+
+| Entorno | Necesario |
+|---|---|
+| Documentos | Links correctos, IDs estables, SHA, PR draft |
+| PWA | Build reproducible + tests + screenshot parity + auth/cache/galería |
+| Worker | Tests HTTP + privacidad + cuotas + migración reversible de DO + plano rollback |
+| APK oficial | Mismo package/firmante + versionCode mayor + actualización real + Media3/colas |
+| NATIVO LAB | Paquete segregado + misma clave estable + pruebas frías/calientes + no regresión |
+| Limpieza de ramas | Dependencias/respaldo/PR/tags revisados + autorización explícita |
+| Cierre global | 0 bloqueos críticos y documentación actualizada |
+
+## Criterios de **paro inmediato**
+
+- Main o Worker productivo cambia sin autorización; rama de ensayo empieza a desplegar.
+- APK solicita desinstalar oficialmente instalada o pierde firma.
+- Cambio visual no aprobado, pérdida de controles o fotos/videos que antes abrían.
+- Autorización devuelta como 401/403 errónea, sesión o caché privada compartidas.
+- Duplicación/borrado de archivo por sincronización, crecimiento incontrolado de Drive/DO/R2.
+- Exposición de token, certificado privado o datos de usuario en logs/artefactos.
+- Caída significativa del rendimiento frente a la referencia conocida.
+- Tests fallan y la propuesta es eliminar/relajar comprobaciones.
+
+**Acción al parar:** revertir el cambio aislado mediante proceso documentado, conservar evidencia y regresar el checkbox a `[ ]`; jamás borrar datos del usuario ni limpiar caches como primer recurso.
