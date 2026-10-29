@@ -20,7 +20,7 @@
 
 ## Abrir siempre en este orden
 
-1. [01-TABLERO-MAESTRO.md](01-TABLERO-MAESTRO.md): **ÚNICO tablero** con IDs estables y casillas de avance. **Actual: 233 hitos / 27 verificaciones documentadas / 206 pendientes.**
+1. [01-TABLERO-MAESTRO.md](01-TABLERO-MAESTRO.md): **ÚNICO tablero** con IDs estables y casillas de avance. **Actual: 234 hitos / 28 verificaciones documentadas / 206 pendientes.**
 2. [02-RAMAS-PRS-Y-WORKFLOWS.md](02-RAMAS-PRS-Y-WORKFLOWS.md): clasificación individual de ramas, PR y compilaciones.
 3. [03-ARQUITECTURA-Y-DEUDA.md](03-ARQUITECTURA-Y-DEUDA.md): línea central, código, caché, red, seguridad, rendimiento y hallazgos comprobables.
 4. [04-PROTOCOLO-DE-CAMBIOS.md](04-PROTOCOLO-DE-CAMBIOS.md): prueba, autorización, aislamiento, reversión y cierre.
