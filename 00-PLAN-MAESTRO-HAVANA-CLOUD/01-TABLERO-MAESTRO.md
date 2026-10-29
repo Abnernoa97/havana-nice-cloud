@@ -4,11 +4,13 @@
 
 **Norma:** las marcas [x] abajo reflejan **auditoría documental verificable**, NO correcciones realizadas. Cada corrección permanece [ ] hasta que exista evidencia de test, rollback y aprobación. No marcar por “código escrito” solamente.
 
-**Total inicial: 229 hitos; 23 hallazgos preliminares documentados y 206 hitos pendientes.** Esta cuenta cubre 15 fases, con identificadores estables G00–G14. Las tareas nuevas se incorporarán con nuevos IDs; nunca se reutilizará un ID cerrado.
+**Tablero actual: 233 hitos; 27 verificaciones documentadas y 206 hitos pendientes.** Línea base original: 229 hitos / 23 verificaciones. Se agregaron cuatro controles y se cerraron tres verificaciones de solo lectura (mapa CI / despliegues), además de una nueva verificación específica de dependencias. **0 depuraciones destructivas realizadas.** Esta cuenta cubre 15 fases, con identificadores estables G00–G14. Las tareas nuevas se incorporarán con nuevos IDs; nunca se reutilizará un ID cerrado.
 
 **Antes de tachar:** fecha · pruebas · SHA/PR · comprobación de dispositivos si aplica · destino del cambio · rollback probado · evidencia en [05-BITACORA-Y-DECISIONES.md](05-BITACORA-Y-DECISIONES.md).
 
 **Puertas obligatorias:** G00 antes de intervención; G02+G03 antes de nuevo APK; G04–G11 antes de cambio productivo; G13 antes de cualquier eliminación; G14 antes de declarar limpieza final.
+
+**ORDEN PRIORITARIO APROBADO:** comenzar G00 → G02 (protección y CI) → G01 (ramas) → G05/G06/G07 (backend/caché) → G04 (web/visual) → G09/G10/G11/G13/G14; **NATIVO LAB — solo al final**, independientemente del orden numérico. G03 de Android oficial se aborda únicamente cuando sea necesario por riesgos de distribución o protección. **No fusionar PR #40 con main mientras Cloudflare despliegue por cualquier push.**
 
 ## G00 · Gobierno, límites y preservación
 
@@ -25,6 +27,8 @@
 - [ ] **G00-11** — Crear lista maestra de activos intocables (PWA, app oficial, datos). **Cierre:** Firmada por revisión de dependencias y dispositivo.
 - [ ] **G00-12** — Establecer definición objetiva de deuda, residuo y código obsoleto. **Cierre:** Criterios auditables, sin interpretar tamaño como basura.
 - [ ] **G00-13** — Verificar cumplimiento de requisitos antes de pasar a G01. **Cierre:** Puerta G0 aprobada y documentada.
+- [ ] **G00-14** — Establecer una puerta anti-despliegue para cambios solo documentales en main. **Cierre:** Cloudflare trigger/CI ensayado sin desplegar en producción y con rollback probado.
+- [ ] **G00-15** — Resolver la protección de main sin exponer el repositorio ni exigir suscripciones no autorizadas. **Cierre:** Regla o flujo de protección verificado; documentar 403 GitHub Rulesets y limitación de permisos de la integración.
 
 ## G01 · Ramas, tags, PR y commits no integrados
 
@@ -46,12 +50,13 @@
 - [ ] **G01-16** — Solicitar aprobación de lista exacta antes de borrar refs. **Cierre:** Ninguna eliminación sin autorización.
 - [ ] **G01-17** — Archivar/eliminar únicamente referencias aprobadas. **Cierre:** Prueba de que main/tags/PR conservan el código.
 - [ ] **G01-18** — Actualizar inventario y links tras cada operación. **Cierre:** Sin refs huérfanas ni PR rotos.
+- [x] **G01-19** — Mapear dependencias de los 22 workflows históricos sobre sus ramas originales. **Cierre:** Matriz nominal de 22/40 con referencia en 02-RAMAS-PRS-Y-WORKFLOWS.md; NO autoriza borrar.
 
 ## G02 · Workflows, CI y reproducibilidad de builds
 
 - [x] **G02-01** — Contar 24 workflows rastreados en main. **Cierre:** Árbol GitHub verificado.
-- [ ] **G02-02** — Mapear triggers de cada workflow: main/branch/manual/PR. **Cierre:** Matriz completa de 24.
-- [ ] **G02-03** — Localizar workflows referidos a ramas ya históricas. **Cierre:** Sin asumir que son inútiles por nombre.
+- [x] **G02-02** — Mapear triggers de cada workflow: main/branch/manual/PR. **Cierre:** Matriz completa de 24.
+- [x] **G02-03** — Localizar workflows referidos a ramas ya históricas. **Cierre:** Sin asumir que son inútiles por nombre.
 - [ ] **G02-04** — Verificar si PR y push a main obligan pruebas PWA. **Cierre:** Control de rama y protección efectivos.
 - [ ] **G02-05** — Unificar tests esenciales sin borrar pruebas de regresión. **Cierre:** Suites en un único pipeline con historial.
 - [ ] **G02-06** — Añadir pruebas de tipos React y Worker en puerta de release. **Cierre:** Build y typecheck repetibles.
@@ -67,6 +72,7 @@
 - [ ] **G02-16** — Realizar CI comparativa limpia en entorno aislado. **Cierre:** Resultado y logs guardados.
 - [ ] **G02-17** — Archivar workflows obsoletos con plan de reversión. **Cierre:** Pruebas equivalentes ya cubiertas.
 - [ ] **G02-18** — Documentar un único circuito release + validación + bloqueo. **Cierre:** Responsable y gate formal.
+- [ ] **G02-19** — Diseñar una CI central obligatoria de PWA y Worker por PR antes de merge, sin deploy. **Cierre:** Suite consolidada, verificación de tipos, permisos mínimos, reglas de ejecución/rollback probadas.
 
 ## G03 · Android oficial, NATIVO LAB y firmas
 
@@ -117,7 +123,7 @@
 - [ ] **G05-03** — Definir mapa por endpoint con método/auth/latencia/errores. **Cierre:** Contrato API versionado.
 - [ ] **G05-04** — Separar rutas auth/catalog/Drive/media/mutaciones/admin. **Cierre:** Módulos equivalentes sin cambio de API.
 - [ ] **G05-05** — Auditar monolito worker/index.ts (3.282 líneas). **Cierre:** Objetivo de extracción y test de compatibilidad.
-- [ ] **G05-06** — Verificar mecanismo real de despliegue GitHub→Cloudflare. **Cierre:** SHA Git vs versión Worker trazados.
+- [x] **G05-06** — Verificar mecanismo real de despliegue GitHub→Cloudflare. **Cierre:** SHA Git vs versión Worker trazados.
 - [ ] **G05-07** — Comprobar cookies HttpOnly Secure SameSite y expiración. **Cierre:** Pruebas 401/403 y renovación.
 - [ ] **G05-08** — Revisar alias APP_ACCESS_PASSWORD/App_access_password. **Cierre:** Nombres normalizados solo con migración segura.
 - [ ] **G05-09** — Revisar protección login/rate-limit y tokens de dispositivo. **Cierre:** Sin bypass por clientes Android.
