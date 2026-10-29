@@ -10,6 +10,8 @@
 
 **Puertas obligatorias:** G00 antes de intervención; G02+G03 antes de nuevo APK; G04–G11 antes de cambio productivo; G13 antes de cualquier eliminación; G14 antes de declarar limpieza final.
 
+**META FINAL DEL PROYECTO: UNA SOLA RAMA PERMANENTE `main`, UN SOLO PRODUCTO HAVANA CLOUD; eliminación real de ramas y código sobrante, no almacenarlos en una carpeta de residuos. Los cambios seguros se realizan en ramas temporales que se retiran al concluir.**
+
 **ORDEN PRIORITARIO APROBADO:** comenzar G00 → G02 (protección y CI) → G01 (ramas) → G05/G06/G07 (backend/caché) → G04 (web/visual) → G09/G10/G11/G13/G14; **NATIVO LAB — solo al final**, independientemente del orden numérico. G03 de Android oficial se aborda únicamente cuando sea necesario por riesgos de distribución o protección. **No fusionar PR #40 con main mientras Cloudflare despliegue por cualquier push.**
 
 ## G00 · Gobierno, límites y preservación
@@ -295,7 +297,7 @@
 ## Criterio de aceptación del programa completo
 
 1. Un único backend productivo identificado, clientes PWA/Android alineados y laboratorios separados.
-2. Todo PR/branch con estado explícito. **No se exige borrar ramas por cuota**: las referencias históricas útiles pueden conservarse como tags/archivo documentado.
+2. **Objetivo final: un único `main` permanente.** Cada rama secundaria termina integrada selectivamente o descartada; se elimina su referencia tras verificar que no sostiene un PR, workflow, firma, release o respaldo aún necesario. Los tags de recuperación son excepciones técnicas documentadas, no ramas alternativas. NATIVO LAB se resuelve al final.
 3. Una sola estrategia de caché documentada, con capas justificadas; ninguna galería pública local obligatoria.
 4. CI reproducible, gates de seguridad, rollback y publicación independiente del resultado de un test.
 5. Identidades de firma y versiones Android compatibles sin desinstalaciones forzosas.
