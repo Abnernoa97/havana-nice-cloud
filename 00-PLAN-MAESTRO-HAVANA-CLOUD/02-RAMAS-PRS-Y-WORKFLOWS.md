@@ -6,7 +6,7 @@
 
 ## Regla esencial de clasificación
 
-- **ANTECE SORA** = `ahead_by=0` frente a `main`; su historia es alcanzable desde `main`, **no está demostrada su eliminación segura**.
+- **ANTECESORA** = `ahead_by=0` frente a `main`; su historia es alcanzable desde `main`, **no está demostrada su eliminación segura**.
 - **IDÉNTICA** = mismo HEAD que `main`; aun así comprobar referencias externas.
 - **DIVERGENTE** = `ahead_by>0`: commits exclusivos que requieren comparar/decidir; no equivale a contenido útil garantizado.
 - **Archivar seguro AHORA:** **0** refs sin comprobación adicional. **Candidatas prioritarias a verificación:** `40 + 1 = 41`. No borrar ni fusionar.
