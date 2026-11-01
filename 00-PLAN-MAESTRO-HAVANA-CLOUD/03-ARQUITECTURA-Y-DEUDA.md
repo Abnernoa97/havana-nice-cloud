@@ -347,3 +347,34 @@ Se identificaron 18 nombres de clase candidatos. Una pasada sintáctica conserva
 - [ ] No fusionar ni publicar sin comprobación de sesión, caché/offline, álbumes, Papelera, menús y visor.
 
 **Estado:** inventario y validación estática completados; el archivo `src/style.css` de producción NO ha sido editado, ni se ha ejecutado ningún deploy.
+
+
+## 15. Depuración CSS One UI — Lote 01 aplicado exclusivamente en laboratorio
+
+**Fecha:** 2026-11-01. **Rama:** `audit/plan-maestro-unico-20261029` (PR draft #40). **Commit CSS:** `8e6da9573ac08cf406a6451507e7e06100fb39e8`. **ANTES:** `src/style.css` SHA `ada060c4e8638bba54c1a54de31f4e7459d2c380`. **DESPUÉS EN LABORATORIO:** `3857f692b359b0737afac719d04461272691df71`. **main NO MODIFICADO**. No Cloudflare Build/Deploy, no PWA publicada, no APK ni caché alteradas.
+
+### Cambios reales en laboratorio
+
+- Eliminados **74 bloques CSS completos** con selectores exclusivamente de las familias heredadas sin referencias identificadas; en **10 reglas mixtas** se retiraron únicamente los selectores antiguos, conservando declaraciones para los selectores vivos.
+- Grupos de origen: `.mediaCollection`, `.mediaActionMenu`, `.mediaDetailsButton`, `.mediaCard`, `.mediaGlyph`, `.galaxyRecent*` y las estructuras antiguas `.galaxyTrashGrid`, `.galaxyTrashItem`, `.galaxyTrashThumb`, `.galaxyTrashMeta`, `.galaxyTrashActions`, `.galaxyTrashEmpty` y otros nombres relacionados. NO se retiraron las clases vigentes `.trashCollection`, `.trashGalleryScreen`, `.galaxyTrashInfo`, `.galleryViewMenu`, `.mediaDetailsSheet`, `.viewer*`, `.mediaViewer*` ni las portadas dinámicas `albumCover-N`.
+- Tamaño CSS UTF-8 en laboratorio: **206,833 → 197,589 caracteres**; diferencia **9,244 caracteres**. El comparador GitHub informa 85 líneas añadidas / 434 eliminadas (incluye reflujo de líneas de reglas mixtas); no interpretarlas como líneas físicas efectivas de rendimiento.
+
+### Comprobación automatizada ejecutada sin navegador
+
+- Parser CSS revisó antes/después: **74 bloques menos**, **10 listas de selectores mixtas ajustadas**, **1,805 asociaciones de reglas/selector activo** con el mismo contexto, cuerpo y orden de cascada; **0 cambios** en esas asociaciones.
+- **0 selectores restantes** de las clases heredadas objeto del lote; mismo conteo de consultas `@media`.
+- Se revisaron entrypoint React, componentes importados, hojas CSS separadas, HTML público, Service Worker, cinco puentes Android/WebView y su `MainActivity`, código de workers y scripts de pruebas leídos; no se encontraron referencias al conjunto seleccionado fuera de `src/style.css`.
+- Esta equivalencia de CSS textual NO es prueba de screenshot, rendimiento, compilación Vite ni test automático en Android. NO marcar la limpieza como liberable todavía.
+- Cloudflare confirmado: Worker de producción `havana-nice-cloud` tiene `auto_build_enabled=true`; solo `main` desencadena compilación/despliegue, con `path_includes=['*']`. **No fusionar el PR draft #40.**
+
+### Criterios pendientes para liberar el cambio
+
+- [x] Eliminar código CSS heredado solamente en rama aislada ya existente, sin crear rama adicional.
+- [x] Mantener sin alteración las reglas asociadas a componentes activos según comparador estático.
+- [x] Verificar diff en GitHub, y que `main` conserva el SHA CSS anterior.
+- [ ] Ejecutar `npm run build`, tests relevantes y CSS lint/parsing de navegador sobre esta rama.
+- [ ] Visual-diff en dispositivos (álbumes, carpetas anidadas, imágenes, vídeos, visor, selección, Papelera, menú, IA), con PWA/Android instalados como referencia.
+- [ ] Revisar comportamiento en Android WebView y el total de código fuera del entrypoint antes de certificar ausencia absoluta de uso.
+- [ ] Proteger despliegue/productivo, verificar rollback, y aprobar publicación por separado. **NO MERGE** antes de cumplir G0.
+
+**Estado:** `APLICADO SOLO EN RAMA DE LABORATORIO / NO PUBLICADO / SIN VALIDACIÓN VISUAL FINAL`. Los resultados previos sobre css de `main` deben distinguirse de este prototipo aislado.
