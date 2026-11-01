@@ -598,3 +598,50 @@ Las capturas antes/después, diferencias, `index.html` y JSON están en el [arti
 - [ ] Pedir aprobación separada de publicación únicamente después de esas verificaciones.
 
 **Estado final de este hito:** valida correcciones y equivalencia estática/sintética. PR #40 sigue en borrador **NO MERGE**. `main` conserva el CSS original `ada060c4e8638bba54c1a54de31f4e7459d2c380`; laboratorio `9d4dc273560194eb5fee8d3595ef8820fff8c6fc` (**11,705 caracteres menos, 5.66%**).
+
+
+## 23. Prueba funcional del React real con API de simulación local
+
+**2026-11-01 · GitHub Actions 41316969700**: https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41316969700 . **Ejecución global `success`**, tanto job `isolated-validation` como `visual-parity`, incorporando una prueba con el **bundle PWA React real** compilado por Vite y servido solamente por `127.0.0.1` dentro del runner.
+
+### Alcance y aislamiento de datos
+
+- Test en `00-PLAN-MAESTRO-HAVANA-CLOUD/qa/oneui-app-interactions.mjs`; PWA real de laboratorio + `GET /api/auth/status` y `GET /api/bootstrap` respondidos exclusivamente por servidor ficticio local; doce fotografías SVG falsas en un álbum ficticio.
+- `serviceWorkers:'block'` en el contexto de prueba para no interferir con el Service Worker/caché real; todas las peticiones externas a localhost se bloquean. Las mutaciones a `/api/*` reciben 405; el test confirmó **cero operaciones API de escritura solicitadas**.
+- No se usa identidad, contraseña, sesión, fotos, base D1/DO, Drive, Cloudflare ni URL de producción. Este es **un test real de handlers React en un navegador emulado**, no una prueba manual en dispositivo Android real.
+
+### Resultado funcional verificable
+
+| Prueba | Estado |
+|---|---|
+| Renderizar React autenticado contra stub local | PASS |
+| Abrir carpeta real de la interfaz | PASS |
+| Mostrar 12 mosaicos de fotos ficticias | PASS |
+| Cambiar de cuadrícula a lista | PASS |
+| Regresar de lista a cuadrícula | PASS |
+| Buscar/filtrar fotografía en tiempo real | PASS |
+| Cerrar búsqueda y restaurar elementos | PASS |
+| Abrir visor React de fotografías | PASS |
+| Cerrar visor y volver al álbum | PASS |
+| Pulsación prolongada (eventos `onPointerDown` de React) para seleccionar foto | PASS |
+| Agregar otra foto a selección múltiple | PASS |
+| Cancelar selección y retirar indicadores | PASS |
+| Eventos táctiles de pinza sintéticos disparan cambio de densidad (`view-large` a `view-medium`) | PASS |
+| Sin escrituras a endpoints API | PASS |
+| Cero excepciones JavaScript no gestionadas en la página | PASS |
+
+**Resultado: 15 de 15 PASS; cero fallos.** Prueba de paridad CSS mantiene **8/8 escenarios sintéticos idénticos, cero píxeles diferentes**. La compilación del Worker y la PWA, TypeScript de ambos y 7/7 pruebas de regresión también pasan en el mismo run.
+
+**Capturas y evidencia:** https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41316969700/artifacts/13087622217 (31 archivos: capturas comparadas, diffs, `index.html`, `report.json`, screenshots de React real y `real-react-interactions.json`, archivo 330,564 bytes, retención 14 días). Se agregaron imágenes de la pantalla real React de álbumes, interior, visor y selección, siempre con fotos simuladas.
+
+El primer intento del script falló por localizador ambiguo de Playwright (Foto QA 1 coincidía también con 10/11/12), **no por un fallo de la aplicación**. Se cambió a coincidencia exacta; la segunda ejecución pasó integralmente.
+
+### Limitaciones y pendientes antes de un eventual merge
+
+- [x] Ejecutar **handlers React reales** en navegador contra backend sintético sin acceso a producción.
+- [x] Obtener 15/15 aserciones funcionales, 7/7 regresiones, build y tipos verdes y 8/8 paridad visual ficticia.
+- [x] Verificar `main` aún en commit `9e22460751a4de7e3b85aca8096752e1372eb14d` y CSS original SHA `ada060c4e8638bba54c1a54de31f4e7459d2c380`. Aislado CSS SHA `9d4dc273560194eb5fee8d3595ef8820fff8c6fc` (−11,705 caracteres).
+- [ ] Probar físicamente Android/Samsung One UI y WebView: gestos multitoque, drag-to-group/reordenar, visores de vídeo, caché y offline. La pinza probada aquí es un evento `TouchEvent` simulado, no hardware multitáctil.
+- [ ] Confirmar reversión y control efectivo de Cloudflare autodeploy antes de `main`, sin reinstalar APK ni limpiar datos locales.
+- [ ] Retirar/separar infraestructura temporal de QA del PR antes de una eventual integración de tronco único, según revisión, sin perder evidencia.
+- [ ] Solo con esas garantías y permiso específico realizar publicación; **PR #40 continúa DRAFT / NO MERGE**.
