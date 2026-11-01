@@ -542,3 +542,30 @@ El artifact ZIP incluye **26 archivos**: 8 capturas de `main`, 8 de laboratorio,
 - [ ] Finalizar gate G0 anti-autodeploy y aprobación de merge/publicación.
 
 **Estado:** avance visual demostrable de laboratorio. **NO MERGE** por errores TypeScript globales y validación interactiva pendiente.
+
+
+## 21. Cierre de 11 diagnósticos TypeScript preexistentes (rama aislada)
+
+**2026-11-01 · Sin cambios en `main` / sin deploy.** Los errores que se encontraron en el primer ensayo real de TypeScript existían en `main`, pero se subsanaron **solo en la rama de auditoría** y se verificaron en GitHub Actions, para no conservar deuda técnica en la entrega de la limpieza CSS.
+
+### Modificaciones exactas y limitadas
+
+| Archivo | Cambio | Naturaleza |
+|---|---|---|
+| `src/ai-similarity.worker.ts` | Se declaró `event.data as WorkerRequest` en la rama de procesamiento de catálogo, conservando el early return para el mensaje `fingerprint` | Aserción de tipo; no emite cambio JavaScript |
+| `src/main.tsx` | Se quitó `key: galleryGridKey` redundante de la construcción de métricas, porque `...metrics!` ya incluye la misma clave | Elimina sobrescritura duplicada sin cambiar el valor almacenado |
+| `src/main.tsx` | `touchDistance` ahora recibe `ReactTouchEvent<HTMLDivElement>['touches']` en vez de `TouchList` DOM | Solo tipo; misma distancia y eventos |
+| `src/main.tsx` | Se añadió `!tile` al guard ya existente antes de leer `tile.querySelector` | Guard para nulidad; se mantiene el comportamiento de salida cuando no hay `targetKey` |
+
+Commits aislados: `8b2dc4cc216a99bdabacdc15216429ac847ea4be` y `f851b5ff3101d5ccc675cc8c28f0d0bb0af7a35c`. Workflow actualizado para ejecutarse también cuando se modifican esos dos archivos. **No se tocó almacenamiento, login, nube real, APK, vídeo, CSS ni Worker desplegado.**
+
+### Resultado probado en GitHub Actions
+
+- [x] `npx tsc --noEmit -p tsconfig.app.json`: **PASS**. Los 11 diagnósticos anteriores dejaron de aparecer; no se desactivaron comprobaciones TS.
+- [x] `npx tsc --noEmit -p tsconfig.worker.json`: **PASS**.
+- [x] **7/7** pruebas de regresión seleccionadas: **PASS**.
+- [x] `npm run build`: **PASS** (Worker, PWA, postbuild ONNX), sin deployment.
+- [ ] Comparación visual en Chromium después del cambio de tipos y comprobaciones interactivas en Samsung: todavía necesarias.
+- [ ] Bloqueo de publicación G0 de Cloudflare, rollback, revisión y autorización explícita: no satisfecho.
+
+**El punto 19 documenta el estado original del primer CI con errores; este punto 21 registra su resolución posterior en laboratorio.** Un CI estático verde no justifica por sí solo mezclar en `main`; el PR queda Draft y no se ha cambiado la PWA instalada.
