@@ -1467,9 +1467,6 @@ button.contentTile {
 
 .contentCollection.view-list:not(.trashCollection) .folderPreview,
 .contentCollection.view-list:not(.trashCollection) .mediaPreview {
-  width: 74px;
-  height: 74px;
-  aspect-ratio: auto;
 }
 
 .contentCollection.view-list:not(.trashCollection) .tileMeta {
@@ -3244,7 +3241,6 @@ button.viewerMediaSurface {
 
 .contentCollection.view-list:not(.trashCollection) .folderPreview,
 .contentCollection.view-list:not(.trashCollection) .mediaPreview {
-  border-radius: 16px;
 }
 
 @media (max-width: 520px) {
@@ -3526,7 +3522,6 @@ button.viewerMediaSurface {
 }
 
 .galleryInsideAlbum .mediaTile .mediaPreview {
-  border-radius: 5px;
   background: #e8ebef !important;
 }
 
@@ -4047,9 +4042,6 @@ button.viewerMediaSurface {
 .gallerySelectionClose,
 .galleryMoveAction,
 .galleryDownloadAction {
-  appearance: none;
-  border: 0;
-  background: transparent;
   color: inherit;
 }
 
