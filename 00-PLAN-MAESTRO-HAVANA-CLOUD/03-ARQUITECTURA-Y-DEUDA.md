@@ -208,3 +208,47 @@ Se creó y evaluó una función pura independiente de la aplicación para recorr
 - [ ] Validar sin cambios en diseño One UI, visual de Papelera, videos, permisos, WebView, caché offline ni Drive.
 
 **Decisión:** no imponer a producción una fallback `thumbnail → preview → content` sin comprobar errores reales, porque puede añadir consultas a Google Drive/Cloudflare cuando el problema es ausencia de `thumbnailLink`. Mantener la aplicación oficial intacta. La próxima acción con máximo valor es análisis cuantitativo de los contadores **ya disponibles**.
+
+
+## 12. One UI — foco exclusivo en diseño, jerarquía y microinteracciones
+
+**Alcance aprobado en conversación:** perfeccionar el aspecto de Samsung Gallery/One UI de HAVANA CLOUD original, preservando el lenguaje visual ya existente. **Quedan fuera de esta tanda** caché, Smart Offline Sync, Google Drive, Cloudflare, Worker, miniaturas como transporte/descarga, autenticación, subidas y Android Media3. No modificar la sesión PWA ni el funcionamiento de producción. Solo lectura de código y esta anotación en rama de documentación.
+
+### Auditoría visual realizada sobre `main` (sin capturas de app instalada)
+
+| Área | Evidencia de código | Punto de refinamiento visual propuesto |
+|---|---|---|
+| Identidad de color y tipografía | `src/style.css:3833-3860`: fondo claro `#f7f8fa`, azul Galaxy `#145f9b`, fuentes de Samsung con alternativas | Conservar tonos. Comprobar que títulos, etiquetas y menús no alternen pesos entre pantallas |
+| Cabecera de álbumes | `src/style.css:4035-4089`: título `34px` en pantalla <=600px, iconos 40px, paddings | Afinar línea base y espacios sin cambiar botones ni navegación |
+| Cuadrícula interior de fotos | `src/style.css:4188-4258`: columnas grandes/medianas/pequeñas según ancho, huecos de ~1-2px | Preservar columnas; revisar densidad y alineación en distintos DPIs |
+| Portadas | `src/style.css:4098-4137`, `4227-4237`: radios de ~16-22px; metadatos bajo cubierta | Uniformar líneas, alineación visual y recorte sin cambiar organización |
+| Menú, búsqueda y selección | `src/style.css:10476-10569`: animaciones 110-155ms; feedback táctil y estados focus | Definir escala coherente de motion y estados pulsado, selección y cancelar |
+| Visor fotográfico | `src/style.css:6594-6773`: negro y capas de imagen, control superior; transición de pantalla ~185ms | Verificar apertura/cierre y movimientos; no reescribir zoom, decodificación ni carrusel |
+| Acciones del visor | `src/style.css:6799-6918`: barra inferior y timeline flotantes, `backdrop-filter`, labels de `9px` | Auditar legibilidad de etiquetas y contraste con fotos claras/oscuras; conservar iconos y funciones |
+| Accesibilidad visual | `src/style.css:10527-10579`, `10620-10700`: focus-visible y reduce-motion | Conservar; revisar que cualquier refinamiento también respete reducción de movimiento |
+
+**Referente externo:** Samsung Gallery se ha actualizado en diversas versiones; no adoptar sin evaluar nuevos paneles/portadas grandes que resten espacio útil a miniaturas. Comparar con interfaz instalada de referencia y preferir cuadrícula visible.
+
+### Objetivo visual y límites
+
+- **No rediseño**: se conserva la interfaz aprobada, la estructura de álbumes y la identidad azul/blanco de HAVANA CLOUD.
+- **No clonación ciega**: tomar de One UI jerarquía, alineación, feedback y fluidez percibida, no copiar elementos que perjudiquen a esta app.
+- **Primera prioridad**: revisar encabezado + cuadrícula + portadas, porque dominan el tiempo visual en galería.
+- **Segunda prioridad**: visor de foto y barras superpuestas; revisar tamaño de etiquetas (`9px` en el CSS actual) contra accesibilidad y legibilidad, no cambiar automáticamente hasta obtener captura real.
+- **Tercera prioridad**: microinteracciones coherentes de menú, navegación, selección y arrastre; conservar controles funcionales.
+- **Criterio 0**: cero variaciones visuales no previstas en referencia. Cualquier ajuste visible requiere antes/después y aprobación antes de un despliegue.
+- **Proteger producción**: no editar main ni actualizar PWA desplegada, sesión, caché o Android, y no fusionar esta documentación mientras persista riesgo de auto-deploy.
+
+### Tablero de trabajo visual
+
+- [x] Identificar selectores de cabeceras, portadas, cuadrícula, visor y controles.
+- [x] Identificar fuentes, colores y parámetros de animación ya implementados.
+- [x] Definir que transportes y lógica multimedia quedan fuera del alcance visual.
+- [ ] Capturas de la misma galería oficial: lista, grande, mediana, pequeña, álbum vacío/lleno, visor, selección y menú.
+- [ ] Comparativa con Samsung Gallery sobre un dispositivo real, priorizando grilla limpia y superficie útil.
+- [ ] Definir valores finales de espaciado, tipografía y feedback; documento de especificación visual aprobado.
+- [ ] Preparar cambios CSS mínimos en entorno aislado sin despliegue ni cambios de sesión.
+- [ ] Comparación visual antes/después (capturas con dimensiones equivalentes) y validación de gestos.
+- [ ] Revisar modo claro, barra del sistema, safe areas, tamaños y accesibilidad.
+
+**Estado de esta ronda:** auditoría visual de código y especificación de alcance documentadas. No existe prueba física ni modificación aplicada a la interfaz.
