@@ -1,0 +1,40 @@
+# TEMPORARY: isolated verification only. Do not merge this workflow into main.
+name: HAVANA CLOUD One UI CSS audit - no deployment
+
+on:
+  push:
+    branches:
+      - audit/plan-maestro-unico-20261029
+    paths:
+      - src/style.css
+      - .github/workflows/audit-oneui-css-validation.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oneui-css-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolated-validation:
+    if: github.ref == 'refs/heads/audit/plan-maestro-unico-20261029'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout isolated audit branch
+        uses: actions/checkout@v4
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies without cloud deployment
+        run: npm install --no-audit --no-fund
+      - name: Verify React/TypeScript application
+        run: npx tsc --noEmit -p tsconfig.app.json
+      - name: Verify Worker types
+        run: npx tsc --noEmit -p tsconfig.worker.json
+      - name: Run nonmutating source regression tests
+        run: node --test tests/local-first-minimal-release.test.mjs tests/havana-nice-app-profile.test.mjs tests/gallery-resource-telemetry.test.mjs
+      - name: Compile PWA and Worker bundle without deployment
+        run: npm run build
