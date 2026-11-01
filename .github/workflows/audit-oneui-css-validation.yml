@@ -37,7 +37,9 @@ jobs:
         run: npx tsc --noEmit -p tsconfig.worker.json
       - name: Run nonmutating source regression tests
         if: ${{ always() }}
-        run: node --test tests/local-first-minimal-release.test.mjs tests/havana-nice-app-profile.test.mjs tests/gallery-resource-telemetry.test.mjs
+        run: |
+          ./node_modules/.bin/esbuild src/gallery-resource-telemetry.ts --bundle --platform=node --format=esm --outfile=src/gallery-resource-telemetry-test-build.mjs
+          node --test tests/local-first-minimal-release.test.mjs tests/havana-nice-app-profile.test.mjs tests/gallery-resource-telemetry.test.mjs
       - name: Compile PWA and Worker bundle without deployment
         if: ${{ always() }}
         run: npm run build
