@@ -1465,9 +1465,7 @@ button.contentTile {
 
 
 
-.contentCollection.view-list:not(.trashCollection) .folderPreview,
-.contentCollection.view-list:not(.trashCollection) .mediaPreview {
-}
+
 
 .contentCollection.view-list:not(.trashCollection) .tileMeta {
   padding: 0 8px 0 0;
@@ -3239,9 +3237,7 @@ button.viewerMediaSurface {
   border-color: #e2e7ed !important;
 }
 
-.contentCollection.view-list:not(.trashCollection) .folderPreview,
-.contentCollection.view-list:not(.trashCollection) .mediaPreview {
-}
+
 
 @media (max-width: 520px) {
   .minimalCloud {
