@@ -93,3 +93,46 @@
 **Cero eliminaciones automáticas autorizadas.** Para pasar de candidato a seguro: `dependencias directas y transitivas = verificadas`, `no PR/CI/releases/firmas dependientes`, `alternativa funcional si aplica`, `rollback probado`, `CI verde`, `pruebas físicas si aplica`, `aprobación explícita`.
 
 Toda mejora de rendimiento debe demostrarse **contra la base oficial** y no sacrificando protección de sesión ni privacidad.
+
+
+## 9. Auditoría One UI 01: mapa de renderizado y primeros candidatos
+
+**Corte de inspección:** 2026-10-31, `main` SHA `9e22460751a4de7e3b85aca8096752e1372eb14d`. Lectura estática, sin modificación de frontend, APK, API, sesiones, cachés, datos ni despliegue. Este informe es un primer inventario, no una certificación de mejora de rendimiento.
+
+### Renderizado actual
+
+1. `GalleryThumbnail()` (`src/main.tsx:864-1012`) comprueba la copia local autorizada y utiliza `IntersectionObserver` a 500px para miniaturas próximas, `loading=lazy`, `decoding=async`. Revoca las URLs temporales al desmontar.
+2. Con copia local válida presenta `blob:`; sin ella solicita `/api/media/:key/thumbnail`. El servidor utiliza caché edge de miniaturas (`worker/index.ts:2386-2530`), distinta de Cache Storage privado del teléfono.
+3. **Riesgo de velocidad confirmado en código**: al fallar la miniatura remota de una fotografía, `GalleryThumbnail()` cambia a `/api/media/:key/content`, solicitando el original completo (`src/main.tsx:950-980`). Debe evaluarse un fallback acotado que no vuelva invisible una foto.
+4. CSS de cuadrícula cuadrada: `src/style.css:1444-1462`, `object-fit:cover`; transición de aparición de 140ms en `src/style.css:7053-7072`.
+5. La virtualización de cuadrícula requiere álbum con >=180 medios, sin subálbumes y sin arrastre activo (`src/main.tsx:3700-3796`). Medir antes de ampliarla a álbumes mixtos.
+6. `ViewerPhotoSurface()` (`src/main.tsx:1113-1680`) conserva preview, usa `requestAnimationFrame` para gestos y carga original a zoom >=2.25, en línea; original no es una copia offline. CSS de capas en `src/style.css:6740-6773`.
+7. Las cuatro vistas de densidad son `Lista`, `Grande`, `Mediana`, `Pequeña` (`src/main.tsx:1937,4248,6841-6853`). Las columnas y espacios se sobrescriben según ancho y contenido de álbum (`src/style.css:4188-4258`).
+
+### CSS: ejemplos de reiteración encontrados; ninguno autorizado a eliminar
+
+| Selector / propiedad | Líneas de `src/style.css` | Clasificación |
+|---|---|---|
+| `.contentCollection` / `align-items:start` | 1409 / 3263 | Candidato a deduplicar tras validar cascada |
+| `.contentTile .mediaPreview` / `overflow:hidden` | 1447 / 3382 | Candidato a deduplicar |
+| `.contentCollection.view-medium` / 3 columnas | 1584 / 3267 | Candidato a deduplicar |
+| `.galleryInsideAlbum .videoDuration` / `bottom,padding,border-radius` | 3764-3766 / 3995-3997 | Candidato a deduplicar |
+| `.galleryInsideAlbum .mediaTile .mediaPreview` / radio 5px vs 2px!important | 3727 / 3961 | **Override intencional o legado: validar** |
+| `.galleryAlbumsRoot .samsungAlbumTile .albumCover` / radio de bordes | 3617 / reglas móviles 3795 y 4109 | **Responsive: no borrar sin comparar** |
+| `.galleryInsideAlbum .contentCollection.mediaOnly.view-small` / columnas | 3704 / 4199 / 4256 | **Responsive: no tratar como duplicación** |
+
+Un análisis preliminar de reglas halló múltiples reiteraciones; no se cuentan como errores hasta resolver contexto, especificidad, orden de cascada y media queries. La validación requiere capturas en móvil y pantallas anchas. Reducir líneas de CSS por sí solo no demuestra aceleración.
+
+### Puerta de avance para la optimización real
+
+- [x] Identificar componente único de miniaturas, origen local/remoto y comportamiento del visor.
+- [x] Identificar la virtualización y las reglas visuales principales de One UI.
+- [x] Registrar candidatos concretos de CSS repetido y fallback pesado de imágenes.
+- [ ] Comprobar versión web realmente instalada/servida en Android y capturar línea base visual.
+- [ ] Proteger `main` y confirmar que ninguna actualización de documentos o código desencadena despliegue involuntario.
+- [ ] Crear pruebas de paridad visual y rendimiento en dispositivos representativos.
+- [ ] Proponer una modificación de código acotada y reversible, **fuera de producción**; verificar diff y pruebas antes de publicar.
+- [ ] Medir fotos frías/calientes, scroll, álbumes mixtos, memoria y tiempo hasta la primera miniatura.
+- [ ] Comprobar que el cambio no afecte sesión, offline, Google Drive, original, Android Media3, subidas ni otra app.
+
+**Estado:** inventario estático documentado, no se modificó código de la app. Una optimización no se marca terminada hasta disponer de pruebas y evidencia en el dispositivo.
