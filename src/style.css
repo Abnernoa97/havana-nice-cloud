@@ -3112,24 +3112,12 @@ button.viewerMediaSurface {
   position: absolute;
   top: calc(max(18px, env(safe-area-inset-top)) + 48px);
   right: 0;
-  z-index: 25;
-  width: 154px;
   overflow: hidden;
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 10px 34px rgb(44 58 75 / 18%);
 }
 
 .galleryViewMenu button {
   width: 100%;
-  min-height: 43px;
-  padding: 0 16px;
-  border: 0;
   border-bottom: 1px solid #edf0f4;
-  background: #fff;
-  color: #30465c;
-  font-size: 11px;
-  letter-spacing: .04em;
   text-align: left;
 }
 
@@ -3428,26 +3416,14 @@ button.viewerMediaSurface {
 
 .galleryViewMenu {
   top: calc(max(14px, env(safe-area-inset-top)) + 47px);
-  width: 176px;
-  padding: 6px 0;
-  border: 1px solid rgb(31 55 78 / 6%);
-  border-radius: 22px;
-  box-shadow: 0 10px 32px rgb(40 54 69 / 16%);
 }
 
 .galleryViewMenu button {
-  min-height: 46px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 22px;
   align-items: center;
   gap: 8px;
-  padding: 0 16px 0 18px;
   border-bottom: 0;
-  border-radius: 0;
-  color: #263746;
-  font-size: 14px;
-  font-weight: 400;
-  letter-spacing: 0;
 }
 
 .galleryViewMenu button i {
@@ -3457,10 +3433,7 @@ button.viewerMediaSurface {
   text-align: center;
 }
 
-.galleryViewMenu button.active {
-  color: #145a91;
-  background: #f3f7fb;
-}
+
 
 .galleryAlbumsRoot .contentCollection.view-large {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3750,13 +3723,9 @@ button.viewerMediaSurface {
   background: #e9edf2;
 }
 
-.galleryViewMenu {
-  background: var(--galaxy-menu);
-}
 
-.galleryViewMenu button {
-  font-family: inherit;
-}
+
+
 
 .galleryAlbumsRoot .albumsCollection {
   padding-top: 2px;
