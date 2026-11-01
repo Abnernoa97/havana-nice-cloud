@@ -47,7 +47,7 @@ jobs:
 
   visual-parity:
     if: github.ref == 'refs/heads/audit/plan-maestro-unico-20261029'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout CSS baseline and isolated candidate
