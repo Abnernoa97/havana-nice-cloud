@@ -475,3 +475,45 @@ Se identificaron 18 nombres de clase candidatos. Una pasada sintáctica conserva
 - [ ] Ejecutar compilación Vite y snapshot visual del refactor de los lotes 01–03 antes de considerar publicación.
 
 **No se ha alterado `src/style.css` en esta fase 04:** el último SHA de laboratorio permanece `9d4dc273560194eb5fee8d3595ef8820fff8c6fc`. `main` continúa `ada060c4e8638bba54c1a54de31f4e7459d2c380`. La reducción acumulada sigue en **11,705 caracteres (5.66%)**, no cambia en esta revisión.
+
+
+## 19. CI aislado One UI: compilación comprobada y deuda TypeScript previa
+
+**Auditoría ejecutada el 2026-11-01 en la rama `audit/plan-maestro-unico-20261029`**, sin cambios en producción y con un flujo GitHub Actions temporal de solo lectura (`.github/workflows/audit-oneui-css-validation.yml`). Ver ejecución final: https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41283608928 (commit CI `651dc05a740a4fbf106f7ec96c0d354070b83ad8`). Solo dispara en esta rama; no hay comandos de deploy ni permisos de escritura. El trigger de Cloudflare sigue limitado a `main`.
+
+### Resultado de las comprobaciones reales, no simuladas
+
+| Comprobación | Resultado | Detalle |
+|---|---|---|
+| `npm install --no-audit --no-fund` | **PASS** | Dependencias instaladas en runner GitHub aislado, sin despliegue |
+| `npx tsc --noEmit -p tsconfig.app.json` | **FAIL / BLOQUEADOR** | 11 errores del frontend preexistentes en archivos que no han cambiado con esta limpieza |
+| `npx tsc --noEmit -p tsconfig.worker.json` | **PASS** | Types del Worker |
+| Pruebas node (local-first, perfil, telemetría sintética) | **7/7 PASS** | Se preparó el archivo temporal de test vía `esbuild` según el workflow existente; no se realizó tráfico a datos de usuarios |
+| `npm run build` | **PASS** | Compila Worker y client con Vite; `postbuild` validó la copia y hashes del runtime ONNX/WASM |
+| Screenshot parity / pruebas en Android real | **PENDIENTE** | No se instaló APK ni se tocó la PWA real |
+
+### 11 diagnósticos TypeScript que bloquean CI global
+
+- `src/ai-similarity.worker.ts`: 7 errores (acceso a `items`/`fingerprints` de unión sin discriminar y parámetros `any` implícitos), líneas aproximadas 159, 161, 170, 214.
+- `src/main.tsx`: 4 errores (duplicidad de `key` cerca de 3772; tipo React TouchList versus TouchList del DOM cerca de 4259 y 4265; `tile` posiblemente nulo cerca de 4865).
+- `src/main.tsx` y `src/ai-similarity.worker.ts` son **idénticos** en `main` y en laboratorio: estos errores NO fueron introducidos por la refactorización del CSS. No corregir funcionalidad no relacionada a ciegas.
+- La ejecución de CI figura **failure** porque TypeScript falla. No maquillar el resultado ni silenciar los errores: resolverlos en un lote separado protegido, con pruebas adecuadas y sin alterar los gestos.
+
+### Calidad del build reproducible — riesgo existente
+
+- En `package.json`, varias dependencias y herramientas usan la etiqueta `latest`; `main` no contiene archivo de lock en el inventario. Cada `npm install` puede resolver versiones distintas. En el runner de esta fecha se observó **Vite 8.3.5**.
+- Para poder declarar un build 100% reproducible conviene resolver una versión probada y mantener lockfile, pero **no se ha cambiado `package.json` ni instalado nada en producción**.
+
+### Tablero de cierre del lote CSS
+
+- [x] Comprobación de parser/transformaciones Vite del CSS real en CI aislado.
+- [x] Build de PWA y Worker del código aislado, sin deploy.
+- [x] Typecheck Worker, sin despliegue.
+- [x] Siete pruebas de regresión (incluida telemetría sintética) correctas.
+- [ ] Corregir o aislar con pruebas la deuda de **11 errores de TypeScript del frontend** en lote separado; el workflow debe volver a verde sin relajar las comprobaciones.
+- [ ] Verificar reproducibilidad de dependencias (`latest` sin lockfile).
+- [ ] Comparación visual en navegador real y Samsung One UI (grid, menú, selección, papelera, visor, focus, reduced-motion, drag/long press).
+- [ ] Verificar protecciones de `main`, control de Cloudflare Builds/rollback y autorizar producción por separado.
+- [ ] Antes de un futuro merge, **retirar o transformar el workflow temporal** de auditoría para no dejar pruebas de rama obsoleta en el tronco único.
+
+**Conclusión de etapa:** el CSS depurado ya compila y los 7 tests elegidos pasan, pero el PR permanece **Draft / NO MERGE** porque el check global es rojo y falta validar el resultado visual. Ninguna rama se ha borrado ni integrado a `main`.
