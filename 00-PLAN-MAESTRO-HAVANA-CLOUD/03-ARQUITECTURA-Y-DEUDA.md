@@ -252,3 +252,45 @@ Se creó y evaluó una función pura independiente de la aplicación para recorr
 - [ ] Revisar modo claro, barra del sistema, safe areas, tamaños y accesibilidad.
 
 **Estado de esta ronda:** auditoría visual de código y especificación de alcance documentadas. No existe prueba física ni modificación aplicada a la interfaz.
+
+
+## 13. Depuración del CSS One UI existente — inventario por clases y cascada
+
+**Instrucción actual del propietario:** no rediseñar. Concentrarse en **depurar lo que ya está implementado** para dar el aspecto Samsung One UI: CSS, clases, reglas heredadas, overrides, componentes de JSX. Mantener idéntica la apariencia funcional. Nada de nuevos estilos añadidos para tapar viejos. Se conserva todo el trabajo en una misma línea de auditoría, sin desplegar.
+
+**Corte inspeccionado:** `main` `src/style.css`, SHA blob `ada060c4e8638bba54c1a54de31f4e7459d2c380`, 10,833 líneas (206,833 caracteres); `src/main.tsx`, `src/SemanticSearch.tsx`, `src/HavanaNiceAppProfile.tsx`, `src/CloudflareUsage.tsx`, `src/UnifiedCloudDiagnostics.tsx` e `index.html`. También comprobadas hojas CSS secundarias de los tres componentes importados.
+
+### Resultado sintáctico conservador
+
+- CSS: 498 usos de `!important`, 52 consultas `@media` y ~1,545 bloques de reglas leídos. Ninguna de estas cifras equivale a código innecesario por sí sola.
+- En la comparación de propiedades y selectores se hallaron **17 declaraciones idénticas posteriores** que un modelo estático puede suprimir sin cambiar la última declaración correspondiente. El ensayo en memoria eliminó **316 caracteres**, 0 diferencias entre **6,322** combinaciones selector/contexto/propiedad/prioridad. Es una prueba declarativa, **no una prueba de pantalla o de cascada completa**.
+- Ejemplos con líneas verificadas: `.contentCollection` `align-items:start` (~1411), `.contentCollection.view-medium` repetición 3 columnas (~1587), `.gallerySearchBar input` `font-size:15px` (~3219), `.galleryInsideAlbum .videoDuration` valores `bottom/padding/border-radius` (~3766–3768), `.galaxyTrashMeta small` `font-size:9px` (~5658).
+- La mayor concentración de `!important` está en el bloque de visor/multimedia, líneas ~6201–7530 (**263**), frente a **60** en cabeceras/álbumes/menús ~3101–4630; estudiar primero sin borrado masivo.
+
+### Clases CSS aparentemente sin consumidor React/HTML en las entradas inspeccionadas
+
+| Clase / grupo | Ocurrencias aproximadas en `style.css` | Lectura de componentes | Estado |
+|---|---:|---|---|
+| `.mediaDetailsButton` | 6 | No aparece en JSX/HTML actual revisado | CANDIDATO; revisar referencias no literales |
+| `.mediaActionMenu` | 14 | No aparece en JSX/HTML actual revisado | CANDIDATO |
+| `.mediaCard` | 3 | No aparece en JSX/HTML actual revisado | CANDIDATO |
+| `.mediaCollection` | 21 | No aparece en JSX/HTML actual revisado | CANDIDATO, revisar clases heredadas |
+| `.galaxyRecentRow` | 11 | No aparece en JSX/HTML actual revisado | CANDIDATO |
+| `.galaxyTrashGrid`, `.galaxyTrashItem`, `.galaxyTrashThumb`, `.galaxyTrashMeta` | 3 / 3 / 7 / 8 | No aparecen en JSX/HTML revisado; Papelera actual usa `trashCollection` | CANDIDATO, **no eliminar `.galaxyTrashScreen` ni `.galaxyTrashInfo`** |
+| `.albumCover-1` a `.albumCover-4` | varias | Se generan dinámicamente desde `albumCover-` + cantidad | **ACTIVO: CONSERVAR** |
+| `.trashCollection` / `.trashMediaInfo` | 80 / 8 | Sí existen en `src/main.tsx` | **ACTIVO: CONSERVAR** |
+
+**Aclaración:** estos nombres tienen cero apariciones literales en los cinco componentes React importados por el entrypoint y el HTML raíz que se inspeccionaron. Esto **no prueba** que estén definitivamente huérfanos: todavía se necesita cruzar todos los módulos, strings dinámicos y usos desde JavaScript/Android. Ninguna clase se ha eliminado.
+
+### Fases de eliminación estructural (no de cambio de diseño)
+
+- [x] Inspección estática de CSS y mapa de selectores actuales.
+- [x] Comparación de 17 declaraciones redundantes en memoria, sin diferencias en últimas definiciones.
+- [x] Cruzar clases sospechosas con componentes visuales principales y diferenciar clases dinámicas.
+- [ ] Auditar referencias en TODO el repositorio, componentes secundarios, imports dinámicos, scripts y Android WebView.
+- [ ] Determinar reglas finales efectivas por especificidad, `!important`, `@media`, estados `:active`, selección y `prefers-reduced-motion`.
+- [ ] Verificar vista idéntica en móvil instalado/PWA: álbumes, interior, viewer, Papelera, multi-select, menús, arrastre.
+- [ ] Preparar cambio de fuente acotado y reversible **fuera de producción**, sujeto a G0, verificación de despliegue y test visual.
+- [ ] Retirar solo CSS demostrado huérfano. Verificar compilación/paridad; nunca borrar `main` o caché del dispositivo.
+
+**Estado actual: limpieza localizada y ensayada, aún NO aplicada a fuentes; `main` y aplicación oficial intactos.**
