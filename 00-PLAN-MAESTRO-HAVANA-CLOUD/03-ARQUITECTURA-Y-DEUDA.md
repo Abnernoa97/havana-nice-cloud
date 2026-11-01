@@ -449,3 +449,29 @@ Se identificaron 18 nombres de clase candidatos. Una pasada sintáctica conserva
 - [ ] Cumplir G0 y aprobar publicación por separado; **nunca merge automático a `main`, pues Cloudflare tiene autodeploy a main**.
 
 **Estado:** código depurado en rama aislada y validación estática favorable; **no liberado**.
+
+
+## 18. One UI — Auditoría de gestos, `:active` y animaciones (conservar)
+
+**2026-11-01** · Continúa la inspección de `src/style.css` en la rama de auditoría. **Resultado: no se aplican borrados de reglas táctiles ni animaciones en esta fase**: están conectadas a interacciones activas y hay riesgo real de perder gestos.
+
+### Hallazgos cruzados (CSS de `main` versus rama aislada)
+
+- Se construyó una firma declarativa de selectores activos con reglas `touch-action`, `animation`, `transition`, todos los estados `:active` y los bloques `prefers-reduced-motion`, **excluyendo exclusivamente las clases antiguas candidatas ya retiradas del lote 01**. El resultado fue **158 entradas en cada versión y 0 diferencias** (incluyendo valor, selector, prioridad textual y contexto).
+- `touch-action`: **13 declaraciones** encontradas y conservadas, distribuidas entre `.contentCollection` (pan-y), `.mediaCarousel` (pan-x), `.viewerMediaSurface` (pan-x), portadas y botones de álbum/foto (`manipulation` o `pan-y` según especificidad), `.trashCollection` (pan-y), capas de menú (`manipulation`), `.photoSurface` (pan-x) y `.photoSurface.is-zoomed` (none !important). Es intencional que aparezcan valores distintos con distinta especificidad: no unificarlos.
+- Se localizaron **7 definiciones `@keyframes`**: `hnViewerIn`, `hnOneUiMenuAppear`, `hnOneUiSearchAppear`, `hnOneUiSelectionAppear`, `hnOneUiAlbumHeading`, `hnOneUiSelectedCheck` y `hnOneUiSelectedOverlay`. Las siete tienen uso explícito en declaraciones CSS: **0 animaciones nominales huérfanas** en este conjunto.
+- Se comprobaron **13 selectores con animación One UI activa** y los **13** tienen un selector equivalente dentro de un bloque `@media (prefers-reduced-motion: reduce)` con `animation: none !important`. Esto es una comprobación CSS estática, no una prueba física del dispositivo.
+- El pseudoelemento `.mediaTile.selected .mediaPreview::after` **sí** tiene `content:""`, fondo y borde de selección en la parte activa de CSS; la animación `hnOneUiSelectedOverlay` no es basura.
+- **18 selectores `:focus-visible`** en este inventario mantienen estilos accesibles. No borrar ni sustituirlos por reglas genéricas.
+- `src/main.tsx` contiene clases/estados y handlers reales relacionados con selección, arrastre, drag ghost, visor y zoom; cambiar `touch-action` o `user-select` sin pruebas de uso real puede provocar gestos rotos.
+
+### Resultado y criterios
+
+- [x] Auditoría individual de gestos CSS y prioridad de reglas según superficie.
+- [x] Comparación de 158 firmas de reglas táctiles/estados/motion: **0 diferencias** entre principal y rama aislada.
+- [x] Confirmar que todas las 7 animaciones registradas tienen uso y cobertura de movimiento reducido para los 13 selectores animados.
+- [x] Clasificar como **ACTIVOS / CONSERVAR** `touch-action`, los indicadores de selección, feedback `:active` y `:focus-visible`.
+- [ ] Prueba interactiva real de gestos en móvil (deslizar, pulsación prolongada, selección, soltar/arrastrar, doble toque, zoom, retroceso), y prueba de accesibilidad de reducción de movimiento.
+- [ ] Ejecutar compilación Vite y snapshot visual del refactor de los lotes 01–03 antes de considerar publicación.
+
+**No se ha alterado `src/style.css` en esta fase 04:** el último SHA de laboratorio permanece `9d4dc273560194eb5fee8d3595ef8820fff8c6fc`. `main` continúa `ada060c4e8638bba54c1a54de31f4e7459d2c380`. La reducción acumulada sigue en **11,705 caracteres (5.66%)**, no cambia en esta revisión.
