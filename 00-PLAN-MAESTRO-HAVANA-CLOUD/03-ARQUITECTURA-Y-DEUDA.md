@@ -517,3 +517,28 @@ Se identificaron 18 nombres de clase candidatos. Una pasada sintáctica conserva
 - [ ] Antes de un futuro merge, **retirar o transformar el workflow temporal** de auditoría para no dejar pruebas de rama obsoleta en el tronco único.
 
 **Conclusión de etapa:** el CSS depurado ya compila y los 7 tests elegidos pasan, pero el PR permanece **Draft / NO MERGE** porque el check global es rojo y falta validar el resultado visual. Ninguna rama se ha borrado ni integrado a `main`.
+
+
+## 20. QA visual incremental: capturas antes/después con datos ficticios
+
+**Ejecución GitHub Actions:** https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41284377637 · **Artifact de capturas**: https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41284377637/artifacts/13074547249 .
+
+**Resultado verificado con Chromium en runner Ubuntu 24.04:** el job `visual-parity` concluyó **success**. El script usó CSS real de `origin/main:src/style.css` y de la rama aislada, inyectados en las mismas maquetas DOM con imágenes SVG y nombres de prueba, sin autorización, Cloudflare ni medios de usuario. Capturas en 390×844 y 800×1000. Las 8 combinaciones de estado/tamaño reportaron `IDENTICAL` con **0 píxeles diferentes** cada una (umbral pixelmatch 0.08, movimiento reducido activado y animaciones estabilizadas):
+
+| Tamaño | Álbumes | Interior | Selección | Menú |
+|---|---|---|---|---|
+| Teléfono 390×844 | 0 px | 0 px | 0 px | 0 px |
+| Tableta 800×1000 | 0 px | 0 px | 0 px | 0 px |
+
+El artifact ZIP incluye **26 archivos**: 8 capturas de `main`, 8 de laboratorio, 8 diferencias, `index.html` y `report.json`. El reporte de GitHub indica 248,227 bytes; retención **14 días**. La comparación inicial en `ubuntu-latest` falló porque el runner eligió Ubuntu 26.04 no soportado por Playwright 1.56.1; se ajustó **solo el job visual** a Ubuntu 24.04 y completó correctamente en la ejecución enlazada.
+
+**Interpretación correcta:** se ha verificado igualdad visual para ocho maquetas sintéticas de la galería, **NO para la app completa ni para fotos privadas**. El estudio no simula eventos, scroll real, zoom, carga/decodificación, vídeo, login, Android WebView ni descarga/offline. La fidelidad del fixture a todos los nodos reales es limitada. Siguen pendientes test de interacción y revisión en teléfono antes de autorizar fusión.
+
+- [x] Crear prueba visual repetible en rama aislada; sin red externa a datos personales ni despliegue.
+- [x] Obtener ocho pares de capturas y diferencias en Chrome Chromium: 8/8 iguales, 0 px diferentes.
+- [x] Guardar artifact y reporte en GitHub, y documentar cómo ver y revertir un lote.
+- [ ] Comparar capturas reales de la PWA en Samsung y escenarios táctiles conectados a datos de prueba protegidos.
+- [ ] Corregir bloqueo de 11 errores TypeScript previos, sin cambiar funciones hasta contar con tests.
+- [ ] Finalizar gate G0 anti-autodeploy y aprobación de merge/publicación.
+
+**Estado:** avance visual demostrable de laboratorio. **NO MERGE** por errores TypeScript globales y validación interactiva pendiente.
