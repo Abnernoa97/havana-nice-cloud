@@ -1461,11 +1461,9 @@ button.contentTile {
 }
 
 /* LISTA */
-.contentCollection.view-list:not(.trashCollection) {
-}
 
-.contentCollection.view-list:not(.trashCollection) .contentTile {
-}
+
+
 
 .contentCollection.view-list:not(.trashCollection) .folderPreview,
 .contentCollection.view-list:not(.trashCollection) .mediaPreview {
@@ -3555,8 +3553,7 @@ button.viewerMediaSurface {
 
 
 
-.galleryInsideAlbum .videoDuration {
-}
+
 
 @media (max-width: 520px) {
   .galleryAlbumsRoot {
