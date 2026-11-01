@@ -2734,7 +2734,6 @@ article,
   inset: 0;
   z-index: 140;
   overflow: hidden;
-  background: #0b0a09;
   color: #f6f0e8;
 }
 
@@ -2813,16 +2812,9 @@ button.viewerMediaSurface {
   left: 0;
   right: 0;
   z-index: 144;
-  min-height: 58px;
   display: grid;
-  grid-template-columns: 48px 1fr 48px;
   align-items: center;
-  padding:
-    max(8px, env(safe-area-inset-top))
-    10px
-    6px;
   pointer-events: none;
-  background: linear-gradient(to bottom, rgb(8 7 6 / 52%), transparent);
 }
 
 .viewerTopBar > span {
@@ -2836,19 +2828,14 @@ button.viewerMediaSurface {
 
 .viewerClose {
   grid-column: 1;
-  width: 38px;
-  height: 38px;
   display: grid;
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: rgb(15 13 11 / 34%);
-  color: #f6f0e8;
   font-size: 27px;
   font-weight: 200;
   line-height: 1;
   pointer-events: auto;
-  backdrop-filter: blur(8px);
 }
 
 .viewerPlay {
@@ -2857,40 +2844,28 @@ button.viewerMediaSurface {
   top: 50%;
   z-index: 2;
   transform: translate(-50%, -50%);
-  width: 64px;
-  height: 64px;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: rgb(246 240 232 / 76%);
-  color: #17130f;
   font-size: 23px;
   line-height: 1;
   padding-left: 4px;
   pointer-events: none;
-  backdrop-filter: blur(8px);
 }
 
 .viewerTimeline {
   position: fixed;
   left: 50%;
-  bottom: max(12px, env(safe-area-inset-bottom));
   z-index: 145;
-  width: min(720px, calc(100vw - 28px));
   transform: translateX(-50%);
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr) 36px;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
-  border-radius: 999px;
-  background: rgb(10 9 8 / 42%);
   color: #f4eee5;
-  backdrop-filter: blur(10px);
 }
 
 .viewerTimeline span {
-  font-size: 8px;
   font-variant-numeric: tabular-nums;
   opacity: .82;
 }
@@ -2904,7 +2879,6 @@ button.viewerMediaSurface {
   height: 18px;
   margin: 0;
   background: transparent;
-  accent-color: #eee5da;
 }
 
 @media (max-width: 520px) {
@@ -3460,7 +3434,6 @@ button.viewerMediaSurface {
 .galleryAlbumsRoot .samsungAlbumTile .albumCover {
   border-radius: 21px;
   background: #e9edf2 !important;
-  box-shadow: none;
 }
 
 .galleryAlbumsRoot .albumCover-2,
