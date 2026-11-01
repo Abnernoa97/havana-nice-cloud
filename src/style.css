@@ -1332,7 +1332,6 @@ article > span {
   display: grid;
   width: 100%;
   touch-action: pan-y;
-  align-items: start;
 }
 
 /* HAVANA CLOUD 2: preserve the unmounted rows' scroll space in large albums.
@@ -1463,18 +1462,9 @@ button.contentTile {
 
 /* LISTA */
 .contentCollection.view-list:not(.trashCollection) {
-  grid-template-columns: 1fr;
-  gap: 0;
 }
 
 .contentCollection.view-list:not(.trashCollection) .contentTile {
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  min-height: 88px;
-  padding: 7px 0;
-  border-bottom: 1px solid #1d1d1d;
 }
 
 .contentCollection.view-list:not(.trashCollection) .folderPreview,
@@ -1508,7 +1498,6 @@ button.contentTile {
 
 /* MEDIANAS */
 .contentCollection.view-medium {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
 }
 
@@ -3002,7 +2991,6 @@ button.viewerMediaSurface {
   width: 38px;
   height: 44px;
   flex: 0 0 auto;
-  padding: 0 4px 2px 0;
   font-size: 31px;
   font-weight: 300;
   line-height: 1;
@@ -3433,7 +3421,6 @@ button.viewerMediaSurface {
 
 .galleryAlbumsRoot .samsungAlbumTile .albumCover {
   border-radius: 21px;
-  background: #e9edf2 !important;
 }
 
 .galleryAlbumsRoot .albumCover-2,
@@ -3569,11 +3556,6 @@ button.viewerMediaSurface {
 
 
 .galleryInsideAlbum .videoDuration {
-  left: 4px;
-  bottom: 4px;
-  padding: 2px 4px;
-  border-radius: 4px;
-  font-size: 7px;
 }
 
 @media (max-width: 520px) {
