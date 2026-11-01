@@ -3769,7 +3769,7 @@ function App() {
         previous.columns === metrics!.columns &&
         Math.abs(previous.stride - metrics!.stride) < 0.5
           ? previous
-          : { key: galleryGridKey, startRow, endRow, ...metrics! }
+          : { startRow, endRow, ...metrics! }
       ));
     };
 
@@ -4247,7 +4247,7 @@ function App() {
 
   const viewModeClass = ['view-list', 'view-large', 'view-medium', 'view-small'][viewDensity];
 
-  function touchDistance(touches: TouchList) {
+  function touchDistance(touches: ReactTouchEvent<HTMLDivElement>['touches']) {
     const first = touches.item(0);
     const second = touches.item(1);
     if (!first || !second) return null;
@@ -4857,7 +4857,7 @@ function App() {
     const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
     const targetKey = tile?.dataset.folderKey ?? null;
 
-    if (!targetKey || targetKey === drag.key) {
+    if (!tile || !targetKey || targetKey === drag.key) {
       clearFolderGroupHover();
       return;
     }
