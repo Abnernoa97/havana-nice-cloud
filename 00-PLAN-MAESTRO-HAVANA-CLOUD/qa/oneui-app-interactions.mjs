@@ -100,7 +100,7 @@ try {
   await snapshot('albums');
   await rootTile.click();
   await page.locator('.galleryInsideAlbum').waitFor({timeout:10000});
-  await page.getByRole('button',{name:'Abrir foto Foto QA 1'}).waitFor({timeout:10000});
+  await page.getByRole('button',{name:'Abrir foto Foto QA 1',exact:true}).waitFor({timeout:10000});
   assertion('Real React folder navigation',await page.locator('.galleryInsideAlbum').count()===1);
   assertion('Synthetic photo tiles rendered',(await page.locator('.mediaTile').count())===files.length);
   await snapshot('inside');
@@ -122,7 +122,7 @@ try {
   await page.getByRole('button',{name:'Buscar',exact:true}).first().click();
   assertion('Close gallery search restores tiles',await page.locator('.mediaTile').count()===files.length);
 
-  const thumb=page.getByRole('button',{name:'Abrir foto Foto QA 1'});
+  const thumb=page.getByRole('button',{name:'Abrir foto Foto QA 1',exact:true});
   await thumb.click();
   await page.locator('.mediaViewerScreen').waitFor({timeout:10000});
   assertion('Real React photo viewer opens',await page.locator('.mediaViewerScreen').count()===1);
@@ -131,7 +131,7 @@ try {
   await page.locator('.mediaViewerScreen').waitFor({state:'detached',timeout:10000});
   assertion('Viewer close returns to album',await page.locator('.galleryInsideAlbum').count()===1);
 
-  const hold=page.getByRole('button',{name:'Abrir foto Foto QA 1'});
+  const hold=page.getByRole('button',{name:'Abrir foto Foto QA 1',exact:true});
   await hold.scrollIntoViewIfNeeded();
   const rect=await hold.boundingBox();
   if(!rect)throw new Error('No coordinates for long press');
@@ -142,7 +142,7 @@ try {
   await page.locator('.selectionMode').waitFor({timeout:10000});
   assertion('Actual onPointerDown long press selects media',await page.locator('.gallerySelectionMark').count()===1);
   await snapshot('selected');
-  await page.getByRole('button',{name:'Abrir foto Foto QA 2'}).click();
+  await page.getByRole('button',{name:'Abrir foto Foto QA 2',exact:true}).click();
   assertion('Selection mode supports additional tile',await page.locator('.gallerySelectionMark').count()===2);
   await page.getByRole('button',{name:'Cancelar selección'}).click();
   assertion('Cancel selection removes marks',await page.locator('.gallerySelectionMark').count()===0);
