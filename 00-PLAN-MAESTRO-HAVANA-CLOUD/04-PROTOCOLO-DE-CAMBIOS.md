@@ -113,3 +113,27 @@ El paquete debe coincidir con el instalado (`applicationId`), el certificado de 
 - Tests fallan y la propuesta es eliminar/relajar comprobaciones.
 
 **Acción al parar:** revertir el cambio aislado mediante proceso documentado, conservar evidencia y regresar el checkbox a `[ ]`; jamás borrar datos del usuario ni limpiar caches como primer recurso.
+
+
+## Revisión visual incremental — obligatorio antes de integrar cada lote
+
+**Acuerdo de trabajo (2026-11-01):** el propietario quiere **ver los avances** para detectar problemas pronto, corregirlos y, si hace falta, volver al punto anterior. La limpieza no se considera terminada por una reducción del CSS ni por un build exitoso. Las pruebas deben repetirse **por lote pequeño**.
+
+### Ciclo de cada lote One UI
+
+1. **Antes:** registrar SHA de `main`, SHA del lote, alcance exacto, reglas activas y capturas de referencia de la interfaz.
+2. **Ensayo:** editar únicamente la rama aislada; nunca desplegar una PWA con acceso a los datos reales solo para probar un estilo.
+3. **Comparación automatizada:** realizar capturas de Chrome headless con el CSS de `main` y el de laboratorio en los mismos componentes, tamaños y estados, usando **solo datos ficticios**. Guardar pares de capturas, diferencias de píxeles y reporte reproducible como artifact GitHub privado.
+4. **Interacción:** los screenshots no sustituyen pruebas de pulsación larga, selección, scroll, drag/drop, zoom, vídeo, navegación, sesión, caché u offline. Estas pruebas se deben hacer en un entorno de QA protegido antes de producción.
+5. **Presentación al propietario:** mostrar antes/después y estado de cada paso, señalar exactamente qué no se ha comprobado y dar opción real de corregir o revertir el lote sin tocar datos.
+6. **Puerta:** no integrar con `main` mientras existan errores de CI o diferencias sin explicación. Antes del merge, controlar el autodeploy Cloudflare; una PWA puede actualizarse al volver a cargar, pero las sesiones, cachés y Service Worker pueden retrasar la adopción.
+7. **Rollback:** revertir el commit específico o el lote en Git y comprobar el despliegue/caché sin forzar reinstalación Android ni borrar fotos locales. Archivar evidencia del resultado.
+
+### Ensayo visual automatizado agregado en rama aislada
+
+- Flujo temporal `.github/workflows/audit-oneui-css-validation.yml` integra job `visual-parity` en la rama `audit/plan-maestro-unico-20261029`, con permisos `contents: read`, sin credenciales cloud ni comando de despliegue.
+- Programa `00-PLAN-MAESTRO-HAVANA-CLOUD/qa/oneui-visual-compare.mjs` captura **antes/después** de álbumes, interior, selección y menú con tamaños de teléfono/tableta y recursos SVG ficticios. Compara píxeles con un navegador Chromium e incorpora un índice HTML y reporte JSON.
+- **Limitación explícita:** son fixtures sintéticos con clases reales, no capturas de la app autenticada ni garantía de igualdad visual final. Las capturas de dispositivos y pruebas táctiles continúan pendientes.
+- El workflow temporal y el script del laboratorio NO deben integrarse a `main` sin una decisión explícita de cómo conservar el QA; idealmente retirar maquinaria temporal al cerrar el PR para cumplir el objetivo de tronco único.
+
+**No publicar automáticamente para “ver cómo queda”.** Las mejoras se ven primero en el entorno de auditoría; producción solo recibe cambios validados y autorizados.
