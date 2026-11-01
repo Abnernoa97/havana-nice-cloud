@@ -8,6 +8,7 @@ on:
     paths:
       - src/style.css
       - .github/workflows/audit-oneui-css-validation.yml
+      - 00-PLAN-MAESTRO-HAVANA-CLOUD/qa/**
 
 permissions:
   contents: read
@@ -43,3 +44,31 @@ jobs:
       - name: Compile PWA and Worker bundle without deployment
         if: ${{ always() }}
         run: npm run build
+
+  visual-parity:
+    if: github.ref == 'refs/heads/audit/plan-maestro-unico-20261029'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout CSS baseline and isolated candidate
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install synthetic browser QA tools
+        run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1 pixelmatch@6.0.0 pngjs@7.0.0
+      - name: Install test-only Chromium
+        run: npx playwright install chromium --with-deps
+      - name: Compare synthetic One UI screens to main without user data
+        run: node 00-PLAN-MAESTRO-HAVANA-CLOUD/qa/oneui-visual-compare.mjs
+      - name: Preserve before-after screenshots and diff report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oneui-before-after-${{ github.run_id }}
+          path: oneui-visual-evidence/
+          retention-days: 14
+          if-no-files-found: warn
