@@ -33,8 +33,11 @@ jobs:
       - name: Verify React/TypeScript application
         run: npx tsc --noEmit -p tsconfig.app.json
       - name: Verify Worker types
+        if: ${{ always() }}
         run: npx tsc --noEmit -p tsconfig.worker.json
       - name: Run nonmutating source regression tests
+        if: ${{ always() }}
         run: node --test tests/local-first-minimal-release.test.mjs tests/havana-nice-app-profile.test.mjs tests/gallery-resource-telemetry.test.mjs
       - name: Compile PWA and Worker bundle without deployment
+        if: ${{ always() }}
         run: npm run build
