@@ -294,3 +294,56 @@ Se creó y evaluó una función pura independiente de la aplicación para recorr
 - [ ] Retirar solo CSS demostrado huérfano. Verificar compilación/paridad; nunca borrar `main` o caché del dispositivo.
 
 **Estado actual: limpieza localizada y ensayada, aún NO aplicada a fuentes; `main` y aplicación oficial intactos.**
+
+
+## 14. CSS One UI — inventario cerrado de reglas heredadas, visor y puerta de despliegue
+
+**Fecha de análisis:** 2026-11-01. Lectura de `main` y comprobación de Cloudflare oficial: **ningún código operativo tocado**.
+
+### A. Resultado de cruzar CSS con interfaces actuales
+
+- `src/main.tsx` (9,528 líneas) es el entrypoint React y utiliza las pantallas de álbum, Papelera, visor y perfil; se leyeron además `src/SemanticSearch.tsx`, `src/HavanaNiceAppProfile.tsx`, `src/CloudflareUsage.tsx`, `src/UnifiedCloudDiagnostics.tsx`, `index.html` y hojas CSS asociadas. Las clases candidatas no aparecen literalmente en estos componentes activos.
+- **La Papelera actual**: `src/main.tsx:9268–9425` monta `.galaxyTrashScreen.trashGalleryScreen`, `.galaxyTrashInfo.trashGalleryInfo`, `.trashCollection`, `.mediaPreview`, `.gallerySelectionMark` y `GalleryThumbnail`. **NO** utiliza `.galaxyTrashGrid`, `.galaxyTrashItem`, `.galaxyTrashThumb`, `.galaxyTrashMeta` de la estructura heredada.
+- **El visor actual**: están referenciadas todas las principales clases `.viewer*` y `.mediaViewer*`; no retirar bloques completos del visor por contener `!important` o CSS repetido.
+- **Las portadas**: clases `.albumCover-1` a `.albumCover-4` están compuestas dinámicamente por React y DEBEN conservarse.
+
+### B. Lote de posibles eliminaciones CSS SIN alterar diseño
+
+Se identificaron 18 nombres de clase candidatos. Una pasada sintáctica conservadora de `src/style.css` detectó **74 reglas completas** cuyos selectores son exclusivamente candidatos sin uso literal, y **10 reglas mixtas** donde las clases heredadas comparten declaración con clases activas. La huella preliminar de los 74 bloques aislados suma aproximadamente **9 KB de CSS fuente**. **Son candidatos**, no cantidad final autorizada a borrar ni una ganancia de rendimiento medida.
+
+| Familia | Reglas exclusivas candidatas | Reglas mixtas a preservar/editar por selector | Criterio |
+|---|---:|---:|---|
+| `.mediaCollection` y variantes | 17 | 0 | Reemplazada por `.contentCollection`, confirmar consumidor externo |
+| `.mediaActionMenu` | 11 | 0 | Sin referencia visual detectada en JSX actual |
+| `.mediaDetailsButton` | 6 | 0 | Sin referencia actual, conservar `.mediaDetailsSheet`/`.mediaDetailsBackdrop` que sí pueden estar activas |
+| `.galaxyTrash*` heredadas | 28 | 4 | La nueva Papelera usa `trashCollection`, mantener `.galaxyTrashScreen` y `.galaxyTrashInfo` |
+| `.galaxyRecent*` | 10 | 4 | No aparece la lista anterior de recientes en JSX revisado; atención a reglas compartidas con tarjetas vivas |
+| `.mediaCard`, `.mediaGlyph` | 2 | 2 | Las reglas mezcladas con `.folderCard` no deben borrarse enteras |
+
+**Comprobación de propuesta en memoria:** se filtraron esos 74 bloques y solo los selectores candidatos de 10 reglas mixtas; la secuencia de las **1,805 declaraciones/bloques asociados a selectores restantes** permaneció idéntica en ese modelo. Este método no analiza todas las clases inyectadas desde Android y no sustituye compilación, pruebas de JSX dinámico ni comparación de capturas; no realizar eliminación definitiva aún.
+
+### C. Estilo efectivo real de menú Galaxy — corrección del inventario anterior
+
+- `.galleryViewMenu` aparece con anchos históricos **154px** (línea 3240) y **176px** (3562), pero el bloque de línea **6532** lo establece en **174px `!important`**. Para pantallas <=520px existe un posterior **168px `!important`** (~6583). NO asumir que 176px es el diseño final.
+- `.galleryViewMenu button` aparece como **11px** (~3255) y **14px** (~3579), pero posteriormente se define **13px `!important`** (~6559). Retirar valores anteriores solo después de comprobar otras reglas de mayor especificidad y estados.
+- Se verificó que el selector activo `.galleryViewMenu` es diferente de `.mediaActionMenu`: no eliminar el menú de vistas por confundirlos.
+
+### D. Riesgo de publicación verificado directamente en Cloudflare oficial
+
+- Worker `havana-nice-cloud`: `auto_build_enabled = true`.
+- Su disparador automático solo incluye rama **`main`**, pero incluye **todos los paths (`*`)**; compila `npm run build` y despliega `npx wrangler deploy`. **Cualquier push a main, incluso de documentación, puede publicar la app**.
+- Previews de Cloudflare Builds: **deshabilitadas**. La rama `audit/plan-maestro-unico-20261029` no coincide con el disparador `main` actual; aun así no debe fusionarse automáticamente.
+- Esta consulta fue SOLO LECTURA: no se cambiaron builds, triggers, repositorios ni Worker.
+
+### E. Secuencia para cerrar el lote sin riesgo
+
+- [x] Comprobar JSX de Papelera real y distinguir diseño vigente de interfaz heredada.
+- [x] Verificar 74 reglas CSS de candidatura aislada y 10 reglas mezcladas; confirmar en un modelo la conservación de selectores activos.
+- [x] Identificar `!important` decisivo en menú: **174px / 13px**, con variante móvil **168px**.
+- [x] Confirmar Cloudflare Builds: SOLO `main`, paths `*`, despliegue automático; no publicar.
+- [ ] Completar comprobación de consumidores Android y scripts JS externos, y CSS dinámico; evitar falsos positivos.
+- [ ] Ejecutar compilación en un entorno aislado, pruebas de regresión y screenshots antes/después con la app original como referencia.
+- [ ] Cuando se cumpla la puerta G0 del protocolo, aplicar este lote CSS en un cambio reversible y una sola línea validada, sin crear ramas de pruebas innecesarias.
+- [ ] No fusionar ni publicar sin comprobación de sesión, caché/offline, álbumes, Papelera, menús y visor.
+
+**Estado:** inventario y validación estática completados; el archivo `src/style.css` de producción NO ha sido editado, ni se ha ejecutado ningún deploy.
