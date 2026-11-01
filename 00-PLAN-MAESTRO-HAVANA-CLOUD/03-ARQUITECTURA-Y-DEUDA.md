@@ -569,3 +569,32 @@ Commits aislados: `8b2dc4cc216a99bdabacdc15216429ac847ea4be` y `f851b5ff3101d5cc
 - [ ] Bloqueo de publicación G0 de Cloudflare, rollback, revisión y autorización explícita: no satisfecho.
 
 **El punto 19 documenta el estado original del primer CI con errores; este punto 21 registra su resolución posterior en laboratorio.** Un CI estático verde no justifica por sí solo mezclar en `main`; el PR queda Draft y no se ha cambiado la PWA instalada.
+
+
+## 22. CI completo verde y repetición de 8 capturas tras cierre TypeScript
+
+**GitHub Actions de la rama aislada: 2026-11-01**, [ejecución 41285227958](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41285227958). **RESULTADO GENERAL: `success`**. Ninguna acción de despliegue, permiso `contents:read`, producción `main` intocada.
+
+| Puerta | Resultado |
+|---|---|
+| Instalación de dependencias en el runner | PASS |
+| TypeScript de la aplicación (`tsconfig.app.json`) | PASS — 0 diagnósticos en la verificación |
+| TypeScript Worker (`tsconfig.worker.json`) | PASS |
+| Pruebas de regresión seleccionadas | 7 PASS / 0 FAIL |
+| Build Vite PWA + Worker y postbuild de ONNX | PASS |
+| Job Playwright/Chromium con maquetas ficticias | PASS |
+| Comparaciones visuales 390×844 y 800×1000: álbumes, interior, selección, menú | 8/8 IDENTICAL, 0 píxeles distintos en cada captura |
+
+Las capturas antes/después, diferencias, `index.html` y JSON están en el [artifact 13075190996](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41285227958/artifacts/13075190996) (14 días de retención). No incluyen fotos, cuentas ni información del usuario.
+
+**Lo que NO implica esta prueba:** todavía no hay aceptación visual en Android WebView sobre datos de prueba gestionados sin producción, ni pruebas end-to-end de long-press, desplazamiento, arrastre, pinch, navegación del visor y caché. Tampoco está bloqueado/controlado el autodeploy a `main` ni se ha autorizado una publicación.
+
+- [x] Cerrar deuda de los 11 errores TypeScript iniciales solo en laboratorio sin relajar el compilador.
+- [x] Obtener CI integral en verde con pruebas seleccionadas y build sin deploy.
+- [x] Repetir las ocho capturas visuales tras la corrección de tipos: 8/8 iguales.
+- [ ] Preparar ensayo funcional real de gestos en entorno de pruebas sin credenciales/datos de producción.
+- [ ] Revisar efectos del Service Worker/caché en eventual transición PWA y plan de rollback verificado.
+- [ ] Proteger y controlar disparadores de despliegue Cloudflare antes de cualquier merge a main.
+- [ ] Pedir aprobación separada de publicación únicamente después de esas verificaciones.
+
+**Estado final de este hito:** valida correcciones y equivalencia estática/sintética. PR #40 sigue en borrador **NO MERGE**. `main` conserva el CSS original `ada060c4e8638bba54c1a54de31f4e7459d2c380`; laboratorio `9d4dc273560194eb5fee8d3595ef8820fff8c6fc` (**11,705 caracteres menos, 5.66%**).
