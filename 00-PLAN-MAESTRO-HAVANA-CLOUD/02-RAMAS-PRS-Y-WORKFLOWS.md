@@ -273,3 +273,27 @@ La consulta de los **17 releases** halló **15 borradores** y **2 prereleases pu
 **Regla de simplificación:** no crear otra rama o versión para conservar estos mismos commits; ya son ancestros de `main`. Una etiqueta temporal de recuperación puede mantenerse por seguridad si se demuestra necesaria, sin transformarse en segundo `main`. Eliminar refs después de cerrar dependencias, no solo ocultarlas.
 
 **Acciones completadas:** lectura GitHub, comparación de ancestros, mapa de consumidores PR/YAML/release y lista de 18; **0 borrados.** Próxima acción: resolver la última comprobación de tags/referencias y ejecutar retiro del primer lote autorizado con herramienta de eliminación efectiva, no `update_ref` que solo movería el nombre de rama.
+
+
+## Corte de verificación — 2026-11-01: objetivo de tronco único
+
+**Objetivo del propietario:** un solo tronco oficial (`main`) al terminar; las ramas de ensayo deben ser temporales y no convertirse en apps paralelas. Esto **no** autoriza a borrar ahora las ramas históricas/divergentes ni a desplegar cambios.
+
+### Datos GitHub verificados en este corte
+
+- Rama por defecto: `main`. Referencia oficial observada: `9e22460751a4de7e3b85aca8096752e1372eb14d`.
+- **69 ramas totales = 1 `main` + 68 ramas adicionales.** Incluye `audit/plan-maestro-unico-20261029`; esta NO es otra producción.
+- Rama de auditoría, al inspeccionarla: **38 commits delante / 0 detrás** de `main`, PR #40 **abierto en Draft**, sin fusionar.
+- Comparación GitHub del PR: **8 archivos** difieren de `main`: **7 archivos de documentación** de este plan y `src/style.css`. La depuración One UI **NO está en `main`**, solo en esa rama.
+- GitHub Actions: la consulta de ejecuciones asociadas a la rama de auditoría muestra **0 ejecuciones**. NO afirmar compilación/QA de esa rama como completadas.
+- Cloudflare Workers Builds del Worker productivo `havana-nice-cloud`: **auto_build_enabled=true**, previews deshabilitadas, trigger de despliegue **solo rama `main`, paths `*`**, con `npm run build` y `npx wrangler deploy`. Cualquier merge hacia `main` puede provocar publicación automática, incluso si solo se modifica Markdown.
+
+### Qué significa «una sola línea» para la entrega
+
+1. `main` debe representar la **única versión oficial**; no confundir rama de ensayo con copia oficial operativa.
+2. Antes de integrar el refactor CSS, habilitar/validar protección del despliegue, comprobaciones obligatorias, build reproducible, comparativa visual real, reversión y aprobación independiente de publicación. **NO MERGE** mientras falte algo.
+3. Revisar por nombre la dependencia de cada una de las 68 ramas adicionales con PR, workflows, tags, releases y sistemas externos. Marcar las antecesoras como candidatas, **no** como descartables confirmadas.
+4. Solo después de pruebas y autorización específica, integrar lo útil y eliminar/archivar únicamente referencias enumeradas y comprobadas, hasta quedar con el tronco deseado; sin `force-push`, cambios de firmas APK ni borrado de datos/cache.
+5. El PR #40 y esta rama son **temporales**: no deben permanecer indefinidamente después del cierre seguro, pero tampoco se borrarán antes de tener respaldo y validación.
+
+**Cierre del corte:** existe un solo `main` oficial, pero **el repositorio aún NO es de una sola rama** ni la limpieza CSS está integrada. La estrategia de tronco único es un objetivo pendiente, protegido frente a publicación accidental.
