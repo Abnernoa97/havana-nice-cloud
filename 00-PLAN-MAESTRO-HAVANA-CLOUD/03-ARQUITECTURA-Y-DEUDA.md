@@ -412,3 +412,40 @@ Se identificaron 18 nombres de clase candidatos. Una pasada sintáctica conserva
 - [ ] Bloquear despliegues involuntarios y proteger `main` antes de considerar una fusión.
 
 **No confundir equivalencia de declaraciones estática con garantía visual total. NO MERGE hasta completar las validaciones.**
+
+
+## 17. One UI CSS — Lote 03: cuadrículas, lista y selección (sin cambio de diseño)
+
+**2026-11-01 · Rama existente `audit/plan-maestro-unico-20261029` · sin fusión ni publicación.** Se depuraron los estilos de la cuadrícula, la vista de lista y los botones de selección **sin cambiar los tamaños finales ni añadir CSS nuevo**.
+
+### Cambios reales del lote 03
+
+| Grupo | Qué se retiró | Commit de referencia |
+|---|---|---|
+| Cuadrícula/lista/portadas/duración | **18 declaraciones**: 5 idénticas repetidas, 9 anuladas por posteriores `!important`, 4 sustituidas con idéntico selector/contexto/precedencia | `36461ca5b9ca2364e53b26514f551cbe1a1684b1` |
+| Dos reglas de lista sin contenido y una etiqueta de duración vacía | **3 bloques vacíos** después de la primera pasada | `a99891bdedb8a6400d918dc0961e476eb87a0478` |
+| Vista de lista, preview en álbum, selección múltiple | **8 declaraciones compartidas** retiradas solo tras confirmar que *cada selector* del grupo tiene definición posterior equivalente o con prioridad superior | `8c66568becca0abff6efc1b14605a0f23448e286` |
+| Reglas compartidas de vista de lista que quedaron vacías | **2 bloques vacíos** | `8cded6beb1daec0f2303191f4a459c1094dae613` |
+
+**Total lote 03:** **26 declaraciones obsoletas** y **5 bloques vacíos** eliminados, reducción neta **1,020 caracteres de CSS fuente**. Total acumulado en la misma rama desde `main`: **206,833 → 195,128 caracteres**, **11,705 caracteres menos (~5.66%)**. No equivale a un ahorro de descarga/ejecución medido.
+
+### Verificaciones sintácticas y de cascada efectuadas
+
+- Antes/después de la primera pasada: comparación de **5,718** claves `contexto + selector + propiedad` con prioridad `!important`: **cero diferencias en los valores finales**; también 0 en la segunda pasada de selectores compartidos.
+- **52 `@media`** conservados; se mantuvieron los estilos vigentes de `.gallerySelectionHeader`, `.gallerySelectionActions`, `.gallerySelectionMark`, `.galleryBack`, `.viewerBottomBar` y `.galleryInsideAlbum`.
+- En las reglas con varios selectores se retiraron propiedades solo cuando **todos los selectores** tenían un valor equivalente o de mayor prioridad más adelante. Se conservaron las propiedades que siguen siendo necesarias (`color: inherit`, etc.).
+- Los cinco bloques retirados estaban **vacíos** tras retirar sus declaraciones superadas; eliminarlos no cambia ninguna declaración restante.
+- NO se tocó `src/main.tsx`, el gestor táctil, funciones de drag/long-press, caché, la sesión, Google Drive ni el Worker.
+- **No se ejecutó compilación ni screenshot diff real en Samsung.** Las comprobaciones hechas aquí son de texto/CSS y pueden no cubrir peculiaridades del navegador. Mantener este PR en borrador.
+
+### Pendientes específicos de liberación
+
+- [x] Limpieza del CSS de cuadrículas, lista y selección en laboratorio.
+- [x] Comprobación estática de valores finales y preservación de consultas responsive.
+- [x] Retirada de reglas vacías generadas por el propio refactor.
+- [ ] Ejecutar compilación Vite, pruebas y CSS parser real sobre árbol de rama.
+- [ ] Comparar capturas de galería, tamaño de cuadrícula, selección múltiple, arrastre, menús y visor en Samsung/PWA.
+- [ ] Revisar `prefers-reduced-motion`, scroll y responsive con pruebas automáticas antes del merge.
+- [ ] Cumplir G0 y aprobar publicación por separado; **nunca merge automático a `main`, pues Cloudflare tiene autodeploy a main**.
+
+**Estado:** código depurado en rama aislada y validación estática favorable; **no liberado**.
