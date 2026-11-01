@@ -378,3 +378,37 @@ Se identificaron 18 nombres de clase candidatos. Una pasada sintáctica conserva
 - [ ] Proteger despliegue/productivo, verificar rollback, y aprobar publicación por separado. **NO MERGE** antes de cumplir G0.
 
 **Estado:** `APLICADO SOLO EN RAMA DE LABORATORIO / NO PUBLICADO / SIN VALIDACIÓN VISUAL FINAL`. Los resultados previos sobre css de `main` deben distinguirse de este prototipo aislado.
+
+
+## 16. One UI CSS — Lote 02: eliminar declaraciones sustituidas en menú y visor
+
+**Fecha:** 2026-11-01. **Rama aislada:** `audit/plan-maestro-unico-20261029`. **Producción no modificada**. Partimos del lote 01 (74 reglas enteras eliminadas/10 grupos mixtos depurados); aquí solo se retiran declaraciones anteriores que están permanentemente anuladas por un selector idéntico posterior con `!important` fuera de bloques `@media`.
+
+### Cambios realizados (solo rama aislada)
+
+| Grupo | Commit | Declaraciones normales anuladas y retiradas | Caracteres menos |
+|---|---|---:|---:|
+| Menús de galería: `.galleryViewMenu`, `.galleryViewMenu button`, `.galleryViewMenu button.active` | `490b05187131f7b9c07909476c59a9584f23518c` | 28 | 723 |
+| Visor: `.mediaViewerScreen`, `.viewerTopBar`, `.viewerClose`, `.viewerPlay`, `.viewerTimeline` y controles secundarios; portada `.galleryAlbumsRoot .samsungAlbumTile .albumCover` | `88efdeb0a99a440a8df5f38d38c16a8f46fd3bbe` | 24 | 718 |
+| **Subtotal Lote 02** | | **52** | **1,441** |
+
+### Propiedades y cascada comprobadas
+
+- Los valores de menú vigentes conservados: ancho **174px `!important`**, móvil `<=520px` **168px `!important`**, letra de botones **13px `!important`**.
+- Se mantienen estados activos, soporte responsive, menús de la Papelera, clases funcionales y color de la barra.
+- El visor conserva fondo negro `!important`, transición `hnViewerIn 185ms`, barras superpuestas, timeline y animaciones existentes, incluyendo `prefers-reduced-motion`. No se modificaron eventos ni estados React.
+- **Validación estática:** 5,225 combinaciones `selector + propiedad` del contexto CSS base comparadas antes/después de cada lote; **0 cambios de la declaración efectiva considerando prioridad `!important`**. Las 52 declaraciones de consulta `@media` permanecen con los mismos bloques. El propio método no reproduce toda la especificidad DOM ni la composición real del navegador.
+- En el lote 02 solo se tocaron declaraciones sin `!important` para las que existía una definición posterior **con `!important`, mismo selector, mismo nombre de propiedad y contexto global**, comprobación más conservadora que borrar duplicados genéricos.
+- `src/style.css` ahora **196,148 caracteres** frente a **206,833** en `main`: **10,685 caracteres de limpieza total** combinando ambos lotes (lote 01 9,244; lote 02 1,441). `main` conserva SHA original `ada060c4e8638bba54c1a54de31f4e7459d2c380`.
+
+### Estado y puerta pendiente
+
+- [x] Depuración de menú antigua y prueba estática de propiedades base.
+- [x] Depuración de visor y portadas antiguas con comprobación `!important`.
+- [x] Mantener CSS en la **misma** rama aislada sin publicar.
+- [ ] Ejecutar `npm run build` sobre el árbol completo de esta rama; no hay constancia de compilación realizada en esta auditoría.
+- [ ] Probar visualmente en Samsung WebView, PWA, distintos tamaños y `prefers-reduced-motion` con capturas antes/después.
+- [ ] Verificar que la eliminación de bloques no afecta rutas de Android ni clases añadidas dinámicamente en producción.
+- [ ] Bloquear despliegues involuntarios y proteger `main` antes de considerar una fusión.
+
+**No confundir equivalencia de declaraciones estática con garantía visual total. NO MERGE hasta completar las validaciones.**
