@@ -7,6 +7,8 @@ on:
       - audit/plan-maestro-unico-20261029
     paths:
       - src/style.css
+      - src/main.tsx
+      - src/ai-similarity.worker.ts
       - .github/workflows/audit-oneui-css-validation.yml
       - 00-PLAN-MAESTRO-HAVANA-CLOUD/qa/**
 
