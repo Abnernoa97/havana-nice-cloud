@@ -137,3 +137,21 @@ El paquete debe coincidir con el instalado (`applicationId`), el certificado de 
 - El workflow temporal y el script del laboratorio NO deben integrarse a `main` sin una decisión explícita de cómo conservar el QA; idealmente retirar maquinaria temporal al cerrar el PR para cumplir el objetivo de tronco único.
 
 **No publicar automáticamente para “ver cómo queda”.** Las mejoras se ven primero en el entorno de auditoría; producción solo recibe cambios validados y autorizados.
+
+
+## Riesgo controlado de actualización PWA: Service Worker y caché
+
+**Verificación de solo lectura de `public/sw.js` en `main` (2026-11-01):** el Service Worker tiene `SHELL='hn-cloud-shell-v1'` y `PHOTOS='hn-cloud-private-photos-v1'`; prioriza **red** para navegación HTML y conserva `/` como fallback sin internet. Los assets `/assets/*` siguen esquema **cache-first**, con nuevos nombres con hash que genera Vite. Por tanto la actualización web puede llegar tras recarga/reapertura online, **no garantizarse instantánea en una sesión abierta**.
+
+En `install` se precachean HTML/assets/icono, se llama a `self.skipWaiting()`; en `activate` se usa `self.clients.claim()` y solo se eliminan cachés con prefijo `hn-cloud-shell-` cuyo nombre no sea SHELL. **El cache privado de fotos NO se purga en este código.** Existen rutas de sincronización offline y multimedia con excepciones explícitas. No se ha editado `sw.js` ni se autoriza limpiar caches como forma de forzar pruebas.
+
+### Pruebas de aceptación antes de publicar
+
+- [ ] Verificar nueva versión hash de assets y CSS sobre Wi-Fi con sesión activa, sin cerrar sesión ni reinstalar.
+- [ ] Verificar recarga de PWA y de Android WebView, e identificar actualización pendiente del Service Worker si procede.
+- [ ] Probar abrir offline y volver online sin perder `PHOTOS` ni catálogo local.
+- [ ] Confirmar imágenes y videos visibles, multimedia descargada sin pérdidas y autenticación intacta.
+- [ ] Verificar que rollback de `main`/Cloudflare realmente regresa frontend (considerando assets cache-first y fallback de shell) sin tocar datos personales.
+- [ ] Controlar autodeploy Cloudflare de rama `main` **antes** de cualquier merge que pudiera desplegar cambios sin aprobación.
+
+**No interpretar `PWA` como `live reload` de cada edición:** el usuario solo verá código nuevo después de la publicación y del ciclo apropiado de recarga/caché. Android nativo no se reconstruye ni cambia por esta limpieza CSS, aunque las vistas web integradas puedan actualizarse según su mecanismo de carga.
