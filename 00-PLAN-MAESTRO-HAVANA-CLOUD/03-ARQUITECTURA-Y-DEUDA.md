@@ -136,3 +136,38 @@ Un análisis preliminar de reglas halló múltiples reiteraciones; no se cuentan
 - [ ] Comprobar que el cambio no afecte sesión, offline, Google Drive, original, Android Media3, subidas ni otra app.
 
 **Estado:** inventario estático documentado, no se modificó código de la app. Una optimización no se marca terminada hasta disponer de pruebas y evidencia en el dispositivo.
+
+
+## 10. One UI — prueba estática de consolidación CSS
+
+**Alcance:** sin cambios en `main`, `src/style.css`, `src/main.tsx`, Worker, Cloudflare o APK. Prueba ejecutada en memoria a partir del CSS de `main` (blob SHA `ada060c4e8638bba54c1a54de31f4e7459d2c380`), no una prueba visual en WebView.
+
+### Cambios mínimos propuestos (NO aplicados)
+
+| Bloque CSS | Cambio propuesto | Justificación |
+|---|---|---|
+| `.contentCollection` original (aprox. línea 1407) | Retirar el primer `align-items: start;` | Misma propiedad y selector posterior, mismo contexto |
+| `.contentCollection.view-medium` original (aprox. línea 1586) | Retirar el primer `grid-template-columns:repeat(3,...)` | Misma propiedad y selector posterior, mismo contexto |
+| `.galleryInsideAlbum .videoDuration` original (aprox. línea 3760) | Retirar la primera copia de `bottom:4px`, `padding:2px 4px` y `border-radius:4px` | Declaraciones posteriores idénticas con el mismo selector |
+| `.galleryInsideAlbum .mediaTile .mediaPreview` original (aprox. línea 3728) | Retirar `border-radius:5px` anterior | Posteriormente el mismo selector establece `border-radius:2px !important` |
+
+### Resultado verificable
+
+- Se localizaron exactamente los cuatro fragmentos esperados (1 coincidencia por fragmento).
+- Prototipo en memoria: **6 declaraciones retiradas**, **153 caracteres menos**, **6 líneas menos**; NO se guardó como cambio de CSS.
+- Análisis estático de últimas declaraciones por `selector + contexto CSS + propiedad`: **6,128 combinaciones examinadas**; **0 diferencias en su última declaración** entre original y propuesta.
+- El resultado es una validación limitada de la cascada declarativa, NO demuestra equivalencia visual píxel a píxel, impacto de navegador, reglas `@supports` especiales ni incremento medible de FPS.
+- No eliminar la declaración `overflow:hidden` del bloque mixto `.contentTile .mediaPreview, .folderPreview`: modificarla puede afectar las portadas de álbumes.
+- No eliminar los overrides responsivos de 3/4/5 columnas ni de bordes, pues alteran la apariencia según viewport.
+
+### Decisión técnica
+
+**No compensa priorizar una micro-limpieza de 153 caracteres como optimización de rendimiento.** Es candidata para un futuro refactor visual protegido. El impacto potencialmente mayor está en `src/main.tsx:962-980`: ante error de miniatura se solicita `/api/media/:key/content`, que puede descargar la fotografía original en la cuadrícula. Debe estudiarse recuperación limitada usando preview y manejo de errores, siempre preservando imágenes visibles y sesión; ningún cambio aplicado.
+
+### Próximos criterios de aceptación
+
+- [x] Identificar redundancias CSS y demostrar preservación estática de la última declaración para este prototipo.
+- [ ] Disponer de dos capturas de la misma vista antes/después en cada tamaño Samsung, vivo y PWA.
+- [ ] Medir red y bytes de un álbum con miniaturas fallidas, junto a casos de archivo inaccesible.
+- [ ] Verificar que la ruta de recuperación propuesta no aumente errores ni descargas completas y no modifique la UI.
+- [ ] Bloquear despliegue automático desde `main` antes de fusionar cambios de código.
