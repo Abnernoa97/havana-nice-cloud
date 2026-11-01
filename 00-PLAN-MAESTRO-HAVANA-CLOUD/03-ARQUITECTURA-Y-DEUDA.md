@@ -171,3 +171,40 @@ Un análisis preliminar de reglas halló múltiples reiteraciones; no se cuentan
 - [ ] Medir red y bytes de un álbum con miniaturas fallidas, junto a casos de archivo inaccesible.
 - [ ] Verificar que la ruta de recuperación propuesta no aumente errores ni descargas completas y no modifique la UI.
 - [ ] Bloquear despliegue automático desde `main` antes de fusionar cambios de código.
+
+
+## 11. Miniaturas One UI — auditoría de fallos y política de recuperación
+
+**Tipo de intervención:** análisis estático y pruebas de política pura. **Sin edición de código ejecutable, main, SW, Cloudflare, Android ni caché de dispositivo**. Corresponde a la siguiente etapa tras la prueba de consolidación CSS.
+
+### Flujo efectivo comprobado
+
+1. Todas las miniaturas de cuadrícula, portadas, arrastre y Papelera utilizan `GalleryThumbnail()` (`src/main.tsx:864–1012`; referencias aproximadamente 6877, 6912, 6972, 7088, 9418).
+2. Una miniatura local `blob:` que falle se invalida solo en el estado visual y vuelve a la ruta remota de miniatura. El código **no elimina** la copia física por este evento (`src/main.tsx:962–972`).
+3. Una miniatura remota de fotografía fallida pasa directamente a `/api/media/:key/content`, incluso si el original es grande (`src/main.tsx:950–980`). Videos utilizan reintentos separados, no esta rama.
+4. `/api/media/:key/preview` consulta el mismo `thumbnailLink` de Google Drive que `/thumbnail`, pero solicita como mejor esfuerzo resolución hasta ~1600 (`worker/index.ts:2321–2385`). **Importante: si Google no entrega `thumbnailLink`, la preview también fallará**. No insertar ingenuamente una petición extra de preview para cada error.
+5. La ruta `/thumbnail` utiliza un caché edge de Cloudflare con clave por mediaKey, previamente a consultar el registro, y devuelve `HIT/MISS` (`worker/index.ts:2386–2529`). Verificar su invalidez/versionado cuando se sustituye contenido bajo el mismo identificador; el análisis solo localizó eliminación explícita de cache key al borrar definitivamente (`worker/index.ts:1871–1875`). Hipótesis de imágenes obsoletas, no incidente confirmado.
+6. El Worker tiene tratamiento de Papelera: si no puede obtener una miniatura, puede devolver el original como `LEGACY-ORIGINAL`. Preservar esta compatibilidad al intervenir.
+7. `gallery-resource-telemetry.ts` agrupa cargas observadas del navegador; **no** son llamadas SQL reales. `cloud-diagnostics.ts` ya cuenta `thumbnailError` y `photoOriginalFallback`, y `UnifiedCloudDiagnostics.tsx` puede exportar un reporte completo. Estos datos deben medirse antes de decidir si conviene añadir una ruta extra.
+
+### Política candidata en laboratorio (NO implantada)
+
+Una cadena hipotética para fotos normales sería **copia local válida → miniatura remota → preview optimizada → original como último recurso**, con tope estricto de 3 rutas; para Papelera mantener **miniatura → original**; para videos mantener política de reintentos original. Nunca cargar un original automáticamente cuando la miniatura funciona. Respetar estados de autenticación y versiones existentes. Una preview depende del mismo Google `thumbnailLink`, por lo que **su utilidad real no puede declararse sin datos**. La alternativa con mejor rendimiento podría ser recuperación limitada por concurrencia y causas, si las métricas muestran muchos originales descargados; no elegirla sin perfiles.
+
+### Verificación sintética ejecutada en memoria
+
+Se creó y evaluó una función pura independiente de la aplicación para recorrer los estados de recuperación (ningún archivo modificado). **10 aserciones de modelo pasadas**: copia local sin red, preview evita original si funciona, rutas acotadas, fallback local corrupto, Papelera sin preview, video sin cambios, codificación de claves, preview versionada, sin bucle y original disponible como último recurso. Se ejercitaron **10 escenarios sintéticos** de éxito/error. **Esto NO equivale a una prueba de React, WebView, Drive, Cloudflare, seguridad o rendimiento real**.
+
+### Criterios de decisión para implementar una mejora real
+
+- [x] Mapear todas las superficies que reutilizan el componente.
+- [x] Identificar fallback de original potencialmente pesado y dependencia común de `thumbnailLink`.
+- [x] Confirmar que existen contadores útiles en diagnóstico actual.
+- [x] Validar en prueba pura que una política por estados puede ser finita y preservar Papelera/video (modelo, no implementación).
+- [ ] Obtener mediciones reales del diagnóstico en Samsung: fallos de miniatura, `photoOriginalFallback`, originales de galería, latencia y número de imágenes, con capturas comparables.
+- [ ] Separar ausencia de miniatura Google vs fallo temporal de red/servidor vs copia local corrupta vs permisos.
+- [ ] Decidir con evidencia entre preview intermedia, concurrencia limitada o simple recuperación original existente.
+- [ ] Implementar únicamente en código aislado con pruebas y comparación visual, una vez controlado el despliegue automático.
+- [ ] Validar sin cambios en diseño One UI, visual de Papelera, videos, permisos, WebView, caché offline ni Drive.
+
+**Decisión:** no imponer a producción una fallback `thumbnail → preview → content` sin comprobar errores reales, porque puede añadir consultas a Google Drive/Cloudflare cuando el problema es ausencia de `thumbnailLink`. Mantener la aplicación oficial intacta. La próxima acción con máximo valor es análisis cuantitativo de los contadores **ya disponibles**.
