@@ -2091,69 +2091,6 @@ article,
 
 
 
-.recentFiles {
-  margin-top: 30px;
-}
-
-.recentFilesList {
-  display: grid;
-}
-
-.recentFileRow {
-  width: 100%;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 14px;
-  align-items: center;
-  padding: 13px 0;
-  border: 0;
-  border-bottom: 1px solid var(--hn-line-soft);
-  background: transparent;
-  color: var(--hn-text);
-  text-align: left;
-}
-
-.recentFileMain {
-  min-width: 0;
-}
-
-.recentFileMain b,
-.recentFileMain small {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recentFileMain b {
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.recentFileMain small {
-  margin-top: 3px;
-  color: var(--hn-muted);
-  font-size: 8px;
-}
-
-.recentFileLocation {
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--hn-muted);
-  font-size: 8px;
-  text-align: right;
-}
-
-.recentEmpty {
-  margin: 14px 0 0;
-  color: var(--hn-muted);
-  font-size: 10px;
-}
-
 .mediaDetailsBackdrop {
   align-items: end !important;
   justify-content: center !important;
@@ -2234,9 +2171,6 @@ article,
 }
 
 @media (max-width: 520px) {
-  .recentFileLocation {
-    max-width: 120px;
-  }
 
   .mediaDetailsSheet {
     width: 100% !important;
