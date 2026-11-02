@@ -547,158 +547,6 @@ article > span {
 
 
 /* =========================================================
-   HAVANA NICE CLOUD — UPLOAD-FIRST HOME
-   ========================================================= */
-
-.compactShell {
-  padding-top: 22px;
-}
-
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 4px 0 20px;
-  border-bottom: 1px solid #232323;
-}
-
-.brandMini small {
-  display: block;
-  color: #8f8f8f;
-  font-size: 9px;
-  letter-spacing: 0.2em;
-}
-
-.brandMini h1 {
-  margin: 4px 0 0;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 28px;
-  font-weight: 400;
-  letter-spacing: 0.14em;
-}
-
-.topbarActions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.iconTextButton {
-  border: 0;
-  background: transparent;
-  color: #777;
-  padding: 7px 0;
-  font-size: 8px;
-  letter-spacing: 0.14em;
-  cursor: pointer;
-}
-
-.storageBubble {
-  width: 62px;
-  height: 62px;
-  display: grid;
-  place-content: center;
-  border: 1px solid #3a3a3a;
-  border-radius: 50%;
-  background: #0c0c0c;
-  color: #f5f2e9;
-  cursor: pointer;
-}
-
-.storageBubble span {
-  display: block;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 15px;
-  line-height: 1;
-}
-
-.storageBubble small {
-  display: block;
-  margin-top: 5px;
-  color: #777;
-  font-size: 7px;
-  letter-spacing: 0.14em;
-}
-
-.libraryTabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0;
-  margin: 14px 0 0;
-  border-top: 1px solid #232323;
-  border-bottom: 1px solid #232323;
-}
-
-.libraryTabs button {
-  border: 0;
-  border-right: 1px solid #232323;
-  background: transparent;
-  color: #6f6f6f;
-  padding: 17px 10px;
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  cursor: pointer;
-}
-
-.libraryTabs button:last-child {
-  border-right: 0;
-}
-
-.libraryTabs button.active {
-  color: #f5f2e9;
-}
-
-.librarySection {
-  padding-top: 26px;
-}
-
-.libraryTitle {
-  padding-bottom: 10px;
-  border-bottom: 1px solid #222;
-}
-
-.libraryTitle h2 {
-  margin: 0;
-  font-size: 24px;
-}
-
-.cleanNotice {
-  padding-top: 24px;
-}
-
-.cleanNotice b {
-  font-size: 22px;
-}
-
-.primaryInline {
-  width: 100%;
-  margin-top: 20px;
-  border: 1px solid #555;
-  background: transparent;
-  color: #f5f2e9;
-  padding: 14px;
-  letter-spacing: 0.12em;
-}
-
-.logoutModal {
-  color: #666 !important;
-}
-
-@media (max-width: 520px) {
-  .compactShell {
-    padding: 18px 18px 70px;
-  }
-
-  .storageBubble {
-    width: 56px;
-    height: 56px;
-  }
-
-}
-
-
-/* =========================================================
    HAVANA NICE CLOUD — RECURSIVE FOLDER BROWSER
    ========================================================= */
 
@@ -981,11 +829,6 @@ article > span {
 
   .cloudTopbar {
     align-items: center;
-  }
-
-  .storageBubble {
-    width: 54px;
-    height: 54px;
   }
 
   .browserHeader {
@@ -1622,8 +1465,7 @@ body {
 .storageModalStats b,
 .capacity strong,
 .notice b,
-.cloudBrand h1,
-.brandMini h1 {
+.cloudBrand h1 {
   color: var(--hn-text) !important;
 }
 
@@ -1640,15 +1482,13 @@ body {
 .folderNav small,
 .publicFooter a,
 .privateLink,
-.cloudBrand small,
-.brandMini small {
+.cloudBrand small {
   color: var(--hn-muted) !important;
 }
 
 .folderPreview,
 .contentTile .mediaPreview,
 .mediaPreview,
-.storageBubble,
 .eventField input,
 .gate input,
 .folderModal input,
@@ -1673,8 +1513,6 @@ body {
 .minimalCloud .status,
 .publicHeader,
 .publicFooter,
-.libraryTabs,
-.libraryTitle,
 .cloudTopbar,
 .browserHeader,
 article,
@@ -1731,7 +1569,6 @@ article,
 .modal button,
 .tabs button,
 .gate button,
-.primaryInline,
 .uploadAction,
 .filePicker {
   background: transparent !important;
@@ -1749,10 +1586,6 @@ article,
 .modal .secondary {
   color: var(--hn-muted) !important;
   border-color: var(--hn-line-soft) !important;
-}
-
-.logoutModal {
-  color: #8b6f60 !important;
 }
 
 .status.success,
@@ -1793,10 +1626,6 @@ article,
 .publicBody code,
 .brandLink,
 .publicFooter a {
-  color: var(--hn-text) !important;
-}
-
-.storageBubble {
   color: var(--hn-text) !important;
 }
 
