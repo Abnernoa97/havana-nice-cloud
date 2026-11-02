@@ -73,6 +73,8 @@ jobs:
         run: npm run build
       - name: Exercise actual React handlers against synthetic localhost API
         run: node 00-PLAN-MAESTRO-HAVANA-CLOUD/qa/oneui-app-interactions.mjs
+      - name: Test actual PWA forward update and offline rollback using simulated private cache
+        run: node 00-PLAN-MAESTRO-HAVANA-CLOUD/qa/sw-update-rollout.mjs
       - name: Preserve before-after screenshots and diff report
         if: always()
         uses: actions/upload-artifact@v4
