@@ -324,3 +324,13 @@ La entrega siguiente fue el PR #45, que eliminó 24 reglas de CSS antiguo para l
 
 **Pendientes:** rama de mantenimiento temporal todavía presente, 41 ramas históricas antecesoras que requieren control adicional, 15 heads de 16 PR abiertos y 12 ramas divergentes sin PR abierto que requieren análisis individual. No eliminar estas 27 ramas de trabajo ni la rama de mantenimiento por inercia. Inventario y evidencia detallada en [02-RAMAS-PRS-Y-WORKFLOWS.md](02-RAMAS-PRS-Y-WORKFLOWS.md).
 
+## 2026-11-02 — Segunda poda histórica: 11 ramas ancestrales retiradas, total 22/81
+
+**Autorización:** usuario respondió “Adelante” para auditar y retirar las **41 ramas ancestrales** restantes sin afectar la versión 406. **Hallazgo de seguridad:** las 41 son ancestros de main (`ahead_by=0`), pero 22 siguen nombradas como disparadores en workflows vigentes; adicionalmente se conservaron ocho backups/nombres históricos de producto y la antigua referencia de puente V2, para auditoría de dependencias externas. **No se eliminaron esas 30 ramas.**
+
+**Lote seguro ejecutado:** once referencias históricas de funcionalidades ya integradas y sin dependencias conocidas de PR abiertos, releases o workflows en `main`: `android-hevc-fallback-20261007`, `downloads-20261007`, `drive-auto-sync-20261007`, `drive-full-sync-20261007`, `drive-sync-fast-blocks-20261007`, `drive-sync-list-fix-20261007`, `profile-trash-20261007`, `trash-gallery-parity-20261007`, `trash-viewer-speed-20261007`, `video-diagnostics-20261007`, `viewer-oneui-polish-20261007`. Antes de cada eliminación se verificó SHA fijo del head, `ahead_by=0`, no protección y `main` inmutable. [Simulación #41526408297](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41526408297) exitosa 11/11. [Eliminación real #41526544174](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41526544174) `completed/success` con 11 registros `DELETE_CONFIRMED`. Comprobación externa de API: **59 ramas en total** y ninguna de las once sigue presente, **16 PR abiertos** conservados.
+
+**Acumulado de podas reales:** del inicio **81 ramas** a **59 ramas**, **22 eliminadas**. Conservadas en este corte: 30 ramas ancestrales pendientes de workflow/backup/puente externo, 15 ramas con PR abiertos, 12 divergentes sin PR y 1 rama temporal de mantenimiento, más `main`. Registro completo de SHA y controles en [02-RAMAS-PRS-Y-WORKFLOWS.md](02-RAMAS-PRS-Y-WORKFLOWS.md).
+
+**Producción intacta:** `main` funcional anterior a docs `eab8104a4686108ea56b50d26062e201a5699ba3`; Cloudflare Worker 406 `27594ccd-f5e4-4f03-9f69-72ea100a81c7` continúa con tráfico 100 %; sin cambios a multimedia, caché, cuentas, PWA o APK. Documentación exclusiva en Markdown, sin nuevo deploy.
+
