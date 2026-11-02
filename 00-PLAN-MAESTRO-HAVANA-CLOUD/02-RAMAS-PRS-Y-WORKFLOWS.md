@@ -1,5 +1,39 @@
 # 02 · INVENTARIO EXACTO DE RAMAS, PR Y WORKFLOWS
 
+## RESULTADO REAL 2026-11-02 · Segunda poda de 11 ramas históricas; quedan 59 ramas
+
+**Estado actual validado por GitHub:** **59 ramas en total**, incluido `main`. Desde el inicio del proyecto de limpieza real se han borrado **22 ramas físicas** (11 de PR fusionados y 11 ancestrales), partiendo de 81 ramas. **No se han eliminado los 16 PR abiertos** ni alterado su base o sus cabezas.
+
+**Auditoría de las 41 ramas ancestrales del corte anterior:** las 41 se compararon nuevamente con `main` mediante API `compare_commits`; **41/41 `ahead_by=0`** (sus commits se encuentran en la historia de `main`). De ellas, **22 siguen mencionadas como ramas de disparo en los 25 workflows presentes en `main`**; se reservaron hasta auditar/retirar la lógica obsoleta de esos workflows. **8 más** se reservaron por prudencia por su papel de backups/historia de versiones/puente anterior a otro proyecto: `HAVANA-CLOUD-1`, `havana-cloud-3`, `backup-main-before-local-first-release-20261012`, `backup-main-before-pr30-20261013`, `backup-main-before-pr31-20261013`, `backup-main-before-pr32-20261013`, `backup-main-before-pr33-20261013`, `havana-nice-v2-cloud-bridge-lab`. No se tocó el proyecto HAVANA NICE V2.
+
+**11 refs históricas sin uso conservadas en main y retiradas con SHA lock:**
+
+| Rama eliminada | SHA que se comprobó antes del borrado |
+|---|---|
+| `android-hevc-fallback-20261007` | `619c98b7bd6e040228c72c8a4fa16790e0376116` |
+| `downloads-20261007` | `48173aad78c6877db86eaa09062a5dcec040ef03` |
+| `drive-auto-sync-20261007` | `6ab2a88b3a16d5cedc46379878f55837ee7ac0e1` |
+| `drive-full-sync-20261007` | `4cede14f8da1a2d8cf57c172fc730bc82866b5bf` |
+| `drive-sync-fast-blocks-20261007` | `950855dffa3291c4d9f5effc73138905bf414aa4` |
+| `drive-sync-list-fix-20261007` | `c5e1bd520b740f294a334d5d79ac81ef14dfbb8e` |
+| `profile-trash-20261007` | `3ca0614e71e841cd9d4db5d054a505e728893b73` |
+| `trash-gallery-parity-20261007` | `660087b1e5a62a322aad5784f6364fdf09a2730e` |
+| `trash-viewer-speed-20261007` | `3f95ccd78d295ef4faa3897e40eaa4fbf1d24629` |
+| `video-diagnostics-20261007` | `8ecbebdbd285584b45171c83069b0d605455ca69` |
+| `viewer-oneui-polish-20261007` | `7bbe37ae4e3ab5ce7a627b7ad5517503b29e26c9` |
+
+**Pruebas y ejecución:** [simulación #41526408297](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41526408297) `completed/success`, **11/11** validaciones de SHA, ancestry `ahead_by=0`, ramas no protegidas, no PR abierto dependiente y releases sin referencia a rama ni SHA. [Lote real #41526544174](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41526544174) `completed/success`, **11 entradas `DELETE_CONFIRMED`**; API posterior mostró 59 ramas y ninguna de las 11 referencias existentes. Token automático de GitHub Actions con `contents: write` y `pull-requests: read`; sin token personal.
+
+**Ramas actuales por grupos:** `main` (1), **30 ramas ancestrales reservadas** (= 22 workflows + 8 referencias históricas), 15 ramas con cabezas de 16 PR abiertos, 12 divergentes sin PR abierto y 1 rama de mantenimiento temporal. **1+30+15+12+1 = 59**.
+
+**Producción:** código `main` sin cambios funcionales durante la poda; Cloudflare Worker **406**, versión `27594ccd-f5e4-4f03-9f69-72ea100a81c7` 100 % y build de código aprobado. Sin modificaciones de PWA/APK, cuentas, fotos, videos, sesiones, caché, Worker o datos. El documento Markdown se actualiza sin despliegue productivo.
+
+**Siguiente etapa:** estudiar 22 workflows aún vinculados a ramas históricas (sin eliminar workflows útiles), revisar ocho referencias históricas y finalmente auditar 12 divergentes sin PR. No eliminar por lote las 15 ramas de PR abiertos. La rama temporal de mantenimiento permanece por ahora y se retira al final de las podas; no fusionarla a producción.
+
+Este es el **estado vigente**; los anteriores inventarios con 81 y 70 ramas se conservan únicamente como evidencia de auditoría histórica.
+
+---
+
 ## RESULTADO REAL 2026-11-02 — 11 ramas fusionadas eliminadas, 70 ramas restantes
 
 **Estado posterior comprobado:** **70 ramas en GitHub, contando `main`**. Se eliminaron **11 ramas reales** (grupo B del inventario anterior, PR #41 a #51). En cada caso se verificó PR fusionado, SHA exacto de rama, rama desprotegida, ausencia de PR abiertos dependientes y ausencia de releases con `target_commitish` igual a la rama. También se comprobaron previamente los 25 workflows actuales, sin referencias literales a estas 11 ramas.
