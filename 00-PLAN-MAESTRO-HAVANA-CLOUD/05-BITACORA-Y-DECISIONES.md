@@ -1,5 +1,7 @@
 # 05 · BITÁCORA ÚNICA, DECISIONES Y EVIDENCIAS
 
+**LECTURA VIGENTE:** la última entrada de esta bitácora es la fuente temporal más reciente; bloques 2026-10-29 y primeras horas del 2026-11-02 permanecen como historia de decisiones. Estado actual: main oficial, 57 ramas registradas antes de la rama temporal de este plan, 10 workflows, 16 PR draft, Worker 407. No usar los recuentos anteriores como actualidad.
+
 **Regla:** cada hito tachado en [01-TABLERO-MAESTRO.md](01-TABLERO-MAESTRO.md) requiere una entrada con prueba verificable. No crear nuevas bitácoras en otras ramas; actualizar siempre este documento.
 
 ## Registro inicial (corte 2026-10-29)
@@ -358,3 +360,27 @@ La entrega siguiente fue el PR #45, que eliminó 24 reglas de CSS antiguo para l
 
 **Matriz completa y las seis referencias borradas con SHA:** [02-RAMAS-PRS-Y-WORKFLOWS.md](02-RAMAS-PRS-Y-WORKFLOWS.md), sección “Auditoría de los 21 workflows”.
 
+
+## 2026-11-02 — 3 PR de depuración adicionales (#55–57) y 10 workflows actuales
+
+**PR #55:** [retiro de ocho workflows históricos](https://github.com/Abnernoa97/havana-nice-cloud/pull/55). Tras comprobar cobertura en el gate central y la diferencia exacta de **8 YAML eliminados, 497 líneas menos**, resultado [CI #41533459253](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41533459253) success, integrado por squash `89cfec6fe34fc8e37c92b1d31925c5178a67d553`. Sin editar `src/`, `worker/`, `public/`, `android/` ni `tests/`.
+
+**PR #56:** [recuperación sintética de caché nativa en CI central](https://github.com/Abnernoa97/havana-nice-cloud/pull/56). El primer ensayo [CI #41533884701](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41533884701) falló en una aserción por buscar `if (isVideo && window.HavanaNativeMedia?.isAvailable?.())` exacto, sin la guarda adicional del visor web actual. Se corrigió **solo el localizador de la prueba** para reconocer la guarda ya existente; código funcional intacto. [CI #41534182041](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41534182041) aprobó los 2 jobs. Se retira el YAML temporal `native-video-cache-recovery-ci.yml`, se conserva su prueba en el gate central y se integra por squash `8cb9a91e8b3e0840a5ef2442643eb68238ecc642`.
+
+**PR #57:** [retirada del APK diagnóstico temporal](https://github.com/Abnernoa97/havana-nice-cloud/pull/57). El workflow buscaba 1.1.10 mientras `android/build-media3-apk.sh` actualmente genera 1.1.15; se mantuvo el flujo oficial `android-apk.yml`. [CI #41534510363](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41534510363) éxito, commit squash `a37a4d10590ab69dd53513b3878b5c135009659a`. Los archivos y APK ya publicados no se alteran.
+
+**Balance GitHub comprobado antes de esta actualización:** **57 ramas** (54 antes de los 3 heads temporales #55–57); **16 PR abiertos draft** sin cambios; **10 workflows** de los que uno es el gate central y otro publica el APK oficial. No se elimina por ahora ninguna de las 3 ramas temporales de estos PRs; faltan controles finales de referencias y eliminación con SHA exacto. Este plan se edita en una rama adicional temporal, pendiente de resolución después del merge.
+
+## 2026-11-02 — Identificación de despliegue 407 y corrección del filtro Cloudflare
+
+**Hallazgo verificado con API de Cloudflare:** Workers Builds generó build `878e0b85-9da2-47fe-a21c-aae0fba81dde`, resultado success, disparado por evento push `main` sobre el commit `8cb9a91e8b3e0840a5ef2442643eb68238ecc642`. Version Worker 407 = `926b0b17-abcc-4233-9744-86602ef96520`, Deployment `12316327-217c-46ca-a74b-3c6fcb14e540`, 2026-11-02T22:06:47.556Z, tráfico 100 %; anterior 406 `27594ccd-f5e4-4f03-9f69-72ea100a81c7`, último Samsung QA 5/5. El cambio `tests/native-video-cache-recovery.test.mjs` bastó para publicar aunque no se hubiera tocado código ejecutable. **No afirmar que la 407 tiene QA físico.**
+
+**Corrección efectuada:** API PATCH solo del trigger `28f4eccd-9e0d-4f35-8589-fa1b27664950`, agregando `tests/*` a `path_excludes` de Workers Builds. La lectura posterior GET confirmó:
+`branch_includes=["main"]`, `path_includes=["*"]`,
+`path_excludes=["00-PLAN-MAESTRO-HAVANA-CLOUD/*",".github/*","*.md","tests/*"]`,
+`modified_on=2026-11-02T22:30:51.032Z`.
+Se verificó que después de PATCH el último deployment continuaba siendo 407; **ninguna versión nueva generada por el ajuste de filtro**. El filtro solo evita publicación cuando los cambios consisten exclusivamente en paths excluidos. GitHub `main.protected=false` aún permanece sin resolver; no se modifica visibilidad ni se contrata plan.
+
+**Criterios pendientes:** (a) push de prueba exclusivamente `tests/`, confirmar build omitido sin desplegar; (b) confirmar que cambios ejecutables sigan permitidos bajo la política de publicación correspondiente; (c) conciliación y cierre solo de hitos G00/G02 si se cumplen íntegramente criterios de rollback/protección; (d) QA físico Samsung de 407. **NATIVO LAB reservado al último tramo.**
+
+**Alcance:** solo configuración del filtro de CI/CD en Cloudflare y cambios documentales del Plan Maestro. No modificación de medios, contraseñas, OAuth, cuentas, caché, Worker funcional, PWA, Android oficial o Google Drive.
