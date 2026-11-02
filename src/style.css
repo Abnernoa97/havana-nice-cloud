@@ -933,8 +933,7 @@ article > span {
   font-size: 18px;
 }
 
-.folderCard b,
-.mediaCard b {
+.folderCard b{
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -942,8 +941,7 @@ article > span {
   font-weight: 400;
 }
 
-.folderCard small,
-.mediaCard small {
+.folderCard small{
   display: block;
   margin-top: 5px;
   color: #777;
@@ -956,26 +954,9 @@ article > span {
   font-size: 26px;
 }
 
-.mediaCard {
-  display: grid;
-  grid-template-columns: 56px 1fr;
-  align-items: center;
-  gap: 14px;
-  padding: 16px 2px;
-  border-bottom: 1px solid #222;
-}
 
-.mediaGlyph {
-  width: 52px;
-  height: 52px;
-  display: grid;
-  place-items: center;
-  border: 1px solid #333;
-  background: #0d0d0d;
-  color: #888;
-  font-size: 7px;
-  letter-spacing: 0.11em;
-}
+
+
 
 .mediaInfo {
   min-width: 0;
@@ -1201,100 +1182,43 @@ article > span {
   line-height: 1;
 }
 
-.mediaCollection {
-  margin-top: 8px;
-  touch-action: pan-y;
-}
 
-.mediaCollection .visualMediaCard {
-  min-width: 0;
-}
 
-.mediaCollection .mediaPreview {
-  aspect-ratio: 1 / 1;
-}
 
-.mediaCollection .mediaPreview img,
-.mediaCollection .mediaPreview video {
-  width: 100%;
-  height: 100%;
-  max-height: none;
-  object-fit: cover;
-}
+
+
+
+
 
 /* LISTA */
-.mediaCollection.view-list {
-  display: block;
-}
 
-.mediaCollection.view-list .visualMediaCard {
-  display: grid;
-  grid-template-columns: 76px 1fr;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 0;
-}
 
-.mediaCollection.view-list .mediaPreview {
-  width: 76px;
-  height: 76px;
-  aspect-ratio: auto;
-}
 
-.mediaCollection.view-list .mediaInfo {
-  display: block;
-  padding: 0;
-}
+
+
+
+
 
 /* GRANDES */
-.mediaCollection.view-large {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
 
-.mediaCollection.view-large .visualMediaCard {
-  padding: 0;
-  border-bottom: 0;
-}
 
-.mediaCollection.view-large .mediaInfo {
-  padding: 7px 2px 11px;
-}
 
-.mediaCollection.view-large .mediaInfo b {
-  font-size: 11px;
-}
+
+
+
+
 
 /* MEDIANAS */
-.mediaCollection.view-medium {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 3px;
-}
 
-.mediaCollection.view-medium .visualMediaCard,
-.mediaCollection.view-small .visualMediaCard {
-  padding: 0;
-  border-bottom: 0;
-}
 
-.mediaCollection.view-medium .mediaInfo,
-.mediaCollection.view-small .mediaInfo {
-  display: none;
-}
+
+
+
 
 /* PEQUEÑAS */
-.mediaCollection.view-small {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 2px;
-}
 
-.mediaCollection.view-medium .mediaPreview,
-.mediaCollection.view-small .mediaPreview {
-  border-color: #151515;
-}
+
+
 
 @media (max-width: 520px) {
   .browserHeader {
@@ -1408,7 +1332,6 @@ article > span {
   display: grid;
   width: 100%;
   touch-action: pan-y;
-  align-items: start;
 }
 
 /* HAVANA CLOUD 2: preserve the unmounted rows' scroll space in large albums.
@@ -1538,27 +1461,11 @@ button.contentTile {
 }
 
 /* LISTA */
-.contentCollection.view-list:not(.trashCollection) {
-  grid-template-columns: 1fr;
-  gap: 0;
-}
 
-.contentCollection.view-list:not(.trashCollection) .contentTile {
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  min-height: 88px;
-  padding: 7px 0;
-  border-bottom: 1px solid #1d1d1d;
-}
 
-.contentCollection.view-list:not(.trashCollection) .folderPreview,
-.contentCollection.view-list:not(.trashCollection) .mediaPreview {
-  width: 74px;
-  height: 74px;
-  aspect-ratio: auto;
-}
+
+
+
 
 .contentCollection.view-list:not(.trashCollection) .tileMeta {
   padding: 0 8px 0 0;
@@ -1584,7 +1491,6 @@ button.contentTile {
 
 /* MEDIANAS */
 .contentCollection.view-medium {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
 }
 
@@ -2378,24 +2284,7 @@ article,
   position: relative;
 }
 
-.mediaDetailsButton {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  z-index: 3;
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border: 1px solid rgb(38 33 29 / 22%);
-  border-radius: 50%;
-  background: rgb(248 243 234 / 88%);
-  color: var(--hn-text);
-  font-size: 15px;
-  line-height: 1;
-  letter-spacing: 1px;
-  backdrop-filter: blur(8px);
-}
+
 
 .recentFiles {
   margin-top: 30px;
@@ -2630,38 +2519,11 @@ article,
   stroke: none;
 }
 
-.mediaActionMenu {
-  position: absolute;
-  top: 42px;
-  right: 7px;
-  z-index: 8;
-  width: 108px;
-  overflow: hidden;
-  border: 1px solid var(--hn-line);
-  border-radius: 10px;
-  background: rgb(248 243 234 / 98%);
-  box-shadow: 0 10px 28px rgb(66 52 39 / 16%);
-}
 
-.mediaActionMenu button,
-.mediaActionMenu a {
-  width: 100%;
-  display: block;
-  margin: 0 !important;
-  padding: 10px 12px;
-  border: 0 !important;
-  border-bottom: 1px solid var(--hn-line-soft) !important;
-  background: transparent !important;
-  color: var(--hn-text) !important;
-  font-size: 8px;
-  letter-spacing: .11em;
-  text-align: left;
-  text-decoration: none;
-}
 
-.mediaActionMenu > :last-child {
-  border-bottom: 0 !important;
-}
+
+
+
 
 .contentCollection.view-list:not(.trashCollection) .mediaTile .mediaInfo,
 .contentCollection.view-large .mediaTile .mediaInfo,
@@ -2678,11 +2540,7 @@ article,
     font-size: 5.5px;
   }
 
-  .mediaActionMenu {
-    top: 40px;
-    right: 5px;
-    width: 102px;
-  }
+  
 }
 
 
@@ -2858,7 +2716,6 @@ article,
   inset: 0;
   z-index: 140;
   overflow: hidden;
-  background: #0b0a09;
   color: #f6f0e8;
 }
 
@@ -2937,16 +2794,9 @@ button.viewerMediaSurface {
   left: 0;
   right: 0;
   z-index: 144;
-  min-height: 58px;
   display: grid;
-  grid-template-columns: 48px 1fr 48px;
   align-items: center;
-  padding:
-    max(8px, env(safe-area-inset-top))
-    10px
-    6px;
   pointer-events: none;
-  background: linear-gradient(to bottom, rgb(8 7 6 / 52%), transparent);
 }
 
 .viewerTopBar > span {
@@ -2960,19 +2810,14 @@ button.viewerMediaSurface {
 
 .viewerClose {
   grid-column: 1;
-  width: 38px;
-  height: 38px;
   display: grid;
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: rgb(15 13 11 / 34%);
-  color: #f6f0e8;
   font-size: 27px;
   font-weight: 200;
   line-height: 1;
   pointer-events: auto;
-  backdrop-filter: blur(8px);
 }
 
 .viewerPlay {
@@ -2981,40 +2826,28 @@ button.viewerMediaSurface {
   top: 50%;
   z-index: 2;
   transform: translate(-50%, -50%);
-  width: 64px;
-  height: 64px;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: rgb(246 240 232 / 76%);
-  color: #17130f;
   font-size: 23px;
   line-height: 1;
   padding-left: 4px;
   pointer-events: none;
-  backdrop-filter: blur(8px);
 }
 
 .viewerTimeline {
   position: fixed;
   left: 50%;
-  bottom: max(12px, env(safe-area-inset-bottom));
   z-index: 145;
-  width: min(720px, calc(100vw - 28px));
   transform: translateX(-50%);
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr) 36px;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
-  border-radius: 999px;
-  background: rgb(10 9 8 / 42%);
   color: #f4eee5;
-  backdrop-filter: blur(10px);
 }
 
 .viewerTimeline span {
-  font-size: 8px;
   font-variant-numeric: tabular-nums;
   opacity: .82;
 }
@@ -3028,7 +2861,6 @@ button.viewerMediaSurface {
   height: 18px;
   margin: 0;
   background: transparent;
-  accent-color: #eee5da;
 }
 
 @media (max-width: 520px) {
@@ -3152,7 +2984,6 @@ button.viewerMediaSurface {
   width: 38px;
   height: 44px;
   flex: 0 0 auto;
-  padding: 0 4px 2px 0;
   font-size: 31px;
   font-weight: 300;
   line-height: 1;
@@ -3236,24 +3067,12 @@ button.viewerMediaSurface {
   position: absolute;
   top: calc(max(18px, env(safe-area-inset-top)) + 48px);
   right: 0;
-  z-index: 25;
-  width: 154px;
   overflow: hidden;
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 10px 34px rgb(44 58 75 / 18%);
 }
 
 .galleryViewMenu button {
   width: 100%;
-  min-height: 43px;
-  padding: 0 16px;
-  border: 0;
   border-bottom: 1px solid #edf0f4;
-  background: #fff;
-  color: #30465c;
-  font-size: 11px;
-  letter-spacing: .04em;
   text-align: left;
 }
 
@@ -3391,14 +3210,7 @@ button.viewerMediaSurface {
   background: #e7ebf0 !important;
 }
 
-.mediaDetailsButton {
-  top: 7px;
-  right: 7px;
-  border: 0 !important;
-  background: rgb(255 255 255 / 88%) !important;
-  color: #31506e !important;
-  box-shadow: 0 2px 8px rgb(33 50 68 / 12%);
-}
+
 
 .videoDuration {
   padding: 3px 5px;
@@ -3425,10 +3237,7 @@ button.viewerMediaSurface {
   border-color: #e2e7ed !important;
 }
 
-.contentCollection.view-list:not(.trashCollection) .folderPreview,
-.contentCollection.view-list:not(.trashCollection) .mediaPreview {
-  border-radius: 16px;
-}
+
 
 @media (max-width: 520px) {
   .minimalCloud {
@@ -3559,26 +3368,14 @@ button.viewerMediaSurface {
 
 .galleryViewMenu {
   top: calc(max(14px, env(safe-area-inset-top)) + 47px);
-  width: 176px;
-  padding: 6px 0;
-  border: 1px solid rgb(31 55 78 / 6%);
-  border-radius: 22px;
-  box-shadow: 0 10px 32px rgb(40 54 69 / 16%);
 }
 
 .galleryViewMenu button {
-  min-height: 46px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 22px;
   align-items: center;
   gap: 8px;
-  padding: 0 16px 0 18px;
   border-bottom: 0;
-  border-radius: 0;
-  color: #263746;
-  font-size: 14px;
-  font-weight: 400;
-  letter-spacing: 0;
 }
 
 .galleryViewMenu button i {
@@ -3588,10 +3385,7 @@ button.viewerMediaSurface {
   text-align: center;
 }
 
-.galleryViewMenu button.active {
-  color: #145a91;
-  background: #f3f7fb;
-}
+
 
 .galleryAlbumsRoot .contentCollection.view-large {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3617,8 +3411,6 @@ button.viewerMediaSurface {
 
 .galleryAlbumsRoot .samsungAlbumTile .albumCover {
   border-radius: 21px;
-  background: #e9edf2 !important;
-  box-shadow: none;
 }
 
 .galleryAlbumsRoot .albumCover-2,
@@ -3726,7 +3518,6 @@ button.viewerMediaSurface {
 }
 
 .galleryInsideAlbum .mediaTile .mediaPreview {
-  border-radius: 5px;
   background: #e8ebef !important;
 }
 
@@ -3751,23 +3542,9 @@ button.viewerMediaSurface {
   font-size: 10.5px !important;
 }
 
-.galleryInsideAlbum .mediaDetailsButton {
-  top: 5px;
-  right: 5px;
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
-  opacity: .9;
-}
 
-.galleryInsideAlbum .videoDuration {
-  left: 4px;
-  bottom: 4px;
-  padding: 2px 4px;
-  border-radius: 4px;
-  font-size: 7px;
-}
+
+
 
 @media (max-width: 520px) {
   .galleryAlbumsRoot {
@@ -3889,13 +3666,9 @@ button.viewerMediaSurface {
   background: #e9edf2;
 }
 
-.galleryViewMenu {
-  background: var(--galaxy-menu);
-}
 
-.galleryViewMenu button {
-  font-family: inherit;
-}
+
+
 
 .galleryAlbumsRoot .albumsCollection {
   padding-top: 2px;
@@ -3972,24 +3745,7 @@ button.viewerMediaSurface {
   object-fit: cover;
 }
 
-.galleryInsideAlbum .mediaDetailsButton {
-  top: 4px;
-  right: 4px;
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  min-height: 26px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border-radius: 50%;
-  background: rgb(15 20 25 / 44%) !important;
-  color: #fff !important;
-  box-shadow: none;
-  font-size: 14px;
-  letter-spacing: .04em;
-  backdrop-filter: blur(4px);
-}
+
 
 .galleryInsideAlbum .videoDuration {
   left: auto;
@@ -4282,9 +4038,6 @@ button.viewerMediaSurface {
 .gallerySelectionClose,
 .galleryMoveAction,
 .galleryDownloadAction {
-  appearance: none;
-  border: 0;
-  background: transparent;
   color: inherit;
 }
 
@@ -4326,10 +4079,7 @@ button.viewerMediaSurface {
   display: none !important;
 }
 
-.selectionMode .mediaDetailsButton,
-.selectionMode .mediaActionMenu {
-  display: none !important;
-}
+
 
 .galleryInsideAlbum .mediaTile.selected .mediaPreview,
 .galleryAlbumsRoot .mediaTile.selected .mediaPreview {
@@ -5073,9 +4823,7 @@ button.viewerMediaSurface {
   opacity: .58;
 }
 
-.mediaActionMenu button.destructive {
-  color: #c5362f !important;
-}
+
 
 .deleteMediaBackdrop {
   position: fixed;
@@ -5213,8 +4961,7 @@ button.viewerMediaSurface {
   box-sizing: border-box;
 }
 
-.galaxyProfileHeader,
-.galaxyTrashHeader {
+.galaxyProfileHeader{
   min-height: 76px;
   display: grid;
   grid-template-columns: 42px minmax(0, 1fr) auto;
@@ -5223,8 +4970,7 @@ button.viewerMediaSurface {
   padding: 6px 0 12px;
 }
 
-.galaxyProfileHeader h1,
-.galaxyTrashHeader h1 {
+.galaxyProfileHeader h1{
   margin: 0;
   color: #12639c;
   font-family: inherit !important;
@@ -5234,12 +4980,7 @@ button.viewerMediaSurface {
   letter-spacing: -.045em;
 }
 
-.galaxyTrashHeader small {
-  display: block;
-  margin-top: 4px;
-  color: #8a9299;
-  font-size: 11px;
-}
+
 
 .galaxyProfileBack {
   width: 40px;
@@ -5269,8 +5010,7 @@ button.viewerMediaSurface {
 
 .galaxyStorageCard,
 .galaxySettingsCard,
-.galaxyAccountsCard,
-.galaxyRecentCard {
+.galaxyAccountsCard{
   border: 0;
   border-radius: 26px;
   background: #fff;
@@ -5383,8 +5123,7 @@ button.viewerMediaSurface {
 }
 
 .galaxySettingsCard,
-.galaxyAccountsCard,
-.galaxyRecentCard {
+.galaxyAccountsCard{
   overflow: hidden;
 }
 
@@ -5544,46 +5283,20 @@ button.viewerMediaSurface {
   font-weight: 300;
 }
 
-.galaxyRecentRow {
-  width: 100%;
-  min-height: 66px;
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) 18px;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 14px;
-  border: 0;
-  border-bottom: 1px solid #edf0f2;
-  background: transparent;
-  color: #252b30;
-  text-align: left;
-}
 
-.galaxyRecentRow:last-child { border-bottom: 0; }
 
-.galaxyRecentRow img {
-  width: 46px;
-  height: 46px;
-  display: block;
-  border-radius: 11px;
-  background: #eef1f3;
-  object-fit: cover;
-}
 
-.galaxyRecentRow > span { min-width: 0; }
 
-.galaxyRecentRow b,
-.galaxyRecentRow small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-.galaxyRecentRow b { font-size: 13px; font-weight: 500; }
-.galaxyRecentRow small { margin-top: 3px; color: #90979d; font-size: 10px; }
-.galaxyRecentRow i { color: #a1a8ad; font-size: 24px; font-style: normal; }
-.galaxyRecentEmpty { padding: 22px 18px; color: #90979d; font-size: 12px; }
+
+
+
+
+
+
+
+
+
 
 .galaxyProfileBottomSection { padding-bottom: 24px; }
 .galaxySettingsRow.logout { grid-template-columns: minmax(0, 1fr); }
@@ -5591,16 +5304,7 @@ button.viewerMediaSurface {
 
 .galaxyTrashScreen { min-height: calc(100dvh - 30px); }
 
-.galaxyEmptyTrash {
-  min-height: 40px;
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  color: #12639c;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .03em;
-}
+
 
 .galaxyTrashInfo {
   margin: 0 0 18px;
@@ -5612,103 +5316,35 @@ button.viewerMediaSurface {
   line-height: 1.4;
 }
 
-.galaxyTrashGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  padding-bottom: 30px;
-}
 
-.galaxyTrashItem {
-  min-width: 0;
-  overflow: hidden;
-  border-radius: 20px;
-  background: #fff;
-}
 
-.galaxyTrashThumb {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 1 / 1;
-  overflow: hidden;
-  background: #e9edf0;
-}
 
-.galaxyTrashThumb img {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: cover;
-}
 
-.galaxyTrashMeta {
-  min-width: 0;
-  padding: 10px 11px 6px;
-}
 
-.galaxyTrashMeta b,
-.galaxyTrashMeta small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-.galaxyTrashMeta b { color: #292f34; font-size: 12px; font-weight: 500; }
-.galaxyTrashMeta small { margin-top: 3px; color: #939aa0; font-size: 9px; }
 
-.galaxyTrashActions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
-  padding: 6px 8px 9px;
-}
 
-.galaxyTrashActions button {
-  min-height: 34px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: 11px;
-  background: #eef5f9;
-  color: #12639c;
-  font-size: 9px;
-  font-weight: 600;
-}
 
-.galaxyTrashActions button.danger { background: #f9eceb; color: #bd3a33; }
 
-.galaxyTrashEmpty {
-  min-height: 58dvh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 30px;
-  text-align: center;
-}
 
-.galaxyTrashEmptyIcon {
-  width: 72px;
-  height: 72px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #e9edf0;
-  color: #9da5ab;
-}
 
-.galaxyTrashEmptyIcon svg {
-  width: 36px;
-  height: 36px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
 
-.galaxyTrashEmpty h2 { margin: 17px 0 0; color: #31373c; font-size: 18px; font-weight: 500; }
-.galaxyTrashEmpty p { max-width: 280px; margin: 7px 0 0; color: #90979e; font-size: 11px; line-height: 1.45; }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 .trashPermanentBackdrop {
   position: fixed;
@@ -5736,11 +5372,12 @@ button.viewerMediaSurface {
 
 @media (max-width: 600px) {
   .galaxyProfileContent { padding-left: 16px; padding-right: 16px; }
-  .galaxyProfileHeader, .galaxyTrashHeader { min-height: 70px; }
-  .galaxyProfileHeader h1, .galaxyTrashHeader h1 { font-size: 32px; }
+  .galaxyProfileHeader{ min-height: 70px; }
+  .galaxyProfileHeader h1{ font-size: 32px; }
   .galaxyStorageCard { border-radius: 24px; }
-  .galaxySettingsCard, .galaxyAccountsCard, .galaxyRecentCard { border-radius: 22px; }
-  .galaxyTrashGrid { gap: 10px; }
+  .galaxySettingsCard,
+.galaxyAccountsCard{ border-radius: 22px; }
+  
 }
 
 
@@ -5748,39 +5385,19 @@ button.viewerMediaSurface {
    HAVANA NICE CLOUD — TRASH VISUAL VIEWER + FAST BIN
    ========================================================= */
 
-.galaxyTrashItem {
-  border-radius: 18px;
-  background: #fff;
-}
 
-.galaxyTrashThumbButton {
-  width: 100%;
-  display: block;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  text-align: inherit;
-}
 
-.galaxyTrashThumbButton:active {
-  opacity: .86;
-}
 
-.galaxyTrashThumb {
-  border-radius: 18px 18px 0 0;
-}
 
-.galaxyTrashMeta {
-  padding: 9px 10px 11px;
-}
 
-.galaxyTrashMeta b {
-  font-size: 11px;
-}
 
-.galaxyTrashMeta small {
-  font-size: 9px;
-}
+
+
+
+
+
+
+
 
 .trashViewer {
   position: fixed;
@@ -5893,18 +5510,11 @@ button.viewerMediaSurface {
 }
 
 @media (max-width: 600px) {
-  .galaxyTrashGrid {
-    gap: 9px;
-  }
+  
 
-  .galaxyTrashItem,
-  .galaxyTrashThumb {
-    border-radius: 16px;
-  }
+  
 
-  .galaxyTrashThumb {
-    border-radius: 16px 16px 0 0;
-  }
+  
 
   .trashViewerActions {
     grid-template-columns: 1fr 1.55fr;
@@ -6481,52 +6091,13 @@ button.viewerMediaSurface {
 }
 
 /* File / video options */
-.mediaActionMenu {
-  z-index: 72 !important;
-  width: 148px !important;
-  padding: 6px !important;
-  overflow: hidden !important;
-  border: 0 !important;
-  border-radius: 20px !important;
-  background: #ffffff !important;
-  box-shadow:
-    0 14px 36px rgb(24 36 48 / 15%),
-    0 2px 8px rgb(24 36 48 / 5%) !important;
-  font-family:
-    "SamsungOne",
-    "Samsung Sans",
-    "Roboto",
-    system-ui,
-    -apple-system,
-    sans-serif !important;
-}
 
-.mediaActionMenu button,
-.mediaActionMenu a {
-  min-height: 44px !important;
-  display: flex !important;
-  align-items: center !important;
-  padding: 0 14px !important;
-  border: 0 !important;
-  border-radius: 13px !important;
-  background: transparent !important;
-  color: #252a2f !important;
-  font-family: inherit !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  letter-spacing: 0 !important;
-  text-transform: none !important;
-  line-height: 1.2 !important;
-}
 
-.mediaActionMenu button:active,
-.mediaActionMenu a:active {
-  background: #f1f4f7 !important;
-}
 
-.mediaActionMenu button.destructive {
-  color: #c33a33 !important;
-}
+
+
+
+
 
 /* General gallery / trash three-dot menus */
 .galleryViewMenu {
@@ -6575,10 +6146,7 @@ button.viewerMediaSurface {
 }
 
 @media (max-width: 520px) {
-  .mediaActionMenu {
-    width: 142px !important;
-    right: 4px !important;
-  }
+  
 
   .galleryViewMenu {
     width: 168px !important;
@@ -7074,8 +6642,7 @@ button.viewerMediaSurface {
 /* Never show the browser's broken-image icon or filename while Drive
    is still generating a video thumbnail. The tile stays clean/light. */
 .mediaPreview,
-.albumCover,
-.galaxyRecentRow {
+.albumCover{
   background-color: #e9edf1;
 }
 
@@ -7089,12 +6656,7 @@ button.viewerMediaSurface {
   overflow: hidden;
 }
 
-.galaxyRecentRow .galleryThumbImage {
-  width: 48px;
-  height: 48px;
-  flex: 0 0 48px;
-  border-radius: 10px;
-}
+
 
 
 /* =========================================================
@@ -7376,9 +6938,7 @@ body.hnMediaDragging {
   box-shadow: 0 3px 8px rgb(0 0 0 / 18%);
 }
 
-body.hnMediaDragging .mediaDetailsButton {
-  pointer-events: none;
-}
+
 
 @media (prefers-reduced-motion: reduce) {
   .mediaTile,
