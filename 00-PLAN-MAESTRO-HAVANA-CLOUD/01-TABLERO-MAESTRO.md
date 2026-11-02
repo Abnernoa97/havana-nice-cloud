@@ -1,5 +1,22 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## CORTE ACTUAL · 2026-11-02 · 5 PR DRAFT ABIERTOS
+
+| Área | Estado probado | Acción pendiente |
+|---|---|---|
+| PR abiertos | **8 → 5**, se cerraron #17, #27, #28 (`merged=false`) por superposición ya implementada o staging no aislado | Conservar los 5 con diferencias funcionales y QA pendiente |
+| Diagnóstico web HEVC | `src/video-web-probe.ts` y `tests/single-web-video-probe.test.mjs` ya están en main; PR #17 era diagnóstico duplicado | No confundir diagnóstico web con solución física a HEVC |
+| Local First | `src/offline.ts` idéntico en #27 y main; 8 guardas de invalidación y control de visibilidad ya presentes; coalescedor de #27 desconectado | Validar offline físico en dispositivo; no activar coalescedor sin auditoría |
+| Staging | #28 era propuesta documental para otro Worker, sin DO/OAuth aislados verificados | Cerrado; NO DESPLEGAR esa configuración antigua |
+| Mejoras funcionales sin integrar | #34 arrastre fluido; #35 audio Google Drive; #36 WorkManager/upload; #14 video nativo reconnect/watchdog | Pruebas de regresión, firma Android, Drive, sesiones, cache y QA real antes de cualquier cambio |
+| NATIVO LAB | #39 draft aislado con amplio cambio nativo | Última etapa |
+| Inventario GitHub | **42 ramas** antes de crear rama temporal de documentación, **8 workflows** | No podar ramas con cambios exclusivos |
+| Producción | Worker 407 sin cambiar por cierres de PR, Samsung 406 último QA aceptado | Confirmar 407 físicamente antes de publicar otra versión |
+| Protección | `main.protected=false` | Resolver protección sin hacer público repositorio ni incurrir costos |
+
+**234 casillas originales sin cambios (28 marcadas; 206 pendientes).** Los cuadros siguientes reflejan cortes históricos de 8, 16 y más PR; la cifra vigente es **5**.
+
+
 ## CORTE ACTUAL · 2026-11-02 · 8 PR DRAFT ABIERTOS TRAS AUDITAR 16
 
 | Indicador | Estado confirmado | Acción siguiente |
