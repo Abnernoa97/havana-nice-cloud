@@ -178,3 +178,11 @@ Copiar una sola fila por intervención; enlazar commit y PR, sin publicar secret
 
 **Eliminación de ramas:** el intento del workflow temporal 41495528549 fue rechazado por un 403 al comienzo (cero refs borradas). Se desmontó su contenido al restaurar la rama de mantenimiento al SHA de main anterior `6d5e2f6aaf559dd3812e685907c57988bdd118d7`. Esta conexión GitHub no expone una API efectiva de borrado de refs, y la app Actions tampoco obtuvo permisos; no usar `update_ref` para simular borrado. `main` sigue sin branch protection obligatoria: 403 por plan/permiso. No se hizo público el repo, no se contrató suscripción ni se modificaron permisos. La rama de PR #44 se considera temporal pendiente de retirada futura, no segunda producción.
 
+## 2026-11-02 — Samsung v399: cuatro pruebas OK, offline aún pendiente
+
+**Evidencia directa del propietario, 2026-11-02T18:12:07Z:** recibió HAVANA CLOUD 399 en Samsung y reportó **4/5 resultados**: (1) perfil, almacenamiento y Papelera OK; (2) álbumes y vistas Lista/Grande/Mediana/Pequeña OK; (3) fotos, zoom y navegación OK; (4) reproducción de videos OK; (5) **fotos previamente guardadas sin conexión PENDIENTE DE PRUEBA**, no reportó fallo. Por lo tanto **NO afirmar QA 5/5 ni cierre de aceptación física de la versión 399**.
+
+**Revalidación del despliegue:** `main` `91dfbd82f35fc77f14fffcdbba4513f873e66577` (último commit solo Markdown posterior al CSS); `src/style.css` blob `b957df1030e2a78eb168b738d3476930e98a27ef`, 193 020 caracteres; Cloudflare Worker 399 sigue activo al 100 % (deployment `66c8721a-bf55-463e-b07d-3330a61fd7b3`, version `687afbc1-dfee-4a73-b487-12e86b1c3417`); último Workers Build `35a511bb6b4c6f43f63a66cf3df8bbd4134d7fd3` success. PR #44 fusionado. **Sin nuevos cambios funcionales ni rollback**.
+
+**Prueba de aceptación pendiente:** Abrir primero una foto ya almacenada offline mientras hay internet; activar modo avión en Samsung (sin Wi-Fi) y comprobar que esa misma foto se abre, sin cerrar sesión, borrar almacenamiento, borrar caché ni reinstalar. Volver a activar conectividad. Si no abre, reportar el fallo y no avanzar con limpiezas, investigando sincronización/caché sin sacrificar fotos. La última versión aprobada integralmente sigue siendo 398 (7/7); 399 es candidata funcional en evaluación.
+
