@@ -208,3 +208,13 @@ La entrega siguiente fue el PR #45, que eliminó 24 reglas de CSS antiguo para l
 
 **ACEPTACIÓN:** la versión 400 pasó 5/5 pruebas reales de Samsung, incluidas galerías, Centro de duplicados, videos y fotos offline. La versión 401 todavía **no** tiene aprobación real; faltan sesión, galería/cuatro vistas, visor/zoom, subida normal de archivos (prueba sin eliminar ni sobrescribir medios), video y fotos guardadas sin conexión. No declarar 401 estable hasta que el propietario responda. Limpieza de ramas antiguas permanece pendiente por restricciones de GitHub. No publicar otra versión hasta revisar las pruebas 401.
 
+## 2026-11-02 — Samsung v401: aceptación final 5/5
+
+**Reporte de prueba física del propietario, 2026-11-02T18:37:58Z:** HAVANA CLOUD 401 en Samsung, **5/5 OK**: (1) abre normalmente, mantiene la sesión y muestra álbumes; (2) vistas Lista, Grande, Mediana, Pequeña y búsqueda; (3) fotos completas, zoom y regreso; (4) reproducción de videos y controles actuales; (5) fotografías previamente guardadas siguen abriendo sin conexión en modo avión. **Sin fallos reportados**. Esta aceptación se limita a los cinco escenarios realmente probados; no presupone ensayos de carga, subida de archivos nuevos, borrado de datos ni recuperación de versiones.
+
+**Verificación de versión:** PR [#46](https://github.com/Abnernoa97/havana-nice-cloud/pull/46) fusionado, commit de código `63d195295928d9d6a79b0661044862d4d687e93a`; solo CSS `src/style.css`, 83 líneas y 1268 caracteres retirados de estilos antiguos de subida desde Inicio. Blob CSS `a9ff34b86521c29a49b144399677713352283270` (188689 caracteres), sin selectores antiguos `quickUpload`, `homeUpload`, `homeFilePicker` o `accountCount`. GitHub main antes de este registro documental `f004d276ba0d36ca75f49f3bf294032638ecfe73`.
+
+**Cloudflare:** Worker número **401**, versión `88ee07d1-de56-4f47-8aae-6653c794eb8e`, despliegue `022cb16c-ca82-4032-8af7-44d3b7e3451a` al 100 %. Build asociado a commit de código `63d195295928d9d6a79b0661044862d4d687e93a`: `success`.
+
+**Decisión:** **401 es la nueva versión estable aceptada por el propietario**. Se conservan como referencias de recuperación las versiones previas, especialmente 400, aunque una reversión en producción NO ha sido ensayada. Registro exclusivamente documental: no hacer otro cambio funcional ni eliminar fotos, caché, sesiones, APK o ramas como parte de esta aceptación. Los permisos y la limpieza de ramas siguen pendientes.
+
