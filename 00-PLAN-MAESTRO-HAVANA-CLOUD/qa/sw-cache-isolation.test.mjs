@@ -101,8 +101,10 @@ await check('SW: thumbnail offline falls back to previously authorized private c
   const r=await p;assert.equal(r.status,200);assert.equal(await r.text(),photoBytes);
 });
 await check('SW: explicit offline-sync header does not return an old cached photo',async()=>{
-  const p=await intercepted({pathname:'/api/media/qa-photo-1/thumbnail',headers:{'x-hn-offline-sync':'1'}});
-  await assert.rejects(()=>p, /Synthetic network is offline/);
+  await assert.rejects(
+    () => intercepted({pathname:'/api/media/qa-photo-1/thumbnail',headers:{'x-hn-offline-sync':'1'}}),
+    /Synthetic network is offline/,
+  );
 });
 await check('SW: authentication 401 must not use private photo fallback',async()=>{
   const p=await intercepted({pathname:'/api/media/qa-photo-1/thumbnail?auth-denied=1'});
