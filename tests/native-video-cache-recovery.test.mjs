@@ -54,8 +54,9 @@ assert.deepEqual([...readPreviouslyOpenedOfflineVideos({getItem:()=>'{not-json'}
 const main=readFileSync('src/main.tsx','utf8');
 const native=readFileSync('android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt','utf8');
 const worker=readFileSync('worker/index.ts','utf8');
-const handler=main.slice(main.indexOf('if (isVideo && window.HavanaNativeMedia?.isAvailable?.())'),
- main.indexOf('const index = visibleMedia.findIndex',main.indexOf('if (isVideo && window.HavanaNativeMedia?.isAvailable?.())')));
+const handler=main.slice(main.indexOf('if (isVideo && window.HavanaNativeMedia?.isAvailable?.()'),
+ main.indexOf('const index = visibleMedia.findIndex',main.indexOf('if (isVideo && window.HavanaNativeMedia?.isAvailable?.()')));
+assert(handler.includes('!shouldProbeWithExistingWebViewer(item, true)'), 'existing single-video web probe must be preserved');
 assert(handler.includes('offlineMode || navigator.onLine === false'),'respect existing offline mode');
 assert(handler.includes('noteNativeVideoOpenedOffline(item.key, recoveryStorage)'));
 assert(handler.includes('readPreviouslyOpenedOfflineVideos(recoveryStorage)'));
