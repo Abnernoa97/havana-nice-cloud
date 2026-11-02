@@ -186,3 +186,8 @@ Copiar una sola fila por intervención; enlazar commit y PR, sin publicar secret
 
 **Prueba de aceptación pendiente:** Abrir primero una foto ya almacenada offline mientras hay internet; activar modo avión en Samsung (sin Wi-Fi) y comprobar que esa misma foto se abre, sin cerrar sesión, borrar almacenamiento, borrar caché ni reinstalar. Volver a activar conectividad. Si no abre, reportar el fallo y no avanzar con limpiezas, investigando sincronización/caché sin sacrificar fotos. La última versión aprobada integralmente sigue siendo 398 (7/7); 399 es candidata funcional en evaluación.
 
+## 2026-11-02 — 399 validada y 400 publicada
+
+El propietario confirmó en su Samsung la prueba restante sin conexión de la versión 399. Las cinco pruebas están aprobadas; 399 queda como versión estable de recuperación.
+
+La entrega siguiente fue el PR #45, que eliminó 24 reglas de CSS antiguo para la ventana de revisión de subidas duplicadas, equivalentes a 171 líneas y 3063 caracteres. Se preservó el Centro de duplicados actual. CI de PR aprobada, commit funcional 64f141fdcda01d1fc89a4fcea7e5f2f00844891d. Cloudflare Worker 400 desplegado al 100 %, versión b533374a-7b0a-4fe7-a226-e6c7cbd4ee13. Falta la aprobación física de 400 en Samsung. No se modificaron la sesión, las fotos, el sistema offline ni el APK. No se han borrado ramas.
