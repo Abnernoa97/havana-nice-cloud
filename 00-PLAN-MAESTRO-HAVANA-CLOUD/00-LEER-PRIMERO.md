@@ -1,8 +1,14 @@
 # 00 · PLAN MAESTRO ÚNICO — HAVANA CLOUD
 
-**ESTADO VIGENTE · 2026-11-02:** HAVANA CLOUD 398 publicada y confirmada en Samsung (397: 10/10; 398: 7/7). CI central #43 incorporada y aprobada en PR y main, sin despliegue nuevo. Protección obligatoria de main bloqueada por plan/permisos; no convertir el repositorio privado en público ni contratar plan. Este plan es la fuente central en `main`; su auditoría histórica está fechada por secciones. Véase 05-BITACORA-Y-DECISIONES.md.
+**ESTADO OPERATIVO VERIFICADO · 2026-11-02 (posterior a PR #57):** un solo tronco oficial `main`; **57 ramas totales** (incluye tres ramas temporales de los PR #55–57; se crea una adicional de mantenimiento para actualizar este plan), **16 PR en borrador aún abiertos**, **10 workflows en `main`** (1 calidad PWA/Worker, 1 publicación APK Android, 8 verificaciones experimentales). En PR #55, #56 y #57 se retiraron **10 YAML de workflows** adicionales sobre el inventario previo de 20, sin eliminar pruebas funcionales; los dos jobs del gate central finalizaron correctamente. El estado real de `main` anterior a esta actualización documental es `a37a4d10590ab69dd53513b3878b5c135009659a`. El recuento histórico de ramas de 81 a 54 incluye **27 referencias retiradas** en etapas anteriores; el total volvió a 57 al crear tres ramas temporales de las limpiezas recientes: no confundir ramas nuevas con referencias restauradas.
 
-**Prioridad máxima · Documento rector · Estado: auditoría y planificación, NO depuración ejecutada**
+**Producción:** HAVANA CLOUD Worker **407**, versión `926b0b17-abcc-4233-9744-86602ef96520`, recibió el 100 % del tráfico desde 2026-11-02T22:06:47Z. Build `878e0b85-9da2-47fe-a21c-aae0fba81dde` ligado explícitamente al commit `8cb9a91e8b3e0840a5ef2442643eb68238ecc642` (CI/prueba, no edición de runtime). Última versión físicamente aceptada en Samsung: **406, 5/5**. **407 pendiente de QA físico**.
+
+**Protección Cloudflare:** trigger de producción en `main` (ID `28f4eccd-9e0d-4f35-8589-fa1b27664950`) actualizado el 2026-11-02T22:30:51Z; conserva `path_includes=["*"]` y aplica `path_excludes=["00-PLAN-MAESTRO-HAVANA-CLOUD/*",".github/*","*.md","tests/*"]`. Lectura de confirmación de Cloudflare correcta y sin despliegue nuevo al modificar el trigger. **Validación real con push exclusivamente de tests todavía pendiente.** Cambios en código de aplicación **sí** deben seguir provocando build/deploy. GitHub sigue informando `main.protected=false`; no hacer público el repositorio ni pagar un plan.
+
+**Avance del Plan Maestro:** el tablero contiene **234 hitos con 28 casillas marcadas y 206 sin marcar**, pero ese porcentaje corresponde a criterios de cierre todavía no conciliados con estas limpiezas de hoy. No declarar 28/234 como el porcentaje funcional real. Se mantiene **NATIVO LAB para el final**, separado de `main`. Las secciones históricas de abajo describen el corte original y se dejan como contexto, no como números actuales.
+
+**Prioridad máxima · Documento rector · Estado: auditoría y depuración controlada en ejecución; el inventario original se mantiene por trazabilidad**
 
 **Fecha de corte:** 2026-10-29 · **Repositorio:** `Abnernoa97/havana-nice-cloud` · **Main de referencia:** `9e22460751a4de7e3b85aca8096752e1372eb14d`.
 
@@ -109,14 +115,26 @@ que pueda incrustarse sin contrato y autorización.
 | **E** | Alta | Android oficial y vídeo/subida existentes solo si lo exige la seguridad o regresiones, con actualización in-place | NATIVO LAB |
 | **F — último** | Final | **NATIVO LAB**, su firma, visor Canvas/Media3, benchmark y eventual integración | Sin mezclar con oficial hasta validar |
 
-**Bloqueo ya demostrado:** Cloudflare Workers Builds tiene `auto_build_enabled=true` para `main`; trigger GitHub `path_includes=["*"]`, `path_excludes=[]`, ejecuta `npm run build` y `npx wrangler deploy`. **Fusionar este plan a main dispararía build/deploy aunque solo contenga Markdown. Mantener PR #40 DRAFT y sin merge mientras no exista un control de despliegue verificado.**
+**Registro histórico del bloqueo (2026-10-29; filtros ya modificados):** Cloudflare Workers Builds tenía `auto_build_enabled=true` para `main`; trigger GitHub `path_includes=["*"]`, `path_excludes=[]`, ejecuta `npm run build` y `npx wrangler deploy`. **Fusionar este plan a main dispararía build/deploy aunque solo contenga Markdown. Mantener PR #40 DRAFT y sin merge mientras no exista un control de despliegue verificado.**
 
 **Protección adicional:** GitHub informa `main.protected=false`; la consulta de reglas de repositorio devolvió 403 por limitación de plan y la consulta de protección devolvió 403 por permisos de integración. No fingir que la protección ya está habilitada ni hacer público el repositorio. Buscar una alternativa compatible y ensayarla antes del primer cambio productivo.
 
 **Evidencia:** Cloudflare Workers Build `00874af9-caa9-447d-a9fc-a46b505937cf` = push de `main` SHA `9e22460751a4de7e3b85aca8096752e1372eb14d`, resultado `success`, despliegue temporalmente coincidente `6dc2be77-9520-4c48-967b-a7ee307d7314`. No hay ID explícito de la versión desplegada dentro del detalle del build; se mantiene pendiente certificación criptográfica de la correspondencia exacta binario→commit.
 
-## Fase actual
+## Fase original de inicio (corte 2026-10-29)
 
-**G0: inventario, protección y línea base.** Solo se autoriza crear los documentos de este directorio y el PR draft correspondiente. Todos los demás cambios permanecen pendientes de verificación.
+**G0: inventario, protección y línea base (histórico).** Solo se autoriza crear los documentos de este directorio y el PR draft correspondiente. Todos los demás cambios permanecen pendientes de verificación.
 
 **Siguiente acción técnica de la ola A (sin integrar el plan):** Cloudflare ya confirmó que cualquier push a `main` activa build/deploy; 22 workflows dependen de ramas históricas. Se debe diseñar una compuerta anti-despliegue para cambios documentales y validación web/Worker central antes de fusionar PR #40 o archivar ramas. NATIVO LAB permanece aplazada a la última ola.
+
+
+## Fase operativa actual — ejecución posterior a las limpiezas del 02/11
+
+1. **Hecho y comprobado:** CI central reúne pruebas de PWA, Worker, offline, caché, Drive, cuotas, diagnósticos y recuperación sintética de video. PR #55–57 fusionados tras CI verde; 10 workflows actuales.
+2. **Hecho y comprobado:** protección de paths de Cloudflare ahora excluye también `tests/*`. Se confirmó por lectura del trigger y que la actualización de filtro no publicó versión adicional.
+3. **Pendiente prioritario:** realizar ensayo de cambio de solo tests (sin publicación), documentar Cloudflare build omitido y verificar que un cambio funcional aún dispara la compilación esperada mediante mecanismo no destructivo.
+4. **Pendiente prioritario:** resolver protección real de `main` en repo privado/gratuito o un control alternativo verificable; no afirmar que está protegido.
+5. **Pendiente:** consolidar ocho workflows restantes sin perder comprobaciones únicas, resolver las 16 propuestas draft, limpiar ramas sin referencias y cerrar las ramas temporales #55–57, respetando respaldos y NATIVO LAB.
+6. **Pendiente al final:** auditoría profunda de código React/CSS/Worker y del piloto nativo bajo pruebas físicas de equivalencia funcional.
+
+**Regla de documentación:** el bloque superior es el corte operativo verificado; toda cifra más antigua en secciones posteriores se interpreta como línea base histórica. La bitácora registra pruebas y decisiones con vínculos de ejecución.
