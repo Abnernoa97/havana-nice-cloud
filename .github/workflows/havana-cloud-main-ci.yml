@@ -50,3 +50,63 @@ jobs:
         run: node --test tests/local-first-minimal-release.test.mjs tests/havana-nice-app-profile.test.mjs tests/gallery-resource-telemetry.test.mjs
       - name: Compile PWA and Worker without deployment
         run: npm run build
+
+  historical-safety-regression:
+    name: Extended offline/cache/Drive/quotas diagnostics regression (NO DEPLOY)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout review revision
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build only synthetic test modules, never production artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          for item in \
+            "worker/account-quota.ts:worker/account-quota-test-build.mjs" \
+            "worker/cloudflare-usage.ts:worker/cloudflare-usage-test-build.mjs" \
+            "worker/drive-run-cache.ts:worker/drive-run-cache-test-build.mjs" \
+            "src/local-first-cache.ts:src/local-first-cache-test-build.mjs" \
+            "src/local-first-thumbnails.ts:src/local-first-thumbnails-test-build.mjs" \
+            "src/offline-sync-guard.ts:src/offline-sync-guard-test-build.mjs" \
+            "src/offline-sync-coordination.ts:src/offline-sync-coordination-test-build.mjs" \
+            "src/cloud-diagnostics.ts:src/cloud-diagnostics-test-build.mjs" \
+            "src/video-web-probe.ts:src/video-web-probe-test-build.mjs"; do
+            source="${item%%:*}"
+            dest="${item#*:}"
+            test -f "$source"
+            ./node_modules/.bin/esbuild "$source" --bundle --platform=node --format=esm --outfile="$dest"
+          done
+      - name: Run synthetic historical regression cases against current main
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test \
+            tests/account-quota.test.mjs \
+            tests/cloudflare-usage.test.mjs \
+            tests/drive-run-cache.test.mjs \
+            tests/auto-drive-sync-eligibility.test.mjs \
+            tests/catalog-conditional-header-fallback.test.mjs \
+            tests/etag-response-observability.test.mjs \
+            tests/local-first-phase02.test.mjs \
+            tests/local-first-phase03.test.mjs \
+            tests/local-first-phase04.test.mjs \
+            tests/local-first-phase04-no-black-gap.test.mjs \
+            tests/local-first-phase05-01.test.mjs \
+            tests/local-first-phase05-02.test.mjs \
+            tests/native-upload-completion-baseline.test.mjs \
+            tests/single-web-video-probe.test.mjs \
+            tests/unified-cloud-diagnostics.test.mjs
+      - name: Ensure this quality gate cannot publish or modify app
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'Synthetic regression only; no cloud token, upload, release, APK or deployment steps.'
