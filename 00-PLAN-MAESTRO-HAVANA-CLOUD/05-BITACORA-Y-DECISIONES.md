@@ -334,3 +334,13 @@ La entrega siguiente fue el PR #45, que eliminó 24 reglas de CSS antiguo para l
 
 **Producción intacta:** `main` funcional anterior a docs `eab8104a4686108ea56b50d26062e201a5699ba3`; Cloudflare Worker 406 `27594ccd-f5e4-4f03-9f69-72ea100a81c7` continúa con tráfico 100 %; sin cambios a multimedia, caché, cuentas, PWA o APK. Documentación exclusiva en Markdown, sin nuevo deploy.
 
+## 2026-11-02 — PR #52: retirar CI histórica 05.06 redundante y borrar 2 ramas; 58 quedan
+
+**Auditoría individual de 25 workflows:** 22 estaban configurados para ramas históricas y solo uno, el `local-first-minimal-release-ci.yml`, replicaba íntegramente sus controles funcionales ejecutables dentro del CI principal (Local First minimal test, build, Worker TypeScript); otros incluyen aserciones y casos únicos por fase, por lo que se dejaron intactos. Dos workflows Android permanecen sin cambio.
+
+**Ejecución verificada:** PR [#52](https://github.com/Abnernoa97/havana-nice-cloud/pull/52), commit `44bbcd3476e12572c3272b7c2f9c54308f4301a1`, eliminó únicamente `.github/workflows/local-first-minimal-release-ci.yml` (19 líneas). CI [#41528132304](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41528132304) exitosa (tipos, regresiones, build). Las mismas pruebas útiles siguen ejecutándose en el CI central; no se borró ningún archivo de pruebas. Flujo de mantenimiento: simulación [#41528509387](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41528509387) y eliminación real [#41528625758](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41528625758) exitosas de dos ramas exactas, verificadas tras el borrado: `release-local-first-minimal-05-06` y `cleanup/havana-cloud-retire-redundant-localfirst-05-06-ci-20261102`.
+
+**Resultado GitHub:** **58 ramas actuales de 81 iniciales**, **23 ramas realmente eliminadas**; **24 workflows actuales de 25**; **16 PR abiertos** preservados. **21 workflows especiales históricos** quedan pendientes de una auditoría de cobertura/obsolescencia más profunda. Documento 02 incluye lista y evidencia.
+
+**Verificación Cloudflare:** Worker **406**, id `27594ccd-f5e4-4f03-9f69-72ea100a81c7`, 100 % de tráfico; no se emitió versión nueva a raíz del PR de workflow. Las cuentas, caché, multimedia, Android y PWA permanecen sin modificaciones ejecutables.
+
