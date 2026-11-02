@@ -344,3 +344,17 @@ La entrega siguiente fue el PR #45, que eliminó 24 reglas de CSS antiguo para l
 
 **Verificación Cloudflare:** Worker **406**, id `27594ccd-f5e4-4f03-9f69-72ea100a81c7`, 100 % de tráfico; no se emitió versión nueva a raíz del PR de workflow. Las cuentas, caché, multimedia, Android y PWA permanecen sin modificaciones ejecutables.
 
+## 2026-11-02 — Auditoría de 21 workflows: 15 suites consolidadas, 4 YAML retirados; 54 ramas
+
+**Alcance:** todos los 21 workflows históricos inspeccionados por triggers y pruebas, contra los 21 archivos de pruebas presentes y el CI central; se excluyen de esta cuenta el CI central existente y los dos workflows Android. No son publicaciones sino pruebas automatizadas históricas. Se propuso ampliar exclusivamente el CI central PWA+Worker (`havana-cloud-main-ci.yml`), sin modificar runtime.
+
+**Pruebas:** primer [ensayo de ampliación #41530536528](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41530536528): 34 pruebas pasan, 1 prueba de video en `tests/native-video-cache-recovery.test.mjs` falla porque una aserción estructural busca un antiguo handler de `src/main.tsx` que ya no existe; no se modificó la aplicación ni se afirmó que el reproductor fallara. Ese caso se dejó fuera del CI unificado y se preservó su workflow pendiente de refactor/QA nativo. La [repetición #41531067375](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41531067375) pasó los dos jobs. [PR #53](https://github.com/Abnernoa97/havana-nice-cloud/pull/53) *squash* `3d3eb1d34b5ba50eeeb952735599cede19c65419`, añadido un job de 15 suites sintéticas al CI central, y mantiene job original sin cambios; 18 suites de archivos de tests diferentes en el CI (3 previas + 15 nuevas).
+
+**Depuración controlada:** los workflows `local-first-catalog-etag-fallback-06-10-ci.yml`, `local-first-drive-idle-06-08-ci.yml`, `local-first-etag-response-06-09-ci.yml`, `local-first-native-upload-baseline-ci.yml` contienen solamente combinaciones de esos tests+build+Worker TS, sin validaciones exclusivas. Se eliminó únicamente su YAML (108 líneas) mediante [PR #54](https://github.com/Abnernoa97/havana-nice-cloud/pull/54), *squash* `6757c3ceedb77bfa94610f3379535c77cb90441b`, con los dos jobs aprobados en [#41531478123](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41531478123). No se borraron las pruebas ni otro código.
+
+**Ramas correspondientes:** simulación previa [#41531910882](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41531910882) verde 6/6; eliminación real [#41532054906](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41532054906) seis `DELETE_CONFIRMED`: cuatro ramas originales ya ancestros y sin YAML, y las dos ramas temporales de PR53/PR54. Recuento: de 81 a **54 ramas** (27 eliminadas realmente). **20 workflows** actuales, 17 históricos retenidos, 1 CI PWA/Worker, 2 Android. 16 PR abiertos preservados.
+
+**Producción:** HAVANA CLOUD Worker **406** id `27594ccd-f5e4-4f03-9f69-72ea100a81c7` al 100 %, ningún despliegue de código nuevo. Ninguna edición de APK, PWA runtime, Worker, caché, media, archivos Drive, sesiones o datos. Para las 17 restantes, conservar hasta probar migración de sus aserciones exclusivas y revisión de Android; no borrar masivamente.
+
+**Matriz completa y las seis referencias borradas con SHA:** [02-RAMAS-PRS-Y-WORKFLOWS.md](02-RAMAS-PRS-Y-WORKFLOWS.md), sección “Auditoría de los 21 workflows”.
+
