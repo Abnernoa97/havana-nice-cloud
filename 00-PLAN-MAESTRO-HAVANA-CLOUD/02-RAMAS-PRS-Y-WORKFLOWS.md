@@ -1,5 +1,25 @@
 # 02 · INVENTARIO EXACTO DE RAMAS, PR Y WORKFLOWS
 
+## AUDITORÍA FUNCIONAL DE LOS 8 PR RESTANTES · 2026-11-02 · 5 ABIERTOS
+
+**Condición:** la revisión comparó parches del PR, código actual `main` y presencia de funcionalidades. No hizo merge ni retiró ramas. Los tres PR cerrados se conservan en GitHub, con comentario razonado y `merged=false`.
+
+| PR | Prueba contra `main` | Decisión |
+|---|---|---|
+| [#17](https://github.com/Abnernoa97/havana-nice-cloud/pull/17) diagnóstico web de video HEVC | `main` ya usa `shouldProbeWithExistingWebViewer` para **el mismo video `20260726_125627.mp4`**, registra `describeWebVideoError(code, networkState, readyState)` y tiene `tests/single-web-video-probe.test.mjs`; la propuesta anterior duplicaba flujo | **CERRADO**, histórico, sin merge; **no soluciona** video HEVC real |
+| [#27](https://github.com/Abnernoa97/havana-nice-cloud/pull/27) integración Local First | `src/offline.ts` **byte a byte idéntico** entre main y rama; mismo `errors === 0`, mismo debounce 2 s y las mismas **8 invalidaciones** de `privateDataReadVersionRef`, controladas por `tests/local-first-minimal-release.test.mjs` en CI principal. `catalog-request-coalescer.ts` solo en rama y **no importado** por PWA de ninguna versión | **CERRADO**, sin integrar código inactivo |
+| [#28](https://github.com/Abnernoa97/havana-nice-cloud/pull/28) staging Local First | Wrangler separado propuesto, **sin entorno independiente DO/OAuth verificado**, según sus propias instrucciones de seguridad. Dependía de #27, ya superado por `main` funcional en las guardas presentes | **CERRADO**, **staging nunca desplegado** |
+| [#34](https://github.com/Abnernoa97/havana-nice-cloud/pull/34) arrastre de álbumes | No están en main `cloneFolderDragCover`, el límite de 120 ms ni el movimiento de portada con transform único. Cambia PWA CSS y gestos | **ABIERTO DRAFT**; QA visual ocupado→ocupado, orden final, agrupación y offline |
+| [#35](https://github.com/Abnernoa97/havana-nice-cloud/pull/35) audio Drive | `src/audio-support.ts` no existe en main; el picker nativo actual sigue solo imagen/video, sin reproductor/audio nativo | **ABIERTO DRAFT**; decidir requisito, validar audio MP3/WAV/M4A, MIME, APIs, permisos y archivos reales |
+| [#36](https://github.com/Abnernoa97/havana-nice-cloud/pull/36) recuperación subida Android | Main no tiene `UploadScheduler.observe`, `workerState`, `lastProgressAt` ni la política propuesta de persistencia del progreso | **ABIERTO DRAFT**; QA lote grande, WorkManager, reinicio WebView, integridad y continuidad Drive |
+| [#14](https://github.com/Abnernoa97/havana-nice-cloud/pull/14) reconexión video Android | Main todavía conserva fallback limitado de software, pero no contiene `VideoPlaybackRecovery`, `ConnectivityManager` de PR14, watchdog 60 s ni clasificación UI de los errores | **ABIERTO DRAFT**; QA real de pérdida/recuperación de red, sin prometer decodificar HEVC no soportado |
+| [#39](https://github.com/Abnernoa97/havana-nice-cloud/pull/39) NATIVO LAB | 62 archivos en integración piloto nativa, media, visor y caché; ramas y releases privadas relacionadas | **ABIERTO DRAFT**, revisar al final, sin publicar ni fusionar |
+
+**Total confirmado:** 5 PR abiertos `[39,36,35,34,14]`, todos draft; 42 ramas pre-documentación y 8 workflows. No se borró ninguna rama en esta auditoría. #19–26 ya se archivaron en el corte previo. La rama temporal de este registro se cerrará tras fusionar el PR exclusivamente documental.
+
+**Precaución de integración:** evitar fusionar el diff antiguo de `src/main.tsx`, `worker/index.ts` o `NativeVideoActivity.kt` completo sobre `main`; aislar cambios mínimos, repetir pruebas automáticas y físicas y conservar capacidad de rollback. La última versión de Worker 407 sigue pendiente de QA Samsung; no confundir CI verde con test en teléfono.
+
+
 ## AUDITORÍA INDIVIDUAL DE 16 PR DRAFT · 2026-11-02 · OCHO ABIERTOS
 
 **Fuente:** consultas directas de los 16 PR, de sus archivos cambiados, comparaciones de SHA/head/base, y nueva lectura de PR abiertos después del cierre. **Se cerraron solamente propuestas de revisión, no ramas ni commits.** Ningún cambio de aplicación se incorporó a `main`. Las ramas originales #19–25 siguen presentes.
