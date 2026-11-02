@@ -75,6 +75,8 @@ jobs:
         run: node 00-PLAN-MAESTRO-HAVANA-CLOUD/qa/oneui-app-interactions.mjs
       - name: Test actual PWA forward update and offline rollback using simulated private cache
         run: node 00-PLAN-MAESTRO-HAVANA-CLOUD/qa/sw-update-rollout.mjs
+      - name: Stage reviewed source-only release patch with immutable main baseline
+        run: node 00-PLAN-MAESTRO-HAVANA-CLOUD/qa/release-candidate-preflight.mjs
       - name: Preserve before-after screenshots and diff report
         if: always()
         uses: actions/upload-artifact@v4
