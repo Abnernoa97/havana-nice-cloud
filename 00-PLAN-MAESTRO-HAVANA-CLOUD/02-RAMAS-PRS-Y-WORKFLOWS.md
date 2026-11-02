@@ -72,6 +72,31 @@
 10. `release/havana-cloud-css-qa-20261102` — PR [#41](https://github.com/Abnernoa97/havana-nice-cloud/pull/41) fusionado; conserva historia original de la rama
 11. `release/havana-cloud-types-qa-20261102` — PR [#42](https://github.com/Abnernoa97/havana-nice-cloud/pull/42) fusionado; conserva historia original de la rama
 
+### Fase B1 — Lote de 11 ramas de PR fusionados: dependencias verificadas, borrado aún bloqueado
+
+**Corte verificado 2026-11-02:** las 11 ramas se comprobaron contra metadatos individuales de PR, 16 PR actualmente abiertos, 17 releases y **25 archivos YAML de workflows** de `main`. Los 11 PR están **fusionados** y sus heads coinciden con las ramas indicadas. Para cada rama se verificó **0 referencias como head/base de PR abierto**, **0 referencias como target_commitish de release** y **0 menciones literales en workflows actuales**. Esto no garantiza ausencia de referencias externas fuera de GitHub (clones locales o enlaces de terceros); por eso la supresión sigue sujeta a control final. No contiene branches de experimentos Android/Local First con PR abierto.
+
+| Rama que puede estudiarse para eliminación | PR integrado |
+|---|---:|
+| `release/havana-cloud-css-qa-20261102` | [#41](https://github.com/Abnernoa97/havana-nice-cloud/pull/41) |
+| `release/havana-cloud-types-qa-20261102` | [#42](https://github.com/Abnernoa97/havana-nice-cloud/pull/42) |
+| `ci/havana-cloud-main-gate-20261102` | [#43](https://github.com/Abnernoa97/havana-nice-cloud/pull/43) |
+| `cleanup/havana-cloud-unused-profile-css-20261102` | [#44](https://github.com/Abnernoa97/havana-nice-cloud/pull/44) |
+| `cleanup/havana-cloud-old-upload-review-css-20261102` | [#45](https://github.com/Abnernoa97/havana-nice-cloud/pull/45) |
+| `cleanup/havana-cloud-obsolete-home-upload-css-20261102` | [#46](https://github.com/Abnernoa97/havana-nice-cloud/pull/46) |
+| `cleanup/havana-cloud-retired-recent-files-css-20261102` | [#47](https://github.com/Abnernoa97/havana-nice-cloud/pull/47) |
+| `cleanup/havana-cloud-obsolete-video-modal-css-20261102` | [#48](https://github.com/Abnernoa97/havana-nice-cloud/pull/48) |
+| `cleanup/havana-cloud-legacy-upload-home-css-20261102` | [#49](https://github.com/Abnernoa97/havana-nice-cloud/pull/49) |
+| `cleanup/havana-cloud-dead-profile-styles-20261102` | [#50](https://github.com/Abnernoa97/havana-nice-cloud/pull/50) |
+| `cleanup/havana-cloud-retired-folder-header-css-20261102` | [#51](https://github.com/Abnernoa97/havana-nice-cloud/pull/51) |
+
+**Bloqueo operativo comprobado:** la conexión GitHub disponible no ofrece acción `delete_ref` ni borrar rama. Intento anterior de [Actions #41495528549](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41495528549) solicitó `contents: write` pero terminó `HTTP 403 Resource not accessible by integration` **al primer `GET /repos/.../branches/main`**, antes de comprobar o eliminar refs. No es prueba de que una rama individual esté protegida; es fallo de acceso del token de ese workflow. No repetir un job de borrado sin corregir la credencial y aplicar lista de exclusión/confirmaciones.
+
+**Siguiente operación autorizable fuera de este conector:** abrir los PR #41–#51 ya fusionados en GitHub y utilizar **Delete branch** desde cada PR (o realizarlo mediante un navegador autenticado en Work); verificar después la ausencia de las 11 refs y el nuevo conteo GitHub. Antes de cada borrado, comprobar de nuevo el PR fusionado, la rama HEAD y las referencias. **No usar `update_ref`: mover no es eliminar.** Para prevenir futuras ramas de PR fusionados, GitHub Settings → General → Pull Requests → `Automatically delete head branches` (requiere operación con privilegios de administrador). Esta preferencia no elimina por sí sola todo el inventario histórico.
+
+**Estado a este corte:** **11 ramas revisadas para primera retirada; 0 ramas borradas**; `main` / Cloudflare Worker 406 y APK/caché/multimedia sin cambios funcionales.
+
+
 ### Grupo C — 15 ramas que sostienen 16 PR abiertos (NO eliminar)
 
 1. `feature/android-native-gallery-engine-01-20261020` — PR #39
