@@ -1,0 +1,52 @@
+# HAVANA CLOUD — non-deploying central checks for the one production trunk.
+# This workflow never deploys, publishes APKs, or uses production credentials.
+name: HAVANA CLOUD · Main quality gate (NO DEPLOY)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'worker/**'
+      - 'public/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'tsconfig*.json'
+      - 'vite.config.*'
+      - '.github/workflows/havana-cloud-main-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: havana-cloud-main-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-pwa-and-worker:
+    name: PWA + Worker types / regression / build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout the exact review commit
+        uses: actions/checkout@v4
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies (no cloud credentials)
+        run: npm install --no-audit --no-fund
+      - name: Check PWA TypeScript strictly
+        run: npx tsc --noEmit -p tsconfig.app.json
+      - name: Check Worker TypeScript strictly
+        run: npx tsc --noEmit -p tsconfig.worker.json
+      - name: Compile telemetry for isolated Node tests
+        run: ./node_modules/.bin/esbuild src/gallery-resource-telemetry.ts --bundle --platform=node --format=esm --outfile=src/gallery-resource-telemetry-test-build.mjs
+      - name: Run regression tests without real accounts
+        run: node --test tests/local-first-minimal-release.test.mjs tests/havana-nice-app-profile.test.mjs tests/gallery-resource-telemetry.test.mjs
+      - name: Compile PWA and Worker without deployment
+        run: npm run build
