@@ -1,5 +1,123 @@
 # 02 · INVENTARIO EXACTO DE RAMAS, PR Y WORKFLOWS
 
+## CORTE ACTUAL 2026-11-02 · AUDITORÍA COMPARATIVA DE 80 RAMAS
+
+**Fecha y fuente:** GitHub REST + comparación `main...<rama>` verificada individualmente en las 80 ramas adicionales. Línea base `main` `60f985d05c15536cd834d549c111864b4476c4bc`, producción Cloudflare HAVANA CLOUD **406**, QA Samsung **5/5** aceptada. **Este corte es de solo lectura de refs; no se ha eliminado ni movido rama alguna.**
+
+| Estado verificado | Nº | Interpretación / acción |
+|---|---:|---|
+| `main` productivo | 1 | **Protegido operacionalmente: no cambiar por depuración de ramas** |
+| Ramas `ahead_by=0`, ancestros de main | **42** | Sus commits ya son alcanzables desde main. **Candidatas de primera prioridad**, pero comprobar tags, backups y referencias externas antes de borrar. |
+| Ramas `ahead_by>0` asociadas a PR ya fusionados vía squash | **11** | Su SHA no está en la historia como commit idéntico, **pero la propuesta ya fue fusionada**. Confirmar los diffs y las referencias de cada PR antes de borrar. |
+| Ramas `ahead_by>0` con un PR abierto | **15** | **Conservar**: constituyen los heads de **16 PR abiertos**, uno de ellos con el mismo head que otro. No fusionar ni eliminar por lote. |
+| Ramas `ahead_by>0` sin PR abierto | **12** | **Cuarentena lógica, NO mover ni borrar**. Contienen commits propios, algunos pilotos o prototipos; auditoría individual pendiente. |
+| **TOTAL referencias** | **81** | 1 main + 80 ramas adicionales. **0 ramas eliminadas en este corte**. |
+
+### Grupo A — 42 ancestros sin commits exclusivos (prioridad para verificación final)
+
+1. `HAVANA-CLOUD-1` — `ahead_by=0`, rama actualmente detrás de `main`
+2. `android-hevc-fallback-20261007` — `ahead_by=0`, rama actualmente detrás de `main`
+3. `backup-main-before-local-first-release-20261012` — `ahead_by=0`, rama actualmente detrás de `main`
+4. `backup-main-before-pr30-20261013` — `ahead_by=0`, rama actualmente detrás de `main`
+5. `backup-main-before-pr31-20261013` — `ahead_by=0`, rama actualmente detrás de `main`
+6. `backup-main-before-pr32-20261013` — `ahead_by=0`, rama actualmente detrás de `main`
+7. `backup-main-before-pr33-20261013` — `ahead_by=0`, rama actualmente detrás de `main`
+8. `downloads-20261007` — `ahead_by=0`, rama actualmente detrás de `main`
+9. `drive-auto-sync-20261007` — `ahead_by=0`, rama actualmente detrás de `main`
+10. `drive-full-sync-20261007` — `ahead_by=0`, rama actualmente detrás de `main`
+11. `drive-sync-fast-blocks-20261007` — `ahead_by=0`, rama actualmente detrás de `main`
+12. `drive-sync-list-fix-20261007` — `ahead_by=0`, rama actualmente detrás de `main`
+13. `experimental-ai-sql-read-isolation` — `ahead_by=0`, rama actualmente detrás de `main`
+14. `experimental-cloudflare-usage-monitor` — `ahead_by=0`, rama actualmente detrás de `main`
+15. `experimental-drive-sync-catalog-snapshot` — `ahead_by=0`, rama actualmente detrás de `main`
+16. `experimental-idempotent-google-quota-refresh` — `ahead_by=0`, rama actualmente detrás de `main`
+17. `experimental-local-first-etag-save-06-07` — `ahead_by=0`, rama actualmente detrás de `main`
+18. `experimental-local-first-phase-01` — `ahead_by=0`, rama actualmente detrás de `main`
+19. `experimental-local-first-phase-02` — `ahead_by=0`, rama actualmente detrás de `main`
+20. `experimental-local-first-phase-03` — `ahead_by=0`, rama actualmente detrás de `main`
+21. `experimental-local-first-phase-04` — `ahead_by=0`, rama actualmente detrás de `main`
+22. `experimental-local-first-phase-05-01` — `ahead_by=0`, rama actualmente detrás de `main`
+23. `experimental-local-first-phase-05-02` — `ahead_by=0`, rama actualmente detrás de `main`
+24. `experimental-local-first-viewer-no-black-gap` — `ahead_by=0`, rama actualmente detrás de `main`
+25. `experimental-manual-ai-gallery-telemetry` — `ahead_by=0`, rama actualmente detrás de `main`
+26. `experimental-unified-cloud-diagnostics` — `ahead_by=0`, rama actualmente detrás de `main`
+27. `experimental-video-cache-one-file-recovery` — `ahead_by=0`, rama actualmente detrás de `main`
+28. `experimental-visual-index-quota-fix` — `ahead_by=0`, rama actualmente detrás de `main`
+29. `experimental-vivo-media3-surface-recovery` — `ahead_by=0`, rama actualmente detrás de `main`
+30. `experimental-vivo-specific-web-video-probe-20261012` — `ahead_by=0`, rama actualmente detrás de `main`
+31. `havana-cloud-3` — `ahead_by=0`, rama actualmente detrás de `main`
+32. `havana-nice-v2-cloud-bridge-lab` — `ahead_by=0`, rama actualmente detrás de `main`
+33. `local-first-catalog-etag-fallback-06-10` — `ahead_by=0`, rama actualmente detrás de `main`
+34. `local-first-drive-idle-freshness-06-08` — `ahead_by=0`, rama actualmente detrás de `main`
+35. `local-first-etag-response-diagnostics-06-09` — `ahead_by=0`, rama actualmente detrás de `main`
+36. `maintenance/prune-havana-cloud-merged-20261102` — `ahead_by=0`, rama actualmente detrás de `main`
+37. `profile-trash-20261007` — `ahead_by=0`, rama actualmente detrás de `main`
+38. `release-local-first-minimal-05-06` — `ahead_by=0`, rama actualmente detrás de `main`
+39. `trash-gallery-parity-20261007` — `ahead_by=0`, rama actualmente detrás de `main`
+40. `trash-viewer-speed-20261007` — `ahead_by=0`, rama actualmente detrás de `main`
+41. `video-diagnostics-20261007` — `ahead_by=0`, rama actualmente detrás de `main`
+42. `viewer-oneui-polish-20261007` — `ahead_by=0`, rama actualmente detrás de `main`
+
+### Grupo B — 11 ramas de propuestas ya fusionadas mediante squash
+
+1. `ci/havana-cloud-main-gate-20261102` — PR [#43](https://github.com/Abnernoa97/havana-nice-cloud/pull/43) fusionado; conserva historia original de la rama
+2. `cleanup/havana-cloud-dead-profile-styles-20261102` — PR [#50](https://github.com/Abnernoa97/havana-nice-cloud/pull/50) fusionado; conserva historia original de la rama
+3. `cleanup/havana-cloud-legacy-upload-home-css-20261102` — PR [#49](https://github.com/Abnernoa97/havana-nice-cloud/pull/49) fusionado; conserva historia original de la rama
+4. `cleanup/havana-cloud-obsolete-home-upload-css-20261102` — PR [#46](https://github.com/Abnernoa97/havana-nice-cloud/pull/46) fusionado; conserva historia original de la rama
+5. `cleanup/havana-cloud-obsolete-video-modal-css-20261102` — PR [#48](https://github.com/Abnernoa97/havana-nice-cloud/pull/48) fusionado; conserva historia original de la rama
+6. `cleanup/havana-cloud-old-upload-review-css-20261102` — PR [#45](https://github.com/Abnernoa97/havana-nice-cloud/pull/45) fusionado; conserva historia original de la rama
+7. `cleanup/havana-cloud-retired-folder-header-css-20261102` — PR [#51](https://github.com/Abnernoa97/havana-nice-cloud/pull/51) fusionado; conserva historia original de la rama
+8. `cleanup/havana-cloud-retired-recent-files-css-20261102` — PR [#47](https://github.com/Abnernoa97/havana-nice-cloud/pull/47) fusionado; conserva historia original de la rama
+9. `cleanup/havana-cloud-unused-profile-css-20261102` — PR [#44](https://github.com/Abnernoa97/havana-nice-cloud/pull/44) fusionado; conserva historia original de la rama
+10. `release/havana-cloud-css-qa-20261102` — PR [#41](https://github.com/Abnernoa97/havana-nice-cloud/pull/41) fusionado; conserva historia original de la rama
+11. `release/havana-cloud-types-qa-20261102` — PR [#42](https://github.com/Abnernoa97/havana-nice-cloud/pull/42) fusionado; conserva historia original de la rama
+
+### Grupo C — 15 ramas que sostienen 16 PR abiertos (NO eliminar)
+
+1. `feature/android-native-gallery-engine-01-20261020` — PR #39
+2. `fix-native-upload-recovery-20261016` — PR #36
+3. `audio-google-drive-complete-20261016` — PR #35
+4. `fix-folder-into-folder-android-drag-20261013` — PR #34
+5. `experimental-local-first-staging-preparation` — PR #28
+6. `experimental-local-first-integrated-validation` — PR #27, #26
+7. `experimental-local-first-phase-06-06` — PR #25
+8. `experimental-local-first-phase-06-05` — PR #24
+9. `experimental-local-first-phase-06-04` — PR #23
+10. `experimental-local-first-phase-06-03` — PR #22
+11. `experimental-local-first-phase-06-02` — PR #21
+12. `experimental-local-first-phase-06-01` — PR #20
+13. `experimental-local-first-phase-05-03` — PR #19
+14. `experimental-video-decoder-audit-one-file` — PR #17
+15. `experimental-android-video-reconnect-20261012` — PR #14
+
+### Grupo D — 12 divergentes sin PR abierto (NO eliminar sin revisión de código)
+
+1. `ai-picker-indexing-performance` — tiene commits exclusivos; pendiente análisis de su utilidad
+2. `android-duplicate-safe` — tiene commits exclusivos; pendiente análisis de su utilidad
+3. `audit/plan-maestro-unico-20261029` — tiene commits exclusivos; pendiente análisis de su utilidad
+4. `cloudflare-modern-runtime-20261007` — tiene commits exclusivos; pendiente análisis de su utilidad
+5. `create-folder-oneui-20261007` — tiene commits exclusivos; pendiente análisis de su utilidad
+6. `drive-master-folder-20261007` — tiene commits exclusivos; pendiente análisis de su utilidad
+7. `experimental-web-compatible-video-01` — tiene commits exclusivos; pendiente análisis de su utilidad
+8. `feature/hybrid-pwa-fluidity-01-20261020` — tiene commits exclusivos; pendiente análisis de su utilidad
+9. `feature/native-gallery-01-isolated-20261020` — tiene commits exclusivos; pendiente análisis de su utilidad
+10. `gen2-havana-cloud-home-plan-20261013` — tiene commits exclusivos; pendiente análisis de su utilidad
+11. `havana-cloud-2` — tiene commits exclusivos; pendiente análisis de su utilidad
+12. `semantic-visual-search-prototype` — tiene commits exclusivos; pendiente análisis de su utilidad
+
+### Bloqueadores reales y protocolo de retirada
+
+1. La conexión GitHub actual **no expone operación para borrar una referencia de rama**. `update_ref` solo mueve punteros y **NO equivale a eliminar**. No ejecutarlo para simular limpieza.
+2. Hubo un intento anterior de eliminación mediante GitHub Actions ([run 41495528549](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41495528549)), rechazado **403 antes de borrar refs**. No repetir la solución fallida sin corregir permisos y examinar auditoría de seguridad.
+3. Antes de eliminar del grupo A/B, verificar que no son referencias de release, workflow, deploy, respaldo o dependencia de PR base; preservar SHA y una recuperación verificable. Mantener los grupos C/D hasta decisión explícita de proyecto.
+4. **No utilizar `git reset`, mover refs a main, fusionar código viejo ni borrar archivos en `main` para “reducir” la cifra.** Esos procedimientos no eliminan ramas y pueden poner en riesgo el producto.
+5. Una limpieza real se considerará completada **solo** cuando GitHub confirme ausencia de las refs y se vuelva a contar el repositorio; la cantidad actual sigue siendo **81**.
+6. Revisar Cloudflare tras cualquier cambio documental: los archivos Markdown del Plan Maestro están excluidos del build; no tocar fotos, videos, sesiones, caché, Worker, PWA ni APK.
+
+**El inventario histórico de 2026-10-29 que sigue abajo se conserva como referencia temporal y NO reemplaza este corte.**
+
+---
+
 **NOTA DE VIGENCIA · 2026-11-02:** este inventario refleja el corte de 2026-10-29, NO una cantidad actual de ramas. Tres ramas de PR #41–#43 están fusionadas pero aún existen por `delete_branch_on_merge=false`. La ejecución GitHub Actions de eliminación automática 41495528549 fracasó con 403 ANTES de borrar refs; la rama temporal de mantenimiento fue restablecida al SHA de `main` para retirar el código privilegiado. Ninguna rama fue eliminada. Las 13 históricas del grupo 1 conservan `ahead_by=0` frente a `main` 398, pero no se retirarán a ciegas.
 
 **Origen:** API de GitHub, comparación de cada rama contra `main` `9e22460751a4de7e3b85aca8096752e1372eb14d`, 2026-10-29. Este archivo es inventario de **corte**, no lectura en tiempo real. Actualizarlo tras toda limpieza y conservar la comparación original.
