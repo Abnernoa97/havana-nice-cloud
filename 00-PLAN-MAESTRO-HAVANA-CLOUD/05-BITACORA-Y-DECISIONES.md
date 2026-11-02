@@ -1,0 +1,171 @@
+# 05 · BITÁCORA ÚNICA, DECISIONES Y EVIDENCIAS
+
+**Regla:** cada hito tachado en [01-TABLERO-MAESTRO.md](01-TABLERO-MAESTRO.md) requiere una entrada con prueba verificable. No crear nuevas bitácoras en otras ramas; actualizar siempre este documento.
+
+## Registro inicial (corte 2026-10-29)
+
+| Fecha | IDs | Tipo | Evidencia resumida | Estado |
+|---|---|---|---|---|
+| 2026-10-29 | G00-01, G01-01 | Lectura GitHub | Main `9e22460751a4de7e3b85aca8096752e1372eb14d`; 68 ramas, 26 divergentes, 40 históricas, 1 idéntica | **Auditoría documentada**, sin eliminar |
+| 2026-10-29 | G00-02, G00-03 | Lectura GitHub | 16 PR drafts abiertos, 24 workflows rastreados, 17 releases/15 drafts | **Auditoría documentada**, sin cerrar |
+| 2026-10-29 | G02-01, G04-01, G04-02 | Lectura Git | `main.tsx` 9.528 líneas; `style.css` 10.833; conteos preliminares de CSS; 24 workflows | **Auditoría documentada**, requiere análisis semántico |
+| 2026-10-29 | G03-01, G03-02 | Lectura Android | `com.havananice.cloud` versionCode 17 y código Media3/WorkManager en main | **Código documentado**, NO APK instalada certificada |
+| 2026-10-29 | G05-01, G05-02, G06-01, G06-02 | Lectura Cloudflare GET | Worker oficial, DO `GOOGLE_ACCOUNTS`; último deployment observado 2026-10-27 23:52:58 UTC; no binding R2 | **Configuración documentada**, sin cambios |
+| 2026-10-29 | G07-01, G07-02 | Lectura código | IndexedDB `hn-cloud-private-offline-v1`, Cache Storage `hn-cloud-private-photos-v1`, SW y Media3 | **Estructura documentada**, permanencia no medida |
+| 2026-10-29 | G08-01 | Evidencia del usuario | Oficial Vivo ≤1 s; NATIVO LAB 13–15 s a primera imagen y 30–40 s total | **Regresión reportada**, falta trazado instrumental |
+| 2026-10-29 | G09-01 | Lectura Android | UploadStore/Worker/Scheduler + OpenMultipleDocuments | **Estructura documentada**, requiere pruebas |
+| 2026-10-29 | G10-01, G10-02 | Lectura código | Semantic worker, IndexedDB y acción explícita de índice | **Estructura documentada**, consumo no certificado |
+| 2026-10-29 | G11-01, G12-01, G12-02 | Lectura GitHub/Cloudflare | Repo privado, Worker V2 separado del Worker oficial, espacio reservado en main | **Estructura documentada**, separación de datos no certificada físicamente |
+
+**Atención a los IDs:** esta tabla resume grupos de evidencias y no sustituye verificar casilla por casilla. Si aparece una discrepancia entre bitácora y tablero, prevalece el criterio de cierre del tablero; corregir ambos en el mismo PR.
+
+## Ola A ejecutada: trazabilidad y dependencias (2026-10-29)
+
+| ID | Resultado de SOLO LECTURA | Evidencia | Decisión |
+|---|---|---|---|
+| **G05-06** | Compilación automática GitHub → Cloudflare confirmada. `auto_build_enabled=true` en Worker `havana-nice-cloud`; trigger GitHub incluye `main`, `path_includes=["*"]`, `path_excludes=[]`, comandos `npm run build` + `npx wrangler deploy` | Cloudflare GET Workers Builds trigger de `havana-nice-cloud`; build `00874af9-caa9-447d-a9fc-a46b505937cf` successful, `build_trigger_source=push_event`, `branch=main`, commit `9e22460751a4de7e3b85aca8096752e1372eb14d` | **[x] Mecanismo confirmado.** No merge PR #40 antes del gate anti-deploy |
+| **G02-02** | Triggers de los **24** YAML `.github/workflows/` revisados: 22 branch-only manual/push y 2 Android `main` con publicación; ambos de APK usan `contents:write`. No PR main general web | Árbol y lecturas YAML GitHub en `main` SHA de corte | **[x] Matriz de triggers verificada**, no CI consolidada |
+| **G02-03 + G01-19** | **22** workflows nombran una rama antecedente histórica distinta; **18** históricas no citadas en los workflows; idéntica rama puente tampoco | Listado nominal en `02-RAMAS-PRS-Y-WORKFLOWS.md` apartado H | **[x] Dependencias de CI mapeadas; cero ramas archivadas** |
+| **G00-05** | Build y commit `main` identificados, último deploy Worker temporalmente coincidente; falta prueba directa de vinculación de ID de versión binaria/commit | Build ID anterior + despliegue Worker `6dc2be77-9520-4c48-967b-a7ee307d7314`, versión `a5165b9e-b952-42b3-9468-e86da0190a11` | **[ ] Sigue pendiente cierre exigente**: no afirmar correspondencia criptográfica sin artefacto verificable |
+| **G00-15** | GitHub indica `main.protected=false`; API rulesets respondió 403 con aviso de plan; API branch protection 403 por permisos de integración | GitHub GET rama/protección/rulesets (sin cambios) | **[ ] Buscar control alterno**, no exponer repo privado ni alterar permisos sin autorización |
+| **G00-14, G02-19** | El PR documental #40, si se fusiona a `main`, puede activar Workers Build/Deploy por `path_includes=["*"]`; no hay suite general de frontend+Worker obligatoria para PR en estos workflows | Cloudflare trigger + configuración YAML | **[ ] Gate anti-deploy y CI premerge pendientes** |
+| **Prioridad del propietario** | Dejar `NATIVO LAB` **hasta el final**, comenzar seguridad main/Cloudflare → CI → dependencias/ramas → backend/caché/web → piloto | Instrucción expresa 2026-10-29 | **Vigente**; cambio de orden documentado en 00-LEER-PRIMERO |
+
+**Estado de cambios ejecutables después de esta ola:** ningún Worker/archivo de app/APK/configuración fue cambiado; no se cerró PR, no se eliminó rama ni workflow. Solo documentación en PR #40 DRAFT.
+
+## Primer lote concreto de retirada — solo verificación (2026-10-29)
+
+- **G01-20 [x]:** se comprobaron 18 ramas antecesoras adicionales contra `main`; todas con `ahead_by=0`, sin vínculo nominal en el inventario de 40 PR (`state=all`), 24 YAML de workflow ni 17 releases. Lista exacta en `02-RAMAS-PRS-Y-WORKFLOWS.md` apartado I.
+- **13 ramas funcionales históricas:** primer lote de candidatos; **5 ramas `backup-...`** separadas hasta comprobar restauración. Antes de retirar cualquier ref, verificar tags y dependencias externas; no dar por hecho que `ahead_by=0` equivale a autorización destructiva.
+- **Capacidad de herramientas en esta conversación:** la conexión GitHub disponible no expone una acción de borrado de ramas, por lo que no se intentó simularlo moviendo referencias. Se necesita una ejecución GitHub validada por una herramienta con permiso para eliminar refs.
+- **Resultado físico:** 0 ramas, archivos, PR, releases, Workers o datos eliminados; `main` permanece igual. El progreso de 28/234 refleja comprobaciones y no la reducción de ramas.
+
+## Decisión del propietario — UNA SOLA LÍNEA (2026-10-29)
+
+**Prioridad rectora que prevalece sobre cualquier terminología anterior:** HAVANA CLOUD debe terminar con **un único `main` permanente, una sola aplicación/producto con clientes PWA y Android oficial, sin ramas paralelas vivas, pruebas que dependan de ramas abandonadas ni código zombie**. Las ramas auxiliares son transitorias: extraer lo útil, integrar de manera controlada o descartar y, tras comprobar consumidores y tener recuperación, **eliminar referencias sobrantes**; no reubicar basura ni dejar otras ramas principales.
+
+`Cloudflare` solo es la forma de publicar la nube cuando se actualiza `main`. La revisión de su despliegue evita accidentes; no es otra aplicación, rama o proyecto. **NATIVO LAB queda fuera del trabajo inicial y se resolverá al final.**
+
+Esto **no autoriza** borrar a ciegas las 67 referencias previas, porque 26 tienen commits exclusivos y 22 workflows citan ramas históricas. El objetivo final es eliminarlas efectivamente cuando sus dependencias estén resueltas. Estado actual: **0 ramas eliminadas, 0 cambios ejecutables en `main`**.
+
+## Decisiones arquitectónicas que se mantienen hasta revisión explícita
+
+| ADR | Decisión | Motivo | Puede cambiarse solo si… |
+|---|---|---|---|
+| ADR-001 | `main` es la referencia única del código productivo | Evitar múltiples producciones divergentes | Se acuerda migración total con rollback |
+| ADR-002 | No tocar la PWA/sesión/cachés oficiales por limpieza experimental | Datos y continuidad del usuario | Tests y aprobación de producto |
+| ADR-003 | La galería pública Android NO es almacenamiento de la nube | Privacidad y evitar duplicados | Requisito explícito y arquitectura nueva |
+| ADR-004 | Android oficial y NATIVO LAB son paquetes independientes | Preservar instalación oficial | Piloto validado y plan de migración |
+| ADR-005 | No llamar 'basura' a una rama antecesora sin verificar referencias | Git no modela consumidores externos | Se complete ficha de retirada |
+| ADR-006 | Las excepciones de HEVC permanecen bajo revisión, no borradas | Fallos reproducibles conocidos | Se pruebe una regla general |
+| ADR-007 | Cloudflare Worker oficial y HAVANA NICE V2-dev permanecen aislados | Datos/bindings/rutas diferentes | Contrato y autorización específicos |
+| ADR-008 | PR/CI en verde no implica autorización de publicar | Separación prueba vs producción | Gate final y aprobación |
+| ADR-009 | Un solo tablero gobierna toda la limpieza | Evitar planes contradictorios en chats | Se acuerde reemplazo y migración explícita |
+| ADR-010 | Un documento sin evidencia no puede marcarse [x] | Integridad del progreso | Nunca; regla fija |
+
+## Plantilla para cada cambio futuro
+
+Copiar una sola fila por intervención; enlazar commit y PR, sin publicar secretos:
+
+| Fecha/Hora | ID | Rama/PR | Qué se cambió | Por qué | Evidencia CI | Prueba física | Efectos negativos | Rollback ensayado | Autorización | Cierre |
+|---|---|---|---|---|---|---|---|---|---|---|
+| YYYY-MM-DD | Gxx-yy | enlace | descripción | razón | enlace o N/A | equipo/versión o N/A | ninguno o detalle | método + resultado | quién/alcance | pendiente/aceptado/revertido |
+
+## Registro de propuestas de retirada
+
+**Inicialmente ninguna eliminación aprobada.** Añadir propuestas así:
+
+| Tipo | Nombre exacto | Estado | Dependencias / PR / releases | Sustituto probado | Riesgo | Aprobación |
+|---|---|---|---|---|---|---|
+| Rama histórica | PENDIENTE | candidata, no aprobada | investigar | no determinado | desconocido | pendiente |
+| Workflow fase antigua | PENDIENTE | candidato, no aprobado | investigar | no determinado | pérdida de test | pendiente |
+| Excepción HEVC | PENDIENTE | candidato, no aprobado | usuario/códec | no determinado | reproducción | pendiente |
+| CSS repetido | PENDIENTE | candidato, no aprobado | JS/@media | no determinado | UI | pendiente |
+
+## Historial inicial del propio plan
+
+- 2026-10-29: creado **un único branch de documentación** `audit/plan-maestro-unico-20261029` desde SHA de `main` antes indicado. Directorio `00-PLAN-MAESTRO-HAVANA-CLOUD/`. Alcance exclusivo: archivos Markdown dentro del directorio. `main` y las apps no se modifican.
+- [PR #40 — PLAN MAESTRO ÚNICO](https://github.com/Abnernoa97/havana-nice-cloud/pull/40) abierto en **DRAFT** con **siete archivos Markdown y cero cambios fuera de este directorio**, comparados con main; no desplegado ni fusionado. A partir de su creación el repositorio tiene **69 ramas y 17 PR abiertos** (frente a 68 y 16 en la línea base).
+- El PR de aceptación de plan se mantiene **DRAFT**; fusionar solo después de comprobar que no dispara despliegue productivo no deseado. Ninguna limpieza de producción ha empezado.
+
+## 2026-11-02 — G00-14 · Primera barrera Cloudflare sin despliegue
+
+**Operación efectuada sobre configuración de CI/CD de Cloudflare únicamente; no sobre el Worker desplegado ni los datos.** Se leyó y verificó la configuración real del Worker oficial `havana-nice-cloud` (cuenta de Soloaplicaciones97). Se aplicó un PATCH parcial a Workers Builds `production_settings.path_excludes`, dejando exactamente `["00-PLAN-MAESTRO-HAVANA-CLOUD/*",".github/*","*.md"]`. Un GET posterior confirmó esos tres patrones, `path_includes:["*"]`, `auto_build_enabled:true`, repositorio `Abnernoa97/havana-nice-cloud` y rama `main` sin cambios. La configuración anterior de exclusiones era `[]`.
+
+**Qué protege:** una subida convencional cuyos únicos cambios son documentos del Plan Maestro, Markdown o archivos de `.github` ya no debería disparar Workers Builds por esos archivos. **Qué no protege:** un commit con archivos ejecutables fuera de esas rutas sí puede disparar el deploy automático; Cloudflare salta los filtros ante 0 archivos cambiados o 20+ commits o 3000+ archivos. Esta protección parcial no sustituye aprobación de publicación, pruebas reales, revisión de CI o recuperación efectiva de Cloudflare. Referencia técnica oficial: https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/.
+
+**Verificación:** la API reportó actualización correcta y lectura de vuelta idéntica. El despliegue del Worker observado sigue siendo el anterior `6dc2be77-9520-4c48-967b-a7ee307d7314` / versión `a5165b9e-b952-42b3-9468-e86da0190a11`; ninguna operación de deploy, rollback, fusión, edición del código de producción, limpieza de caché, APK ni borrado de datos fue ejecutada. **Rollback de configuración identificado, NO ensayado:** reponer `path_excludes:[]` mediante PATCH y verificar por GET.
+
+**Estado de G00-14: [ ] sigue abierto.** Falta ensayo controlado de commit solo documental sin deploy, ensayo de reversión de configuración y control específico para el paquete funcional de tres archivos. **G00-15: [ ] también abierto**, ya que la rama `main` no cuenta con protección GitHub efectiva. El PR #40 permanece Draft y NO debe fusionarse ni publicarse.
+
+## 2026-11-02 — Cobertura One UI ampliada a 28 escenarios, sin tocar producción
+
+**Cambio limitado al laboratorio del PR #40:** `00-PLAN-MAESTRO-HAVANA-CLOUD/qa/oneui-visual-compare.mjs` en commit [2d855d7](https://github.com/Abnernoa97/havana-nice-cloud/commit/2d855d71a06e653a34eab4a5c8e54ea4020e03b3). La comparación de CSS original `main` vs candidato aislado pasó de **8 a 28 escenarios** (7 estados: álbumes, interior, selección, menú, lista, búsqueda y visor; 4 vistas: 360×740, 390×844, 844×390 horizontal y 800×1000). Chromium produce capturas antes/después y diferencia de píxeles con datos 100 % ficticios. No se editó CSS productivo ni del laboratorio en esta ampliación.
+
+**Evidencia CI:** [GitHub Actions 41488644413](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41488644413). El paso «Compare synthetic One UI screens to main without user data» concluyó `success`; también concluyeron `success` los pasos de React interactivo, PWA/SW actualización y rollback local, release patch limpio, TypeScript React/Worker, regresión de código y compilación. **Resultado global verificado: `completed / success`**, los dos jobs (`visual-parity` e `isolated-validation`) terminaron exitosamente, con **28/28 escenarios sintéticos visuales idénticos**. Esta conclusión no certifica el uso en dispositivos reales. Esta comparación sigue siendo sintética: **no equivale a una prueba real del Samsung/WebView ni al rollback del Worker productivo.**
+
+**Hallazgo de depuración conservadora:** análisis estático del archivo `src/style.css` de la rama aislada (10 393 líneas) sin declaraciones de propiedad/valor idénticas en líneas consecutivas. No se borraron declaraciones por intuición, ni animaciones, gestos, cachés, archivos, Workflows, ramas o datos reales.
+
+**Seguridad:** PR #40 continúa `Draft`; `main` sigue en SHA `9e22460751a4de7e3b85aca8096752e1372eb14d`, sin merge ni despliegue. La ampliación de cobertura **no cierra hitos de aceptación**, pues faltan Android físico, protección efectiva y prueba integral de rollback.
+
+
+## 2026-11-02 — Ciclo real 397 aceptado / 398 publicado
+
+**Cierre de piloto CSS / versión 397:** el propietario reportó desde su Samsung **10/10 pruebas OK** (apertura PWA y sesión, álbumes, cuatro densidades, búsqueda, visor/deslizamiento, zoom/cierre, videos/controles, pulsación prolongada + selección múltiple, perfil/almacenamiento/papelera y fotos previamente offline sin Internet). Evidencia primaria: respuesta del usuario en ChatGPT 2026-11-02T17:29:11Z. **No es telemetría independiente**, sino aceptación manual reportada. PR [#41](https://github.com/Abnernoa97/havana-nice-cloud/pull/41) se publicó solo con `src/style.css`, eliminó 11 705 caracteres, commit `eab3ac2d7d1bf17dd80bb86ffd54e8072cf70f87`, Cloudflare Worker **397**, versión `ac41278c-4a61-428b-b0d7-41265345db03`, 100 %. Esta es la línea de recuperación de la siguiente entrega. No hubo borrado de archivos privados ni cachés.
+
+**Segundo ciclo — correcciones estáticas de tipos:** PR [#42](https://github.com/Abnernoa97/havana-nice-cloud/pull/42), 2 archivos fuente, cuatro reemplazos de línea exactos, 3 en `src/main.tsx` y 1 en `src/ai-similarity.worker.ts`. Se replicaron exclusivamente cambios ya presentes en el laboratorio y probados juntos en [Actions 41488644413](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41488644413) (`completed/success`). Sin modificaciones a `src/style.css`, `public/sw.js`, `worker/index.ts`, `wrangler.jsonc`, configuración de R2/Drive o APK. Commit main `925731dacdcf3de38393073a5d800eb7fd922f91`. Cloudflare Workers Builds `1a48ca67-2b91-49d6-8dce-96c5abfd4288` `success`, Deployment `eb6dc7ce-37b6-4a91-bbde-859ecdd03350`, Worker **398** `5a82c241-8f87-45e2-83c0-72ea927833bd`, 100 %.
+
+**Estado exacto:** `397` validada por el usuario **10/10**. `398` **publicada** y validada por compilación/Cloudflare, pero **aún no aceptada en Samsung real**. Se solicita mini QA focalizado en listado/cuadrícula, pinza/zoom, navegación por carpetas, selección múltiple y video; comprobar caché offline sin borrar datos. Si detecta regresión, volver a 397 mediante rollback del Worker, sin borrar la caché; **rollback real todavía NO ensayado**. No marcar G04/G14 cerrado antes de satisfacer el criterio completo del tablero. PR #40 sigue Draft y su workflow temporal sigue fuera del main. Las ramas auxiliares se consideran temporales, sin borrado prematuro ni cierre del plan maestro.
+
+## 2026-11-02 — Aceptación física Samsung: versión 398 (7/7)
+
+**Confirmación del propietario:** 2026-11-02T17:36:08Z, reporte de siete comprobaciones **OK** en HAVANA CLOUD 398 instalada/abierta en su Samsung:
+1. Apertura PWA, sesión y álbumes correctos.
+2. Densidades Lista/Grande/Mediana/Pequeña y gesto de pinza para variar cuadrícula.
+3. Navegación de carpetas y búsqueda.
+4. Pulsación prolongada para selección múltiple y cancelación.
+5. Visor: swipe, zoom y regreso.
+6. Reproducción de videos.
+7. Fotos previamente descargadas disponibles sin Internet.
+
+**Trazabilidad del servidor comprobada después del reporte:** Cloudflare Worker **398** sigue desplegado al **100 %**, deployment `eb6dc7ce-37b6-4a91-bbde-859ecdd03350`, version `5a82c241-8f87-45e2-83c0-72ea927833bd`. Build `1a48ca67-2b91-49d6-8dce-96c5abfd4288` = `success`, commit de `main` `925731dacdcf3de38393073a5d800eb7fd922f91`, sin commits productivos posteriores. PR #42 fusionado; PR #40 todavía Draft sin fusión.
+
+**Decisión de aceptación:** 397 = 10/10 y 398 = 7/7 en pruebas físicas **reportadas por el usuario**. Se aprueba la regresión focalizada del segundo release. Se mantiene intacta la producción tras este control; no se hace rollback, no se borra caché, datos, fotos o ramas, no se instala APK y no se inicia automáticamente el siguiente release. **Criterio de cierre del tablero:** esto NO equivale a cerrar el proyecto ni a afirmar rollback real ensayado, telemetría independiente, prueba de carga ni todas las rutas del dispositivo.
+
+## 2026-11-02 — Auditoría de recuperación y 13 ramas antecesoras tras la aceptación de 398
+
+**Producción y continuidad:** `main` `925731dacdcf3de38393073a5d800eb7fd922f91`, Worker oficial `havana-nice-cloud` versión **398** (`5a82c241-8f87-45e2-83c0-72ea927833bd`) deployment `eb6dc7ce-37b6-4a91-bbde-859ecdd03350`, 100 %. La versión **397** anterior (`ac41278c-4a61-428b-b0d7-41265345db03`) sigue disponible vía Cloudflare Versions GET, con deployment anterior `790f5baf-0d78-4a2b-ac81-1c18811a1603`. **No se ejecutó rollback real**, aunque ambos objetos de versión existen. Pruebas en Samsung reportadas por el usuario: 397 **10/10** y 398 **7/7**. Dejar 398 activa.
+
+**Protección:** `main.protected=false`; no gate obligatorio de PR verificado. Cloudflare Workers Builds conserva `auto_build_enabled:true` enlazado a `main`, con `npm run build`, `npx wrangler deploy`. Filtros actuales `path_includes:["*"]`, `path_excludes:["00-PLAN-MAESTRO-HAVANA-CLOUD/*",".github/*","*.md"]`: mitigación parcial para documentos, no barrera para código. No se alteró esta configuración en esta auditoría. **No activar ningún merge o limpieza destructiva de forma automática**.
+
+**PR #40 requiere corrección del alcance antes de cualquier integración:** los hashes de `src/style.css`, `src/main.tsx` y `src/ai-similarity.worker.ts` son **exactamente iguales** entre `main` actual y rama de auditoría. Los cambios funcionales originales ya entraron por PR #41 y #42 y fueron aprobados físicamente. Sin embargo, GitHub muestra todavía esos archivos en la comparación histórica de PR #40 porque parte de su ancestro `9e224607...`, y el PR también incluye un workflow temporal y cinco scripts QA. **No fusionar PR #40 entero.** El preflight original QA mantiene pin antiguo `9e224607...`, por lo que no debe tratarse como prueba válida para futuras versiones de `main` sin actualizar sus garantías.
+
+**Ramas históricas candidatas:** se volvieron a contrastar **13** refs del Grupo 1 de `02-RAMAS-PRS-Y-WORKFLOWS.md` con el `main` **398** mediante compare real: en las 13, `ahead_by=0` y `status=behind`, por tanto no tienen commits exclusivos que main no alcance. Los 42 PR accesibles no apuntan a estas ramas como head/base. GitHub tiene dos tags directos accesibles, `android-diagnostic` y `android-latest`, no referidos por nombre a ellas; 17 releases consultados no tienen `target_commitish` directo igual a ninguna de las 13. El inventario documentado ya indica que los 24 YAML de main, leídos en corte previo, no nombraban a estas 13; **no se completó una segunda relectura en esta operación**. Faltan comprobar referencias externas/dispositivos/backup y ejecutar eliminación real con permiso/herramienta habilitada. **Cero ramas eliminadas.**
+
+**Conteo GitHub más reciente:** listado de ramas del repo devolvió **71** entradas, comparado con 69 del corte anterior; se deben a las ramas temporales de las publicaciones 397 y 398 que aún conservan sus refs. Ambas PR #41 y #42 están fusionadas; no debe confundirse PR cerrado con rama eliminada. Plan pendiente: revisar limpieza de esas dos refs temporales y de las 13 históricas cuando esté disponible la capacidad GitHub de borrar ramas y exista autorización de retirada por lote. No se movió ningún ref ni se tocó producción.
+
+**Próximo control eficaz recomendado:** trasladar de forma limpia las comprobaciones útiles del laboratorio a CI de PR que opere sobre `main` actual sin publicar, sin importar el workflow temporal de PR #40 ni multiplicar flujos obsoletos. GitHub branch protection y pruebas de restauración todavía bloquean cierre de G00-08/14/15, G02-19 y G14.
+
+## 2026-11-02 — CI central de main instalada y probada sin despliegue
+
+**CI entregada y fusionada:** PR [#43](https://github.com/Abnernoa97/havana-nice-cloud/pull/43) fusionado por squash en `main` commit `6d5e2f6aaf559dd3812e685907c57988bdd118d7`. Cambió **exactamente un archivo**, `.github/workflows/havana-cloud-main-ci.yml` (52 líneas agregadas), sin modificación de código, configuración de Worker ni assets productivos. Ejecuta en cada `pull_request` hacia `main` y en `push` relevantes a `main` (y manual) una verificación aislada de TypeScript PWA/Worker, compilación de telemetría, tests de regresión Node, `npm run build`. Node 22, `permissions:contents:read`, sin tokens secretos, APK ni `wrangler deploy`. Sin `package-lock.json`: se usa `npm install`; futuras auditorías deben revisar reproducibilidad de dependencias `latest` antes de declarar gates herméticos.
+
+**Evidencia ejecutada en GitHub Actions:** [PR CI #41494162949](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41494162949) `completed/success`; [post-merge main CI #41494364259](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41494364259) `completed/success`. En ambos casos 0 pasos de fallo. No simular que esto demuestra Android físico, ni prueba full browser, ni reproducción real de medios.
+
+**No publicación confirmada:** después del merge solo del workflow, Cloudflare Workers Builds siguió mostrando como último build `925731dacdcf3de38393073a5d800eb7fd922f91` (entrega v398) y como último deployment el `eb6dc7ce-37b6-4a91-bbde-859ecdd03350` / Worker 398 (`5a82c241-8f87-45e2-83c0-72ea927833bd`, 100 %). La exclusión `.github/*` de los Build Watch Paths evitó el deploy en esta operación específica. No se modificaron sesiones, archivos multimedia, caché, APK ni almacenamiento.
+
+**LIMITACIÓN IMPORTANTE:** GitHub `main.protected=false`. Aunque toda propuesta PR hacia main dispara CI, GitHub **todavía permite fusionar sin esperar/pass de CI**. Por ello G02-19 **parcial**: CI disponible, no obligatoria; G02-04 y G00-15 siguen abiertos. G00-14 **parcial**: exclusion workflow-only verificada sin deploy; rollback real del filtro aún sin ensayar y las excepciones Cloudflare de push siguen aplicando. No afirmar que la aplicación ahora tiene barrera infalible o deploy condicionado a CI.
+
+**Nuevo dato de limpieza verificado:** GET del repositorio confirmó `delete_branch_on_merge:false`. Por tanto, el squash/merge de #41, #42 y #43 **no eliminó** las ramas temporales: el listado actual contiene **72 ramas**, incluyendo `release/havana-cloud-css-qa-20261102`, `release/havana-cloud-types-qa-20261102`, `ci/havana-cloud-main-gate-20261102` y `audit/plan-maestro-unico-20261029`. Activar eliminación automática al fusionar requeriría un cambio administrativo y revisión de posibles consumidores; no se realizó.
+
+**Retiro de ramas:** no se borró ninguna referencia en este ciclo. Para las 13 históricas se habían confirmado `ahead_by=0`, pero faltan revisar consumidores externos y una herramienta autorizada que elimine refs, que esta conexión GitHub no expone. Las ramas auxiliares de releases 397/398 y CI 43 son transitorias, pendientes de eliminación de refs tras verificar dependencias. Mantener PR #40 Draft en HOLD, código original ya igual a main. Objetivo final sigue siendo un único `main` productivo, sin ensuciarlo con workflows del laboratorio.
+
+## 2026-11-02 — Plan Maestro consolidado en el único main y bloqueo de borrado de refs
+
+**Versión estable:** Worker 398, versión `5a82c241-8f87-45e2-83c0-72ea927833bd`, 100 %; commit de código `925731dacdcf3de38393073a5d800eb7fd922f91`; CI central `.github/workflows/havana-cloud-main-ci.yml` en `main` commit `6d5e2f6aaf559dd3812e685907c57988bdd118d7`, GitHub Actions PR 41494162949 y main 41494364259 ambas `success`. El propietario aprobó 397 (10/10) y 398 (7/7). El workflow documental no se diseñó para desplegar.
+
+**Control obligatorio de main — bloqueado por capacidades:** GitHub GET `/branches/main/protection` devolvió 403 `Resource not accessible by integration`; GET `/rulesets` devolvió 403 `Upgrade to GitHub Pro or make this repository public`. El repo sigue privado, en plan gratuito; no compra, no exposición ni falso estado de protección. La CI automática es útil y probada, pero no bloquea fusiones sin las reglas efectivas. No intentar rodear esa restricción por acciones privilegiadas no verificadas.
+
+**Intento de limpieza de ramas — fracaso seguro, SIN BORRADOS:** tras verificar PR #41, #42 y #43 `merged=true`, ausencia de PR abiertos y releases que las referencien, e igualdad exacta de hashes de sus cuatro archivos cambiados con `main`, se intentó un único workflow temporal en rama `maintenance/prune-havana-cloud-merged-20261102` con comprobaciones ANTES de cualquier eliminación. Acción [41495528549](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41495528549) devolvió 403 `Resource not accessible by integration` en su primera lectura de GitHub API y se detuvo sin ejecutar ninguna eliminación. Su rama se restableció por `update_ref` con lease al commit `main` `6d5e2f6aaf559dd3812e685907c57988bdd118d7`, por lo que el workflow privilegiado ya NO forma parte del contenido de esa rama; verificado el SHA exacto. Aún quedan las refs temporales, incluida la rama de mantenimiento que ahora apunta a `main`; eliminar requiere capacidad GitHub adecuada o interfaz humana autorizada, sin trucos que solo cambien el nombre. El borrado no se considera completado.
+
+**Decisión de consolidación:** los siete documentos Markdown `00-PLAN-MAESTRO-HAVANA-CLOUD/00–06` se copian al único `main` oficial mediante un commit exclusivamente documental; no se copian los scripts QA ni el workflow temporal del PR #40, que permanece en historial/laboratorio. El objetivo es dejar una sola fuente de verdad en el tronco, sin abrir otra rama permanente. El PR #40 se cerrará como sustituido después de verificar que su documentación llegó a `main`. Se confirmará que Cloudflare conservó Worker 398. El estado de GitHub branch protection y eliminación de ramas sigue como pendiente, no se maquillará.
