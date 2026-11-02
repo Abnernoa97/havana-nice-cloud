@@ -156,7 +156,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest | WorkerImageRequest>) => {
     void handleFingerprintRequest(event.data);
     return;
   }
-  const { items, fingerprints } = event.data;
+  const { items, fingerprints } = event.data as WorkerRequest;
 
   const candidates = items.filter((item) => {
     const fingerprint = fingerprints[item.key];
