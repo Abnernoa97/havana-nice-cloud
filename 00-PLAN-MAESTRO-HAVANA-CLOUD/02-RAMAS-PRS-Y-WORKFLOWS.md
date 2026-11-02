@@ -1,5 +1,20 @@
 # 02 · INVENTARIO EXACTO DE RAMAS, PR Y WORKFLOWS
 
+## RESULTADO REAL 2026-11-02 — 11 ramas fusionadas eliminadas, 70 ramas restantes
+
+**Estado posterior comprobado:** **70 ramas en GitHub, contando `main`**. Se eliminaron **11 ramas reales** (grupo B del inventario anterior, PR #41 a #51). En cada caso se verificó PR fusionado, SHA exacto de rama, rama desprotegida, ausencia de PR abiertos dependientes y ausencia de releases con `target_commitish` igual a la rama. También se comprobaron previamente los 25 workflows actuales, sin referencias literales a estas 11 ramas.
+
+- **Primer borrado piloto:** `cleanup/havana-cloud-retired-folder-header-css-20261102` (PR #51), SHA `8b650c253eb8aad81bf9e7d120924617bc5487a3`. Simulación [#41523495311](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41523495311) satisfactoria; eliminación [#41523612476](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41523612476) con `DELETE_CONFIRMED`.
+- **Segundo lote, otras 10 ramas:** simulación [#41523943231](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41523943231) satisfactoria; eliminación [#41524049933](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41524049933) `completed/success`, diez confirmaciones `DELETE_CONFIRMED`.
+- **Segunda verificación independiente:** inventario GitHub API = 70 ramas, **0 de las 11 refs eliminadas siguen presentes**; se mantienen los **16 PR abiertos**. `main` antes de documentar = `306a6c11c08b0e7ad945e8181989940435902305`, sin modificaciones ejecutables; HAVANA CLOUD Worker **406** = id `27594ccd-f5e4-4f03-9f69-72ea100a81c7`, 100 % del tráfico y build original aprobado.
+- **Acceso restaurado con método AbnerOS:** GitHub Actions de mantenimiento utiliza exclusivamente `GITHUB_TOKEN` automático y permisos explícitos `contents: write`, `pull-requests: read`. Prueba de lectura [#41523223825](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41523223825) aprobada 4/4; **ningún token personal ni integración privada adicional creada**. El 403 anterior no se reproduce en la nueva configuración, aunque no se ha demostrado su causa histórica exacta.
+- **Inventario posterior:** quedan **41 ramas ancestrales** (`ahead_by=0` verificadas anteriormente; la rama temporal de mantenimiento se convirtió en divergente al añadir los workflows), **15 ramas de 16 PR abiertos**, **12 divergentes con trabajo exclusivo y sin PR abierto**, y **1 rama temporal de mantenimiento** para futuras podas = **69 ramas adicionales + `main`**. Antes de cualquier otro lote revalidar esta clasificación frente al nuevo `main`.
+- **Protección:** no fusionar estos workflows al `main`; no tocar APK, backend, Worker, PWA, fotografías, videos, sesiones ni caché. El siguiente lote de 41 ramas históricas requiere comprobaciones independientes de referencias externas y estrategia de recuperación; **no eliminar por cantidad solamente**.
+
+El bloque **CORTE ACTUAL 2026-11-02 — AUDITORÍA COMPARATIVA DE 80 RAMAS** que sigue a continuación describe el **estado anterior a la poda** y se conserva como evidencia histórica; no representa el conteo actual.
+
+---
+
 ## CORTE ACTUAL 2026-11-02 · AUDITORÍA COMPARATIVA DE 80 RAMAS
 
 **Fecha y fuente:** GitHub REST + comparación `main...<rama>` verificada individualmente en las 80 ramas adicionales. Línea base `main` `60f985d05c15536cd834d549c111864b4476c4bc`, producción Cloudflare HAVANA CLOUD **406**, QA Samsung **5/5** aceptada. **Este corte es de solo lectura de refs; no se ha eliminado ni movido rama alguna.**
