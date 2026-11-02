@@ -1,6 +1,6 @@
 # 05 · BITÁCORA ÚNICA, DECISIONES Y EVIDENCIAS
 
-**LECTURA VIGENTE:** la última entrada de esta bitácora es la fuente temporal más reciente; bloques 2026-10-29 y primeras horas del 2026-11-02 permanecen como historia de decisiones. Estado actual: main oficial, 57 ramas registradas antes de la rama temporal de este plan, 10 workflows, 16 PR draft, Worker 407. No usar los recuentos anteriores como actualidad.
+**LECTURA VIGENTE:** la última entrada de esta bitácora es la fuente temporal más reciente; bloques 2026-10-29 y primeras horas del 2026-11-02 permanecen como historia de decisiones. Estado operativo verificado antes de esta rama documental: main oficial, 54 ramas, 8 workflows, 16 PR draft, Worker 407. Ver últimas entradas para PR #59–60 y poda de seis refs. No usar los recuentos anteriores como actualidad.
 
 **Regla:** cada hito tachado en [01-TABLERO-MAESTRO.md](01-TABLERO-MAESTRO.md) requiere una entrada con prueba verificable. No crear nuevas bitácoras en otras ramas; actualizar siempre este documento.
 
@@ -384,3 +384,24 @@ Se verificó que después de PATCH el último deployment continuaba siendo 407; 
 **Criterios pendientes:** (a) push de prueba exclusivamente `tests/`, confirmar build omitido sin desplegar; (b) confirmar que cambios ejecutables sigan permitidos bajo la política de publicación correspondiente; (c) conciliación y cierre solo de hitos G00/G02 si se cumplen íntegramente criterios de rollback/protección; (d) QA físico Samsung de 407. **NATIVO LAB reservado al último tramo.**
 
 **Alcance:** solo configuración del filtro de CI/CD en Cloudflare y cambios documentales del Plan Maestro. No modificación de medios, contraseñas, OAuth, cuentas, caché, Worker funcional, PWA, Android oficial o Google Drive.
+
+## 2026-11-02 — PR #59: ensayo real de ruta `tests/*` sin despliegue
+
+**Ensayo acotado:** [PR #59](https://github.com/Abnernoa97/havana-nice-cloud/pull/59) añadió una línea de comentario a `tests/native-video-cache-recovery.test.mjs`; 0 cambios funcionales, 0 aserciones alteradas, 0 archivos adicionales. [GitHub CI #41538814007](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41538814007) ambos jobs success. Tras merge `1b9dd9f4b26eb6e6195c4a7487dfefff9a9e1332`, API Cloudflare confirmó que la última compilación siguió siendo `878e0b85-9da2-47fe-a21c-aae0fba81dde` y último deployment Worker 407 `12316327-217c-46ca-a74b-3c6fcb14e540`. **Compuerta de exclusión `tests/*` validada con un push real.** Todavía no se ensayó un cambio de código funcional deliberado, que sí se espera active build.
+
+## 2026-11-02 — PR #60: consolidadas cuotas y seguridad de monitor; quedan ocho workflows
+
+**Trabajo realizado:** [PR #60](https://github.com/Abnernoa97/havana-nice-cloud/pull/60). El workflow experimental `account-quota-etag-ci.yml` validaba idempotencia, fuente de cuotas y lógica antigua ETag; `cloudflare-monitor-ci.yml` aseguraba auth, Same Origin y secreto no expuesto. Unidad y compilación ya corrían en CI central. Sus guardas de fuente se preservaron en `tests/cloudflare-core-contracts.test.mjs`, adaptando el ETag al helper actual `clientHasCurrentCatalogVersion`. Se añadieron 2 tests de contrato (1 archivo nuevo) al gate central y eliminaron 2 YAML antiguos; no se editó runtime. [CI #41539260279](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41539260279) 2/2 jobs success. Main squash `b78e2cde9b034be0a5b9dc13fdffa7f25c7742ba`. Resultado: **8 workflows exactos** (CI PWA/Worker, Android APK oficial y seis experimentales históricos). 16 PR draft originales permanecen sin tocar.
+
+## 2026-11-02 — Verificación y retirada de seis referencias de PR #55–60
+
+**Procedimiento reutilizado de mantenimiento aislado:** se añadió temporalmente un workflow únicamente a rama `maintenance/prune-havana-cloud-merged-20261102` (NO a `main`); permisos de GitHub solo para API refs. Simulación [#41539724811](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41539724811) aprobó 6/6 `VERIFIED`, `DRY_RUN_OK`; no borró ninguna rama. Luego mismo YAML pasó de `DELETE_ENABLED=no` a `yes`, sin otros cambios, y la ejecución [#41539812668](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41539812668) registró seis `DELETE_CONFIRMED`:
+- `cleanup/havana-cloud-retire-duplicated-workflows-20261102` (#55)
+- `cleanup/havana-cloud-integrate-native-video-cache-ci-20261102` (#56)
+- `cleanup/havana-cloud-retire-outdated-diagnostic-apk-20261102` (#57)
+- `maintenance/havana-cloud-master-plan-live-sync-20261102` (#58)
+- `maintenance/havana-cloud-test-path-exclusion-20261102` (#59)
+- `cleanup/havana-cloud-fold-quota-monitor-gates-20261102` (#60).
+
+Verificación posterior de GitHub API: las seis referencias ausentes y **54 ramas totales**, después de 60. El commit `main` no cambió durante esa poda, permaneció `b78e2cde9b034be0a5b9dc13fdffa7f25c7742ba`. **No se borraron backups, Nativo Lab, tags, releases, PR abiertos ni código ejecutable.** Esta actualización documental usa una rama temporal adicional que debe cerrarse/retirarse después de merge. El objetivo 1 tronco continúa abierto por ramas históricas, no confundir 54 referencias con 54 aplicaciones.
+

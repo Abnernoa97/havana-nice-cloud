@@ -1,20 +1,22 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
-## CORTE OPERATIVO VERIFICADO · 2026-11-02 · POSTERIOR A PR #57
+## CORTE OPERATIVO VERIFICADO · 2026-11-02 · POSTERIOR A PR #60 Y PODA DE SEIS RAMAS
 
-| Componente | Estado real | Criterio pendiente |
+| Componente | Estado real | Pendiente |
 |---|---|---|
-| Tronco oficial | `main` único, SHA de corte `a37a4d10590ab69dd53513b3878b5c135009659a` | Protección obligatoria no disponible/verificada (`protected=false`) |
-| Ramas | 57 existentes (incluye 3 temporales de PR #55–57); 27 referencias históricas eliminadas previamente, 3 temporales nuevas | Resolver 16 PR drafts y referencias sin uso; cerrar temporales de forma controlada |
-| Workflows | **10**: 1 CI central, 1 APK oficial, 8 históricos experimentales | Portar aserciones exclusivas antes de retirar otros |
-| Pruebas CI | 2 jobs; **19 archivos de suites** (3 de base + 15 históricos + 1 recuperación video); PR #56 CI `41534182041` exitoso, PR #57 CI `41534510363` exitoso | Asegurar cobertura en futuro sin falsos positivos ni pérdida de tests |
-| Cloudflare | Worker 407 `926b0b17-abcc-4233-9744-86602ef96520`, despliegue 100 %, build vinculado a commit `8cb9a91e` | QA físico de versión 407; última aceptación Samsung 406 (5/5) |
-| Control anti-despliegue | Excluidos `00-PLAN-MAESTRO-HAVANA-CLOUD/*`, `.github/*`, `*.md`, **`tests/*`** desde 2026-11-02T22:30:51Z; confirmación GET sin nuevo deploy | Ensayo de push exclusivamente tests y control con cambios de aplicación |
-| Integridad de runtime | PR #55–57 no editaron `src/`, `worker/`, `android/`, `public/` | Revisión exhaustiva del código restante, no darla por terminada |
+| Tronco oficial | `main` único, SHA `b78e2cde9b034be0a5b9dc13fdffa7f25c7742ba` antes de esta actualización documental | Protección obligatoria GitHub `protected=false`; rulesets en repo privado requieren plan, no pagar ni abrir repo |
+| Ramas | **54** existentes tras seis eliminaciones confirmadas de heads PR #55–60; rama temporal del presente plan no incluida en ese corte | Resolver otras refs antiguas, PR abiertos y retirar esta rama documental tras merge |
+| PR | **16 abiertos**, todos draft | Revisar cada uno por dependencia, sin merge/close masivo |
+| Workflows | **8** = 1 CI central + 1 Android APK oficial + 6 históricos | Portar validaciones exclusivas antes de eliminar más |
+| Pruebas CI | 2 jobs, **20 archivos de suites** (3 base + 15 históricas + video-cache + cloudflare-core); PR #60 CI `41539260279` verde | Cubrir seis CI históricos y proteger el release Android |
+| Cloudflare | Worker **407**, `926b0b17-abcc-4233-9744-86602ef96520`, 100 % del tráfico; build anterior vinculado a commit `8cb9a91e` | QA físico 407; Samsung 406 aprobado 5/5 |
+| Control anti-despliegue | `path_excludes` incluye **`tests/*`**; PR #59 test-only fusionado, no generó nuevo build/version | Falta un ensayo positivo de despliegue funcional controlado; no provocar una versión solo por esta auditoría |
+| Poda reciente | Dry-run #41539724811 + ejecución #41539812668, seis `DELETE_CONFIRMED`, `main` inalterado | Reconciliar refs históricos aún pendientes |
+| Integridad de runtime | PR #55–60 afectan exclusivamente CI/tests/docs; ninguna edición de `src/`, `worker/`, `android/`, `public/` | QA funcional futura y revisión de deuda real |
 
 **Recuento del tablero:** 234 casillas definidas; **28 [x]** y **206 [ ]** tal como figuran en este documento. **No equivalen al porcentaje real de limpieza funcional**: se mantienen abiertos los criterios que requieren QA, rollback, protección o cerrar todas las ramas/PR. No tachar por el solo hecho de que un workflow haya desaparecido. Los inventarios viejos que siguen son cortes históricos.
 
-**Siguiente orden obligatorio:** (1) ensayar filtro anti-despliegue sin afectar producción; (2) verificar una forma gratuita y real de proteger `main`; (3) completar consolidación de workflows especiales; (4) clasificar y retirar ramas temporales/PR solo sin referencias; (5) depurar código real y revisar NATIVO LAB al final.
+**Siguiente orden obligatorio:** (1) buscar protección alternativa de `main` sin exponer repositorio; (2) completar cobertura de seis workflows históricos, conservar Android oficial; (3) clasificar 16 PR y demás ramas con dependencias; (4) depurar código real con QA; (5) NATIVO LAB solo al final.
 
 
 **CORTE HISTÓRICO · 2026-11-02 · AUDITORÍA DE 21 WORKFLOWS COMPLETA:** 21 workflows históricos auditados individualmente: **4 duplicados eliminados** tras portar y ejecutar sus tests en el CI principal (PR #53 y #54, ambos con CI 2/2 verde), **17 conservados por aserciones especiales, snapshots históricos, controles de seguridad o compilación Android**. **20 workflows** actuales = 1 CI PWA+Worker central (dos jobs, 18 suites de archivos de tests) + 17 históricos + 2 Android. Ramas: **81 iniciales → 54 actuales**, **27 eliminadas realmente**, incluidas seis refs del último lote con SHA fijado y simulación previa. **16 PR abiertos intactos, Worker 406 al 100 %.** No se ha editado ningún archivo ejecutable y no se ha publicado una versión nueva. Un test histórico de recuperación de video aún usa un ancla obsoleta y queda retenido, NO se modifica runtime para ajustarlo. La matriz completa y decisiones por workflow están en [02](02-RAMAS-PRS-Y-WORKFLOWS.md) y el rastro en [05](05-BITACORA-Y-DECISIONES.md). El tablero de hitos y recuentos antiguos que sigue es histórico; se mantienen los pendientes hasta concluir sus criterios.
