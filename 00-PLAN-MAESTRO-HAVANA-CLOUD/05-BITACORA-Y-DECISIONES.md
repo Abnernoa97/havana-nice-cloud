@@ -432,3 +432,15 @@ Verificación posterior de GitHub API: las seis referencias ausentes y **54 rama
 **Evidencia:** dry-run [#41543819408](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41543819408) `success` y `DRY_RUN_OK`; ejecución definitiva [#41543910513](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41543910513) `success`, `DELETE_CONFIRMED`; reconsulta de GitHub confirmó **42 ramas** y la SHA intacta de `main`. No se editaron fuentes de la app, Worker, sesiones, caché, medios, credenciales ni APK.
 
 **Regla de continuidad:** no fusionar, retirar ni cerrar las ocho ramas aún divergentes por simple antigüedad. Priorizar comparación de contratos/historial de cambios, pruebas automatizadas y QA físico cuando impacten la PWA/Android. Documentación actualizada en una rama temporal que debe retirarse tras integrar.
+
+## 2026-11-02 · Auditoría completa de 16 PR abiertos: 8 archivados y 8 activos
+
+**Punto de inicio:** 16 PR abiertos, todos draft, y 42 ramas. Se leyeron descripción, base/head, archivos modificados y dependencias en GitHub. Se clasificaron 10 propuestas Local First (#19–28) y 6 propuestas independientes: #39, #36, #35, #34, #17 y #14. Ninguna se había integrado a producción por aprobar esta limpieza.
+
+**Prueba concreta:** PR #26 y PR #27 comparten exactamente head SHA `2a52870133df42078bbb9100fc02e50049102680`; su diferencia es la base. Las ramas de #19–24 son ancestros directos de #27 (comparación `behind_by=0`). La rama #25 tiene una corrección exclusiva **solo de workflow** `fetch-depth: 0`, commit `70234de9f96b46ea42c05b466d490cb5f85f59bb`. Se inspeccionó el parche exacto, no hay cambio de código funcional adicional; se conserva el commit/branch y se dejó [nota de integración en PR #27](https://github.com/Abnernoa97/havana-nice-cloud/pull/27) para no perder la corrección del checkout.
+
+**Acciones reales:** se añadieron comentarios individuales y se cerraron administrativamente **#19, #20, #21, #22, #23, #24, #25, #26** como `superseded by #27` con `merged=false`. Todos siguen consultables y son reabribles, sin eliminar un solo ref, tag o release. GitHub confirmó que los ocho restantes **#39, #36, #35, #34, #28, #27, #17, #14** siguen **`draft=true`**. La rama de integración y la de staging no cambiaron; las ramas de fases siguen en GitHub.
+
+**No realizado:** ningún merge de código funcional, ninguna publicación PWA, APK, Cloudflare/Worker, cambios Google Drive, recuperación cache, sesiones, imágenes, videos, ni poda de ramas. Esto es orden administrativo/documentación y no significa que Local First esté verificado físicamente. 234 casillas permanecen idénticas.
+
+**Siguiente criterio:** auditar funcionalmente las ocho propuestas restantes comparándolas con la PWA/Android actuales; priorizar QA Worker 407 y la continuidad de cache offline antes de nuevas modificaciones en `main`. NATIVO LAB #39 permanece como última fase. El documento se prepara en rama temporal para integrar y luego retirar con SHA verificada.
