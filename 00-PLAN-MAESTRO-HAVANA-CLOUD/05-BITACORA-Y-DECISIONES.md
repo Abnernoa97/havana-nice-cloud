@@ -453,3 +453,12 @@ Verificación posterior de GitHub API: las seis referencias ausentes y **54 rama
 
 **Punto exacto:** cinco propuestas pendientes realmente distintas: arrastre visual de álbumes con fotos (#34), audio Drive (#35), reanudación WorkManager (#36), recuperación de red y errores Media3 (#14), NATIVO LAB (#39, último). Ninguno constituye permiso para actualizar la aplicación sin pruebas. Se mantienen 42 referencias de rama antes de la rama documental temporal, ocho workflows y el plan de 234 casillas. Worker 407 aún necesita QA físico; Samsung 406 es la última aceptación conocida.
 
+
+## 2026-11-02T23:57:13Z · HAVANA CLOUD 407 — prueba física Samsung aceptada (5/5)
+
+**Declaración recibida del propietario:** “HAVANA CLOUD 407 — prueba real en Samsung: las 5 pruebas OK. Sesión, vistas y búsqueda, fotos, videos y modo avión funcionan correctamente.”
+
+**Protocolo que se le pidió y aceptó íntegramente:** (1) conservar sesión, apertura y álbumes; (2) las cuatro vistas Lista/Grande/Mediana/Pequeña más búsqueda; (3) fotos completas, zoom, detalles y regreso; (4) videos a pantalla completa y controles; (5) abrir imágenes **guardadas previamente** en modo avión sin desinstalar, borrar datos o forzar una nueva Smart Offline Sync, y recuperar conexión. Las cinco pruebas reportadas como **OK**. El **último QA físico aceptado en Samsung pasa de 406 a 407**. Se documenta como test manual del usuario, no validación de todos los códecs, del HEVC Main10 de incidencia, del APK piloto nativo, del rollback, de las subidas masivas ni de funciones futuras.
+
+**Seguridad:** el registro no cambia producción, Google Drive, sus medios, su caché, permisos, Worker ni APK. Continúan los cinco PR funcionales en draft: #39 NATIVO LAB reservado al final, #36 WorkManager/subidas, #35 audio Drive, #34 arrastre entre carpetas con fotos, #14 video/reconexión. **Próximo paso lógico:** QA/aislamiento de PR #34 en revisión, sin mezclar su diff CSS/React antiguo sobre `main` ni publicar hasta comprobar el gesto específico y el orden final. Bloques antiguos que dicen “407 pendiente” quedan como historia previa.
+
