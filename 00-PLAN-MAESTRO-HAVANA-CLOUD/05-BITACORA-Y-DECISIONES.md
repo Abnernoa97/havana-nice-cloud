@@ -117,3 +117,17 @@ Copiar una sola fila por intervención; enlazar commit y PR, sin publicar secret
 
 **Estado exacto:** `397` validada por el usuario **10/10**. `398` **publicada** y validada por compilación/Cloudflare, pero **aún no aceptada en Samsung real**. Se solicita mini QA focalizado en listado/cuadrícula, pinza/zoom, navegación por carpetas, selección múltiple y video; comprobar caché offline sin borrar datos. Si detecta regresión, volver a 397 mediante rollback del Worker, sin borrar la caché; **rollback real todavía NO ensayado**. No marcar G04/G14 cerrado antes de satisfacer el criterio completo del tablero. PR #40 sigue Draft y su workflow temporal sigue fuera del main. Las ramas auxiliares se consideran temporales, sin borrado prematuro ni cierre del plan maestro.
 
+## 2026-11-02 — Aceptación física Samsung: versión 398 (7/7)
+
+**Confirmación del propietario:** 2026-11-02T17:36:08Z, reporte de siete comprobaciones **OK** en HAVANA CLOUD 398 instalada/abierta en su Samsung:
+1. Apertura PWA, sesión y álbumes correctos.
+2. Densidades Lista/Grande/Mediana/Pequeña y gesto de pinza para variar cuadrícula.
+3. Navegación de carpetas y búsqueda.
+4. Pulsación prolongada para selección múltiple y cancelación.
+5. Visor: swipe, zoom y regreso.
+6. Reproducción de videos.
+7. Fotos previamente descargadas disponibles sin Internet.
+
+**Trazabilidad del servidor comprobada después del reporte:** Cloudflare Worker **398** sigue desplegado al **100 %**, deployment `eb6dc7ce-37b6-4a91-bbde-859ecdd03350`, version `5a82c241-8f87-45e2-83c0-72ea927833bd`. Build `1a48ca67-2b91-49d6-8dce-96c5abfd4288` = `success`, commit de `main` `925731dacdcf3de38393073a5d800eb7fd922f91`, sin commits productivos posteriores. PR #42 fusionado; PR #40 todavía Draft sin fusión.
+
+**Decisión de aceptación:** 397 = 10/10 y 398 = 7/7 en pruebas físicas **reportadas por el usuario**. Se aprueba la regresión focalizada del segundo release. Se mantiene intacta la producción tras este control; no se hace rollback, no se borra caché, datos, fotos o ramas, no se instala APK y no se inicia automáticamente el siguiente release. **Criterio de cierre del tablero:** esto NO equivale a cerrar el proyecto ni a afirmar rollback real ensayado, telemetría independiente, prueba de carga ni todas las rutas del dispositivo.
