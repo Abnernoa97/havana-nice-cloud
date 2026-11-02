@@ -304,3 +304,11 @@ La entrega siguiente fue el PR #45, que eliminó 24 reglas de CSS antiguo para l
 
 **Pendiente y límites de “una sola línea”:** `main` es el tronco productivo único, pero se verificaron **81 ramas GitHub incluidas `main` (80 adicionales)**, además de **16 PR abiertos históricos**. Las ramas/PR no han sido borrados ni cerrados en este balance; el proyecto **no está totalmente depurado**, aunque los selectores CSS retirados sí están ausentes del código productivo. La CI existe, pero protección obligatoria de `main` no impuesta por permisos/plan privado. Falta auditoría profunda del código TS/TSX, Worker, caché/sincronización, dependencias, assets y ramas; no borrar ramas experimentales sin estudiar diferencias exclusivas, especialmente pilotos Android/Local First. Sin alteraciones a medios almacenados, sesión, caché ni APK en esta aceptación. Este commit **solo documental** no debe disparar deploy.
 
+## 2026-11-02 — Auditoría completa de las 80 ramas; sin eliminación
+
+**Solicitud del propietario:** comenzar a limpiar las ramas sobrantes (tras aprobación 5/5 de HAVANA CLOUD 406). Auditoría de **las 80 ramas adicionales**, comparadas individualmente con `main`. Resultado: **42 ancestros `ahead_by=0`**, **11 con PR ya fusionado vía squash**, **15 ramas vinculadas a 16 PR abiertos con commits propios**, **12 ramas divergentes sin PR abierto con commits propios**. Referencia exacta y listas nominativas en [02-RAMAS-PRS-Y-WORKFLOWS.md](02-RAMAS-PRS-Y-WORKFLOWS.md), sección **CORTE ACTUAL 2026-11-02**.
+
+**Alcance realizado:** identificación, clasificación, comprobación del origen y registro en el plan; **0 ramas borradas, 0 PR cerrados, 0 refs movidas**. No hay operación de borrado de rama en la conexión GitHub actual. Intento previo de GitHub Actions de poda (run `41495528549`) rechazado `403` antes de borrar nada; no se repite. **El repositorio sigue con 81 ramas incluyendo main**. 42+11 son candidatas prioritarias a validar referencias y recuperar capacidad para eliminar; NO se declara la eliminación terminada.
+
+**Protecciones:** HAVANA CLOUD Worker 406 en Cloudflare y `main` productivo, fotografías, videos, sesión, offline, APK y PWA **sin cambios ejecutables** durante esta auditoría. Documento en `main` exclusivamente Markdown; el despliegue productivo no debe cambiar.
+
