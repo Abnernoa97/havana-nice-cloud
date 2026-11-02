@@ -1,6 +1,6 @@
 # 05 · BITÁCORA ÚNICA, DECISIONES Y EVIDENCIAS
 
-**LECTURA VIGENTE:** la última entrada de esta bitácora es la fuente temporal más reciente; bloques 2026-10-29 y primeras horas del 2026-11-02 permanecen como historia de decisiones. Estado operativo verificado antes de esta rama documental: main oficial, 54 ramas, 8 workflows, 16 PR draft, Worker 407. Ver últimas entradas para PR #59–60 y poda de seis refs. No usar los recuentos anteriores como actualidad.
+**LECTURA VIGENTE:** la última entrada de esta bitácora es la fuente temporal más reciente; bloques 2026-10-29 y primeras horas del 2026-11-02 permanecen como historia de decisiones. Estado operativo verificado antes de esta rama documental: main oficial, 43 ramas tras 11 refs eliminadas (54 anteriores), 8 workflows, 16 PR draft, Worker 407. Ver últimas entradas para PR #59–60 y poda de seis refs. No usar los recuentos anteriores como actualidad.
 
 **Regla:** cada hito tachado en [01-TABLERO-MAESTRO.md](01-TABLERO-MAESTRO.md) requiere una entrada con prueba verificable. No crear nuevas bitácoras en otras ramas; actualizar siempre este documento.
 
@@ -404,4 +404,19 @@ Se verificó que después de PATCH el último deployment continuaba siendo 407; 
 - `cleanup/havana-cloud-fold-quota-monitor-gates-20261102` (#60).
 
 Verificación posterior de GitHub API: las seis referencias ausentes y **54 ramas totales**, después de 60. El commit `main` no cambió durante esa poda, permaneció `b78e2cde9b034be0a5b9dc13fdffa7f25c7742ba`. **No se borraron backups, Nativo Lab, tags, releases, PR abiertos ni código ejecutable.** Esta actualización documental usa una rama temporal adicional que debe cerrarse/retirarse después de merge. El objetivo 1 tronco continúa abierto por ramas históricas, no confundir 54 referencias con 54 aplicaciones.
+
+
+## 2026-11-02 · Poda controlada de 11 ramas ancestrales: 54 → 43
+
+**Objetivo:** simplificar el árbol sin tocar código, datos, releases ni propuestas abiertas. Se revisaron 53 referencias secundarias con `compare main...branch`. Se distinguieron ramas divergentes con trabajo propio y ancestros ya integrados. De los ancestros, se excluyeron los que aún tienen un PR activo, disparan workflow, son backups, están ligados a releases o funcionan como hitos históricos reservados.
+
+**11 referencias seleccionadas:** `experimental-cloudflare-usage-monitor`, `experimental-idempotent-google-quota-refresh`, `experimental-local-first-phase-01`, `experimental-local-first-phase-02`, `experimental-local-first-phase-03`, `experimental-local-first-phase-04`, `experimental-local-first-phase-05-01`, `experimental-local-first-phase-05-02`, `experimental-video-cache-one-file-recovery`, `experimental-vivo-specific-web-video-probe-20261012`, `experimental-local-first-viewer-no-black-gap`. SHA exactos disponibles en [02-RAMAS-PRS-Y-WORKFLOWS.md](02-RAMAS-PRS-Y-WORKFLOWS.md).
+
+**Control automatizado aislado:** workflow privado de mantenimiento `havana-cloud-prune-11-ancestor-refs-20261102.yml` se creó **solo** en la rama de mantenimiento existente `maintenance/prune-havana-cloud-merged-20261102`, jamás en `main`. Por cada nombre validó SHA intacta, `ahead_by=0` respecto a SHA `main` fija, ausencia de PR abiertos head/base, releases (por target nombre/SHA), workflows actuales y protección. La lista de workflows en main fue revisada por el propio script (8/8); si faltaba alguno, no podía continuar.
+
+**Dry-run:** [GitHub Actions #41542283401](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41542283401) resultado `success`, 11 líneas `VERIFIED_SAFE`, `ALL_11_VERIFIED_SAFE`, `DRY_RUN_OK: nothing deleted`.
+
+**Eliminación:** después de la simulación solo se cambió `DELETE_ENABLED=no` a `yes` en la rama aislada. [GitHub Actions #41542390583](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41542390583) `success`, exactamente **11 `DELETE_CONFIRMED`**, reconsultando cada referencia. GitHub después devolvió **43 ramas totales** y **16 PR abiertos**. `main` permaneció en SHA `39d3eeed509ecd402b260f0ae2696f1bb4313aad`. **NATIVO LAB #39, backups, APK oficial y datos permanecen intocados.**
+
+**Próxima fase:** revisión semántica de nueve ramas divergentes sin enlace directo, luego trabajos exclusivos de los PR y las seis ramas usadas por workflows aún presentes. El objetivo sigue siendo un único `main`, pero no se borran por cumplir una cuota de ramas. El presente documento se escribe en una rama temporal nueva, pendiente de fusión/poda.
 

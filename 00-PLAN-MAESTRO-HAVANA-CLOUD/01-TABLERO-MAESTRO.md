@@ -1,5 +1,23 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## CORTE OPERATIVO MÁS RECIENTE · 2026-11-02 · 43 RAMAS
+
+| Indicador | Resultado verificado | Siguiente criterio |
+|---|---|---|
+| Único tronco | `main` SHA `39d3eeed509ecd402b260f0ae2696f1bb4313aad` antes de esta actualización; sin cambios durante la poda | `main.protected=false`: falta protección real |
+| Ramas | **54 → 43**: 11 borradas por SHA exacto tras `ahead_by=0`, sin enlaces activos; rama temporal de este PR aparte | Clasificar las 42 secundarias; borrar esta rama temporal después del merge |
+| Simulación | [#41542283401](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41542283401), **11/11 verificadas** | Completa |
+| Ejecución | [#41542390583](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41542390583), **11 `DELETE_CONFIRMED`** y recuento GitHub 43 | Completa |
+| PR | **16 drafts**, sobre **15 ramas distintas**, intactos | Estudiar trabajo exclusivo sin fusionar indiscriminadamente |
+| Workflows | **8** (CI principal, Android APK oficial y seis de validación específica) | Consolidar seis solo con pruebas equivalentes |
+| Ramas especiales | 6 con CI activo, 5 backups, 2 releases, 4 hitos, 1 mantenimiento | Evaluar necesidad sin pérdida de firmas, releases ni historial |
+| Ramas divergentes sin relación directa | **9** con commits exclusivos | Inspección de diff y dependencias antes de posible integración/retirada |
+| Producción | Worker **407**; último Samsung QA aceptado **406** | 407 aún pendiente de QA físico |
+| NATIVO LAB | PR #39 y rama protegidos operativamente por regla del plan | Evaluar al final |
+
+**Tablero:** sin modificación de las 234 casillas, sus criterios de aceptación ni el historial. Las tablas previas con 54 ramas son cortes anteriores, no el estado actual.
+
+
 ## CORTE OPERATIVO VERIFICADO · 2026-11-02 · POSTERIOR A PR #60 Y PODA DE SEIS RAMAS
 
 | Componente | Estado real | Pendiente |

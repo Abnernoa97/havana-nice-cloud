@@ -1,5 +1,39 @@
 # 02 · INVENTARIO EXACTO DE RAMAS, PR Y WORKFLOWS
 
+## NUEVO CORTE AUDITADO · 2026-11-02 · 43 RAMAS DESPUÉS DE 11 ELIMINACIONES
+
+**Confirmación:** las 11 ramas enumeradas más abajo tenían `ahead_by=0` respecto a `main` y sus SHA exactos no eran cabezas ni bases de los 16 PR abiertos, no eran objetivos de los releases y no figuraban en ninguno de los 8 workflows existentes. GitHub confirmó cada eliminación y reconsulta. `main` fijo: `39d3eeed509ecd402b260f0ae2696f1bb4313aad`. No se eliminó ningún commit del tronco ni se modificó runtime. Las ramas de otras funcionalidades con commits exclusivos fueron excluidas.
+
+| Referencia antigua retirada, íntegramente incorporada al tronco | SHA verificada |
+|---|---|
+| `experimental-cloudflare-usage-monitor` | `b42c8fcd69c8249dad77f7b886475b1f1f03e5ea` |
+| `experimental-idempotent-google-quota-refresh` | `5c5d2c38dccb9ba1349d0e28c531543fa5424b7e` |
+| `experimental-local-first-phase-01` | `05bff47e2508c2d9c2e709f06530e8077784a303` |
+| `experimental-local-first-phase-02` | `68c77572f1339e0e1d10e621583bac62632183fe` |
+| `experimental-local-first-phase-03` | `11f3e6729e780bb16fc723f19d5970058c67b6fb` |
+| `experimental-local-first-phase-04` | `db850fdd806dab108c603abe3b0354b9549531cb` |
+| `experimental-local-first-phase-05-01` | `7ec2ffaa1b3aca103c60e59d437e09512a67f916` |
+| `experimental-local-first-phase-05-02` | `faad72935da877cd928ef39a603c17d667a22c32` |
+| `experimental-video-cache-one-file-recovery` | `7b308d28b01d09002a40c97bbedaab4c54ada3bf` |
+| `experimental-vivo-specific-web-video-probe-20261012` | `37a34302bc97a8a35cbc368620cddc15927fa583` |
+| `experimental-local-first-viewer-no-black-gap` | `0bba4c729955490cdfc6eaeb5e89e7af5349bc37` |
+
+**Evidencia de ejecución:** [Dry run #41542283401](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41542283401) = 11 `VERIFIED_SAFE`, `DRY_RUN_OK`. [Eliminación #41542390583](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41542390583) = 11 `DELETE_CONFIRMED`. Recuento posterior: **43 ramas**, `main` SHA sin cambios, **16 PR abiertos**. La rama temporal del presente PR documental puede elevar transitoriamente a 44 y deberá eliminarse después.
+
+**Clasificación de las 42 ramas secundarias restantes:**
+- **15** ramas involucradas en 16 PR draft (incluye NATIVO LAB #39 y cadena Local First), **mantener** hasta revisión particular.
+- **6** ramas referidas en los seis workflows experimentales vigentes, **mantener** hasta portar verificaciones y revisar dependencias.
+- **5** backups `backup-main-before-*`, **mantener** mientras exista riesgo de rollback histórico.
+- **2** ramas señaladas por releases draft de prueba, **mantener** hasta revisar firmas/artefactos.
+- **4** hitos antiguos (`HAVANA-CLOUD-1`, `havana-cloud-2`, `havana-cloud-3`, `havana-nice-v2-cloud-bridge-lab`), **evaluar** antes de borrar aunque alguno sea ancestro.
+- **1** rama de mantenimiento que alberga la poda de referencias, **no integrar a producción**.
+- **9** ramas divergentes sin vínculos actuales a PR, workflows o releases; **auditar el código exclusivo** antes de cualquier decisión.
+
+**Regla:** `ahead_by=0` es requisito técnico necesario pero no prueba suficiente de prescindibilidad si hay release, respaldo, workflow, PR o dependencia externa. Las nueve divergentes deben examinarse semánticamente. Ninguna rama se considera una segunda PWA oficial.
+
+---
+
+
 ## CORTE OPERATIVO · 2026-11-02 · PR #60 Y PODA SEGURA COMPLETADOS
 
 **Fuente directa:** `main` `b78e2cde9b034be0a5b9dc13fdffa7f25c7742ba` anterior a esta actualización; 54 ramas tras seis refs eliminadas, 16 PR draft aún abiertos y 8 workflows. El conteo temporal podrá ser 55 hasta que se borre la rama del presente PR tras fusionarlo.
