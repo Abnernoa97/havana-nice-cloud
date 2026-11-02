@@ -93,6 +93,7 @@ jobs:
           node --test \
             tests/account-quota.test.mjs \
             tests/cloudflare-usage.test.mjs \
+            tests/cloudflare-core-contracts.test.mjs \
             tests/drive-run-cache.test.mjs \
             tests/auto-drive-sync-eligibility.test.mjs \
             tests/catalog-conditional-header-fallback.test.mjs \
