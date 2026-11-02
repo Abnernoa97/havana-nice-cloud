@@ -1,5 +1,7 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+**ESTADO VIGENTE · 2026-11-02 · LIMPIEZA REAL DE RAMAS:** de **81 a 59** ramas GitHub, **22 referencias eliminadas físicamente** en dos fases (11 PR fusionados + 11 ramas históricas ancestros; pruebas GitHub Actions, ver 02 y 05). **41/41 ramas ancestrales del corte anterior comparadas**, ahora 30 pendientes: **22 vinculadas a workflows** y 8 respaldos/hitos históricos reservados. 15 ramas con 16 PR abiertos, 12 divergentes sin PR y 1 rama temporal de mantenimiento siguen intactas. **HAVANA CLOUD 406 continúa 100 % sin cambios funcionales.** El tablero histórico de hitos y el texto “0 depuraciones destructivas” más abajo describen el corte original de 2026-10-29, **no el progreso actual**; no se tachan G01-02/G01-17/G01-18 sin completar íntegramente sus criterios y QA. Fuente: [02-RAMAS-PRS-Y-WORKFLOWS.md](02-RAMAS-PRS-Y-WORKFLOWS.md), [05-BITACORA-Y-DECISIONES.md](05-BITACORA-Y-DECISIONES.md).
+
 **ACTUALIZACIÓN DE PROGRESO · 2026-11-02:** dos entregas incrementales aprobadas en Samsung (397 10/10; 398 7/7), CI central en `main` probada verde. Los 28/234 marcados debajo son el conteo **histórico de verificaciones documentales del corte**; NO incluyen ni certifican todas las correcciones posteriores. Mantener pendientes G00-08/14/15 y G02-19 por rollback real y CI todavía no obligatoria. No tachar hitos sin cumplir todos sus criterios.
 
 **Línea base:** 2026-10-29 · **Directorio rector:** [00-LEER-PRIMERO.md](00-LEER-PRIMERO.md)
