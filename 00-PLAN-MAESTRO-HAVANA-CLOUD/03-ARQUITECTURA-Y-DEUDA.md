@@ -679,3 +679,49 @@ En la misma ejecución volvieron a pasar TypeScript app y Worker, las siete prue
 - [ ] Preparar parche de release mínimo sin workflow temporal ni archivos QA y autorizar publicación bajo ventana controlada.
 
 **PRODUCCIÓN INTACTA; PR #40 SIGUE DRAFT / NO MERGE.**
+
+
+## 25. Ensayo de actualización y reversión PWA + paquete de release mínimo
+
+**2026-11-02 | [GitHub Actions 41485797889](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41485797889) (2 jobs `success`)**. La prueba ejecuta la PWA React compilada con el Service Worker real en Chromium, servidor `127.0.0.1`, API ficticia y `CacheStorage` de prueba. Ninguna petición, sesión, foto ni medio de producción se utilizaron.
+
+### Actualizar y regresar con caché privada simulada
+
+El test `00-PLAN-MAESTRO-HAVANA-CLOUD/qa/sw-update-rollout.mjs` da **7/7 PASS**:
+
+| Escenario | Resultado |
+|---|---|
+| Abrir shell anterior y controlar PWA con su Service Worker real | PASS |
+| Guardar miniatura privada SVG de prueba antes de cambiar la versión | PASS |
+| Recargar online con el CSS optimizado y renovar el HTML de respaldo | PASS |
+| Abrir offline con nuevo HTML y la misma miniatura privada | PASS |
+| Recuperar online HTML y CSS anterior, conservando la miniatura | PASS |
+| Abrir offline tras el regreso, sin pérdida de miniatura | PASS |
+| Cero solicitudes de escritura API durante el ensayo | PASS |
+
+**Interpretación:** esta prueba demuestra que en **el navegador simulado, con CSS anterior obtenido del GitHub `main` y nuevo CSS del build**, el shell se recupera y los bytes de una miniatura ficticia permanecen. **No demuestra rollback de una versión Cloudflare de producción, no prueba multimedia real, tampoco persistencia Android física o WebView nativo**.
+
+### Paquete de publicación acotado
+
+El script fail-closed `00-PLAN-MAESTRO-HAVANA-CLOUD/qa/release-candidate-preflight.mjs` comprobó que `origin/main` aún apuntaba al SHA oficial `9e22460751a4de7e3b85aca8096752e1372eb14d` y generó dentro del artifact:
+
+- `release-only.patch` **22,833 bytes**, conteniendo exclusivamente `src/style.css`, `src/main.tsx` y `src/ai-similarity.worker.ts`. **No aplicado, no integrado**.
+- `release-candidate-manifest.json` con SHA256 de cada archivo, versiones de comparación, reducción CSS **11,705 caracteres**, estado `changeApproval:false`, `cloudflareAutoBuildProtectionComplete:false`, `androidPhysicalAcceptance:false`, `cloudflareRollbackActuallyTested:false`.
+- Excluyó **13 archivos** del laboratorio (documentación, QA, workflow temporal). Verificación de que `wrangler.jsonc`, `public/sw.js`, `worker/index.ts`, `package.json` siguen idénticos a `main`.
+- Capturas antes/después, reportes de los tests React y pruebas SW que también permanecen en el artifact: https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41485797889/artifacts/13161267670 .
+
+### Control de publicación pendiente por limitación del plan de GitHub
+
+GitHub respondió **403** a la lectura de reglas avanzadas del repositorio privado: `Upgrade to GitHub Pro or make this repository public to enable this feature`. No corresponde pagar ni volver público el repositorio solo para habilitarlas. GitHub `main` sigue sin `protected` y Cloudflare conserva `auto_build_enabled:true` para la rama `main` y rutas `*`.
+
+**Opción de cero costo antes de publicar:** controlar temporalmente el disparador de Cloudflare de manera explícita (guardar toda la configuración y comprobar que se puede restaurar), validar cambios mínimos y publicar bajo ventana aprobada. **Ese disparador NO se ha modificado**; todavía no puede marcarse la publicación como protegida. Un mero workflow de auditoría en la rama aislada no impide que Cloudflare publique commits a `main`.
+
+- [x] Probar forward-update y rollback de **shell sintético local** 7/7 sin borrar fotos ficticias.
+- [x] Preparar patch mínimo y manifest trazable, sin archivos de laboratorio.
+- [x] Repetir build, 7/7 regresiones, 9/9 pruebas de SW, 15/15 React y 8/8 paridad visual: `success`.
+- [ ] Comprobar y controlar autodeploy de Cloudflare en ventana de publicación (proyecto productivo no modificado por esta auditoría).
+- [ ] Verificar Android físico sin desinstalar APK ni borrar caches, especialmente multimedia/Media3 y persistencia offline.
+- [ ] Ensayar recuperación de una versión Worker en entorno aislado si es posible y no se altera DO ni datos reales.
+- [ ] Autorizar publicación y limpieza final de ramas tras comprobar versión activa y gate.
+
+**Estado: CANDIDATO PREPARADO, NO PUBLICADO / PR #40 DRAFT.**
