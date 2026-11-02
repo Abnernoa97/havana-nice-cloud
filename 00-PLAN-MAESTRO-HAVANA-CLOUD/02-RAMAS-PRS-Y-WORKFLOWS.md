@@ -1,5 +1,54 @@
 # 02 · INVENTARIO EXACTO DE RAMAS, PR Y WORKFLOWS
 
+## CORTE VIGENTE · 2026-11-02 · Auditoría de los 21 workflows, 4 retirados, 17 conservados
+
+**Resultado confirmado:** 21 workflows históricos auditados individualmente (además de **1 CI principal PWA+Worker** y **2 workflows Android**). Se eliminaron **4 workflows históricos rigurosamente duplicados**, no sus pruebas. Quedan **17 históricos** con al menos una regla adicional, dependencia histórica o compilación Android aún no portada. **Total del repositorio: 20 workflows**, antes 24. No equivale a 20 publicaciones ni a 20 aplicaciones.
+
+**CI principal unificado** `.github/workflows/havana-cloud-main-ci.yml`: ahora tiene **dos jobs**, el gate PWA+Worker original (tipos estrictos, compilación y 3 suites) y un gate ampliado de **15 suites sintéticas** para caché, Local First, Google Drive, cuotas, diagnósticos, sincronización y vídeo web. Todas las pruebas están dentro del mismo archivo CI. [PR #53](https://github.com/Abnernoa97/havana-nice-cloud/pull/53) integrado en `main`, resultado [#41531067375](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41531067375) **2/2 jobs verdes**. El primer ensayo ampliado [#41530536528](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41530536528) obtuvo 34 tests correctos y 1 fallo en `native-video-cache-recovery.test.mjs` porque valida una ancla antigua del handler en `src/main.tsx` ausente en `main` actual. **No se tocó el código ejecutable**: esa prueba se excluyó del CI central, su workflow se retuvo para revisión y el segundo ensayo pasó. Nunca se debe interpretar un test histórico basado en estructura antigua como motivo para restaurar código de reproducción sin QA físico.
+
+**PR [#54](https://github.com/Abnernoa97/havana-nice-cloud/pull/54)**: eliminó únicamente los cuatro workflows cuyas pruebas ya se ejecutan íntegramente con éxito en el CI principal (sin aserciones adicionales ni checks git exclusivos). [CI #41531478123](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41531478123) **2/2 jobs aprobados**. **108 líneas YAML retiradas, ningún archivo de pruebas eliminado, ningún cambio a `src/`, `worker/`, `android/` ni `public/`**.
+
+| Workflow histórico auditado | Decisión comprobada | Justificación |
+|---|---|---|
+| `account-quota-etag-ci.yml` | **Conservar** | Validación específica de cuota Google, idempotencia y ETag |
+| `ai-sql-isolation-ci.yml` | **Conservar** | Controles de aislamiento AI/SQL, sincronización, telemetría y seguridad |
+| `cloudflare-monitor-ci.yml` | **Conservar** | Autenticación de API administrativa y separación de secretos |
+| `cloudflare-quota-guard-ci.yml` | **Conservar** | Guardas de indexación visual, WASM y cuotas |
+| `drive-run-cache-ci.yml` | **Conservar** | Protección de catálogo, movimiento de carpetas y reconciliación de borrados |
+| `local-first-catalog-etag-fallback-06-10-ci.yml` | **RETIRADO** | Sus cinco tests, build y TypeScript están en el CI central |
+| `local-first-drive-idle-06-08-ci.yml` | **RETIRADO** | Tres tests, build y TypeScript ya cubiertos en el CI central |
+| `local-first-etag-response-06-09-ci.yml` | **RETIRADO** | Cuatro tests, build y TypeScript ya cubiertos en el CI central |
+| `local-first-native-upload-baseline-ci.yml` | **RETIRADO** | Test de subida nativa y Local First mínimo, build y TypeScript ya cubiertos |
+| `local-first-phase01-ci.yml` | **Conservar** | Prueba del snapshot original y diff de fase histórica; NO aplicarla directamente a main sin adaptar |
+| `local-first-phase02-ci.yml` | **Conservar** | Pruebas y aserciones de caché local y aislamiento histórico aún no migradas completas |
+| `local-first-phase03-ci.yml` | **Conservar** | Contrato de miniaturas verificadas y guardas de autenticación/versiones |
+| `local-first-phase04-ci.yml` | **Conservar** | Vista previa cacheada, originales bajo demanda y separación Android/Worker |
+| `local-first-phase04-no-black-gap-ci.yml` | **Conservar** | Transición sin espacios negros y pruebas de cambios históricos |
+| `local-first-phase05-01-ci.yml` | **Conservar** | Reglas de sincronización automática y límites de modificaciones por fase |
+| `local-first-phase05-02-ci.yml` | **Conservar** | Coordinación de sincronización y pruebas de separación con sistema original |
+| `manual-ai-gallery-telemetry-ci.yml` | **Conservar** | IA manual únicamente, telemetría sin escaneo automático |
+| `native-video-cache-recovery-ci.yml` | **Conservar / REPARAR** | La prueba antigua falla en main por buscar un handler eliminado o reestructurado; no modificar app para satisfacerla |
+| `single-web-video-probe-ci.yml` | **Conservar** | Diagnóstico de reproducción web de un archivo específico y controles de no regresión |
+| `unified-cloud-diagnostics-ci.yml` | **Conservar** | Diagnósticos privados, contadores, errores y aislamiento de API |
+| `vivo-surface-ci.yml` | **Conservar** | Compilación Android de diagnóstico y recuperación específica de Media3/Vivo |
+
+**Poda de referencias de ramas tras CI green:** simulación [#41531910882](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41531910882) **6/6 correcta** y eliminación real [#41532054906](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41532054906) **6/6 `DELETE_CONFIRMED`**. Cuatro ramas antiguas, todas `ahead_by=0`, sin workflow tras PR54 y dos ramas temporales con PR53/54 fusionados. Nombres y SHAs exactos:
+
+1. `local-first-catalog-etag-fallback-06-10` · `191ff230339584110d0874a21f1a00f52c58f9e9`
+2. `local-first-drive-idle-freshness-06-08` · `6d86ce1182491a90473aa6b5d489d0615ee81f25`
+3. `local-first-etag-response-diagnostics-06-09` · `d8cdf01c7412d966f4e65e16a3fee39908f238ff`
+4. `experimental-local-first-etag-save-06-07` · `4b0e90c2974e163ab5aad38659c5f8ef2fbfc358`
+5. `cleanup/havana-cloud-centralize-legacy-regressions-20261102` · `51915bb890f823a68c40520ce3b85181cb629692`
+6. `cleanup/havana-cloud-retire-four-duplicate-localfirst-workflows-20261102` · `a2ca9ea656983ea65223df369889453720e46709`
+
+**Inventario final recontado:** **54 ramas en GitHub** (inicial 81, **27 eliminadas físicamente**), **20 workflows**, 16 PR abiertos conservados y con sus heads existentes. Composición de ramas: 1 `main` + **17 ancestros ligados a workflows históricos** + 8 respaldos/hitos antiguos no eliminados + 15 heads de PR abierto + 12 divergentes sin PR abierto + 1 mantenimiento temporal = 54. GitHub y Cloudflare verificados después de los cambios: `main` funcional base antes de agregar este documento `6757c3ceedb77bfa94610f3379535c77cb90441b`; Worker HAVANA CLOUD **406** `27594ccd-f5e4-4f03-9f69-72ea100a81c7` 100 %; build productivo original `b16d85e3f5e1392eadc1f5b4a80703f11c110eb0` sin nueva publicación funcional.
+
+**Criterio para futuras etapas:** No existe argumento técnico para imponer un **único workflow para CI+compilación+publicación Android** indiscriminadamente: el CI principal **sí es único para PWA+Worker**; los dos workflows Android tienen firma, compilación y publicación distintas y deben mantenerse aislados hasta una revisión separada. Cada uno de los 17 workflows restantes requiere migrar sus *assertions* exclusivas a pruebas estables en el CI principal o demostrar caducidad; ensayar en rama, CI 2/2 green, luego eliminar su YAML/ref y verificar contador/Cloudflare. Ninguna eliminación adicional está autorizada únicamente por antigüedad.
+
+**Cortes anteriores de 81/70/59/58 ramas y 25/24 workflows** que figuran más abajo son históricos, no el estado vigente.
+
+---
+
 ## RESULTADO REAL 2026-11-02 · Workflow redundante 05.06 retirado, 58 ramas y 24 workflows
 
 **Corte operativo:** se han retirado **23 referencias de ramas** respecto de las 81 iniciales: **58 ramas actualmente**, incluyendo `main`. También se retiró **un workflow redundante de main** (25 a **24 workflows**). No se cambió ningún archivo de aplicación (`src/`, `worker/`, `public/`, `android/`), fotos, vídeos, sesiones, caché ni APK.
