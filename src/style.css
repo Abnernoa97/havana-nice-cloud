@@ -621,79 +621,6 @@ article > span {
   letter-spacing: 0.14em;
 }
 
-.quickUpload {
-  padding: 32px 0 24px;
-}
-
-.quickUploadHeading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 20px;
-}
-
-.quickUploadHeading small {
-  display: block;
-  color: #888;
-  font-size: 9px;
-  letter-spacing: 0.17em;
-}
-
-.quickUploadHeading h2 {
-  margin: 5px 0 0;
-  font-size: clamp(30px, 8vw, 44px);
-  line-height: 1.02;
-}
-
-.accountCount {
-  color: #666;
-  font-size: 8px;
-  letter-spacing: 0.12em;
-  white-space: nowrap;
-}
-
-.homeUpload {
-  padding: 0;
-}
-
-.homeUpload .eventField {
-  margin-bottom: 12px;
-}
-
-.homeUpload .eventField input {
-  min-height: 58px;
-  border-color: #2f2f2f;
-  background: #0b0b0b;
-  font-size: 16px;
-}
-
-.homeFilePicker {
-  display: grid;
-  min-height: 112px;
-  place-items: center;
-  border: 1px dashed #4a4a4a;
-  background: #0b0b0b;
-  font-size: 12px;
-}
-
-.homeFilePicker:active {
-  border-color: #f5f2e9;
-}
-
-.homeUploadAction {
-  min-height: 58px;
-  margin-top: 12px;
-  background: #f5f2e9;
-  color: #080808;
-  font-weight: 700;
-}
-
-.homeUploadAction:disabled {
-  background: transparent;
-  color: #666;
-}
-
 .libraryTabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -768,13 +695,6 @@ article > span {
     height: 56px;
   }
 
-  .quickUpload {
-    padding-top: 26px;
-  }
-
-  .quickUploadHeading {
-    align-items: flex-start;
-  }
 }
 
 
@@ -1714,7 +1634,6 @@ body {
 .publicHero > small,
 .storageModalStats span,
 .dockItem small,
-.accountCount,
 .uploadPanel > small,
 .eventField > span,
 .capacityGrid small,
@@ -1730,8 +1649,6 @@ body {
 .contentTile .mediaPreview,
 .mediaPreview,
 .storageBubble,
-.homeFilePicker,
-.homeUpload .eventField input,
 .eventField input,
 .gate input,
 .folderModal input,
