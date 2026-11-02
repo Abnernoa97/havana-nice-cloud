@@ -1,32 +1,29 @@
 # 02 · INVENTARIO EXACTO DE RAMAS, PR Y WORKFLOWS
 
-## CORTE OPERATIVO · 2026-11-02 22:30 UTC+0 · Fuente: consultas GitHub + Cloudflare
+## CORTE OPERATIVO · 2026-11-02 · PR #60 Y PODA SEGURA COMPLETADOS
 
-**Referencia operativa:** `main` = `a37a4d10590ab69dd53513b3878b5c135009659a` antes de actualizar estos documentos; **57 ramas** totales verificadas (las ramas de PR #55–57 siguen como referencias después de fusionar; la rama usada para actualizar el presente plan es temporal adicional). **16 PR abiertos**, todos draft, mantenidos sin cambios. Los 27 borrados de referencias anteriores son históricos documentados; de 54 se pasó a 57 mediante tres ramas nuevas de limpieza, **no por restauración de ramas eliminadas**.
+**Fuente directa:** `main` `b78e2cde9b034be0a5b9dc13fdffa7f25c7742ba` anterior a esta actualización; 54 ramas tras seis refs eliminadas, 16 PR draft aún abiertos y 8 workflows. El conteo temporal podrá ser 55 hasta que se borre la rama del presente PR tras fusionarlo.
 
-**Workflows GitHub vigentes en `main`: 10 exactos.** Los otros nombres en tablas inferiores son inventario histórico y no deben confundirse con archivos actuales.
-
-| Archivo actual en `.github/workflows/` | Naturaleza / decisión |
+| Workflows presentes en `.github/workflows/` | Clasificación |
 |---|---|
-| `havana-cloud-main-ci.yml` | **Central**: PWA, Worker, compilación y 19 archivos de suites de regresión, dos jobs, sin deploy |
-| `android-apk.yml` | **Publicación oficial APK**: mantener fuera de pruebas de solo lectura; permisos `contents:write` |
-| `account-quota-etag-ci.yml` | Histórico experimental; faltan aserciones específicas por portar |
-| `ai-sql-isolation-ci.yml` | Histórico experimental; aislamiento AI/SQL y guardas |
-| `cloudflare-monitor-ci.yml` | Histórico experimental; autenticación y separación de secretos |
-| `cloudflare-quota-guard-ci.yml` | Histórico experimental; cuota/índice/ONNX |
-| `drive-run-cache-ci.yml` | Histórico experimental; invariantes sobre sincronización y manipulación manual |
-| `manual-ai-gallery-telemetry-ci.yml` | Histórico experimental; análisis manual y métricas |
-| `unified-cloud-diagnostics-ci.yml` | Histórico experimental; diagnóstico y telemetría |
-| `vivo-surface-ci.yml` | Histórico Android: validación específica de Media3 y dispositivo; portar al gate Android con cuidado |
+| `havana-cloud-main-ci.yml` | **Central obligatorio por política de trabajo** (no enforced branch protection): dos jobs y 20 archivos de suites de pruebas; sin deploy |
+| `android-apk.yml` | **Oficial Android**: builds/publicación de APK; conservar separado y controlar permisos |
+| `ai-sql-isolation-ci.yml` | Histórico; faltan aserciones específicas de aislamiento/telemetría |
+| `cloudflare-quota-guard-ci.yml` | Histórico; cuota, índice y ONNX, revisar tests exclusivos |
+| `drive-run-cache-ci.yml` | Histórico; seguridad de sincronización/cambios de carpetas, no retirar sin portar |
+| `manual-ai-gallery-telemetry-ci.yml` | Histórico; guardas de IA manual y telemetría |
+| `unified-cloud-diagnostics-ci.yml` | Histórico; validaciones de diagnóstico aún por portar |
+| `vivo-surface-ci.yml` | Histórico Android; compila y revisa compatibilidad Media3; revisar destino en gate nativo |
 
-**Cambios realmente fusionados:** PR [#55](https://github.com/Abnernoa97/havana-nice-cloud/pull/55) = 8 workflows de pruebas Local First y web-video retirados, prueba [#41533459253](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41533459253) verde; PR [#56](https://github.com/Abnernoa97/havana-nice-cloud/pull/56) = traslado de la suite native-video cache al gate central, ancla de test corregida sin modificar handler de app y retiro del YAML aislado, prueba [#41534182041](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41534182041) verde; PR [#57](https://github.com/Abnernoa97/havana-nice-cloud/pull/57) = retiro del APK diagnóstico temporal obsoleto que esperaba 1.1.10 en vez de 1.1.15, prueba [#41534510363](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41534510363) verde. **10 YAML retirados en estos tres PR; ninguna prueba de regresión actual borrada, ningún archivo ejecutable `src/`, `worker/`, `public/`, `android/` modificado.** Todos los PR cerrados por merge; las tres ramas *heads* todavía requieren retiro seguro.
+**Consolidación adicional:** PR [#60](https://github.com/Abnernoa97/havana-nice-cloud/pull/60) trasladó los controles no redundantes de `account-quota-etag-ci.yml` y `cloudflare-monitor-ci.yml` a `tests/cloudflare-core-contracts.test.mjs`. El control ETag ahora usa `clientHasCurrentCatalogVersion` en lugar de la antigua comparación literal. CI [#41539260279](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41539260279) pasó ambos jobs; commit en `main` `b78e2cde9b034be0a5b9dc13fdffa7f25c7742ba`. **Dos YAML antiguos retirados, el gate central conserva sus comprobaciones esenciales.** Ninguna modificación del código de aplicación.
 
-**Advertencia operacional importante:** el PR #56 incluía `tests/native-video-cache-recovery.test.mjs`; Cloudflare construyó versión Worker **407** desde commit `8cb9a91e` con build `878e0b85-9da2-47fe-a21c-aae0fba81dde` y desplegó versión `926b0b17-abcc-4233-9744-86602ef96520` el 02/11 a las 22:06:47 UTC. No editar runtime **no significa** que no hubiese despliegue. Se corrigió el filtro Cloudflare **fuera del repo** agregando `tests/*` a las exclusiones, vigente y leído de vuelta por API. Antes de declararlo probado de extremo a extremo, efectuar ensayo exclusivo de pruebas. QA físico pendiente para 407 (Samsung aprobado hasta 406 5/5).
+**Validación real del filtro Cloudflare:** PR [#59](https://github.com/Abnernoa97/havana-nice-cloud/pull/59) cambió solo un comentario en `tests/native-video-cache-recovery.test.mjs`; CI [#41538814007](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41538814007) aprobada. Tras el merge a main no apareció nuevo build ni despliegue Cloudflare, confirmando el comportamiento `path_excludes=["00-PLAN-MAESTRO-HAVANA-CLOUD/*",".github/*","*.md","tests/*"]`. Workers 407 sigue al 100 % con último build `878e0b85-9da2-47fe-a21c-aae0fba81dde`. **Pendiente: QA Samsung 407**; no afirmar 407 aprobada físicamente.
 
-**Riesgos todavía abiertos:** `main.protected=false` en repo privado; 16 PR draft sin resolución; ramas divergentes y de respaldo sin verificación exhaustiva reciente; ocho CI experimentales con contratos no plenamente portados. **NATIVO LAB PR #39 permanece aislado y se evalúa al final.**
+**Poda de ramas:** simulación [#41539724811](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41539724811) y borrado real [#41539812668](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41539812668). Se validaron SHAs fijos, seis PR fusionados (#55, #56, #57, #58, #59, #60), ningún PR abierto dependiente ni release enlazado; seis `DELETE_CONFIRMED` y ausencia posterior de refs en API. Total ramas **60 → 54**, `main` intacto. La rama de mantenimiento `maintenance/prune-havana-cloud-merged-20261102` permanece aislada y no forma parte de producción.
+
+**Pendientes de alto valor:** resolver seis workflows históricos sin perder cobertura; cerrar solo ramas y PR no necesitados, proteger `main` con la mejor opción disponible en privado/gratuito, verificar QA de 407 y mantener NATIVO LAB #39 aislado hasta el final.
 
 ---
-
 ## CORTE HISTÓRICO · 2026-11-02 · Auditoría previa de los 21 workflows, 4 retirados, 17 conservados
 
 **Resultado confirmado:** 21 workflows históricos auditados individualmente (además de **1 CI principal PWA+Worker** y **2 workflows Android**). Se eliminaron **4 workflows históricos rigurosamente duplicados**, no sus pruebas. Quedan **17 históricos** con al menos una regla adicional, dependencia histórica o compilación Android aún no portada. **Total del repositorio: 20 workflows**, antes 24. No equivale a 20 publicaciones ni a 20 aplicaciones.
