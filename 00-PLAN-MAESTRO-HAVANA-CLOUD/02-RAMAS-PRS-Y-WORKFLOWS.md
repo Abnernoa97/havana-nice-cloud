@@ -1,5 +1,35 @@
 # 02 · INVENTARIO EXACTO DE RAMAS, PR Y WORKFLOWS
 
+## INFORME DE AUDITORÍA: 9 RAMAS CON COMMITS EXCLUSIVOS · 2026-11-02
+
+**Punto de comparación:** `main` SHA `a35733fc427861581be6f37eb09e358a64fd101e`, GitHub `compare/main...head` por cada rama. Nueve referencias no mantenían relación directa con los PR abiertos ni eran disparadores de los 8 workflows actuales. **No basta el nombre para concluir que una rama es innecesaria**: se compararon archivos, versión del runtime y contratos existentes.
+
+| Rama | Diferencia real vs `main` | Decisión |
+|---|---|---|
+| `create-folder-oneui-20261007` | 3 commits exclusivos; **solo `wrangler.jsonc`** difiere. Antigua fecha `2026-04-26`, vs actual `2026-10-05` con binding SQLite y secret requerido. **Sin CSS ni React One UI extra.** | **ELIMINADA** después de dry-run + verificación de SHA, comparativa única y dependencias |
+| `ai-picker-indexing-performance` | 8 commits exclusivos; 6 archivos, principalmente SemanticSearch, worker visual y `MainActivity.kt` | **CONSERVAR**: probar efecto de selector/indexación Android y semántica con búsqueda actual |
+| `android-duplicate-safe` | 5 commits exclusivos; 5 archivos: upload Android, `MainActivity`, `UploadStore`, build y workflow; versión 1.1.14-safe vs oficial 1.1.15 | **CONSERVAR**: no retroceder APK; comparar su deduplicación con código oficial |
+| `audit/plan-maestro-unico-20261029` | 78 commits exclusivos; 16 archivos: cambios One UI CSS/React, pruebas SW y QA, plan antiguo | **CONSERVAR**: separar pruebas útiles de cambios visuales sin QA y de documentos ya consolidados |
+| `cloudflare-modern-runtime-20261007` | 6 commits exclusivos; 3 archivos `.node-version`, `package.json`, `wrangler.jsonc`. Versiones npm fijadas/Node 22 vs dependencias más recientes en `main` | **CONSERVAR para estudio**: revisar reproducibilidad sin sustituir runtime moderno |
+| `drive-master-folder-20261007` | 2 commits exclusivos; worker Drive con jerarquía `gdrive-master` + YAML específico que no están en `main` | **CONSERVAR**: cambio de estructura de carpetas puede afectar catálogo y Drive; requiere análisis funcional |
+| `experimental-web-compatible-video-01` | 10 commits exclusivos; 8 archivos; enlazar manualmente copia `_compatible.mp4` codificada H.264 al original, manteniendo el original en Drive | **CONSERVAR**: alternativa HEVC útil en casos reales, pero depende de copia previamente creada; no hace conversión ni debe desplegarse sin QA |
+| `feature/hybrid-pwa-fluidity-01-20261020` | 10 commits exclusivos; 6 archivos; `gallery-navigation-index.ts`, caché y tests de navegación sobre miles de registros | **CONSERVAR**: candidato de rendimiento, pero comprobar cache/offline, orden y sincronización antes de adoptar |
+| `semantic-visual-search-prototype` | 50 commits exclusivos; 12 archivos; CLIP/ONNX e indexación visual. `main` ya tiene SemanticSearch y worker CLIP más recientes, sin equivalencia probada de todos los cambios | **CONSERVAR** hasta auditoría de diferencias útiles; no reemplazar implementación vigente por prototipo antiguo |
+
+### Evidencia de eliminación única
+
+- Rama: `create-folder-oneui-20261007`, SHA exacto `6b6d83d43b49f593fb1ddf6f98d82959168d06a7`.
+- `main` congelado para la ejecución en SHA `a35733fc427861581be6f37eb09e358a64fd101e`.
+- La comprobación validó: mismo producto/Worker, configuración `main` de fecha posterior, diferenciación exclusiva en `wrangler.jsonc`, ninguna dependencia en PR, releases o workflows; sin cambios de aplicación.
+- Simulación [#41543819408](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41543819408): `VERIFIED_SAFE`, `DRY_RUN_OK`.
+- Borrado [#41543910513](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41543910513): `DELETE_CONFIRMED: create-folder-oneui-20261007`. Recuento GitHub **42** sin rama, `main` igual.
+- Solo se borró la referencia de rama, no el catálogo, cuentas, backend, PWA, Android, Google Drive ni objetos de la aplicación.
+
+**Distribución del árbol después de la poda:** 1 `main` + 41 secundarias. Secundarias: 15 ramas vinculadas a 16 PR draft; 6 ramas de workflows especializados; 5 backups; 2 con releases; 4 hitos históricos; 1 mantenimiento aislado; **8 divergentes independientes preservadas**. El total es verificable por GitHub. La rama temporal usada para este documento aparece únicamente durante su revisión y debe borrarse después del merge. NATIVO LAB #39 permanece aislado al final.
+
+---
+
+
 ## NUEVO CORTE AUDITADO · 2026-11-02 · 43 RAMAS DESPUÉS DE 11 ELIMINACIONES
 
 **Confirmación:** las 11 ramas enumeradas más abajo tenían `ahead_by=0` respecto a `main` y sus SHA exactos no eran cabezas ni bases de los 16 PR abiertos, no eran objetivos de los releases y no figuraban en ninguno de los 8 workflows existentes. GitHub confirmó cada eliminación y reconsulta. `main` fijo: `39d3eeed509ecd402b260f0ae2696f1bb4313aad`. No se eliminó ningún commit del tronco ni se modificó runtime. Las ramas de otras funcionalidades con commits exclusivos fueron excluidas.

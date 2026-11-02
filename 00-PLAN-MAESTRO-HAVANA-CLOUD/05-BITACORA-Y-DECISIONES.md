@@ -1,6 +1,6 @@
 # 05 · BITÁCORA ÚNICA, DECISIONES Y EVIDENCIAS
 
-**LECTURA VIGENTE:** la última entrada de esta bitácora es la fuente temporal más reciente; bloques 2026-10-29 y primeras horas del 2026-11-02 permanecen como historia de decisiones. Estado operativo verificado antes de esta rama documental: main oficial, 43 ramas tras 11 refs eliminadas (54 anteriores), 8 workflows, 16 PR draft, Worker 407. Ver últimas entradas para PR #59–60 y poda de seis refs. No usar los recuentos anteriores como actualidad.
+**LECTURA VIGENTE:** la última entrada de esta bitácora es la fuente temporal más reciente; bloques 2026-10-29 y primeras horas del 2026-11-02 permanecen como historia de decisiones. Último corte auditado: 42 ramas (43 antes de retirar el Wrangler antiguo), 8 workflows, 16 PR draft; Worker 407 permanece como última versión verificada por API antes de esta actualización documental. Ver últimas entradas para PR #59–60 y poda de seis refs. No usar los recuentos anteriores como actualidad.
 
 **Regla:** cada hito tachado en [01-TABLERO-MAESTRO.md](01-TABLERO-MAESTRO.md) requiere una entrada con prueba verificable. No crear nuevas bitácoras en otras ramas; actualizar siempre este documento.
 
@@ -420,3 +420,15 @@ Verificación posterior de GitHub API: las seis referencias ausentes y **54 rama
 
 **Próxima fase:** revisión semántica de nueve ramas divergentes sin enlace directo, luego trabajos exclusivos de los PR y las seis ramas usadas por workflows aún presentes. El objetivo sigue siendo un único `main`, pero no se borran por cumplir una cuota de ramas. El presente documento se escribe en una rama temporal nueva, pendiente de fusión/poda.
 
+
+## 2026-11-02 · Auditoría semántica de nueve ramas divergentes, una eliminación segura
+
+**Comparación:** las nueve ramas sin PR ni workflow directo fueron inspeccionadas mediante GitHub `compare/main...head` para conocer su cantidad de commits exclusivos, archivos diferentes y posibles funciones aún no incorporadas. Se revisó contenido seleccionado de `wrangler.jsonc`, `package.json`, `android/app/build.gradle`, `worker/index.ts`, `src/SemanticSearch.tsx`, `src/semantic-search.worker.ts`, `docs/WEB_VIDEO_COMPATIBLE_VARIANT.md`, `src/video-compatible-link.ts`, `src/gallery-navigation-index.ts` y tests de fluidez.
+
+**Resultado:** ocho ramas fueron **preservadas** porque sus diferencias pueden representar funciones útiles, riesgos de compatibilidad o pruebas aún no portadas. Sus nombres y acciones específicas constan en 02-RAMAS-PRS-Y-WORKFLOWS.md. En particular, el video compatible necesita una copia H.264 creada deliberadamente y no implica transcoding en Workers; el índice híbrido es solo en memoria y requiere QA de catálogo y caché. La rama de auditoría One UI antigua contiene CSS y scripts de QA que no se mezclan con `main` sin aceptación visual.
+
+**Única eliminación justificada:** `create-folder-oneui-20261007`. Su código único final se limitaba a un `wrangler.jsonc` antiguo y no contenía código nuevo de diseño One UI, PWA, Android o Worker. Su `compatibility_date` anterior y su falta de exports/bindings modernos fueron reemplazados en `main`, cuyo runtime se mantuvo intacto. Se verificaron SHA `6b6d83d43b49f593fb1ddf6f98d82959168d06a7`, diferencia de un único archivo, ocho workflows y 16 PR, releases y objetivo `main` fijo `a35733fc427861581be6f37eb09e358a64fd101e`.
+
+**Evidencia:** dry-run [#41543819408](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41543819408) `success` y `DRY_RUN_OK`; ejecución definitiva [#41543910513](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41543910513) `success`, `DELETE_CONFIRMED`; reconsulta de GitHub confirmó **42 ramas** y la SHA intacta de `main`. No se editaron fuentes de la app, Worker, sesiones, caché, medios, credenciales ni APK.
+
+**Regla de continuidad:** no fusionar, retirar ni cerrar las ocho ramas aún divergentes por simple antigüedad. Priorizar comparación de contratos/historial de cambios, pruebas automatizadas y QA físico cuando impacten la PWA/Android. Documentación actualizada en una rama temporal que debe retirarse tras integrar.
