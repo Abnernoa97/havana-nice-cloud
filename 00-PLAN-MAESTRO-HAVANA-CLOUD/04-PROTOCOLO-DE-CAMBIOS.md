@@ -155,3 +155,34 @@ En `install` se precachean HTML/assets/icono, se llama a `self.skipWaiting()`; e
 - [ ] Controlar autodeploy Cloudflare de rama `main` **antes** de cualquier merge que pudiera desplegar cambios sin aprobación.
 
 **No interpretar `PWA` como `live reload` de cada edición:** el usuario solo verá código nuevo después de la publicación y del ciclo apropiado de recarga/caché. Android nativo no se reconstruye ni cambia por esta limpieza CSS, aunque las vistas web integradas puedan actualizarse según su mecanismo de carga.
+
+
+## Prepublicación 2026-11-02 — rollback concreto y punto de corte de Cloudflare
+
+**Estado confirmado en las APIs de GitHub y Cloudflare; no se ejecutó ninguna operación de despliegue.** Repositorio `Abnernoa97/havana-nice-cloud`, rama oficial `main`, HEAD verificado `9e22460751a4de7e3b85aca8096752e1372eb14d` (revalidar justo antes de publicar). GitHub reporta `protected:false` para `main`: no hay protección efectiva de rama en este momento.
+
+### Configuración viva: peligro de autodespliegue
+
+- Worker oficial **`havana-nice-cloud`**. GitHub→Cloudflare Builds: `auto_build_enabled:true`, `git_repository.branch:main`, `production_settings.path_includes:['*']`, `build_command:'npm run build'`, `deploy_command:'npx wrangler deploy'`. **Cualquier cambio que entre a `main`, incluso documentación, puede disparar la publicación automática.**
+- `previews_enabled:false`; no hay vista previa de Cloudflare activada para ramas no productivas. No activar previews ni añadir bindings privados para la prueba sin analizar antes sus permisos.
+- No cambiar estos settings, el trigger, el secreto de deploy ni los bindings con el único objetivo de aprobar un test. Un entorno QA sobre navegador local con fotos falsas ya proporciona pruebas útiles, pero NO es un ensayo real en Samsung.
+
+### Punto de restauración identificado y verificado en Cloudflare
+
+- Despliegue activo previo a la limpieza CSS: **Worker versión 396**, identificador **`a5165b9e-b952-42b3-9468-e86da0190a11`**, deployment **`6dc2be77-9520-4c48-967b-a7ee307d7314`**, registrado **2026-10-27 23:52:58 UTC**, al 100% del tráfico. El siguiente despliegue de cualquier agente podría cambiar este estado; volver a consultar antes de tocar producción.
+- Versión anterior disponible: 395, identificador `a6beb52d-edee-4142-80ba-97f42894f840`. La existencia de versiones no constituye una prueba completa de rollback.
+- El mecanismo de Cloudflare para restaurar versiones es **Worker > Deployments > menú de tres puntos > Rollback** o `wrangler rollback` (referencia: https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/). **No se ha ejecutado ningún rollback**.
+- La reversión de un Worker no es garantía absoluta de recuperar información local/cachés. Las migraciones de ciclo de vida de Durable Objects pueden impedir retroceder a versiones anteriores; esta limpieza debe conservar `wrangler.jsonc`, schemas y clases de DO.
+
+### Protocolo obligatorio de release controlado (sin acciones pendientes implícitas)
+
+1. Registrar SHA de `main`, versión activa Cloudflare, versión de assets y estado de sesiones/caché sin exportar fotos privadas. Preparar copia de referencias **no de datos sensibles**.
+2. Tener comprobación visual y funcional en Samsung / Android WebView de una versión de pruebas **sin usar datos productivos**. Verificar gesto, desplazamiento, galería, zoom, vídeo y modo offline.
+3. Separar para publicación **exclusivamente los archivos funcionales aprobados** (`src/style.css`, las correcciones mínimas de tipos en `src/main.tsx` y `src/ai-similarity.worker.ts`). **NO fusionar el PR #40 entero tal como está**: contiene 9 archivos de documentación/QA y workflow temporal vinculado a rama de auditoría. No incorporar deuda temporal al tronco.
+4. Aprobar explícitamente la ventana de publicación y la suspensión/control de auto-build de `main` para evitar dos despliegues o bucles de rollback; comprobar si existe otra automatización de despliegue fuera de GitHub/Cloudflare antes de actuar.
+5. Precalificar el parche mínimo con CI completo y control de dependencias reproducibles. Comprobar que el Worker/binarios y tipos son equivalentes, no realizar migraciones DO.
+6. Publicar **una vez**, monitorizar `/`, `/api/auth/status` con sesión sintética/no autenticada, errores de galerías sin datos sensibles, recargas, sw cache, Android PWA. No forzar cierre de sesión ni limpieza de caché.
+7. Si aparece regresión, detener nuevos despliegues, elegir el Worker anterior según la última versión verificada y usar el flujo oficial de rollback bajo control. Revertir además el commit fuente para que el auto-deploy de GitHub no vuelva a publicar el problema. Probar fotos offline y versión HTML/asset tras restaurar.
+8. Una vez confirmado, retirar la rama de auditoría y las demás ramas **solo en lotes explícitamente aprobados** y tras inventario de PRs/refs; esto NO se mezcla con la publicación de la limpieza CSS.
+
+**GATE:** no tocar la PWA oficial hasta completar prueba física, gestión de auto-build, variante de release mínima y rollback ensayado. **No afirmar garantía del 100%.**
