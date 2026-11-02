@@ -1,5 +1,23 @@
 # 02 · INVENTARIO EXACTO DE RAMAS, PR Y WORKFLOWS
 
+## RESULTADO REAL 2026-11-02 · Workflow redundante 05.06 retirado, 58 ramas y 24 workflows
+
+**Corte operativo:** se han retirado **23 referencias de ramas** respecto de las 81 iniciales: **58 ramas actualmente**, incluyendo `main`. También se retiró **un workflow redundante de main** (25 a **24 workflows**). No se cambió ningún archivo de aplicación (`src/`, `worker/`, `public/`, `android/`), fotos, vídeos, sesiones, caché ni APK.
+
+**PR [#52](https://github.com/Abnernoa97/havana-nice-cloud/pull/52):** fusión *squash* a `main`, commit `44bbcd3476e12572c3272b7c2f9c54308f4301a1`. Único archivo eliminado: `.github/workflows/local-first-minimal-release-ci.yml` (**19 líneas menos**). Prueba del antiguo workflow `tests/local-first-minimal-release.test.mjs`, `npm run build` y `npx tsc --noEmit -p tsconfig.worker.json` **siguen presentes en** `.github/workflows/havana-cloud-main-ci.yml`; los archivos de pruebas continúan. CI [#41528132304](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41528132304) **completed/success** antes de fusionar, con TypeScript estricto PWA y Worker y build.
+
+**Ramas retiradas tras PR #52:** `release-local-first-minimal-05-06` (SHA `df656be24f64aced74ae5c86eedb389ed33fc836`, `ahead_by=0` con respecto a `main`) y `cleanup/havana-cloud-retire-redundant-localfirst-05-06-ci-20261102` (SHA `afea36acccc28a8061bea4d581758d275174c6c5`, PR #52 integrado). Revisadas ausencia de referencias en los 16 PR abiertos y 17 releases y SHA fijo. Ensayo sin borrado [#41528509387](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41528509387) exitosa y eliminación real [#41528625758](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41528625758) exitosa con **2 `DELETE_CONFIRMED`**. Recuento API posterior: **58 ramas**, ninguna de las dos sigue presente.
+
+**Análisis del resto:** se mantienen **21 workflows históricos referidos a ramas ancestrales**. Auditoría de los 25 archivos originales muestra que varios preservan pruebas únicas de cuota, Cloudflare, AI, Drive, caché y vídeo que **no ejecuta todavía** la CI principal; por eso NO se eliminan por lote. También se conservan los dos workflows Android de compilación y el único CI principal. Las referencias históricas siguen sometidas a su inventario; algunas ramas carecen de commits exclusivos, pero están nombradas en triggers de pruebas. No romperlas hasta consolidar la cobertura útil.
+
+**Conteo actual por grupos:** 1 `main`, 21 ancestrales con triggers YAML, 8 ancestros históricos/respaldos conservados, 15 heads de 16 PR abiertos, 12 divergentes sin PR abierto y 1 rama temporal de mantenimiento = **58**. La rama temporal de mantenimiento sigue existiendo para controles y podas autorizadas posteriores; no fusionar sus workflows al producto oficial.
+
+**Producción estable:** Cloudflare Worker HAVANA CLOUD **406** (`27594ccd-f5e4-4f03-9f69-72ea100a81c7`), 100 % del tráfico y build previo satisfactorio después del PR #52. La fusión fue solo YAML y no generó una nueva versión funcional.
+
+Los inventarios antiguos de 81, 70 y 59 ramas que figuran más abajo representan cortes históricos, no el estado vigente.
+
+---
+
 ## RESULTADO REAL 2026-11-02 · Segunda poda de 11 ramas históricas; quedan 59 ramas
 
 **Estado actual validado por GitHub:** **59 ramas en total**, incluido `main`. Desde el inicio del proyecto de limpieza real se han borrado **22 ramas físicas** (11 de PR fusionados y 11 ancestrales), partiendo de 81 ramas. **No se han eliminado los 16 PR abiertos** ni alterado su base o sus cabezas.
