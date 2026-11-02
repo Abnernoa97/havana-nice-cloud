@@ -645,3 +645,37 @@ El primer intento del script falló por localizador ambiguo de Playwright (Foto 
 - [ ] Confirmar reversión y control efectivo de Cloudflare autodeploy antes de `main`, sin reinstalar APK ni limpiar datos locales.
 - [ ] Retirar/separar infraestructura temporal de QA del PR antes de una eventual integración de tronco único, según revisión, sin perder evidencia.
 - [ ] Solo con esas garantías y permiso específico realizar publicación; **PR #40 continúa DRAFT / NO MERGE**.
+
+
+## 24. QA Service Worker: 9/9 comprobaciones con datos ficticios y CI global verde
+
+**2026-11-02 | [GitHub Actions 41483552573](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41483552573): `success`**, con ambos jobs `isolated-validation` y `visual-parity` aprobados. No se ejecutó despliegue ni se tocó la caché de ningún dispositivo real.
+
+Se agregó `00-PLAN-MAESTRO-HAVANA-CLOUD/qa/sw-cache-isolation.test.mjs`: test que **carga el `public/sw.js` real** en `vm` de Node, sustituyendo `caches` y `fetch` por implementaciones sintéticas que no hacen ninguna petición real, y dispara sus eventos `install`, `activate` y `fetch`. Resultados concretos:
+
+| Prueba del Service Worker | Resultado |
+|---|---|
+| Instalación de shell con HTML y assets de hash ficticios | PASS |
+| Activación elimina solo shell viejo y conserva fotos privadas | PASS |
+| Miniatura offline usa su copia privada previamente autorizada | PASS |
+| Petición de Smart Offline Sync ignora copia antigua y consulta red simulada | PASS |
+| Una respuesta 401 nunca se suplanta con caché privada | PASS |
+| API auth/bootstrap, originales, streams y mutaciones pasan sin interceptación de caché | PASS |
+| Assets estáticos cache-first usan la caché del shell | PASS |
+| Navegación online actualiza shell sin tocar fotos | PASS |
+| Bytes de miniatura offline inalterados al completar ciclo | PASS |
+
+**9/9 PASS**. La primera ejecución mostró un fallo de equivalencia entre URLs relativas y absolutas en el **mock de Cache API**; se corrigió normalización de URLs únicamente en el test, sin modificar `public/sw.js`. Después todas las comprobaciones pasaron. No es prueba física de caché Android, actualización real de PWA ni persistencia del almacenamiento en el dispositivo.
+
+En la misma ejecución volvieron a pasar TypeScript app y Worker, las siete pruebas de regresión, compilación PWA/Worker, ocho pares de paridad visual sintética y 15 comprobaciones funcionales de React en localhost (sin red externa ni datos privados). [Capturas antes/después y QA React](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41483552573/artifacts/13160787302).
+
+### Bloqueadores que siguen abiertos
+
+- [x] QA aislado de actualización lógica Service Worker: 9/9 pruebas con cachés ficticias.
+- [x] CI integral vuelve a `success` tras añadir el test nuevo.
+- [ ] Prueba de recepción de actualización, datos/offline y gestos **en Samsung real** sin perder sesión.
+- [ ] Controlar `main` sin protección (`protected:false`) y Cloudflare auto-build `true` para evitar despliegue involuntario en cada merge.
+- [ ] Ensayar reversión del Worker y de la PWA con sus assets/cachés en ambiente protegido. Solo se ha identificado la versión previa, NO se ha hecho un rollback real.
+- [ ] Preparar parche de release mínimo sin workflow temporal ni archivos QA y autorizar publicación bajo ventana controlada.
+
+**PRODUCCIÓN INTACTA; PR #40 SIGUE DRAFT / NO MERGE.**
