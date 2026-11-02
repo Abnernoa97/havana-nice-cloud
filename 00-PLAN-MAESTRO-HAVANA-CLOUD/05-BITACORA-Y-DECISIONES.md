@@ -276,3 +276,13 @@ La entrega siguiente fue el PR #45, que eliminó 24 reglas de CSS antiguo para l
 
 **Estado operativo:** La versión **404 sigue siendo la última aprobada físicamente** en Samsung (5/5), identificada como referencia de recuperación; rollback real todavía no se ha probado. Versión **405 PENDIENTE QA físico**: sesión/perfil, álbumes y cuatro vistas/búsqueda, fotos con zoom/detalles, video/controles y fotos previamente guardadas en modo avión. No se modificaron React/Worker, subida, fotos, caché offline, sesiones, datos ni APK. No publicar más cambios funcionales hasta recibir y revisar prueba 405. Persisten ramas históricas y la protección obligatoria de `main` pendiente por limitaciones GitHub.
 
+## 2026-11-02 — Samsung v405: aceptación final 5/5
+
+**Reporte real del propietario (2026-11-02T19:25:18Z):** HAVANA CLOUD **405** probado en Samsung: **5/5 OK, sin fallos reportados**. (1) Inicio normal, sesión conservada y **Perfil Samsung visible y regreso correcto**; (2) álbumes, cuatro vistas Lista/Grande/Mediana/Pequeña y búsqueda; (3) fotos completas, zoom, detalles y regresar; (4) videos a pantalla completa y sus controles; (5) fotos guardadas previamente siguen abriendo en modo avión. Este resultado acredita los cinco escenarios reportados, no todas las funciones de la aplicación ni una prueba de rendimiento o rollback.
+
+**Verificación conectada posterior al reporte:** PR [#50](https://github.com/Abnernoa97/havana-nice-cloud/pull/50) fusionado, commit de código `f7173df2b446bb4eb96e3016327e33a732011581`, único archivo `src/style.css` (−223 líneas y 3640 caracteres); 17 familias de selectores del perfil obsoleto ausentes del CSS vivo. Preservadas clases funcionales `profileScreen`, `profileContent`, `profileTextAction` y `galaxyProfileScreen`. CSS de `main` blob `11c48dd08afb38f1974d6afae540fccf1e866603`, 179265 caracteres. GitHub `main` anterior a este registro `88a10447a123101fc6d21fa279bae382d4b7dfdb`.
+
+**Verificación Cloudflare:** Workers build `success` del commit de código `f7173df2b446bb4eb96e3016327e33a732011581`; Worker **405**, versión `c156a213-8288-4f12-b1f0-0e8d78ae8df9`, deployment `168c9149-3558-4c52-992d-191156d68829`, tráfico **100 %**.
+
+**Decisión:** **HAVANA CLOUD 405 pasa a ser la nueva referencia estable aprobada físicamente**. La 404 sigue identificada como anterior para recuperación, sin ensayo real de rollback. Se registra **solo en bitácora Markdown**, sin cambios funcionales, publicación adicional ni borrado de caché, medios, datos, sesiones o ramas. Ramas antiguas y protección obligatoria de `main` siguen pendientes por permisos/plan. No continuar limpieza ejecutable sin su propio ciclo de referencia, CI, deploy y QA Samsung.
+
