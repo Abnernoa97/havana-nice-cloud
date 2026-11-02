@@ -1,5 +1,20 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## CORTE OPERATIVO ACTUALIZADO · 2026-11-02 · 42 RAMAS
+
+| Indicador | Estado verificado | Qué sigue |
+|---|---|---|
+| Tronco | `main` SHA `a35733fc427861581be6f37eb09e358a64fd101e` no se modificó durante la poda | Protección `protected=false` no resuelta |
+| Ramas | **42** = 1 `main` + 41 secundarias, después de retirar 1 configuración obsoleta | Cerrar rama documental temporal al integrar este corte |
+| 9 divergentes independientes examinadas | **1** referencia obsoleta eliminada por prueba; **8** conservadas por cambios exclusivos | Matriz semántica y QA en doc 02; no eliminar masivamente |
+| Evidencia | [#41543819408](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41543819408) dry-run y [#41543910513](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41543910513) `DELETE_CONFIRMED` | Completada la poda de este lote |
+| PR | **16** abiertos draft en **15** ramas | Tratar individualmente, NATIVO LAB al final |
+| Workflows | **8**: CI principal, APK oficial, seis de validación especializada | Consolidación futura con equivalencia de tests |
+| Protección de medios | No hubo cambios a `src/`, `worker/`, `android/`, `public/`, Drive, sesiones ni caché | QA físico Worker 407 aún pendiente, Samsung 406 aceptado |
+
+**Las 234 casillas originales (28 marcadas / 206 pendientes) conservan exactamente su estado; esta poda es evidencia de progreso, no justifica tachar hitos completos.** El corte anterior de 43 ramas queda a continuación como histórico.
+
+
 ## CORTE OPERATIVO MÁS RECIENTE · 2026-11-02 · 43 RAMAS
 
 | Indicador | Resultado verificado | Siguiente criterio |
