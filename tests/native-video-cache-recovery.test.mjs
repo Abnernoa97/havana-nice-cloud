@@ -1,3 +1,4 @@
+// CI-only verification note: the gallery route includes the guarded one-video web probe; this file must not trigger a Cloudflare production build when updated alone.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
