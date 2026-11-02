@@ -1,5 +1,42 @@
 # 02 · INVENTARIO EXACTO DE RAMAS, PR Y WORKFLOWS
 
+## AUDITORÍA INDIVIDUAL DE 16 PR DRAFT · 2026-11-02 · OCHO ABIERTOS
+
+**Fuente:** consultas directas de los 16 PR, de sus archivos cambiados, comparaciones de SHA/head/base, y nueva lectura de PR abiertos después del cierre. **Se cerraron solamente propuestas de revisión, no ramas ni commits.** Ningún cambio de aplicación se incorporó a `main`. Las ramas originales #19–25 siguen presentes.
+
+| PR | Cambio real y dependencia | Resultado |
+|---|---|---|
+| [#39](https://github.com/Abnernoa97/havana-nice-cloud/pull/39) | **62 archivos** Android NATIVO LAB: visor, caché y decodificación Media3, hooks, tests, piloto privado | **ABIERTO DRAFT**, aislar hasta el final; pendiente QA físico |
+| [#36](https://github.com/Abnernoa97/havana-nice-cloud/pull/36) | **11 archivos**: WorkManager subidas, estados/reintentos, progreso Android y UI, sin actualizar audio | **ABIERTO DRAFT**, revisar contra versión oficial y QA real antes de merge |
+| [#35](https://github.com/Abnernoa97/havana-nice-cloud/pull/35) | **9 archivos**: audio desde Drive, PWA, Worker, Android, reproducción y pruebas | **ABIERTO DRAFT**, falta validar MP3/WAV/M4A en dispositivos |
+| [#34](https://github.com/Abnernoa97/havana-nice-cloud/pull/34) | **4 archivos**: arrastre fluido carpeta ocupada → ocupada; clone DOM y reglas /api/folders | **ABIERTO DRAFT**, requiere prueba funcional real y comparar CSS actual |
+| [#28](https://github.com/Abnernoa97/havana-nice-cloud/pull/28) | **5 archivos**: staging Local First aislado y config Worker distinta; base = rama de #27 | **ABIERTO DRAFT**, jamás desplegar sin prueba de aislamiento y permisos |
+| [#27](https://github.com/Abnernoa97/havana-nice-cloud/pull/27) | **20 archivos**: integración experimental Local First, caché parcial, visibilidad, invalidación de catálogos, pruebas; coalescedor existe pero no está conectado al runtime | **ABIERTO DRAFT**, punto único de revisión de integración de #19–26 |
+| [#17](https://github.com/Abnernoa97/havana-nice-cloud/pull/17) | **6 archivos**: diagnóstico del video HEVC, visor web de prueba, sin transcodificación | **ABIERTO DRAFT**, no asumir que HEVC queda resuelto, requiere video real |
+| [#14](https://github.com/Abnernoa97/havana-nice-cloud/pull/14) | **9 archivos**: recuperación de conexión y fallback de video nativo, cambios Kotlin y tests | **ABIERTO DRAFT**, pendiente QA y compatibilidad APK |
+
+### Etapas locales archivadas administrativamente (no fusionadas)
+
+| PR cerrado | Prueba de redundancia como revisión separada | Conservación |
+|---|---|---|
+| [#19](https://github.com/Abnernoa97/havana-nice-cloud/pull/19) fase 05.3 | head ancestro de #27, `behind_by=0` | Rama, commits y tests preservados en revisión #27 |
+| [#20](https://github.com/Abnernoa97/havana-nice-cloud/pull/20) fase 06.1 | head ancestro de #27, `behind_by=0` | Igual |
+| [#21](https://github.com/Abnernoa97/havana-nice-cloud/pull/21) fase 06.2 | head ancestro de #27, `behind_by=0` | Igual |
+| [#22](https://github.com/Abnernoa97/havana-nice-cloud/pull/22) fase 06.3 | head ancestro de #27, `behind_by=0` | Igual |
+| [#23](https://github.com/Abnernoa97/havana-nice-cloud/pull/23) fase 06.4 | head ancestro de #27, `behind_by=0` | Igual |
+| [#24](https://github.com/Abnernoa97/havana-nice-cloud/pull/24) fase 06.5 | head ancestro de #27, `behind_by=0` | Igual |
+| [#25](https://github.com/Abnernoa97/havana-nice-cloud/pull/25) fase 06.6 | toda la funcionalidad y los tests están en #27; **una excepción**: commit `70234de9f96b46ea42c05b466d490cb5f85f59bb` exclusivo, solo añade `fetch-depth: 0` al CI YAML de la fase | Rama + commit preservados; alerta de portabilidad publicada en #27; no afirmar que todo el código es bit a bit idéntico |
+| [#26](https://github.com/Abnernoa97/havana-nice-cloud/pull/26) validación integrada | **head idéntico a #27:** `2a52870133df42078bbb9100fc02e50049102680`; solo cambia la base de comparación | Rama común preservada, #27 abierto y PR histórico consultable |
+
+**Por qué los cierres son seguros:** solo cambiaron metadatos de PR de `open` a `closed`, con comentarios individuales de trazabilidad; cada PR admite reapertura. Las ocho ramas de fase #19–26 no se eliminan ni se fusionan a `main`. Se confirmó por API el inventario final **8 PR abiertos**, todos `draft=true`, con head de #27 y base del #28 intactos. Las 42 ramas siguen presentes.
+
+**Aviso para integración futura #27:** revisar el bug de checkout superficial (el `fetch-depth: 0` faltante) antes de ejecutar el YAML de 06.6; no considerar el `catalog-request-coalescer.ts` conectado a la PWA. La auditoría/documentación no sustituye QA real. Las seis propuestas no Local First se conservan separadas porque **no son duplicados verificados**. Conservar NATIVO LAB al final.
+
+**Esta rama documental nueva se crea temporalmente y debe retirarse después del merge. El corte anterior que menciona 16 PR es un registro histórico.**
+
+---
+
+
 ## INFORME DE AUDITORÍA: 9 RAMAS CON COMMITS EXCLUSIVOS · 2026-11-02
 
 **Punto de comparación:** `main` SHA `a35733fc427861581be6f37eb09e358a64fd101e`, GitHub `compare/main...head` por cada rama. Nueve referencias no mantenían relación directa con los PR abiertos ni eran disparadores de los 8 workflows actuales. **No basta el nombre para concluir que una rama es innecesaria**: se compararon archivos, versión del runtime y contratos existentes.

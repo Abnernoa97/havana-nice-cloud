@@ -1,5 +1,20 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## CORTE ACTUAL · 2026-11-02 · 8 PR DRAFT ABIERTOS TRAS AUDITAR 16
+
+| Indicador | Estado confirmado | Acción siguiente |
+|---|---|---|
+| PR abiertos | **16 → 8**, cerrados #19–26 como etapas incrementales sustituidas | Mantener #27 como único punto de integración Local First |
+| PR #27 | Head SHA `2a52870133df42078bbb9100fc02e50049102680`; contiene #19–24 por ascendencia y mismo head que #26 | QA físico offline/Drive/cache y CI funcional antes de cualquier merge |
+| PR #25 | Único commit extra `70234de9f96b46ea42c05b466d490cb5f85f59bb` añade `fetch-depth: 0` solo al YAML experimental. Rama conservada | Portar el ajuste si se reutiliza el workflow; no perder contexto |
+| PR activos pendientes | #39, #36, #35, #34, #28, #27, #17, #14, todos draft | Evaluar cada uno, conservar NATIVO LAB #39 para el final |
+| Ramas | **42** operativas antes de crear rama temporal para este documento; **ninguna** eliminada en el cierre de PRs | No podar antiguas fases hasta proteger la integración y comprobar deps |
+| Workflows | **8** en main, sin edición | Portar pruebas especiales antes de consolidar más |
+| Producción | No se fusionó PR de funciones, ninguna nueva APK, ningún deploy durante consolidación de PRs | Worker 407 QA Samsung pendiente, 406 último aceptado |
+
+**Casillas de ejecución: 234, de las que 28 están marcadas y 206 pendientes.** No cambiar estos estados por cierres administrativos. Los cuadros siguientes con 16 PR reflejan cortes históricos y no el estado vigente.
+
+
 ## CORTE OPERATIVO ACTUALIZADO · 2026-11-02 · 42 RAMAS
 
 | Indicador | Estado verificado | Qué sigue |
