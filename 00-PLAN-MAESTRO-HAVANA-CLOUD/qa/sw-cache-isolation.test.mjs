@@ -8,7 +8,7 @@ const origin = 'https://havana-cloud.qa.invalid';
 const source = readFileSync('public/sw.js', 'utf8');
 const cachesData = new Map();
 const hit = [];
-const keyOf = value => typeof value === 'string' ? value : value.url;
+const keyOf = value => new URL(typeof value === 'string' ? value : value.url, origin).href;
 const photosName = 'hn-cloud-private-photos-v1';
 const shellName = 'hn-cloud-shell-v1';
 const originalPhotoKey = origin + '/api/media/qa-photo-1/thumbnail';
@@ -84,9 +84,9 @@ async function intercepted({pathname,method='GET',mode='cors',headers={}}){
 await check('SW lifecycle: install caches synthetic shell and hashed assets',async()=>{
   await lifecycle('install');
   const shell=cachesData.get(shellName);
-  assert.ok(shell?.has('/'));
-  assert.ok(shell.has('/assets/qa-hash-1.js'));
-  assert.ok(shell.has('/assets/qa-hash-2.css'));
+  assert.ok(shell?.has(origin+'/'));
+  assert.ok(shell.has(origin+'/assets/qa-hash-1.js'));
+  assert.ok(shell.has(origin+'/assets/qa-hash-2.css'));
 });
 await check('SW activation: clean only obsolete shell; keep private photos',async()=>{
   await lifecycle('activate');
