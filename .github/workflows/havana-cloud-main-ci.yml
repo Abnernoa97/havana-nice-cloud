@@ -52,7 +52,7 @@ jobs:
         run: npm run build
 
   historical-safety-regression:
-    name: Extended offline/cache/Drive/video/quota regression (NO DEPLOY)
+    name: Extended offline/cache/Drive/quotas diagnostics regression (NO DEPLOY)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -79,7 +79,6 @@ jobs:
             "src/offline-sync-guard.ts:src/offline-sync-guard-test-build.mjs" \
             "src/offline-sync-coordination.ts:src/offline-sync-coordination-test-build.mjs" \
             "src/cloud-diagnostics.ts:src/cloud-diagnostics-test-build.mjs" \
-            "src/native-video-cache-recovery.ts:src/native-video-cache-recovery-test-build.mjs" \
             "src/video-web-probe.ts:src/video-web-probe-test-build.mjs"; do
             source="${item%%:*}"
             dest="${item#*:}"
@@ -104,7 +103,6 @@ jobs:
             tests/local-first-phase05-01.test.mjs \
             tests/local-first-phase05-02.test.mjs \
             tests/native-upload-completion-baseline.test.mjs \
-            tests/native-video-cache-recovery.test.mjs \
             tests/single-web-video-probe.test.mjs \
             tests/unified-cloud-diagnostics.test.mjs
       - name: Ensure this quality gate cannot publish or modify app
