@@ -412,12 +412,6 @@ article > span {
   pointer-events: none;
 }
 
-.fabPlus.open {
-  transform: rotate(45deg);
-  background: #111;
-  color: #f5f2e9;
-}
-
 .fabMenu {
   position: fixed;
   right: max(22px, calc((100vw - 680px) / 2 + 22px));
@@ -519,19 +513,6 @@ article > span {
   object-fit: contain;
   background: #0a0a0a;
 }
-
-.visualMediaCard .mediaInfo {
-  padding: 11px 2px 0;
-}
-
-.visualMediaCard .mediaInfo b {
-  font-size: 14px;
-}
-
-.visualMediaCard .mediaInfo small {
-  margin-top: 6px;
-}
-
 
 /* =========================================================
    HAVANA NICE CLOUD — VISTAS DE GALERÍA + PINCH ZOOM
@@ -1172,16 +1153,6 @@ article,
 .publicFooter a {
   color: var(--hn-text) !important;
 }
-
-/* PROFILE — centered, balanced, symmetrical */
-
-
-@media (max-width: 520px) {
-  .profileBackdrop {
-    padding: 14px !important;
-  }
-}
-
 
 /* =========================================================
    HAVANA NICE CLOUD — FULL SCREEN PROFILE

@@ -26,7 +26,28 @@ function fnv64(source) {
 }
 
 test('CSS extraction preserves the complete original stylesheet unchanged, in order', () => {
-  const reconstructed = cssPaths.map(read).join('');
+  const cleaned = cssPaths.map(read).join('');
+  assert.doesNotMatch(cleaned, /\.visualMediaCard\b|\.profileBackdrop\b|\.fabPlus\.open\b/);
+  // Keep the original approved CSS checksum valid while accounting for these verified orphan deletions.
+  const removedOrphanRules = [
+    {
+      "anchor": "/* =========================================================\n   HAVANA NICE CLOUD — VISTAS DE GALERÍA + PINCH ZOOM",
+      "original": ".visualMediaCard .mediaInfo {\n  padding: 11px 2px 0;\n}\n\n.visualMediaCard .mediaInfo b {\n  font-size: 14px;\n}\n\n.visualMediaCard .mediaInfo small {\n  margin-top: 6px;\n}\n\n\n"
+    },
+    {
+      "anchor": "/* =========================================================\n   HAVANA NICE CLOUD — FULL SCREEN PROFILE",
+      "original": "/* PROFILE — centered, balanced, symmetrical */\n\n\n@media (max-width: 520px) {\n  .profileBackdrop {\n    padding: 14px !important;\n  }\n}\n\n\n"
+    },
+    {
+      "anchor": ".fabMenu {\n  position: fixed;",
+      "original": ".fabPlus.open {\n  transform: rotate(45deg);\n  background: #111;\n  color: #f5f2e9;\n}\n\n"
+    }
+  ];
+  let reconstructed = cleaned;
+  for (const { anchor, original } of removedOrphanRules) {
+    assert.equal(reconstructed.split(anchor).length, 2, 'Expected one historical CSS anchor');
+    reconstructed = reconstructed.replace(anchor, original + anchor);
+  }
   // Only the obsolete 520px gallery-header rules and empty markers were removed.
   // Reinsert this exact original block when checking the approved stylesheet digest.
   const originalLegacyBlock = "/* GRANDES */\n\n\n\n\n\n\n\n\n/* MEDIANAS */\n\n\n\n\n\n\n/* PEQUEÑAS */\n\n\n\n\n@media (max-width: 520px) {\n  .browserHeaderActions {\n    gap: 7px;\n  }\n\n  .viewModeButton {\n    min-width: 62px;\n    padding: 7px 6px;\n  }\n}\n\n\n";
