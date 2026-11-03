@@ -1,5 +1,29 @@
 # HAVANA CLOUD · Fase activa 1 — CSS y diseño (cierre al 100 %)
 
+## Auditoría CSS conservadora — 2026-11-03, segundo lote
+
+**Resultado verificable en GitHub:** [commit `5cb08cb`](https://github.com/Abnernoa97/havana-nice-cloud/commit/5cb08cb10981e6b1e93dee43dcf263aa6731e4c4) retiró **13 líneas** y **232 caracteres** de selectores huérfanos en `src/styles/ai-center.css` y `src/styles/drive-setup.css` (cinco modificaciones de reglas; clases `aiSimilarSection`, `aiQualityEmpty`, `hnDriveSetupHint` y `hnDriveSetupConfirm`). Antes de retirarlas se inspeccionaron **52 fuentes de ejecución** de PWA, Worker, HTML público y Android; ninguna contenía referencias. Las reglas compartidas que todavía tienen consumidor se conservaron.
+
+**Excepción que evita regresiones:** `.albumCover-1` a `.albumCover-4` **sí son activas**, aunque no figuren como literales completos en TypeScript; `src/main.tsx` las construye mediante `'albumCover-' + Math.max(1, previewMedia.length)` y expresiones análogas para las portadas. Se añadió una prueba que comprueba tanto esos selectores CSS como su generación dinámica. **Nunca retirar estilos por una simple búsqueda de cadenas.**
+
+**Calidad automatizada:** la prueba histórica de reconstrucción CSS requirió ajustar sus anclas por los desplazamientos de la limpieza, sin alterar otra vez código funcional. Correcciones test-only: [`6412596`](https://github.com/Abnernoa97/havana-nice-cloud/commit/6412596c3a9ebb089b7085d5a1fff730e7e86258) y [`feb22d9`](https://github.com/Abnernoa97/havana-nice-cloud/commit/feb22d9db4b9eb9d3a7f719b7a9cba88ce16e08c). La ejecución definitiva [GitHub Actions 41615716337](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41615716337) terminó con **2/2 jobs aprobados**. Las dos ejecuciones previas fallidas fueron de la prueba de reconstrucción, **no acreditan un error de producción**.
+
+**Aislamiento de publicación:** Cloudflare creó versión **431** (`fefdbb2d-6a29-4a9f-ab6b-900211b543f2`) al procesar el commit CSS con `npx wrangler versions upload`. En la última comprobación, **427** (`de1250b7-22c4-45c3-97b7-6ae9f971ac45`) seguía atendiendo el **100 % del tráfico**. No se promovió la 431 ni se modificó Android.
+
+### Mapa de prioridad de la cascada (no confundir superposición con basura)
+
+| Archivo o conjunto | Evidencia estática | Decisión |
+|---|---|---|
+| `gallery-interactions.css` + `one-ui-gallery.css` | Comparten clases `galleryViewMenu`, `mediaViewerScreen`, `viewerTimeline` y otras. `gallery-interactions.css` contiene **243** usos de `!important` y 8 bloques `@media`. | **Prioridad siguiente**: comprobar ganador de cascada, medios y estados; no borrar overrides a ciegas |
+| `gallery-core.css` + `media-details.css` + `trash.css` | Comparten `mediaTile`, `mediaPreview`, `trashCollection`; `gallery-core.css` tiene **53** usos de `!important`, `media-details.css` **24** | Analizar selectores completos y contextos antes de consolidar |
+| `editorial-palette.css` + base/páginas públicas | **43** usos de `!important`; sus variables y sobreescrituras se aplican **después** de reglas base | Mantener el orden original hasta una prueba de estilo computado y capturas |
+| `ai-center.css` + `ai-review.css` | Comparten selectores de la pantalla de IA y tarjeta de acciones | Comprobar si son variantes intencionales; no fusionar por coincidencia textual |
+| `galaxy-profile.css` + `profile-screen.css` + `trash.css` | Responsabilidades separadas; hay superposiciones funcionales entre visores y controles generales | Conservar modularidad hasta QA visual en dispositivos |
+
+**Importante:** los conteos son coincidencias estáticas de los CSS reales y sirven para localizar riesgo, **no son números de reglas obsoletas ni mediciones de rendimiento**. En el barrido conservador no aparecieron duplicaciones triviales de una misma propiedad declarada dos veces dentro del mismo bloque; la auditoría de estilos equivalentes en contextos distintos sigue pendiente.
+
+**Estado formal de fase CSS: EN PROGRESO.** Quedan abiertos pruebas visuales móvil/tableta/escritorio, gestos, accesibilidad, contraste de computed styles, y QA Samsung/PWA. No activar la fase offline/caché todavía.
+
 **Corte inicial:** 2026-11-03. **Autoridad:** Plan Maestro `00-LEER-PRIMERO.md` y orden explícito del propietario.
 
 ## Objetivo

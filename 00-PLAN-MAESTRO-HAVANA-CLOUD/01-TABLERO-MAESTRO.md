@@ -1,5 +1,12 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## CSS · SEGUNDO LOTE AUDITADO Y VALIDADO (2026-11-03)
+
+- **Eliminación física adicional:** 13 líneas CSS de cuatro selectores huérfanos de IA/Drive, commit [`5cb08cb`](https://github.com/Abnernoa97/havana-nice-cloud/commit/5cb08cb10981e6b1e93dee43dcf263aa6731e4c4). Auditoría estática de 52 fuentes, con salvaguarda expresa de clases dinámicas `albumCover-1..4`.
+- **Validación definitiva:** [Actions 41615716337](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41615716337), **2/2 aprobados** tras corregir únicamente anclas de prueba histórica. Cloudflare versión **431** generada **sin desplegar**; la **427** sigue activa al **100 %**.
+- **Siguiente objetivo sin saltar de fase:** `gallery-interactions.css` / `one-ui-gallery.css` y sus sobreescrituras de visor/menús, luego `gallery-core.css` / detalles / papelera. Los CSS con `!important` no se consideran automáticamente duplicados.
+- **Hitos formales:** 29/234 hasta terminar puertas completas; el cierre de la fase CSS requiere validación visual real. Evidencias y prioridades: [09-CSS-DISENO-FASE-CIERRE-20261103.md](09-CSS-DISENO-FASE-CIERRE-20261103.md).
+
 ## ORDEN VIGENTE DE TRABAJO · 2026-11-03 — CSS PRIMERO
 
 **VALIDACIÓN ACTUAL DE REORGANIZACIÓN CSS · 2026-11-03:** [GitHub Actions 41613594629](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41613594629) terminó con **2/2 jobs success**. Cloudflare Build `25aff2f5-3387-4581-a218-9d44e8870ac2` terminó **success** el 2026-11-03T09:46:22.195Z, ejecutando `npx wrangler versions upload` del commit `dcfc248`. Se generó la versión **430** (`dc85be31-6b42-41d2-a639-8b0e2dff8821`) **sin publicar**, y la versión **427** (`de1250b7-22c4-45c3-97b7-6ae9f971ac45`) conserva el **100 % del tráfico**. La posterior actualización del plan fue solo documental y no lanzó otra compilación. **No equivale a QA visual ni autoriza promover la 430.**
