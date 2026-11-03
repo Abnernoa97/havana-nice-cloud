@@ -24,9 +24,9 @@ if (process.env.HNC_CAPTURE_CSS_SCREENSHOTS === '1') mkdirSync(outputDir, { recu
 const tmp = mkdtempSync(join(tmpdir(), 'havana-cloud-css-browser-'));
 
 function sampleHTML() {
-  return \`<!doctype html>
+  return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>\${css}</style>
+<style>${css}</style>
 <style id="qa-fixture-style">html,body{margin:0} #css-audit-result{white-space:pre-wrap;font:12px monospace;position:relative;z-index:2000;background:#fff;color:#000;max-width:96vw;padding:8px} .mediaViewerScreen#qa-hidden-viewer{display:none} .qa-fixture{min-height:120vh}</style>
 </head><body>
 <div class="qa-fixture">
@@ -71,7 +71,7 @@ function sampleHTML() {
   query('#css-audit-result').textContent = JSON.stringify(output);
 })();
 </script>
-</body></html>\`;
+</body></html>`;
 }
 
 function runChrome({ name, width, height, reduced }) {
