@@ -139,6 +139,13 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Regresiones sintéticas:** legado legible pero no verificado para online; catálogo dañado/duplicado; arranque/recuperación con la misma validación; revocación de ETag al denegar sesión y al salir. Se debe revisar CI final y QA real en Samsung/iPhone antes de cerrar fase C y publicar PWA/Worker coordinadamente.
 
+## Fase C · comprobación de reapertura y autorización (última validación)
+
+- [Refactor `e602b390`](https://github.com/Abnernoa97/havana-nice-cloud/commit/e602b390ac0e074e45e65e7e7a93667c767ecc5b): validación estructural de snapshots legacy reutilizada por el contrato online; limpieza de `liveCatalogRef` tras rechazo de sesión, 401/403 y logout. No se borran datos privados por fallo de forma.
+- La primera comprobación detectó un **error TS18046** al acceder a los contadores tras extraer la validación; se corrigió el tipo de los arrays una vez comprobada la forma, **sin duplicar las comprobaciones**. [Commit `74a6e567`](https://github.com/Abnernoa97/havana-nice-cloud/commit/74a6e567c87517dfb5c10f3d310862d91e6eb93f).
+- [GitHub Actions `41723808530`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41723808530): **2/2 jobs success**, incluidas regresiones históricas, tests de legados/forma/sesión, TypeScript PWA/Worker, build y CSS sintético. Este resultado valida el código, **no** la retención real durante 2–3 días ni pruebas de reconexión en Samsung/iPhone.
+- Estado de producción verificado después: Cloudflare Worker **437, 100 %**, sin desplegar estos cambios; APK Android **1.1.13** sin actualización. Fase C continúa abierta hasta QA de dispositivos y compatibilidad del despliegue coordinado.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
