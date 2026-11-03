@@ -207,7 +207,7 @@ export async function pruneOfflineFiles(items: OfflineMedia[]): Promise<void> {
   }
 }
 
-async function limitedImageBlob(response: Response, maxSize: number): Promise<Blob> {
+export async function limitedImageBlob(response: Response, maxSize: number): Promise<Blob> {
   const type = response.headers.get('content-type') || '';
   if (!type.toLowerCase().startsWith('image/')) throw Error('offline_not_image');
   if (Number(response.headers.get('content-length') || 0) > maxSize) throw Error('offline_too_large');
@@ -227,6 +227,9 @@ async function limitedImageBlob(response: Response, maxSize: number): Promise<Bl
     await reader.cancel().catch(()=>undefined);
     throw error;
   } finally {reader.releaseLock();}
+  // A 200 image/* response can still contain an empty body. Never replace a
+  // verified thumbnail with an empty blob and count it as a prepared copy.
+  if (total === 0) throw Error('offline_empty_image');
   return new Blob(parts as BlobPart[], {type});
 }
 

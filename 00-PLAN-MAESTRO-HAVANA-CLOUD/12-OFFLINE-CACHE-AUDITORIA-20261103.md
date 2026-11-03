@@ -10,6 +10,14 @@
 
 **Validación diseñada:** cinco casos sintéticos en `tests/offline-cache-write-rollback.test.mjs` cubren sustitución exitosa, aborto justo después de `cache.put`, error del recibo, preview de nueva versión fallido y cancelación previa. Integrado en el workflow central de dos jobs sin despliegue. **La corrección aún no se considera aprobada físicamente ni publicada**: verificar CI del commit final y, si se autoriza su promoción, realizar QA de modo avión y persistencia a 2–3 días. La versión 437 queda como base en producción mientras tanto.
 
+## Tercera corrección de integridad: respuestas de imagen vacías
+
+**Hallazgo confirmado en código:** `limitedImageBlob` aceptaba una respuesta HTTP exitosa con `Content-Type: image/*` pero con un cuerpo de **0 bytes**. El motor podía guardarla en el caché, sustituir un recurso preparado y contabilizarlo como foto válida, sin que esa respuesta contuviera imagen alguna. Esto es un caso de riesgo comprobado en la lógica; **no demuestra por sí solo la causa de pérdida cada 2–3 días**.
+
+**Corrección aplicada en `main`:** rechazar explícitamente los cuerpos de tamaño cero (`offline_empty_image`) antes de cualquier `cache.put` o cambio de recibo IndexedDB. Se conserva la copia anterior y el sincronizador registra la descarga fallida para repetirla en una próxima sincronización. No se alteran la lógica de autenticación, rutas, cuentas, Service Worker, video, Android, copias existentes ni datos de Drive.
+
+**Tres regresiones sintéticas añadidas al test central existente:** respuesta vacía rechazada, contenido no vacío preservado y cuerpo mayor al límite rechazado. No se crea workflow, caché ni motor adicional. **Estado de publicación:** esta corrección no debe promocionarse hasta CI verde y posterior validación física; la producción confirmada de referencia continúa siendo Worker 437.
+
 ## Antecedentes
 
 La versión pública anterior **436** fue confirmada «Ya quedó perfecto» por el propietario para el regreso y navegación. La revisión offline/cache inicia después de ese cierre, con el objetivo de investigar la pérdida eventual de disponibilidad offline de fotografías/miniaturas a los 2–3 días observada previamente. **No afirmar que la causa raíz completa esté resuelta** sin pruebas prolongadas en un teléfono real.

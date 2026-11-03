@@ -7,7 +7,7 @@ import test from 'node:test';
 // No accounts, browser IndexedDB, Drive, worker deployments or private photos.
 const source = readFileSync(new URL('../src/offline.ts', import.meta.url), 'utf8');
 const js = stripTypeScriptTypes(source, {mode:'strip'});
-const {storeOfflineCacheCopyWithRollback} = await import(
+const {storeOfflineCacheCopyWithRollback, limitedImageBlob} = await import(
   'data:text/javascript;base64,' + Buffer.from(js).toString('base64')
 );
 function fakeCache(pairs = {}) {
@@ -88,4 +88,23 @@ test('source retains one canonical receipt commit and no new cache store',()=>{
   assert.match(source,/\(\) => setRecord\('files', receipt\)/);
   assert.match(source,/const CACHE = 'hn-cloud-private-photos-v1'/);
   assert.match(source,/const DATABASE = 'hn-cloud-private-offline-v1'/);
+});
+
+test('empty 200 image response never becomes a verified offline copy',async()=>{
+  const response=new Response(new Uint8Array(0),{status:200,headers:{'content-type':'image/jpeg'}});
+  await assert.rejects(limitedImageBlob(response,100),/offline_empty_image/);
+});
+
+test('valid image payload is accepted without rewriting or decoding bytes',async()=>{
+  const payload=Uint8Array.from([0xff,0xd8,0xff,0xd9]);
+  const response=new Response(payload,{headers:{'content-type':'image/jpeg'}});
+  const saved=await limitedImageBlob(response,100);
+  assert.equal(saved.size,4);
+  assert.equal(saved.type,'image/jpeg');
+  assert.deepEqual(new Uint8Array(await saved.arrayBuffer()),payload);
+});
+
+test('payload exceeding configured size remains rejected before cache overwrite',async()=>{
+  const response=new Response(Uint8Array.from([1,2,3,4]),{headers:{'content-type':'image/jpeg'}});
+  await assert.rejects(limitedImageBlob(response,3),/offline_media_too_large/);
 });
