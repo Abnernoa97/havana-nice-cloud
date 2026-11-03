@@ -111,21 +111,6 @@ h2,
   font-size: 12px;
 }
 
-.hero {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 20px 0 34px;
-  border-bottom: 1px solid #333;
-}
-
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
 .install,
 .logout {
   border: 0;
@@ -158,32 +143,6 @@ h2 {
   font-size: 48px;
 }
 
-.capacityGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin: 18px 0 12px;
-}
-
-.capacityGrid > div {
-  min-width: 0;
-  padding: 14px 0 10px;
-  border-top: 1px solid #2d2d2d;
-}
-
-.capacityGrid small {
-  display: block;
-  color: #777;
-  font-size: 9px;
-  letter-spacing: 0.14em;
-}
-
-.capacityGrid strong {
-  margin: 8px 0 0;
-  font-size: clamp(24px, 7vw, 38px);
-  line-height: 1;
-}
-
 .capacity em {
   color: #777;
   font-size: 12px;
@@ -203,13 +162,6 @@ h2 {
 
 .status.error {
   color: #e7b0aa;
-}
-
-.tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-bottom: 48px;
 }
 
 .tabs button,
@@ -267,17 +219,6 @@ article > span {
   color: #aaa;
   font-family: Georgia, 'Times New Roman', serif;
   text-align: right;
-}
-
-.notice {
-  padding: 30px 2px;
-}
-
-.notice b {
-  display: block;
-  margin-bottom: 8px;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 26px;
 }
 
 .backdrop {
@@ -471,24 +412,6 @@ article > span {
   pointer-events: none;
 }
 
-.fabPlus {
-  position: fixed;
-  right: max(22px, calc((100vw - 680px) / 2 + 22px));
-  bottom: 26px;
-  z-index: 30;
-  width: 60px;
-  height: 60px;
-  border: 1px solid #f5f2e9;
-  border-radius: 50%;
-  background: #f5f2e9;
-  color: #080808;
-  font-size: 34px;
-  font-weight: 300;
-  line-height: 1;
-  box-shadow: 0 12px 34px rgb(0 0 0 / 42%);
-  transition: transform 160ms ease, background 160ms ease, color 160ms ease;
-}
-
 .fabPlus.open {
   transform: rotate(45deg);
   background: #111;
@@ -579,10 +502,7 @@ article > span {
 
 
 /* Uploaded media previews */
-.visualMediaCard {
-  display: block;
-  padding: 14px 0 18px;
-}
+
 
 .mediaPreview {
   width: 100%;
@@ -617,34 +537,7 @@ article > span {
    HAVANA NICE CLOUD — VISTAS DE GALERÍA + PINCH ZOOM
    ========================================================= */
 
-.browserHeaderActions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
 
-.viewModeButton {
-  min-width: 70px;
-  display: grid;
-  place-items: center;
-  gap: 3px;
-  border: 1px solid #2f2f2f;
-  background: transparent;
-  color: #f5f2e9;
-  padding: 7px 8px;
-  cursor: pointer;
-}
-
-.viewModeButton small {
-  color: #777;
-  font-size: 7px;
-  letter-spacing: 0.1em;
-}
-
-.viewModeIcon {
-  font-size: 17px;
-  line-height: 1;
-}
 
 
 
@@ -755,33 +648,6 @@ article > span {
   margin: 0 0 10px;
   padding: 10px 2px;
   border-bottom: 1px solid #202020;
-}
-
-.folderNav {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 54px;
-  margin-bottom: 8px;
-  padding: 2px 0 8px;
-}
-
-.folderNav h2 {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 24px;
-  font-weight: 400;
-}
-
-.minimalBack {
-  width: 38px;
-  height: 38px;
-  border-color: #262626;
-  color: #d9d6cf;
 }
 
 .contentCollection {
@@ -1122,11 +988,6 @@ button.contentTile {
   bottom: calc(86px + env(safe-area-inset-bottom));
 }
 
-.aiPlaceholder p {
-  color: #8a8a8a;
-  line-height: 1.55;
-}
-
 @media (max-width: 520px) {
   .bottomDock {
     grid-template-columns: 1fr 78px 1fr;
@@ -1346,10 +1207,7 @@ article,
 }
 
 /* PROFILE — centered, balanced, symmetrical */
-.profileBackdrop {
-  place-items: center !important;
-  padding: 20px !important;
-}
+
 
 @media (max-width: 520px) {
   .profileBackdrop {
@@ -1548,38 +1406,6 @@ article,
   position: relative;
 }
 
-.videoTypeLabel {
-  position: absolute;
-  left: 7px;
-  bottom: 7px;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 5px;
-  border-radius: 999px;
-  background: rgb(248 243 234 / 88%);
-  color: var(--hn-text);
-  font-size: 6px;
-  letter-spacing: .12em;
-  line-height: 1;
-  backdrop-filter: blur(7px);
-}
-
-.videoTypeLabel svg {
-  width: 9px;
-  height: 9px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-
-.videoTypeLabel svg path {
-  fill: currentColor;
-  stroke: none;
-}
-
 
 
 
@@ -1622,10 +1448,6 @@ article,
 .mediaOpenButton video,
 .mediaOpenButton img {
   pointer-events: none;
-}
-
-.videoTypeLabel {
-  display: none !important;
 }
 
 .videoDuration {
