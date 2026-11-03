@@ -164,10 +164,10 @@ export function versionFor(item: OfflineMedia) {
 export function isPreparedOfflineReceipt(
   item: OfflineMedia,
   kind: 'thumbnail' | 'preview',
-  receipt: Pick<StoredEntry, 'id' | 'url' | 'version' | 'bytes'> | undefined,
+  receipt: StoredEntry | undefined,
   cachedUrls: ReadonlySet<string>,
   baseHref: string,
-): boolean {
+): receipt is StoredEntry {
   return Boolean(receipt &&
     receipt.id === idFor(item, kind) &&
     receipt.version === versionFor(item) &&

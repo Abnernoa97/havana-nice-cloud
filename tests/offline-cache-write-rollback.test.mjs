@@ -277,5 +277,7 @@ test('progress totals and sync reuse use the one receipt validator, never inline
   assert.match(sync,/isPreparedOfflineReceipt\(task\.item, task\.kind, receipt, cachedUrls, location\.href\)/);
   assert.match(sync,/if \(isPreparedOfflineReceipt\(item, kind, current, cachedUrls, location\.href\)\)/);
   assert.equal((source.match(/export function isPreparedOfflineReceipt\(/g)||[]).length,1);
-  assert.equal((source.match(/cachedUrls\.has\(new URL\(/g)||[]).length,1);
+  // The second cache-key lookup snapshots a previous copy for rollback.
+  // It must not be deleted merely to make the one receipt verifier test pass.
+  assert.equal((source.match(/cachedUrls\.has\(new URL\(receipt\.url/g)||[]).length,1);
 });
