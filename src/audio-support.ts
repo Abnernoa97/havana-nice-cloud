@@ -21,6 +21,3 @@ export function resolvedUploadMimeType(name: string, rawType: string | null | un
   const extension = name.split('.').pop()?.toLowerCase() || '';
   return audioExtensions[extension] || declared || 'application/octet-stream';
 }
-export function isSupportedAudioMime(mimeType: string): boolean {
-  return mimeType.toLowerCase().startsWith('audio/');
-}
