@@ -63,7 +63,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       "offset": 2606,
       "before": ".hnDriveSetupStep.completed .hnDriveSetupConfirm {\n  background: #eef9f2;\n  color: #2b7951;\n}\n\n",
       "after": "",
-      "postAnchor": ".hnDriveSetupHint,\n.hnDr"
+      "postAnchor": ".hnDriveSetupError {\n  d"
     },
     {
       "path": "src/styles/drive-setup.css",
