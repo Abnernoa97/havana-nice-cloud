@@ -1275,6 +1275,11 @@ export default {
         folders = await store.listFolders();
         stage = 'media';
         items = await store.listMedia();
+        // Catalog reads occur across several awaited storage operations.
+        // Do not label a mixed-revision result as a complete verified snapshot.
+        if (await store.getCatalogRevision() !== revision) {
+          return json({error: 'bootstrap_catalog_changed_during_read'}, {status: 503});
+        }
       } catch (error) {
         console.error('bootstrap storage read failed', stage, error);
         // Do not expose storage exception messages: they can contain internal
@@ -1309,6 +1314,15 @@ export default {
         accounts,
         folders,
         items,
+        // This attestation is not a replacement for authentication. It only
+        // certifies that all list calls completed at a stable catalog revision.
+        catalogIntegrity: {
+          consistent: true,
+          revision: etag.slice('"hn-catalog-'.length, -1),
+          accounts: accounts.length,
+          folders: folders.length,
+          items: items.length,
+        },
       }, {
         headers: {
           'cache-control': 'private, no-cache',

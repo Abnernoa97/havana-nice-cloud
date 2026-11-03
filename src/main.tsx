@@ -42,7 +42,7 @@ import { formatStorage, formatFileSize, formatReclaimableSpace, validateMediaMut
 import PublicInfoPage, { type PublicPage } from './PublicInfoPage';
 import HavanaNiceAppProfile from './HavanaNiceAppProfile';
 import { recordCloudActivity } from './cloud-activity';
-import { catalogVersionRequestHeaders } from './catalog-conditional-version';
+import { catalogVersionRequestHeaders, hasVerifiedBootstrapCatalog } from './catalog-conditional-version';
 import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
 import { sameLocalPhotoVersion } from './local-first-cache';
@@ -2250,14 +2250,18 @@ function App() {
     const localCatalog = liveCatalogRef.current ?? await loadOfflineCatalogVersion<
       OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
     >().catch(() => null);
+    // A legacy/unverified snapshot must request a fresh full response instead
+    // of using 304 to perpetuate a potentially incomplete private catalog.
+    const verifiedLocalCatalog = localCatalog &&
+      hasVerifiedBootstrapCatalog(localCatalog.data, localCatalog.etag) ? localCatalog : null;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 9000);
     recordCloudActivity('bootstrapRequests');
-    if (!localCatalog?.etag) recordCloudActivity('bootstrapWithoutEtag');
+    if (!verifiedLocalCatalog?.etag) recordCloudActivity('bootstrapWithoutEtag');
     const bootstrapResponse = await fetch('/api/bootstrap', {
       credentials: 'same-origin',
       cache: 'no-store',
-      headers: catalogVersionRequestHeaders(localCatalog?.etag),
+      headers: catalogVersionRequestHeaders(verifiedLocalCatalog?.etag),
       signal: controller.signal,
     }).catch((error: unknown) => {
       const kind = controller.signal.aborted ? 'tiempo de espera agotado (9 s)' :
@@ -2274,24 +2278,24 @@ function App() {
       // Record no tag values, file IDs, URLs, or server mutations.
       const responseEtag = bootstrapResponse.headers.get('etag');
       if (!responseEtag) recordCloudActivity('bootstrapFullMissingResponseEtag');
-      else if (localCatalog?.etag === responseEtag) recordCloudActivity('bootstrapFullMatchingEtag');
-      else if (localCatalog?.etag) recordCloudActivity('bootstrapFullChangedEtag');
+      else if (verifiedLocalCatalog?.etag === responseEtag) recordCloudActivity('bootstrapFullMatchingEtag');
+      else if (verifiedLocalCatalog?.etag) recordCloudActivity('bootstrapFullChangedEtag');
     }
     else recordCloudActivity('bootstrapFailed');
-    if (bootstrapResponse?.status === 304 && localCatalog) {
+    if (bootstrapResponse?.status === 304 && verifiedLocalCatalog) {
       if (isLatestRead()) {
-        setOnlineCatalogVerified(new Map(localCatalog.data.items.map(item => [item.key, item])));
+        setOnlineCatalogVerified(new Map(verifiedLocalCatalog.data.items.map(item => [item.key, item])));
         clearThumbnailManifest();
         setOfflineConnectionInfo('');
         setOfflineMode(false);
         // Already loaded in memory? Avoid resetting list/scroll/selection.
         // These setters only run when recovering a previously offline screen.
-        setGoogleStatus(localCatalog.data.google);
-        setGoogleAccounts(localCatalog.data.accounts);
-        setFolders((current) => current.length ? current : localCatalog.data.folders);
-        setMediaItems((current) => current.length ? current : visibleRecords(localCatalog.data.items));
+        setGoogleStatus(verifiedLocalCatalog.data.google);
+        setGoogleAccounts(verifiedLocalCatalog.data.accounts);
+        setFolders((current) => current.length ? current : verifiedLocalCatalog.data.folders);
+        setMediaItems((current) => current.length ? current : visibleRecords(verifiedLocalCatalog.data.items));
       }
-      return localCatalog.data.items;
+      return verifiedLocalCatalog.data.items;
     }
     if (bootstrapResponse && !bootstrapResponse.ok && isLatestRead()) {
       // Never allow the transient local-first gate to survive an auth error.
@@ -2329,7 +2333,28 @@ function App() {
     }
 
     if (bootstrapResponse?.ok) {
-      const data = await bootstrapResponse.json() as {
+      const payload: unknown = await bootstrapResponse.json().catch(() => null);
+      const responseEtag = bootstrapResponse.headers.get('etag');
+      if (!hasVerifiedBootstrapCatalog(payload, responseEtag)) {
+        // A 200 with broken/missing proof must NOT overwrite UI or IndexedDB.
+        // Use the last authorized local snapshot if the page has no live list.
+        if (isLatestRead()) {
+          setOfflineConnectionInfo('Catálogo: respuesta incompleta; se conservan las fotos guardadas.');
+          const cached = await loadOfflineCatalog<
+            OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
+          >().catch(() => null);
+          if (cached && isLatestRead()) {
+            setOfflineMode(true);
+            setOnlineCatalogVerified(null);
+            setGoogleStatus(cached.google);
+            setGoogleAccounts(cached.accounts);
+            setFolders(current => current.length ? current : cached.folders);
+            setMediaItems(current => current.length ? current : visibleRecords(cached.items));
+          }
+        }
+        return null;
+      }
+      const data = payload as {
         google: GoogleStatus;
         accounts: GoogleAccount[];
         folders: FolderRecord[];

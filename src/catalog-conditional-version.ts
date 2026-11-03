@@ -16,3 +16,54 @@ export function clientHasCurrentCatalogVersion(headers: Headers, etag: string): 
   return headers.get('if-none-match') === etag ||
     headers.get('x-hn-catalog-version') === etag;
 }
+
+/**
+ * One admission contract for an authenticated full bootstrap snapshot.
+ * A successful HTTP status alone is not a complete, stable catalog read.
+ * The server must attest a single unchanged revision after reading all lists.
+ * Old unverified offline snapshots stay readable while offline, but are never
+ * used as an ETag shortcut that could avoid a fresh verified online response.
+ */
+export function hasVerifiedBootstrapCatalog(payload: unknown, etag: string | null | undefined): boolean {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !etag) return false;
+  const data = payload as Record<string, unknown>;
+  const integrity = data.catalogIntegrity;
+  if (!integrity || typeof integrity !== 'object' || Array.isArray(integrity)) return false;
+  const proof = integrity as Record<string, unknown>;
+  if (proof.consistent !== true || typeof proof.revision !== 'string' ||
+      !proof.revision || etag !== '"hn-catalog-' + proof.revision + '"') return false;
+  if (!Array.isArray(data.accounts) || !Array.isArray(data.folders) ||
+      !Array.isArray(data.items) || !data.google ||
+      typeof data.google !== 'object' || Array.isArray(data.google)) return false;
+  if (proof.accounts !== data.accounts.length ||
+      proof.folders !== data.folders.length ||
+      proof.items !== data.items.length) return false;
+
+  // Duplicate IDs or missing identity make a response unsafe to overwrite the
+  // previously verified catalog; never guess the omitted/missing records.
+  const accountIds = new Set<string>();
+  for (const account of data.accounts) {
+    if (!account || typeof account !== 'object' ||
+        typeof account.id !== 'string' || !account.id ||
+        accountIds.has(account.id)) return false;
+    accountIds.add(account.id);
+  }
+  const folderIds = new Set<string>();
+  for (const folder of data.folders) {
+    if (!folder || typeof folder !== 'object' ||
+        typeof folder.key !== 'string' || !folder.key ||
+        folderIds.has(folder.key)) return false;
+    folderIds.add(folder.key);
+  }
+  const mediaIds = new Set<string>();
+  for (const item of data.items) {
+    if (!item || typeof item !== 'object' ||
+        typeof item.key !== 'string' || !item.key ||
+        typeof item.accountId !== 'string' || !item.accountId ||
+        typeof item.mimeType !== 'string' ||
+        typeof item.uploadedAt !== 'string' ||
+        mediaIds.has(item.key)) return false;
+    mediaIds.add(item.key);
+  }
+  return true;
+}

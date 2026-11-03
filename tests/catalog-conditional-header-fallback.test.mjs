@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const helperSource = readFileSync(new URL('../src/catalog-conditional-version.ts', import.meta.url), 'utf8');
 const helperJs = stripTypeScriptTypes(helperSource, { mode: 'strip' });
-const { catalogVersionRequestHeaders, clientHasCurrentCatalogVersion } =
+const { catalogVersionRequestHeaders, clientHasCurrentCatalogVersion, hasVerifiedBootstrapCatalog } =
   await import('data:text/javascript;base64,' + Buffer.from(helperJs).toString('base64'));
 const version = '"hn-catalog-testrevision"';
 
@@ -43,9 +43,84 @@ test('fallback changes neither authentication nor user content nor local photo c
   assert.ok(worker.includes("import { clientHasCurrentCatalogVersion } from '../src/catalog-conditional-version';"));
   assert.ok(worker.includes("if (clientHasCurrentCatalogVersion(request.headers, etag)) {"));
   assert.ok(worker.includes('if (!authenticated) {'));
-  assert.ok(main.includes("headers: catalogVersionRequestHeaders(localCatalog?.etag)"));
+  assert.ok(main.includes("headers: catalogVersionRequestHeaders(verifiedLocalCatalog?.etag)"));
   assert.ok(main.includes("cache: 'no-store'"));
   assert.ok(worker.includes("return new Response(null, { status: 304, headers: { etag, 'cache-control': 'no-store' } });"));
   assert.ok(!helperSource.includes('localStorage'));
   assert.ok(!helperSource.includes('console.'));
+});
+
+const goodCatalog = () => ({
+  google: {configured:true},
+  accounts: [{id:'account-a'}],
+  folders: [{key:'folder-one'}],
+  items: [
+    {key:'photo-a',accountId:'account-a',mimeType:'image/jpeg',uploadedAt:'2026-11-03T00:00:00Z'},
+    {key:'photo-b',accountId:'account-a',mimeType:'image/jpeg',uploadedAt:'2026-11-03T00:01:00Z'},
+  ],
+  catalogIntegrity: {consistent:true,revision:'revision-a',accounts:1,folders:1,items:2},
+});
+const goodEtag='"hn-catalog-revision-a"';
+
+test('complete stable bootstrap with exact counts and ETag is admitted', () => {
+  assert.equal(hasVerifiedBootstrapCatalog(goodCatalog(),goodEtag),true);
+});
+
+test('genuinely empty but server-attested full catalog is valid', () => {
+  const empty = goodCatalog();
+  empty.items = [];
+  empty.catalogIntegrity.items = 0;
+  assert.equal(hasVerifiedBootstrapCatalog(empty,goodEtag),true);
+});
+
+test('HTTP 200 without integrity contract cannot overwrite a prepared snapshot', () => {
+  const incomplete = goodCatalog();
+  delete incomplete.catalogIntegrity;
+  assert.equal(hasVerifiedBootstrapCatalog(incomplete,goodEtag),false);
+});
+
+test('counts, stable revision and ETag must all match exactly', () => {
+  const missing = goodCatalog();
+  missing.items.pop();
+  assert.equal(hasVerifiedBootstrapCatalog(missing,goodEtag),false);
+  const changed = goodCatalog();
+  changed.catalogIntegrity.revision='revision-b';
+  assert.equal(hasVerifiedBootstrapCatalog(changed,goodEtag),false);
+  const unstable = goodCatalog();
+  unstable.catalogIntegrity.consistent=false;
+  assert.equal(hasVerifiedBootstrapCatalog(unstable,goodEtag),false);
+});
+
+test('duplicate keys and missing account identity reject response', () => {
+  const duplicate=goodCatalog();
+  duplicate.items[1]={...duplicate.items[0]};
+  assert.equal(hasVerifiedBootstrapCatalog(duplicate,goodEtag),false);
+  const anonymous=goodCatalog();
+  anonymous.items[0].accountId='';
+  assert.equal(hasVerifiedBootstrapCatalog(anonymous,goodEtag),false);
+});
+
+test('frontend verifies 200 before replacing UI, saved catalog or synced contents', () => {
+  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const bootstrap=main.slice(main.indexOf('if (bootstrapResponse?.ok) {'),
+    main.indexOf('// The legacy API routes share the same Durable Object.'));
+  const proof=bootstrap.indexOf('if (!hasVerifiedBootstrapCatalog(payload, responseEtag))');
+  const commit=bootstrap.indexOf('setOnlineCatalogVerified(new Map(data.items.map');
+  const save=bootstrap.indexOf('saveOfflineCatalog(');
+  assert.ok(proof>=0 && commit>proof && save>proof);
+  assert.match(bootstrap.slice(proof,commit),/return null;/);
+  assert.match(main,/headers: catalogVersionRequestHeaders\(verifiedLocalCatalog\?\.etag\)/);
+});
+
+test('backend verifies revision twice and attests completed list reads', () => {
+  const worker=readFileSync(new URL('../worker/index.ts',import.meta.url),'utf8');
+  const begin=worker.indexOf("if (url.pathname === '/api/bootstrap' && request.method === 'GET')");
+  const end=worker.indexOf("if (url.pathname === '/api/oauth/google/status')",begin);
+  const flow=worker.slice(begin,end);
+  assert.ok(begin>=0 && end>begin);
+  assert.match(flow,/const revision = await store\.getCatalogRevision\(\)/);
+  assert.match(flow,/await store\.getCatalogRevision\(\) !== revision/);
+  assert.match(flow,/bootstrap_catalog_changed_during_read/);
+  assert.match(flow,/catalogIntegrity: \{/);
+  assert.match(flow,/consistent: true/);
 });
