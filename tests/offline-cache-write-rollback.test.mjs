@@ -7,7 +7,7 @@ import test from 'node:test';
 // No accounts, browser IndexedDB, Drive, worker deployments or private photos.
 const source = readFileSync(new URL('../src/offline.ts', import.meta.url), 'utf8');
 const js = stripTypeScriptTypes(source, {mode:'strip'});
-const {storeOfflineCacheCopyWithRollback, limitedImageBlob} = await import(
+const {storeOfflineCacheCopyWithRollback, limitedImageBlob, shouldHoldOfflineCopiesForEmptyCatalog} = await import(
   'data:text/javascript;base64,' + Buffer.from(js).toString('base64')
 );
 function fakeCache(pairs = {}) {
@@ -107,4 +107,27 @@ test('valid image payload is accepted without rewriting or decoding bytes',async
 test('payload exceeding configured size remains rejected before cache overwrite',async()=>{
   const response=new Response(Uint8Array.from([1,2,3,4]),{headers:{'content-type':'image/jpeg'}});
   await assert.rejects(limitedImageBlob(response,3),/offline_media_too_large/);
+});
+
+test('zero-photo catalog cannot mark existing offline receipts as disposable',()=>{
+  assert.equal(shouldHoldOfflineCopiesForEmptyCatalog(0, 40),true);
+  assert.equal(shouldHoldOfflineCopiesForEmptyCatalog(0, 1),true);
+});
+
+test('genuinely empty library with no prepared receipts remains a valid sync',()=>{
+  assert.equal(shouldHoldOfflineCopiesForEmptyCatalog(0,0),false);
+});
+
+test('normal nonempty photo catalog uses the unchanged synchronization path',()=>{
+  assert.equal(shouldHoldOfflineCopiesForEmptyCatalog(1,40),false);
+  assert.equal(shouldHoldOfflineCopiesForEmptyCatalog(60,40),false);
+});
+
+test('empty-catalog protection executes before sync loop and before cleanup',()=>{
+  const sync=source.slice(source.indexOf('export async function runOfflinePhotoSync('));
+  const guard=sync.indexOf('if (shouldHoldOfflineCopiesForEmptyCatalog(photos.length, entries.size))');
+  const loop=sync.indexOf('for (const task of tasks) {',guard);
+  const completion=sync.indexOf('const completed = !outOfSpace && !signal.aborted && errors === 0;');
+  assert.ok(guard>0 && loop>guard && completion>loop);
+  assert.match(sync.slice(guard,loop),/return \{ completed: false, errors: 0 \};/);
 });

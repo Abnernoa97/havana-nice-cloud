@@ -263,6 +263,14 @@ export async function storeOfflineCacheCopyWithRollback(
   }
 }
 
+/** Never interpret a zero-photo catalog as permission to erase existing copies. */
+export function shouldHoldOfflineCopiesForEmptyCatalog(
+  livePhotoCount: number,
+  storedReceiptCount: number,
+): boolean {
+  return livePhotoCount === 0 && storedReceiptCount > 0;
+}
+
 export async function runOfflinePhotoSync(
   items: OfflineMedia[],
   onProgress: (progress: OfflineSyncProgress) => void,
@@ -302,6 +310,13 @@ export async function runOfflinePhotoSync(
       photoCount: photos.length, thumbnailsReady, previewsReady, storedBytes });
   };
   emitProgress('Preparando biblioteca', true);
+  // A transiently empty authenticated catalog would otherwise finish with
+  // zero tasks and authorize pruneOfflineFiles() to delete every local copy.
+  // Explicit opt-out/sign-out retain their separate private-data cleanup.
+  if (shouldHoldOfflineCopiesForEmptyCatalog(photos.length, entries.size)) {
+    emitProgress('Catálogo vacío: se conservan fotos offline', true);
+    return { completed: false, errors: 0 };
+  }
   for (const task of tasks) {
     // No retry loop while a device moves out of cell coverage.
     if (signal.aborted) return { completed: false, errors };

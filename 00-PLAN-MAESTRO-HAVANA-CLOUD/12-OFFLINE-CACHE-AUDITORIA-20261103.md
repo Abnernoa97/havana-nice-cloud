@@ -1,5 +1,13 @@
 # HAVANA CLOUD · Fase offline y caché — primera corrección · 2026-11-03
 
+## Cuarta corrección en main · catálogo vacío sin borrado masivo
+
+**Riesgo reproducible por inspección:** `runOfflinePhotoSync` prepara cero tareas si el servidor entrega un catálogo sin imágenes. Con recibos de fotos offline ya guardados, el algoritmo previo marcaba `completed=true` al no existir descargas fallidas. Su llamador `synchronizeOfflinePhotos` interpreta ese resultado como permiso para invocar `pruneOfflineFiles(liveItems)`, lo cual podía eliminar **todas las copias offline guardadas** por una respuesta vacía temporal o incompleta.
+
+**Corrección mínima:** un guard en el **motor canónico** detecta `photos.length === 0 && entries.size > 0`, informa que las copias se conservaron y devuelve `completed:false` antes de completar el recorrido o autorizar la limpieza. Si no existen ni fotos ni recibos, una biblioteca legítimamente vacía sigue funcionando. La limpieza explícita por cierre de sesión o desactivación offline continúa igual. No se añade caché, sondeo, temporizador ni base nueva; no se tocan Google Drive remoto, Android ni el Worker público.
+
+**Cobertura:** cuatro pruebas añadidas a `tests/offline-cache-write-rollback.test.mjs` (catálogo 0 con recibos, biblioteca realmente vacía, catálogo con imágenes y guard ubicado antes del ciclo/cleanup), ya ejecutadas por el workflow CI principal. **La corrección solo protege específicamente el catálogo con cero fotos; catálogos parciales pero no vacíos permanecen como riesgo pendiente de análisis.** QA real y permanencia 2–3 días siguen pendientes; no equiparar CI con prueba de dispositivo. Producción actual de referencia: Worker 437 sin promoción de estos cambios nuevos.
+
 ## Segunda corrección propuesta en main · protección de la copia anterior
 
 **Hallazgo de código:** `runOfflinePhotoSync` reutiliza la misma URL para miniaturas de diferentes versiones. Cuando `cache.put(url, stable)` sobrescribe una copia ya verificada, la ruta anterior borraba `url` al cancelar la tarea o fallar la escritura del recibo IndexedDB. Eso podía eliminar una copia válida previa o dejar su recibo sin contenido. Es una posibilidad de pérdida, **no una confirmación de que explique por sí sola los reseteos cada 2–3 días**.
