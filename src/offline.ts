@@ -197,9 +197,9 @@ export async function offlineProgress(items: OfflineMedia[]): Promise<OfflinePro
  */
 export function shouldPruneOfflineReceipt(
   stored: Pick<StoredEntry, 'url' | 'version'>,
-  expected: {url: string; version: string} | undefined,
+  expected: {url: string; version: string} | undefined | null,
 ): boolean {
-  return expected !== undefined &&
+  return expected != null &&
     (stored.url !== expected.url || stored.version !== expected.version);
 }
 
