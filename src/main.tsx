@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
+import { formatStorage, formatFileSize, formatReclaimableSpace, validateMediaMutationBatch, formatDuration } from './media-utilities';
 import PublicInfoPage, { type PublicPage } from './PublicInfoPage';
 import HavanaNiceAppProfile from './HavanaNiceAppProfile';
 import { recordCloudActivity } from './cloud-activity';
@@ -766,81 +767,6 @@ function yieldAiWorkToInterface(timeout = 70) {
 
     window.setTimeout(resolve, 16);
   });
-}
-
-function formatStorage(value: number | null) {
-  if (value === null) return '—';
-  const gigabytes = value / 1024 / 1024 / 1024;
-  const decimals = gigabytes >= 1 ? 2 : 3;
-  return `${gigabytes.toFixed(decimals)} GB`;
-}
-
-function formatFileSize(value: number) {
-  if (value >= 1024 * 1024 * 1024) return `${(value / 1024 / 1024 / 1024).toFixed(1)} GB`;
-  if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`;
-  if (value >= 1024) return `${(value / 1024).toFixed(0)} KB`;
-  return `${value} B`;
-}
-
-function formatReclaimableSpace(value: number) {
-  if (value >= 1024 * 1024 * 1024) return `${(value / 1024 / 1024 / 1024).toFixed(2)} GB`;
-  if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`;
-  if (value >= 1024) return `${(value / 1024).toFixed(0)} KB`;
-  return `${value} B`;
-}
-
-type MediaMutationKeyField = 'trashedKeys' | 'deletedKeys';
-
-// A successful HTTP response must account for every requested key.
-// Missing or malformed acknowledgements must NEVER be displayed as success.
-function validateMediaMutationBatch(
-  payload: unknown,
-  requestedKeys: string[],
-  successField: MediaMutationKeyField,
-): { succeeded: string[]; failed: Array<{ key: string; error: string }> } {
-  const unconfirmed = () => ({
-    succeeded: [] as string[],
-    failed: requestedKeys.map((key) => ({ key, error: 'unconfirmed_server_response' })),
-  });
-  if (!payload || typeof payload !== 'object') return unconfirmed();
-  const data = payload as Record<string, unknown>;
-  const successes = data[successField];
-  const errors = data.failed;
-  if (!Array.isArray(successes) || !Array.isArray(errors)) return unconfirmed();
-
-  const allowed = new Set(requestedKeys);
-  const accountedFor = new Set<string>();
-  const succeeded: string[] = [];
-  const failed: Array<{ key: string; error: string }> = [];
-
-  for (const key of successes) {
-    if (typeof key !== 'string' || !allowed.has(key) || accountedFor.has(key)) return unconfirmed();
-    succeeded.push(key);
-    accountedFor.add(key);
-  }
-  for (const entry of errors) {
-    if (!entry || typeof entry !== 'object') return unconfirmed();
-    const failure = entry as Record<string, unknown>;
-    if (
-      typeof failure.key !== 'string' ||
-      !allowed.has(failure.key) ||
-      accountedFor.has(failure.key)
-    ) return unconfirmed();
-    failed.push({ key: failure.key, error: typeof failure.error === 'string' ? failure.error : 'operation_failed' });
-    accountedFor.add(failure.key);
-  }
-  for (const key of requestedKeys) {
-    if (!accountedFor.has(key)) failed.push({ key, error: 'unconfirmed_server_result' });
-  }
-  return { succeeded, failed };
-}
-
-function formatDuration(value: number | undefined) {
-  if (!value || !Number.isFinite(value) || value <= 0) return '';
-  const total = Math.round(value);
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
 function compareFolderDisplayOrder(a: FolderRecord, b: FolderRecord) {
