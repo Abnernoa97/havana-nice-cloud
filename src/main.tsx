@@ -46,6 +46,7 @@ import { catalogVersionRequestHeaders } from './catalog-conditional-version';
 import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
 import { sameLocalPhotoVersion } from './local-first-cache';
+import { shouldCloseViewerOnHistoryChange } from './navigation-history';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from './folder-drag-order';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from './gallery-catalog-pure';
 import { buildFolderPath, buildDriveLocation } from './gallery-paths';
@@ -2550,6 +2551,24 @@ function App() {
         return;
       }
 
+      // The gallery and its fullscreen viewer share the SAME popstate owner.
+      // Android WebView Back, browser Back and iPhone PWA Back all pass through
+      // this handler; a nested layer retaining hnViewer does not close media.
+      if (shouldCloseViewerOnHistoryChange(viewerIndex !== null, state)) {
+        Object.values(viewerVideoRefs.current).forEach((video) => video?.pause());
+        setViewerIndex(null);
+        setViewerPlaying(false);
+        setViewerTime(0);
+        setViewerDuration(0);
+        setViewerControlsVisible(true);
+        setViewerPhotoZoom(1);
+        viewerSettledIndexRef.current = null;
+        if (viewerScrollTimerRef.current !== null) {
+          window.clearTimeout(viewerScrollTimerRef.current);
+          viewerScrollTimerRef.current = null;
+        }
+      }
+
       setCurrentFolderKey(targetFolderKey);
       setGallerySearch('');
       setShowGallerySearch(state.hnSearch === true);
@@ -3463,33 +3482,12 @@ function App() {
   }, [viewerIndex]);
 
   useEffect(() => {
-    if (!viewerMedia) return;
-
-    if (window.history.state?.hnViewer !== true) {
-      window.history.pushState(
-        { ...(window.history.state ?? {}), hnViewer: true },
-        '',
-        window.location.href,
-      );
-    }
-
-    const handleViewerBack = () => {
-      Object.values(viewerVideoRefs.current).forEach((video) => video?.pause());
-      setViewerIndex(null);
-      setViewerPlaying(false);
-      setViewerTime(0);
-      setViewerDuration(0);
-      setViewerControlsVisible(true);
-      setViewerPhotoZoom(1);
-      viewerSettledIndexRef.current = null;
-      if (viewerScrollTimerRef.current !== null) {
-        window.clearTimeout(viewerScrollTimerRef.current);
-        viewerScrollTimerRef.current = null;
-      }
-    };
-
-    window.addEventListener('popstate', handleViewerBack);
-    return () => window.removeEventListener('popstate', handleViewerBack);
+    if (!viewerMedia || window.history.state?.hnViewer === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnViewer: true },
+      '',
+      window.location.href,
+    );
   }, [viewerMedia?.key]);
 
   const oauthParams = new URLSearchParams(window.location.search);

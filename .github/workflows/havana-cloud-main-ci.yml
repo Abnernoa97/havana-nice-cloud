@@ -58,8 +58,10 @@ jobs:
         run: ./node_modules/.bin/esbuild src/ai-fingerprint-cache.ts --bundle --platform=node --format=esm --outfile=src/ai-fingerprint-cache-test-build.mjs
       - name: Compile pure gallery path labels for isolated tests
         run: ./node_modules/.bin/esbuild src/gallery-paths.ts --bundle --platform=node --format=esm --outfile=src/gallery-paths-test-build.mjs
+      - name: Compile canonical navigation history decision for isolated tests
+        run: ./node_modules/.bin/esbuild src/navigation-history.ts --bundle --platform=node --format=esm --outfile=src/navigation-history-test-build.mjs
       - name: Run regression tests without real accounts
-        run: node --test tests/local-first-minimal-release.test.mjs tests/havana-nice-app-profile.test.mjs tests/gallery-resource-telemetry.test.mjs tests/public-info-page.test.mjs tests/media-utilities.test.mjs tests/gallery-catalog-pure.test.mjs tests/ai-review-pure.test.mjs tests/ai-fingerprint-cache.test.mjs tests/gallery-paths.test.mjs tests/css-source-order.test.mjs tests/folder-drag-main407.test.mjs
+        run: node --test tests/local-first-minimal-release.test.mjs tests/havana-nice-app-profile.test.mjs tests/gallery-resource-telemetry.test.mjs tests/public-info-page.test.mjs tests/media-utilities.test.mjs tests/gallery-catalog-pure.test.mjs tests/ai-review-pure.test.mjs tests/ai-fingerprint-cache.test.mjs tests/gallery-paths.test.mjs tests/css-source-order.test.mjs tests/folder-drag-main407.test.mjs tests/navigation-history.test.mjs
       - name: Compile PWA and Worker without deployment
         run: npm run build
       - name: Browser-computed CSS and reduced-motion regression (synthetic data only)
