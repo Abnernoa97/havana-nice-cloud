@@ -54,9 +54,9 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
 });
 
 test('One UI touch, reduced motion, offline controls and AI review styles remain in their original sections', () => {
-  const offline = read(cssPaths[4]);
-  const gallery = read(cssPaths[5]);
-  const ai = read(cssPaths[6]);
+  const offline = read('src/styles/offline-profile.css');
+  const gallery = read('src/styles/one-ui-gallery.css');
+  const ai = read('src/styles/ai-review.css');
   assert.ok(offline.startsWith('/* HAVANA CLOUD 2 — Smart Offline Sync'));
   assert.match(offline, /\.hnOfflineCard/);
   assert.match(gallery, /@keyframes hnOneUiMenuAppear/);
@@ -68,9 +68,9 @@ test('One UI touch, reduced motion, offline controls and AI review styles remain
 });
 
 test('Legacy duplicate-review, AI modules and Google Drive setup retain their original selectors', () => {
-  const duplicates = read(cssPaths[1]);
-  const center = read(cssPaths[2]);
-  const drive = read(cssPaths[3]);
+  const duplicates = read('src/styles/duplicates.css');
+  const center = read('src/styles/ai-center.css');
+  const drive = read('src/styles/drive-setup.css');
   assert.ok(duplicates.startsWith('/* ========================================================='));
   assert.match(duplicates, /\.duplicateSummaryCard/);
   assert.match(center, /\.aiCenterScreen/);
