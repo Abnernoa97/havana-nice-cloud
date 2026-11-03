@@ -1,5 +1,13 @@
 # HAVANA CLOUD · Fase activa 1 — CSS y diseño (cierre al 100 %)
 
+## QA propietario 431 · 2026-11-03T10:13Z
+
+- Tras publicar Worker **431** al 100 %, el propietario respondió **«Todo bien»** al pedido de comprobar la aplicación físicamente. **Resultado: aprobado por el propietario**, sin incidencias comunicadas.
+- No se dispone de un registro independiente por dispositivo o paso; no afirmar que Samsung, iPhone, escritorio y offline fueron probados individualmente en esta ronda. Se mantiene pendiente la matriz completa de QA para el cierre al 100 % de CSS.
+- **Punto de referencia validado:** Worker 431; conservar el 427 como recuperación histórica, y usar el 431 como última base visual aceptada.
+- **Siguiente lote:** analizar con precaución las superposiciones `gallery-interactions.css` y `one-ui-gallery.css`. Auditoría estática actual: 1,366 líneas y 243 usos de `!important` en el primero, 223 líneas y 7 usos en el segundo; estos conteos no significan que las reglas sean redundantes. Exigir comprobación de cascada, estados, breakpoints y gestos antes de eliminar o fusionar.
+- **Cadencia:** no promover otro Worker hasta que el lote CSS tenga pruebas aprobadas; publicar entonces y pedir «Todo bien» o incidencia antes de seguir.
+
 ## PUBLICACIÓN REAL · 2026-11-03T10:08:49Z — CSS hasta Worker 431
 
 **Aprobación expresa del propietario:** publicar las versiones de avance para observarlas físicamente, evitando acumular muchos cambios invisibles.
