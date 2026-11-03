@@ -1,0 +1,139 @@
+// Browser-based, synthetic CSS cascade QA. No production login, private files,
+// networking or backend calls: only source styles loaded in the original order.
+// Chrome is preinstalled on the dedicated GitHub Actions ubuntu-24.04 runner.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const root = resolve(import.meta.dirname, '..');
+const entry = readFileSync(join(root, 'src/main.tsx'), 'utf8');
+const paths = [...entry.matchAll(/^import '\.\/([^']+\.css)';$/gm)].map(m => 'src/' + m[1]);
+assert.equal(paths.length, 36, 'All CSS modules must stay in their verified order');
+const css = paths.map(path => readFileSync(join(root, path), 'utf8')).join('\n');
+assert.doesNotMatch(css, /<\/style\s*>/i, 'Never embed closing HTML style elements in browser fixture');
+
+const chromeCheck = spawnSync('bash', ['-lc', 'command -v google-chrome || command -v chromium || command -v chromium-browser'], { encoding: 'utf8' });
+const chrome = process.env.CHROME_BIN || chromeCheck.stdout.trim().split('\n')[0];
+assert.ok(chrome, 'Headless Chrome/Chromium must be installed for computed CSS QA');
+
+const outputDir = join(root, 'artifacts/css-browser-qa');
+if (process.env.HNC_CAPTURE_CSS_SCREENSHOTS === '1') mkdirSync(outputDir, { recursive: true });
+const tmp = mkdtempSync(join(tmpdir(), 'havana-cloud-css-browser-'));
+
+function sampleHTML() {
+  return \`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>\${css}</style>
+<style id="qa-fixture-style">html,body{margin:0} #css-audit-result{white-space:pre-wrap;font:12px monospace;position:relative;z-index:2000;background:#fff;color:#000;max-width:96vw;padding:8px} .mediaViewerScreen#qa-hidden-viewer{display:none} .qa-fixture{min-height:120vh}</style>
+</head><body>
+<div class="qa-fixture">
+<div class="galleryAlbumsRoot">
+  <header class="galleryHeader">
+    <div class="galleryTitleRow"><h1>CSS QA · Gallery</h1></div>
+    <div class="galleryHeaderActions"><button type="button">Views</button></div>
+  </header>
+  <div class="galleryViewMenu"><button type="button" id="qa-menu-button">Medium view</button></div>
+  <div class="contentCollection view-large"><div class="mediaTile"><div class="mediaPreview">Gallery item</div></div></div>
+  <div class="gallerySelectionHeader"><button type="button">Select</button></div>
+</div>
+<div class="galaxyProfileScreen"><div class="galaxyProfileContent">Profile</div></div>
+<div class="trashGalleryScreen">Recycle bin</div>
+<div class="mediaViewerScreen" id="qa-hidden-viewer" aria-hidden="true">
+  <button type="button" class="viewerClose">Close</button>
+  <div class="viewerBottomBar"><button type="button">Back</button></div>
+  <div class="viewerTimeline"><input type="range" value="50"></div>
+</div>
+<pre id="css-audit-result"></pre>
+</div>
+<script>
+(() => {
+  const query = selector => document.querySelector(selector);
+  const cssValue = (selector, key) => getComputedStyle(query(selector))[key];
+  const output = {
+    viewportWidth: window.innerWidth,
+    viewportHeight: window.innerHeight,
+    narrow: matchMedia('(max-width: 520px)').matches,
+    desktopTrash: matchMedia('(min-width: 601px)').matches,
+    prefersReducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    menuWidth: cssValue('.galleryViewMenu', 'width'),
+    menuBackground: cssValue('.galleryViewMenu', 'backgroundColor'),
+    menuAnimation: cssValue('.galleryViewMenu', 'animationName'),
+    viewerBackground: cssValue('.mediaViewerScreen', 'backgroundColor'),
+    viewerAnimation: cssValue('.mediaViewerScreen', 'animationName'),
+    profileBackground: cssValue('.galaxyProfileScreen', 'backgroundColor'),
+    profilePaddingTop: cssValue('.galaxyProfileScreen', 'paddingTop'),
+    listColumns: cssValue('.contentCollection.view-large', 'gridTemplateColumns'),
+    cssRuleCount: document.styleSheets[0].cssRules.length
+  };
+  query('#css-audit-result').textContent = JSON.stringify(output);
+})();
+</script>
+</body></html>\`;
+}
+
+function runChrome({ name, width, height, reduced }) {
+  const htmlFile = join(tmp, name + '.html');
+  writeFileSync(htmlFile, sampleHTML(), 'utf8');
+  const profile = join(tmp, 'chrome-profile-' + name);
+  const args = [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-sandbox',
+    '--disable-dev-shm-usage',
+    '--disable-background-networking',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--user-data-dir=' + profile,
+    '--window-size=' + width + ',' + height,
+    '--dump-dom',
+    reduced ? '--force-prefers-reduced-motion' : '--force-prefers-no-reduced-motion',
+    pathToFileURL(htmlFile).href
+  ];
+  const command = spawnSync(chrome, args, { encoding: 'utf8', timeout: 45000, maxBuffer: 4 * 1024 * 1024 });
+  assert.equal(command.status, 0, name + ': Chrome rendering failed: ' + (command.stderr || '').slice(-1500) + (command.error ? String(command.error) : ''));
+  const match = command.stdout.match(/<pre id="css-audit-result">([^<]+)<\/pre>/);
+  assert.ok(match, name + ': computed CSS output was not produced by Chrome');
+  const actual = JSON.parse(match[1]);
+  assert.ok(actual.cssRuleCount > 120, name + ': real CSS rules were not parsed');
+  assert.ok(Math.abs(actual.viewportWidth - width) < 60, name + ': unexpected viewport ' + actual.viewportWidth);
+  assert.equal(actual.narrow, width <= 520, name + ': mobile breakpoint');
+  assert.equal(actual.desktopTrash, width >= 601, name + ': trash breakpoint');
+  assert.equal(actual.prefersReducedMotion, reduced, name + ': accessibility motion override');
+  assert.equal(actual.menuWidth, width <= 520 ? '168px' : '174px', name + ': Galaxy menu responsive width');
+  assert.equal(actual.menuBackground, 'rgb(255, 255, 255)', name + ': Galaxy menu background');
+  assert.equal(actual.viewerBackground, 'rgb(0, 0, 0)', name + ': fullscreen viewer background');
+  assert.equal(actual.viewerAnimation, reduced ? 'none' : 'hnViewerIn', name + ': viewer animation must honor reduced motion');
+  assert.equal(actual.profileBackground, 'rgb(245, 246, 248)', name + ': profile background');
+  assert.ok(Number.parseFloat(actual.profilePaddingTop) >= 14, name + ': top safe-area fallback');
+  if (reduced) assert.equal(actual.menuAnimation, 'none', name + ': menus must stop animating');
+  console.log('# CSS BROWSER QA ' + name + ' ' + JSON.stringify(actual));
+
+  if (process.env.HNC_CAPTURE_CSS_SCREENSHOTS === '1') {
+    const screenshot = join(outputDir, name + '.png');
+    const capture = spawnSync(chrome, [
+      '--headless=new', '--disable-gpu', '--no-sandbox',
+      '--disable-dev-shm-usage', '--disable-background-networking',
+      '--no-first-run', '--no-default-browser-check',
+      '--user-data-dir=' + join(tmp, 'screenshot-profile-' + name),
+      '--window-size=' + width + ',' + height,
+      '--screenshot=' + screenshot,
+      reduced ? '--force-prefers-reduced-motion' : '--force-prefers-no-reduced-motion',
+      pathToFileURL(htmlFile).href
+    ], { encoding: 'utf8', timeout: 45000, maxBuffer: 512 * 1024 });
+    assert.equal(capture.status, 0, name + ': synthetic screenshot capture failed');
+    console.log('# Synthetic Chrome screenshot captured: ' + screenshot);
+  }
+}
+
+try {
+  runChrome({ name: 'mobile-500', width: 500, height: 860, reduced: false });
+  runChrome({ name: 'tablet-820', width: 820, height: 920, reduced: false });
+  runChrome({ name: 'desktop-1280', width: 1280, height: 920, reduced: false });
+  runChrome({ name: 'reduced-motion-500', width: 500, height: 860, reduced: true });
+  console.log('# PASS: synthetic computed-CSS verification on 3 screen widths and reduced motion. No private content accessed.');
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}

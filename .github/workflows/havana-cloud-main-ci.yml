@@ -62,6 +62,18 @@ jobs:
         run: node --test tests/local-first-minimal-release.test.mjs tests/havana-nice-app-profile.test.mjs tests/gallery-resource-telemetry.test.mjs tests/public-info-page.test.mjs tests/media-utilities.test.mjs tests/gallery-catalog-pure.test.mjs tests/ai-review-pure.test.mjs tests/ai-fingerprint-cache.test.mjs tests/gallery-paths.test.mjs tests/css-source-order.test.mjs tests/folder-drag-main407.test.mjs
       - name: Compile PWA and Worker without deployment
         run: npm run build
+      - name: Browser-computed CSS and reduced-motion regression (synthetic data only)
+        env:
+          HNC_CAPTURE_CSS_SCREENSHOTS: '1'
+        run: node scripts/css-browser-qa.mjs
+      - name: Preserve synthetic CSS screenshots for visual audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: havana-cloud-css-browser-qa
+          path: artifacts/css-browser-qa/
+          if-no-files-found: ignore
+          retention-days: 7
 
   historical-safety-regression:
     name: Extended offline/cache/Drive/quotas diagnostics regression (NO DEPLOY)
