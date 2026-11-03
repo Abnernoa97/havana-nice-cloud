@@ -4842,7 +4842,7 @@ function App() {
     const hit = document.elementFromPoint(point.x, point.y);
     const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
     const targetKey = tile?.dataset.folderKey ?? null;
-    if (!targetKey || targetKey === drag.key) {
+    if (!tile || !targetKey || targetKey === drag.key) {
       clearFolderGroupHover();
     } else {
       const coverRect = tile.querySelector<HTMLElement>('.albumCover')?.getBoundingClientRect();
