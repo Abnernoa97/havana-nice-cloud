@@ -157,8 +157,12 @@ test('one canonical policy is called by both sync and cleanup paths',()=>{
   assert.match(sync,/if \(planOfflineReconciliation\(photos, \[\.\.\.entries\.values\(\)\]\)\.hold\)/);
   assert.match(prune,/const plan = planOfflineReconciliation\(items, await allEntries\(\)\);/);
   assert.match(prune,/if \(plan\.hold\) return;/);
-  assert.match(prune,/for \(const entry of plan\.superseded\)/);
-  assert.equal((prune.match(/await cache\.delete\(entry\.url\)/g)||[]).length,1);
+  assert.match(prune,/await removePlannedOfflineReceipts\(plan\.superseded\)/);
+  const removal=source.slice(source.indexOf('async function removePlannedOfflineReceipts('),
+    source.indexOf('/** Cleanup is permitted only after a fully completed sync. */'));
+  assert.match(removal,/for \(const entry of entries\)/);
+  assert.equal((removal.match(/await cache\.delete\(entry\.url\)/g)||[]).length,1);
+  assert.match(removal,/await removeRecord\('files', entry\.id\)/);
 });
 
 
