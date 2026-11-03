@@ -1,5 +1,13 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## QA propietario — regreso de versión 436 · 2026-11-03T18:58Z
+
+**El propietario confirma «Ya quedó perfecto» para el primer ajuste de navegación de Worker 436.** Aceptar como prueba física favorable del regreso entre visor y galería según reporte general, sin inventar una matriz por dispositivo o cada pantalla. **436 queda como última versión de navegación aprobada.**
+
+**Alcance exacto:** actualmente existe **un solo `addEventListener('popstate', ...)` en `src/main.tsx`** para galería y visor. Otros componentes y botones siguen usando `window.history.back()`, `pushState`, `replaceState` y `closeHistoryLayer`; Android `MainActivity.kt` conserva `WebView.goBack()`. **No afirmar que ya existe un único mecanismo completo para toda la navegación**. La unificación estructural restante solo se hará cuando el uso real demuestre necesidad y sin agregar parches.
+
+**Referencia segura:** CI [41698153997](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41698153997), 51/51 regresiones y 2/2 jobs aprobados; Cloudflare Worker 436 deployment `02cf2ad3-3e04-41db-9e13-9a6feaa70dbb` publicado al 100 %. No se cambia producción en esta actualización documental.
+
 ## NAVEGACIÓN · Primera mejora real en `main` · 2026-11-03T18:55Z
 
 **Worker 436 LIVE 100 %** (deployment `02cf2ad3-3e04-41db-9e13-9a6feaa70dbb`), [commit `984032f`](https://github.com/Abnernoa97/havana-nice-cloud/commit/984032fca51815b215d8e1f619ee3fd85db85e5e), [CI 41698153997](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41698153997) **2/2 jobs, 51/51 pruebas**. Se eliminó la **segunda escucha de popstate** del visor y se unificó en el controlador general React; **sin cambios en CSS, backend ni APK Android 1.1.13**. **434 físicamente aprobada se conserva para rollback. QA físico 436 pendiente.** No declarar solucionados todos los casos de Atrás hasta verificar álbum/visor, superposiciones y botón/gesto Android. [Detalle y seguimiento](11-CIERRE-CSS-BASE-MAIN-Y-MEJORAS-POSTERGADAS-20261103.md).

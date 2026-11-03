@@ -1,5 +1,13 @@
 # HAVANA CLOUD · Cierre operativo CSS y nueva disciplina de desarrollo · 2026-11-03
 
+## QA propietario — regreso de versión 436 · 2026-11-03T18:58Z
+
+**El propietario confirma «Ya quedó perfecto» para el primer ajuste de navegación de Worker 436.** Aceptar como prueba física favorable del regreso entre visor y galería según reporte general, sin inventar una matriz por dispositivo o cada pantalla. **436 queda como última versión de navegación aprobada.**
+
+**Alcance exacto:** actualmente existe **un solo `addEventListener('popstate', ...)` en `src/main.tsx`** para galería y visor. Otros componentes y botones siguen usando `window.history.back()`, `pushState`, `replaceState` y `closeHistoryLayer`; Android `MainActivity.kt` conserva `WebView.goBack()`. **No afirmar que ya existe un único mecanismo completo para toda la navegación**. La unificación estructural restante solo se hará cuando el uso real demuestre necesidad y sin agregar parches.
+
+**Referencia segura:** CI [41698153997](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41698153997), 51/51 regresiones y 2/2 jobs aprobados; Cloudflare Worker 436 deployment `02cf2ad3-3e04-41db-9e13-9a6feaa70dbb` publicado al 100 %. No se cambia producción en esta actualización documental.
+
 ## Primera mejora después del cierre CSS · Navegación y regreso · 2026-11-03T18:55Z
 
 **Aclaración de arquitectura:** no todas las mejoras son CSS; el regreso es principalmente comportamiento React + History API y, en Android, WebView. El usuario eligió empezar por **navegación / botón Atrás**, en lugar de abrir de inmediato offline/caché.
