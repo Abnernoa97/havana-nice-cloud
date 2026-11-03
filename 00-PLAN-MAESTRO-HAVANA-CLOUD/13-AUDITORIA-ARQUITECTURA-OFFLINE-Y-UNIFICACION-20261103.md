@@ -277,6 +277,14 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 - **Compuerta de publicación:** código A–E congelable en `443dca63f43de67a45c1abd7fa7ffee11cec879d`; documentación posterior no altera el código verificado. **Fase F no está hecha**: hay que generar/abrir candidata en entorno aislado, verificar recursos de identidad/Drive de prueba y probar en Samsung/iPhone/PC, especialmente fotos en modo avión y retención de 2–3 días. **No autorizado publicar globalmente 438 ni actualizar APK 1.1.13 por pasar CI.** Mantener la 437 como referencia y preparar rollback.
 - GitHub tiene exclusivamente un `main` activo para estos cambios. Los flujos de GitHub revisados: `havana-cloud-main-ci.yml` valida sin desplegar; `android-apk.yml` publica APK solo ante cambios `android/**` o ejecución manual, no por esta intervención en el Service Worker. Ninguna versión de prueba ha sido desplegada en la nube en esta operación.
 
+## Fase F · candidata aislada A–E (configuración de preview)
+
+**Plan de prueba autorizado:** desplegar una Preview del mismo Worker, con URL independiente y GitHub `main` como única fuente, **sin promover versiones al Worker público 437**. El código A–E verificado fue `443dca63f43de67a45c1abd7fa7ffee11cec879d` y el CI `41739175813` pasó 2/2; los cambios de configuración que siguen se validan por separado.
+
+**Aislamiento formal en `wrangler.jsonc`:** se declara únicamente `previews.durable_objects.bindings.GOOGLE_ACCOUNTS -> GoogleAccountStore` según Cloudflare Previews. Cada Preview recibe su propio namespace/SQLite para sus cuentas, sin acceso directo al DO de producción. No se declara ninguna variable `GOOGLE_CLIENT_ID`, secreto `GOOGLE_CLIENT_SECRET`, `App_access_password`, R2, KV ni D1 de producción para previews; la Preview no tendrá acceso a las cuentas/fotografías privadas actuales. Las credenciales y datos de prueba requieren configuración **separada** para poder realizar un QA autenticado, y esta publicación inicial solo permite validar carga, JS/CSS, Service Worker y navegación pública. La prueba real de álbumes requiere una ruta autenticada segura posterior.
+
+**Límites:** Cloudflare Worker Builds producción actual compila `npm run build` y ejecuta `npx wrangler versions upload`, **sin activar automáticamente un deployment**; el comando de previews está preparado como `npx wrangler preview` pero `previews_enabled=false` antes de este paso. Activar previews mediante PATCH separado, crear una sola Preview y solicitar build con commit SHA exacto; inspeccionar el resultado y URL antes de declararla disponible. No usar Version URLs que comparten secretos y DO de producción como sustituto de una Preview.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
