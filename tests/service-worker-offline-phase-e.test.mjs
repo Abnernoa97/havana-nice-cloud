@@ -54,10 +54,15 @@ function harness({network=offlineNetwork, photoCopies={}, initialCaches={}}={}) 
     calls.push(request);
     return network(request);
   },URL,Response,Request,encodeURIComponent}, {filename:'public/sw.js',timeout:2000});
-  async function request(path,{method='GET',headers={}}={}) {
+  async function request(path,{method='GET',headers={},mode}={}) {
     let result;
+    // Node's Request constructor does not permit mode=navigate; emulate
+    // that browser-only input while still executing the actual SW handler.
+    const incoming = mode === 'navigate'
+      ? {url:origin+path, method, mode, headers:new Headers(headers)}
+      : new Request(origin+path,{method,headers});
     handlers.fetch({
-      request:new Request(origin+path,{method,headers}),
+      request:incoming,
       respondWith(answer){result=Promise.resolve(answer);},
     });
     return result;
@@ -161,14 +166,24 @@ test('SW install/activate never clears private prepared photos even when pruning
   assert.ok(state.touches.some(x=>x.action==='delete-cache'&&x.name===oldShell));
   assert.ok(!state.touches.some(x=>x.name==='hn-cloud-private-photos-v1'));
 });
-test('offline navigation can use existing cached app shell independently of photos',async()=>{
-  const state=harness({initialCaches:{'hn-cloud-shell-v1':{'/':new Response('SAVED-APP')}}});
-  const cache=state.cacheEntries.get('hn-cloud-shell-v1');
-  cache.set('/',new Response('SAVED-APP'));
-  const result=await state.request('/',{headers:{'accept':'text/html'}});
-  // Request mode defaults to cors; actual browser navigations set mode=navigate.
-  assert.equal(result,undefined,'synthetic non-navigation is intentionally not intercepted');
-  assert.equal(await (await cache.get('/').clone()).text(),'SAVED-APP');
+test('offline navigation returns the cached app shell and leaves all private photos intact',async()=>{
+  const state=harness({
+    photoCopies:cachePhoto(preview),
+    initialCaches:{'hn-cloud-shell-v1':{'/':new Response('SAVED-APP')}},
+  });
+  const result=await state.request('/',{mode:'navigate'});
+  assert.equal(result.status,200);
+  assert.equal(await result.text(),'SAVED-APP');
+  assert.equal(await (await state.cacheEntries.get('hn-cloud-private-photos-v1').get(origin+preview)).text(),'PHOTO');
+  assert.deepEqual(state.touches,[]);
+});
+test('hashed shell assets already saved open offline without fetching again',async()=>{
+  const asset='/assets/app-abc123.js';
+  const state=harness({initialCaches:{'hn-cloud-shell-v1':{[origin+asset]:new Response('APP-JS')}}});
+  const result=await state.request(asset);
+  assert.equal(await result.text(),'APP-JS');
+  assert.equal(state.calls.length,0);
+  assert.deepEqual(state.touches,[]);
 });
 test('service worker remains independent of photo cache receipts and does not delete private cache',()=>{
   assert.match(worker,/const PHOTOS = 'hn-cloud-private-photos-v1'/);
