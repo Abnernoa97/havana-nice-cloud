@@ -140,7 +140,6 @@
 }
 
 .hnDriveSetupAction:focus-visible,
-.hnDriveSetupConfirm:focus-within,
 .hnDriveSetupFinish:focus-visible {
   outline: 2px solid #2979bd;
   outline-offset: 2px;
@@ -157,12 +156,6 @@
   cursor: not-allowed;
 }
 
-.hnDriveSetupStep.completed .hnDriveSetupConfirm {
-  background: #eef9f2;
-  color: #2b7951;
-}
-
-.hnDriveSetupHint,
 .hnDriveSetupError {
   display: block;
   margin-top: 9px;

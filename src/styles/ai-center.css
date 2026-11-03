@@ -191,8 +191,7 @@
   text-align: center;
 }
 
-.aiModuleSection,
-.aiSimilarSection {
+.aiModuleSection {
   margin-top: 24px;
 }
 
@@ -544,11 +543,6 @@ button.aiModuleCard:active {
   font-style: normal;
   font-weight: 700;
   letter-spacing: .02em;
-}
-
-.aiQualityEmpty b,
-.aiQualityEmpty small {
-  display: block;
 }
 
 @media (max-width: 520px) {

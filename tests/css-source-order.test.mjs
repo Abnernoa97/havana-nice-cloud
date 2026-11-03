@@ -34,6 +34,54 @@ function fnv64(source) {
 
 test('CSS extraction preserves the complete original stylesheet unchanged, in order', () => {
   const currentCss = cssPaths.map(read).join('');
+  // Verified deletions in feature CSS, restored BEFORE historical original-order digest.
+  assert.doesNotMatch(currentCss, /\.(?:aiSimilarSection|aiQualityEmpty|hnDriveSetupHint|hnDriveSetupConfirm)\b/);
+  const removedFeatureSelectorEdits = [
+    {
+      "path": "src/styles/ai-center.css",
+      "offset": 3306,
+      "before": ".aiModuleSection,\n.aiSimilarSection {",
+      "after": ".aiModuleSection {",
+      "postAnchor": "\n  margin-top: 24px;\n}\n\n"
+    },
+    {
+      "path": "src/styles/ai-center.css",
+      "offset": 8829,
+      "before": ".aiQualityEmpty b,\n.aiQualityEmpty small {\n  display: block;\n}\n\n",
+      "after": "",
+      "postAnchor": "520px) {\n  .aiQualityRow"
+    },
+    {
+      "path": "src/styles/drive-setup.css",
+      "offset": 2281,
+      "before": ".hnDriveSetupAction:focus-visible,\n.hnDriveSetupConfirm:focus-within,\n.hnDriveSetupFinish:focus-visible {",
+      "after": ".hnDriveSetupAction:focus-visible,\n.hnDriveSetupFinish:focus-visible {",
+      "postAnchor": "\n  outline: 2px solid #2"
+    },
+    {
+      "path": "src/styles/drive-setup.css",
+      "offset": 2606,
+      "before": ".hnDriveSetupStep.completed .hnDriveSetupConfirm {\n  background: #eef9f2;\n  color: #2b7951;\n}\n\n",
+      "after": "",
+      "postAnchor": "ck;\n  margin-top: 9px;\n "
+    },
+    {
+      "path": "src/styles/drive-setup.css",
+      "offset": 2701,
+      "before": ".hnDriveSetupHint,\n.hnDriveSetupError {",
+      "after": ".hnDriveSetupError {",
+      "postAnchor": "24a43;\n}\n\n.hnDriveSetupS"
+    }
+  ];
+  const cssBeforeFeatureCleanup = cssPaths.map((path) => {
+    let segment = read(path);
+    for (const edit of removedFeatureSelectorEdits.filter((item) => item.path === path)) {
+      assert.equal(segment.slice(edit.offset, edit.offset + edit.after.length), edit.after);
+      assert.equal(segment.slice(edit.offset + edit.after.length, edit.offset + edit.after.length + edit.postAnchor.length), edit.postAnchor);
+      segment = segment.slice(0, edit.offset) + edit.before + segment.slice(edit.offset + edit.after.length);
+    }
+    return segment;
+  }).join('');
   // Orphan class styles absent from all 52 PWA, Worker, Android and public runtime files.
   assert.doesNotMatch(currentCss, /\.hero\b|\.capacity\b/);
   // These legacy selectors have no consumers among 52 runtime files.
@@ -65,7 +113,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       "after": ""
     }
   ];
-  let reconstructedBeforeTabsVideo = currentCss;
+  let reconstructedBeforeTabsVideo = cssBeforeFeatureCleanup;
   for (const edit of removedTabsVideoEdits) {
     assert.equal(reconstructedBeforeTabsVideo.slice(edit.offset, edit.offset + edit.after.length), edit.after);
     reconstructedBeforeTabsVideo =
@@ -312,7 +360,7 @@ test('Galaxy gallery, profile and trash sections are modular but retain existing
 });
 
 test('Retired legacy palette selectors remain unreferenced by PWA, Worker, public HTML and Android sources', () => {
-  const forbidden = /\b(?:capacityGrid|fabPlus|folderNav|uploadPanel|uploadAction|filePicker|storageModalStats|notice|eventField|aiPlaceholder|uploadSummary|uploadStatus)\b/;
+  const forbidden = /\b(?:capacityGrid|fabPlus|folderNav|uploadPanel|uploadAction|filePicker|storageModalStats|notice|eventField|aiPlaceholder|uploadSummary|uploadStatus|aiSimilarSection|aiQualityEmpty|hnDriveSetupHint|hnDriveSetupConfirm)\b/;
   const runtimeFile = /\.(?:tsx?|jsx?|mjs|html|kt|java|xml)$/;
   const roots = ['src/', 'worker/', 'public/', 'android/'];
   const { readdirSync } = fs;
@@ -355,4 +403,17 @@ test('Legacy CSS domains are split by ownership without changing the existing ca
     'src/styles/profile-screen.css',
     'src/styles/media-details.css',
   ].join('|'));
+});
+
+test('Unused AI/Drive selector cleanup keeps dynamic album cover CSS classes intact', () => {
+  const ai = read('src/styles/ai-center.css');
+  const drive = read('src/styles/drive-setup.css');
+  const gallery = read('src/styles/gallery-core.css');
+  const main = read('src/main.tsx');
+  assert.doesNotMatch(ai, /\.(?:aiSimilarSection|aiQualityEmpty)\b/);
+  assert.doesNotMatch(drive, /\.(?:hnDriveSetupHint|hnDriveSetupConfirm)\b/);
+  for (const n of [1, 2, 3, 4]) {
+    assert.match(gallery, new RegExp('\\.albumCover-' + n + '\\s*\\{'));
+  }
+  assert.match(main, /albumCover-'\s*\+\s*Math\.max\(1, previewMedia\.length\)/);
 });
