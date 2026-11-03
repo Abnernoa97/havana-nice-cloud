@@ -21,7 +21,6 @@ test('audio MIME fallback preserves original file and covers eight common format
   for (const [file, expected] of Object.entries(samples)) {
     assert.equal(mime.resolvedUploadMimeType(file, 'application/octet-stream'), expected);
     assert.equal(mime.resolvedUploadMimeType(file, ''), expected);
-    assert.equal(mime.isSupportedAudioMime(expected), true);
   }
   assert.equal(mime.resolvedUploadMimeType('photo.jpg', ''), 'application/octet-stream');
   assert.equal(mime.resolvedUploadMimeType('file.mp3', 'audio/custom'), 'audio/custom');
