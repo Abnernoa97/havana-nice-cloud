@@ -1,0 +1,1726 @@
+/* =========================================================
+   HAVANA NICE CLOUD — ZERO-COST LOCAL AI CENTER
+   ========================================================= */
+
+.aiCenterScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 146;
+  overflow-y: auto;
+  background: #f5f6f8;
+  color: #252b30;
+  padding:
+    max(14px, env(safe-area-inset-top))
+    0
+    calc(34px + env(safe-area-inset-bottom));
+  font-family: "SamsungOne", "Samsung Sans", "Roboto", system-ui, -apple-system, sans-serif;
+}
+
+.aiCenterContent {
+  width: min(680px, 100%);
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 0 18px 28px;
+}
+
+.aiCenterHeader {
+  min-height: 78px;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0 12px;
+}
+
+.aiCenterHeader > div {
+  min-width: 0;
+}
+
+.aiCenterHeader h1 {
+  margin: 0;
+  color: #12639c;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -.045em;
+}
+
+.aiCenterHeader small {
+  display: block;
+  margin-top: 4px;
+  color: #8c949b;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .09em;
+}
+
+.aiZeroCost {
+  min-height: 28px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: #e8f5ed;
+  color: #34794f;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .05em;
+}
+
+.aiOverviewCard {
+  padding: 22px 20px 18px;
+  border-radius: 26px;
+  background: #fff;
+}
+
+.aiOverviewTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.aiOverviewTop small {
+  color: #8f979e;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.aiOverviewTop strong {
+  display: block;
+  margin-top: 7px;
+  color: #252b30;
+  font-size: 34px;
+  font-weight: 500;
+  letter-spacing: -.035em;
+  line-height: 1;
+}
+
+.aiOverviewTop strong i {
+  color: #939aa0;
+  font-size: 17px;
+  font-style: normal;
+  font-weight: 400;
+}
+
+.aiOverviewTop p {
+  margin: 6px 0 0;
+  color: #8a9299;
+  font-size: 10px;
+}
+
+.aiOverviewTop > span {
+  min-width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #edf5fa;
+  color: #12639c;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.aiProgressTrack {
+  height: 7px;
+  margin-top: 18px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e8ecef;
+}
+
+.aiProgressTrack > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #1681c4;
+  transition: width 220ms ease;
+}
+
+.aiPrivacyLine {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin-top: 15px;
+  padding-top: 14px;
+  border-top: 1px solid #edf0f2;
+}
+
+.aiPrivacyLine > span {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #eef0fb;
+  color: #5967b3;
+  font-size: 13px;
+}
+
+.aiPrivacyLine p {
+  margin: 0;
+  color: #747d84;
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.aiAnalyzeNow {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 14px;
+  background: #e8f3f9;
+  color: #126a9c;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.aiAnalyzeNow:disabled {
+  opacity: .58;
+}
+
+.aiScanMessage {
+  display: block;
+  margin-top: 8px;
+  color: #91999f;
+  font-size: 8.5px;
+  text-align: center;
+}
+
+.aiModuleSection,
+.aiSimilarSection {
+  margin-top: 24px;
+}
+
+.aiModuleSection > h2 {
+  margin: 0 8px 10px;
+  color: #5f686f;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.aiModuleGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.aiModuleCard {
+  min-width: 0;
+  min-height: 164px;
+  display: block;
+  padding: 16px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 22px;
+  background: #fff;
+  color: #252b30;
+  text-align: left;
+  font: inherit;
+}
+
+button.aiModuleCard:active {
+  background: #eef3f6;
+}
+
+.aiModuleCard.future {
+  opacity: .72;
+}
+
+.aiModuleIcon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 15px;
+  border-radius: 12px;
+  background: #edf5fa;
+  color: #126ca6;
+  font-size: 18px;
+}
+
+.aiModuleCard > small,
+.aiModuleCard > b,
+.aiModuleCard > strong,
+.aiModuleCard > p {
+  display: block;
+}
+
+.aiModuleCard > small {
+  color: #929aa0;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.aiModuleCard > b {
+  margin-top: 5px;
+  color: #30363b;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.aiModuleCard > strong {
+  margin-top: 8px;
+  color: #252b30;
+  font-size: 25px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.aiModuleCard > p {
+  margin: 7px 0 0;
+  color: #8b9399;
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+.aiSimilarList {
+  display: grid;
+  gap: 12px;
+}
+
+.aiSimilarCard {
+  width: 100% !important;
+  max-width: 100% !important;
+  display: block !important;
+  padding: 16px !important;
+  border: 0 !important;
+  border-radius: 22px;
+  background: #fff;
+}
+
+.aiSimilarCardTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aiSimilarCardTop small,
+.aiSimilarCardTop b {
+  display: block;
+}
+
+.aiSimilarCardTop small {
+  color: #969da3;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.aiSimilarCardTop b {
+  margin-top: 4px;
+  color: #343a3f;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.aiSimilarCardTop > span {
+  flex: 0 0 auto;
+  color: #4e7f63;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.aiSimilarThumbs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 13px;
+}
+
+.aiSimilarThumbs button {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: #e9edef;
+}
+
+.aiSimilarThumbs img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.aiSimilarThumbs i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  text-shadow: 0 1px 5px rgb(0 0 0 / 45%);
+}
+
+.aiSimilarNames {
+  margin-top: 10px;
+  border-top: 1px solid #eef1f3;
+}
+
+.aiSimilarNames > span {
+  min-height: 38px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid #f0f2f4;
+}
+
+.aiSimilarNames b,
+.aiSimilarNames small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiSimilarNames b {
+  color: #555e65;
+  font-size: 9px;
+  font-weight: 500;
+}
+
+.aiSimilarNames small {
+  color: #969da3;
+  font-size: 8px;
+}
+
+.aiSimilarNames > small {
+  display: block;
+  padding-top: 8px;
+  color: #929aa0;
+  font-size: 8px;
+}
+
+@media (max-width: 520px) {
+  .aiCenterContent {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .aiCenterHeader {
+    min-height: 72px;
+  }
+
+  .aiCenterHeader h1 {
+    font-size: 32px;
+  }
+
+  .aiOverviewCard {
+    padding: 20px 18px 17px;
+    border-radius: 24px;
+  }
+
+  .aiOverviewTop strong {
+    font-size: 31px;
+  }
+
+  .aiModuleGrid {
+    gap: 8px;
+  }
+
+  .aiModuleCard {
+    min-height: 156px;
+    padding: 14px;
+    border-radius: 20px;
+  }
+
+  .aiSimilarCard {
+    padding: 14px !important;
+    border-radius: 20px;
+  }
+
+  .aiSimilarThumbs {
+    gap: 4px;
+  }
+
+  .aiSimilarThumbs button {
+    border-radius: 12px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — AI QUALITY REVIEW
+   Conservative local signals only. No automatic deletion.
+   ========================================================= */
+
+
+
+.aiQualityList {
+  overflow: hidden;
+  border-radius: 22px;
+  background: #fff;
+}
+
+.aiQualityRow {
+  width: 100%;
+  min-height: 78px;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 1px solid #edf0f2;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.aiQualityRow:last-child {
+  border-bottom: 0;
+}
+
+.aiQualityRow:active {
+  background: #f2f5f7;
+}
+
+.aiQualityThumb {
+  width: 58px;
+  height: 58px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #e9edef;
+}
+
+.aiQualityThumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.aiQualityMeta {
+  min-width: 0;
+}
+
+.aiQualityMeta > b,
+.aiQualityMeta > small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiQualityMeta > b {
+  color: #343a3f;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.aiQualityMeta > small {
+  margin-top: 3px;
+  color: #949ba1;
+  font-size: 8px;
+}
+
+.aiQualityReasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 7px;
+}
+
+.aiQualityReasons i {
+  min-height: 20px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #fff3e7;
+  color: #9a692b;
+  font-size: 7px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+.aiQualityEmpty b,
+.aiQualityEmpty small {
+  display: block;
+}
+
+@media (max-width: 520px) {
+  .aiQualityRow {
+    min-height: 72px;
+    grid-template-columns: 52px minmax(0, 1fr) 16px;
+    gap: 9px;
+    padding: 9px 11px;
+  }
+
+  .aiQualityThumb {
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — AI ANALYSIS CONTROLS
+   One full-run control + independent module controls.
+   ========================================================= */
+
+.aiModuleCard.active {
+  display: flex;
+  flex-direction: column;
+}
+
+.aiModuleCard.active > p {
+  min-height: 30px;
+}
+
+.aiModuleActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 13px;
+}
+
+.aiModuleActions button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: #e8f3f9;
+  color: #126a9c;
+  font-family: inherit;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: .045em;
+}
+
+.aiModuleActions button.secondary {
+  min-width: 44px;
+  background: #f0f2f4;
+  color: #737c83;
+}
+
+.aiModuleActions button:disabled {
+  opacity: .48;
+}
+
+.aiModuleActions button:active:not(:disabled) {
+  opacity: .64;
+}
+
+@media (max-width: 520px) {
+  .aiModuleCard.active {
+    min-height: 190px;
+  }
+
+  .aiModuleActions {
+    padding-top: 11px;
+  }
+
+  .aiModuleActions button {
+    min-height: 32px;
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 7px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — AI RESPONSIVE BACKGROUND MODE
+   ========================================================= */
+
+.aiModuleCard.clickable {
+  cursor: pointer;
+}
+
+.aiModuleCard.clickable:focus-visible {
+  outline: 2px solid #7fb6d8;
+  outline-offset: 2px;
+}
+
+.aiModuleActions {
+  grid-template-columns: 1fr !important;
+}
+
+.aiModuleActions .aiModuleAnalyze {
+  width: 100%;
+}
+
+.aiModuleCard.clickable:active {
+  background: #f7f9fa;
+}
+
+.aiModuleCard.clickable .aiModuleActions {
+  pointer-events: auto;
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — AI MODULE ACCORDION
+   Each result section lives inside its own corresponding card.
+   ========================================================= */
+
+.aiModuleCard.active {
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.aiModuleSummary {
+  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+}
+
+.aiModuleSummary > small,
+.aiModuleSummary > b,
+.aiModuleSummary > strong,
+.aiModuleSummary > p {
+  display: block;
+}
+
+.aiModuleSummary > small {
+  color: #929aa0;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.aiModuleSummary > b {
+  margin-top: 5px;
+  color: #30363b;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.aiModuleSummary > strong {
+  margin-top: 8px;
+  color: #252b30;
+  font-size: 25px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.aiModuleSummary > p {
+  min-height: 30px;
+  margin: 7px 0 0;
+  color: #8b9399;
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+.aiModuleCard.expanded {
+  grid-column: 1 / -1;
+  min-height: 0 !important;
+  cursor: default;
+}
+
+.aiModuleCard.expanded .aiModuleSummary {
+  min-height: 168px;
+}
+
+.aiModulePanel {
+  max-height: min(62dvh, 720px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  border-top: 1px solid #e9edf0;
+  background: #f7f8fa;
+  -webkit-overflow-scrolling: touch;
+}
+
+.aiInlineSectionTitle {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 2px 12px;
+}
+
+.aiInlineSectionTitle small,
+.aiInlineSectionTitle b {
+  display: block;
+}
+
+.aiInlineSectionTitle small {
+  color: #969da3;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.aiInlineSectionTitle b {
+  margin-top: 4px;
+  color: #343a3f;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.aiInlineSectionTitle > span {
+  flex: 0 0 auto;
+  color: #6f787f;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.aiInlineDuplicateList {
+  display: grid;
+  gap: 10px;
+}
+
+.aiInlineDuplicateGroup {
+  width: 100% !important;
+  display: block !important;
+  padding: 0 !important;
+  overflow: hidden;
+  border: 0 !important;
+  border-radius: 18px;
+  background: #fff;
+}
+
+.aiInlineGroupTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 13px 10px;
+}
+
+.aiInlineGroupTop small,
+.aiInlineGroupTop b {
+  display: block;
+}
+
+.aiInlineGroupTop small {
+  color: #989fa5;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: .07em;
+}
+
+.aiInlineGroupTop b {
+  margin-top: 3px;
+  color: #373d42;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.aiInlineGroupTop > span {
+  color: #69737a;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.aiInlineDuplicateCopies {
+  border-top: 1px solid #eef1f3;
+  border-bottom: 1px solid #eef1f3;
+}
+
+.aiInlineDuplicateRow {
+  width: 100%;
+  min-height: 64px;
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid #f0f2f4;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.aiInlineDuplicateRow:last-child {
+  border-bottom: 0;
+}
+
+.aiInlineDuplicateRow.keeping {
+  background: #f2f8f5;
+}
+
+.aiInlineDuplicateThumb {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: #e9edef;
+}
+
+.aiInlineDuplicateThumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.aiInlineDuplicateThumb i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 10px;
+  font-style: normal;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 45%);
+}
+
+.aiInlineDuplicateMeta {
+  min-width: 0;
+}
+
+.aiInlineDuplicateMeta b,
+.aiInlineDuplicateMeta small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiInlineDuplicateMeta b {
+  color: #3d4449;
+  font-size: 9.5px;
+  font-weight: 500;
+}
+
+.aiInlineDuplicateMeta small {
+  margin-top: 3px;
+  color: #969da3;
+  font-size: 7.5px;
+}
+
+.aiInlineTrashCopies {
+  width: calc(100% - 20px);
+  min-height: 38px;
+  margin: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: #f8eceb;
+  color: #b9443d;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .025em;
+}
+
+.aiInlineTrashCopies:disabled {
+  opacity: .5;
+}
+
+.aiInlineEmpty {
+  min-height: 78px;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.aiInlineEmpty > span {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #e8f4ed;
+  color: #4a9165;
+  font-size: 15px;
+}
+
+.aiInlineEmpty b,
+.aiInlineEmpty small {
+  display: block;
+}
+
+.aiInlineEmpty b {
+  color: #3f474d;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.aiInlineEmpty small {
+  margin-top: 3px;
+  color: #929aa0;
+  font-size: 8px;
+  line-height: 1.35;
+}
+
+.aiModulePanel .aiQualityList,
+.aiModulePanel .aiSimilarList {
+  border-radius: 16px;
+}
+
+.aiModulePanel .aiSimilarCard {
+  background: #fff;
+  box-shadow: none;
+}
+
+.aiModulePanel .aiQualityRow {
+  background: #fff;
+}
+
+@media (max-width: 520px) {
+  .aiModuleSummary {
+    min-height: 182px;
+    padding: 14px;
+  }
+
+  .aiModuleCard.expanded .aiModuleSummary {
+    min-height: 158px;
+  }
+
+  .aiModulePanel {
+    max-height: 58dvh;
+    padding: 11px;
+  }
+
+  .aiInlineDuplicateRow {
+    grid-template-columns: 44px minmax(0, 1fr) 48px;
+    gap: 8px;
+    padding: 7px 8px;
+  }
+
+  .aiInlineDuplicateThumb {
+    width: 44px;
+    height: 44px;
+  }
+
+  .aiInlineDuplicateRow .duplicateKeepBadge {
+    width: 48px;
+    min-width: 48px;
+    padding: 0 3px;
+    font-size: 6.5px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — AI REVIEW DETAIL
+   ========================================================= */
+
+.aiReviewOpen {
+  cursor: pointer;
+}
+
+.aiReviewOpen:active {
+  transform: scale(.997);
+}
+
+.aiReviewScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 168;
+  overflow-y: auto;
+  background: #f5f6f8;
+  padding:
+    max(12px, env(safe-area-inset-top))
+    0
+    calc(108px + env(safe-area-inset-bottom));
+}
+
+.aiReviewContent {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 0 16px 28px;
+}
+
+.aiReviewHeader {
+  min-height: 82px;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.aiReviewHeader > div {
+  min-width: 0;
+}
+
+.aiReviewHeader > div > small {
+  color: #8d959c;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.aiReviewHeader h1 {
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: #283036;
+  font-size: 25px;
+  font-weight: 500;
+  line-height: 1.05;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiReviewSelectAll {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: #e9f3f8;
+  color: #126c9d;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.aiReviewSummary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.aiReviewSummary > span {
+  min-width: 0;
+  padding: 13px 9px;
+  border-radius: 16px;
+  background: #fff;
+  text-align: center;
+}
+
+.aiReviewSummary > span:nth-child(4) {
+  grid-column: 1 / -1;
+}
+
+.aiReviewSummary b,
+.aiReviewSummary small {
+  display: block;
+}
+
+.aiReviewSummary b {
+  overflow: hidden;
+  color: #30373c;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiReviewSummary small {
+  margin-top: 4px;
+  color: #90989e;
+  font-size: 7.5px;
+}
+
+.aiReviewFiles {
+  display: grid;
+  gap: 12px;
+}
+
+.aiReviewFileCard {
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 22px;
+  background: #fff;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.aiReviewFileCard.selected {
+  border-color: #84b9d7;
+  background: #f7fbfd;
+}
+
+.aiReviewFileSelect {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 13px;
+  align-items: center;
+  padding: 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.aiReviewPreview {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #e8ecef;
+}
+
+.aiReviewPreview img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.aiReviewPreview > i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 15px;
+  font-style: normal;
+  text-shadow: 0 1px 5px rgb(0 0 0 / 45%);
+}
+
+.aiReviewPreview > em {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 80%);
+  border-radius: 50%;
+  background: rgb(25 42 53 / 46%);
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.aiReviewFileCard.selected .aiReviewPreview > em {
+  background: #147bb2;
+}
+
+.aiReviewPrimary {
+  min-width: 0;
+}
+
+.aiReviewPrimary > b,
+.aiReviewPrimary > small {
+  display: block;
+}
+
+.aiReviewPrimary > b {
+  overflow: hidden;
+  color: #30363b;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiReviewPrimary > small {
+  margin-top: 5px;
+  color: #889198;
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: .03em;
+}
+
+.aiReviewPrimary > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 9px;
+}
+
+.aiReviewPrimary i {
+  min-height: 20px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 7px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: .03em;
+}
+
+.aiHeaviestBadge {
+  background: #edf1fb;
+  color: #5365a4;
+}
+
+.aiQualityBadge {
+  background: #fff2e2;
+  color: #95651f;
+}
+
+.aiReviewData {
+  display: grid;
+  gap: 0;
+  padding: 0 14px 13px;
+  border-top: 1px solid #edf0f2;
+}
+
+.aiReviewData > div {
+  padding: 10px 0;
+  border-bottom: 1px solid #f0f2f4;
+}
+
+.aiReviewData > div:last-child {
+  border-bottom: 0;
+}
+
+.aiReviewData small,
+.aiReviewData b,
+.aiReviewData code {
+  display: block;
+}
+
+.aiReviewData small {
+  color: #9aa1a6;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: .07em;
+}
+
+.aiReviewData b,
+.aiReviewData code {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  color: #525b62;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.aiReviewData code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #727b82;
+  font-size: 7.8px;
+}
+
+.aiReviewBottomBar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 171;
+  width: min(688px, calc(100% - 28px));
+  min-height: 68px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid #e5e8eb;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 97%);
+  box-shadow: 0 14px 34px rgb(32 42 50 / 17%);
+  transform: translate(-50%, 120%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 180ms ease, opacity 180ms ease;
+}
+
+.aiReviewBottomBar.visible {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.aiReviewBottomBar b,
+.aiReviewBottomBar small {
+  display: block;
+}
+
+.aiReviewBottomBar b {
+  color: #3e464c;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.aiReviewBottomBar small {
+  margin-top: 3px;
+  color: #8d959b;
+  font-size: 8px;
+}
+
+.aiReviewBottomBar button {
+  min-width: 92px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 15px;
+  background: #f6e5e3;
+  color: #b43d36;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.aiReviewBottomBar button:disabled {
+  opacity: .45;
+}
+
+@media (max-width: 520px) {
+  .aiReviewContent {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .aiReviewHeader {
+    min-height: 78px;
+  }
+
+  .aiReviewHeader h1 {
+    font-size: 23px;
+  }
+
+  .aiReviewFileSelect {
+    grid-template-columns: 70px minmax(0, 1fr);
+    gap: 11px;
+    padding: 12px;
+  }
+
+  .aiReviewPreview {
+    width: 70px;
+    height: 70px;
+    border-radius: 15px;
+  }
+
+  .aiReviewData {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — AI MODULE SUBSCREENS — OCT 8
+   Full-screen module view; results never stretch the IA index.
+   ========================================================= */
+
+.aiModuleCard.active.expanded,
+.aiModuleCard.active.expanded:active {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: block;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0 !important;
+  margin: 0;
+  padding: max(12px, env(safe-area-inset-top)) 0
+    calc(38px + env(safe-area-inset-bottom)) !important;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  border: 0;
+  border-radius: 0;
+  background: #f5f6f8;
+  cursor: default;
+}
+
+.aiModuleDetailHeader {
+  position: relative;
+  z-index: 1;
+  width: min(720px, calc(100% - 28px));
+  min-height: 76px;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 14px;
+}
+
+.aiModuleDetailHeader > div {
+  min-width: 0;
+}
+
+.aiModuleDetailHeader small {
+  display: block;
+  color: #939ba1;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .09em;
+}
+
+.aiModuleDetailHeader h1 {
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: #283239;
+  font-size: 27px;
+  font-weight: 550;
+  line-height: 1.08;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiModuleDetailHeader > span {
+  color: #8d9ba6;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.aiModuleCard.active.expanded .aiModuleSummary {
+  width: min(720px, calc(100% - 28px));
+  min-height: 0 !important;
+  margin: 0 auto 14px;
+  padding: 17px;
+  border-radius: 20px;
+  background: #fff;
+}
+
+.aiModuleCard.active.expanded .aiModuleSummary > .aiModuleIcon {
+  margin-bottom: 12px;
+}
+
+.aiModuleCard.active.expanded .aiModulePanel {
+  width: min(720px, calc(100% - 28px));
+  max-height: none !important;
+  margin: 0 auto;
+  padding: 0 0 28px;
+  overflow: visible !important;
+  border: 0;
+  background: transparent;
+}
+
+.aiModuleCard.active.expanded .aiModulePanel .aiInlineSectionTitle {
+  padding: 5px 2px 13px;
+}
+
+@media (max-width: 520px) {
+  .aiModuleDetailHeader {
+    min-height: 72px;
+    margin-bottom: 10px;
+  }
+
+  .aiModuleDetailHeader h1 {
+    font-size: 24px;
+  }
+
+  .aiModuleCard.active.expanded .aiModuleSummary {
+    padding: 15px;
+    margin-bottom: 12px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — AI REVIEW — LARGE MEDIA FIRST (OCT 8)
+   Make the selected photo/video the main focus. Technical
+   details remain BELOW it, never in a narrow side column.
+   ========================================================= */
+
+.aiReviewFileCard {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.aiReviewFileCard .aiReviewFileSelect {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  padding: 14px 14px 16px;
+  cursor: pointer;
+}
+
+.aiReviewFileCard .aiReviewPreview {
+  position: relative;
+  display: block;
+  align-self: stretch;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: 400px;
+  aspect-ratio: 16 / 10;
+  flex: none;
+  overflow: hidden;
+  border-radius: 19px;
+  background: #171c21;
+}
+
+.aiReviewFileCard .aiReviewPreview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.aiReviewFileCard .aiReviewPreview > i {
+  font-size: 30px;
+  pointer-events: none;
+}
+
+.aiReviewFileCard .aiReviewPreview > em {
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  border-width: 2px;
+  font-size: 18px;
+}
+
+.aiReviewFileCard .aiReviewPrimary {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0 3px;
+}
+
+.aiReviewFileCard .aiReviewPrimary > b {
+  display: block;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  color: #252e36;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.32;
+}
+
+.aiReviewFileCard .aiReviewPrimary > small {
+  margin-top: 7px;
+  font-size: 11px;
+  letter-spacing: .02em;
+}
+
+.aiReviewFileCard .aiReviewPrimary > span {
+  margin-top: 10px;
+  gap: 6px;
+}
+
+.aiReviewFileCard .aiReviewPrimary i {
+  min-height: 25px;
+  padding: 4px 10px;
+  font-size: 9px;
+}
+
+.aiReviewFileCard .aiReviewData {
+  position: static;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: none;
+  align-self: stretch;
+  width: 100%;
+  min-width: 0;
+  gap: 0 18px;
+  padding: 4px 17px 15px;
+  border-top: 1px solid #eef0f2;
+}
+
+.aiReviewFileCard .aiReviewData > div {
+  min-width: 0;
+  padding: 12px 0;
+}
+
+.aiReviewFileCard .aiReviewData > div:first-child {
+  grid-column: 1 / -1;
+}
+
+.aiReviewFileCard .aiReviewData small {
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.aiReviewFileCard .aiReviewData b,
+.aiReviewFileCard .aiReviewData code {
+  margin-top: 5px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.aiReviewFileCard .aiReviewData code {
+  font-size: 9px;
+}
+
+@media (max-width: 520px) {
+  .aiReviewFileCard .aiReviewFileSelect {
+    gap: 12px;
+    padding: 11px 11px 14px;
+  }
+
+  .aiReviewFileCard .aiReviewPreview {
+    aspect-ratio: 4 / 3;
+    max-height: 360px;
+    border-radius: 17px;
+  }
+
+  .aiReviewFileCard .aiReviewPrimary > b {
+    font-size: 16px;
+  }
+
+  .aiReviewFileCard .aiReviewData {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 2px 14px 14px;
+  }
+
+  .aiReviewFileCard .aiReviewData > div:first-child {
+    grid-column: auto;
+  }
+
+  .aiReviewFileCard .aiReviewData > div {
+    padding: 10px 0;
+  }
+}
+
+
+/* HAVANA NICE CLOUD — DUPLICATE RETAINED COPY GUARD */
+.aiReviewKeepNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 13px 15px;
+  border: 1px solid #d6e9df;
+  border-radius: 17px;
+  background: #eaf6ef;
+  color: #326d50;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.aiReviewKeepNotice > span {
+  display: grid;
+  flex: 0 0 23px;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  border-radius: 50%;
+  background: #d3eddd;
+  color: #26764b;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.aiReviewFileCard .aiReviewFileSelect:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.aiReviewFileCard .aiReviewFileSelect:disabled .aiReviewPreview > em {
+  border-color: #b7e3c8;
+  background: #2e8656;
+  color: #fff;
+}
+
+.aiReviewFileCard .aiReviewPrimary .aiProtectedBadge {
+  min-height: 25px;
+  background: #e6f4eb;
+  color: #2d774e;
+  font-weight: 700;
+}
+
+.aiReviewSelectAll:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+

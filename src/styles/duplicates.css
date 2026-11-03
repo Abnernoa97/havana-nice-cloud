@@ -1,0 +1,500 @@
+/* =========================================================
+   HAVANA NICE CLOUD — EXACT DUPLICATE CENTER
+   Post-upload analysis only. No automatic deletion.
+   ========================================================= */
+
+.galaxySettingsIcon.duplicates {
+  background: #eef0fb;
+  color: #5967b3;
+}
+
+.duplicateCenter {
+  min-height: calc(100dvh - 30px);
+  padding: 0 4px 28px;
+}
+
+.duplicateCenterHeader {
+  min-height: 76px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.duplicateCenterHeader > div {
+  min-width: 0;
+}
+
+.duplicateCenterHeader h1 {
+  margin: 0;
+  color: #2c3237;
+  font-size: 31px;
+  font-weight: 500;
+  letter-spacing: -.035em;
+}
+
+.duplicateCenterHeader small {
+  display: block;
+  margin-top: 2px;
+  color: #90989f;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.duplicateRefresh {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: #edf4f8;
+  color: #126b9d;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .035em;
+}
+
+.duplicateRefresh:disabled {
+  opacity: .55;
+}
+
+.duplicateSummaryCard {
+  margin: 8px 4px 18px;
+  padding: 20px;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 8px 28px rgb(37 48 58 / 6%);
+}
+
+.duplicateSummaryCard > small {
+  color: #8f979e;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.duplicateSummaryCard > strong {
+  display: block;
+  margin-top: 7px;
+  color: #252b30;
+  font-size: 34px;
+  font-weight: 500;
+  letter-spacing: -.035em;
+  line-height: 1;
+}
+
+.duplicateSummaryCard > p {
+  margin: 9px 0 0;
+  color: #899198;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.duplicateEngineStatus {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #edf0f2;
+  color: #68737b;
+  font-size: 9px;
+}
+
+.duplicateEngineStatus .readyDot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #49a56d;
+}
+
+.duplicateGroupList {
+  display: grid;
+  gap: 14px;
+  padding: 0 4px;
+}
+
+.duplicateGroupCard {
+  overflow: hidden;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 8px 28px rgb(37 48 58 / 5%);
+}
+
+.duplicateGroupTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 13px;
+}
+
+.duplicateGroupTop > div {
+  min-width: 0;
+}
+
+.duplicateGroupTop small,
+.duplicateGroupTop b {
+  display: block;
+}
+
+.duplicateGroupTop small {
+  color: #98a0a6;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.duplicateGroupTop b {
+  margin-top: 4px;
+  color: #30363b;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.duplicateGroupTop > span {
+  flex: 0 0 auto;
+  color: #66717a;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.duplicateCopies {
+  border-top: 1px solid #eef1f3;
+  border-bottom: 1px solid #eef1f3;
+}
+
+.duplicateCopyRow {
+  width: 100%;
+  min-height: 76px;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 14px;
+  border: 0;
+  border-bottom: 1px solid #f0f2f4;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.duplicateCopyRow:last-child {
+  border-bottom: 0;
+}
+
+.duplicateCopyRow.keeping {
+  background: #f4f8fb;
+}
+
+.duplicateCopyRow:active:not(:disabled) {
+  background: #eef3f6;
+}
+
+.duplicateThumb {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #e9edef;
+}
+
+.duplicateThumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.duplicateThumb i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  text-shadow: 0 1px 5px rgb(0 0 0 / 45%);
+}
+
+.duplicateCopyMeta {
+}
+
+.duplicateCopyMeta b,
+.duplicateCopyMeta small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.duplicateCopyMeta b {
+  color: #343a3f;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.duplicateCopyMeta small {
+  margin-top: 3px;
+  color: #929aa0;
+  font-size: 8.5px;
+}
+
+.duplicateKeepBadge {
+  min-width: 54px;
+  min-height: 24px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #f0f2f4;
+  color: #939ba1;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: .035em;
+}
+
+.duplicateKeepBadge.active {
+  background: #e4f3ea;
+  color: #377a52;
+}
+
+.duplicateTrashCopies {
+  width: calc(100% - 28px);
+  min-height: 46px;
+  margin: 14px 14px 7px;
+  border: 0;
+  border-radius: 15px;
+  background: #f8eceb;
+  color: #b9443d;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .025em;
+}
+
+.duplicateTrashCopies:disabled {
+  opacity: .52;
+}
+
+.duplicateSafetyNote {
+  display: block;
+  padding: 0 16px 15px;
+  color: #99a0a6;
+  font-size: 8.5px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.duplicateEmpty {
+  min-height: 48dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  text-align: center;
+}
+
+.duplicateEmpty > span {
+  width: 70px;
+  height: 70px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #e8f4ed;
+  color: #4a9165;
+  font-size: 29px;
+}
+
+.duplicateEmpty h2 {
+  margin: 16px 0 0;
+  color: #343a3f;
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.duplicateEmpty p {
+  max-width: 280px;
+  margin: 7px 0 0;
+  color: #929aa0;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+@media (max-width: 520px) {
+  .duplicateCenter {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  .duplicateCenterHeader h1 {
+    font-size: 29px;
+  }
+
+  .duplicateSummaryCard {
+    border-radius: 22px;
+  }
+
+  .duplicateGroupCard {
+    border-radius: 22px;
+  }
+
+  .duplicateCopyRow {
+    grid-template-columns: 54px minmax(0, 1fr) auto;
+    gap: 9px;
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+
+  .duplicateThumb {
+    width: 54px;
+    height: 54px;
+    border-radius: 13px;
+  }
+
+  .duplicateKeepBadge {
+    min-width: 48px;
+    padding-left: 6px;
+    padding-right: 6px;
+    font-size: 7px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — DUPLICATES MOBILE LAYOUT FIX
+   Reset legacy global <article> flex rules inside this screen.
+   ========================================================= */
+
+.duplicateCenter,
+.duplicateCenter * {
+  box-sizing: border-box;
+}
+
+.duplicateGroupCard {
+  width: 100% !important;
+  max-width: 100% !important;
+  display: block !important;
+  align-items: initial !important;
+  justify-content: initial !important;
+  gap: 0 !important;
+  padding: 0 !important;
+  border-bottom: 0 !important;
+}
+
+.duplicateGroupTop,
+.duplicateCopies,
+.duplicateTrashCopies,
+.duplicateSafetyNote {
+  width: auto;
+  max-width: 100%;
+}
+
+.duplicateCopies {
+  display: block !important;
+}
+
+.duplicateCopyRow {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow: hidden;
+}
+
+.duplicateCopyMeta {
+  width: 100%;
+  min-width: 0;
+}
+
+.duplicateTrashCopies {
+  display: block;
+  width: calc(100% - 28px) !important;
+  max-width: calc(100% - 28px) !important;
+}
+
+.duplicateCenterHeader {
+  padding-top: 10px;
+  min-height: 86px;
+}
+
+@media (max-width: 520px) {
+  .duplicateCenterHeader {
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    min-height: 84px;
+    padding: 12px 0 8px;
+    gap: 6px;
+  }
+
+  .duplicateCenterHeader h1 {
+    font-size: 27px;
+    line-height: 1;
+  }
+
+  .duplicateCenterHeader small {
+    font-size: 7px;
+    letter-spacing: .065em;
+  }
+
+  .duplicateRefresh {
+    min-height: 32px;
+    padding: 0 8px;
+    font-size: 8px;
+  }
+
+  .duplicateSummaryCard {
+    margin-top: 4px;
+    padding: 18px;
+  }
+
+  .duplicateSummaryCard > strong {
+    font-size: 31px;
+  }
+
+  .duplicateGroupTop {
+    padding: 14px 14px 11px;
+  }
+
+  .duplicateGroupTop b {
+    font-size: 13px;
+  }
+
+  .duplicateCopyRow {
+    min-height: 70px;
+    grid-template-columns: 50px minmax(0, 1fr) 52px !important;
+    gap: 8px;
+    padding: 8px 10px !important;
+  }
+
+  .duplicateThumb {
+    width: 50px;
+    height: 50px;
+    border-radius: 12px;
+  }
+
+  .duplicateCopyMeta b {
+    font-size: 11px;
+  }
+
+  .duplicateCopyMeta small {
+    font-size: 8px;
+  }
+
+  .duplicateKeepBadge {
+    min-width: 0;
+    width: 52px;
+    min-height: 23px;
+    padding: 0 4px;
+    font-size: 6.7px;
+  }
+
+  .duplicateTrashCopies {
+    min-height: 42px;
+    margin-top: 12px;
+    font-size: 9px;
+  }
+}
+
+
