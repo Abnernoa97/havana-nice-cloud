@@ -1,5 +1,13 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## CONTROL DE PUBLICACIÓN — PRIMER ENSAYO REAL APROBADO · 2026-11-03
+
+- Limpieza controlada: `src/style.css` 1,592 → **1,566 líneas**, retirada real de `.hero` y `.capacity` sin referencias en 52 fuentes de ejecución; prueba de reconstrucción CSS ampliada.
+- GitHub commit [`b542d7a`](https://github.com/Abnernoa97/havana-nice-cloud/commit/b542d7a8eccaab2aa32d4529b55808cd841ef643). CI [41609635144](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41609635144): **2/2 jobs correctos**.
+- Cloudflare Workers Builds `2e103eab-fe1f-4e2f-b718-b16b1b631e2b`: **success**, activado por el mismo commit, comando `npx wrangler versions upload`; versión **428** (`677adc14-f6c0-45fb-82ac-dbb181d0830f`) creada pero **NO publicada**.
+- Producción verificada: versión **427** (`de1250b7-22c4-45c3-97b7-6ae9f971ac45`) **100 % del tráfico**, sin cambio de deployment.
+- **NO cerrar G00-14 ni G14**: faltan ensayo real de rollback, control formal de PR/branch protection, QA visual Samsung/PWA y aprobación de una futura publicación. Total de tareas formales **29/234 sin cambio**.
+
 ## CORTE NUEVO · 2026-11-03 · CONTROL DE PUBLICACIÓN SIN PROMOCIÓN AUTOMÁTICA
 
 - Confirmación en Cloudflare: trigger `28f4eccd-9e0d-4f35-8589-fa1b27664950` del Worker `havana-nice-cloud`, rama `main`, `build_command=npm run build` y `deploy_command=npx wrangler versions upload` (**aplicado a las 09:08 UTC**).

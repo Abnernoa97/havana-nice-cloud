@@ -66,3 +66,14 @@ El workflow de GitHub Actions `HAVANA CLOUD · Main quality gate (NO DEPLOY)` es
 **Funcionamiento nuevo:** los commits de código a `main` pueden iniciar un build y crear una versión **no desplegada**. Para ponerla al aire, una persona autorizada debe elegir explícitamente la versión y **promoverla** desde Cloudflare Worker → Deployments → Promote deployment, o con `npx wrangler versions deploy`. **Ninguna promoción queda autorizada simplemente por haber pasado CI.** Documentación oficial: https://developers.cloudflare.com/workers/ci-cd/builds/ y https://developers.cloudflare.com/workers/versions-and-deployments/deployment-management/.
 
 **Pendiente y sin declarar comprobado:** primer build posterior al cambio que confirme el nuevo flujo de extremo a extremo, QA físico Samsung/PWA 427, comparación visual, rollback ensayado y protección de `main` para no fusionar sin revisión. Esta operación no habilita por sí misma la eliminación física de Releases ni de los tres PR protegidos.
+
+## Ensayo completo exitoso de versión NO publicada · 2026-11-03 09:17 UTC
+
+- Cambio controlado: [commit b542d7a](https://github.com/Abnernoa97/havana-nice-cloud/commit/b542d7a8eccaab2aa32d4529b55808cd841ef643) retiró **26 líneas** CSS de clases `.hero` y `.capacity`, sin consumidores en 52 fuentes revisadas. `src/style.css` pasó de 1,592 a 1,566 líneas; la prueba de fuente conserva el contenido anterior para verificar la restauración.
+- Validación GitHub [run 41609635144](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41609635144): `completed/success`, **2 de 2 jobs** (types, regresión, build y suite extendida).
+- Cloudflare build UUID `2e103eab-fe1f-4e2f-b718-b16b1b631e2b`: `stopped`, `build_outcome=success`, `stopped_on=2026-11-03T09:17:47.829Z`; `build_trigger_metadata.commit_hash=b542d7a8eccaab2aa32d4529b55808cd841ef643`, `deploy_command=npx wrangler versions upload`.
+- Versiones Cloudflare: **428** ID `677adc14-f6c0-45fb-82ac-dbb181d0830f` presente en lista de versiones, **sin asignación de tráfico**.
+- Despliegues Cloudflare: último deployment sigue siendo `0954d5bb-762b-4332-aec6-d343578e2858`, versión **427** `de1250b7-22c4-45c3-97b7-6ae9f971ac45` al **100 % del tráfico**.
+- **Conclusión limitada:** el nuevo flujo `push main → build/CI → version upload SIN promover` quedó probado, pero no existe todavía un rollback físico ensayado ni comparación visual real Samsung/PWA del Worker 427. No se tocó Android 1.1.13, datos privados, cachés, Durable Objects, ni los Releases.
+
+**Decisión de continuidad:** preparar futuras limpiezas con builds/QA; promover versiones únicamente por autorización específica. No marcar como concluido G00-14 mientras falten el ensayo de rollback y la aceptación física.
