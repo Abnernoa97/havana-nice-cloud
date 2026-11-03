@@ -6,6 +6,12 @@ import { readFileSync } from 'node:fs';
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const cssPaths = [
   'src/style.css',
+  'src/styles/public-pages.css',
+  'src/styles/library-browser.css',
+  'src/styles/unified-library.css',
+  'src/styles/editorial-palette.css',
+  'src/styles/profile-screen.css',
+  'src/styles/media-details.css',
   'src/styles/gallery-core.css',
   'src/styles/galaxy-profile.css',
   'src/styles/trash.css',
@@ -240,6 +246,12 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
   const imports = [...main.matchAll(/^import '(\.\/[^']+\.css)';$/gm)].map((match) => match[1]);
   assert.deepEqual(imports, [
     './style.css',
+    './styles/public-pages.css',
+    './styles/library-browser.css',
+    './styles/unified-library.css',
+    './styles/editorial-palette.css',
+    './styles/profile-screen.css',
+    './styles/media-details.css',
     './styles/gallery-core.css',
     './styles/galaxy-profile.css',
     './styles/trash.css',
@@ -324,4 +336,23 @@ test('Retired legacy palette selectors remain unreferenced by PWA, Worker, publi
   assert.doesNotMatch(read('index.html'), forbidden);
   assert.ok(inspected >= 45, 'Do not silently skip runtime source trees');
   assert.doesNotMatch(read('src/style.css'), /\.(?:capacityGrid|fabPlus|folderNav|uploadPanel|uploadAction|filePicker|storageModalStats|notice|eventField|aiPlaceholder|uploadSummary|uploadStatus)\b/);
+});
+
+test('Legacy CSS domains are split by ownership without changing the existing cascade', () => {
+  assert.match(read('src/styles/public-pages.css'), /^\.publicPage \{/);
+  assert.match(read('src/styles/library-browser.css'), /\.cloudBrowser \{/);
+  assert.match(read('src/styles/unified-library.css'), /\.minimalCloud \{/);
+  assert.match(read('src/styles/editorial-palette.css'), /--hn-bg: #f1eadf/);
+  assert.match(read('src/styles/profile-screen.css'), /\.profileScreen \{/);
+  assert.match(read('src/styles/media-details.css'), /\.mediaDetailsBackdrop \{/);
+  assert.doesNotMatch(read('src/style.css'), /\.publicPage\b|\.cloudBrowser\b|\.mediaDetailsBackdrop\b/);
+  assert.equal(cssPaths.slice(0, 7).join('|'), [
+    'src/style.css',
+    'src/styles/public-pages.css',
+    'src/styles/library-browser.css',
+    'src/styles/unified-library.css',
+    'src/styles/editorial-palette.css',
+    'src/styles/profile-screen.css',
+    'src/styles/media-details.css',
+  ].join('|'));
 });

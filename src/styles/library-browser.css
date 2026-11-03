@@ -1,0 +1,209 @@
+/* =========================================================
+   HAVANA NICE CLOUD — RECURSIVE FOLDER BROWSER
+   ========================================================= */
+
+.cloudBrowser {
+  min-height: 100vh;
+  padding-top: 18px;
+  padding-bottom: 110px;
+}
+
+.mediaInfo {
+  min-width: 0;
+}
+
+.emptyCloud {
+  padding: 70px 0 30px;
+  text-align: center;
+}
+
+.emptyCloud > small {
+  display: block;
+  color: #666;
+  font-size: 8px;
+  letter-spacing: 0.16em;
+}
+
+.emptyCloud h2 {
+  margin: 10px 0;
+  font-size: 30px;
+}
+
+.emptyCloud p {
+  max-width: 420px;
+  margin: 0 auto;
+  color: #777;
+  line-height: 1.55;
+}
+
+.hiddenUploadInput {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fabMenu {
+  position: fixed;
+  right: max(22px, calc((100vw - 680px) / 2 + 22px));
+  bottom: 98px;
+  z-index: 29;
+  width: min(250px, calc(100vw - 44px));
+  padding: 8px;
+  border: 1px solid #333;
+  background: #111;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 48%);
+}
+
+.fabMenu button {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #252525;
+  background: transparent;
+  color: #f5f2e9;
+  padding: 16px 14px;
+  text-align: left;
+  font-size: 10px;
+  letter-spacing: 0.13em;
+}
+
+.fabMenu button:last-child {
+  border-bottom: 0;
+}
+
+.folderModal input {
+  width: 100%;
+  margin-top: 16px;
+  border: 1px solid #444;
+  border-radius: 0;
+  outline: none;
+  background: #0d0d0d;
+  color: #f5f2e9;
+  padding: 15px;
+}
+
+.folderModal input:focus {
+  border-color: #f5f2e9;
+}
+
+.floatingStatus {
+  position: fixed;
+  left: 50%;
+  bottom: 104px;
+  z-index: 28;
+  width: min(430px, calc(100vw - 44px));
+  transform: translateX(-50%);
+  padding: 12px 16px;
+  border: 1px solid #333;
+  background: #111;
+  color: #ddd;
+  font-size: 11px;
+  text-align: center;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 38%);
+}
+
+.floatingStatus.success {
+  color: #d8ead2;
+}
+
+@media (max-width: 520px) {
+  .cloudBrowser {
+    padding: 16px 18px 110px;
+  }
+
+  .fabMenu {
+    right: 18px;
+  }
+
+  .fabMenu {
+    bottom: 92px;
+  }
+}
+
+
+/* Uploaded media previews */
+
+
+.mediaPreview {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid #242424;
+  background: #0d0d0d;
+}
+
+.mediaPreview img,
+.mediaPreview video {
+  display: block;
+  width: 100%;
+  max-height: 520px;
+  object-fit: contain;
+  background: #0a0a0a;
+}
+
+/* =========================================================
+   HAVANA NICE CLOUD — VISTAS DE GALERÍA + PINCH ZOOM
+   ========================================================= */
+
+
+
+
+
+
+
+
+
+
+
+/* LISTA */
+
+
+
+
+
+
+
+
+/* Native Android background upload status */
+.nativeUploadBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #2c2c2c;
+  background: #0d0d0d;
+}
+
+.nativeUploadBar div {
+  min-width: 0;
+}
+
+.nativeUploadBar b,
+.nativeUploadBar span {
+  display: block;
+}
+
+.nativeUploadBar b {
+  font-size: 8px;
+  letter-spacing: 0.13em;
+  color: #8b8b8b;
+}
+
+.nativeUploadBar span {
+  margin-top: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.nativeUploadBar strong {
+  flex: 0 0 auto;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 20px;
+  font-weight: 400;
+}
+
+

@@ -1,0 +1,45 @@
+/* =========================================================
+   HAVANA NICE CLOUD — FULL SCREEN PROFILE
+   ========================================================= */
+
+.profileScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow-y: auto;
+  background: var(--hn-bg);
+  color: var(--hn-text);
+  padding:
+    max(24px, env(safe-area-inset-top))
+    18px
+    calc(34px + env(safe-area-inset-bottom));
+}
+
+.profileContent {
+  width: min(620px, 100%);
+  min-height: calc(100vh - 70px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.profileTextAction {
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--hn-muted) !important;
+  padding: 4px 8px !important;
+  font-size: 8px !important;
+  letter-spacing: .14em;
+  min-height: 0 !important;
+  width: auto !important;
+}
+
+@media (max-width: 520px) {
+  .profileScreen {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+}
+
+

@@ -1,0 +1,181 @@
+/* =========================================================
+   HAVANA NICE CLOUD — LIGHT BEIGE EDITORIAL PALETTE
+   ========================================================= */
+
+:root {
+  color-scheme: light;
+  --hn-bg: #f1eadf;
+  --hn-surface: #f8f3ea;
+  --hn-surface-2: #e8ddcf;
+  --hn-text: #26211d;
+  --hn-muted: #867a6d;
+  --hn-line: #cfc1b1;
+  --hn-line-soft: #ded4c7;
+  --hn-accent: #5a4d41;
+  --hn-white: #fffaf3;
+}
+
+html,
+body,
+#root {
+  background: var(--hn-bg) !important;
+  color: var(--hn-text) !important;
+}
+
+body {
+  background: var(--hn-bg) !important;
+}
+
+.minimalCloud,
+.shell,
+.gate,
+.publicPage {
+  background: var(--hn-bg) !important;
+  color: var(--hn-text) !important;
+}
+
+.contentTile,
+.tileMeta b,
+.modal h2,
+.gate h1,
+.publicHero h1 {
+  color: var(--hn-text) !important;
+}
+
+.tileMeta small,
+.modal small,
+.gate small,
+.publicHero > small,
+.dockItem small,
+.publicFooter a,
+.privateLink {
+  color: var(--hn-muted) !important;
+}
+
+.folderPreview,
+.contentTile .mediaPreview,
+.mediaPreview,
+.gate input,
+.folderModal input,
+.nativeUploadBar,
+.fabMenu {
+  background: var(--hn-surface) !important;
+  border-color: var(--hn-line) !important;
+  color: var(--hn-text) !important;
+}
+
+.folderShape,
+.folderShape::before {
+  border-color: var(--hn-muted) !important;
+}
+
+.folderShape::before {
+  background: var(--hn-surface) !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .contentTile,
+.minimalCloud .status,
+.publicHeader,
+.publicFooter,
+article,
+.bottomDock {
+  border-color: var(--hn-line-soft) !important;
+}
+
+.bottomDock {
+  background: rgb(241 234 223 / 96%) !important;
+  box-shadow: 0 -8px 24px rgb(74 59 45 / 8%);
+}
+
+.dockItem,
+.dockAdd {
+  color: var(--hn-text) !important;
+}
+
+.dockAdd {
+  background: var(--hn-text) !important;
+  border-color: var(--hn-text) !important;
+  color: var(--hn-white) !important;
+}
+
+.dockAdd.open {
+  background: var(--hn-surface) !important;
+  color: var(--hn-text) !important;
+}
+
+.backdrop {
+  background: rgb(79 66 55 / 30%) !important;
+  backdrop-filter: blur(8px);
+}
+
+.modal {
+  background: var(--hn-surface) !important;
+  border-color: var(--hn-line) !important;
+  color: var(--hn-text) !important;
+  box-shadow: 0 18px 60px rgb(78 61 45 / 18%);
+}
+
+.modal p,
+.gate p,
+.publicBody p {
+  color: var(--hn-muted) !important;
+}
+
+.modal button,
+.gate button {
+  background: transparent !important;
+  border-color: var(--hn-line) !important;
+  color: var(--hn-text) !important;
+}
+
+.modal button:hover,
+.modal button:active,
+.gate button:active {
+  border-color: var(--hn-accent) !important;
+}
+
+.modal .secondary {
+  color: var(--hn-muted) !important;
+  border-color: var(--hn-line-soft) !important;
+}
+
+.status.success {
+  color: #687a5f !important;
+}
+
+.status.error,
+.loginError {
+  color: #9a5c55 !important;
+}
+
+.fabMenu {
+  box-shadow: 0 16px 40px rgb(82 64 48 / 14%) !important;
+}
+
+.fabMenu button {
+  color: var(--hn-text) !important;
+  border-color: var(--hn-line-soft) !important;
+}
+
+.floatingStatus {
+  background: var(--hn-surface) !important;
+  border-color: var(--hn-line) !important;
+  color: var(--hn-text) !important;
+}
+
+.nativeUploadBar {
+  background: var(--hn-surface) !important;
+  border-color: var(--hn-line) !important;
+}
+
+.nativeUploadBar b {
+  color: var(--hn-muted) !important;
+}
+
+.publicBody a,
+.publicBody code,
+.brandLink,
+.publicFooter a {
+  color: var(--hn-text) !important;
+}
+

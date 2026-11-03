@@ -1,0 +1,358 @@
+/* =========================================================
+   HAVANA NICE CLOUD — MINIMAL UNIFIED LIBRARY
+   Folders + photos + videos share the same pinch-to-zoom grid.
+   ========================================================= */
+
+.minimalCloud {
+  width: min(920px, 100%);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: max(14px, env(safe-area-inset-top)) 14px calc(100px + env(safe-area-inset-bottom));
+}
+
+.minimalCloud .status {
+  margin: 0 0 10px;
+  padding: 10px 2px;
+  border-bottom: 1px solid #202020;
+}
+
+.contentCollection {
+  display: grid;
+  width: 100%;
+  touch-action: pan-y;
+}
+
+/* HAVANA CLOUD 2: preserve the unmounted rows' scroll space in large albums.
+   This is a grid child spanning all columns, not a selectable media tile. */
+.contentCollection > .galleryVirtualSpacer {
+  grid-column: 1 / -1;
+  min-width: 0;
+  width: 100%;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.contentTile {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #f5f2e9;
+  text-align: left;
+}
+
+button.contentTile {
+  appearance: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mediaTile {
+  display: block;
+}
+
+.contentTile .mediaPreview,
+.folderPreview {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border: 0;
+  background: #0e0e0e;
+}
+
+.contentTile .mediaPreview img,
+.contentTile .mediaPreview video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+  background: #0b0b0b;
+}
+
+.folderPreview {
+  display: grid;
+  place-items: center;
+  border: 1px solid #202020;
+  background:
+    radial-gradient(circle at 50% 40%, rgb(255 255 255 / 3%), transparent 62%),
+    #0d0d0d;
+}
+
+.folderShape {
+  position: relative;
+  display: block;
+  width: 48%;
+  height: 34%;
+  border: 1px solid #77736d;
+  border-radius: 3px;
+  opacity: .78;
+}
+
+.folderShape::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: -22%;
+  width: 42%;
+  height: 24%;
+  border: 1px solid #77736d;
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  background: #0d0d0d;
+}
+
+.tileMeta {
+  display: block;
+  min-width: 0;
+  padding: 8px 2px 10px;
+}
+
+.tileMeta b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.tileMeta small {
+  display: block;
+  margin-top: 4px;
+  color: #666;
+  font-size: 7px;
+  letter-spacing: .1em;
+}
+
+.unifiedEmpty {
+  grid-column: 1 / -1;
+  min-height: 55vh;
+  display: grid;
+  place-content: center;
+  padding: 30px;
+}
+
+.unifiedEmpty h2 {
+  margin: 0 0 8px;
+  font-size: 26px;
+  font-weight: 400;
+}
+
+.unifiedEmpty p {
+  margin: 0;
+  color: #666;
+  font-size: 13px;
+}
+
+/* LISTA */
+
+
+
+
+
+
+.contentCollection.view-list:not(.trashCollection) .tileMeta {
+  padding: 0 8px 0 0;
+}
+
+.contentCollection.view-list:not(.trashCollection) .tileMeta b {
+  font-size: 15px;
+}
+
+.contentCollection.view-list:not(.trashCollection) .tileMeta small {
+  font-size: 8px;
+}
+
+/* GRANDES */
+.contentCollection.view-large {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.contentCollection.view-large .tileMeta {
+  padding-top: 8px;
+}
+
+/* MEDIANAS */
+.contentCollection.view-medium {
+  gap: 3px;
+}
+
+.contentCollection.view-medium .mediaTile .tileMeta {
+  display: none;
+}
+
+.contentCollection.view-medium .folderTile .tileMeta {
+  padding: 6px 2px 8px;
+}
+
+.contentCollection.view-medium .folderTile .tileMeta small {
+  display: none;
+}
+
+.contentCollection.view-medium .folderTile .tileMeta b {
+  font-size: 10px;
+}
+
+/* PEQUEÑAS */
+.contentCollection.view-small {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.contentCollection.view-small .mediaTile .tileMeta {
+  display: none;
+}
+
+.contentCollection.view-small .folderTile .tileMeta {
+  padding: 5px 1px 7px;
+}
+
+.contentCollection.view-small .folderTile .tileMeta b {
+  font-size: 8px;
+}
+
+.contentCollection.view-small .folderTile .tileMeta small {
+  display: none;
+}
+
+/* Keep the add action as the only permanent control on the home screen. */
+.minimalCloud .fabMenu {
+  right: max(18px, calc((100vw - 920px) / 2 + 18px));
+  bottom: calc(92px + env(safe-area-inset-bottom));
+}
+
+.minimalCloud .floatingStatus {
+  bottom: calc(100px + env(safe-area-inset-bottom));
+}
+
+.minimalCloud .nativeUploadBar {
+  margin: 0 0 10px;
+  border-color: #202020;
+  background: #0a0a0a;
+}
+
+@media (max-width: 520px) {
+  .minimalCloud {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .contentCollection.view-large {
+    gap: 4px;
+  }
+
+  .contentCollection.view-medium {
+    gap: 2px;
+  }
+
+  .contentCollection.view-small {
+    gap: 1px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — MINIMAL BOTTOM DOCK
+   ========================================================= */
+
+.minimalCloud {
+  padding-bottom: calc(112px + env(safe-area-inset-bottom));
+}
+
+.bottomDock {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  z-index: 40;
+  width: min(920px, 100%);
+  min-height: 72px;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 1fr 84px 1fr;
+  align-items: stretch;
+  border-top: 1px solid #202020;
+  background: rgb(8 8 8 / 96%);
+  backdrop-filter: blur(14px);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.dockItem,
+.dockAdd {
+  border: 0;
+  background: transparent;
+  color: #d7d4ce;
+  cursor: pointer;
+}
+
+.dockItem {
+  display: grid;
+  place-content: center;
+  gap: 4px;
+}
+
+.dockItem small {
+  color: #6f6f6f;
+  font-size: 7px;
+  letter-spacing: .14em;
+}
+
+.dockIcon {
+  display: block;
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 300;
+}
+
+.dockAi {
+  font-size: 18px;
+}
+
+.dockAdd {
+  align-self: center;
+  justify-self: center;
+  width: 56px;
+  height: 56px;
+  border: 1px solid #f5f2e9;
+  border-radius: 50%;
+  background: #f5f2e9;
+  color: #080808;
+  font-size: 32px;
+  font-weight: 300;
+  line-height: 1;
+  transition: transform 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.dockAdd.open {
+  transform: rotate(45deg);
+  background: #111;
+  color: #f5f2e9;
+}
+
+.minimalCloud .fabMenu {
+  right: 50%;
+  bottom: calc(82px + env(safe-area-inset-bottom));
+  transform: translateX(50%);
+  width: min(300px, calc(100vw - 36px));
+}
+
+.minimalCloud .floatingStatus {
+  bottom: calc(86px + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 520px) {
+  .bottomDock {
+    grid-template-columns: 1fr 78px 1fr;
+  }
+
+  .dockAdd {
+    width: 54px;
+    height: 54px;
+  }
+}
+
+
