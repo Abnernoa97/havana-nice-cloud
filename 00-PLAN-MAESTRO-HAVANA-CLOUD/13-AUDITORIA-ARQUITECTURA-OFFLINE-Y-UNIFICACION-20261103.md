@@ -252,6 +252,14 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Pendiente E:** decidir separadamente la política de assets `hn-cloud-shell-v1`: hoy no borra archivos hash antiguos, pero eliminarlos con pestañas existentes o un teléfono sin conexión puede causar regresiones. No depurar ese caché sin demostrar compatibilidad y sin afectar el espacio de fotos offline. La persistencia real durante días y la lectura física de Samsung siguen reservadas a F. Producción Worker 437 y APK 1.1.13 intactas.
 
+## Fase E · pruebas de modo avión y resultado del CI
+
+- [Código `989d09cd`](https://github.com/Abnernoa97/havana-nice-cloud/commit/989d09cd0b7eb1e8b120b9d54e3049fd42728913) cambia **únicamente la normalización de lectura de previews en `offlinePhotoMatch`**: se busca la URL canónica con la versión exacta, ignorando `retry`/`ai`. Ni los cuerpos guardados, ni las recetas IndexedDB, ni las rutas de original/video se escriben o borran.
+- [Prueba reforzada `e2317e03`](https://github.com/Abnernoa97/havana-nice-cloud/commit/e2317e03e8bf3dccd281c731eac490c2f79cef60) verifica también **navegación offline real a nivel de evento del SW** y recuperación de assets ya cacheados, sin usar ningún dispositivo o datos reales.
+- [CI `41737016865`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41737016865): **2/2 jobs SUCCESS**, pruebas SW/offline y Drive sintéticas, TypeScript PWA+Worker, build y CSS QA sintético. Pipeline `NO DEPLOY`. La verificación física con Wi-Fi desactivado y modo avión por 2–3 días sigue pendiente de F.
+- **Intactos:** caché `hn-cloud-private-photos-v1`, shell `hn-cloud-shell-v1`, ruta local-first, gestión de permisos, arquitectura PWA/Android, fotos sincronizadas previamente en los dispositivos y Worker público 437. No se elimina la ruta de recuperación offline del Service Worker por ser funcionalmente distinta del lector autorizado de la interfaz.
+- **Pendiente E:** estrategia segura de residuos de assets del shell sin romper sesiones abiertas, y riesgo de fallback sin verificación de recibo dentro de la ruta clásica del SW. Hasta demostrar compatibilidad no cambiar esta conducta ni limpiar cachés físicas. El usuario confirmó funcionamiento inmediato de fotografías (no videos) al desconectar internet en el Samsung actual.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
