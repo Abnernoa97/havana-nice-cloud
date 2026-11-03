@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
 import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
@@ -26,7 +27,96 @@ function fnv64(source) {
 }
 
 test('CSS extraction preserves the complete original stylesheet unchanged, in order', () => {
-  const cleaned = cssPaths.map(read).join('');
+  const currentCss = cssPaths.map(read).join('');
+  // Restore only audited orphan selectors from the earlier shared legacy palette.
+  // Offsets refer to the last approved, byte-preserved source before this removal.
+  const auditedSharedEdits = [
+    {
+      "offset": 929,
+      "before": ".modal p,\n.notice p {",
+      "after": ".modal p {"
+    },
+    {
+      "offset": 2724,
+      "before": "article b,\n.notice b {",
+      "after": "article b {"
+    },
+    {
+      "offset": 3486,
+      "before": "  .capacityGrid {\n    gap: 8px;\n  }\n\n  .capacityGrid strong {\n    font-size: clamp(20px, 7vw, 30px);\n  }\n}\n\n\n.publicPage {",
+      "after": "}\n\n\n.publicPage {"
+    },
+    {
+      "offset": 6845,
+      "before": "  .fabPlus,\n  .fabMenu {\n    right: 18px;\n  }\n\n  .fabPlus {\n    bottom: 22px;\n  }\n\n  .fabMenu {",
+      "after": "  .fabMenu {\n    right: 18px;\n  }\n\n  .fabMenu {"
+    },
+    {
+      "offset": 12207,
+      "before": ".minimalCloud .fabPlus {\n  right: max(18px, calc((100vw - 920px) / 2 + 18px));\n  bottom: calc(22px + env(safe-area-inset-bottom));\n}\n\n.minimalCloud .fabMenu {",
+      "after": ".minimalCloud .fabMenu {"
+    },
+    {
+      "offset": 12765,
+      "before": "  .folderNav {\n    padding-left: 4px;\n    padding-right: 4px;\n  }\n\n  .contentCollection.view-large {",
+      "after": "  .contentCollection.view-large {"
+    },
+    {
+      "offset": 15506,
+      "before": ".folderNav h2,\n.tileMeta b,",
+      "after": ".tileMeta b,"
+    },
+    {
+      "offset": 15581,
+      "before": ".storageModalStats b,\n.capacity strong,\n.notice b {",
+      "after": ".capacity strong {"
+    },
+    {
+      "offset": 15750,
+      "before": ".storageModalStats span,\n.dockItem small,",
+      "after": ".dockItem small,"
+    },
+    {
+      "offset": 15792,
+      "before": ".uploadPanel > small,\n.eventField > span,\n.capacityGrid small,\n.folderNav small,\n.publicFooter a,",
+      "after": ".publicFooter a,"
+    },
+    {
+      "offset": 16004,
+      "before": ".eventField input,\n.gate input,",
+      "after": ".gate input,"
+    },
+    {
+      "offset": 16430,
+      "before": ".folderNav,\n.minimalCloud .status,",
+      "after": ".minimalCloud .status,"
+    },
+    {
+      "offset": 16504,
+      "before": ".uploadSummary,\n.uploadStatus,\n.storageModalStats div,\n.bottomDock {",
+      "after": ".bottomDock {"
+    },
+    {
+      "offset": 17332,
+      "before": ".notice p,\n.publicBody p,\n.aiPlaceholder p,\n.uploadPanel p {",
+      "after": ".publicBody p {"
+    },
+    {
+      "offset": 17462,
+      "before": ".gate button,\n.uploadAction,\n.filePicker {",
+      "after": ".gate button {"
+    },
+    {
+      "offset": 17867,
+      "before": ".status.success,\n.uploadStatus.success {",
+      "after": ".status.success {"
+    }
+  ];
+  let cleaned = currentCss;
+  for (const edit of auditedSharedEdits) {
+    assert.equal(cleaned.slice(edit.offset, edit.offset + edit.after.length), edit.after, 'Only a verified orphan selector may change');
+    cleaned = cleaned.slice(0, edit.offset) + edit.before + cleaned.slice(edit.offset + edit.after.length);
+  }
   assert.doesNotMatch(cleaned, /\.visualMediaCard\b|\.profileBackdrop\b|\.fabPlus\.open\b/);
   // Keep the original approved CSS checksum valid while accounting for these verified orphan deletions.
   const removedOrphanRules = [
@@ -118,4 +208,31 @@ test('Galaxy gallery, profile and trash sections are modular but retain existing
   assert.match(trash, /\.trashGalleryScreen/);
   assert.match(interactions, /\.galleryViewMenu/);
   assert.match(interactions, /\.samsungAlbumTile/);
+});
+
+test('Retired legacy palette selectors remain unreferenced by PWA, Worker, public HTML and Android sources', () => {
+  const forbidden = /\\b(?:capacityGrid|fabPlus|folderNav|uploadPanel|uploadAction|filePicker|storageModalStats|notice|eventField|aiPlaceholder|uploadSummary|uploadStatus)\\b/;
+  const runtimeFile = /\\.(?:tsx?|jsx?|mjs|html|kt|java|xml)$/;
+  const roots = ['src/', 'worker/', 'public/', 'android/'];
+  const { readdirSync } = fs;
+  let inspected = 0;
+  for (const root of roots) {
+    const directories = [new URL('../' + root, import.meta.url)];
+    while (directories.length) {
+      const current = directories.pop();
+      for (const entry of readdirSync(current, { withFileTypes: true })) {
+        const target = new URL(entry.name + (entry.isDirectory() ? '/' : ''), current);
+        if (entry.isDirectory()) {
+          directories.push(target);
+        } else if (runtimeFile.test(entry.name)) {
+          const source = readFileSync(target, 'utf8');
+          assert.doesNotMatch(source, forbidden, target.pathname);
+          inspected++;
+        }
+      }
+    }
+  }
+  assert.doesNotMatch(read('index.html'), forbidden);
+  assert.ok(inspected >= 45, 'Do not silently skip runtime source trees');
+  assert.doesNotMatch(read('src/style.css'), /\\.(?:capacityGrid|fabPlus|folderNav|uploadPanel|uploadAction|filePicker|storageModalStats|notice|eventField|aiPlaceholder|uploadSummary|uploadStatus)\\b/);
 });

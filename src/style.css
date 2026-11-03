@@ -70,8 +70,7 @@ h2,
 
 .gate p,
 .hero p,
-.modal p,
-.notice p {
+.modal p {
   margin: 0;
   color: #999;
   line-height: 1.55;
@@ -205,8 +204,7 @@ article {
   border-bottom: 1px solid #222;
 }
 
-article b,
-.notice b {
+article b {
   font-weight: 400;
 }
 
@@ -262,13 +260,6 @@ article > span {
     align-items: flex-start;
   }
 
-  .capacityGrid {
-    gap: 8px;
-  }
-
-  .capacityGrid strong {
-    font-size: clamp(20px, 7vw, 30px);
-  }
 }
 
 
@@ -480,13 +471,8 @@ article > span {
     padding: 16px 18px 110px;
   }
 
-  .fabPlus,
   .fabMenu {
     right: 18px;
-  }
-
-  .fabPlus {
-    bottom: 22px;
   }
 
   .fabMenu {
@@ -803,11 +789,6 @@ button.contentTile {
 }
 
 /* Keep the add action as the only permanent control on the home screen. */
-.minimalCloud .fabPlus {
-  right: max(18px, calc((100vw - 920px) / 2 + 18px));
-  bottom: calc(22px + env(safe-area-inset-bottom));
-}
-
 .minimalCloud .fabMenu {
   right: max(18px, calc((100vw - 920px) / 2 + 18px));
   bottom: calc(92px + env(safe-area-inset-bottom));
@@ -827,11 +808,6 @@ button.contentTile {
   .minimalCloud {
     padding-left: 8px;
     padding-right: 8px;
-  }
-
-  .folderNav {
-    padding-left: 4px;
-    padding-right: 4px;
   }
 
   .contentCollection.view-large {
@@ -985,15 +961,12 @@ body {
 }
 
 .contentTile,
-.folderNav h2,
 .tileMeta b,
 .modal h2,
 .gate h1,
 .hero h1,
 .publicHero h1,
-.storageModalStats b,
-.capacity strong,
-.notice b {
+.capacity strong {
   color: var(--hn-text) !important;
 }
 
@@ -1002,12 +975,7 @@ body {
 .gate small,
 .hero small,
 .publicHero > small,
-.storageModalStats span,
 .dockItem small,
-.uploadPanel > small,
-.eventField > span,
-.capacityGrid small,
-.folderNav small,
 .publicFooter a,
 .privateLink {
   color: var(--hn-muted) !important;
@@ -1016,7 +984,6 @@ body {
 .folderPreview,
 .contentTile .mediaPreview,
 .mediaPreview,
-.eventField input,
 .gate input,
 .folderModal input,
 .nativeUploadBar,
@@ -1036,14 +1003,10 @@ body {
 }
 
 .contentCollection.view-list:not(.trashCollection) .contentTile,
-.folderNav,
 .minimalCloud .status,
 .publicHeader,
 .publicFooter,
 article,
-.uploadSummary,
-.uploadStatus,
-.storageModalStats div,
 .bottomDock {
   border-color: var(--hn-line-soft) !important;
 }
@@ -1084,18 +1047,13 @@ article,
 .modal p,
 .gate p,
 .hero p,
-.notice p,
-.publicBody p,
-.aiPlaceholder p,
-.uploadPanel p {
+.publicBody p {
   color: var(--hn-muted) !important;
 }
 
 .modal button,
 .tabs button,
-.gate button,
-.uploadAction,
-.filePicker {
+.gate button {
   background: transparent !important;
   border-color: var(--hn-line) !important;
   color: var(--hn-text) !important;
@@ -1113,8 +1071,7 @@ article,
   border-color: var(--hn-line-soft) !important;
 }
 
-.status.success,
-.uploadStatus.success {
+.status.success {
   color: #687a5f !important;
 }
 
