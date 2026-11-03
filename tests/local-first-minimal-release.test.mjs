@@ -14,7 +14,7 @@ test('experimental network coalescer is not activated', () => assert.doesNotMatc
 test('normal authenticated catalog refresh never destroys prepared offline photos', () => {
  const bootstrap = main.slice(
    main.indexOf('if (bootstrapResponse?.ok) {'),
-   main.indexOf('// The legacy API routes share the same Durable Object.')
+   main.indexOf('// The only failure path is read-only recovery from the existing opted-in')
  );
  assert.ok(bootstrap.includes('saveOfflineCatalog('), 'preserve the current catalog for offline recovery');
  assert.doesNotMatch(bootstrap, /pruneOfflineFiles\(/, 'ordinary online refresh must not delete saved media copies');

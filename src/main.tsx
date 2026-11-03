@@ -2232,17 +2232,26 @@ function App() {
     const isLatestRead = () => readVersion === privateDataReadVersionRef.current;
     const visibleRecords = (records: MediaRecord[]) =>
       records.filter((item) => !mediaTrashPendingRef.current.has(item.key));
+    // This is the ONLY failure recovery path. It reads an already opted-in
+    // device snapshot without authorizing a new online catalog revision.
+    // No four-endpoint reconstruction, no mutation of local catalog receipts.
+    const restoreOfflineView = async (): Promise<void> => {
+      const cached = await loadOfflineCatalog<
+        OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
+      >().catch(() => null);
+      if (!cached || !isLatestRead()) return;
+      setOnlineCatalogVerified(null);
+      clearThumbnailManifest();
+      setOfflineMode(true);
+      setGoogleStatus(cached.google);
+      setGoogleAccounts(cached.accounts);
+      setFolders(current => current.length ? current : cached.folders);
+      setMediaItems(current => current.length ? current : visibleRecords(cached.items));
+    };
     // A confirmed daily quota error means further reads are pointless until
     // the next UTC day. Preserve the verified on-device catalog instead.
     if (Date.now() < cloudQuotaUntilRef.current) {
-      const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(() => null);
-      if (cached && isLatestRead()) {
-        setOfflineMode(true);
-        setGoogleStatus(cached.google);
-        setGoogleAccounts(cached.accounts);
-        setFolders(cached.folders);
-        setMediaItems(visibleRecords(cached.items));
-      }
+      await restoreOfflineView();
       return null;
     }
     // Use the saved version only with its corresponding verified local
@@ -2297,9 +2306,22 @@ function App() {
       }
       return verifiedLocalCatalog.data.items;
     }
+    if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403) {
+      // A real authorization refusal cannot be reinterpreted as offline
+      // consent. Keep private bytes untouched, but revoke their display gate.
+      if (isLatestRead()) {
+        setOnlineCatalogVerified(null);
+        clearThumbnailManifest();
+        liveCatalogRef.current = null;
+        setOfflineMode(false);
+        setMediaItems([]);
+        setFolders([]);
+        setGoogleAccounts([]);
+        setOfflineConnectionInfo('Catálogo: HTTP ' + bootstrapResponse.status + ' · sesión no autorizada.');
+      }
+      return null;
+    }
     if (bootstrapResponse && !bootstrapResponse.ok && isLatestRead()) {
-      // Never allow the transient local-first gate to survive an auth error.
-      if (bootstrapResponse.status === 401 || bootstrapResponse.status === 403) setOnlineCatalogVerified(null);
       const detail = await bootstrapResponse.clone().json().catch(() => null) as
         { error?: string; stage?: string; reason?: string } | null;
       const stage = detail?.error === 'bootstrap_storage_read_failed' &&
@@ -2318,14 +2340,7 @@ function App() {
         const reset = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 15);
         cloudQuotaUntilRef.current = reset;
         try { window.localStorage.setItem('hn-cloud-quota-until', String(reset)); } catch { /* optional */ }
-        const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(() => null);
-        if (cached && isLatestRead()) {
-          setOfflineMode(true);
-          setGoogleStatus(cached.google);
-          setGoogleAccounts(cached.accounts);
-          setFolders(cached.folders);
-          setMediaItems(visibleRecords(cached.items));
-        }
+        await restoreOfflineView();
         // Do not retry older catalog endpoints: they hit the same exhausted
         // SQLite quota and amplify daily read usage.
         return null;
@@ -2340,17 +2355,7 @@ function App() {
         // Use the last authorized local snapshot if the page has no live list.
         if (isLatestRead()) {
           setOfflineConnectionInfo('Catálogo: respuesta incompleta; se conservan las fotos guardadas.');
-          const cached = await loadOfflineCatalog<
-            OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
-          >().catch(() => null);
-          if (cached && isLatestRead()) {
-            setOfflineMode(true);
-            setOnlineCatalogVerified(null);
-            setGoogleStatus(cached.google);
-            setGoogleAccounts(cached.accounts);
-            setFolders(current => current.length ? current : cached.folders);
-            setMediaItems(current => current.length ? current : visibleRecords(cached.items));
-          }
+          await restoreOfflineView();
         }
         return null;
       }
@@ -2385,79 +2390,15 @@ function App() {
       return data.items;
     }
 
-    // The legacy API routes share the same Durable Object. Retrying them
-    // after a server 5xx multiplies storage reads during an outage and cannot
-    // repair an exhausted quota. Keep the already-verified local catalog.
-    if (bootstrapResponse && bootstrapResponse.status >= 500) {
-      const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(() => null);
-      if (cached && isLatestRead()) {
-        setOfflineMode(true);
-        setGoogleStatus(cached.google);
-        setGoogleAccounts(cached.accounts);
-        setFolders(cached.folders);
-        setMediaItems(visibleRecords(cached.items));
-      }
-      return null;
-    }
-
-    // When the connection is truly absent, use the last complete verified
-    // snapshot instead of making four more doomed requests.
-    if (!bootstrapResponse && isLatestRead()) {
-      const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null);
-      if (cached && isLatestRead()) {
-        setOfflineMode(true);
-        setGoogleStatus(cached.google);
-        setGoogleAccounts(cached.accounts);
-        setFolders(cached.folders);
-        setMediaItems(visibleRecords(cached.items));
-        return;
+    // The only failure path is read-only recovery from the existing opted-in
+    // private snapshot. Four independent legacy endpoints cannot certify one
+    // atomic catalog revision and must never repopulate the live gallery.
+    if (bootstrapResponse?.status === 304 && !verifiedLocalCatalog) {
+      if (isLatestRead()) {
+        setOfflineConnectionInfo('Catálogo: HTTP 304 sin copia verificada; se conservan las fotos guardadas.');
       }
     }
-
-    // Compatibility fallback if an older Worker is still propagating.
-    const [googleResponse, accountsResponse, foldersResponse, mediaResponse] = await Promise.all([
-      fetch('/api/oauth/google/status', { credentials: 'same-origin' }).catch(() => new Response(null, {status: 503})),
-      fetch('/api/google/accounts', { credentials: 'same-origin' }).catch(() => new Response(null, {status: 503})),
-      fetch('/api/folders', { credentials: 'same-origin' }).catch(() => new Response(null, {status: 503})),
-      fetch('/api/media', { credentials: 'same-origin' }).catch(() => new Response(null, {status: 503})),
-    ]);
-
-    if (!isLatestRead()) return;
-
-    if (googleResponse.ok) {
-      const data = await googleResponse.json() as GoogleStatus;
-      if (isLatestRead()) setGoogleStatus(data);
-    }
-
-    if (accountsResponse.ok) {
-      const data = await accountsResponse.json() as { accounts: GoogleAccount[] };
-      if (isLatestRead()) setGoogleAccounts(data.accounts);
-    }
-
-    if (foldersResponse.ok) {
-      const data = await foldersResponse.json() as { folders: FolderRecord[] };
-      if (isLatestRead()) setFolders((current) => retainUnchangedCatalogRecords(current, data.folders));
-    }
-
-    let validatedMedia: MediaRecord[] | null = null;
-    if (mediaResponse.ok) {
-      const data = await mediaResponse.json() as { items: MediaRecord[] };
-      validatedMedia = data.items;
-      if (isLatestRead()) setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
-    }
-    if ((!mediaResponse.ok || !foldersResponse.ok) && bootstrapResponse?.status !== 401) {
-      const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null);
-      if (cached && isLatestRead()) {
-        setOfflineMode(true);
-        setGoogleStatus(cached.google);
-        setGoogleAccounts(cached.accounts);
-        setFolders(cached.folders);
-        setMediaItems(visibleRecords(cached.items));
-      }
-    } else if (mediaResponse.ok && foldersResponse.ok && isLatestRead()) {
-      setOfflineMode(false);
-      return validatedMedia;
-    }
+    await restoreOfflineView();
     return null;
   }, []);
 

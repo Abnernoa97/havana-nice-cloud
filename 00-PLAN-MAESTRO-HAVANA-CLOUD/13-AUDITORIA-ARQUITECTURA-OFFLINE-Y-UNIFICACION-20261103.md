@@ -96,6 +96,18 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 - Verificación de Cloudflare posterior: **Worker público 437 al 100 %**, sin desplegar el nuevo contrato. No se tocó Android 1.1.13, Drive remoto ni las bases/cachés privadas.
 - **Pendiente antes de cerrar C:** revisar la compatibilidad del camino legacy de cuatro endpoints, 304 de snapshots antiguos, mutaciones concurrentes de otros dispositivos y ausencia legítima de registros. Para publicar el nuevo protocolo deben promocionarse **PWA y Worker juntos** con capacidad de rollback y QA Samsung/iPhone. La presencia de `catalogIntegrity` prueba revisión estable del proceso de lectura, pero no una ausencia imposible de errores internos de almacenamiento.
 
+## Fase C · retirada de la reconstrucción por cuatro endpoints (una sola entrada online)
+
+**Hallazgo confirmado:** si `/api/bootstrap` devolvía `404`, `304` sin snapshot verificado o fallaba sin una copia local reutilizable, `loadPrivateData` podía ejecutar `/api/oauth/google/status`, `/api/google/accounts`, `/api/folders` y `/api/media` por separado. Las respuestas no compartían una revisión atómica, por lo que `setMediaItems` podía promover un catálogo sin `catalogIntegrity`, contradiciendo la validación del flujo principal.
+
+**Refactorización:** se eliminó por completo esa reconstrucción de catálogo online; ahora `/api/bootstrap` es la **única fuente** para aceptar un catálogo remoto. Los escenarios de red interrumpida, cuotas, error 5xx, respuesta no verificable y `304` sin snapshot válido confluyen en `restoreOfflineView`, **un único recuperador de solo lectura** de `loadOfflineCatalog` ya habilitado por consentimiento. No se reescribe IndexedDB ni se lanzan consultas de medios independientes al fallar el servidor. Conserva la galería visible existente si ya se encuentra cargada y utiliza el último catálogo guardado solo si la vista necesita recuperarse.
+
+**Seguridad:** las respuestas `401/403` cortan antes de cualquier recuperación offline, revocan la autorización de lectura online, limpian galerías/cuentas visibles y no borran arbitrariamente el almacenamiento físico; el usuario necesita recuperar la sesión. `304` solo se admite con un snapshot que supere `hasVerifiedBootstrapCatalog`; si el servidor devuelve `304` sin prueba local, es un error y la aplicación no adopta datos remotos.
+
+**Compatibilidad deliberada:** se retira la compatibilidad online con Workers anteriores que no emitan el contrato `catalogIntegrity`; esto **requiere** publicar PWA y Worker coordinadamente y no promover una PWA nueva sobre un Worker antiguo. Las copias opt-in de teléfonos antiguos se mantienen accesibles como recuperación de solo lectura. No se introducen esquemas, cachés, sincronizadores ni branches.
+
+**Pruebas previstas en el CI central:** ausencia de cuatro rutas legacy dentro de `loadPrivateData`, única escritura de catálogo, recuperador sin efectos destructivos, ruta fail-closed 401/403, aceptación 304 solo con snapshot verificado, además de las regresiones previas de ETag, cuotas, galería, offline y CSS. QA físico y prueba multisesión permanecen pendientes.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.

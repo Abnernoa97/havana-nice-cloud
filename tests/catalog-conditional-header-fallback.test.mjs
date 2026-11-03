@@ -103,7 +103,7 @@ test('duplicate keys and missing account identity reject response', () => {
 test('frontend verifies 200 before replacing UI, saved catalog or synced contents', () => {
   const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
   const bootstrap=main.slice(main.indexOf('if (bootstrapResponse?.ok) {'),
-    main.indexOf('// The legacy API routes share the same Durable Object.'));
+    main.indexOf('// The only failure path is read-only recovery from the existing opted-in'));
   const proof=bootstrap.indexOf('if (!hasVerifiedBootstrapCatalog(payload, responseEtag))');
   const commit=bootstrap.indexOf('setOnlineCatalogVerified(new Map(data.items.map');
   const save=bootstrap.indexOf('saveOfflineCatalog(');
@@ -123,4 +123,55 @@ test('backend verifies revision twice and attests completed list reads', () => {
   assert.match(flow,/bootstrap_catalog_changed_during_read/);
   assert.match(flow,/catalogIntegrity: \{/);
   assert.match(flow,/consistent: true/);
+});
+
+test('catalog refresh has one online source and no stitched legacy snapshots', () => {
+  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const begin=main.indexOf('const loadPrivateData = useCallback(async () => {');
+  const end=main.indexOf('}, []);',begin);
+  const flow=main.slice(begin,end);
+  assert.ok(begin>=0 && end>begin);
+  assert.equal((flow.match(/fetch\('\/api\/bootstrap'/g)||[]).length,1);
+  for(const route of ['/api/oauth/google/status','/api/google/accounts','/api/folders','/api/media']){
+    assert.ok(!flow.includes("fetch('"+route+"'"),'no stitched legacy response from '+route);
+  }
+  assert.equal((flow.match(/saveOfflineCatalog\(/g)||[]).length,1);
+  assert.equal((flow.match(/setOnlineCatalogVerified\(new Map\(data\.items\.map/g)||[]).length,1);
+});
+
+test('read-only offline recovery never saves an unverified response as catalog', () => {
+  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const start=main.indexOf('const restoreOfflineView = async (): Promise<void> => {');
+  const end=main.indexOf('// A confirmed daily quota error',start);
+  const helper=main.slice(start,end);
+  assert.ok(start>=0 && end>start);
+  assert.match(helper,/await loadOfflineCatalog</);
+  assert.match(helper,/setOnlineCatalogVerified\(null\)/);
+  assert.match(helper,/setOfflineMode\(true\)/);
+  assert.doesNotMatch(helper,/saveOfflineCatalog|fetch\(|cache\.put|pruneOfflineFiles/);
+});
+
+test('401 or 403 is fail-closed before any cached recovery',()=>{
+  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const flow=main.slice(main.indexOf('const loadPrivateData = useCallback(async () => {'),
+    main.indexOf('}, []);',main.indexOf('const loadPrivateData = useCallback(async () => {')));
+  const auth=flow.indexOf('if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403) {');
+  const recovery=flow.indexOf('// The only failure path is read-only recovery from the existing opted-in');
+  assert.ok(auth>0 && recovery>auth);
+  const failClosed=flow.slice(auth,flow.indexOf('if (bootstrapResponse && !bootstrapResponse.ok',auth));
+  assert.match(failClosed,/setOnlineCatalogVerified\(null\)/);
+  assert.match(failClosed,/setMediaItems\(\[\]\)/);
+  assert.match(failClosed,/setOfflineMode\(false\)/);
+  assert.match(failClosed,/return null;/);
+  assert.doesNotMatch(failClosed,/restoreOfflineView\(/);
+});
+
+test('304 without a verified local snapshot never becomes an online success',()=>{
+  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const flow=main.slice(main.indexOf('const loadPrivateData = useCallback(async () => {'),
+    main.indexOf('}, []);',main.indexOf('const loadPrivateData = useCallback(async () => {')));
+  assert.match(flow,/if \(bootstrapResponse\?\.status === 304 && verifiedLocalCatalog\)/);
+  assert.match(flow,/if \(bootstrapResponse\?\.status === 304 && !verifiedLocalCatalog\)/);
+  assert.match(flow,/headers: catalogVersionRequestHeaders\(verifiedLocalCatalog\?\.etag\)/);
+  assert.match(flow,/await restoreOfflineView\(\);\n    return null;/);
 });
