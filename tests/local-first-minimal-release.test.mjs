@@ -26,7 +26,10 @@ test('offline copy pruning runs only after a complete successful sync', () => {
    main.indexOf('async function synchronizeOfflinePhotos(automatic = false)'),
    main.indexOf('function queueOfflinePhotoSync(automatic = false)')
  );
- assert.match(sync, /if \(result\.completed && result\.errors === 0\) await pruneOfflineFiles\(liveItems\)/);
+ assert.match(sync, /const finalized = result\.completed && result\.errors === 0 && isCurrentSyncCatalog\(\)/);
+ assert.match(sync, /await pruneOfflineFiles\(liveItems, isCurrentSyncCatalog\)/);
+ assert.match(sync, /privateDataReadVersionRef\.current === syncCatalogVersion/);
+ assert.doesNotMatch(sync, /await pruneOfflineFiles\(liveItems\);/);
  assert.match(offline, /const completed = !outOfSpace && !signal\.aborted && errors === 0;/);
  assert.equal((main.match(/pruneOfflineFiles\(/g) ?? []).length, 1, 'only one canonical prune call in the app');
 });
