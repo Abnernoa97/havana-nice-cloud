@@ -294,6 +294,20 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 - La 437 de producción se verificó al 100%, versión ID `5c985d9f-1e24-46b6-9a66-a109d3b68fca`, sin despliegue nuevo ni datos privados alterados. No usar la Version URL de las versiones no desplegadas para pruebas con datos: comparte recursos de producción. No hacer migración irreversible de Builds, cambio temporal del comando de publicación de main, rama de prueba adicional ni asignación de secretos reales sin decisión explícita para ese procedimiento.
 - **Siguiente compuerta F:** conseguir que la Preview reservada reciba el paquete compilado mediante un mecanismo de despliegue que respete un `main` y el DO aislado, verificar HTTP/carga/UI y configurar credenciales de prueba **distintas** si se desean probar álbumes. Las fotos offline del usuario y su caducidad a 2–3 días todavía no están verificadas con esta candidata; deben evaluarse físicamente. **F no se declara completada**.
 
+## Fase F · Primera Preview independiente publicada, 2026-11-03
+
+**Resultado comprobado en Cloudflare:**
+- Preview `a-f-qa-20261103`: `https://a-f-qa-20261103-havana-nice-cloud.soloaplicaciones97.workers.dev`.
+- Compilación manual desde un único `main`, commit exacto `e0970b3390c052e5da7f4289cf5894822985581f`, build Cloudflare `1d00d2f1-6d25-45e1-bba0-898e6b095351`: **stopped / success**. 19 assets cliente cargados según los logs, y despliegue Preview `6b048785-5800-4046-a6aa-8011a2483148` confirmado el `2026-11-03T23:51:43Z`.
+- El proceso usó exclusivamente `npx wrangler preview --name a-f-qa-20261103`. No creó una rama GitHub; no invocó `wrangler deploy` ni promovió el Worker de producción.
+- La Preview usa su **propio namespace Durable Object** para `GOOGLE_ACCOUNTS`, distinto del namespace de producción (verificación de ID en API, sin revelar identificadores), por lo que no se heredan las cuentas ni los álbumes de la 437. No se migró ni copió ningún dato privado de producción.
+- El disparador temporal de compilación `QA-PREVIEW-A-E-ONE-TIME` fue **eliminado después del éxito**; queda solamente el trigger original `npx wrangler versions upload` de producción.
+- Verificación final: Cloudflare sigue sirviendo la versión de producción `5c985d9f-1e24-46b6-9a66-a109d3b68fca` al **100%** (437). Android APK 1.1.13 no cambió.
+
+**Alcance de QA:** la Preview está desplegada a nivel de plataforma, pero no ha sido abierta/probada por un navegador físico desde este entorno. La API del despliegue informa bindings de Google y un namespace aislado; **no informa `APP_ACCESS_PASSWORD` ni `App_access_password`** para la Preview. Por ello la autenticación privada puede responder `app_access_not_configured` hasta configurar una contraseña exclusiva de QA. El callback de OAuth utiliza el origen de la Preview y debe estar autorizado explícitamente para una cuenta de prueba antes de vincular Drive. **No conectar cuentas reales ni prometer que las fotos ya pueden sincronizarse en la Preview.**
+
+**Fase F pendiente:** prueba física de apertura y carga del shell en navegador; configurar acceso OAuth/datos de QA aislados; probar primera sincronización, modo avión, reconexión y 2–3 días de persistencia real; revisar problemas antes de plantear una eventual 438 de producción. No instalar sobre el APK 1.1.13.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
