@@ -113,8 +113,15 @@ self.addEventListener('fetch', event => {
 async function offlinePhotoMatch(url, kind) {
   try {
     const cache = await caches.open(PHOTOS);
-    // ?retry and ?ai should not cause a second offline thumbnail entry.
-    const key = kind === 'thumbnail' ? url.origin + url.pathname : url.href;
+    // Match the SINGLE canonical URL written by Smart Offline Sync. The
+    // thumbnail has a stable key; a preview is bound to its exact Drive
+    // version. Diagnostic ?retry / ?ai parameters must not hide a saved
+    // preview during airplane mode or make another physical cache entry.
+    const key = kind === 'thumbnail'
+      ? url.origin + url.pathname
+      : url.searchParams.has('v')
+        ? url.origin + url.pathname + '?v=' + encodeURIComponent(url.searchParams.get('v') || '')
+        : url.href; // Preserve legacy no-version requests without inventing a version.
     return await cache.match(key);
   } catch {
     return undefined;

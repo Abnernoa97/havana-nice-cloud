@@ -242,6 +242,16 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Criterio de resolución:** comparar primero los flujos de imagen de galería/visor (ya usan `readLocalPhotoObjectUrl` autorizado) con las peticiones directas al SW, y agregar regresiones de red caída, logout/opt-out, vistas antiguas y navegación offline. Evitar una segunda implementación de permisos en el SW si podemos reutilizar la lectura del cliente; tampoco retirar un fallback necesario sin demostrar que la prueba Samsung 405 sigue pasando. **No se modificó `public/sw.js` ni se publicó.**
 
+## Fase E · protección física del modo avión y búsqueda canónica de previews
+
+**Confirmación de arquitectura:** `src/local-first-cache.ts` y `src/local-first-thumbnails.ts` proveen el lector **autorizado** y rápido de miniaturas/preview desde el catálogo, recibo IndexedDB y Cache Storage. El Service Worker clásico (`public/sw.js`) responde a **peticiones de red** de fotos derivadas cuando la red falla; es un runtime de navegador distinto. Aunque hay solapamiento aparente en la lectura de Cache Storage, borrar sin más el fallback del SW alteraría un comportamiento offline que ya funciona en Samsung y no está demostrado que sea redundante. Se conserva, sin nuevos motores ni caches.
+
+**Defecto acotado:** el escritor `offlinePhotoUrl(item,'preview')` guarda las vistas previas bajo `?v=<versión>`. El SW buscaba `url.href` completo, por lo que `?v=...&retry=2` o `&ai=...` no encontraba la vista previa aunque estuviera guardada, mientras las miniaturas sí ignoraban esos parámetros. La búsqueda se normaliza **solo en el mismo método existente `offlinePhotoMatch`**, conservando la versión exacta `v` e ignorando los parámetros accesorios; no modifica escrituras, contenido, Cache Storage, IDB, videos, originales ni red/autorización. Las versiones antiguas distintas siguen sin coincidir.
+
+**Regresión sintética de Service Worker:** `tests/service-worker-offline-phase-e.test.mjs` ejecuta el `public/sw.js` real dentro de una VM con Cache Storage falso, red artificial y lifecycle de prueba. Comprueba fotos/preview offline al instante, versiones exactas, parámetros de reintento, HTTP 401/403/404 no eludidos, tráfico de Smart Offline Sync que nunca usa cuerpos en caché, originales/videos y APIs excluidas, ausencia de borrado de fotos durante `install/activate`, y navegación offline con app shell ya guardado. No se usa una foto o dispositivo del usuario.
+
+**Pendiente E:** decidir separadamente la política de assets `hn-cloud-shell-v1`: hoy no borra archivos hash antiguos, pero eliminarlos con pestañas existentes o un teléfono sin conexión puede causar regresiones. No depurar ese caché sin demostrar compatibilidad y sin afectar el espacio de fotos offline. La persistencia real durante días y la lectura física de Samsung siguen reservadas a F. Producción Worker 437 y APK 1.1.13 intactas.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
