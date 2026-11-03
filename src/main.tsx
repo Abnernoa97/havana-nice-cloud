@@ -9,6 +9,7 @@ import { catalogVersionRequestHeaders } from './catalog-conditional-version';
 import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
 import { sameLocalPhotoVersion } from './local-first-cache';
+import { nextFolderDragOrder, shouldPreviewFolderDrag } from './folder-drag-order';
 import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
 import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from './native-video-cache-recovery';
@@ -1982,6 +1983,7 @@ function App() {
     groupTargetKey: string | null;
   } | null>(null);
   const folderDragOrderRef = useRef<string[] | null>(null);
+  const folderDragLastReorderPreviewAtRef = useRef<number | null>(null);
   const folderGroupHoverTimerRef = useRef<number | null>(null);
   const folderGroupHoverKeyRef = useRef<string | null>(null);
   const folderDragGhostRef = useRef<HTMLDivElement | null>(null);
@@ -4670,6 +4672,16 @@ function App() {
     }
   }
 
+  // Snapshot existing album cover DOM. Do not mount another set of
+  // GalleryThumbnail components or start new local-first reads for the ghost.
+  // A cover not yet loaded can be visually incomplete: physical QA is required.
+  function cloneFolderDragCover(node: HTMLSpanElement | null) {
+    if (!node || node.childNodes.length) return;
+    const sourceCover = folderDragRef.current?.element.querySelector('.albumCover');
+    if (!sourceCover) return;
+    node.append(...Array.from(sourceCover.childNodes, (child) => child.cloneNode(true)));
+  }
+
   function resetFolderDrag(restoreOrder = false) {
     clearFolderLongPress();
     clearFolderGroupHover();
@@ -4692,6 +4704,7 @@ function App() {
     folderDragPendingPointRef.current = null;
     folderDragRef.current = null;
     folderDragOrderRef.current = null;
+    folderDragLastReorderPreviewAtRef.current = null;
     setFolderDragVisual(null);
     setFolderDragOrder(null);
     document.body.classList.remove('hnFolderDragging');
@@ -4753,6 +4766,7 @@ function App() {
         groupTargetKey: null,
       };
       folderDragOrderRef.current = order;
+      folderDragLastReorderPreviewAtRef.current = null;
       setFolderDragOrder(order);
       setFolderDragVisual({
         key: folder.key,
@@ -4798,7 +4812,7 @@ function App() {
     }, 360);
   }
 
-  function reorderFolderDragAround(targetKey: string, clientX: number, clientY: number) {
+  function reorderFolderDragAround(targetKey: string, clientX: number, clientY: number, finalize = false) {
     const drag = folderDragRef.current;
     const order = folderDragOrderRef.current;
     if (!drag || !order || targetKey === drag.key) return;
@@ -4807,78 +4821,53 @@ function App() {
       `[data-folder-key="${CSS.escape(targetKey)}"]`,
     );
     if (!targetElement) return;
-
     const rect = targetElement.getBoundingClientRect();
-    const withoutSource = order.filter((key) => key !== drag.key);
-    const targetIndex = withoutSource.indexOf(targetKey);
-    if (targetIndex < 0) return;
+    const next = nextFolderDragOrder(order, drag.key, targetKey, clientX, clientY, rect);
+    if (!next) return;
 
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    const verticalDistance = clientY - centerY;
-    const placeAfter = Math.abs(verticalDistance) > rect.height * 0.22
-      ? verticalDistance > 0
-      : clientX > centerX;
-
-    const insertIndex = Math.max(
-      0,
-      Math.min(withoutSource.length, targetIndex + (placeAfter ? 1 : 0)),
-    );
-    withoutSource.splice(insertIndex, 0, drag.key);
-
-    if (withoutSource.join('|') === order.join('|')) return;
-
-    folderDragOrderRef.current = withoutSource;
-    setFolderDragOrder(withoutSource);
+    const now = performance.now();
+    if (!shouldPreviewFolderDrag(folderDragLastReorderPreviewAtRef.current, now, finalize)) return;
+    folderDragLastReorderPreviewAtRef.current = now;
+    folderDragOrderRef.current = next;
+    if (!finalize) setFolderDragOrder(next);
   }
 
   function processFolderDragFrame() {
     folderDragFrameRef.current = null;
-
     const drag = folderDragRef.current;
     const point = folderDragPendingPointRef.current;
     if (!drag || !point) return;
+
+    // Hit testing precedes GPU updates, reducing forced layouts on Android.
+    const hit = document.elementFromPoint(point.x, point.y);
+    const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
+    const targetKey = tile?.dataset.folderKey ?? null;
+    if (!tile || !targetKey || targetKey === drag.key) {
+      clearFolderGroupHover();
+    } else {
+      const coverRect = tile.querySelector<HTMLElement>('.albumCover')?.getBoundingClientRect();
+      const inGroupZone = Boolean(
+        coverRect &&
+        point.x > coverRect.left + coverRect.width * 0.22 &&
+        point.x < coverRect.right - coverRect.width * 0.22 &&
+        point.y > coverRect.top + coverRect.height * 0.18 &&
+        point.y < coverRect.bottom - coverRect.height * 0.18
+      );
+      if (inGroupZone) scheduleFolderGroupTarget(targetKey);
+      else {
+        clearFolderGroupHover();
+        reorderFolderDragAround(targetKey, point.x, point.y);
+      }
+    }
 
     const ghost = folderDragGhostRef.current;
     if (ghost) {
       const dx = point.x - drag.startX;
       const dy = point.y - drag.startY;
-      ghost.style.setProperty('--hn-drag-x', `${dx}px`);
-      ghost.style.setProperty('--hn-drag-y', `${dy}px`);
+      ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.03)`;
     }
-
-    if (point.y < 115) {
-      window.scrollBy({ top: -10, behavior: 'auto' });
-    } else if (point.y > window.innerHeight - 145) {
-      window.scrollBy({ top: 10, behavior: 'auto' });
-    }
-
-    const hit = document.elementFromPoint(point.x, point.y);
-    const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
-    const targetKey = tile?.dataset.folderKey ?? null;
-
-    if (!tile || !targetKey || targetKey === drag.key) {
-      clearFolderGroupHover();
-      return;
-    }
-
-    const cover = tile.querySelector<HTMLElement>('.albumCover');
-    const coverRect = cover?.getBoundingClientRect();
-    const inGroupZone = Boolean(
-      coverRect &&
-      point.x > coverRect.left + coverRect.width * 0.22 &&
-      point.x < coverRect.right - coverRect.width * 0.22 &&
-      point.y > coverRect.top + coverRect.height * 0.18 &&
-      point.y < coverRect.bottom - coverRect.height * 0.18
-    );
-
-    if (inGroupZone) {
-      scheduleFolderGroupTarget(targetKey);
-      return;
-    }
-
-    clearFolderGroupHover();
-    reorderFolderDragAround(targetKey, point.x, point.y);
+    if (point.y < 115) window.scrollBy({ top: -10, behavior: 'auto' });
+    else if (point.y > window.innerHeight - 145) window.scrollBy({ top: 10, behavior: 'auto' });
   }
 
   function trackFolderLongPress(event: ReactPointerEvent<HTMLButtonElement>) {
@@ -5081,9 +5070,17 @@ function App() {
 
     event.preventDefault();
     const groupTargetKey = drag.groupTargetKey;
-    const orderedKeys = folderDragOrderRef.current;
     const moved = drag.moved;
 
+    // Final drop must be exact even if the most recent preview was throttled.
+    if (moved && !groupTargetKey) {
+      const hit = document.elementFromPoint(event.clientX, event.clientY);
+      const targetKey = (hit?.closest?.('[data-folder-key]') as HTMLElement | null)?.dataset.folderKey;
+      if (targetKey && targetKey !== drag.key) {
+        reorderFolderDragAround(targetKey, event.clientX, event.clientY, true);
+      }
+    }
+    const orderedKeys = folderDragOrderRef.current;
     resetFolderDrag();
 
     if (!moved) {
@@ -6901,22 +6898,13 @@ function App() {
               left: folderDragVisual.x - folderDragVisual.offsetX,
               top: folderDragVisual.y - folderDragVisual.offsetY,
               width: folderDragVisual.width,
-              '--hn-drag-x': '0px',
-              '--hn-drag-y': '0px',
             } as CSSProperties}
             aria-hidden="true"
           >
-            <span className={'folderPreview albumCover albumCover-' + Math.max(1, dragMedia.length)}>
-              {dragMedia.length ? (
-                dragMedia.map((preview) => (
-                  <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(preview.key)} key={preview.key} item={preview} />
-                ))
-              ) : (
-                <span className="emptyAlbumGlyph">
-                  <span className="folderShape" />
-                </span>
-              )}
-            </span>
+            <span
+              ref={cloneFolderDragCover}
+              className={'folderPreview albumCover albumCover-' + Math.max(1, dragMedia.length)}
+            />
             <span className="tileMeta albumMeta listInfoPanel">
               <b>{dragFolder.name}</b>
               <small>{String(dragMedia.length + dragNested)}</small>
