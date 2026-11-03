@@ -55,6 +55,30 @@ jobs:
       - name: Compile PWA and Worker without deployment
         run: npm run build
 
+
+  validate-android-kotlin:
+    name: Android Kotlin/debug compilation (NO RELEASE)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout unmerged integration branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile debug Android package locally, do not publish artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android
+          bash build-media3-apk.sh
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          echo "DEBUG_COMPILE_OK_NO_RELEASE: Build output stays on isolated runner only."
+
   historical-safety-regression:
     name: Extended offline/cache/Drive/quotas diagnostics regression (NO DEPLOY)
     runs-on: ubuntu-latest
