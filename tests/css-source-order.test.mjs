@@ -30,6 +30,43 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
   const currentCss = cssPaths.map(read).join('');
   // Orphan class styles absent from all 52 PWA, Worker, Android and public runtime files.
   assert.doesNotMatch(currentCss, /\.hero\b|\.capacity\b/);
+  // These legacy selectors have no consumers among 52 runtime files.
+  assert.doesNotMatch(currentCss, /\.tabs\b|\.videoTypeLabel\b/);
+  const removedTabsVideoEdits = [
+    {
+      "offset": 1808,
+      "before": ".tabs button,\n.modal button {",
+      "after": ".modal button {"
+    },
+    {
+      "offset": 1970,
+      "before": ".tabs button.active {\n  border-color: #f5f2e9;\n}\n\n",
+      "after": ""
+    },
+    {
+      "offset": 16462,
+      "before": ".modal button,\n.tabs button,\n.gate button {",
+      "after": ".modal button,\n.gate button {"
+    },
+    {
+      "offset": 16647,
+      "before": ".modal button:active,\n.tabs button.active,\n.gate button:active {",
+      "after": ".modal button:active,\n.gate button:active {"
+    },
+    {
+      "offset": 21636,
+      "before": "@media (max-width: 520px) {\n  .videoTypeLabel {\n    left: 5px;\n    bottom: 5px;\n    padding: 3px 4px;\n    font-size: 5.5px;\n  }\n\n  \n}\n\n",
+      "after": ""
+    }
+  ];
+  let reconstructedBeforeTabsVideo = currentCss;
+  for (const edit of removedTabsVideoEdits) {
+    assert.equal(reconstructedBeforeTabsVideo.slice(edit.offset, edit.offset + edit.after.length), edit.after);
+    reconstructedBeforeTabsVideo =
+      reconstructedBeforeTabsVideo.slice(0, edit.offset) +
+      edit.before +
+      reconstructedBeforeTabsVideo.slice(edit.offset + edit.after.length);
+  }
   const removedLegacyClassEdits = [
     {
       "offset": 529,
@@ -72,7 +109,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       "after": ".gate p,\n.publicBody p {"
     }
   ];
-  let cssBeforeLegacyRemoval = currentCss;
+  let cssBeforeLegacyRemoval = reconstructedBeforeTabsVideo;
   for (const edit of removedLegacyClassEdits) {
     assert.equal(cssBeforeLegacyRemoval.slice(edit.offset, edit.offset + edit.after.length), edit.after);
     cssBeforeLegacyRemoval =

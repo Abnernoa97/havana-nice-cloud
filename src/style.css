@@ -141,7 +141,6 @@ h2 {
   color: #e7b0aa;
 }
 
-.tabs button,
 .modal button {
   border: 1px solid #444;
   background: transparent;
@@ -149,10 +148,6 @@ h2 {
   padding: 14px;
   letter-spacing: 0.1em;
   cursor: pointer;
-}
-
-.tabs button.active {
-  border-color: #f5f2e9;
 }
 
 .title {
@@ -1026,7 +1021,6 @@ article,
 }
 
 .modal button,
-.tabs button,
 .gate button {
   background: transparent !important;
   border-color: var(--hn-line) !important;
@@ -1035,7 +1029,6 @@ article,
 
 .modal button:hover,
 .modal button:active,
-.tabs button.active,
 .gate button:active {
   border-color: var(--hn-accent) !important;
 }
@@ -1286,17 +1279,6 @@ article,
 .contentCollection.view-medium .mediaTile .mediaInfo,
 .contentCollection.view-small .mediaTile .mediaInfo {
   display: none !important;
-}
-
-@media (max-width: 520px) {
-  .videoTypeLabel {
-    left: 5px;
-    bottom: 5px;
-    padding: 3px 4px;
-    font-size: 5.5px;
-  }
-
-  
 }
 
 
