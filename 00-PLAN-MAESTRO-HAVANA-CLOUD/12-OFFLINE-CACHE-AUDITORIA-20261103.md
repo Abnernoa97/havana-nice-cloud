@@ -6,6 +6,8 @@
 
 **Cambio mínimo en la fuente `src/offline.ts`:** antes de sustituir una miniatura con el mismo URL se conserva una `Response` de la entrada existente; si no queda confirmada la escritura de cache+recibo o la operación es cancelada antes de persistir el recibo, se restaura esa respuesta en vez de borrar la miniatura anterior. Una foto nueva o un preview versionado sin copia previa solo elimina su nueva entrada fallida. Se preserva el comportamiento normal de sincronización, cuotas, autorización, modo avión, catálogo y limpieza explícita por logout. No se añade caché, base de datos ni esquema adicional.
 
+**Resultado de CI del commit `838c49a9`:** [GitHub Actions 41704846522](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41704846522) finalizó **2/2 jobs `success`**, incluidos tests de rollback, validación TypeScript PWA/Worker, build y QA CSS sintético. La validación es automatizada; no reemplaza la prueba en dispositivo. El commit afectó exclusivamente `src/offline.ts`, CI central, un test y esta acta. **No se ha promovido ninguna nueva versión de Worker**, y la última producción confirmada permanece en **437**.
+
 **Validación diseñada:** cinco casos sintéticos en `tests/offline-cache-write-rollback.test.mjs` cubren sustitución exitosa, aborto justo después de `cache.put`, error del recibo, preview de nueva versión fallido y cancelación previa. Integrado en el workflow central de dos jobs sin despliegue. **La corrección aún no se considera aprobada físicamente ni publicada**: verificar CI del commit final y, si se autoriza su promoción, realizar QA de modo avión y persistencia a 2–3 días. La versión 437 queda como base en producción mientras tanto.
 
 ## Antecedentes
