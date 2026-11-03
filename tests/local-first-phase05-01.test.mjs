@@ -47,8 +47,14 @@ assert(flow.includes("recordDiagnosticAction('offlineAutoSyncSkippedReady')"),
   'record anonymous local skip without network telemetry');
 assert(flow.includes('const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal);'),
   'original engine must remain available for missing/stale copies');
-assert(flow.includes('if (result.completed && result.errors === 0) await pruneOfflineFiles(liveItems);'),
-  'existing completion/cleanup rule must remain');
+assert(flow.includes('const finalized = result.completed && result.errors === 0 && isCurrentSyncCatalog()'),
+  'cleanup must require fully downloaded media and an authoritative catalog');
+assert(flow.includes('await pruneOfflineFiles(liveItems, isCurrentSyncCatalog)'),
+  'the existing cleanup now verifies catalog freshness and commits completion');
+assert(flow.includes('privateDataReadVersionRef.current === syncCatalogVersion'),
+  'a superseded server catalog must not authorize cleanup');
+assert(!flow.includes('await pruneOfflineFiles(liveItems);'),
+  'obsolete unguarded cleanup path must be removed');
 const diag=readFileSync('src/cloud-diagnostics.ts','utf8');
 assert(diag.includes("offlineAutoSyncSkippedReady: 'Revisiones automáticas de fotos ya preparadas evitadas'"));
 const guard=readFileSync('src/offline-sync-guard.ts','utf8');
