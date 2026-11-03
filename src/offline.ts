@@ -167,7 +167,7 @@ export function isPreparedOfflineReceipt(
   receipt: StoredEntry | undefined,
   cachedUrls: ReadonlySet<string>,
   baseHref: string,
-): receipt is StoredEntry {
+): boolean {
   return Boolean(receipt &&
     receipt.id === idFor(item, kind) &&
     receipt.version === versionFor(item) &&
@@ -382,7 +382,7 @@ export async function runOfflinePhotoSync(
   let thumbnailsReady = 0, previewsReady = 0, storedBytes = 0;
   for (const task of tasks) {
     const receipt = entries.get(idFor(task.item, task.kind));
-    if (!isPreparedOfflineReceipt(task.item, task.kind, receipt, cachedUrls, location.href)) continue;
+    if (!receipt || !isPreparedOfflineReceipt(task.item, task.kind, receipt, cachedUrls, location.href)) continue;
     storedBytes += receipt.bytes;
     if (task.kind === 'thumbnail') thumbnailsReady += 1;
     else previewsReady += 1;
