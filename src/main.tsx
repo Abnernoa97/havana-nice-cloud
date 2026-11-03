@@ -5,7 +5,6 @@ import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
 import HavanaNiceAppProfile from './HavanaNiceAppProfile';
 import { recordCloudActivity } from './cloud-activity';
-import { resolvedUploadMimeType } from './audio-support';
 import { catalogVersionRequestHeaders } from './catalog-conditional-version';
 import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
@@ -698,8 +697,6 @@ async function buildAiSimilarGroupsInBackground(
   items: MediaRecord[],
   fingerprints: Record<string, AiVisualFingerprint>,
 ): Promise<AiSimilarGroup[]> {
-  // Audio is not visual material: skip it before invoking any visual worker.
-  items = items.filter((item) => item.mimeType.startsWith('image/') || item.mimeType.startsWith('video/'));
   if (typeof Worker === 'undefined') {
     return await buildAiSimilarGroups(items, fingerprints);
   }
@@ -865,19 +862,6 @@ type LocalThumbnailPermission = 'online' | 'offline' | 'pending' | null;
  * Offline thumbnails require the user's existing opt-in/saved snapshot.
  * Missing/unverified images retain the exact original network fallback.
  */
-function AudioFileArtwork() {
-  return (
-    <div className="hnAudioArtwork" aria-hidden="true">
-      <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <rect x="1" y="1" width="46" height="46" rx="11" stroke="currentColor" strokeOpacity=".15" strokeWidth="1.5" />
-        <path d="M20 29.5V13l13-3v17" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
-        <ellipse cx="16" cy="31" rx="5.3" ry="3.8" fill="currentColor" />
-        <ellipse cx="29" cy="28.4" rx="5.3" ry="3.8" fill="currentColor" />
-      </svg>
-    </div>
-  );
-}
-
 function GalleryThumbnail({
   item,
   localMode,
@@ -888,7 +872,6 @@ function GalleryThumbnail({
   authenticatedItem?: MediaRecord;
 }) {
   const isVideo = item.mimeType.startsWith('video/');
-  const isAudio = item.mimeType.startsWith('audio/');
   const [attempt, setAttempt] = useState(0);
   const [ready, setReady] = useState(false);
   const [useOriginal, setUseOriginal] = useState(false);
@@ -900,7 +883,7 @@ function GalleryThumbnail({
     if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
   }, []);
 
-  const canReadLocal = !isVideo && !isAudio && !item.trashedAt &&
+  const canReadLocal = !isVideo && !item.trashedAt &&
     (localMode === 'offline' || (
       localMode === 'online' && authenticatedItem !== undefined &&
       sameLocalPhotoVersion(item, authenticatedItem) &&
@@ -1009,8 +992,6 @@ function GalleryThumbnail({
       setAttempt((current) => current + 1);
     }, delay);
   };
-
-  if (isAudio) return <AudioFileArtwork />;
 
   return (
     <img
@@ -2157,7 +2138,7 @@ function App() {
     const current = aiFingerprintRef.current;
     const relevantItems = mode === 'quality'
       ? mediaItems.filter((item) => item.mimeType.startsWith('image/'))
-      : mediaItems.filter((item) => item.mimeType.startsWith('image/') || item.mimeType.startsWith('video/'));
+      : mediaItems;
     const pending = relevantItems.filter((item) => {
       const fingerprint = current[item.key];
       return !fingerprint ||
@@ -3690,15 +3671,14 @@ function App() {
     for (const item of mediaItems) {
       if (!item.folderKey) continue;
       directCounts.set(item.folderKey, (directCounts.get(item.folderKey) ?? 0) + 1);
-      // Audio counts as a file in its folder, but does not replace photographic album covers.
-      if (!item.mimeType.startsWith('audio/')) addCover(directCovers, item.folderKey, item);
+      addCover(directCovers, item.folderKey, item);
 
       // Use the existing in-memory catalog; never fetch images or traverse
       // folders during each render. Guard malformed parent cycles.
       const seen = new Set<string>([item.folderKey]);
       let ancestor = parentByKey.get(item.folderKey);
       while (ancestor && !seen.has(ancestor)) {
-        if (!item.mimeType.startsWith('audio/')) addCover(descendantCovers, ancestor, item);
+        addCover(descendantCovers, ancestor, item);
         seen.add(ancestor);
         ancestor = parentByKey.get(ancestor);
       }
@@ -4045,7 +4025,7 @@ function App() {
         body: JSON.stringify({
           name: file.name,
           size: file.size,
-          type: resolvedUploadMimeType(file.name, file.type),
+          type: file.type || 'application/octet-stream',
           folderKey: currentFolderKey,
           eventName: currentFolder?.name || 'RAÍZ',
         }),
@@ -4186,7 +4166,7 @@ function App() {
           accountEmail: session.account.email,
           name: uploaded.name || file.name,
           size: Number(uploaded.size ?? file.size),
-          mimeType: resolvedUploadMimeType(file.name, uploaded.mimeType || file.type),
+          mimeType: uploaded.mimeType || file.type || 'application/octet-stream',
           eventName: currentFolder?.name || 'RAÍZ',
           folderKey: currentFolderKey,
         };
@@ -7091,7 +7071,7 @@ function App() {
                   setViewerControlsVisible(true);
                   setViewerPhotoZoom(1);
                 }}
-                aria-label={item.mimeType.startsWith('audio/') ? `Abrir audio ${item.name}` : isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
+                aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
               >
                 <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(item.key)} item={item} />
 
@@ -7114,7 +7094,7 @@ function App() {
                 <b>{item.name}</b>
                 <small>{formatFileSize(item.size)}</small>
                 <span className="listMetaLine" aria-hidden="true">
-                  <span>{item.mimeType.startsWith('audio/') ? 'AUDIO' : isVideo ? 'VIDEO' : 'FOTO'}</span>
+                  <span>{isVideo ? 'VIDEO' : 'FOTO'}</span>
                   <span>·</span>
                   <span>{formatFileSize(item.size)}</span>
                   <span>·</span>
@@ -7456,7 +7436,7 @@ function App() {
         ref={uploadInputRef}
         className="hiddenUploadInput"
         type="file"
-        accept="image/*,video/*,audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.aif,.aiff"
+        accept="image/*,video/*"
         multiple
         onChange={(event) => {
           const files = Array.from(event.target.files ?? []);
@@ -7499,7 +7479,7 @@ function App() {
               }}
               disabled={uploading}
             >
-              {uploading ? 'SUBIENDO…' : 'SUBIR FOTO / VIDEO / AUDIO'}
+              {uploading ? 'SUBIENDO…' : 'SUBIR FOTO / VIDEO'}
             </button>
           </div>
         </>
@@ -7531,7 +7511,7 @@ function App() {
               setShowPlusMenu(true);
             }
           }}
-          aria-label="Crear carpeta o subir foto, video o audio"
+          aria-label="Crear carpeta o subir foto y video"
         >
           +
         </button>
@@ -7618,7 +7598,7 @@ function App() {
           className="mediaViewerScreen"
           role="dialog"
           aria-modal="true"
-          aria-label="Visor de fotos, videos y audios"
+          aria-label="Visor de fotos y videos"
         >
           <div className={`viewerTopBar viewerChrome ${viewerControlsVisible ? 'is-visible' : 'is-hidden'}`}>
             <button
@@ -7719,25 +7699,7 @@ function App() {
                   key={item.key}
                   aria-label={item.name}
                 >
-                  {item.mimeType.startsWith('audio/') ? (
-                    isActive ? (
-                      <div className="hnAudioViewer" onClick={(event) => event.stopPropagation()}>
-                        <AudioFileArtwork />
-                        <strong>{item.name}</strong>
-                        <small>{formatFileSize(item.size)} · AUDIO</small>
-                        <audio
-                          key={item.key}
-                          src={`/api/media/${encodeURIComponent(item.key)}/content`}
-                          controls
-                          preload="metadata"
-                          aria-label={`Reproducir ${item.name}`}
-                        >
-                          Tu dispositivo no admite este formato de audio. Descarga el original.
-                        </audio>
-                        <p>Si tu dispositivo no reproduce este formato, puedes descargar el original.</p>
-                      </div>
-                    ) : null
-                  ) : isVideo ? (
+                  {isVideo ? (
                     isNear ? (
                     <div
                       className="viewerMediaSurface"
@@ -7948,13 +7910,7 @@ function App() {
             <h2>{selectedMedia.name}</h2>
 
             <div className="mediaDetailPreview">
-              {selectedMedia.mimeType.startsWith('audio/') ? (
-                <div className="hnAudioDetail">
-                  <AudioFileArtwork />
-                  <audio src={`/api/media/${encodeURIComponent(selectedMedia.key)}/content`}
-                    controls preload="metadata" aria-label={`Reproducir ${selectedMedia.name}`} />
-                </div>
-              ) : selectedMedia.mimeType.startsWith('video/') ? (
+              {selectedMedia.mimeType.startsWith('video/') ? (
                 <video
                   src={`/api/media/${encodeURIComponent(selectedMedia.key)}/content`}
                   poster={`/api/media/${encodeURIComponent(selectedMedia.key)}/thumbnail`}
@@ -8194,14 +8150,12 @@ function App() {
                                           disabled={cleaning}
                                         >
                                           <span className="aiInlineDuplicateThumb">
-                                            {item.mimeType.startsWith('audio/') ? <AudioFileArtwork /> : (
-                                              <img
-                                                src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                                                alt=""
-                                                loading="lazy"
-                                                decoding="async"
-                                              />
-                                            )}
+                                            <img
+                                              src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                                              alt=""
+                                              loading="lazy"
+                                              decoding="async"
+                                            />
                                             {item.mimeType.startsWith('video/') && <i>▶</i>}
                                           </span>
                                           <span className="aiInlineDuplicateMeta">
@@ -8683,14 +8637,12 @@ function App() {
                           : selected ? 'Quitar selección' : 'Seleccionar archivo'}
                       >
                         <span className="aiReviewPreview">
-                          {item.mimeType.startsWith('audio/') ? <AudioFileArtwork /> : (
-                            <img
-                              src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                              alt=""
-                              loading="lazy"
-                              decoding="async"
-                            />
-                          )}
+                          <img
+                            src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                          />
                           {item.mimeType.startsWith('video/') && <i>▶</i>}
                           <em>{selected || isProtected ? '✓' : ''}</em>
                         </span>
@@ -8698,7 +8650,7 @@ function App() {
                         <span className="aiReviewPrimary">
                           <b>{item.name}</b>
                           <small>
-                            {item.mimeType.startsWith('audio/') ? 'AUDIO' : item.mimeType.startsWith('video/') ? 'VIDEO' : 'FOTO'} · {formatFileSize(item.size)}
+                            {item.mimeType.startsWith('video/') ? 'VIDEO' : 'FOTO'} · {formatFileSize(item.size)}
                           </small>
                           <span>
                             {isProtected && <i className="aiProtectedBadge">CONSERVAR · COPIA PROTEGIDA</i>}
@@ -8847,14 +8799,12 @@ function App() {
                                   disabled={cleaning}
                                 >
                                   <span className="duplicateThumb">
-                                    {item.mimeType.startsWith('audio/') ? <AudioFileArtwork /> : (
-                                      <img
-                                        src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                                        alt=""
-                                        loading="lazy"
-                                        decoding="async"
-                                      />
-                                    )}
+                                    <img
+                                      src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                                      alt=""
+                                      loading="lazy"
+                                      decoding="async"
+                                    />
                                     {item.mimeType.startsWith('video/') && <i>▶</i>}
                                   </span>
                                   <span className="duplicateCopyMeta">
@@ -9451,7 +9401,7 @@ function App() {
                               }
                               setTrashViewerKey(item.key);
                             }}
-                            aria-label={item.mimeType.startsWith('audio/') ? `Abrir audio ${item.name}` : isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
+                            aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
                           >
                             <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(item.key)} item={item} />
                             {isVideo && <span className="videoThumbPlay" aria-hidden="true">▶</span>}
@@ -9493,13 +9443,7 @@ function App() {
           </header>
 
           <div className="trashViewerMedia">
-            {trashViewerItem.mimeType.startsWith('audio/') ? (
-              <div className="hnAudioDetail">
-                <AudioFileArtwork />
-                <audio src={`/api/media/${encodeURIComponent(trashViewerItem.key)}/content`}
-                  controls preload="metadata" aria-label={`Reproducir ${trashViewerItem.name}`} />
-              </div>
-            ) : trashViewerItem.mimeType.startsWith('video/') ? (
+            {trashViewerItem.mimeType.startsWith('video/') ? (
               <video
                 src={`/api/media/${encodeURIComponent(trashViewerItem.key)}/content`}
                 controls
