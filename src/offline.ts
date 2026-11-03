@@ -189,7 +189,21 @@ export async function offlineProgress(items: OfflineMedia[]): Promise<OfflinePro
 }
 
 
-/** Remove confirmed deleted/modified files only after an authoritative online catalog. */
+/**
+ * A missing key is NOT proof of deletion: a partial catalog must never evict
+ * an otherwise verified private offline copy. Positive changes to an existing
+ * key can be reconciled after a fully successful sync. Explicit logout and
+ * "Liberar copias" retain their separate full-clearing behavior.
+ */
+export function shouldPruneOfflineReceipt(
+  stored: Pick<StoredEntry, 'url' | 'version'>,
+  expected: {url: string; version: string} | undefined,
+): boolean {
+  return expected !== undefined &&
+    (stored.url !== expected.url || stored.version !== expected.version);
+}
+
+/** Reconcile changed versions only; never infer a remote deletion from absence. */
 export async function pruneOfflineFiles(items: OfflineMedia[]): Promise<void> {
   const wanted = new Map<string, {url:string;version:string}>();
   for (const item of items) {
@@ -201,7 +215,7 @@ export async function pruneOfflineFiles(items: OfflineMedia[]): Promise<void> {
   const cache = await caches.open(CACHE);
   for (const entry of await allEntries()) {
     const target = wanted.get(entry.id);
-    if (target && target.url === entry.url && target.version === entry.version) continue;
+    if (!shouldPruneOfflineReceipt(entry, target)) continue;
     await cache.delete(entry.url);
     await removeRecord('files', entry.id);
   }

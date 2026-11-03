@@ -1,5 +1,15 @@
 # HAVANA CLOUD · Fase offline y caché — primera corrección · 2026-11-03
 
+## Quinta corrección: catálogo parcial no autoriza borrar copias ausentes
+
+**Hallazgo verificado:** incluso después del guard contra catálogo vacío, un catálogo autenticado *parcial y no vacío* podía disparar la limpieza final: `pruneOfflineFiles` eliminaba del Cache Storage y de IndexedDB los recibos de fotos ausentes del conjunto recibido, aunque esa ausencia **no prueba** que el archivo fuera borrado remotamente.
+
+**Política conservadora en `src/offline.ts`:** el único reconciliador `pruneOfflineFiles` ya **no considera una ausencia como autorización de borrado**. Solo puede retirar una copia si el **mismo ID aparece positivamente en el catálogo** y su URL o versión ya no coincide, siempre después de sincronización completamente exitosa. Si el ID falta, conserva su copia privada. Se mantiene la protección contra catálogo 0 y todas las validaciones de imagen/cancelación previas. No se crea segunda lógica ni DB. No cambian `public/sw.js`, la APK Android, la autenticación, los archivos de Drive ni las rutas de logout, desactivación de offline o botón **LIBERAR COPIAS**.
+
+**Limitación reconocida:** las fotos realmente eliminadas de forma remota pero no identificadas mediante una confirmación explícita pueden seguir ocupando almacenamiento offline. Los límites de GB existentes siguen incluyendo recibos viejos; el usuario puede liberar copias de forma deliberada. Para purgar solo borrados reales será necesario vincular una confirmación explícita de eliminación (tombstone o acción remota validada), no inferirlo por ausencia. El catálogo local guardado y la UI siguen siendo otro frente de auditoría: proteger bytes de caché **no garantiza** que todas las imágenes aparezcan en pantalla si el catálogo se sustituye por uno incompleto.
+
+**Regresiones nuevas:** cuatro casos sintéticos prueban ausencias en catálogos parciales, entrada igual, versión/URL cambiadas con ID presente y enlace efectivo del motor al predicado. CI sintético y QA físico se verifican por separado. Esta etapa se trabaja directamente en `main`; última versión pública confirmada antes de esta corrección: Worker 437. **No se afirma aún haber corregido la desaparición de fotos a los 2–3 días.**
+
 ## Cuarta corrección en main · catálogo vacío sin borrado masivo
 
 **Riesgo reproducible por inspección:** `runOfflinePhotoSync` prepara cero tareas si el servidor entrega un catálogo sin imágenes. Con recibos de fotos offline ya guardados, el algoritmo previo marcaba `completed=true` al no existir descargas fallidas. Su llamador `synchronizeOfflinePhotos` interpreta ese resultado como permiso para invocar `pruneOfflineFiles(liveItems)`, lo cual podía eliminar **todas las copias offline guardadas** por una respuesta vacía temporal o incompleta.

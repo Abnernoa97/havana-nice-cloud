@@ -7,7 +7,7 @@ import test from 'node:test';
 // No accounts, browser IndexedDB, Drive, worker deployments or private photos.
 const source = readFileSync(new URL('../src/offline.ts', import.meta.url), 'utf8');
 const js = stripTypeScriptTypes(source, {mode:'strip'});
-const {storeOfflineCacheCopyWithRollback, limitedImageBlob, shouldHoldOfflineCopiesForEmptyCatalog} = await import(
+const {storeOfflineCacheCopyWithRollback, limitedImageBlob, shouldHoldOfflineCopiesForEmptyCatalog, shouldPruneOfflineReceipt} = await import(
   'data:text/javascript;base64,' + Buffer.from(js).toString('base64')
 );
 function fakeCache(pairs = {}) {
@@ -130,4 +130,29 @@ test('empty-catalog protection executes before sync loop and before cleanup',()=
   const completion=sync.indexOf('const completed = !outOfSpace && !signal.aborted && errors === 0;');
   assert.ok(guard>0 && loop>guard && completion>loop);
   assert.match(sync.slice(guard,loop),/return \{ completed: false, errors: 0 \};/);
+});
+
+test('partial nonempty catalog never treats missing keys as confirmed deletions',()=>{
+  const stored={url:'/api/media/synthetic-missing/thumbnail',version:'old'};
+  assert.equal(shouldPruneOfflineReceipt(stored,undefined),false);
+  assert.equal(shouldPruneOfflineReceipt(stored,null),false);
+});
+
+test('an unchanged verified thumbnail is never pruned',()=>{
+  const stored={url:'/api/media/synthetic-stable/thumbnail',version:'v1'};
+  assert.equal(shouldPruneOfflineReceipt(stored,{...stored}),false);
+});
+
+test('an explicitly present modified version can be reconciled after completed sync',()=>{
+  const stored={url:'/api/media/synthetic-updated/preview?v=v1',version:'v1'};
+  assert.equal(shouldPruneOfflineReceipt(stored,{url:'/api/media/synthetic-updated/preview?v=v2',version:'v2'}),true);
+  assert.equal(shouldPruneOfflineReceipt(stored,{url:stored.url,version:'v2'}),true);
+});
+
+test('prune only deletes after positive key matching, not absent catalog items',()=>{
+  const prune=source.slice(source.indexOf('export async function pruneOfflineFiles('),
+    source.indexOf('export async function limitedImageBlob('));
+  assert.match(prune,/if \(!shouldPruneOfflineReceipt\(entry, target\)\) continue;/);
+  assert.equal((prune.match(/await cache\.delete\(entry\.url\)/g)||[]).length,1);
+  assert.equal((prune.match(/await removeRecord\('files', entry\.id\)/g)||[]).length,1);
 });
