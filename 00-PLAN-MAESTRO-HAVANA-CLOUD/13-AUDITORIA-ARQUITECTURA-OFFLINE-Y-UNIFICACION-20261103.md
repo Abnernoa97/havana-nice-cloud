@@ -129,6 +129,16 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 - [GitHub Actions `41722443531`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41722443531): **2/2 jobs success**; pruebas ampliadas de concurrencia fuente, regresión de catálogo y offline, TypeScript PWA/Worker, compilación y QA visual sintético. Esta comprobación no sustituye pruebas de latencia real en Samsung/iPhone.
 - Revisión posterior de Cloudflare: **Worker 437 al 100 %**, mismo despliegue del 2026-11-03 19:08 UTC. No se promocionó este commit ni se modificó APK 1.1.13; para publicar fase C sigue siendo necesario el despliegue coordinado PWA+Worker y QA físico.
 
+## Fase C · lectura de snapshots antiguos y cambios de sesión
+
+**Problema comprobado:** al iniciar, `loadOfflineCatalogVersion` se consideraba apto para mostrar `cached.items` sin verificar que la estructura de IndexedDB fuera legible; la recuperación offline de errores de red repetía esa confianza. `liveCatalogRef`, que guarda el ETag y catálogo en memoria, tampoco se limpiaba en todos los rechazos de autenticación o después del cierre de sesión.
+
+**Refactorización sobre el contrato original:** se extrajo la validación de estructura y unicidad existente a `hasReadableCatalogShape` dentro de **`src/catalog-conditional-version.ts`**, y `hasVerifiedBootstrapCatalog` la reutiliza; solo el segundo contrato concede admisión online mediante `catalogIntegrity`+ETag. Es una sola definición de estructura, no dos validadores independientes. Las fotos antiguas opt-in con snapshot legible **siguen pudiendo abrirse offline** aunque aún no tengan la nueva prueba del servidor; no autorizan `304`. Las copias físicamente guardadas no se eliminan por catálogo inválido.
+
+**Autorización:** las confirmaciones `401/403`, `authenticated:false` y el logout invalidan `liveCatalogRef.current`, evitando reusar un ETag privado en una sesión posterior. Las reglas de autorización/opt-in existentes siguen controlando el acceso offline, que no equivale a una sesión en línea.
+
+**Regresiones sintéticas:** legado legible pero no verificado para online; catálogo dañado/duplicado; arranque/recuperación con la misma validación; revocación de ETag al denegar sesión y al salir. Se debe revisar CI final y QA real en Samsung/iPhone antes de cerrar fase C y publicar PWA/Worker coordinadamente.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.

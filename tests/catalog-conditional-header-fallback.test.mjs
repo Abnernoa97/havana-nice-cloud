@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const helperSource = readFileSync(new URL('../src/catalog-conditional-version.ts', import.meta.url), 'utf8');
 const helperJs = stripTypeScriptTypes(helperSource, { mode: 'strip' });
-const { catalogVersionRequestHeaders, clientHasCurrentCatalogVersion, hasVerifiedBootstrapCatalog } =
+const { catalogVersionRequestHeaders, clientHasCurrentCatalogVersion, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } =
   await import('data:text/javascript;base64,' + Buffer.from(helperJs).toString('base64'));
 const version = '"hn-catalog-testrevision"';
 
@@ -208,4 +208,46 @@ test('superseded 304 and 200 responses cannot supply stale media to offline sync
   assert.ok(sync.indexOf('if (!liveItems) {') <
     sync.indexOf('const result = await runOfflinePhotoSync(liveItems'),
     'sync must reject null rather than prepare or prune from an old response');
+});
+
+test('a legacy prepared offline snapshot remains readable without online integrity proof',()=>{
+  const legacy=goodCatalog();
+  delete legacy.catalogIntegrity;
+  assert.equal(hasReadableCatalogShape(legacy),true);
+  assert.equal(hasVerifiedBootstrapCatalog(legacy,goodEtag),false);
+});
+
+test('corrupted snapshot, duplicate folder or missing account fails admission without deletion',()=>{
+  const bad=goodCatalog();
+  bad.items=null;
+  assert.equal(hasReadableCatalogShape(bad),false);
+  const duplicate=goodCatalog();
+  duplicate.folders.push({...duplicate.folders[0]});
+  assert.equal(hasReadableCatalogShape(duplicate),false);
+  const anonymous=goodCatalog();
+  anonymous.items[0].accountId='';
+  assert.equal(hasReadableCatalogShape(anonymous),false);
+  assert.equal(hasReadableCatalogShape(goodCatalog()),true);
+});
+
+test('startup and offline failure recovery use the same structural validation',()=>{
+  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  assert.match(main,/if \(cached && hasReadableCatalogShape\(cached\)\) \{\s*liveCatalogRef\.current = previous;/);
+  assert.match(main,/if \(!cached \|\| !hasReadableCatalogShape\(cached\) \|\| !isLatestRead\(\)\) return;/);
+  assert.match(main,/if \(cached && hasReadableCatalogShape\(cached\)\) \{\s*setAuth\(\{configured: true, authenticated: true\}\);/);
+  const source=readFileSync(new URL('../src/catalog-conditional-version.ts',import.meta.url),'utf8');
+  assert.match(source,/if \(!hasReadableCatalogShape\(payload\) \|\| !etag\) return false;/);
+});
+
+test('confirmed session denial and logout drop volatile catalog ETag',()=>{
+  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const logout=main.slice(main.indexOf('async function logout()'),
+    main.indexOf('if (publicPage) return',main.indexOf('async function logout()')));
+  assert.match(logout,/liveCatalogRef\.current = null;/);
+  const monitor=main.slice(main.indexOf('const verify = () => {'),
+    main.indexOf('const [offlinePrefs,',main.indexOf('const verify = () => {')));
+  assert.ok((monitor.match(/liveCatalogRef\.current = null;/g)||[]).length>=2);
+  const denied=main.slice(main.indexOf('if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403)'),
+    main.indexOf('if (bootstrapResponse && !bootstrapResponse.ok',main.indexOf('if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403)')));
+  assert.match(denied,/liveCatalogRef\.current = null;/);
 });

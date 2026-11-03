@@ -42,7 +42,7 @@ import { formatStorage, formatFileSize, formatReclaimableSpace, validateMediaMut
 import PublicInfoPage, { type PublicPage } from './PublicInfoPage';
 import HavanaNiceAppProfile from './HavanaNiceAppProfile';
 import { recordCloudActivity } from './cloud-activity';
-import { catalogVersionRequestHeaders, hasVerifiedBootstrapCatalog } from './catalog-conditional-version';
+import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from './catalog-conditional-version';
 import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
 import { sameLocalPhotoVersion } from './local-first-cache';
@@ -1388,6 +1388,7 @@ function App() {
       }).then(async response => {
         if (disposed) return;
         if (response.status === 401 || response.status === 403) {
+          liveCatalogRef.current = null;
           setOnlineCatalogVerified(null);
           clearThumbnailManifest();
           setAuth(current => current ? { ...current, authenticated: false } : current);
@@ -1396,6 +1397,7 @@ function App() {
         if (!response.ok) return; // Network errors use existing offline flow.
         const status = await response.json() as AuthStatus;
         if (!disposed && !status.authenticated) {
+          liveCatalogRef.current = null;
           setOnlineCatalogVerified(null);
           clearThumbnailManifest();
           setAuth(status);
@@ -2239,7 +2241,7 @@ function App() {
       const cached = await loadOfflineCatalog<
         OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
       >().catch(() => null);
-      if (!cached || !isLatestRead()) return;
+      if (!cached || !hasReadableCatalogShape(cached) || !isLatestRead()) return;
       setOnlineCatalogVerified(null);
       clearThumbnailManifest();
       setOfflineMode(true);
@@ -2934,7 +2936,7 @@ function App() {
         OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
       >().catch(() => null);
       const cached = previous?.data;
-      if (cached) {
+      if (cached && hasReadableCatalogShape(cached)) {
         liveCatalogRef.current = previous;
         // The verified offline snapshot only exists for explicit opt-in.
         // Load the existing setting before first gallery render, so cached
@@ -3003,6 +3005,7 @@ function App() {
           }
         }
 
+        liveCatalogRef.current = null;
         setOnlineCatalogVerified(null);
         clearThumbnailManifest();
         setAwaitingOnlineSession(false);
@@ -3013,7 +3016,7 @@ function App() {
         // authoritative unauthenticated server response with a local snapshot.
         try {
           const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>();
-          if (cached) {
+          if (cached && hasReadableCatalogShape(cached)) {
             setAuth({configured: true, authenticated: true});
             setOfflineMode(true);
             setGoogleStatus(cached.google);
@@ -6137,6 +6140,7 @@ function App() {
     setOfflinePrefs(null);
     setOfflineStats(null);
     setOfflineMode(false);
+    liveCatalogRef.current = null;
     setOnlineCatalogVerified(null);
     clearThumbnailManifest();
 

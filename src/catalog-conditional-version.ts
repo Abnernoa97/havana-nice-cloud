@@ -24,21 +24,13 @@ export function clientHasCurrentCatalogVersion(headers: Headers, etag: string): 
  * Old unverified offline snapshots stay readable while offline, but are never
  * used as an ETag shortcut that could avoid a fresh verified online response.
  */
-export function hasVerifiedBootstrapCatalog(payload: unknown, etag: string | null | undefined): boolean {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !etag) return false;
+/** Structural readability only: permits old opt-in snapshots without granting a 304. */
+export function hasReadableCatalogShape(payload: unknown): boolean {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false;
   const data = payload as Record<string, unknown>;
-  const integrity = data.catalogIntegrity;
-  if (!integrity || typeof integrity !== 'object' || Array.isArray(integrity)) return false;
-  const proof = integrity as Record<string, unknown>;
-  if (proof.consistent !== true || typeof proof.revision !== 'string' ||
-      !proof.revision || etag !== '"hn-catalog-' + proof.revision + '"') return false;
   if (!Array.isArray(data.accounts) || !Array.isArray(data.folders) ||
       !Array.isArray(data.items) || !data.google ||
       typeof data.google !== 'object' || Array.isArray(data.google)) return false;
-  if (proof.accounts !== data.accounts.length ||
-      proof.folders !== data.folders.length ||
-      proof.items !== data.items.length) return false;
-
   // Duplicate IDs or missing identity make a response unsafe to overwrite the
   // previously verified catalog; never guess the omitted/missing records.
   const accountIds = new Set<string>();
@@ -65,5 +57,20 @@ export function hasVerifiedBootstrapCatalog(payload: unknown, etag: string | nul
         mediaIds.has(item.key)) return false;
     mediaIds.add(item.key);
   }
+  return true;
+}
+
+export function hasVerifiedBootstrapCatalog(payload: unknown, etag: string | null | undefined): boolean {
+  if (!hasReadableCatalogShape(payload) || !etag) return false;
+  const data = payload as Record<string, unknown>;
+  const integrity = data.catalogIntegrity;
+  if (!integrity || typeof integrity !== 'object' || Array.isArray(integrity)) return false;
+  const proof = integrity as Record<string, unknown>;
+  if (proof.consistent !== true || typeof proof.revision !== 'string' ||
+      !proof.revision || etag !== '"hn-catalog-' + proof.revision + '"') return false;
+  if (proof.accounts !== data.accounts.length ||
+      proof.folders !== data.folders.length ||
+      proof.items !== data.items.length) return false;
+
   return true;
 }
