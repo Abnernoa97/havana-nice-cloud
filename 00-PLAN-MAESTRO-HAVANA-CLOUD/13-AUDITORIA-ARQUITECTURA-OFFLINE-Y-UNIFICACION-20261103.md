@@ -29,7 +29,7 @@ Repositorio `Abnernoa97/havana-nice-cloud`; base auditada de `main`: `195190aa75
 
 ## Plan técnico de unificación, por fases cerrables
 - [x] **Fase A — inventario, diagnóstico y contrato de identidad único:** localizar fuentes de verdad, retirar cálculos de versión/ID/URL duplicados y valores de caché duplicados en el contexto TypeScript. Verificar CI.
-- [ ] **Fase B — política central de vida útil de una copia:** decidir claramente `conservar`, `actualizar`, `invalidar confirmado`, `pendiente de verificación` en base a prueba de catálogo completo y mutación confirmada. Sustituir los guards fragmentarios por decisiones de esa misma política; no crear capa adicional permanente.
+- [x] **Fase B — política central de vida útil de una copia (primera consolidación):** decidir claramente `conservar`, `actualizar`, `invalidar confirmado`, `pendiente de verificación` en base a prueba de catálogo completo y mutación confirmada. Sustituir los guards fragmentarios por decisiones de esa misma política; no crear capa adicional permanente.
 - [ ] **Fase C — catálogo recuperable:** proteger snapshot, lista visible e índice de fotos ante respuestas temporales incompletas, sin mezclar permisos ni recuperar una eliminación legítima.
 - [ ] **Fase D — protocolo único de commit físico:** auditar descarga, tamaño/imagen, Cache Storage, recibo IDB, cancelación, rollback, contadores/bytes y cuota como una sola operación idempotente.
 - [ ] **Fase E — Service Worker y visores:** auditar coincidencia URL+recibo+cuenta, seguridad de falla 401/403/404, shell con hash, cache invalidation sin borrar privados; mantener SW separado por runtime.
@@ -41,6 +41,14 @@ Repositorio `Abnernoa97/havana-nice-cloud`; base auditada de `main`: `195190aa75
 - [GitHub Actions `41710976028`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41710976028): **2/2 jobs success**, incluidas pruebas extendidas de offline/cache, TypeScript PWA/Worker, compilación y QA sintético. No se ha hecho QA físico de esta refactorización.
 - Verificación de Cloudflare: última versión pública **Worker 437, 100 % del tráfico**; este commit NO se ha desplegado. APK oficial 1.1.13 no afectada.
 - Resultado medido: `src/offline.ts` conserva **450 líneas**; `src/local-first-cache.ts` **226 → 220**; `src/local-first-thumbnails.ts` **97 → 98**. El valor del cambio es retirar seis fuentes de duplicación (tres cálculos de identidad y tres valores de configuración), no una reducción significativa de líneas.
+
+## Fase B · una política de reconciliación, no dos guards
+
+**Se sustituyeron, no se conservaron como capas:** `shouldHoldOfflineCopiesForEmptyCatalog` y `shouldPruneOfflineReceipt` desaparecieron del motor. En su lugar, `planOfflineReconciliation(items, receipts)` calcula una vez las correspondencias con las versiones esperadas, devuelve `hold` cuando hay recibos pero ninguna fotografía y selecciona únicamente `superseded` para versiones positivamente identificadas como cambiadas. El sincronizador consulta `hold`; `pruneOfflineFiles`, tras sincronización totalmente exitosa, consume `superseded`. No hay borrado cuando el archivo está ausente de un catálogo posiblemente parcial. Los recorridos siguen siendo O(fotos + recibos); sin nuevas bases, cachés ni intervalos.
+
+**Protección no sustituida por reglas ad hoc:** el commit físico `storeOfflineCacheCopyWithRollback` sigue siendo parte de la escritura porque Cache Storage e IndexedDB no comparten transacción. La confirmación de borrados remotos todavía no está integrada: las copias ausentes se conservan y la liberación explícita mantiene su mecanismo original. El Service Worker y la validación del catálogo visible se tratarán en las fases C/E; su seguridad no queda demostrada por este refactor.
+
+**Pruebas que se sustituyen con la política:** seis escenarios en el archivo sintético existente, cubriendo catálogo vacío/no vacío, ausencia de IDs, versión igual, cambio positivo y uso compartido por sincronizador y limpieza. Las pruebas antiguas de los dos helpers fueron eliminadas junto a sus implementaciones. QA físico y promoción siguen pendientes.
 
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.

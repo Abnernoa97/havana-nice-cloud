@@ -7,7 +7,7 @@ import test from 'node:test';
 // No accounts, browser IndexedDB, Drive, worker deployments or private photos.
 const source = readFileSync(new URL('../src/offline.ts', import.meta.url), 'utf8');
 const js = stripTypeScriptTypes(source, {mode:'strip'});
-const {storeOfflineCacheCopyWithRollback, limitedImageBlob, shouldHoldOfflineCopiesForEmptyCatalog, shouldPruneOfflineReceipt} = await import(
+const {storeOfflineCacheCopyWithRollback, limitedImageBlob, planOfflineReconciliation} = await import(
   'data:text/javascript;base64,' + Buffer.from(js).toString('base64')
 );
 function fakeCache(pairs = {}) {
@@ -109,50 +109,55 @@ test('payload exceeding configured size remains rejected before cache overwrite'
   await assert.rejects(limitedImageBlob(response,3),/offline_media_too_large/);
 });
 
-test('zero-photo catalog cannot mark existing offline receipts as disposable',()=>{
-  assert.equal(shouldHoldOfflineCopiesForEmptyCatalog(0, 40),true);
-  assert.equal(shouldHoldOfflineCopiesForEmptyCatalog(0, 1),true);
+const oldReceipt = (id,version='v1') => ({
+  id, url:'/api/media/'+id.replace(/^thumbnail:|^preview:/,'')+'/'+(id.startsWith('thumbnail:')?'thumbnail':'preview'),
+  version, bytes:5, verifiedAt:'synthetic',
 });
 
-test('genuinely empty library with no prepared receipts remains a valid sync',()=>{
-  assert.equal(shouldHoldOfflineCopiesForEmptyCatalog(0,0),false);
+test('no photos plus existing copies means hold, not destructive cleanup',()=>{
+  const receipts=[oldReceipt('thumbnail:synthetic-photo'),oldReceipt('preview:synthetic-photo')];
+  const plan=planOfflineReconciliation([],receipts);
+  assert.equal(plan.hold,true);
+  assert.deepEqual(plan.superseded,[]);
 });
 
-test('normal nonempty photo catalog uses the unchanged synchronization path',()=>{
-  assert.equal(shouldHoldOfflineCopiesForEmptyCatalog(1,40),false);
-  assert.equal(shouldHoldOfflineCopiesForEmptyCatalog(60,40),false);
+test('a genuinely empty catalog and no copies can complete normally',()=>{
+  const plan=planOfflineReconciliation([],[]);
+  assert.equal(plan.hold,false);
+  assert.deepEqual(plan.superseded,[]);
 });
 
-test('empty-catalog protection executes before sync loop and before cleanup',()=>{
+test('partial nonempty catalog preserves receipts of missing photographs',()=>{
+  const present={key:'photo-1',mimeType:'image/jpeg',uploadedAt:'v1'};
+  const existing=[oldReceipt('thumbnail:photo-1'),oldReceipt('thumbnail:missing-photo')];
+  const plan=planOfflineReconciliation([present],existing);
+  assert.equal(plan.hold,false);
+  assert.deepEqual(plan.superseded,[]);
+});
+
+test('unchanged canonical receipt remains prepared and is not cleaned',()=>{
+  const item={key:'photo-2',mimeType:'image/jpeg',uploadedAt:'v1'};
+  const receipt=oldReceipt('thumbnail:photo-2');
+  assert.deepEqual(planOfflineReconciliation([item],[receipt]).superseded,[]);
+});
+
+test('positive version change selects only superseded receipts',()=>{
+  const changed={key:'photo-3',mimeType:'image/jpeg',uploadedAt:'v2'};
+  const previous=oldReceipt('thumbnail:photo-3','v1');
+  const unrelated=oldReceipt('thumbnail:not-in-catalog');
+  const plan=planOfflineReconciliation([changed],[previous,unrelated]);
+  assert.deepEqual(plan.superseded,[previous]);
+});
+
+test('one canonical policy is called by both sync and cleanup paths',()=>{
+  assert.equal(source.includes('shouldHoldOfflineCopiesForEmptyCatalog'),false);
+  assert.equal(source.includes('shouldPruneOfflineReceipt'),false);
   const sync=source.slice(source.indexOf('export async function runOfflinePhotoSync('));
-  const guard=sync.indexOf('if (shouldHoldOfflineCopiesForEmptyCatalog(photos.length, entries.size))');
-  const loop=sync.indexOf('for (const task of tasks) {',guard);
-  const completion=sync.indexOf('const completed = !outOfSpace && !signal.aborted && errors === 0;');
-  assert.ok(guard>0 && loop>guard && completion>loop);
-  assert.match(sync.slice(guard,loop),/return \{ completed: false, errors: 0 \};/);
-});
-
-test('partial nonempty catalog never treats missing keys as confirmed deletions',()=>{
-  const stored={url:'/api/media/synthetic-missing/thumbnail',version:'old'};
-  assert.equal(shouldPruneOfflineReceipt(stored,undefined),false);
-  assert.equal(shouldPruneOfflineReceipt(stored,null),false);
-});
-
-test('an unchanged verified thumbnail is never pruned',()=>{
-  const stored={url:'/api/media/synthetic-stable/thumbnail',version:'v1'};
-  assert.equal(shouldPruneOfflineReceipt(stored,{...stored}),false);
-});
-
-test('an explicitly present modified version can be reconciled after completed sync',()=>{
-  const stored={url:'/api/media/synthetic-updated/preview?v=v1',version:'v1'};
-  assert.equal(shouldPruneOfflineReceipt(stored,{url:'/api/media/synthetic-updated/preview?v=v2',version:'v2'}),true);
-  assert.equal(shouldPruneOfflineReceipt(stored,{url:stored.url,version:'v2'}),true);
-});
-
-test('prune only deletes after positive key matching, not absent catalog items',()=>{
-  const prune=source.slice(source.indexOf('export async function pruneOfflineFiles('),
-    source.indexOf('export async function limitedImageBlob('));
-  assert.match(prune,/if \(!shouldPruneOfflineReceipt\(entry, target\)\) continue;/);
+  const prune=source.slice(source.indexOf('export async function pruneOfflineFiles('),source.indexOf('export async function limitedImageBlob('));
+  assert.match(sync,/if \(planOfflineReconciliation\(photos, \[\.\.\.entries\.values\(\)\]\)\.hold\)/);
+  assert.match(prune,/const plan = planOfflineReconciliation\(items, await allEntries\(\)\);/);
+  assert.match(prune,/if \(plan\.hold\) return;/);
+  assert.match(prune,/for \(const entry of plan\.superseded\)/);
   assert.equal((prune.match(/await cache\.delete\(entry\.url\)/g)||[]).length,1);
-  assert.equal((prune.match(/await removeRecord\('files', entry\.id\)/g)||[]).length,1);
 });
+

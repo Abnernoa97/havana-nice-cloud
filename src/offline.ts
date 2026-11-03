@@ -190,32 +190,40 @@ export async function offlineProgress(items: OfflineMedia[]): Promise<OfflinePro
 
 
 /**
- * A missing key is NOT proof of deletion: a partial catalog must never evict
- * an otherwise verified private offline copy. Positive changes to an existing
- * key can be reconciled after a fully successful sync. Explicit logout and
- * "Liberar copias" retain their separate full-clearing behavior.
+ * One reconciliation policy for Smart Offline Sync and cleanup.
+ * - A missing catalog key never proves that an offline copy was deleted.
+ * - A newer version positively present in the catalog may supersede a receipt
+ *   only after the new library pass succeeds.
+ * - An empty catalog with existing receipts cannot authorize reconciliation.
+ * Explicit sign-out/opt-out/clear-copies remain separate user actions.
  */
-export function shouldPruneOfflineReceipt(
-  stored: Pick<StoredEntry, 'url' | 'version'>,
-  expected: {url: string; version: string} | undefined | null,
-): boolean {
-  return expected != null &&
-    (stored.url !== expected.url || stored.version !== expected.version);
-}
-
-/** Reconcile changed versions only; never infer a remote deletion from absence. */
-export async function pruneOfflineFiles(items: OfflineMedia[]): Promise<void> {
-  const wanted = new Map<string, {url:string;version:string}>();
+export function planOfflineReconciliation(
+  items: readonly OfflineMedia[],
+  receipts: readonly StoredEntry[],
+): { hold: boolean; superseded: StoredEntry[] } {
+  const wanted = new Map<string, { url: string; version: string }>();
+  let photoCount = 0;
   for (const item of items) {
     if (!item.mimeType.startsWith('image/')) continue;
+    photoCount++;
     for (const kind of ['thumbnail', 'preview'] as const) {
       wanted.set(idFor(item, kind), {url:offlinePhotoUrl(item, kind),version:versionFor(item)});
     }
   }
-  const cache = await caches.open(CACHE);
-  for (const entry of await allEntries()) {
+  const superseded = receipts.filter(entry => {
     const target = wanted.get(entry.id);
-    if (!shouldPruneOfflineReceipt(entry, target)) continue;
+    return target !== undefined &&
+      (target.url !== entry.url || target.version !== entry.version);
+  });
+  return {hold: photoCount === 0 && receipts.length > 0, superseded};
+}
+
+/** Cleanup is permitted only after a fully completed sync. */
+export async function pruneOfflineFiles(items: OfflineMedia[]): Promise<void> {
+  const plan = planOfflineReconciliation(items, await allEntries());
+  if (plan.hold) return;
+  const cache = await caches.open(CACHE);
+  for (const entry of plan.superseded) {
     await cache.delete(entry.url);
     await removeRecord('files', entry.id);
   }
@@ -277,14 +285,6 @@ export async function storeOfflineCacheCopyWithRollback(
   }
 }
 
-/** Never interpret a zero-photo catalog as permission to erase existing copies. */
-export function shouldHoldOfflineCopiesForEmptyCatalog(
-  livePhotoCount: number,
-  storedReceiptCount: number,
-): boolean {
-  return livePhotoCount === 0 && storedReceiptCount > 0;
-}
-
 export async function runOfflinePhotoSync(
   items: OfflineMedia[],
   onProgress: (progress: OfflineSyncProgress) => void,
@@ -327,7 +327,7 @@ export async function runOfflinePhotoSync(
   // A transiently empty authenticated catalog would otherwise finish with
   // zero tasks and authorize pruneOfflineFiles() to delete every local copy.
   // Explicit opt-out/sign-out retain their separate private-data cleanup.
-  if (shouldHoldOfflineCopiesForEmptyCatalog(photos.length, entries.size)) {
+  if (planOfflineReconciliation(photos, [...entries.values()]).hold) {
     emitProgress('Catálogo vacío: se conservan fotos offline', true);
     return { completed: false, errors: 0 };
   }
