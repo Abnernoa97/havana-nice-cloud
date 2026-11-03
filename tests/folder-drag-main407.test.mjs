@@ -10,6 +10,26 @@ test('drag reorders before and after a populated sibling without changing counts
   assert.deepEqual(nextFolderDragOrder(base, 'A', 'C', 180, 150, rect), ['B', 'C', 'A', 'D']);
   assert.deepEqual(base, ['A', 'B', 'C', 'D'], 'immutable source keys');
 });
+test('moving the last album to the first position preserves all remaining keys', () => {
+  const original = ['2024', '2025', 'Wedding', 'Family', 'Archive'];
+  assert.deepEqual(nextFolderDragOrder(original, 'Archive', '2024', 120, 150, rect),
+    ['Archive', '2024', '2025', 'Wedding', 'Family']);
+  assert.deepEqual(nextFolderDragOrder(original, 'Archive', '2024', 180, 150, rect),
+    ['2024', 'Archive', '2025', 'Wedding', 'Family']);
+  assert.deepEqual(original, ['2024', '2025', 'Wedding', 'Family', 'Archive'],
+    'pure reorder must not change existing album list');
+});
+
+test('moving a middle album to the end never drops or duplicates a folder', () => {
+  const original = ['A', 'B', 'C', 'D', 'E'];
+  const moved = nextFolderDragOrder(original, 'B', 'E', 180, 150, rect);
+  assert.deepEqual(moved, ['A', 'C', 'D', 'E', 'B']);
+  assert.equal(new Set(moved).size, original.length);
+  assert.deepEqual(nextFolderDragOrder(original, 'B', 'E', 120, 150,
+    { ...rect, height: 0 }), null);
+  assert.deepEqual(original, ['A', 'B', 'C', 'D', 'E']);
+});
+
 test('vertical drag keeps original place-before / place-after rule', () => {
   assert.deepEqual(nextFolderDragOrder(base, 'A', 'C', 180, 110, rect), ['B', 'A', 'C', 'D']);
   assert.deepEqual(nextFolderDragOrder(base, 'A', 'C', 120, 190, rect), ['B', 'C', 'A', 'D']);
