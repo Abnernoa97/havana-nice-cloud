@@ -1,5 +1,19 @@
 # HAVANA CLOUD · Cierre operativo CSS y nueva disciplina de desarrollo · 2026-11-03
 
+## Primera mejora después del cierre CSS · Navegación y regreso · 2026-11-03T18:55Z
+
+**Aclaración de arquitectura:** no todas las mejoras son CSS; el regreso es principalmente comportamiento React + History API y, en Android, WebView. El usuario eligió empezar por **navegación / botón Atrás**, en lugar de abrir de inmediato offline/caché.
+
+**Cambio real sobre `main`:** [commit `984032f`](https://github.com/Abnernoa97/havana-nice-cloud/commit/984032fca51815b215d8e1f619ee3fd85db85e5e). Antes `src/main.tsx` tenía **dos listeners `popstate` independientes** (general y visor); el visor se cerraba incondicionalmente en el segundo listener para cualquier cambio de historia. Se eliminó el listener paralelo y **se centralizó el cierre del visor en el manejador general `handleCloudBack`**, respetando el estado de destino `hnViewer` para conservar el visor al cerrar un submenú. `src/navigation-history.ts` expone la decisión pura, **no crea una segunda pila ni otra lógica de navegación**. Limpieza del temporizador y pausa del video permanecen en el mismo control. **Android `MainActivity.kt` sin cambios**, WebView sigue usando `goBack()`; CSS sin modificaciones.
+
+**Pruebas:** [GitHub Actions 41698153997](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41698153997) **2/2 jobs success**, **51/51 regresiones**, incluidas 3 pruebas nuevas de historial; Chrome CSS QA aprobado. Cloudflare Build `990817f4-990e-454c-8f43-e117dab615c8` **success** para el commit `984032f`.
+
+**PUBLICACIÓN VERIFICADA:** Worker **436** UUID `a10336f7-b4ae-4f92-8644-97bf0f7ef596` promocionado al **100 % del tráfico**, deployment `02cf2ad3-3e04-41db-9e13-9a6feaa70dbb` (2026-11-03T18:55:45.234973Z). La API confirmó deployment 436 y el 434 anterior. **Versiones 434 y 436 con mismo `script.etag`, bindings y configuración Worker**. **434** queda como último punto de recuperación y último aprobado físicamente.
+
+**Prueba física de 436 — PENDIENTE:** en la app Android 1.1.13 y en iPhone PWA, abrir álbum → foto/video → botón Atrás, navegar menús/capas y botón/gesto físico de regreso; verificar que solo se cierra la capa superior, sin abandonar carpeta ni salir de la app; volver a entrar y probar otro elemento. **No afirmar que todos los regresos están corregidos** hasta QA. El refactor solo consolida los dos listeners; los demás detalles de botón Atrás, navegación entre carpetas, rapidez, fotos iniciales y rendimiento siguen en el backlog para iteraciones posteriores, según evidencia real.
+
+**Orden operativo actualizado:** iniciar pulido funcional directamente en `main` antes de proseguir con auditorías profundas; cambios pequeños y coherentes sobre un solo controlador, sin parches ni ramas nuevas. Tras estabilizar navegación, continuar rendimiento/carga inicial, y luego offline/caché, React/PWA y backend según prioridades del propietario.
+
 ## Decisión expresa del propietario
 
 **El propietario volvió a probar la aplicación el 2026-11-03T18:39Z y confirmó «todo bien», identificando detalles menores para posponer de forma intencionada.** Se considera **cerrada la etapa de limpieza y organización estructural CSS/diseño**, no una certificación universal de todos los estados visuales de Samsung, Vivo, iPhone y escritorio. El historial de QA permanece documentado y no se elimina.

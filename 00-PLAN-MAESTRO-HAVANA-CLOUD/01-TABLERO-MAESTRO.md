@@ -1,5 +1,9 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## NAVEGACIÓN · Primera mejora real en `main` · 2026-11-03T18:55Z
+
+**Worker 436 LIVE 100 %** (deployment `02cf2ad3-3e04-41db-9e13-9a6feaa70dbb`), [commit `984032f`](https://github.com/Abnernoa97/havana-nice-cloud/commit/984032fca51815b215d8e1f619ee3fd85db85e5e), [CI 41698153997](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41698153997) **2/2 jobs, 51/51 pruebas**. Se eliminó la **segunda escucha de popstate** del visor y se unificó en el controlador general React; **sin cambios en CSS, backend ni APK Android 1.1.13**. **434 físicamente aprobada se conserva para rollback. QA físico 436 pendiente.** No declarar solucionados todos los casos de Atrás hasta verificar álbum/visor, superposiciones y botón/gesto Android. [Detalle y seguimiento](11-CIERRE-CSS-BASE-MAIN-Y-MEJORAS-POSTERGADAS-20261103.md).
+
 ## CAMBIO DE FASE · 2026-11-03T18:39Z · CSS CERRADO OPERATIVAMENTE
 
 **Usuario:** «ya revisé, todo bien»; confirma pequeños detalles de navegación, primera carga/fotos y velocidad **deliberadamente pospuestos para el afinado final**. La depuración estructural CSS/diseño se da por cerrada con **Worker 434**. Próximo bloque: **offline/caché**, después React/PWA y backend; al final reimplantar mejoras funcionales **desde su fuente de verdad en `main`, nunca con parches**. GitHub tiene **7 ramas**, pero **solo `main` será la línea activa**: las otras seis requieren auditoría antes de borrar; no se tocó ninguna. [Normas y backlog](11-CIERRE-CSS-BASE-MAIN-Y-MEJORAS-POSTERGADAS-20261103.md).
