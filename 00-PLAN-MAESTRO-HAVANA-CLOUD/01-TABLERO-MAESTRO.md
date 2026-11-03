@@ -1,5 +1,9 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## OFFLINE/CACHÉ · Worker 437 LIVE · 2026-11-03T19:08Z
+
+Se detectaron **dos llamadas automáticas** a `pruneOfflineFiles`: una tras cada `/api/bootstrap` y otra tras sincronización completa. Se retiró la del refresco normal y se dejó la **única lógica canónica de limpieza después de sincronización exitosa**, para que un catálogo transitoriamente incompleto no elimine copias preparadas. [Commit `25e1f4e`](https://github.com/Abnernoa97/havana-nice-cloud/commit/25e1f4e9593b76cafbc0f2aa2261a58d9d06574f), [GitHub CI 41700082471](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41700082471) 2/2 aprobados y 53/53 pruebas; **437 al 100 %** confirmado. **436 sigue como última versión aprobada físicamente**, recuperación inmediata; **QA de 437 pendiente**. No borrar caches/datos privados ni prometer retención por varios días sin comprobarla. [Informe detallado](12-OFFLINE-CACHE-AUDITORIA-20261103.md).
+
 ## QA propietario — regreso de versión 436 · 2026-11-03T18:58Z
 
 **El propietario confirma «Ya quedó perfecto» para el primer ajuste de navegación de Worker 436.** Aceptar como prueba física favorable del regreso entre visor y galería según reporte general, sin inventar una matriz por dispositivo o cada pantalla. **436 queda como última versión de navegación aprobada.**

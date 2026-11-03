@@ -1,0 +1,38 @@
+# HAVANA CLOUD · Fase offline y caché — primera corrección · 2026-11-03
+
+## Antecedentes
+
+La versión pública anterior **436** fue confirmada «Ya quedó perfecto» por el propietario para el regreso y navegación. La revisión offline/cache inicia después de ese cierre, con el objetivo de investigar la pérdida eventual de disponibilidad offline de fotografías/miniaturas a los 2–3 días observada previamente. **No afirmar que la causa raíz completa esté resuelta** sin pruebas prolongadas en un teléfono real.
+
+## Descubrimiento técnico comprobable
+
+En `src/main.tsx` había **dos rutas de limpieza** para `pruneOfflineFiles`:
+
+1. **A cada renovación exitosa del catálogo remoto** (`loadPrivateData` y respuesta de `/api/bootstrap`) se invocaba `pruneOfflineFiles(data.items)` después de guardar el catálogo offline. `pruneOfflineFiles` compara cada recibo con la lista remota e **invalida de Cache Storage e IndexedDB** cualquier copia no presente o cuya versión cambió. Una respuesta de catálogo temporalmente incompleta podía por tanto suprimir copias físicas que seguían siendo útiles. Esta **vía de eliminación era prematura** para el objetivo de preservar copias sin conexión.
+2. **Después de sincronizar la biblioteca entera con éxito**, ya existía otra llamada `if (result.completed && result.errors === 0) await pruneOfflineFiles(liveItems)`. Ésta es la única limpieza automática que conservamos: el motor de sincronización mantiene la marca `completed` en falso si hay errores de archivos, falta de espacio o cancelación.
+
+**Corrección en la fuente:** [commit `25e1f4e`](https://github.com/Abnernoa97/havana-nice-cloud/commit/25e1f4e9593b76cafbc0f2aa2261a58d9d06574f). Se quitó directamente el bloque que limpiaba copias tras `/api/bootstrap`, y se **conservó el guardado normal del catálogo** y la ruta de limpieza tras sincronización totalmente exitosa. `pruneOfflineFiles` pasa de **2 invocaciones a 1** en `main.tsx`. Sin crear un segundo motor de caché ni añadir parches que compitan.
+
+**Garantías del alcance:** No se cambiaron `src/offline.ts`, `public/sw.js`, IndexedDB `hn-cloud-private-offline-v1`, Cache Storage `hn-cloud-private-photos-v1`, la lógica de descarga, Android ni el backend. La **desactivación explícita** de offline y **el cierre de sesión explícito** mantienen su limpieza por seguridad. El catálogo autentificado sigue verificándose antes de iniciar sincronización.
+
+## Verificación y publicación
+
+- Prueba nueva: un refresco exitoso de catálogo no llama a `pruneOfflineFiles` ni a funciones de borrado local; se preserva `saveOfflineCatalog`.
+- Prueba nueva: la **única** llamada a `pruneOfflineFiles` queda bajo `result.completed && result.errors === 0`; las sincronizaciones abortadas, parciales o sin espacio no se declaran completas.
+- [GitHub CI 41700082471](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41700082471): **2/2 jobs success**, **53/53 pruebas del primer job**, Chrome CSS QA y compilación aprobados.
+- Cloudflare Build `a54a1ad3-e4ba-46f2-99a3-e9c63b6a36fe`: **success** para `25e1f4e`, versión Worker **437** `5c985d9f-1e24-46b6-9a66-a109d3b68fca`.
+- Deployment confirmado `9de90c21-a8e1-4931-a4b5-66177ef0974f` a las **2026-11-03T19:08:01.625917Z**: versión **437 recibe 100 % de tráfico**. Se comparó con la versión 436 el **mismo script Worker, bindings, Durable Object, compatibilidad y recursos del backend**, antes de promover. **436** sigue disponible como versión de recuperación.
+- **QA físico de 437 aún pendiente**; no presentarlo como «Todo bien» antes de obtener respuesta del propietario.
+
+## Siguientes verificaciones offline
+
+- [ ] Validar en Samsung con Smart Offline Sync activado: fotos ya guardadas abren en modo avión sin reseteos, incluso después de varias reaperturas.
+- [ ] Validar que refrescar el catálogo en línea **no hace caer el conteo de fotos offline preparadas**. El servidor puede actualizar versiones de medios; en ese caso las copias antiguas deben permanecer sin borrado prematuro y la nueva sincronización completar versiones nuevas.
+- [ ] Confirmar nuevamente tras 2–3 días (si se reproduce), separando **expulsión de almacenamiento por el sistema operativo**, limpieza voluntaria, cambios de versión de una foto, sincronización parcial, fallos de cuota y cambio de cuenta. No prometer retención si Android/iOS rechaza `navigator.storage.persist()`.
+- [ ] Auditar el ciclo de vida de `public/sw.js`: shell cache, refresco de recursos con hash, actualización del Service Worker, y política de respuestas en línea / fallback sin conexión. **No borrar caches privadas desde install/activate.**
+- [ ] Auditar la escritura de miniaturas/recibos, fallos durante `cache.put`, aborto de transferencia y sustitución de URLs sin perder copias verificadas.
+- [ ] Eliminar cualquier otra lógica de caché realmente obsoleta solo con prueba, sin borrar fotografías del usuario ni migrar su base por capricho.
+
+## Reglas operativas
+
+**Una sola rama activa `main`**. Cambios desde la lógica de origen, CI y Cloudflare Build, posterior promoción manual y prueba real; no APK salvo que sea estrictamente necesaria y autorizada. **No tocar HAVANA NICE V2 ni modificar Google Drive remoto**. No afirmar que este cambio garantiza eliminar la pérdida a los 2–3 días: es una **mitigación comprobable de una ruta de borrado prematuro**.

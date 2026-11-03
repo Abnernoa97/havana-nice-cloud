@@ -1,5 +1,9 @@
 # HAVANA CLOUD · Cierre operativo CSS y nueva disciplina de desarrollo · 2026-11-03
 
+## Inicio offline y caché · Worker 437 · 2026-11-03T19:08Z
+
+La fase de navegación quedó aprobada en 436. En el primer análisis de offline se identificó una limpieza duplicada/prematura de `pruneOfflineFiles` al refrescar `/api/bootstrap`, además de la limpieza segura al completar sincronización. Se **retiró la primera** y conservó **la segunda como única**. Commit `25e1f4e`, **CI 53/53 y 2/2 jobs**, Worker **437 publicado** a 100 %; 436 queda como rollback. **Pendiente QA físico 437 y monitorizar persistencia 2–3 días.** [Acta fase offline](12-OFFLINE-CACHE-AUDITORIA-20261103.md).
+
 ## QA propietario — regreso de versión 436 · 2026-11-03T18:58Z
 
 **El propietario confirma «Ya quedó perfecto» para el primer ajuste de navegación de Worker 436.** Aceptar como prueba física favorable del regreso entre visor y galería según reporte general, sin inventar una matriz por dispositivo o cada pantalla. **436 queda como última versión de navegación aprobada.**
