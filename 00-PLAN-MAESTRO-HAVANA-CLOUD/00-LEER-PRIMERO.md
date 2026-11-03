@@ -1,5 +1,17 @@
 # 00 · PLAN MAESTRO ÚNICO — HAVANA CLOUD
 
+## PRIORIDAD OPERATIVA VIGENTE · 2026-11-03 — FASES DE UN MÓDULO A LA VEZ
+
+**Instrucción del propietario:** una vez protegido el despliegue automático, **cerrar CSS y diseño antes de tocar la lógica de offline/caché**. Después cerrar **offline y caché** y **solo al final** entrar en la refactorización estructural de **React/PWA (`src/main.tsx`) y backend (`worker/index.ts`)**, en ese orden. El NATIVO LAB permanece reservado; Android oficial 1.1.13 y los datos del usuario no se modifican.
+
+- **Fase 1 — CSS/diseño (ACTIVA):** identificar, organizar y depurar los estilos de galería, perfil, papelera, visor, menús, páginas públicas y módulos relacionados. Preservar la cascada, la funcionalidad de gestos, accesibilidad y apariencia antes/después. No adelantar reorganización React/backend.
+- **Fase 2 — Offline/caché (EN RESERVA):** después del cierre aceptado de CSS, inventariar SW/IndexedDB/Cache Storage/WebView/Media3, aislar problemas y corregir con comprobaciones de retención en Samsung y PWA, **sin borrar caché real**.
+- **Fase 3 — React/PWA (ÚLTIMAS ETAPAS):** separar los estados y componentes monolíticos sin alterar contratos visuales ni el flujo aceptado.
+- **Fase 4 — Backend (ÚLTIMAS ETAPAS):** modularizar Worker, autorización, Drive y catálogo solo con pruebas de contratos, datos y rollback.
+- **NATIVO LAB:** continúa **sin merge, sin paquete y sin publicación** hasta autorización posterior expresa. Se permiten auditorías de seguridad, CI y controles de producción cuando sean imprescindibles para proteger todas las fases.
+
+El indicador "100 % CSS" **no equivale** a haber movido archivos: requiere criterios de aceptación verificables de la [fase CSS/diseño](09-CSS-DISENO-FASE-CIERRE-20261103.md), incluidos QA visual físico y pruebas. Este orden reemplaza para el trabajo futuro los bloques históricos de fases A–F escritos más abajo, que se conservan como historial, no como instrucciones vigentes.
+
 **PRUEBA REAL DEL NUEVO CONTROL · 2026-11-03 09:17 UTC:** Tras una limpieza mínima de 26 líneas CSS en `main` (commit `b542d7a`), GitHub Actions [41609635144](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41609635144) aprobó **2 de 2** jobs. Cloudflare Workers Builds `2e103eab-fe1f-4e2f-b718-b16b1b631e2b` terminó `success`, con el comando `npx wrangler versions upload`; creó la **versión 428** (`677adc14-f6c0-45fb-82ac-dbb181d0830f`) **sin desplegarla**. La versión **427** (`de1250b7-22c4-45c3-97b7-6ae9f971ac45`) siguió al **100 % del tráfico** según consulta de despliegues. **No se hizo promoción, rollback, publicación APK ni QA física**. G00-14 continúa pendiente por falta de ensayo de rollback; el flujo sin promoción automática quedó verificado.
 
 **CONTROL DE PRODUCCIÓN ACTUALIZADO · 2026-11-03 09:08 UTC:** En Cloudflare Workers Builds se cambió únicamente el comando de publicación para `havana-nice-cloud`: **`npx wrangler deploy` → `npx wrangler versions upload`**. Los pushes a `main` siguen compilando, pero solo crean versiones **sin activarlas**; una futura publicación exige aprobación y promoción explícita. Relectura de Cloudflare confirmó el cambio y que el deployment activo continúa siendo el **Worker 427** (versión `de1250b7-22c4-45c3-97b7-6ae9f971ac45`, 100 %), sin nuevo despliegue. No se tocó Android 1.1.13, datos ni bindings. **Pendiente** ensayo controlado de un build posterior al cambio y QA de la PWA 427; no dar por cerrados los gates de rollback físico. [Acta de auditoría](08-AUDITORIA-RELEASES-Y-AUTODEPLOY-20261103.md).

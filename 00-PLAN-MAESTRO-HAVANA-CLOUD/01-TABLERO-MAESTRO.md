@@ -1,5 +1,13 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## ORDEN VIGENTE DE TRABAJO · 2026-11-03 — CSS PRIMERO
+
+**Secuencia acordada:** **(1) CSS y diseño hasta QA 100 % → (2) Offline y caché hasta QA 100 % → (3) React/PWA → (4) Backend**, con Android nativo experimental reservado para una autorización separada. Los controles de CI/seguridad permanecen transversales y no justifican saltar fases.
+
+**Avance real de fase 1:** el [commit `dcfc248`](https://github.com/Abnernoa97/havana-nice-cloud/commit/dcfc248899ad8dd6c67056e0050d2a92500caa18) trasladó **23,130 caracteres CSS** del `src/style.css` principal a seis archivos temáticos, manteniendo **el CSS concatenado byte por byte idéntico**. `style.css` pasó de 1,548 líneas a 238 líneas de contenido. Esto es refactor estructural, no eliminación ni garantía de QA visual. Pendientes: CI y Workers Build de ese lote, auditoría de duplicaciones/cascada y QA visual responsive/real del conjunto.
+
+La contabilidad de **29/234** mide hitos estrictamente cerrados y no el porcentaje de trabajo técnico de la fase CSS. **No declarar finalizada la fase** hasta cumplir [criterios de salida](09-CSS-DISENO-FASE-CIERRE-20261103.md).
+
 ## CONTROL DE PUBLICACIÓN — PRIMER ENSAYO REAL APROBADO · 2026-11-03
 
 - Limpieza controlada: `src/style.css` 1,592 → **1,566 líneas**, retirada real de `.hero` y `.capacity` sin referencias en 52 fuentes de ejecución; prueba de reconstrucción CSS ampliada.
