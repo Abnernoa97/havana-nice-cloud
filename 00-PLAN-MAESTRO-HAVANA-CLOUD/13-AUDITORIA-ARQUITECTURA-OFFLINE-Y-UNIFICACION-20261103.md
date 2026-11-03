@@ -234,6 +234,14 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 - [GitHub Actions `41734267820`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41734267820): **2/2 jobs SUCCESS**, incluyendo regresiones sintéticas, TypeScript PWA y Worker, compilación y QA visual sintético. Pipeline sin despliegue.
 - **Límite conocido:** las marcas ISO legadas que se hubieran escrito con la semántica anterior todavía pueden parecer válidas hasta el próximo ciclo completo. No se borra ni migra almacenamiento del usuario silenciosamente. Quedan por estudiar la limpieza de cuerpos huérfanos (sin recibo) y la interacción de Service Worker; pasar a fase E requiere auditoría del ciclo `install/activate/fetch` y compatibilidad sin pérdida de imágenes offline. La retención durante 2–3 días exige prueba física.
 
+## Fase E · inspección inicial del Service Worker (solo lectura)
+
+**Riesgo de duplicidad detectado:** `public/sw.js` intercepta `/api/media/:key/(thumbnail|preview)` y, ante fallos HTTP no autorizados (salvo 401/403/404) o desconexión, aplica `offlinePhotoMatch` consultando **solo la URL en Cache Storage**. Este camino no comprueba el recibo IndexedDB, la versión original del elemento, el opt-in o la identidad de cuenta, a diferencia del lector autorizado `readVerifiedLocalPhoto` en `src/local-first-cache.ts`. El SW conserva la exclusión de rutas originales, videos y API general, y no sobreescribe las fotos durante el `fetch`. No está demostrado que exista una exposición reproducible de cuenta tras logout, que hoy intenta borrar las copias, pero **la segunda autoridad de lectura es real** y merece prueba de seguridad y coherencia.
+
+**Riesgo de residuos del shell:** `SHELL = 'hn-cloud-shell-v1'` mantiene una única clave de caché entre publicaciones. El evento `install` actualiza la raíz e inserta rutas `/assets/...` con hash; `activate` solo borra otras cachés de shell con nombres distintos, **no** las rutas antiguas dentro de `hn-cloud-shell-v1`. Puede acumular assets históricos y desviar consumo de almacenamiento; no se atribuye sin prueba el fallo de retención de 2–3 días.
+
+**Criterio de resolución:** comparar primero los flujos de imagen de galería/visor (ya usan `readLocalPhotoObjectUrl` autorizado) con las peticiones directas al SW, y agregar regresiones de red caída, logout/opt-out, vistas antiguas y navegación offline. Evitar una segunda implementación de permisos en el SW si podemos reutilizar la lectura del cliente; tampoco retirar un fallback necesario sin demostrar que la prueba Samsung 405 sigue pasando. **No se modificó `public/sw.js` ni se publicó.**
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
