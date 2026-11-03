@@ -1,5 +1,22 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## CORTE VIGENTE · 2026-11-02/03 · PR #67 AISLADO, NO DEPLOY
+
+| Indicador | Confirmado por GitHub/Cloudflare | Puerta de salida |
+|---|---|---|
+| QA de versión publicada | Samsung 407 **5/5 OK** por el propietario, sin borrar cache ni resincronizar | Mantener intocada hasta nueva autorización de release |
+| PR #34 histórico | **CERRADO, merged=false**; rama/commits anteriores conservados | Consultable como referencia; no fusionar viejo diff |
+| [PR #67 nuevo](https://github.com/Abnernoa97/havana-nice-cloud/pull/67) | **ABIERTO DRAFT** basado en 407 actual, correcciones visuales/gestos y pruebas aisladas, no publicado | QA real de arrastre completo→completo, vacías, soltar rápido, cancelación, foto no cargada, offline |
+| Regresiones #67 | Actions **41554834335**: PWA/Worker TypeScript+build, **12 tests OK**, offline/Drive/cache/cuotas OK; bug TS inicial corregido | Verde automático NO sustituye prueba Samsung de esta mejora |
+| PR restantes | **5 draft: #67, #39, #36, #35, #14** | NATIVO LAB #39 al final; no mezclar rutas de video ni subidas |
+| Ramas | **43** antes de rama temporal documental: 42 del corte anterior + #67 activa; rama #34 histórica aún presente | Revisar poda histórica tras QA final, sin borrar antes |
+| Workflows main | **8** sin cambios | No crear CI de deploy |
+| Cloudflare | Worker **407**, versión `926b0b17-abcc-4233-9744-86602ef96520`, sin despliegue por esta revisión | Mantener |
+| Tronco | Sin cambios funcionales por PR #67 y cierre #34 | Solo integrar la presente documentación, no la rama experimental |
+
+**234 casillas originales sin cambio**: la adaptación no marca un hito funcional como terminado. Cualquier cuadro posterior que indique #34 abierto o 42 ramas representa un corte anterior.
+
+
 ## QA FÍSICO CONFIRMADO · 2026-11-02 · WORKER 407 — SAMSUNG 5/5
 
 | Prueba física comunicada por el propietario | Resultado |
