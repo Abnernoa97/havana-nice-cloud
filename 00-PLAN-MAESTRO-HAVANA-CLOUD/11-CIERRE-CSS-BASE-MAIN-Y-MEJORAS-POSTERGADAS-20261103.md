@@ -1,5 +1,24 @@
 # HAVANA CLOUD · Cierre operativo CSS y nueva disciplina de desarrollo · 2026-11-03
 
+## Control de seis ramas restantes · objetivo único main · auditoría 2026-11-03
+
+**Decisión ratificada:** la única línea en la que se desarrolla, depura y publica la aplicación oficial HAVANA CLOUD es `main`. El objetivo físico de una sola rama se mantiene, **pero no se eliminan ni fusionan por fuerza las seis ramas con código exclusivo**: primero hay que preservar la parte útil, resolver experimentos que no pertenecen a la aplicación y comprobar seguridad/firma/QA de Android 1.1.13. Esta actualización es exclusivamente documental; no cambia PWA, Android, Worker, caché, Drive ni la aplicación publicada.
+
+**Corte GitHub verificado:** `main` `c90f7504d609b92a6f4372baa9dc0be907fcbd71`; **7 ramas en total (1 main + 6 secundarias)**, **3 PR abiertos** (#14, #36 y #39), **2 archivos workflow activos en `main`** (`android-apk.yml` y `havana-cloud-main-ci.yml`). La comparación `main...rama` confirmó que **las seis divergen con commits exclusivos**; por ello **0 de estas 6 se declara apta para eliminación inmediata**. La reducción histórica del inventario es **81 → 7 ramas (74 retiradas, 91.4 %)**, pero no equivale al porcentaje de refactorización funcional completada.
+
+| Rama secundaria | Commits exclusivos / detrás de main | Archivos distintos | Destino y condición de salida |
+| --- | ---: | ---: | --- |
+| `ai-picker-indexing-performance` | 2 / 54 | 2 | Selector de indexación Android en `MainActivity.kt` y su prueba CI. Evaluar si aporta comportamiento nativo necesario; no trasplantar al PWA ni borrar sin decisión y pruebas. |
+| `android-duplicate-safe` | 5 / 500 | 5 | Preflight de duplicados Android y almacenamiento/compilación. Comparar contra Android oficial 1.1.13, conservar funcionalidad útil únicamente con pruebas y firma compatible. |
+| `experimental-android-video-reconnect-20261012` | 18 / 186 | 9 | PR #14 abierto; recuperación de red/códec y pruebas Android. Resolver el PR y QA físico HEVC/Media3 antes de retirar la referencia. |
+| `feature/android-native-gallery-engine-01-20261020` | 237 / 129 | 62 | PR #39 abierto; piloto nativo de visor/fotos/video/caché. Además existe release borrador `nativepilot-pr39-20261021-private-test` cuya referencia `target_commitish` apunta **a esta rama**. No borrar ni fusionar sin resolver piloto, release y firma APK. |
+| `fix-native-upload-recovery-20261016` | 1 / 129 | 11 | PR #36 abierto; colas y recuperación de subidas Android con trazas de UI TSX/CSS nativas. No copiar ciegamente a la PWA; QA red/apagado/reanudación/no duplicados y decisión de integración. |
+| `gen2-havana-cloud-home-plan-20261013` | 4 / 129 | 13 | Prototipo Android independiente `home-android/` de servidor USB local. No forma parte de la aplicación oficial. Decidir archivo o traslado preservando historial antes de retirar la rama; **nunca mezclar su código con la PWA de producción**. |
+
+**Método de cierre de cada rama:** 1) inventariar diff, dependencias, tags, PR, workflow, release y pruebas; 2) decidir integrar selectivamente o descartar justificadamente; 3) comprobar CI y QA físico cuando implique Android, video, offline o sesión; 4) preservar rollback y certificados; 5) retirar únicamente la referencia de rama tras verificar que no sostenga trabajo único. Ningún cherry-pick masivo, force push de `main`, creación de una nueva rama paralela o publicación automática de APK/Worker. Al corte, **la cuenta física permanece en 7**, no prometer una sola rama todavía.
+
+**Orden inmediato:** mantener corrección offline Worker 437 bajo QA real de retención (2–3 días); luego revisión modular React/PWA y backend. El trabajo nativo se mantiene reservado hasta terminar esas etapas, sin reemplazar la instalación 1.1.13. Antes de cerrar el programa, verificar y resolver la ausencia de protección de rama reportada por GitHub (`main.protected=false`) mediante controles compatibles con permisos y despliegues vigentes.
+
 ## Inicio offline y caché · Worker 437 · 2026-11-03T19:08Z
 
 La fase de navegación quedó aprobada en 436. En el primer análisis de offline se identificó una limpieza duplicada/prematura de `pruneOfflineFiles` al refrescar `/api/bootstrap`, además de la limpieza segura al completar sincronización. Se **retiró la primera** y conservó **la segunda como única**. Commit `25e1f4e`, **CI 53/53 y 2/2 jobs**, Worker **437 publicado** a 100 %; 436 queda como rollback. **Pendiente QA físico 437 y monitorizar persistencia 2–3 días.** [Acta fase offline](12-OFFLINE-CACHE-AUDITORIA-20261103.md).
