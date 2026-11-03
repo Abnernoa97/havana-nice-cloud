@@ -28,6 +28,58 @@ function fnv64(source) {
 
 test('CSS extraction preserves the complete original stylesheet unchanged, in order', () => {
   const currentCss = cssPaths.map(read).join('');
+  // Orphan class styles absent from all 52 PWA, Worker, Android and public runtime files.
+  assert.doesNotMatch(currentCss, /\.hero\b|\.capacity\b/);
+  const removedLegacyClassEdits = [
+    {
+      "offset": 529,
+      "before": ".gate small,\n.hero small,\n.capacity span,\n.title small,",
+      "after": ".gate small,\n.title small,"
+    },
+    {
+      "offset": 709,
+      "before": ".gate h1,\n.hero h1,\nh2,\n.capacity strong {",
+      "after": ".gate h1,\nh2 {"
+    },
+    {
+      "offset": 825,
+      "before": ".gate h1,\n.hero h1 {",
+      "after": ".gate h1 {"
+    },
+    {
+      "offset": 911,
+      "before": ".gate p,\n.hero p,\n.modal p {",
+      "after": ".gate p,\n.modal p {"
+    },
+    {
+      "offset": 1700,
+      "before": ".capacity {\n  padding: 35px 0;\n}\n\n.capacity strong {\n  display: block;\n  margin: 8px 0;\n  font-size: 48px;\n}\n\n.capacity em {\n  color: #777;\n  font-size: 12px;\n  font-style: normal;\n}\n\n",
+      "after": ""
+    },
+    {
+      "offset": 15154,
+      "before": ".gate h1,\n.hero h1,\n.publicHero h1,\n.capacity strong {",
+      "after": ".gate h1,\n.publicHero h1 {"
+    },
+    {
+      "offset": 15279,
+      "before": ".gate small,\n.hero small,\n.publicHero > small,",
+      "after": ".gate small,\n.publicHero > small,"
+    },
+    {
+      "offset": 16698,
+      "before": ".gate p,\n.hero p,\n.publicBody p {",
+      "after": ".gate p,\n.publicBody p {"
+    }
+  ];
+  let cssBeforeLegacyRemoval = currentCss;
+  for (const edit of removedLegacyClassEdits) {
+    assert.equal(cssBeforeLegacyRemoval.slice(edit.offset, edit.offset + edit.after.length), edit.after);
+    cssBeforeLegacyRemoval =
+      cssBeforeLegacyRemoval.slice(0, edit.offset) +
+      edit.before +
+      cssBeforeLegacyRemoval.slice(edit.offset + edit.after.length);
+  }
   // Restore only audited orphan selectors from the earlier shared legacy palette.
   // Offsets refer to the last approved, byte-preserved source before this removal.
   const auditedSharedEdits = [
@@ -112,7 +164,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       "after": ".status.success {"
     }
   ];
-  let cleaned = currentCss;
+  let cleaned = cssBeforeLegacyRemoval;
   for (const edit of auditedSharedEdits) {
     assert.equal(cleaned.slice(edit.offset, edit.offset + edit.after.length), edit.after, 'Only a verified orphan selector may change');
     cleaned = cleaned.slice(0, edit.offset) + edit.before + cleaned.slice(edit.offset + edit.after.length);

@@ -41,8 +41,6 @@ button:disabled {
 }
 
 .gate small,
-.hero small,
-.capacity span,
 .title small,
 article small,
 .modal small,
@@ -54,22 +52,18 @@ article small,
 }
 
 .gate h1,
-.hero h1,
-h2,
-.capacity strong {
+h2 {
   font-family: Georgia, 'Times New Roman', serif;
   font-weight: 400;
 }
 
-.gate h1,
-.hero h1 {
+.gate h1 {
   margin: 7px 0;
   font-size: 38px;
   letter-spacing: 0.16em;
 }
 
 .gate p,
-.hero p,
 .modal p {
   margin: 0;
   color: #999;
@@ -130,22 +124,6 @@ h2,
 
 h2 {
   margin: 5px 0 14px;
-}
-
-.capacity {
-  padding: 35px 0;
-}
-
-.capacity strong {
-  display: block;
-  margin: 8px 0;
-  font-size: 48px;
-}
-
-.capacity em {
-  color: #777;
-  font-size: 12px;
-  font-style: normal;
 }
 
 .status {
@@ -964,16 +942,13 @@ body {
 .tileMeta b,
 .modal h2,
 .gate h1,
-.hero h1,
-.publicHero h1,
-.capacity strong {
+.publicHero h1 {
   color: var(--hn-text) !important;
 }
 
 .tileMeta small,
 .modal small,
 .gate small,
-.hero small,
 .publicHero > small,
 .dockItem small,
 .publicFooter a,
@@ -1046,7 +1021,6 @@ article,
 
 .modal p,
 .gate p,
-.hero p,
 .publicBody p {
   color: var(--hn-muted) !important;
 }
