@@ -180,6 +180,22 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Pendiente para cerrar fase D:** verificar coherencia de cuota cuando existen recibos/caché huérfanos, interrupciones del proceso entre confirmaciones en dos almacenes diferentes y pruebas reales de cancelación/almacenamiento lleno en dispositivos. Cache Storage e IndexedDB no proporcionan transacción compartida ni garantía absoluta de retención ante expulsión del sistema operativo.
 
+## Fase D · contabilidad de cuotas tras expulsión de caché
+
+**Fallo identificado:** `runOfflinePhotoSync` reservaba capacidad sumando `receipt.bytes` de *todos* los recibos de IndexedDB, incluso cuando el navegador ya había expulsado las imágenes de Cache Storage. El cálculo podía informar falsamente un límite completo e impedir recuperar las fotos ausentes. Además, al sustituir un recibo cuyo cuerpo había desaparecido, las dos comprobaciones de presupuesto restaban sus bytes aunque ya no ocuparan espacio. Recibos malformados podían contaminar la suma con valores negativos o NaN.
+
+**Corrección de una única responsabilidad:** el presupuesto reutiliza el índice de `cache.keys()` que el sincronizador **ya lee** y usa una sola función pura `accountedOfflineReceiptBytes` en `src/offline.ts`, compartida con la regla existente `isPreparedOfflineReceipt`. Solo suma bytes enteros positivos, dentro del máximo permitido, cuando la URL está físicamente presente. Se utiliza el mismo valor `previouslyAccounted` en prevalidación, verificación del tamaño real y actualización tras commit. Un recibo con cuerpo expulsado cuenta cero hasta que se recupere; versiones anteriores todavía presentes continúan contando. **No se borran fotos ni recibos y no se crean almacenes ni motor alternativo.**
+
+**Limitación:** la contabilidad es de **recibos válidos con cuerpo identificado**, no un censo exacto del consumo del navegador: imágenes huérfanas sin recibo siguen sujetas a la cuota real de Cache Storage/IndexedDB del sistema operativo. Tampoco se prometen garantías de persistencia de 2–3 días sin QA real. Cualquier excepción de cuota física conserva el comportamiento de sincronización parcial.
+
+## Protocolo de publicación acordado · fases A–F
+
+**Límite de acumulación:** concluir D (escrituras, cuota, recibos), auditar/corregir E (Service Worker) y realizar F (integración). Después **congelar alcance**: no incorporar mejoras ajenas al problema offline, CSS ni funciones nuevas a la candidata. Mantener `main` como única línea; usar commit de referencia y versión etiquetada, no otra rama paralela ni un paquete mezclado de cambios opacos.
+
+**Publicación controlada:** (1) CI completo del commit exacto, revisión de migración y compatibilidad con snapshots 1.1.13, plan de reversión hacia Worker 437 y respaldo de su configuración; (2) despliegue **coordinado** de frontend PWA y Worker que comparten `catalogIntegrity`, porque desplegarlos por separado rompe la ruta de catálogo; (3) prueba limitada en dispositivo y sesión real con listado, visualización, cuenta, offline, reconexión y borrado explícito; (4) comprobaciones de estabilidad y retención **durante 2–3 días** antes de declarar incidencia resuelta; (5) autorización de ampliación y cierre. Si una compuerta falla, detener el avance, identificar el commit/regresión y revertir con el plan probado. No confundir la prueba sintética de GitHub con una prueba real en teléfonos.
+
+**Regla de publicación:** ninguna publicación pública ni actualización del APK 1.1.13 está autorizada por el simple hecho de aprobar CI. El avance entre compuertas y la reversión se verifican de forma explícita. La versión 437 sigue publicada mientras se desarrolla.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.

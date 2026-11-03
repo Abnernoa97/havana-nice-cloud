@@ -161,6 +161,28 @@ export function versionFor(item: OfflineMedia) {
  * oversized receipt. The gallery's existing read-only viewer validates bytes
  * and account authorization separately.
  */
+/**
+ * Budget only the receipts whose physical Cache Storage copy is still present.
+ * Browser eviction can leave IndexedDB receipts without bodies for days.
+ * Missing/malformed receipts are *not* proof of physical occupancy; unknown
+ * orphan cache entries remain subject to the browser's own storage quota.
+ * No cache deletion, mutation or extra cache scan is performed.
+ */
+export function accountedOfflineReceiptBytes(
+  receipt: Pick<StoredEntry, 'url' | 'bytes'> | undefined,
+  cachedUrls: ReadonlySet<string>,
+  baseHref: string,
+): number {
+  if (!receipt || typeof receipt.url !== 'string' ||
+      !Number.isSafeInteger(receipt.bytes) ||
+      receipt.bytes < 1 || receipt.bytes > MAX_RESPONSE) return 0;
+  try {
+    return cachedUrls.has(new URL(receipt.url, baseHref).href) ? receipt.bytes : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export function isPreparedOfflineReceipt(
   item: OfflineMedia,
   kind: 'thumbnail' | 'preview',
@@ -172,9 +194,7 @@ export function isPreparedOfflineReceipt(
     receipt.id === idFor(item, kind) &&
     receipt.version === versionFor(item) &&
     receipt.url === offlinePhotoUrl(item, kind) &&
-    Number.isSafeInteger(receipt.bytes) &&
-    receipt.bytes >= 1 && receipt.bytes <= MAX_RESPONSE &&
-    cachedUrls.has(new URL(receipt.url, baseHref).href));
+    accountedOfflineReceiptBytes(receipt, cachedUrls, baseHref) > 0);
 }
 function networkPolicyAllowsAuto() {
   const nav = navigator as Navigator & { connection?: { type?: string; saveData?: boolean } };
@@ -382,9 +402,12 @@ export async function runOfflinePhotoSync(
   const entries = new Map((await allEntries()).map(x=>[x.id,x]));
   // Start with every thumbnail so the WHOLE gallery becomes useful first.
   const tasks = (['thumbnail','preview'] as const).flatMap(kind => photos.map(item => ({ item, kind })));
-  // Track ALL stored receipts against the configured cap, including stale
-  // versions, so the limit never silently grows during repeated syncs.
-  let bytes = [...entries.values()].reduce((total,x)=>total+x.bytes,0);
+  // Browser eviction can remove image bodies while leaving IndexedDB receipts.
+  // Count only present physical copies: no false full-library quota after eviction.
+  // Still account for stale versions when their bodies remain on this device.
+  let bytes = [...entries.values()].reduce(
+    (total, record) => total + accountedOfflineReceiptBytes(record, cachedUrls, location.href), 0,
+  );
   // Count only verified copies of the current version. Include existing copies
   // so pausing and resuming does not reset the live photo counters.
   let thumbnailsReady = 0, previewsReady = 0, storedBytes = 0;
@@ -418,6 +441,7 @@ export async function runOfflinePhotoSync(
     if (signal.aborted) return { completed: false, errors };
     const {item,kind} = task, id = idFor(item,kind), url = offlinePhotoUrl(item,kind);
     const current = entries.get(id);
+    const previouslyAccounted = accountedOfflineReceiptBytes(current, cachedUrls, location.href);
     try {
       if (isPreparedOfflineReceipt(item, kind, current, cachedUrls, location.href)) {
         // One verified receipt/copy pair. No repeat Google Drive download.
@@ -433,7 +457,7 @@ export async function runOfflinePhotoSync(
         }
         const reported = Number(response.headers.get('content-length') || 0);
         if (reported > MAX_RESPONSE) throw Error('offline_media_too_large');
-        if (reported && bytes - (current?.bytes || 0) + reported > settings.maxBytes) {
+        if (reported && bytes - previouslyAccounted + reported > settings.maxBytes) {
           outOfSpace = true;
         } else {
           const blob = await limitedImageBlob(response, MAX_RESPONSE);
@@ -441,7 +465,7 @@ export async function runOfflinePhotoSync(
           if (blob.size > MAX_RESPONSE || !blob.type.startsWith('image/')) {
             throw Error('offline_invalid_image');
           }
-          if (bytes - (current?.bytes || 0) + blob.size > settings.maxBytes) {
+          if (bytes - previouslyAccounted + blob.size > settings.maxBytes) {
             outOfSpace = true;
           } else {
             if (signal.aborted) return { completed: false, errors };
@@ -459,7 +483,7 @@ export async function runOfflinePhotoSync(
             if (!saved) return { completed: false, errors };
             cachedUrls.add(new URL(url, location.href).href);
             if (current && current.url !== url) await cache.delete(current.url);
-            bytes += blob.size - (current?.bytes || 0);
+            bytes += blob.size - previouslyAccounted;
             entries.set(id, receipt);
             // Count only after BOTH Cache Storage and IndexedDB have confirmed.
             storedBytes += blob.size;

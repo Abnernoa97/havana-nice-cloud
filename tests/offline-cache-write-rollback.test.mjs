@@ -7,7 +7,7 @@ import test from 'node:test';
 // No accounts, browser IndexedDB, Drive, worker deployments or private photos.
 const source = readFileSync(new URL('../src/offline.ts', import.meta.url), 'utf8');
 const js = stripTypeScriptTypes(source, {mode:'strip'});
-const {storeOfflineCacheCopyWithRollback, limitedImageBlob, planOfflineReconciliation, isPreparedOfflineReceipt} = await import(
+const {storeOfflineCacheCopyWithRollback, limitedImageBlob, planOfflineReconciliation, isPreparedOfflineReceipt, accountedOfflineReceiptBytes} = await import(
   'data:text/javascript;base64,' + Buffer.from(js).toString('base64')
 );
 function fakeCache(pairs = {}) {
@@ -334,4 +334,39 @@ test('abort during asynchronous Cache Storage write restores previous verified b
   assert.equal(commits,0);
   assert.equal(await (await cache.match(url)).text(),'old');
   assert.equal(writes,2,'new write followed by restoration, no new cache');
+});
+
+test('quota accounting excludes evicted receipts without deleting or rewriting them',()=>{
+  const url='/api/media/prepared/preview?v=v1';
+  const receipt={url,bytes:2_000_000,version:'v1'};
+  const all=new Set(['https://havana.test'+url]);
+  assert.equal(accountedOfflineReceiptBytes(receipt,all,'https://havana.test/'),2_000_000);
+  assert.equal(accountedOfflineReceiptBytes(receipt,new Set(),'https://havana.test/'),0);
+  assert.equal(receipt.bytes,2_000_000,'offline receipt remains untouched');
+});
+
+test('quota accounting includes stale-but-present copies until replaced',()=>{
+  const url='/api/media/past/preview?v=old';
+  const receipt={url,bytes:500_000};
+  const copies=new Set(['https://havana.test'+url]);
+  assert.equal(accountedOfflineReceiptBytes(receipt,copies,'https://havana.test/'),500_000);
+});
+
+test('quota accounting cannot be poisoned by malformed legacy byte values',()=>{
+  const url='/api/media/legacy/thumbnail';
+  const cache=new Set(['https://havana.test'+url]);
+  for(const bytes of [0,-1,NaN,Infinity,-Infinity,1.5,15*1024*1024+1,'100']) {
+    assert.equal(accountedOfflineReceiptBytes({url,bytes},cache,'https://havana.test/'),0);
+  }
+  assert.equal(accountedOfflineReceiptBytes({url:'http://[',bytes:500},cache,'https://havana.test/'),0);
+});
+
+test('quota preflight, commit and already-prepared use the same physical accounting',()=>{
+  const sync=source.slice(source.indexOf('export async function runOfflinePhotoSync('));
+  assert.match(sync,/let bytes = \[\.\.\.entries\.values\(\)\]\.reduce\([\s\S]*accountedOfflineReceiptBytes\(record, cachedUrls, location\.href\)/);
+  assert.match(sync,/const previouslyAccounted = accountedOfflineReceiptBytes\(current, cachedUrls, location\.href\)/);
+  assert.equal((sync.match(/bytes - previouslyAccounted/g)||[]).length,2);
+  assert.match(sync,/bytes \+= blob\.size - previouslyAccounted;/);
+  assert.doesNotMatch(sync,/bytes - \(current\?\.bytes \|\| 0\)/);
+  assert.match(source,/accountedOfflineReceiptBytes\(receipt, cachedUrls, baseHref\) > 0/);
 });
