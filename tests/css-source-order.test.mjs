@@ -49,7 +49,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       "offset": 8829,
       "before": ".aiQualityEmpty b,\n.aiQualityEmpty small {\n  display: block;\n}\n\n",
       "after": "",
-      "postAnchor": "520px) {\n  .aiQualityRow"
+      "postAnchor": "@media (max-width: 520px"
     },
     {
       "path": "src/styles/drive-setup.css",
@@ -63,14 +63,14 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       "offset": 2606,
       "before": ".hnDriveSetupStep.completed .hnDriveSetupConfirm {\n  background: #eef9f2;\n  color: #2b7951;\n}\n\n",
       "after": "",
-      "postAnchor": "ck;\n  margin-top: 9px;\n "
+      "postAnchor": ".hnDriveSetupHint,\n.hnDr"
     },
     {
       "path": "src/styles/drive-setup.css",
       "offset": 2701,
       "before": ".hnDriveSetupHint,\n.hnDriveSetupError {",
       "after": ".hnDriveSetupError {",
-      "postAnchor": "24a43;\n}\n\n.hnDriveSetupS"
+      "postAnchor": "\n  display: block;\n  mar"
     }
   ];
   const cssBeforeFeatureCleanup = cssPaths.map((path) => {
