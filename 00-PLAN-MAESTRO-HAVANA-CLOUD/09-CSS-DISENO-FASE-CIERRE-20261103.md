@@ -1,5 +1,14 @@
 # HAVANA CLOUD · Fase activa 1 — CSS y diseño (cierre al 100 %)
 
+## QA del propietario · HAVANA CLOUD 434 · 2026-11-03T11:00Z
+
+**Resultado de prueba física reportado por el propietario: «Todo bien».** Se registró después de publicar la versión **434** (UUID `b079a70b-f4e4-4d90-92a2-20533cfb4bc5`) al **100 % del tráfico**. En consulta independiente, Cloudflare confirmó que continúa activa con el deployment `2b4dfdb3-6d50-4f5e-8a3b-bbd1cb1d468a`.
+
+- **Estado del paquete:** código, compilación, CI y aprobación física general del usuario **satisfactorios**. **434 pasa a ser la nueva línea base aceptada**; 432 queda disponible para reversión histórica.
+- **Alcance de la aceptación:** el usuario reportó éxito general, pero no especificó resultados individualizados por equipo/escenario. No afirmar QA completo de Samsung, Vivo, iPhone PWA, escritorio, lectores de pantalla u offline en esta ronda.
+- **Cierre CSS:** **todavía no certificar 100 % de diseño** por el solo informe general: restan comprobaciones visuales comparativas multidispositivo, accesibilidad y los estilos computados en estados principales. El inventario 40/40 hojas con consumidor y CI verde es suficiente para declarar **completa la reorganización estructural de este paquete**, no para garantizar ausencia de redundancia en toda cascada.
+- **Próximo criterio:** conservar 434 como versión funcional y trabajar exclusivamente en controles finales de CSS/diseño antes de empezar offline/caché. React/PWA/backend permanecen para después.
+
 ## Gran auditoría estructural y versión 434 · 2026-11-03
 
 **Usuario confirmó «Todo bien» en 432** (2026-11-03T10:33Z); registrarla como base aceptada. A petición de un avance muy grande, se reorganizaron módulos de galería, IA, visor, papelera y duplicados. **Worker 434 publicado al 100 %** (deployment `2b4dfdb3-6d50-4f5e-8a3b-bbd1cb1d468a`); 432 queda como rollback. **15 módulos CSS añadidos y 40/40 archivos con consumidores**, preservando exactamente las declaraciones y orden originales. [GitHub CI 41622149809](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41622149809): 2/2 jobs, 48/48 pruebas del primer job. **Necesario QA físico 434 y matriz multidispositivo para cerrar CSS al 100 %**. Informe detallado en [Acta de auditoría CSS](10-AUDITORIA-CSS-PAQUETE-GRANDE-20261103.md).

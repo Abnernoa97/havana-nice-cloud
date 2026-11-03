@@ -1,5 +1,10 @@
 # HAVANA CLOUD — Auditoría y paquete grande CSS · 2026-11-03
 
+## Aprobación física posterior · 2026-11-03T11:00Z
+
+**El propietario respondió «Todo bien» después de probar la versión 434**. La verificación de Cloudflare confirma que el deployment `2b4dfdb3-6d50-4f5e-8a3b-bbd1cb1d468a` sigue sirviendo la versión **434 al 100 %**. La referencia física aprobada más reciente pasa de 432 a **434**.
+
+La reorganización estructural y auditoría de fuentes quedaron aprobadas. **Permanece pendiente una matriz explícita de QA físico multidispositivo**, estados especiales, accesibilidad y estilos computados para declarar la fase CSS/diseño terminada al 100 %. No se han modificado archivos ejecutables de la app por esta anotación.
 ## Estado verificado
 
 **Versión 434 publicada:** Cloudflare deployment `2b4dfdb3-6d50-4f5e-8a3b-bbd1cb1d468a` creado el **2026-11-03T10:49:13.405904Z**. Cloudflare API confirmó **434 al 100 % del tráfico** (UUID `b079a70b-f4e4-4d90-92a2-20533cfb4bc5`). **Versión 432** (`4b44cf42-2aea-4a48-be9b-47a653de3764`) conservada como última versión con **«Todo bien»** del propietario (2026-11-03T10:33Z) y referencia para rollback.
