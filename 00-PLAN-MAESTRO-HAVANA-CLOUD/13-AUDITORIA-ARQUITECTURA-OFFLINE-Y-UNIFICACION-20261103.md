@@ -108,6 +108,13 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Pruebas previstas en el CI central:** ausencia de cuatro rutas legacy dentro de `loadPrivateData`, única escritura de catálogo, recuperador sin efectos destructivos, ruta fail-closed 401/403, aceptación 304 solo con snapshot verificado, además de las regresiones previas de ETag, cuotas, galería, offline y CSS. QA físico y prueba multisesión permanecen pendientes.
 
+## Fase C · CI aprobado y publicación retenida (última revisión)
+
+- [Refactor real `1bc5beaf`](https://github.com/Abnernoa97/havana-nice-cloud/commit/1bc5beaf115ff0ba22f5160ae6be5e88734c6bbb): `src/main.tsx` **100 líneas retiradas / 41 incorporadas (neto −59)**. Se eliminó el camino de cuatro consultas legacy a Google/Accounts/Folders/Media que podía poblar la galería sin `catalogIntegrity`. Un solo recuperador privado y de solo lectura sustituye las rutas de recuperación repetidas. Se agregaron pruebas a los suites centrales ya existentes, sin crear otro motor ni nueva base.
+- [GitHub Actions `41721298370`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41721298370): **2/2 jobs success**, incluidas pruebas de rutas de fallback, rechazo de respuestas 401/403, `304` no verificado, compilaciones TypeScript PWA/Worker, regresiones del catálogo/offline y QA CSS sintético.
+- Cloudflare, verificación posterior: **Worker 437 sigue en producción al 100 %**, sin publicar cambios; la APK 1.1.13 no se modificó y no se creó ninguna rama nueva (7 ramas GitHub en total). La depuración solo afecta la base `main`.
+- Riesgo residual: flujo de Worker antiguo y cliente nuevo **no deben publicarse por separado**; el nuevo contrato se debe desplegar conjuntamente. Además, una `200` estable con prueba correcta no distingue por sí sola una omisión silenciosa interna de almacenamiento de un borrado remoto legítimo. Para cerrar la fase C faltan pruebas integrales del orden de mutaciones concurrentes, migración/reapertura de snapshots antiguos y QA Samsung/iPhone en offline y reconexión.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
