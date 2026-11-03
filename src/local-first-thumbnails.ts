@@ -9,6 +9,7 @@
  */
 import {
   browserLocalCachePorts,
+  LOCAL_FIRST_MAX_IMAGE_BYTES,
   readVerifiedLocalPhoto,
   type LocalCacheReadPorts,
   type LocalPhotoAccess,
@@ -74,7 +75,7 @@ export async function readLocalPhotoObjectUrl(
   try {
     const blob = await result.response.blob();
     if (!blob.type.startsWith('image/') || !blob.size ||
-        blob.size > 15 * 1024 * 1024) {
+        blob.size > LOCAL_FIRST_MAX_IMAGE_BYTES) {
       return { status: 'miss', reason: 'invalid-image-blob' };
     }
     const create = options.createObjectUrl ?? (blobValue => URL.createObjectURL(blobValue));

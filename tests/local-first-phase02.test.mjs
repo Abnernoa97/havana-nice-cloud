@@ -25,6 +25,11 @@ assert.equal(urls.thumbnail,'/api/media/synthetic-photo-001/thumbnail');
 assert.equal(urls.preview,'/api/media/synthetic-photo-001/preview?v=2026-10-03T00%3A00%3A00Z');
 assert.equal(localPhotoReceiptId(image,'thumbnail'),'thumbnail:synthetic-photo-001');
 assert.equal(LOCAL_FIRST_MAX_IMAGE_BYTES,15*1024*1024);
+// Shared identity rules must also handle legacy versions and encoded keys.
+const legacy={...image,driveModifiedAt:null};
+assert.equal(localPhotoVersion(legacy),legacy.uploadedAt);
+assert.equal(localPhotoUrl({...legacy,key:'folder/photo + 1'},'thumbnail'),'/api/media/folder%2Fphoto%20%2B%201/thumbnail');
+assert.equal(localPhotoReceiptId(legacy,'preview'),'preview:synthetic-photo-001');
 
 const receiptFor = kind=>({
   id:localPhotoReceiptId(image,kind),

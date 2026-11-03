@@ -45,10 +45,10 @@ export interface OfflineProgress {
 type StoredEntry = { id: string; url: string; version: string; bytes: number; verifiedAt: string };
 type StoredSnapshot = { id: 'catalog'; data: OfflineSnapshot; savedAt: string; etag?: string };
 type StoredSettings = OfflineSettings & { id: 'settings'; lastSyncedAt: string | null };
-const DATABASE = 'hn-cloud-private-offline-v1';
-const CACHE = 'hn-cloud-private-photos-v1';
+export const DATABASE = 'hn-cloud-private-offline-v1';
+export const CACHE = 'hn-cloud-private-photos-v1';
 const DEFAULT_BYTES = 2 * 1024 * 1024 * 1024;
-const MAX_RESPONSE = 15 * 1024 * 1024; // Reject unexpected originals and huge bodies.
+export const MAX_RESPONSE = 15 * 1024 * 1024; // Reject unexpected originals and huge bodies.
 const DB_VERSION = 1;
 
 function requestValue<T>(request: IDBRequest<T>): Promise<T> {
@@ -144,10 +144,10 @@ export function offlinePhotoUrl(item: OfflineMedia, kind: 'thumbnail' | 'preview
   if (kind === 'thumbnail') return base;
   return base + '?v=' + encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1');
 }
-function idFor(item: OfflineMedia, kind: 'thumbnail' | 'preview') {
+export function idFor(item: OfflineMedia, kind: 'thumbnail' | 'preview') {
   return kind + ':' + item.key;
 }
-function versionFor(item: OfflineMedia) {
+export function versionFor(item: OfflineMedia) {
   return item.driveModifiedAt || item.uploadedAt || '1';
 }
 function networkPolicyAllowsAuto() {

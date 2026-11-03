@@ -1,0 +1,43 @@
+# HAVANA CLOUD · Auditoría de arquitectura offline/caché y unificación · 2026-11-03
+
+## Alcance verificado y decisiones
+Repositorio `Abnernoa97/havana-nice-cloud`; base auditada de `main`: `195190aa756b4d720f333ca0bdca7af8f9f4bcf2`. Se inspeccionaron `src/offline.ts`, `src/local-first-cache.ts`, `src/local-first-thumbnails.ts`, `src/offline-sync-guard.ts`, `src/offline-sync-coordination.ts`, `public/sw.js`, su integración en `src/main.tsx` y pruebas de fases 02–05 y de regresión reciente. No mezclar HAVANA NICE V2 ni Android nativo. Cloudflare Worker 437 es la última publicación verificada previa a esta auditoría; la APK oficial 1.1.13 permanece intacta.
+
+**Objetivo:** una sola *autoridad lógica* por responsabilidad y almacenamiento actual; no necesariamente un solo archivo. Tampoco usar la reducción de líneas como sustituto de corrección, velocidad, seguridad y comportamiento probado.
+
+## Mapa real del sistema
+1. `src/main.tsx`: recibe el catálogo autenticado, actualiza estado visual, guarda snapshot offline, agenda sincronización y permite logout/limpieza explícita. Es el coordinador de UI; no debe decidir por sí mismo qué bytes borrar.
+2. `src/offline.ts`: **motor único de escritura y sincronización**. IndexedDB `hn-cloud-private-offline-v1` almacena catálogo, configuración y recibos; Cache Storage `hn-cloud-private-photos-v1` almacena miniaturas y previews, no originales ni videos.
+3. `src/local-first-cache.ts`: **lector validado** de esos mismos recibos/bytes que exige opt-in, catálogo guardado, cuenta y versión, sin nueva base. Mantiene adaptador de lectura IDB que evita crear una DB al consultar; no debe duplicar el cálculo de identidad.
+4. `src/local-first-thumbnails.ts`: adaptación de respuesta validada a `blob:` para la galería, caché de manifiesto durante 12 s y liberación de URLs en UI. No es otro motor de almacenamiento.
+5. `public/sw.js`: otro contexto de ejecución, controla shell/navegación y fallback de imágenes con red fallida. **No debe mezclarse como si fuera una función TypeScript de la página**. Utiliza la misma Cache Storage, pero su lectura por URL no verifica el recibo ni la pertenencia de cuenta del lector local.
+6. `src/offline-sync-guard.ts` y `src/offline-sync-coordination.ts`: decisiones puras para evitar descargas automáticas redundantes y para esperar inactividad; son controles de planificación, no motores de fotos.
+
+## Duplicaciones reales detectadas
+- **D1 · Identidad repetida:** fórmula para versión, ID `thumbnail:key/preview:key` y URL versionada escrita por separado en `src/offline.ts` y `src/local-first-cache.ts`. Si una cambia y otra no, una copia válida se hace ilegible. **Primera unificación en esta misma etapa:** lector reutiliza funciones exportadas del motor y mantiene nombres públicos compatibles, sin volver a implementarlas.
+- **D2 · Parámetros repetidos:** nombre de IndexedDB, nombre de caché y límite de imagen 15 MiB repetidos como literales entre escritor, lector y visor. **Primera unificación:** lector/visor usan valores canónicos del motor. El SW clásico mantiene constantes de runtime separadas hasta diseñar su distribución; no se introduce bundler nuevo a ciegas.
+- **D3 · Lectura de IndexedDB fragmentada:** el escritor dispone de `openDb/getRecord`; el lector de `fromExistingOfflineDb`, que evita crear accidentalmente la base. **Parecidas, pero no intercambiables sin un contrato `createIfMissing` explícito**. Conservar ambas de momento evita cambiar seguridad en la primera fase.
+- **D4 · Reglas añadidas por casos:** `shouldHoldOfflineCopiesForEmptyCatalog`, `shouldPruneOfflineReceipt` y el `completed/errors` del sincronizador expresan partes de la política de limpieza. No son tres motores ni idénticas, pero necesitan un contrato único de reconciliación y una prueba de principio a fin.
+- **D5 · Validación de presencia:** `offlineProgress`, `runOfflinePhotoSync`, `readVerifiedLocalPhoto` y `offlinePhotoMatch` revisan caché de formas diferentes. La comprobación estadística, la lectura autorizada y el fallback de red pueden tener motivos distintos; deben compartir identidad/versión, no reemplazarse indiscriminadamente.
+
+## Riesgos de arquitectura que NO se resuelven simplemente quitando líneas
+- **R1 · Catálogo visual:** `loadPrivateData` guarda en IndexedDB un snapshot `/api/bootstrap` de forma inmediata y actualiza `mediaItems`. Un catálogo incompleto pero HTTP 200 puede sustituir el índice de navegación del dispositivo aun si `pruneOfflineFiles` ya conserva los bytes. Solución planeada: **validación/reconciliación de catálogo autenticado** con estado previo y mutaciones confirmadas, antes de promocionar snapshot e índice visible. Evitar revivir archivos borrados intencionalmente.
+- **R2 · Borrado remoto:** la ausencia de un ID no prueba eliminación; su conservación evita pérdida de bytes pero puede mantener ocupación local de archivos verdaderamente eliminados. Solución planeada: purga acotada a confirmación remota/mutación verificada y cuenta/versión, con opción de liberar copias manualmente. Sin heurísticas basadas en número o porcentaje de fotos.
+- **R3 · Dos almacenes no transaccionales entre sí:** un `cache.put` y un recibo IndexedDB no pueden confirmar en la misma transacción; una sustitución requiere secuencia y recuperación. Mantener rollback como **parte del único protocolo de escritura**, no otro motor que vigile al primero. Probar cancelación antes/durante/después de la escritura y errores de cuota/IDB.
+- **R4 · Service Worker distinto del lector validado:** bajo error de red, `offlinePhotoMatch` solo busca URL. Falta verificar política de opt-in, recibo/versión y vínculo de cuenta en el fallback. Esto merece un diseño de control de acceso que funcione también sin red y no replique incorrectamente el de React.
+- **R5 · Retención física:** Cache Storage e IndexedDB pueden ser expulsados por Android/iOS si no se concede persistencia. No prometer que ninguna implementación impide la política del sistema operativo.
+
+## Plan técnico de unificación, por fases cerrables
+- [x] **Fase A — inventario, diagnóstico y contrato de identidad único:** localizar fuentes de verdad, retirar cálculos de versión/ID/URL duplicados y valores de caché duplicados en el contexto TypeScript. Verificar CI.
+- [ ] **Fase B — política central de vida útil de una copia:** decidir claramente `conservar`, `actualizar`, `invalidar confirmado`, `pendiente de verificación` en base a prueba de catálogo completo y mutación confirmada. Sustituir los guards fragmentarios por decisiones de esa misma política; no crear capa adicional permanente.
+- [ ] **Fase C — catálogo recuperable:** proteger snapshot, lista visible e índice de fotos ante respuestas temporales incompletas, sin mezclar permisos ni recuperar una eliminación legítima.
+- [ ] **Fase D — protocolo único de commit físico:** auditar descarga, tamaño/imagen, Cache Storage, recibo IDB, cancelación, rollback, contadores/bytes y cuota como una sola operación idempotente.
+- [ ] **Fase E — Service Worker y visores:** auditar coincidencia URL+recibo+cuenta, seguridad de falla 401/403/404, shell con hash, cache invalidation sin borrar privados; mantener SW separado por runtime.
+- [ ] **Fase F — aceptación:** pruebas integrales y de regresión con catálogos íntegros/vacíos/parciales, varias cuentas, 304/401, offline/online, interrupción, cuota, borrado confirmado y reconexión; compilación y QA visual, y después QA físico Samsung/iPhone y persistencia 2–3 días. Solo entonces publicación controlada.
+
+## Política fija
+- Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
+- Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
+- Nada de borrado masivo por catálogo incompleto, sin tocar originales de Drive.
+- Conservar las pruebas sintéticas que demuestran errores reales; borrar helpers y códigos redundantes **solo cuando sus responsabilidades se sustituyan** y las pruebas sigan pasando.
+- No publicar automáticamente. El cumplimiento en producción y la retención real requieren QA independiente.

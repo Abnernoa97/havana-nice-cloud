@@ -1,10 +1,9 @@
 /**
- * HAVANA CLOUD 3 — Phase 02: safe local-first photo cache read contract.
+ * HAVANA CLOUD — safe local-first photo cache read contract.
  *
- * This is deliberately NOT wired into the gallery or Service Worker yet.
- * It reads the EXISTING Smart Offline Sync IndexedDB receipts and Cache Storage
- * entries without creating another cache, downloading media or altering files.
- * Phase 03 will integrate the contract with authenticated page/SW requests.
+ * Used by the gallery through local-first-thumbnails.ts. The Service Worker
+ * is a separate browser runtime and is audited separately.
+ * Reads EXISTING Smart Offline Sync receipts and Cache Storage; no new cache.
  *
  * IMPORTANT: metadata/catalog access is not an authentication substitute.
  * Online callers must only supply a record from a server-authenticated catalog
@@ -12,9 +11,13 @@
  * authorized opt-in snapshot saved on this same device.
  */
 
-export const LOCAL_FIRST_DB = 'hn-cloud-private-offline-v1';
-export const LOCAL_FIRST_CACHE = 'hn-cloud-private-photos-v1';
-export const LOCAL_FIRST_MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+import { DATABASE, CACHE, MAX_RESPONSE, idFor, versionFor, offlinePhotoUrl } from './offline';
+
+// Reuse the canonical writer's schema and identity, rather than maintaining
+// a second set of copy-pasted constants that could drift after an update.
+export const LOCAL_FIRST_DB = DATABASE;
+export const LOCAL_FIRST_CACHE = CACHE;
+export const LOCAL_FIRST_MAX_IMAGE_BYTES = MAX_RESPONSE;
 
 export type LocalPhotoKind = 'thumbnail' | 'preview';
 export interface LocalPhotoRecord {
@@ -58,20 +61,11 @@ export type LocalPhotoLookup =
   | { status: 'hit'; response: Response }
   | { status: 'unauthorized' | 'unsupported' | 'not-prepared' | 'stale' | 'missing' | 'unavailable' };
 
-export function localPhotoVersion(item: LocalPhotoRecord): string {
-  return item.driveModifiedAt || item.uploadedAt || '1';
-}
-
-export function localPhotoReceiptId(item: LocalPhotoRecord, kind: LocalPhotoKind): string {
-  return kind + ':' + item.key;
-}
-
-/** Must match src/offline.ts offlinePhotoUrl() byte-for-byte. */
-export function localPhotoUrl(item: LocalPhotoRecord, kind: LocalPhotoKind): string {
-  const base = '/api/media/' + encodeURIComponent(item.key) + '/' + kind;
-  return kind === 'thumbnail' ? base
-    : base + '?v=' + encodeURIComponent(localPhotoVersion(item));
-}
+// Public compatibility names for callers/tests, but all computations now
+// use exactly the same implementations as the offline download writer.
+export const localPhotoVersion = versionFor;
+export const localPhotoReceiptId = idFor;
+export const localPhotoUrl = offlinePhotoUrl;
 
 export function sameLocalPhotoVersion(a: LocalPhotoRecord, b: LocalPhotoRecord): boolean {
   return a.key === b.key &&
