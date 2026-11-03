@@ -8214,12 +8214,14 @@ function App() {
                                           disabled={cleaning}
                                         >
                                           <span className="aiInlineDuplicateThumb">
+{item.mimeType.startsWith('audio/') ? <AudioFileArtwork /> : (
                                             <img
                                               src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
                                               alt=""
                                               loading="lazy"
                                               decoding="async"
                                             />
+                                            )}
                                             {item.mimeType.startsWith('video/') && <i>▶</i>}
                                           </span>
                                           <span className="aiInlineDuplicateMeta">
@@ -8701,12 +8703,14 @@ function App() {
                           : selected ? 'Quitar selección' : 'Seleccionar archivo'}
                       >
                         <span className="aiReviewPreview">
+{item.mimeType.startsWith('audio/') ? <AudioFileArtwork /> : (
                           <img
                             src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
                             alt=""
                             loading="lazy"
                             decoding="async"
                           />
+                          )}
                           {item.mimeType.startsWith('video/') && <i>▶</i>}
                           <em>{selected || isProtected ? '✓' : ''}</em>
                         </span>
@@ -8714,7 +8718,7 @@ function App() {
                         <span className="aiReviewPrimary">
                           <b>{item.name}</b>
                           <small>
-                            {item.mimeType.startsWith('video/') ? 'VIDEO' : 'FOTO'} · {formatFileSize(item.size)}
+                            {item.mimeType.startsWith('audio/') ? 'AUDIO' : item.mimeType.startsWith('video/') ? 'VIDEO' : 'FOTO'} · {formatFileSize(item.size)}
                           </small>
                           <span>
                             {isProtected && <i className="aiProtectedBadge">CONSERVAR · COPIA PROTEGIDA</i>}
@@ -8863,12 +8867,14 @@ function App() {
                                   disabled={cleaning}
                                 >
                                   <span className="duplicateThumb">
+{item.mimeType.startsWith('audio/') ? <AudioFileArtwork /> : (
                                     <img
                                       src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
                                       alt=""
                                       loading="lazy"
                                       decoding="async"
                                     />
+                                    )}
                                     {item.mimeType.startsWith('video/') && <i>▶</i>}
                                   </span>
                                   <span className="duplicateCopyMeta">
