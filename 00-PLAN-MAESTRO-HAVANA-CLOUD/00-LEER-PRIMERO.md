@@ -1,5 +1,7 @@
 # 00 · PLAN MAESTRO ÚNICO — HAVANA CLOUD
 
+**CORTE CSS GRAN PAQUETE · 2026-11-03:** **Worker 434 en producción al 100 %**, deployment `2b4dfdb3-6d50-4f5e-8a3b-bbd1cb1d468a`; anterior **432 con «Todo bien»** del propietario. Se reorganizaron cinco bloques CSS grandes sin modificar ninguna declaración ni cascada, **15 módulos adicionales**, todos los **40 CSS con consumidor comprobado**, CI 48/48 regresiones y 2/2 jobs green, Cloudflare Build success. **Pendiente QA físico de 434**: no declarar todavía el 100 % de diseño y no iniciar offline/caché. [Acta, pruebas, inventario y criterios](10-AUDITORIA-CSS-PAQUETE-GRANDE-20261103.md).
+
 **PRODUCCIÓN ACTUAL (verificada 2026-11-03 10:08 UTC):** Cloudflare Worker **431** publicado al **100 %** (deployment `573155bd-ad88-4152-8d5f-8266d05d6833`), versión anterior **427** recuperable. Se mantiene el mecanismo seguro `npx wrangler versions upload` en Builds y promoción manual por versión. Nuevo criterio operativo autorizado por el propietario: **lotes CSS pequeños + CI aprobada + publicación explícita + QA físico antes de seguir**; no acumular más cambios sin poder comprobarlos en la aplicación. **La publicación 431 NO sustituye el QA físico pendiente**. Ver [fase CSS](09-CSS-DISENO-FASE-CIERRE-20261103.md).
 
 ## PRIORIDAD OPERATIVA VIGENTE · 2026-11-03 — FASES DE UN MÓDULO A LA VEZ

@@ -1,5 +1,9 @@
 # HAVANA CLOUD · Fase activa 1 — CSS y diseño (cierre al 100 %)
 
+## Gran auditoría estructural y versión 434 · 2026-11-03
+
+**Usuario confirmó «Todo bien» en 432** (2026-11-03T10:33Z); registrarla como base aceptada. A petición de un avance muy grande, se reorganizaron módulos de galería, IA, visor, papelera y duplicados. **Worker 434 publicado al 100 %** (deployment `2b4dfdb3-6d50-4f5e-8a3b-bbd1cb1d468a`); 432 queda como rollback. **15 módulos CSS añadidos y 40/40 archivos con consumidores**, preservando exactamente las declaraciones y orden originales. [GitHub CI 41622149809](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41622149809): 2/2 jobs, 48/48 pruebas del primer job. **Necesario QA físico 434 y matriz multidispositivo para cerrar CSS al 100 %**. Informe detallado en [Acta de auditoría CSS](10-AUDITORIA-CSS-PAQUETE-GRANDE-20261103.md).
+
 ## CSS galería — Worker 432 publicado · 2026-11-03T10:27:15Z
 
 - **Código:** commit [`784eb32`](https://github.com/Abnernoa97/havana-nice-cloud/commit/784eb32b8cc379c1e023fe9fd2662e4619385db2); división byte a byte idéntica de 1,366 líneas de `gallery-interactions.css` en cinco módulos por responsabilidad. `main.tsx` solo cambia imports CSS y las pruebas sus rutas de archivos; no se modificó lógica React ni backend, ni declaraciones CSS.
