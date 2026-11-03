@@ -1,0 +1,58 @@
+# 08 · Auditoría de borradores Releases y publicación automática — HAVANA CLOUD
+
+**Corte verificado:** 2026-11-03 (UTC). **Solo lectura para Releases, PR y Cloudflare**. No se eliminó ninguna Release ni APK, no se fusionaron ramas, no se publicó voluntariamente código y no se modificó Android.
+
+## Inventario actual de GitHub
+
+- Repositorio: `Abnernoa97/havana-nice-cloud`. `main` auditado antes de este registro: `0c130914b0bf28b0500323bf95e22f7f9c08d787`.
+- **13 Releases en borrador** y **14 APK adjuntos**: 89.72 MiB en total.
+- **2 borradores protegidos**, con 3 APK (20.41 MiB): PR #39 NATIVO LAB y PR #36 subida Android. Son reservas con referencia de trabajo; **NO ELIMINAR**.
+- **11 borradores candidatos a retirada**: 11 APK, 69.31 MiB. La clasificación **no equivale a autorización ni ejecución de eliminación**. Revisar si se requieren APK de comparación antes de borrarlas.
+- **2 Releases publicadas, excluidas del lote**: `android-latest` ID 405076822 y `android-diagnostic` ID 405512205. No son la certificación de la instalación Android 1.1.13.
+- La Release temporal **Audio Google Drive — prueba privada** mostrada en una captura del usuario **ya no está en la lista**, pero esta auditoría no efectuó su borrado ni puede certificar quién la retiró.
+- El conector GitHub disponible **no ofrece borrar Releases**, de modo que **0 de las 13 fueron eliminadas físicamente** en este corte.
+
+| Release ID | Nombre registrado | APK | Decisión |
+|---|---|---:|---|
+| 419811609 | HAVANA CLOUD NATIVO LAB · PR39 · BORRADOR PRIVADO | 2 | **CONSERVAR** — PR #39 |
+| 418669493 | Native Gallery 01 LAB - 5d702854e62f (UNPUBLISHED) | 1 | **CANDIDATO** — borrador aislado |
+| 418798354 | Android Native Engine 01 / TEST ONLY / df485de8f011 (UNPUBLISHED) | 1 | **CANDIDATO** — borrador aislado |
+| 418802101 | Android Native Engine 01 / TEST ONLY / cd59f4cee727 (UNPUBLISHED) | 1 | **CANDIDATO** — borrador aislado |
+| 418796784 | Android Native Engine 01 / TEST ONLY / 907d7d7b357f (UNPUBLISHED) | 1 | **CANDIDATO** — borrador aislado |
+| 418779210 | Android Native Engine 01 / TEST ONLY / 900e3092ee9d (UNPUBLISHED) | 1 | **CANDIDATO** — borrador aislado |
+| 418801318 | Android Native Engine 01 / TEST ONLY / 7c55bed5add4 (UNPUBLISHED) | 1 | **CANDIDATO** — borrador aislado |
+| 418802965 | Android Native Engine 01 / TEST ONLY / 3e28c3047305 (UNPUBLISHED) | 1 | **CANDIDATO** — borrador aislado |
+| 418801777 | Android Native Engine 01 / TEST ONLY / 306185c81eb5 (UNPUBLISHED) | 1 | **CANDIDATO** — borrador aislado |
+| 418799079 | Android Native Engine 01 / TEST ONLY / 1c54608aae4b (UNPUBLISHED) | 1 | **CANDIDATO** — borrador aislado |
+| 418796156 | Android Native Engine 01 / TEST ONLY / 19b5a8f198b0 (UNPUBLISHED) | 1 | **CANDIDATO** — borrador aislado |
+| 415081104 | HAVANA CLOUD - subida segura - APK privada | 1 | **CONSERVAR** — PR #36 |
+| 411368416 | HAVANA CLOUD HOME - APK privada de prueba | 1 | **CANDIDATO** — borrador aislado |
+
+### Estado de PR y ramas (corte de API, no de documentos antiguos)
+
+- **3 PR abiertos y en borrador:** #39 (NATIVO LAB), #36 (recuperación de subidas Android) y #14 (reconexión de vídeo).
+- **#35 audio Drive**: cerrado sin merge el 2026-11-03T04:23:40Z. **#67 arrastre de álbumes**: cerrado sin merge el 2026-11-03T04:11:57Z.
+- **7 ramas visibles en GitHub:** `main`, `ai-picker-indexing-performance`, `android-duplicate-safe`, `experimental-android-video-reconnect-20261012`, `feature/android-native-gallery-engine-01-20261020`, `fix-native-upload-recovery-20261016` y `gen2-havana-cloud-home-plan-20261013`.
+- Los conteos **5 PR / 44 ramas** en otras secciones del plan maestro son históricos y no describen el estado actual. No reabrir las propuestas canceladas.
+
+## Hallazgo crítico: `main` sí desencadena producción en Cloudflare
+
+El workflow de GitHub Actions `HAVANA CLOUD · Main quality gate (NO DEPLOY)` es de validación, **pero NO controla las publicaciones de Cloudflare**.
+
+**Configuración observada en Cloudflare Workers Builds:**
+- Rama incluida: `main`. Origen: `push_event`. Compilar: `npm run build`. Publicar: `npx wrangler deploy`.
+- Incluye cambios de código (`path_includes=["*"]`) y excluye rutas `00-PLAN-MAESTRO-HAVANA-CLOUD/*`, `.github/*`, `*.md` y `tests/*`.
+- **Último despliegue verificado:** 2026-11-03T08:50:57.773955Z, ID `0954d5bb-762b-4332-aec6-d343578e2858`, versión Worker **427**, ID `de1250b7-22c4-45c3-97b7-6ae9f971ac45` al **100 %**.
+- El build identificado fue activado por `main` SHA **`e0f375a9a00a8e7ae6fb3c2a709572f9de3dd15e`**, compiló y publicó correctamente en Cloudflare, aunque su validación GitHub Actions falló por una prueba mal escrita.
+- El siguiente SHA `0c130914b0bf28b0500323bf95e22f7f9c08d787` corrigió solo un archivo de pruebas y GitHub Actions terminó **success**: [run 41606362822](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41606362822). Esto **no implica un redeploy**, pues `tests/*` está excluido del trigger.
+- Por ello las frases previas «cambios en `main`, sin desplegar» **son falsas para commits de código**. La versión Android **instalada** 1.1.13 no se sobrescribe por un Worker deployment, pero la PWA y las respuestas del Worker sí pueden variar.
+
+## Regla de seguridad a partir de este hallazgo
+
+1. **No seguir escribiendo `src/`, `worker/`, `public/` ni otros archivos desplegables en `main`** sin definir primero un control de publicación y comprobar el impacto de las versiones ya desplegadas.
+2. No interpretar «NO DEPLOY» de GitHub Actions como desactivación de Cloudflare Builds.
+3. No borrar/releases de #39 o #36, ni su fuente, por formar parte de reservas expresas. Los demás borradores quedan solo identificados para una operación futura con permiso real de borrado.
+4. No hacer rollback, desactivar el trigger ni desplegar otra versión sin una decisión explícita sobre producción y QA. Inspeccionar el estado con herramientas de solo lectura.
+5. Antes de nuevos cambios ejecutables: definir y comprobar un flujo sin publicación automática, pruebas completas y QA visual Samsung/PWA; una compilación verde no sustituye la prueba física.
+
+**Resultado del corte:** inventario y riesgos documentados. **0 Releases borradas, 0 cambios ejecutables, 0 nuevas publicaciones iniciadas en esta auditoría.**
