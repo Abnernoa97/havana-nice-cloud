@@ -210,6 +210,13 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Límites y alcance:** no se modifica el esquema IndexedDB, los nombres de caché, el servicio de Drive ni el APK. La API de navegador no puede ofrecer una transacción atómica entre Cache Storage e IndexedDB; una interrupción del proceso en medio de un par puede dejar un recibo de caché ausente, que el siguiente barrido de recuperación debe tratar como pendiente. Las comprobaciones de versión en memoria reducen el riesgo de una lectura supersedida, pero el cierre integral aún necesita QA físico y revisión de la ruta de auto-skip.
 
+## Fase D · validación final de cierre, 2026-11-03
+
+- [Refactor `b41cb878`](https://github.com/Abnernoa97/havana-nice-cloud/commit/b41cb87824853f1305f409386f6316e22d232472): el cierre deja de escribir el éxito al terminar solo la descarga; ahora la fecha se confirma una vez que la reconciliación termina con el mismo catálogo todavía vigente. El contador de versión de lectura evita borrados de copias cuando la lista quedó obsoleta. Se mantiene el método físico compartido de eliminación, con la comprobación de vigencia entre recibos.
+- El primer CI detectó **dos pruebas estáticas antiguas** que esperaban la llamada de limpieza sin comprobar frescura, no una incidencia de TypeScript ni de navegación. Se actualizaron para exigir el contrato más seguro, sin reponer la ruta anterior: [`46c25343`](https://github.com/Abnernoa97/havana-nice-cloud/commit/46c25343c86ffd54d47ef5697224139ab0ee3274), [`ba87e0c5`](https://github.com/Abnernoa97/havana-nice-cloud/commit/ba87e0c581d84dc6d3174c1570e8d2d8c44c2a50).
+- [GitHub Actions **41732904353**](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41732904353): **2/2 jobs success**, TypeScript, pruebas de catálogo y offline, build PWA+Worker y QA visual sintético. Workflow explícitamente `NO DEPLOY`, sin publicación de la candidata.
+- Próximas comprobaciones: la ruta de **omisión automática** cuando el índice actual está completo pero aún hay versiones viejas por reconciliar; integridad en interrupciones reales de Cache Storage/IndexedDB y posterior F de pruebas físicas. No declarar resuelto el fallo de desaparición a 2–3 días sin observación sostenida de los dispositivos.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
