@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {
   LOCAL_FIRST_DB,LOCAL_FIRST_CACHE,LOCAL_FIRST_MAX_IMAGE_BYTES,
   localPhotoVersion,localPhotoUrl,localPhotoReceiptId,sameLocalPhotoVersion,
-  readVerifiedLocalPhoto,planLocalPhotoInvalidation,
+  readVerifiedLocalPhoto,
 } from '../src/local-first-cache-test-build.mjs';
 
 // Synthetic ports, not Google Drive, Cloudflare, IndexedDB or real CacheStorage.
@@ -125,30 +125,13 @@ stored[old.id]=old;
 const missingDbPorts={...ports,readSnapshot:async()=>{throw Error('IDB unavailable');}};
 assert.equal((await lookup(image,'thumbnail',authenticated(image),missingDbPorts)).status,'unavailable');
 
-// Mutations do not delete anything in phase 02. Only define a safety policy.
+// The reader is strictly read-only. A separate hypothetical mutation policy
+// was removed; the real account-bound deletion policy lives in src/offline.ts.
 const keysBefore=Object.keys(stored).sort(),networkBefore=networkCalls;
-for(const kind of ['sent-to-trash','restored','moved','content-replaced','permanently-deleted']){
- const plan=planLocalPhotoInvalidation({kind,confirmed:true,item:image});
- assert.equal(plan.version,localPhotoVersion(image));
- if(kind==='sent-to-trash'){
-   assert(plan.hideFromMainGallery);
-   assert(!plan.removePreparedCopies,'trash must preserve reusable offline copy');
- }
- if(kind==='restored'){
-   assert(plan.checkRemoteVersionBeforeRestore,'restore must revalidate');
-   assert(!plan.removePreparedCopies);
- }
- if(kind==='moved') assert(!plan.removePreparedCopies);
- if(kind==='content-replaced'||kind==='permanently-deleted'){
-   assert(plan.removePreparedCopies);
-   assert.deepEqual(plan.receiptIds,['thumbnail:synthetic-photo-001','preview:synthetic-photo-001']);
-   assert.deepEqual(plan.paths,[urls.thumbnail,urls.preview]);
- }
-}
 assert.deepEqual(Object.keys(stored).sort(),keysBefore);
 assert.equal(networkCalls,networkBefore);
 assert.equal(writes,0);
 assert(sameLocalPhotoVersion({...image},image));
 assert(!sameLocalPhotoVersion(otherAccount,image));
 assert(!sameLocalPhotoVersion(changed,image));
-console.log('PASS: existing cache namespace and URLs; online/offline authorization; account/version/receipt match; missing/bad cache fallback; no video/original; non-destructive invalidation policy.');
+console.log('PASS: existing cache namespace and URLs; online/offline authorization; account/version/receipt match; missing/bad cache fallback; no video/original; read-only local access; confirmed mutation handled by canonical offline motor.');

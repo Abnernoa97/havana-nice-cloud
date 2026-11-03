@@ -62,6 +62,12 @@ La eliminación física `removePlannedOfflineReceipts` es **una sola rutina** co
 
 **Pruebas añadidas al archivo sintético existente:** cuenta válida/cuenta distinta, versión distinta, snapshot ausente, otras fotos sin borrar, catálogo vacío y trazabilidad de la confirmación en el flujo real. Mantener la política de no publicar automáticamente ni tocar Android 1.1.13.
 
+## Depuración de prototipo de invalidación no utilizado
+
+La auditoría de referencias sobre los 30 archivos principales de código de la PWA confirmó que `planLocalPhotoInvalidation` (tipos `CatalogMutation` y `LocalPhotoInvalidationPlan`) existía únicamente en `src/local-first-cache.ts` y en su prueba de fase 02. No estaba conectado a `src/main.tsx` ni gestionaba ningún archivo real. Su texto remitía a una futura «Phase 07» y duplicaba conceptualmente la autoridad de invalidación que hoy pertenece al motor `src/offline.ts`.
+
+**Retirado desde su origen:** se eliminaron ese plan especulativo, sus dos tipos y sus pruebas exclusivas de comportamiento no conectado. La prueba conserva comprobaciones del lector local de cuenta, versión, caché y ausencia de escrituras. No se borraron archivos de usuarios, almacenamiento, esquemas ni rutas activas.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.

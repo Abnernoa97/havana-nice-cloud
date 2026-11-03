@@ -152,33 +152,6 @@ export async function readVerifiedLocalPhoto(
   }
 }
 
-/** Phase 02 defines the mutation policy without deleting user data.
- * Phase 07 will apply it only AFTER remotely confirmed operations, with
- * version-conditional cleanup and synchronization serialization.
- */
-export type CatalogMutation =
-  | { kind: 'sent-to-trash' | 'restored' | 'moved'; confirmed: true; item: LocalPhotoRecord }
-  | { kind: 'permanently-deleted' | 'content-replaced'; confirmed: true; item: LocalPhotoRecord };
-export interface LocalPhotoInvalidationPlan {
-  hideFromMainGallery: boolean;
-  removePreparedCopies: boolean;
-  checkRemoteVersionBeforeRestore: boolean;
-  receiptIds: string[];
-  paths: string[];
-  version: string;
-}
-export function planLocalPhotoInvalidation(change: CatalogMutation): LocalPhotoInvalidationPlan {
-  const removed = change.kind === 'permanently-deleted' || change.kind === 'content-replaced';
-  return {
-    hideFromMainGallery: change.kind === 'sent-to-trash' || change.kind === 'permanently-deleted',
-    removePreparedCopies: removed,
-    checkRemoteVersionBeforeRestore: change.kind === 'restored',
-    receiptIds: removed ? (['thumbnail','preview'] as const).map(kind => localPhotoReceiptId(change.item,kind)) : [],
-    paths: removed ? (['thumbnail','preview'] as const).map(kind => localPhotoUrl(change.item,kind)) : [],
-    version: localPhotoVersion(change.item),
-  };
-}
-
 // Read ONLY from an already-existing IndexedDB (never create schema on lookup).
 function fromExistingOfflineDb<T>(store: 'meta' | 'files', key: string): Promise<T | undefined> {
   return new Promise((resolve, reject) => {
