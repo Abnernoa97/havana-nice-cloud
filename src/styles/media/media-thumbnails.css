@@ -1,0 +1,67 @@
+/* =========================================================
+   HAVANA NICE CLOUD — CLEAN MEDIA TILES
+   ========================================================= */
+
+.mediaTile .mediaInfo {
+  display: none !important;
+}
+
+.mediaTile .mediaPreview {
+  position: relative;
+}
+
+
+
+
+
+
+
+.contentCollection.view-list:not(.trashCollection) .mediaTile .mediaInfo,
+.contentCollection.view-large .mediaTile .mediaInfo,
+.contentCollection.view-medium .mediaTile .mediaInfo,
+.contentCollection.view-small .mediaTile .mediaInfo {
+  display: none !important;
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — CLEAN VIDEO THUMBNAILS
+   ========================================================= */
+
+.mediaOpenButton {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+.mediaOpenButton video,
+.mediaOpenButton img {
+  pointer-events: none;
+}
+
+.videoDuration {
+  position: absolute;
+  left: 7px;
+  bottom: 6px;
+  z-index: 2;
+  color: #fff;
+  font-size: 7px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  line-height: 1;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 72%);
+}
+
+@media (max-width: 520px) {
+  .videoDuration {
+    left: 5px;
+    bottom: 5px;
+    font-size: 6.5px;
+  }
+}
+
+

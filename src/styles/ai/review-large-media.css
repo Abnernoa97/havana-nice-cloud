@@ -1,0 +1,219 @@
+/* =========================================================
+   HAVANA NICE CLOUD — AI REVIEW — LARGE MEDIA FIRST (OCT 8)
+   Make the selected photo/video the main focus. Technical
+   details remain BELOW it, never in a narrow side column.
+   ========================================================= */
+
+.aiReviewFileCard {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.aiReviewFileCard .aiReviewFileSelect {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  padding: 14px 14px 16px;
+  cursor: pointer;
+}
+
+.aiReviewFileCard .aiReviewPreview {
+  position: relative;
+  display: block;
+  align-self: stretch;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: 400px;
+  aspect-ratio: 16 / 10;
+  flex: none;
+  overflow: hidden;
+  border-radius: 19px;
+  background: #171c21;
+}
+
+.aiReviewFileCard .aiReviewPreview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.aiReviewFileCard .aiReviewPreview > i {
+  font-size: 30px;
+  pointer-events: none;
+}
+
+.aiReviewFileCard .aiReviewPreview > em {
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  border-width: 2px;
+  font-size: 18px;
+}
+
+.aiReviewFileCard .aiReviewPrimary {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0 3px;
+}
+
+.aiReviewFileCard .aiReviewPrimary > b {
+  display: block;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  color: #252e36;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.32;
+}
+
+.aiReviewFileCard .aiReviewPrimary > small {
+  margin-top: 7px;
+  font-size: 11px;
+  letter-spacing: .02em;
+}
+
+.aiReviewFileCard .aiReviewPrimary > span {
+  margin-top: 10px;
+  gap: 6px;
+}
+
+.aiReviewFileCard .aiReviewPrimary i {
+  min-height: 25px;
+  padding: 4px 10px;
+  font-size: 9px;
+}
+
+.aiReviewFileCard .aiReviewData {
+  position: static;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: none;
+  align-self: stretch;
+  width: 100%;
+  min-width: 0;
+  gap: 0 18px;
+  padding: 4px 17px 15px;
+  border-top: 1px solid #eef0f2;
+}
+
+.aiReviewFileCard .aiReviewData > div {
+  min-width: 0;
+  padding: 12px 0;
+}
+
+.aiReviewFileCard .aiReviewData > div:first-child {
+  grid-column: 1 / -1;
+}
+
+.aiReviewFileCard .aiReviewData small {
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.aiReviewFileCard .aiReviewData b,
+.aiReviewFileCard .aiReviewData code {
+  margin-top: 5px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.aiReviewFileCard .aiReviewData code {
+  font-size: 9px;
+}
+
+@media (max-width: 520px) {
+  .aiReviewFileCard .aiReviewFileSelect {
+    gap: 12px;
+    padding: 11px 11px 14px;
+  }
+
+  .aiReviewFileCard .aiReviewPreview {
+    aspect-ratio: 4 / 3;
+    max-height: 360px;
+    border-radius: 17px;
+  }
+
+  .aiReviewFileCard .aiReviewPrimary > b {
+    font-size: 16px;
+  }
+
+  .aiReviewFileCard .aiReviewData {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 2px 14px 14px;
+  }
+
+  .aiReviewFileCard .aiReviewData > div:first-child {
+    grid-column: auto;
+  }
+
+  .aiReviewFileCard .aiReviewData > div {
+    padding: 10px 0;
+  }
+}
+
+
+/* HAVANA NICE CLOUD — DUPLICATE RETAINED COPY GUARD */
+.aiReviewKeepNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 13px 15px;
+  border: 1px solid #d6e9df;
+  border-radius: 17px;
+  background: #eaf6ef;
+  color: #326d50;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.aiReviewKeepNotice > span {
+  display: grid;
+  flex: 0 0 23px;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  border-radius: 50%;
+  background: #d3eddd;
+  color: #26764b;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.aiReviewFileCard .aiReviewFileSelect:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.aiReviewFileCard .aiReviewFileSelect:disabled .aiReviewPreview > em {
+  border-color: #b7e3c8;
+  background: #2e8656;
+  color: #fff;
+}
+
+.aiReviewFileCard .aiReviewPrimary .aiProtectedBadge {
+  min-height: 25px;
+  background: #e6f4eb;
+  color: #2d774e;
+  font-weight: 700;
+}
+
+.aiReviewSelectAll:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+

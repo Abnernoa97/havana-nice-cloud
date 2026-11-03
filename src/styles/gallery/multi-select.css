@@ -1,0 +1,282 @@
+/* =========================================================
+   HAVANA NICE CLOUD — GALAXY MULTI-SELECT + MOVE
+   Long press media, multi-select, then move to an album.
+   ========================================================= */
+
+.gallerySelectionHeader {
+  min-height: 60px;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--galaxy-blue, #145f9b);
+}
+
+.gallerySelectionHeader strong {
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.gallerySelectionClose,
+.galleryMoveAction,
+.galleryDownloadAction {
+  color: inherit;
+}
+
+.gallerySelectionActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.gallerySelectionClose {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 31px;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.galleryMoveAction,
+.galleryDownloadAction {
+  min-height: 40px;
+  padding: 0 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .025em;
+}
+
+.gallerySelectionClose:active,
+.galleryMoveAction:active,
+.galleryDownloadAction:active {
+  opacity: .58;
+}
+
+.selectionHidden {
+  display: none !important;
+}
+
+
+
+.galleryInsideAlbum .mediaTile.selected .mediaPreview,
+.galleryAlbumsRoot .mediaTile.selected .mediaPreview {
+  position: relative;
+}
+
+.galleryInsideAlbum .mediaTile.selected .mediaPreview::after,
+.galleryAlbumsRoot .mediaTile.selected .mediaPreview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: rgb(20 95 155 / 18%);
+  box-shadow: inset 0 0 0 3px #2d8bd0;
+}
+
+.gallerySelectionMark {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  z-index: 5;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #2084c9;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 22%);
+  pointer-events: none;
+}
+
+.moveSheetBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(17 23 29 / 28%);
+  backdrop-filter: blur(2px);
+}
+
+.moveSheet {
+  width: min(620px, 100%);
+  max-height: min(76dvh, 720px);
+  overflow: hidden;
+  border-radius: 28px 28px 0 0;
+  background: #fff;
+  color: #22282e;
+  box-shadow: 0 -12px 42px rgb(19 29 38 / 20%);
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  font-family: "SamsungOne", "Samsung Sans", "Roboto", system-ui, sans-serif;
+}
+
+.moveSheetHandle {
+  width: 38px;
+  height: 4px;
+  margin: 9px auto 4px;
+  border-radius: 999px;
+  background: #d4d9de;
+}
+
+.moveSheetHeader {
+  min-height: 68px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px 8px 22px;
+}
+
+.moveSheetHeader > div {
+  min-width: 0;
+}
+
+.moveSheetHeader strong {
+  display: block;
+  color: #20262c;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+.moveSheetHeader small {
+  display: block;
+  margin-top: 3px;
+  color: #8a929a;
+  font-size: 12px;
+}
+
+.moveSheetHeader button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #5e6973;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.moveTargets {
+  max-height: calc(min(76dvh, 720px) - 100px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 10px 8px;
+}
+
+.moveTargets > button {
+  width: 100%;
+  min-height: 62px;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: #26313a;
+  text-align: left;
+  font: inherit;
+}
+
+.moveTargets > button:active:not(:disabled) {
+  background: #f0f3f6;
+}
+
+.moveTargets > button:disabled {
+  opacity: .42;
+}
+
+.moveTargets > button.current {
+  background: #f4f7fa;
+}
+
+.moveTargets > button > span:last-child {
+  min-width: 0;
+}
+
+.moveTargets b,
+.moveTargets small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moveTargets b {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.moveTargets small {
+  margin-top: 2px;
+  color: #929aa2;
+  font-size: 11px;
+}
+
+.moveFolderIcon {
+  position: relative;
+  width: 31px;
+  height: 24px;
+  justify-self: center;
+  border-radius: 5px;
+  background: #7db4dc;
+}
+
+.moveFolderIcon::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: -5px;
+  width: 14px;
+  height: 8px;
+  border-radius: 4px 4px 0 0;
+  background: #7db4dc;
+}
+
+.moveProgress {
+  padding: 10px 20px 0;
+  color: #17639b;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .gallerySelectionHeader {
+    min-height: 58px;
+  }
+
+  .gallerySelectionHeader strong {
+    font-size: 23px;
+  }
+
+  .gallerySelectionMark {
+    top: 6px;
+    left: 6px;
+    width: 23px;
+    height: 23px;
+  }
+
+  .moveSheet {
+    border-radius: 26px 26px 0 0;
+  }
+}
+
+

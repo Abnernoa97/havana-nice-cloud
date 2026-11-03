@@ -1,0 +1,364 @@
+/* =========================================================
+   HAVANA NICE CLOUD — GALAXY FOLDER ACTION SHEET
+   Long press album: details, rename, move.
+   ========================================================= */
+
+.folderActionBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 97;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(17 23 29 / 28%);
+  backdrop-filter: blur(2px);
+}
+
+.folderActionSheet {
+  width: min(620px, 100%);
+  max-height: min(82dvh, 760px);
+  overflow: hidden;
+  border-radius: 28px 28px 0 0;
+  background: #fff;
+  color: #23292f;
+  box-shadow: 0 -12px 42px rgb(19 29 38 / 20%);
+  padding-bottom: calc(18px + env(safe-area-inset-bottom));
+  font-family: "SamsungOne", "Samsung Sans", "Roboto", system-ui, sans-serif;
+}
+
+.folderActionHandle {
+  width: 38px;
+  height: 4px;
+  margin: 9px auto 4px;
+  border-radius: 999px;
+  background: #d4d9de;
+}
+
+.folderActionTop {
+  min-height: 76px;
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px 8px 22px;
+}
+
+.folderActionTop > div {
+  min-width: 0;
+}
+
+.folderActionTop strong,
+.folderActionTop small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folderActionTop strong {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+.folderActionTop small {
+  margin-top: 3px;
+  color: #8d959d;
+  font-size: 11px;
+}
+
+.folderActionIcon {
+  position: relative;
+  width: 35px;
+  height: 27px;
+  justify-self: center;
+  border-radius: 6px;
+  background: #80b7df;
+}
+
+.folderActionIcon::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 3px;
+  width: 16px;
+  height: 9px;
+  border-radius: 5px 5px 0 0;
+  background: #80b7df;
+}
+
+.folderActionClose {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #65707a;
+  font-size: 29px;
+  line-height: 1;
+}
+
+.folderStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 4px 18px 8px;
+}
+
+.folderStats > div {
+  min-width: 0;
+  min-height: 72px;
+  padding: 12px 10px;
+  border-radius: 17px;
+  background: #f3f5f7;
+}
+
+.folderStats span,
+.folderStats b {
+  display: block;
+}
+
+.folderStats span {
+  color: #8c949c;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: .06em;
+}
+
+.folderStats b {
+  margin-top: 7px;
+  overflow: hidden;
+  color: #26313a;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folderDetailLine {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 18px;
+  padding: 0 4px;
+  border-bottom: 1px solid #edf0f2;
+}
+
+.folderDetailLine span {
+  color: #858e97;
+  font-size: 12px;
+}
+
+.folderDetailLine b {
+  color: #3b444c;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.folderActionButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 14px 18px 0;
+}
+
+.folderActionButtons button {
+  min-height: 47px;
+  border: 0;
+  border-radius: 16px;
+  background: #eef4f8;
+  color: #17639b;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .035em;
+}
+
+.folderActionButtons button:active {
+  background: #e1ebf2;
+}
+
+.folderRenamePanel {
+  padding: 10px 20px 2px;
+}
+
+.folderRenamePanel label {
+  display: block;
+  margin-bottom: 8px;
+  color: #7f8891;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .07em;
+}
+
+.folderRenamePanel input {
+  width: 100%;
+  height: 50px;
+  box-sizing: border-box;
+  padding: 0 15px;
+  border: 1px solid #dce2e7;
+  border-radius: 15px;
+  outline: 0;
+  background: #f5f7f9;
+  color: #252b31;
+  font: inherit;
+  font-size: 16px;
+}
+
+.folderRenamePanel input:focus {
+  border-color: #5c9cc9;
+  background: #fff;
+}
+
+.folderRenamePanel > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 14px;
+}
+
+.folderRenamePanel button {
+  min-height: 42px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: #66717b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.folderRenamePanel button.primary {
+  background: #1769a2;
+  color: #fff;
+}
+
+.folderMovePanel {
+  padding-top: 2px;
+}
+
+.folderMoveTitle {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 0 18px 8px;
+}
+
+.folderMoveTitle > button {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #17639b;
+  font-size: 31px;
+  line-height: 1;
+}
+
+.folderMoveTitle strong,
+.folderMoveTitle small {
+  display: block;
+}
+
+.folderMoveTitle strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.folderMoveTitle small {
+  margin-top: 2px;
+  color: #8c949c;
+  font-size: 11px;
+}
+
+.folderMoveTargets {
+  max-height: min(52dvh, 430px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 10px 6px;
+}
+
+.folderMoveTargets > button {
+  width: 100%;
+  min-height: 60px;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: #26313a;
+  text-align: left;
+  font: inherit;
+}
+
+.folderMoveTargets > button:active:not(:disabled) {
+  background: #f0f3f6;
+}
+
+.folderMoveTargets > button:disabled {
+  opacity: .4;
+}
+
+.folderMoveTargets > button.current {
+  background: #f4f7fa;
+}
+
+.folderMoveTargets > button > span:last-child {
+  min-width: 0;
+}
+
+.folderMoveTargets b,
+.folderMoveTargets small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folderMoveTargets b {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.folderMoveTargets small {
+  margin-top: 2px;
+  color: #929aa2;
+  font-size: 11px;
+}
+
+.folderActionProgress {
+  padding: 10px 20px 0;
+  color: #17639b;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .folderActionSheet {
+    border-radius: 26px 26px 0 0;
+  }
+
+  .folderStats {
+    gap: 7px;
+  }
+
+  .folderStats > div {
+    min-height: 68px;
+    padding: 11px 9px;
+  }
+
+  .folderStats b {
+    font-size: 15px;
+  }
+}
+
+

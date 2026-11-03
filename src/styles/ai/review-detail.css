@@ -1,0 +1,385 @@
+/* =========================================================
+   HAVANA NICE CLOUD — AI REVIEW DETAIL
+   ========================================================= */
+
+.aiReviewOpen {
+  cursor: pointer;
+}
+
+.aiReviewOpen:active {
+  transform: scale(.997);
+}
+
+.aiReviewScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 168;
+  overflow-y: auto;
+  background: #f5f6f8;
+  padding:
+    max(12px, env(safe-area-inset-top))
+    0
+    calc(108px + env(safe-area-inset-bottom));
+}
+
+.aiReviewContent {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 0 16px 28px;
+}
+
+.aiReviewHeader {
+  min-height: 82px;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.aiReviewHeader > div {
+  min-width: 0;
+}
+
+.aiReviewHeader > div > small {
+  color: #8d959c;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.aiReviewHeader h1 {
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: #283036;
+  font-size: 25px;
+  font-weight: 500;
+  line-height: 1.05;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiReviewSelectAll {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: #e9f3f8;
+  color: #126c9d;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.aiReviewSummary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.aiReviewSummary > span {
+  min-width: 0;
+  padding: 13px 9px;
+  border-radius: 16px;
+  background: #fff;
+  text-align: center;
+}
+
+.aiReviewSummary > span:nth-child(4) {
+  grid-column: 1 / -1;
+}
+
+.aiReviewSummary b,
+.aiReviewSummary small {
+  display: block;
+}
+
+.aiReviewSummary b {
+  overflow: hidden;
+  color: #30373c;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiReviewSummary small {
+  margin-top: 4px;
+  color: #90989e;
+  font-size: 7.5px;
+}
+
+.aiReviewFiles {
+  display: grid;
+  gap: 12px;
+}
+
+.aiReviewFileCard {
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 22px;
+  background: #fff;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.aiReviewFileCard.selected {
+  border-color: #84b9d7;
+  background: #f7fbfd;
+}
+
+.aiReviewFileSelect {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 13px;
+  align-items: center;
+  padding: 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.aiReviewPreview {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #e8ecef;
+}
+
+.aiReviewPreview img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.aiReviewPreview > i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 15px;
+  font-style: normal;
+  text-shadow: 0 1px 5px rgb(0 0 0 / 45%);
+}
+
+.aiReviewPreview > em {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 80%);
+  border-radius: 50%;
+  background: rgb(25 42 53 / 46%);
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.aiReviewFileCard.selected .aiReviewPreview > em {
+  background: #147bb2;
+}
+
+.aiReviewPrimary {
+  min-width: 0;
+}
+
+.aiReviewPrimary > b,
+.aiReviewPrimary > small {
+  display: block;
+}
+
+.aiReviewPrimary > b {
+  overflow: hidden;
+  color: #30363b;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiReviewPrimary > small {
+  margin-top: 5px;
+  color: #889198;
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: .03em;
+}
+
+.aiReviewPrimary > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 9px;
+}
+
+.aiReviewPrimary i {
+  min-height: 20px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 7px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: .03em;
+}
+
+.aiHeaviestBadge {
+  background: #edf1fb;
+  color: #5365a4;
+}
+
+.aiQualityBadge {
+  background: #fff2e2;
+  color: #95651f;
+}
+
+.aiReviewData {
+  display: grid;
+  gap: 0;
+  padding: 0 14px 13px;
+  border-top: 1px solid #edf0f2;
+}
+
+.aiReviewData > div {
+  padding: 10px 0;
+  border-bottom: 1px solid #f0f2f4;
+}
+
+.aiReviewData > div:last-child {
+  border-bottom: 0;
+}
+
+.aiReviewData small,
+.aiReviewData b,
+.aiReviewData code {
+  display: block;
+}
+
+.aiReviewData small {
+  color: #9aa1a6;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: .07em;
+}
+
+.aiReviewData b,
+.aiReviewData code {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  color: #525b62;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.aiReviewData code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #727b82;
+  font-size: 7.8px;
+}
+
+.aiReviewBottomBar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 171;
+  width: min(688px, calc(100% - 28px));
+  min-height: 68px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid #e5e8eb;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 97%);
+  box-shadow: 0 14px 34px rgb(32 42 50 / 17%);
+  transform: translate(-50%, 120%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 180ms ease, opacity 180ms ease;
+}
+
+.aiReviewBottomBar.visible {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.aiReviewBottomBar b,
+.aiReviewBottomBar small {
+  display: block;
+}
+
+.aiReviewBottomBar b {
+  color: #3e464c;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.aiReviewBottomBar small {
+  margin-top: 3px;
+  color: #8d959b;
+  font-size: 8px;
+}
+
+.aiReviewBottomBar button {
+  min-width: 92px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 15px;
+  background: #f6e5e3;
+  color: #b43d36;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.aiReviewBottomBar button:disabled {
+  opacity: .45;
+}
+
+@media (max-width: 520px) {
+  .aiReviewContent {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .aiReviewHeader {
+    min-height: 78px;
+  }
+
+  .aiReviewHeader h1 {
+    font-size: 23px;
+  }
+
+  .aiReviewFileSelect {
+    grid-template-columns: 70px minmax(0, 1fr);
+    gap: 11px;
+    padding: 12px;
+  }
+
+  .aiReviewPreview {
+    width: 70px;
+    height: 70px;
+    border-radius: 15px;
+  }
+
+  .aiReviewData {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+

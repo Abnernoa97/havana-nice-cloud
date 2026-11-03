@@ -1,0 +1,210 @@
+/* =========================================================
+   HAVANA NICE CLOUD — AI QUALITY REVIEW
+   Conservative local signals only. No automatic deletion.
+   ========================================================= */
+
+
+
+.aiQualityList {
+  overflow: hidden;
+  border-radius: 22px;
+  background: #fff;
+}
+
+.aiQualityRow {
+  width: 100%;
+  min-height: 78px;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 1px solid #edf0f2;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.aiQualityRow:last-child {
+  border-bottom: 0;
+}
+
+.aiQualityRow:active {
+  background: #f2f5f7;
+}
+
+.aiQualityThumb {
+  width: 58px;
+  height: 58px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #e9edef;
+}
+
+.aiQualityThumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.aiQualityMeta {
+  min-width: 0;
+}
+
+.aiQualityMeta > b,
+.aiQualityMeta > small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiQualityMeta > b {
+  color: #343a3f;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.aiQualityMeta > small {
+  margin-top: 3px;
+  color: #949ba1;
+  font-size: 8px;
+}
+
+.aiQualityReasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 7px;
+}
+
+.aiQualityReasons i {
+  min-height: 20px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #fff3e7;
+  color: #9a692b;
+  font-size: 7px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+@media (max-width: 520px) {
+  .aiQualityRow {
+    min-height: 72px;
+    grid-template-columns: 52px minmax(0, 1fr) 16px;
+    gap: 9px;
+    padding: 9px 11px;
+  }
+
+  .aiQualityThumb {
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — AI ANALYSIS CONTROLS
+   One full-run control + independent module controls.
+   ========================================================= */
+
+.aiModuleCard.active {
+  display: flex;
+  flex-direction: column;
+}
+
+.aiModuleCard.active > p {
+  min-height: 30px;
+}
+
+.aiModuleActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 13px;
+}
+
+.aiModuleActions button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: #e8f3f9;
+  color: #126a9c;
+  font-family: inherit;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: .045em;
+}
+
+.aiModuleActions button.secondary {
+  min-width: 44px;
+  background: #f0f2f4;
+  color: #737c83;
+}
+
+.aiModuleActions button:disabled {
+  opacity: .48;
+}
+
+.aiModuleActions button:active:not(:disabled) {
+  opacity: .64;
+}
+
+@media (max-width: 520px) {
+  .aiModuleCard.active {
+    min-height: 190px;
+  }
+
+  .aiModuleActions {
+    padding-top: 11px;
+  }
+
+  .aiModuleActions button {
+    min-height: 32px;
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 7px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — AI RESPONSIVE BACKGROUND MODE
+   ========================================================= */
+
+.aiModuleCard.clickable {
+  cursor: pointer;
+}
+
+.aiModuleCard.clickable:focus-visible {
+  outline: 2px solid #7fb6d8;
+  outline-offset: 2px;
+}
+
+.aiModuleActions {
+  grid-template-columns: 1fr !important;
+}
+
+.aiModuleActions .aiModuleAnalyze {
+  width: 100%;
+}
+
+.aiModuleCard.clickable:active {
+  background: #f7f9fa;
+}
+
+.aiModuleCard.clickable .aiModuleActions {
+  pointer-events: auto;
+}
+
+

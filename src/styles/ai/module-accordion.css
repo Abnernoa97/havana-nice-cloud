@@ -1,0 +1,342 @@
+/* =========================================================
+   HAVANA NICE CLOUD — AI MODULE ACCORDION
+   Each result section lives inside its own corresponding card.
+   ========================================================= */
+
+.aiModuleCard.active {
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.aiModuleSummary {
+  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+}
+
+.aiModuleSummary > small,
+.aiModuleSummary > b,
+.aiModuleSummary > strong,
+.aiModuleSummary > p {
+  display: block;
+}
+
+.aiModuleSummary > small {
+  color: #929aa0;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.aiModuleSummary > b {
+  margin-top: 5px;
+  color: #30363b;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.aiModuleSummary > strong {
+  margin-top: 8px;
+  color: #252b30;
+  font-size: 25px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.aiModuleSummary > p {
+  min-height: 30px;
+  margin: 7px 0 0;
+  color: #8b9399;
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+.aiModuleCard.expanded {
+  grid-column: 1 / -1;
+  min-height: 0 !important;
+  cursor: default;
+}
+
+.aiModuleCard.expanded .aiModuleSummary {
+  min-height: 168px;
+}
+
+.aiModulePanel {
+  max-height: min(62dvh, 720px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  border-top: 1px solid #e9edf0;
+  background: #f7f8fa;
+  -webkit-overflow-scrolling: touch;
+}
+
+.aiInlineSectionTitle {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 2px 12px;
+}
+
+.aiInlineSectionTitle small,
+.aiInlineSectionTitle b {
+  display: block;
+}
+
+.aiInlineSectionTitle small {
+  color: #969da3;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.aiInlineSectionTitle b {
+  margin-top: 4px;
+  color: #343a3f;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.aiInlineSectionTitle > span {
+  flex: 0 0 auto;
+  color: #6f787f;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.aiInlineDuplicateList {
+  display: grid;
+  gap: 10px;
+}
+
+.aiInlineDuplicateGroup {
+  width: 100% !important;
+  display: block !important;
+  padding: 0 !important;
+  overflow: hidden;
+  border: 0 !important;
+  border-radius: 18px;
+  background: #fff;
+}
+
+.aiInlineGroupTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 13px 10px;
+}
+
+.aiInlineGroupTop small,
+.aiInlineGroupTop b {
+  display: block;
+}
+
+.aiInlineGroupTop small {
+  color: #989fa5;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: .07em;
+}
+
+.aiInlineGroupTop b {
+  margin-top: 3px;
+  color: #373d42;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.aiInlineGroupTop > span {
+  color: #69737a;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.aiInlineDuplicateCopies {
+  border-top: 1px solid #eef1f3;
+  border-bottom: 1px solid #eef1f3;
+}
+
+.aiInlineDuplicateRow {
+  width: 100%;
+  min-height: 64px;
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid #f0f2f4;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.aiInlineDuplicateRow:last-child {
+  border-bottom: 0;
+}
+
+.aiInlineDuplicateRow.keeping {
+  background: #f2f8f5;
+}
+
+.aiInlineDuplicateThumb {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: #e9edef;
+}
+
+.aiInlineDuplicateThumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.aiInlineDuplicateThumb i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 10px;
+  font-style: normal;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 45%);
+}
+
+.aiInlineDuplicateMeta {
+  min-width: 0;
+}
+
+.aiInlineDuplicateMeta b,
+.aiInlineDuplicateMeta small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiInlineDuplicateMeta b {
+  color: #3d4449;
+  font-size: 9.5px;
+  font-weight: 500;
+}
+
+.aiInlineDuplicateMeta small {
+  margin-top: 3px;
+  color: #969da3;
+  font-size: 7.5px;
+}
+
+.aiInlineTrashCopies {
+  width: calc(100% - 20px);
+  min-height: 38px;
+  margin: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: #f8eceb;
+  color: #b9443d;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .025em;
+}
+
+.aiInlineTrashCopies:disabled {
+  opacity: .5;
+}
+
+.aiInlineEmpty {
+  min-height: 78px;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.aiInlineEmpty > span {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #e8f4ed;
+  color: #4a9165;
+  font-size: 15px;
+}
+
+.aiInlineEmpty b,
+.aiInlineEmpty small {
+  display: block;
+}
+
+.aiInlineEmpty b {
+  color: #3f474d;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.aiInlineEmpty small {
+  margin-top: 3px;
+  color: #929aa0;
+  font-size: 8px;
+  line-height: 1.35;
+}
+
+.aiModulePanel .aiQualityList,
+.aiModulePanel .aiSimilarList {
+  border-radius: 16px;
+}
+
+.aiModulePanel .aiSimilarCard {
+  background: #fff;
+  box-shadow: none;
+}
+
+.aiModulePanel .aiQualityRow {
+  background: #fff;
+}
+
+@media (max-width: 520px) {
+  .aiModuleSummary {
+    min-height: 182px;
+    padding: 14px;
+  }
+
+  .aiModuleCard.expanded .aiModuleSummary {
+    min-height: 158px;
+  }
+
+  .aiModulePanel {
+    max-height: 58dvh;
+    padding: 11px;
+  }
+
+  .aiInlineDuplicateRow {
+    grid-template-columns: 44px minmax(0, 1fr) 48px;
+    gap: 8px;
+    padding: 7px 8px;
+  }
+
+  .aiInlineDuplicateThumb {
+    width: 44px;
+    height: 44px;
+  }
+
+  .aiInlineDuplicateRow .duplicateKeepBadge {
+    width: 48px;
+    min-width: 48px;
+    padding: 0 3px;
+    font-size: 6.5px;
+  }
+}
+
+

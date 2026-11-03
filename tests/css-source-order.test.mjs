@@ -12,16 +12,31 @@ const cssPaths = [
   'src/styles/editorial-palette.css',
   'src/styles/profile-screen.css',
   'src/styles/media-details.css',
+  'src/styles/media/media-thumbnails.css',
+  'src/styles/media/swipe-viewer.css',
   'src/styles/gallery-core.css',
+  'src/styles/gallery/core-polish-02.css',
+  'src/styles/gallery/core-polish-03.css',
+  'src/styles/gallery/multi-select.css',
+  'src/styles/gallery/folder-action-sheet.css',
+  'src/styles/gallery/video-diagnostics.css',
+  'src/styles/gallery/media-delete.css',
   'src/styles/galaxy-profile.css',
   'src/styles/trash.css',
+  'src/styles/trash/gallery-engine.css',
   'src/styles/gallery-interactions.css',
   'src/styles/gallery-viewer-polish.css',
   'src/styles/gallery-folder-actions.css',
   'src/styles/gallery-drag-drop.css',
   'src/styles/gallery-list-trash.css',
   'src/styles/duplicates.css',
+  'src/styles/duplicates/mobile-layout.css',
   'src/styles/ai-center.css',
+  'src/styles/ai/quality-and-controls.css',
+  'src/styles/ai/module-accordion.css',
+  'src/styles/ai/review-detail.css',
+  'src/styles/ai/module-subscreens.css',
+  'src/styles/ai/review-large-media.css',
   'src/styles/drive-setup.css',
   'src/styles/offline-profile.css',
   'src/styles/one-ui-gallery.css',
@@ -304,16 +319,31 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     './styles/editorial-palette.css',
     './styles/profile-screen.css',
     './styles/media-details.css',
+    './styles/media/media-thumbnails.css',
+    './styles/media/swipe-viewer.css',
     './styles/gallery-core.css',
+    './styles/gallery/core-polish-02.css',
+    './styles/gallery/core-polish-03.css',
+    './styles/gallery/multi-select.css',
+    './styles/gallery/folder-action-sheet.css',
+    './styles/gallery/video-diagnostics.css',
+    './styles/gallery/media-delete.css',
     './styles/galaxy-profile.css',
     './styles/trash.css',
+    './styles/trash/gallery-engine.css',
     './styles/gallery-interactions.css',
     './styles/gallery-viewer-polish.css',
     './styles/gallery-folder-actions.css',
     './styles/gallery-drag-drop.css',
     './styles/gallery-list-trash.css',
     './styles/duplicates.css',
+    './styles/duplicates/mobile-layout.css',
     './styles/ai-center.css',
+    './styles/ai/quality-and-controls.css',
+    './styles/ai/module-accordion.css',
+    './styles/ai/review-detail.css',
+    './styles/ai/module-subscreens.css',
+    './styles/ai/review-large-media.css',
     './styles/drive-setup.css',
     './styles/offline-profile.css',
     './styles/one-ui-gallery.css',
@@ -342,7 +372,7 @@ test('Legacy duplicate-review, AI modules and Google Drive setup retain their or
   assert.ok(duplicates.startsWith('/* ========================================================='));
   assert.match(duplicates, /\.duplicateSummaryCard/);
   assert.match(center, /\.aiCenterScreen/);
-  assert.match(center, /\.aiReviewPrimary/);
+  assert.match(read('src/styles/ai/review-detail.css'), /\.aiReviewPrimary/);
   assert.ok(drive.startsWith('/* HAVANA NICE CLOUD — TWO-STEP GOOGLE DRIVE'));
   assert.match(drive, /\.hnDriveSetupUrlInput/);
 });
@@ -358,11 +388,11 @@ test('Galaxy gallery, profile and trash sections are modular but retain existing
   const profile = read('src/styles/galaxy-profile.css');
   const trash = read('src/styles/trash.css');
   const interactions = read('src/styles/gallery-interactions.css');
-  assert.match(gallery, /\.galleryAlbumsRoot/);
-  assert.match(gallery, /\.gallerySelectionHeader/);
+  assert.match(read('src/styles/gallery/core-polish-02.css'), /\.galleryAlbumsRoot/);
+  assert.match(read('src/styles/gallery/multi-select.css'), /\.gallerySelectionHeader/);
   assert.match(profile, /\.galaxyProfileScreen/);
   assert.match(profile, /\.galaxyStorageCard/);
-  assert.match(trash, /\.trashGalleryScreen/);
+  assert.match(read('src/styles/trash/gallery-engine.css'), /\.trashGalleryScreen/);
   assert.match(interactions, /\.galleryViewMenu/);
   assert.match(read('src/styles/gallery-drag-drop.css'), /\.samsungAlbumTile/);
 });
@@ -442,4 +472,34 @@ test('Separated gallery interaction modules preserve their original ownership an
   assert.match(list, /\.contentCollection\.view-list/);
   assert.match(list, /\.trashGalleryInfo/);
   assert.ok(cssPaths.indexOf('src/styles/gallery-viewer-polish.css') === cssPaths.indexOf('src/styles/gallery-interactions.css') + 1);
+});
+
+test('Master CSS domains preserve approved version 432 source content byte-for-byte after reorganization', () => {
+  const packages = [
+    { name: 'src/styles/media-details.css', hash: '7af1856518e1b726', files: ["src/styles/media-details.css","src/styles/media/media-thumbnails.css","src/styles/media/swipe-viewer.css"] },
+    { name: 'src/styles/gallery-core.css', hash: '3960a1cb20a230cf', files: ["src/styles/gallery-core.css","src/styles/gallery/core-polish-02.css","src/styles/gallery/core-polish-03.css","src/styles/gallery/multi-select.css","src/styles/gallery/folder-action-sheet.css","src/styles/gallery/video-diagnostics.css","src/styles/gallery/media-delete.css"] },
+    { name: 'src/styles/trash.css', hash: '78a5efb4e33c6ef7', files: ["src/styles/trash.css","src/styles/trash/gallery-engine.css"] },
+    { name: 'src/styles/duplicates.css', hash: '440689708d0456cd', files: ["src/styles/duplicates.css","src/styles/duplicates/mobile-layout.css"] },
+    { name: 'src/styles/ai-center.css', hash: '0c884ddab081a14a', files: ["src/styles/ai-center.css","src/styles/ai/quality-and-controls.css","src/styles/ai/module-accordion.css","src/styles/ai/review-detail.css","src/styles/ai/module-subscreens.css","src/styles/ai/review-large-media.css"] },
+  ];
+  for (const pkg of packages) {
+    const actual = pkg.files.map(read).join('');
+    assert.equal(fnv64(actual), pkg.hash, pkg.name + ': no declarations, order or media scopes may drift during file separation');
+  }
+  assert.match(read('src/styles/media/media-thumbnails.css'), /\.mediaOpenButton/);
+  assert.match(read('src/styles/media/swipe-viewer.css'), /\.mediaViewerScreen/);
+  assert.match(read('src/styles/gallery/multi-select.css'), /\.gallerySelectionHeader/);
+  assert.match(read('src/styles/gallery/video-diagnostics.css'), /VIDEO CRASH DIAGNOSTICS/);
+  assert.match(read('src/styles/gallery/media-delete.css'), /SAMSUNG-STYLE MEDIA DELETE/);
+  assert.match(read('src/styles/ai/review-detail.css'), /\.aiReviewPrimary/);
+  assert.match(read('src/styles/trash/gallery-engine.css'), /\.trashGalleryScreen/);
+  assert.match(read('src/styles/duplicates/mobile-layout.css'), /DUPLICATES MOBILE LAYOUT FIX/);
+});
+
+test('Every CSS file imported by the PWA exists exactly once and only from the recorded source order', () => {
+  const main = read('src/main.tsx');
+  const imported = [...main.matchAll(/^import '\.\/([^']+\.css)';$/gm)].map(m => 'src/' + m[1]);
+  assert.equal(new Set(imported).size, imported.length, 'No duplicate CSS imports');
+  assert.deepEqual(imported, cssPaths, 'The CSS cascade stays explicit and ordered');
+  for (const css of imported) assert.ok(fs.statSync(new URL('../' + css, import.meta.url)).size > 0, css + ': missing or empty');
 });
