@@ -156,6 +156,13 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Regresión:** entradas 0 bytes; límite máximo y valores no numéricos; versiones y URLs erróneas; vista previa versionada; único validador en progreso+sincronización. CI debe pasar antes de cerrar. Publicación permanece retenida en Worker 437.
 
+## Fase D · CI del validador único de recibos y copias
+
+- [Refactor `92f75e6a`](https://github.com/Abnernoa97/havana-nice-cloud/commit/92f75e6a5e21ca4d89467f4837e68ba89ef79037) sustituye tres comprobaciones ad hoc por `isPreparedOfflineReceipt`. Los recibos legacy con cero bytes, números malformados, URL/versión diferente o copia ausente **ya no cuentan como preparados ni activan la omisión automática de sincronización**.
+- El primer CI detectó un error TypeScript al consumir `receipt.bytes` sin comprobar primero que el registro existiera y una prueba demasiado estricta que consideraba el `cache.match` de respaldo como otra regla de validación. Se corrigieron ambos sin alterar el protocolo de rollback: [ajuste de prueba `d3e63f4a`](https://github.com/Abnernoa97/havana-nice-cloud/commit/d3e63f4a254ea61d000ca19c2839ddf399ab02b3) y [corrección TypeScript `3ec7c71c`](https://github.com/Abnernoa97/havana-nice-cloud/commit/3ec7c71cae729ad26982b7ec039451689f587239).
+- [GitHub Actions `41725089325`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41725089325): **2/2 jobs success**, incluidas pruebas offline, catálogo, Drive, TypeScript PWA/Worker, compilación y QA CSS sintético.
+- Worker público confirmado **437, 100 % del tráfico**; **sin desplegar la fase D**, sin reemplazo de APK 1.1.13 y sin tocar el contenido de Google Drive. Continúan pendientes auditoría de cuerpo/recibo y operaciones de cuota/error del protocolo físico, así como pruebas reales en Samsung/iPhone y 2–3 días de retención.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
