@@ -115,6 +115,14 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 - Cloudflare, verificación posterior: **Worker 437 sigue en producción al 100 %**, sin publicar cambios; la APK 1.1.13 no se modificó y no se creó ninguna rama nueva (7 ramas GitHub en total). La depuración solo afecta la base `main`.
 - Riesgo residual: flujo de Worker antiguo y cliente nuevo **no deben publicarse por separado**; el nuevo contrato se debe desplegar conjuntamente. Además, una `200` estable con prueba correcta no distingue por sí sola una omisión silenciosa interna de almacenamiento de un borrado remoto legítimo. Para cerrar la fase C faltan pruebas integrales del orden de mutaciones concurrentes, migración/reapertura de snapshots antiguos y QA Samsung/iPhone en offline y reconexión.
 
+## Fase C · concurrencia de dos lecturas remotas
+
+**Defecto observado en la fuente:** `loadPrivateData` compara `readVersion` con `privateDataReadVersionRef.current` y evita que una respuesta HTTP 304 obsoleta cambie el estado React, pero *seguía devolviendo* `verifiedLocalCatalog.data.items` al llamador. La rama de HTTP 200 tenía un problema equivalente: `if (!isLatestRead()) return visibleRecords(data.items)`. Ese resultado podía llegar a `synchronizeOfflinePhotos`, que utiliza `liveItems` para descargas y reconciliación de recibos.
+
+**Corrección del punto existente:** en **ambas rutas**, una respuesta cuyo `readVersion` dejó de ser actual devuelve `null`. En 304 la condición se comprueba **antes** de modificar UI o devolver el catálogo; en 200 tras la lectura asíncrona del JSON y antes de adoptarlo. No se crea un helper nuevo, otro motor ni una ruta de limpieza. `synchronizeOfflinePhotos` ya rechaza `null` antes de descargar y `runOfflinePhotoSync` no recibe listas obsoletas.
+
+**Alcance:** prueba de regresión estática en el suite existente que verifica ambas ramas y el rechazo por sincronizador. No afirma que el Worker prevenga todas las carreras multi-dispositivo ni sustituye QA de red con latencias reales. Se conservan 304 válidos y respuestas 200 recientes.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.

@@ -2292,18 +2292,19 @@ function App() {
     }
     else recordCloudActivity('bootstrapFailed');
     if (bootstrapResponse?.status === 304 && verifiedLocalCatalog) {
-      if (isLatestRead()) {
-        setOnlineCatalogVerified(new Map(verifiedLocalCatalog.data.items.map(item => [item.key, item])));
-        clearThumbnailManifest();
-        setOfflineConnectionInfo('');
-        setOfflineMode(false);
-        // Already loaded in memory? Avoid resetting list/scroll/selection.
-        // These setters only run when recovering a previously offline screen.
-        setGoogleStatus(verifiedLocalCatalog.data.google);
-        setGoogleAccounts(verifiedLocalCatalog.data.accounts);
-        setFolders((current) => current.length ? current : verifiedLocalCatalog.data.folders);
-        setMediaItems((current) => current.length ? current : visibleRecords(verifiedLocalCatalog.data.items));
-      }
+      // A superseded 304 is not proof for the *current* offline sync.
+      // Ignore it for UI AND for the caller that may start media downloads.
+      if (!isLatestRead()) return null;
+      setOnlineCatalogVerified(new Map(verifiedLocalCatalog.data.items.map(item => [item.key, item])));
+      clearThumbnailManifest();
+      setOfflineConnectionInfo('');
+      setOfflineMode(false);
+      // Already loaded in memory? Avoid resetting list/scroll/selection.
+      // These setters only run when recovering a previously offline screen.
+      setGoogleStatus(verifiedLocalCatalog.data.google);
+      setGoogleAccounts(verifiedLocalCatalog.data.accounts);
+      setFolders((current) => current.length ? current : verifiedLocalCatalog.data.folders);
+      setMediaItems((current) => current.length ? current : visibleRecords(verifiedLocalCatalog.data.items));
       return verifiedLocalCatalog.data.items;
     }
     if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403) {
@@ -2366,7 +2367,8 @@ function App() {
         items: MediaRecord[];
       };
 
-      if (!isLatestRead()) return visibleRecords(data.items);
+      // A completed but superseded 200 must never enter offline synchronization.
+      if (!isLatestRead()) return null;
       cloudQuotaUntilRef.current = 0;
       try { window.localStorage.removeItem('hn-cloud-quota-until'); } catch { /* optional */ }
       setOfflineConnectionInfo('');

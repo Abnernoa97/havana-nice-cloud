@@ -175,3 +175,37 @@ test('304 without a verified local snapshot never becomes an online success',()=
   assert.match(flow,/headers: catalogVersionRequestHeaders\(verifiedLocalCatalog\?\.etag\)/);
   assert.match(flow,/await restoreOfflineView\(\);\n    return null;/);
 });
+
+test('superseded 304 and 200 responses cannot supply stale media to offline sync',()=>{
+  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const begin=main.indexOf('const loadPrivateData = useCallback(async () => {');
+  const end=main.indexOf('}, []);',begin);
+  const read=main.slice(begin,end);
+  assert.ok(begin>=0 && end>begin);
+  assert.match(read,/const readVersion = \+\+privateDataReadVersionRef\.current;/);
+  assert.match(read,/const isLatestRead = \(\) => readVersion === privateDataReadVersionRef\.current;/);
+
+  const branch304=read.slice(read.indexOf('if (bootstrapResponse?.status === 304 && verifiedLocalCatalog) {'),
+    read.indexOf('if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403) {'));
+  assert.ok(branch304.startsWith('if (bootstrapResponse?.status === 304 && verifiedLocalCatalog) {'));
+  assert.ok(branch304.indexOf('if (!isLatestRead()) return null;') <
+    branch304.indexOf('setOnlineCatalogVerified('),
+    'a late 304 must not update the gallery or return verifiedLocalCatalog.data.items');
+  assert.match(branch304,/return verifiedLocalCatalog\.data\.items;/);
+
+  const branch200=read.slice(read.indexOf('if (bootstrapResponse?.ok) {'),
+    read.indexOf('// The only failure path is read-only recovery from the existing opted-in'));
+  assert.match(branch200,/if \(!isLatestRead\(\)\) return null;/);
+  assert.doesNotMatch(branch200,/if \(!isLatestRead\(\)\) return visibleRecords\(data\.items\)/);
+  assert.ok(branch200.indexOf('if (!isLatestRead()) return null;') <
+    branch200.indexOf('setOnlineCatalogVerified(new Map(data.items.map'),
+    'an outdated 200 must not replace the visible catalog');
+
+  const sync=main.slice(main.indexOf('async function synchronizeOfflinePhotos(automatic = false)'),
+    main.indexOf('function queueOfflinePhotoSync(automatic = false)'));
+  assert.ok(sync.indexOf('const liveItems = await loadPrivateData();') <
+    sync.indexOf('if (!liveItems) {'));
+  assert.ok(sync.indexOf('if (!liveItems) {') <
+    sync.indexOf('const result = await runOfflinePhotoSync(liveItems'),
+    'sync must reject null rather than prepare or prune from an old response');
+});
