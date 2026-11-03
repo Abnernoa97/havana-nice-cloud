@@ -7,11 +7,11 @@ const counter = readFileSync(new URL('../src/cloud-activity.ts', import.meta.url
 const report = readFileSync(new URL('../src/UnifiedCloudDiagnostics.tsx', import.meta.url), 'utf8');
 const region = main.slice(
   main.indexOf("recordCloudActivity('bootstrapRequests');"),
-  main.indexOf("if (bootstrapResponse?.status === 304 && localCatalog)")
+  main.indexOf("if (bootstrapResponse?.status === 304 && verifiedLocalCatalog)")
 );
 
-test('existing conditional catalog version is still submitted from the local catalog', () => {
-  assert.ok(region.includes("headers: catalogVersionRequestHeaders(localCatalog?.etag)"));
+test('conditional catalog version is submitted only from a verified local catalog', () => {
+  assert.ok(region.includes("headers: catalogVersionRequestHeaders(verifiedLocalCatalog?.etag)"));
 });
 
 test('the existing 304 and 200 outcome counters are not replaced', () => {
@@ -22,8 +22,8 @@ test('the existing 304 and 200 outcome counters are not replaced', () => {
 test('HTTP 2xx reports same, changed or absent ETag without logging actual values', () => {
   assert.ok(region.includes("const responseEtag = bootstrapResponse.headers.get('etag')"));
   assert.ok(region.includes("if (!responseEtag) recordCloudActivity('bootstrapFullMissingResponseEtag')"));
-  assert.ok(region.includes("else if (localCatalog?.etag === responseEtag) recordCloudActivity('bootstrapFullMatchingEtag')"));
-  assert.ok(region.includes("else if (localCatalog?.etag) recordCloudActivity('bootstrapFullChangedEtag')"));
+  assert.ok(region.includes("else if (verifiedLocalCatalog?.etag === responseEtag) recordCloudActivity('bootstrapFullMatchingEtag')"));
+  assert.ok(region.includes("else if (verifiedLocalCatalog?.etag) recordCloudActivity('bootstrapFullChangedEtag')"));
   assert.equal((region.match(/recordCloudActivity\('bootstrapFullMatchingEtag'\)/g) ?? []).length, 1);
   assert.equal((region.match(/recordCloudActivity\('bootstrapFullChangedEtag'\)/g) ?? []).length, 1);
 });
