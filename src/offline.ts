@@ -230,6 +230,36 @@ async function limitedImageBlob(response: Response, maxSize: number): Promise<Bl
   return new Blob(parts as BlobPart[], {type});
 }
 
+/**
+ * Persist one verified photo copy without sacrificing a previously prepared
+ * thumbnail when a newer revision is cancelled or its IDB receipt fails.
+ * A stable thumbnail URL may already hold the previous verified revision.
+ */
+export async function storeOfflineCacheCopyWithRollback(
+  cache: Pick<Cache, 'put' | 'match' | 'delete'>,
+  url: string,
+  stable: Response,
+  previousVerified: Response | undefined,
+  persistReceipt: () => Promise<void>,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (signal.aborted) return false;
+  try {
+    await cache.put(url, stable);
+    if (!(await cache.match(url))) throw Error('offline_cache_write_failed');
+    if (signal.aborted) throw Error('offline_sync_cancelled');
+    await persistReceipt();
+    return true;
+  } catch (error) {
+    // A thumbnail keeps the same URL across revisions: never blindly delete
+    // the prior, still-verified copy when a replacement has not committed.
+    if (previousVerified) await cache.put(url, previousVerified);
+    else await cache.delete(url);
+    if (signal.aborted) return false;
+    throw error;
+  }
+}
+
 export async function runOfflinePhotoSync(
   items: OfflineMedia[],
   onProgress: (progress: OfflineSyncProgress) => void,
@@ -305,20 +335,16 @@ export async function runOfflinePhotoSync(
             const stable = new Response(blob, {
               headers: { 'content-type': blob.type, 'cache-control': 'private, max-age=31536000' },
             });
-            await cache.put(url, stable);
-            if (!(await cache.match(url))) throw Error('offline_cache_write_failed');
-            if (signal.aborted) {
-              await cache.delete(url);
-              return { completed: false, errors };
-            }
-            cachedUrls.add(new URL(url, location.href).href);
+            const previousVerified = current?.url === url &&
+              cachedUrls.has(new URL(url, location.href).href)
+              ? await cache.match(url) : undefined;
             const receipt: StoredEntry = { id, url, version: versionFor(item), bytes: blob.size, verifiedAt: new Date().toISOString() };
-            try {
-              await setRecord('files', receipt);
-            } catch (error) {
-              await cache.delete(url);
-              throw error;
-            }
+            const saved = await storeOfflineCacheCopyWithRollback(
+              cache, url, stable, previousVerified,
+              () => setRecord('files', receipt), signal,
+            );
+            if (!saved) return { completed: false, errors };
+            cachedUrls.add(new URL(url, location.href).href);
             if (current && current.url !== url) await cache.delete(current.url);
             bytes += blob.size - (current?.bytes || 0);
             entries.set(id, receipt);

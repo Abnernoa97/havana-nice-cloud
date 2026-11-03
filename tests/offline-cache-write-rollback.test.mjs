@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import test from 'node:test';
+
+// Execute the actual canonical offline.ts helper, with synthetic Cache Storage.
+// No accounts, browser IndexedDB, Drive, worker deployments or private photos.
+const source = readFileSync(new URL('../src/offline.ts', import.meta.url), 'utf8');
+const js = stripTypeScriptTypes(source, {mode:'strip'});
+const {storeOfflineCacheCopyWithRollback} = await import(
+  'data:text/javascript;base64,' + Buffer.from(js).toString('base64')
+);
+function fakeCache(pairs = {}) {
+  const records = new Map(Object.entries(pairs).map(([key,value])=>[key,new Response(value)]));
+  let onVerify;
+  return {
+    onVerify(cb) { onVerify = cb; },
+    async match(url) { onVerify?.(url); return records.get(url)?.clone(); },
+    async put(url,response) { records.set(url,response.clone()); },
+    async delete(url) { return records.delete(url); },
+  };
+}
+const url='/api/media/synthetic-photo/thumbnail';
+
+test('successful replacement persists the new copy and exactly one receipt',async()=>{
+  const cache=fakeCache({[url]:'old'}),controller=new AbortController();
+  const previous=await cache.match(url);let receipts=0;
+  const ok=await storeOfflineCacheCopyWithRollback(
+    cache,url,new Response('new'),previous,async()=>{receipts++;},controller.signal
+  );
+  assert.equal(ok,true);
+  assert.equal(await (await cache.match(url)).text(),'new');
+  assert.equal(receipts,1);
+});
+
+test('abort after overwriting a stable thumbnail URL restores its old copy',async()=>{
+  const cache=fakeCache({[url]:'old'}),controller=new AbortController();
+  const previous=await cache.match(url);
+  let receipts=0,reads=0;
+  cache.onVerify(()=>{if(++reads===1)controller.abort();});
+  const ok=await storeOfflineCacheCopyWithRollback(
+    cache,url,new Response('new'),previous,async()=>{receipts++;},controller.signal
+  );
+  assert.equal(ok,false);
+  assert.equal(await (await cache.match(url)).text(),'old');
+  assert.equal(receipts,0);
+});
+
+test('failure to commit an IndexedDB receipt restores the previous thumbnail',async()=>{
+  const cache=fakeCache({[url]:'old'}),controller=new AbortController();
+  const previous=await cache.match(url);
+  await assert.rejects(
+    storeOfflineCacheCopyWithRollback(cache,url,new Response('new'),previous,
+      async()=>{throw Error('offline_transaction_failed');},controller.signal),
+    /offline_transaction_failed/
+  );
+  assert.equal(await (await cache.match(url)).text(),'old');
+});
+
+test('failed preview replacement removes only its unverified new URL',async()=>{
+  const old='/api/media/synthetic-photo/preview?v=old';
+  const fresh='/api/media/synthetic-photo/preview?v=new';
+  const cache=fakeCache({[old]:'old'}),controller=new AbortController();
+  await assert.rejects(
+    storeOfflineCacheCopyWithRollback(cache,fresh,new Response('new'),undefined,
+      async()=>{throw Error('offline_db_failure');},controller.signal),
+    /offline_db_failure/
+  );
+  assert.equal(await cache.match(fresh),undefined);
+  assert.equal(await (await cache.match(old)).text(),'old');
+});
+
+test('already cancelled sync leaves prepared content untouched',async()=>{
+  const cache=fakeCache({[url]:'old'}),controller=new AbortController();
+  const previous=await cache.match(url);let receipts=0;
+  controller.abort();
+  const ok=await storeOfflineCacheCopyWithRollback(
+    cache,url,new Response('new'),previous,async()=>{receipts++;},controller.signal
+  );
+  assert.equal(ok,false);
+  assert.equal(await (await cache.match(url)).text(),'old');
+  assert.equal(receipts,0);
+});
+
+test('source retains one canonical receipt commit and no new cache store',()=>{
+  assert.match(source,/const previousVerified = current\?\.url === url/);
+  assert.match(source,/await storeOfflineCacheCopyWithRollback\(/);
+  assert.match(source,/\(\) => setRecord\('files', receipt\)/);
+  assert.match(source,/const CACHE = 'hn-cloud-private-photos-v1'/);
+  assert.match(source,/const DATABASE = 'hn-cloud-private-offline-v1'/);
+});

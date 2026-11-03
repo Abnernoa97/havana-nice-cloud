@@ -1,5 +1,13 @@
 # HAVANA CLOUD · Fase offline y caché — primera corrección · 2026-11-03
 
+## Segunda corrección propuesta en main · protección de la copia anterior
+
+**Hallazgo de código:** `runOfflinePhotoSync` reutiliza la misma URL para miniaturas de diferentes versiones. Cuando `cache.put(url, stable)` sobrescribe una copia ya verificada, la ruta anterior borraba `url` al cancelar la tarea o fallar la escritura del recibo IndexedDB. Eso podía eliminar una copia válida previa o dejar su recibo sin contenido. Es una posibilidad de pérdida, **no una confirmación de que explique por sí sola los reseteos cada 2–3 días**.
+
+**Cambio mínimo en la fuente `src/offline.ts`:** antes de sustituir una miniatura con el mismo URL se conserva una `Response` de la entrada existente; si no queda confirmada la escritura de cache+recibo o la operación es cancelada antes de persistir el recibo, se restaura esa respuesta en vez de borrar la miniatura anterior. Una foto nueva o un preview versionado sin copia previa solo elimina su nueva entrada fallida. Se preserva el comportamiento normal de sincronización, cuotas, autorización, modo avión, catálogo y limpieza explícita por logout. No se añade caché, base de datos ni esquema adicional.
+
+**Validación diseñada:** cinco casos sintéticos en `tests/offline-cache-write-rollback.test.mjs` cubren sustitución exitosa, aborto justo después de `cache.put`, error del recibo, preview de nueva versión fallido y cancelación previa. Integrado en el workflow central de dos jobs sin despliegue. **La corrección aún no se considera aprobada físicamente ni publicada**: verificar CI del commit final y, si se autoriza su promoción, realizar QA de modo avión y persistencia a 2–3 días. La versión 437 queda como base en producción mientras tanto.
+
 ## Antecedentes
 
 La versión pública anterior **436** fue confirmada «Ya quedó perfecto» por el propietario para el regreso y navegación. La revisión offline/cache inicia después de ese cierre, con el objetivo de investigar la pérdida eventual de disponibilidad offline de fotografías/miniaturas a los 2–3 días observada previamente. **No afirmar que la causa raíz completa esté resuelta** sin pruebas prolongadas en un teléfono real.

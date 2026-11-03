@@ -131,6 +131,7 @@ jobs:
             tests/local-first-phase04-no-black-gap.test.mjs \
             tests/local-first-phase05-01.test.mjs \
             tests/local-first-phase05-02.test.mjs \
+            tests/offline-cache-write-rollback.test.mjs \
             tests/native-upload-completion-baseline.test.mjs \
             tests/single-web-video-probe.test.mjs \
             tests/native-video-cache-recovery.test.mjs \
