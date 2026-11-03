@@ -35,3 +35,82 @@ test('private Cloudflare usage panel stays authenticated and keeps secrets serve
   assert(!backend.includes('CF_ANALYTICS_TOKEN:'),
     'secret token must never be embedded as a literal in Worker code');
 });
+
+
+const main = readFileSync('src/main.tsx', 'utf8');
+const semantic = readFileSync('src/SemanticSearch.tsx', 'utf8');
+const visualWorker = readFileSync('src/semantic-search.worker.ts', 'utf8');
+const diagnostics = readFileSync('src/UnifiedCloudDiagnostics.tsx', 'utf8');
+const onnxStage = readFileSync('scripts/stage-onnx-runtime.mjs', 'utf8');
+
+test('AI visual indexing remains user-triggered, avoiding background SQL and thumbnail scans', () => {
+  assert(!main.includes('const scanQuietly = () => {'));
+  assert(!main.includes('runAiVisualScan(12)'));
+  for (const mode of ['similar', 'quality']) {
+    assert(main.includes("void runAiVisualScan(null, '" + mode + "');"));
+  }
+  assert(main.includes("await runAiVisualScan(null, 'all');"));
+  assert(main.includes('semanticIndexingRef.current ||'));
+  assert(semantic.includes('onIndexingChange(true);'));
+  assert(semantic.includes('onIndexingChange(false);'));
+  assert(visualWorker.includes('verifiedOfflineThumbnails(items)'));
+  assert(visualWorker.includes('readyKeys.has(recordId(item.key))'));
+  assert(visualWorker.includes('request.transaction?.abort()'));
+});
+
+test('Drive sync preserves manually organized folders, photos and authoritative final scan', () => {
+  const begin = backend.indexOf('  async syncDriveBatch(');
+  const end = backend.indexOf('  async finishDriveSync(');
+  const after = backend.indexOf('  async registerUploadSession(', end);
+  assert(begin > 0 && end > begin && after > end);
+  const sync = backend.slice(begin, end);
+  const finish = backend.slice(end, after);
+  for (const fragment of [
+    'this.driveRunCache.getOrLoad(account.id, runId',
+    'existingByRemote.set(file.id, updated)',
+    'driveSyncRunId: runId',
+    'existingFolder?.manualParent',
+    'manuallyPlaced',
+    'if (wroteRoot || wroteEntries) await this.catalogChanged()',
+  ]) assert(sync.includes(fragment), 'missing sync safety: ' + fragment);
+  for (const fragment of [
+    'this.driveRunCache.clear()',
+    'this.ctx.storage.list({ prefix: MEDIA_PREFIX })',
+    'this.ctx.storage.list({ prefix: FOLDER_PREFIX })',
+    'record.driveSyncRunId !== runId',
+  ]) assert(finish.includes(fragment), 'missing authoritative scan: ' + fragment);
+  for (const mutation of [
+    'registerFolder', 'updateFolder', 'updateFolders', 'deleteFolders',
+    'registerMedia', 'updateMedia', 'deleteMedia', 'trashMediaFast',
+    'moveMedia', 'markDriveFoldersHidden',
+  ]) {
+    const location = backend.indexOf('async ' + mutation + '(');
+    assert(location > 0, 'missing mutation ' + mutation);
+    assert(backend.slice(location, location + 350).includes('this.driveRunCache.clear()'),
+      'mutation must invalidate the cached catalog: ' + mutation);
+  }
+});
+
+test('gallery diagnostics remain local, explicit and available in the private panel', () => {
+  assert(main.includes('useEffect(() => observeGalleryMediaResources(), []);'));
+  assert(main.includes('useEffect(() => installCloudDiagnostics(), [])'));
+  for (const action of ['openVideoNative', 'offlineSyncStart', 'viewerSwipe', 'driveSyncStart']) {
+    assert(main.includes("recordDiagnosticAction('" + action + "')"));
+  }
+  for (const event of [
+    'bootstrapNotModified', 'bootstrapFullResponse', 'bootstrapWithoutEtag', 'bootstrapFailed',
+  ]) assert(main.includes("recordCloudActivity('" + event + "')"));
+  assert(panel.includes('<UnifiedCloudDiagnostics official={usage} activity={activity}/>'));
+  for (const title of [
+    'Copiar informe completo', 'Últimos errores detectados', 'Solicitudes al servidor por operación',
+  ]) assert(diagnostics.includes(title));
+});
+
+test('CLIP same-origin ONNX assets are guarded by byte-matching checksum at build time', () => {
+  assert(onnxStage.includes('ort-wasm-simd-threaded.jsep.mjs'));
+  assert(onnxStage.includes('ort-wasm-simd-threaded.jsep.wasm'));
+  assert(onnxStage.includes("createHash('sha256')"));
+  assert(onnxStage.includes('checksum(originalBytes) !== checksum(copiedBytes)'));
+  const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+  assert.equal(pkg.scripts.postbuild, 'node scripts/stage-onnx-runtime.mjs');
+});
