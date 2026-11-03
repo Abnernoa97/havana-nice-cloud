@@ -371,11 +371,12 @@ test('quota preflight, commit and already-prepared use the same physical account
   assert.match(source,/accountedOfflineReceiptBytes\(receipt, cachedUrls, baseHref\) > 0/);
 });
 
-test('the download loop never writes success before cleanup and validates all tasks first',()=>{
+test('the download loop revokes old completion but never writes success before cleanup',()=>{
   const sync=source.slice(source.indexOf('export async function runOfflinePhotoSync('),
     source.indexOf('export async function clearOfflinePhotoCopies('));
   assert.match(sync,/const completed = !outOfSpace && !signal\.aborted && errors === 0;/);
-  assert.doesNotMatch(sync,/setRecord\('meta'/);
+  assert.match(sync,/await setRecord\('meta', \{ id: 'settings', \.\.\.settings, lastSyncedAt: null \}\);/);
+  assert.equal((sync.match(/setRecord\('meta'/g)||[]).length,1,'only invalidation, no success stamp');
   assert.doesNotMatch(sync,/lastSyncedAt: new Date\(\)/);
 });
 
