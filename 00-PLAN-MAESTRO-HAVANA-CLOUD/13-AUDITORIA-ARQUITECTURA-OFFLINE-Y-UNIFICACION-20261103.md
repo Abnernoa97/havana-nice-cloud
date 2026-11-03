@@ -171,6 +171,15 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Pruebas agregadas en la suite existente:** descarga incompleta con longitud declarada, descarga completa válida, respuesta codificada, respuesta sin longitud y cancelación durante `cache.put` verificando restauración del cuerpo anterior y cero recibos nuevos. No cambia `main.tsx`, nombres de caché ni Android nativo. Esta fase continúa en auditoría de cuotas y consistencia tras interrupción del proceso.
 
+## Fase D · comprobación final de la longitud y rollback de imágenes
+
+- [Commit fuente `67c8ad17`](https://github.com/Abnernoa97/havana-nice-cloud/commit/67c8ad17e8b5cbc602730fc0bd533bc9bf5af075). **8 líneas** incorporadas al motor existente `limitedImageBlob`, sin crear otro validador. Compara tamaño entregado con `Content-Length` solo cuando hay longitud positiva fiable y el cuerpo no tiene `Content-Encoding`. Rechaza diferencias antes de cualquier `cache.put` o recibo IndexedDB. Conserva el camino sin tamaño declarado.
+- Se añadieron **cinco casos** en el conjunto de pruebas existente: cuerpo truncado con `Content-Length`, tamaño correcto, `Content-Encoding` distinto, ausencia de longitud y aborto durante `cache.put` restaurando una copia anterior. No se modificó el protocolo físico de confirmación/rollback previo.
+- [CI `41728144801`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41728144801): **2/2 jobs success**, incluyendo regresiones offline/Drive, TypeScript PWA y Worker, compilación y QA CSS sintético. Esto no es evidencia de retención física de 2–3 días.
+- Se verificó Cloudflare posteriormente: Worker público **437, 100 %**, sin publicación de los refactors. APK Android instalada 1.1.13 intacta. GitHub mantiene siete ramas físicas (una `main` + seis legadas); no se creó ninguna.
+
+**Pendiente para cerrar fase D:** verificar coherencia de cuota cuando existen recibos/caché huérfanos, interrupciones del proceso entre confirmaciones en dos almacenes diferentes y pruebas reales de cancelación/almacenamiento lleno en dispositivos. Cache Storage e IndexedDB no proporcionan transacción compartida ni garantía absoluta de retención ante expulsión del sistema operativo.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
