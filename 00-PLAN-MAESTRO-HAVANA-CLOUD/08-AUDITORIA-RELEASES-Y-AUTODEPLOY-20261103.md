@@ -77,3 +77,15 @@ El workflow de GitHub Actions `HAVANA CLOUD · Main quality gate (NO DEPLOY)` es
 - **Conclusión limitada:** el nuevo flujo `push main → build/CI → version upload SIN promover` quedó probado, pero no existe todavía un rollback físico ensayado ni comparación visual real Samsung/PWA del Worker 427. No se tocó Android 1.1.13, datos privados, cachés, Durable Objects, ni los Releases.
 
 **Decisión de continuidad:** preparar futuras limpiezas con builds/QA; promover versiones únicamente por autorización específica. No marcar como concluido G00-14 mientras falten el ensayo de rollback y la aceptación física.
+
+## Segunda limpieza controlada, sin despliegue · 2026-11-03 09:23 UTC
+
+- [Commit CSS `03a1b33`](https://github.com/Abnernoa97/havana-nice-cloud/commit/03a1b33f0ef1f638c591fa289690032aaaf96280): eliminación de **18 líneas** de reglas antiguas `.tabs` y `.videoTypeLabel` que carecían de consumidores en las 52 fuentes de ejecución revisadas y en los estilos secundarios. `src/style.css` se redujo de **1,566 a 1,548 líneas**.
+- Actualización de `tests/css-source-order.test.mjs` con reconstrucción exacta del CSS anterior; no se cambiaron funciones React/Worker/Android ni recursos privados.
+- GitHub Actions [41610498663](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41610498663): 2/2 jobs **success**, incluyendo TypeScript, compilación y regresiones.
+- Cloudflare Workers Build `63e4d53d-fce3-47e9-8453-d77213ddd6e8`: completado **success** el 2026-11-03T09:23:05.908Z; el build usó `npx wrangler versions upload` sobre el commit `03a1b33`.
+- Cloudflare creó **versión 429**, UUID `e777730c-78b5-4aa3-848b-1ff7db3047f9`, **sin activarla**. Permanecen disponibles también la 428 y la 427.
+- Tras terminar la compilación, despliegues verificados: continúa **versión 427**, UUID `de1250b7-22c4-45c3-97b7-6ae9f971ac45` al **100 %**.
+- **Sin promoción, rollback, cambio de bindings ni publicación Android.** Sigue pendiente QA físico Samsung/PWA, ensayo de rollback, control de rama y la eliminación efectiva de Releases candidatas.
+
+**Avance formal del Plan Maestro:** 29/234, sin marcar hitos adicionales por una limpieza puntual; la nueva evidencia complementa G04/G13 y comprueba el aislamiento entre compilación y producción.
