@@ -1,5 +1,19 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## QA FÍSICO CONFIRMADO · 2026-11-02 · WORKER 407 — SAMSUNG 5/5
+
+| Prueba física comunicada por el propietario | Resultado |
+|---|---|
+| Abre y conserva sesión; álbumes | **OK** |
+| Lista, Grande, Mediana, Pequeña y búsqueda | **OK** |
+| Fotos, zoom, detalles y regreso | **OK** |
+| Video a pantalla completa y controles | **OK** |
+| Fotos guardadas sin internet, en modo avión, sin resync ni eliminación de caché | **OK** |
+| Estado versión 407 | **APROBADA 5/5 EN SAMSUNG** |
+
+**Evidencia:** confirmación textual del usuario 2026-11-02T23:57:13Z: «HAVANA CLOUD 407 — prueba real en Samsung: las 5 pruebas OK. Sesión, vistas y búsqueda, fotos, videos y modo avión funcionan correctamente.» No se ha instalado un APK nuevo ni se ha hecho otra publicación por esta validación. La versión 406 permanece solo como QA histórico. **No equiparar los 5 OK con resolución HEVC Main10/HDR, restauración, subidas de 19 archivos, audio, arrastre optimizado de PR #34 ni todas las mutaciones de Drive.** Los cinco PR draft continúan pendientes de su propio QA. 42 ramas y 8 workflows al corte operativo; las ramas temporales documentales se cierran tras el merge. **234 casillas originales sin cambio.**
+
+
 ## CORTE ACTUAL · 2026-11-02 · 5 PR DRAFT ABIERTOS
 
 | Área | Estado probado | Acción pendiente |
