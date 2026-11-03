@@ -1,5 +1,14 @@
 # HAVANA CLOUD · Fase activa 1 — CSS y diseño (cierre al 100 %)
 
+## CSS galería — Worker 432 publicado · 2026-11-03T10:27:15Z
+
+- **Código:** commit [`784eb32`](https://github.com/Abnernoa97/havana-nice-cloud/commit/784eb32b8cc379c1e023fe9fd2662e4619385db2); división byte a byte idéntica de 1,366 líneas de `gallery-interactions.css` en cinco módulos por responsabilidad. `main.tsx` solo cambia imports CSS y las pruebas sus rutas de archivos; no se modificó lógica React ni backend, ni declaraciones CSS.
+- **Pruebas:** GitHub Actions [41619123545](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41619123545) **2/2 success**. Cloudflare Worker Build `268f3e35-ab02-42e0-bb92-1f1536cc1d84`: **success**, versión subida **432** (`4b44cf42-2aea-4a48-be9b-47a653de3764`).
+- **Despliegue CONFIRMADO:** Cloudflare deployment `37eb8ccf-ccdc-4475-8a6d-4600425a1b7b`, 2026-11-03T10:27:15.718922Z, **Worker 432 → 100 % del tráfico**. Se leyó nuevamente la API después de promover; Worker 431 (`fefdbb2d-6a29-4a9f-ab6b-900211b543f2`) conservado como **rollback inmediato** y **última base visual aprobada**.
+- **Control de seguridad:** Worker 431 y 432 presentan el mismo `script.etag`, bindings, DO, compatibilidad y rutas estáticas del servidor según API. No se publicaron APKs ni se tocaron datos, token, offline/caché o backend.
+- **QA físico:** pendiente del usuario en la 432. Comprobar galería en Lista/Grande/Mediana/Pequeña, abrir foto/vídeo, zoom, gestos de álbumes, tres puntos, crear carpeta, perfil y papelera; no borrar datos ni caché. Registrar «Todo bien» o problemas antes de comenzar otro lote.
+- **Estado:** publicación real efectuada, **NO** marcar cierre CSS al 100 % sin QA 432 ni matriz final multidispositivo.
+
 ## Galería refactorizada por dominios (2026-11-03T10:25Z)
 
 **Base visual aceptada:** Worker 431; propietario comunicó «Todo bien» el 2026-11-03T10:13Z.

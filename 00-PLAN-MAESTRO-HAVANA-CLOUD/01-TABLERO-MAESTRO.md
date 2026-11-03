@@ -1,5 +1,7 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+**VERSIÓN 432 PUBLICADA · 2026-11-03T10:27Z:** el lote de separación de galería [`784eb32`](https://github.com/Abnernoa97/havana-nice-cloud/commit/784eb32b8cc379c1e023fe9fd2662e4619385db2) pasó **2/2 CI** ([41619123545](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41619123545)) y Cloudflare Build. Despliegue `37eb8ccf-ccdc-4475-8a6d-4600425a1b7b` confirmado: **432 activo al 100 %**. **431** queda como última versión validada físicamente y punto de reversión. **Esperar QA del propietario de 432** antes del siguiente lote. La fase CSS sigue abierta y offline/React/backend siguen intocados. [Acta de CSS](09-CSS-DISENO-FASE-CIERRE-20261103.md).
+
 **PUBLICACIÓN VERIFICADA · 2026-11-03T10:08:49Z:** Worker **431 EN PRODUCCIÓN** al **100 %**, deployment `573155bd-ad88-4152-8d5f-8266d05d6833`; Worker anterior **427** conservado como punto de reversión. Esto reemplaza las referencias anteriores a “427 activo”. El propietario solicitó **publicación por lotes CSS pequeños** y QA físico entre lotes en vez de acumular muchas versiones invisibles. **QA Samsung/iPhone sigue pendiente**. Acta y criterios: [09-CSS-DISENO-FASE-CIERRE-20261103.md](09-CSS-DISENO-FASE-CIERRE-20261103.md).
 
 ## CSS · SEGUNDO LOTE AUDITADO Y VALIDADO (2026-11-03)
