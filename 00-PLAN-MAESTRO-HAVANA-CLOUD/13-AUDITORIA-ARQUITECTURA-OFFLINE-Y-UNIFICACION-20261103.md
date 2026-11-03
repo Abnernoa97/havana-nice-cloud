@@ -260,6 +260,16 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 - **Intactos:** caché `hn-cloud-private-photos-v1`, shell `hn-cloud-shell-v1`, ruta local-first, gestión de permisos, arquitectura PWA/Android, fotos sincronizadas previamente en los dispositivos y Worker público 437. No se elimina la ruta de recuperación offline del Service Worker por ser funcionalmente distinta del lector autorizado de la interfaz.
 - **Pendiente E:** estrategia segura de residuos de assets del shell sin romper sesiones abiertas, y riesgo de fallback sin verificación de recibo dentro de la ruta clásica del SW. Hasta demostrar compatibilidad no cambiar esta conducta ni limpiar cachés físicas. El usuario confirmó funcionamiento inmediato de fotografías (no videos) al desconectar internet en el Samsung actual.
 
+## Fase E · cierre de actualización segura del shell
+
+**Problema adicional de integridad:** en `public/sw.js`, `install` escribía `APP_FALLBACK` antes de descargar los assets con hash del nuevo HTML. `navigate` también sobrescribía esa raíz inmediatamente tras un HTTP 200. Una interrupción a mitad de actualización podía dejar una página offline nueva apuntando a JS/CSS no guardados, aunque el shell anterior hubiera funcionado en modo avión.
+
+**Resolución con un único responsable:** `cacheVerifiedShell(response)` dentro del mismo Service Worker recibe el HTML de la instalación o navegación, descarga y guarda primero todos los entrypoints `/assets/...` que declara el documento y **solo después** actualiza la raíz offline. Una descarga incompleta deja el HTML anterior intacto. La navegación online devuelve su respuesta sin esperar la preparación, usando `event.waitUntil`; los iconos opcionales siguen independientes. No se crea cache, rama, almacenamiento ni motor paralelo.
+
+**Regla de residuos deliberada:** se conservan los assets antiguos con hash de `hn-cloud-shell-v1`, porque eliminarlos automáticamente puede romper pestañas que siguen abiertas o cargas offline de módulos. No son código duplicado ejecutándose en producción; son entradas de compatibilidad. Su limpieza física queda fuera del paquete E, sujeta a pruebas de F y una auditoría posterior por antigüedad/ocupación. No renombrar `SHELL` ni la caché privada de fotos.
+
+**Pruebas añadidas:** interrupción de assets durante `install` y durante navegación online (HTML anterior sigue sirviendo offline), actualización exitosa con JS/CSS completos y orden de commit HTML al final, preservación de JS antiguo para pestañas abiertas y prohibición de tocar fotografías. El fallback de fotografía, el lector Local First, las políticas 401/403/404, cuentas, el video y los originales no se modifican. **La fase E de código se considera cerrada solo si CI de ese commit pasa completo**. La publicación general requiere aún pruebas físicas F.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.

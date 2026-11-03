@@ -7,30 +7,47 @@ const SHELL = 'hn-cloud-shell-v1';
 const PHOTOS = 'hn-cloud-private-photos-v1';
 const APP_FALLBACK = '/';
 
+/**
+ * The ONE shell publishing rule for both install and online navigation.
+ * Never replace the working offline HTML until its entrypoint assets have
+ * been downloaded and stored. The previous shell stays usable on a partial
+ * update. This function NEVER reads or deletes the private photo cache.
+ */
+async function cacheVerifiedShell(response) {
+  if (!response.ok) return false;
+  const html = await response.clone().text();
+  const matches = [...html.matchAll(/(?:src|href)=["'](\/assets\/[^"']+)["']/g)];
+  const urls = [...new Set(matches.map(x => x[1]))];
+  const assets = await Promise.all(urls.map(async path => {
+    try {
+      const result = await fetch(path, { cache: 'no-store' });
+      return result.ok ? { path, response: result } : null;
+    } catch {
+      return null;
+    }
+  }));
+  if (assets.some(asset => !asset)) return false;
+  const cache = await caches.open(SHELL);
+  // Already cached assets remain available for older open tabs.
+  // Put the new HTML LAST, only after every referenced entrypoint exists.
+  for (const asset of assets) await cache.put(asset.path, asset.response);
+  await cache.put(APP_FALLBACK, response);
+  return true;
+}
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     try {
-      const cache = await caches.open(SHELL);
       const response = await fetch(APP_FALLBACK, { cache: 'no-store' });
-      if (!response.ok) return;
-      await cache.put(APP_FALLBACK, response.clone());
-      const html = await response.text();
-      // Vite emits hashed ESM and CSS paths in index.html.
-      const matches = [...html.matchAll(/(?:src|href)=["'](\/assets\/[^"']+)["']/g)];
-      const urls = [...new Set(matches.map(x => x[1]))];
-      await Promise.all(urls.map(async path => {
-        try {
-          const asset = await fetch(path);
-          if (asset.ok) await cache.put(path, asset);
-        } catch { /* A partial precache must not block installation. */ }
-      }));
+      if (!await cacheVerifiedShell(response)) return;
+      const cache = await caches.open(SHELL);
       for (const path of ['/manifest.webmanifest', '/icon.svg']) {
         try {
           const result = await fetch(path);
           if (result.ok) await cache.put(path, result);
         } catch { /* Optional offline icon. */ }
       }
-    } catch { /* Online-only remains usable if shell storage is unavailable. */ }
+    } catch { /* Keep the previous offline shell if a new install fails. */ }
   })());
   self.skipWaiting();
 });
@@ -81,8 +98,9 @@ self.addEventListener('fetch', event => {
       try {
         const response = await fetch(req);
         if (response.ok && url.pathname === '/') {
-          const cache = await caches.open(SHELL);
-          await cache.put(APP_FALLBACK, response.clone());
+          // Do not delay visible navigation; prepare its offline shell in the
+          // existing SW lifecycle. A failed asset fetch preserves old HTML.
+          event.waitUntil(cacheVerifiedShell(response.clone()).catch(() => false));
         }
         return response;
       } catch {
