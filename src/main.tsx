@@ -7116,7 +7116,7 @@ function App() {
                   setViewerControlsVisible(true);
                   setViewerPhotoZoom(1);
                 }}
-                aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
+                aria-label={item.mimeType.startsWith('audio/') ? `Abrir audio ${item.name}` : isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
               >
                 <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(item.key)} item={item} />
 
@@ -7139,7 +7139,7 @@ function App() {
                 <b>{item.name}</b>
                 <small>{formatFileSize(item.size)}</small>
                 <span className="listMetaLine" aria-hidden="true">
-                  <span>{isVideo ? 'VIDEO' : 'FOTO'}</span>
+                  <span>{item.mimeType.startsWith('audio/') ? 'AUDIO' : isVideo ? 'VIDEO' : 'FOTO'}</span>
                   <span>·</span>
                   <span>{formatFileSize(item.size)}</span>
                   <span>·</span>
@@ -7744,7 +7744,20 @@ function App() {
                   key={item.key}
                   aria-label={item.name}
                 >
-                  {isVideo ? (
+                  {item.mimeType.startsWith('audio/') ? (
+                    isActive ? (
+                      <div className="hnAudioViewer" onClick={(event) => event.stopPropagation()}>
+                        <AudioFileArtwork />
+                        <strong>{item.name}</strong>
+                        <small>{formatFileSize(item.size)} · AUDIO</small>
+                        <audio key={item.key} src={`/api/media/${encodeURIComponent(item.key)}/content`}
+                          controls preload="metadata" aria-label={`Reproducir ${item.name}`}>
+                          Tu dispositivo no admite este formato de audio. Descarga el original.
+                        </audio>
+                        <p>Si este formato no se reproduce, puedes descargar el original.</p>
+                      </div>
+                    ) : null
+                  ) : isVideo ? (
                     isNear ? (
                     <div
                       className="viewerMediaSurface"
@@ -7955,7 +7968,13 @@ function App() {
             <h2>{selectedMedia.name}</h2>
 
             <div className="mediaDetailPreview">
-              {selectedMedia.mimeType.startsWith('video/') ? (
+              {selectedMedia.mimeType.startsWith('audio/') ? (
+                <div className="hnAudioDetail">
+                  <AudioFileArtwork />
+                  <audio src={`/api/media/${encodeURIComponent(selectedMedia.key)}/content`}
+                    controls preload="metadata" aria-label={`Reproducir ${selectedMedia.name}`} />
+                </div>
+              ) : selectedMedia.mimeType.startsWith('video/') ? (
                 <video
                   src={`/api/media/${encodeURIComponent(selectedMedia.key)}/content`}
                   poster={`/api/media/${encodeURIComponent(selectedMedia.key)}/thumbnail`}
@@ -9446,7 +9465,7 @@ function App() {
                               }
                               setTrashViewerKey(item.key);
                             }}
-                            aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
+                            aria-label={item.mimeType.startsWith('audio/') ? `Abrir audio ${item.name}` : isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
                           >
                             <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(item.key)} item={item} />
                             {isVideo && <span className="videoThumbPlay" aria-hidden="true">▶</span>}
@@ -9488,7 +9507,13 @@ function App() {
           </header>
 
           <div className="trashViewerMedia">
-            {trashViewerItem.mimeType.startsWith('video/') ? (
+            {trashViewerItem.mimeType.startsWith('audio/') ? (
+              <div className="hnAudioDetail">
+                <AudioFileArtwork />
+                <audio src={`/api/media/${encodeURIComponent(trashViewerItem.key)}/content`}
+                  controls preload="metadata" aria-label={`Reproducir ${trashViewerItem.name}`} />
+              </div>
+            ) : trashViewerItem.mimeType.startsWith('video/') ? (
               <video
                 src={`/api/media/${encodeURIComponent(trashViewerItem.key)}/content`}
                 controls
