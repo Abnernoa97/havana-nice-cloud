@@ -35,6 +35,13 @@ Repositorio `Abnernoa97/havana-nice-cloud`; base auditada de `main`: `195190aa75
 - [ ] **Fase E — Service Worker y visores:** auditar coincidencia URL+recibo+cuenta, seguridad de falla 401/403/404, shell con hash, cache invalidation sin borrar privados; mantener SW separado por runtime.
 - [ ] **Fase F — aceptación:** pruebas integrales y de regresión con catálogos íntegros/vacíos/parciales, varias cuentas, 304/401, offline/online, interrupción, cuota, borrado confirmado y reconexión; compilación y QA visual, y después QA físico Samsung/iPhone y persistencia 2–3 días. Solo entonces publicación controlada.
 
+## Primera fase completada y comprobación real
+
+- Refactor de fuente en `main`: [commit `cf3edf0`](https://github.com/Abnernoa97/havana-nice-cloud/commit/cf3edf0dee1843fe00a39558a4a2b5d43d66d2a7). Archivos: `src/offline.ts` (exporta valores/identificadores canónicos), `src/local-first-cache.ts` (elimina las fórmulas duplicadas y reutiliza los originales), `src/local-first-thumbnails.ts` (límite canónico), pruebas y esta auditoría.
+- [GitHub Actions `41710976028`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41710976028): **2/2 jobs success**, incluidas pruebas extendidas de offline/cache, TypeScript PWA/Worker, compilación y QA sintético. No se ha hecho QA físico de esta refactorización.
+- Verificación de Cloudflare: última versión pública **Worker 437, 100 % del tráfico**; este commit NO se ha desplegado. APK oficial 1.1.13 no afectada.
+- Resultado medido: `src/offline.ts` conserva **450 líneas**; `src/local-first-cache.ts` **226 → 220**; `src/local-first-thumbnails.ts` **97 → 98**. El valor del cambio es retirar seis fuentes de duplicación (tres cálculos de identidad y tres valores de configuración), no una reducción significativa de líneas.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
