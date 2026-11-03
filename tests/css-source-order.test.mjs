@@ -211,8 +211,8 @@ test('Galaxy gallery, profile and trash sections are modular but retain existing
 });
 
 test('Retired legacy palette selectors remain unreferenced by PWA, Worker, public HTML and Android sources', () => {
-  const forbidden = /\\b(?:capacityGrid|fabPlus|folderNav|uploadPanel|uploadAction|filePicker|storageModalStats|notice|eventField|aiPlaceholder|uploadSummary|uploadStatus)\\b/;
-  const runtimeFile = /\\.(?:tsx?|jsx?|mjs|html|kt|java|xml)$/;
+  const forbidden = /\b(?:capacityGrid|fabPlus|folderNav|uploadPanel|uploadAction|filePicker|storageModalStats|notice|eventField|aiPlaceholder|uploadSummary|uploadStatus)\b/;
+  const runtimeFile = /\.(?:tsx?|jsx?|mjs|html|kt|java|xml)$/;
   const roots = ['src/', 'worker/', 'public/', 'android/'];
   const { readdirSync } = fs;
   let inspected = 0;
@@ -234,5 +234,5 @@ test('Retired legacy palette selectors remain unreferenced by PWA, Worker, publi
   }
   assert.doesNotMatch(read('index.html'), forbidden);
   assert.ok(inspected >= 45, 'Do not silently skip runtime source trees');
-  assert.doesNotMatch(read('src/style.css'), /\\.(?:capacityGrid|fabPlus|folderNav|uploadPanel|uploadAction|filePicker|storageModalStats|notice|eventField|aiPlaceholder|uploadSummary|uploadStatus)\\b/);
+  assert.doesNotMatch(read('src/style.css'), /\.(?:capacityGrid|fabPlus|folderNav|uploadPanel|uploadAction|filePicker|storageModalStats|notice|eventField|aiPlaceholder|uploadSummary|uploadStatus)\b/);
 });
