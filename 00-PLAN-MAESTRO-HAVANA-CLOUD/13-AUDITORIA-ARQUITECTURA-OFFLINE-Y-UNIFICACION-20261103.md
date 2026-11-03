@@ -146,6 +146,16 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 - [GitHub Actions `41723808530`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41723808530): **2/2 jobs success**, incluidas regresiones históricas, tests de legados/forma/sesión, TypeScript PWA/Worker, build y CSS sintético. Este resultado valida el código, **no** la retención real durante 2–3 días ni pruebas de reconexión en Samsung/iPhone.
 - Estado de producción verificado después: Cloudflare Worker **437, 100 %**, sin desplegar estos cambios; APK Android **1.1.13** sin actualización. Fase C continúa abierta hasta QA de dispositivos y compatibilidad del despliegue coordinado.
 
+## Fase D · unificar definición física de copia preparada
+
+**Duplicidad confirmada:** `offlineProgress`, el contador inicial de `runOfflinePhotoSync` y su decisión de reutilizar archivos comprobaban los recibos de manera separada. Todas consideraban suficiente que URL/versión coincidieran y Cache Storage tuviera la clave. Un recibo de legado con `bytes=0` podía quedar en falso «preparado» incluso después de prohibir nuevas descargas de cuerpo vacío; nunca se reintentaba descargar. También podía elevar los contadores y activar el atajo automático `canSkipPreparedAutoPhotoSync`.
+
+**Refactor en fuente, sin parche adicional:** se eliminan tres validaciones ad hoc y se usa **una sola función** `isPreparedOfflineReceipt` dentro del motor actual `src/offline.ts`. Exige coincidencia de ID, URL, versión, recibo con bytes enteros entre 1 y 15 MiB y presencia exacta en el índice Cache Storage, sin descargar nada en la verificación. `offlineProgress`, los contadores de sincronización y el atajo del motor comparten ese mismo criterio. Las fotos válidas no se vuelven a descargar; las que tienen recibos vacíos o inválidos se marcan como pendientes de recuperar. No cambia el visor autorizado, que conserva sus comprobaciones adicionales de cuenta/imagen.
+
+**Límites:** la existencia de una clave no es prueba de que el cuerpo almacenado nunca fuera truncado por el navegador. Los casos de cuerpo corrupto o política de expulsión del sistema necesitan pruebas adicionales. El protocolo Cache Storage + IndexedDB sigue usando `storeOfflineCacheCopyWithRollback`; no se crea otro almacén ni motor. La fase D no se considera cerrada con este refactor parcial.
+
+**Regresión:** entradas 0 bytes; límite máximo y valores no numéricos; versiones y URLs erróneas; vista previa versionada; único validador en progreso+sincronización. CI debe pasar antes de cerrar. Publicación permanece retenida en Worker 437.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.

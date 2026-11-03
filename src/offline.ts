@@ -154,6 +154,28 @@ export function idFor(item: OfflineMedia, kind: 'thumbnail' | 'preview') {
 export function versionFor(item: OfflineMedia) {
   return item.driveModifiedAt || item.uploadedAt || '1';
 }
+
+/**
+ * Single definition of "prepared": writer, progress counters and automatic
+ * sync must agree. Cache presence alone does NOT verify a legacy zero-byte or
+ * oversized receipt. The gallery's existing read-only viewer validates bytes
+ * and account authorization separately.
+ */
+export function isPreparedOfflineReceipt(
+  item: OfflineMedia,
+  kind: 'thumbnail' | 'preview',
+  receipt: Pick<StoredEntry, 'id' | 'url' | 'version' | 'bytes'> | undefined,
+  cachedUrls: ReadonlySet<string>,
+  baseHref: string,
+): boolean {
+  return Boolean(receipt &&
+    receipt.id === idFor(item, kind) &&
+    receipt.version === versionFor(item) &&
+    receipt.url === offlinePhotoUrl(item, kind) &&
+    Number.isSafeInteger(receipt.bytes) &&
+    receipt.bytes >= 1 && receipt.bytes <= MAX_RESPONSE &&
+    cachedUrls.has(new URL(receipt.url, baseHref).href));
+}
 function networkPolicyAllowsAuto() {
   const nav = navigator as Navigator & { connection?: { type?: string; saveData?: boolean } };
   // Unknown connection type is NOT proof of Wi-Fi. User can always start manually.
@@ -165,25 +187,24 @@ export const canAutoSyncOnWifi = networkPolicyAllowsAuto;
 export async function offlineProgress(items: OfflineMedia[]): Promise<OfflineProgress> {
   const settings = await offlineSettings();
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
-  const expected = new Map<string,{url:string;version:string}>();
-  for (const photo of photos) {
-    expected.set(idFor(photo,'thumbnail'), {url:offlinePhotoUrl(photo,'thumbnail'),version:versionFor(photo)});
-    expected.set(idFor(photo,'preview'), {url:offlinePhotoUrl(photo,'preview'),version:versionFor(photo)});
+  const expected = new Map<string, { item: OfflineMedia; kind: 'thumbnail' | 'preview' }>();
+  for (const item of photos) {
+    for (const kind of ['thumbnail', 'preview'] as const) {
+      expected.set(idFor(item, kind), {item, kind});
+    }
   }
   const all = await allEntries();
   const cache = await caches.open(CACHE);
-  // A single Cache Storage index lookup is far cheaper than thousands of
-  // asynchronous cache.match() roundtrips just to show a counter.
+  // One Cache Storage index lookup, not thousands of cache.match() calls.
   const cachedUrls = new Set((await cache.keys()).map(request => request.url));
   let thumbnailsReady = 0, previewsReady = 0, storedBytes = 0;
-  // Verify existence, not just IndexedDB counters; browser storage may be evicted.
   for (const record of all) {
-    const wanted = expected.get(record.id);
-    if (!wanted || wanted.url !== record.url || wanted.version !== record.version) continue;
-    if (!cachedUrls.has(new URL(record.url, location.href).href)) continue;
+    const target = expected.get(record.id);
+    if (!target ||
+        !isPreparedOfflineReceipt(target.item, target.kind, record, cachedUrls, location.href)) continue;
     storedBytes += record.bytes;
-    if (record.id.startsWith('thumbnail:')) thumbnailsReady += 1;
-    else if (record.id.startsWith('preview:')) previewsReady += 1;
+    if (target.kind === 'thumbnail') thumbnailsReady += 1;
+    else previewsReady += 1;
   }
   return {
     photoCount: photos.length, thumbnailsReady, previewsReady,
@@ -361,9 +382,7 @@ export async function runOfflinePhotoSync(
   let thumbnailsReady = 0, previewsReady = 0, storedBytes = 0;
   for (const task of tasks) {
     const receipt = entries.get(idFor(task.item, task.kind));
-    if (!receipt || receipt.version !== versionFor(task.item) ||
-        receipt.url !== offlinePhotoUrl(task.item, task.kind) ||
-        !cachedUrls.has(new URL(receipt.url, location.href).href)) continue;
+    if (!isPreparedOfflineReceipt(task.item, task.kind, receipt, cachedUrls, location.href)) continue;
     storedBytes += receipt.bytes;
     if (task.kind === 'thumbnail') thumbnailsReady += 1;
     else previewsReady += 1;
@@ -392,9 +411,8 @@ export async function runOfflinePhotoSync(
     const {item,kind} = task, id = idFor(item,kind), url = offlinePhotoUrl(item,kind);
     const current = entries.get(id);
     try {
-      if (current?.url === url && current.version === versionFor(item) &&
-          cachedUrls.has(new URL(url, location.href).href)) {
-        // Confirmed existing entry. No repeat Google Drive download.
+      if (isPreparedOfflineReceipt(item, kind, current, cachedUrls, location.href)) {
+        // One verified receipt/copy pair. No repeat Google Drive download.
       } else if (!outOfSpace) {
         // Sync downloads must be real network responses, never stale SW fallbacks.
         const response = await fetch(url, {

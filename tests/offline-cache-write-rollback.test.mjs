@@ -7,7 +7,7 @@ import test from 'node:test';
 // No accounts, browser IndexedDB, Drive, worker deployments or private photos.
 const source = readFileSync(new URL('../src/offline.ts', import.meta.url), 'utf8');
 const js = stripTypeScriptTypes(source, {mode:'strip'});
-const {storeOfflineCacheCopyWithRollback, limitedImageBlob, planOfflineReconciliation} = await import(
+const {storeOfflineCacheCopyWithRollback, limitedImageBlob, planOfflineReconciliation, isPreparedOfflineReceipt} = await import(
   'data:text/javascript;base64,' + Buffer.from(js).toString('base64')
 );
 function fakeCache(pairs = {}) {
@@ -234,4 +234,48 @@ test('permanent-delete integration requires server-confirmed deletedKeys and set
   assert.match(flow,/await removeConfirmedDeletedOfflineCopies\(confirmedPhotos\)/);
   const trash=main.slice(main.indexOf('function queueMediaTrash('),main.indexOf('function trashExactDuplicateCopies('));
   assert.doesNotMatch(trash,/removeConfirmedDeletedOfflineCopies\(/);
+});
+
+test('one receipt validator rejects zero-byte legacy rows even if Cache Storage has URL',()=>{
+  const item={key:'photo-1',mimeType:'image/jpeg',uploadedAt:'v1'};
+  const url='/api/media/photo-1/thumbnail';
+  const cached=new Set(['https://havana.test'+url]);
+  const stored={id:'thumbnail:photo-1',url,version:'v1',bytes:0};
+  assert.equal(isPreparedOfflineReceipt(item,'thumbnail',stored,cached,'https://havana.test/app'),false);
+  assert.equal(isPreparedOfflineReceipt(item,'thumbnail',{...stored,bytes:1},cached,'https://havana.test/app'),true);
+});
+
+test('one receipt validator rejects malformed bytes, wrong version, absent copy and mismatched identity',()=>{
+  const item={key:'photo-2',mimeType:'image/jpeg',uploadedAt:'v1'};
+  const url='/api/media/photo-2/thumbnail';
+  const cached=new Set(['https://havana.test'+url]);
+  const valid={id:'thumbnail:photo-2',url,version:'v1',bytes:1500};
+  for(const badBytes of [-1,NaN,Infinity,1.5,15728641]) {
+    assert.equal(isPreparedOfflineReceipt(item,'thumbnail',{...valid,bytes:badBytes},cached,'https://havana.test/'),false);
+  }
+  assert.equal(isPreparedOfflineReceipt(item,'thumbnail',{...valid,version:'v0'},cached,'https://havana.test/'),false);
+  assert.equal(isPreparedOfflineReceipt(item,'thumbnail',{...valid,id:'thumbnail:other'},cached,'https://havana.test/'),false);
+  assert.equal(isPreparedOfflineReceipt(item,'thumbnail',{...valid,url:'/api/media/other/thumbnail'},cached,'https://havana.test/'),false);
+  assert.equal(isPreparedOfflineReceipt(item,'thumbnail',valid,new Set(),'https://havana.test/'),false);
+  assert.equal(isPreparedOfflineReceipt(item,'thumbnail',valid,cached,'https://havana.test/'),true);
+});
+
+test('versioned previews use same canonical verifier and never accept stale copies',()=>{
+  const item={key:'photo+3',mimeType:'image/jpeg',uploadedAt:'v1',driveModifiedAt:'v2'};
+  const url='/api/media/photo%2B3/preview?v=v2';
+  const cached=new Set(['https://havana.test'+url]);
+  const stored={id:'preview:photo+3',url,version:'v2',bytes:2048};
+  assert.equal(isPreparedOfflineReceipt(item,'preview',stored,cached,'https://havana.test/'),true);
+  assert.equal(isPreparedOfflineReceipt(item,'preview',{...stored,version:'v1'},cached,'https://havana.test/'),false);
+});
+
+test('progress totals and sync reuse use the one receipt validator, never inline duplicates',()=>{
+  const progress=source.slice(source.indexOf('export async function offlineProgress('),
+    source.indexOf('/**\n * One reconciliation policy for Smart Offline Sync'));
+  const sync=source.slice(source.indexOf('export async function runOfflinePhotoSync('));
+  assert.match(progress,/isPreparedOfflineReceipt\(target\.item, target\.kind, record, cachedUrls, location\.href\)/);
+  assert.match(sync,/isPreparedOfflineReceipt\(task\.item, task\.kind, receipt, cachedUrls, location\.href\)/);
+  assert.match(sync,/if \(isPreparedOfflineReceipt\(item, kind, current, cachedUrls, location\.href\)\)/);
+  assert.equal((source.match(/export function isPreparedOfflineReceipt\(/g)||[]).length,1);
+  assert.equal((source.match(/cachedUrls\.has\(new URL\(/g)||[]).length,1);
 });
