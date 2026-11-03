@@ -5,6 +5,7 @@ import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
 import HavanaNiceAppProfile from './HavanaNiceAppProfile';
 import { recordCloudActivity } from './cloud-activity';
+import { resolvedUploadMimeType } from './audio-support';
 import { catalogVersionRequestHeaders } from './catalog-conditional-version';
 import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
@@ -47,6 +48,10 @@ interface NativeUploadStatus {
   text: string;
   completed?: boolean;
   error?: string | null;
+  workerState?: string;
+  transferring?: boolean;
+  stalled?: boolean;
+  lastProgressAt?: number;
 }
 
 declare global {
@@ -697,6 +702,8 @@ async function buildAiSimilarGroupsInBackground(
   items: MediaRecord[],
   fingerprints: Record<string, AiVisualFingerprint>,
 ): Promise<AiSimilarGroup[]> {
+  // Audio has no visual fingerprint and must not reach image/video similarity.
+  items = items.filter((item) => item.mimeType.startsWith('image/') || item.mimeType.startsWith('video/'));
   if (typeof Worker === 'undefined') {
     return await buildAiSimilarGroups(items, fingerprints);
   }
@@ -862,7 +869,7 @@ type LocalThumbnailPermission = 'online' | 'offline' | 'pending' | null;
  * Offline thumbnails require the user's existing opt-in/saved snapshot.
  * Missing/unverified images retain the exact original network fallback.
  */
-function GalleryThumbnail({
+function PhotoVideoThumbnail({
   item,
   localMode,
   authenticatedItem,
@@ -1010,6 +1017,31 @@ function GalleryThumbnail({
       onError={handleError}
     />
   );
+}
+
+// Separate audio rendering from the photos-only local/offline thumbnail path.
+// PhotoVideoThumbnail retains its exact existing cache and offline behavior.
+function AudioFileArtwork() {
+  return (
+    <div className="hnAudioArtwork" aria-hidden="true">
+      <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="1" y="1" width="46" height="46" rx="11" stroke="currentColor" strokeOpacity=".15" strokeWidth="1.5" />
+        <path d="M20 29.5V13l13-3v17" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+        <ellipse cx="16" cy="31" rx="5.3" ry="3.8" fill="currentColor" />
+        <ellipse cx="29" cy="28.4" rx="5.3" ry="3.8" fill="currentColor" />
+      </svg>
+    </div>
+  );
+}
+
+function GalleryThumbnail(props: {
+  item: MediaRecord;
+  localMode: LocalThumbnailPermission;
+  authenticatedItem?: MediaRecord;
+}) {
+  // Do not call any IndexedDB, offline thumbnail or original-photo fallback for audio.
+  if (props.item.mimeType.startsWith('audio/')) return <AudioFileArtwork />;
+  return <PhotoVideoThumbnail {...props} />;
 }
 
 type PublicPage = 'ABOUT' | 'PRIVACY' | 'TERMS';
@@ -3511,7 +3543,14 @@ function App() {
         const status = JSON.parse(raw) as NativeUploadStatus;
         const previous = nativeUploadProgressRef.current;
 
-        setNativeUploadStatus(status);
+        setNativeUploadStatus((old) =>
+          old && old.current === status.current
+          && old.percent === status.percent
+          && old.text === status.text
+          && old.workerState === status.workerState
+          && old.sentBytes === status.sentBytes
+          && old.completed === status.completed
+          && old.error === status.error ? old : status);
 
         // The native worker registers each file as soon as that file finishes.
         // Refresh the gallery when the worker advances to the next file so
@@ -6684,6 +6723,11 @@ function App() {
             </span>
           </div>
           <strong>{nativeUploadStatus.percent}%</strong>
+          {nativeUploadStatus.workerState && nativeUploadStatus.workerState !== 'RUNNING' && (
+            <small style={{ display: 'block', width: '100%', marginTop: 4 }}>
+              La cola permanece guardada. Android intentará recuperarla sin volver a subir archivos ya confirmados.
+            </small>
+          )}
         </div>
       )}
 
