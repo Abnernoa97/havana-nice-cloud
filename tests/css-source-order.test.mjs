@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { readFileSync } from 'node:fs';
+import { auditCssSources } from '../scripts/css-audit.mjs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const cssPaths = [
@@ -511,4 +512,20 @@ test('Every CSS file imported by the PWA exists exactly once and only from the r
   assert.equal(new Set(imported).size, imported.length, 'No duplicate CSS imports');
   assert.deepEqual(imported, cssPaths, 'The CSS cascade stays explicit and ordered');
   for (const css of imported) assert.ok(fs.statSync(new URL('../' + css, import.meta.url)).size > 0, css + ': missing or empty');
+});
+
+test('CSS ownership inventory covers every stylesheet without treating dynamic classes as unused', () => {
+  const report = auditCssSources();
+  assert.ok(report.runtimeSourceCount >= 45, 'Audit must scan all runtime source trees');
+  assert.ok(report.cssFileCount >= 40, 'Audit must scan modular and standalone stylesheets');
+  assert.equal(report.importedCssCount, report.cssFileCount, 'Every stylesheet must have a consumer');
+  assert.deepEqual(report.unreferencedCssFiles, [], 'No unused CSS modules should be left behind');
+  assert.deepEqual(report.missingReferencedCssFiles, [], 'Every referenced stylesheet must exist');
+  assert.deepEqual(report.repeatedImportsWithinOneFile, [], 'No file should import the same CSS twice');
+  assert.ok(report.uniqueClasses > 150, 'Do not silently skip actual CSS selectors');
+  console.log('# Read-only CSS inventory: ' + report.cssFileCount + ' sheets, ' +
+    report.runtimeSourceCount + ' runtime files, ' +
+    report.uniqueClasses + ' distinct classes, ' + report.importantOverrides +
+    ' important overrides; ' + report.potentialOrphans.length +
+    ' names flagged for review only. No automatic selector deletions.');
 });
