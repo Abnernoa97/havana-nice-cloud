@@ -328,6 +328,14 @@ export async function limitedImageBlob(response: Response, maxSize: number): Pro
   // A 200 image/* response can still contain an empty body. Never replace a
   // verified thumbnail with an empty blob and count it as a prepared copy.
   if (total === 0) throw Error('offline_empty_image');
+  // Content-Length refers to wire bytes for encoded responses; a decoded
+  // body cannot be compared to it safely. For unencoded responses, reject a
+  // quietly truncated 200 image before Cache Storage/IndexedDB are modified.
+  const declared = Number(response.headers.get('content-length') || 0);
+  const encoded = response.headers.get('content-encoding');
+  if (!encoded && Number.isSafeInteger(declared) && declared > 0 && total !== declared) {
+    throw Error('offline_image_length_mismatch');
+  }
   return new Blob(parts as BlobPart[], {type});
 }
 

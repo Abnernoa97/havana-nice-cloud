@@ -163,6 +163,14 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 - [GitHub Actions `41725089325`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41725089325): **2/2 jobs success**, incluidas pruebas offline, catálogo, Drive, TypeScript PWA/Worker, compilación y QA CSS sintético.
 - Worker público confirmado **437, 100 % del tráfico**; **sin desplegar la fase D**, sin reemplazo de APK 1.1.13 y sin tocar el contenido de Google Drive. Continúan pendientes auditoría de cuerpo/recibo y operaciones de cuota/error del protocolo físico, así como pruebas reales en Samsung/iPhone y 2–3 días de retención.
 
+## Fase D · integridad de cuerpo descargado y recuperación de escritura
+
+**Auditoría física:** `storeOfflineCacheCopyWithRollback` ya centraliza el paso Cache Storage → lectura de existencia → commit del recibo IndexedDB, y restaura una miniatura previa si la escritura del recibo falla o se cancela. Se conserva esa única operación, porque los dos almacenes del navegador no ofrecen una transacción atómica compartida; eliminar su recuperación supondría perder copias válidas ante errores. No se agregan procesos, DB ni Cache Storage.
+
+**Defecto en la recepción:** `limitedImageBlob` rechazaba cuerpos de 0 bytes y mayores a 15 MiB, pero no detectaba un 200 con `Content-Length` válido mayor o menor que los bytes efectivamente entregados. Se hizo la comprobación **al terminar la lectura ya existente**, antes de entrar en el commit físico; sin releer el caché ni alterar formatos. Respuestas codificadas (`Content-Encoding`) se excluyen de la comparación porque el navegador puede entregar bytes descomprimidos; respuestas sin longitud declarada siguen admitidas. No es posible detectar silenciosamente todas las truncaciones cuando el servidor no entrega tamaño y tampoco se garantiza inmunidad a expulsión de almacenamiento del sistema operativo.
+
+**Pruebas agregadas en la suite existente:** descarga incompleta con longitud declarada, descarga completa válida, respuesta codificada, respuesta sin longitud y cancelación durante `cache.put` verificando restauración del cuerpo anterior y cero recibos nuevos. No cambia `main.tsx`, nombres de caché ni Android nativo. Esta fase continúa en auditoría de cuotas y consistencia tras interrupción del proceso.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.

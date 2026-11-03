@@ -281,3 +281,57 @@ test('progress totals and sync reuse use the one receipt validator, never inline
   // It must not be deleted merely to make the one receipt verifier test pass.
   assert.equal((source.match(/cachedUrls\.has\(new URL\(receipt\.url/g)||[]).length,1);
 });
+
+test('rejects a quietly truncated 200 response before publishing a receipt',async()=>{
+  const incomplete=new Response(Uint8Array.from([0xff,0xd8,0xff]),{
+    status:200,headers:{'content-type':'image/jpeg','content-length':'10'},
+  });
+  const cache=fakeCache({[url]:'known-good'}),old=await cache.match(url);
+  let persisted=0;
+  await assert.rejects(limitedImageBlob(incomplete,100),/offline_image_length_mismatch/);
+  assert.equal(persisted,0);
+  assert.equal(await (await cache.match(url)).text(),'known-good');
+  assert.ok(old,'existing photo is untouched by validation failure');
+});
+
+test('complete unencoded 200 image with matching length remains accepted',async()=>{
+  const bytes=Uint8Array.from([0xff,0xd8,0xff,0xd9]);
+  const response=new Response(bytes,{
+    headers:{'content-type':'image/jpeg','content-length':String(bytes.length)},
+  });
+  const blob=await limitedImageBlob(response,100);
+  assert.equal(blob.size,bytes.length);
+});
+
+test('compressed response does not compare encoded transfer length to decoded size',async()=>{
+  const decoded=Uint8Array.from([0xff,0xd8,0xff,0xd9]);
+  const response=new Response(decoded,{
+    headers:{'content-type':'image/jpeg','content-encoding':'gzip','content-length':'30'},
+  });
+  const blob=await limitedImageBlob(response,100);
+  assert.equal(blob.size,decoded.length);
+});
+
+test('legacy response without Content-Length stays supported',async()=>{
+  const bytes=Uint8Array.from([0xff,0xd8,0xff,0xd9]);
+  const response=new Response(bytes,{headers:{'content-type':'image/jpeg'}});
+  const blob=await limitedImageBlob(response,100);
+  assert.equal(blob.size,bytes.length);
+});
+
+test('abort during asynchronous Cache Storage write restores previous verified body',async()=>{
+  const cache=fakeCache({[url]:'old'}),controller=new AbortController();
+  const previous=await cache.match(url);
+  const originalPut=cache.put;
+  let writes=0,commits=0;
+  cache.put=async (key,value)=>{
+    await originalPut(key,value);
+    if(++writes===1) controller.abort();
+  };
+  const result=await storeOfflineCacheCopyWithRollback(cache,url,new Response('replacement'),previous,
+    async()=>{commits++;},controller.signal);
+  assert.equal(result,false);
+  assert.equal(commits,0);
+  assert.equal(await (await cache.match(url)).text(),'old');
+  assert.equal(writes,2,'new write followed by restoration, no new cache');
+});
