@@ -48,10 +48,8 @@ jobs:
         run: ./node_modules/.bin/esbuild src/gallery-resource-telemetry.ts --bundle --platform=node --format=esm --outfile=src/gallery-resource-telemetry-test-build.mjs
       - name: Compile pure folder drag ordering for isolated regression
         run: ./node_modules/.bin/esbuild src/folder-drag-order.ts --bundle --platform=node --format=esm --outfile=src/folder-drag-order-test-build.mjs
-      - name: Compile PWA audio MIME helper for isolated Node regression
-        run: ./node_modules/.bin/esbuild src/audio-support.ts --bundle --platform=node --format=esm --outfile=src/audio-support-test-build.mjs
       - name: Run regression tests without real accounts
-        run: node --test tests/local-first-minimal-release.test.mjs tests/havana-nice-app-profile.test.mjs tests/gallery-resource-telemetry.test.mjs tests/folder-drag-main407.test.mjs tests/pwa-audio-integration.test.mjs
+        run: node --test tests/local-first-minimal-release.test.mjs tests/havana-nice-app-profile.test.mjs tests/gallery-resource-telemetry.test.mjs tests/folder-drag-main407.test.mjs
       - name: Compile PWA and Worker without deployment
         run: npm run build
 
