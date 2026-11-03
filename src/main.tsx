@@ -1,6 +1,10 @@
 import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
+import './styles/gallery-core.css';
+import './styles/galaxy-profile.css';
+import './styles/trash.css';
+import './styles/gallery-interactions.css';
 import './styles/duplicates.css';
 import './styles/ai-center.css';
 import './styles/drive-setup.css';

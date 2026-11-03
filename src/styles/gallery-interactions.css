@@ -1,0 +1,1365 @@
+/* =========================================================
+   HAVANA NICE CLOUD — GOOGLE DRIVE FULL SYNC
+   ========================================================= */
+
+.galaxySettingsIcon.sync {
+  background: #e7f2f9;
+  color: #126ca6;
+}
+
+.galaxySyncRow:disabled {
+  opacity: .58;
+}
+
+.galaxyAccountAccess {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  margin-top: 8px;
+}
+
+.galaxyAccountAccess > span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .025em;
+  white-space: nowrap;
+}
+
+.galaxyAccountAccess > span.ready {
+  background: #e8f5ed;
+  color: #2c7a4b;
+}
+
+.galaxyAccountAccess > span.limited {
+  background: #fff1df;
+  color: #a36a1b;
+}
+
+.galaxyAccountAccess > small {
+  min-width: 0;
+  overflow: hidden;
+  color: #8d959c;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.galaxyAccountAccess > button {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: #e9f3f9;
+  color: #12639c;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .025em;
+}
+
+.galaxyAccountAccess > button:active {
+  opacity: .62;
+}
+
+.galaxyRenewSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0 4px 12px;
+  padding: 11px 13px;
+  background: #f7fafc;
+  border: 1px solid #e2eaf0;
+  border-radius: 14px;
+}
+.galaxyRenewSummary strong {
+  color: #27688e;
+  font-size: 12px;
+  font-weight: 700;
+}
+.galaxyRenewSummary small {
+  color: #7b8790;
+  font-size: 10px;
+  line-height: 1.55;
+}
+.galaxyRenewIndicator {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  margin-top: 10px;
+  border-radius: 12px;
+}
+.galaxyRenewIndicator.confirmed {
+  background: #edf8f0;
+  color: #237446;
+}
+.galaxyRenewIndicator.unconfirmed {
+  background: #fff7e9;
+  color: #96631b;
+}
+.galaxyRenewIndicator b {
+  font-size: 10px;
+  letter-spacing: .035em;
+  font-weight: 700;
+}
+.galaxyRenewIndicator small {
+  font-size: 10px;
+  opacity: .85;
+  line-height: 1.4;
+}
+.galaxyAccountRenewAccess.isRenewed {
+  background: transparent;
+  border-color: transparent;
+  color: #788c98;
+  font-weight: 600;
+}
+.galaxyAccountRenewAccess {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  margin-top: 10px;
+  padding: 7px 12px;
+  border: 1px solid #d6e7f0;
+  border-radius: 10px;
+  background: #f4f9fc;
+  color: #12639c;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-align: center;
+  cursor: pointer;
+}
+
+.galaxyAccountRenewAccess:active:not(:disabled) {
+  background: #e3f0f8;
+}
+
+.galaxyAccountRenewAccess:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+/* HN deploy trigger — full Google Drive sync */
+/* drive auto-sync branch build */
+/* HN deploy trigger — Drive auto-sync */
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — PLUS MENU — GALAXY ONE UI
+   Visual-only menu polish + outside-tap layer.
+   ========================================================= */
+
+.fabMenuDismissLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: rgb(242 244 247 / 10%);
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.minimalCloud .fabMenu,
+.fabMenu {
+  right: 50% !important;
+  bottom: calc(88px + env(safe-area-inset-bottom)) !important;
+  z-index: 29 !important;
+  transform: translateX(50%) !important;
+  width: min(356px, calc(100vw - 32px)) !important;
+  padding: 8px !important;
+  overflow: hidden !important;
+  border: 0 !important;
+  border-radius: 26px !important;
+  background: #ffffff !important;
+  box-shadow:
+    0 14px 38px rgb(22 31 40 / 14%),
+    0 2px 8px rgb(22 31 40 / 5%) !important;
+  font-family:
+    "SamsungOne",
+    "Samsung Sans",
+    "Roboto",
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif !important;
+}
+
+.fabMenu button {
+  position: relative;
+  width: 100% !important;
+  min-height: 58px !important;
+  display: flex !important;
+  align-items: center !important;
+  padding: 0 18px !important;
+  border: 0 !important;
+  border-radius: 17px !important;
+  background: transparent !important;
+  color: #24282d !important;
+  font-family: inherit !important;
+  font-size: 15px !important;
+  font-weight: 500 !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  text-align: left !important;
+  transition: background 120ms ease, transform 120ms ease !important;
+}
+
+.fabMenu button + button {
+  margin-top: 2px !important;
+}
+
+.fabMenu button::after {
+  content: "";
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: -1px;
+  height: 1px;
+  background: #eceff2;
+}
+
+.fabMenu button:last-child::after {
+  display: none;
+}
+
+.fabMenu button:active:not(:disabled) {
+  background: #f1f4f7 !important;
+  transform: scale(.992);
+}
+
+.fabMenu button:disabled {
+  color: #a5acb2 !important;
+  opacity: 1 !important;
+}
+
+.bottomDock {
+  z-index: 40;
+}
+
+@media (max-width: 520px) {
+  .minimalCloud .fabMenu,
+  .fabMenu {
+    width: min(344px, calc(100vw - 28px)) !important;
+    bottom: calc(86px + env(safe-area-inset-bottom)) !important;
+    border-radius: 24px !important;
+  }
+
+  .fabMenu button {
+    min-height: 56px !important;
+    padding-left: 17px !important;
+    padding-right: 17px !important;
+    font-size: 15px !important;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — THREE-DOT MENUS — GALAXY ONE UI
+   Tap outside closes. Visual-only polish for popups.
+   ========================================================= */
+
+.contextMenuDismissLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 68;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* File / video options */
+
+
+
+
+
+
+
+
+/* General gallery / trash three-dot menus */
+.galleryViewMenu {
+  z-index: 72 !important;
+  width: 174px !important;
+  padding: 6px !important;
+  border: 0 !important;
+  border-radius: 22px !important;
+  background: #ffffff !important;
+  box-shadow:
+    0 14px 36px rgb(24 36 48 / 15%),
+    0 2px 8px rgb(24 36 48 / 5%) !important;
+  font-family:
+    "SamsungOne",
+    "Samsung Sans",
+    "Roboto",
+    system-ui,
+    -apple-system,
+    sans-serif !important;
+}
+
+.galleryViewMenu button {
+  min-height: 44px !important;
+  padding: 0 14px !important;
+  border: 0 !important;
+  border-radius: 13px !important;
+  background: transparent !important;
+  color: #252a2f !important;
+  font-family: inherit !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+}
+
+.galleryViewMenu button:active {
+  background: #f1f4f7 !important;
+}
+
+.galleryViewMenu button.active {
+  background: #eef5fa !important;
+  color: #145f9b !important;
+}
+
+.galleryViewMenu button i {
+  color: #145f9b !important;
+}
+
+@media (max-width: 520px) {
+  
+
+  .galleryViewMenu {
+    width: 168px !important;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — VIEWER — GALAXY ONE UI POLISH
+   Web viewer only. Native Android video player untouched.
+   ========================================================= */
+
+.mediaViewerScreen {
+  background: #000 !important;
+  animation: hnViewerIn 185ms cubic-bezier(.22,.78,.22,1) both;
+}
+
+@keyframes hnViewerIn {
+  from {
+    opacity: .3;
+    transform: scale(1.006);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.viewerChrome {
+  /* Brief One UI-like easing; no ongoing animation while swiping photos. */
+  transition:
+    opacity 200ms cubic-bezier(.22,.78,.22,1),
+    transform 200ms cubic-bezier(.22,.78,.22,1);
+}
+
+.viewerChrome.is-hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.viewerTopBar.is-hidden {
+  transform: translateY(-10px);
+}
+
+.viewerBottomBar.is-hidden,
+.viewerTimeline.is-hidden {
+  transform: translate(-50%, 10px);
+}
+
+.mediaViewerSlide,
+.viewerMediaSurface {
+  background: #000 !important;
+}
+
+.viewerTopBar {
+  min-height: 64px !important;
+  grid-template-columns: 48px minmax(0, 1fr) 48px !important;
+  padding:
+    max(10px, env(safe-area-inset-top))
+    10px
+    8px !important;
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 72%), rgb(0 0 0 / 20%), transparent) !important;
+}
+
+.viewerClose {
+  width: 42px !important;
+  height: 42px !important;
+  background: transparent !important;
+  color: #fff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.viewerClose svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.viewerTopMeta {
+  grid-column: 2;
+  min-width: 0;
+  justify-self: center;
+  text-align: center;
+  font-family:
+    "SamsungOne",
+    "Samsung Sans",
+    "Roboto",
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+.viewerTopMeta strong,
+.viewerTopMeta small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewerTopMeta strong {
+  max-width: min(64vw, 520px);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.viewerTopMeta small {
+  margin-top: 3px;
+  color: rgb(255 255 255 / 62%);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+}
+
+.mediaCarousel.photoZoomed {
+  overflow-x: hidden !important;
+  scroll-snap-type: none !important;
+}
+
+.photoSurface {
+  cursor: zoom-in;
+}
+
+.photoSurface.is-zoomed {
+  cursor: zoom-out;
+}
+
+.viewerImage {
+  transform-origin: center center;
+}
+
+/* Fingers and dragging remain immediate; ease only double taps or the
+   tiny post-pinch reset to 1x. No extra GPU layers or recurring timers. */
+.photoSurface .viewerImage {
+  transition: none !important;
+}
+.photoSurface.is-tap-animating .viewerImage {
+  transition: transform 205ms cubic-bezier(.22,.75,.20,1) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .photoSurface.is-tap-animating .viewerImage,
+  .viewerChrome {
+    transition: none !important;
+  }
+}
+.photoSurface.is-zoomed .viewerImage,
+.photoSurface.is-tap-animating .viewerImage {
+  will-change: transform;
+}
+
+/* Never expose a partially streamed original; show a complete cached preview
+   until the image's onLoad + decode promise finishes. */
+.photoSurface {
+  isolation: isolate;
+  overflow: hidden;
+  touch-action: pan-x;
+}
+.photoSurface.is-zoomed {
+  touch-action: none !important;
+}
+.photoSurface .viewerImagePreview,
+.photoSurface .viewerImageDisplay,
+.photoSurface .viewerImageFull {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.photoSurface .viewerImageDisplay,
+.photoSurface .viewerImageFull {
+  opacity: 0;
+  visibility: hidden;
+}
+.photoSurface .viewerImageDisplay.is-ready,
+.photoSurface .viewerImageFull.is-ready {
+  opacity: 1;
+  visibility: visible;
+}
+/* Both decoded layers occupy the same composited plane to avoid flicker. */
+.photoSurface .viewerImagePreview { z-index: 0; }
+.photoSurface .viewerImageDisplay { z-index: 1; }
+.photoSurface .viewerImageFull { z-index: 2; }
+.viewerImageError {
+  position: absolute;
+  z-index: 2;
+  bottom: 18%;
+  max-width: 84%;
+  padding: 8px 12px;
+  background: rgba(0,0,0,.72);
+  border-radius: 9px;
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.viewerPlay {
+  width: 58px !important;
+  height: 58px !important;
+  border: 0 !important;
+  background: rgb(255 255 255 / 84%) !important;
+  color: #101010 !important;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 22%);
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+}
+
+.viewerBottomBar {
+  position: fixed;
+  left: 50%;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  z-index: 146;
+  width: min(430px, calc(100vw - 28px));
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+  padding: 7px 8px;
+  border-radius: 22px;
+  background: rgb(18 18 18 / 72%);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 22%);
+  backdrop-filter: blur(16px) saturate(1.05);
+  -webkit-backdrop-filter: blur(16px) saturate(1.05);
+}
+
+.viewerBottomBar button {
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: rgb(255 255 255 / 88%);
+  font-family:
+    "SamsungOne",
+    "Samsung Sans",
+    "Roboto",
+    system-ui,
+    sans-serif;
+}
+
+.viewerBottomBar button:active {
+  background: rgb(255 255 255 / 10%);
+}
+
+.viewerBottomBar button.danger {
+  color: #ff7770;
+}
+
+.viewerBottomBar svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.viewerBottomBar span {
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.viewerTimeline {
+  bottom: calc(max(8px, env(safe-area-inset-bottom)) + 66px) !important;
+  width: min(620px, calc(100vw - 28px)) !important;
+  min-height: 36px;
+  padding: 7px 10px !important;
+  border-radius: 18px !important;
+  background: rgb(18 18 18 / 64%) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+}
+
+.viewerTimeline span {
+  color: rgb(255 255 255 / 75%) !important;
+  font-size: 9px !important;
+}
+
+.viewerTimeline input[type="range"] {
+  accent-color: #ffffff !important;
+}
+
+@media (max-width: 520px) {
+  .viewerTopBar {
+    min-height: 58px !important;
+    padding-top: max(8px, env(safe-area-inset-top)) !important;
+  }
+
+  .viewerClose {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  .viewerClose svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .viewerTopMeta strong {
+    max-width: 58vw;
+    font-size: 12px;
+  }
+
+  .viewerBottomBar {
+    width: calc(100vw - 20px);
+    bottom: max(7px, env(safe-area-inset-bottom));
+    border-radius: 20px;
+  }
+
+  .viewerBottomBar button {
+    min-height: 46px;
+  }
+
+  .viewerTimeline {
+    bottom: calc(max(7px, env(safe-area-inset-bottom)) + 64px) !important;
+    width: calc(100vw - 20px) !important;
+  }
+}
+
+/* =========================================================
+   HAVANA NICE CLOUD — CREATE FOLDER — GALAXY ONE UI
+   ========================================================= */
+
+.createFolderBackdrop {
+  z-index: 80 !important;
+  place-items: start center !important;
+  box-sizing: border-box;
+  padding:
+    clamp(104px, 17dvh, 150px)
+    16px
+    calc(96px + env(safe-area-inset-bottom)) !important;
+  overflow-y: auto;
+  background: rgb(238 241 244 / 72%) !important;
+  backdrop-filter: blur(13px) saturate(.88) !important;
+  -webkit-backdrop-filter: blur(13px) saturate(.88) !important;
+}
+
+.samsungFolderModal {
+  width: min(520px, calc(100vw - 32px)) !important;
+  margin: 0 !important;
+  padding: 24px 22px 20px !important;
+  border: 0 !important;
+  border-radius: 28px !important;
+  background: #ffffff !important;
+  color: #202428 !important;
+  box-shadow: 0 18px 52px rgb(32 45 56 / 16%) !important;
+  font-family: "SamsungOne", "Samsung Sans", "Roboto", system-ui, -apple-system, sans-serif !important;
+  text-align: left;
+}
+
+.samsungFolderModal > small {
+  display: block;
+  margin: 0 0 7px !important;
+  color: #8a9299 !important;
+  font-family: inherit !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  letter-spacing: .07em !important;
+}
+
+.samsungFolderModal > h2 {
+  margin: 0 0 22px !important;
+  color: #202428 !important;
+  font-family: inherit !important;
+  font-size: 29px !important;
+  font-weight: 600 !important;
+  line-height: 1.08 !important;
+  letter-spacing: -.035em !important;
+}
+
+.samsungFolderModal input {
+  width: 100% !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  padding: 16px 16px !important;
+  border: 1px solid #d9dee3 !important;
+  border-radius: 16px !important;
+  outline: 0 !important;
+  background: #f5f7f9 !important;
+  color: #24292d !important;
+  font-family: inherit !important;
+  font-size: 16px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+  caret-color: #126da8;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.samsungFolderModal input::placeholder {
+  color: #929aa1 !important;
+  opacity: 1;
+}
+
+.samsungFolderModal input:focus {
+  border-color: #1680bc !important;
+  background: #ffffff !important;
+  box-shadow: 0 0 0 2px rgb(22 128 188 / 10%) !important;
+}
+
+.samsungFolderModal > button {
+  min-height: 48px !important;
+  margin-top: 12px !important;
+  border-radius: 16px !important;
+  font-family: inherit !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: .025em !important;
+}
+
+.samsungFolderModal > button[type="submit"] {
+  margin-top: 20px !important;
+  border: 0 !important;
+  background: #1678b3 !important;
+  color: #ffffff !important;
+}
+
+.samsungFolderModal > button[type="submit"]:disabled {
+  background: #e8edf1 !important;
+  color: #a0a8ae !important;
+  opacity: 1 !important;
+}
+
+.samsungFolderModal > .secondary {
+  border: 0 !important;
+  background: transparent !important;
+  color: #126da8 !important;
+}
+
+.samsungFolderModal > button:active:not(:disabled) {
+  transform: scale(.985);
+}
+
+@media (max-width: 600px) {
+  .createFolderBackdrop {
+    padding-top: clamp(92px, 15dvh, 124px) !important;
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+
+  .samsungFolderModal {
+    width: min(500px, calc(100vw - 28px)) !important;
+    padding: 22px 20px 18px !important;
+    border-radius: 26px !important;
+  }
+
+  .samsungFolderModal > h2 {
+    font-size: 27px !important;
+  }
+}
+/* HN deploy trigger — create folder One UI stable */
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — RESILIENT LIGHTWEIGHT THUMBNAILS
+   ========================================================= */
+
+.galleryThumbImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: cover;
+  opacity: 0;
+  transform: translateZ(0);
+  transition: opacity 140ms ease;
+  background: transparent !important;
+}
+
+.galleryThumbImage.is-ready {
+  opacity: 1;
+}
+
+.galleryThumbImage.is-pending {
+  opacity: 0;
+}
+
+/* Never show the browser's broken-image icon or filename while Drive
+   is still generating a video thumbnail. The tile stays clean/light. */
+.mediaPreview,
+.albumCover{
+  background-color: #e9edf1;
+}
+
+.mediaPreview .galleryThumbImage,
+.albumCover .galleryThumbImage {
+  position: relative;
+  z-index: 0;
+}
+
+.galleryInsideAlbum .mediaOpenButton {
+  overflow: hidden;
+}
+
+
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — FOLDER DELETE
+   ========================================================= */
+
+.folderActionButtons .folderDeleteAction {
+  grid-column: 1 / -1;
+  background: #fff1f1;
+  color: #c93b3b;
+}
+
+.folderActionButtons .folderDeleteAction:active {
+  background: #ffe5e5;
+}
+
+.folderDeletePanel {
+  padding: 14px 20px 4px;
+}
+
+.folderDeletePanel > strong {
+  display: block;
+  color: #20272d;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+
+.folderDeletePanel > p {
+  margin: 8px 0 0;
+  color: #7f8891;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.folderDeletePanel > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding-top: 18px;
+}
+
+.folderDeletePanel button {
+  min-height: 46px;
+  border: 0;
+  border-radius: 15px;
+  background: #eef3f7;
+  color: #53616d;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .035em;
+}
+
+.folderDeletePanel button.danger {
+  background: #d63c3c;
+  color: #fff;
+}
+
+.folderDeletePanel button:disabled {
+  opacity: .55;
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — SAMSUNG ALBUM DRAG / GROUP
+   ========================================================= */
+
+.samsungAlbumTile {
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  transition:
+    opacity 110ms ease,
+    transform 130ms cubic-bezier(.2,.8,.2,1);
+}
+
+body.hnFolderDragging {
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior: contain;
+}
+
+body.hnFolderDragging .samsungAlbumTile {
+  cursor: grabbing;
+}
+
+.samsungAlbumTile.folderDraggingSource {
+  opacity: .12;
+  transform: scale(.975);
+}
+
+.samsungAlbumTile.folderGroupTarget .albumCover {
+  transform: scale(1.045);
+  box-shadow:
+    0 0 0 4px rgb(23 105 162 / 22%),
+    0 10px 24px rgb(23 105 162 / 16%);
+}
+
+.samsungAlbumTile.folderGroupTarget .albumMeta b {
+  color: #1769a2;
+}
+
+.samsungAlbumTile .albumCover {
+  transition:
+    transform 170ms cubic-bezier(.2,.8,.2,1),
+    box-shadow 170ms ease;
+}
+
+.folderDragGhost {
+  position: fixed;
+  z-index: 180;
+  pointer-events: none;
+  opacity: .98;
+  transform: translate3d(0, 0, 0) scale(1.03);
+  transform-origin: center center;
+  /* No per-frame blur paint; translate just the composite layer. */
+  will-change: transform;
+  backface-visibility: hidden;
+  contain: layout paint style;
+}
+
+.folderDragGhost .albumCover {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  display: grid;
+  overflow: hidden;
+  border-radius: inherit;
+  background: #e9edf1;
+  box-shadow: 0 6px 14px rgb(24 34 44 / 14%);
+}
+
+.folderDragGhost .albumMeta {
+  display: block;
+  margin-top: 7px;
+}
+
+.folderDragGhost .albumMeta b,
+.folderDragGhost .albumMeta small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folderDragGhost .albumMeta b {
+  color: #17639b;
+}
+
+.folderDragGhost .albumMeta small {
+  color: #8d959d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .samsungAlbumTile,
+  .samsungAlbumTile .albumCover,
+  .folderDragGhost {
+    transition: none !important;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — SAMSUNG MEDIA DRAG / DROP
+   ========================================================= */
+
+.mediaOpenButton {
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+body.hnMediaDragging {
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior: contain;
+}
+
+.mediaTile {
+  transition:
+    opacity 110ms ease,
+    transform 130ms cubic-bezier(.2,.8,.2,1);
+}
+
+.mediaTile.mediaDraggingSource {
+  opacity: .16;
+  transform: scale(.975);
+}
+
+.samsungAlbumTile.mediaDropFolderTarget .albumCover {
+  transform: scale(1.045);
+  box-shadow:
+    0 0 0 4px rgb(23 105 162 / 24%),
+    0 10px 24px rgb(23 105 162 / 16%);
+}
+
+.samsungAlbumTile.mediaDropFolderTarget .albumMeta b {
+  color: #1769a2;
+}
+
+.mediaTile.mediaDropMediaTarget .mediaPreview {
+  transform: scale(1.035);
+  box-shadow:
+    0 0 0 4px rgb(23 105 162 / 24%),
+    0 10px 22px rgb(23 105 162 / 14%);
+}
+
+.mediaTile.mediaDropMediaTarget .mediaPreview::after {
+  content: "NUEVA CARPETA";
+  position: absolute;
+  inset: auto 7px 7px;
+  z-index: 5;
+  min-height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgb(23 105 162 / 88%);
+  color: #fff;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: .07em;
+  pointer-events: none;
+}
+
+.mediaPreview {
+  transition:
+    transform 150ms cubic-bezier(.2,.8,.2,1),
+    box-shadow 150ms ease;
+}
+
+.mediaDragGhost {
+  position: fixed;
+  z-index: 185;
+  overflow: hidden;
+  border-radius: 16px;
+  pointer-events: none;
+  opacity: .98;
+  background: #e9edf1;
+  transform:
+    translate3d(var(--hn-media-drag-x, 0px), var(--hn-media-drag-y, 0px), 0)
+    scale(1.035)
+    rotate(.12deg);
+  transform-origin: center center;
+  filter: drop-shadow(0 12px 18px rgb(24 34 44 / 22%));
+  will-change: transform;
+  backface-visibility: hidden;
+  contain: layout paint style;
+}
+
+.mediaDragGhost .galleryThumbImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mediaDragGhost .videoThumbPlay {
+  z-index: 3;
+}
+
+.mediaDragCount {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 5;
+  min-width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  padding: 0 7px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #1769a2;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  box-sizing: border-box;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 18%);
+}
+
+
+
+@media (prefers-reduced-motion: reduce) {
+  .mediaTile,
+  .mediaPreview,
+  .mediaDragGhost {
+    transition: none !important;
+  }
+}
+
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — PROFESSIONAL LIST VIEW
+   Full-width rows with useful cloud metadata.
+   ========================================================= */
+
+.listMetaLine {
+  display: none;
+}
+
+.contentCollection.view-list:not(.trashCollection) {
+  grid-template-columns: 1fr !important;
+  gap: 0 !important;
+  padding: 0 14px 10px !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .contentTile {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 94px !important;
+  display: grid !important;
+  grid-template-columns: 78px minmax(0, 1fr) !important;
+  align-items: center !important;
+  gap: 14px !important;
+  padding: 8px 0 !important;
+  border-bottom: 1px solid #e2e6e9 !important;
+  background: transparent !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .contentTile:last-child {
+  border-bottom: 0 !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .mediaPreview,
+.contentCollection.view-list:not(.trashCollection) .folderPreview {
+  width: 78px !important;
+  height: 78px !important;
+  aspect-ratio: auto !important;
+  border-radius: 15px !important;
+  overflow: hidden !important;
+  background: #e8ebee !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .mediaPreview img,
+.contentCollection.view-list:not(.trashCollection) .mediaPreview video,
+.contentCollection.view-list:not(.trashCollection) .folderPreview img,
+.contentCollection.view-list:not(.trashCollection) .folderPreview video {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: inherit !important;
+  object-fit: cover !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .mediaInfo,
+.contentCollection.view-list:not(.trashCollection) .albumMeta,
+.contentCollection.view-list:not(.trashCollection) .contentTile .listInfoPanel {
+  display: block !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  padding: 0 4px 0 0 !important;
+  align-self: center !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .mediaInfo > b,
+.contentCollection.view-list:not(.trashCollection) .albumMeta > b {
+  display: block !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  color: #2c3238 !important;
+  font-size: 15px !important;
+  font-weight: 500 !important;
+  line-height: 1.25 !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .mediaInfo > small,
+.contentCollection.view-list:not(.trashCollection) .albumMeta > small {
+  display: none !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .listMetaLine {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+  color: #8a9299;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.contentCollection.view-list:not(.trashCollection) .listMetaLine > span:first-child {
+  color: #66717a;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+.contentCollection.view-list:not(.trashCollection) .videoThumbPlay {
+  width: 34px !important;
+  height: 34px !important;
+  font-size: 12px !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .videoDuration {
+  left: 6px !important;
+  bottom: 5px !important;
+  font-size: 7px !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .gallerySelectionMark {
+  top: 6px !important;
+  left: 6px !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .folderShape {
+  width: 46% !important;
+  height: 32% !important;
+}
+
+@media (max-width: 520px) {
+  .contentCollection.view-list:not(.trashCollection) {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+
+  .contentCollection.view-list:not(.trashCollection) .contentTile {
+    min-height: 88px !important;
+    grid-template-columns: 72px minmax(0, 1fr) !important;
+    gap: 12px !important;
+    padding: 8px 0 !important;
+  }
+
+  .contentCollection.view-list:not(.trashCollection) .mediaPreview,
+  .contentCollection.view-list:not(.trashCollection) .folderPreview {
+    width: 72px !important;
+    height: 72px !important;
+    border-radius: 14px !important;
+  }
+
+  .contentCollection.view-list:not(.trashCollection) .mediaInfo > b,
+  .contentCollection.view-list:not(.trashCollection) .albumMeta > b {
+    font-size: 14px !important;
+  }
+
+  .contentCollection.view-list:not(.trashCollection) .listMetaLine {
+    margin-top: 6px;
+    gap: 4px;
+    font-size: 9.5px;
+  }
+}
+
+
+/* Hard override for legacy density rules that used to hide media metadata. */
+.contentCollection.view-list:not(.trashCollection) .mediaTile .listInfoPanel,
+.contentCollection.view-list:not(.trashCollection) .folderTile .listInfoPanel {
+  display: block !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .mediaTile .listInfoPanel > b,
+.contentCollection.view-list:not(.trashCollection) .folderTile .listInfoPanel > b,
+.contentCollection.view-list:not(.trashCollection) .mediaTile .listInfoPanel .listMetaLine,
+.contentCollection.view-list:not(.trashCollection) .folderTile .listInfoPanel .listMetaLine {
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — RECYCLE BIN STORAGE CLARITY
+   ========================================================= */
+
+.trashGalleryInfo {
+  display: grid;
+  gap: 4px;
+  align-items: start;
+}
+
+.trashGalleryInfo > b {
+  color: #384047;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.trashGalleryInfo > span {
+  color: #7f8890;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.trashReclaimAmount {
+  margin: 14px 0 2px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #f2f5f7;
+  text-align: center;
+}
+
+.trashReclaimAmount > span {
+  display: block;
+  color: #8b9298;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.trashReclaimAmount > strong {
+  display: block;
+  margin-top: 5px;
+  color: #2e3439;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+

@@ -1,0 +1,2013 @@
+/* =========================================================
+   HAVANA NICE CLOUD — GALAXY GALLERY INSPIRED LIBRARY
+   Keeps HAVANA NICE bottom dock untouched.
+   ========================================================= */
+
+.minimalCloud {
+  width: min(980px, 100%);
+  padding-left: 20px;
+  padding-right: 20px;
+  background: #f7f8fb !important;
+}
+
+.galleryHeader {
+  position: relative;
+  z-index: 12;
+  width: 100%;
+  padding: max(18px, env(safe-area-inset-top)) 0 18px;
+  color: #174f83;
+}
+
+.galleryTitleRow {
+  min-height: 62px;
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+
+.galleryTitleRow h1 {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #174f83 !important;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  font-size: clamp(30px, 8vw, 38px);
+  font-weight: 600;
+  letter-spacing: -.035em;
+  line-height: 1.05;
+}
+
+.galleryBack,
+.galleryHeaderActions button,
+.gallerySearchBar button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #17588f;
+}
+
+.galleryBack {
+  width: 38px;
+  height: 44px;
+  flex: 0 0 auto;
+  font-size: 31px;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.galleryHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.galleryHeaderActions button {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.galleryHeaderActions svg,
+.gallerySearchBar svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.galleryHeaderActions .galleryMore {
+  font-size: 31px;
+  line-height: 1;
+}
+
+.gallerySearchBar {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 24px;
+  background: #eceff4;
+  color: #6f7b89;
+}
+
+.gallerySearchBar svg {
+  width: 22px;
+  height: 22px;
+}
+
+.gallerySearchBar input {
+  min-width: 0;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #202833;
+  font: inherit;
+}
+
+.gallerySearchBar input::placeholder {
+  color: #8d97a4;
+}
+
+.gallerySearchBar button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 24px;
+  line-height: 1;
+  color: #7b8692;
+}
+
+.galleryViewMenu {
+  position: absolute;
+  top: calc(max(18px, env(safe-area-inset-top)) + 48px);
+  right: 0;
+  overflow: hidden;
+}
+
+.galleryViewMenu button {
+  width: 100%;
+  border-bottom: 1px solid #edf0f4;
+  text-align: left;
+}
+
+.galleryViewMenu button:last-child {
+  border-bottom: 0;
+}
+
+.contentCollection {
+  align-items: start;
+}
+
+.contentCollection.view-medium {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 14px;
+  row-gap: 22px;
+}
+
+.contentCollection.view-large {
+  column-gap: 16px;
+  row-gap: 24px;
+}
+
+.contentCollection.view-small {
+  column-gap: 7px;
+  row-gap: 14px;
+}
+
+.samsungAlbumTile {
+  overflow: visible !important;
+}
+
+.samsungAlbumTile .albumCover {
+  display: grid !important;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border: 0 !important;
+  border-radius: 22px;
+  background: #e8edf3 !important;
+  box-shadow: inset 0 0 0 1px rgb(33 55 78 / 5%);
+}
+
+.albumCover img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: block;
+  object-fit: cover;
+}
+
+.albumCover-1 {
+  grid-template-columns: 1fr;
+}
+
+.albumCover-2 {
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2px;
+}
+
+.albumCover-3 {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+}
+
+.albumCover-3 img:first-child {
+  grid-row: 1 / span 2;
+}
+
+.albumCover-4 {
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 2px;
+}
+
+.emptyAlbumGlyph {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(145deg, #eef2f6, #dfe6ee);
+}
+
+.emptyAlbumGlyph .folderShape {
+  width: 42%;
+  height: 29%;
+  border-color: #8ca0b3 !important;
+  opacity: .72;
+}
+
+.emptyAlbumGlyph .folderShape::before {
+  border-color: #8ca0b3 !important;
+  background: #e7ecf2 !important;
+}
+
+.samsungAlbumTile .albumMeta,
+.contentCollection.view-medium .folderTile .albumMeta,
+.contentCollection.view-small .folderTile .albumMeta,
+.contentCollection.view-large .folderTile .albumMeta {
+  display: block !important;
+  padding: 9px 3px 0 !important;
+}
+
+.samsungAlbumTile .albumMeta b,
+.contentCollection.view-medium .folderTile .albumMeta b,
+.contentCollection.view-small .folderTile .albumMeta b {
+  color: #194f81 !important;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  font-size: clamp(13px, 3.6vw, 17px) !important;
+  font-weight: 500;
+  letter-spacing: -.015em;
+}
+
+.samsungAlbumTile .albumMeta small,
+.contentCollection.view-medium .folderTile .albumMeta small,
+.contentCollection.view-small .folderTile .albumMeta small {
+  display: block !important;
+  margin-top: 3px;
+  color: #8c98a5 !important;
+  font-size: 12px !important;
+  line-height: 1.2;
+  letter-spacing: 0 !important;
+}
+
+.contentTile .mediaPreview {
+  overflow: hidden;
+  border-radius: 12px;
+  background: #e7ebf0 !important;
+}
+
+.contentTile .mediaPreview img,
+.contentTile .mediaPreview video {
+  background: #e7ebf0 !important;
+}
+
+
+
+.videoDuration {
+  padding: 3px 5px;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 46%);
+  text-shadow: none;
+}
+
+.unifiedEmpty {
+  min-height: 50vh;
+  color: #31465a;
+}
+
+.unifiedEmpty h2 {
+  color: #31465a !important;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+
+.unifiedEmpty p {
+  color: #8793a0 !important;
+}
+
+.contentCollection.view-list:not(.trashCollection) .contentTile {
+  border-color: #e2e7ed !important;
+}
+
+
+
+@media (max-width: 520px) {
+  .minimalCloud {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .galleryHeader {
+    padding-top: max(20px, env(safe-area-inset-top));
+    padding-bottom: 16px;
+  }
+
+  .galleryTitleRow {
+    min-height: 56px;
+  }
+
+  .galleryTitleRow h1 {
+    font-size: 31px;
+  }
+
+  .galleryHeaderActions {
+    gap: 4px;
+  }
+
+  .galleryHeaderActions button {
+    width: 39px;
+    height: 39px;
+  }
+
+  .galleryHeaderActions svg {
+    width: 27px;
+    height: 27px;
+  }
+
+  .contentCollection.view-medium {
+    column-gap: 12px;
+    row-gap: 20px;
+  }
+
+  .contentCollection.view-large {
+    column-gap: 12px;
+    row-gap: 20px;
+  }
+
+  .contentCollection.view-small {
+    column-gap: 5px;
+    row-gap: 10px;
+  }
+
+  .samsungAlbumTile .albumCover {
+    border-radius: 20px;
+  }
+
+  .contentTile .mediaPreview {
+    border-radius: 10px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — GALAXY GALLERY POLISH 02
+   Samsung-inspired proportions. Bottom dock intentionally untouched.
+   ========================================================= */
+
+.galleryAlbumsRoot,
+.galleryInsideAlbum {
+  min-height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.galleryAlbumsRoot .galleryHeader {
+  padding-top: max(14px, env(safe-area-inset-top));
+  padding-bottom: 14px;
+}
+
+.galleryAlbumsRoot .galleryTitleRow {
+  min-height: 60px;
+  align-items: flex-end;
+}
+
+.galleryAlbumsRoot .galleryTitleRow h1 {
+  font-size: clamp(31px, 8.2vw, 36px);
+  font-weight: 600;
+  line-height: .98;
+  letter-spacing: -.045em;
+}
+
+.galleryHeaderActions {
+  gap: 2px;
+  padding-bottom: 1px;
+}
+
+.galleryHeaderActions button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.galleryHeaderActions button:active,
+.galleryBack:active {
+  background: rgb(23 79 131 / 8%);
+}
+
+.galleryHeaderActions svg {
+  width: 25px;
+  height: 25px;
+  stroke-width: 1.65;
+}
+
+.galleryHeaderActions .galleryMore {
+  font-size: 29px;
+  font-weight: 500;
+}
+
+.gallerySearchBar {
+  min-height: 46px;
+  margin-top: 13px;
+  padding: 0 14px;
+  border-radius: 23px;
+  background: #eceff3;
+}
+
+.gallerySearchBar input {
+  height: 44px;
+  font-size: 15px;
+  letter-spacing: -.01em;
+}
+
+.galleryViewMenu {
+  top: calc(max(14px, env(safe-area-inset-top)) + 47px);
+}
+
+.galleryViewMenu button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 0;
+}
+
+.galleryViewMenu button i {
+  font-style: normal;
+  color: #1764a1;
+  font-size: 15px;
+  text-align: center;
+}
+
+
+
+.galleryAlbumsRoot .contentCollection.view-large {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+  row-gap: 25px;
+}
+
+.galleryAlbumsRoot .contentCollection.view-medium {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 12px;
+  row-gap: 24px;
+}
+
+.galleryAlbumsRoot .contentCollection.view-small {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 7px;
+  row-gap: 17px;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile {
+  display: block;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile .albumCover {
+  border-radius: 21px;
+}
+
+.galleryAlbumsRoot .albumCover-2,
+.galleryAlbumsRoot .albumCover-3,
+.galleryAlbumsRoot .albumCover-4 {
+  gap: 1.5px;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile .albumMeta,
+.galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta,
+.galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta,
+.galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta {
+  min-width: 0;
+  padding: 8px 2px 0 !important;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile .albumMeta b,
+.galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta b,
+.galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta b,
+.galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #174f83 !important;
+  font-size: 14.5px !important;
+  font-weight: 500;
+  line-height: 1.18;
+  letter-spacing: -.02em;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile .albumMeta small,
+.galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta small,
+.galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta small,
+.galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta small {
+  margin-top: 3px;
+  color: #8a949f !important;
+  font-size: 11.5px !important;
+  line-height: 1.1;
+}
+
+.galleryInsideAlbum {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.galleryInsideAlbum .galleryHeader {
+  padding: max(12px, env(safe-area-inset-top)) 12px 12px;
+}
+
+.galleryInsideAlbum .galleryTitleRow {
+  min-height: 55px;
+  align-items: center;
+}
+
+.galleryInsideAlbum .galleryBack {
+  width: 34px;
+  height: 40px;
+  padding-bottom: 1px;
+  font-size: 29px;
+}
+
+.galleryInsideAlbum .galleryTitleRow h1 {
+  font-size: clamp(25px, 7vw, 31px);
+  font-weight: 600;
+  letter-spacing: -.035em;
+  line-height: 1;
+}
+
+.galleryInsideAlbum .gallerySearchBar {
+  margin-top: 9px;
+}
+
+.galleryInsideAlbum .contentCollection.mediaOnly.view-large {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.galleryInsideAlbum .contentCollection.mediaOnly.view-medium {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.galleryInsideAlbum .contentCollection.mediaOnly.view-small {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1.5px;
+}
+
+.galleryInsideAlbum .contentCollection.hasAlbums.view-large {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 12px;
+  row-gap: 20px;
+}
+
+.galleryInsideAlbum .contentCollection.hasAlbums.view-medium {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 8px;
+  row-gap: 18px;
+}
+
+.galleryInsideAlbum .contentCollection.hasAlbums.view-small {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 5px;
+  row-gap: 14px;
+}
+
+.galleryInsideAlbum .mediaTile .mediaPreview {
+  background: #e8ebef !important;
+}
+
+.galleryInsideAlbum .contentCollection.mediaOnly.view-small .mediaTile .mediaPreview {
+  border-radius: 3px;
+}
+
+.galleryInsideAlbum .samsungAlbumTile .albumCover {
+  border-radius: 17px;
+}
+
+.galleryInsideAlbum .samsungAlbumTile .albumMeta {
+  padding: 7px 2px 0 !important;
+}
+
+.galleryInsideAlbum .samsungAlbumTile .albumMeta b {
+  font-size: 13px !important;
+  line-height: 1.15;
+}
+
+.galleryInsideAlbum .samsungAlbumTile .albumMeta small {
+  font-size: 10.5px !important;
+}
+
+
+
+
+
+@media (max-width: 520px) {
+  .galleryAlbumsRoot {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .galleryAlbumsRoot .galleryHeader {
+    padding-top: max(14px, env(safe-area-inset-top));
+    padding-bottom: 13px;
+  }
+
+  .galleryAlbumsRoot .galleryTitleRow {
+    min-height: 58px;
+  }
+
+  .galleryAlbumsRoot .galleryTitleRow h1 {
+    font-size: 33px;
+  }
+
+  .galleryAlbumsRoot .contentCollection.view-medium {
+    column-gap: 11px;
+    row-gap: 23px;
+  }
+
+  .galleryAlbumsRoot .samsungAlbumTile .albumCover {
+    border-radius: 20px;
+  }
+
+  .galleryAlbumsRoot .samsungAlbumTile .albumMeta b,
+  .galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta b,
+  .galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta b,
+  .galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta b {
+    font-size: 14px !important;
+  }
+
+  .galleryInsideAlbum {
+    padding-left: 5px;
+    padding-right: 5px;
+  }
+
+  .galleryInsideAlbum .galleryHeader {
+    padding-left: 13px;
+    padding-right: 13px;
+  }
+
+  .galleryInsideAlbum .contentCollection.mediaOnly.view-medium {
+    gap: 2px;
+  }
+
+  .galleryInsideAlbum .contentCollection.mediaOnly.view-small {
+    gap: 1px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — GALAXY GALLERY POLISH 03
+   One UI / Galaxy S23 Ultra inspired visual proportions.
+   Web UI only. Native video player and bottom dock are untouched.
+   ========================================================= */
+
+.galleryAlbumsRoot,
+.galleryInsideAlbum {
+  --galaxy-blue: #145f9b;
+  --galaxy-blue-strong: #0f5b96;
+  --galaxy-text: #24282d;
+  --galaxy-muted: #8b929a;
+  --galaxy-bg: #f7f8fa;
+  --galaxy-menu: #ffffff;
+  background: var(--galaxy-bg) !important;
+  color: var(--galaxy-text);
+  font-family: "SamsungOne", "Samsung Sans", "Roboto", system-ui, -apple-system, sans-serif !important;
+  overscroll-behavior-y: contain;
+}
+
+.galleryAlbumsRoot .galleryHeader,
+.galleryInsideAlbum .galleryHeader {
+  color: var(--galaxy-blue);
+  font-family: inherit;
+}
+
+.galleryTitleRow h1 {
+  color: var(--galaxy-blue) !important;
+  font-family: inherit !important;
+}
+
+.galleryBack {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.galleryBack svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.galleryHeaderActions button {
+  color: var(--galaxy-blue-strong);
+  transition: background 90ms ease, transform 90ms ease;
+}
+
+.galleryHeaderActions button:active,
+.galleryBack:active {
+  transform: scale(.94);
+}
+
+.gallerySearchBar {
+  box-shadow: none;
+}
+
+.gallerySearchBar:focus-within {
+  background: #e9edf2;
+}
+
+
+
+
+
+.galleryAlbumsRoot .albumsCollection {
+  padding-top: 2px;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile {
+  min-width: 0;
+  border-radius: 22px 22px 10px 10px;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile:active .albumCover {
+  transform: scale(.975);
+  filter: brightness(.94);
+}
+
+.galleryAlbumsRoot .samsungAlbumTile .albumCover {
+  transform: translateZ(0);
+  transition: transform 90ms ease, filter 90ms ease;
+  background: #e9edf1 !important;
+  box-shadow: none !important;
+}
+
+.galleryAlbumsRoot .albumCover img {
+  transform: translateZ(0);
+}
+
+.galleryAlbumsRoot .albumCover-2,
+.galleryAlbumsRoot .albumCover-3,
+.galleryAlbumsRoot .albumCover-4 {
+  gap: 1px;
+  background: #f7f8fa !important;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile .albumMeta b {
+  color: var(--galaxy-blue) !important;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile .albumMeta small {
+  color: var(--galaxy-muted) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Album interior: dense native-gallery grid. */
+.galleryInsideAlbum .insideAlbumCollection {
+  align-content: start;
+}
+
+.galleryInsideAlbum .mediaTile {
+  overflow: visible;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.galleryInsideAlbum .mediaOpenButton {
+  border-radius: inherit;
+  touch-action: manipulation;
+}
+
+.galleryInsideAlbum .mediaOpenButton:active {
+  filter: brightness(.88);
+}
+
+.galleryInsideAlbum .mediaTile .mediaPreview,
+.galleryInsideAlbum .mediaTile .mediaPreview img,
+.galleryInsideAlbum .mediaTile .mediaPreview video {
+  border-radius: 2px !important;
+}
+
+.galleryInsideAlbum .mediaTile .mediaPreview img,
+.galleryInsideAlbum .mediaTile .mediaPreview video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+
+
+.galleryInsideAlbum .videoDuration {
+  left: auto;
+  right: 4px;
+  bottom: 4px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 52%);
+  color: #fff;
+  font-size: 8px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.galleryInsideAlbum .samsungAlbumTile:active .albumCover {
+  filter: brightness(.94);
+}
+
+.galleryInsideAlbum .contentCollection.view-list:not(.trashCollection) .contentTile {
+  min-height: 76px;
+  padding: 6px 8px;
+  border-bottom: 0 !important;
+  border-radius: 14px;
+}
+
+.galleryInsideAlbum .contentCollection.view-list:not(.trashCollection) .contentTile:active {
+  background: #eef1f4;
+}
+
+.galleryInsideAlbum .contentCollection.view-list:not(.trashCollection) .folderPreview,
+.galleryInsideAlbum .contentCollection.view-list:not(.trashCollection) .mediaPreview {
+  width: 62px;
+  height: 62px;
+  border-radius: 12px !important;
+}
+
+/* Empty albums: quieter Samsung-like placeholder. */
+.galleryAlbumsRoot .emptyAlbumGlyph,
+.galleryInsideAlbum .emptyAlbumGlyph {
+  background: #eaedf1;
+}
+
+.galleryAlbumsRoot .emptyAlbumGlyph .folderShape,
+.galleryInsideAlbum .emptyAlbumGlyph .folderShape {
+  opacity: .5;
+}
+
+/* S23 Ultra portrait target. */
+@media (max-width: 600px) {
+  .galleryAlbumsRoot {
+    width: 100%;
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .galleryAlbumsRoot .galleryHeader {
+    padding:
+      max(13px, env(safe-area-inset-top))
+      0
+      15px;
+  }
+
+  .galleryAlbumsRoot .galleryTitleRow {
+    min-height: 62px;
+    align-items: flex-end;
+  }
+
+  .galleryAlbumsRoot .galleryTitleRow h1 {
+    font-size: 34px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -.048em;
+  }
+
+  .galleryAlbumsRoot .galleryHeaderActions {
+    gap: 0;
+    padding-bottom: 0;
+  }
+
+  .galleryAlbumsRoot .galleryHeaderActions button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .galleryAlbumsRoot .galleryHeaderActions svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .galleryAlbumsRoot .galleryHeaderActions .galleryMore {
+    font-size: 28px;
+  }
+
+  .galleryAlbumsRoot .gallerySearchBar {
+    min-height: 46px;
+    margin-top: 14px;
+    border-radius: 24px;
+  }
+
+  .galleryAlbumsRoot .contentCollection.view-medium {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 12px;
+    row-gap: 22px;
+  }
+
+  .galleryAlbumsRoot .contentCollection.view-large {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
+    row-gap: 24px;
+  }
+
+  .galleryAlbumsRoot .contentCollection.view-small {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 7px;
+    row-gap: 16px;
+  }
+
+  .galleryAlbumsRoot .samsungAlbumTile .albumCover {
+    border-radius: 22px;
+  }
+
+  .galleryAlbumsRoot .samsungAlbumTile .albumMeta,
+  .galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta,
+  .galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta,
+  .galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta {
+    padding: 8px 2px 0 !important;
+  }
+
+  .galleryAlbumsRoot .samsungAlbumTile .albumMeta b,
+  .galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta b,
+  .galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta b,
+  .galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta b {
+    font-size: 14px !important;
+    font-weight: 500;
+    line-height: 1.14;
+  }
+
+  .galleryAlbumsRoot .samsungAlbumTile .albumMeta small,
+  .galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta small,
+  .galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta small,
+  .galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta small {
+    margin-top: 4px;
+    font-size: 11px !important;
+  }
+
+  .galleryInsideAlbum {
+    width: 100%;
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+
+  .galleryInsideAlbum .galleryHeader {
+    padding:
+      max(10px, env(safe-area-inset-top))
+      12px
+      10px;
+  }
+
+  .galleryInsideAlbum .galleryTitleRow {
+    min-height: 52px;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .galleryInsideAlbum .galleryBack {
+    width: 35px;
+    height: 40px;
+  }
+
+  .galleryInsideAlbum .galleryBack svg {
+    width: 27px;
+    height: 27px;
+  }
+
+  .galleryInsideAlbum .galleryTitleRow h1 {
+    font-size: 27px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -.035em;
+  }
+
+  .galleryInsideAlbum .galleryHeaderActions button {
+    width: 38px;
+    height: 38px;
+  }
+
+  .galleryInsideAlbum .galleryHeaderActions svg {
+    width: 23px;
+    height: 23px;
+  }
+
+  .galleryInsideAlbum .gallerySearchBar {
+    margin: 8px 0 2px;
+  }
+
+  .galleryInsideAlbum .contentCollection.mediaOnly.view-large {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+  }
+
+  .galleryInsideAlbum .contentCollection.mediaOnly.view-medium {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.5px;
+  }
+
+  .galleryInsideAlbum .contentCollection.mediaOnly.view-small {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 1px;
+  }
+
+  .galleryInsideAlbum .contentCollection.hasAlbums.view-large {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 10px;
+    row-gap: 18px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .galleryInsideAlbum .contentCollection.hasAlbums.view-medium {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 8px;
+    row-gap: 17px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .galleryInsideAlbum .contentCollection.hasAlbums.view-small {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 5px;
+    row-gap: 13px;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .galleryInsideAlbum .samsungAlbumTile .albumCover {
+    border-radius: 16px;
+  }
+
+  .galleryInsideAlbum .samsungAlbumTile .albumMeta b {
+    font-size: 12.5px !important;
+  }
+
+  .galleryInsideAlbum .samsungAlbumTile .albumMeta small {
+    font-size: 10px !important;
+  }
+}
+
+/* Larger screens keep the same language, only adding columns naturally. */
+@media (min-width: 601px) {
+  .galleryAlbumsRoot .contentCollection.view-medium {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .galleryAlbumsRoot .contentCollection.view-small {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .galleryInsideAlbum .contentCollection.mediaOnly.view-medium {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 2px;
+  }
+
+  .galleryInsideAlbum .contentCollection.mediaOnly.view-small {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 1px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — GALAXY MULTI-SELECT + MOVE
+   Long press media, multi-select, then move to an album.
+   ========================================================= */
+
+.gallerySelectionHeader {
+  min-height: 60px;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--galaxy-blue, #145f9b);
+}
+
+.gallerySelectionHeader strong {
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.gallerySelectionClose,
+.galleryMoveAction,
+.galleryDownloadAction {
+  color: inherit;
+}
+
+.gallerySelectionActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.gallerySelectionClose {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 31px;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.galleryMoveAction,
+.galleryDownloadAction {
+  min-height: 40px;
+  padding: 0 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .025em;
+}
+
+.gallerySelectionClose:active,
+.galleryMoveAction:active,
+.galleryDownloadAction:active {
+  opacity: .58;
+}
+
+.selectionHidden {
+  display: none !important;
+}
+
+
+
+.galleryInsideAlbum .mediaTile.selected .mediaPreview,
+.galleryAlbumsRoot .mediaTile.selected .mediaPreview {
+  position: relative;
+}
+
+.galleryInsideAlbum .mediaTile.selected .mediaPreview::after,
+.galleryAlbumsRoot .mediaTile.selected .mediaPreview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: rgb(20 95 155 / 18%);
+  box-shadow: inset 0 0 0 3px #2d8bd0;
+}
+
+.gallerySelectionMark {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  z-index: 5;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #2084c9;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 22%);
+  pointer-events: none;
+}
+
+.moveSheetBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(17 23 29 / 28%);
+  backdrop-filter: blur(2px);
+}
+
+.moveSheet {
+  width: min(620px, 100%);
+  max-height: min(76dvh, 720px);
+  overflow: hidden;
+  border-radius: 28px 28px 0 0;
+  background: #fff;
+  color: #22282e;
+  box-shadow: 0 -12px 42px rgb(19 29 38 / 20%);
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  font-family: "SamsungOne", "Samsung Sans", "Roboto", system-ui, sans-serif;
+}
+
+.moveSheetHandle {
+  width: 38px;
+  height: 4px;
+  margin: 9px auto 4px;
+  border-radius: 999px;
+  background: #d4d9de;
+}
+
+.moveSheetHeader {
+  min-height: 68px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px 8px 22px;
+}
+
+.moveSheetHeader > div {
+  min-width: 0;
+}
+
+.moveSheetHeader strong {
+  display: block;
+  color: #20262c;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+.moveSheetHeader small {
+  display: block;
+  margin-top: 3px;
+  color: #8a929a;
+  font-size: 12px;
+}
+
+.moveSheetHeader button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #5e6973;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.moveTargets {
+  max-height: calc(min(76dvh, 720px) - 100px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 10px 8px;
+}
+
+.moveTargets > button {
+  width: 100%;
+  min-height: 62px;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: #26313a;
+  text-align: left;
+  font: inherit;
+}
+
+.moveTargets > button:active:not(:disabled) {
+  background: #f0f3f6;
+}
+
+.moveTargets > button:disabled {
+  opacity: .42;
+}
+
+.moveTargets > button.current {
+  background: #f4f7fa;
+}
+
+.moveTargets > button > span:last-child {
+  min-width: 0;
+}
+
+.moveTargets b,
+.moveTargets small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moveTargets b {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.moveTargets small {
+  margin-top: 2px;
+  color: #929aa2;
+  font-size: 11px;
+}
+
+.moveFolderIcon {
+  position: relative;
+  width: 31px;
+  height: 24px;
+  justify-self: center;
+  border-radius: 5px;
+  background: #7db4dc;
+}
+
+.moveFolderIcon::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: -5px;
+  width: 14px;
+  height: 8px;
+  border-radius: 4px 4px 0 0;
+  background: #7db4dc;
+}
+
+.moveProgress {
+  padding: 10px 20px 0;
+  color: #17639b;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .gallerySelectionHeader {
+    min-height: 58px;
+  }
+
+  .gallerySelectionHeader strong {
+    font-size: 23px;
+  }
+
+  .gallerySelectionMark {
+    top: 6px;
+    left: 6px;
+    width: 23px;
+    height: 23px;
+  }
+
+  .moveSheet {
+    border-radius: 26px 26px 0 0;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — GALAXY FOLDER ACTION SHEET
+   Long press album: details, rename, move.
+   ========================================================= */
+
+.folderActionBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 97;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(17 23 29 / 28%);
+  backdrop-filter: blur(2px);
+}
+
+.folderActionSheet {
+  width: min(620px, 100%);
+  max-height: min(82dvh, 760px);
+  overflow: hidden;
+  border-radius: 28px 28px 0 0;
+  background: #fff;
+  color: #23292f;
+  box-shadow: 0 -12px 42px rgb(19 29 38 / 20%);
+  padding-bottom: calc(18px + env(safe-area-inset-bottom));
+  font-family: "SamsungOne", "Samsung Sans", "Roboto", system-ui, sans-serif;
+}
+
+.folderActionHandle {
+  width: 38px;
+  height: 4px;
+  margin: 9px auto 4px;
+  border-radius: 999px;
+  background: #d4d9de;
+}
+
+.folderActionTop {
+  min-height: 76px;
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px 8px 22px;
+}
+
+.folderActionTop > div {
+  min-width: 0;
+}
+
+.folderActionTop strong,
+.folderActionTop small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folderActionTop strong {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+.folderActionTop small {
+  margin-top: 3px;
+  color: #8d959d;
+  font-size: 11px;
+}
+
+.folderActionIcon {
+  position: relative;
+  width: 35px;
+  height: 27px;
+  justify-self: center;
+  border-radius: 6px;
+  background: #80b7df;
+}
+
+.folderActionIcon::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 3px;
+  width: 16px;
+  height: 9px;
+  border-radius: 5px 5px 0 0;
+  background: #80b7df;
+}
+
+.folderActionClose {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #65707a;
+  font-size: 29px;
+  line-height: 1;
+}
+
+.folderStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 4px 18px 8px;
+}
+
+.folderStats > div {
+  min-width: 0;
+  min-height: 72px;
+  padding: 12px 10px;
+  border-radius: 17px;
+  background: #f3f5f7;
+}
+
+.folderStats span,
+.folderStats b {
+  display: block;
+}
+
+.folderStats span {
+  color: #8c949c;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: .06em;
+}
+
+.folderStats b {
+  margin-top: 7px;
+  overflow: hidden;
+  color: #26313a;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folderDetailLine {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 18px;
+  padding: 0 4px;
+  border-bottom: 1px solid #edf0f2;
+}
+
+.folderDetailLine span {
+  color: #858e97;
+  font-size: 12px;
+}
+
+.folderDetailLine b {
+  color: #3b444c;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.folderActionButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 14px 18px 0;
+}
+
+.folderActionButtons button {
+  min-height: 47px;
+  border: 0;
+  border-radius: 16px;
+  background: #eef4f8;
+  color: #17639b;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .035em;
+}
+
+.folderActionButtons button:active {
+  background: #e1ebf2;
+}
+
+.folderRenamePanel {
+  padding: 10px 20px 2px;
+}
+
+.folderRenamePanel label {
+  display: block;
+  margin-bottom: 8px;
+  color: #7f8891;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .07em;
+}
+
+.folderRenamePanel input {
+  width: 100%;
+  height: 50px;
+  box-sizing: border-box;
+  padding: 0 15px;
+  border: 1px solid #dce2e7;
+  border-radius: 15px;
+  outline: 0;
+  background: #f5f7f9;
+  color: #252b31;
+  font: inherit;
+  font-size: 16px;
+}
+
+.folderRenamePanel input:focus {
+  border-color: #5c9cc9;
+  background: #fff;
+}
+
+.folderRenamePanel > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 14px;
+}
+
+.folderRenamePanel button {
+  min-height: 42px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: #66717b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.folderRenamePanel button.primary {
+  background: #1769a2;
+  color: #fff;
+}
+
+.folderMovePanel {
+  padding-top: 2px;
+}
+
+.folderMoveTitle {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 0 18px 8px;
+}
+
+.folderMoveTitle > button {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #17639b;
+  font-size: 31px;
+  line-height: 1;
+}
+
+.folderMoveTitle strong,
+.folderMoveTitle small {
+  display: block;
+}
+
+.folderMoveTitle strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.folderMoveTitle small {
+  margin-top: 2px;
+  color: #8c949c;
+  font-size: 11px;
+}
+
+.folderMoveTargets {
+  max-height: min(52dvh, 430px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 10px 6px;
+}
+
+.folderMoveTargets > button {
+  width: 100%;
+  min-height: 60px;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: #26313a;
+  text-align: left;
+  font: inherit;
+}
+
+.folderMoveTargets > button:active:not(:disabled) {
+  background: #f0f3f6;
+}
+
+.folderMoveTargets > button:disabled {
+  opacity: .4;
+}
+
+.folderMoveTargets > button.current {
+  background: #f4f7fa;
+}
+
+.folderMoveTargets > button > span:last-child {
+  min-width: 0;
+}
+
+.folderMoveTargets b,
+.folderMoveTargets small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folderMoveTargets b {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.folderMoveTargets small {
+  margin-top: 2px;
+  color: #929aa2;
+  font-size: 11px;
+}
+
+.folderActionProgress {
+  padding: 10px 20px 0;
+  color: #17639b;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .folderActionSheet {
+    border-radius: 26px 26px 0 0;
+  }
+
+  .folderStats {
+    gap: 7px;
+  }
+
+  .folderStats > div {
+    min-height: 68px;
+    padding: 11px 9px;
+  }
+
+  .folderStats b {
+    font-size: 15px;
+  }
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — VIDEO CRASH DIAGNOSTICS
+   Only appears when Android has a report to show.
+   ========================================================= */
+
+.videoDiagnosticBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(15 20 25 / 36%);
+  backdrop-filter: blur(3px);
+}
+
+.videoDiagnosticSheet {
+  width: min(680px, 100%);
+  max-height: min(78dvh, 760px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 28px 28px 0 0;
+  background: #fff;
+  color: #252b31;
+  box-shadow: 0 -16px 44px rgb(16 25 34 / 24%);
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  font-family: "SamsungOne", "Samsung Sans", "Roboto", system-ui, sans-serif;
+}
+
+.videoDiagnosticHandle {
+  width: 38px;
+  height: 4px;
+  flex: 0 0 auto;
+  margin: 9px auto 5px;
+  border-radius: 999px;
+  background: #d3d9de;
+}
+
+.videoDiagnosticHeader {
+  flex: 0 0 auto;
+  padding: 10px 20px 12px;
+}
+
+.videoDiagnosticHeader strong,
+.videoDiagnosticHeader small {
+  display: block;
+}
+
+.videoDiagnosticHeader strong {
+  color: #1d252c;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+.videoDiagnosticHeader small {
+  margin-top: 4px;
+  color: #858e97;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.videoDiagnosticSheet pre {
+  flex: 1 1 auto;
+  min-height: 120px;
+  margin: 0 14px;
+  padding: 14px;
+  overflow: auto;
+  border-radius: 16px;
+  background: #f3f5f7;
+  color: #313941;
+  font: 10px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overscroll-behavior: contain;
+}
+
+.videoDiagnosticActions {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 14px 16px 0;
+}
+
+.videoDiagnosticActions button {
+  min-height: 46px;
+  border: 0;
+  border-radius: 15px;
+  background: #edf3f7;
+  color: #17639b;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .035em;
+}
+
+.videoDiagnosticActions button:first-child {
+  background: #1769a2;
+  color: #fff;
+}
+
+@media (max-width: 600px) {
+  .videoDiagnosticSheet {
+    border-radius: 26px 26px 0 0;
+  }
+}
+
+
+/* HN CLOUD — FAST VIDEO THUMBNAIL */
+.videoThumbPlay {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 48%);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+}
+
+.galleryInsideAlbum .contentCollection.view-small .videoThumbPlay {
+  width: 22px;
+  height: 22px;
+  font-size: 9px;
+}
+
+
+/* =========================================================
+   HAVANA NICE CLOUD — SAMSUNG-STYLE MEDIA DELETE
+   ========================================================= */
+
+.gallerySelectionClose,
+.galleryMoveAction,
+.galleryDownloadAction,
+.galleryDeleteAction {
+  appearance: none;
+  border: 0;
+  background: transparent;
+}
+
+.galleryDeleteAction {
+  min-height: 40px;
+  padding: 0 5px;
+  color: #c5362f;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .025em;
+}
+
+.galleryDeleteAction:active {
+  opacity: .58;
+}
+
+
+
+.deleteMediaBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 174;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(16 21 27 / 32%);
+  backdrop-filter: blur(3px);
+}
+
+.deleteMediaSheet {
+  position: relative;
+  z-index: 1;
+  width: min(620px, 100%);
+  padding:
+    9px
+    22px
+    calc(20px + env(safe-area-inset-bottom));
+  border-radius: 28px 28px 0 0;
+  background: #fff;
+  color: #242a30;
+  box-shadow: 0 -14px 44px rgb(18 28 37 / 22%);
+  text-align: center;
+  font-family: "SamsungOne", "Samsung Sans", "Roboto", system-ui, sans-serif;
+}
+
+.deleteMediaHandle {
+  width: 38px;
+  height: 4px;
+  margin: 0 auto 22px;
+  border-radius: 999px;
+  background: #d5dade;
+}
+
+.deleteMediaIcon {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 13px;
+  border-radius: 50%;
+  background: #fbeceb;
+  color: #c5362f;
+}
+
+.deleteMediaIcon svg {
+  width: 27px;
+  height: 27px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.deleteMediaSheet h2 {
+  margin: 0;
+  color: #252b31;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+.deleteMediaSheet p {
+  max-width: 430px;
+  margin: 10px auto 0;
+  color: #747e87;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.deleteMediaActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.deleteMediaActions button {
+  min-height: 48px;
+  border: 0;
+  border-radius: 16px;
+  background: #eef2f5;
+  color: #35627f;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .025em;
+}
+
+.deleteMediaActions button.danger {
+  background: #c5362f;
+  color: #fff;
+}
+
+.deleteMediaActions button:disabled {
+  opacity: .55;
+}
+
+@media (max-width: 600px) {
+  .gallerySelectionActions {
+    gap: 0;
+  }
+
+  .galleryMoveAction,
+  .galleryDownloadAction,
+  .galleryDeleteAction {
+    padding-left: 4px;
+    padding-right: 4px;
+    font-size: 10.5px;
+  }
+
+  .deleteMediaSheet {
+    border-radius: 26px 26px 0 0;
+  }
+}
+
+

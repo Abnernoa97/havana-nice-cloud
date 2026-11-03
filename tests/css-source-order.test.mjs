@@ -5,6 +5,10 @@ import { readFileSync } from 'node:fs';
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const cssPaths = [
   'src/style.css',
+  'src/styles/gallery-core.css',
+  'src/styles/galaxy-profile.css',
+  'src/styles/trash.css',
+  'src/styles/gallery-interactions.css',
   'src/styles/duplicates.css',
   'src/styles/ai-center.css',
   'src/styles/drive-setup.css',
@@ -36,6 +40,10 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
   const imports = [...main.matchAll(/^import '(\.\/[^']+\.css)';$/gm)].map((match) => match[1]);
   assert.deepEqual(imports, [
     './style.css',
+    './styles/gallery-core.css',
+    './styles/galaxy-profile.css',
+    './styles/trash.css',
+    './styles/gallery-interactions.css',
     './styles/duplicates.css',
     './styles/ai-center.css',
     './styles/drive-setup.css',
@@ -75,4 +83,18 @@ test('Unused old gallery header selectors are absent from application entry poin
   for (const path of ['src/main.tsx', 'src/SemanticSearch.tsx', 'src/CloudflareUsage.tsx', 'src/PublicInfoPage.tsx', 'worker/index.ts']) {
     assert.doesNotMatch(read(path), /browserHeaderActions|viewModeButton/, path);
   }
+});
+
+test('Galaxy gallery, profile and trash sections are modular but retain existing One UI selectors', () => {
+  const gallery = read('src/styles/gallery-core.css');
+  const profile = read('src/styles/galaxy-profile.css');
+  const trash = read('src/styles/trash.css');
+  const interactions = read('src/styles/gallery-interactions.css');
+  assert.match(gallery, /\.galleryAlbumsRoot/);
+  assert.match(gallery, /\.gallerySelectionHeader/);
+  assert.match(profile, /\.galaxyProfileScreen/);
+  assert.match(profile, /\.galaxyStorageCard/);
+  assert.match(trash, /\.trashGalleryScreen/);
+  assert.match(interactions, /\.galleryViewMenu/);
+  assert.match(interactions, /\.samsungAlbumTile/);
 });
