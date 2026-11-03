@@ -10,6 +10,10 @@ export interface OfflineMedia {
   driveModifiedAt?: string | null;
   uploadedAt: string;
 }
+/** Only verified server-deletion receipts may use this account-bound path. */
+export interface ConfirmedDeletedOfflineMedia extends OfflineMedia {
+  accountId: string;
+}
 export interface OfflineSnapshot<F = unknown, M = OfflineMedia, A = unknown, G = unknown> {
   folders: F[];
   items: M[];
@@ -200,7 +204,11 @@ export async function offlineProgress(items: OfflineMedia[]): Promise<OfflinePro
 export function planOfflineReconciliation(
   items: readonly OfflineMedia[],
   receipts: readonly StoredEntry[],
-): { hold: boolean; superseded: StoredEntry[] } {
+  confirmed?: {
+    deleted: readonly ConfirmedDeletedOfflineMedia[];
+    savedItems: readonly (OfflineMedia & {accountId?: string})[];
+  },
+): { hold: boolean; superseded: StoredEntry[]; confirmedDeleted: StoredEntry[] } {
   const wanted = new Map<string, { url: string; version: string }>();
   let photoCount = 0;
   for (const item of items) {
@@ -215,18 +223,65 @@ export function planOfflineReconciliation(
     return target !== undefined &&
       (target.url !== entry.url || target.version !== entry.version);
   });
-  return {hold: photoCount === 0 && receipts.length > 0, superseded};
+  // Remote deletion must be positively confirmed AND tied to the exact
+  // account/version previously authorized in this device's saved snapshot.
+  // A missing snapshot item is not an authorization to remove cached bytes.
+  const saved = new Map(confirmed?.savedItems.map(item => [item.key, item]) ?? []);
+  const confirmedPaths = new Map<string, {url: string; version: string}>();
+  for (const item of confirmed?.deleted ?? []) {
+    const local = saved.get(item.key);
+    if (!item.key || !item.accountId || !item.mimeType.startsWith('image/') ||
+        !local || local.accountId !== item.accountId ||
+        local.mimeType !== item.mimeType || versionFor(local) !== versionFor(item)) continue;
+    for (const kind of ['thumbnail', 'preview'] as const) {
+      confirmedPaths.set(idFor(item, kind), {url: offlinePhotoUrl(item, kind), version: versionFor(item)});
+    }
+  }
+  const confirmedDeleted = receipts.filter(entry => {
+    const target = confirmedPaths.get(entry.id);
+    return target !== undefined && entry.url === target.url && entry.version === target.version;
+  });
+  return {hold: photoCount === 0 && receipts.length > 0, superseded, confirmedDeleted};
+}
+
+/** One physical deletion routine for positively planned receipts, not a new cache. */
+async function removePlannedOfflineReceipts(entries: readonly StoredEntry[]): Promise<number> {
+  if (!entries.length) return 0;
+  const cache = await caches.open(CACHE);
+  let removed = 0;
+  for (const entry of entries) {
+    // Avoid deleting a newer receipt if a version changed since planning.
+    const current = await getRecord<StoredEntry>('files', entry.id);
+    if (!current || current.url !== entry.url || current.version !== entry.version) continue;
+    await cache.delete(entry.url);
+    await removeRecord('files', entry.id);
+    removed++;
+  }
+  return removed;
 }
 
 /** Cleanup is permitted only after a fully completed sync. */
 export async function pruneOfflineFiles(items: OfflineMedia[]): Promise<void> {
   const plan = planOfflineReconciliation(items, await allEntries());
   if (plan.hold) return;
-  const cache = await caches.open(CACHE);
-  for (const entry of plan.superseded) {
-    await cache.delete(entry.url);
-    await removeRecord('files', entry.id);
-  }
+  await removePlannedOfflineReceipts(plan.superseded);
+}
+
+/**
+ * Called ONLY after /api/trash/delete explicitly confirms individual keys.
+ * No mass pruning on absent catalog entries and no IDB/schema migration.
+ * Caller must settle in-flight offline writes before invoking this function.
+ */
+export async function removeConfirmedDeletedOfflineCopies(
+  deleted: readonly ConfirmedDeletedOfflineMedia[],
+): Promise<number> {
+  if (!deleted.length || !(await offlineSettings()).enabled) return 0;
+  const snapshot = await getRecord<StoredSnapshot>('meta', 'catalog');
+  if (!snapshot?.data?.items) return 0;
+  const plan = planOfflineReconciliation(snapshot.data.items, await allEntries(), {
+    deleted, savedItems: snapshot.data.items as ConfirmedDeletedOfflineMedia[],
+  });
+  return removePlannedOfflineReceipts(plan.confirmedDeleted);
 }
 
 export async function limitedImageBlob(response: Response, maxSize: number): Promise<Blob> {

@@ -60,7 +60,7 @@ import { observeGalleryMediaResources } from './gallery-resource-telemetry';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './cloud-diagnostics';
 import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
-  clearOfflinePhotoCopies, loadOfflineCatalog, loadOfflineCatalogVersion, offlineProgress,
+  clearOfflinePhotoCopies, removeConfirmedDeletedOfflineCopies, loadOfflineCatalog, loadOfflineCatalogVersion, offlineProgress,
   offlineSettings, pruneOfflineFiles, runOfflinePhotoSync, saveOfflineCatalog,
   type OfflineProgress, type OfflineSnapshot, type OfflineSettings, type OfflineSyncProgress,
 } from './offline';
@@ -5277,6 +5277,27 @@ function App() {
         const result = validateMediaMutationBatch(await response.json().catch(() => null), chunk, 'deletedKeys');
         deletedKeys.push(...result.succeeded);
         failures.push(...result.failed);
+      }
+
+      // This path is NEVER triggered by an optimistic UI delete, a failed
+      // request, or moving a photo to Papelera. It uses only confirmed keys
+      // and checks the locally saved account/version before removing bytes.
+      if (deletedKeys.length) {
+        offlineAbortRef.current?.abort();
+        await offlineSyncTaskRef.current?.catch(() => undefined);
+        await offlineCatalogSaveRef.current.catch(() => undefined);
+        const confirmed = new Set(deletedKeys);
+        const confirmedPhotos = originals.filter(item =>
+          confirmed.has(item.key) && item.mimeType.startsWith('image/')
+        );
+        try {
+          const removed = await removeConfirmedDeletedOfflineCopies(confirmedPhotos);
+          if (removed) void refreshOfflineOverview(mediaItems);
+        } catch {
+          // A failed device cleanup must not turn a confirmed server deletion
+          // into a false failure or delete any other offline photograph.
+          setOfflineNote('No se pudieron liberar todas las copias locales eliminadas.');
+        }
       }
 
       const failedKeys = new Set(failures.map((entry) => entry.key));

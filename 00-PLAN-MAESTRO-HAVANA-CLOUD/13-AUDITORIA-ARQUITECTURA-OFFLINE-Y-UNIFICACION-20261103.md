@@ -50,6 +50,18 @@ Repositorio `Abnernoa97/havana-nice-cloud`; base auditada de `main`: `195190aa75
 
 **Pruebas que se sustituyen con la política:** seis escenarios en el archivo sintético existente, cubriendo catálogo vacío/no vacío, ausencia de IDs, versión igual, cambio positivo y uso compartido por sincronizador y limpieza. Las pruebas antiguas de los dos helpers fueron eliminadas junto a sus implementaciones. **GitHub Actions [41712072085](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41712072085) finalizó 2/2 jobs success** para el commit `a4b87b87`, incluyendo pruebas offline/históricas, compilación TypeScript PWA/Worker y QA CSS sintético. **Fase B no se considera cerrada**: falta enlazar el borrado confirmado remoto sin reintroducir inferencias por ausencia, verificar mutaciones de cuenta/versión y pruebas de integración. QA físico y promoción siguen pendientes. Cloudflare continúa en Worker 437 (100 % del tráfico).
 
+## Fase B · eliminación remota confirmada, cuenta y versión
+
+Se identificó la única operación pública de borrado definitivo: `permanentlyDeleteTrashItems` en `src/main.tsx`, que recibe una lista `deletedKeys` individualmente validada con `validateMediaMutationBatch` sobre `/api/trash/delete`. En contraste, `queueMediaTrash` mueve a Papelera (`trashedKeys`) y **no debe purgar copias**; las restauraciones también conservan sus recibos.
+
+**Implementación:** se amplió la política existente `planOfflineReconciliation`, en vez de crear un segundo decisor: además de `hold` y `superseded`, puede devolver `confirmedDeleted` para un conjunto de claves *positivamente confirmado*. Este conjunto exige simultáneamente coincidencia del archivo en el snapshot privado previamente autorizado en el dispositivo, misma `accountId`, `mimeType`, versión, URL e ID de recibo. Si alguno no coincide, se conserva el recurso. No se infiere borrado por ausencias del catálogo.
+
+La eliminación física `removePlannedOfflineReceipts` es **una sola rutina** compartida por la limpieza de versiones tras sincronización completa y por `removeConfirmedDeletedOfflineCopies` al recibir confirmación del servidor. El flujo de borrado definitivo cancela/espera cualquier sincronización offline activa y cualquier guardado de catálogo pendiente **antes** de tocar los recibos; solo se usa el subconjunto de `deletedKeys` realmente confirmado por el servidor. Los errores de limpieza del dispositivo no se confunden con un fallo del borrado remoto. Las rutas explícitas de cerrar sesión, desactivar offline y liberar copias permanecen intactas.
+
+**Límite de seguridad deliberado:** un archivo que ya no esté representado en el snapshot offline anterior (p. ej., tras una actualización de catálogo al enviarlo a Papelera) no autoriza una limpieza dirigida, aunque la operación remota se confirme; su copia puede quedar localmente hasta una liberación manual. Esto evita borrar datos de otra cuenta o una versión incorrecta sin prueba suficiente. Se abordará con el catálogo recuperable de la fase C, sin migraciones improvisadas.
+
+**Pruebas añadidas al archivo sintético existente:** cuenta válida/cuenta distinta, versión distinta, snapshot ausente, otras fotos sin borrar, catálogo vacío y trazabilidad de la confirmación en el flujo real. Mantener la política de no publicar automáticamente ni tocar Android 1.1.13.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.

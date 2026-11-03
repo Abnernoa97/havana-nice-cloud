@@ -161,3 +161,73 @@ test('one canonical policy is called by both sync and cleanup paths',()=>{
   assert.equal((prune.match(/await cache\.delete\(entry\.url\)/g)||[]).length,1);
 });
 
+
+const savedPhoto = (key,accountId='account-1',version='v1') => ({
+  key,accountId,mimeType:'image/jpeg',uploadedAt:version,
+});
+const verifiedReceipt = (photo,kind='thumbnail') => ({
+  id:kind+':'+photo.key,
+  url:'/api/media/'+encodeURIComponent(photo.key)+'/'+kind+
+    (kind==='preview'?'?v='+encodeURIComponent(photo.uploadedAt):''),
+  version:photo.uploadedAt,bytes:10,verifiedAt:'test',
+});
+
+test('confirmed permanent delete removes only exact snapshot-account-version copies',()=>{
+  const item=savedPhoto('confirmed-photo');
+  const first=verifiedReceipt(item,'thumbnail'),second=verifiedReceipt(item,'preview');
+  const other=verifiedReceipt(savedPhoto('unrelated-photo'));
+  const plan=planOfflineReconciliation([item],[first,second,other],
+    {deleted:[item],savedItems:[item]});
+  assert.deepEqual(plan.confirmedDeleted,[first,second]);
+  assert.equal(plan.superseded.length,0);
+});
+
+test('wrong account cannot authorize deletion even when media key matches',()=>{
+  const item=savedPhoto('shared-key','account-A');
+  const local=savedPhoto('shared-key','account-B');
+  const plan=planOfflineReconciliation([local],[verifiedReceipt(local)],
+    {deleted:[item],savedItems:[local]});
+  assert.deepEqual(plan.confirmedDeleted,[]);
+});
+
+test('missing saved photo or stale version never removes offline bytes',()=>{
+  const item=savedPhoto('photo-X','account-A','v2');
+  const old=savedPhoto('photo-X','account-A','v1');
+  const receipt=verifiedReceipt(old);
+  assert.deepEqual(planOfflineReconciliation([old],[receipt],
+    {deleted:[item],savedItems:[old]}).confirmedDeleted,[]);
+  assert.deepEqual(planOfflineReconciliation([],[receipt],
+    {deleted:[old],savedItems:[]}).confirmedDeleted,[]);
+});
+
+test('wrong receipt version cannot be removed after a confirmed deletion',()=>{
+  const item=savedPhoto('photo-Z','account-A','v1');
+  const changed=verifiedReceipt(item);
+  changed.version='other-version';
+  assert.deepEqual(planOfflineReconciliation([item],[changed],
+    {deleted:[item],savedItems:[item]}).confirmedDeleted,[]);
+});
+
+test('partial catalog absent keys never become deletions without confirmation',()=>{
+  const item=savedPhoto('still-saved');
+  const receipt=verifiedReceipt(item);
+  assert.deepEqual(planOfflineReconciliation([], [receipt]).confirmedDeleted,[]);
+  assert.equal(planOfflineReconciliation([], [receipt]).hold,true);
+});
+
+test('permanent-delete integration requires server-confirmed deletedKeys and settles sync',()=>{
+  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const start=main.indexOf('async function permanentlyDeleteTrashItems(keys: string[])');
+  const end=main.indexOf('function confirmDeleteMedia()',start);
+  assert.ok(start>=0 && end>start);
+  const flow=main.slice(start,end);
+  assert.match(flow,/validateMediaMutationBatch\(await response\.json\(\)\.catch\(\(\) => null\), chunk, 'deletedKeys'\)/);
+  assert.match(flow,/if \(deletedKeys\.length\) \{/);
+  assert.match(flow,/offlineAbortRef\.current\?\.abort\(\)/);
+  assert.match(flow,/await offlineSyncTaskRef\.current\?\.catch\(/);
+  assert.match(flow,/await offlineCatalogSaveRef\.current\.catch\(/);
+  assert.match(flow,/const confirmed = new Set\(deletedKeys\)/);
+  assert.match(flow,/await removeConfirmedDeletedOfflineCopies\(confirmedPhotos\)/);
+  const trash=main.slice(main.indexOf('function queueMediaTrash('),main.indexOf('function trashExactDuplicateCopies('));
+  assert.doesNotMatch(trash,/removeConfirmedDeletedOfflineCopies\(/);
+});
