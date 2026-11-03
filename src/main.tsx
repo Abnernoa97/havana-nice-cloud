@@ -2356,9 +2356,6 @@ function App() {
         .then(() => saveOfflineCatalog(
           data, bootstrapResponse.headers.get('etag') ?? undefined,
         ))
-        .then(async () => {
-          if ((await offlineSettings()).enabled) await pruneOfflineFiles(data.items);
-        })
         .catch(() => { /* Optional local storage. */ });
       return data.items;
     }

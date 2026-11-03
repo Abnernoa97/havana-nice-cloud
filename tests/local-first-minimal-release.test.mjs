@@ -10,3 +10,23 @@ test('catalog read guards remain present', () => {
 });
 test('visibility coalescing is limited to duplicate resume events', () => assert.match(main, /now - lastVisibleCatalogRefreshAt < 2_000/));
 test('experimental network coalescer is not activated', () => assert.doesNotMatch(main, /from ['"]\.\/catalog-request-coalescer['"]/));
+
+test('normal authenticated catalog refresh never destroys prepared offline photos', () => {
+ const bootstrap = main.slice(
+   main.indexOf('if (bootstrapResponse?.ok) {'),
+   main.indexOf('// The legacy API routes share the same Durable Object.')
+ );
+ assert.ok(bootstrap.includes('saveOfflineCatalog('), 'preserve the current catalog for offline recovery');
+ assert.doesNotMatch(bootstrap, /pruneOfflineFiles\(/, 'ordinary online refresh must not delete saved media copies');
+ assert.doesNotMatch(bootstrap, /clearAllOfflineData\(|clearOfflinePhotoCopies\(/);
+});
+
+test('offline copy pruning runs only after a complete successful sync', () => {
+ const sync = main.slice(
+   main.indexOf('async function synchronizeOfflinePhotos(automatic = false)'),
+   main.indexOf('function queueOfflinePhotoSync(automatic = false)')
+ );
+ assert.match(sync, /if \(result\.completed && result\.errors === 0\) await pruneOfflineFiles\(liveItems\)/);
+ assert.match(offline, /const completed = !outOfSpace && !signal\.aborted && errors === 0;/);
+ assert.equal((main.match(/pruneOfflineFiles\(/g) ?? []).length, 1, 'only one canonical prune call in the app');
+});
