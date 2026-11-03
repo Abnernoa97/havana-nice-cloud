@@ -13,6 +13,7 @@ import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailMan
 import { sameLocalPhotoVersion } from './local-first-cache';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from './folder-drag-order';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from './gallery-catalog-pure';
+import { hexHammingDistance, buildAiQualityItems, suggestSimilarReviewPhoto } from './ai-review-pure';
 import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
 import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from './native-video-cache-recovery';
@@ -243,16 +244,6 @@ function saveAiVisualCache(cache: Record<string, AiVisualFingerprint>) {
   }
 }
 
-function hexHammingDistance(a: string, b: string) {
-  if (a.length !== b.length) return 64;
-  let distance = 0;
-  for (let index = 0; index < a.length; index += 1) {
-    const value = Number.parseInt(a[index], 16) ^ Number.parseInt(b[index], 16);
-    distance += value.toString(2).replace(/0/g, '').length;
-  }
-  return distance;
-}
-
 type AiThumbnailMetrics = { hash: string; brightness: number; contrast: number; sharpness: number };
 
 // One shared worker for image decoding/metrics, rather than starting dozens
@@ -475,97 +466,6 @@ async function createSharedVisualFingerprint(item: MediaRecord): Promise<AiThumb
   } finally {
     if (aiSharedImageJobs.get(key) === job) aiSharedImageJobs.delete(key);
   }
-}
-
-function buildAiQualityItems(
-  items: MediaRecord[],
-  fingerprints: Record<string, AiVisualFingerprint>,
-): AiQualityItem[] {
-  return items
-    .filter((item) => item.mimeType.startsWith('image/'))
-    .flatMap((item) => {
-      const fingerprint = fingerprints[item.key];
-      if (
-        !fingerprint ||
-        fingerprint.analysisVersion !== 2 ||
-        typeof fingerprint.brightness !== 'number' ||
-        typeof fingerprint.contrast !== 'number' ||
-        typeof fingerprint.sharpness !== 'number'
-      ) {
-        return [];
-      }
-
-      const reasons: string[] = [];
-      let score = 0;
-
-      if (fingerprint.brightness < 42) {
-        reasons.push('Muy oscura');
-        score += Math.min(45, 42 - fingerprint.brightness);
-      } else if (fingerprint.brightness > 218) {
-        reasons.push('Muy clara');
-        score += Math.min(45, fingerprint.brightness - 218);
-      }
-
-      if (fingerprint.contrast < 13) {
-        reasons.push('Muy poco contraste');
-        score += Math.min(30, 13 - fingerprint.contrast);
-      }
-
-      // A conservative blur/definition flag. It is intentionally only a review
-      // suggestion, because artistic soft-focus images can be intentional.
-      if (fingerprint.sharpness < 85 && fingerprint.contrast > 16) {
-        reasons.push('Poca definición');
-        score += Math.min(40, (85 - fingerprint.sharpness) / 3);
-      }
-
-      return reasons.length ? [{ item, reasons, score }] : [];
-    })
-    .sort((a, b) => b.score - a.score);
-}
-
-
-/**
- * A conservative review hint from metrics already stored on the device.
- * It does NOT detect faces, artistic quality or the "best" image, and does
- * not request images or mutate originals. With close/incomplete metrics,
- * show no hint rather than inventing a winner.
- */
-function suggestSimilarReviewPhoto(
-  items: MediaRecord[],
-  fingerprints: Record<string, AiVisualFingerprint>,
-): { key: string; name: string; reason: string } | null {
-  if (items.length < 2 || items.some((item) => !item.mimeType.startsWith('image/'))) return null;
-
-  const candidates: Array<{ item: MediaRecord; alerts: number; sharpness: number }> = [];
-  for (const item of items) {
-    const fp = fingerprints[item.key];
-    if (!fp || fp.analysisVersion !== 2 || fp.size !== item.size ||
-        fp.mimeType !== item.mimeType ||
-        typeof fp.brightness !== 'number' || !Number.isFinite(fp.brightness) ||
-        typeof fp.contrast !== 'number' || !Number.isFinite(fp.contrast) ||
-        typeof fp.sharpness !== 'number' || !Number.isFinite(fp.sharpness)) {
-      return null;
-    }
-    const alerts =
-      (fp.brightness < 42 || fp.brightness > 218 ? 1 : 0) +
-      (fp.contrast < 13 ? 1 : 0) +
-      (fp.sharpness < 85 && fp.contrast > 16 ? 1 : 0);
-    candidates.push({ item, alerts, sharpness: fp.sharpness });
-  }
-
-  candidates.sort((a, b) => a.alerts - b.alerts || b.sharpness - a.sharpness);
-  const first = candidates[0], second = candidates[1];
-  if (!first || !second) return null;
-
-  if (first.alerts < second.alerts) {
-    return { key: first.item.key, name: first.item.name, reason: 'Menos alertas técnicas' };
-  }
-  if (first.sharpness >= 100 &&
-      first.sharpness > second.sharpness * 1.35 &&
-      first.sharpness - second.sharpness > 20) {
-    return { key: first.item.key, name: first.item.name, reason: 'Mayor definición estimada' };
-  }
-  return null;
 }
 
 async function buildAiSimilarGroups(
