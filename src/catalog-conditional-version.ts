@@ -62,7 +62,10 @@ export function hasReadableCatalogShape(payload: unknown): boolean {
 
 export function hasVerifiedBootstrapCatalog(payload: unknown, etag: string | null | undefined): boolean {
   if (!hasReadableCatalogShape(payload) || !etag) return false;
-  const data = payload as Record<string, unknown>;
+  // The shared shape check above already proved these are arrays.
+  const data = payload as Record<string, unknown> & {
+    accounts: unknown[]; folders: unknown[]; items: unknown[];
+  };
   const integrity = data.catalogIntegrity;
   if (!integrity || typeof integrity !== 'object' || Array.isArray(integrity)) return false;
   const proof = integrity as Record<string, unknown>;
