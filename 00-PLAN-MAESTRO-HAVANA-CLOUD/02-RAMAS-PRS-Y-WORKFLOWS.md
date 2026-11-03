@@ -1,5 +1,17 @@
 # 02 · INVENTARIO EXACTO DE RAMAS, PR Y WORKFLOWS
 
+## 2026-11-02/03 · SUSTITUCIÓN SEGURA DE PR #34 POR PR #67
+
+**Consulta exacta a GitHub:** main base `08f5ed82f1de5270290efc4174e627caadd492e1`, PR #34 anterior `98b214cdcf41228607b28530bd641ed0890cc49f` (57–59 commits detrás según el corte), nuevo PR #67 `930e66049f30c763984c075f68b8c7356b8610c5` derivado de main. Se evitó fusionar el diff anterior entero. La adaptación introdujo cinco archivos cambiados: `src/main.tsx` (solo arrastre y portada), `src/style.css` (animación visual), `src/folder-drag-order.ts` (helper puro), `tests/folder-drag-main407.test.mjs` (casos positivos, orden, throttle, drop y guardas de rutas) y `.github/workflows/havana-cloud-main-ci.yml` (incluye esas pruebas sin deploy); **no Worker/Android/API/Drive/cache/service worker**.
+
+**Prueba real CI:** [run 41554834335](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41554834335) **success**, jobs PWA+Worker/builder y suite extendida offline/cache/Drive/cuotas OK. El job principal corrió **12 tests, 12 pasaron, 0 fallaron**. Un error previo de tipado de `tile` nulo se corrigió dentro del PR aislado y la segunda ejecución aprobó. **Nada nuevo se publicó**.
+
+**Inventario de PR actual:** [#67](https://github.com/Abnernoa97/havana-nice-cloud/pull/67) **DRAFT** (reemplaza #34), #39 NATIVO LAB, #36 subidas Android, #35 audio Drive y #14 reconexión video, todos **DRAFT**. [#34](https://github.com/Abnernoa97/havana-nice-cloud/pull/34) **CERRADO sin merge**, con comentario de sustitución y preservación de rama/commits. **43 ramas** operativas sin contar rama temporal documental; **8 workflows en main**. La rama nueva permanece porque guarda la mejora con QA pendiente; la rama vieja permanece porque puede aportar evidencia y no se poda hasta que QA #67 confirme toda la función.
+
+**BLOQUEO:** No hay prueba física de #67, solo de la app 407 anterior. Falta evaluar foto original en portada mientras termina de cargar, animación/gestos, dejar caer durante throttling y funcionamiento de carpetas vacías y con fotos, reproducción, sesión, operaciones offline. La clonación de DOM no garantiza por sí sola cero fetches de recursos ni una mejora cuantificada. No aceptar un merge automático ni activar un preview con secretos/Drive productivos.
+
+---
+
 ## AUDITORÍA FUNCIONAL DE LOS 8 PR RESTANTES · 2026-11-02 · 5 ABIERTOS
 
 **Condición:** la revisión comparó parches del PR, código actual `main` y presencia de funcionalidades. No hizo merge ni retiró ramas. Los tres PR cerrados se conservan en GitHub, con comentario razonado y `merged=false`.
