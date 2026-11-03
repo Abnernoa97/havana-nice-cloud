@@ -23,8 +23,15 @@ function fnv64(source) {
 
 test('CSS extraction preserves the complete original stylesheet unchanged, in order', () => {
   const reconstructed = cssPaths.map(read).join('');
-  assert.equal(reconstructed.length, 169529);
-  assert.equal(fnv64(reconstructed), 'b8283bd54ec9b383');
+  // Only the obsolete 520px gallery-header rules and empty markers were removed.
+  // Reinsert this exact original block when checking the approved stylesheet digest.
+  const originalLegacyBlock = "/* GRANDES */\n\n\n\n\n\n\n\n\n/* MEDIANAS */\n\n\n\n\n\n\n/* PEQUEÑAS */\n\n\n\n\n@media (max-width: 520px) {\n  .browserHeaderActions {\n    gap: 7px;\n  }\n\n  .viewModeButton {\n    min-width: 62px;\n    padding: 7px 6px;\n  }\n}\n\n\n";
+  const anchor = '/* Native Android background upload status */';
+  assert.ok(reconstructed.includes(anchor));
+  assert.doesNotMatch(reconstructed, /\.browserHeaderActions|\.viewModeButton/);
+  const restored = reconstructed.replace(anchor, originalLegacyBlock + anchor);
+  assert.equal(restored.length, 169529);
+  assert.equal(fnv64(restored), 'b8283bd54ec9b383');
   const main = read('src/main.tsx');
   const imports = [...main.matchAll(/^import '(\.\/[^']+\.css)';$/gm)].map((match) => match[1]);
   assert.deepEqual(imports, [
@@ -62,4 +69,10 @@ test('Legacy duplicate-review, AI modules and Google Drive setup retain their or
   assert.match(center, /\.aiReviewPrimary/);
   assert.ok(drive.startsWith('/* HAVANA NICE CLOUD — TWO-STEP GOOGLE DRIVE'));
   assert.match(drive, /\.hnDriveSetupUrlInput/);
+});
+
+test('Unused old gallery header selectors are absent from application entry points', () => {
+  for (const path of ['src/main.tsx', 'src/SemanticSearch.tsx', 'src/CloudflareUsage.tsx', 'src/PublicInfoPage.tsx', 'worker/index.ts']) {
+    assert.doesNotMatch(read(path), /browserHeaderActions|viewModeButton/, path);
+  }
 });

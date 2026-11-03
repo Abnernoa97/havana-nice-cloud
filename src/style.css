@@ -556,39 +556,6 @@ article > span {
 
 
 
-/* GRANDES */
-
-
-
-
-
-
-
-
-/* MEDIANAS */
-
-
-
-
-
-
-/* PEQUEÑAS */
-
-
-
-
-@media (max-width: 520px) {
-  .browserHeaderActions {
-    gap: 7px;
-  }
-
-  .viewModeButton {
-    min-width: 62px;
-    padding: 7px 6px;
-  }
-}
-
-
 /* Native Android background upload status */
 .nativeUploadBar {
   display: flex;
