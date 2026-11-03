@@ -108,6 +108,7 @@ jobs:
             tests/native-upload-completion-baseline.test.mjs \
             tests/single-web-video-probe.test.mjs \
             tests/native-video-cache-recovery.test.mjs \
+            tests/native-video-surface-contract.test.mjs \
             tests/unified-cloud-diagnostics.test.mjs \
             tests/cloud-activity.test.mjs
       - name: Ensure this quality gate cannot publish or modify app
