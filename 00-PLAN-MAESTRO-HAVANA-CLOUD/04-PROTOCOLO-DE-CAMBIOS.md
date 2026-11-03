@@ -1,5 +1,7 @@
 # 04 · PROTOCOLO INNEGOCIABLE DE CAMBIOS, LIMPIEZA Y RELEASE
 
+**ESTADO ACTUAL PRIORITARIO — 2026-11-03:** Cloudflare Workers Builds de `havana-nice-cloud` ya no hace `wrangler deploy` por cada push a `main`; el comando actual es **`npx wrangler versions upload`**. Se conserva `npm run build`, la conexión de GitHub y el Worker activo **427**. El bloque histórico sobre riesgo de autodespliegue (más abajo) describe la configuración anterior. **La aprobación de QA y la promoción manual continúan siendo obligatorias.** Ver [acta actual](08-AUDITORIA-RELEASES-Y-AUTODEPLOY-20261103.md).
+
 **CONTROL VIGENTE:** publicar en lotes pequeños; cada cambio ejecutable debe pasar CI y verificación física posterior cuando afecte PWA. CI #43 ya existe pero todavía no es obligatoria por GitHub. Un cambio exclusivamente documental debe comprobar que Cloudflare no desplegó otra versión. Sin borrado irreversible de fotos, caché, credenciales ni repositorios.
 
 Este protocolo aplica a **todas** las fases del [tablero](01-TABLERO-MAESTRO.md). El objetivo no es borrar mucho: es **demostrar que se eliminó complejidad sin pérdida, regresiones, reinstalaciones ni riesgo de datos**.

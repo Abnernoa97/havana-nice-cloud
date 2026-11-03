@@ -56,3 +56,13 @@ El workflow de GitHub Actions `HAVANA CLOUD · Main quality gate (NO DEPLOY)` es
 5. Antes de nuevos cambios ejecutables: definir y comprobar un flujo sin publicación automática, pruebas completas y QA visual Samsung/PWA; una compilación verde no sustituye la prueba física.
 
 **Resultado del corte:** inventario y riesgos documentados. **0 Releases borradas, 0 cambios ejecutables, 0 nuevas publicaciones iniciadas en esta auditoría.**
+
+## Corrección efectiva · 2026-11-03 09:08 UTC — publicación separada de la compilación
+
+**Acción ejecutada en Cloudflare Workers Builds:** se aplicó `PATCH` al trigger `28f4eccd-9e0d-4f35-8589-fa1b27664950` de `havana-nice-cloud`, cambiando **solo** `deploy_command` de `npx wrangler deploy` a `npx wrangler versions upload`. Cloudflare devolvió `success:true` y `modified_on:2026-11-03T09:08:13.819Z`. Se volvió a consultar el único trigger de ese Worker: quedó con el comando nuevo, `branch_includes:["main"]`, `build_command:"npm run build"` y los filtros de paths anteriores intactos.
+
+**Resultado en producción:** segunda consulta de deployments confirmó sin cambios el último despliegue `0954d5bb-762b-4332-aec6-d343578e2858` de las 08:50:57 UTC, Worker **427** `de1250b7-22c4-45c3-97b7-6ae9f971ac45`, **100 % tráfico**. No se hizo rollback, no se cambió código ejecutable ni se tocaron bindings, sesiones, fotos, caché o la APK 1.1.13.
+
+**Funcionamiento nuevo:** los commits de código a `main` pueden iniciar un build y crear una versión **no desplegada**. Para ponerla al aire, una persona autorizada debe elegir explícitamente la versión y **promoverla** desde Cloudflare Worker → Deployments → Promote deployment, o con `npx wrangler versions deploy`. **Ninguna promoción queda autorizada simplemente por haber pasado CI.** Documentación oficial: https://developers.cloudflare.com/workers/ci-cd/builds/ y https://developers.cloudflare.com/workers/versions-and-deployments/deployment-management/.
+
+**Pendiente y sin declarar comprobado:** primer build posterior al cambio que confirme el nuevo flujo de extremo a extremo, QA físico Samsung/PWA 427, comparación visual, rollback ensayado y protección de `main` para no fusionar sin revisión. Esta operación no habilita por sí misma la eliminación física de Releases ni de los tres PR protegidos.

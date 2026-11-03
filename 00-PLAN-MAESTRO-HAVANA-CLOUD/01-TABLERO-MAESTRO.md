@@ -1,5 +1,13 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## CORTE NUEVO · 2026-11-03 · CONTROL DE PUBLICACIÓN SIN PROMOCIÓN AUTOMÁTICA
+
+- Confirmación en Cloudflare: trigger `28f4eccd-9e0d-4f35-8589-fa1b27664950` del Worker `havana-nice-cloud`, rama `main`, `build_command=npm run build` y `deploy_command=npx wrangler versions upload` (**aplicado a las 09:08 UTC**).
+- Última versión que permanece desplegada: **427**, ID `de1250b7-22c4-45c3-97b7-6ae9f971ac45`, 100 %; el cambio de configuración NO desplegó otra versión.
+- Evidencia de trazabilidad `G00-05`: build Cloudflare `6ed67ce5-d652-4339-9c64-a6630b66e2e4` registró `push_event/main` commit `e0f375a9a00a8e7ae6fb3c2a709572f9de3dd15e` → versión activa 427.
+- **G00-14, G02-04, G02-18 y G14 siguen pendientes**: faltan ensayo postconfiguración de versión no activada, protección efectiva de `main`, QA físico y rollback ensayado.
+- Avance formal del tablero ahora **29/234** (suma solo `G00-05`; el resto de la reorganización CSS reciente necesita cerrar su propia evidencia visual).
+
 ## CORTE VIGENTE · 2026-11-02/03 · PR #67 AISLADO, NO DEPLOY
 
 | Indicador | Confirmado por GitHub/Cloudflare | Puerta de salida |
@@ -143,7 +151,7 @@
 - [x] **G00-02** — Contar y clasificar las ramas respecto de main. **Cierre:** 68 ramas, 26 divergentes, 40 antecesoras, 1 idéntica y main.
 - [x] **G00-03** — Inventariar PR abiertos, workflows y releases. **Cierre:** 16 PR, 24 workflows, 17 releases en el corte.
 - [ ] **G00-04** — Registrar arquitectura de producción y diagrama de flujos validado. **Cierre:** Backend + clientes + almacenamiento contrastados con ejecución.
-- [ ] **G00-05** — Confirmar origen exacto del despliegue automático de producción. **Cierre:** Commit/versión de Worker vinculados inequívocamente.
+- [x] **G00-05** — Confirmar origen exacto del despliegue automático de producción. **Cierre verificado 2026-11-03:** Cloudflare build `6ed67ce5-d652-4339-9c64-a6630b66e2e4` enlaza commit `e0f375a` con Worker 427 `de1250b7-22c4-45c3-97b7-6ae9f971ac45`; trigger controlado mediante `versions upload`.
 - [ ] **G00-06** — Establecer criterio formal de 'sin cambio visual' y evidencia de referencia. **Cierre:** Capturas/perfiles y pruebas de regresión verificables.
 - [ ] **G00-07** — Verificar responsables y autorización de cualquier operación destructiva. **Cierre:** Registro de alcance y aprobación previa.
 - [ ] **G00-08** — Verificar punto de recuperación del repo, despliegue y configuración. **Cierre:** Restauración ensayada y sin exponer secretos.
