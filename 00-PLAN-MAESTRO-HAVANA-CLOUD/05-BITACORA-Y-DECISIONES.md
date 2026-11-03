@@ -472,3 +472,13 @@ Verificación posterior de GitHub API: las seis referencias ausentes y **54 rama
 **Regresiones:** primera ejecución CI detectó TypeScript `tile` posiblemente nulo; se corrigió dentro de rama. Segunda corrida [41554834335](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41554834335) completó ambos jobs `success`, 12 de 12 tests principales OK y suite histórica offline/cache/Drive/cuotas OK. Cloudflare Worker 407 no fue desplegado de nuevo. Se documentó la sustitución dentro de #34 y se cerró **sin merge**; conservar ref antigua y commits. Total de PR abiertos vuelve a **5** (#67, #39, #36, #35, #14). Total de ramas de desarrollo/operación crece temporalmente a **43** por la nueva ref aislada.
 
 **Restricción:** no basta CI para aprobar fluidez real en Samsung; no publicar #67 ni tocar PWA/Android de producción hasta QA sobre el gesto exacto (carpeta con fotos→carpeta con fotos), vacías, arrastre rápido y soltar, miniaturas aún cargando, cancelación y fotos offline sin resync. NATIVO LAB #39 continúa para el final. **234 casillas sin marcar adicionales.**
+
+
+## Checkpoint histórico HAVANA CLOUD 2 (2026-10-10) — preservado antes de retirar rama
+
+- **Referencia estable:** commit aprobado `b7f1c9185cabc0b7c84059c9090b492387704744`, comprobado como ancestro de `main`; la antigua rama `havana-cloud-2` solo añade un archivo de documentación de este checkpoint, no código nuevo de runtime.
+- **Resultado aprobado por usuario:** visor con carga progresiva en tres capas (thumbnail → preview → original), mostrando vista previa y original después de finalizar la descarga y `img.decode()` para evitar fragmentos sin decodificar. Precarga limitada de una imagen, interacción con gestos/zoom multitáctil (1× a 5×), doble toque y animación con `requestAnimationFrame`.
+- **Conservación:** código aprobado recuperable por SHA dentro del historial de `main`. No sustituir el código actual por este checkpoint ni afirmar tiempos de carga medidos; el comentario de mejora fue observación subjetiva, no una medición.
+- **Privacidad y datos:** originales en Google Drive; no borrar, recomprimir ni manipular fotos/videos originales por mejoras visuales. Mantener autenticación y la distinción entre papelera interna y eliminación permanente en Drive. Preservar el rendimiento Android y el historial de OAuth.
+- **Commits de referencia visual:** `1b545dad456620c754072dae7a5391d1e0997962`, `5e302a8fcf7f77140644ea9e5e2cca1d8ef554e4`, `66554a2f33b840c634a22c0328ff9ae98c7a04e7`, `0b2bdc47d760fd71b8bc84600ee45caef203184e`, `b7f1c9185cabc0b7c84059c9090b492387704744`.
+- **Objetivo del registro:** hacer innecesaria la rama histórica `havana-cloud-2` sin perder el punto de partida aprobado. No implica despliegue, merge ni modificación de la aplicación.
