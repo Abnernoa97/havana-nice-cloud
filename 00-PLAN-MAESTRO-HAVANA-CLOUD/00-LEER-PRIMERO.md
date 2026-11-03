@@ -1,5 +1,7 @@
 # 00 · PLAN MAESTRO ÚNICO — HAVANA CLOUD
 
+**PRODUCCIÓN ACTUAL (verificada 2026-11-03 10:08 UTC):** Cloudflare Worker **431** publicado al **100 %** (deployment `573155bd-ad88-4152-8d5f-8266d05d6833`), versión anterior **427** recuperable. Se mantiene el mecanismo seguro `npx wrangler versions upload` en Builds y promoción manual por versión. Nuevo criterio operativo autorizado por el propietario: **lotes CSS pequeños + CI aprobada + publicación explícita + QA físico antes de seguir**; no acumular más cambios sin poder comprobarlos en la aplicación. **La publicación 431 NO sustituye el QA físico pendiente**. Ver [fase CSS](09-CSS-DISENO-FASE-CIERRE-20261103.md).
+
 ## PRIORIDAD OPERATIVA VIGENTE · 2026-11-03 — FASES DE UN MÓDULO A LA VEZ
 
 **Instrucción del propietario:** una vez protegido el despliegue automático, **cerrar CSS y diseño antes de tocar la lógica de offline/caché**. Después cerrar **offline y caché** y **solo al final** entrar en la refactorización estructural de **React/PWA (`src/main.tsx`) y backend (`worker/index.ts`)**, en ese orden. El NATIVO LAB permanece reservado; Android oficial 1.1.13 y los datos del usuario no se modifican.

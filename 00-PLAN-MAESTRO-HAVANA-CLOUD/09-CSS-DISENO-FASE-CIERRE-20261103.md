@@ -1,5 +1,20 @@
 # HAVANA CLOUD · Fase activa 1 — CSS y diseño (cierre al 100 %)
 
+## PUBLICACIÓN REAL · 2026-11-03T10:08:49Z — CSS hasta Worker 431
+
+**Aprobación expresa del propietario:** publicar las versiones de avance para observarlas físicamente, evitando acumular muchos cambios invisibles.
+
+- **Promoción ejecutada** por Cloudflare Workers Deployments API: ID `573155bd-ad88-4152-8d5f-8266d05d6833`, fecha `2026-11-03T10:08:49.053226Z`, versión **431**, UUID `fefdbb2d-6a29-4a9f-ab6b-900211b543f2`, **100 % del tráfico**.
+- **Versión anterior de recuperación:** 427, UUID `de1250b7-22c4-45c3-97b7-6ae9f971ac45`, último deployment `0954d5bb-762b-4332-aec6-d343578e2858`; se conserva para revertir por despliegue de una versión anterior.
+- **Verificación previa:** Build Cloudflare del commit CSS `5cb08cb` exitoso, GitHub Actions [41615716337](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41615716337) **2/2 success** después de corregir solo la prueba de reconstrucción. Versiones 428–431 incorporaban cambios CSS y organización antes no promovidos; la 431 es el último paquete disponible.
+- **Compatibilidad constatada por API:** comparadas las versiones Worker 427 y 431; `script.etag`, tipos/nombres de bindings, DO SQLite, configuración de rutas y fecha de compatibilidad iguales. Los bundles de frontend son distintos por CSS. No se realizaron migraciones ni cambios de secretos o almacenamiento.
+- **Alcance:** CSS y archivos frontend. **No se instaló nueva APK**; Android original instalada 1.1.13 intacta, aunque su contenido WebView puede actualizarse al consultar el Worker publicado.
+- **Pendiente explícito:** QA físico del propietario en Samsung, Vivo, iPhone PWA y escritorio: abrir, comprobar sesión, carpetas, vistas Lista/Grande/Mediana/Pequeña, visor foto/vídeo, zoom, perfil, papelera y navegación, más offline previamente guardado sin eliminar cachés. El API confirma tráfico, **no acredita QA visual o funcional real**.
+- **Nuevo ciclo de trabajo solicitado:** corregir/depurar **un lote CSS pequeño**, CI verde, construir versión, publicar conscientemente, observarla físicamente antes de continuar; si falla, corregir o regresar a la versión anterior. No reactivar `wrangler deploy` en automático. Cloudflare Builds permanece en `npx wrangler versions upload`; las promociones siguen como actos separados.
+- **Importante:** un cambio de estructura CSS sin cambios de declaración puede no presentar diferencias visibles, y eso es deseable. No confundir ausencia de cambios visuales con falta de publicación.
+
+**Estado:** versión 431 **publicada y pendiente de QA físico**, por lo que **fase CSS no está cerrada al 100 %** y no se inicia offline/React/backend.
+
 ## Auditoría CSS conservadora — 2026-11-03, segundo lote
 
 **Resultado verificable en GitHub:** [commit `5cb08cb`](https://github.com/Abnernoa97/havana-nice-cloud/commit/5cb08cb10981e6b1e93dee43dcf263aa6731e4c4) retiró **13 líneas** y **232 caracteres** de selectores huérfanos en `src/styles/ai-center.css` y `src/styles/drive-setup.css` (cinco modificaciones de reglas; clases `aiSimilarSection`, `aiQualityEmpty`, `hnDriveSetupHint` y `hnDriveSetupConfirm`). Antes de retirarlas se inspeccionaron **52 fuentes de ejecución** de PWA, Worker, HTML público y Android; ninguna contenía referencias. Las reglas compartidas que todavía tienen consumidor se conservaron.

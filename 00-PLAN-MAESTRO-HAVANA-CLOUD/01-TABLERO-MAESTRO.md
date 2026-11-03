@@ -1,5 +1,7 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+**PUBLICACIÓN VERIFICADA · 2026-11-03T10:08:49Z:** Worker **431 EN PRODUCCIÓN** al **100 %**, deployment `573155bd-ad88-4152-8d5f-8266d05d6833`; Worker anterior **427** conservado como punto de reversión. Esto reemplaza las referencias anteriores a “427 activo”. El propietario solicitó **publicación por lotes CSS pequeños** y QA físico entre lotes en vez de acumular muchas versiones invisibles. **QA Samsung/iPhone sigue pendiente**. Acta y criterios: [09-CSS-DISENO-FASE-CIERRE-20261103.md](09-CSS-DISENO-FASE-CIERRE-20261103.md).
+
 ## CSS · SEGUNDO LOTE AUDITADO Y VALIDADO (2026-11-03)
 
 - **Eliminación física adicional:** 13 líneas CSS de cuatro selectores huérfanos de IA/Drive, commit [`5cb08cb`](https://github.com/Abnernoa97/havana-nice-cloud/commit/5cb08cb10981e6b1e93dee43dcf263aa6731e4c4). Auditoría estática de 52 fuentes, con salvaguarda expresa de clases dinámicas `albumCover-1..4`.
