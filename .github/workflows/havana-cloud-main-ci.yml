@@ -79,6 +79,7 @@ jobs:
             "src/offline-sync-guard.ts:src/offline-sync-guard-test-build.mjs" \
             "src/offline-sync-coordination.ts:src/offline-sync-coordination-test-build.mjs" \
             "src/cloud-diagnostics.ts:src/cloud-diagnostics-test-build.mjs" \
+            "src/cloud-activity.ts:src/cloud-activity-test-build.mjs" \
             "src/video-web-probe.ts:src/video-web-probe-test-build.mjs" \
             "src/native-video-cache-recovery.ts:src/native-video-cache-recovery-test-build.mjs"; do
             source="${item%%:*}"
@@ -107,7 +108,8 @@ jobs:
             tests/native-upload-completion-baseline.test.mjs \
             tests/single-web-video-probe.test.mjs \
             tests/native-video-cache-recovery.test.mjs \
-            tests/unified-cloud-diagnostics.test.mjs
+            tests/unified-cloud-diagnostics.test.mjs \
+            tests/cloud-activity.test.mjs
       - name: Ensure this quality gate cannot publish or modify app
         shell: bash
         run: |
