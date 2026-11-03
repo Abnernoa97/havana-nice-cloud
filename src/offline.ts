@@ -416,6 +416,12 @@ export async function runOfflinePhotoSync(
 ): Promise<{ completed: boolean; errors: number; outOfSpace?: boolean }> {
   const settings = await offlineSettings();
   if (!settings.enabled) throw Error('Activa primero la biblioteca sin conexión');
+  // A previous completion cannot authorize automatic skip after this pass
+  // starts: cancellation, download failure or interrupted cleanup must require
+  // the same finalization gate on the next attempt.
+  if (settings.lastSyncedAt !== null) {
+    await setRecord('meta', { id: 'settings', ...settings, lastSyncedAt: null });
+  }
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
   const cache = await caches.open(CACHE);
   const cachedUrls = new Set((await cache.keys()).map(request=>request.url));

@@ -8,10 +8,13 @@ import { canSkipPreparedAutoPhotoSync } from '../src/offline-sync-guard-test-bui
 const full = Object.freeze({
   enabled: true, photoCount: 3200, thumbnailsReady: 3200,
   previewsReady: 3200, storedBytes: 480_000_000,
-  maxBytes: 2 * 1024 ** 3,
+  maxBytes: 2 * 1024 ** 3, lastSyncedAt: '2026-11-03T20:00:00.000Z',
 });
 const cases = [
-  ['all local thumbnails + previews current', {}, true],
+  ['all local thumbnails + previews current with completed cleanup', {}, true],
+  ['unfinalized previous sync has no stamp', {lastSyncedAt:null}, false],
+  ['legacy settings lack the completion stamp', {lastSyncedAt:undefined}, false],
+  ['corrupt completion stamp never authorizes skipping', {lastSyncedAt:'not-a-timestamp'}, false],
   ['one new photo needs both copies', {photoCount:3201}, false],
   ['one thumbnail missing or evicted', {thumbnailsReady:3199}, false],
   ['one preview missing or stale', {previewsReady:3199}, false],
@@ -47,6 +50,20 @@ assert(flow.includes("recordDiagnosticAction('offlineAutoSyncSkippedReady')"),
   'record anonymous local skip without network telemetry');
 assert(flow.includes('const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal);'),
   'original engine must remain available for missing/stale copies');
+const engine=readFileSync('src/offline.ts','utf8');
+const run=engine.slice(engine.indexOf('export async function runOfflinePhotoSync('),
+  engine.indexOf('export async function clearOfflinePhotoCopies('));
+assert(run.includes('lastSyncedAt: null'), 'new sync attempt must invalidate old completion stamp');
+assert(run.indexOf('lastSyncedAt: null') < run.indexOf('const photos = items.filter('),
+  'revoke success before photo sync starts or can be interrupted');
+assert(!run.includes("lastSyncedAt: new Date().toISOString()"),
+  'download pass may never declare cleanup completed');
+const finalizer=engine.slice(engine.indexOf('export async function pruneOfflineFiles('),
+  engine.indexOf('export async function removeConfirmedDeletedOfflineCopies('));
+assert(finalizer.indexOf('await removePlannedOfflineReceipts(') <
+  finalizer.indexOf('lastSyncedAt: new Date().toISOString()'),
+  'timestamp only after existing canonical cleanup');
+
 assert(flow.includes('const finalized = result.completed && result.errors === 0 && isCurrentSyncCatalog()'),
   'cleanup must require fully downloaded media and an authoritative catalog');
 assert(flow.includes('await pruneOfflineFiles(liveItems, isCurrentSyncCatalog)'),
@@ -60,4 +77,4 @@ assert(diag.includes("offlineAutoSyncSkippedReady: 'Revisiones automáticas de f
 const guard=readFileSync('src/offline-sync-guard.ts','utf8');
 assert(!/fetch\s*\(|caches\.delete|cache\.put|indexedDB|googleStore|ctx\.storage/.test(guard),
   'ready guard must not access remote or mutable storage');
-console.log('PASS Local First 05.1: 12 synthetic scenarios, authorization-before-gate, auto-only, fallback to unchanged sync, local telemetry and no I/O.');
+console.log('PASS Local First 05.1: 15 synthetic scenarios, authorization-before-gate, auto-only, fallback to unchanged sync, local telemetry and no I/O.');

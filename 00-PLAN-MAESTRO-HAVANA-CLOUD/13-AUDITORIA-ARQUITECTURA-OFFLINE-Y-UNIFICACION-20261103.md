@@ -217,6 +217,16 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 - [GitHub Actions **41732904353**](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41732904353): **2/2 jobs success**, TypeScript, pruebas de catálogo y offline, build PWA+Worker y QA visual sintético. Workflow explícitamente `NO DEPLOY`, sin publicación de la candidata.
 - Próximas comprobaciones: la ruta de **omisión automática** cuando el índice actual está completo pero aún hay versiones viejas por reconciliar; integridad en interrupciones reales de Cache Storage/IndexedDB y posterior F de pruebas físicas. No declarar resuelto el fallo de desaparición a 2–3 días sin observación sostenida de los dispositivos.
 
+## Fase D · auto-skip y confirmación de cierre interrumpida
+
+**Fallo demostrado en la integración:** la decisión `canSkipPreparedAutoPhotoSync` omitía la revisión con los contadores de fotos completas, aunque `lastSyncedAt` fuera nulo tras cancelar antes de finalizar o aún no existiera una confirmación de limpieza. Esto permitía que el reintento automático ignorara el único cierre seguro, aun con la biblioteca de fotografías aparentemente preparada.
+
+**Unificación en las responsabilidades actuales:** el guard de solo lectura `src/offline-sync-guard.ts` comprueba ahora que el `lastSyncedAt` sea una fecha válida, además de las versiones/recibos y entradas Cache Storage que ya verifica `offlineProgress`. `runOfflinePhotoSync` invalida la confirmación anterior **al empezar la sincronización real** (no en comprobaciones automáticas omitidas) y `pruneOfflineFiles` sigue siendo el único responsable de escribir una nueva fecha tras reconciliación del catálogo vigente. Una sesión interrumpida deja fecha nula, por lo que un siguiente intento vuelve al motor real incluso si ya aparecen todas las fotos preparadas.
+
+**Compatibilidad:** utiliza exclusivamente `settings.lastSyncedAt` y el mismo IndexedDB/Cache Storage: sin tablas nuevas, bases nuevas, schemas migrados ni motores adicionales. El ahorro automático sigue disponible cuando todos los contadores están preparados **y** existe confirmación válida. La fecha histórica de una versión anterior, si se escribió falsamente antes de este refactor, no puede distinguirse solo por su formato ISO; ese riesgo heredado se declara pendiente de QA/migración conservadora, no se promete desaparición de datos.
+
+**Pruebas sintéticas:** guard con fecha nula/ausente/ilegible, conservación del bypass legítimo; comprobación de que la fecha antigua se invalida antes de comenzar tareas y que el registro exitoso ocurre únicamente en el cierre existente. El cierre de fase D requiere CI verde y posteriormente QA físico, no implica publicación.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
