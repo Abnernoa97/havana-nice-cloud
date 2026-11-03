@@ -1,5 +1,15 @@
 # HAVANA CLOUD · Fase activa 1 — CSS y diseño (cierre al 100 %)
 
+## Galería refactorizada por dominios (2026-11-03T10:25Z)
+
+**Base visual aceptada:** Worker 431; propietario comunicó «Todo bien» el 2026-11-03T10:13Z.
+
+**Cambio de código:** [commit `784eb32`](https://github.com/Abnernoa97/havana-nice-cloud/commit/784eb32b8cc379c1e023fe9fd2662e4619385db2) — se separó `gallery-interactions.css` (originalmente 1,366 líneas / 30,573 caracteres) en **cinco módulos contiguos**: `gallery-interactions.css` (menús y cuenta/Drive), `gallery-viewer-polish.css` (visor web, zoom y transición), `gallery-folder-actions.css` (carpetas/miniaturas), `gallery-drag-drop.css` (álbumes y media drag/drop), y `gallery-list-trash.css` (lista y metadatos de papelera). **Se verificó `parts.join('')===CSS original`, byte por byte**. No se cambiaron declaraciones ni orden de cascada; solo imports y referencias de las pruebas.
+
+**Validación:** [GitHub Actions 41619123545](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41619123545): **2/2 jobs success**; se actualizó `tests/css-source-order.test.mjs` para preservar el digest del CSS original y `tests/folder-drag-main407.test.mjs` para buscar los controles de arrastre en el nuevo módulo.
+
+**Proceso de publicación solicitado:** subir versión al entorno de Workers Builds sin promoción automática, comparar bindings y código backend con 431, **promover solo cuando build de Cloudflare finalice `success`**, confirmar 100 % tráfico nuevo, y solicitar prueba física del propietario. No borrar caché/offline ni modificar Android 1.1.13. Cierre CSS sigue pendiente de QA integral.
+
 ## QA propietario 431 · 2026-11-03T10:13Z
 
 - Tras publicar Worker **431** al 100 %, el propietario respondió **«Todo bien»** al pedido de comprobar la aplicación físicamente. **Resultado: aprobado por el propietario**, sin incidencias comunicadas.
