@@ -16,7 +16,7 @@
 
 **Corrección aplicada en `main`:** rechazar explícitamente los cuerpos de tamaño cero (`offline_empty_image`) antes de cualquier `cache.put` o cambio de recibo IndexedDB. Se conserva la copia anterior y el sincronizador registra la descarga fallida para repetirla en una próxima sincronización. No se alteran la lógica de autenticación, rutas, cuentas, Service Worker, video, Android, copias existentes ni datos de Drive.
 
-**Tres regresiones sintéticas añadidas al test central existente:** respuesta vacía rechazada, contenido no vacío preservado y cuerpo mayor al límite rechazado. No se crea workflow, caché ni motor adicional. **Estado de publicación:** esta corrección no debe promocionarse hasta CI verde y posterior validación física; la producción confirmada de referencia continúa siendo Worker 437.
+**Tres regresiones sintéticas añadidas al test central existente:** respuesta vacía rechazada, contenido no vacío preservado y cuerpo mayor al límite rechazado. No se crea workflow, caché ni motor adicional. **CI aprobada:** [GitHub Actions 41705787768](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41705787768) finalizó **2/2 jobs success** para el commit `928f58ad`, incluidas regresiones offline, tipos PWA/Worker, build y QA CSS sintético. **Estado de publicación:** todavía no se ha promocionado esta corrección ni se ha efectuado QA físico; la producción verificada continúa en Worker 437.
 
 ## Antecedentes
 
