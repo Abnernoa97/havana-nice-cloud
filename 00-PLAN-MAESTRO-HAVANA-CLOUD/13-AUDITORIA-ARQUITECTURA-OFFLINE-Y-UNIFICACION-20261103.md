@@ -68,6 +68,14 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Retirado desde su origen:** se eliminaron ese plan especulativo, sus dos tipos y sus pruebas exclusivas de comportamiento no conectado. La prueba conserva comprobaciones del lector local de cuenta, versión, caché y ausencia de escrituras. No se borraron archivos de usuarios, almacenamiento, esquemas ni rutas activas.
 
+## Verificación de la integración y limpieza de fase B
+
+- [Integración `ac4ca554`](https://github.com/Abnernoa97/havana-nice-cloud/commit/ac4ca55413d38b045d90a9859e4ad199a0f19f72) conecta `deletedKeys` confirmados del borrado definitivo al plan canónico de offline, y comparte la rutina física de eliminación con la reconciliación de versiones.
+- La primera pasada de CI descubrió **una prueba estática desactualizada** que todavía esperaba el bucle de borrado antiguo dentro de `pruneOfflineFiles`. El motor/refactor TypeScript y build del primer commit pasaron; se corrigió la prueba para verificar la rutina única `removePlannedOfflineReceipts`. [CI tras corrección `41713708499`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41713708499): 2/2 jobs success.
+- [Depuración `3964ff21`](https://github.com/Abnernoa97/havana-nice-cloud/commit/3964ff21bda33a4d98d97e55fe2e0bd4779815ac) retiró 27 líneas de prototipo de invalidación sin uso productivo en `src/local-first-cache.ts` y sustituyó la prueba asociada. [CI final `41714107619`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41714107619): **2/2 jobs success**, PWA/Worker/types/regresiones/offline/CSS sintético.
+- **No se ha desplegado:** Cloudflare Worker 437 continúa en el 100 % del tráfico; la APK instalada 1.1.13 no se tocó. QA real de borrado/restauración/offline en Samsung y permanencia 2–3 días sigue pendiente.
+- **Límite concreto de fase B:** si una actualización de catálogo ya retiró del snapshot privado la foto antes de eliminarla definitivamente en el servidor, el motor no tendrá prueba local suficiente para purgar esa copia automáticamente y deberá conservarla. Eliminar ese límite sin debilitar privacidad requiere la fase C de catálogo recuperable y confirmaciones de mutación.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
