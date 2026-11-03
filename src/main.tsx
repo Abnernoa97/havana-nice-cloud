@@ -3796,10 +3796,6 @@ function App() {
       if (pendingFrame !== null) window.cancelAnimationFrame(pendingFrame);
     };
   }, [galleryGridKey, virtualizeGalleryGrid, shownMedia.length]);
-  const recentMedia = useMemo(
-    () => [...mediaItems].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)).slice(0, 8),
-    [mediaItems],
-  );
   const viewerMedia = viewerIndex !== null ? (visibleMedia[viewerIndex] ?? null) : null;
   // Counts actual viewer transitions, independent of which tile opened it.
   useEffect(() => {
@@ -3928,16 +3924,6 @@ function App() {
     setPassword('');
     setAuth({ configured: true, authenticated: true });
     await loadPrivateData();
-  }
-
-  async function installApp() {
-    if (installPrompt) {
-      await installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
-      if (choice.outcome === 'accepted') setInstallPrompt(null);
-      return;
-    }
-    setShowInstallHelp(true);
   }
 
   async function createFolder(event: FormEvent) {
@@ -5138,48 +5124,6 @@ function App() {
       bytes: items.reduce((total, item) => total + item.size, 0),
       subfolders: descendants.size,
     };
-  }
-
-  async function updateFolderRecord(
-    folder: FolderRecord,
-    patch: { name?: string; parentKey?: string | null },
-    successMessage: string,
-  ) {
-    if (folderBusy) return;
-
-    setFolderBusy(true);
-    try {
-      const response = await fetch('/api/folders/update', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          key: folder.key,
-          ...patch,
-        }),
-      });
-
-      const data = await response.json().catch(() => ({})) as {
-        folder?: FolderRecord;
-        error?: string;
-      };
-
-      if (!response.ok || !data.folder) {
-        throw new Error(data.error || 'No se pudo actualizar el álbum.');
-      }
-
-      const updated = data.folder;
-      setFolders((current) => current.map((entry) => entry.key === updated.key ? updated : entry));
-      setFolderAction(updated);
-      setFolderRename(updated.name);
-      flashGalleryMessage(successMessage);
-      return updated;
-    } catch (error) {
-      flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo actualizar el álbum.');
-      return null;
-    } finally {
-      setFolderBusy(false);
-    }
   }
 
   async function renameFolderAction() {
