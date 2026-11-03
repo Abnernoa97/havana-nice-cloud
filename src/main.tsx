@@ -13,6 +13,7 @@ import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailMan
 import { sameLocalPhotoVersion } from './local-first-cache';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from './folder-drag-order';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from './gallery-catalog-pure';
+import { buildFolderPath, buildDriveLocation } from './gallery-paths';
 import { hexHammingDistance, buildAiQualityItems, suggestSimilarReviewPhoto } from './ai-review-pure';
 import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
 import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
@@ -2001,63 +2002,6 @@ function App() {
       aiFullScanInFlightRef.current = false;
       setAiRunMode(null);
     }
-  }
-
-  function buildFolderPath(folderKey: string | null) {
-    if (!folderKey) return 'Álbumes / Raíz';
-
-    const parts: string[] = [];
-    const visited = new Set<string>();
-    let cursor = folders.find((folder) => folder.key === folderKey);
-
-    while (cursor && !visited.has(cursor.key)) {
-      visited.add(cursor.key);
-      parts.unshift(cursor.name);
-      cursor = cursor.parentKey
-        ? folders.find((folder) => folder.key === cursor?.parentKey)
-        : undefined;
-    }
-
-    return parts.length ? `Álbumes / ${parts.join(' / ')}` : 'Álbumes / Raíz';
-  }
-
-  function buildDriveLocation(item: MediaRecord) {
-    const account = googleAccounts.find((entry) => entry.id === item.accountId);
-    const driveFolder = item.driveParentId
-      ? folders.find((folder) => (
-          folder.source === 'google-drive' &&
-          folder.sourceAccountId === item.accountId &&
-          folder.sourceRemoteId === item.driveParentId
-        ))
-      : null;
-
-    let folderPath = 'Ubicación de Drive pendiente de indexar';
-
-    if (driveFolder) {
-      const parts: string[] = [];
-      const visited = new Set<string>();
-      let cursor: FolderRecord | undefined = driveFolder;
-
-      while (cursor && !visited.has(cursor.key)) {
-        visited.add(cursor.key);
-        parts.unshift(cursor.name);
-        cursor = cursor.parentKey
-          ? folders.find((folder) => folder.key === cursor?.parentKey)
-          : undefined;
-      }
-
-      folderPath = parts.join(' / ');
-    } else if (item.driveParentId && account?.rootRemoteId === item.driveParentId) {
-      folderPath = 'Google Drive / Raíz';
-    } else if (!item.driveParentId && item.source === 'app') {
-      folderPath = 'Google Drive / ubicación física administrada por HAVANA NICE CLOUD';
-    }
-
-    return {
-      accountEmail: account?.email || item.accountEmail,
-      folderPath,
-      remoteId: item.remoteId,
-    };
   }
 
   function openAiReviewDetail(detail: AiReviewDetailState) {
@@ -8257,8 +8201,8 @@ function App() {
                 {detailItems.map((item) => {
                   const isProtected = protectedKey === item.key;
                   const selected = selectedSet.has(item.key) && !isProtected;
-                  const drive = buildDriveLocation(item);
-                  const hnPath = buildFolderPath(item.folderKey);
+                  const drive = buildDriveLocation(item, folders, googleAccounts);
+                  const hnPath = buildFolderPath(item.folderKey, folders);
                   const qualityReasons = aiReviewDetail.reasonsByKey?.[item.key] ?? [];
                   const isHeaviest = item.size === maxBytes && detailItems.length > 1;
 
