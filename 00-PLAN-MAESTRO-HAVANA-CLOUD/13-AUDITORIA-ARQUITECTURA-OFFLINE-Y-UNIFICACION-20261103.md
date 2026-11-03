@@ -196,6 +196,12 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Regla de publicación:** ninguna publicación pública ni actualización del APK 1.1.13 está autorizada por el simple hecho de aprobar CI. El avance entre compuertas y la reversión se verifican de forma explícita. La versión 437 sigue publicada mientras se desarrolla.
 
+## Fase D · validación de contabilidad y congelación de alcance
+
+- [Commit de corrección `545cabc5`](https://github.com/Abnernoa97/havana-nice-cloud/commit/545cabc55596b711cdd81f5c9a356eb936f4750e): contabilización de espacio basada en recibos de imágenes **efectivamente presentes** en Cache Storage, preservando copias físicas y sin introducir consultas adicionales a la red ni limpiar datos de usuario. Incluye pruebas contra bytes NaN, negativos, registros expulsados y versiones antiguas que sí permanecen presentes.
+- [GitHub Actions `41730919816`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41730919816): **2/2 jobs success**: TypeScript PWA/Worker, compilaciones, suite offline extendida y CSS sintético. El workflow es explícitamente `NO DEPLOY`.
+- Acuerdo de entrega: **no ampliar el alcance** después de cerrar A–F. Fase F comprende tanto pruebas integrales previas al despliegue como verificación controlada del dispositivo tras desplegar la candidata. La publicación general no se autoriza solo por CI; primero confirmar rollback funcional y compatibilidad PWA/Worker en staging o ventana controlada. No se lanzan versiones intermedias de A–E a producción mientras se estudia el protocolo.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
