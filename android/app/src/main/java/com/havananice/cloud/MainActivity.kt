@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
 
         setContentView(webView)
         webView.loadUrl(AppConfig.BASE_URL)
+        UploadScheduler.observe(this, this) { notifyWebStatus() }
         UploadScheduler.ensureRunning(this)
 
         if (
@@ -145,7 +146,7 @@ class MainActivity : ComponentActivity() {
     fun openNativePicker(folderKey: String?, folderName: String) {
         pendingFolderKey = folderKey
         pendingFolderName = folderName
-        picker.launch(arrayOf("image/*", "video/*"))
+        picker.launch(arrayOf("image/*", "video/*", "audio/*"))
     }
 
     fun cancelNativeUploads() {
