@@ -54,6 +54,22 @@ jobs:
         run: node --test tests/local-first-minimal-release.test.mjs tests/havana-nice-app-profile.test.mjs tests/gallery-resource-telemetry.test.mjs tests/public-info-page.test.mjs tests/media-utilities.test.mjs tests/folder-drag-main407.test.mjs
       - name: Compile PWA and Worker without deployment
         run: npm run build
+      # TEMPORARY one-run snapshot. Remove as soon as the lockfile is committed.
+      - name: Capture reproducible dependency lock snapshot (temporary)
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const raw = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          if (!raw.packages || !raw.packages[''] || raw.lockfileVersion < 3) throw new Error('missing npm lockfile');
+          const blob = JSON.stringify(raw);
+          const chunkSize = 3000;
+          console.log('LOCK_JSON_BEGIN ' + blob.length);
+          for (let i = 0; i < blob.length; i += chunkSize) {
+            console.log('LOCK_PART_' + String(i / chunkSize).padStart(4, '0') + ':' + blob.slice(i, i + chunkSize));
+          }
+          console.log('LOCK_JSON_END');
+          NODE
 
   historical-safety-regression:
     name: Extended offline/cache/Drive/quotas diagnostics regression (NO DEPLOY)
