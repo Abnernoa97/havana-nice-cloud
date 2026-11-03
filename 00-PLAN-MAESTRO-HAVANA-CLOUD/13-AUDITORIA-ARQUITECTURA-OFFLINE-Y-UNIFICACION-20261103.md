@@ -227,6 +227,13 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Pruebas sintéticas:** guard con fecha nula/ausente/ilegible, conservación del bypass legítimo; comprobación de que la fecha antigua se invalida antes de comenzar tareas y que el registro exitoso ocurre únicamente en el cierre existente. El cierre de fase D requiere CI verde y posteriormente QA físico, no implica publicación.
 
+## Fase D · resultado del atajo automático y CI
+
+- [Refactor `0c8b2c7a`](https://github.com/Abnernoa97/havana-nice-cloud/commit/0c8b2c7a248244baaa065e7574a730bfe53cd757): el guard `canSkipPreparedAutoPhotoSync` exige una fecha de cierre válida; una sincronización que efectivamente comienza invalida la fecha previa hasta que el único cierre seguro (`pruneOfflineFiles`) vuelva a grabarla. Conserva el ahorro de descargas si la biblioteca y el sello de finalización están completos. Ningún motor, caché o base adicional.
+- El primer CI reveló una aserción histórica que prohibía cualquier escritura `meta` en el lazo de descarga. Se corrigió para distinguir la **invalidación explícita `lastSyncedAt:null`** (permitida/obligatoria) del sello de éxito anticipado (prohibido): [test `beec0631`](https://github.com/Abnernoa97/havana-nice-cloud/commit/beec06319c229c4e61bcfd05501a3f0b7afa5988).
+- [GitHub Actions `41734267820`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41734267820): **2/2 jobs SUCCESS**, incluyendo regresiones sintéticas, TypeScript PWA y Worker, compilación y QA visual sintético. Pipeline sin despliegue.
+- **Límite conocido:** las marcas ISO legadas que se hubieran escrito con la semántica anterior todavía pueden parecer válidas hasta el próximo ciclo completo. No se borra ni migra almacenamiento del usuario silenciosamente. Quedan por estudiar la limpieza de cuerpos huérfanos (sin recibo) y la interacción de Service Worker; pasar a fase E requiere auditoría del ciclo `install/activate/fetch` y compatibilidad sin pérdida de imágenes offline. La retención durante 2–3 días exige prueba física.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
