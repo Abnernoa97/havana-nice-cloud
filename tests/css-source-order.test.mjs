@@ -16,6 +16,10 @@ const cssPaths = [
   'src/styles/galaxy-profile.css',
   'src/styles/trash.css',
   'src/styles/gallery-interactions.css',
+  'src/styles/gallery-viewer-polish.css',
+  'src/styles/gallery-folder-actions.css',
+  'src/styles/gallery-drag-drop.css',
+  'src/styles/gallery-list-trash.css',
   'src/styles/duplicates.css',
   'src/styles/ai-center.css',
   'src/styles/drive-setup.css',
@@ -304,6 +308,10 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     './styles/galaxy-profile.css',
     './styles/trash.css',
     './styles/gallery-interactions.css',
+    './styles/gallery-viewer-polish.css',
+    './styles/gallery-folder-actions.css',
+    './styles/gallery-drag-drop.css',
+    './styles/gallery-list-trash.css',
     './styles/duplicates.css',
     './styles/ai-center.css',
     './styles/drive-setup.css',
@@ -356,7 +364,7 @@ test('Galaxy gallery, profile and trash sections are modular but retain existing
   assert.match(profile, /\.galaxyStorageCard/);
   assert.match(trash, /\.trashGalleryScreen/);
   assert.match(interactions, /\.galleryViewMenu/);
-  assert.match(interactions, /\.samsungAlbumTile/);
+  assert.match(read('src/styles/gallery-drag-drop.css'), /\.samsungAlbumTile/);
 });
 
 test('Retired legacy palette selectors remain unreferenced by PWA, Worker, public HTML and Android sources', () => {
@@ -416,4 +424,22 @@ test('Unused AI/Drive selector cleanup keeps dynamic album cover CSS classes int
     assert.match(gallery, new RegExp('\\.albumCover-' + n + '\\s*\\{'));
   }
   assert.match(main, /albumCover-'\s*\+\s*Math\.max\(1, previewMedia\.length\)/);
+});
+
+test('Separated gallery interaction modules preserve their original ownership and media fallbacks', () => {
+  const menus = read('src/styles/gallery-interactions.css');
+  const viewer = read('src/styles/gallery-viewer-polish.css');
+  const folders = read('src/styles/gallery-folder-actions.css');
+  const drag = read('src/styles/gallery-drag-drop.css');
+  const list = read('src/styles/gallery-list-trash.css');
+  assert.match(menus, /\.galleryViewMenu/);
+  assert.match(viewer, /\.photoSurface\.is-zoomed/);
+  assert.match(viewer, /prefers-reduced-motion/);
+  assert.match(folders, /\.createFolderBackdrop/);
+  assert.match(folders, /\.galleryThumbImage/);
+  assert.match(drag, /\.folderDragGhost/);
+  assert.match(drag, /\.mediaDragGhost/);
+  assert.match(list, /\.contentCollection\.view-list/);
+  assert.match(list, /\.trashGalleryInfo/);
+  assert.ok(cssPaths.indexOf('src/styles/gallery-viewer-polish.css') === cssPaths.indexOf('src/styles/gallery-interactions.css') + 1);
 });
