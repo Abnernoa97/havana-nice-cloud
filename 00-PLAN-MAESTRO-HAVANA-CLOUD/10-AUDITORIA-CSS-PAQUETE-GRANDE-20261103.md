@@ -1,5 +1,9 @@
 # HAVANA CLOUD — Auditoría y paquete grande CSS · 2026-11-03
 
+## Aceptación de cierre estructural y backlog postergado · 2026-11-03T18:39Z
+
+El propietario volvió a revisar la 434, reportó **«todo bien»** y decidió que botones de regreso, rapidez inicial y visualización de todas las fotos se tratarán **al final, directamente en `main` y sin parches**. Se da por **terminada la reorganización de CSS/diseño como fase de trabajo**; los ítems de QA visual exhaustiva que aparecían abajo **quedan diferidos para el refinamiento final**, en lugar de bloquear offline/caché. **No confundir esta decisión de alcance con evidencia de QA total en cada dispositivo.** [Nueva etapa y reglas](11-CIERRE-CSS-BASE-MAIN-Y-MEJORAS-POSTERGADAS-20261103.md).
+
 ## QA Chrome de cascada calculada · 2026-11-03T17:53Z
 
 Se agregó `scripts/css-browser-qa.mjs` al workflow existente `.github/workflows/havana-cloud-main-ci.yml` **sin crear workflows adicionales** y **sin modificar ningún CSS funcional**. Tras corregir exclusivamente un error de sintaxis del comprobador inicial, la ejecución [GitHub Actions 41688502146](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41688502146) terminó **2/2 jobs aprobados**, con **48/48 regresiones** en el job principal.

@@ -1,5 +1,9 @@
 # HAVANA CLOUD · Fase activa 1 — CSS y diseño (cierre al 100 %)
 
+## CIERRE OPERATIVO DE FASE CSS · 2026-11-03T18:39Z
+
+**Propietario confirmó otra vez «todo bien» y decidió cerrar la fase de depuración estructural CSS/diseño.** Las oportunidades de afinado del botón de regreso, aparición inicial de todas las fotos, rapidez de apertura y otros pequeños detalles **se transfieren expresamente a la etapa final**. Esta decisión sustituye la exigencia de bloquear la fase siguiente por una matriz visual exhaustiva: **el usuario acepta el resultado funcional actual para seguir avanzando**, pero **no hay evidencia de certificación visual multidispositivo del 100 %**. La matriz sigue como QA para el futuro ajuste. La versión pública aprobada es **434**, sin APK nueva ni más CSS que publicar. [Acta de decisión, arquitectura `main` y backlog](11-CIERRE-CSS-BASE-MAIN-Y-MEJORAS-POSTERGADAS-20261103.md).
+
 ## QA Chrome de cascada calculada · 2026-11-03T17:53Z
 
 Se agregó `scripts/css-browser-qa.mjs` al workflow existente `.github/workflows/havana-cloud-main-ci.yml` **sin crear workflows adicionales** y **sin modificar ningún CSS funcional**. Tras corregir exclusivamente un error de sintaxis del comprobador inicial, la ejecución [GitHub Actions 41688502146](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41688502146) terminó **2/2 jobs aprobados**, con **48/48 regresiones** en el job principal.

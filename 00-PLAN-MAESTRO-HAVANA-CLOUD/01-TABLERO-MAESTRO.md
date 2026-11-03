@@ -1,5 +1,9 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## CAMBIO DE FASE · 2026-11-03T18:39Z · CSS CERRADO OPERATIVAMENTE
+
+**Usuario:** «ya revisé, todo bien»; confirma pequeños detalles de navegación, primera carga/fotos y velocidad **deliberadamente pospuestos para el afinado final**. La depuración estructural CSS/diseño se da por cerrada con **Worker 434**. Próximo bloque: **offline/caché**, después React/PWA y backend; al final reimplantar mejoras funcionales **desde su fuente de verdad en `main`, nunca con parches**. GitHub tiene **7 ramas**, pero **solo `main` será la línea activa**: las otras seis requieren auditoría antes de borrar; no se tocó ninguna. [Normas y backlog](11-CIERRE-CSS-BASE-MAIN-Y-MEJORAS-POSTERGADAS-20261103.md).
+
 ## QA CALCULADO DE CSS · Chrome · 2026-11-03
 
 **GitHub Actions [41688502146](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41688502146)**: **2/2 jobs success**, 48/48 regresiones. El comprobador nuevo `scripts/css-browser-qa.mjs` inspeccionó **36 imports CSS** y el estilo computado en 500/820/1280 px + móvil con movimiento reducido. Comprobó menú 168/174 px, fondo del visor negro, perfil `#f5f6f8`, animaciones normales/reducidas y guardó **4 capturas sintéticas** como artefacto de Actions. El bundle CSS es **idéntico al de la 434 aprobada** (`index-eT8-FEXL.css`, 139.49 KB). **434 sigue en producción; no publicar otra versión por cambiar solamente las pruebas.** Quedan las validaciones de estados auténticos y QA iPhone/Android/escritorio para certificar CSS 100 %; no iniciar offline todavía. Informe: [10-AUDITORIA-CSS-PAQUETE-GRANDE-20261103.md](10-AUDITORIA-CSS-PAQUETE-GRANDE-20261103.md).
