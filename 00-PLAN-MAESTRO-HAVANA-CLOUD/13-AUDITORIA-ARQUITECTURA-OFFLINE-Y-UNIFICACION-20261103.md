@@ -270,6 +270,13 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Pruebas añadidas:** interrupción de assets durante `install` y durante navegación online (HTML anterior sigue sirviendo offline), actualización exitosa con JS/CSS completos y orden de commit HTML al final, preservación de JS antiguo para pestañas abiertas y prohibición de tocar fotografías. El fallback de fotografía, el lector Local First, las políticas 401/403/404, cuentas, el video y los originales no se modifican. **La fase E de código se considera cerrada solo si CI de ese commit pasa completo**. La publicación general requiere aún pruebas físicas F.
 
+## Cierre de E · compuerta de código para candidata A–E
+
+- **Fase E (implementación y pruebas automáticas): CERRADA** para el alcance del paquete. [Commit de código `443dca63`](https://github.com/Abnernoa97/havana-nice-cloud/commit/443dca63f43de67a45c1abd7fa7ffee11cec879d); [CI `41739175813`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41739175813): **2/2 jobs SUCCESS**, pruebas SW de navegación e instalación parciales, offline, regresión histórica, TypeScript, build y CSS sintético.
+- **Decisión de limpieza:** no borrar `hn-cloud-private-photos-v1`, ni `hn-cloud-shell-v1`, ni los assets históricos hash almacenados que podrían necesitar sesiones antiguas. El sistema no tiene dos motores de guardado: un escritor offline y rutas de lectura con responsabilidades diferentes. Los residuos físicos del shell se auditarán después de F, no se confundirán con código muerto ni se tocarán en esta candidata.
+- **Compuerta de publicación:** código A–E congelable en `443dca63f43de67a45c1abd7fa7ffee11cec879d`; documentación posterior no altera el código verificado. **Fase F no está hecha**: hay que generar/abrir candidata en entorno aislado, verificar recursos de identidad/Drive de prueba y probar en Samsung/iPhone/PC, especialmente fotos en modo avión y retención de 2–3 días. **No autorizado publicar globalmente 438 ni actualizar APK 1.1.13 por pasar CI.** Mantener la 437 como referencia y preparar rollback.
+- GitHub tiene exclusivamente un `main` activo para estos cambios. Los flujos de GitHub revisados: `havana-cloud-main-ci.yml` valida sin desplegar; `android-apk.yml` publica APK solo ante cambios `android/**` o ejecución manual, no por esta intervención en el Service Worker. Ninguna versión de prueba ha sido desplegada en la nube en esta operación.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
