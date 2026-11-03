@@ -15,6 +15,7 @@ import { nextFolderDragOrder, shouldPreviewFolderDrag } from './folder-drag-orde
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from './gallery-catalog-pure';
 import { buildFolderPath, buildDriveLocation } from './gallery-paths';
 import { hexHammingDistance, buildAiQualityItems, suggestSimilarReviewPhoto } from './ai-review-pure';
+import { loadAiVisualCache, saveAiVisualCache, type AiVisualFingerprint } from './ai-fingerprint-cache';
 import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
 import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from './native-video-cache-recovery';
@@ -158,18 +159,6 @@ interface DuplicateScanResponse {
   reclaimableBytes: number;
 }
 
-interface AiVisualFingerprint {
-  key: string;
-  size: number;
-  mimeType: string;
-  hash: string;
-  brightness?: number;
-  contrast?: number;
-  sharpness?: number;
-  analysisVersion?: number;
-  analyzedAt: string;
-}
-
 interface AiQualityItem {
   item: MediaRecord;
   reasons: string[];
@@ -192,58 +181,6 @@ interface AiReviewDetailState {
   reasonsByKey?: Record<string, string[]>;
 }
 
-const AI_VISUAL_CACHE_KEY = 'hn_ai_visual_fingerprints_v1';
-
-function loadAiVisualCache(): Record<string, AiVisualFingerprint> {
-  try {
-    const raw = window.localStorage.getItem(AI_VISUAL_CACHE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, AiVisualFingerprint>;
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-// Coalesce large JSON writes and perform them when the browser is idle.
-// Persist the latest scan on pagehide so an Android app switch does not lose it.
-let pendingAiVisualCache: Record<string, AiVisualFingerprint> | null = null;
-let aiCacheSaveScheduled = false;
-let aiCachePagehideRegistered = false;
-
-function flushAiVisualCache() {
-  aiCacheSaveScheduled = false;
-  const latest = pendingAiVisualCache;
-  pendingAiVisualCache = null;
-  if (!latest) return;
-  try {
-    window.localStorage.setItem(AI_VISUAL_CACHE_KEY, JSON.stringify(latest));
-  } catch {
-    // Storage limits cannot prevent the gallery or AI from working.
-  }
-}
-
-function saveAiVisualCache(cache: Record<string, AiVisualFingerprint>) {
-  pendingAiVisualCache = cache;
-  if (!aiCachePagehideRegistered) {
-    window.addEventListener('pagehide', flushAiVisualCache);
-    aiCachePagehideRegistered = true;
-  }
-  if (aiCacheSaveScheduled) return;
-  aiCacheSaveScheduled = true;
-  const idle = window as Window & {
-    requestIdleCallback?: (
-      callback: () => void,
-      options?: { timeout?: number },
-    ) => number;
-  };
-  if (idle.requestIdleCallback) {
-    idle.requestIdleCallback(flushAiVisualCache, { timeout: 2500 });
-  } else {
-    // A short deferred write is preferable to blocking every thumbnail batch.
-    window.setTimeout(flushAiVisualCache, 400);
-  }
-}
 
 type AiThumbnailMetrics = { hash: string; brightness: number; contrast: number; sharpness: number };
 
