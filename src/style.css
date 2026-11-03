@@ -6715,40 +6715,6 @@ button.aiModuleCard:active {
   line-height: 1.35;
 }
 
-.aiSectionTitle {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 14px;
-  margin: 0 8px 10px;
-}
-
-.aiSectionTitle small {
-  color: #969da3;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: .08em;
-}
-
-.aiSectionTitle h2 {
-  margin: 3px 0 0;
-  color: #3c4349;
-  font-size: 17px;
-  font-weight: 500;
-}
-
-.aiSectionTitle > span {
-  min-width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  background: #e9edf0;
-  color: #727b82;
-  font-size: 10px;
-  font-weight: 600;
-}
-
 .aiSimilarList {
   display: grid;
   gap: 12px;
@@ -6871,52 +6837,6 @@ button.aiModuleCard:active {
   font-size: 8px;
 }
 
-.aiReviewOnly {
-  margin: 11px 0 0;
-  color: #99a0a6;
-  font-size: 8.5px;
-  line-height: 1.4;
-  text-align: center;
-}
-
-.aiSimilarEmpty {
-  min-height: 250px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 30px;
-  border-radius: 22px;
-  background: #fff;
-  text-align: center;
-}
-
-.aiSimilarEmpty > span {
-  width: 62px;
-  height: 62px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #eef0fb;
-  color: #5967b3;
-  font-size: 24px;
-}
-
-.aiSimilarEmpty h3 {
-  margin: 15px 0 0;
-  color: #343a3f;
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.aiSimilarEmpty p {
-  max-width: 290px;
-  margin: 7px 0 0;
-  color: #929aa0;
-  font-size: 9.5px;
-  line-height: 1.45;
-}
-
 @media (max-width: 520px) {
   .aiCenterContent {
     padding-left: 16px;
@@ -6970,9 +6890,7 @@ button.aiModuleCard:active {
    Conservative local signals only. No automatic deletion.
    ========================================================= */
 
-.aiQualitySection {
-  margin-top: 24px;
-}
+
 
 .aiQualityList {
   overflow: hidden;
@@ -7064,44 +6982,9 @@ button.aiModuleCard:active {
   letter-spacing: .02em;
 }
 
-.aiQualityEmpty {
-  min-height: 86px;
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 22px;
-  background: #fff;
-}
-
-.aiQualityEmpty > span {
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #e8f4ed;
-  color: #4a9165;
-  font-size: 17px;
-}
-
 .aiQualityEmpty b,
 .aiQualityEmpty small {
   display: block;
-}
-
-.aiQualityEmpty b {
-  color: #3d454b;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.aiQualityEmpty small {
-  margin-top: 4px;
-  color: #929aa0;
-  font-size: 8.5px;
-  line-height: 1.35;
 }
 
 @media (max-width: 520px) {
@@ -8436,29 +8319,6 @@ button.aiModuleCard:active {
   cursor: not-allowed;
 }
 
-.hnDriveSetupConfirm {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 13px;
-  padding: 11px 10px;
-  border-radius: 12px;
-  background: #f5f7f9;
-  color: #4f5c63;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.5;
-  cursor: pointer;
-}
-
-.hnDriveSetupConfirm input {
-  width: 19px;
-  height: 19px;
-  flex: 0 0 19px;
-  margin: 0;
-  accent-color: #218153;
-}
-
 .hnDriveSetupStep.completed .hnDriveSetupConfirm {
   background: #eef9f2;
   color: #2b7951;
@@ -8485,13 +8345,6 @@ button.aiModuleCard:active {
   color: #287e50;
   font-size: 12px;
   font-weight: 600;
-}
-
-.hnDriveSetupFootnote {
-  margin: 1px 4px 0;
-  color: #8a949b;
-  font-size: 10px;
-  line-height: 1.55;
 }
 
 .hnDriveSetupFinish {
