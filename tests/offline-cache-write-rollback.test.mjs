@@ -156,8 +156,8 @@ test('one canonical policy is called by both sync and cleanup paths',()=>{
   const prune=source.slice(source.indexOf('export async function pruneOfflineFiles('),source.indexOf('export async function limitedImageBlob('));
   assert.match(sync,/if \(planOfflineReconciliation\(photos, \[\.\.\.entries\.values\(\)\]\)\.hold\)/);
   assert.match(prune,/const plan = planOfflineReconciliation\(items, await allEntries\(\)\);/);
-  assert.match(prune,/if \(plan\.hold\) return;/);
-  assert.match(prune,/await removePlannedOfflineReceipts\(plan\.superseded\)/);
+  assert.match(prune,/if \(plan\.hold \|\| !isCurrent\(\)\) return false;/);
+  assert.match(prune,/await removePlannedOfflineReceipts\(plan\.superseded, isCurrent\)/);
   const removal=source.slice(source.indexOf('async function removePlannedOfflineReceipts('),
     source.indexOf('/** Cleanup is permitted only after a fully completed sync. */'));
   assert.match(removal,/for \(const entry of entries\)/);
@@ -369,4 +369,51 @@ test('quota preflight, commit and already-prepared use the same physical account
   assert.match(sync,/bytes \+= blob\.size - previouslyAccounted;/);
   assert.doesNotMatch(sync,/bytes - \(current\?\.bytes \|\| 0\)/);
   assert.match(source,/accountedOfflineReceiptBytes\(receipt, cachedUrls, baseHref\) > 0/);
+});
+
+test('the download loop never writes success before cleanup and validates all tasks first',()=>{
+  const sync=source.slice(source.indexOf('export async function runOfflinePhotoSync('),
+    source.indexOf('export async function clearOfflinePhotoCopies('));
+  assert.match(sync,/const completed = !outOfSpace && !signal\.aborted && errors === 0;/);
+  assert.doesNotMatch(sync,/setRecord\('meta'/);
+  assert.doesNotMatch(sync,/lastSyncedAt: new Date\(\)/);
+});
+
+test('single cleanup completion gate checks catalog freshness before delete and timestamp',()=>{
+  const prune=source.slice(source.indexOf('export async function pruneOfflineFiles('),
+    source.indexOf('export async function removeConfirmedDeletedOfflineCopies('));
+  const deletion=prune.indexOf('await removePlannedOfflineReceipts(plan.superseded, isCurrent);');
+  const stamp=prune.indexOf("await setRecord('meta', { id: 'settings', ...settings, lastSyncedAt: new Date().toISOString() });");
+  assert.ok(deletion>=0 && stamp>deletion,'no timestamp before reconciled receipts');
+  assert.match(prune,/if \(!isCurrent\(\)\) return false;/);
+  assert.match(prune,/if \(plan\.hold \|\| !isCurrent\(\)\) return false;/);
+  assert.match(prune,/if \(!settings\.enabled \|\| !isCurrent\(\)\) return false;/);
+  assert.equal((source.match(/lastSyncedAt: new Date\(\)\.toISOString\(\)/g)||[]).length,1);
+});
+
+test('confirmed deletion shares physical cleanup but cannot set sync timestamp',()=>{
+  const confirmed=source.slice(source.indexOf('export async function removeConfirmedDeletedOfflineCopies('),
+    source.indexOf('export async function limitedImageBlob('));
+  assert.match(confirmed,/return removePlannedOfflineReceipts\(plan\.confirmedDeleted\)/);
+  assert.doesNotMatch(confirmed,/lastSyncedAt/);
+  const remove=source.slice(source.indexOf('async function removePlannedOfflineReceipts('),
+    source.indexOf('export async function pruneOfflineFiles('));
+  assert.match(remove,/if \(!isCurrent\(\)\) break;/);
+  assert.match(remove,/await cache\.delete\(entry\.url\);[\s\S]*await removeRecord\('files', entry\.id\);/);
+});
+
+test('the one main sync captures live read revision and rejects superseded cleanup',()=>{
+  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const flow=main.slice(main.indexOf('async function synchronizeOfflinePhotos('),
+    main.indexOf('function queueOfflinePhotoSync(',main.indexOf('async function synchronizeOfflinePhotos(')));
+  const verified=flow.indexOf('const liveItems = await loadPrivateData();');
+  const snapshot=flow.indexOf('const syncCatalogVersion = privateDataReadVersionRef.current;');
+  const downloaded=flow.indexOf('const result = await runOfflinePhotoSync(liveItems');
+  const gate=flow.indexOf('await pruneOfflineFiles(liveItems, isCurrentSyncCatalog)');
+  assert.ok(verified>=0 && snapshot>verified && downloaded>snapshot && gate>downloaded);
+  assert.match(flow,/!controller\.signal\.aborted && privateDataReadVersionRef\.current === syncCatalogVersion/);
+  assert.match(flow,/if \(controller\.signal\.aborted\)/);
+  assert.match(flow,/result\.completed && result\.errors === 0 && !finalized/);
+  assert.match(flow,/Biblioteca local actualizada\./);
+  assert.doesNotMatch(flow,/await pruneOfflineFiles\(liveItems\);/);
 });

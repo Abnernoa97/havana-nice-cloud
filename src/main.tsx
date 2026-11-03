@@ -5914,6 +5914,9 @@ function App() {
         throw Error('No se pudo comprobar la conexión con HAVANA CLOUD. Tus fotos guardadas siguen disponibles.');
       }
       catalogForSync = liveItems;
+      // Later catalog reads or edits invalidate this precise authorization.
+      // A long-running download must not prune against a superseded snapshot.
+      const syncCatalogVersion = privateDataReadVersionRef.current;
       // An automatic Drive scan may begin during the awaited authenticated
       // catalog read. Never start bulk local preparation against that moving
       // catalog. The next idle foreground attempt will try again.
@@ -5933,19 +5936,23 @@ function App() {
         }
       }
       const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal);
-      if (!controller.signal.aborted) {
-        // Partial transfers may leave older useful copies behind; do not
-        // prune them until a successful complete download.
-        if (result.completed && result.errors === 0) await pruneOfflineFiles(liveItems);
+      const isCurrentSyncCatalog = () =>
+        !controller.signal.aborted && privateDataReadVersionRef.current === syncCatalogVersion;
+      // Only a fully downloaded and still-current catalog may complete the
+      // existing cleanup. Its successful end writes the sync timestamp once.
+      const finalized = result.completed && result.errors === 0 && isCurrentSyncCatalog()
+        ? await pruneOfflineFiles(liveItems, isCurrentSyncCatalog)
+        : false;
+      if (controller.signal.aborted) {
+        setOfflineNote('Sincronización pausada. Se conservan las fotos preparadas.');
+      } else if (result.completed && result.errors === 0 && !finalized) {
+        setOfflineNote('El catálogo cambió durante la sincronización. Tus fotos preparadas se conservan; vuelve a sincronizar.');
+      } else {
         setOfflineNote(result.outOfSpace
           ? 'Se alcanzó el límite offline configurado o el espacio disponible del teléfono. Amplía el límite o libera copias.'
-          : result.completed
-            ? result.errors
-              ? `Sincronización finalizada: ${result.errors} archivos no disponibles.`
-              : 'Biblioteca local actualizada.'
+          : finalized
+            ? 'Biblioteca local actualizada.'
             : 'Sincronización parcial. Puedes continuar más tarde.');
-      } else {
-        setOfflineNote('Sincronización pausada. Se conservan las fotos preparadas.');
       }
     } catch (error) {
       setOfflineNote(error instanceof Error ? error.message : 'No se pudo sincronizar.');

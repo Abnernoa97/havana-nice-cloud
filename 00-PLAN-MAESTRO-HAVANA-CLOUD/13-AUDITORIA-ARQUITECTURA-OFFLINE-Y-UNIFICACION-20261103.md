@@ -202,6 +202,14 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 - [GitHub Actions `41730919816`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41730919816): **2/2 jobs success**: TypeScript PWA/Worker, compilaciones, suite offline extendida y CSS sintético. El workflow es explícitamente `NO DEPLOY`.
 - Acuerdo de entrega: **no ampliar el alcance** después de cerrar A–F. Fase F comprende tanto pruebas integrales previas al despliegue como verificación controlada del dispositivo tras desplegar la candidata. La publicación general no se autoriza solo por CI; primero confirmar rollback funcional y compatibilidad PWA/Worker en staging o ventana controlada. No se lanzan versiones intermedias de A–E a producción mientras se estudia el protocolo.
 
+## Fase D · cierre de sincronización y protección ante catálogos concurrentes
+
+**Defecto confirmado:** `runOfflinePhotoSync` persistía `lastSyncedAt` tras completar transferencias, **antes** de que `main.tsx` ejecutara `pruneOfflineFiles`. Si fallaba la reconciliación o cambiaba el catálogo durante descargas largas, la aplicación podía exhibir una sincronización exitosa aunque quedaran operaciones sin completar, y reconciliar recibos usando una lista obsoleta.
+
+**Refactor en las funciones existentes:** `runOfflinePhotoSync` solo informa si las transferencias finalizaron. `pruneOfflineFiles` pasa a ser **el único punto de cierre**, y guarda `lastSyncedAt` únicamente después de reconciliar recibos positivos y si el mismo catálogo sigue vigente y el usuario conserva offline activado. `main.tsx` captura el valor de `privateDataReadVersionRef.current` tras la lectura autorizada y lo revalida al cerrar; el borrado físico compartido respeta la invalidación entre recibos. Una cancelación o nueva lectura mantiene las fotografías preparadas y evita la confirmación falsa de éxito. La eliminación explícita confirmada continúa en el mismo motor físico pero **no registra una sincronización**.
+
+**Límites y alcance:** no se modifica el esquema IndexedDB, los nombres de caché, el servicio de Drive ni el APK. La API de navegador no puede ofrecer una transacción atómica entre Cache Storage e IndexedDB; una interrupción del proceso en medio de un par puede dejar un recibo de caché ausente, que el siguiente barrido de recuperación debe tratar como pendiente. Las comprobaciones de versión en memoria reducen el riesgo de una lectura supersedida, pero el cierre integral aún necesita QA físico y revisión de la ruta de auto-skip.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.

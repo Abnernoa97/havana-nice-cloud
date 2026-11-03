@@ -286,26 +286,46 @@ export function planOfflineReconciliation(
 }
 
 /** One physical deletion routine for positively planned receipts, not a new cache. */
-async function removePlannedOfflineReceipts(entries: readonly StoredEntry[]): Promise<number> {
+async function removePlannedOfflineReceipts(
+  entries: readonly StoredEntry[],
+  isCurrent: () => boolean = () => true,
+): Promise<number> {
   if (!entries.length) return 0;
   const cache = await caches.open(CACHE);
   let removed = 0;
   for (const entry of entries) {
+    if (!isCurrent()) break;
     // Avoid deleting a newer receipt if a version changed since planning.
     const current = await getRecord<StoredEntry>('files', entry.id);
+    if (!isCurrent()) break;
     if (!current || current.url !== entry.url || current.version !== entry.version) continue;
     await cache.delete(entry.url);
+    // Finish this matched cache/receipt pair before evaluating cancellation
+    // again, so no cancelled operation intentionally leaves half a pair.
     await removeRecord('files', entry.id);
     removed++;
   }
   return removed;
 }
 
-/** Cleanup is permitted only after a fully completed sync. */
-export async function pruneOfflineFiles(items: OfflineMedia[]): Promise<void> {
+/**
+ * The one completion gate. Only a fully downloaded, still-authoritative
+ * catalog can reconcile obsolete versions and record successful sync.
+ * A cancellation/fresher catalog leaves the old completion timestamp alone.
+ */
+export async function pruneOfflineFiles(
+  items: OfflineMedia[],
+  isCurrent: () => boolean,
+): Promise<boolean> {
+  if (!isCurrent()) return false;
   const plan = planOfflineReconciliation(items, await allEntries());
-  if (plan.hold) return;
-  await removePlannedOfflineReceipts(plan.superseded);
+  if (plan.hold || !isCurrent()) return false;
+  await removePlannedOfflineReceipts(plan.superseded, isCurrent);
+  if (!isCurrent()) return false;
+  const settings = await offlineSettings();
+  if (!settings.enabled || !isCurrent()) return false;
+  await setRecord('meta', { id: 'settings', ...settings, lastSyncedAt: new Date().toISOString() });
+  return true;
 }
 
 /**
@@ -521,14 +541,9 @@ export async function runOfflinePhotoSync(
     }
     if (outOfSpace) break;
   }
-  // A pass with failed media is not a fully synchronized library. Preserve
-  // verified receipts and retry missing items next time; never report a false
-  // successful sync timestamp when HTTP/media errors occurred.
+  // This reports only successful downloads. Final reconciliation and the
+  // "lastSyncedAt" receipt belong to pruneOfflineFiles, never this pass.
   const completed = !outOfSpace && !signal.aborted && errors === 0;
-  if (completed) {
-    const fresh = await offlineSettings();
-    await setRecord('meta', { id: 'settings', ...fresh, lastSyncedAt: new Date().toISOString() });
-  }
   return { completed, errors, outOfSpace };
 }
 export async function clearOfflinePhotoCopies(): Promise<void> {
