@@ -92,8 +92,17 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       "postAnchor": "\n  display: block;\n  mar"
     }
   ];
+  const aiFeatureSegments = [
+    'src/styles/ai-center.css',
+    'src/styles/ai/quality-and-controls.css',
+    'src/styles/ai/module-accordion.css',
+    'src/styles/ai/review-detail.css',
+    'src/styles/ai/module-subscreens.css',
+    'src/styles/ai/review-large-media.css',
+  ];
   const cssBeforeFeatureCleanup = cssPaths.map((path) => {
-    let segment = read(path);
+    if (aiFeatureSegments.includes(path) && path !== aiFeatureSegments[0]) return '';
+    let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(read).join('') : read(path);
     for (const edit of removedFeatureSelectorEdits.filter((item) => item.path === path)) {
       assert.equal(segment.slice(edit.offset, edit.offset + edit.after.length), edit.after);
       assert.equal(segment.slice(edit.offset + edit.after.length, edit.offset + edit.after.length + edit.postAnchor.length), edit.postAnchor);
