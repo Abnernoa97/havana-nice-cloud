@@ -1,6 +1,9 @@
 import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
+import './styles/offline-profile.css';
+import './styles/one-ui-gallery.css';
+import './styles/ai-review.css';
 import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
 import { formatStorage, formatFileSize, formatReclaimableSpace, validateMediaMutationBatch, formatDuration } from './media-utilities';

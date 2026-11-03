@@ -1,0 +1,222 @@
+/* HAVANA CLOUD 3 — One UI touch polish: album gallery only. */
+/* Pure CSS: no DOM changes, no image work, no alterations to gestures,
+   background jobs, thumbnails, offline storage, or the HAVANA NICE dock. */
+@keyframes hnOneUiMenuAppear {
+  from { opacity: 0; transform: translate3d(0, -5px, 0) scale(.985); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes hnOneUiSearchAppear {
+  from { opacity: .5; transform: translate3d(0, -4px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes hnOneUiSelectionAppear {
+  from { opacity: .6; transform: translate3d(0, -3px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.galleryAlbumsRoot .galleryViewMenu,
+.galleryInsideAlbum .galleryViewMenu {
+  transform-origin: top right;
+  animation: hnOneUiMenuAppear 145ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.galleryAlbumsRoot .gallerySearchBar,
+.galleryInsideAlbum .gallerySearchBar {
+  animation: hnOneUiSearchAppear 155ms cubic-bezier(.2, .8, .2, 1) both;
+  transition: background-color 130ms ease;
+}
+
+.galleryAlbumsRoot .galleryViewMenu button,
+.galleryInsideAlbum .galleryViewMenu button {
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.galleryAlbumsRoot .gallerySelectionHeader,
+.galleryInsideAlbum .gallerySelectionHeader {
+  animation: hnOneUiSelectionAppear 145ms ease-out both;
+}
+
+.galleryAlbumsRoot .gallerySelectionClose,
+.galleryInsideAlbum .gallerySelectionClose,
+.galleryAlbumsRoot .gallerySelectionActions button,
+.galleryInsideAlbum .gallerySelectionActions button {
+  transition: opacity 115ms ease, background-color 115ms ease;
+}
+
+/* Touch feedback is intentionally limited to selection actions.
+   Album/thumbnail press and long-press drag behavior remain untouched. */
+.galleryAlbumsRoot .gallerySelectionClose:active,
+.galleryInsideAlbum .gallerySelectionClose:active {
+  background: rgb(20 95 155 / 8%);
+}
+
+.galleryAlbumsRoot .gallerySelectionActions button:active,
+.galleryInsideAlbum .gallerySelectionActions button:active {
+  opacity: .64;
+}
+
+.galleryAlbumsRoot .galleryHeaderActions button:focus-visible,
+.galleryInsideAlbum .galleryHeaderActions button:focus-visible,
+.galleryAlbumsRoot .galleryBack:focus-visible,
+.galleryInsideAlbum .galleryBack:focus-visible,
+.galleryAlbumsRoot .galleryViewMenu button:focus-visible,
+.galleryInsideAlbum .galleryViewMenu button:focus-visible,
+.galleryAlbumsRoot .gallerySelectionHeader button:focus-visible,
+.galleryInsideAlbum .gallerySelectionHeader button:focus-visible {
+  outline: 2px solid #257fb9;
+  outline-offset: 2px;
+}
+
+/* One UI-style transitions are optional for people reducing motion. */
+@media (prefers-reduced-motion: reduce) {
+  .galleryAlbumsRoot .galleryViewMenu,
+  .galleryInsideAlbum .galleryViewMenu,
+  .galleryAlbumsRoot .gallerySearchBar,
+  .galleryInsideAlbum .gallerySearchBar,
+  .galleryAlbumsRoot .gallerySelectionHeader,
+  .galleryInsideAlbum .gallerySelectionHeader {
+    animation: none !important;
+  }
+  .galleryAlbumsRoot .galleryViewMenu button,
+  .galleryInsideAlbum .galleryViewMenu button,
+  .galleryAlbumsRoot .gallerySearchBar,
+  .galleryInsideAlbum .gallerySearchBar,
+  .galleryAlbumsRoot .gallerySelectionHeader button,
+  .galleryInsideAlbum .gallerySelectionHeader button {
+    transition: none !important;
+  }
+}
+
+
+/* HAVANA CLOUD 3 — One UI album navigation: heading-only microtransition. */
+/* Animate the lightweight title node, never the entire media grid.
+   The folder heading has a stable React key, so this replays when entering
+   another album without changing scrolling, image decoding, or swipe. */
+@keyframes hnOneUiAlbumHeading {
+  from {
+    opacity: .45;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.galleryAlbumsRoot .galleryTitleRow h1,
+.galleryInsideAlbum .galleryTitleRow h1 {
+  animation: hnOneUiAlbumHeading 160ms cubic-bezier(.2,.78,.2,1) both;
+}
+
+/* Reduced-motion users get instant opening with no scale or fade. */
+@media (prefers-reduced-motion: reduce) {
+  .galleryAlbumsRoot .galleryTitleRow h1,
+  .galleryInsideAlbum .galleryTitleRow h1,
+  .mediaViewerScreen {
+    animation: none !important;
+  }
+}
+
+
+/* HAVANA CLOUD 3 — One UI album navigation & selection finishing. */
+/* Selection indicators are mounted only for chosen files: no work during
+   ordinary scrolling, and no changes to long-press / drag / thumbnails. */
+@keyframes hnOneUiSelectedCheck {
+  from {
+    opacity: .55;
+    transform: scale(.82);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes hnOneUiSelectedOverlay {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.galleryInsideAlbum.selectionMode .mediaTile.selected .gallerySelectionMark,
+.galleryAlbumsRoot.selectionMode .mediaTile.selected .gallerySelectionMark {
+  animation: hnOneUiSelectedCheck 145ms cubic-bezier(.22,.75,.2,1) both;
+}
+
+.galleryInsideAlbum.selectionMode .mediaTile.selected .mediaPreview::after,
+.galleryAlbumsRoot.selectionMode .mediaTile.selected .mediaPreview::after {
+  animation: hnOneUiSelectedOverlay 130ms ease-out both;
+}
+
+/* Back-navigation feedback is on the button only. Leave the title, grid,
+   touch target, folder history and native Android back behavior unchanged. */
+.galleryInsideAlbum .galleryBack {
+  border-radius: 50%;
+  transition:
+    background-color 125ms ease,
+    transform 125ms cubic-bezier(.22,.75,.2,1);
+}
+
+.galleryInsideAlbum .galleryBack:active {
+  background-color: rgb(20 95 155 / 9%);
+}
+
+.galleryInsideAlbum .galleryBack svg {
+  transition: transform 125ms cubic-bezier(.22,.75,.2,1);
+}
+
+.galleryInsideAlbum .galleryBack:active svg {
+  transform: translate3d(-1.5px,0,0);
+}
+
+/* Motion and photo rendering remain predictable on accessibility devices. */
+@media (prefers-reduced-motion: reduce) {
+  .galleryInsideAlbum.selectionMode .mediaTile.selected .gallerySelectionMark,
+  .galleryAlbumsRoot.selectionMode .mediaTile.selected .gallerySelectionMark,
+  .galleryInsideAlbum.selectionMode .mediaTile.selected .mediaPreview::after,
+  .galleryAlbumsRoot.selectionMode .mediaTile.selected .mediaPreview::after {
+    animation: none !important;
+  }
+  .galleryInsideAlbum .galleryBack,
+  .galleryInsideAlbum .galleryBack svg {
+    transition: none !important;
+  }
+}
+
+
+/* HAVANA CLOUD 3 — Samsung-inspired full-screen viewer control feedback. */
+/* Restrict all feedback to the web photo viewer. No image transitions,
+   scroll snapping, decoding, offline storage or native video player changes. */
+.mediaViewerScreen .viewerClose,
+.mediaViewerScreen .viewerBottomBar button {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 115ms ease,
+    color 115ms ease;
+}
+
+.mediaViewerScreen .viewerClose:active {
+  background-color: rgb(255 255 255 / 13%) !important;
+}
+
+.mediaViewerScreen .viewerBottomBar button:active {
+  background-color: rgb(255 255 255 / 14%);
+}
+
+.mediaViewerScreen .viewerClose:focus-visible,
+.mediaViewerScreen .viewerBottomBar button:focus-visible,
+.mediaViewerScreen .viewerTimeline input[type="range"]:focus-visible {
+  outline: 2px solid rgb(255 255 255 / 94%);
+  outline-offset: 2px;
+}
+
+/* Keep native accessibility settings authoritative. */
+@media (prefers-reduced-motion: reduce) {
+  .mediaViewerScreen .viewerClose,
+  .mediaViewerScreen .viewerBottomBar button {
+    transition: none !important;
+  }
+}
+
+
