@@ -1812,7 +1812,6 @@ button.viewerMediaSurface {
   background: transparent;
   color: #202833;
   font: inherit;
-  font-size: 15px;
 }
 
 .gallerySearchBar input::placeholder {
@@ -6157,7 +6156,6 @@ body.hnMediaDragging {
 }
 
 .duplicateCopyMeta {
-  min-width: 0;
 }
 
 .duplicateCopyMeta b,
