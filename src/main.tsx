@@ -12,6 +12,7 @@ import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
 import { sameLocalPhotoVersion } from './local-first-cache';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from './folder-drag-order';
+import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from './gallery-catalog-pure';
 import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
 import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from './native-video-cache-recovery';
@@ -190,35 +191,6 @@ interface AiReviewDetailState {
 }
 
 const AI_VISUAL_CACHE_KEY = 'hn_ai_visual_fingerprints_v1';
-
-// Stabilize server snapshots so a no-op reconciliation does not trigger
-// another full gallery render or expensive similarity/quality regrouping.
-function retainUnchangedCatalogRecords<T extends { key: string }>(
-  existing: T[],
-  incoming: T[],
-): T[] {
-  if (!existing.length) return incoming.length ? incoming : existing;
-  const existingByKey = new Map(existing.map((item) => [item.key, item]));
-  let unchanged = existing.length === incoming.length;
-  const stable = incoming.map((next, index) => {
-    const prev = existingByKey.get(next.key);
-    if (!prev) {
-      unchanged = false;
-      return next;
-    }
-    const nextFields = Object.keys(next) as Array<keyof T>;
-    const prevFields = Object.keys(prev);
-    const same = nextFields.length === prevFields.length &&
-      nextFields.every((field) => prev[field] === next[field]);
-    if (!same) {
-      unchanged = false;
-      return next;
-    }
-    if (existing[index] !== prev) unchanged = false;
-    return prev;
-  });
-  return unchanged ? existing : stable;
-}
 
 function loadAiVisualCache(): Record<string, AiVisualFingerprint> {
   try {
@@ -767,17 +739,6 @@ function yieldAiWorkToInterface(timeout = 70) {
 
     window.setTimeout(resolve, 16);
   });
-}
-
-function compareFolderDisplayOrder(a: FolderRecord, b: FolderRecord) {
-  const aOrder = Number.isFinite(a.sortOrder) ? (a.sortOrder as number) : null;
-  const bOrder = Number.isFinite(b.sortOrder) ? (b.sortOrder as number) : null;
-
-  if (aOrder !== null && bOrder !== null && aOrder !== bOrder) return aOrder - bOrder;
-  if (aOrder !== null && bOrder === null) return -1;
-  if (aOrder === null && bOrder !== null) return 1;
-
-  return a.name.localeCompare(b.name);
 }
 
 const VIDEO_THUMBNAIL_RETRY_DELAYS = [2500, 6000, 12000, 25000, 45000, 90000];
