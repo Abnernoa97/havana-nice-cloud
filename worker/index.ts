@@ -588,7 +588,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         continue;
       }
 
-      if (!file.mimeType.startsWith('image/') && !file.mimeType.startsWith('video/') && !file.mimeType.startsWith('audio/')) {
+      if (!file.mimeType.startsWith('image/') && !file.mimeType.startsWith('video/')) {
         continue;
       }
 
@@ -2683,7 +2683,7 @@ export default {
         const driveUrl = new URL('https://www.googleapis.com/drive/v3/files');
         driveUrl.searchParams.set(
           'q',
-          "trashed = false and (mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'image/' or mimeType contains 'video/' or mimeType contains 'audio/')",
+          "trashed = false and (mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'image/' or mimeType contains 'video/')",
         );
         driveUrl.searchParams.set(
           'fields',
