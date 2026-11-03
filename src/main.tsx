@@ -2170,7 +2170,7 @@ function App() {
     const current = aiFingerprintRef.current;
     const relevantItems = mode === 'quality'
       ? mediaItems.filter((item) => item.mimeType.startsWith('image/'))
-      : mediaItems;
+      : mediaItems.filter((item) => item.mimeType.startsWith('image/') || item.mimeType.startsWith('video/'));
     const pending = relevantItems.filter((item) => {
       const fingerprint = current[item.key];
       return !fingerprint ||
@@ -3710,14 +3710,15 @@ function App() {
     for (const item of mediaItems) {
       if (!item.folderKey) continue;
       directCounts.set(item.folderKey, (directCounts.get(item.folderKey) ?? 0) + 1);
-      addCover(directCovers, item.folderKey, item);
+      // Audio is counted as a file but cannot become an image album cover.
+      if (!item.mimeType.startsWith('audio/')) addCover(directCovers, item.folderKey, item);
 
       // Use the existing in-memory catalog; never fetch images or traverse
       // folders during each render. Guard malformed parent cycles.
       const seen = new Set<string>([item.folderKey]);
       let ancestor = parentByKey.get(item.folderKey);
       while (ancestor && !seen.has(ancestor)) {
-        addCover(descendantCovers, ancestor, item);
+        if (!item.mimeType.startsWith('audio/')) addCover(descendantCovers, ancestor, item);
         seen.add(ancestor);
         ancestor = parentByKey.get(ancestor);
       }
@@ -4064,7 +4065,7 @@ function App() {
         body: JSON.stringify({
           name: file.name,
           size: file.size,
-          type: file.type || 'application/octet-stream',
+          type: resolvedUploadMimeType(file.name, file.type),
           folderKey: currentFolderKey,
           eventName: currentFolder?.name || 'RAÍZ',
         }),
@@ -4205,7 +4206,7 @@ function App() {
           accountEmail: session.account.email,
           name: uploaded.name || file.name,
           size: Number(uploaded.size ?? file.size),
-          mimeType: uploaded.mimeType || file.type || 'application/octet-stream',
+          mimeType: resolvedUploadMimeType(file.name, uploaded.mimeType || file.type),
           eventName: currentFolder?.name || 'RAÍZ',
           folderKey: currentFolderKey,
         };
@@ -7480,7 +7481,7 @@ function App() {
         ref={uploadInputRef}
         className="hiddenUploadInput"
         type="file"
-        accept="image/*,video/*"
+        accept="image/*,video/*,audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.aif,.aiff"
         multiple
         onChange={(event) => {
           const files = Array.from(event.target.files ?? []);
@@ -7523,7 +7524,7 @@ function App() {
               }}
               disabled={uploading}
             >
-              {uploading ? 'SUBIENDO…' : 'SUBIR FOTO / VIDEO'}
+              {uploading ? 'SUBIENDO…' : 'SUBIR FOTO / VIDEO / AUDIO'}
             </button>
           </div>
         </>
@@ -7555,7 +7556,7 @@ function App() {
               setShowPlusMenu(true);
             }
           }}
-          aria-label="Crear carpeta o subir foto y video"
+          aria-label="Crear carpeta o subir foto, video o audio"
         >
           +
         </button>
@@ -7642,7 +7643,7 @@ function App() {
           className="mediaViewerScreen"
           role="dialog"
           aria-modal="true"
-          aria-label="Visor de fotos y videos"
+          aria-label="Visor de fotos, videos y audios"
         >
           <div className={`viewerTopBar viewerChrome ${viewerControlsVisible ? 'is-visible' : 'is-hidden'}`}>
             <button
