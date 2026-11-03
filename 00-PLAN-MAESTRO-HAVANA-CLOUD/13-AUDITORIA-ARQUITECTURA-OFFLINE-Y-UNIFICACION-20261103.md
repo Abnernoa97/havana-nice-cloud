@@ -88,6 +88,14 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Regresión:** escenarios sintéticos de catálogo válido/vacío genuino, sin prueba, cantidad discordante, ETag diferente, cuenta sin identidad, duplicados, orden de validación antes de guardar/mostrar y comprobación de doble lectura de revisión. Nunca inspeccionar archivos privados ni cambiar Google Drive, APK ni nombres de almacenamiento.
 
+## Fase C · verificación automatizada del contrato de catálogo
+
+- [Refactor fuente `139d5bc2`](https://github.com/Abnernoa97/havana-nice-cloud/commit/139d5bc2e551ef068b2d27fdd912828047da9791): el servidor compara revisión inicial/final y solo incluye `catalogIntegrity` tras lectura estable; la PWA verifica esa prueba, estructura y unicidad antes de actualizar `mediaItems` o `saveOfflineCatalog`. El nuevo cliente no usa ETag de un snapshot histórico sin esa prueba para solicitar 304.
+- La primera validación encontró **dos aserciones estáticas históricas** en `tests/etag-response-observability.test.mjs` que todavía buscaban el identificador `localCatalog?.etag` en vez de la nueva fuente comprobada `verifiedLocalCatalog?.etag`. Se actualizaron para exigir la versión verificada, sin deshacer el diseño; [commit `85784516`](https://github.com/Abnernoa97/havana-nice-cloud/commit/8578451656bed9b246b674693a381be9e069fff6).
+- [GitHub Actions `41715905134`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41715905134): **2 de 2 jobs aprobados**, pruebas sintéticas/retrocompatibilidad, TypeScript PWA/Worker, compilación y QA CSS sintético. No pruebas físicas.
+- Verificación de Cloudflare posterior: **Worker público 437 al 100 %**, sin desplegar el nuevo contrato. No se tocó Android 1.1.13, Drive remoto ni las bases/cachés privadas.
+- **Pendiente antes de cerrar C:** revisar la compatibilidad del camino legacy de cuatro endpoints, 304 de snapshots antiguos, mutaciones concurrentes de otros dispositivos y ausencia legítima de registros. Para publicar el nuevo protocolo deben promocionarse **PWA y Worker juntos** con capacidad de rollback y QA Samsung/iPhone. La presencia de `catalogIntegrity` prueba revisión estable del proceso de lectura, pero no una ausencia imposible de errores internos de almacenamiento.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
