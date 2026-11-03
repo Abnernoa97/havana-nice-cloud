@@ -2,6 +2,8 @@
 
 ## ORDEN VIGENTE DE TRABAJO · 2026-11-03 — CSS PRIMERO
 
+**VALIDACIÓN ACTUAL DE REORGANIZACIÓN CSS · 2026-11-03:** [GitHub Actions 41613594629](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41613594629) terminó con **2/2 jobs success**. Cloudflare Build `25aff2f5-3387-4581-a218-9d44e8870ac2` terminó **success** el 2026-11-03T09:46:22.195Z, ejecutando `npx wrangler versions upload` del commit `dcfc248`. Se generó la versión **430** (`dc85be31-6b42-41d2-a639-8b0e2dff8821`) **sin publicar**, y la versión **427** (`de1250b7-22c4-45c3-97b7-6ae9f971ac45`) conserva el **100 % del tráfico**. La posterior actualización del plan fue solo documental y no lanzó otra compilación. **No equivale a QA visual ni autoriza promover la 430.**
+
 **Secuencia acordada:** **(1) CSS y diseño hasta QA 100 % → (2) Offline y caché hasta QA 100 % → (3) React/PWA → (4) Backend**, con Android nativo experimental reservado para una autorización separada. Los controles de CI/seguridad permanecen transversales y no justifican saltar fases.
 
 **Avance real de fase 1:** el [commit `dcfc248`](https://github.com/Abnernoa97/havana-nice-cloud/commit/dcfc248899ad8dd6c67056e0050d2a92500caa18) trasladó **23,130 caracteres CSS** del `src/style.css` principal a seis archivos temáticos, manteniendo **el CSS concatenado byte por byte idéntico**. `style.css` pasó de 1,548 líneas a 238 líneas de contenido. Esto es refactor estructural, no eliminación ni garantía de QA visual. Pendientes: CI y Workers Build de ese lote, auditoría de duplicaciones/cascada y QA visual responsive/real del conjunto.

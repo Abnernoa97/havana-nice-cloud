@@ -25,6 +25,8 @@ Dejar los estilos de HAVANA CLOUD **comprensibles, no duplicados sin justificaci
 
 ## Trabajo pendiente de esta fase
 
+**VALIDACIÓN ACTUAL DE REORGANIZACIÓN CSS · 2026-11-03:** [GitHub Actions 41613594629](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41613594629) terminó con **2/2 jobs success**. Cloudflare Build `25aff2f5-3387-4581-a218-9d44e8870ac2` terminó **success** el 2026-11-03T09:46:22.195Z, ejecutando `npx wrangler versions upload` del commit `dcfc248`. Se generó la versión **430** (`dc85be31-6b42-41d2-a639-8b0e2dff8821`) **sin publicar**, y la versión **427** (`de1250b7-22c4-45c3-97b7-6ae9f971ac45`) conserva el **100 % del tráfico**. La posterior actualización del plan fue solo documental y no lanzó otra compilación. **No equivale a QA visual ni autoriza promover la 430.**
+
 - [ ] Auditar selectores **por consumidores reales** (TSX/HTML/PWA, Android bridges y clases dinámicas); clasificar usados, obsoletos e inciertos. No eliminar por nombre.
 - [ ] Detectar reglas semánticamente duplicadas y determinar qué sobrescrituras CSS son necesarias según `@media`, especificidad, `!important` y orden de import.
 - [ ] Confirmar organización definitiva de galería, perfil y papelera: archivos de una sola responsabilidad sin sobrefragmentar y sin alterar la cascada.
