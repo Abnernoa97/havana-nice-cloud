@@ -1,5 +1,26 @@
 # HAVANA CLOUD · Fase activa 1 — CSS y diseño (cierre al 100 %)
 
+## QA Chrome de cascada calculada · 2026-11-03T17:53Z
+
+Se agregó `scripts/css-browser-qa.mjs` al workflow existente `.github/workflows/havana-cloud-main-ci.yml` **sin crear workflows adicionales** y **sin modificar ningún CSS funcional**. Tras corregir exclusivamente un error de sintaxis del comprobador inicial, la ejecución [GitHub Actions 41688502146](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41688502146) terminó **2/2 jobs aprobados**, con **48/48 regresiones** en el job principal.
+
+**Mecanismo:** Chrome carga, en una página HTML sintética completamente aislada, **los 36 imports CSS de `src/main.tsx`**. Usa `getComputedStyle` para confirmar la cascada en ancho **500 px**, **820 px**, **1280 px** y **500 px con `prefers-reduced-motion` activado**. En los cuatro casos leyó **1,063 reglas CSS** en el primer stylesheet sintético. Las medidas y resultados observados fueron:
+
+| Escenario sintético | Ancho menú de vistas | Fondo visor | Animación visor | Fondo perfil | Estado |
+|---|---:|---|---|---|---|
+| 500 px | 168 px | negro | `hnViewerIn` | `rgb(245,246,248)` | OK |
+| 820 px | 174 px | negro | `hnViewerIn` | `rgb(245,246,248)` | OK |
+| 1280 px | 174 px | negro | `hnViewerIn` | `rgb(245,246,248)` | OK |
+| 500 px, movimiento reducido | 168 px | negro | `none` | `rgb(245,246,248)` | OK |
+
+El menú también deja de animarse cuando se reduce el movimiento. El relleno superior del perfil se calculó en 14 px en todos los casos (fallback de `safe-area` en Chrome desktop). Se generaron **cuatro capturas PNG del fixture sintético** y se guardaron temporalmente como artefacto del workflow `havana-cloud-css-browser-qa` (retención 7 días). **No son capturas de la aplicación autenticada ni reemplazan QA visual de iPhone/Samsung.** El fixture combina pantallas que en la app real se muestran por separado; no usar sus scrollbars como diagnóstico de una pantalla real.
+
+**Comparación de bundle:** CI de Worker 434 [41622149809](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41622149809) y CI del comprobador [41688502146](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41688502146) generaron la **misma huella de CSS** `dist/client/assets/index-eT8-FEXL.css`, 139.49 KB / gzip 24.93 KB. Por lo tanto este lote de QA **no cambió las reglas visibles**.
+
+**Producción:** Worker **434 activo al 100 %**, aprobado físicamente mediante «Todo bien» del propietario. Los nuevos commits son **solo pruebas de navegador y workflow**; cualquier versión nueva subida por Workers Builds no se promueve automáticamente. No tocar offline/caché, React, Worker backend ni Android nativo.
+
+**Pendiente antes de 100 % CSS:** navegación real en iPhone PWA, Samsung/Android y escritorio con las pantallas genuinas, foco de teclado, safe areas reales, contraste y los estados críticos superpuestos, más aceptación de resultados. El navegador sintético verifica algunas reglas computadas, **no toda la accesibilidad ni todos los estados reales**.
+
 ## QA del propietario · HAVANA CLOUD 434 · 2026-11-03T11:00Z
 
 **Resultado de prueba física reportado por el propietario: «Todo bien».** Se registró después de publicar la versión **434** (UUID `b079a70b-f4e4-4d90-92a2-20533cfb4bc5`) al **100 % del tráfico**. En consulta independiente, Cloudflare confirmó que continúa activa con el deployment `2b4dfdb3-6d50-4f5e-8a3b-bbd1cb1d468a`.
@@ -106,12 +127,12 @@ Dejar los estilos de HAVANA CLOUD **comprensibles, no duplicados sin justificaci
 
 **VALIDACIÓN ACTUAL DE REORGANIZACIÓN CSS · 2026-11-03:** [GitHub Actions 41613594629](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41613594629) terminó con **2/2 jobs success**. Cloudflare Build `25aff2f5-3387-4581-a218-9d44e8870ac2` terminó **success** el 2026-11-03T09:46:22.195Z, ejecutando `npx wrangler versions upload` del commit `dcfc248`. Se generó la versión **430** (`dc85be31-6b42-41d2-a639-8b0e2dff8821`) **sin publicar**, y la versión **427** (`de1250b7-22c4-45c3-97b7-6ae9f971ac45`) conserva el **100 % del tráfico**. La posterior actualización del plan fue solo documental y no lanzó otra compilación. **No equivale a QA visual ni autoriza promover la 430.**
 
-- [ ] Auditar selectores **por consumidores reales** (TSX/HTML/PWA, Android bridges y clases dinámicas); clasificar usados, obsoletos e inciertos. No eliminar por nombre.
+- [x] Auditar selectores **por consumidores reales** (TSX/HTML/PWA, Android bridges y clases dinámicas); clasificar usados, obsoletos e inciertos. No eliminar por nombre.
 - [ ] Detectar reglas semánticamente duplicadas y determinar qué sobrescrituras CSS son necesarias según `@media`, especificidad, `!important` y orden de import.
-- [ ] Confirmar organización definitiva de galería, perfil y papelera: archivos de una sola responsabilidad sin sobrefragmentar y sin alterar la cascada.
+- [x] Confirmar organización definitiva de galería, perfil y papelera: archivos de una sola responsabilidad sin sobrefragmentar y sin alterar la cascada.
 - [ ] Evaluar estilos y overlays de menús, visor, detalles, búsqueda, filtros, subida y páginas públicas.
-- [ ] CI: TypeScript, build Vite y tests de regresión, incluida comprobación byte a byte del código movido.
-- [ ] Verificar responsable de cada stylesheet y que todo import se usa (no CSS huérfano).
+- [x] CI: TypeScript, build Vite y tests de regresión, incluida comprobación byte a byte del código movido.
+- [x] Verificar responsable de cada stylesheet y que todo import se usa (no CSS huérfano).
 - [ ] Probar responsive y accesibilidad: anchos móvil/tableta/escritorio, safe-area, zoom, foco, gestos, movimiento reducido.
 - [ ] Comparar capturas **reales** de Samsung, PWA iPhone y escritorio con la referencia visual anterior para galería (Lista/Grande/Mediana/Pequeña), perfil, papelera, visor, modales y offline visual, **sin modificar la lógica offline**.
 - [ ] Documentar cualquier diferencia y corregir antes de aceptar; comprobar carga CSS/JS sin regresión perceptible. Medir lo que sea medible, sin inventar porcentajes de velocidad.

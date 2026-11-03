@@ -1,5 +1,26 @@
 # HAVANA CLOUD — Auditoría y paquete grande CSS · 2026-11-03
 
+## QA Chrome de cascada calculada · 2026-11-03T17:53Z
+
+Se agregó `scripts/css-browser-qa.mjs` al workflow existente `.github/workflows/havana-cloud-main-ci.yml` **sin crear workflows adicionales** y **sin modificar ningún CSS funcional**. Tras corregir exclusivamente un error de sintaxis del comprobador inicial, la ejecución [GitHub Actions 41688502146](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41688502146) terminó **2/2 jobs aprobados**, con **48/48 regresiones** en el job principal.
+
+**Mecanismo:** Chrome carga, en una página HTML sintética completamente aislada, **los 36 imports CSS de `src/main.tsx`**. Usa `getComputedStyle` para confirmar la cascada en ancho **500 px**, **820 px**, **1280 px** y **500 px con `prefers-reduced-motion` activado**. En los cuatro casos leyó **1,063 reglas CSS** en el primer stylesheet sintético. Las medidas y resultados observados fueron:
+
+| Escenario sintético | Ancho menú de vistas | Fondo visor | Animación visor | Fondo perfil | Estado |
+|---|---:|---|---|---|---|
+| 500 px | 168 px | negro | `hnViewerIn` | `rgb(245,246,248)` | OK |
+| 820 px | 174 px | negro | `hnViewerIn` | `rgb(245,246,248)` | OK |
+| 1280 px | 174 px | negro | `hnViewerIn` | `rgb(245,246,248)` | OK |
+| 500 px, movimiento reducido | 168 px | negro | `none` | `rgb(245,246,248)` | OK |
+
+El menú también deja de animarse cuando se reduce el movimiento. El relleno superior del perfil se calculó en 14 px en todos los casos (fallback de `safe-area` en Chrome desktop). Se generaron **cuatro capturas PNG del fixture sintético** y se guardaron temporalmente como artefacto del workflow `havana-cloud-css-browser-qa` (retención 7 días). **No son capturas de la aplicación autenticada ni reemplazan QA visual de iPhone/Samsung.** El fixture combina pantallas que en la app real se muestran por separado; no usar sus scrollbars como diagnóstico de una pantalla real.
+
+**Comparación de bundle:** CI de Worker 434 [41622149809](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41622149809) y CI del comprobador [41688502146](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41688502146) generaron la **misma huella de CSS** `dist/client/assets/index-eT8-FEXL.css`, 139.49 KB / gzip 24.93 KB. Por lo tanto este lote de QA **no cambió las reglas visibles**.
+
+**Producción:** Worker **434 activo al 100 %**, aprobado físicamente mediante «Todo bien» del propietario. Los nuevos commits son **solo pruebas de navegador y workflow**; cualquier versión nueva subida por Workers Builds no se promueve automáticamente. No tocar offline/caché, React, Worker backend ni Android nativo.
+
+**Pendiente antes de 100 % CSS:** navegación real en iPhone PWA, Samsung/Android y escritorio con las pantallas genuinas, foco de teclado, safe areas reales, contraste y los estados críticos superpuestos, más aceptación de resultados. El navegador sintético verifica algunas reglas computadas, **no toda la accesibilidad ni todos los estados reales**.
+
 ## Aprobación física posterior · 2026-11-03T11:00Z
 
 **El propietario respondió «Todo bien» después de probar la versión 434**. La verificación de Cloudflare confirma que el deployment `2b4dfdb3-6d50-4f5e-8a3b-bbd1cb1d468a` sigue sirviendo la versión **434 al 100 %**. La referencia física aprobada más reciente pasa de 432 a **434**.

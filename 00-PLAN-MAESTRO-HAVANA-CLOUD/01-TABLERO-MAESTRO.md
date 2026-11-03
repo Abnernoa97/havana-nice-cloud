@@ -1,5 +1,9 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## QA CALCULADO DE CSS · Chrome · 2026-11-03
+
+**GitHub Actions [41688502146](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41688502146)**: **2/2 jobs success**, 48/48 regresiones. El comprobador nuevo `scripts/css-browser-qa.mjs` inspeccionó **36 imports CSS** y el estilo computado en 500/820/1280 px + móvil con movimiento reducido. Comprobó menú 168/174 px, fondo del visor negro, perfil `#f5f6f8`, animaciones normales/reducidas y guardó **4 capturas sintéticas** como artefacto de Actions. El bundle CSS es **idéntico al de la 434 aprobada** (`index-eT8-FEXL.css`, 139.49 KB). **434 sigue en producción; no publicar otra versión por cambiar solamente las pruebas.** Quedan las validaciones de estados auténticos y QA iPhone/Android/escritorio para certificar CSS 100 %; no iniciar offline todavía. Informe: [10-AUDITORIA-CSS-PAQUETE-GRANDE-20261103.md](10-AUDITORIA-CSS-PAQUETE-GRANDE-20261103.md).
+
 ## QA 434 APROBADA · 2026-11-03T11:00Z
 
 **Propietario reportó «Todo bien» para HAVANA CLOUD 434** tras la publicación del gran paquete CSS. Cloudflare confirmó **434 activo al 100 %**; es ahora la **línea base visual aprobada**. 432 conservada para rollback. Finalizada la reorganización del paquete CSS y auditoría estática, **pendiente cierre multidispositivo y análisis de estilos efectivos** para declarar CSS al 100 %. Ver [acta 10](10-AUDITORIA-CSS-PAQUETE-GRANDE-20261103.md).
