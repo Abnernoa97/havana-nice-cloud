@@ -123,6 +123,12 @@ La auditoría de referencias sobre los 30 archivos principales de código de la 
 
 **Alcance:** prueba de regresión estática en el suite existente que verifica ambas ramas y el rechazo por sincronizador. No afirma que el Worker prevenga todas las carreras multi-dispositivo ni sustituye QA de red con latencias reales. Se conservan 304 válidos y respuestas 200 recientes.
 
+## Verificación de la carrera entre respuestas HTTP 200/304 · 2026-11-03
+
+- [Cambio de código `d9c7ce21`](https://github.com/Abnernoa97/havana-nice-cloud/commit/d9c7ce21c63a8c8620cd7f83f2d7c96e2aa5c05b): el motor existente `loadPrivateData` ya no devuelve `verifiedLocalCatalog.data.items` desde un 304 obsoleto ni `visibleRecords(data.items)` desde un 200 obsoleto. Ambos devuelven `null` cuando `readVersion` ya no es actual; en 304 se eliminó el condicional redundante de la UI. El llamador `synchronizeOfflinePhotos` rechaza `null` antes de iniciar descargas o `pruneOfflineFiles`. Ninguna nueva función de caché ni motor alternativo.
+- [GitHub Actions `41722443531`](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41722443531): **2/2 jobs success**; pruebas ampliadas de concurrencia fuente, regresión de catálogo y offline, TypeScript PWA/Worker, compilación y QA visual sintético. Esta comprobación no sustituye pruebas de latencia real en Samsung/iPhone.
+- Revisión posterior de Cloudflare: **Worker 437 al 100 %**, mismo despliegue del 2026-11-03 19:08 UTC. No se promocionó este commit ni se modificó APK 1.1.13; para publicar fase C sigue siendo necesario el despliegue coordinado PWA+Worker y QA físico.
+
 ## Política fija
 - Un solo `main`, sin ramas nuevas, sin parche temporal guardado fuera de la fuente.
 - Sin migración ni cambio de nombres de caché/IndexedDB de los teléfonos ya instalados.
