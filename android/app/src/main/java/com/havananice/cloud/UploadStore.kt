@@ -11,6 +11,7 @@ object UploadStore {
     private const val PREFS = "hn_cloud_native_uploads"
     private const val QUEUE = "queue"
     private const val ACTIVE_BATCH = "active_batch"
+    private const val LAST_PROGRESS_AT = "last_progress_at"
 
     @Synchronized
     fun enqueueBatch(
@@ -46,14 +47,17 @@ object UploadStore {
                 uri = uri.toString(),
                 name = metadata.first,
                 size = metadata.second,
-                mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream",
+                mimeType = resolvedMimeType(context.contentResolver.getType(uri), metadata.first),
                 folderKey = folderKey,
                 folderName = folderName.ifBlank { "RAÍZ" },
             )
         }
 
         writeAll(context, existing)
-        prefs.edit().putString(ACTIVE_BATCH, batchId).apply()
+        prefs.edit()
+            .putString(ACTIVE_BATCH, batchId)
+            .putLong(LAST_PROGRESS_AT, System.currentTimeMillis())
+            .apply()
         return existing.count { it.batchId == batchId }
     }
 
@@ -79,8 +83,12 @@ object UploadStore {
         val all = readAll(context)
         val index = all.indexOfFirst { it.id == updated.id }
         if (index >= 0) {
+            val progressed = updated.uploadedBytes > all[index].uploadedBytes ||
+                (updated.state == "UPLOADING" && all[index].state != "UPLOADING")
             all[index] = updated
             writeAll(context, all)
+            if (progressed) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putLong(LAST_PROGRESS_AT, System.currentTimeMillis()).apply()
         }
     }
 
@@ -96,6 +104,8 @@ object UploadStore {
                 error = null,
             )
             writeAll(context, all)
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putLong(LAST_PROGRESS_AT, System.currentTimeMillis()).apply()
         }
     }
 
@@ -123,6 +133,8 @@ object UploadStore {
         val percent = ((sentBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
         val current = if (completed) queue.size else pendingIndex + 1
         val error = pending?.error
+        val progressTime = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(LAST_PROGRESS_AT, System.currentTimeMillis())
 
         return JSONObject()
             .put("active", !completed)
@@ -131,6 +143,7 @@ object UploadStore {
             .put("percent", if (completed) 100 else percent)
             .put("sentBytes", if (completed) totalBytes else sentBytes)
             .put("totalBytes", totalBytes)
+            .put("lastProgressAt", progressTime)
             .put(
                 "text",
                 if (completed) {
@@ -158,6 +171,22 @@ object UploadStore {
             .edit()
             .putString(QUEUE, array.toString())
             .apply()
+    }
+
+    // Do not transcode or rewrite bytes. Only resolve providers that report generic MIME.
+    private fun resolvedMimeType(provided: String?, name: String): String {
+        if (!provided.isNullOrBlank() && provided != "application/octet-stream") return provided
+        return when (name.substringAfterLast('.', "").lowercase()) {
+            "mp3" -> "audio/mpeg"
+            "wav" -> "audio/wav"
+            "m4a" -> "audio/mp4"
+            "aac" -> "audio/aac"
+            "flac" -> "audio/flac"
+            "ogg", "oga" -> "audio/ogg"
+            "opus" -> "audio/opus"
+            "aif", "aiff" -> "audio/aiff"
+            else -> provided ?: "application/octet-stream"
+        }
     }
 
     private fun metadata(context: Context, uri: Uri): Pair<String, Long> {
