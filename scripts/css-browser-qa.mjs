@@ -47,9 +47,14 @@ function sampleHTML() {
   <div class="mediaCarousel"><div class="mediaViewerSlide"><div class="viewerMediaSurface">
     <div class="photoSurface" id="qa-photo-plain"><img class="viewerImage" alt=""></div>
     <div class="photoSurface is-zoomed" id="qa-photo-zoomed"><img class="viewerImage" alt=""></div>
+    <video class="viewerVideo" id="qa-synthetic-video" muted playsinline preload="none"></video>
+    <img class="viewerVideoPoster" id="qa-synthetic-poster" alt="">
   </div></div></div>
   <div class="mediaCarousel photoZoomed" id="qa-carousel-zoomed"></div>
   <div class="viewerTopBar"><button class="viewerClose" type="button">Close</button></div>
+  <div class="viewerBottomBar"><button type="button" id="qa-viewer-back">Back</button></div>
+  <div class="viewerTimeline"><input type="range" id="qa-viewer-timeline" value="50"></div>
+  <div class="videoDiagnosticBackdrop"><div class="videoDiagnosticSheet" id="qa-video-diagnostic">Video details</div></div>
 
   <div class="fabMenu"><button type="button" id="qa-plus-menu-button">Add folder</button></div>
   <div class="trashGalleryInfo"><b>Photo</b><span>Size</span></div>
@@ -147,6 +152,17 @@ function sampleHTML() {
     viewerImageFit: cssValue('#qa-photo-plain .viewerImage', 'objectFit'),
     viewerOverlayPosition: cssValue('.viewerTopBar', 'position'),
     viewerOverlayZIndex: cssValue('.viewerTopBar', 'zIndex'),
+    videoObjectFit: cssValue('#qa-synthetic-video', 'objectFit'),
+    videoDisplay: cssValue('#qa-synthetic-video', 'display'),
+    videoBackface: cssValue('#qa-synthetic-video', 'backfaceVisibility'),
+    videoPosterTransform: cssValue('#qa-synthetic-poster', 'transform'),
+    viewerBackPosition: cssValue('.viewerBottomBar', 'position'),
+    viewerTimelinePosition: cssValue('.viewerTimeline', 'position'),
+    videoDiagnosticPosition: cssValue('.videoDiagnosticBackdrop', 'position'),
+    videoDiagnosticRadius: cssValue('#qa-video-diagnostic', 'borderTopLeftRadius'),
+    viewerFocusOutlineDeclared: document.querySelector('style').textContent.includes('.mediaViewerScreen .viewerClose:focus-visible'),
+    galleryFocusOutlineDeclared: document.querySelector('style').textContent.includes('.galleryAlbumsRoot .galleryHeaderActions button:focus-visible'),
+    profileForeground: cssValue('.galaxyProfileScreen', 'color'),
     profileBackground: cssValue('.galaxyProfileScreen', 'backgroundColor'),
     profilePaddingTop: cssValue('.galaxyProfileScreen', 'paddingTop'),
     canonicalOneUiPage: getComputedStyle(query(':root')).getPropertyValue('--hn-oneui-page').trim(),
@@ -235,6 +251,17 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.viewerImageFit, 'contain', name + ': full image remains contained');
   assert.equal(actual.viewerOverlayPosition, 'fixed', name + ': viewer overlay remains fixed');
   assert.equal(actual.viewerOverlayZIndex, '144', name + ': viewer overlay remains above media');
+  assert.equal(actual.videoObjectFit, 'contain', name + ': native-like web video fits without cropping');
+  assert.equal(actual.videoDisplay, 'block', name + ': web video remains visible');
+  assert.equal(actual.videoBackface, 'hidden', name + ': video compositor setting preserved');
+  assert.equal(actual.videoPosterTransform, 'none', name + ': video poster does not create an extra texture layer');
+  assert.equal(actual.viewerBackPosition, 'fixed', name + ': viewer return bar stays fixed');
+  assert.equal(actual.viewerTimelinePosition, 'fixed', name + ': video timeline stays fixed');
+  assert.equal(actual.videoDiagnosticPosition, 'fixed', name + ': video diagnostic overlay stays fixed');
+  assert.equal(actual.videoDiagnosticRadius, width <= 600 ? '26px' : '28px', name + ': video diagnostic safe mobile radius');
+  assert.equal(actual.viewerFocusOutlineDeclared, true, name + ': viewer keyboard focus style is present');
+  assert.equal(actual.galleryFocusOutlineDeclared, true, name + ': gallery keyboard focus style is present');
+  assert.ok(actual.profileForeground.startsWith('rgb('), name + ': foreground color is calculated');
   assert.equal(actual.profileBackground, 'rgb(245, 246, 248)', name + ': profile background');
   assert.ok(Number.parseFloat(actual.profilePaddingTop) >= 14, name + ': top safe-area fallback');
   assert.equal(actual.canonicalOneUiPage, '#f5f6f8', name + ': One UI page color token');
