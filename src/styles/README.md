@@ -97,3 +97,9 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 - `profile/galaxy-profile.css`, `ai/center.css` y `gallery/core.css` consumen estos tokens en lugar de repetir los literales.
 - El checksum histórico se comprueba reconstruyendo solo en test los valores originales, nunca con copias CSS en runtime. QA de navegador verifica valores exactos de tokens y colores computados.
 - No se utiliza el token azul de Perfil para el azul de Galería: son deliberadamente distintos.
+
+## Lote 011 · Controles realmente equivalentes de menús
+
+- `gallery/interactions.css` agrupa **solo cinco declaraciones idénticas** entre los botones del menú «+» y del menú de vistas: borde cero, fondo transparente, fuente heredada, peso 500 y espaciado de letras cero.
+- Se mantuvieron independientes los tamaños, radios, márgenes, estados activos, deshabilitados y animaciones de cada control. Se eliminan las repeticiones desde los bloques originales, sin añadir un archivo de parches.
+- La prueba histórica reconstruye únicamente en memoria los dos bloques anteriores; Chrome verifica estilos calculados de ambos botones en móvil/tableta/escritorio.

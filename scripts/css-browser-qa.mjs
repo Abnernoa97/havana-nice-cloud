@@ -44,6 +44,7 @@ function sampleHTML() {
 <!-- Offscreen synthetic elements verify CSS ownership without covering gallery screenshots. -->
 <div class="qa-extra-tests" aria-hidden="true" style="position:absolute;left:-10000px;top:-10000px;visibility:hidden;width:300px">
   <div class="contentCollection view-list" style="width:300px"><div class="contentTile" id="qa-list-item">List item</div></div>
+  <div class="fabMenu"><button type="button" id="qa-plus-menu-button">Add folder</button></div>
   <div class="trashGalleryInfo"><b>Photo</b><span>Size</span></div>
   <div class="trashReclaimAmount"><span>Available</span><strong>1 MB</strong></div>
   <div class="galaxyAccountAccess"><span class="ready">Connected</span><button type="button">Renew</button></div>
@@ -120,6 +121,12 @@ function sampleHTML() {
     prefersReducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     menuWidth: cssValue('.galleryViewMenu', 'width'),
     menuBackground: cssValue('.galleryViewMenu', 'backgroundColor'),
+    galleryMenuButtonWeight: cssValue('#qa-menu-button', 'fontWeight'),
+    plusMenuButtonWeight: cssValue('#qa-plus-menu-button', 'fontWeight'),
+    galleryMenuBorderWidth: cssValue('#qa-menu-button', 'borderTopWidth'),
+    plusMenuBorderWidth: cssValue('#qa-plus-menu-button', 'borderTopWidth'),
+    galleryMenuButtonBackground: cssValue('#qa-menu-button', 'backgroundColor'),
+    plusMenuButtonBackground: cssValue('#qa-plus-menu-button', 'backgroundColor'),
     menuAnimation: cssValue('.galleryViewMenu', 'animationName'),
     viewerBackground: cssValue('.mediaViewerScreen', 'backgroundColor'),
     viewerAnimation: cssValue('.mediaViewerScreen', 'animationName'),
@@ -193,6 +200,12 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.prefersReducedMotion, reduced, name + ': accessibility motion override');
   assert.equal(actual.menuWidth, width <= 520 ? '168px' : '174px', name + ': Galaxy menu responsive width');
   assert.equal(actual.menuBackground, 'rgb(255, 255, 255)', name + ': Galaxy menu background');
+  assert.equal(actual.galleryMenuButtonWeight, '500', name + ': gallery view button font weight');
+  assert.equal(actual.plusMenuButtonWeight, '500', name + ': plus menu button font weight');
+  assert.equal(actual.galleryMenuBorderWidth, '0px', name + ': gallery view button border');
+  assert.equal(actual.plusMenuBorderWidth, '0px', name + ': plus menu button border');
+  assert.equal(actual.galleryMenuButtonBackground, 'rgba(0, 0, 0, 0)', name + ': gallery view menu transparent button');
+  assert.equal(actual.plusMenuButtonBackground, 'rgba(0, 0, 0, 0)', name + ': plus menu transparent button');
   assert.equal(actual.viewerBackground, 'rgb(0, 0, 0)', name + ': fullscreen viewer background');
   assert.equal(actual.viewerAnimation, reduced ? 'none' : 'hnViewerIn', name + ': viewer animation must honor reduced motion');
   assert.equal(actual.profileBackground, 'rgb(245, 246, 248)', name + ': profile background');

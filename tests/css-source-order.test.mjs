@@ -199,6 +199,21 @@ function restorePreTokenStyles(path, source) {
   return result;
 }
 
+// Test-only reconstruction of Gallery and Plus menus before combining their
+// identical button declarations. No duplicate CSS is loaded by the app.
+function historicMenuButtons(source) {
+  const shared = ".fabMenu button,\n.galleryViewMenu button {\n  border: 0 !important;\n  background: transparent !important;\n  font-family: inherit !important;\n  font-weight: 500 !important;\n  letter-spacing: 0 !important;\n}\n\n";
+  const oldBlocks = [".fabMenu button {\n  position: relative;\n  width: 100% !important;\n  min-height: 58px !important;\n  display: flex !important;\n  align-items: center !important;\n  padding: 0 18px !important;\n  border: 0 !important;\n  border-radius: 17px !important;\n  background: transparent !important;\n  color: #24282d !important;\n  font-family: inherit !important;\n  font-size: 15px !important;\n  font-weight: 500 !important;\n  line-height: 1.2 !important;\n  letter-spacing: 0 !important;\n  text-transform: none !important;\n  text-align: left !important;\n  transition: background 120ms ease, transform 120ms ease !important;\n}",".galleryViewMenu button {\n  min-height: 44px !important;\n  padding: 0 14px !important;\n  border: 0 !important;\n  border-radius: 13px !important;\n  background: transparent !important;\n  color: #252a2f !important;\n  font-family: inherit !important;\n  font-size: 13px !important;\n  font-weight: 500 !important;\n  letter-spacing: 0 !important;\n}"];
+  const newBlocks = [".fabMenu button {\n  position: relative;\n  width: 100% !important;\n  min-height: 58px !important;\n  display: flex !important;\n  align-items: center !important;\n  padding: 0 18px !important;\n  border-radius: 17px !important;\n  color: #24282d !important;\n  font-size: 15px !important;\n  line-height: 1.2 !important;\n  text-transform: none !important;\n  text-align: left !important;\n  transition: background 120ms ease, transform 120ms ease !important;\n}",".galleryViewMenu button {\n  min-height: 44px !important;\n  padding: 0 14px !important;\n  border-radius: 13px !important;\n  color: #252a2f !important;\n  font-size: 13px !important;\n}"];
+  assert.equal(source.split(shared).length, 2, 'Exactly one canonical shared-menu block');
+  let historic = source.replace(shared, '');
+  for (let i = 0; i < oldBlocks.length; i++) {
+    assert.equal(historic.split(newBlocks[i]).length, 2, 'The shared button body must match audited source');
+    historic = historic.replace(newBlocks[i], oldBlocks[i]);
+  }
+  return historic;
+}
+
 function fnv64(source) {
   let hash = 0xcbf29ce484222325n;
   for (let index = 0; index < source.length; index++) {
@@ -272,7 +287,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     if (path === 'src/styles/trash/core.css') return historicProfileTrashSource(path);
     if (path === 'src/styles/gallery/one-ui.css' || path === 'src/styles/media/one-ui-viewer-feedback.css') return historicGalleryViewerMotion(path);
     if (path === 'src/styles/profile/account-access.css') return '';
-    if (path === 'src/styles/gallery/interactions.css') return read('src/styles/profile/account-access.css') + read(path);
+    if (path === 'src/styles/gallery/interactions.css') return read('src/styles/profile/account-access.css') + historicMenuButtons(read(path));
     if (aiFeatureSegments.includes(path) && path !== aiFeatureSegments[0]) return '';
     let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(read).join('') : read(path);
     segment = restorePreTokenStyles(path, segment);
@@ -663,6 +678,17 @@ test('Unused AI/Drive selector cleanup keeps dynamic album cover CSS classes int
     assert.match(gallery, new RegExp('\\.albumCover-' + n + '\\s*\\{'));
   }
   assert.match(main, /albumCover-'\s*\+\s*Math\.max\(1, previewMedia\.length\)/);
+});
+
+test('Plus menu and gallery view menu use one canonical block only for identical button declarations', () => {
+  const source = read('src/styles/gallery/interactions.css');
+  assert.equal(source.split('.fabMenu button,\n.galleryViewMenu button {').length, 2);
+  for (const declaration of ["border: 0 !important;","background: transparent !important;","font-family: inherit !important;","font-weight: 500 !important;","letter-spacing: 0 !important;"]) assert.ok(source.includes(declaration), declaration);
+  assert.ok(!source.match(/\.fabMenu button \{[\s\S]*?background: transparent !important/),
+    'Shared background property should not be duplicated in the Plus menu body');
+  assert.ok(!source.match(/\.galleryViewMenu button \{[\s\S]*?font-family: inherit !important/),
+    'Shared typography property should not be duplicated in the gallery menu body');
+  assert.ok(historicMenuButtons(source).includes('background: transparent !important;'));
 });
 
 test('Account access styles are owned by Profile and retain the original Gallery interaction boundary', () => {
