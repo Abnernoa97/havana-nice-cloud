@@ -377,3 +377,19 @@ test('offline profile settings have one visual owner with unchanged sync/abort/c
   assert.match(main,/offlineAbortRef\.current\?\.abort\(\)/);
   assert.doesNotMatch(source,/\bfetch\(|window\.history|localStorage|indexedDB\.|addEventListener\(/);
 });
+
+test('Google Drive accounts and OAuth setup own one UI without duplicating session or redirect logic', () => {
+  const section=read('src/features/drive/DriveAccountsSection.tsx');
+  const types=read('src/features/drive/types.ts');
+  assert.equal((main.match(/<DriveAccountsSection\b/g)||[]).length,1);
+  assert.match(types,/export interface GoogleAccount/);
+  assert.doesNotMatch(main,/interface GoogleAccount\s*\{/);
+  for(const item of ['galaxyAccountsCard','galaxyAccountRenewAccess','hn-drive-setup','hnDriveSetupSuccess','hnDriveSetupError']) assert.ok(section.includes(item),item);
+  assert.match(section,/onAuthorize\(account\)/);
+  assert.match(section,/onStartOAuth/);
+  assert.match(section,/onConsoleLinkChange\(event\.target\.value\)/);
+  assert.match(main,/window\.location\.href = '\/api\/oauth\/google\/start'/);
+  assert.match(main,/window\.sessionStorage\.setItem\('hn_drive_link_in_progress', '1'\)/);
+  assert.match(main,/window\.localStorage\.setItem\('hn_drive_console_link', link\)/);
+  assert.doesNotMatch(section,/\bfetch\(|window\.location|window\.history|localStorage|sessionStorage|addEventListener\(/);
+});

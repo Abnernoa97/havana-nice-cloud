@@ -371,3 +371,9 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - `features/offline/OfflineProfileSection.tsx` aloja ahora el bloque completo de ajustes offline: progreso, miniaturas/previews, límite de almacenamiento, Wi-Fi, sincronizar/pausar/liberar copias y habilitar/deshabilitar. Se eliminó el JSX antiguo de `main.tsx`.
 - Las funciones reales `changeOfflineSettings`, `clearOfflinePhotoCopies`, `refreshOfflineOverview`, `queueOfflinePhotoSync`, AbortController y `setOfflineEnabled` **permanecen en App**. El módulo visual solo recibe props, sin tocar IndexedDB ni borrar copias.
 - Prueba contra duplicación y comprobación de handlers; no se declara completado hasta CI 2/2. QA 24/48/72 h pendiente.
+
+## React · Paso 37: UI real de Google Drive separada · pendiente CI
+
+- `features/drive/DriveAccountsSection.tsx` contiene almacenamiento y cuota por cuenta, permisos completos/limitados, fechas de renovación, renovar acceso y el asistente real de autorización Google Cloud/OAuth, sin duplicar vistas ni información.
+- `features/drive/types.ts` contiene el contrato único `GoogleAccount`, retirado del `src/main.tsx`.
+- Escrituras en sessionStorage/localStorage, validación de URL, navegación OAuth, enlace de consola y mutaciones permanecen en `App` por callbacks. No se cambian endpoints, reintentos ni permisos. Menú de sincronización está aún en Perfil, a extraer antes de marcar paso 37.
