@@ -530,47 +530,47 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
   const restored = reconstructed.replace(anchor, originalLegacyBlock + anchor);
   assert.equal(restored.length, 169529);
   assert.equal(fnv64(restored), 'b8283bd54ec9b383');
-  const main = read('src/main.tsx');
-  const imports = [...main.matchAll(/^import '(\.\/[^']+\.css)';$/gm)].map((match) => match[1]);
+  const main = read('src/app/main.tsx');
+  const imports = [...main.matchAll(/^import '(\.\.\/[^']+\.css)';$/gm)].map((match) => match[1]);
   assert.deepEqual(imports, [
-    './styles/base/global.css',
-    './styles/public/pages.css',
-    './styles/gallery/library-browser.css',
-    './styles/gallery/unified-library.css',
-    './styles/base/editorial-palette.css',
-    './styles/profile/screen.css',
-    './styles/media/details.css',
-    './styles/media/media-thumbnails.css',
-    './styles/media/swipe-viewer.css',
-    './styles/gallery/core.css',
-    './styles/gallery/proportions.css',
-    './styles/gallery/multi-select.css',
-    './styles/gallery/folder-action-sheet.css',
-    './styles/media/video-diagnostics.css',
-    './styles/gallery/media-delete.css',
-    './styles/profile/galaxy-profile.css',
-    './styles/trash/core.css',
-    './styles/trash/gallery-engine.css',
-    './styles/profile/account-access.css',
-    './styles/gallery/interactions.css',
-    './styles/media/gallery-viewer.css',
-    './styles/gallery/folder-actions.css',
-    './styles/gallery/drag-drop.css',
-    './styles/gallery/list.css',
-    './styles/trash/storage-clarity.css',
-    './styles/duplicates/core.css',
-    './styles/duplicates/mobile-layout.css',
-    './styles/ai/center.css',
-    './styles/ai/quality-and-controls.css',
-    './styles/ai/module-accordion.css',
-    './styles/ai/review-detail.css',
-    './styles/ai/module-subscreens.css',
-    './styles/ai/review-large-media.css',
-    './styles/drive/setup.css',
-    './styles/offline/profile.css',
-    './styles/gallery/one-ui.css',
-    './styles/media/one-ui-viewer-feedback.css',
-    './styles/ai/review.css',
+    '../styles/base/global.css',
+    '../styles/public/pages.css',
+    '../styles/gallery/library-browser.css',
+    '../styles/gallery/unified-library.css',
+    '../styles/base/editorial-palette.css',
+    '../styles/profile/screen.css',
+    '../styles/media/details.css',
+    '../styles/media/media-thumbnails.css',
+    '../styles/media/swipe-viewer.css',
+    '../styles/gallery/core.css',
+    '../styles/gallery/proportions.css',
+    '../styles/gallery/multi-select.css',
+    '../styles/gallery/folder-action-sheet.css',
+    '../styles/media/video-diagnostics.css',
+    '../styles/gallery/media-delete.css',
+    '../styles/profile/galaxy-profile.css',
+    '../styles/trash/core.css',
+    '../styles/trash/gallery-engine.css',
+    '../styles/profile/account-access.css',
+    '../styles/gallery/interactions.css',
+    '../styles/media/gallery-viewer.css',
+    '../styles/gallery/folder-actions.css',
+    '../styles/gallery/drag-drop.css',
+    '../styles/gallery/list.css',
+    '../styles/trash/storage-clarity.css',
+    '../styles/duplicates/core.css',
+    '../styles/duplicates/mobile-layout.css',
+    '../styles/ai/center.css',
+    '../styles/ai/quality-and-controls.css',
+    '../styles/ai/module-accordion.css',
+    '../styles/ai/review-detail.css',
+    '../styles/ai/module-subscreens.css',
+    '../styles/ai/review-large-media.css',
+    '../styles/drive/setup.css',
+    '../styles/offline/profile.css',
+    '../styles/gallery/one-ui.css',
+    '../styles/media/one-ui-viewer-feedback.css',
+    '../styles/ai/review.css',
   ], 'Vite must load these CSS files in their original cascade order');
 });
 
@@ -606,7 +606,7 @@ test('Legacy duplicate-review, AI modules and Google Drive setup retain their or
 });
 
 test('Unused old gallery header selectors are absent from application entry points', () => {
-  for (const path of ['src/main.tsx', 'src/features/ai/SemanticSearch.tsx', 'src/features/gallery/GalleryThumbnail.tsx', 'src/features/viewer/ViewerPhotoSurface.tsx', 'src/CloudflareUsage.tsx', 'src/PublicInfoPage.tsx', 'worker/index.ts']) {
+  for (const path of ['src/app/main.tsx', 'src/features/ai/SemanticSearch.tsx', 'src/features/gallery/GalleryThumbnail.tsx', 'src/features/viewer/ViewerPhotoSurface.tsx', 'src/CloudflareUsage.tsx', 'src/PublicInfoPage.tsx', 'worker/index.ts']) {
     assert.doesNotMatch(read(path), /browserHeaderActions|viewModeButton/, path);
   }
 });
@@ -851,8 +851,8 @@ test('Viewer-specific One UI controls moved into media without changing source c
 });
 
 test('Every CSS file imported by the PWA exists exactly once and only from the recorded source order', () => {
-  const main = read('src/main.tsx');
-  const imported = [...main.matchAll(/^import '\.\/([^']+\.css)';$/gm)].map(m => 'src/' + m[1]);
+  const main = read('src/app/main.tsx');
+  const imported = [...main.matchAll(/^import '\.\.\/([^']+\.css)';$/gm)].map(m => 'src/' + m[1]);
   assert.equal(new Set(imported).size, imported.length, 'No duplicate CSS imports');
   assert.deepEqual(imported, cssPaths, 'The CSS cascade stays explicit and ordered');
   for (const css of imported) assert.ok(fs.statSync(new URL('../' + css, import.meta.url)).size > 0, css + ': missing or empty');

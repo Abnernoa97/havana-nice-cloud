@@ -1,107 +1,68 @@
-import { FormEvent, PointerEvent as ReactPointerEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createRoot } from 'react-dom/client';
-import './styles/base/global.css';
-import './styles/public/pages.css';
-import './styles/gallery/library-browser.css';
-import './styles/gallery/unified-library.css';
-import './styles/base/editorial-palette.css';
-import './styles/profile/screen.css';
-import './styles/media/details.css';
-import './styles/media/media-thumbnails.css';
-import './styles/media/swipe-viewer.css';
-import './styles/gallery/core.css';
-import './styles/gallery/proportions.css';
-import './styles/gallery/multi-select.css';
-import './styles/gallery/folder-action-sheet.css';
-import './styles/media/video-diagnostics.css';
-import './styles/gallery/media-delete.css';
-import './styles/profile/galaxy-profile.css';
-import './styles/trash/core.css';
-import './styles/trash/gallery-engine.css';
-import './styles/profile/account-access.css';
-import './styles/gallery/interactions.css';
-import './styles/media/gallery-viewer.css';
-import './styles/gallery/folder-actions.css';
-import './styles/gallery/drag-drop.css';
-import './styles/gallery/list.css';
-import './styles/trash/storage-clarity.css';
-import './styles/duplicates/core.css';
-import './styles/duplicates/mobile-layout.css';
-import './styles/ai/center.css';
-import './styles/ai/quality-and-controls.css';
-import './styles/ai/module-accordion.css';
-import './styles/ai/review-detail.css';
-import './styles/ai/module-subscreens.css';
-import './styles/ai/review-large-media.css';
-import './styles/drive/setup.css';
-import './styles/offline/profile.css';
-import './styles/gallery/one-ui.css';
-import './styles/media/one-ui-viewer-feedback.css';
-import './styles/ai/review.css';
-import SemanticSearch, { clearSemanticSearchIndex } from './features/ai/SemanticSearch';
-import CloudflareUsage from './CloudflareUsage';
-import { formatStorage, formatFileSize, formatReclaimableSpace, validateMediaMutationBatch, formatDuration } from './features/media/utilities';
-import PublicInfoPage, { type PublicPage } from './PublicInfoPage';
-import HavanaNiceAppProfile from './HavanaNiceAppProfile';
-import { recordCloudActivity } from './services/cloud-activity';
-import { postCloudMutation } from './services/mutation-client';
-import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from './catalog-conditional-version';
-import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
-import { clearThumbnailManifest } from './local-first-thumbnails';
-import { shouldCloseViewerOnHistoryChange } from './components/navigation/history';
+import { FormEvent, PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
+import CloudflareUsage from '../CloudflareUsage';
+import { formatStorage, formatFileSize, formatReclaimableSpace, validateMediaMutationBatch, formatDuration } from '../features/media/utilities';
+import PublicInfoPage, { type PublicPage } from '../PublicInfoPage';
+import HavanaNiceAppProfile from '../HavanaNiceAppProfile';
+import { recordCloudActivity } from '../services/cloud-activity';
+import { postCloudMutation } from '../services/mutation-client';
+import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from '../catalog-conditional-version';
+import { dueAutoDriveAccounts } from '../auto-drive-sync-schedule';
+import { clearThumbnailManifest } from '../local-first-thumbnails';
+import { shouldCloseViewerOnHistoryChange } from '../components/navigation/history';
 
-import GalleryAlbumTile from './features/gallery/GalleryAlbumTile';
-import GalleryMediaTile from './features/gallery/GalleryMediaTile';
-import GalleryAlbumList from './features/gallery/GalleryAlbumList';
-import GalleryGrid from './features/gallery/GalleryGrid';
-import MoveMediaSheet from './features/gallery/MoveMediaSheet';
-import FolderActionSheet from './features/gallery/FolderActionSheet';
-import CloudBottomDock from './components/navigation/CloudBottomDock';
-import CloudStatus from './components/common/CloudStatus';
-import GalleryPlusMenu from './features/gallery/GalleryPlusMenu';
-import CreateFolderSheet from './features/gallery/CreateFolderSheet';
-import DeleteMediaSheet from './features/gallery/DeleteMediaSheet';
-import type { FolderRecord } from './features/gallery/types';
-import GallerySearchBar from './features/gallery/GallerySearchBar';
-import GalleryViewMenu from './features/gallery/GalleryViewMenu';
-import ViewerPhotoSurface from './features/viewer/ViewerPhotoSurface';
-import { ViewerTopBar, ViewerTimeline, ViewerBottomActions } from './features/viewer/ViewerControls';
-import ViewerScreenFrame from './features/viewer/ViewerScreenFrame';
-import ViewerDetailsSheet from './features/viewer/ViewerDetailsSheet';
-import useViewerState from './features/viewer/useViewerState';
-import TrashMediaList from './features/trash/TrashMediaList';
-import TrashViewer from './features/trash/TrashViewer';
-import TrashPermanentSheet from './features/trash/TrashPermanentSheet';
-import ProfileScreenFrame from './features/profile/ProfileScreenFrame';
-import { ProfileHeader } from './features/profile/ProfileHeader';
-import { ProfileStorageCard } from './features/profile/ProfileStorageCard';
-import ProfileLogoutCard from './features/profile/ProfileLogoutCard';
-import OfflineProfileSection from './features/offline/OfflineProfileSection';
-import DriveAccountsSection from './features/drive/DriveAccountsSection';
-import ProfileAdminPanel from './features/profile/ProfileAdminPanel';
-import type { GoogleAccount } from './features/drive/types';
-import DuplicatesScreen from './features/duplicates/DuplicatesScreen';
-import type { DuplicateGroup, DuplicateScanResponse } from './features/duplicates/types';
-import type { MediaRecord, LocalThumbnailPermission } from './features/media/types';
-import { nextFolderDragOrder, shouldPreviewFolderDrag } from './features/gallery/drag-order';
-import { renderFolderDragFrame, renderMediaDragFrame } from './features/gallery/drag-runtime';
-import { FolderDragGhost, MediaDragGhost } from './features/gallery/GalleryDragGhosts';
-import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from './features/gallery/catalog';
-import { buildFolderPath, buildDriveLocation } from './features/gallery/paths';
-import { hexHammingDistance, buildAiQualityItems, suggestSimilarReviewPhoto } from './features/ai/review-pure';
-import { loadAiVisualCache, saveAiVisualCache, type AiVisualFingerprint } from './features/ai/fingerprint-cache';
-import { canSkipPreparedAutoPhotoSync } from './features/offline/guard';
-import { canStartAutomaticOfflineSync } from './features/offline/coordination';
-import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from './features/media/native-video-cache-recovery';
-import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from './features/media/video-web-probe';
-import { observeGalleryMediaResources } from './services/gallery-resource-telemetry';
-import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './services/cloud-diagnostics';
+import GalleryAlbumTile from '../features/gallery/GalleryAlbumTile';
+import GalleryMediaTile from '../features/gallery/GalleryMediaTile';
+import GalleryAlbumList from '../features/gallery/GalleryAlbumList';
+import GalleryGrid from '../features/gallery/GalleryGrid';
+import MoveMediaSheet from '../features/gallery/MoveMediaSheet';
+import FolderActionSheet from '../features/gallery/FolderActionSheet';
+import CloudBottomDock from '../components/navigation/CloudBottomDock';
+import CloudStatus from '../components/common/CloudStatus';
+import GalleryPlusMenu from '../features/gallery/GalleryPlusMenu';
+import CreateFolderSheet from '../features/gallery/CreateFolderSheet';
+import DeleteMediaSheet from '../features/gallery/DeleteMediaSheet';
+import type { FolderRecord } from '../features/gallery/types';
+import GallerySearchBar from '../features/gallery/GallerySearchBar';
+import GalleryViewMenu from '../features/gallery/GalleryViewMenu';
+import ViewerPhotoSurface from '../features/viewer/ViewerPhotoSurface';
+import { ViewerTopBar, ViewerTimeline, ViewerBottomActions } from '../features/viewer/ViewerControls';
+import ViewerScreenFrame from '../features/viewer/ViewerScreenFrame';
+import ViewerDetailsSheet from '../features/viewer/ViewerDetailsSheet';
+import useViewerState from '../features/viewer/useViewerState';
+import TrashMediaList from '../features/trash/TrashMediaList';
+import TrashViewer from '../features/trash/TrashViewer';
+import TrashPermanentSheet from '../features/trash/TrashPermanentSheet';
+import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
+import { ProfileHeader } from '../features/profile/ProfileHeader';
+import { ProfileStorageCard } from '../features/profile/ProfileStorageCard';
+import ProfileLogoutCard from '../features/profile/ProfileLogoutCard';
+import OfflineProfileSection from '../features/offline/OfflineProfileSection';
+import DriveAccountsSection from '../features/drive/DriveAccountsSection';
+import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
+import type { GoogleAccount } from '../features/drive/types';
+import DuplicatesScreen from '../features/duplicates/DuplicatesScreen';
+import type { DuplicateGroup, DuplicateScanResponse } from '../features/duplicates/types';
+import type { MediaRecord, LocalThumbnailPermission } from '../features/media/types';
+import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/gallery/drag-order';
+import { renderFolderDragFrame, renderMediaDragFrame } from '../features/gallery/drag-runtime';
+import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDragGhosts';
+import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from '../features/gallery/catalog';
+import { buildFolderPath, buildDriveLocation } from '../features/gallery/paths';
+import { hexHammingDistance, buildAiQualityItems, suggestSimilarReviewPhoto } from '../features/ai/review-pure';
+import { loadAiVisualCache, saveAiVisualCache, type AiVisualFingerprint } from '../features/ai/fingerprint-cache';
+import { canSkipPreparedAutoPhotoSync } from '../features/offline/guard';
+import { canStartAutomaticOfflineSync } from '../features/offline/coordination';
+import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from '../features/media/native-video-cache-recovery';
+import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from '../features/media/video-web-probe';
+import { observeGalleryMediaResources } from '../services/gallery-resource-telemetry';
+import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from '../services/cloud-diagnostics';
 import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
   clearOfflinePhotoCopies, removeConfirmedDeletedOfflineCopies, loadOfflineCatalog, loadOfflineCatalogVersion, offlineProgress,
   offlineSettings, pruneOfflineFiles, runOfflinePhotoSync, saveOfflineCatalog,
   type OfflineProgress, type OfflineSnapshot, type OfflineSettings, type OfflineSyncProgress,
-} from './features/offline/engine';
+} from '../features/offline/engine';
 
 interface AuthStatus {
   configured: boolean;
@@ -205,7 +166,7 @@ function analyzeThumbnailInWorker(image: Blob): Promise<AiThumbnailMetrics | nul
   if (aiFingerprintWorkerUnavailable || typeof Worker === 'undefined') return Promise.resolve(null);
   try {
     if (!aiFingerprintWorker) {
-      const worker = new Worker(new URL('./features/ai/ai-similarity.worker.ts', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('../features/ai/ai-similarity.worker.ts', import.meta.url), { type: 'module' });
       worker.onerror = () => stopAiFingerprintWorker();
       worker.onmessage = (event: MessageEvent<{
         type?: string;
@@ -516,7 +477,7 @@ async function buildAiSimilarGroupsInBackground(
     const groups = await new Promise<Array<{ id: string; similarity: number; keys: string[] }>>(
       (resolve, reject) => {
         const worker = new Worker(
-          new URL('./features/ai/ai-similarity.worker.ts', import.meta.url),
+          new URL('../features/ai/ai-similarity.worker.ts', import.meta.url),
           { type: 'module' },
         );
         const timeout = window.setTimeout(() => {
@@ -578,7 +539,7 @@ function yieldAiWorkToInterface(timeout = 70) {
   });
 }
 
-function App() {
+export default function App() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   const publicPage: PublicPage | null =
     path === '/about' ? 'ABOUT' :
@@ -7149,16 +7110,4 @@ function App() {
       )}
     </main>
   );
-}
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js');
-  });
 }

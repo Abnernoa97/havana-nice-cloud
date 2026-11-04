@@ -6,7 +6,8 @@ import { resolve, dirname } from 'node:path';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => readFileSync(resolve(root, path), 'utf8');
-const main = read('src/main.tsx');
+const main = read('src/app/App.tsx');
+const bootstrap = read('src/app/main.tsx');
 const index = read('index.html');
 
 test('first React modularization uses real feature and navigation owners without shadow copies', () => {
@@ -14,8 +15,8 @@ test('first React modularization uses real feature and navigation owners without
   assert.equal(existsSync(resolve(root, 'src/components/navigation/history.ts')), true);
   assert.equal(existsSync(resolve(root, 'src/gallery-paths.ts')), false);
   assert.equal(existsSync(resolve(root, 'src/navigation-history.ts')), false);
-  assert.match(main, /from '\.\/features\/gallery\/paths';/);
-  assert.match(main, /from '\.\/components\/navigation\/history';/);
+  assert.match(main, /from '\.\.\/features\/gallery\/paths';/);
+  assert.match(main, /from '\.\.\/components\/navigation\/history';/);
   for (const path of ['src/features/gallery/paths.ts', 'src/components/navigation/history.ts']) {
     const body = read(path);
     assert.match(body, /export function /);
@@ -26,9 +27,9 @@ test('first React modularization uses real feature and navigation owners without
 
 test('Gallery and Media pure helpers have unique owners and no old copies', () => {
   const files = [
-    ['src/gallery-catalog-pure.ts', 'src/features/gallery/catalog.ts', "from './features/gallery/catalog'"],
-    ['src/folder-drag-order.ts', 'src/features/gallery/drag-order.ts', "from './features/gallery/drag-order'"],
-    ['src/media-utilities.ts', 'src/features/media/utilities.ts', "from './features/media/utilities'"],
+    ['src/gallery-catalog-pure.ts', 'src/features/gallery/catalog.ts', "from '../features/gallery/catalog'"],
+    ['src/folder-drag-order.ts', 'src/features/gallery/drag-order.ts', "from '../features/gallery/drag-order'"],
+    ['src/media-utilities.ts', 'src/features/media/utilities.ts', "from '../features/media/utilities'"],
   ];
   for (const [oldFile, currentFile, appImport] of files) {
     assert.equal(existsSync(resolve(root, oldFile)), false, 'Old file must be deleted: ' + oldFile);
@@ -41,16 +42,22 @@ test('Gallery and Media pure helpers have unique owners and no old copies', () =
   }
 });
 
-test('transition retains one real bootstrap and all 38 approved CSS imports in exact order', () => {
-  assert.match(index, /src="\/src\/main\.tsx"/);
-  assert.equal((main.match(/\bcreateRoot\(/g) || []).length, 1, 'One React root');
-  assert.equal((main.match(/navigator\.serviceWorker\.register\(/g) || []).length, 1, 'One SW registration');
-  assert.equal((main.match(/^import '\.\/styles\/[^']+\.css';$/gm) || []).length, 38, 'Do not drop or reorder CSS during React migration');
-  assert.equal((main.match(/addEventListener\(['"]popstate['"]/g) || []).length, 1, 'Single browser back owner');
-  assert.equal((main.match(/removeEventListener\(['"]popstate['"]/g) || []).length, 1, 'Single back cleanup');
-  assert.equal((main.match(/new URL\('\.\/features\/ai\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2, 'AI worker relative sources intact');
-  assert.equal(existsSync(resolve(root, 'src/app/main.tsx')), false, 'Do not create duplicate bootstrap placeholders');
-  assert.equal(existsSync(resolve(root, 'src/app/App.tsx')), false, 'Do not fake the App extraction with a stub');
+test('one real separated App and bootstrap retain 38 CSS imports, one root and one SW', () => {
+  assert.match(index, /src="\\/src\\/app\\/main\\.tsx"/);
+  assert.equal(existsSync(resolve(root, 'src/main.tsx')), false, 'Original combined entry must be deleted');
+  assert.equal(existsSync(resolve(root, 'src/app/main.tsx')), true);
+  assert.equal(existsSync(resolve(root, 'src/app/App.tsx')), true);
+  assert.match(main, /export default function App\\(\\)/);
+  assert.match(bootstrap, /import App from '\\.\\/App'/);
+  assert.equal((bootstrap.match(/\\bcreateRoot\\(/g) || []).length, 1, 'Exactly one React root');
+  assert.equal((main.match(/\\bcreateRoot\\(/g) || []).length, 0, 'The feature composition must not bootstrap again');
+  assert.equal((bootstrap.match(/navigator\\.serviceWorker\\.register\\(/g) || []).length, 1);
+  assert.equal((main.match(/navigator\\.serviceWorker\\.register\\(/g) || []).length, 0);
+  assert.equal((bootstrap.match(/^import '\\.\\.\\/styles\\/[^']+\\.css';$/gm) || []).length, 38, 'Preserve source CSS cascade');
+  assert.equal((main.match(/^import .*\\.css';$/gm) || []).length, 0, 'No second CSS imports in App');
+  assert.equal((main.match(/addEventListener\\(['"]popstate['"]/g) || []).length, 1);
+  assert.equal((main.match(/removeEventListener\\(['"]popstate['"]/g) || []).length, 1);
+  assert.equal((main.match(/new URL\\('\\.\\.\\/features\\/ai\\/ai-similarity\\.worker\\.ts', import\\.meta\\.url\\)/g) || []).length, 2);
 });
 
 test('backend and native Android remain outside the React-only change', () => {
@@ -69,9 +76,9 @@ test('service owners keep a single diagnostics, counters and resource observer i
     assert.equal(existsSync(resolve(root, newPath)), true, 'Missing service owner: ' + newPath);
     assert.doesNotMatch(read(newPath), /^export \* from /m, 'No proxy/compatibility shim');
   }
-  assert.ok(main.includes("from './services/cloud-activity'"));
-  assert.ok(main.includes("from './services/cloud-diagnostics'"));
-  assert.ok(main.includes("from './services/gallery-resource-telemetry'"));
+  assert.ok(main.includes("from '../services/cloud-activity'"));
+  assert.ok(main.includes("from '../services/cloud-diagnostics'"));
+  assert.ok(main.includes("from '../services/gallery-resource-telemetry'"));
   assert.equal((main.match(/\bobserveGalleryMediaResources\(/g) || []).length, 1, 'Only one resource observer instance');
   assert.equal((main.match(/\binstallCloudDiagnostics\(/g) || []).length, 1, 'Only one diagnostics installation');
 });
@@ -93,11 +100,11 @@ test('one real AI feature owns semantic search, inference workers and pure revie
     assert.doesNotMatch(read(newPath), /^export \* from /m, 'No wrapper allowed');
   }
   const semantic = read('src/features/ai/SemanticSearch.tsx');
-  assert.ok(main.includes("from './features/ai/SemanticSearch'"));
+  assert.ok(main.includes("from '../features/ai/SemanticSearch'"));
   assert.ok(semantic.includes("new URL('./semantic-search.worker.ts', import.meta.url)"));
   assert.ok(semantic.includes("from '../offline/engine'"));
   assert.ok(semantic.includes("import '../../styles/ai/semantic-search.css'"));
-  assert.equal((main.match(/new URL\('\.\/features\/ai\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
+  assert.equal((main.match(/new URL\('\.\.\/features\/ai\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
   assert.ok(read('src/features/ai/semantic-search.worker.ts').includes("const DB_NAME = 'hn_semantic_visual_search_v1'"));
   assert.ok(read('src/features/media/native-video-cache-recovery.ts').includes("NATIVE_VIDEO_OFFLINE_OPEN_STORAGE = 'hn-native-video-offline-open-v1'"));
 });
@@ -448,7 +455,7 @@ test('single offline IndexedDB and Cache Storage engine owns old database withou
   assert.match(engine,/export async function clearOfflinePhotoCopies/);
   assert.match(engine,/export async function removeConfirmedDeletedOfflineCopies/);
   assert.match(engine,/export async function storeOfflineCacheCopyWithRollback/);
-  assert.match(main,/from '\.\/features\/offline\/engine'/);
+  assert.match(main,/from '\.\.\/features\/offline\/engine'/);
   assert.match(read('src/features/offline/OfflineProfileSection.tsx'),/from '\.\/engine'/);
   assert.match(read('src/local-first-cache.ts'),/from '\.\/features\/offline\/engine'/);
   assert.match(read('src/features/offline/guard.ts'),/from '\.\/engine'/);
@@ -464,8 +471,8 @@ test('offline guard and scheduling logic have exactly one actual feature owner',
     assert.ok(existsSync(resolve(root,newPath)),'real owner: '+newPath);
     assert.doesNotMatch(read(newPath),/^export \* from /m);
   }
-  assert.match(main,/from '\.\/features\/offline\/guard'/);
-  assert.match(main,/from '\.\/features\/offline\/coordination'/);
+  assert.match(main,/from '\.\.\/features\/offline\/guard'/);
+  assert.match(main,/from '\.\.\/features\/offline\/coordination'/);
   assert.match(read('src/features/offline/guard.ts'),/canSkipPreparedAutoPhotoSync/);
   assert.match(read('src/features/offline/coordination.ts'),/canStartAutomaticOfflineSync/);
 });
