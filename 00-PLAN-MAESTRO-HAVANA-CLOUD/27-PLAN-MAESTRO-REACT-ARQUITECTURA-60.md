@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia de inicio:** Cloudflare Worker **491**; **versión actualmente publicada: 497**. Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado verificado actual:** **24/60 pasos** (01–15, 17, 20, 21, 22, 23, 26, 28, 29 y 33). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
+**Estado verificado actual:** **30/60 pasos** (01–15, 17, 20–24, 26–29, 32–34 y 38–39). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -107,13 +107,13 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 - [x] **21. Extraer `GalleryThumbnail` con props tipadas y carga/cleanup equivalentes.
 - [x] **22. Extraer listados de álbumes, cuadrícula, tarjetas, búsqueda y vistas Samsung One UI.
 - [x] **23. Separar menús de carpetas y sheets sin duplicar lógica de selección.
-- [ ] **24. Integrar drag/drop y ordenamiento en `features/gallery/` sin esperar una red para el primer movimiento.
+- [x] **24. Integrar drag/drop y ordenamiento en `features/gallery/` sin esperar una red para el primer movimiento.
 - [ ] **25. Verificar selección múltiple, búsqueda y vistas en PWA/Android/iPhone con capturas y navegación.
 
 ### Fase 06 — 06 · Visor, video y medios
 
 - [x] **26. Extraer `ViewerPhotoSurface` a `features/viewer/` sin cambiar gestos, zoom ni URLs.
-- [ ] **27. Separar estado/control del visor, overlays y pantalla completa conservando un historial único.
+- [x] **27. Separar estado/control del visor, overlays y pantalla completa conservando un historial único.
 - [x] **28. Mantener caché de video, posters, formatos y diagnóstico en `features/media/` sin duplicar reproductores.
 - [x] **29. Preservar Worker de IA y rutas relativas correctas tras mover componentes que lo invocan.
 - [ ] **30. Verificar foto/video real, zoom, scroll-snap, botón Atrás y recuperación de conexión; CI y QA física.
@@ -121,17 +121,17 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 ### Fase 07 — 07 · Perfil, Papelera, IA
 
 - [ ] **31. Mover la pantalla y tarjetas de Perfil a `features/profile/`; conservar sesión y cuotas.
-- [ ] **32. Mover lista, visor y confirmación de borrado definitivo a `features/trash/` sin cambiar endpoints.
+- [x] **32. Mover lista, visor y confirmación de borrado definitivo a `features/trash/` sin cambiar endpoints.
 - [x] **33. Trasladar búsqueda semántica/worker/fingerprints a `features/ai/` manteniendo su ciclo de vida.
-- [ ] **34. Aislar gestión de duplicados en `features/duplicates/` sin alterar selección ni borrado.
+- [x] **34. Aislar gestión de duplicados en `features/duplicates/` sin alterar selección ni borrado.
 - [ ] **35. Revisar z-index, colores, fondo y navegación de los cuatro módulos con visual QA.
 
 ### Fase 08 — 08 · Offline, Drive y piezas compartidas
 
 - [ ] **36. Ubicar pantalla y ajustes de offline en `features/offline/` sin reiniciar datos.
 - [ ] **37. Ubicar UI de cuentas, permisos y sincronización en `features/drive/` manteniendo OAuth y acciones.
-- [ ] **38. Mover solo componentes realmente reutilizados a `components/common/` (diálogos, estados, etc.).
-- [ ] **39. Aislar controles visibles de navegación en `components/navigation/` sin doble manejo de Atrás.
+- [x] **38. Mover solo componentes realmente reutilizados a `components/common/` (diálogos, estados, etc.).
+- [x] **39. Aislar controles visibles de navegación en `components/navigation/` sin doble manejo de Atrás.
 - [ ] **40. Probar Auth, Drive, Perfil, Papelera, IA, Offline y navegación de ida/vuelta.
 
 ### Fase 09 — 09 · Un solo App y un solo arranque
@@ -313,40 +313,49 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - **Métricas:** `src/main.tsx` de 8,232 a **7,942 líneas** (−290, al extraer JSX y responsabilidades), sin afirmar mejoría de carga; CSS `index-C_0pl5JT.css` hash conservado, JS de nuevo empaquetado `index-BVqdfJTB.js` (447.50 KB / 132.54 gzip).
 - **Producción NO DEPLOY:** Worker 497 sigue como última versión publicada verificada; Android 1.1.13 intacto. QA física Samsung/iPhone y retención offline 24/48/72 h no se certifican desde CI. **Próximo paso 24: trasladar y comprobar motor de drag/drop/reordenamiento sin duplicaciones**. Próximo corte de publicación: 30/60.
 
-## React · Extracción de controles compartidos y navegación · pendiente CI
+## React · Extracción de controles compartidos y navegación · CI aprobada
 
 - **39:** `src/components/navigation/CloudBottomDock.tsx` contiene el `nav.bottomDock` real, con iconos, clases, etiquetas y orden originales; App conserva todos los callbacks y único historial.
 - **38:** `src/components/common/CloudStatus.tsx` tiene **cinco consumidores reales** en la shell (errores de subida nativa, aviso offline y tres avisos Drive). Es un componente verdaderamente compartido, no una carpeta vacía ni un shim.
 - Las dos extracciones retiran sus implementaciones JSX previas de `src/main.tsx`. El contador no se cambia hasta CI verde y evidencia de regresiones.
 
-## React · Visor: control visible, fullscreen y detalles separados · pendiente CI
+## React · Visor: control visible, fullscreen y detalles separados · CI aprobada
 
 - `features/viewer/ViewerControls.tsx`: `ViewerTopBar`, `ViewerTimeline` y `ViewerBottomActions`, con iconos/etiquetas originales, reproducción/seek y callbacks al único App.
 - `features/viewer/ViewerScreenFrame.tsx`: mismo único dialog fullscreen sin DOM adicional; `ViewerDetailsSheet.tsx`: hoja de detalles original con metadatos, foto/video y cierre del historial en App.
 - Se retiraron los antiguos árboles JSX de `src/main.tsx`; sigue intacto el visor de gestos, player, scroll-snap y `viewerVideoRefs`. Falta CI antes de marcar paso 27.
 
-## React · Duplicados extraído a dueño único · pendiente CI
+## React · Duplicados extraído a dueño único · CI aprobada
 
 - `features/duplicates/DuplicatesScreen.tsx` contiene la pantalla completa de duplicados exactos, selección de cuál copia conservar, conteo de espacio recuperable, lista y mensajes de seguridad. Se retiró el JSX antiguo del `main.tsx`.
 - `features/duplicates/types.ts` es el dueño único de `DuplicateGroupItem`, `DuplicateGroup` y `DuplicateScanResponse`; toda la eliminación/Drive y actualización permanece en App mediante callbacks. No se borraron datos ni se modificaron endpoints.
 - Se añade prueba de no duplicación y de callbacks de selección/conservación; CI pendiente antes de cerrar paso 34.
 
-## React · Papelera: tres componentes físicos extraídos · pendiente CI
+## React · Papelera: tres componentes físicos extraídos · CI aprobada
 
 - `features/trash/TrashMediaList.tsx` contiene el listado Samsung One UI con selección, miniaturas autorizadas, escala y gestos de toque prolongado; App conserva la selección y el clic suprimido.
 - `features/trash/TrashViewer.tsx` es el único visor foto/video de Papelera con controles restaurar/borrar, mismo endpoint y roles accesibles.
 - `features/trash/TrashPermanentSheet.tsx` es la confirmación de eliminación irreversible con cálculo exacto y bloqueo mientras procesa. Todas las mutaciones, checks HTTP y rutas siguen en App, nunca en los componentes.
 - Prueba de arquitectura añadida, sin despliegue de Worker. CI requerida para cerrar el paso 32.
 
-## React · Paso 24 · Arrastre real de álbumes y archivos en feature Galería · pendiente CI
+## React · Paso 24 · Arrastre real de álbumes y archivos en feature Galería · CI aprobada
 
 - `features/gallery/drag-runtime.ts` es propietario real del frame de arrastre media/folder: hit-testing en DOM, zona de agrupación, movimiento de ghost con GPU, scroll automático por bordes y actualización de destinos.
 - `features/gallery/GalleryDragGhosts.tsx` aloja los dos previews reales con sus mismas clases y estilos; el ghost de carpeta **clona los nodos existentes** sin iniciar una segunda lectura offline. Los fotogramas conservan el RAF existente y no esperan respuesta HTTP.
 - `features/gallery/drag-order.ts` sigue calculando orden puro antes/después; App retiene refs, persistencia de cambios y filtros offline con una sola ruta de peticiones.
 - Las implementaciones visuales y hit-testing anteriores se borran de `main.tsx` y las pruebas de estructura y drag histórico se adaptan a propietarios reales. Paso 24 se marca solo tras CI verde.
 
-## React · Estado real del visor en hook único · pendiente CI
+## React · Estado real del visor en hook único · CI aprobada
 
 - `features/viewer/useViewerState.ts` aloja ahora el estado real del visor (índice/ventana, zoom, reproducción, tiempo/duración, visibilidad de controles y panel de detalles) más sus refs de carrusel, video y scroll-snap.
 - `src/main.tsx` importa el hook una sola vez en la composición React; fueron **eliminadas las declaraciones de estado/refs anteriores**. No se duplican productores de estado, listeners ni event handlers. React conserva un orden de hooks fijo en cada render.
 - Combinado con `ViewerControls.tsx`, `ViewerScreenFrame.tsx`, `ViewerDetailsSheet.tsx` y `ViewerPhotoSurface.tsx`, el paso 27 ya cubre estado, controles, overlays y pantalla completa. El historial sigue en App; falta CI para marcar paso 27.
+
+## REACT · CORTE VERIFICADO 30/60 — 04 NOV 2026
+
+- **Seis pasos cerrados después de 24/60:** 24 (drag/drop operativo), 27 (visor, estado y chrome), 32 (Papelera), 34 (Duplicados), 38 (componente común realmente reutilizado), 39 (navegación única).
+- **Evidencia final de CI:** [run 41793030399](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41793030399) sobre el commit [4a4bb380](https://github.com/Abnernoa97/havana-nice-cloud/commit/4a4bb380bf4977ca51fba04506818dab6961dd16): **2/2 trabajos SUCCESS, 83/83 pruebas PWA, 0 fallos**. Build PWA y Worker TypeScript, regresiones sintéticas de offline/Drive/cuotas y CSS aprobadas.
+- **Audit de aislamiento:** `main` único, 7 commits de código entre `5cf1ffe` y `4a4bb38`, sin ningún archivo `worker/`, `android/`, `src/styles/`, `public/` o `src/offline/` modificado. CSS empaquetado **idéntico** (`index-C_0pl5JT.css`).
+- **Medidas exactas:** `src/main.tsx` **7,512 líneas**, desde 7,942 en el corte 24 (−430) y desde 9,089 al inicio React (−1,577). El JS build actual es `index-iwpoLZTO.js`, 450.67 kB / 133.84 kB gzip; **no afirmar mejora de velocidad sin QA física**.
+- **Entregado en GitHub, NO DESPLEGADO:** la versión Cloudflare Worker **497** sigue como última producción confirmada. Android **1.1.13** no se toca. Para cualquier publicación se requieren pruebas físicas de menú, drag/drop, visor/zoom/video, Papelera/Duplicados, y un rollback verificable; las casillas **25 y 30** del plan que exigen QA en dispositivos permanecen abiertas.
+- **Próximo foco:** QA física de Samsung/iPhone y continuidad de limpieza React sin migrar datos offline ni borrar las fotos originales. <Link a documentación del corte> `35-REACT-CORTE-30-DE-60.md`.

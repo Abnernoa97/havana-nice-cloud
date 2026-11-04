@@ -62,3 +62,13 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 - `features/gallery/CreateFolderSheet.tsx`: único formulario de creación y cierre por fondo, mantiene autoFocus.
 - `features/gallery/DeleteMediaSheet.tsx`: confirmación de borrado a Papelera, sin mover callbacks de API fuera de App.
 - Pruebas de propietarios, CSS, offline/Drive y render sintético: CI [41790427801](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41790427801) 2/2 SUCCESS y 77/77 pruebas PWA. **Worker 497, APK y datos permanecen sin despliegue ni migraciones.**
+
+## React · Corte 30/60 (2026-11-04): seis módulos más comprobados
+
+- `components/navigation/CloudBottomDock.tsx`: menú inferior real con una sola lógica de historial en App (paso 39).
+- `components/common/CloudStatus.tsx`: cinco avisos existentes comparten un mismo componente DOM; sin shells vacíos (paso 38).
+- `features/viewer/useViewerState.ts`, `ViewerControls.tsx`, `ViewerScreenFrame.tsx` y `ViewerDetailsSheet.tsx`: único estado de índice, zoom, duración, visibilidad, refs video y carrusel; callbacks sensibles en App (paso 27).
+- `features/trash/TrashMediaList.tsx`, `TrashViewer.tsx`, `TrashPermanentSheet.tsx`: lista, vista y borrado definitivo con endpoints originales; mutaciones en App (paso 32).
+- `features/duplicates/DuplicatesScreen.tsx` y `types.ts`: un solo centro de duplicados exactos, elección de copia conservada y DTOs únicos (paso 34).
+- `features/gallery/drag-runtime.ts` y `GalleryDragGhosts.tsx`: frames reales de arrastre y previews con mismo algoritmo, RAF y umbrales de agrupación; persistencia en App (paso 24).
+- Audit CI [41793030399](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41793030399): 83/83 pruebas, 2/2 jobs, CSS hash igual. `src/main.tsx` 7,512 líneas; las 38 importaciones CSS permanecen en orden. Worker 497 activo, cambios solo preparados en GitHub hasta QA física.
