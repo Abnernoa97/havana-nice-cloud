@@ -50,7 +50,7 @@ assert(flow.includes("recordDiagnosticAction('offlineAutoSyncSkippedReady')"),
   'record anonymous local skip without network telemetry');
 assert(flow.includes('const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal);'),
   'original engine must remain available for missing/stale copies');
-const engine=readFileSync('src/offline.ts','utf8');
+const engine=readFileSync('src/features/offline/engine.ts','utf8');
 const run=engine.slice(engine.indexOf('export async function runOfflinePhotoSync('),
   engine.indexOf('export async function clearOfflinePhotoCopies('));
 assert(run.includes('lastSyncedAt: null'), 'new sync attempt must invalidate old completion stamp');

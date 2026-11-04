@@ -5,7 +5,7 @@ import test from 'node:test';
 
 // Execute the actual canonical offline.ts helper, with synthetic Cache Storage.
 // No accounts, browser IndexedDB, Drive, worker deployments or private photos.
-const source = readFileSync(new URL('../src/offline.ts', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/features/offline/engine.ts', import.meta.url), 'utf8');
 const js = stripTypeScriptTypes(source, {mode:'strip'});
 const {storeOfflineCacheCopyWithRollback, limitedImageBlob, planOfflineReconciliation, isPreparedOfflineReceipt, accountedOfflineReceiptBytes} = await import(
   'data:text/javascript;base64,' + Buffer.from(js).toString('base64')

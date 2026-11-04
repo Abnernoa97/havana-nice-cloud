@@ -73,7 +73,7 @@ assert(effect.includes('queueOfflinePhotoSync(true);'));
 const offlineView=readFileSync('src/features/offline/OfflineProfileSection.tsx','utf8');
 assert(source.includes('onSync={() => queueOfflinePhotoSync()}') && offlineView.includes('onClick={onSync}'),
   'manual user initiated offline sync stays wired from the single Offline view to App');
-const unchanged=readFileSync('src/offline.ts','utf8');
+const unchanged=readFileSync('src/features/offline/engine.ts','utf8');
 assert(unchanged.includes('export async function runOfflinePhotoSync('));
 const guard=readFileSync('src/offline-sync-coordination.ts','utf8');
 assert(!/fetch\s*\(|caches\.delete|cache\.put|indexedDB|googleStore|ctx\.storage/.test(guard),

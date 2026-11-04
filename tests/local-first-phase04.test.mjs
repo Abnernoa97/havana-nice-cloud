@@ -105,7 +105,7 @@ const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
 const thumbnail=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
 const backend=readFileSync('worker/index.ts','utf8');
 const sw=readFileSync('public/sw.js','utf8');
-const offlineCode=readFileSync('src/offline.ts','utf8');
+const offlineCode=readFileSync('src/features/offline/engine.ts','utf8');
 const native=readFileSync('android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt','utf8');
 assert(viewer.includes("readLocalPhotoObjectUrl(item, 'preview', access)"));
 assert(viewer.includes('src={previewSrc}'));
