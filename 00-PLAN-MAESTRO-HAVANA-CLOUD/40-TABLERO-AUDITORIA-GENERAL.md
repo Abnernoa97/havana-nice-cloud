@@ -7,15 +7,15 @@
 
 ## Progreso verificado
 
-**17/30 acciones cerradas (56.7 %). 13 pendientes.** Esto mide el checklist de esta auditoría, **no** el grado de perfección de toda la aplicación.
+**20/30 acciones cerradas (66.7 %). 10 pendientes.** Esto mide el checklist de esta auditoría, **no** el grado de perfección de toda la aplicación.
 
 | Bloque | Cierre | Progreso |
 |---|---:|---|
 | A · Base estable | 5/5 | █████ |
-| B · Residuos y dependencias | 4/5 | ████░ |
+| B · Residuos y dependencias | 5/5 | █████ |
 | C · Cachés y Offline | 4/5 | ████░ |
 | D · React y CSS | 1/5 | █░░░░ |
-| E · Worker y Android | 1/5 | █░░░░ |
+| E · Worker y Android | 3/5 | ███░░ |
 | F · Aceptación final | 2/5 | ██░░░ |
 
 ## Cómo se cierra una acción
@@ -54,7 +54,7 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 
 - [x] **06. Comprobar módulos TS/TSX alcanzables, imports y ciclos en React.** ✅ CERRADO — [auditor](../scripts/react-import-audit.mjs): 73/73 ejecutables, 0 candidatos huérfanos, 171 referencias, 0 ciclos; [CI](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41921190545)
 - [x] **07. Comprobar estructura de `src/`, archivos vacíos y duplicados idénticos.** ✅ CERRADO — [auditor](../scripts/src-layout-audit.mjs): 116 archivos, 28 carpetas, 0 vacíos, 0 duplicados exactos
-- [ ] **08. Analizar exports/funciones/variables/ramas internas sin consumidores demostrables.** ⬜ PENDIENTE — TypeScript encontró 8 declaraciones sin lectura, retiradas las 8 tras CI. Falta revisar ramas condicionales y consumidores dinámicos, por eso esta acción permanece abierta. [Auditor](../scripts/react-import-audit.mjs)
+- [x] **08. Analizar exports/funciones/variables/ramas internas sin consumidores demostrables.** ✅ CERRADO (alcance estático) — grafo completo 73/73 módulos ejecutables, 170 imports locales, sin huérfanos ni ciclos; TypeScript `noUnusedLocals`, `allowUnreachableCode=false` y `allowUnusedLabels=false` reportó 0 declaraciones/ramas muertas en PWA y Worker tras retirar 8 residuos. Consumidores dinámicos quedan protegidos por suites de regresión; ninguna prueba estática garantiza absolutamente todos los caminos físicos. [Auditor](../scripts/react-import-audit.mjs), [CI 41927694239](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41927694239).
 - [x] **09. Identificar responsabilidades lógicas repetidas, efectos, listeners, temporizadores y limpieza de recursos.** ✅ CERRADO — 16 pares de listeners en `App.tsx`: 16 altas/16 bajas; 5 intervalos con limpieza; intervalos Drive, Offline y reconexión cumplen fines diferentes. Tres caminos de fallback de miniaturas en Worker comparten lógica a consolidar en acción 22. [App](../src/app/App.tsx), [Worker](../worker/index.ts). Auditoría estática, no prueba de memoria Android.
 - [x] **10. Eliminar únicamente código muerto confirmado, con regresiones y equivalencia funcional.** ✅ CERRADO — retirados seis imports/declaraciones sin consumidores y dos hooks `useState` sin setters; en sus usos se conservaron `false` y `null` literalmente, sin cambiar visual ni API. [Commits 46a2935](https://github.com/Abnernoa97/havana-nice-cloud/commit/46a2935964a5c9ee773d6c6771ee5690fcce5465) y [359e0d0](https://github.com/Abnernoa97/havana-nice-cloud/commit/359e0d03b3a785bd4c56aa9bbbd38b95ff640530). [CI 41924919000](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41924919000): 2/2 SUCCESS en reintento tras incidencia de arranque de Chromium.
 
@@ -77,9 +77,9 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 ## E · WORKER Y ANDROID
 
 - [x] **21. Mapear responsabilidades y rutas del `worker/index.ts` (API, auth, Google Drive, multimedia).** ✅ CERRADO (mapa, sin mover API) — `GoogleAccountStore` Durable Object aprox. líneas 161–800; sesión y OAuth aprox. 803–1120; rutas `/api/auth`,`/api/bootstrap` y carpetas aprox. 1126–1670; Papelera/duplicados aprox. 1670–2230; descargas/miniaturas aprox. 2238–2520; sincronización/subida Drive aprox. 2526–3150; OAuth callback aprox. 3152–3276. Tres fallbacks de miniatura repetidos pasan a #22 y clave/invalidación al #23. [Worker](../worker/index.ts).
-- [ ] **22. Consolidar los dos bloques repetidos de recuperación de miniaturas solo tras pruebas.** ⬜ PENDIENTE — Pendiente: pruebas de casos de Papelera y errores Drive
+- [x] **22. Consolidar los dos bloques repetidos de recuperación de miniaturas solo tras pruebas.** ✅ CERRADO — realmente eran **tres ramas de fallback idénticas**, ahora delegan a una sola función `legacyTrashedImageFallback` en el mismo endpoint y preservan tipo MIME, estado 200, cabecera `LEGACY-ORIGINAL` y `cache-control: private, max-age=3600`. [Commit 3841cc9](https://github.com/Abnernoa97/havana-nice-cloud/commit/3841cc9f94684d553a605180d248a45f8016ca8d), [prueba contractual](../tests/cloudflare-core-contracts.test.mjs), [CI 41927694239](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41927694239) 2/2, 130 pruebas históricas.
 - [ ] **23. Auditar y simplificar lecturas, invalidación y cuotas sin variar credenciales ni API.** ⬜ PENDIENTE — Pendiente: mediciones y contratos
-- [ ] **24. Evaluar experimento temporal HEVC y recuperación del caché Media3 sin romper el visor.** ⬜ PENDIENTE — Pendiente: test Android; todavía tiene consumidores
+- [x] **24. Evaluar experimento temporal HEVC y recuperación del caché Media3 sin romper el visor.** ✅ CERRADO (evaluación, no retiro) — `video-web-probe.ts` restringe WebView al único archivo `20260726_125627.mp4`; `native-video-cache-recovery.ts` solo crea una URL estable de recuperación para aperturas previas offline, sin borrar bytes ni cambiar origen, máximo 32 claves locales. Se mantienen ambos porque existen consumidores; verificación sintética en [single-web-video-probe](../tests/single-web-video-probe.test.mjs) y [native-video-cache-recovery](../tests/native-video-cache-recovery.test.mjs). **QA real Android y decisión de retirar excepción se mantienen pendientes #25.**
 - [ ] **25. Revisar Android 1.1.13 de referencia frente a configuración 1.1.15, subida/descarga y compatibilidad.** ⬜ PENDIENTE — Pendiente: QA nativa independiente, sin reinstalar
 
 ## F · LIMPIEZA FINAL Y ACEPTACIÓN
@@ -110,9 +110,11 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 
 ## Última actividad
 
+- **2026-11-04 · corte 20/30 VALIDADO (aún sin promoción):** #08 alcance estático sin huérfanos/ramas inalcanzables; #22 tres fallbacks de miniatura consolidados; #24 diagnóstico de video evaluado sin retirar excepción. [CI 41927694239](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41927694239) 2/2 SUCCESS, 130 históricos/0 fallos. SW de actualización segura también incluido. Código base `b066bf9a2`; no declarar despliegue hasta consultar tráfico real.
+
 - **2026-11-04 · avance 17/30:** siete auditorías/documentaciones verificadas (12,13,14,16,21,26,27); SW corregido con pruebas, cachés inventariadas, rutas y ramas clasificadas. Sin nuevo deploy. 
 - **2026-11-04 · Corte 10/30 PUBLICADO, 22:28:08 UTC:** Worker 564 al 100 %, versión `37be32b5-8a19-4809-8a51-3d45e3a8a6a9`, deployment `67edbdfc-c9b7-435f-b443-0fa2725ab2f8`. Código publicado [359e0d0](https://github.com/Abnernoa97/havana-nice-cloud/commit/359e0d03b3a785bd4c56aa9bbbd38b95ff640530), Cloudflare Build `01918682-0cf8-40fd-94fb-5f325dbaf48a` SUCCESS, [CI 41924919000](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41924919000) 2/2 SUCCESS (reintento de Chromium por problema de arranque del runner). Backend `script.etag`, configuración de ejecución y siete bindings idénticos al Worker 559. CSS hash idéntico `index-Cs0P8GRE.css`; JS React nuevo `index-J_iY28kC.js`, con dos hooks inertes retirados. **Rollback inmediato: Worker 559**, versión `c575047d-b1cf-4af5-b3b7-ff6bdbb86365`, deployment `9e7ce7b7-f90f-4ec4-b0ca-1a91bdc3bf2b`. QA física de teléfonos pendiente, sin instalar APK ni limpiar cachés. Las acciones 09 y 10 cerraron; la 08 sigue abierta para ramas condicionales y consumidores dinámicos.
 - **2026-11-04:** auditor de imports ampliado para alcance estático. [Commit cdcf9a7](https://github.com/Abnernoa97/havana-nice-cloud/commit/cdcf9a714425d2c42e016ec3b14af1480991b144). [CI 41921190545](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41921190545): 2/2 SUCCESS, sin deploy. Resultado: 73 módulos ejecutables alcanzables y 0 huérfanos.
 - **2026-11-04:** inventario de siete capas de caché agregado al [documento de entrada](00-LEER-PRIMERO.md).
 
-**Siguiente acción operativa: #08 y #22–#23, luego coordinación React #17–#19. Progreso 17/30; próximo hito de publicación a partir de 20/30 con CI y QA. Worker 564 sigue último deploy comprobado.**
+**Siguiente acción operativa: #23 (invalidación de miniaturas del borde) y #17–#19 (separación real de coordinación React). Avance 20/30; segundo corte preparado, registrar deployment verificado antes de marcar PUBLICADO.**
