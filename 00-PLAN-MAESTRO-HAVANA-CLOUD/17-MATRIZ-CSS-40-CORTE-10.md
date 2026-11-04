@@ -61,6 +61,15 @@
 
 En una muestra de 16 hojas CSS se contaron 346 usos de `!important` y 15 selectores presentes en tres o más archivos. Estas cifras detectan conflictos potenciales, **no prueban basura**. Las capas `gallery-core`, `core-polish-02`, `core-polish-03` y `one-ui-gallery` requieren comparación de cascada antes de retirar declaraciones.
 
+## Publicación real del primer corte · Worker 465
+
+- **Despliegue confirmado**: Worker **465 al 100 %** (Cloudflare deployment `0ff806c4-aa6d-49c1-9cd0-5b3219554e39`, creado 2026-11-04T02:36:12Z).
+- **Fuente de código compilado**: commit `40fc51714a0e678f100ec66e2c2b0d29c17b9327`; CI [41761014713](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41761014713) **2/2 SUCCESS** y Cloudflare Builds `success`.
+- **Mismo código backend** (etag del Worker idéntico), mismos 7 bindings y misma compatibilidad que 464; solamente se reorganizaron los 3 CSS y sus rutas, sin modificar sus bytes.
+- **Rollback**: Worker **464** (`d8162a48-346a-4cc8-85b0-e31a5a3738b2`) disponible como recuperación.
+- **QA físico pendiente**: verificar Samsung/Android 1.1.13, iPhone PWA y escritorio, incluido modo avión y reconexión. No borrar datos ni caché.
+- **Política de publicación**: siguiente corte previsto al completar **20/60** pasos verificados (no basta sumar commits).
+
 ## Corte 10/60
 
 El corte aplica el código del lote `40fc517` (tres CSS reubicados sin cambiar contenido ni orden; 40 CSS antes y después), siempre que su CI 41761014713 siga aprobada y el build de Cloudflare corresponda exactamente a ese código. El deploy debe conservar bindings y punto de rollback 464. El test físico posterior de Samsung/iPhone no se sustituye por tests sintéticos.
