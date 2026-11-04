@@ -49,6 +49,14 @@ Los tests de Chrome verifican Galería, Visor, video sin un archivo real, zoom C
 
 **Inspección CSS de solo lectura:** 42 archivos físicos, 41 internos en diez carpetas y uno público usado por About/Privacy/Terms. Ninguna copia CSS byte-idéntica ni fichero de generación antigua `core-polish-02/03`. Los candidatos de selector compartido requieren clasificación individual, no borrado masivo.
 
+## 4A · Resultado automatizado adicional, confirmado
+
+- **GitHub Actions [41776125091](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41776125091)** (commit `a8e205be75e5312c2a3c8978ddd420bb58ecf199`): **2/2 SUCCESS**, **64/64 tests PWA**, suite extendida offline/Drive/quotas correcta, compilación Vite correcta.
+- En los cuatro escenarios Chrome 500/820/1280 px y 500 px con movimiento reducido, el video sintético mantiene `object-fit:contain`, `display:block`, controles y timeline `position:fixed`; no se han reproducido videos privados/reales.
+- **Contraste sintético calculado:** texto base de Perfil contra su fondo **14.45:1**; botón de cierre blanco del visor contra negro **21:1**. Estas dos medidas **no constituyen una auditoría integral de accesibilidad**.
+- El CSS ejecutable distribuido conserva exactamente `index-C_0pl5JT.css`, **138.31 KB / 24.95 KB gzip**, el mismo bundle del corte 491. La ampliación es **solo de pruebas**, no requiere nueva publicación.
+- **Estado:** ninguna compuerta física cambia a aprobado solo por esta CI. Los diez pasos siguen **pendientes** hasta que exista la evidencia particular definida en la matriz anterior.
+
 ## 5 · Regla de publicación / cierre
 
 El documento de referencia permanece [Plan Maestro CSS de 60 pasos](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md). Mantener el **Worker 491** sin promociones nuevas por cambios de documentación o pruebas sintéticas. Las pruebas que no modifican la aplicación no justifican una nueva versión pública.
