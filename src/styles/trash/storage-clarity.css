@@ -1,0 +1,49 @@
+/* =========================================================
+   HAVANA NICE CLOUD — RECYCLE BIN STORAGE CLARITY
+   ========================================================= */
+
+.trashGalleryInfo {
+  display: grid;
+  gap: 4px;
+  align-items: start;
+}
+
+.trashGalleryInfo > b {
+  color: #384047;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.trashGalleryInfo > span {
+  color: #7f8890;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.trashReclaimAmount {
+  margin: 14px 0 2px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #f2f5f7;
+  text-align: center;
+}
+
+.trashReclaimAmount > span {
+  display: block;
+  color: #8b9298;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.trashReclaimAmount > strong {
+  display: block;
+  margin-top: 5px;
+  color: #2e3439;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+

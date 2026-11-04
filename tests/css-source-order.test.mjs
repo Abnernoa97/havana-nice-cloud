@@ -29,7 +29,8 @@ const cssPaths = [
   'src/styles/media/gallery-viewer.css',
   'src/styles/gallery/folder-actions.css',
   'src/styles/gallery/drag-drop.css',
-  'src/styles/gallery/list-trash.css',
+  'src/styles/gallery/list.css',
+  'src/styles/trash/storage-clarity.css',
   'src/styles/duplicates/core.css',
   'src/styles/duplicates/mobile-layout.css',
   'src/styles/ai/center.css',
@@ -352,7 +353,8 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     './styles/media/gallery-viewer.css',
     './styles/gallery/folder-actions.css',
     './styles/gallery/drag-drop.css',
-    './styles/gallery/list-trash.css',
+    './styles/gallery/list.css',
+    './styles/trash/storage-clarity.css',
     './styles/duplicates/core.css',
     './styles/duplicates/mobile-layout.css',
     './styles/ai/center.css',
@@ -478,7 +480,8 @@ test('Separated gallery interaction modules preserve their original ownership an
   const viewer = read('src/styles/media/gallery-viewer.css');
   const folders = read('src/styles/gallery/folder-actions.css');
   const drag = read('src/styles/gallery/drag-drop.css');
-  const list = read('src/styles/gallery/list-trash.css');
+  const list = read('src/styles/gallery/list.css');
+  const trashClarity = read('src/styles/trash/storage-clarity.css');
   assert.match(menus, /\.galleryViewMenu/);
   assert.match(viewer, /\.photoSurface\.is-zoomed/);
   assert.match(viewer, /prefers-reduced-motion/);
@@ -487,7 +490,7 @@ test('Separated gallery interaction modules preserve their original ownership an
   assert.match(drag, /\.folderDragGhost/);
   assert.match(drag, /\.mediaDragGhost/);
   assert.match(list, /\.contentCollection\.view-list/);
-  assert.match(list, /\.trashGalleryInfo/);
+  assert.match(trashClarity, /\.trashGalleryInfo/);
   assert.ok(cssPaths.indexOf('src/styles/media/gallery-viewer.css') === cssPaths.indexOf('src/styles/gallery/interactions.css') + 1);
 });
 
@@ -521,6 +524,18 @@ test('Base palette has no repeated equivalent background and upload-bar rules', 
   assert.ok(!palette.includes("\n.nativeUploadBar {\n  background: var(--hn-surface) !important;"));
 });
 
+test('Gallery list and trash storage clarity are separated without changing source or cascade', () => {
+  const list = read('src/styles/gallery/list.css');
+  const trash = read('src/styles/trash/storage-clarity.css');
+  assert.match(list, /\.contentCollection\.view-list:not\(\.trashCollection\)/);
+  assert.doesNotMatch(list, /\.trashGalleryInfo|\.trashReclaimAmount/);
+  assert.match(trash, /\.trashGalleryInfo/);
+  assert.match(trash, /\.trashReclaimAmount/);
+  assert.doesNotMatch(trash, /\.contentCollection\.view-list/);
+  assert.ok(cssPaths.indexOf('src/styles/trash/storage-clarity.css') === cssPaths.indexOf('src/styles/gallery/list.css') + 1,
+    'Keep the exact pre-split cascade order even while storing trash rules in trash/');
+});
+
 test('Every CSS file imported by the PWA exists exactly once and only from the recorded source order', () => {
   const main = read('src/main.tsx');
   const imported = [...main.matchAll(/^import '\.\/([^']+\.css)';$/gm)].map(m => 'src/' + m[1]);
@@ -532,7 +547,7 @@ test('Every CSS file imported by the PWA exists exactly once and only from the r
 test('CSS ownership inventory covers every stylesheet without treating dynamic classes as unused', () => {
   const report = auditCssSources();
   assert.ok(report.runtimeSourceCount >= 45, 'Audit must scan all runtime source trees');
-  assert.ok(report.cssFileCount >= 40, 'Audit must scan modular and standalone stylesheets');
+  assert.equal(report.cssFileCount, 41, 'All 40 prior sheets plus the deliberate gallery/trash split must be inventoried');
   assert.equal(report.importedCssCount, report.cssFileCount, 'Every stylesheet must have a consumer');
   assert.deepEqual(report.unreferencedCssFiles, [], 'No unused CSS modules should be left behind');
   assert.deepEqual(report.missingReferencedCssFiles, [], 'Every referenced stylesheet must exist');

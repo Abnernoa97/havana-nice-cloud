@@ -23,12 +23,12 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 2. No agregar archivos `polish-04`, `fix-final` ni sobreescrituras para reparar una regla que deba corregirse desde su origen.
 3. No tratar dos reglas con el mismo selector como duplicadas automáticamente: el contexto `@media`, el orden, la prioridad, `!important`, el estado y las variables CSS determinan qué se aplica.
 4. Los archivos `gallery/core-polish-02.css`, `gallery/core-polish-03.css` y `gallery/one-ui.css` siguen operativos **provisionalmente** hasta completar la consolidación comprobada de la cascada.
-5. `gallery/list-trash.css` todavía mezcla algunos estilos de galería y papelera: se separará únicamente cuando ambos usos estén comprobados.
+5. Los estilos de lista pertenecen a `gallery/list.css` y los de claridad de almacenamiento de Papelera a `trash/storage-clarity.css`, importados consecutivamente para conservar la cascada.
 6. Todo traslado se hace en **un commit atómico**, conservando SHA de blob de CSS cuando solo cambia la ubicación; los imports se actualizan en la misma operación.
 7. Nunca modificar caché de fotos, Service Worker, React funcional, backend, Google Drive ni APK como efecto colateral de una auditoría de CSS.
 8. Antes de eliminar CSS debe existir evidencia de comportamiento equivalente: CSS fuente, cascada calculada, pruebas automáticas y prueba real de pantallas sensibles.
 9. Toda publicación se agrupa en los cortes 10/20/30/40/50/60 del [Plan Maestro](../../00-PLAN-MAESTRO-HAVANA-CLOUD/15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md) y requiere CI y rollback.
-10. **39 CSS internos** en estas 10 subcarpetas más el **CSS público excepcional** = 40. El número de archivos no mide por sí mismo limpieza ni velocidad.
+10. **40 CSS internos** en estas 10 subcarpetas más el **CSS público excepcional** = 41, tras separar la hoja mixta de galería y papelera. El número de archivos no mide por sí mismo limpieza ni velocidad.
 
 ## Auditoría reproducible
 
@@ -38,3 +38,12 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 - La comparación visual real Samsung/iPhone/escritorio sigue siendo una compuerta independiente.
 
 **Estado de este manual:** organización física terminada; consolidación funcional de las reglas repetidas todavía pendiente. No confundir ambos avances.
+
+## Lote 004 · Propiedad exclusiva de papelera
+
+- El antiguo `gallery/list-trash.css` se divide exactamente en `gallery/list.css` y `trash/storage-clarity.css`.
+- Se conserva **`gallery/list.css + trash/storage-clarity.css === contenido íntegro original`**, carácter por carácter, incluidos espacios y declaraciones; sus dos imports quedan en posiciones consecutivas, en el lugar del import anterior.
+- 41 CSS totales: **40 internos** en sus 10 carpetas temáticas y 1 recurso público HTML `public/cloud-info.css`. No es duplicación: la misma hoja se repartió por propietario.
+- La prueba histórica mantiene el **mismo hash canónico de todo el CSS concatenado**. No se ha reescrito una regla visual ni añadido un override.
+- La regla de propiedad de papelera queda correctamente ubicada en `trash/`, no en `gallery/`.
+- CI de fuente, histórico, navegador y Worker obligatoria antes de marcar este lote validado.
