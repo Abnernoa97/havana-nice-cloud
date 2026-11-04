@@ -145,7 +145,7 @@ test('album tile component has the sole gallery album card markup and event wiri
   const types=read('src/features/gallery/types.ts');
   assert.match(types,/export interface FolderRecord/);
   assert.doesNotMatch(main,/interface FolderRecord\s*\{/);
-  assert.equal((main.match(/<GalleryAlbumTile\b/g)||[]).length,1);
+  assert.equal((read('src/features/gallery/GalleryAlbumList.tsx').match(/<GalleryAlbumTile\b/g)||[]).length,1);
   assert.equal((main.match(/samsungAlbumTile/g)||[]).length,0, 'No old album cards left in main');
   assert.match(tile,/data-folder-key=\{folder\.key\}/);
   assert.match(tile,/onPointerDown=\{onPointerDown\}/);
