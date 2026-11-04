@@ -11,6 +11,7 @@ const {requestPersistentOfflineStorage}=await import(
 );
 const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
 const hook=readFileSync(new URL('../src/features/offline/useOfflineStoragePersistence.ts',import.meta.url),'utf8');
+const runtime=readFileSync(new URL('../src/features/offline/useOfflineRuntimeState.ts',import.meta.url),'utf8');
 
 test('unsupported browser storage is a no-op, never an Offline failure',async()=>{
   assert.equal(await requestPersistentOfflineStorage(null),'unavailable');
@@ -48,13 +49,15 @@ test('OS denial or unsupported WebView errors do not break offline library',asyn
     persist:async()=>{throw Error('not-allowed');},
   }),'denied');
 });
-test('App uses one feature hook for startup and enable, with no duplicate direct persist flow',()=>{
-  assert.match(app,/useOfflineStoragePersistence\(\s*auth\?\.authenticated === true && offlinePrefs\?\.enabled === true/s);
+test('App and the Offline state owner preserve one persistence hook without duplicate direct flow',()=>{
+  assert.match(app,/useOfflineRuntimeState<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>\(\s*auth\?\.authenticated === true/s);
+  assert.match(runtime,/useOfflineStoragePersistence\(\s*authenticated && offlinePrefs\?\.enabled === true/s);
   assert.match(app,/requestOfflinePersistence\(\);/);
   assert.doesNotMatch(app,/navigator\.storage\?\.persist\?\.\(/);
   assert.match(hook,/const attempted = useRef\(false\)/);
   assert.match(hook,/if \(attempted\.current\) return/);
   assert.match(hook,/if \(enabled\) requestOnce\(\)/);
   assert.doesNotMatch(hook,/setInterval|addEventListener|caches\.delete|indexedDB\./);
+  assert.doesNotMatch(runtime,/fetch\(|caches\.delete|indexedDB\.|localStorage/);
   assert.doesNotMatch(raw,/caches\.delete|indexedDB\.|fetch\(|localStorage/);
 });
