@@ -7,7 +7,7 @@ import test from 'node:test';
 // havana-cloud-main-ci.yml; this file preserves the previously unique guards.
 
 const backend = readFileSync('worker/index.ts', 'utf8');
-const panel = readFileSync('src/CloudflareUsage.tsx', 'utf8');
+const panel = readFileSync('src/features/profile/CloudflareUsage.tsx', 'utf8');
 
 test('quota refresh changes catalog revision only when account quota changes', () => {
   const start = backend.indexOf("if (url.pathname === '/api/google/accounts/refresh'");
@@ -40,7 +40,7 @@ test('private Cloudflare usage panel stays authenticated and keeps secrets serve
 const main = readFileSync('src/app/App.tsx', 'utf8');
 const semantic = readFileSync('src/features/ai/SemanticSearch.tsx', 'utf8');
 const visualWorker = readFileSync('src/features/ai/semantic-search.worker.ts', 'utf8');
-const diagnostics = readFileSync('src/UnifiedCloudDiagnostics.tsx', 'utf8');
+const diagnostics = readFileSync('src/features/profile/UnifiedCloudDiagnostics.tsx', 'utf8');
 const onnxStage = readFileSync('scripts/stage-onnx-runtime.mjs', 'utf8');
 
 test('AI visual indexing remains user-triggered, avoiding background SQL and thumbnail scans', () => {

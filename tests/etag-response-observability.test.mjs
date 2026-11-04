@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
 const counter = readFileSync(new URL('../src/services/cloud-activity.ts', import.meta.url), 'utf8');
-const report = readFileSync(new URL('../src/UnifiedCloudDiagnostics.tsx', import.meta.url), 'utf8');
+const report = readFileSync(new URL('../src/features/profile/UnifiedCloudDiagnostics.tsx', import.meta.url), 'utf8');
 const region = main.slice(
   main.indexOf("recordCloudActivity('bootstrapRequests');"),
   main.indexOf("if (bootstrapResponse?.status === 304 && verifiedLocalCatalog)")
