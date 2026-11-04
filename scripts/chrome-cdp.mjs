@@ -2,7 +2,7 @@
 // no network outside the explicitly local target under test.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -39,8 +39,17 @@ export async function runChromeDom({url,width=1280,height=900,selector,timeoutMs
   }
   try {
     const started=Date.now();
-    while(!port && !closed && Date.now()-started<5000)await pause(30);
-    assert.ok(port,'Chrome remote debugger missing: '+stderr.slice(-600));
+    while(!port && !closed && Date.now()-started<8000){
+      // On some Linux Chrome wrappers the DevTools banner is redirected.
+      // Chrome also writes the chosen ephemeral port into this profile file.
+      const activePort=join(profile,'DevToolsActivePort');
+      if(existsSync(activePort)){
+        const portNumber=Number(readFileSync(activePort,'utf8').split(/\r?\n/)[0]);
+        if(Number.isInteger(portNumber) && portNumber>0)port=portNumber;
+      }
+      if(!port)await pause(30);
+    }
+    assert.ok(port,'Chrome remote debugger missing (banner and DevToolsActivePort): '+stderr.slice(-600));
     let targets=null;
     for(let i=0;i<60;i++){
       const r=await fetch('http://127.0.0.1:'+port+'/json/list').catch(()=>null);
