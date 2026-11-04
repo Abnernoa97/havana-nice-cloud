@@ -2,7 +2,7 @@
 
 **Proyecto:** `Abnernoa97/havana-nice-cloud` · rama activa `main`  
 **Creado:** 3 de noviembre de 2026 (hora de México)  
-**Estado:** Plan de acción definido; **7/60 pasos de implementación verificados**.  
+**Estado:** Plan de acción definido; **10/60 pasos de implementación verificados**.  
 **Ámbito:** arquitectura visual y CSS; **ningún CSS ha sido modificado, movido, borrado ni publicado por este documento**.
 
 ## Objetivo no negociable
@@ -52,6 +52,15 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - **Pendiente:** completar matriz de consumidores, guardar capturas base multidispositivo, comparar cascada de módulos de galería y QA físico del lote.
 - **Prohibido declarar fase CSS terminada** o descongelar retención offline por el éxito de este primer traslado.
 
+## Corte CSS 010 · Inventario consolidado y primera publicación autorizada por bloques
+
+- **10/60 tareas verificadas**: 01, 03, 04, 05, 06, 07, 08, 09, 10, 14. No marcar 02 (capturas físicas), 11–13, 15–60 antes de ejecutar sus comprobaciones.
+- [Matriz CSS 40/40 y control 10/60](17-MATRIZ-CSS-40-CORTE-10.md): propietarios, consumidores, destinos, pruebas y excepción `public/cloud-info.css` sin uso interno demostrado.
+- El lote 001 ya incorporó en `main` tres hojas CSS bajo `public/`, `drive/` y `offline/` **sin alterar sus bytes ni su orden**. Ninguna regla duplicada de galería fue eliminada todavía.
+- **Política del propietario:** publicar y ensayar en dispositivo por **cada 10 pasos completos** (10, 20, 30, 40, 50, 60). No acumular publicaciones solo por commits; esperar CI, build verificable, paridad y recuperación segura.
+- **Prueba física del corte 010:** abrir galería y visor con internet, comprobar perfil, Drive, páginas públicas y Smart Offline Sync; revisar modo avión y reconexión. No borrar cachés, fotos ni APK 1.1.13.
+- La consolidación de `gallery-core` y `core-polish-02/03` se analizará en el siguiente bloque: **no falsear un 100 % de limpieza por reubicar archivos**.
+
 ## Checklist de ejecución (60 pasos)
 
 ## FASE 01 · Base, alcance y protección
@@ -67,15 +76,15 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - [x] **06.** Auditar los 40 CSS físicos con rutas, hashes, tamaños y número de líneas.
 - [x] **07.** Auditar los 36 imports ordenados de `src/main.tsx`.
 - [x] **08.** Auditar los tres CSS importados por sus propios componentes React.
-- [ ] **09.** Auditar `public/cloud-info.css` y su ruta pública antes de decidir su destino.
-- [ ] **10.** Construir mapa **origen → consumidor → responsable → carpeta final → prueba** para los 40.
+- [x] **09.** Auditar `public/cloud-info.css` y su ruta pública antes de decidir su destino.
+- [x] **10.** Construir mapa **origen → consumidor → responsable → carpeta final → prueba** para los 40.
 
 ## FASE 03 · Clasificación y arquitectura final
 
 - [ ] **11.** Establecer `src/styles/base/` como dueño de tokens, reset y estilos realmente globales.
 - [ ] **12.** Establecer `gallery/`, `media/` y `profile/` con responsabilidades no superpuestas.
 - [ ] **13.** Establecer `trash/`, `duplicates/` y `ai/` con componentes propios.
-- [ ] **14.** Establecer `offline/`, `drive/` y `public/`; documentar excepciones por URL pública.
+- [x] **14.** Establecer `offline/`, `drive/` y `public/`; documentar excepciones por URL pública.
 - [ ] **15.** Separar estilos compartidos de estilos por pantalla; no forzar un CSS único por carpeta.
 
 ## FASE 04 · Duplicados, versiones viejas y cascada
