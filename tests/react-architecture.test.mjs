@@ -98,5 +98,5 @@ test('one real AI feature owns semantic search, inference workers and pure revie
   assert.ok(semantic.includes("import '../../styles/ai/semantic-search.css'"));
   assert.equal((main.match(/new URL\('\.\/features\/ai\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
   assert.ok(read('src/features/ai/semantic-search.worker.ts').includes("const DB_NAME = 'hn_semantic_visual_search_v1'"));
-  assert.ok(read('src/features/media/native-video-cache-recovery.ts').includes('HavanaNative'));
+  assert.ok(read('src/features/media/native-video-cache-recovery.ts').includes("NATIVE_VIDEO_OFFLINE_OPEN_STORAGE = 'hn-native-video-offline-open-v1'"));
 });
