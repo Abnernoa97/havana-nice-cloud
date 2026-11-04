@@ -270,3 +270,20 @@ test('viewer chrome, fullscreen shell and details overlay keep one owner and his
   assert.match(main,/viewerVideoRefs\.current\[viewerMedia\.key\]/);
   assert.doesNotMatch(chrome+details+frame,/history\.|addEventListener\(|\bfetch\(/);
 });
+
+test('duplicates screen and DTO contracts have one real owner without changing which copies are kept', () => {
+  const screen=read('src/features/duplicates/DuplicatesScreen.tsx');
+  const types=read('src/features/duplicates/types.ts');
+  assert.equal((main.match(/<DuplicatesScreen\b/g)||[]).length,1);
+  assert.equal((screen.match(/className="duplicateCenter"/g)||[]).length,1);
+  assert.match(screen,/duplicateKeepKeys\[group\.id\]/);
+  assert.match(screen,/onChooseKeep\(group\.id, item\.key\)/);
+  assert.match(screen,/onMoveCopiesToTrash\(group\)/);
+  assert.match(screen,/duplicateCleaningGroupId === group\.id/);
+  assert.match(screen,/Nada se elimina definitivamente/);
+  assert.match(types,/export interface DuplicateGroupItem/);
+  assert.match(types,/export interface DuplicateScanResponse/);
+  assert.doesNotMatch(main,/interface DuplicateGroup/);
+  assert.match(main,/onMoveCopiesToTrash=\{trashExactDuplicateCopies\}/);
+  assert.doesNotMatch(screen,/\bfetch\(|window\.history|localStorage|addEventListener\(/);
+});

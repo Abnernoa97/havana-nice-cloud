@@ -67,6 +67,8 @@ import ViewerPhotoSurface from './features/viewer/ViewerPhotoSurface';
 import { ViewerTopBar, ViewerTimeline, ViewerBottomActions } from './features/viewer/ViewerControls';
 import ViewerScreenFrame from './features/viewer/ViewerScreenFrame';
 import ViewerDetailsSheet from './features/viewer/ViewerDetailsSheet';
+import DuplicatesScreen from './features/duplicates/DuplicatesScreen';
+import type { DuplicateGroup, DuplicateScanResponse } from './features/duplicates/types';
 import type { MediaRecord, LocalThumbnailPermission } from './features/media/types';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from './features/gallery/drag-order';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from './features/gallery/catalog';
@@ -153,37 +155,6 @@ interface GoogleAccount {
 
 
 
-
-interface DuplicateGroupItem {
-  key: string;
-  remoteId: string;
-  accountId: string;
-  accountEmail: string;
-  name: string;
-  size: number;
-  mimeType: string;
-  folderKey: string | null;
-  uploadedAt: string;
-}
-
-interface DuplicateGroup {
-  id: string;
-  kind: 'exact';
-  count: number;
-  reclaimableBytes: number;
-  items: DuplicateGroupItem[];
-}
-
-interface DuplicateScanResponse {
-  engine: string;
-  groups: DuplicateGroup[];
-  enriched: number;
-  remaining: number;
-  checked: number;
-  total: number;
-  duplicateFiles: number;
-  reclaimableBytes: number;
-}
 
 interface AiQualityItem {
   item: MediaRecord;
@@ -7025,129 +6996,21 @@ function App() {
         <section className="profileScreen galaxyProfileScreen" aria-label="Perfil y almacenamiento">
           <div className="profileContent galaxyProfileContent">
             {showDuplicates ? (
-              <section className="duplicateCenter" aria-label="Duplicados">
-                <header className="duplicateCenterHeader">
-                  <button
-                    className="galleryBack"
-                    onClick={() => closeHistoryLayer('hnDuplicates', () => setShowDuplicates(false))}
-                    aria-label="Volver a Perfil"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M15 4.5 7.5 12 15 19.5" />
-                    </svg>
-                  </button>
-                  <div>
-                    <h1>Duplicados</h1>
-                    <small>ANÁLISIS INTELIGENTE · EXACTOS</small>
-                  </div>
-                  <button
-                    className="duplicateRefresh"
-                    onClick={() => void loadDuplicateGroups(true)}
-                    disabled={duplicateBusy}
-                  >
-                    {duplicateBusy ? '…' : 'ACTUALIZAR'}
-                  </button>
-                </header>
-
-                <section className="duplicateSummaryCard">
-                  <small>ESPACIO RECUPERABLE</small>
-                  <strong>{formatReclaimableSpace(duplicateScan?.reclaimableBytes ?? duplicateGroups.reduce((sum, group) => sum + group.reclaimableBytes, 0))}</strong>
-                  <p>
-                    {duplicateScan
-                      ? `${duplicateScan.checked} de ${duplicateScan.total} archivos analizados${duplicateScan.remaining ? ` · ${duplicateScan.remaining} pendientes` : ''}`
-                      : 'HAVANA NICE CLOUD analiza los archivos en segundo plano.'}
-                  </p>
-                  <div className="duplicateEngineStatus">
-                    <span className="readyDot" />
-                    <span>Comparación exacta por huella digital de Google Drive</span>
-                  </div>
-                </section>
-
-                {duplicateGroups.length ? (
-                  <div className="duplicateGroupList">
-                    {duplicateGroups.map((group, groupIndex) => {
-                      const keepKey = duplicateKeepKeys[group.id] || group.items[0]?.key;
-                      const copiesToTrash = group.items.filter((item) => item.key !== keepKey);
-                      const reclaimable = copiesToTrash.reduce((sum, item) => sum + item.size, 0);
-                      const cleaning = duplicateCleaningGroupId === group.id;
-
-                      return (
-                        <article className="duplicateGroupCard" key={group.id}>
-                          <div className="duplicateGroupTop">
-                            <div>
-                              <small>GRUPO {groupIndex + 1}</small>
-                              <b>{group.count} copias exactas</b>
-                            </div>
-                            <span>{formatReclaimableSpace(reclaimable)}</span>
-                          </div>
-
-                          <div className="duplicateCopies">
-                            {group.items.map((item) => {
-                              const keeping = item.key === keepKey;
-                              const folderName = item.folderKey
-                                ? folders.find((folder) => folder.key === item.folderKey)?.name || 'Álbum'
-                                : 'RAÍZ';
-
-                              return (
-                                <button
-                                  className={`duplicateCopyRow ${keeping ? 'keeping' : ''}`}
-                                  key={item.key}
-                                  onClick={() => setDuplicateKeepKeys((current) => ({
-                                    ...current,
-                                    [group.id]: item.key,
-                                  }))}
-                                  disabled={cleaning}
-                                >
-                                  <span className="duplicateThumb">
-                                    <img
-                                      src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                                      alt=""
-                                      loading="lazy"
-                                      decoding="async"
-                                    />
-                                    {item.mimeType.startsWith('video/') && <i>▶</i>}
-                                  </span>
-                                  <span className="duplicateCopyMeta">
-                                    <b>{item.name}</b>
-                                    <small>{formatFileSize(item.size)} · {folderName}</small>
-                                    <small>{item.accountEmail}</small>
-                                  </span>
-                                  <span className={`duplicateKeepBadge ${keeping ? 'active' : ''}`}>
-                                    {keeping ? 'CONSERVAR' : 'COPIA'}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          <button
-                            className="duplicateTrashCopies"
-                            onClick={() => void trashExactDuplicateCopies(group)}
-                            disabled={cleaning || !copiesToTrash.length}
-                          >
-                            {cleaning
-                              ? 'MOVIENDO A PAPELERA…'
-                              : `ENVIAR ${copiesToTrash.length} COPIA${copiesToTrash.length === 1 ? '' : 'S'} A PAPELERA`}
-                          </button>
-                          <small className="duplicateSafetyNote">
-                            Nada se elimina definitivamente. Puedes restaurarlo desde Papelera.
-                          </small>
-                        </article>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <section className="duplicateEmpty">
-                    <span>✓</span>
-                    <h2>{duplicateBusy ? 'Analizando…' : 'Todo limpio'}</h2>
-                    <p>
-                      {duplicateBusy
-                        ? 'Revisando huellas digitales sin detener la galería.'
-                        : 'No encontramos copias exactas entre los archivos analizados.'}
-                    </p>
-                  </section>
-                )}
-              </section>
+              <DuplicatesScreen
+                duplicateBusy={duplicateBusy}
+                duplicateGroups={duplicateGroups}
+                duplicateScan={duplicateScan}
+                duplicateKeepKeys={duplicateKeepKeys}
+                duplicateCleaningGroupId={duplicateCleaningGroupId}
+                folders={folders}
+                onBack={() => closeHistoryLayer('hnDuplicates', () => setShowDuplicates(false))}
+                onRefresh={() => loadDuplicateGroups(true)}
+                onChooseKeep={(groupId, itemKey) => setDuplicateKeepKeys((current) => ({
+                  ...current,
+                  [groupId]: itemKey,
+                }))}
+                onMoveCopiesToTrash={trashExactDuplicateCopies}
+              />
             ) : !showTrash ? (
               <>
                 <header className="galaxyProfileHeader">

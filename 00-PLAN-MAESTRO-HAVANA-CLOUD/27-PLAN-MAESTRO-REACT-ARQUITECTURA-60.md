@@ -324,3 +324,9 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - `features/viewer/ViewerControls.tsx`: `ViewerTopBar`, `ViewerTimeline` y `ViewerBottomActions`, con iconos/etiquetas originales, reproducción/seek y callbacks al único App.
 - `features/viewer/ViewerScreenFrame.tsx`: mismo único dialog fullscreen sin DOM adicional; `ViewerDetailsSheet.tsx`: hoja de detalles original con metadatos, foto/video y cierre del historial en App.
 - Se retiraron los antiguos árboles JSX de `src/main.tsx`; sigue intacto el visor de gestos, player, scroll-snap y `viewerVideoRefs`. Falta CI antes de marcar paso 27.
+
+## React · Duplicados extraído a dueño único · pendiente CI
+
+- `features/duplicates/DuplicatesScreen.tsx` contiene la pantalla completa de duplicados exactos, selección de cuál copia conservar, conteo de espacio recuperable, lista y mensajes de seguridad. Se retiró el JSX antiguo del `main.tsx`.
+- `features/duplicates/types.ts` es el dueño único de `DuplicateGroupItem`, `DuplicateGroup` y `DuplicateScanResponse`; toda la eliminación/Drive y actualización permanece en App mediante callbacks. No se borraron datos ni se modificaron endpoints.
+- Se añade prueba de no duplicación y de callbacks de selección/conservación; CI pendiente antes de cerrar paso 34.
