@@ -155,6 +155,7 @@ jobs:
             tests/local-first-phase05-02.test.mjs \
             tests/offline-cache-write-rollback.test.mjs \
             tests/offline-retention-72h.test.mjs \
+            tests/offline-storage-persistence.test.mjs \
             tests/service-worker-offline-phase-e.test.mjs \
             tests/native-upload-completion-baseline.test.mjs \
             tests/single-web-video-probe.test.mjs \
