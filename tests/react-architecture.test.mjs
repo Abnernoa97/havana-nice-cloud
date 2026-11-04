@@ -534,3 +534,13 @@ test('media formatters and mutation acknowledgements have one shared service own
   assert.ok(main.includes("from '../services/media-utilities'"));
   assert.doesNotMatch(source, /\bfetch\(|\blocalStorage\b|\bindexedDB\b|new Worker\(/);
 });
+
+test('automatic Drive reconciliation policy has one real Drive owner', () => {
+  assert.equal(existsSync(resolve(root, 'src/auto-drive-sync-schedule.ts')),false);
+  const source=read('src/features/drive/schedule.ts');
+  assert.match(main,/from '\.\.\/features\/drive\/schedule'/);
+  assert.match(source,/export function dueAutoDriveAccounts\(/);
+  assert.match(source,/export const AUTO_DRIVE_FULL_SYNC_COOLDOWN_MS = 4 \* 60 \* 60_000/);
+  assert.match(source,/export const AUTO_DRIVE_INTERACTION_IDLE_MS = 2 \* 60_000/);
+  assert.doesNotMatch(source,/fetch\(|setInterval\(|localStorage\.setItem/);
+});

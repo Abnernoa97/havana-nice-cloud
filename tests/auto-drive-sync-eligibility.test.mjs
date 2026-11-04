@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 
 // Node 22 can strip TypeScript types directly. Avoid relying on a third-party
 // compiler module whose enum exports vary across package versions.
-const file = readFileSync(new URL('../src/auto-drive-sync-schedule.ts', import.meta.url), 'utf8');
+const file = readFileSync(new URL('../src/features/drive/schedule.ts', import.meta.url), 'utf8');
 const compiled = stripTypeScriptTypes(file, { mode: 'strip' });
 const { dueAutoDriveAccounts, AUTO_DRIVE_FULL_SYNC_COOLDOWN_MS, AUTO_DRIVE_INTERACTION_IDLE_MS } =
   await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));

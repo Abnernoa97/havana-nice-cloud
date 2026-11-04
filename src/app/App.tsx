@@ -7,7 +7,7 @@ import HavanaNiceAppProfile from '../features/profile/HavanaNiceAppProfile';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
 import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from '../catalog-conditional-version';
-import { dueAutoDriveAccounts } from '../auto-drive-sync-schedule';
+import { dueAutoDriveAccounts } from '../features/drive/schedule';
 import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
 import { clearThumbnailManifest } from '../local-first-thumbnails';
 import { shouldCloseViewerOnHistoryChange } from '../components/navigation/history';

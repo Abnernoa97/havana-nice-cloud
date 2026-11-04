@@ -109,6 +109,10 @@ export function auditReactGraph() {
       count(driveHook, /addEventListener\('pointerdown', noteInteraction/g) === 1 &&
       count(driveHook, /removeEventListener\('pointerdown', noteInteraction/g) === 1,
   };
+  if (existsSync(join(src, 'auto-drive-sync-schedule.ts')) ||
+      !existsSync(join(src, 'features/drive/schedule.ts'))) {
+    failures.push('Drive automatic sync policy must live in its canonical Drive feature');
+  }
   if (existsSync(join(src, 'features/media/utilities.ts')) ||
       !existsSync(join(src, 'services/media-utilities.ts'))) {
     failures.push('Shared media utility service must have one canonical owner');
