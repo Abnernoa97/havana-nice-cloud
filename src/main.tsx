@@ -50,6 +50,7 @@ import { clearThumbnailManifest } from './local-first-thumbnails';
 import { shouldCloseViewerOnHistoryChange } from './components/navigation/history';
 import GalleryThumbnail from './features/gallery/GalleryThumbnail';
 import GalleryAlbumTile from './features/gallery/GalleryAlbumTile';
+import GalleryMediaTile from './features/gallery/GalleryMediaTile';
 import type { FolderRecord } from './features/gallery/types';
 import GallerySearchBar from './features/gallery/GallerySearchBar';
 import GalleryViewMenu from './features/gallery/GalleryViewMenu';
@@ -5762,25 +5763,26 @@ function App() {
           const isVideo = item.mimeType.startsWith('video/');
 
           return (
-            <article
-              data-media-key={item.key}
-              className={`contentTile mediaTile ${selectedMediaKeys.includes(item.key) ? 'selected' : ''} ${mediaDragVisual?.keys.includes(item.key) ? 'mediaDraggingSource' : ''} ${mediaDragVisual?.targetMediaKey === item.key ? 'mediaDropMediaTarget' : ''}`}
+            <GalleryMediaTile
               key={item.key}
-            >
-              <button
-                className="mediaPreview mediaOpenButton"
-                onPointerDown={(event) => beginMediaLongPress(item.key, event)}
-                onPointerMove={trackMediaLongPress}
-                onPointerUp={(event) => finishMediaPointer(item.key, event)}
-                onPointerCancel={cancelMediaPointer}
-                onPointerLeave={leaveMediaPointer}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  if (!selectedMediaKeys.includes(item.key)) {
-                    toggleMediaSelection(item.key);
-                  }
-                }}
-                onClick={() => {
+              item={item}
+              selected={selectedMediaKeys.includes(item.key)}
+              draggingSource={Boolean(mediaDragVisual?.keys.includes(item.key))}
+              dropTarget={mediaDragVisual?.targetMediaKey === item.key}
+              localMode={thumbnailLocalMode}
+              authenticatedItem={onlineCatalogVerified?.get(item.key)}
+              duration={videoDurations[item.key]}
+              onPointerDown={(event) => beginMediaLongPress(item.key, event)}
+              onPointerMove={trackMediaLongPress}
+              onPointerUp={(event) => finishMediaPointer(item.key, event)}
+              onPointerCancel={cancelMediaPointer}
+              onPointerLeave={leaveMediaPointer}
+              onContextSelect={() => {
+                if (!selectedMediaKeys.includes(item.key)) {
+                  toggleMediaSelection(item.key);
+                }
+              }}
+              onOpen={() => {
                   if (suppressMediaClickRef.current === item.key) {
                     suppressMediaClickRef.current = null;
                     return;
@@ -5841,44 +5843,8 @@ function App() {
                   setViewerDuration(videoDurations[item.key] ?? 0);
                   setViewerControlsVisible(true);
                   setViewerPhotoZoom(1);
-                }}
-                aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
-              >
-                <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(item.key)} item={item} />
-
-                {isVideo && (
-                  <span className="videoThumbPlay" aria-hidden="true">▶</span>
-                )}
-
-                {isVideo && formatDuration(videoDurations[item.key]) && (
-                  <span className="videoDuration">
-                    {formatDuration(videoDurations[item.key])}
-                  </span>
-                )}
-
-                {selectedMediaKeys.includes(item.key) && (
-                  <span className="gallerySelectionMark" aria-hidden="true">✓</span>
-                )}
-              </button>
-
-              <div className="tileMeta mediaInfo listInfoPanel">
-                <b>{item.name}</b>
-                <small>{formatFileSize(item.size)}</small>
-                <span className="listMetaLine" aria-hidden="true">
-                  <span>{isVideo ? 'VIDEO' : 'FOTO'}</span>
-                  <span>·</span>
-                  <span>{formatFileSize(item.size)}</span>
-                  <span>·</span>
-                  <span>
-                    {new Date(item.uploadedAt).toLocaleDateString('es-MX', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                    })}
-                  </span>
-                </span>
-              </div>
-            </article>
+              }}
+            />
           );
         })}
         {virtualizeGalleryGrid && galleryBottomSpacer > 0 && (

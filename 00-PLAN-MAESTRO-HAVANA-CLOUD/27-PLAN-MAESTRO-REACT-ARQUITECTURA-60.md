@@ -269,3 +269,9 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - `App` conserva las funciones originales de toque prolongado, arrastre, reordenamiento, abrir álbum y menú de opciones; solo las conecta mediante callbacks tipados. Se mantienen atributos `data-folder-key`, clases Samsung One UI, autorización de miniaturas y manejo de clic suprimido.
 - Se elimina físicamente la tarjeta JSX anterior del archivo central y se amplía la prueba de arquitectura para impedir duplicaciones.
 - **Paso 22 aún parcial**: falta extraer cuadrícula completa y tarjetas multimedia; no se aumenta el conteo 22/60 hasta prueba y cierre del paso completo. Sin deploy durante el corte.
+
+## Extracción adicional del paso 22 · tarjeta multimedia real
+
+- `src/features/gallery/GalleryMediaTile.tsx` contiene la única tarjeta de foto/video de Galería: miniatura, duración, selección, estados de arrastre y metadatos Samsung One UI.
+- Se retira su JSX original del `main.tsx`; el enrutamiento a video nativo, WebView, el visor y los handlers de selección permanecen en su propietario original, conectados por callbacks tipados.
+- Test de arquitectura ampliado para garantizar propietario único. El paso 22 aún requiere extraer el contenedor cuadrícula/listado. **No se declara 23/60 todavía**; sin deployment intermedio.

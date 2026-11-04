@@ -113,7 +113,7 @@ test('real gallery thumbnail and viewer components retain isolated local-cache l
   assert.doesNotMatch(main,/interface MediaRecord\s*\{/);
   assert.equal((main.match(/^import GalleryThumbnail from /gm)||[]).length,1);
   assert.equal((main.match(/^import ViewerPhotoSurface from /gm)||[]).length,1);
-  assert.equal((main.match(/<GalleryThumbnail\b/g)||[]).length,3, 'Thumbnail sites in App excluding extracted album tile');
+  assert.equal((main.match(/<GalleryThumbnail\b/g)||[]).length,2, 'Thumbnail sites remaining in App after extracted album and media tiles');
   assert.equal((read('src/features/gallery/GalleryAlbumTile.tsx').match(/<GalleryThumbnail\b/g)||[]).length,1,'Album tile owns its cover thumbnail');
   assert.equal((main.match(/<ViewerPhotoSurface\b/g)||[]).length,1);
   for(const key of ["readLocalThumbnailObjectUrl(item, access)","URL.revokeObjectURL(objectUrl)",
@@ -157,4 +157,20 @@ test('album tile component has the sole gallery album card markup and event wiri
   assert.match(tile,/folderGroupTarget/);
   assert.match(tile,/mediaDropFolderTarget/);
   assert.doesNotMatch(tile,/\bfetch\(|\blocalStorage\b|\bhistory\.|addEventListener\(/);
+});
+
+test('real gallery media card owns image/video layout while App keeps native player logic', () => {
+  const tile=read('src/features/gallery/GalleryMediaTile.tsx');
+  assert.equal((main.match(/<GalleryMediaTile\b/g)||[]).length,1);
+  assert.doesNotMatch(main,/className=\{\`contentTile mediaTile \$\{selectedMediaKeys/);
+  assert.equal((tile.match(/<GalleryThumbnail\b/g)||[]).length,1);
+  assert.match(tile,/data-media-key=\{item\.key\}/);
+  assert.match(tile,/mediaDraggingSource/);
+  assert.match(tile,/mediaDropMediaTarget/);
+  assert.match(tile,/gallerySelectionMark/);
+  assert.match(tile,/onContextSelect\(\)/);
+  assert.match(tile,/onClick=\{onOpen\}/);
+  assert.match(main,/viewerNeedsPositionRef\.current = true/);
+  assert.match(main,/window\.HavanaNativeMedia\.openVideos\(/);
+  assert.doesNotMatch(tile,/\bfetch\(|\blocalStorage\b|\bhistory\.|window\.HavanaNativeMedia/);
 });
