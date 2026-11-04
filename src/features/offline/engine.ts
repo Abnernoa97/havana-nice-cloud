@@ -416,12 +416,6 @@ export async function runOfflinePhotoSync(
 ): Promise<{ completed: boolean; errors: number; outOfSpace?: boolean }> {
   const settings = await offlineSettings();
   if (!settings.enabled) throw Error('Activa primero la biblioteca sin conexión');
-  // A previous completion cannot authorize automatic skip after this pass
-  // starts: cancellation, download failure or interrupted cleanup must require
-  // the same finalization gate on the next attempt.
-  if (settings.lastSyncedAt !== null) {
-    await setRecord('meta', { id: 'settings', ...settings, lastSyncedAt: null });
-  }
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
   const cache = await caches.open(CACHE);
   const cachedUrls = new Set((await cache.keys()).map(request=>request.url));
@@ -460,7 +454,15 @@ export async function runOfflinePhotoSync(
   // Explicit opt-out/sign-out retain their separate private-data cleanup.
   if (planOfflineReconciliation(photos, [...entries.values()]).hold) {
     emitProgress('Catálogo vacío: se conservan fotos offline', true);
+    // This attempt never began: keep the last genuine completion timestamp
+    // instead of making prepared photos appear "reset to zero".
     return { completed: false, errors: 0 };
+  }
+  if (signal.aborted) return { completed: false, errors: 0 };
+  // Once a real new pass can start, invalidate the previous completion as
+  // before. The existing finalization gate is the only writer of success.
+  if (settings.lastSyncedAt !== null) {
+    await setRecord('meta', { id: 'settings', ...settings, lastSyncedAt: null });
   }
   for (const task of tasks) {
     // No retry loop while a device moves out of cell coverage.

@@ -227,10 +227,14 @@ test('transient zero-photo catalog cannot erase saved offline copies or authoriz
     assert.equal((await engine.runOfflinePhotoSync(items,()=>{},new AbortController().signal)).completed,true);
     await engine.pruneOfflineFiles(items,()=>true);
     const savedCount=lab.photoCache.size;
+    const oldSuccessfulSyncAt=(await engine.offlineSettings()).lastSyncedAt;
+    assert.ok(oldSuccessfulSyncAt);
     lab.travel(72);
     const emptyResult=await engine.runOfflinePhotoSync([],()=>{},new AbortController().signal);
     assert.equal(emptyResult.completed,false,'Empty server catalog cannot be trusted as deletion proof');
     assert.equal(lab.photoCache.size,savedCount);
+    assert.equal((await engine.offlineSettings()).lastSyncedAt,oldSuccessfulSyncAt,
+      'A rejected empty catalog cannot reset the prior successful synchronization');
     const plan=engine.planOfflineReconciliation([],
       [...lab.dbStores.files.values()]);
     assert.equal(plan.hold,true);
