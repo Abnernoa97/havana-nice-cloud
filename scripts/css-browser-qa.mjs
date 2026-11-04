@@ -128,7 +128,7 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.trashReclaimRadius, '16px', name + ': separated trash storage clarity');
   assert.equal(actual.offlineCardDisplay, 'grid', name + ': Smart Offline Sync card');
   assert.equal(actual.offlineCardRadius, '20px', name + ': offline card shape');
-  assert.equal(actual.aiCardRadius, '26px', name + ': AI center card shape');
+  assert.equal(actual.aiCardRadius, width <= 520 ? '24px' : '26px', name + ': AI responsive card shape');
   assert.equal(actual.aiCardBackground, 'rgb(255, 255, 255)', name + ': AI card surface');
   if (reduced) assert.equal(actual.menuAnimation, 'none', name + ': menus must stop animating');
   console.log('# CSS BROWSER QA ' + name + ' ' + JSON.stringify(actual));
