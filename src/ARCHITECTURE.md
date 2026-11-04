@@ -92,4 +92,10 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 - El bootstrap importa los **38 CSS originales en orden**; App no importa esos CSS otra vez. Hay dos Web Workers de análisis que siguen usando la misma fuente `src/features/ai/ai-similarity.worker.ts` con ruta relativa correcta desde `src/app/`.
 - Root antiguo `src/main.tsx` eliminado. Composición principal App mantiene sus estados y refs sin duplicarse en otro Context. Los paneles tienen propietarios reales en `features/*`.
 - Se trasladaron con imports adaptados y sin cambios lógicos el coordinador/guard de Offline, el monitor Cloudflare, el panel HAVANA NICE APP, diagnósticos y páginas públicas. Sin archivos puente ni JSX duplicado.
-- CI final [41801940786](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41801940786): 91/91 PWA, 2/2 jobs, mismo JS/CSS que en el corte 35. **Worker 497 y Android 1.1.13 no desplegados.** QA física abierta.
+- CI final [41801940786](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41801940786): 91/91 PWA, 2/2 jobs, mismo JS/CSS que en el corte 35. **En el momento de la CI no había publicación; posteriormente se activó Worker 523 al 100 % con rollback 497 disponible.** Android 1.1.13 sin cambios. QA física abierta.
+
+## Registro de publicación React 40/60 · Cloudflare
+
+- Publicación autorizada y ejecutada: **04-Nov-2026 09:01:10 UTC**, **Worker 523 al 100 %**. Deployment `43f0f337-713e-4b1b-82f2-c7ff2533774c` / versión `95f68d40-4c4a-44b7-8352-0b34d57aafb6`.
+- Antes: **Worker 497** versión `26cf7042-41b7-4455-bcd8-58a25e8bc852`; disponible para reversión sin nueva compilación. No se creó una modificación del Worker backend ni del Durable Object.
+- Cloudflare confirmó el despliegue 523 como último, 100 % del tráfico; comprobación de estado del proveedor, **no prueba de ejecución en Samsung/iPhone**. Se debe probar PWA y conectividad real; si falla, desplegar de nuevo la versión 497.

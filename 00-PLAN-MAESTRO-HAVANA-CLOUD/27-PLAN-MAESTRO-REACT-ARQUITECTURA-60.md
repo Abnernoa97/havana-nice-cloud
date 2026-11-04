@@ -1,8 +1,8 @@
 # HAVANA CLOUD — PLAN MAESTRO REACT · ARQUITECTURA, ORGANIZACIÓN Y DEPURACIÓN
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
-**Referencia de inicio:** Cloudflare Worker **491**; **versión actualmente publicada: 497**. Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado verificado actual:** **40/60 pasos** (01–18, 20–24, 26–29, 31–34, 36–39, 41 y 43–46). **Composición React y único bootstrap reales en `src/app/`, con las raíces obsoletas retiradas.** Las pruebas físicas y las tareas 40, 42 y 47 permanecen abiertas; no se ha desplegado un Worker nuevo.
+**Referencia de inicio:** Cloudflare Worker **491**; **versión publicada: 523** (rollback 497 conservado). Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
+**Estado verificado actual:** **40/60 pasos** (01–18, 20–24, 26–29, 31–34, 36–39, 41 y 43–46). **Composición React y único bootstrap reales en `src/app/`, con las raíces obsoletas retiradas.** Las pruebas físicas y las tareas 40, 42 y 47 permanecen abiertas; el corte se publicó en Worker 523 con reversión disponible a 497.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -426,6 +426,6 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - Las **pruebas históricas** y el script de CSS en navegador se actualizaron para seguir los propietarios reales, sin eliminar aserciones de seguridad, caché, carga nativa, ETag, login o Drive. Se ajustaron también las entradas del workflow sintético, sin habilitar despliegue.
 - **Evidencia final [GitHub Actions 41801940786](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41801940786): 2/2 SUCCESS, 91/91 pruebas PWA, 0 errores; TypeScript y build PWA/Worker, CSS computado y batería offline/Drive/cuotas.** Paquetes `index-C_0pl5JT.css` y `index-BDOBaIGK.js` **con hashes idénticos al corte 35** (sin incremento de payload por cambiar rutas).
 - **Auditoría de aislamiento:** comparativa de 11 commits desde `28e3eb1` a `9326758` sin cambios en `worker/`, `android/`, `src/styles/`, `public/` o `features/offline/engine.ts`. Ningún endpoint/backoffice ni estructura de datos alterada.
-- **Producción:** última versión confirmada Worker **497**; Android **1.1.13** intacto. Aunque se alcanzó el corte de 40 pasos, **NO se ha publicado** porque la QA física en Samsung/iPhone del visor/zoom/video, Offline y arrastre sigue abierta; quedan abiertos expresamente los pasos **25, 30, 35 y 40**.
+- **Producción (actualización posterior a este corte):** Worker **523 publicado el 04-NOV-2026 a las 09:01:10 UTC**, desplegado al 100 % tras autorización expresa. La versión **497** se conservó para rollback por despliegue de versión existente. Android **1.1.13** intacto. QA física Samsung/iPhone continúa abierta; pasos **25, 30, 35 y 40** NO se marcan como completados.
 - **Pendiente posterior:** `42` efectos/estado, `47` ciclos/listeners/importaciones, `48` auditoría de tamaño/tiempos reales, `49` contratos, `50` aceptación y rollback. `App.tsx` aún es grande: no presentar este corte como depuración terminada.
 - Informe individual: [Corte React 40/60](36-REACT-CORTE-40-DE-60.md).

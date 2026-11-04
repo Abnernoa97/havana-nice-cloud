@@ -44,9 +44,9 @@ Algunos módulos activos independientes siguen en raíz hasta que sus dependenci
 - Comparativa exacta del lote desde `28e3eb1`: `worker/`, `android/`, `src/styles/`, `public/` y `features/offline/engine.ts` sin modificaciones.
 - Propiedades Offline conservadas: DATABASE `hn-cloud-private-offline-v1`, CACHE `hn-cloud-private-photos-v1`, `DB_VERSION=1`. No hubo borrado, migración ni sincronización de datos reales.
 
-## Publicación bloqueada por QA física
-El corte es **código integrado en `main`, no una actualización publicada en dispositivos**. La última versión confirmada en Cloudflare sigue siendo Worker **497**, Android **1.1.13** permanece igual.
+## Publicación controlada — 04 NOV 2026, 09:01 UTC
+**Publicado:** Worker **523**, versión ID `95f68d40-4c4a-44b7-8352-0b34d57aafb6`, deployment ID `43f0f337-713e-4b1b-82f2-c7ff2533774c`, 100 % del tráfico confirmado por Cloudflare tras la autorización expresa del propietario. **Rollback conservado:** Worker **497**, versión ID `26cf7042-41b7-4455-bcd8-58a25e8bc852`, que sigue disponible para redeploy si falla QA. Se verificaron script etag, siete bindings, Durable Object `GoogleAccountStore` y configuración de assets idénticos entre la versión activa anterior 497 y la nueva 523. La compilación final validada conserva el mismo JS/CSS que el candidato. Android **1.1.13** no cambió. No se ha realizado rollback ni QA física aún.
 
-Queda por comprobar en Samsung, PWA iPhone y navegador: inicio de sesión, regreso único y navegación; galería en cuatro tamaños, selección y búsqueda; arrastrar/soltar y agrupación; video/foto, zoom, duración, scroll-snap; Papelera/restaurar/borrado; Duplicados, IA, Drive/OAuth/sincronización; almacenamiento offline en modo avión y retención 24/48/72 horas. Preparar reversión a Worker 497 antes de publicar.
+Queda por comprobar en Samsung, PWA iPhone y navegador: inicio de sesión, regreso único y navegación; galería en cuatro tamaños, selección y búsqueda; arrastrar/soltar y agrupación; video/foto, zoom, duración, scroll-snap; Papelera/restaurar/borrado; Duplicados, IA, Drive/OAuth/sincronización; almacenamiento offline en modo avión y retención 24/48/72 horas. La reversión a Worker 497 está identificada y disponible en Cloudflare; confirmar las pruebas físicas antes de dar por aprobada la versión.
 
 **Próximos pasos técnicos:** extraer efectos/estado con un solo dueño, auditar ciclos y listeners/importaciones, y comparar rendimiento real. Los hitos 25, 30, 35 y 40 que dependen de pruebas físicas permanecen sin marcar.
