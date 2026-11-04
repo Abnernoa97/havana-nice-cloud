@@ -54,7 +54,7 @@ test('manual synchronization, mutation reconciliation and storage implementation
   assert.match(main, /onSyncDrive=\{\(\) => void syncGoogleDrives\(\)\}/);
   assert.match(syncRow, /onClick=\{onSync\}/);
   assert.match(main, /void syncGoogleDrives\(dueAccountIds, true\)/);
-  assert.match(main, /document\.addEventListener\('pointerdown', noteInteraction/);
-  assert.match(main, /document\.removeEventListener\('pointerdown', noteInteraction/);
+  assert.match(readFileSync('src/features/drive/useDriveInteractionActivity.ts','utf8'), /document\.addEventListener\('pointerdown', noteInteraction/);
+  assert.match(readFileSync('src/features/drive/useDriveInteractionActivity.ts','utf8'), /document\.removeEventListener\('pointerdown', noteInteraction/);
   assert.match(main, /await loadPrivateData\(\);[\s\S]*?hn-cloud-drive-last-full-sync-v1/);
 });

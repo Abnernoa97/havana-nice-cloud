@@ -511,3 +511,16 @@ test('visual fingerprint workers and group scheduling have one AI feature owner 
   ])assert.ok(engine.includes(invariant),'Visual worker safety '+invariant);
   assert.equal((main.match(/\bbuildAiSimilarGroupsInBackground\(/g)||[]).length,3,'three real scan call sites retained');
 });
+
+test('Drive owns the single gesture activity clock with identical listeners and cleanup', () => {
+  const hook=read('src/features/drive/useDriveInteractionActivity.ts');
+  assert.match(main, /useDriveInteractionActivity\(lastUserInteractionRef\)/);
+  assert.equal((main.match(/useDriveInteractionActivity\(lastUserInteractionRef\)/g)||[]).length,1);
+  assert.doesNotMatch(main,/document\.addEventListener\('pointerdown', noteInteraction/);
+  assert.equal((hook.match(/addEventListener\('pointerdown', noteInteraction/g)||[]).length,1);
+  assert.equal((hook.match(/removeEventListener\('pointerdown', noteInteraction/g)||[]).length,1);
+  assert.equal((hook.match(/addEventListener\('keydown', noteInteraction/g)||[]).length,1);
+  assert.equal((hook.match(/removeEventListener\('keydown', noteInteraction/g)||[]).length,1);
+  assert.match(hook,/\{ passive: true \}/);
+  assert.doesNotMatch(hook,/setInterval\(|fetch\(|localStorage|sessionStorage/);
+});

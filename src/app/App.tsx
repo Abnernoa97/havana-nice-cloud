@@ -8,6 +8,7 @@ import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
 import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from '../catalog-conditional-version';
 import { dueAutoDriveAccounts } from '../auto-drive-sync-schedule';
+import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
 import { clearThumbnailManifest } from '../local-first-thumbnails';
 import { shouldCloseViewerOnHistoryChange } from '../components/navigation/history';
 
@@ -4412,17 +4413,8 @@ export default function App() {
     }
   }
 
-  // User gestures pause expensive full scans; manual sync remains immediate.
-  // A simple timestamp is sufficient: never record gesture location or content.
-  useEffect(() => {
-    const noteInteraction = () => { lastUserInteractionRef.current = Date.now(); };
-    document.addEventListener('pointerdown', noteInteraction, { passive: true });
-    document.addEventListener('keydown', noteInteraction);
-    return () => {
-      document.removeEventListener('pointerdown', noteInteraction);
-      document.removeEventListener('keydown', noteInteraction);
-    };
-  }, []);
+  // Drive alone owns the gesture-clock subscription; same effect position and ref.
+  useDriveInteractionActivity(lastUserInteractionRef);
 
   // Foreground-only: establish a non-destructive Drive import boundary,
   // then reconcile approximately every ten minutes while the app is visible.
