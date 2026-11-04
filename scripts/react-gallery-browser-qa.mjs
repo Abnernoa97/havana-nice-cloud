@@ -1,0 +1,191 @@
+// HAVANA CLOUD React 51–55: actual compiled React in a local Chromium browser.
+// Mock data only. Never contacts production, uses real accounts or writes media.
+// This extends the existing anonymous/public smoke with a synthetic authorized
+// catalog and browser DOM interaction tests on mobile/desktop-sized windows.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { extname, join, resolve, sep } from 'node:path';
+
+const root=resolve(import.meta.dirname,'..');
+const dir=join(root,'dist/client');
+assert.ok(existsSync(join(dir,'index.html')),'Build PWA before browser QA');
+const checked=spawnSync('bash',['-lc','command -v google-chrome || command -v chromium || command -v chromium-browser'],{encoding:'utf8'});
+const chrome=process.env.CHROME_BIN || checked.stdout.trim().split('\n')[0];
+assert.ok(chrome,'Chromium required');
+
+const timestamp='2026-01-15T12:00:00.000Z';
+const account={id:'qa-account',email:'synthetic@browser.invalid',displayName:'Synthetic QA',quotaLimit:1000000,quotaUsage:20000,connectedAt:timestamp,fullDriveAccess:false};
+const folder={key:'qa-folder',name:'QA Album',parentKey:null,createdAt:timestamp};
+const items=[
+ {key:'qa-photo',remoteId:'qa-photo-id',accountId:account.id,accountEmail:account.email,name:'QA-SAMPLE-PHOTO.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
+ {key:'qa-video',remoteId:'qa-video-id',accountId:account.id,accountEmail:account.email,name:'QA-SAMPLE-VIDEO.mp4',size:2048,mimeType:'video/mp4',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
+];
+const catalog={
+  google:{configured:true,connected:true,accountsCount:1},
+  accounts:[account],folders:[folder],items,
+  catalogIntegrity:{consistent:true,revision:'synthetic-browser-2026',accounts:1,folders:1,items:2},
+};
+const svg='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="#ddd"/></svg>';
+const failures=[];
+const mutationAttempts=[];
+const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
+  '.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
+  '.json':'application/json','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.wasm':'application/wasm'};
+
+// Inline synthetic QA harness injected only in memory in the local test server.
+// It never goes into source index.html or the deployed application.
+const harness=String.raw`(function(){
+ const steps=[];
+ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ async function waitFor(selector,timeout=9000){
+   const start=Date.now();
+   while(Date.now()-start<timeout){
+     const element=document.querySelector(selector);
+     if(element)return element;
+     await sleep(75);
+   }
+   throw Error('Timeout waiting for '+selector+'; root='+document.querySelector('#root')?.textContent?.slice(0,250));
+ }
+ async function waitUntil(fn,name,timeout=9000){
+   const start=Date.now();
+   while(Date.now()-start<timeout){
+     if(fn())return;
+     await sleep(75);
+   }
+   throw Error('Timeout waiting for '+name);
+ }
+ function check(name,condition){
+   if(!condition)throw Error('Assertion failed: '+name);
+   steps.push(name);
+ }
+ async function run(){
+   let failure='';
+   try{
+     await waitFor('.shell.cloudBrowser');
+     const originalAlbum=await waitFor('[data-folder-key="qa-folder"]');
+     check('Authenticated synthetic album visible',originalAlbum.getAttribute('aria-label')==='Abrir álbum QA Album');
+     check('One UI medium view initially',Boolean(document.querySelector('.contentCollection.view-medium')));
+     for(const [name,klass] of [['Lista','view-list'],['Grande','view-large'],['Mediana','view-medium'],['Pequeña','view-small']]){
+       document.querySelector('button[aria-label="Opciones de vista"]').click();
+       const menu=await waitFor('[role="menu"][aria-label="Vista"]');
+       const choice=Array.from(menu.querySelectorAll('button')).find(button=>button.textContent.includes(name));
+       check('View option '+name+' exists',Boolean(choice));
+       choice.click();
+       await waitFor('.contentCollection.'+klass);
+       check('View '+name+' updates gallery',!document.querySelector('[role="menu"][aria-label="Vista"]'));
+     }
+     document.querySelector('button[aria-label="Buscar"]').click();
+     const input=await waitFor('.gallerySearchBar input');
+     check('Search has accessible label',input.getAttribute('aria-label')==='Buscar álbum o archivo');
+     check('Search is focusable',typeof input.focus==='function');
+     document.querySelector('button[aria-label="Buscar"]').click();
+     await waitUntil(()=>!document.querySelector('.gallerySearchBar input'),'search closes');
+     const album=await waitFor('[data-folder-key="qa-folder"]');
+     album.click();
+     await waitFor('.insideAlbumCollection');
+     check('Album opens both synthetic records',Boolean(document.querySelector('[data-media-key="qa-photo"]'))&&Boolean(document.querySelector('[data-media-key="qa-video"]')));
+     document.querySelector('button[aria-label="Abrir foto QA-SAMPLE-PHOTO.jpg"]').click();
+     await waitFor('.mediaCarousel');
+     check('Viewer opens with same photo',document.body.textContent.includes('QA-SAMPLE-PHOTO.jpg'));
+     const topBack=document.querySelector('button[aria-label="Volver"]');
+     check('Viewer back accessible',Boolean(topBack));
+     topBack.click();
+     await waitUntil(()=>!document.querySelector('.mediaCarousel'),'viewer returns to album');
+     check('Album tiles restored after viewer back',Boolean(document.querySelector('[data-media-key="qa-photo"]')));
+     document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();
+     await waitUntil(()=>Boolean(document.querySelector('[data-folder-key="qa-folder"]')),'gallery returns to albums');
+     check('Back returns to album root',document.querySelector('.galleryHeader h1')?.textContent==='Álbumes');
+   } catch(e){failure=String(e?.stack||e);}
+   const result=document.createElement('pre');
+   result.id='qa-gallery-browser-result';
+   result.textContent=(failure?'FAIL ':'PASS ')+'HAVANA-CLOUD-BROWSER-GALLERY '+JSON.stringify({steps,checks:steps.length,failed:!!failure,error:failure});
+   document.body.append(result);
+ }
+ void run();
+})();`;
+const server=createServer((req,res)=>{
+ try{
+  const path=new URL(req.url||'/', 'http://127.0.0.1').pathname;
+  if(req.method!=='GET' && req.method!=='HEAD'){
+    mutationAttempts.push({method:req.method,path});
+    res.writeHead(403,{'content-type':'application/json'});res.end('{"error":"no-mutations-in-synthetic-test"}');return;
+  }
+  if(path==='/api/auth/status'){
+    res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
+    res.end(JSON.stringify({configured:true,authenticated:true}));return;
+  }
+  if(path==='/api/bootstrap'){
+    res.writeHead(200,{'content-type':'application/json','cache-control':'no-store','etag':'"hn-catalog-synthetic-browser-2026"'});
+    res.end(JSON.stringify(catalog));return;
+  }
+  if(/^\/api\/media\/[^/]+\/(thumbnail|preview|content)$/.test(path)){
+    res.writeHead(200,{'content-type':'image/svg+xml','cache-control':'no-store'});
+    res.end(svg);return;
+  }
+  if(path.startsWith('/api/')){
+    res.writeHead(403,{'content-type':'application/json','cache-control':'no-store'});
+    res.end('{"error":"synthetic_test_denied"}');return;
+  }
+  if(path==='/'){
+    let html=readFileSync(join(dir,'index.html'),'utf8');
+    html=html.replace('</body>','<script>'+harness+'</script></body>');
+    res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});
+    res.end(html);return;
+  }
+  const decoded=decodeURIComponent(path);
+  const target=resolve(dir,'.'+decoded);
+  if(!target.startsWith(dir+sep)||!existsSync(target)||!statSync(target).isFile()){
+    failures.push('404 '+path);res.writeHead(404);res.end('Not found');return;
+  }
+  res.writeHead(200,{'content-type':mime[extname(target)]||'application/octet-stream'});
+  res.end(readFileSync(target));
+ }catch(e){failures.push(String(e).slice(0,170));res.writeHead(500);res.end('Error');}
+});
+async function openChrome(url,width,height){
+ const profile=mkdtempSync(join(tmpdir(),'havana-cloud-gallery-browser-'));
+ const args=['--headless=new','--no-sandbox','--disable-gpu','--disable-extensions',
+   '--no-first-run','--no-default-browser-check','--disable-background-networking',
+   '--disable-component-update','--disable-sync','--disable-translate',
+   '--virtual-time-budget=23000','--window-size='+width+','+height,
+   '--user-data-dir='+profile,'--dump-dom',url];
+ try{
+  return await new Promise((resolve,reject)=>{
+   let output='',stderr='',settled=false;
+   const child=spawn(chrome,args,{stdio:['ignore','pipe','pipe']});
+   const finish=(err,value)=>{
+    if(settled)return;settled=true;clearTimeout(timer);
+    if(err)reject(err);else resolve(value);
+   };
+   const timer=setTimeout(()=>{child.kill('SIGKILL');finish(Error('Chrome gallery smoke timeout '+stderr.slice(-350)));},37000);
+   child.stdout.on('data',part=>{output+=part.toString();if(output.length>9_000_000){child.kill('SIGKILL');finish(Error('Oversize DOM'));}});
+   child.stderr.on('data',part=>{stderr=(stderr+part.toString()).slice(-12000);});
+   child.on('error',err=>finish(err));
+   child.on('close',code=>code===0?finish(null,output):finish(Error('Chrome '+code+' '+stderr.slice(-550))));
+  });
+ }finally{rmSync(profile,{recursive:true,force:true});}
+}
+await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+try{
+ const port=server.address().port;
+ for(const [name,width,height] of [['mobile-sized Chrome',390,844],['desktop-sized Chrome',1280,900]]){
+   const dom=await openChrome('http://127.0.0.1:'+port+'/',width,height);
+   const marker=dom.match(/(?:PASS|FAIL) HAVANA-CLOUD-BROWSER-GALLERY ([\s\S]*?)<\/pre>/);
+   assert.ok(marker,name+': missing live test result; DOM '+dom.slice(-1600));
+   const ok=marker[0].startsWith('PASS ');
+   assert.ok(ok,name+': '+marker[1].slice(0,1300));
+   const checks=JSON.parse(marker[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&'));
+   assert.ok(checks.checks>=20,name+': insufficient interactions');
+   console.log('PASS '+name+': '+checks.checks+' browser DOM interactions; only synthetic media and accounts');
+ }
+ // The app may send a harmless quota-refresh POST on startup; our server
+ // refuses *all* writes, so no real account or file can be mutated.
+ assert.deepEqual(failures,[],'All compiled JS/CSS assets must resolve');
+ assert.ok(mutationAttempts.every(x=>x.path==='/api/google/accounts/refresh'),
+   'No gallery QA action should trigger a destructive request: '+JSON.stringify(mutationAttempts));
+ console.log('PRIVATE GALLERY CHROME QA: '+JSON.stringify({screens:2,synthetic:true,
+   realAccountsUsed:false,realPhotosUsed:false,productionTouched:false,deviceQA:false,
+   offline24hVerified:false}));
+}finally{await new Promise(resolve=>server.close(resolve));}

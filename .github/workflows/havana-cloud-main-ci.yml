@@ -74,6 +74,8 @@ jobs:
         run: node scripts/react-performance-budget.mjs
       - name: Chromium PWA public pages and login shell smoke (local synthetic server, NO DEPLOY)
         run: node scripts/react-pwa-browser-smoke.mjs
+      - name: Chromium synthetic authorized gallery, view modes, search and viewer navigation (NO DEPLOY)
+        run: node scripts/react-gallery-browser-qa.mjs
       - name: Browser-computed CSS and reduced-motion regression (synthetic data only)
         env:
           HNC_CAPTURE_CSS_SCREENSHOTS: '1'
