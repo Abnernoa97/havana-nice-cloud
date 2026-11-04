@@ -57,7 +57,7 @@ test('one real separated App and bootstrap retain 38 CSS imports, one root and o
   assert.equal((main.match(/^import .*\.css';$/gm) || []).length, 0, 'No second CSS imports in App');
   assert.equal((main.match(/addEventListener\(['"]popstate['"]/g) || []).length, 1);
   assert.equal((main.match(/removeEventListener\(['"]popstate['"]/g) || []).length, 1);
-  assert.equal((main.match(/new URL\('\.\.\/features\/ai\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
+  assert.equal((read('src/features/ai/visual-analysis.ts').match(/new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
 });
 
 test('backend and native Android remain outside the React-only change', () => {
@@ -104,7 +104,7 @@ test('one real AI feature owns semantic search, inference workers and pure revie
   assert.ok(semantic.includes("new URL('./semantic-search.worker.ts', import.meta.url)"));
   assert.ok(semantic.includes("from '../offline/engine'"));
   assert.ok(semantic.includes("import '../../styles/ai/semantic-search.css'"));
-  assert.equal((main.match(/new URL\('\.\.\/features\/ai\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
+  assert.equal((read('src/features/ai/visual-analysis.ts').match(/new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
   assert.ok(read('src/features/ai/semantic-search.worker.ts').includes("const DB_NAME = 'hn_semantic_visual_search_v1'"));
   assert.ok(read('src/features/media/native-video-cache-recovery.ts').includes("NATIVE_VIDEO_OFFLINE_OPEN_STORAGE = 'hn-native-video-offline-open-v1'"));
 });
@@ -494,4 +494,20 @@ test('four active root UI modules relocated to their true feature owners without
   assert.match(main,/from '\.\.\/features\/public\/PublicInfoPage'/);
   assert.match(read('src/features/profile/CloudflareUsage.tsx'),/from '\.\/UnifiedCloudDiagnostics'/);
   assert.match(read('src/features/profile/UnifiedCloudDiagnostics.tsx'),/from '\.\.\/\.\.\/services\/cloud-diagnostics'/);
+});
+
+test('visual fingerprint workers and group scheduling have one AI feature owner without changing safety limits', () => {
+  const engine=read('src/features/ai/visual-analysis.ts');
+  assert.match(main,/from '\.\.\/features\/ai\/visual-analysis'/);
+  assert.doesNotMatch(main,/new Worker\(|function createVisualFingerprint\(|const aiSharedImageJobs/);
+  assert.match(engine,/export async function createSharedVisualFingerprint\(/);
+  assert.match(engine,/export async function buildAiSimilarGroupsInBackground\(/);
+  assert.match(engine,/export function yieldAiWorkToInterface\(/);
+  assert.equal((engine.match(/new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g)||[]).length,2);
+  for(const invariant of [
+    'aiImagesRunning >= 2', 'aiSharedImageJobs.set(key, job)', 'aiSharedImageJobs.delete(key)',
+    '30_000', '15_000', "credentials: 'same-origin'", 'controller.abort()',
+    "worker.postMessage({ items, fingerprints })", "worker.terminate()",
+  ])assert.ok(engine.includes(invariant),'Visual worker safety '+invariant);
+  assert.equal((main.match(/\bbuildAiSimilarGroupsInBackground\(/g)||[]).length,3,'three real scan call sites retained');
 });
