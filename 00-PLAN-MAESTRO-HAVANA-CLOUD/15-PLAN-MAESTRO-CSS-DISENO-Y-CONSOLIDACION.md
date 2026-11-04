@@ -2,7 +2,7 @@
 
 **Proyecto:** `Abnernoa97/havana-nice-cloud` · rama activa `main`  
 **Creado:** 3 de noviembre de 2026 (hora de México)  
-**Estado:** Plan de acción definido; **44/60 pasos de implementación verificados**.  
+**Estado:** Plan de acción definido; **46/60 pasos de implementación verificados**.  
 **Ámbito:** arquitectura visual y CSS; **ningún CSS ha sido modificado, movido, borrado ni publicado por este documento**.
 
 ## Objetivo no negociable
@@ -132,6 +132,17 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - **Publicación actual sigue siendo Worker 474 al 100 %**. No publicar candidato de CSS antes de completar **50/60** pasos verdaderamente verificados, CI final, comparación con backend/DO/bindings y rollback. [Reporte completo del avance 44/60](23-CONCLUSIONES-CSS-GALERIA-Y-QA-CORTE-50-EN-PREPARACION.md).
 - **Sin certificación física:** Samsung Android 1.1.13, iPhone PWA, fotos offline 24/48/72 h y visor/video reales siguen pendientes. **No marcar 18,19,21,23,25,30,32,34,35,45,54,56,57 ni 60 sin completar sus controles.**
 
+## Bloque CSS 041–050 · Avance comprobado 46/60 · Publicación pendiente
+
+- **Dos pasos nuevos acreditados:** **12** (Galería, Perfil y Multimedia con propietario de estilos sin las principales mezclas históricas de acceso a cuentas, visor y Papelera) y **19** (inventario exhaustivo de cada selector compartido con estado y justificación).
+- **Lotes 007–009 ya en `main`**, no publicados: se movieron 906 caracteres de estilos de Papelera de Perfil a `trash/core.css`; la regla de movimiento reducido del visor pasó a `media/one-ui-viewer-feedback.css`; otros **2,832 caracteres** de acceso/renovación de cuentas pasaron de los menús de Galería a `profile/account-access.css`.
+- **42 CSS reales**: 41 internos por 10 módulos, uno público HTML; 38 imports CSS PWA y 3 propios de componentes. La separación de cuentas deja el CSS compilado **idéntico** al punto anterior (`index-3rs9DMB6.css`, **138.00 KB / 24.81 KB gzip**).
+- **Candidatos compartidos restantes:** 124 (72 con algún valor diferente). `node scripts/css-audit.mjs --triage-md` genera las 124 decisiones justificadas. La etiqueta **`investigar` no significa borrado comprobado**. Auditoría de fuente sin dos hojas CSS idénticas.
+- **CI [41771498829](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41771498829) 2/2 SUCCESS; 61/61 pruebas PWA**, incluida regresión offline/cache/Drive y Chrome en 360–1280 px + horizontal y movimiento reducido.
+- **El paso 45 queda abierto:** cero copias de hoja completa no demuestra que todas las declaraciones antiguas o capas de sobreescritura sean innecesarias.
+- [Informe 24 · Arquitectura y clasificación CSS (46/60)](24-CSS-PROPIEDAD-Y-TRIAJE-46-DE-60.md).
+- **Cloudflare Worker 474 continúa al 100 %**, con recuperación 470. No publicar nuevo paquete hasta **50/60**, CI aprobada y coincidencia de backend/DO/bindings. Aceptación real Samsung/iPhone y retención offline 24/48/72h pendientes.
+
 ## Checklist de ejecución (60 pasos)
 
 ## FASE 01 · Base, alcance y protección
@@ -153,7 +164,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 ## FASE 03 · Clasificación y arquitectura final
 
 - [x] **11.** Establecer `src/styles/base/` como dueño de tokens, reset y estilos realmente globales.
-- [ ] **12.** Establecer `gallery/`, `media/` y `profile/` con responsabilidades no superpuestas.
+- [x] **12.** Establecer `gallery/`, `media/` y `profile/` con responsabilidades no superpuestas.
 - [x] **13.** Establecer `trash/`, `duplicates/` y `ai/` con componentes propios.
 - [x] **14.** Establecer `offline/`, `drive/` y `public/`; documentar excepciones por URL pública.
 - [x] **15.** Separar estilos compartidos de estilos por pantalla; no forzar un CSS único por carpeta.
@@ -163,7 +174,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - [x] **16.** Inventariar selectores repetidos, reglas que compiten, especificidad y `!important`.
 - [x] **17.** Examinar las capas `gallery-core`, `core-polish-02`, `core-polish-03` y `one-ui-gallery`.
 - [ ] **18.** Comprobar cada posible duplicado en todos sus estados y breakpoints.
-- [ ] **19.** Marcar cada regla: conservar, trasladar, consolidar, borrar comprobado o investigar.
+- [x] **19.** Marcar cada regla: conservar, trasladar, consolidar, borrar comprobado o investigar.
 - [x] **20.** No eliminar CSS por nombre antiguo o aparente ausencia sin verificar clases dinámicas.
 
 ## FASE 05 · Diseño base y sistema visual
