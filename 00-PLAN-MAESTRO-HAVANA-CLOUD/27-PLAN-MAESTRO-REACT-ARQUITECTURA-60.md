@@ -318,3 +318,9 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - **39:** `src/components/navigation/CloudBottomDock.tsx` contiene el `nav.bottomDock` real, con iconos, clases, etiquetas y orden originales; App conserva todos los callbacks y único historial.
 - **38:** `src/components/common/CloudStatus.tsx` tiene **cinco consumidores reales** en la shell (errores de subida nativa, aviso offline y tres avisos Drive). Es un componente verdaderamente compartido, no una carpeta vacía ni un shim.
 - Las dos extracciones retiran sus implementaciones JSX previas de `src/main.tsx`. El contador no se cambia hasta CI verde y evidencia de regresiones.
+
+## React · Visor: control visible, fullscreen y detalles separados · pendiente CI
+
+- `features/viewer/ViewerControls.tsx`: `ViewerTopBar`, `ViewerTimeline` y `ViewerBottomActions`, con iconos/etiquetas originales, reproducción/seek y callbacks al único App.
+- `features/viewer/ViewerScreenFrame.tsx`: mismo único dialog fullscreen sin DOM adicional; `ViewerDetailsSheet.tsx`: hoja de detalles original con metadatos, foto/video y cierre del historial en App.
+- Se retiraron los antiguos árboles JSX de `src/main.tsx`; sigue intacto el visor de gestos, player, scroll-snap y `viewerVideoRefs`. Falta CI antes de marcar paso 27.

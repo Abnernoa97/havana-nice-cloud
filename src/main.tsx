@@ -64,6 +64,9 @@ import type { FolderRecord } from './features/gallery/types';
 import GallerySearchBar from './features/gallery/GallerySearchBar';
 import GalleryViewMenu from './features/gallery/GalleryViewMenu';
 import ViewerPhotoSurface from './features/viewer/ViewerPhotoSurface';
+import { ViewerTopBar, ViewerTimeline, ViewerBottomActions } from './features/viewer/ViewerControls';
+import ViewerScreenFrame from './features/viewer/ViewerScreenFrame';
+import ViewerDetailsSheet from './features/viewer/ViewerDetailsSheet';
 import type { MediaRecord, LocalThumbnailPermission } from './features/media/types';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from './features/gallery/drag-order';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from './features/gallery/catalog';
@@ -6001,34 +6004,21 @@ function App() {
       )}
 
       {viewerMedia && viewerIndex !== null && (
-        <div
-          className="mediaViewerScreen"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Visor de fotos y videos"
-        >
-          <div className={`viewerTopBar viewerChrome ${viewerControlsVisible ? 'is-visible' : 'is-hidden'}`}>
-            <button
-              className="viewerClose"
-              aria-label="Volver"
-              onClick={() => {
-                Object.values(viewerVideoRefs.current).forEach((video) => video?.pause());
-                if (window.history.state?.hnViewer === true) {
-                  window.history.back();
-                } else {
-                  setViewerIndex(null);
-                }
-              }}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M15 4.5 7.5 12 15 19.5" />
-              </svg>
-            </button>
-            <div className="viewerTopMeta">
-              <strong>{viewerMedia.name}</strong>
-              <small>{viewerIndex + 1} / {visibleMedia.length}</small>
-            </div>
-          </div>
+        <ViewerScreenFrame>
+          <ViewerTopBar
+            visible={viewerControlsVisible}
+            name={viewerMedia.name}
+            position={viewerIndex + 1}
+            total={visibleMedia.length}
+            onBack={() => {
+              Object.values(viewerVideoRefs.current).forEach((video) => video?.pause());
+              if (window.history.state?.hnViewer === true) {
+                window.history.back();
+              } else {
+                setViewerIndex(null);
+              }
+            }}
+          />
 
           <div
             ref={viewerCarouselRef}
@@ -6242,131 +6232,34 @@ function App() {
           </div>
 
           {viewerMedia.mimeType.startsWith('video/') && (
-            <div
-              className={`viewerTimeline viewerChrome ${viewerControlsVisible ? 'is-visible' : 'is-hidden'}`}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <span>{formatDuration(viewerTime) || '0:00'}</span>
-              <input
-                type="range"
-                min="0"
-                max={viewerDuration || 0}
-                step="0.1"
-                value={Math.min(viewerTime, viewerDuration || 0)}
-                aria-label="Posición del video"
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  setViewerTime(value);
-                  const video = viewerVideoRefs.current[viewerMedia.key];
-                  if (video) video.currentTime = value;
-                }}
-              />
-              <span>{formatDuration(viewerDuration) || '0:00'}</span>
-            </div>
+            <ViewerTimeline
+              visible={viewerControlsVisible}
+              currentTime={viewerTime}
+              duration={viewerDuration}
+              onSeek={(value) => {
+                setViewerTime(value);
+                const video = viewerVideoRefs.current[viewerMedia.key];
+                if (video) video.currentTime = value;
+              }}
+            />
           )}
 
-          <div className={`viewerBottomBar viewerChrome ${viewerControlsVisible ? 'is-visible' : 'is-hidden'}`}>
-            <button
-              onClick={() => {
-                setSelectedMedia(viewerMedia);
-              }}
-              aria-label="Ver detalles"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="8.25" />
-                <path d="M12 10.7v5.1M12 7.8h.01" />
-              </svg>
-              <span>Detalles</span>
-            </button>
-            <button
-              onClick={() => downloadMediaRecords([viewerMedia])}
-              aria-label="Descargar"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 4v10" />
-                <path d="m8.2 10.4 3.8 3.8 3.8-3.8" />
-                <path d="M5 18.5h14" />
-              </svg>
-              <span>Descargar</span>
-            </button>
-            <button
-              className="danger"
-              onClick={() => requestDeleteMedia([viewerMedia.key])}
-              aria-label="Borrar"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M7.5 8.5v9.2c0 .8.6 1.3 1.4 1.3h6.2c.8 0 1.4-.5 1.4-1.3V8.5" />
-                <path d="M6 6.5h12M9.5 6.5V4.8h5v1.7" />
-              </svg>
-              <span>Borrar</span>
-            </button>
-          </div>
-        </div>
+          <ViewerBottomActions
+            visible={viewerControlsVisible}
+            onDetails={() => setSelectedMedia(viewerMedia)}
+            onDownload={() => downloadMediaRecords([viewerMedia])}
+            onDelete={() => requestDeleteMedia([viewerMedia.key])}
+          />
+        </ViewerScreenFrame>
       )}
 
       {selectedMedia && (
-        <div
-          className="backdrop mediaDetailsBackdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Detalles del archivo"
-          onClick={() => closeHistoryLayer('hnMediaDetailsKey', () => setSelectedMedia(null))}
-        >
-          <div className="modal mediaDetailsSheet" onClick={(event) => event.stopPropagation()}>
-            <small>DETALLES</small>
-            <h2>{selectedMedia.name}</h2>
-
-            <div className="mediaDetailPreview">
-              {selectedMedia.mimeType.startsWith('video/') ? (
-                <video
-                  src={`/api/media/${encodeURIComponent(selectedMedia.key)}/content`}
-                  poster={`/api/media/${encodeURIComponent(selectedMedia.key)}/thumbnail`}
-                  preload="metadata"
-                  muted
-                  playsInline
-                  controls
-                />
-              ) : (
-                <img
-                  src={`/api/media/${encodeURIComponent(selectedMedia.key)}/thumbnail`}
-                  alt={selectedMedia.name}
-                />
-              )}
-            </div>
-
-            <dl className="mediaDetailsList">
-              <div>
-                <dt>UBICACIÓN</dt>
-                <dd>
-                  Google Drive · {
-                    googleAccounts.find((account) => account.id === selectedMedia.accountId)?.displayName
-                    || selectedMedia.accountEmail
-                  }
-                </dd>
-              </div>
-              <div>
-                <dt>CUENTA</dt>
-                <dd>{selectedMedia.accountEmail}</dd>
-              </div>
-              <div>
-                <dt>TAMAÑO</dt>
-                <dd>{formatFileSize(selectedMedia.size)}</dd>
-              </div>
-              <div>
-                <dt>CARPETA</dt>
-                <dd>{folders.find((folder) => folder.key === selectedMedia.folderKey)?.name || 'RAÍZ'}</dd>
-              </div>
-              <div>
-                <dt>SUBIDO</dt>
-                <dd>{new Date(selectedMedia.uploadedAt).toLocaleString('es-MX')}</dd>
-              </div>
-            </dl>
-
-            <button className="profileTextAction detailsClose" onClick={() => closeHistoryLayer('hnMediaDetailsKey', () => setSelectedMedia(null))}>
-              CERRAR
-            </button>
-          </div>
-        </div>
+        <ViewerDetailsSheet
+          selectedMedia={selectedMedia}
+          googleAccounts={googleAccounts}
+          folders={folders}
+          onClose={() => closeHistoryLayer('hnMediaDetailsKey', () => setSelectedMedia(null))}
+        />
       )}
 
       {showAiPanel && (() => {

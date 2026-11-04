@@ -255,3 +255,18 @@ test('canonical bottom dock and actually reused status component retain original
   assert.match(main,/closeHistoryLayer\('hnAi'/);
   assert.doesNotMatch(dock+status,/window\.history|fetch\(|addEventListener\(|setTimeout\(/);
 });
+
+test('viewer chrome, fullscreen shell and details overlay keep one owner and history', () => {
+  const chrome=read('src/features/viewer/ViewerControls.tsx');
+  const frame=read('src/features/viewer/ViewerScreenFrame.tsx');
+  const details=read('src/features/viewer/ViewerDetailsSheet.tsx');
+  for(const name of ['ViewerTopBar','ViewerTimeline','ViewerBottomActions','ViewerScreenFrame','ViewerDetailsSheet'])assert.equal((main.match(new RegExp('<'+name+'\\b','g'))||[]).length,1);
+  for(const className of ['viewerTopBar viewerChrome','viewerTimeline viewerChrome','viewerBottomBar viewerChrome'])assert.ok(chrome.includes(className));
+  assert.match(chrome,/onSeek\(Number\(event\.target\.value\)\)/);
+  assert.match(frame,/className="mediaViewerScreen" role="dialog" aria-modal="true"/);
+  assert.match(details,/className="backdrop mediaDetailsBackdrop"/);
+  assert.match(details,/mediaDetailsList/);
+  assert.match(main,/window\.history\.back\(\)/);
+  assert.match(main,/viewerVideoRefs\.current\[viewerMedia\.key\]/);
+  assert.doesNotMatch(chrome+details+frame,/history\.|addEventListener\(|\bfetch\(/);
+});
