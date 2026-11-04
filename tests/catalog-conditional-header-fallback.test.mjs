@@ -66,6 +66,25 @@ test('complete stable bootstrap with exact counts and ETag is admitted', () => {
   assert.equal(hasVerifiedBootstrapCatalog(goodCatalog(),goodEtag),true);
 });
 
+test('legacy media lacking descriptive fields still displays with stable server attestation', () => {
+  const legacy = goodCatalog();
+  delete legacy.items[0].mimeType;
+  delete legacy.items[0].uploadedAt;
+  delete legacy.items[0].accountId;
+  assert.equal(hasReadableCatalogShape(legacy), true);
+  assert.equal(hasVerifiedBootstrapCatalog(legacy, goodEtag), true);
+});
+
+test('verified 200 without ETag remains readable but cannot authorize a 304 shortcut', () => {
+  const catalog = goodCatalog();
+  assert.equal(hasVerifiedBootstrapCatalog(catalog, null), true);
+  assert.equal(hasVerifiedBootstrapCatalog(catalog, undefined), true);
+  assert.equal(hasVerifiedBootstrapCatalog(catalog, 'W/' + goodEtag), true);
+  assert.equal(hasVerifiedBootstrapCatalog(catalog, '"other"'), false);
+  delete catalog.catalogIntegrity;
+  assert.equal(hasVerifiedBootstrapCatalog(catalog, null), false);
+});
+
 test('genuinely empty but server-attested full catalog is valid', () => {
   const empty = goodCatalog();
   empty.items = [];
