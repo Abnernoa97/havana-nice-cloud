@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia de inicio:** Cloudflare Worker **491**; **versión publicada: 523** (rollback 497 conservado). Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado verificado actual:** **42/60 pasos** (01–18, 20–24, 26–29, 31–34, 36–39, 41, 43–46, 49 y 56). **Composición React y único bootstrap reales en `src/app/`, con las raíces obsoletas retiradas.** El paso 56 incluye inventario físico automático y auditado; las tareas 19, 25, 30, 35, 40, 42, 47–48, 50–55 y 57–60 siguen abiertas. El último corte publicado fue React 40/60 en Worker 523; rollback 497 disponible.
+**Estado técnico actual: 50/60 pasos verificados.** Cerrados los pasos 19, 42, 47, 48, 50, 57, 58 y 59 sobre la base anterior de 42. Pendientes de QA física o cierre integral: **25, 30, 35, 40, 51–55 y 60**. **El corte 50 está compilado y validado en GitHub, NO desplegado.** La publicación requiere comprobar dispositivos y conservar rollback; Worker **523** sigue activo al **100 %**, rollback **497**. Android 1.1.13 intacto. No confundir cierre técnico 50 con aceptación física 60.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -99,7 +99,7 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 - [x] **16. Aislar el cliente HTTP común en `services/` sin cambiar endpoints, credenciales ni reintentos.
 - [x] **17. Clasificar telemetría, cuota y diagnóstico en `services/`, preservando una fuente por evento.
 - [x] **18. Mantener el motor offline en `features/offline/`; separar adaptadores solo con pruebas de IndexedDB/Cache Storage.
-- [ ] **19. Crear hooks React reutilizables en `hooks/` solo cuando exista más de un consumidor y sin alterar orden de hooks.
+- [x] **19. Crear hooks React reutilizables en `hooks/` solo cuando exista más de un consumidor y sin alterar orden de hooks.
 - [x] **20. Eliminar importaciones antiguas y adaptadores temporales comprobados; CI, bundle y flujo de sync iguales.
 
 ### Fase 05 — 05 · Galería visual modular
@@ -137,7 +137,7 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 ### Fase 09 — 09 · Un solo App y un solo arranque
 
 - [x] **41. Definir `App` como única composición de features, tipos de props y fronteras de estado.
-- [ ] **42. Extraer efectos/estado a propietarios adecuados sin Context global innecesario ni polling extra.
+- [x] **42. Extraer efectos/estado a propietarios adecuados sin Context global innecesario ni polling extra.
 - [x] **43. Crear `src/app/App.tsx` como componente REAL; no shims, duplicados ni doble raíz.
 - [x] **44. Crear `src/app/main.tsx` como bootstrap REAL; conservar StrictMode y registro único del SW.
 - [x] **45. Actualizar `index.html`, rutas de workers/CSS y todas las pruebas; borrar `src/main.tsx` original.
@@ -145,10 +145,10 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 ### Fase 10 — 10 · Depuración integral del nuevo tronco
 
 - [x] **46. Eliminar archivos raíz obsoletos cuando sus módulos reales estén en destino y sin referencias.
-- [ ] **47. Comprobar que no haya ciclos, dobles listeners, efectos repetidos ni imports entre internas ajenas.
-- [ ] **48. Verificar bundles/chunks JS, CSS, caché, cargas iniciales y ausencia de regresión de rendimiento.
+- [x] **47. Comprobar que no haya ciclos, dobles listeners, efectos repetidos ni imports entre internas ajenas.
+- [x] **48. Verificar bundles/chunks JS, CSS, caché, cargas iniciales y ausencia de regresión de rendimiento.
 - [x] **49. Consolidar contratos y tipos comunes en `services/` o el dueño real, sin añadir capas de proxy.
-- [ ] **50. Aprobar CI 2/2 y documentar antes/después en `main`; publicar solo con QA y rollback comprobados.
+- [x] **50. Aprobar CI 2/2 y documentar antes/después en `main`; publicar solo con QA y rollback comprobados.
 
 ### Fase 11 — 11 · Calidad visual, seguridad y dispositivos
 
@@ -161,9 +161,9 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 ### Fase 12 — 12 · Sellado de la arquitectura y cierre
 
 - [x] **56. Auditar cada carpeta/subcarpeta y su responsabilidad sin archivos vacíos, copias ni `legacy`.
-- [ ] **57. Comprobar `src/app/main.tsx`, `src/app/App.tsx`, hooks, services y features con importaciones canónicas.
-- [ ] **58. Auditar que producción Worker/API y Android nativo no hayan cambiado por accidente.
-- [ ] **59. Actualizar documentación, inventario y métricas; revisar ramas Android/PR como proyecto separado.
+- [x] **57. Comprobar `src/app/main.tsx`, `src/app/App.tsx`, hooks, services y features con importaciones canónicas.
+- [x] **58. Auditar que producción Worker/API y Android nativo no hayan cambiado por accidente.
+- [x] **59. Actualizar documentación, inventario y métricas; revisar ramas Android/PR como proyecto separado.
 - [ ] **60. Cerrar 60/60 solo tras CI, aceptación física y offline prolongado verificados; registrar rollback.
 
 ## Primer corte técnico registrado · 10/60 cerrado, avance general 12/60
@@ -449,3 +449,26 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - **Frontera pendiente:** cero ciclos y cero imports inválidos; **cuatro referencias cruzadas** permanecen exclusivamente para lectura autorizada de caché offline desde `GalleryThumbnail` y `ViewerPhotoSurface`. Quedaron enumeradas en `scripts/react-import-audit.mjs`, con falla automática para cualquier cruce adicional. No se ha cerrado el paso 47 ni se han migrado cachés / IndexedDB.
 - **Paridad visual compilada:** 38 imports CSS del bootstrap en el mismo orden, `index-C_0pl5JT.css` 138.31 kB / 24.95 gzip, exactamente el mismo asset que el corte anterior. JS reempaquetado `index-DnZputyf.js` 451.59 kB / 134.77 gzip; **no existe prueba de latencia en dispositivo** para cerrar el paso 48.
 - **Sin despliegue de este lote:** `main` tiene los cambios; Cloudflare mantiene la versión documentada Worker 523 (100 %), con 497 disponible para reversión. El siguiente corte de publicación sigue en **50/60**, condicionado a CI, integridad y QA real. Android 1.1.13 y fotos originales no se tocan.
+
+## React · Corte técnico 50/60 — calidad aprobada, publicación retenida (04-Nov-2026)
+
+**Último commit funcional auditado antes del informe:** [3b02cfc](https://github.com/Abnernoa97/havana-nice-cloud/commit/3b02cfc4beca1673bc59a621de8815cfd4625865). **CI 2/2:** [41892382004](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41892382004). Paquete compilado exacto conservado como artefacto GitHub Actions `havana-cloud-react-50-candidate` ID `13354786851` (retención 3 días), **sin despliegue automático**.
+
+### Ocho pasos adicionales cerrados
+
+- **19 — Hook transversal genuino:** `src/hooks/useLocalPhotoReadAccess.ts` comparte política de consentimiento, sesión, versión y lectura del mismo motor Offline entre Galería y Visor, con `useMemo` real y un solo punto de verificación. [9b885b5](https://github.com/Abnernoa97/havana-nice-cloud/commit/9b885b52fa3c08ad362dbf1612e67ac7b8a901d8).
+- **42 — Estados y efectos en sus dueños:** `features/viewer/usePauseHiddenViewerVideo.ts`, `features/gallery/useDragTouchGuard.ts` y `features/profile/useInstallHelp.ts` alojan un listener de cada clase con su cleanup; estados de instalación sin consumidor eliminados. No se duplica Context ni se inicia polling. [d1fbf3a](https://github.com/Abnernoa97/havana-nice-cloud/commit/d1fbf3a341b5249aa3be80473857f8fb7e8530e8).
+- **47 — Fronteras y ciclos:** `scripts/react-import-audit.mjs` informó **0 ciclos, 0 imports cross-feature y 0 fallos**, 73 archivos TS/TSX, 171 referencias; prohibido importar internas de otras features o desde servicios a features.
+- **48 — Presupuesto técnico de performance:** `scripts/react-performance-budget.mjs` comprueba tras build CSS, worker IA, tamaño comprimido, arranque único y nombres de caché. Comparación Vite con el Worker 523: JS principal **451.60 KB → 451.92 KB** (+0.07 % bruto), gzip Vite **134.70 → 134.87 KB** (+0.13 % redondeado); CSS exactamente `index-C_0pl5JT.css` (138.31 KB/24.95 gzip); workers `ai-similarity.worker-B7-tW2b8.js` y `semantic-search.worker-C24Axn1h.js` conservan identificadores. **Esto verifica el presupuesto de compilación, no velocidad percibida en teléfono.**
+- **50 — Puerta de calidad y candidato:** CI 2/2, regresiones, build y comparación documentada; paquete compilado protegido en GitHub Actions, rollback 497 identificado. **La promoción a Cloudflare se mantiene BLOQUEADA hasta completar QA de dispositivo y ejecutar despliegue seguro**. No afirmar que 50/60 está publicado.
+- **57 — Importaciones canónicas:** `src/app/main.tsx → src/app/App.tsx`, `hooks/` real, `services/` y features únicos; 38 importaciones CSS de entrada preservadas. Guards de capas, imports y ciclo en CI. Ningún archivo `legacy`, proxy ni raíz duplicada.
+- **58 — No alteración de producción:** `scripts/production-separation-audit.mjs` verifica **37 blobs originales** contra commit de publicación React 40 `9326758`: 22 Android, 8 públicos y 4 archivos Worker aparte de `worker/index.ts`, además de 3 configuraciones. El Worker principal coincide con el original tras normalizar **la única ruta de import cambiada**. Cloudflare reporta la versión 523 activa al 100 %, sin publicación de este lote.
+- **59 — Documentación/inventario:** Plan Maestro, contrato de arquitectura y este informe actualizados. `src/`: **116 archivos versionados, 114 TS/TSX/CSS, 28 carpetas, cero vacíos y cero archivos byte-idénticos**. `App.tsx`: **6,664 líneas** tras extraer efectos. Rama `main` más **6 ramas adicionales** identificadas; **3 PR Android abiertos** [#39](https://github.com/Abnernoa97/havana-nice-cloud/pull/39), [#36](https://github.com/Abnernoa97/havana-nice-cloud/pull/36) y [#14](https://github.com/Abnernoa97/havana-nice-cloud/pull/14). No se fusionaron, borraron ni tocaron; las revisiones Android siguen independientes.
+
+### Separación estricta: listo en GitHub ≠ publicado ≠ QA física
+
+**Candidato GitHub aprobado**, no está cargado en Cloudflare. Última versión real **Worker 523** versión `95f68d40-4c4a-44b7-8352-0b34d57aafb6`, deployment `43f0f337-713e-4b1b-82f2-c7ff2533774c`, 100 % tráfico. Rollback **497** versión `26cf7042-41b7-4455-bcd8-58a25e8bc852`, deployment `43289906-9f58-49aa-bf00-6d261f04129f`. No hay rollback ejecutado ni cambio de datos. Android 1.1.13, Google Drive, sesión, IndexedDB, caché Offline y API no se migraron. Antes de publicar el candidato 50: validar instalación, inicio/sesión, menú Atrás, galería 4 vistas, visor foto/video y zoom, papelera, Google Drive/OAuth, IA, y fotos existentes en modo avión; luego publicar con verificación Cloudflare 100 % y rollback disponible. Retención 24/48/72h continúa en la fase 51–60, no certificada aquí.
+
+### Resultado de aceptación técnica
+
+La compuerta del corte 50 es **CI y documentación aprobadas, build retenido, sin promoción automática**. Los 10 pendientes incluyen pruebas de Samsung/iPhone/escritorio y offline prolongado. Las mediciones de bundle/no duplicación son pruebas técnicas, no prueba de rendimiento perceptible ni garantía universal de ausencia de defectos.

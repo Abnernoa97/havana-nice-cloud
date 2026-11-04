@@ -2,7 +2,7 @@
 
 La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-PLAN-MAESTRO-HAVANA-CLOUD/27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md). Esta carpeta `src/` se modulariza **in situ** sobre la aplicación real, sin recrearla, duplicarla o cambiar su apariencia.
 
-**Estado vigente (04-Nov-2026): React 42/60.** El arranque real es `app/main.tsx → app/App.tsx`. Contratos compartidos `services/media-types.ts`, `drive-types.ts`, `folder-types.ts`, `duplicate-types.ts` y `catalog-conditional-version.ts`; no subsisten las rutas raíz e internas sustituidas. `scripts/src-layout-audit.mjs` inspecciona archivos versionados: **112 archivos, 110 fuentes TS/TSX/CSS, 27 carpetas, cero vacíos y cero copias byte-identicas**. `scripts/react-import-audit.mjs` informa cuatro accesos cruzados aún necesarios para lectura de caché autorizada, y bloquea nuevos cruces; por ello el paso 47 sigue abierto. CI [41888706110](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41888706110) **2/2 SUCCESS**, 97/97 PWA y 120/120 históricos. **Este lote no está publicado**: Cloudflare sigue en 523 (rollback 497), Android 1.1.13 sin modificación. Los registros inferiores describen cortes históricos y no el inventario vigente.
+**Estado vigente (04-Nov-2026): React 50/60 técnico.** `src/app/main.tsx → src/app/App.tsx` conserva una raíz única, un Service Worker y los 38 CSS originales. El hook real `src/hooks/useLocalPhotoReadAccess.ts` centraliza autorización de caché para dos consumidores; los efectos de video/arrastre/instalación están en sus módulos. Auditoría: **116 archivos en `src/`, 114 fuentes TS/TSX/CSS, 28 carpetas, cero copias exactas ni archivos vacíos; 0 imports cruzados, 0 ciclos**. Worker/Android/públicos protegidos contra la publicación 523 mediante guard de 37 blobs + import único del Worker. CI [41892382004](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41892382004) 2/2 SUCCESS; artefacto `havana-cloud-react-50-candidate` disponible para publicación controlada. **No está desplegado: Cloudflare permanece en 523 al 100 %, rollback 497.** Los registros inferiores son historia de cortes anteriores.
 
 ## Únicos propietarios permitidos
 
@@ -103,3 +103,10 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 - Publicación autorizada y ejecutada: **04-Nov-2026 09:01:10 UTC**, **Worker 523 al 100 %**. Deployment `43f0f337-713e-4b1b-82f2-c7ff2533774c` / versión `95f68d40-4c4a-44b7-8352-0b34d57aafb6`.
 - Antes: **Worker 497** versión `26cf7042-41b7-4455-bcd8-58a25e8bc852`; disponible para reversión sin nueva compilación. No se creó una modificación del Worker backend ni del Durable Object.
 - Cloudflare confirmó el despliegue 523 como último, 100 % del tráfico; comprobación de estado del proveedor, **no prueba de ejecución en Samsung/iPhone**. Se debe probar PWA y conectividad real; si falla, desplegar de nuevo la versión 497.
+
+## Referencia actual — corte React 50/60
+
+- [Informe técnico React 50](../00-PLAN-MAESTRO-HAVANA-CLOUD/37-REACT-CORTE-50-CANDIDATO-VALIDADO-SIN-DEPLOY.md).
+- Auditorías obligatorias: `node scripts/react-import-audit.mjs`, `node scripts/src-layout-audit.mjs`, `node scripts/production-separation-audit.mjs` y, **después de build**, `node scripts/react-performance-budget.mjs`.
+- La frontera `hooks/useLocalPhotoReadAccess.ts` es compartida por `GalleryThumbnail` y `ViewerPhotoSurface`. El motor escritor y los mismos datos siguen en `features/offline/`.
+- Cualquier instrucción histórica que diga que `src/main.tsx` todavía existe o que hay cuatro importaciones cruzadas ya no describe el estado actual.
