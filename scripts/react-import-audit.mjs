@@ -158,17 +158,20 @@ export function auditReactGraph() {
   if (crossFeature.some(edge => edge.endsWith('/media/utilities.ts'))) {
     failures.push('Cross-feature components still import old internal media utility');
   }
-  // These four imports are an explicitly reviewed local-cache read boundary.
-  // Keep them visible until the cache reader can move without data migration.
-  // Every additional cross-feature runtime dependency is a regression.
-  const allowedOfflineReaders = new Set([
-    'src/features/gallery/GalleryThumbnail.tsx → src/features/offline/cache.ts',
-    'src/features/gallery/GalleryThumbnail.tsx → src/features/offline/thumbnails.ts',
-    'src/features/viewer/ViewerPhotoSurface.tsx → src/features/offline/cache.ts',
-    'src/features/viewer/ViewerPhotoSurface.tsx → src/features/offline/thumbnails.ts',
-  ]);
-  for (const edge of crossFeature) if (!allowedOfflineReaders.has(edge))
-    failures.push('Unexpected cross-feature dependency: ' + edge);
+  // All cross-feature readers share the one authorized local-photo hook.
+  // There must be no direct feature-internal imports in any other feature.
+  for (const edge of crossFeature)
+    failures.push('Cross-feature internal dependency: ' + edge);
+  const sharedPhotoHook = join(src, 'hooks/useLocalPhotoReadAccess.ts');
+  if (!existsSync(sharedPhotoHook)) failures.push('Missing real shared photo reader hook');
+  else {
+    const hookSource = readFileSync(sharedPhotoHook, 'utf8');
+    if (count(hookSource, /\buseMemo\(/g) !== 1 ||
+        count(hookSource, /\breadLocalPhotoObjectUrl\(/g) !== 1 ||
+        count(hookSource, /\bsameLocalPhotoVersion\(/g) !== 1) {
+      failures.push('Shared photo hook must own one authorization and one read implementation');
+    }
+  }
   for (const [name, valid] of Object.entries(constraints))
     if (!valid) failures.push('Lifecycle contract failed: ' + name);
 

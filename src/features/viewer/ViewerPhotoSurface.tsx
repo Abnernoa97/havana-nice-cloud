@@ -1,6 +1,5 @@
 import { MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
-import { readLocalPhotoObjectUrl } from '../offline/thumbnails';
-import { sameLocalPhotoVersion } from '../offline/cache';
+import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
 
@@ -44,12 +43,6 @@ export default function ViewerPhotoSurface({
   const displayUrl = `/api/media/${encodeURIComponent(item.key)}/preview?v=${encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1')}`;
   // The online proof is shared with cache-first thumbnails. For snapshots
   // saved offline, the existing consent and receipt verification still applies.
-  const canReadLocal = !item.trashedAt && (
-    localMode === 'offline' || (
-      localMode === 'online' && authenticatedItem !== undefined &&
-      !authenticatedItem.trashedAt && sameLocalPhotoVersion(item, authenticatedItem)
-    )
-  );
   const previewIdentity = [
     item.key, item.accountId, item.mimeType,
     item.driveModifiedAt || item.uploadedAt || '1', item.trashedAt || '',
@@ -59,6 +52,9 @@ export default function ViewerPhotoSurface({
     authenticatedItem?.driveModifiedAt || authenticatedItem?.uploadedAt || '1',
     authenticatedItem?.trashedAt || '',
   ].join('|');
+  const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
+    item, localMode, authenticatedItem, identity: previewIdentity, rejectVideo: false,
+  });
   // Only the active slide and its immediate neighbor can prepare media.
   // These are reads of the same verified photo Cache Storage, with NO network
   // prefetch. This gives the next slide a decoded photo before the swipe lands.
@@ -67,10 +63,7 @@ export default function ViewerPhotoSurface({
     let cancelled = false;
     let previewObjectUrl: string | null = null;
     let thumbnailObjectUrl: string | null = null;
-    const access = localMode === 'offline'
-      ? { mode: 'offline' as const, offlineOptIn: true as const }
-      : { mode: 'authenticated' as const, sessionConfirmed: true as const, catalogItem: authenticatedItem! };
-    void readLocalPhotoObjectUrl(item, 'preview', access).then(result => {
+    void readLocalPhoto('preview').then(result => {
       if (cancelled) {
         if (result.status === 'hit') URL.revokeObjectURL(result.url);
         return;
@@ -89,7 +82,7 @@ export default function ViewerPhotoSurface({
     // A cached thumbnail is a genuine photo immediately available while the
     // larger cached preview finishes reading/decoding. It MUST NOT trigger a
     // remote thumbnail request merely because a neighbor is being prepared.
-    void readLocalPhotoObjectUrl(item, 'thumbnail', access).then(result => {
+    void readLocalPhoto('thumbnail').then(result => {
       if (cancelled) {
         if (result.status === 'hit') URL.revokeObjectURL(result.url);
         return;
@@ -108,7 +101,7 @@ export default function ViewerPhotoSurface({
       if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
       if (thumbnailObjectUrl) URL.revokeObjectURL(thumbnailObjectUrl);
     };
-  }, [previewIdentity, canReadLocal, prepareLocal]);
+  }, [previewIdentity, canReadLocal, prepareLocal, readLocalPhoto]);
 
   // A catalog version, account or authorization change invalidates decoded
   // viewer state as well as the object URL, preventing a previous photo from

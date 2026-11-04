@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { readLocalThumbnailObjectUrl } from '../offline/thumbnails';
-import { sameLocalPhotoVersion } from '../offline/cache';
+import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
@@ -33,12 +32,6 @@ export default function GalleryThumbnail({
     if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
   }, []);
 
-  const canReadLocal = !isVideo && !item.trashedAt &&
-    (localMode === 'offline' || (
-      localMode === 'online' && authenticatedItem !== undefined &&
-      sameLocalPhotoVersion(item, authenticatedItem) &&
-      !authenticatedItem.trashedAt
-    ));
   const identity = [
     item.key, item.accountId, item.mimeType,
     item.driveModifiedAt || item.uploadedAt || '1',
@@ -50,6 +43,9 @@ export default function GalleryThumbnail({
     authenticatedItem?.trashedAt || '',
     item.trashedAt || '',
   ].join('|');
+  const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
+    item, localMode, authenticatedItem, identity, rejectVideo: true,
+  });
 
   useEffect(() => {
     if (!canReadLocal) return;
@@ -59,10 +55,7 @@ export default function GalleryThumbnail({
     const start = () => {
       observer?.disconnect();
       observer = null;
-      const access = localMode === 'offline'
-        ? { mode: 'offline' as const, offlineOptIn: true as const }
-        : { mode: 'authenticated' as const, sessionConfirmed: true as const, catalogItem: authenticatedItem! };
-      void readLocalThumbnailObjectUrl(item, access).then(result => {
+      void readLocalPhoto('thumbnail').then(result => {
         if (cancelled) {
           if (result.status === 'hit') URL.revokeObjectURL(result.url);
           return;
@@ -96,7 +89,7 @@ export default function GalleryThumbnail({
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [identity, canReadLocal]);
+  }, [identity, canReadLocal, readLocalPhoto]);
 
   const thumbnailBase = `/api/media/${encodeURIComponent(item.key)}/thumbnail`;
   const remoteSrc = useOriginal

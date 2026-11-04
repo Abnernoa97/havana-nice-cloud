@@ -107,7 +107,8 @@ const backend=readFileSync('worker/index.ts','utf8');
 const sw=readFileSync('public/sw.js','utf8');
 const offlineCode=readFileSync('src/features/offline/engine.ts','utf8');
 const native=readFileSync('android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt','utf8');
-assert(viewer.includes("readLocalPhotoObjectUrl(item, 'preview', access)"));
+assert(viewer.includes("readLocalPhoto('preview')"));
+assert(readFileSync('src/hooks/useLocalPhotoReadAccess.ts','utf8').includes("readLocalPhotoObjectUrl(item, kind, access)"));
 assert(viewer.includes('src={previewSrc}'));
 assert(viewer.includes("localMode === 'pending' ? undefined"));
 assert(viewer.includes("scale >= 2.25 && !originalRequestedRef.current"));
@@ -116,7 +117,7 @@ assert(!viewer.includes('setTimeout(() => setLoadOriginal(true)'),'timer auto-or
 assert(!viewer.includes('neighbor.src ='),'automatic next-preview download must be removed');
 assert(viewer.includes("if (previewSrc?.startsWith('blob:'))"),'a corrupt local preview must recover');
 assert(thumbnail.includes('URL.revokeObjectURL(objectUrl)'),'do not retain private blob URLs');
-assert(viewer.includes('sameLocalPhotoVersion(item, authenticatedItem)'));
+assert(readFileSync('src/hooks/useLocalPhotoReadAccess.ts','utf8').includes('sameLocalPhotoVersion(item, authenticatedItem)'));
 assert(main.includes('const childFolders = useMemo('),'folder navigation must reuse memory');
 assert(main.includes('const visibleMedia = useMemo('),'media navigation must reuse memory');
 assert(sw.includes('const fresh = await fetch(req);'),'retain network-first global SW security');

@@ -117,6 +117,8 @@ test('real gallery thumbnail and viewer components retain isolated local-cache l
   const types=read('src/services/media-types.ts');
   assert.match(thumbnail,/export default function GalleryThumbnail\(/);
   assert.match(viewer,/export default function ViewerPhotoSurface\(/);
+  assert.equal((read('src/hooks/useLocalPhotoReadAccess.ts').match(/useMemo\(/g)||[]).length,1);
+  assert.match(read('src/hooks/useLocalPhotoReadAccess.ts'),/sessionConfirmed: true/);
   assert.match(types,/export interface MediaRecord/);
   assert.match(types,/export type LocalThumbnailPermission/);
   assert.doesNotMatch(main,/function (?:GalleryThumbnail|ViewerPhotoSurface)\(/);
@@ -129,9 +131,9 @@ test('real gallery thumbnail and viewer components retain isolated local-cache l
   assert.match(main,/Thumbnail=\{GalleryThumbnail\}/);
   assert.equal((read('src/features/gallery/GalleryAlbumTile.tsx').match(/<GalleryThumbnail\b/g)||[]).length,1,'Album tile owns its cover thumbnail');
   assert.equal((main.match(/<ViewerPhotoSurface\b/g)||[]).length,1);
-  for(const key of ["readLocalThumbnailObjectUrl(item, access)","URL.revokeObjectURL(objectUrl)",
+  for(const key of ["readLocalPhoto('thumbnail')","URL.revokeObjectURL(objectUrl)",
     "if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current)"])assert.ok(thumbnail.includes(key),key);
-  for(const key of ["readLocalPhotoObjectUrl(item, 'preview', access)","readLocalPhotoObjectUrl(item, 'thumbnail', access)",
+  for(const key of ["readLocalPhoto('preview')","readLocalPhoto('thumbnail')",
     "URL.revokeObjectURL(previewObjectUrl)","URL.revokeObjectURL(thumbnailObjectUrl)",
     "scale >= 2.25 && !originalRequestedRef.current","surface.removeEventListener('touchmove', onMove)",
     "window.cancelAnimationFrame(frameRef.current)"])assert.ok(viewer.includes(key),key);
@@ -569,8 +571,13 @@ test('local-first read cache and thumbnail object-URL ownership relocated into o
   assert.match(cache,/from '\.\/engine'/);
   assert.match(thumbnails,/from '\.\/cache'/);
   assert.match(main,/from '\.\.\/features\/offline\/thumbnails'/);
-  assert.match(read('src/features/gallery/GalleryThumbnail.tsx'),/from '\.\.\/offline\/cache'/);
-  assert.match(read('src/features/viewer/ViewerPhotoSurface.tsx'),/from '\.\.\/offline\/thumbnails'/);
+  const sharedHook=read('src/hooks/useLocalPhotoReadAccess.ts');
+  assert.match(sharedHook,/sameLocalPhotoVersion\(item, authenticatedItem\)/);
+  assert.match(sharedHook,/readLocalPhotoObjectUrl\(item, kind, access\)/);
+  assert.match(read('src/features/gallery/GalleryThumbnail.tsx'),/from '\.\.\/\.\.\/hooks\/useLocalPhotoReadAccess'/);
+  assert.match(read('src/features/viewer/ViewerPhotoSurface.tsx'),/from '\.\.\/\.\.\/hooks\/useLocalPhotoReadAccess'/);
+  assert.doesNotMatch(sharedHook,/setInterval\(|localStorage|new Worker\(/);
+  assert.doesNotMatch(read('src/features/gallery/GalleryThumbnail.tsx')+read('src/features/viewer/ViewerPhotoSurface.tsx'),/from '\.\.\/offline\/(?:cache|thumbnails)'/);
   for(const invariant of ["hn-cloud-private-offline-v1","hn-cloud-private-photos-v1"]) {
     assert.ok(read('src/features/offline/engine.ts').includes(invariant));
   }
