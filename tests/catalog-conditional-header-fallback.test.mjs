@@ -255,7 +255,7 @@ test('startup and offline failure recovery use the same structural validation',(
   assert.match(main,/if \(!cached \|\| !hasReadableCatalogShape\(cached\) \|\| !isLatestRead\(\)\) return;/);
   assert.match(main,/if \(cached && hasReadableCatalogShape\(cached\)\) \{\s*setAuth\(\{configured: true, authenticated: true\}\);/);
   const source=readFileSync(new URL('../src/catalog-conditional-version.ts',import.meta.url),'utf8');
-  assert.match(source,/if \\(!hasReadableCatalogShape\\(payload\\)\\) return false;/);
+  assert.ok(source.includes('if (!hasReadableCatalogShape(payload)) return false;'));
   assert.ok(source.includes('const normalizedEtag ='));
   assert.ok(source.includes('proof.consistent !== true'));
 });
