@@ -665,3 +665,17 @@ test('Trash and Duplicates have separate state owners without parallel mutation 
     assert.doesNotMatch(feature, /fetch\(|localStorage|caches\.|indexedDB|history\.|addEventListener/);
   }
 });
+
+test('one AI feature hook owns semantic panel and fingerprint state without starting extra workers', () => {
+  const ai = read('src/features/ai/useAiState.ts');
+  assert.equal((main.match(/\buseAiState<AiReviewDetailState>\(\)/g) || []).length, 1);
+  assert.match(ai, /const \[showAiPanel, setShowAiPanel\] = useState\(false\)/);
+  assert.match(ai, /const semanticIndexingRef = useRef\(false\)/);
+  assert.match(ai, /aiPanelOpenRef\.current = showAiPanel/);
+  assert.match(ai, /const \[aiFingerprints, setAiFingerprints\] = useState/);
+  assert.match(ai, /loadAiVisualCache\(\)/);
+  assert.match(ai, /const aiActiveModesRef = useRef/);
+  assert.doesNotMatch(main, /const \[aiFingerprints, setAiFingerprints\] = useState/);
+  assert.doesNotMatch(main, /const \[showAiPanel, setShowAiPanel\] = useState/);
+  assert.doesNotMatch(ai, /fetch\(|new Worker\(|indexedDB|caches\.|history\.|addEventListener\(/);
+});
