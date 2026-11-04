@@ -42,8 +42,28 @@ const server=createServer((req,res)=>{
       return;
     }
     if(pathname==='/about'||pathname==='/privacy'||pathname==='/terms'||pathname==='/') {
+      let html=readFileSync(join(dir,'index.html'),'utf8');
+      if(pathname==='/') {
+        // Chromium's virtual-time clock may advance before localhost fetch
+        // resolves. Mock the actual 200/anonymous Worker contract synchronously
+        // inside the isolated browser; no app code or production files change.
+        const authShim = `<script>
+          (() => {
+            const originalFetch=window.fetch.bind(window);
+            window.fetch=(input,init)=>{
+              const url=new URL(typeof input==='string'?input:input.url,location.href);
+              if(url.pathname==='/api/auth/status'){
+                return Promise.resolve(new Response(JSON.stringify({configured:true,authenticated:false}),
+                  {status:200,headers:{'content-type':'application/json','cache-control':'no-store'}}));
+              }
+              return originalFetch(input,init);
+            };
+          })();
+        </script>`;
+        html=html.replace('</head>',authShim+'</head>');
+      }
       res.writeHead(200,{'content-type':'text/html; charset=utf-8'});
-      res.end(readFileSync(join(dir,'index.html')));
+      res.end(html);
       return;
     }
     const decoded=decodeURIComponent(pathname);
