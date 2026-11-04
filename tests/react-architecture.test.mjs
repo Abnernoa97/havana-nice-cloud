@@ -708,3 +708,23 @@ test('single Offline state owner keeps opt-in, abort, catalog receipt and persis
   assert.doesNotMatch(main, /const offlineAbortRef = useRef/);
   assert.doesNotMatch(offline, /\bfetch\(|caches\.|indexedDB|localStorage|deleteDatabase|clearAllOfflineData|runOfflinePhotoSync\(/);
 });
+
+test('one Drive HTTP page client preserves request and retry contract without a second engine', () => {
+  const request = read('src/features/drive/fetchSyncPage.ts');
+  assert.match(main, /from '\.\.\/features\/drive\/fetchSyncPage'/);
+  assert.equal((main.match(/fetchDriveSyncPage\(/g) || []).length, 1,
+    'Only the existing sync coordinator calls the Drive page client');
+  assert.doesNotMatch(main, /async function fetchDriveSyncPage\(/);
+  assert.match(request, /export async function fetchDriveSyncPage\(/);
+  for (const contract of [
+    "fetch('/api/google/sync'",
+    "credentials: 'same-origin'",
+    "method: 'POST'",
+    "recordCloudActivity('driveSyncPageRequests')",
+    "window.setTimeout(() => controller.abort(), 30000)",
+    "attempt < 1",
+    "window.setTimeout(resolve, 700)",
+    "window.clearTimeout(timeout)",
+  ]) assert(request.includes(contract), 'Drive page contract changed: ' + contract);
+  assert.doesNotMatch(request, /\/api\/google\/accounts\/refresh|\/api\/oauth|deleteMedia|indexedDB|caches\./);
+});
