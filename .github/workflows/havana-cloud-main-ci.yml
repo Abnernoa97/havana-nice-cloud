@@ -16,7 +16,6 @@ on:
       - 'package.json'
       - 'tsconfig*.json'
       - 'vite.config.*'
-      - 'wrangler.jsonc'
       - '.github/workflows/havana-cloud-main-ci.yml'
   workflow_dispatch:
 
@@ -69,15 +68,6 @@ jobs:
         env:
           HNC_CAPTURE_CSS_SCREENSHOTS: '1'
         run: node scripts/css-browser-qa.mjs
-      - name: Preserve exact A–E candidate build for phase F (NO DEPLOY)
-        uses: actions/upload-artifact@v4
-        with:
-          name: havana-cloud-a-e-qa-${{ github.sha }}
-          path: |
-            dist/client/
-            dist/havana_nice_cloud/
-          if-no-files-found: error
-          retention-days: 7
       - name: Preserve synthetic CSS screenshots for visual audit
         if: always()
         uses: actions/upload-artifact@v4

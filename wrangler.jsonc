@@ -5,9 +5,7 @@
   "main": "./worker/index.ts",
   "keep_vars": true,
   "secrets": {
-    "required": [
-      "GOOGLE_CLIENT_SECRET"
-    ]
+    "required": ["GOOGLE_CLIENT_SECRET"]
   },
   "durable_objects": {
     "bindings": [
@@ -25,18 +23,6 @@
   },
   "assets": {
     "not_found_handling": "single-page-application",
-    "run_worker_first": [
-      "/api/*"
-    ]
-  },
-  "previews": {
-    "durable_objects": {
-      "bindings": [
-        {
-          "name": "GOOGLE_ACCOUNTS",
-          "class_name": "GoogleAccountStore"
-        }
-      ]
-    }
+    "run_worker_first": ["/api/*"]
   }
 }
