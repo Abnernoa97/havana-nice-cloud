@@ -72,3 +72,11 @@ Esto sumaría **40/60 pasos técnicos**. No certifica pantallas reales ni comple
 5. Comprobar físicamente Galería, Papelera, visor, zoom, video, menú Atrás, IA y modo avión; después continuar consolidación real de las capas `core-polish-02/03` únicamente con evidencia.
 
 **La apariencia no fue rediseñada.** El objetivo del corte 40 es propiedad limpia, sin archivos mixtos y con CSS final demostrablemente inalterado.
+
+## Publicación efectiva, comprobada tras el despliegue
+
+- **Worker 474 está activo al 100 %** en Cloudflare; deployment ID `d697eab5-0c1a-4175-a110-257863883298` (2026-11-04T03:21:02Z).
+- El build candidato corresponde exactamente al commit `c3b242a53e6abe5343c573d8ba44d90fbee7c66f`, validado por la ejecución CI **41766229915** (2/2 SUCCESS).
+- **Sin cambios** de `script.etag`, 7 bindings, Durable Object, fecha de compatibilidad ni rutas de assets comparado con 470.
+- **Rollback conservado:** Worker 470 (`2dc55d40-f3d3-44f5-9e4c-345ae727266a`), último deployment anterior.
+- El plan ahora refleja **40/60 pasos técnicos**; QA real en Samsung, iPhone PWA y escritorio todavía abierto. Los pasos 02, 25, 30, 35, 53, 54, 56 y 57 no se marcaron como completos.
