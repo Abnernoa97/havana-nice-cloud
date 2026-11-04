@@ -9,6 +9,7 @@ import { postCloudMutation } from '../services/mutation-client';
 import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from '../services/catalog-conditional-version';
 import { dueAutoDriveAccounts } from '../features/drive/schedule';
 import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
+import useDriveSetupState from '../features/drive/useDriveSetupState';
 import { clearThumbnailManifest } from '../features/offline/thumbnails';
 import useOfflineStoragePersistence from '../features/offline/useOfflineStoragePersistence';
 import { shouldCloseViewerOnHistoryChange } from '../components/navigation/history';
@@ -231,34 +232,17 @@ export default function App() {
   } | null>(null);
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
-  // Preserve the two-step Drive setup when returning from Google Cloud
-  // Console or Google's OAuth consent page in the Android WebView.
-  const [showStorageInfo, setShowStorageInfo] = useState(
-    () => window.sessionStorage.getItem('hn_drive_setup_open') === '1',
-  );
-  const [showAddDriveSetup, setShowAddDriveSetup] = useState(
-    () => window.sessionStorage.getItem('hn_drive_setup_open') === '1',
-  );
-  // The admin can paste the exact Google Cloud Console URL they trust.
-  // Store it locally so the next account does not require finding it again.
-  const [driveConsoleLink, setDriveConsoleLink] = useState(() => {
-    try { return window.localStorage.getItem('hn_drive_console_link') ?? ''; }
-    catch { return ''; }
-  });
-  const validDriveConsoleLink = (() => {
-    try {
-      const target = new URL(driveConsoleLink.trim());
-      return target.protocol === 'https:' && target.hostname === 'console.cloud.google.com';
-    } catch {
-      return false;
-    }
-  })();
-  // Google confirms OAuth server-side; retain the success indicator after
-  // the browser URL is cleaned by the existing auto-sync redirect logic.
-  const [driveLinkConfirmed, setDriveLinkConfirmed] = useState(
-    () => window.sessionStorage.getItem('hn_drive_link_in_progress') === '1' &&
-      new URLSearchParams(window.location.search).get('google') === 'connected',
-  );
+  const {
+    showStorageInfo,
+    setShowStorageInfo,
+    showAddDriveSetup,
+    setShowAddDriveSetup,
+    driveConsoleLink,
+    setDriveConsoleLink,
+    driveLinkConfirmed,
+    setDriveLinkConfirmed,
+    validDriveConsoleLink,
+  } = useDriveSetupState();
   const {
     showTrash, setShowTrash,
     trashItems, setTrashItems,
