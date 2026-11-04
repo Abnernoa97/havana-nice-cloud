@@ -12,6 +12,7 @@ const offlineNetwork = async () => { throw new TypeError('synthetic airplane mod
 
 function harness({network=offlineNetwork, photoCopies={}, initialCaches={}}={}) {
   const handlers = {};
+  let skipWaitingCalls = 0;
   const touches = [];
   const calls = [];
   const cacheEntries = new Map();
@@ -47,7 +48,7 @@ function harness({network=offlineNetwork, photoCopies={}, initialCaches={}}={}) 
   const self = {
     location:{origin},
     addEventListener(name,listener) { handlers[name]=listener; },
-    skipWaiting(){},
+    skipWaiting(){ skipWaitingCalls++; },
     clients:{claim:async()=>{}},
   };
   vm.runInNewContext(worker,{self,caches,fetch:async request=>{
@@ -77,7 +78,7 @@ function harness({network=offlineNetwork, photoCopies={}, initialCaches={}}={}) 
     handlers[name]({waitUntil(value){work=Promise.resolve(value);}});
     await work;
   }
-  return {request,lifecycle,calls,touches,cacheEntries};
+  return {request,lifecycle,calls,touches,cacheEntries,get skipWaitingCalls(){return skipWaitingCalls;}};
 }
 const thumb = '/api/media/photo-1/thumbnail';
 const preview = '/api/media/photo-1/preview?v=2026-11-03T10%3A00%3A00Z';
@@ -202,7 +203,8 @@ test('failed install keeps previous offline HTML and photo bytes unchanged',asyn
       return new Response(null,{status:404});
     },
   });
-  await state.lifecycle('install');
+  await assert.rejects(state.lifecycle('install'),/offline_shell_install_incomplete/);
+  assert.equal(state.skipWaitingCalls,0,'failed install cannot replace working SW');
   const shell=state.cacheEntries.get('hn-cloud-shell-v1');
   assert.equal(await (await shell.get('/')).text(),'<html><script src="/assets/old.js"></script></html>');
   assert.equal(await (await shell.get('/assets/old.js')).text(),'OLD-JS');
@@ -210,6 +212,28 @@ test('failed install keeps previous offline HTML and photo bytes unchanged',asyn
   assert.ok(!state.touches.some(x=>x.action==='put'&&x.key==='/'));
   assert.ok(!state.touches.some(x=>x.name==='hn-cloud-private-photos-v1'));
 });
+test('failed upgrade never activates over a different, still usable shell version',async()=>{
+  const state=harness({
+    photoCopies:cachePhoto(thumb),
+    initialCaches:{'hn-cloud-shell-v0':{
+      '/':new Response('<script src="/assets/old.js"></script>'),
+      '/assets/old.js':new Response('OLD-ASSET'),
+    }},
+    network:async request=>{
+      if(request==='/')return new Response('<script src="/assets/new.js"></script>');
+      if(request==='/assets/new.js')return new Response(null,{status:503});
+      return new Response(null,{status:404});
+    },
+  });
+  await assert.rejects(state.lifecycle('install'),/offline_shell_install_incomplete/);
+  assert.equal(state.skipWaitingCalls,0);
+  assert.equal(state.cacheEntries.has('hn-cloud-shell-v0'),true);
+  assert.equal(await (await state.cacheEntries.get('hn-cloud-shell-v0').get('/')).text(),
+    '<script src="/assets/old.js"></script>');
+  assert.equal(await (await state.cacheEntries.get('hn-cloud-private-photos-v1').get(origin+thumb)).text(),'PHOTO');
+  assert.ok(!state.touches.some(x=>x.action==='delete-cache'));
+});
+
 test('successful install commits HTML only after every new JS/CSS entrypoint',async()=>{
   const latest='<html><script src="/assets/new.js"></script><link href="/assets/new.css" rel="stylesheet"></html>';
   const state=harness({
