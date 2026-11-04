@@ -1,7 +1,7 @@
 import { FormEvent, PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
 import CloudflareUsage from '../features/profile/CloudflareUsage';
-import { formatStorage, formatFileSize, formatReclaimableSpace, validateMediaMutationBatch, formatDuration } from '../services/media-utilities';
+import { formatFileSize, formatReclaimableSpace, validateMediaMutationBatch } from '../services/media-utilities';
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
@@ -12,7 +12,6 @@ import { clearThumbnailManifest } from '../features/offline/thumbnails';
 import useOfflineStoragePersistence from '../features/offline/useOfflineStoragePersistence';
 import { shouldCloseViewerOnHistoryChange } from '../components/navigation/history';
 
-import GalleryAlbumTile from '../features/gallery/GalleryAlbumTile';
 import GalleryMediaTile from '../features/gallery/GalleryMediaTile';
 import GalleryThumbnail from '../features/gallery/GalleryThumbnail';
 import GalleryAlbumList from '../features/gallery/GalleryAlbumList';
@@ -120,12 +119,6 @@ declare global {
 
 
 
-
-interface AiQualityItem {
-  item: MediaRecord;
-  reasons: string[];
-  score: number;
-}
 
 interface AiReviewDetailState {
   kind: 'duplicate' | 'similar' | 'quality';
