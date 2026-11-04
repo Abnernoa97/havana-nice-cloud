@@ -1,4 +1,4 @@
-import { formatReclaimableSpace } from '../media/utilities';
+import { formatReclaimableSpace } from '../../services/media-utilities';
 
 /** One irreversible-delete confirmation, all actual mutation/network work remains in App. */
 export default function TrashPermanentSheet({

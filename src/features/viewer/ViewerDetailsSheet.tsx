@@ -1,6 +1,6 @@
 import type { MediaRecord } from '../media/types';
 import type { FolderRecord } from '../gallery/types';
-import { formatFileSize } from '../media/utilities';
+import { formatFileSize } from '../../services/media-utilities';
 
 type DriveLabelAccount = { id: string; displayName: string };
 

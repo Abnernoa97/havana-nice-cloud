@@ -1,6 +1,6 @@
 import type { PointerEventHandler, PointerEvent as ReactPointerEvent, TouchEventHandler } from 'react';
 import GalleryThumbnail from '../gallery/GalleryThumbnail';
-import { formatFileSize } from '../media/utilities';
+import { formatFileSize } from '../../services/media-utilities';
 import type { LocalThumbnailPermission, MediaRecord } from '../media/types';
 
 /** Single trash gallery list. Keep back/history and selection decision in App. */

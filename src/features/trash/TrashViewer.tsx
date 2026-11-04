@@ -1,5 +1,5 @@
 import type { MediaRecord } from '../media/types';
-import { formatFileSize } from '../media/utilities';
+import { formatFileSize } from '../../services/media-utilities';
 
 /** Trash photo/video fullscreen preview: no additional player or history owner. */
 export default function TrashViewer({

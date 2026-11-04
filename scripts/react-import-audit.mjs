@@ -109,6 +109,13 @@ export function auditReactGraph() {
       count(driveHook, /addEventListener\('pointerdown', noteInteraction/g) === 1 &&
       count(driveHook, /removeEventListener\('pointerdown', noteInteraction/g) === 1,
   };
+  if (existsSync(join(src, 'features/media/utilities.ts')) ||
+      !existsSync(join(src, 'services/media-utilities.ts'))) {
+    failures.push('Shared media utility service must have one canonical owner');
+  }
+  if (crossFeature.some(edge => edge.endsWith('/media/utilities.ts'))) {
+    failures.push('Cross-feature components still import old internal media utility');
+  }
   for (const [name, valid] of Object.entries(constraints))
     if (!valid) failures.push('Lifecycle contract failed: ' + name);
 

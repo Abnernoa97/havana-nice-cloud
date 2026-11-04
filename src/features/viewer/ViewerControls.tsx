@@ -1,4 +1,4 @@
-import { formatDuration } from '../media/utilities';
+import { formatDuration } from '../../services/media-utilities';
 
 export function ViewerTopBar({
   visible, name, position, total, onBack,

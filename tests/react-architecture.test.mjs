@@ -29,7 +29,7 @@ test('Gallery and Media pure helpers have unique owners and no old copies', () =
   const files = [
     ['src/gallery-catalog-pure.ts', 'src/features/gallery/catalog.ts', "from '../features/gallery/catalog'"],
     ['src/folder-drag-order.ts', 'src/features/gallery/drag-order.ts', "from '../features/gallery/drag-order'"],
-    ['src/media-utilities.ts', 'src/features/media/utilities.ts', "from '../features/media/utilities'"],
+    ['src/features/media/utilities.ts', 'src/services/media-utilities.ts', "from '../services/media-utilities'"],
   ];
   for (const [oldFile, currentFile, appImport] of files) {
     assert.equal(existsSync(resolve(root, oldFile)), false, 'Old file must be deleted: ' + oldFile);
@@ -523,4 +523,14 @@ test('Drive owns the single gesture activity clock with identical listeners and 
   assert.equal((hook.match(/removeEventListener\('keydown', noteInteraction/g)||[]).length,1);
   assert.match(hook,/\{ passive: true \}/);
   assert.doesNotMatch(hook,/setInterval\(|fetch\(|localStorage|sessionStorage/);
+});
+
+test('media formatters and mutation acknowledgements have one shared service owner', () => {
+  const source=read('src/services/media-utilities.ts');
+  assert.equal(existsSync(resolve(root, 'src/features/media/utilities.ts')),false);
+  for(const item of ['formatStorage','formatFileSize','formatReclaimableSpace','formatDuration','validateMediaMutationBatch']) {
+    assert.match(source, new RegExp('export function '+item+'\\('));
+  }
+  assert.ok(main.includes("from '../services/media-utilities'"));
+  assert.doesNotMatch(source, /\\bfetch\\(|\\blocalStorage\\b|\\bindexedDB\\b|new Worker\\(/);
 });
