@@ -37,6 +37,7 @@ import usePauseHiddenViewerVideo from '../features/viewer/usePauseHiddenViewerVi
 import TrashMediaList from '../features/trash/TrashMediaList';
 import TrashViewer from '../features/trash/TrashViewer';
 import TrashPermanentSheet from '../features/trash/TrashPermanentSheet';
+import useTrashState from '../features/trash/useTrashState';
 import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
 import { ProfileHeader } from '../features/profile/ProfileHeader';
 import { ProfileStorageCard } from '../features/profile/ProfileStorageCard';
@@ -48,6 +49,7 @@ import useInstallHelp from '../features/profile/useInstallHelp';
 import DriveSyncRow from '../features/drive/DriveSyncRow';
 import type { GoogleAccount } from '../services/drive-types';
 import DuplicatesScreen from '../features/duplicates/DuplicatesScreen';
+import useDuplicatesState from '../features/duplicates/useDuplicatesState';
 import type { DuplicateGroup, DuplicateScanResponse } from '../services/duplicate-types';
 import type { MediaRecord, LocalThumbnailPermission } from '../services/media-types';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/gallery/drag-order';
@@ -256,19 +258,24 @@ export default function App() {
     () => window.sessionStorage.getItem('hn_drive_link_in_progress') === '1' &&
       new URLSearchParams(window.location.search).get('google') === 'connected',
   );
-  const [showTrash, setShowTrash] = useState(false);
-  const [showDuplicates, setShowDuplicates] = useState(false);
-  const [duplicateGroups, setDuplicateGroups] = useState<DuplicateGroup[]>([]);
-  const [duplicateBusy, setDuplicateBusy] = useState(false);
-  const duplicateScanInFlightRef = useRef(false);
-  const [duplicateScan, setDuplicateScan] = useState<DuplicateScanResponse | null>(null);
-  const [duplicateKeepKeys, setDuplicateKeepKeys] = useState<Record<string, string>>({});
-  const [trashItems, setTrashItems] = useState<MediaRecord[]>([]);
-  const [trashBusy, setTrashBusy] = useState(false);
-  const [trashViewerKey, setTrashViewerKey] = useState<string | null>(null);
-  const [trashSelectedKeys, setTrashSelectedKeys] = useState<string[]>([]);
-  const [showTrashViewMenu, setShowTrashViewMenu] = useState(false);
-  const [trashDeleteKeys, setTrashDeleteKeys] = useState<string[] | null>(null);
+  const {
+    showTrash, setShowTrash,
+    trashItems, setTrashItems,
+    trashBusy, setTrashBusy,
+    trashViewerKey, setTrashViewerKey,
+    trashSelectedKeys, setTrashSelectedKeys,
+    showTrashViewMenu, setShowTrashViewMenu,
+    trashDeleteKeys, setTrashDeleteKeys,
+    trashReadVersionRef,
+  } = useTrashState();
+  const {
+    showDuplicates, setShowDuplicates,
+    duplicateGroups, setDuplicateGroups,
+    duplicateBusy, setDuplicateBusy,
+    duplicateScanInFlightRef,
+    duplicateScan, setDuplicateScan,
+    duplicateKeepKeys, setDuplicateKeepKeys,
+  } = useDuplicatesState();
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [showSemanticSearch, setShowSemanticSearch] = useState(false);
   // The semantic-search worker runs independently of the older AI scan state.
@@ -304,7 +311,6 @@ export default function App() {
   const mediaTrashReconcileTimerRef = useRef<number | null>(null);
   const mediaTrashNeedsDuplicateRefreshRef = useRef(false);
   const privateDataReadVersionRef = useRef(0);
-  const trashReadVersionRef = useRef(0);
   const [showGallerySearch, setShowGallerySearch] = useState(false);
   const [showGalleryMenu, setShowGalleryMenu] = useState(false);
   const [gallerySearch, setGallerySearch] = useState('');
