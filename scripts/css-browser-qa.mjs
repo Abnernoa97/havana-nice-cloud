@@ -41,6 +41,14 @@ function sampleHTML() {
 </div>
 <div class="galaxyProfileScreen"><div class="galaxyProfileContent">Profile</div></div>
 <div class="trashGalleryScreen">Recycle bin</div>
+<!-- Offscreen synthetic elements verify CSS ownership without covering gallery screenshots. -->
+<div class="qa-extra-tests" aria-hidden="true" style="position:absolute;left:-10000px;top:-10000px;visibility:hidden;width:300px">
+  <div class="contentCollection view-list" style="width:300px"><div class="contentTile" id="qa-list-item">List item</div></div>
+  <div class="trashGalleryInfo"><b>Photo</b><span>Size</span></div>
+  <div class="trashReclaimAmount"><span>Available</span><strong>1 MB</strong></div>
+  <div class="hnOfflineCard"><div class="hnOfflineNumbers"><div><b>128</b><small>Photos</small></div></div></div>
+  <div class="aiCenterScreen" style="position:static"><div class="aiOverviewCard">AI</div></div>
+</div>
 <div class="mediaViewerScreen" id="qa-hidden-viewer" aria-hidden="true">
   <button type="button" class="viewerClose">Close</button>
   <div class="viewerBottomBar"><button type="button">Back</button></div>
@@ -65,6 +73,13 @@ function sampleHTML() {
     viewerAnimation: cssValue('.mediaViewerScreen', 'animationName'),
     profileBackground: cssValue('.galaxyProfileScreen', 'backgroundColor'),
     profilePaddingTop: cssValue('.galaxyProfileScreen', 'paddingTop'),
+    galleryListItemDisplay: cssValue('#qa-list-item', 'display'),
+    trashInfoDisplay: cssValue('.trashGalleryInfo', 'display'),
+    trashReclaimRadius: cssValue('.trashReclaimAmount', 'borderTopLeftRadius'),
+    offlineCardDisplay: cssValue('.hnOfflineCard', 'display'),
+    offlineCardRadius: cssValue('.hnOfflineCard', 'borderTopLeftRadius'),
+    aiCardRadius: cssValue('.aiOverviewCard', 'borderTopLeftRadius'),
+    aiCardBackground: cssValue('.aiOverviewCard', 'backgroundColor'),
     listColumns: cssValue('.contentCollection.view-large', 'gridTemplateColumns'),
     cssRuleCount: document.styleSheets[0].cssRules.length
   };
@@ -108,6 +123,13 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.viewerAnimation, reduced ? 'none' : 'hnViewerIn', name + ': viewer animation must honor reduced motion');
   assert.equal(actual.profileBackground, 'rgb(245, 246, 248)', name + ': profile background');
   assert.ok(Number.parseFloat(actual.profilePaddingTop) >= 14, name + ': top safe-area fallback');
+  assert.equal(actual.galleryListItemDisplay, 'grid', name + ': gallery list layout');
+  assert.equal(actual.trashInfoDisplay, 'grid', name + ': trash info layout');
+  assert.equal(actual.trashReclaimRadius, '16px', name + ': separated trash storage clarity');
+  assert.equal(actual.offlineCardDisplay, 'grid', name + ': Smart Offline Sync card');
+  assert.equal(actual.offlineCardRadius, '20px', name + ': offline card shape');
+  assert.equal(actual.aiCardRadius, '26px', name + ': AI center card shape');
+  assert.equal(actual.aiCardBackground, 'rgb(255, 255, 255)', name + ': AI card surface');
   if (reduced) assert.equal(actual.menuAnimation, 'none', name + ': menus must stop animating');
   console.log('# CSS BROWSER QA ' + name + ' ' + JSON.stringify(actual));
 
