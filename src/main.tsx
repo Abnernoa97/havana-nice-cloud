@@ -75,6 +75,7 @@ import ProfileScreenFrame from './features/profile/ProfileScreenFrame';
 import { ProfileHeader } from './features/profile/ProfileHeader';
 import { ProfileStorageCard } from './features/profile/ProfileStorageCard';
 import ProfileLogoutCard from './features/profile/ProfileLogoutCard';
+import OfflineProfileSection from './features/offline/OfflineProfileSection';
 import DuplicatesScreen from './features/duplicates/DuplicatesScreen';
 import type { DuplicateGroup, DuplicateScanResponse } from './features/duplicates/types';
 import type { MediaRecord, LocalThumbnailPermission } from './features/media/types';
@@ -6927,100 +6928,31 @@ function App() {
                   availableBytes={availableBytes}
                 />
 
-                <section className="galaxyProfileSection hnOfflineSection" aria-label="Biblioteca sin conexión">
-                  <h2>Biblioteca sin conexión</h2>
-                  <div className="hnOfflineCard">
-                    <div className="hnOfflineHeading">
-                      <div>
-                        <strong>Smart Offline Sync</strong>
-                        <small>Prepara miniaturas y fotos optimizadas para verlas sin internet.</small>
-                      </div>
-                      <span className="hnOfflinePill">{offlinePrefs?.enabled ? 'ACTIVO' : 'DESACTIVADO'}</span>
-                    </div>
-                    {offlinePrefs?.enabled ? (
-                      <>
-                        <div className="hnOfflineNumbers">
-                          <div><b>{offlineSyncDetail?.thumbnailsReady ?? offlineStats?.thumbnailsReady ?? 0}<span> / {offlineStats?.photoCount ?? mediaItems.filter(item => item.mimeType.startsWith('image/')).length}</span></b><small>Miniaturas listas</small></div>
-                          <div><b>{offlineSyncDetail?.previewsReady ?? offlineStats?.previewsReady ?? 0}<span> / {offlineStats?.photoCount ?? mediaItems.filter(item => item.mimeType.startsWith('image/')).length}</span></b><small>Fotografías para ver offline</small></div>
-                        </div>
-                        <div
-                          className="hnOfflineTrack"
-                          role="progressbar"
-                          aria-label="Fotografías preparadas para uso sin conexión"
-                          aria-valuenow={offlineSyncDetail?.previewsReady ?? offlineStats?.previewsReady ?? 0}
-                          aria-valuemin={0}
-                          aria-valuemax={Math.max(1, offlineSyncDetail?.photoCount ?? offlineStats?.photoCount ?? 1)}
-                        >
-                          <span style={{width: `${(offlineSyncDetail?.photoCount ?? offlineStats?.photoCount) ? Math.min(100, (offlineSyncDetail?.previewsReady ?? offlineStats?.previewsReady ?? 0) / (offlineSyncDetail?.photoCount ?? offlineStats?.photoCount ?? 1) * 100) : 0}%`}}/>
-                        </div>
-                        <div className="hnOfflineMeta">
-                          <span>{formatFileSize(offlineSyncDetail?.storedBytes ?? offlineStats?.storedBytes ?? 0)} usados en este teléfono</span>
-                          <span>{offlinePrefs.lastSyncedAt ? `Última: ${new Date(offlinePrefs.lastSyncedAt).toLocaleDateString('es-MX')}` : 'Primera sincronización pendiente'}</span>
-                        </div>
-                        <label className="hnOfflineField">
-                          <span>Espacio máximo de copias offline</span>
-                          <select
-                            value={offlinePrefs.maxBytes}
-                            disabled={Boolean(offlineSyncDetail)}
-                            onChange={event => {
-                              const maxBytes = Number(event.currentTarget.value);
-                              void changeOfflineSettings({maxBytes}).then(() => refreshOfflineOverview(mediaItems)).catch(() => {
-                                setOfflineNote('No se pudo actualizar el límite.');
-                              });
-                            }}
-                          >
-                            <option value={512 * 1024 ** 2}>512 MB</option>
-                            <option value={2 * 1024 ** 3}>2 GB</option>
-                            <option value={5 * 1024 ** 3}>5 GB</option>
-                            <option value={10 * 1024 ** 3}>10 GB</option>
-                          </select>
-                        </label>
-                        <label className="hnOfflineToggle">
-                          <input
-                            type="checkbox"
-                            checked={offlinePrefs.autoWifi}
-                            onChange={event => {
-                              const autoWifi = event.currentTarget.checked;
-                              void changeOfflineSettings({autoWifi}).then(() => setOfflinePrefs(current => current ? {...current, autoWifi} : current));
-                            }}
-                          />
-                          <span>Sincronizar automáticamente cuando se detecte Wi-Fi y la aplicación esté abierta</span>
-                        </label>
-                        {offlineSyncDetail && (
-                          <div className="hnOfflineRunning" role="status">
-                            {offlineSyncDetail.kind} · {offlineSyncDetail.done} / {offlineSyncDetail.total}
-                            {offlineSyncDetail.errorCount > 0 ? ` · ${offlineSyncDetail.errorCount} fallos` : ''}
-                          </div>
-                        )}
-                        <div className="hnOfflineActions">
-                          <button
-                            type="button"
-                            disabled={Boolean(offlineSyncDetail)}
-                            onClick={() => queueOfflinePhotoSync()}
-                          >
-                            {offlineSyncDetail ? 'SINCRONIZANDO…' : 'SINCRONIZAR AHORA'}
-                          </button>
-                          {offlineSyncDetail && (
-                            <button type="button" className="secondary" onClick={() => offlineAbortRef.current?.abort()}>PAUSAR</button>
-                          )}
-                          <button type="button" className="secondary" disabled={Boolean(offlineSyncDetail)} onClick={() => {
-                            if (!window.confirm('¿Liberar copias offline del teléfono? Los originales en Google Drive no se modificarán.')) return;
-                            void clearOfflinePhotoCopies().then(()=>refreshOfflineOverview(mediaItems)).catch(()=>setOfflineNote('No se pudieron limpiar las copias locales.'));
-                          }}>LIBERAR COPIAS</button>
-                        </div>
-                      </>
-                    ) : (
-                      <p className="hnOfflineIntro">Sincroniza una vez con buena conexión. Nube guardará copias ligeras en el almacenamiento privado del teléfono para verlas cuando pierdas señal.</p>
-                    )}
-                    <div className="hnOfflineActions">
-                      <button type="button" className="secondary" disabled={Boolean(offlineSyncDetail) || !offlinePrefs} onClick={() => void setOfflineEnabled(!offlinePrefs?.enabled)}>
-                        {offlinePrefs?.enabled ? 'DESACTIVAR Y BORRAR COPIAS' : 'ACTIVAR BIBLIOTECA OFFLINE'}
-                      </button>
-                    </div>
-                    {offlineNote && <p className="hnOfflineNote" role="status">{offlineNote}</p>}
-                    <small className="hnOfflineDisclaimer">Solo se guardan copias optimizadas. Los originales y videos completos siguen en Google Drive. Si falta espacio o Android borra datos de la app, los archivos no preparados requerirán internet. El acceso offline en este dispositivo debe protegerse con bloqueo de pantalla.</small>
-                  </div>
-                </section>
+                <OfflineProfileSection
+                  offlinePrefs={offlinePrefs}
+                  offlineStats={offlineStats}
+                  offlineSyncDetail={offlineSyncDetail}
+                  mediaItems={mediaItems}
+                  offlineNote={offlineNote}
+                  onChangeMaxBytes={(maxBytes) => {
+                    void changeOfflineSettings({maxBytes})
+                      .then(() => refreshOfflineOverview(mediaItems))
+                      .catch(() => setOfflineNote('No se pudo actualizar el límite.'));
+                  }}
+                  onChangeAutoWifi={(autoWifi) => {
+                    void changeOfflineSettings({autoWifi})
+                      .then(() => setOfflinePrefs(current => current ? {...current, autoWifi} : current));
+                  }}
+                  onSync={() => queueOfflinePhotoSync()}
+                  onPause={() => offlineAbortRef.current?.abort()}
+                  onClearCopies={() => {
+                    if (!window.confirm('¿Liberar copias offline del teléfono? Los originales en Google Drive no se modificarán.')) return;
+                    void clearOfflinePhotoCopies()
+                      .then(() => refreshOfflineOverview(mediaItems))
+                      .catch(() => setOfflineNote('No se pudieron limpiar las copias locales.'));
+                  }}
+                  onToggleEnabled={(enabled) => { void setOfflineEnabled(enabled); }}
+                />
 
                 <HavanaNiceAppProfile />
 

@@ -360,3 +360,20 @@ test('profile frame and storage/logout cards have one JSX owner and preserve ses
   assert.match(main,/onLogout=\{\(\) => void logout\(\)\}/);
   assert.doesNotMatch(frame+header+storage+logout,/\bfetch\(|window\.history|localStorage|addEventListener\(/);
 });
+
+test('offline profile settings have one visual owner with unchanged sync/abort/catalog callbacks', () => {
+  const source=read('src/features/offline/OfflineProfileSection.tsx');
+  assert.equal((main.match(/<OfflineProfileSection\b/g)||[]).length,1);
+  assert.equal((source.match(/className="galaxyProfileSection hnOfflineSection"/g)||[]).length,1);
+  assert.match(source,/offlinePrefs\.maxBytes/);
+  assert.match(source,/offlinePrefs\.autoWifi/);
+  assert.match(source,/onChangeMaxBytes\(Number\(event\.currentTarget\.value\)\)/);
+  assert.match(source,/onChangeAutoWifi\(event\.currentTarget\.checked\)/);
+  assert.match(source,/onToggleEnabled\(!offlinePrefs\?\.enabled\)/);
+  assert.match(source,/onClearCopies/);
+  assert.match(source,/onPause/);
+  assert.match(main,/clearOfflinePhotoCopies\(\)/);
+  assert.match(main,/changeOfflineSettings\(\{maxBytes\}\)/);
+  assert.match(main,/offlineAbortRef\.current\?\.abort\(\)/);
+  assert.doesNotMatch(source,/\bfetch\(|window\.history|localStorage|indexedDB\.|addEventListener\(/);
+});

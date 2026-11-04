@@ -365,3 +365,9 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - `features/profile/ProfileScreenFrame.tsx`, `ProfileHeader.tsx`, `ProfileStorageCard.tsx` y `ProfileLogoutCard.tsx` contienen un único DOM de pantalla, encabezado, cuota total/uso/disponible y salida.
 - Se borró el JSX anterior de `src/main.tsx` sin cambiar estilos, cuotas, sesión, logout ni handler de regreso. Las secciones Offline/Drive siguen en App hasta sus propios pasos.
 - El paso 31 se considera finalizado al confirmar CI y constatar que sus tarjetas/quota permanecen visualmente equivalentes. QA física de dispositivos sigue abierta.
+
+## React · Paso 36: ajustes Smart Offline Sync separados · pendiente CI
+
+- `features/offline/OfflineProfileSection.tsx` aloja ahora el bloque completo de ajustes offline: progreso, miniaturas/previews, límite de almacenamiento, Wi-Fi, sincronizar/pausar/liberar copias y habilitar/deshabilitar. Se eliminó el JSX antiguo de `main.tsx`.
+- Las funciones reales `changeOfflineSettings`, `clearOfflinePhotoCopies`, `refreshOfflineOverview`, `queueOfflinePhotoSync`, AbortController y `setOfflineEnabled` **permanecen en App**. El módulo visual solo recibe props, sin tocar IndexedDB ni borrar copias.
+- Prueba contra duplicación y comprobación de handlers; no se declara completado hasta CI 2/2. QA 24/48/72 h pendiente.
