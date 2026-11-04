@@ -641,3 +641,27 @@ test('gallery virtualization and viewer control timer have one feature owner eac
   assert.doesNotMatch(main, /const timer = window\.setTimeout\(\(\) => \{\s*setViewerControlsVisible\(false\)/);
   assert.doesNotMatch(viewer, /fetch\(|history\.|localStorage|indexedDB|HavanaNativeMedia/);
 });
+
+test('Trash and Duplicates have separate state owners without parallel mutation engines', () => {
+  const trash = read('src/features/trash/useTrashState.ts');
+  const duplicates = read('src/features/duplicates/useDuplicatesState.ts');
+  assert.equal((main.match(/\buseTrashState\(\)/g) || []).length, 1);
+  assert.equal((main.match(/\buseDuplicatesState\(\)/g) || []).length, 1);
+  for(const name of ['showTrash', 'trashItems', 'trashBusy', 'trashViewerKey',
+    'trashSelectedKeys', 'showTrashViewMenu', 'trashDeleteKeys']) {
+    assert(trash.includes('[' + name + ', set' + name[0].toUpperCase() + name.slice(1) + ']'),
+      'Trash owner missing: ' + name);
+    assert(!new RegExp('const \\[\\s*' + name + ',').test(main),
+      'Duplicate Trash state left in App: ' + name);
+  }
+  assert.match(trash, /const trashReadVersionRef = useRef\(0\)/);
+  assert.doesNotMatch(main, /const trashReadVersionRef = useRef/);
+  for(const name of ['showDuplicates', 'duplicateGroups', 'duplicateBusy',
+    'duplicateScan', 'duplicateKeepKeys']) {
+    assert(duplicates.includes('[' + name + ', set' + name[0].toUpperCase() + name.slice(1) + ']'));
+    assert(!new RegExp('const \\[\\s*' + name + ',').test(main));
+  }
+  for(const feature of [trash, duplicates]) {
+    assert.doesNotMatch(feature, /fetch\(|localStorage|caches\.|indexedDB|history\.|addEventListener/);
+  }
+});
