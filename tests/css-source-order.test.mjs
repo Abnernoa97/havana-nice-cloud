@@ -57,10 +57,12 @@ function reconstructApprovedGalaxyProportions() {
     .replace("GALAXY GALLERY PROPORTIONS — BASE", "GALAXY GALLERY POLISH 02")
     .replace("GALAXY GALLERY PROPORTIONS — RESPONSIVE", "GALAXY GALLERY POLISH 03");
   assert.equal(reconstructed.split(boundary).length, 2, 'One restored historic proportion boundary');
-  const coverAnchor = "\n.galleryAlbumsRoot .samsungAlbumTile .albumMeta,";
-  const mediaAnchor = "\n.galleryInsideAlbum .contentCollection.hasAlbums.view-large {";
-  assert.equal(reconstructed.split(coverAnchor).length, 2);
-  assert.equal(reconstructed.split(mediaAnchor).length, 2);
+  const coverAnchor = ".galleryAlbumsRoot .samsungAlbumTile .albumMeta,";
+  const mediaAnchor = ".galleryInsideAlbum .contentCollection.hasAlbums.view-large {";
+  // Both selectors also occur later in responsive rules; restore only the
+  // original unindented source occurrence before the 03 section boundary.
+  assert.ok(reconstructed.indexOf(coverAnchor) >= 0 && reconstructed.indexOf(coverAnchor) < reconstructed.indexOf(boundary));
+  assert.ok(reconstructed.indexOf(mediaAnchor) >= 0 && reconstructed.indexOf(mediaAnchor) < reconstructed.indexOf(boundary));
   reconstructed = reconstructed.replace(coverAnchor, ".galleryAlbumsRoot .albumCover-2,\n.galleryAlbumsRoot .albumCover-3,\n.galleryAlbumsRoot .albumCover-4 {\n  gap: 1.5px;\n}\n\n" + coverAnchor);
   reconstructed = reconstructed.replace(mediaAnchor, ".galleryInsideAlbum .contentCollection.mediaOnly.view-medium {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 2px;\n}\n\n.galleryInsideAlbum .contentCollection.mediaOnly.view-small {\n  grid-template-columns: repeat(6, minmax(0, 1fr));\n  gap: 1.5px;\n}\n\n" + mediaAnchor);
   return reconstructed.replace(boundary, supersededMobile + boundary);
