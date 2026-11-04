@@ -1,7 +1,7 @@
 import type { CSSProperties, Ref } from 'react';
 import GalleryThumbnail from './GalleryThumbnail';
 import type { FolderRecord } from './types';
-import type { MediaRecord, LocalThumbnailPermission } from '../media/types';
+import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
 
 type Position = { x: number; y: number; offsetX: number; offsetY: number; width: number; };
 type MediaVisual = Position & { key: string; keys: string[]; height: number; };

@@ -44,7 +44,7 @@ import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
 import type { GoogleAccount } from '../features/drive/types';
 import DuplicatesScreen from '../features/duplicates/DuplicatesScreen';
 import type { DuplicateGroup, DuplicateScanResponse } from '../features/duplicates/types';
-import type { MediaRecord, LocalThumbnailPermission } from '../features/media/types';
+import type { MediaRecord, LocalThumbnailPermission } from '../services/media-types';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/gallery/drag-order';
 import { renderFolderDragFrame, renderMediaDragFrame } from '../features/gallery/drag-runtime';
 import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDragGhosts';

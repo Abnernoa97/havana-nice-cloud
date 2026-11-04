@@ -3,7 +3,7 @@ import { readLocalThumbnailObjectUrl } from '../offline/thumbnails';
 import { sameLocalPhotoVersion } from '../offline/cache';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
-import type { MediaRecord, LocalThumbnailPermission } from '../media/types';
+import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
 
 const VIDEO_THUMBNAIL_RETRY_DELAYS = [2500, 6000, 12000, 25000, 45000, 90000];
 

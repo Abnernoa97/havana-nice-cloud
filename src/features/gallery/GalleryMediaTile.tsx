@@ -1,7 +1,7 @@
 import type { PointerEventHandler } from 'react';
 import GalleryThumbnail from './GalleryThumbnail';
 import { formatDuration, formatFileSize } from '../../services/media-utilities';
-import type { MediaRecord, LocalThumbnailPermission } from '../media/types';
+import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
 
 /** Canonical gallery media tile; all native playback, viewer and drag decisions stay in App. */
 export default function GalleryMediaTile({

@@ -1,4 +1,4 @@
-import type { MediaRecord } from '../media/types';
+import type { MediaRecord } from '../../services/media-types';
 import type { AiVisualFingerprint } from './fingerprint-cache';
 import { hexHammingDistance } from './review-pure';
 

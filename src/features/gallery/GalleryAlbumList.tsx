@@ -1,6 +1,6 @@
 import type { PointerEventHandler, PointerEvent as ReactPointerEvent } from 'react';
 import type { FolderRecord } from './types';
-import type { MediaRecord, LocalThumbnailPermission } from '../media/types';
+import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
 import GalleryAlbumTile from './GalleryAlbumTile';
 
 interface AlbumCovers {
