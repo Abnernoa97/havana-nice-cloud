@@ -1,5 +1,14 @@
 # 00 · PLAN MAESTRO ÚNICO — HAVANA CLOUD
 
+## CORTE 040/060 — CSS / DISEÑO — PRODUCCIÓN 474
+
+- **Plan Maestro CSS: 40/60 pasos técnicos completados**. [Checklist actualizado](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md) y [auditoría del corte 40](22-CORTE-40-SEPARACION-GALERIA-MEDIA-PAPELERA.md).
+- **42 CSS**: 41 módulos organizados en `src/styles/` y 1 hoja pública HTML consumida por About/Privacy/Terms. Las dos divisiones eliminan archivos mixtos; el CSS compilado tiene exactamente el mismo hash `index-BstTrmfe.css` que la versión 470. No se añadió un parche ni otro motor.
+- **Verificación:** GitHub Actions [41766229915](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41766229915) 2/2 SUCCESS; Chrome calculó galería, papelera, visor, perfil, IA y panel offline en 500/820/1280 px y movimiento reducido.
+- **Cloudflare:** Worker **474 publicado al 100 %**, deployment `d697eab5-0c1a-4175-a110-257863883298`; mismo backend/DO/bindings; **470 disponible para rollback**.
+- **Importante:** el paquete A–F de persistencia offline sigue con QA real 24/48/72h pendiente; verificar visualmente Samsung/iPhone/PC antes de declarar el diseño 100%. Ninguna reinstalación ni limpieza de caché.
+
+
 ## CORTE CSS 030 PUBLICADO · HAVANA CLOUD 470
 
 - **Producción confirmada:** Worker **470 al 100 %** (Cloudflare deployment `eb393ad1-2202-40a9-83fc-785e9703ae38`, 2026-11-04T03:07:32Z).
