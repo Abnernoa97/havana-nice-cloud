@@ -59,8 +59,8 @@ test('album display order respects numeric positions and falls back to names', (
 
 test('catalog pure functions remain separated from private or network services', () => {
   const source = readFileSync(new URL('../src/features/gallery/catalog.ts', import.meta.url), 'utf8');
-  const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
-  assert.match(main, /from '\.\/features\/gallery\/catalog';/);
+  const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  assert.match(main, /from '\.\.\/features\/gallery\/catalog';/);
   assert.doesNotMatch(main, /function retainUnchangedCatalogRecords|function compareFolderDisplayOrder/);
   assert.match(source, /export function retainUnchangedCatalogRecords/);
   assert.match(source, /export function compareFolderDisplayOrder/);

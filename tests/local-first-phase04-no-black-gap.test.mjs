@@ -35,7 +35,7 @@ assert.equal(seen.net,0);
 assert.equal(seen.writes,0);
 assert.equal((await readLocalPhotoObjectUrl({...photo,accountId:'wrong'},'preview',{...access,catalogItem:{...photo,accountId:'wrong'}},{ports,createObjectUrl:creator})).status,'miss');
 assert.equal((await readLocalPhotoObjectUrl({...photo,driveModifiedAt:'new-version'},'thumbnail',{...access,catalogItem:{...photo,driveModifiedAt:'new-version'}},{ports,createObjectUrl:creator})).status,'miss');
-const code=readFileSync('src/main.tsx','utf8');
+const code=readFileSync('src/app/App.tsx','utf8');
 const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
 assert(viewer.includes('prepareLocal'),'viewer must distinguish allowed local neighbors');
 assert(viewer.includes('Math.abs')===false,'only owner chooses exact neighbor radius');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read = name => readFileSync(new URL('../'+name,import.meta.url),'utf8');
 test('HAVANA NICE APP is a single entry in the existing authenticated Profile',()=>{
- const app=read('src/main.tsx'),panel=read('src/HavanaNiceAppProfile.tsx');
+ const app=read('src/app/App.tsx'),panel=read('src/HavanaNiceAppProfile.tsx');
  assert.equal((app.match(/<HavanaNiceAppProfile\s*\/>/g)||[]).length,1);
  assert.ok(app.indexOf('<HavanaNiceAppProfile />')>app.indexOf('{showStorageInfo && ('));
  assert.ok(app.indexOf('<HavanaNiceAppProfile />')<app.indexOf('<CloudflareUsage />'));

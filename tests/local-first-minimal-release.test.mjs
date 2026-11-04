@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
 const offline = readFileSync(new URL('../src/features/offline/engine.ts', import.meta.url), 'utf8');
 test('partial sync is never marked completed', () => assert.match(offline, /const completed = !outOfSpace && !signal\.aborted && errors === 0;/));
 test('catalog read guards remain present', () => {
