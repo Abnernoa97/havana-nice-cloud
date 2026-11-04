@@ -214,6 +214,21 @@ function historicMenuButtons(source) {
   return historic;
 }
 
+// Original viewer zoom declarations are reconstructed only for the historic
+// stylesheet digest. The shipped CSS owns each state in a single block.
+function historicViewerZoomSources(source) {
+  const oldHead = ".photoSurface {\n  cursor: zoom-in;\n}\n\n.photoSurface.is-zoomed {\n  cursor: zoom-out;\n}\n\n";
+  const insertion = ".viewerImage {\n  transform-origin: center center;";
+  const newA = ".photoSurface {\n  cursor: zoom-in;\n  isolation: isolate;";
+  const oldA = ".photoSurface {\n  isolation: isolate;";
+  const newB = ".photoSurface.is-zoomed {\n  cursor: zoom-out;\n  touch-action: none !important;";
+  const oldB = ".photoSurface.is-zoomed {\n  touch-action: none !important;";
+  assert.equal(source.split(newA).length, 2);
+  assert.equal(source.split(newB).length, 2);
+  assert.equal(source.split(insertion).length, 2);
+  return source.replace(newA, oldA).replace(newB, oldB).replace(insertion, oldHead + insertion);
+}
+
 function fnv64(source) {
   let hash = 0xcbf29ce484222325n;
   for (let index = 0; index < source.length; index++) {
@@ -291,6 +306,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     if (aiFeatureSegments.includes(path) && path !== aiFeatureSegments[0]) return '';
     let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(read).join('') : read(path);
     segment = restorePreTokenStyles(path, segment);
+    if (path === 'src/styles/media/gallery-viewer.css') segment = historicViewerZoomSources(segment);
     for (const edit of removedFeatureSelectorEdits.filter((item) => item.path === path)) {
       assert.equal(segment.slice(edit.offset, edit.offset + edit.after.length), edit.after);
       assert.equal(segment.slice(edit.offset + edit.after.length, edit.offset + edit.after.length + edit.postAnchor.length), edit.postAnchor);
@@ -809,6 +825,19 @@ test('Gallery, Profile and Media own their screen-specific CSS without a cross-m
   assert.doesNotMatch(profile, /PROFILE \+ TRASH|\\.galaxyTrashScreen/);
   assert.equal(historicGalleryViewerMotion('src/styles/gallery/one-ui.css').length - gallery.length,
     22);
+});
+
+test('Viewer zoom and swipe controls have one canonical CSS rule per state', () => {
+  const viewer = read('src/styles/media/gallery-viewer.css');
+  const swipe = read('src/styles/media/swipe-viewer.css');
+  const count = expression => (viewer.match(expression) || []).length;
+  assert.equal(count(/^\.photoSurface \{$/gm), 1, 'Exactly one photoSurface base rule');
+  assert.equal(count(/^\.photoSurface\.is-zoomed \{$/gm), 1, 'Exactly one zoom state rule');
+  assert.match(viewer, /\.photoSurface \{\n  cursor: zoom-in;\n  isolation: isolate;/);
+  assert.match(viewer, /\.photoSurface\.is-zoomed \{\n  cursor: zoom-out;\n  touch-action: none !important;/);
+  assert.match(swipe, /scroll-snap-type: x mandatory;/);
+  assert.match(viewer, /\.mediaCarousel\.photoZoomed \{\n  overflow-x: hidden !important;\n  scroll-snap-type: none !important;/);
+  assert.notEqual(historicViewerZoomSources(viewer), viewer, 'Historical duplicated rules are test-only');
 });
 
 test('Viewer-specific One UI controls moved into media without changing source cascade', () => {

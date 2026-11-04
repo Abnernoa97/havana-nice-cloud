@@ -44,6 +44,13 @@ function sampleHTML() {
 <!-- Offscreen synthetic elements verify CSS ownership without covering gallery screenshots. -->
 <div class="qa-extra-tests" aria-hidden="true" style="position:absolute;left:-10000px;top:-10000px;visibility:hidden;width:300px">
   <div class="contentCollection view-list" style="width:300px"><div class="contentTile" id="qa-list-item">List item</div></div>
+  <div class="mediaCarousel"><div class="mediaViewerSlide"><div class="viewerMediaSurface">
+    <div class="photoSurface" id="qa-photo-plain"><img class="viewerImage" alt=""></div>
+    <div class="photoSurface is-zoomed" id="qa-photo-zoomed"><img class="viewerImage" alt=""></div>
+  </div></div></div>
+  <div class="mediaCarousel photoZoomed" id="qa-carousel-zoomed"></div>
+  <div class="viewerTopBar"><button class="viewerClose" type="button">Close</button></div>
+
   <div class="fabMenu"><button type="button" id="qa-plus-menu-button">Add folder</button></div>
   <div class="trashGalleryInfo"><b>Photo</b><span>Size</span></div>
   <div class="trashReclaimAmount"><span>Available</span><strong>1 MB</strong></div>
@@ -130,6 +137,16 @@ function sampleHTML() {
     menuAnimation: cssValue('.galleryViewMenu', 'animationName'),
     viewerBackground: cssValue('.mediaViewerScreen', 'backgroundColor'),
     viewerAnimation: cssValue('.mediaViewerScreen', 'animationName'),
+    carouselSnap: cssValue('.mediaCarousel', 'scrollSnapType'),
+    zoomedCarouselSnap: cssValue('#qa-carousel-zoomed', 'scrollSnapType'),
+    carouselTouchAction: cssValue('.mediaCarousel', 'touchAction'),
+    photoCursor: cssValue('#qa-photo-plain', 'cursor'),
+    zoomedPhotoCursor: cssValue('#qa-photo-zoomed', 'cursor'),
+    photoTouchAction: cssValue('#qa-photo-plain', 'touchAction'),
+    zoomedPhotoTouchAction: cssValue('#qa-photo-zoomed', 'touchAction'),
+    viewerImageFit: cssValue('#qa-photo-plain .viewerImage', 'objectFit'),
+    viewerOverlayPosition: cssValue('.viewerTopBar', 'position'),
+    viewerOverlayZIndex: cssValue('.viewerTopBar', 'zIndex'),
     profileBackground: cssValue('.galaxyProfileScreen', 'backgroundColor'),
     profilePaddingTop: cssValue('.galaxyProfileScreen', 'paddingTop'),
     canonicalOneUiPage: getComputedStyle(query(':root')).getPropertyValue('--hn-oneui-page').trim(),
@@ -208,6 +225,16 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.plusMenuButtonBackground, 'rgba(0, 0, 0, 0)', name + ': plus menu transparent button');
   assert.equal(actual.viewerBackground, 'rgb(0, 0, 0)', name + ': fullscreen viewer background');
   assert.equal(actual.viewerAnimation, reduced ? 'none' : 'hnViewerIn', name + ': viewer animation must honor reduced motion');
+  assert.equal(actual.carouselSnap, 'x mandatory', name + ': native photo swipe snapping preserved');
+  assert.equal(actual.zoomedCarouselSnap, 'none', name + ': scroll snapping disabled while zoomed');
+  assert.equal(actual.carouselTouchAction, 'pan-x', name + ': horizontal swipe gesture preserved');
+  assert.equal(actual.photoCursor, 'zoom-in', name + ': photo initial zoom cue');
+  assert.equal(actual.zoomedPhotoCursor, 'zoom-out', name + ': zoom-out cue');
+  assert.equal(actual.photoTouchAction, 'pan-x', name + ': unzoomed photo pans horizontally');
+  assert.equal(actual.zoomedPhotoTouchAction, 'none', name + ': zoomed photo takes gestures');
+  assert.equal(actual.viewerImageFit, 'contain', name + ': full image remains contained');
+  assert.equal(actual.viewerOverlayPosition, 'fixed', name + ': viewer overlay remains fixed');
+  assert.equal(actual.viewerOverlayZIndex, '144', name + ': viewer overlay remains above media');
   assert.equal(actual.profileBackground, 'rgb(245, 246, 248)', name + ': profile background');
   assert.ok(Number.parseFloat(actual.profilePaddingTop) >= 14, name + ': top safe-area fallback');
   assert.equal(actual.canonicalOneUiPage, '#f5f6f8', name + ': One UI page color token');

@@ -103,3 +103,9 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 - `gallery/interactions.css` agrupa **solo cinco declaraciones idénticas** entre los botones del menú «+» y del menú de vistas: borde cero, fondo transparente, fuente heredada, peso 500 y espaciado de letras cero.
 - Se mantuvieron independientes los tamaños, radios, márgenes, estados activos, deshabilitados y animaciones de cada control. Se eliminan las repeticiones desde los bloques originales, sin añadir un archivo de parches.
 - La prueba histórica reconstruye únicamente en memoria los dos bloques anteriores; Chrome verifica estilos calculados de ambos botones en móvil/tableta/escritorio.
+
+## Lote 012 · Consolidación de superficie de zoom y controles de visor
+
+- `media/gallery-viewer.css` dejó de declarar dos veces `.photoSurface` y `.photoSurface.is-zoomed`. Las propiedades cursor, aislamiento, desbordamiento y `touch-action` ahora se definen juntas en el único bloque de cada estado.
+- `media/swipe-viewer.css` continúa como fuente del carrusel, scroll-snap y representación de video; `media/one-ui-viewer-feedback.css` conserva foco, controles y movimiento reducido. No se fusionan motores de video ni se cambia la lógica de gestos.
+- Chrome comprueba el CSS calculado de swipe normal y zoom activo, cursor, `touch-action`, ajuste de imagen y overlay. La aceptación física de gestos y reproducción todavía es una prueba distinta.

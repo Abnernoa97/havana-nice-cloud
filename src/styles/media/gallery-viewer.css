@@ -118,14 +118,6 @@
   scroll-snap-type: none !important;
 }
 
-.photoSurface {
-  cursor: zoom-in;
-}
-
-.photoSurface.is-zoomed {
-  cursor: zoom-out;
-}
-
 .viewerImage {
   transform-origin: center center;
 }
@@ -152,11 +144,13 @@
 /* Never expose a partially streamed original; show a complete cached preview
    until the image's onLoad + decode promise finishes. */
 .photoSurface {
+  cursor: zoom-in;
   isolation: isolate;
   overflow: hidden;
   touch-action: pan-x;
 }
 .photoSurface.is-zoomed {
+  cursor: zoom-out;
   touch-action: none !important;
 }
 .photoSurface .viewerImagePreview,
