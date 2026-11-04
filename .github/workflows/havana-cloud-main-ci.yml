@@ -72,6 +72,8 @@ jobs:
         run: node scripts/production-separation-audit.mjs
       - name: Enforce React 40 bundle and local-first performance budgets (NO DEPLOY)
         run: node scripts/react-performance-budget.mjs
+      - name: Chromium PWA public pages and login shell smoke (local synthetic server, NO DEPLOY)
+        run: node scripts/react-pwa-browser-smoke.mjs
       - name: Browser-computed CSS and reduced-motion regression (synthetic data only)
         env:
           HNC_CAPTURE_CSS_SCREENSHOTS: '1'
