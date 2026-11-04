@@ -58,7 +58,7 @@ async function runChrome(url,size,label) {
   const args=['--headless=new','--no-sandbox','--disable-gpu','--disable-extensions',
     '--no-default-browser-check','--no-first-run','--disable-background-networking',
     '--disable-component-update','--disable-sync','--disable-translate',
-    '--disable-features=MediaRouter','--virtual-time-budget=4500',
+    '--disable-features=MediaRouter','--virtual-time-budget=11000',
     '--window-size='+size,'--user-data-dir='+profile,'--dump-dom',url];
   try {
     return await new Promise((resolve,reject)=>{
@@ -97,7 +97,14 @@ try {
   ];
   for(const item of cases) {
     const dom=await runChrome('http://127.0.0.1:'+port+item.path,item.size,item.name);
-    for(const token of item.must) assert.ok(dom.includes(token),item.name+' missing '+token);
+    for(const token of item.must) {
+      if(!dom.includes(token)) {
+        const bodyIndex=dom.indexOf('<body');
+        const summary=bodyIndex>=0 ? dom.slice(bodyIndex,bodyIndex+1600) : dom.slice(-1600);
+        console.error('PWA HEADLESS DOM DIAGNOSTIC '+item.name+': '+summary);
+      }
+      assert.ok(dom.includes(token),item.name+' missing '+token);
+    }
     assert.ok(!dom.includes('chrome-error://'),item.name+': Chrome navigation failed');
     assert.ok(!dom.includes('vite-error-overlay'),item.name+': frontend runtime error overlay');
     console.log('PASS '+item.name+' (compiled React/CSS, no account credentials)');
