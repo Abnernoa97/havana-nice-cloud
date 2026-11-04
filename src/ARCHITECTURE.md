@@ -85,3 +85,11 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 - `services/mutation-client.ts`: cliente autorizado compartido para ocho POST JSON repetidos, preservando byte a byte método, endpoint, credenciales, headers y shape de payload. Respuestas y rollback siguen en App, ninguna nueva suscripción/estado.
 - `features/offline/engine.ts`: único motor IndexedDB/Cache Storage, renombrado desde `src/offline.ts` sin cambios ni shim, mismo SHA `2e8111c6e8a5fe93cfedf4a2af3e838964b310e5`. Referencias desde App, SemanticSearch, caché, guard y ajustes offline actualizadas; root viejo eliminado.
 - CI [41797436036](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41797436036): 89/89 pruebas PWA, 2/2 trabajos, tests extendidos offline/Drive/cuotas, CSS sin cambio y binario JS con hash igual al anterior. Producción Worker 497 sigue sin actualizar.
+
+## React · Corte 40/60 (2026-11-04): una sola composición y arranque
+
+- Entrada real: `index.html → src/app/main.tsx → src/app/App.tsx`. **Una** llamada `createRoot`, **un** `StrictMode`, **un** registro de SW `/sw.js`, **un** `popstate` en App.
+- El bootstrap importa los **38 CSS originales en orden**; App no importa esos CSS otra vez. Hay dos Web Workers de análisis que siguen usando la misma fuente `src/features/ai/ai-similarity.worker.ts` con ruta relativa correcta desde `src/app/`.
+- Root antiguo `src/main.tsx` eliminado. Composición principal App mantiene sus estados y refs sin duplicarse en otro Context. Los paneles tienen propietarios reales en `features/*`.
+- Se trasladaron con imports adaptados y sin cambios lógicos el coordinador/guard de Offline, el monitor Cloudflare, el panel HAVANA NICE APP, diagnósticos y páginas públicas. Sin archivos puente ni JSX duplicado.
+- CI final [41801940786](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41801940786): 91/91 PWA, 2/2 jobs, mismo JS/CSS que en el corte 35. **Worker 497 y Android 1.1.13 no desplegados.** QA física abierta.

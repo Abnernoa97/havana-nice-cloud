@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia de inicio:** Cloudflare Worker **491**; **versión actualmente publicada: 497**. Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado verificado actual:** **35/60 pasos** (01–18, 20–24, 26–29, 31–34, 36–39). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
+**Estado verificado actual:** **40/60 pasos** (01–18, 20–24, 26–29, 31–34, 36–39, 41 y 43–46). **Composición React y único bootstrap reales en `src/app/`, con las raíces obsoletas retiradas.** Las pruebas físicas y las tareas 40, 42 y 47 permanecen abiertas; no se ha desplegado un Worker nuevo.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -136,15 +136,15 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 
 ### Fase 09 — 09 · Un solo App y un solo arranque
 
-- [ ] **41. Definir `App` como única composición de features, tipos de props y fronteras de estado.
+- [x] **41. Definir `App` como única composición de features, tipos de props y fronteras de estado.
 - [ ] **42. Extraer efectos/estado a propietarios adecuados sin Context global innecesario ni polling extra.
-- [ ] **43. Crear `src/app/App.tsx` como componente REAL; no shims, duplicados ni doble raíz.
-- [ ] **44. Crear `src/app/main.tsx` como bootstrap REAL; conservar StrictMode y registro único del SW.
-- [ ] **45. Actualizar `index.html`, rutas de workers/CSS y todas las pruebas; borrar `src/main.tsx` original.
+- [x] **43. Crear `src/app/App.tsx` como componente REAL; no shims, duplicados ni doble raíz.
+- [x] **44. Crear `src/app/main.tsx` como bootstrap REAL; conservar StrictMode y registro único del SW.
+- [x] **45. Actualizar `index.html`, rutas de workers/CSS y todas las pruebas; borrar `src/main.tsx` original.
 
 ### Fase 10 — 10 · Depuración integral del nuevo tronco
 
-- [ ] **46. Eliminar archivos raíz obsoletos cuando sus módulos reales estén en destino y sin referencias.
+- [x] **46. Eliminar archivos raíz obsoletos cuando sus módulos reales estén en destino y sin referencias.
 - [ ] **47. Comprobar que no haya ciclos, dobles listeners, efectos repetidos ni imports entre internas ajenas.
 - [ ] **48. Verificar bundles/chunks JS, CSS, caché, cargas iniciales y ausencia de regresión de rendimiento.
 - [ ] **49. Consolidar contratos y tipos comunes en `services/` o el dueño real, sin añadir capas de proxy.
@@ -416,3 +416,16 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - `src/main.tsx` de **7,204 a 7,165 líneas** (−39) por eliminar ocho construcciones duplicadas de peticiones. Otros archivos `worker/`, `android/`, `src/styles/` o `public/` NO modificados.
 - **Sin deploy:** Worker 497 continúa siendo la última versión confirmada, Android 1.1.13 intacto. Los pasos 25 y 30, que exigen QA física Samsung/iPhone, siguen abiertos. No confundir CI con retención offline de 24–72 h real.
 - **Siguiente enfoque:** revisar `offline-sync-guard.ts` y `offline-sync-coordination.ts` para encontrar propietario definitivo y sus tests de coordinación, luego fronteras entre App y módulo de autenticación; no duplicar frontend ni workers.
+
+## React · CORTE 40/60 VERIFICADO — aplicación real y raíz única · 04 NOV 2026
+
+- **Cinco pasos cerrados:** 41, 43, 44, 45 y 46. `src/app/App.tsx` es el único componente `App` real (7,114 líneas actuales), importando features y manteniendo el estado/historial de navegación. `src/app/main.tsx` es el **único bootstrap** (54 líneas), con `createRoot`, `StrictMode` y registro de `/sw.js` una sola vez.
+- `index.html` referencia exclusivamente `/src/app/main.tsx`. El original `src/main.tsx` se **eliminó**, no se dejó alias/barrel ni segundo root. Los dos `new URL(...ai-similarity.worker.ts...)` fueron actualizados para apuntar al mismo Worker después del cambio relativo de carpeta.
+- Los **38 CSS directos** se trasladaron al arranque, conservando exactamente su orden (con prefijo relativo actualizado). Los CSS propios de módulos continúan en sus módulos; no se editó **ningún archivo CSS**.
+- **Limpieza real de la raíz:** se eliminaron `src/offline-sync-guard.ts`, `src/offline-sync-coordination.ts`, `src/CloudflareUsage.tsx`, `src/UnifiedCloudDiagnostics.tsx`, `src/HavanaNiceAppProfile.tsx` y `src/PublicInfoPage.tsx`. Sus propietarios están en `features/offline/{guard,coordination}.ts`, `features/profile/{CloudflareUsage,UnifiedCloudDiagnostics,HavanaNiceAppProfile}.tsx` y `features/public/PublicInfoPage.tsx`. Se mantuvieron los componentes auténticos; ningún shim o archivo duplicado.
+- Las **pruebas históricas** y el script de CSS en navegador se actualizaron para seguir los propietarios reales, sin eliminar aserciones de seguridad, caché, carga nativa, ETag, login o Drive. Se ajustaron también las entradas del workflow sintético, sin habilitar despliegue.
+- **Evidencia final [GitHub Actions 41801940786](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41801940786): 2/2 SUCCESS, 91/91 pruebas PWA, 0 errores; TypeScript y build PWA/Worker, CSS computado y batería offline/Drive/cuotas.** Paquetes `index-C_0pl5JT.css` y `index-BDOBaIGK.js` **con hashes idénticos al corte 35** (sin incremento de payload por cambiar rutas).
+- **Auditoría de aislamiento:** comparativa de 11 commits desde `28e3eb1` a `9326758` sin cambios en `worker/`, `android/`, `src/styles/`, `public/` o `features/offline/engine.ts`. Ningún endpoint/backoffice ni estructura de datos alterada.
+- **Producción:** última versión confirmada Worker **497**; Android **1.1.13** intacto. Aunque se alcanzó el corte de 40 pasos, **NO se ha publicado** porque la QA física en Samsung/iPhone del visor/zoom/video, Offline y arrastre sigue abierta; quedan abiertos expresamente los pasos **25, 30, 35 y 40**.
+- **Pendiente posterior:** `42` efectos/estado, `47` ciclos/listeners/importaciones, `48` auditoría de tamaño/tiempos reales, `49` contratos, `50` aceptación y rollback. `App.tsx` aún es grande: no presentar este corte como depuración terminada.
+- Informe individual: [Corte React 40/60](36-REACT-CORTE-40-DE-60.md).
