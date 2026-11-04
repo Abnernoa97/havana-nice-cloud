@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia estable:** Cloudflare Worker **491**; Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado verificado al primer corte:** **12/60 pasos** (01–10 y 12, 14). **Primera migración de módulos puros ya aprobada**, sin mover aún `App.tsx`. Cada casilla exige evidencia. El recuento se actualiza al terminar la acción, no antes.
+**Estado verificado actual:** **17/60 pasos** (01–15, 17 y 20). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -88,19 +88,19 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 
 ### Fase 03 — 03 · Galería y navegación puras
 
-- [ ] **11. Trasladar el catálogo puro de Galería a `features/gallery/`, sin reescribir algoritmos.
+- [x] **11. Trasladar el catálogo puro de Galería a `features/gallery/`, sin reescribir algoritmos.
 - [x] **12. Trasladar rutas y etiquetas de álbum/Drive a `features/gallery/` preservando salida exacta.
-- [ ] **13. Trasladar ordenamiento de carpetas y drag puro al dueño Galería.
+- [x] **13. Trasladar ordenamiento de carpetas y drag puro al dueño Galería.
 - [x] **14. Ubicar la decisión canónica del historial en `components/navigation/`, sin añadir listeners.
-- [ ] **15. Mover utilidades de formato/media a `features/media/` con test de valores idénticos.
+- [x] **15. Mover utilidades de formato/media a `features/media/` con test de valores idénticos.
 
 ### Fase 04 — 04 · Servicios, estado compartido y hooks
 
 - [ ] **16. Aislar el cliente HTTP común en `services/` sin cambiar endpoints, credenciales ni reintentos.
-- [ ] **17. Clasificar telemetría, cuota y diagnóstico en `services/`, preservando una fuente por evento.
+- [x] **17. Clasificar telemetría, cuota y diagnóstico en `services/`, preservando una fuente por evento.
 - [ ] **18. Mantener el motor offline en `features/offline/`; separar adaptadores solo con pruebas de IndexedDB/Cache Storage.
 - [ ] **19. Crear hooks React reutilizables en `hooks/` solo cuando exista más de un consumidor y sin alterar orden de hooks.
-- [ ] **20. Eliminar importaciones antiguas y adaptadores temporales comprobados; CI, bundle y flujo de sync iguales.
+- [x] **20. Eliminar importaciones antiguas y adaptadores temporales comprobados; CI, bundle y flujo de sync iguales.
 
 ### Fase 05 — 05 · Galería visual modular
 
@@ -175,6 +175,14 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 - **Producción verificada:** Cloudflare Worker **491 al 100 %**; no se hizo despliegue por cambios de rutas ni documentos. Android 1.1.13, SW, caché y Worker intactos.
 - El estado es **12/60** porque se cerraron los pasos de preparación 07–10 y también los primeros movimientos puros 12 y 14, en orden de riesgo. El paso 11 sigue abierto: catálogo puro aún no trasladado.
 - [Reporte del corte React 10 y primera migración](29-CORTE-10-REACT-PRIMERA-MIGRACION.md).
+## Segundo lote React · diagnóstico y telemetría en sus propietarios (17/60)
+
+- **Nuevo avance: 17/60**. Se completaron y validaron **11, 13, 15, 17 y 20**; sigue pendiente la separación de cliente HTTP (16), motores offline (18) y hooks compartidos (19).
+- Los cinco módulos funcionales puros de Galería/Media y navegación siguen en rutas canónicas. **Tres módulos adicionales** fueron reubicados a `src/services/`: `cloud-activity.ts`, `cloud-diagnostics.ts` y `gallery-resource-telemetry.ts`; sus antiguas rutas **desaparecieron** y conservaron el mismo Git blob. Importaciones y pruebas actualizadas en un solo commit.
+- **CI [41781220559](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41781220559): 2/2 SUCCESS, 69/69 pruebas PWA**, regresiones ampliadas offline y Drive correctas. JavaScript `index-C0mRYTXI.js`, CSS `index-C_0pl5JT.css` y los workers de IA **conservaron exactamente sus hashes**.
+- No se crearon wrappers, no hay dobles listeners, ni se cambió Worker de producción **491**, caché, datos, APK o endpoints. El contador de cuotas facturable continúa en su propietario backend; los diagnósticos locales en `services/`.
+- [Reporte técnico del lote y medidas](30-REACT-SERVICIOS-Y-AVANCE-17-DE-60.md). **Próximo corte: 20/60**, no publicar código intermedio sin una nueva validación y decisión de despliegue.
+
 ## Puertas de verificación por cada 10 pasos
 
 | Corte | Resultado obligatorio | Prohibición |
