@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia de inicio:** Cloudflare Worker **491**; **versión actualmente publicada: 497**. Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado verificado actual:** **22/60 pasos** (01–15, 17, 20, 21, 26, 28, 29 y 33). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
+**Estado verificado actual:** **23/60 pasos** (01–15, 17, 20, 21, 22, 26, 28, 29 y 33). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -105,7 +105,7 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 ### Fase 05 — 05 · Galería visual modular
 
 - [x] **21. Extraer `GalleryThumbnail` con props tipadas y carga/cleanup equivalentes.
-- [ ] **22. Extraer listados de álbumes, cuadrícula, tarjetas, búsqueda y vistas Samsung One UI.
+- [x] **22. Extraer listados de álbumes, cuadrícula, tarjetas, búsqueda y vistas Samsung One UI.
 - [ ] **23. Separar menús de carpetas y sheets sin duplicar lógica de selección.
 - [ ] **24. Integrar drag/drop y ordenamiento en `features/gallery/` sin esperar una red para el primer movimiento.
 - [ ] **25. Verificar selección múltiple, búsqueda y vistas en PWA/Android/iPhone con capturas y navegación.
@@ -282,3 +282,11 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - `features/gallery/GalleryGrid.tsx` contiene el único elemento `section.contentCollection`, las clases Lista/Grande/Mediana/Pequeña, los handlers originales de gesto y el estado vacío/búsqueda. No crea otro contenedor DOM ni suscripciones.
 - `App` conserva la selección, virtualización de medios, los cálculos de scroll, la lógica de historial y la apertura del visor; se retiraron el JSX duplicado del listado y la cuadrícula central.
 - **Paso 22 candidato a cierre tras CI 2/2, build y regresión CSS/offline**; no publicar Worker 497 hasta el corte 30/60.
+
+## REACT · Paso 22 CERRADO CON PRUEBAS — avance 23/60
+
+- **Alcance real:** `src/features/gallery/GallerySearchBar.tsx`, `GalleryViewMenu.tsx`, `GalleryAlbumTile.tsx`, `GalleryMediaTile.tsx`, `GalleryAlbumList.tsx`, `GalleryGrid.tsx` y tipo único `types.ts`. Las tarjetas y el listado JSX originales ya no están en `src/main.tsx`.
+- **Contratos conservados:** selección y clic suprimido, acciones de menús por historial, arrastre/agrupación y reordenamiento, lectura de miniaturas autorizadas y navegación de fotos/videos nativos. El grid usa el mismo elemento DOM `section`, sin un scroll contenedor nuevo; virtualización sigue en App.
+- **Medición:** `src/main.tsx` de **8,345 líneas** antes del lote a **8,232 líneas** (−113); desde la línea base React de 9,089 ahora −857 líneas. Es organización, no se declara optimización de rendimiento.
+- **CI última aprobada:** [41788614218](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41788614218), commit [8ae1ae6](https://github.com/Abnernoa97/havana-nice-cloud/commit/8ae1ae68aa14c7873b49bfb251711910534d36f3), **2/2 SUCCESS, 75/75 pruebas PWA**, cobertura extendida offline/Drive/cuotas. CSS `index-C_0pl5JT.css` sin cambios; JS recompilado `index-CxcAQ60y.js` (446.50 KB / 132.01 gzip).
+- **Producción sigue Worker 497**, no se publica antes del corte 30/60 con QA y rollback. La prueba física de estos cambios en Android/iPhone sigue pendiente de validación del propietario. Próximos pasos 23 (sheets/menús), 24 (drag/drop) y 25 (QA).

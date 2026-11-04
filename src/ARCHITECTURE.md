@@ -43,3 +43,13 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 - `features/media/types.ts`: único contrato `MediaRecord` y `LocalThumbnailPermission` para los dos componentes y `main.tsx`.
 - `main.tsx` mantiene estado global, slide seleccionado, callbacks, navegación y la única raíz React. Solo **importa** esos componentes; los cuerpos originales ya no viven ahí. Ningún nuevo hook global ni segundo observador de caché.
 - Los tests `local-first-phase01`, `phase04`, `phase04-no-black-gap`, `css-source-order` y `react-architecture` inspeccionan los nuevos propietarios. CI [41784447303](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41784447303) **2/2 aprobada; 71/71 pruebas PWA**. El corte 22/60 no se publica antes del 30/60.
+
+## Galería modularizada · cierre del paso React 22 (23/60)
+
+- `features/gallery/GallerySearchBar.tsx`: búsqueda visual controlada, sin duplicar filtrado.
+- `features/gallery/GalleryViewMenu.tsx`: las cuatro densidades Samsung One UI, con estado e historial de cierre en App.
+- `features/gallery/GalleryAlbumTile.tsx` y `GalleryMediaTile.tsx`: tarjetas JSX reales, portadas, metadatos y marcadores, sin tocar reproducción nativa, contratos de caché ni servidores.
+- `features/gallery/GalleryAlbumList.tsx`: orden y cubiertas ya calculadas en memoria por el propietario App; un solo montaje por carpeta.
+- `features/gallery/GalleryGrid.tsx`: sección DOM única, con clases aprobadas, gesto original de escala y empty state; el observador de virtualización mantiene el mismo ref desde App.
+- `features/gallery/types.ts`: `FolderRecord` único. `src/main.tsx` conserva estado y coordinación hasta la extracción final de App.
+- CI [41788614218](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41788614218) 2/2 SUCCESS, 75/75. **No hay desplegue React intermedio**; Worker 497 permanece activo hasta el corte 30/60.
