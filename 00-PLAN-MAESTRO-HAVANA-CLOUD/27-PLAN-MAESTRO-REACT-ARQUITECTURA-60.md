@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia de inicio:** Cloudflare Worker **491**; **versión actualmente publicada: 497**. Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado verificado actual:** **33/60 pasos** (01–15, 17, 20–24, 26–29, 31–34, 36–39). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
+**Estado verificado actual:** **35/60 pasos** (01–18, 20–24, 26–29, 31–34, 36–39). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -96,9 +96,9 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 
 ### Fase 04 — 04 · Servicios, estado compartido y hooks
 
-- [ ] **16. Aislar el cliente HTTP común en `services/` sin cambiar endpoints, credenciales ni reintentos.
+- [x] **16. Aislar el cliente HTTP común en `services/` sin cambiar endpoints, credenciales ni reintentos.
 - [x] **17. Clasificar telemetría, cuota y diagnóstico en `services/`, preservando una fuente por evento.
-- [ ] **18. Mantener el motor offline en `features/offline/`; separar adaptadores solo con pruebas de IndexedDB/Cache Storage.
+- [x] **18. Mantener el motor offline en `features/offline/`; separar adaptadores solo con pruebas de IndexedDB/Cache Storage.
 - [ ] **19. Crear hooks React reutilizables en `hooks/` solo cuando exista más de un consumidor y sin alterar orden de hooks.
 - [x] **20. Eliminar importaciones antiguas y adaptadores temporales comprobados; CI, bundle y flujo de sync iguales.
 
@@ -406,3 +406,13 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - **Contratos idénticos:** DATABASE `hn-cloud-private-offline-v1`, CACHE `hn-cloud-private-photos-v1`, `DB_VERSION=1`, políticas de descargas/limpieza, Cache Storage y transacciones IndexedDB **sin modificar**.
 - Se corrigen cinco importaciones reales: `main.tsx`, `local-first-cache.ts`, `offline-sync-guard.ts`, `features/ai/SemanticSearch.tsx` y `features/offline/OfflineProfileSection.tsx`.
 - Se apuntan las pruebas históricas a su nuevo archivo real, sin eliminar invariantes ni modificar tests de rollback. Paso 18 pendiente de CI extendida y comparación del código original.
+
+## React · Corte 35/60 VERIFICADO — cliente HTTP y motor offline real
+
+- **Paso 16:** nuevo servicio real `src/services/mutation-client.ts`, usado ocho veces para el contrato común de cinco endpoints de mutaciones de fotos y álbumes. No hay `fetch` paralelo en esos ocho puntos; se conservan método `POST`, `credentials: 'same-origin'`, `content-type: application/json`, bodies/errores/rollback sin cambiar. Los demás endpoints especializados continúan con sus flujos actuales y no se mezclan.
+- **Paso 18:** el motor completo antes en `src/offline.ts` está ahora únicamente en `src/features/offline/engine.ts`; **blob SHA original y nuevo idénticos: `2e8111c6e8a5fe93cfedf4a2af3e838964b310e5`**. Son 577 líneas sin alterar. El original fue eliminado sin shim. Los cinco consumidores reales y las pruebas históricas fueron reorientados.
+- **Datos protegidos:** nombres `hn-cloud-private-offline-v1` y `hn-cloud-private-photos-v1`, `DB_VERSION=1` intactos. **No se ejecutó limpieza ni migración de IndexedDB/Cache Storage**, solo movimiento de archivo de código.
+- **CI final** [41797436036](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41797436036) **2/2 SUCCESS, 89/89 frontend tests**, regresiones extendidas offline, cache write rollback, Drive, quota, TS y build. El mismo artefacto JS `index-BDOBaIGK.js` del corte HTTP persiste después de mover offline; el CSS `index-C_0pl5JT.css` sigue idéntico.
+- `src/main.tsx` de **7,204 a 7,165 líneas** (−39) por eliminar ocho construcciones duplicadas de peticiones. Otros archivos `worker/`, `android/`, `src/styles/` o `public/` NO modificados.
+- **Sin deploy:** Worker 497 continúa siendo la última versión confirmada, Android 1.1.13 intacto. Los pasos 25 y 30, que exigen QA física Samsung/iPhone, siguen abiertos. No confundir CI con retención offline de 24–72 h real.
+- **Siguiente enfoque:** revisar `offline-sync-guard.ts` y `offline-sync-coordination.ts` para encontrar propietario definitivo y sus tests de coordinación, luego fronteras entre App y módulo de autenticación; no duplicar frontend ni workers.

@@ -79,3 +79,9 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 - `features/offline/OfflineProfileSection.tsx` tiene los controles visuales Smart Offline Sync completos, conserva operaciones de motor/progreso/abort/almacenamiento en App (sin cambiar cachés).
 - `features/drive/DriveAccountsSection.tsx` aloja las cuentas/permisos/renovación y setup OAuth; `features/drive/DriveSyncRow.tsx` posee el botón manual de sincronización; `features/drive/types.ts` contiene el único `GoogleAccount`.
 - QA automático verificado en [41794900875](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41794900875): 87/87 PWA, 2/2 jobs. CSS hash sin cambios, ni backend ni APK. Se mantienen los tests de sincronización manual cuando la acción pasó a un componente real.
+
+## React · Corte 35/60 (2026-11-04) · HTTP y offline
+
+- `services/mutation-client.ts`: cliente autorizado compartido para ocho POST JSON repetidos, preservando byte a byte método, endpoint, credenciales, headers y shape de payload. Respuestas y rollback siguen en App, ninguna nueva suscripción/estado.
+- `features/offline/engine.ts`: único motor IndexedDB/Cache Storage, renombrado desde `src/offline.ts` sin cambios ni shim, mismo SHA `2e8111c6e8a5fe93cfedf4a2af3e838964b310e5`. Referencias desde App, SemanticSearch, caché, guard y ajustes offline actualizadas; root viejo eliminado.
+- CI [41797436036](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41797436036): 89/89 pruebas PWA, 2/2 trabajos, tests extendidos offline/Drive/cuotas, CSS sin cambio y binario JS con hash igual al anterior. Producción Worker 497 sigue sin actualizar.
