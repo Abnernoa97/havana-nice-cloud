@@ -861,7 +861,7 @@ test('Every CSS file imported by the PWA exists exactly once and only from the r
 test('CSS ownership inventory covers every stylesheet without treating dynamic classes as unused', () => {
   const report = auditCssSources();
   assert.ok(report.runtimeSourceCount >= 45, 'Audit must scan all runtime source trees');
-  assert.equal(report.cssFileCount, 42, 'Account-access styles are split by owner without duplicate declarations');
+  assert.equal(report.cssFileCount, 41, 'Retired external app stylesheet removed; remaining CSS has exactly one owner');
   assert.equal(report.importedCssCount, report.cssFileCount, 'Every stylesheet must have a consumer');
   assert.deepEqual(report.unreferencedCssFiles, [], 'No unused CSS modules should be left behind');
   assert.deepEqual(report.missingReferencedCssFiles, [], 'Every referenced stylesheet must exist');

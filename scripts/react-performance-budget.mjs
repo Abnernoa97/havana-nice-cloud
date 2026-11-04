@@ -16,8 +16,14 @@ function exactlyOne(pattern, label) {
 }
 const main = exactlyOne(/^index-[\w-]+\.js$/, 'React JS bundle');
 const css = exactlyOne(/^index-[\w-]+\.css$/, 'One UI CSS bundle');
-const expectedCss = 'index-C_0pl5JT.css';
-assert.equal(css,expectedCss,'CSS hash must match approved React 40 production');
+// The only permitted CSS change in this cleanup is deleting the retired
+// profile sheet. Its old compiled hash must disappear, not be preserved.
+assert.notEqual(css,'index-C_0pl5JT.css',
+  'Compiled CSS still equals a build containing the retired profile sheet');
+assert.equal(existsSync(join(root,'src/styles/profile/havana-nice-app-profile.css')),false,
+  'Retired external profile stylesheet must not return');
+assert.doesNotMatch(readFileSync(join(assets,css),'utf8'),/\.hnAppProfile(?:Card|Entry|Body|Status|Categories|Usage)/,
+  'Compiled CSS must not retain abandoned app-panel selectors');
 for(const name of ['ai-similarity.worker-B7-tW2b8.js',
   'semantic-search.worker-C24Axn1h.js']) {
   assert.ok(entry.includes(name),'AI worker path/hash drift: ' + name);
@@ -54,7 +60,7 @@ assert.match(viewer,/prepareLocal && previewSrc\?\.startsWith\('blob:'\)/);
 const rawJsGrowthPct = Math.round(10000*(js.bytes/base.jsBytes-1))/100;
 console.log('REACT 40 BUNDLE BASELINE (Vite rounded): ' + JSON.stringify(base));
 console.log('REACT 50 BUILD BUDGET: ' + JSON.stringify({
-  js,style,rawJsGrowthPct,cssHashUnchanged:true,
+  js,style,rawJsGrowthPct,cssLegacyPanelRemoved:true,
   aiWorkerHashesUnchanged:true,offlineCacheNamesUnchanged:true,
   deviceLatencyVerified:false,
   note:'Node gzip measurement is a guard; do not directly compare to Vite-rounded gzip estimate',

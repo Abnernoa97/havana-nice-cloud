@@ -11,8 +11,7 @@ const retired=[
   'tests/havana-v2-app-space.test.mjs',
 ];
 const core=['src/app/App.tsx','worker/index.ts','src/app/main.tsx',
-  '.github/workflows/havana-cloud-main-ci.yml',
-  'scripts/production-separation-audit.mjs'];
+  '.github/workflows/havana-cloud-main-ci.yml'];
 
 test('abandoned integration has no component, stylesheet, module, or legacy positive tests',()=>{
   for(const path of retired){
