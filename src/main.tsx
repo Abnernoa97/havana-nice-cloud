@@ -90,8 +90,8 @@ import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from './feat
 import { buildFolderPath, buildDriveLocation } from './features/gallery/paths';
 import { hexHammingDistance, buildAiQualityItems, suggestSimilarReviewPhoto } from './features/ai/review-pure';
 import { loadAiVisualCache, saveAiVisualCache, type AiVisualFingerprint } from './features/ai/fingerprint-cache';
-import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
-import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
+import { canSkipPreparedAutoPhotoSync } from './features/offline/guard';
+import { canStartAutomaticOfflineSync } from './features/offline/coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from './features/media/native-video-cache-recovery';
 import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from './features/media/video-web-probe';
 import { observeGalleryMediaResources } from './services/gallery-resource-telemetry';

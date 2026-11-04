@@ -74,7 +74,7 @@ assert(!flow.includes('await pruneOfflineFiles(liveItems);'),
   'obsolete unguarded cleanup path must be removed');
 const diag=readFileSync('src/services/cloud-diagnostics.ts','utf8');
 assert(diag.includes("offlineAutoSyncSkippedReady: 'Revisiones automáticas de fotos ya preparadas evitadas'"));
-const guard=readFileSync('src/offline-sync-guard.ts','utf8');
+const guard=readFileSync('src/features/offline/guard.ts','utf8');
 assert(!/fetch\s*\(|caches\.delete|cache\.put|indexedDB|googleStore|ctx\.storage/.test(guard),
   'ready guard must not access remote or mutable storage');
 console.log('PASS Local First 05.1: 15 synthetic scenarios, authorization-before-gate, auto-only, fallback to unchanged sync, local telemetry and no I/O.');

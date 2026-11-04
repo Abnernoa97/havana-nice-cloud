@@ -451,6 +451,21 @@ test('single offline IndexedDB and Cache Storage engine owns old database withou
   assert.match(main,/from '\.\/features\/offline\/engine'/);
   assert.match(read('src/features/offline/OfflineProfileSection.tsx'),/from '\.\/engine'/);
   assert.match(read('src/local-first-cache.ts'),/from '\.\/features\/offline\/engine'/);
-  assert.match(read('src/offline-sync-guard.ts'),/from '\.\/features\/offline\/engine'/);
+  assert.match(read('src/features/offline/guard.ts'),/from '\.\/engine'/);
   assert.doesNotMatch(engine,/^export \* from /m);
+});
+
+test('offline guard and scheduling logic have exactly one actual feature owner', () => {
+  for (const [oldPath,newPath] of [
+    ['src/offline-sync-guard.ts','src/features/offline/guard.ts'],
+    ['src/offline-sync-coordination.ts','src/features/offline/coordination.ts'],
+  ]) {
+    assert.equal(existsSync(resolve(root,oldPath)),false,'obsolete root removed: '+oldPath);
+    assert.ok(existsSync(resolve(root,newPath)),'real owner: '+newPath);
+    assert.doesNotMatch(read(newPath),/^export \* from /m);
+  }
+  assert.match(main,/from '\.\/features\/offline\/guard'/);
+  assert.match(main,/from '\.\/features\/offline\/coordination'/);
+  assert.match(read('src/features/offline/guard.ts'),/canSkipPreparedAutoPhotoSync/);
+  assert.match(read('src/features/offline/coordination.ts'),/canStartAutomaticOfflineSync/);
 });

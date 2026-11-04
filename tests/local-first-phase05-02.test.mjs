@@ -75,7 +75,7 @@ assert(source.includes('onSync={() => queueOfflinePhotoSync()}') && offlineView.
   'manual user initiated offline sync stays wired from the single Offline view to App');
 const unchanged=readFileSync('src/features/offline/engine.ts','utf8');
 assert(unchanged.includes('export async function runOfflinePhotoSync('));
-const guard=readFileSync('src/offline-sync-coordination.ts','utf8');
+const guard=readFileSync('src/features/offline/coordination.ts','utf8');
 assert(!/fetch\s*\(|caches\.delete|cache\.put|indexedDB|googleStore|ctx\.storage/.test(guard),
   'coordination is pure and has no remote/local destructive I/O');
 console.log('PASS Local First 05.2: 17 synthetic conditions, drive/offline mutual exclusion, retry cooldown, manual sync unchanged.');
