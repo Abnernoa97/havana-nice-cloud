@@ -37,19 +37,23 @@ async function cacheVerifiedShell(response) {
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
-    try {
-      const response = await fetch(APP_FALLBACK, { cache: 'no-store' });
-      if (!await cacheVerifiedShell(response)) return;
-      const cache = await caches.open(SHELL);
-      for (const path of ['/manifest.webmanifest', '/icon.svg']) {
-        try {
-          const result = await fetch(path);
-          if (result.ok) await cache.put(path, result);
-        } catch { /* Optional offline icon. */ }
-      }
-    } catch { /* Keep the previous offline shell if a new install fails. */ }
+    // Reject incomplete installations. Otherwise an activated replacement SW
+    // could remove the previous versioned shell after a failed asset fetch.
+    // A rejected install keeps the existing, working SW and photo cache intact.
+    const response = await fetch(APP_FALLBACK, { cache: 'no-store' });
+    if (!await cacheVerifiedShell(response)) {
+      throw Error('offline_shell_install_incomplete');
+    }
+    const cache = await caches.open(SHELL);
+    for (const path of ['/manifest.webmanifest', '/icon.svg']) {
+      try {
+        const result = await fetch(path);
+        if (result.ok) await cache.put(path, result);
+      } catch { /* Optional offline icon. */ }
+    }
+    // Only take control once the complete shell HTML and entrypoints exist.
+    await self.skipWaiting();
   })());
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', event => {
