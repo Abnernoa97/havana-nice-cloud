@@ -51,10 +51,11 @@ assert.match(sw,/fetch\(req\)/);
 assert.doesNotMatch(readHook,/\bfetch\(|localStorage|indexedDB|new Worker\(|setInterval\(/,
   'The photo access hook must not create new network/cache work');
 assert.match(viewer,/prepareLocal && previewSrc\?\.startsWith\('blob:'\)/);
-const growthPercent = Math.round(10000*(js.gzipBytes/base.jsGzip-1))/100;
-console.log('REACT 40 BUNDLE BASELINE: ' + JSON.stringify(base));
+const rawJsGrowthPct = Math.round(10000*(js.bytes/base.jsBytes-1))/100;
+console.log('REACT 40 BUNDLE BASELINE (Vite rounded): ' + JSON.stringify(base));
 console.log('REACT 50 BUILD BUDGET: ' + JSON.stringify({
-  js,style,jsGzipGrowthPct:growthPercent,cssHashUnchanged:true,
+  js,style,rawJsGrowthPct,cssHashUnchanged:true,
   aiWorkerHashesUnchanged:true,offlineCacheNamesUnchanged:true,
   deviceLatencyVerified:false,
+  note:'Node gzip measurement is a guard; do not directly compare to Vite-rounded gzip estimate',
 }));

@@ -61,6 +61,18 @@ export function auditReactGraph() {
       const id = normalize(target);
       if (id.endsWith('.css')) externalCss++;
       if (nodes.has(id)) destinations.add(id);
+      // Cross-layer import direction is also protected; a shared service must
+      // never begin owning feature-local state or bootstrap code.
+      const fromLayer = owner.match(/^src\/(app|components|features|hooks|services)\//)?.[1];
+      const toLayer = id.match(/^src\/(app|components|features|hooks|services)\//)?.[1];
+      if (fromLayer === 'services' && toLayer === 'features')
+        failures.push('Shared service imports internal feature: ' + owner + ' → ' + id);
+      if (fromLayer === 'features' && toLayer === 'app')
+        failures.push('Feature imports root App/bootstrap: ' + owner + ' → ' + id);
+      if (fromLayer === 'components' && toLayer === 'app')
+        failures.push('Component imports root App/bootstrap: ' + owner + ' → ' + id);
+      if (fromLayer === 'hooks' && toLayer === 'app')
+        failures.push('Shared hook imports root App/bootstrap: ' + owner + ' → ' + id);
       const fromFeature = owner.match(/^src\/features\/([^/]+)\//)?.[1];
       const toFeature = id.match(/^src\/features\/([^/]+)\//)?.[1];
       if (fromFeature && toFeature && fromFeature !== toFeature) {

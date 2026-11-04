@@ -68,6 +68,8 @@ jobs:
         run: node scripts/src-layout-audit.mjs
       - name: Compile PWA and Worker without deployment
         run: npm run build
+      - name: Confirm Android, backend, public SW and deployment configuration unchanged since Worker 523
+        run: node scripts/production-separation-audit.mjs
       - name: Enforce React 40 bundle and local-first performance budgets (NO DEPLOY)
         run: node scripts/react-performance-budget.mjs
       - name: Browser-computed CSS and reduced-motion regression (synthetic data only)
