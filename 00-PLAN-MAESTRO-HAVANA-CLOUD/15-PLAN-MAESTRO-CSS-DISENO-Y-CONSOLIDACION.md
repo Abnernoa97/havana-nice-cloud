@@ -61,6 +61,15 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - **Prueba física del corte 010:** abrir galería y visor con internet, comprobar perfil, Drive, páginas públicas y Smart Offline Sync; revisar modo avión y reconexión. No borrar cachés, fotos ni APK 1.1.13.
 - La consolidación de `gallery-core` y `core-polish-02/03` se analizará en el siguiente bloque: **no falsear un 100 % de limpieza por reubicar archivos**.
 
+## Publicación real del primer corte · Worker 465
+
+- **Despliegue confirmado**: Worker **465 al 100 %** (Cloudflare deployment `0ff806c4-aa6d-49c1-9cd0-5b3219554e39`, creado 2026-11-04T02:36:12Z).
+- **Fuente de código compilado**: commit `40fc51714a0e678f100ec66e2c2b0d29c17b9327`; CI [41761014713](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41761014713) **2/2 SUCCESS** y Cloudflare Builds `success`.
+- **Mismo código backend** (etag del Worker idéntico), mismos 7 bindings y misma compatibilidad que 464; solamente se reorganizaron los 3 CSS y sus rutas, sin modificar sus bytes.
+- **Rollback**: Worker **464** (`d8162a48-346a-4cc8-85b0-e31a5a3738b2`) disponible como recuperación.
+- **QA físico pendiente**: verificar Samsung/Android 1.1.13, iPhone PWA y escritorio, incluido modo avión y reconexión. No borrar datos ni caché.
+- **Política de publicación**: siguiente corte previsto al completar **20/60** pasos verificados (no basta sumar commits).
+
 ## Checklist de ejecución (60 pasos)
 
 ## FASE 01 · Base, alcance y protección
