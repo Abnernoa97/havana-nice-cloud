@@ -252,17 +252,18 @@ function unusedDeclarationCandidates(configPath) {
   let stdout = '';
   try {
     stdout = execFileSync(compiler, [
-      '--noEmit', '--noUnusedLocals', '--pretty', 'false', '--project', configPath,
+      '--noEmit', '--noUnusedLocals', '--allowUnreachableCode', 'false',
+      '--allowUnusedLabels', 'false', '--pretty', 'false', '--project', configPath,
     ], { cwd: root, encoding: 'utf8', maxBuffer: 5 * 1024 * 1024 });
   } catch (error) {
     stdout = String(error.stdout || '');
     const unexpected = stdout.split(/\r?\n/).filter(line =>
-      /error TS\d+/.test(line) && !/error TS(?:6133|6192|6196):/.test(line));
+      /error TS\d+/.test(line) && !/error TS(?:6133|6192|6196|7027|7028):/.test(line));
     if (unexpected.length) throw Error('TypeScript diagnostic audit failed:\n' +
       unexpected.slice(0, 10).join('\n'));
   }
   return stdout.split(/\r?\n/).filter(line =>
-    /error TS(?:6133|6192|6196):/.test(line))
+    /error TS(?:6133|6192|6196|7027|7028):/.test(line))
     .map(line => ({ diagnostic: line.trim() }));
 }
 
@@ -270,7 +271,7 @@ const internalUnused = {
   pwa: unusedDeclarationCandidates('tsconfig.app.json'),
   backend: unusedDeclarationCandidates('tsconfig.worker.json'),
 };
-console.log('INTERNAL UNUSED DECLARATION CANDIDATES (REVIEW ONLY): ' +
+console.log('INTERNAL UNUSED OR UNREACHABLE DECLARATION CANDIDATES (REVIEW ONLY): ' +
   JSON.stringify({count: internalUnused.pwa.length + internalUnused.backend.length,
     pwaCount: internalUnused.pwa.length, backendCount: internalUnused.backend.length,
     candidates: [...internalUnused.pwa, ...internalUnused.backend].slice(0, 100)}));
