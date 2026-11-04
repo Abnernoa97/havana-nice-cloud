@@ -126,7 +126,7 @@ const missingDbPorts={...ports,readSnapshot:async()=>{throw Error('IDB unavailab
 assert.equal((await lookup(image,'thumbnail',authenticated(image),missingDbPorts)).status,'unavailable');
 
 // The reader is strictly read-only. A separate hypothetical mutation policy
-// was removed; the real account-bound deletion policy lives in src/offline.ts.
+// was removed; the real account-bound deletion policy lives in src/features/offline/engine.ts.
 const keysBefore=Object.keys(stored).sort(),networkBefore=networkCalls;
 assert.deepEqual(Object.keys(stored).sort(),keysBefore);
 assert.equal(networkCalls,networkBefore);

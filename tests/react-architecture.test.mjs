@@ -85,6 +85,7 @@ test('one real AI feature owns semantic search, inference workers and pure revie
     ['src/ai-fingerprint-cache.ts', 'src/features/ai/fingerprint-cache.ts'],
     ['src/native-video-cache-recovery.ts', 'src/features/media/native-video-cache-recovery.ts'],
     ['src/video-web-probe.ts', 'src/features/media/video-web-probe.ts'],
+    ['src/offline.ts', 'src/features/offline/engine.ts'],
   ];
   for (const [oldPath, newPath] of relocations) {
     assert.equal(existsSync(resolve(root, oldPath)), false, 'Old duplicate must be gone: ' + oldPath);
@@ -94,7 +95,7 @@ test('one real AI feature owns semantic search, inference workers and pure revie
   const semantic = read('src/features/ai/SemanticSearch.tsx');
   assert.ok(main.includes("from './features/ai/SemanticSearch'"));
   assert.ok(semantic.includes("new URL('./semantic-search.worker.ts', import.meta.url)"));
-  assert.ok(semantic.includes("from '../../offline'"));
+  assert.ok(semantic.includes("from '../offline/engine'"));
   assert.ok(semantic.includes("import '../../styles/ai/semantic-search.css'"));
   assert.equal((main.match(/new URL\('\.\/features\/ai\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
   assert.ok(read('src/features/ai/semantic-search.worker.ts').includes("const DB_NAME = 'hn_semantic_visual_search_v1'"));
@@ -434,4 +435,22 @@ test('canonical HTTP mutation transport owns all eight existing album/media JSON
   assert.match(main,/if \(!response\.ok \|\| !data\.items\)/);
   assert.match(main,/if \(!response\.ok \|\| !data\.folder\)/);
   assert.doesNotMatch(service,/\bwindow\b|localStorage|sessionStorage|addEventListener\(|setInterval\(/);
+});
+
+test('single offline IndexedDB and Cache Storage engine owns old database without reset', () => {
+  const engine=read('src/features/offline/engine.ts');
+  assert.equal(existsSync(resolve(root,'src/offline.ts')),false);
+  assert.match(engine,/export const DATABASE = 'hn-cloud-private-offline-v1'/);
+  assert.match(engine,/export const CACHE = 'hn-cloud-private-photos-v1'/);
+  assert.match(engine,/const DB_VERSION = 1;/);
+  assert.match(engine,/export async function loadOfflineCatalog/);
+  assert.match(engine,/export async function runOfflinePhotoSync/);
+  assert.match(engine,/export async function clearOfflinePhotoCopies/);
+  assert.match(engine,/export async function removeConfirmedDeletedOfflineCopies/);
+  assert.match(engine,/export async function storeOfflineCacheCopyWithRollback/);
+  assert.match(main,/from '\.\/features\/offline\/engine'/);
+  assert.match(read('src/features/offline/OfflineProfileSection.tsx'),/from '\.\/engine'/);
+  assert.match(read('src/local-first-cache.ts'),/from '\.\/features\/offline\/engine'/);
+  assert.match(read('src/offline-sync-guard.ts'),/from '\.\/features\/offline\/engine'/);
+  assert.doesNotMatch(engine,/^export \* from /m);
 });

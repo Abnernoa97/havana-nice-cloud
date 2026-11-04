@@ -399,3 +399,10 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - Se eliminan de `src/main.tsx` las ocho copias exactas de la construcción de `fetch`. El cliente conserva literalmente `POST`, `credentials: 'same-origin'`, cabecera JSON y `JSON.stringify(payload)`; no cambia rutas, formato ni respuesta.
 - **No altera** tiempos de respuesta, UI optimista, historial, reintentos o rollback: `response.ok`, `response.json()`, gestión de errores y relectura siguen junto a cada operación real en `App`.
 - Prueba adicional valida recuento de ocho llamadas, contrato HTTP, ausencia de transportes paralelos y preservación de respuestas. Paso 16 requiere aún auditar las peticiones restantes y CI antes de marcarse.
+
+## React · Offline engine trasladado sin modificar datos · pendiente CI
+
+- **Archivo único:** `src/features/offline/engine.ts` es ahora el propietario íntegro del motor de **577 líneas**, movido byte a byte desde `src/offline.ts`. Se elimina el archivo raíz original sin shim ni adaptador duplicado.
+- **Contratos idénticos:** DATABASE `hn-cloud-private-offline-v1`, CACHE `hn-cloud-private-photos-v1`, `DB_VERSION=1`, políticas de descargas/limpieza, Cache Storage y transacciones IndexedDB **sin modificar**.
+- Se corrigen cinco importaciones reales: `main.tsx`, `local-first-cache.ts`, `offline-sync-guard.ts`, `features/ai/SemanticSearch.tsx` y `features/offline/OfflineProfileSection.tsx`.
+- Se apuntan las pruebas históricas a su nuevo archivo real, sin eliminar invariantes ni modificar tests de rollback. Paso 18 pendiente de CI extendida y comparación del código original.
