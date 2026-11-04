@@ -10,6 +10,7 @@ import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBoots
 import { dueAutoDriveAccounts } from '../features/drive/schedule';
 import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
 import useDriveSetupState from '../features/drive/useDriveSetupState';
+import { fetchDriveSyncPage } from '../features/drive/fetchSyncPage';
 import { clearThumbnailManifest } from '../features/offline/thumbnails';
 import useOfflineRuntimeState from '../features/offline/useOfflineRuntimeState';
 import { shouldCloseViewerOnHistoryChange } from '../components/navigation/history';
@@ -4077,33 +4078,6 @@ export default function App() {
   function authorizeFullDrive(account: GoogleAccount) {
     if (driveSyncing) return;
     window.location.href = `/api/oauth/google/start?accountId=${encodeURIComponent(account.id)}`;
-  }
-
-  async function fetchDriveSyncPage(
-    payload: { accountId: string; pageToken: string | null; runId: string; auto?: boolean },
-    attempt = 0,
-  ): Promise<Response> {
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 30000);
-
-    try {
-      recordCloudActivity('driveSyncPageRequests');
-      return await fetch('/api/google/sync', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-    } catch (error) {
-      if (attempt < 1) {
-        await new Promise((resolve) => window.setTimeout(resolve, 700));
-        return fetchDriveSyncPage(payload, attempt + 1);
-      }
-      throw error;
-    } finally {
-      window.clearTimeout(timeout);
-    }
   }
 
   async function syncGoogleDrives(accountIds?: string[], automatic = false) {
