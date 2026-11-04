@@ -1,5 +1,5 @@
 import type { MediaRecord } from '../media/types';
-import type { OfflineProgress, OfflineSettings, OfflineSyncProgress } from '../../offline';
+import type { OfflineProgress, OfflineSettings, OfflineSyncProgress } from './engine';
 import { formatFileSize } from '../media/utilities';
 
 /** Visual Smart Offline Sync settings only. The existing IndexedDB engine,

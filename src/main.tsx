@@ -101,7 +101,7 @@ import {
   clearOfflinePhotoCopies, removeConfirmedDeletedOfflineCopies, loadOfflineCatalog, loadOfflineCatalogVersion, offlineProgress,
   offlineSettings, pruneOfflineFiles, runOfflinePhotoSync, saveOfflineCatalog,
   type OfflineProgress, type OfflineSnapshot, type OfflineSettings, type OfflineSyncProgress,
-} from './offline';
+} from './features/offline/engine';
 
 interface AuthStatus {
   configured: boolean;

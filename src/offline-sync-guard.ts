@@ -9,7 +9,7 @@
  * finished: an interrupted pass may have all receipts but no completion.
  * If in doubt, return false and use the unchanged sync engine.
  */
-import type { OfflineProgress } from './offline';
+import type { OfflineProgress } from './features/offline/engine';
 
 export function canSkipPreparedAutoPhotoSync(
   progress: Pick<OfflineProgress,

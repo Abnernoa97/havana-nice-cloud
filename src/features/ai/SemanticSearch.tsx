@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { canAutoSyncOnWifi } from '../../offline';
+import { canAutoSyncOnWifi } from '../offline/engine';
 import { recordCloudActivity, type CloudOperation } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
 import '../../styles/ai/semantic-search.css';
