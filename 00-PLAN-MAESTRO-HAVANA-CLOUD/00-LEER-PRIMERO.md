@@ -1,5 +1,14 @@
 # 00 · PLAN MAESTRO ÚNICO — HAVANA CLOUD
 
+## CORTE 050/060 — CSS Y DISEÑO — HAVANA CLOUD 491
+
+- **Plan Maestro CSS: 50/60 pasos técnicos acreditados**. Los diez restantes requieren QA física y análisis de coincidencias de reglas antes del cierre. [Checklist actualizado](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md) e [informe del corte 50](25-CORTE-50-TOKENS-CONTROLES-VISOR-Y-LIMPIEZA.md).
+- **Producción Cloudflare:** Worker **491, 100 %**, deployment `0b66adcf-67cb-4cea-8c71-c8e03a781f6a`; base ejecutable `eb823f56ef6a1c1f731528780426fc0233f0a37f`; **474 disponible para rollback**. Backend/DO y las siete conexiones no variaron.
+- **Actualizaciones:** seis tokens reutilizados por Perfil/IA/Galería, cinco declaraciones de botones fusionadas, CSS de zoom/visor consolidado por estado y controles estructurales para impedir hojas idénticas, obsoletas o sin importar. **42 CSS** (41 internos en diez carpetas y uno público necesario).
+- **Pruebas:** [41773785579](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41773785579) **2/2 SUCCESS, 64 pruebas PWA**, suite offline/Drive/quotas y QA sintética Chrome 360–1280px más horizontal/reduced-motion. CSS generado 138.31 KB, gzip 24.95 KB; **sin mejora de rendimiento físico afirmada**.
+- **Pendiente:** validación Samsung (Android instalada 1.1.13), iPhone PWA y computadora, fotos/videos, controles, gestos, modo avión y retención 24/48/72 h. **No reinstalar, purgar cachés ni borrar datos**. Permanecen 124 candidatos de selector compartido bajo investigación, no eliminados por intuición.
+
+
 ## CSS / DISEÑO — AVANCE DEL CORTE 050: 46/60, TODAVÍA SIN PUBLICAR
 
 - **Versión pública comprobada:** Cloudflare Worker **474 al 100 %**. Los lotes posteriores 007–009 están en GitHub `main`, pero **no se han desplegado**.
