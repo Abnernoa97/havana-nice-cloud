@@ -476,3 +476,22 @@ test('offline guard and scheduling logic have exactly one actual feature owner',
   assert.match(read('src/features/offline/guard.ts'),/canSkipPreparedAutoPhotoSync/);
   assert.match(read('src/features/offline/coordination.ts'),/canStartAutomaticOfflineSync/);
 });
+
+test('four active root UI modules relocated to their true feature owners without proxies', () => {
+  const relocations=[
+    ['src/HavanaNiceAppProfile.tsx','src/features/profile/HavanaNiceAppProfile.tsx'],
+    ['src/PublicInfoPage.tsx','src/features/public/PublicInfoPage.tsx'],
+    ['src/CloudflareUsage.tsx','src/features/profile/CloudflareUsage.tsx'],
+    ['src/UnifiedCloudDiagnostics.tsx','src/features/profile/UnifiedCloudDiagnostics.tsx'],
+  ];
+  for(const [oldPath,newPath] of relocations) {
+    assert.equal(existsSync(resolve(root,oldPath)),false,'obsolete root must be removed '+oldPath);
+    assert.equal(existsSync(resolve(root,newPath)),true,'canonical module must exist '+newPath);
+    assert.doesNotMatch(read(newPath),/^export \* from /m,'no shim '+newPath);
+  }
+  assert.match(main,/from '\.\.\/features\/profile\/HavanaNiceAppProfile'/);
+  assert.match(main,/from '\.\.\/features\/profile\/CloudflareUsage'/);
+  assert.match(main,/from '\.\.\/features\/public\/PublicInfoPage'/);
+  assert.match(read('src/features/profile/CloudflareUsage.tsx'),/from '\.\/UnifiedCloudDiagnostics'/);
+  assert.match(read('src/features/profile/UnifiedCloudDiagnostics.tsx'),/from '\.\.\/\.\.\/services\/cloud-diagnostics'/);
+});

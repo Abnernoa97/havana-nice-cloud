@@ -1,6 +1,6 @@
 import { FormEvent, PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
-import CloudflareUsage from '../CloudflareUsage';
+import CloudflareUsage from '../features/profile/CloudflareUsage';
 import { formatStorage, formatFileSize, formatReclaimableSpace, validateMediaMutationBatch, formatDuration } from '../features/media/utilities';
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
 import HavanaNiceAppProfile from '../features/profile/HavanaNiceAppProfile';

@@ -606,7 +606,7 @@ test('Legacy duplicate-review, AI modules and Google Drive setup retain their or
 });
 
 test('Unused old gallery header selectors are absent from application entry points', () => {
-  for (const path of ['src/app/main.tsx', 'src/features/ai/SemanticSearch.tsx', 'src/features/gallery/GalleryThumbnail.tsx', 'src/features/viewer/ViewerPhotoSurface.tsx', 'src/CloudflareUsage.tsx', 'src/features/public/PublicInfoPage.tsx', 'worker/index.ts']) {
+  for (const path of ['src/app/main.tsx', 'src/features/ai/SemanticSearch.tsx', 'src/features/gallery/GalleryThumbnail.tsx', 'src/features/viewer/ViewerPhotoSurface.tsx', 'src/features/profile/CloudflareUsage.tsx', 'src/features/public/PublicInfoPage.tsx', 'worker/index.ts']) {
     assert.doesNotMatch(read(path), /browserHeaderActions|viewModeButton/, path);
   }
 });
