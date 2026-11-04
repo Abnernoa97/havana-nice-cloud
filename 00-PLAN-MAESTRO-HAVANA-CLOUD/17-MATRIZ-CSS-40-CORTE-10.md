@@ -4,7 +4,7 @@
 
 ## Paso 09 — CSS público
 
-`public/cloud-info.css` es un recurso estático en `public/`, con ruta potencial `/cloud-info.css` y no forma parte de los 36 imports de `main.tsx` ni de las tres hojas importadas por componentes. No se encontró un enlace directo en `index.html`, `PublicInfoPage.tsx`, `main.tsx` o `worker/index.ts` revisados. **No se puede certificar consumidor HTML externo ni afirmar que esté obsoleto.** Se conserva la ruta original hasta comprobar sus referencias externas y acceso real.
+`public/cloud-info.css` es un recurso estático en `public/`, servido como `/cloud-info.css` y distinto de los 36 imports principales y las tres hojas de componentes. **Consumidores reales verificados posteriormente:** `public/about.html`, `public/privacy.html` y `public/terms.html`, cada uno con `<link rel="stylesheet" href="/cloud-info.css">`. No está obsoleto ni debe moverse sin actualizar esas páginas. Esta corrección de auditoría sustituye la incertidumbre de la primera versión del informe.
 
 ## Paso 10 — Mapa completo por propietario, consumidor y prueba
 
