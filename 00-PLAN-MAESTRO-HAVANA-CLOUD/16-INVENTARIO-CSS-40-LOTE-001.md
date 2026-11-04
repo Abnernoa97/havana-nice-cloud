@@ -68,6 +68,14 @@ En una inspección de 16 archivos CSS activos se detectaron **346 apariciones de
 
 Se conservan `gallery-core`, `core-polish-02`, `core-polish-03`, `one-ui-gallery` y otros archivos de galería hasta establecer qué reglas son funcionales. Las páginas públicas, el panel offline y Drive no se mezclan con el propio CSS de la galería.
 
+## Resultado real del lote 001 — comprobado
+
+- Commit `40fc51714a0e678f100ec66e2c2b0d29c17b9327` en `main`: **tres traslados + rutas de imports + pruebas**, todo en una operación atómica de Git.
+- GitHub después del commit: **40 archivos CSS**; exactamente los tres destinos nuevos están presentes y exactamente las tres rutas originales dejaron de existir. Los SHA de blob CSS son **idénticos** a los originales.
+- [GitHub Actions 41761014713](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41761014713): **2/2 trabajos aprobados**, incluyendo pruebas de orden/fuentes CSS, types, compilación y QA calculado con Chrome.
+- Cloudflare Builds: `success` para `40fc517`. **No hubo promoción**; la versión pública verificada al cerrar este lote sigue siendo la **464 al 100 %**.
+- QA físico en Samsung/iPhone/escritorio del **nuevo lote** aún no aprobado. Ninguna reducción ni eliminación de declaraciones CSS se atribuye a este movimiento.
+
 ## Criterios para siguiente lote
 
 1. CI CSS y compilación completa aprobadas para el commit exacto; reconstrucción del CSS concatenado intacta.
