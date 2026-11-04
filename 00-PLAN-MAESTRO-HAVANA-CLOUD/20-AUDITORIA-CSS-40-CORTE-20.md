@@ -47,7 +47,17 @@ Se analizaron `gallery/core.css`, `gallery/core-polish-02.css`, `gallery/core-po
 - Lote 002 [41762337647](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41762337647): 2/2 **SUCCESS**.
 - Lote 003 [41762661546](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41762661546): 2/2 **SUCCESS**.
 - Auditoría de 40 CSS [41763116576](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41763116576): 2/2 **SUCCESS**.
-- Prueba de pista de especificidad: **pendiente de la CI del commit `583f57e`** antes de cerrar y promover el corte.
+- Prueba de pista de especificidad: GitHub Actions **41763351583, 2/2 SUCCESS**, compromiso exacto `583f57e`.
 - No se ha ejecutado borrado de código CSS antiguo, ni migración de archivos offline, ni cambios a Worker backend o Android APK.
 - **Corte de publicación previsto: 20/60**, condicionado a CI del último cambio, build Cloudflare, verificación de bindings/script y conservación de Worker **465** para rollback.
 - QA físico del nuevo corte en Samsung, iPhone PWA y computadora **pendiente**; sin ello no hay certificación de diseño al 100 %.
+
+## PUBLICACIÓN CSS 20/60 · HAVANA CLOUD 469
+
+- **Worker 469 activo al 100 %**, deployment Cloudflare `34ff4efe-b41a-406f-8b9f-354ca091ef52` (2026-11-04T02:53:50Z). Revisado nuevamente tras publicar.
+- Versión fuente compilada **`583f57e474869711eb67ea177f4bb7c9a500dc7c`**, GitHub Actions [41763351583](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41763351583) **2/2 aprobado**, Cloudflare build `success`.
+- **Backend script.etag, siete bindings, DO, versión de compatibilidad y enrutamiento de assets** idénticos a Worker 465. **Rollback: Worker 465** `66d02923-7339-40a1-b86c-a9759310c458`.
+- CSS: 39 hojas internas en 10 carpetas + recurso público estático `/cloud-info.css`, usado en About / Privacy / Terms; 40 CSS en total. Los 25 movimientos conservan exactamente los blobs originales, sin eliminar declaraciones ni rediseñar.
+- **QA real en Samsung, iPhone PWA y escritorio aún pendiente**: comprobar sesiones, álbumes, fotos, videos, perfil, papelera, IA, Drive, Smart Offline Sync y modo avión/reconexión. No borrar datos o caché ni instalar APK.
+- **Siguiente corte: 30/60 pasos**. La verdadera consolidación de declaraciones repetidas aún falta; no atribuir eliminación de CSS obsoleto al traslado.
+
