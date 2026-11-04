@@ -13,6 +13,13 @@
   --hn-line-soft: #ded4c7;
   --hn-accent: #5a4d41;
   --hn-white: #fffaf3;
+  /* Shared One UI values; keep the existing Gallery and Profile blues separate. */
+  --hn-oneui-page: #f5f6f8;
+  --hn-oneui-blue: #12639c;
+  --hn-oneui-card: #fff;
+  --hn-oneui-card-radius: 26px;
+  --hn-oneui-space-lg: 18px;
+  --hn-gallery-title-blue: #174f83;
 }
 
 html,

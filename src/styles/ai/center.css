@@ -7,7 +7,7 @@
   inset: 0;
   z-index: 146;
   overflow-y: auto;
-  background: #f5f6f8;
+  background: var(--hn-oneui-page);
   color: #252b30;
   padding:
     max(14px, env(safe-area-inset-top))
@@ -38,7 +38,7 @@
 
 .aiCenterHeader h1 {
   margin: 0;
-  color: #12639c;
+  color: var(--hn-oneui-blue);
   font-size: 34px;
   font-weight: 600;
   line-height: 1;
@@ -69,8 +69,8 @@
 
 .aiOverviewCard {
   padding: 22px 20px 18px;
-  border-radius: 26px;
-  background: #fff;
+  border-radius: var(--hn-oneui-card-radius);
+  background: var(--hn-oneui-card);
 }
 
 .aiOverviewTop {
@@ -117,7 +117,7 @@
   place-items: center;
   border-radius: 50%;
   background: #edf5fa;
-  color: #12639c;
+  color: var(--hn-oneui-blue);
   font-size: 14px;
   font-weight: 700;
 }
@@ -216,7 +216,7 @@
   overflow: hidden;
   border: 0;
   border-radius: 22px;
-  background: #fff;
+  background: var(--hn-oneui-card);
   color: #252b30;
   text-align: left;
   font: inherit;
@@ -290,7 +290,7 @@ button.aiModuleCard:active {
   padding: 16px !important;
   border: 0 !important;
   border-radius: 22px;
-  background: #fff;
+  background: var(--hn-oneui-card);
 }
 
 .aiSimilarCardTop {

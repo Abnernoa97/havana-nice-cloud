@@ -90,3 +90,10 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 - El archivo original `gallery/interactions.css` ya contiene únicamente menús y acciones interactivas del explorador; la nueva hoja tiene propiedad exclusiva de Perfil/Drive.
 - Chrome verifica los estilos de las insignias de cuenta conectada y del botón de renovación en los escenarios aprobados, sin acceso a cuentas reales.
 - **42 CSS** resultantes: 41 internos, uno estático público. Es una separación física, no una duplicación de código.
+
+## Lote 010 · Tokens canónicos sin rediseñar valores
+
+- `base/editorial-palette.css` define **seis tokens compartidos** para página One UI, azul Perfil/IA, blanco de tarjetas, radio de 26 px, separación de 18 px y azul distinto de encabezado de Galería. No se altera ninguno de los colores, radios o espacios aprobados.
+- `profile/galaxy-profile.css`, `ai/center.css` y `gallery/core.css` consumen estos tokens en lugar de repetir los literales.
+- El checksum histórico se comprueba reconstruyendo solo en test los valores originales, nunca con copias CSS en runtime. QA de navegador verifica valores exactos de tokens y colores computados.
+- No se utiliza el token azul de Perfil para el azul de Galería: son deliberadamente distintos.

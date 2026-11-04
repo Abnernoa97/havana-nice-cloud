@@ -125,6 +125,9 @@ function sampleHTML() {
     viewerAnimation: cssValue('.mediaViewerScreen', 'animationName'),
     profileBackground: cssValue('.galaxyProfileScreen', 'backgroundColor'),
     profilePaddingTop: cssValue('.galaxyProfileScreen', 'paddingTop'),
+    canonicalOneUiPage: cssValue(':root', '--hn-oneui-page').trim(),
+    canonicalOneUiBlue: cssValue(':root', '--hn-oneui-blue').trim(),
+    canonicalGalleryBlue: cssValue(':root', '--hn-gallery-title-blue').trim(),
     galleryListItemDisplay: cssValue('#qa-list-item', 'display'),
     trashInfoDisplay: cssValue('.trashGalleryInfo', 'display'),
     trashReclaimRadius: cssValue('.trashReclaimAmount', 'borderTopLeftRadius'),
@@ -194,6 +197,9 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.viewerAnimation, reduced ? 'none' : 'hnViewerIn', name + ': viewer animation must honor reduced motion');
   assert.equal(actual.profileBackground, 'rgb(245, 246, 248)', name + ': profile background');
   assert.ok(Number.parseFloat(actual.profilePaddingTop) >= 14, name + ': top safe-area fallback');
+  assert.equal(actual.canonicalOneUiPage, '#f5f6f8', name + ': One UI page color token');
+  assert.equal(actual.canonicalOneUiBlue, '#12639c', name + ': Profile and AI blue');
+  assert.equal(actual.canonicalGalleryBlue, '#174f83', name + ': distinct Gallery headline blue');
   assert.equal(actual.galleryListItemDisplay, 'grid', name + ': gallery list layout');
   assert.equal(actual.trashInfoDisplay, 'grid', name + ': trash info layout');
   assert.equal(actual.trashReclaimRadius, '16px', name + ': separated trash storage clarity');

@@ -3,7 +3,7 @@
    ========================================================= */
 
 .galaxyProfileScreen {
-  background: #f5f6f8 !important;
+  background: var(--hn-oneui-page) !important;
   color: #202428 !important;
   padding: max(14px, env(safe-area-inset-top)) 0 calc(34px + env(safe-area-inset-bottom)) !important;
   font-family: "SamsungOne", "Samsung Sans", "Roboto", system-ui, -apple-system, sans-serif !important;
@@ -27,7 +27,7 @@
 
 .galaxyProfileHeader h1{
   margin: 0;
-  color: #12639c;
+  color: var(--hn-oneui-blue);
   font-family: inherit !important;
   font-size: 34px;
   font-weight: 600;
@@ -46,7 +46,7 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #12639c;
+  color: var(--hn-oneui-blue);
 }
 
 .galaxyProfileBack svg {
@@ -67,8 +67,8 @@
 .galaxySettingsCard,
 .galaxyAccountsCard{
   border: 0;
-  border-radius: 26px;
-  background: #fff;
+  border-radius: var(--hn-oneui-card-radius);
+  background: var(--hn-oneui-card);
   box-shadow: none;
 }
 
@@ -80,7 +80,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
+  gap: var(--hn-oneui-space-lg);
 }
 
 .galaxyStorageTop span,
@@ -117,7 +117,7 @@
   place-items: center;
   border-radius: 50%;
   background: #edf5fa;
-  color: #12639c;
+  color: var(--hn-oneui-blue);
   font-size: 15px;
   font-weight: 600;
 }
@@ -268,7 +268,7 @@
   place-items: center;
   border-radius: 50%;
   background: #e9f3f9;
-  color: #12639c;
+  color: var(--hn-oneui-blue);
   font-size: 17px;
   font-weight: 600;
 }
@@ -327,7 +327,7 @@
   padding: 0 18px;
   border: 0;
   background: transparent;
-  color: #12639c;
+  color: var(--hn-oneui-blue);
   font-size: 13px;
   font-weight: 500;
   text-align: left;

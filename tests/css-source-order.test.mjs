@@ -109,6 +109,96 @@ function historicGalleryViewerMotion(path) {
   return read(path);
 }
 
+// Only the historical digest uses old literal values. Production CSS uses
+// the canonical One UI tokens declared once in base/editorial-palette.css.
+const styleTokenRestore = [
+  {
+    "file": "src/styles/profile/galaxy-profile.css",
+    "items": [
+      {
+        "from": "background: #f5f6f8 !important;",
+        "to": "background: var(--hn-oneui-page) !important;",
+        "count": 1
+      },
+      {
+        "from": "color: #12639c;",
+        "to": "color: var(--hn-oneui-blue);",
+        "count": 5
+      },
+      {
+        "from": "border-radius: 26px;",
+        "to": "border-radius: var(--hn-oneui-card-radius);",
+        "count": 1
+      },
+      {
+        "from": "background: #fff;",
+        "to": "background: var(--hn-oneui-card);",
+        "count": 1
+      },
+      {
+        "from": "gap: 18px;",
+        "to": "gap: var(--hn-oneui-space-lg);",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "file": "src/styles/ai/center.css",
+    "items": [
+      {
+        "from": "background: #f5f6f8;",
+        "to": "background: var(--hn-oneui-page);",
+        "count": 1
+      },
+      {
+        "from": "color: #12639c;",
+        "to": "color: var(--hn-oneui-blue);",
+        "count": 2
+      },
+      {
+        "from": "border-radius: 26px;",
+        "to": "border-radius: var(--hn-oneui-card-radius);",
+        "count": 1
+      },
+      {
+        "from": "background: #fff;",
+        "to": "background: var(--hn-oneui-card);",
+        "count": 3
+      }
+    ]
+  },
+  {
+    "file": "src/styles/gallery/core.css",
+    "items": [
+      {
+        "from": "color: #174f83;",
+        "to": "color: var(--hn-gallery-title-blue);",
+        "count": 1
+      },
+      {
+        "from": "color: #174f83 !important;",
+        "to": "color: var(--hn-gallery-title-blue) !important;",
+        "count": 1
+      }
+    ]
+  }
+];
+const oneUiTokensAdded = "  /* Shared One UI values; keep the existing Gallery and Profile blues separate. */\n  --hn-oneui-page: #f5f6f8;\n  --hn-oneui-blue: #12639c;\n  --hn-oneui-card: #fff;\n  --hn-oneui-card-radius: 26px;\n  --hn-oneui-space-lg: 18px;\n  --hn-gallery-title-blue: #174f83;\n";
+function restorePreTokenStyles(path, source) {
+  if (path === 'src/styles/base/editorial-palette.css') {
+    assert.equal(source.split(oneUiTokensAdded).length, 2, 'One canonical token block');
+    return source.replace(oneUiTokensAdded, '');
+  }
+  const entry = styleTokenRestore.find(item => item.file === path);
+  if (!entry) return source;
+  let result = source;
+  for (const { from, to, count } of entry.items) {
+    assert.equal(result.split(to).length - 1, count, path + ': token usage must be explicitly audited');
+    result = result.replaceAll(to, from);
+  }
+  return result;
+}
+
 function fnv64(source) {
   let hash = 0xcbf29ce484222325n;
   for (let index = 0; index < source.length; index++) {
@@ -178,12 +268,14 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     'src/styles/ai/review-large-media.css',
   ];
   const cssBeforeFeatureCleanup = cssPaths.map((path) => {
-    if (path === 'src/styles/profile/galaxy-profile.css' || path === 'src/styles/trash/core.css') return historicProfileTrashSource(path);
+    if (path === 'src/styles/profile/galaxy-profile.css') return restorePreTokenStyles(path, historicProfileTrashSource(path));
+    if (path === 'src/styles/trash/core.css') return historicProfileTrashSource(path);
     if (path === 'src/styles/gallery/one-ui.css' || path === 'src/styles/media/one-ui-viewer-feedback.css') return historicGalleryViewerMotion(path);
     if (path === 'src/styles/profile/account-access.css') return '';
     if (path === 'src/styles/gallery/interactions.css') return read('src/styles/profile/account-access.css') + read(path);
     if (aiFeatureSegments.includes(path) && path !== aiFeatureSegments[0]) return '';
     let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(read).join('') : read(path);
+    segment = restorePreTokenStyles(path, segment);
     for (const edit of removedFeatureSelectorEdits.filter((item) => item.path === path)) {
       assert.equal(segment.slice(edit.offset, edit.offset + edit.after.length), edit.after);
       assert.equal(segment.slice(edit.offset + edit.after.length, edit.offset + edit.after.length + edit.postAnchor.length), edit.postAnchor);
@@ -612,8 +704,9 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
     { name: 'src/styles/ai/center.css', hash: '0c884ddab081a14a', files: ["src/styles/ai/center.css","src/styles/ai/quality-and-controls.css","src/styles/ai/module-accordion.css","src/styles/ai/review-detail.css","src/styles/ai/module-subscreens.css","src/styles/ai/review-large-media.css"] },
   ];
   for (const pkg of packages) {
-    const actual = pkg.files.map(p => p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() :
-      (p === 'src/styles/trash/core.css' ? historicProfileTrashSource(p) : read(p))).join('');
+    const actual = pkg.files.map(p => restorePreTokenStyles(p,
+      p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() :
+      (p === 'src/styles/trash/core.css' ? historicProfileTrashSource(p) : read(p)))).join('');
     assert.equal(fnv64(actual), pkg.hash, pkg.name + ': no declarations, order or media scopes may drift during file separation');
   }
   assert.match(read('src/styles/media/media-thumbnails.css'), /\.mediaOpenButton/);
@@ -638,6 +731,22 @@ test('Galaxy gallery proportions have a single source and no superseded 520px br
   assert.doesNotMatch(current, /@media \(max-width: 520px\)/);
   assert.ok(reconstructApprovedGalaxyProportions().length > current.length + 1500, 'Only the test fixture contains removed source');
   assert.ok(cssPaths.indexOf('src/styles/gallery/proportions.css') === cssPaths.indexOf('src/styles/gallery/core.css') + 1);
+});
+
+test('Shared One UI design tokens keep previously approved values and module-specific blues', () => {
+  const palette = read('src/styles/base/editorial-palette.css');
+  for (const expected of [
+    '--hn-oneui-page: #f5f6f8;', '--hn-oneui-blue: #12639c;',
+    '--hn-oneui-card: #fff;', '--hn-oneui-card-radius: 26px;',
+    '--hn-oneui-space-lg: 18px;', '--hn-gallery-title-blue: #174f83;',
+  ]) assert.ok(palette.includes(expected), expected);
+  assert.notEqual('#12639c', '#174f83', 'Distinct One UI blues must not be merged');
+  for (const item of styleTokenRestore) {
+    const tokenized = read(item.file);
+    const restored = restorePreTokenStyles(item.file, tokenized);
+    assert.notEqual(restored, tokenized, item.file + ': real token reuse is required');
+    assert.ok(!restored.includes('var(--hn-oneui-'), item.file + ': historical source restores literals');
+  }
 });
 
 test('Base palette has no repeated equivalent background and upload-bar rules', () => {
