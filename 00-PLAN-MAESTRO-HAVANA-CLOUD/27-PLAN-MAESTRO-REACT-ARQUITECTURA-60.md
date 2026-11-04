@@ -262,3 +262,10 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - **CI final comprobada:** [41786501166](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41786501166), commit [d6d2d7a](https://github.com/Abnernoa97/havana-nice-cloud/commit/d6d2d7a047f346330c1fd085f83e8d251147debc), **2/2 SUCCESS, 72/72 pruebas PWA**. El callback del menú usa la unión exacta de densidades `0 | 1 | 2 | 3`, sin ampliar el tipo de estado.
 - **Build sin despliegue:** CSS `index-C_0pl5JT.css` con el hash conservado; JS `index-BspF341k.js` regenerado por extracción modular. `src/main.tsx` ahora tiene **8,323 líneas** (antes 8,345).
 
+
+## Extracción adicional · tarjetas reales de álbum
+
+- `src/features/gallery/GalleryAlbumTile.tsx` aloja el botón, portada, miniaturas, contadores y estados de arrastre reales; `src/features/gallery/types.ts` aloja el contrato canónico `FolderRecord`, retirado de `src/main.tsx`.
+- `App` conserva las funciones originales de toque prolongado, arrastre, reordenamiento, abrir álbum y menú de opciones; solo las conecta mediante callbacks tipados. Se mantienen atributos `data-folder-key`, clases Samsung One UI, autorización de miniaturas y manejo de clic suprimido.
+- Se elimina físicamente la tarjeta JSX anterior del archivo central y se amplía la prueba de arquitectura para impedir duplicaciones.
+- **Paso 22 aún parcial**: falta extraer cuadrícula completa y tarjetas multimedia; no se aumenta el conteo 22/60 hasta prueba y cierre del paso completo. Sin deploy durante el corte.

@@ -49,6 +49,8 @@ import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { clearThumbnailManifest } from './local-first-thumbnails';
 import { shouldCloseViewerOnHistoryChange } from './components/navigation/history';
 import GalleryThumbnail from './features/gallery/GalleryThumbnail';
+import GalleryAlbumTile from './features/gallery/GalleryAlbumTile';
+import type { FolderRecord } from './features/gallery/types';
 import GallerySearchBar from './features/gallery/GallerySearchBar';
 import GalleryViewMenu from './features/gallery/GalleryViewMenu';
 import ViewerPhotoSurface from './features/viewer/ViewerPhotoSurface';
@@ -136,18 +138,6 @@ interface GoogleAccount {
   lastSyncAt?: string | null;
 }
 
-interface FolderRecord {
-  key: string;
-  name: string;
-  parentKey: string | null;
-  createdAt: string;
-  sortOrder?: number;
-  manualParent?: boolean;
-  source?: 'app' | 'google-drive';
-  sourceAccountId?: string;
-  sourceRemoteId?: string;
-  driveSyncRunId?: string;
-}
 
 
 
@@ -5735,59 +5725,33 @@ function App() {
           const nestedFolders = albumCoverIndex.childCounts.get(folder.key) ?? 0;
 
           return (
-            <button
+            <GalleryAlbumTile
               key={folder.key}
-              data-folder-key={folder.key}
-              className={`contentTile folderTile samsungAlbumTile ${folderDragVisual?.key === folder.key ? 'folderDraggingSource' : ''} ${folderDragVisual?.groupTargetKey === folder.key ? 'folderGroupTarget' : ''} ${mediaDragVisual?.targetFolderKey === folder.key ? 'mediaDropFolderTarget' : ''}`}
+              folder={folder}
+              previewMedia={previewMedia}
+              albumMediaCount={albumMediaCount}
+              nestedFolders={nestedFolders}
+              isDraggingSource={folderDragVisual?.key === folder.key}
+              isGroupTarget={folderDragVisual?.groupTargetKey === folder.key}
+              isMediaDropTarget={mediaDragVisual?.targetFolderKey === folder.key}
+              localMode={thumbnailLocalMode}
+              authenticatedCatalog={onlineCatalogVerified}
               onPointerDown={(event) => beginFolderLongPress(folder, event)}
               onPointerMove={trackFolderLongPress}
               onPointerUp={(event) => finishFolderPointer(folder, event)}
               onPointerCancel={cancelFolderPointer}
               onPointerLeave={leaveFolderPointer}
-              onContextMenu={(event) => {
-                event.preventDefault();
+              onActions={() => {
                 if (!folderDragRef.current) openFolderAction(folder);
               }}
-              onClick={() => {
+              onOpen={() => {
                 if (suppressFolderClickRef.current === folder.key) {
                   suppressFolderClickRef.current = null;
                   return;
                 }
-
                 openFolderWithHistory(folder.key);
               }}
-              aria-label={'Abrir álbum ' + folder.name}
-            >
-              <span
-                className={'folderPreview albumCover albumCover-' + Math.max(1, previewMedia.length)}
-                aria-hidden="true"
-              >
-                {previewMedia.length ? (
-                  previewMedia.map((preview) => (
-                    <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(preview.key)} key={preview.key} item={preview} />
-                  ))
-                ) : (
-                  <span className="emptyAlbumGlyph">
-                    <span className="folderShape" />
-                  </span>
-                )}
-              </span>
-              <span className="tileMeta albumMeta">
-                <b>{folder.name}</b>
-                <small>{String(albumMediaCount + nestedFolders)}</small>
-                <span className="listMetaLine" aria-hidden="true">
-                  <span>ÁLBUM</span>
-                  <span>·</span>
-                  <span>{albumMediaCount} archivo{albumMediaCount === 1 ? '' : 's'}</span>
-                  {nestedFolders > 0 && (
-                    <>
-                      <span>·</span>
-                      <span>{nestedFolders} subálbum{nestedFolders === 1 ? '' : 'es'}</span>
-                    </>
-                  )}
-                </span>
-              </span>
-            </button>
+            />
           );
         })}
 

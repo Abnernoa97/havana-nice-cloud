@@ -113,7 +113,8 @@ test('real gallery thumbnail and viewer components retain isolated local-cache l
   assert.doesNotMatch(main,/interface MediaRecord\s*\{/);
   assert.equal((main.match(/^import GalleryThumbnail from /gm)||[]).length,1);
   assert.equal((main.match(/^import ViewerPhotoSurface from /gm)||[]).length,1);
-  assert.equal((main.match(/<GalleryThumbnail\b/g)||[]).length,4);
+  assert.equal((main.match(/<GalleryThumbnail\\b/g)||[]).length,3, 'Thumbnail sites in App excluding extracted album tile');
+  assert.equal((read('src/features/gallery/GalleryAlbumTile.tsx').match(/<GalleryThumbnail\\b/g)||[]).length,1,'Album tile owns its cover thumbnail');
   assert.equal((main.match(/<ViewerPhotoSurface\b/g)||[]).length,1);
   for(const key of ["readLocalThumbnailObjectUrl(item, access)","URL.revokeObjectURL(objectUrl)",
     "if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current)"])assert.ok(thumbnail.includes(key),key);
@@ -137,4 +138,23 @@ test('gallery search and Samsung One UI view controls have a single presentation
   assert.match(menu, /contextMenuDismissLayer/);
   for (const label of ['Lista', 'Grande', 'Mediana', 'Pequeña']) assert.ok(menu.includes(label));
   assert.doesNotMatch(search + menu, /history\.|popstate|fetch\(|localStorage|sessionStorage/);
+});
+
+test('album tile component has the sole gallery album card markup and event wiring', () => {
+  const tile=read('src/features/gallery/GalleryAlbumTile.tsx');
+  const types=read('src/features/gallery/types.ts');
+  assert.match(types,/export interface FolderRecord/);
+  assert.doesNotMatch(main,/interface FolderRecord\s*\{/);
+  assert.equal((main.match(/<GalleryAlbumTile\b/g)||[]).length,1);
+  assert.equal((main.match(/samsungAlbumTile/g)||[]).length,0, 'No old album cards left in main');
+  assert.match(tile,/data-folder-key=\{folder\.key\}/);
+  assert.match(tile,/onPointerDown=\{onPointerDown\}/);
+  assert.match(tile,/onPointerUp=\{onPointerUp\}/);
+  assert.match(tile,/onContextMenu=/);
+  assert.match(tile,/onClick=\{onOpen\}/);
+  assert.match(tile,/authenticatedCatalog\?\.get\(preview\.key\)/);
+  assert.match(tile,/folderDraggingSource/);
+  assert.match(tile,/folderGroupTarget/);
+  assert.match(tile,/mediaDropFolderTarget/);
+  assert.doesNotMatch(tile,/\bfetch\(|\blocalStorage\b|\bhistory\.|addEventListener\(/);
 });
