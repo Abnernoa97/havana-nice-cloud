@@ -192,3 +192,27 @@ test('gallery album list and grid have one actual DOM owner with no duplicate sc
   assert.match(albums,/covers\.descendantCovers\.get\(folder\.key\)/);
   assert.doesNotMatch(albums+grid,/\bfetch\(|addEventListener\(|serviceWorker\.register\(/);
 });
+
+test('the media move and folder action sheets have unique JSX owners without duplicate selection or history', () => {
+  const move=read('src/features/gallery/MoveMediaSheet.tsx');
+  const folder=read('src/features/gallery/FolderActionSheet.tsx');
+  assert.equal((main.match(/<MoveMediaSheet\b/g) || []).length,1);
+  assert.equal((main.match(/<FolderActionSheet\b/g) || []).length,1);
+  assert.doesNotMatch(main,/className="moveSheetBackdrop"/);
+  assert.doesNotMatch(main,/className="folderActionBackdrop"/);
+  assert.match(move,/className="moveSheetBackdrop"/);
+  assert.match(move,/className="moveSheet"/);
+  assert.match(move,/className="moveTargets"/);
+  assert.match(move,/selectedCount/);
+  assert.match(move,/onMove\(folder\.key\)/);
+  assert.match(folder,/className="folderActionBackdrop"/);
+  for(const mode of ['details','rename','move','delete']) assert.ok(folder.includes("folderActionMode === '"+mode+"'"));
+  assert.match(folder,/blockedTargets\.has\(target\.key\)/);
+  assert.match(folder,/renameFolderAction\(\)/);
+  assert.match(folder,/moveFolderAction\(target\.key\)/);
+  assert.match(folder,/deleteFolderAction\(\)/);
+  assert.match(folder,/autoFocus/);
+  assert.doesNotMatch(move+folder,/\bfetch\(|history\.|addEventListener\(|serviceWorker\.register\(/);
+  assert.match(main,/getFolderDescendantKeys\(folderAction\.key\)/);
+  assert.match(main,/selectedMediaKeys\.length > 0/);
+});

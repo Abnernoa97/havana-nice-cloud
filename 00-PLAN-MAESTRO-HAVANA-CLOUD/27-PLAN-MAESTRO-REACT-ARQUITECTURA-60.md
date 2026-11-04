@@ -290,3 +290,9 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - **Medición:** `src/main.tsx` de **8,345 líneas** antes del lote a **8,232 líneas** (−113); desde la línea base React de 9,089 ahora −857 líneas. Es organización, no se declara optimización de rendimiento.
 - **CI última aprobada:** [41788614218](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41788614218), commit [8ae1ae6](https://github.com/Abnernoa97/havana-nice-cloud/commit/8ae1ae68aa14c7873b49bfb251711910534d36f3), **2/2 SUCCESS, 75/75 pruebas PWA**, cobertura extendida offline/Drive/cuotas. CSS `index-C_0pl5JT.css` sin cambios; JS recompilado `index-CxcAQ60y.js` (446.50 KB / 132.01 gzip).
 - **Producción sigue Worker 497**, no se publica antes del corte 30/60 con QA y rollback. La prueba física de estos cambios en Android/iPhone sigue pendiente de validación del propietario. Próximos pasos 23 (sheets/menús), 24 (drag/drop) y 25 (QA).
+
+## React · Paso 23 en ejecución · MoveMediaSheet y FolderActionSheet
+
+- **Extracción real:** `src/features/gallery/MoveMediaSheet.tsx` y `FolderActionSheet.tsx`. Se retiraron ambos árboles JSX previos de `src/main.tsx` y se conservan exactamente los cuatro modos del panel de carpeta (details, rename, move, delete).
+- La selección, bloqueos durante operaciones, rutas, listas de destinos válidos, historial Atrás y llamadas HTTP siguen en el único `App`; los nuevos componentes solo reciben propiedades/callbacks.
+- Se incluye prueba de arquitectura para asegurar propietario único, estados completos y ausencia de nuevas suscripciones/API. Pendiente validar CI y extraer los demás menús del paso 23; **23/60 sin aumentar**. Sin despliegue hasta el corte 30.
