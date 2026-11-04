@@ -98,6 +98,17 @@ function sampleHTML() {
   const responsiveMatrix = [360, 390, 414, 500, 520, 521, 600, 601, 820, 1280]
     .map(width => responsiveIframeProbe(width, 850));
   responsiveMatrix.push(responsiveIframeProbe(850, 390));
+  // Diagnostic only: force style calculation/layout for a realistic gallery
+  // selection-state switch. Runner timing is NOT phone latency or a speed KPI.
+  const styleRoot = query('.galleryAlbumsRoot');
+  const styleStarted = performance.now();
+  for (let i = 0; i < 24; i++) {
+    styleRoot.classList.toggle('selectionMode', (i % 2) === 1);
+    void styleRoot.offsetWidth;
+    void getComputedStyle(query('.galleryViewMenu')).width;
+  }
+  styleRoot.classList.remove('selectionMode');
+  const syntheticStyleAndLayoutMs = Number((performance.now() - styleStarted).toFixed(3));
   const output = {
     viewportWidth: window.innerWidth,
     viewportHeight: window.innerHeight,
@@ -120,6 +131,7 @@ function sampleHTML() {
     aiCardBackground: cssValue('.aiOverviewCard', 'backgroundColor'),
     listColumns: cssValue('.contentCollection.view-large', 'gridTemplateColumns'),
     responsiveMatrix,
+    syntheticStyleAndLayoutMs,
     cssRuleCount: document.styleSheets[0].cssRules.length
   };
   query('#css-audit-result').textContent = JSON.stringify(output);
@@ -169,6 +181,8 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.offlineCardRadius, '20px', name + ': offline card shape');
   assert.equal(actual.aiCardRadius, width <= 520 ? '24px' : '26px', name + ': AI responsive card shape');
   assert.equal(actual.aiCardBackground, 'rgb(255, 255, 255)', name + ': AI card surface');
+  assert.ok(Number.isFinite(actual.syntheticStyleAndLayoutMs) && actual.syntheticStyleAndLayoutMs >= 0,
+    name + ': measurable style/layout diagnostic with no performance claim');
   assert.equal(actual.responsiveMatrix.length, 11, name + ': all mobile and landscape breakpoints tested');
   for (const sample of actual.responsiveMatrix) {
     assert.ok([360,390,414,500,520,521,600,601,820,1280,850].includes(sample.width), name + ': exact iframe viewport');
