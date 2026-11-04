@@ -1,0 +1,80 @@
+# HAVANA CLUB / HAVANA CLOUD — TABLERO VISUAL DE AUDITORÍA Y DEPURACIÓN
+
+**Fecha de apertura:** 2026-11-04 · **Repositorio:** `Abnernoa97/havana-nice-cloud` · **Tronco:** `main`.
+**Producción protegida al abrir:** Cloudflare Worker **559** (100 %); respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
+
+> Este es el ÚNICO tablero de seguimiento de la auditoría general. `00-LEER-PRIMERO.md` es la entrada canónica y enlaza aquí. Los documentos anteriores conservan historia, no crean tableros rivales.
+
+## Progreso verificado
+
+**8/30 acciones cerradas (26.7 %). 22 pendientes.** Esto mide el checklist de esta auditoría, **no** el grado de perfección de toda la aplicación.
+
+| Bloque | Cierre | Progreso |
+|---|---:|---|
+| A · Base estable | 5/5 | █████ |
+| B · Residuos y dependencias | 2/5 | ██░░░ |
+| C · Cachés y Offline | 1/5 | █░░░░ |
+| D · React y CSS | 0/5 | ░░░░░ |
+| E · Worker y Android | 0/5 | ░░░░░ |
+| F · Aceptación final | 0/5 | ░░░░░ |
+
+## Cómo se cierra una acción
+
+Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con evidencia**, y registra vínculo a archivo, commit o CI y, cuando aplique, prueba física. **No marcar tras un plan, un build aislado o una simulación de dispositivo**. Si una modificación introduce regresiones, se reabre. Cada avance debe actualizar ESTE archivo en `main`, su contador y la fila correspondiente; no crear otro plan paralelo.
+
+**Reglas:** no borrar cachés ni imágenes privadas; no migrar IndexedDB sin necesidad; no modificar Google Drive, la APK 1.1.13 ni HAVANA NICE V2 por una limpieza de código; CI no equivale a despliegue. Toda publicación requiere control de versión y rollback.
+
+## A · BASE ESTABLE Y AISLAMIENTO
+
+- [x] **01. Confirmar repositorio `Abnernoa97/havana-nice-cloud` y `main` como fuente canónica.** ✅ CERRADO — [árbol principal](https://github.com/Abnernoa97/havana-nice-cloud/tree/main)
+- [x] **02. Comprobar Worker productivo 559 (100 %) y versión de respaldo 557.** ✅ CERRADO — [registro de estado](00-LEER-PRIMERO.md)
+- [x] **03. Comprobar retirada de la antigua integración HAVANA NICE APP sin afectar nube personal.** ✅ CERRADO — [prueba de no regresión](../tests/external-app-removal.test.mjs)
+- [x] **04. Actualizar README: política de despliegue controlado y dos workflows activos.** ✅ CERRADO — [README](../README.md)
+- [x] **05. Proteger fronteras de Worker, Android, SW y configuración contra cambios accidentales.** ✅ CERRADO — [CI 41921190545](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41921190545); [auditor de frontera](../scripts/production-separation-audit.mjs)
+
+## B · RESIDUOS Y DEPENDENCIAS
+
+- [x] **06. Comprobar módulos TS/TSX alcanzables, imports y ciclos en React.** ✅ CERRADO — [auditor](../scripts/react-import-audit.mjs): 73/73 ejecutables, 0 candidatos huérfanos, 171 referencias, 0 ciclos; [CI](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41921190545)
+- [x] **07. Comprobar estructura de `src/`, archivos vacíos y duplicados idénticos.** ✅ CERRADO — [auditor](../scripts/src-layout-audit.mjs): 116 archivos, 28 carpetas, 0 vacíos, 0 duplicados exactos
+- [ ] **08. Analizar exports/funciones/variables/ramas internas sin consumidores demostrables.** ⬜ PENDIENTE — Pendiente: informe por archivo, con dependencias y pruebas
+- [ ] **09. Identificar responsabilidades lógicas repetidas, efectos, listeners, temporizadores y limpieza de recursos.** ⬜ PENDIENTE — Pendiente: matriz de coincidencias y propietarios
+- [ ] **10. Eliminar únicamente código muerto confirmado, con regresiones y equivalencia funcional.** ⬜ PENDIENTE — Pendiente: lista autorizable + QA; no eliminación automática
+
+## C · CACHÉS Y OFFLINE
+
+- [x] **11. Inventariar sistemas y propietarios de shell, fotos Offline, borde Cloudflare, IA, Drive y video Android.** ✅ CERRADO — [inventario validado](00-LEER-PRIMERO.md): siete categorías, no siete cachés intercambiables
+- [ ] **12. Auditar actualización y conservación del shell del Service Worker sin romper sesiones.** ⬜ PENDIENTE — Pendiente: control de actualización/rollback del shell
+- [ ] **13. Auditar recibos, versiones, expulsión, limpieza y sincronización de IndexedDB/Cache Storage.** ⬜ PENDIENTE — Pendiente: matriz de escrituras, lecturas, borrados y efectos
+- [ ] **14. Auditar caducidad/limpieza de IA, caché temporal Drive, borde Cloudflare y Media3.** ⬜ PENDIENTE — Pendiente: propiedad e invalidación por capa
+- [ ] **15. Certificar retención REAL de 24/48/72 horas en Samsung e iPhone sin borrar datos.** ⬜ PENDIENTE — Pendiente: pruebas físicas; la simulación no equivale a certificación
+
+## D · REACT Y CSS
+
+- [ ] **16. Inventariar dueños de estado, hooks, efectos, red y navegación dentro de `App.tsx`.** ⬜ PENDIENTE — Pendiente: mapa funcional del archivo grande
+- [ ] **17. Separar coordinación de Galería, Visor y navegación en propietarios definitivos.** ⬜ PENDIENTE — Pendiente: migración mínima y reversibilidad
+- [ ] **18. Separar coordinación de Perfil, Papelera, Duplicados e IA sin JSX repetido.** ⬜ PENDIENTE — Pendiente: contratos y snapshots
+- [ ] **19. Separar coordinación de Offline, Google Drive y solicitudes sin segundo motor.** ⬜ PENDIENTE — Pendiente: misma sesión, claves y cachés
+- [ ] **20. Consolidar CSS verdaderamente redundante y certificar visual One UI sin alterar resultados.** ⬜ PENDIENTE — Pendiente: contraste de estilos y dispositivos
+
+## E · WORKER Y ANDROID
+
+- [ ] **21. Mapear responsabilidades y rutas del `worker/index.ts` (API, auth, Google Drive, multimedia).** ⬜ PENDIENTE — Pendiente: inventario por función y efectos
+- [ ] **22. Consolidar los dos bloques repetidos de recuperación de miniaturas solo tras pruebas.** ⬜ PENDIENTE — Pendiente: pruebas de casos de Papelera y errores Drive
+- [ ] **23. Auditar y simplificar lecturas, invalidación y cuotas sin variar credenciales ni API.** ⬜ PENDIENTE — Pendiente: mediciones y contratos
+- [ ] **24. Evaluar experimento temporal HEVC y recuperación del caché Media3 sin romper el visor.** ⬜ PENDIENTE — Pendiente: test Android; todavía tiene consumidores
+- [ ] **25. Revisar Android 1.1.13 de referencia frente a configuración 1.1.15, subida/descarga y compatibilidad.** ⬜ PENDIENTE — Pendiente: QA nativa independiente, sin reinstalar
+
+## F · LIMPIEZA FINAL Y ACEPTACIÓN
+
+- [ ] **26. Auditar siete ramas existentes, tres PR abiertos y ambos workflows activos.** ⬜ PENDIENTE — Pendiente: clasificar antes de eliminar
+- [ ] **27. Dejar un solo punto documental vigente y separar registros históricos.** ⬜ PENDIENTE — Pendiente: eliminar contradicciones históricas, nunca evidencia
+- [ ] **28. Medir inicio, galería, scroll, miniaturas, video, red y uso de memoria reales.** ⬜ PENDIENTE — Pendiente: establecer métricas antes/después
+- [ ] **29. Ejecutar QA completa en Samsung, iPhone, escritorio, offline, Drive, Papelera y navegación.** ⬜ PENDIENTE — Pendiente: pruebas físicas + regresiones
+- [ ] **30. Validar publicación controlada, rollback y cierre final del proyecto sin mezclas con V2.** ⬜ PENDIENTE — Pendiente: autorizar solo con evidencias y versión protegida
+
+## Última actividad
+
+- **2026-11-04:** auditor de imports ampliado para alcance estático. [Commit cdcf9a7](https://github.com/Abnernoa97/havana-nice-cloud/commit/cdcf9a714425d2c42e016ec3b14af1480991b144). [CI 41921190545](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41921190545): 2/2 SUCCESS, sin deploy. Resultado: 73 módulos ejecutables alcanzables y 0 huérfanos.
+- **2026-11-04:** inventario de siete capas de caché agregado al [documento de entrada](00-LEER-PRIMERO.md).
+
+**Siguiente acción operativa: #08, comprobar funciones/exports internos sin uso; después #09 sobre duplicaciones semánticas.**
