@@ -377,3 +377,9 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - `features/drive/DriveAccountsSection.tsx` contiene almacenamiento y cuota por cuenta, permisos completos/limitados, fechas de renovación, renovar acceso y el asistente real de autorización Google Cloud/OAuth, sin duplicar vistas ni información.
 - `features/drive/types.ts` contiene el contrato único `GoogleAccount`, retirado del `src/main.tsx`.
 - Escrituras en sessionStorage/localStorage, validación de URL, navegación OAuth, enlace de consola y mutaciones permanecen en `App` por callbacks. No se cambian endpoints, reintentos ni permisos. Menú de sincronización está aún en Perfil, a extraer antes de marcar paso 37.
+
+## React · Perfil y Drive: tarjetas Administración y botón Sync físicamente separados · pendiente CI
+
+- `features/profile/ProfileAdminPanel.tsx` contiene las tarjetas y contadores de Duplicados, Papelera, sincronización y número de cuentas reales. Ya no existe su JSX previo en `main.tsx`.
+- `features/drive/DriveSyncRow.tsx` es el único botón **Sincronizar Google Drive**; cuenta accesos listos/pendientes, muestra progreso e impide dobles pulsaciones. El motor `syncGoogleDrives()` sigue una sola vez en App.
+- Sumado a `ProfileScreenFrame/Header/StorageCard/LogoutCard` y `DriveAccountsSection`, los pasos **31 y 37** están completos técnicamente, pendientes de CI y QA física para publicación.

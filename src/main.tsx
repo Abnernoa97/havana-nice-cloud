@@ -77,6 +77,7 @@ import { ProfileStorageCard } from './features/profile/ProfileStorageCard';
 import ProfileLogoutCard from './features/profile/ProfileLogoutCard';
 import OfflineProfileSection from './features/offline/OfflineProfileSection';
 import DriveAccountsSection from './features/drive/DriveAccountsSection';
+import ProfileAdminPanel from './features/profile/ProfileAdminPanel';
 import type { GoogleAccount } from './features/drive/types';
 import DuplicatesScreen from './features/duplicates/DuplicatesScreen';
 import type { DuplicateGroup, DuplicateScanResponse } from './features/duplicates/types';
@@ -6947,80 +6948,21 @@ function App() {
 
                 <CloudflareUsage />
 
-                <section className="galaxyProfileSection">
-                  <h2>Administración</h2>
-                  <div className="galaxySettingsCard">
-                    <button
-                      className="galaxySettingsRow"
-                      onClick={() => {
-                        setShowTrash(false);
-                        setShowDuplicates(true);
-                      }}
-                    >
-                      <span className="galaxySettingsIcon duplicates">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <rect x="7" y="7" width="11" height="11" rx="2" />
-                          <path d="M5 15H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h8a2 2 0 0 1 2 2v1" />
-                        </svg>
-                      </span>
-                      <span className="galaxySettingsText">
-                        <b>Duplicados</b>
-                        <small>
-                          {duplicateBusy && !duplicateScan
-                            ? 'Analizando en segundo plano…'
-                            : duplicateGroups.length
-                              ? `${duplicateGroups.length} grupo${duplicateGroups.length === 1 ? '' : 's'} · liberar ${formatReclaimableSpace(duplicateScan?.reclaimableBytes ?? duplicateGroups.reduce((sum, group) => sum + group.reclaimableBytes, 0))}`
-                              : duplicateScan?.remaining
-                                ? `Analizando · ${duplicateScan.remaining} pendientes`
-                                : 'Sin duplicados exactos'}
-                        </small>
-                      </span>
-                      <span className="galaxySettingsChevron">›</span>
-                    </button>
-                    <button className="galaxySettingsRow" onClick={() => { setShowDuplicates(false); setShowTrash(true); }}>
-                      <span className="galaxySettingsIcon trash">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9v8M12 9v8M16 9v8" /><path d="M5 6h14M9 6l1-2h4l1 2M7 6l1 14h8l1-14" /></svg>
-                      </span>
-                      <span className="galaxySettingsText">
-                        <b>Papelera</b>
-                        <small>{trashItems.length ? `${trashItems.length} archivo${trashItems.length === 1 ? '' : 's'} · ${formatFileSize(trashItems.reduce((sum, item) => sum + item.size, 0))}` : 'Sin archivos'}</small>
-                      </span>
-                      <span className="galaxySettingsChevron">›</span>
-                    </button>
-                    <button
-                      className="galaxySettingsRow galaxySyncRow"
-                      onClick={() => void syncGoogleDrives()}
-                      disabled={driveSyncing || !googleAccounts.length}
-                    >
-                      <span className="galaxySettingsIcon sync">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="M20 7v5h-5" />
-                          <path d="M4 17v-5h5" />
-                          <path d="M6.2 8.3A7 7 0 0 1 18.5 7L20 12" />
-                          <path d="M17.8 15.7A7 7 0 0 1 5.5 17L4 12" />
-                        </svg>
-                      </span>
-                      <span className="galaxySettingsText">
-                        <b>{driveSyncing ? 'Sincronizando Google Drive…' : 'Sincronizar Google Drive'}</b>
-                        <small>
-                          {driveSyncText || (
-                            googleAccounts.some((account) => !account.fullDriveAccess)
-                              ? `${googleAccounts.filter((account) => account.fullDriveAccess).length} listas · ${googleAccounts.filter((account) => !account.fullDriveAccess).length} por autorizar`
-                              : 'Buscar fotos y videos existentes en todas las cuentas'
-                          )}
-                        </small>
-                      </span>
-                      <span className="galaxySettingsChevron">{driveSyncing ? '…' : '›'}</span>
-                    </button>
-
-                                        <div className="galaxySettingsRow static">
-                      <span className="galaxySettingsIcon cloud">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 8.9 4.5 4.5 0 0 0 7 18Z" /></svg>
-                      </span>
-                      <span className="galaxySettingsText"><b>Cuentas conectadas</b><small>{googleAccounts.length} Google Drive</small></span>
-                    </div>
-                  </div>
-                </section>
+                <ProfileAdminPanel
+                  duplicateBusy={duplicateBusy}
+                  duplicateScan={duplicateScan}
+                  duplicateGroups={duplicateGroups}
+                  trashItems={trashItems}
+                  driveSyncing={driveSyncing}
+                  driveSyncText={driveSyncText}
+                  googleAccounts={googleAccounts}
+                  onDuplicates={() => {
+                    setShowTrash(false);
+                    setShowDuplicates(true);
+                  }}
+                  onTrash={() => { setShowDuplicates(false); setShowTrash(true); }}
+                  onSyncDrive={() => void syncGoogleDrives()}
+                />
 
                 <DriveAccountsSection
                   googleAccounts={googleAccounts}

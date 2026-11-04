@@ -393,3 +393,20 @@ test('Google Drive accounts and OAuth setup own one UI without duplicating sessi
   assert.match(main,/window\.localStorage\.setItem\('hn_drive_console_link', link\)/);
   assert.doesNotMatch(section,/\bfetch\(|window\.location|window\.history|localStorage|sessionStorage|addEventListener\(/);
 });
+
+test('profile administration cards and Drive sync entry each have one real owner', () => {
+  const admin=read('src/features/profile/ProfileAdminPanel.tsx');
+  const sync=read('src/features/drive/DriveSyncRow.tsx');
+  assert.equal((main.match(/<ProfileAdminPanel\b/g)||[]).length,1);
+  assert.equal((admin.match(/<DriveSyncRow\b/g)||[]).length,1);
+  assert.match(admin,/className="galaxySettingsCard"/);
+  assert.match(admin,/onClick=\{onDuplicates\}/);
+  assert.match(admin,/onClick=\{onTrash\}/);
+  assert.match(admin,/onSync=\{onSyncDrive\}/);
+  assert.match(sync,/className="galaxySettingsRow galaxySyncRow"/);
+  assert.match(sync,/googleAccounts\.some\(\(account\) => !account\.fullDriveAccess\)/);
+  assert.match(main,/onSyncDrive=\{\(\) => void syncGoogleDrives\(\)\}/);
+  assert.match(main,/setShowTrash\(false\)/);
+  assert.match(main,/setShowDuplicates\(true\)/);
+  assert.doesNotMatch(admin+sync,/\bfetch\(|window\.history|window\.location|localStorage|addEventListener\(/);
+});
