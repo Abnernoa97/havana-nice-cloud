@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia de inicio:** Cloudflare Worker **491**; **versión actualmente publicada: 497**. Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado verificado actual:** **20/60 pasos** (01–15, 17, 20, 28, 29 y 33). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
+**Estado verificado actual:** **22/60 pasos** (01–15, 17, 20, 21, 26, 28, 29 y 33). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -104,7 +104,7 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 
 ### Fase 05 — 05 · Galería visual modular
 
-- [ ] **21. Extraer `GalleryThumbnail` con props tipadas y carga/cleanup equivalentes.
+- [x] **21. Extraer `GalleryThumbnail` con props tipadas y carga/cleanup equivalentes.
 - [ ] **22. Extraer listados de álbumes, cuadrícula, tarjetas, búsqueda y vistas Samsung One UI.
 - [ ] **23. Separar menús de carpetas y sheets sin duplicar lógica de selección.
 - [ ] **24. Integrar drag/drop y ordenamiento en `features/gallery/` sin esperar una red para el primer movimiento.
@@ -112,7 +112,7 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 
 ### Fase 06 — 06 · Visor, video y medios
 
-- [ ] **26. Extraer `ViewerPhotoSurface` a `features/viewer/` sin cambiar gestos, zoom ni URLs.
+- [x] **26. Extraer `ViewerPhotoSurface` a `features/viewer/` sin cambiar gestos, zoom ni URLs.
 - [ ] **27. Separar estado/control del visor, overlays y pantalla completa conservando un historial único.
 - [x] **28. Mantener caché de video, posters, formatos y diagnóstico en `features/media/` sin duplicar reproductores.
 - [x] **29. Preservar Worker de IA y rutas relativas correctas tras mover componentes que lo invocan.
@@ -211,6 +211,15 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 - **Rollback explícito:** Worker **491** (`675ed055-994a-40ac-8a72-9d784590f63f`), deployment anterior `0b66adcf-67cb-4cea-8c71-c8e03a781f6a`.
 - **Pruebas físicas pendientes:** Samsung, iPhone PWA, computadora, videos, controles Atrás, IA y fotos offline/retención 24–48–72 horas. No borrar caché ni reinstalar Android 1.1.13.
 - **Próximo corte obligatorio:** React **30/60**. No anunciar publicación por CI o build únicamente; confirmar deployment como aquí.
+
+## Lote React · Galería y visor extraídos físicamente — 22/60
+
+- **Pasos adicionales verificados:** **21, 26**. `GalleryThumbnail` ya está en `src/features/gallery/GalleryThumbnail.tsx`; `ViewerPhotoSurface` está en `src/features/viewer/ViewerPhotoSurface.tsx`; el contrato `MediaRecord` y tipo `LocalThumbnailPermission` son únicos en `src/features/media/types.ts`.
+- `src/main.tsx` pasó de **9,089 a 8,345 líneas**. Se retiraron los cuerpos originales y quedó una única importación de cada componente real, sin envoltorios ni doble render.
+- **Comportamiento preservado:** misma verificación de catálogo/versión y permiso offline, carga diferida, reintentos de miniaturas de video, liberación de Blob URLs, visor de fotos, gestos de pellizco/pan/doble toque, zoom 2.25x para original y limpieza de listeners/timers/frames.
+- **CI [41784447303](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41784447303): 2/2 SUCCESS, 71/71 pruebas PWA**; regresiones de cache/offline/Drive/cuotas y Chrome sintético. El CSS y ambos workers de IA conservaron sus hashes. El bundle JS cambia de hash por empaquetado modular: no se afirma igualdad binaria del JavaScript.
+- [Informe de extracción y pruebas](32-REACT-GALERIA-VISOR-22-DE-60.md).
+- **No publicación intermedia:** Worker **497** permanece como producción; siguiente corte React **30/60**. La prueba física Samsung/iPhone de estas pantallas aún está pendiente; no afirmar cierre de QA por CI.
 
 ## Puertas de verificación por cada 10 pasos
 

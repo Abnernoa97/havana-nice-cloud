@@ -35,3 +35,11 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 - Los antiguos archivos desaparecen. `src/main.tsx`, las pruebas Node y la compilación explícita de GitHub importan exclusivamente la nueva ruta.
 - `tests/react-architecture.test.mjs` protege un único bootstrap, único Service Worker, único `popstate`, 38 CSS en orden y los workers de IA relativos.
 - No se ha movido `src/main.tsx` ni creado archivos `app/` ficticios; esos pasos se ejecutarán con extracción real más adelante.
+
+## Componentes reales extraídos: Galería y Visor (corte 22/60)
+
+- `features/gallery/GalleryThumbnail.tsx`: dueño único de la miniatura React, lazy/IntersectionObserver, lectura cache-first autorizada, reintentos de miniaturas de video, limpieza de Blob URL y timeout.
+- `features/viewer/ViewerPhotoSurface.tsx`: dueño único de la superficie de foto, recepción de props, lectura cache-first de vista previa/thumbnail, zoom/pan/pinch, limpieza de listeners/timers/frames y carga del original bajo zoom explícito.
+- `features/media/types.ts`: único contrato `MediaRecord` y `LocalThumbnailPermission` para los dos componentes y `main.tsx`.
+- `main.tsx` mantiene estado global, slide seleccionado, callbacks, navegación y la única raíz React. Solo **importa** esos componentes; los cuerpos originales ya no viven ahí. Ningún nuevo hook global ni segundo observador de caché.
+- Los tests `local-first-phase01`, `phase04`, `phase04-no-black-gap`, `css-source-order` y `react-architecture` inspeccionan los nuevos propietarios. CI [41784447303](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41784447303) **2/2 aprobada; 71/71 pruebas PWA**. El corte 22/60 no se publica antes del 30/60.
