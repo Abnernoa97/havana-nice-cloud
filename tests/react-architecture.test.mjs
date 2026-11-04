@@ -326,3 +326,19 @@ test('both drag RAF paths and visual ghosts have one owner in features/gallery',
   assert.equal((main.match(/<MediaDragGhost\b/g)||[]).length,1);
   assert.doesNotMatch(runtime+ghosts,/\bfetch\(|localStorage|addEventListener\(|setInterval\(/);
 });
+
+test('viewer hook owns all viewer state/ref lifecycles without a second history listener', () => {
+  const state=read('src/features/viewer/useViewerState.ts');
+  assert.match(main,/} = useViewerState\(\);/);
+  assert.equal((main.match(/useViewerState\(\)/g)||[]).length,1);
+  for(const key of ['selectedMedia','viewerIndex','viewerWindowAnchor','viewerPlaying','viewerTime','viewerDuration','viewerControlsVisible','viewerPhotoZoom']) {
+    assert.match(state, new RegExp('const \\['+key+', set'));
+    assert.doesNotMatch(main,new RegExp('const \\['+key+', set'));
+  }
+  for(const ref of ['viewerCarouselRef','viewerVideoRefs','viewerNeedsPositionRef','viewerScrollTimerRef','viewerSettledIndexRef']) {
+    assert.ok(state.includes('const '+ref+' = useRef'),ref);
+    assert.ok(main.includes(ref),ref);
+  }
+  assert.doesNotMatch(state,/\bfetch\(|window\.history|addEventListener\(|setTimeout\(|setInterval\(/);
+  assert.equal((main.match(/addEventListener\(['"]popstate['"]/g)||[]).length,1);
+});

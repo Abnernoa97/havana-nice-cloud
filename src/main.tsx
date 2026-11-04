@@ -67,6 +67,7 @@ import ViewerPhotoSurface from './features/viewer/ViewerPhotoSurface';
 import { ViewerTopBar, ViewerTimeline, ViewerBottomActions } from './features/viewer/ViewerControls';
 import ViewerScreenFrame from './features/viewer/ViewerScreenFrame';
 import ViewerDetailsSheet from './features/viewer/ViewerDetailsSheet';
+import useViewerState from './features/viewer/useViewerState';
 import TrashMediaList from './features/trash/TrashMediaList';
 import TrashViewer from './features/trash/TrashViewer';
 import TrashPermanentSheet from './features/trash/TrashPermanentSheet';
@@ -753,18 +754,20 @@ function App() {
   const [showGallerySearch, setShowGallerySearch] = useState(false);
   const [showGalleryMenu, setShowGalleryMenu] = useState(false);
   const [gallerySearch, setGallerySearch] = useState('');
-  const [selectedMedia, setSelectedMedia] = useState<MediaRecord | null>(null);
-  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
-  // The viewer only mounts the active slide and a small overscan window.
-  // The absolute scroll positions remain identical to the full carousel.
-  const [viewerWindowAnchor, setViewerWindowAnchor] = useState<number | null>(null);
-  const [viewerPlaying, setViewerPlaying] = useState(false);
+  const {
+    selectedMedia, setSelectedMedia,
+    viewerIndex, setViewerIndex,
+    viewerWindowAnchor, setViewerWindowAnchor,
+    viewerPlaying, setViewerPlaying,
+    viewerTime, setViewerTime,
+    viewerDuration, setViewerDuration,
+    viewerControlsVisible, setViewerControlsVisible,
+    viewerPhotoZoom, setViewerPhotoZoom,
+    viewerCarouselRef, viewerVideoRefs,
+    viewerNeedsPositionRef, viewerScrollTimerRef, viewerSettledIndexRef,
+  } = useViewerState();
   // Diagnostic UI is shown only for the one previously working HEVC video.
   const [videoWebProbeResult, setVideoWebProbeResult] = useState<{key: string; message: string} | null>(null);
-  const [viewerTime, setViewerTime] = useState(0);
-  const [viewerDuration, setViewerDuration] = useState(0);
-  const [viewerControlsVisible, setViewerControlsVisible] = useState(true);
-  const [viewerPhotoZoom, setViewerPhotoZoom] = useState(1);
   const [actionMedia, setActionMedia] = useState<MediaRecord | null>(null);
   const [selectedMediaKeys, setSelectedMediaKeys] = useState<string[]>([]);
   const [showMoveMedia, setShowMoveMedia] = useState(false);
@@ -803,8 +806,6 @@ function App() {
   const [galleryGridWindow, setGalleryGridWindow] = useState<{
     key: string; startRow: number; endRow: number; columns: number; stride: number; gap: number;
   } | null>(null);
-  const viewerCarouselRef = useRef<HTMLDivElement>(null);
-  const viewerVideoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
   // Central request/action monitor: local only; no extra backend requests.
   useEffect(() => installCloudDiagnostics(), []);
   // Passive resource timings do not trigger any gallery or backend requests.
@@ -819,9 +820,6 @@ function App() {
     document.addEventListener('visibilitychange', pauseWhenHidden);
     return () => document.removeEventListener('visibilitychange', pauseWhenHidden);
   }, []);
-  const viewerNeedsPositionRef = useRef(false);
-  const viewerScrollTimerRef = useRef<number | null>(null);
-  const viewerSettledIndexRef = useRef<number | null>(null);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
   const [driveSyncing, setDriveSyncing] = useState(false);

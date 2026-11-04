@@ -344,3 +344,9 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - `features/gallery/GalleryDragGhosts.tsx` aloja los dos previews reales con sus mismas clases y estilos; el ghost de carpeta **clona los nodos existentes** sin iniciar una segunda lectura offline. Los fotogramas conservan el RAF existente y no esperan respuesta HTTP.
 - `features/gallery/drag-order.ts` sigue calculando orden puro antes/después; App retiene refs, persistencia de cambios y filtros offline con una sola ruta de peticiones.
 - Las implementaciones visuales y hit-testing anteriores se borran de `main.tsx` y las pruebas de estructura y drag histórico se adaptan a propietarios reales. Paso 24 se marca solo tras CI verde.
+
+## React · Estado real del visor en hook único · pendiente CI
+
+- `features/viewer/useViewerState.ts` aloja ahora el estado real del visor (índice/ventana, zoom, reproducción, tiempo/duración, visibilidad de controles y panel de detalles) más sus refs de carrusel, video y scroll-snap.
+- `src/main.tsx` importa el hook una sola vez en la composición React; fueron **eliminadas las declaraciones de estado/refs anteriores**. No se duplican productores de estado, listeners ni event handlers. React conserva un orden de hooks fijo en cada render.
+- Combinado con `ViewerControls.tsx`, `ViewerScreenFrame.tsx`, `ViewerDetailsSheet.tsx` y `ViewerPhotoSurface.tsx`, el paso 27 ya cubre estado, controles, overlays y pantalla completa. El historial sigue en App; falta CI para marcar paso 27.
