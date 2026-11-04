@@ -11,3 +11,39 @@ export function shouldCloseViewerOnHistoryChange(
 ): boolean {
   return viewerOpen && destination?.hnViewer !== true;
 }
+
+/**
+ * One owner for the original folder-opening navigation flags. No browser
+ * mutations; the sole App popstate owner still pushes the returned state.
+ */
+export function buildFolderNavigationState(
+  previous: Record<string, unknown> | null | undefined,
+  folderKey: string | null,
+): Record<string, unknown> {
+  return {
+    ...(previous ?? {}),
+    hnFolder: folderKey,
+    hnProfile: false,
+    hnTrash: false,
+    hnDuplicates: false,
+    hnTrashViewerKey: null,
+    hnTrashSelection: false,
+    hnTrashViewMenu: false,
+    hnTrashDelete: false,
+    hnViewer: false,
+    hnAi: false,
+    hnSemantic: false,
+    hnAiModule: null,
+    hnAiReview: false,
+    hnCreateFolder: false,
+    hnInstallHelp: false,
+    hnMediaDetailsKey: null,
+    hnFolderActionKey: null,
+    hnMoveMedia: false,
+    hnDeleteConfirm: false,
+    hnSelection: false,
+    hnPlus: false,
+    hnSearch: false,
+    hnGalleryMenu: false,
+  };
+}
