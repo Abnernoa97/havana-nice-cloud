@@ -256,12 +256,12 @@ function unusedDeclarationCandidates(configPath) {
     ], { cwd: root, encoding: 'utf8', maxBuffer: 5 * 1024 * 1024 });
   } catch (error) {
     stdout = String(error.stdout || '');
-    const unexpected = stdout.split(/\\r?\\n/).filter(line =>
-      /error TS\\d+/.test(line) && !/error TS(?:6133|6192|6196):/.test(line));
-    if (unexpected.length) throw Error('TypeScript diagnostic audit failed:\\n' +
-      unexpected.slice(0, 10).join('\\n'));
+    const unexpected = stdout.split(/\r?\n/).filter(line =>
+      /error TS\d+/.test(line) && !/error TS(?:6133|6192|6196):/.test(line));
+    if (unexpected.length) throw Error('TypeScript diagnostic audit failed:\n' +
+      unexpected.slice(0, 10).join('\n'));
   }
-  return stdout.split(/\\r?\\n/).filter(line =>
+  return stdout.split(/\r?\n/).filter(line =>
     /error TS(?:6133|6192|6196):/.test(line))
     .map(line => ({ diagnostic: line.trim() }));
 }
