@@ -54,3 +54,11 @@ En `src/features/offline/engine.ts`, `runOfflinePhotoSync()` ponía `lastSyncedA
 4. Solo tras pruebas reales y nueva validación de CI considerar cierre 60/60. La simulación de 72 h **no sustituye** una retención real.
 
 **Separación estricta:** HAVANA CLOUD es este repositorio. No mezclar ni modificar HAVANA NICE V2, HAVANA CLOUD Google Drive ni otra aplicación.
+
+## Publicación verificada — Worker 557 · 04-Nov-2026
+
+Cloudflare confirmó **557 publicado al 100 %**: versión `dfdc84f8-75de-4541-a8b8-b14e04f2f6a0`; deployment `c6af0221-645b-439d-b2db-40bc53f51ebb`; promovido **20:45:07 UTC**. **Rollback inmediato, no ejecutado:** Worker **543**, versión `b0e229a5-79e4-4526-879f-4a1843f191a8`, deployment `d59ef243-9aa6-4d6f-8523-f22df930beb3`. Worker 523 sigue como antecedente secundario.
+
+**Código exacto de la publicación:** `feb11b09d14cd3cbea0ccf469241e0c12b338742`, compilación de Cloudflare `e7d14411-0ed7-4876-ad94-ab46b0f46f53` SUCCESS, idénticos recursos de runtime, las 7 vinculaciones y controlador Worker de 543. Los commits posteriores hasta [49f5573](https://github.com/Abnernoa97/havana-nice-cloud/commit/49f5573067e6575374342018a72ab188074fb030) solo ajustan pruebas y documentos, sin cambios de runtime; GitHub Actions [41908139732](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41908139732) **2/2 SUCCESS** (98 PWA y 128 históricas).
+
+**Novedades en vivo:** reintento único de solicitud de almacenamiento persistente al reabrir una PWA con Offline autorizado; conservar `lastSyncedAt` ante rechazo de un catálogo vacío antes de comenzar la sincronización. Android 1.1.13, Worker backend, Google Drive y SW público sin cambios funcionales. **Sin QA física posterior al despliegue todavía**. Mantener **React 50/60** (pasos QA abiertos; 72 h simuladas no son reales). No borrar caché para probar.

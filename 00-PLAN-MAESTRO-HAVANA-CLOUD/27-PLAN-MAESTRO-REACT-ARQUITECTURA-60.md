@@ -1,7 +1,7 @@
 # HAVANA CLOUD — PLAN MAESTRO REACT · ARQUITECTURA, ORGANIZACIÓN Y DEPURACIÓN
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
-**Referencia histórica de inicio:** Cloudflare Worker 491, corte React 40 publicado en Worker 523. **Producción actual: Worker 543** (rollback 523; 497 histórico). Android instalado **1.1.13**, sin cambios. React y CSS conservan planes separados.
+**Referencia histórica de inicio:** Cloudflare Worker 491, corte React 40 publicado en Worker 523. **Producción actual: Worker 557** (rollback inmediato 543; 523 y 497 históricos). Android instalado **1.1.13**, sin cambios. React y CSS conservan planes separados.
 **Estado técnico actual: 50/60 pasos verificados.** Cerrados los pasos 19, 42, 47, 48, 50, 57, 58 y 59 sobre la base anterior de 42. Pendientes de QA física o cierre integral: **25, 30, 35, 40, 51–55 y 60**. **React 50/60 PUBLICADO el 04-Nov-2026 a las 19:29:11 UTC:** Worker **543** versión `b0e229a5-79e4-4526-879f-4a1843f191a8`, deployment `d59ef243-9aa6-4d6f-8523-f22df930beb3`, confirmado por Cloudflare al **100 %**. Rollback inmediato conservado: Worker **523** (versión `95f68d40-4c4a-44b7-8352-0b34d57aafb6`); 497 como alternativa histórica. Android 1.1.13 intacto. El cierre técnico 50 no equivale a la aceptación física 60: quedan QA y retención offline.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
@@ -501,3 +501,11 @@ La compuerta del corte 50 es **CI y documentación aprobadas, build retenido, si
 **Nuevo documento de referencia:** [39-OFFLINE-RETENCION-72H-CANDIDATO-VALIDADO-SIN-DEPLOY.md](39-OFFLINE-RETENCION-72H-CANDIDATO-VALIDADO-SIN-DEPLOY.md).
 
 **GitHub listo, producción sin cambios:** [CI 41908139732](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41908139732) **2/2 SUCCESS**; **98/98** pruebas PWA, **128/128** históricas, 5/5 pantallas y 56/56 interacciones sintéticas de Chrome. Nuevos módulos Offline: permiso de almacenamiento persistente al reabrir una biblioteca ya activada (una solicitud por sesión, silenciosa, sin garantía de concesión), y conservar `lastSyncedAt` tras rechazo de catálogo vacío antes de iniciar una descarga. Probadas 72 h *simuladas*, expiración/expulsión parcial y ausencia de borrado indebido. **Aún NO publicado**: Worker **543** permanece activo al 100 %, rollback 523. Pendiente prueba real 24/48/72 h. **Estado formal React 50/60**, sin cerrar falsamente pasos QA.
+
+## Publicación verificada — Worker 557 · 04-Nov-2026
+
+Cloudflare confirmó **557 publicado al 100 %**: versión `dfdc84f8-75de-4541-a8b8-b14e04f2f6a0`; deployment `c6af0221-645b-439d-b2db-40bc53f51ebb`; promovido **20:45:07 UTC**. **Rollback inmediato, no ejecutado:** Worker **543**, versión `b0e229a5-79e4-4526-879f-4a1843f191a8`, deployment `d59ef243-9aa6-4d6f-8523-f22df930beb3`. Worker 523 sigue como antecedente secundario.
+
+**Código exacto de la publicación:** `feb11b09d14cd3cbea0ccf469241e0c12b338742`, compilación de Cloudflare `e7d14411-0ed7-4876-ad94-ab46b0f46f53` SUCCESS, idénticos recursos de runtime, las 7 vinculaciones y controlador Worker de 543. Los commits posteriores hasta [49f5573](https://github.com/Abnernoa97/havana-nice-cloud/commit/49f5573067e6575374342018a72ab188074fb030) solo ajustan pruebas y documentos, sin cambios de runtime; GitHub Actions [41908139732](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41908139732) **2/2 SUCCESS** (98 PWA y 128 históricas).
+
+**Novedades en vivo:** reintento único de solicitud de almacenamiento persistente al reabrir una PWA con Offline autorizado; conservar `lastSyncedAt` ante rechazo de un catálogo vacío antes de comenzar la sincronización. Android 1.1.13, Worker backend, Google Drive y SW público sin cambios funcionales. **Sin QA física posterior al despliegue todavía**. Mantener **React 50/60** (pasos QA abiertos; 72 h simuladas no son reales). No borrar caché para probar.
