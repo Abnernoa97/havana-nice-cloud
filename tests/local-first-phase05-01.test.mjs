@@ -72,7 +72,7 @@ assert(flow.includes('privateDataReadVersionRef.current === syncCatalogVersion')
   'a superseded server catalog must not authorize cleanup');
 assert(!flow.includes('await pruneOfflineFiles(liveItems);'),
   'obsolete unguarded cleanup path must be removed');
-const diag=readFileSync('src/cloud-diagnostics.ts','utf8');
+const diag=readFileSync('src/services/cloud-diagnostics.ts','utf8');
 assert(diag.includes("offlineAutoSyncSkippedReady: 'Revisiones automáticas de fotos ya preparadas evitadas'"));
 const guard=readFileSync('src/offline-sync-guard.ts','utf8');
 assert(!/fetch\s*\(|caches\.delete|cache\.put|indexedDB|googleStore|ctx\.storage/.test(guard),
