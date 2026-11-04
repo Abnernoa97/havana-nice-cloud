@@ -260,7 +260,6 @@ export default function App() {
   const [duplicateBusy, setDuplicateBusy] = useState(false);
   const duplicateScanInFlightRef = useRef(false);
   const [duplicateScan, setDuplicateScan] = useState<DuplicateScanResponse | null>(null);
-  const [duplicateCleaningGroupId, setDuplicateCleaningGroupId] = useState<string | null>(null);
   const [duplicateKeepKeys, setDuplicateKeepKeys] = useState<Record<string, string>>({});
   const [trashItems, setTrashItems] = useState<MediaRecord[]>([]);
   const [trashBusy, setTrashBusy] = useState(false);
@@ -342,7 +341,6 @@ export default function App() {
   const [folderAction, setFolderAction] = useState<FolderRecord | null>(null);
   const [folderActionMode, setFolderActionMode] = useState<'details' | 'rename' | 'move' | 'delete'>('details');
   const [folderRename, setFolderRename] = useState('');
-  const [folderBusy, setFolderBusy] = useState(false);
   const [folderDragVisual, setFolderDragVisual] = useState<{
     key: string;
     x: number;
@@ -5222,7 +5220,7 @@ export default function App() {
           <FolderActionSheet
             folderAction={folderAction}
             folderActionMode={folderActionMode}
-            folderBusy={folderBusy}
+            folderBusy={false}
             folderRename={folderRename}
             folders={folders}
             stats={stats}
@@ -5744,7 +5742,7 @@ export default function App() {
                               const keepKey = duplicateKeepKeys[group.id] || group.items[0]?.key;
                               const copiesToTrash = group.items.filter((item) => item.key !== keepKey);
                               const reclaimable = copiesToTrash.reduce((sum, item) => sum + item.size, 0);
-                              const cleaning = duplicateCleaningGroupId === group.id;
+                              const cleaning = false;
 
                               return (
                                 <article
@@ -6365,7 +6363,7 @@ export default function App() {
                 duplicateGroups={duplicateGroups}
                 duplicateScan={duplicateScan}
                 duplicateKeepKeys={duplicateKeepKeys}
-                duplicateCleaningGroupId={duplicateCleaningGroupId}
+                duplicateCleaningGroupId={null}
                 folders={folders}
                 onBack={() => closeHistoryLayer('hnDuplicates', () => setShowDuplicates(false))}
                 onRefresh={() => loadDuplicateGroups(true)}
