@@ -1,7 +1,7 @@
 # HAVANA CLOUD — PLAN MAESTRO REACT · ARQUITECTURA, ORGANIZACIÓN Y DEPURACIÓN
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
-**Referencia estable:** Cloudflare Worker **491**; Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
+**Referencia de inicio:** Cloudflare Worker **491**; **versión actualmente publicada: 497**. Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
 **Estado verificado actual:** **20/60 pasos** (01–15, 17, 20, 28, 29 y 33). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
@@ -201,6 +201,16 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 - [Informe completo del corte 20/60](31-REACT-CORTE-20-MEDIA-IA-Y-WORKERS.md).
 - **Publicación real prevista en este corte:** promover versión compilada 497 solo con rollback 491 disponible; documentar ID de deployment después de la comprobación al 100 %.
 - **QA física pendiente** Samsung/iPhone/escritorio y retención offline prolongada. La equivalencia de hashes verifica el contenido emitido, no el comportamiento de todos los dispositivos.
+
+## REACT · Corte 020/060 PUBLICADO — HAVANA CLOUD 497
+
+- **Despliegue Cloudflare verificado al 100 %:** Worker **497**, deployment `43289906-9f58-49aa-bf00-6d261f04129f` (`2026-11-04T06:02:16Z`).
+- **Código de la versión compilada:** `634d35808d481f6f43ddeb1d28384522fe2a07e3`. **CI de aprobación** [41782539065](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41782539065), commit `4f3e4a334c5a93f099472c2fb451339bed343cba`, **2/2 SUCCESS, 70/70 PWA**. Entre compilación y CI sólo cambiaron archivos de prueba.
+- **Paridad de assets Vite:** JS `index-C0mRYTXI.js`, CSS `index-C_0pl5JT.css`, workers `ai-similarity.worker-B7-tW2b8.js`, `semantic-search.worker-C24Axn1h.js`: hashes originales conservados.
+- **Backend sin cambios:** `script.etag`, siete bindings, Durable Object, compatibilidad y rutas `/api/*` iguales a Worker 491.
+- **Rollback explícito:** Worker **491** (`675ed055-994a-40ac-8a72-9d784590f63f`), deployment anterior `0b66adcf-67cb-4cea-8c71-c8e03a781f6a`.
+- **Pruebas físicas pendientes:** Samsung, iPhone PWA, computadora, videos, controles Atrás, IA y fotos offline/retención 24–48–72 horas. No borrar caché ni reinstalar Android 1.1.13.
+- **Próximo corte obligatorio:** React **30/60**. No anunciar publicación por CI o build únicamente; confirmar deployment como aquí.
 
 ## Puertas de verificación por cada 10 pasos
 

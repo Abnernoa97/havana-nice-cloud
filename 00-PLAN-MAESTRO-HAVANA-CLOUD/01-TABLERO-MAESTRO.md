@@ -1,5 +1,17 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## REACT · Corte 020/060 PUBLICADO — HAVANA CLOUD 497
+
+- **Despliegue Cloudflare verificado al 100 %:** Worker **497**, deployment `43289906-9f58-49aa-bf00-6d261f04129f` (`2026-11-04T06:02:16Z`).
+- **Código de la versión compilada:** `634d35808d481f6f43ddeb1d28384522fe2a07e3`. **CI de aprobación** [41782539065](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41782539065), commit `4f3e4a334c5a93f099472c2fb451339bed343cba`, **2/2 SUCCESS, 70/70 PWA**. Entre compilación y CI sólo cambiaron archivos de prueba.
+- **Paridad de assets Vite:** JS `index-C0mRYTXI.js`, CSS `index-C_0pl5JT.css`, workers `ai-similarity.worker-B7-tW2b8.js`, `semantic-search.worker-C24Axn1h.js`: hashes originales conservados.
+- **Backend sin cambios:** `script.etag`, siete bindings, Durable Object, compatibilidad y rutas `/api/*` iguales a Worker 491.
+- **Rollback explícito:** Worker **491** (`675ed055-994a-40ac-8a72-9d784590f63f`), deployment anterior `0b66adcf-67cb-4cea-8c71-c8e03a781f6a`.
+- **Pruebas físicas pendientes:** Samsung, iPhone PWA, computadora, videos, controles Atrás, IA y fotos offline/retención 24–48–72 horas. No borrar caché ni reinstalar Android 1.1.13.
+- **Próximo corte obligatorio:** React **30/60**. No anunciar publicación por CI o build únicamente; confirmar deployment como aquí.
+
+
+
 ## NUEVO PLAN MAESTRO REACT — CORTE 010/060 VERIFICADO (12/60 DE AVANCE)
 
 - [Plan Maestro React de 60 pasos](27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md) y [mapa real de dependencias](28-INVENTARIO-REACT-DEPENDENCIAS-Y-MAPA.md). La estructura destino `app / components / features / hooks / services / styles` queda **establecida**, no se fingen carpetas aún sin código.
