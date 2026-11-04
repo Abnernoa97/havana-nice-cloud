@@ -1,0 +1,198 @@
+# HAVANA CLOUD — PLAN MAESTRO REACT · ARQUITECTURA, ORGANIZACIÓN Y DEPURACIÓN
+
+**Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
+**Referencia estable:** Cloudflare Worker **491**; Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
+**Estado inicial:** 6/60 pasos de auditoría comprobados, **ninguna migración de `App.tsx` declarada completa**. Cada casilla exige evidencia. El recuento se actualiza al terminar la acción, no antes.
+
+## Estructura objetivo EXACTA — no una simulación de carpetas
+
+```text
+src/
+  app/
+    main.tsx
+    App.tsx
+  components/
+    common/
+    navigation/
+  features/
+    gallery/
+    viewer/
+    profile/
+    trash/
+    media/
+    ai/
+    duplicates/
+    offline/
+    drive/
+  hooks/
+  services/
+  styles/
+```
+
+Esta es **la única arquitectura React destino**. No se añade `legacy/`, `v2/`, `old/`, `fix/`, `misc/` ni otra carpeta para esconder código. El código CSS conserva su propio plan y `src/styles/` actual.
+Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente solo cuando reciba su primer módulo real; no se crearán archivos dummy ni implementaciones de mentira para aparentar finalización.
+
+## Responsabilidad por carpeta
+
+| Destino | Dueño funcional y criterio de permanencia |
+|---|---|
+| `app/main.tsx` | Una entrada `createRoot` / StrictMode / registro único del Service Worker; sin negocio ni JSX de pantallas |
+| `app/App.tsx` | Composición del árbol y coordinación mínima; no debe absorber de nuevo los motores |
+| `components/common/` | Componentes reutilizados en dos o más features, sin acceso a Drive, caché ni datos directamente |
+| `components/navigation/` | Botones y decisión canónica Atrás / historial; exactamente un propietario del evento `popstate` |
+| `features/gallery/` | Álbumes, catálogo, miniaturas, búsqueda, selección, menús y drag/drop de Galería |
+| `features/viewer/` | UI del visor, gestos, zoom, pantalla completa y estados de presentación |
+| `features/profile/` | Perfil, información de cuenta y almacenamiento, estadísticas |
+| `features/trash/` | Papelera, restauración, confirmación de eliminación y visor de eliminados |
+| `features/media/` | Formatos de archivo, poster, video web, caché nativa de video, multimedia y diagnósticos |
+| `features/ai/` | Revisión, huellas, búsqueda semántica y workers de IA |
+| `features/duplicates/` | Duplicados, revisión y decisiones de agrupación/selección |
+| `features/offline/` | Módulos y UI de Smart Offline Sync, IndexedDB/Cache Storage y su coordinación |
+| `features/drive/` | Cuentas de Google, OAuth, subida, sync y sus pantallas |
+| `hooks/` | Hooks verdaderamente compartidos, con dependencias y cleanup explícitos; no duplicar suscripciones |
+| `services/` | Cliente API, telemetría y utilidades transversales de red/diagnósticos sin JSX |
+| `styles/` | Los estilos organizados ya existentes: conservar orden de importación y diseño Samsung One UI |
+
+**Principio:** una responsabilidad, una implementación, un dueño. `features/` no importa internals de otra feature; comparte solo contratos explícitos, hooks transversales o `services/`. Evitar barrels automáticos, proxies temporales y efectos duplicados.
+
+## Seguridad no negociable
+
+- **Un solo `main`**: trabajar con commits auditables y reversibles, sin nuevas ramas ni PR para esta reorganización; no tocar PR/ramas Android existentes sin auditoría separada.
+- **NO DEPLOY** durante traslados intermedios. Igual que CSS, publicar por cortes de **10 pasos verificados**: 10, 20, 30, 40, 50 y 60. Build no equivale a publicación; Cloudflare 491 sigue estable hasta promoción explícita.
+- **No se modifica** Cloudflare Worker/API, Durable Object, bindings, bases de datos, Google Drive, sesiones, APK 1.1.13, fotos almacenadas, caches privadas, IndexedDB ni Cache Storage.
+- Nunca ejecutar migraciones de datos ni borrar caché para «arreglar» la arquitectura. No renombrar claves de localStorage o historial; conservar sus consumidores Android y PWA.
+- Conservar hooks en el mismo orden de render, efectos y listeners con cleanup exacto, sin duplicar `popstate`, `resize`, observers, workers o `serviceWorker.register`.
+- Cuidar el `new URL(..., import.meta.url)` de los workers de IA cuando se muevan de directorio; un import que compile no garantiza que encuentre ese asset en runtime.
+- Mantener los **38 imports CSS de entrada y su orden** hasta validar módulo por módulo la consolidación; no replicar CSS en cada feature por comodidad.
+- Conservar rutas `/api/*`, `fetch` y contratos de éxito de upload, borrar/restaurar y sincronización; un error HTTP no significa éxito.
+- No afirmar que Android, iPhone y retención offline 24/48/72 h están probados sin evidencia física.
+- Tests con contenido sintético y sin credenciales; comparar código emitido, CSS, casos de negocio, inicialización y Android WebView antes/después.
+
+## Cortes del trabajo: 60 pasos comprobables
+
+### Fase 01 — 01 · Línea base y mapa real
+
+- [x] **01. Verificar `main` exacto, Worker 491 de referencia y recuperación 474; prohibir cambios en producción por reorganizar carpetas.
+- [x] **02. Inventariar todos los archivos `src/` y clasificar TS, TSX, workers y CSS por dueño actual y destino.
+- [x] **03. Localizar las costuras reales de `src/main.tsx`: componentes, funciones puras, estado, efectos, API y render.
+- [x] **04. Identificar contratos inamovibles: API, Auth, Android WebView, Service Worker, Google Drive y almacenamiento offline.
+- [x] **05. Detectar rutas relativas sensibles (`new URL(...worker.ts, import.meta.url)`), listeners `popstate` y orden CSS.
+
+### Fase 02 — 02 · Protección y reglas de migración
+
+- [x] **06. Registrar CI base aprobada, cobertura de React/Worker/offline y bundle antes de mover código.
+- [ ] **07. Crear prueba de arquitectura que compruebe propietarios, bootstrap único y ausencia de rutas antiguas una vez migradas.
+- [ ] **08. Construir matriz de dependencias internas y consumidores de cada archivo candidato; incluir tests/workflows.
+- [ ] **09. Establecer métricas base: tamaño del `main.tsx`, bundle, listeners, imports y render de Galería/Visor.
+- [ ] **10. Validar la primera migración de módulos puros con CI 2/2 y documentar el corte 10 sin despliegue automático.
+
+### Fase 03 — 03 · Galería y navegación puras
+
+- [ ] **11. Trasladar el catálogo puro de Galería a `features/gallery/`, sin reescribir algoritmos.
+- [ ] **12. Trasladar rutas y etiquetas de álbum/Drive a `features/gallery/` preservando salida exacta.
+- [ ] **13. Trasladar ordenamiento de carpetas y drag puro al dueño Galería.
+- [ ] **14. Ubicar la decisión canónica del historial en `components/navigation/`, sin añadir listeners.
+- [ ] **15. Mover utilidades de formato/media a `features/media/` con test de valores idénticos.
+
+### Fase 04 — 04 · Servicios, estado compartido y hooks
+
+- [ ] **16. Aislar el cliente HTTP común en `services/` sin cambiar endpoints, credenciales ni reintentos.
+- [ ] **17. Clasificar telemetría, cuota y diagnóstico en `services/`, preservando una fuente por evento.
+- [ ] **18. Mantener el motor offline en `features/offline/`; separar adaptadores solo con pruebas de IndexedDB/Cache Storage.
+- [ ] **19. Crear hooks React reutilizables en `hooks/` solo cuando exista más de un consumidor y sin alterar orden de hooks.
+- [ ] **20. Eliminar importaciones antiguas y adaptadores temporales comprobados; CI, bundle y flujo de sync iguales.
+
+### Fase 05 — 05 · Galería visual modular
+
+- [ ] **21. Extraer `GalleryThumbnail` con props tipadas y carga/cleanup equivalentes.
+- [ ] **22. Extraer listados de álbumes, cuadrícula, tarjetas, búsqueda y vistas Samsung One UI.
+- [ ] **23. Separar menús de carpetas y sheets sin duplicar lógica de selección.
+- [ ] **24. Integrar drag/drop y ordenamiento en `features/gallery/` sin esperar una red para el primer movimiento.
+- [ ] **25. Verificar selección múltiple, búsqueda y vistas en PWA/Android/iPhone con capturas y navegación.
+
+### Fase 06 — 06 · Visor, video y medios
+
+- [ ] **26. Extraer `ViewerPhotoSurface` a `features/viewer/` sin cambiar gestos, zoom ni URLs.
+- [ ] **27. Separar estado/control del visor, overlays y pantalla completa conservando un historial único.
+- [ ] **28. Mantener caché de video, posters, formatos y diagnóstico en `features/media/` sin duplicar reproductores.
+- [ ] **29. Preservar Worker de IA y rutas relativas correctas tras mover componentes que lo invocan.
+- [ ] **30. Verificar foto/video real, zoom, scroll-snap, botón Atrás y recuperación de conexión; CI y QA física.
+
+### Fase 07 — 07 · Perfil, Papelera, IA
+
+- [ ] **31. Mover la pantalla y tarjetas de Perfil a `features/profile/`; conservar sesión y cuotas.
+- [ ] **32. Mover lista, visor y confirmación de borrado definitivo a `features/trash/` sin cambiar endpoints.
+- [ ] **33. Trasladar búsqueda semántica/worker/fingerprints a `features/ai/` manteniendo su ciclo de vida.
+- [ ] **34. Aislar gestión de duplicados en `features/duplicates/` sin alterar selección ni borrado.
+- [ ] **35. Revisar z-index, colores, fondo y navegación de los cuatro módulos con visual QA.
+
+### Fase 08 — 08 · Offline, Drive y piezas compartidas
+
+- [ ] **36. Ubicar pantalla y ajustes de offline en `features/offline/` sin reiniciar datos.
+- [ ] **37. Ubicar UI de cuentas, permisos y sincronización en `features/drive/` manteniendo OAuth y acciones.
+- [ ] **38. Mover solo componentes realmente reutilizados a `components/common/` (diálogos, estados, etc.).
+- [ ] **39. Aislar controles visibles de navegación en `components/navigation/` sin doble manejo de Atrás.
+- [ ] **40. Probar Auth, Drive, Perfil, Papelera, IA, Offline y navegación de ida/vuelta.
+
+### Fase 09 — 09 · Un solo App y un solo arranque
+
+- [ ] **41. Definir `App` como única composición de features, tipos de props y fronteras de estado.
+- [ ] **42. Extraer efectos/estado a propietarios adecuados sin Context global innecesario ni polling extra.
+- [ ] **43. Crear `src/app/App.tsx` como componente REAL; no shims, duplicados ni doble raíz.
+- [ ] **44. Crear `src/app/main.tsx` como bootstrap REAL; conservar StrictMode y registro único del SW.
+- [ ] **45. Actualizar `index.html`, rutas de workers/CSS y todas las pruebas; borrar `src/main.tsx` original.
+
+### Fase 10 — 10 · Depuración integral del nuevo tronco
+
+- [ ] **46. Eliminar archivos raíz obsoletos cuando sus módulos reales estén en destino y sin referencias.
+- [ ] **47. Comprobar que no haya ciclos, dobles listeners, efectos repetidos ni imports entre internas ajenas.
+- [ ] **48. Verificar bundles/chunks JS, CSS, caché, cargas iniciales y ausencia de regresión de rendimiento.
+- [ ] **49. Consolidar contratos y tipos comunes en `services/` o el dueño real, sin añadir capas de proxy.
+- [ ] **50. Aprobar CI 2/2 y documentar antes/después en `main`; publicar solo con QA y rollback comprobados.
+
+### Fase 11 — 11 · Calidad visual, seguridad y dispositivos
+
+- [ ] **51. QA visual de Samsung One UI: álbumes, listas, visor, menús, fotos, video y zoom.
+- [ ] **52. QA iPhone PWA: instalación, viewport, safe-area, Atrás, video y gestos.
+- [ ] **53. QA escritorio: teclado, focus, búsqueda, ventanas y rutas públicas.
+- [ ] **54. QA offline: modo avión, cachés existentes, sesiones y persistencia 24/48/72 h sin borrar datos.
+- [ ] **55. QA de operaciones críticas: Drive, lotes de subida, borrado, restauración, duplicados y reconexión.
+
+### Fase 12 — 12 · Sellado de la arquitectura y cierre
+
+- [ ] **56. Auditar cada carpeta/subcarpeta y su responsabilidad sin archivos vacíos, copias ni `legacy`.
+- [ ] **57. Comprobar `src/app/main.tsx`, `src/app/App.tsx`, hooks, services y features con importaciones canónicas.
+- [ ] **58. Auditar que producción Worker/API y Android nativo no hayan cambiado por accidente.
+- [ ] **59. Actualizar documentación, inventario y métricas; revisar ramas Android/PR como proyecto separado.
+- [ ] **60. Cerrar 60/60 solo tras CI, aceptación física y offline prolongado verificados; registrar rollback.
+
+## Puertas de verificación por cada 10 pasos
+
+| Corte | Resultado obligatorio | Prohibición |
+|---|---|---|
+| 10/60 | Inventario, dependencias, peligros, pruebas y primeros movimientos puros con CI | No publicar bootstrap nuevo ni crear carpetas vacías |
+| 20/60 | Galería pura, medios, navegación, servicios y hooks con fuentes únicas | No duplicar módulos antiguos como wrappers permanentes |
+| 30/60 | Galería/Visor separados, gestos y workers funcionando, QA de pantalla | No cambiar motor Android, video, caché ni zoom por organización |
+| 40/60 | Perfil/Trash/AI/Duplicados/Offline/Drive integrados por dueño | No vaciar caché/Drive ni redefinir los endpoints |
+| 50/60 | `app/App.tsx` y `app/main.tsx` REALES, old root eliminado, CI 2/2, rollback | No mantener `src/main.tsx` y `app/main.tsx` con dos arranques |
+| 60/60 | Limpieza, performance y aceptación física Samsung/iPhone/PC + offline 24/48/72 h | No marcar pruebas físicas sin realizarlas |
+
+## Métricas objetivas antes/después
+
+Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, módulos reales por carpeta, imports rotos, dependencias circulares, listeners por nombre, rutas `/api/*` y su contrato, nombres de assets Vite, workers cargados, orden CSS, batería CI y QA real. Un archivo más pequeño **no prueba por sí mismo** menos latencia o mejor batería.
+
+## Indicadores de cierre
+
+- `index.html` referencia **solo** `/src/app/main.tsx` y hay **un** `createRoot`, **un** registro SW, **un** propietario de navegación y **una** implementación de cada motor.
+- `src/main.tsx` antiguo, archivos raíz migrados y rutas viejas **desaparecen** sin dejar proxies ni duplicados.
+- Ningún feature importa rutas internas de otra feature ni existen dependencias circulares, cachés paralelas o módulos muertos.
+- Mantiene PWA original, sesiones, fotos/videos, modos offline, subida, borrado, restauración y experiencias Samsung/iPhone/PC.
+- Último corte CI aprobado y QA física documentada; comparar build y conservar rollback previo antes de publicar.
+
+## Enlaces de referencia dentro del repositorio
+
+- [Inventario inicial y mapa de migración](28-INVENTARIO-REACT-DEPENDENCIAS-Y-MAPA.md).
+- [Normas de propiedad React](../src/ARCHITECTURE.md).
+- [Plan CSS existente — no se reinicia](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md).
+
+**Regla de avance:** cada tarea se marca terminada únicamente cuando su acción y prueba específica constan en GitHub. Las fases no son promesas de publicación automática.

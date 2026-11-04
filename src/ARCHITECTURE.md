@@ -1,0 +1,29 @@
+# HAVANA CLOUD — CONTRATO CANÓNICO DE ARQUITECTURA REACT
+
+La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-PLAN-MAESTRO-HAVANA-CLOUD/27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md). Esta carpeta `src/` se modulariza **in situ** sobre la aplicación real, sin recrearla, duplicarla o cambiar su apariencia.
+
+## Únicos propietarios permitidos
+
+- **`app/main.tsx`**: arranque React y registro Service Worker una vez.
+- **`app/App.tsx`**: composición y coordinación superior, sin motores duplicados.
+- **`components/common/`**: piezas visuales compartidas. **`components/navigation/`**: navegación visual y decisión de Atrás.
+- **`features/gallery/`** álbumes/listas; **`features/viewer/`** visor/zoom; **`features/media/`** video/archivos.
+- **`features/profile/`** Perfil; **`features/trash/`** Papelera; **`features/ai/`** IA; **`features/duplicates/`** Duplicados.
+- **`features/offline/`** Smart Offline Sync, IndexedDB/Cache Storage; **`features/drive/`** cuentas/Google Drive.
+- **`hooks/`** reutilización real de hooks, sin listeners duplicados; **`services/`** API y diagnósticos transversales.
+- **`styles/`** CSS Samsung One UI ya ordenado; no se reestructura en esta fase.
+
+## Reglas operativas
+
+1. Una sola rama `main`, commits atómicos y CI 2/2; no nuevas ramas experimentales.
+2. No abrir carpetas mediante archivos vacíos ni dejar shims/reexports temporales o rutas `old/`.
+3. No importar internals de otro feature; compartir contratos mínimos por `services/` o componentes comunes.
+4. Cada módulo tiene propietario de estado, requests, timers, listeners, cache y cleanup. Una operación no vive simultáneamente en dos archivos.
+5. Preservar hook order/identidad, overlays y Android Atrás, rutas API, permisos, OAuth y contenido offline.
+6. El bootstrap real **aún permanece en `src/main.tsx`** hasta el corte que mueva atómicamente `App`, estilos e `index.html`. No inventar un `src/app/App.tsx` vacío.
+7. Cada ruta movida elimina la antigua dentro del mismo commit; se actualizan imports, fuentes de esbuild, tests de contratos y referencias relativas.
+8. `src/styles/` mantiene secuencia de importación idéntica a la aprobada para no variar la cascada One UI.
+9. El Worker y APK nativa NO se modifican por organización React; backend se audita por separado.
+10. Los avances del Plan Maestro React y CSS se contabilizan independientemente. Nunca afirmar QA física sin resultados del dispositivo.
+
+**Localización de fallos:** la pantalla o función determina el propietario; después se revisa el componente, su hook/servicio, su prueba y finalmente el CSS, en vez de buscar indiscriminadamente por todo `main.tsx`.
