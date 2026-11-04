@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia estable:** Cloudflare Worker **491**; Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado verificado actual:** **17/60 pasos** (01–15, 17 y 20). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
+**Estado verificado actual:** **20/60 pasos** (01–15, 17, 20, 28, 29 y 33). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -114,15 +114,15 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 
 - [ ] **26. Extraer `ViewerPhotoSurface` a `features/viewer/` sin cambiar gestos, zoom ni URLs.
 - [ ] **27. Separar estado/control del visor, overlays y pantalla completa conservando un historial único.
-- [ ] **28. Mantener caché de video, posters, formatos y diagnóstico en `features/media/` sin duplicar reproductores.
-- [ ] **29. Preservar Worker de IA y rutas relativas correctas tras mover componentes que lo invocan.
+- [x] **28. Mantener caché de video, posters, formatos y diagnóstico en `features/media/` sin duplicar reproductores.
+- [x] **29. Preservar Worker de IA y rutas relativas correctas tras mover componentes que lo invocan.
 - [ ] **30. Verificar foto/video real, zoom, scroll-snap, botón Atrás y recuperación de conexión; CI y QA física.
 
 ### Fase 07 — 07 · Perfil, Papelera, IA
 
 - [ ] **31. Mover la pantalla y tarjetas de Perfil a `features/profile/`; conservar sesión y cuotas.
 - [ ] **32. Mover lista, visor y confirmación de borrado definitivo a `features/trash/` sin cambiar endpoints.
-- [ ] **33. Trasladar búsqueda semántica/worker/fingerprints a `features/ai/` manteniendo su ciclo de vida.
+- [x] **33. Trasladar búsqueda semántica/worker/fingerprints a `features/ai/` manteniendo su ciclo de vida.
 - [ ] **34. Aislar gestión de duplicados en `features/duplicates/` sin alterar selección ni borrado.
 - [ ] **35. Revisar z-index, colores, fondo y navegación de los cuatro módulos con visual QA.
 
@@ -191,6 +191,16 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 **Procedimiento obligatorio de cada publicación:** cerrar diez pasos con evidencia y tests 2/2 SUCCESS; verificar el commit compilado, Worker y bindings, preservar un rollback real y promover al 100 % con comprobación de deployment activo. Registrar versión, SHA, fecha y estado de QA en el Plan Maestro. Los cambios de React deben preservar funciones, sesión, caché, Google Drive, Android y una única raíz; si CI o compatibilidad falla, **no publicar** y dejar el corte bloqueado hasta corregirlo.
 
 **Nota sobre evidencia física:** publicar una versión no equivale a certificar Samsung/iPhone ni la retención de 24/48/72 horas; mantener esas pruebas pendientes hasta comprobación real. Nunca borrar fotos, cachés ni reinstalar APK como requisito del corte.
+
+## Publicación del corte React 20/60 — aprobación técnica
+
+- **Pasos completados en este lote:** **28, 29 y 33**. Se preservaron las funciones originales y los dos workers de IA; los módulos de media, revisión IA, fingerprints y búsqueda semántica tienen ahora un propietario real en `features/`.
+- **Commit de código:** [634d358](https://github.com/Abnernoa97/havana-nice-cloud/commit/634d35808d481f6f43ddeb1d28384522fe2a07e3). **Siete archivos reubicados**, seis byte a byte idénticos; el componente SemanticSearch cambió únicamente importaciones relativas necesarias por nueva ubicación. Ninguna implementación antigua quedó en la raíz.
+- **Compuerta CI:** [41782539065](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41782539065) **2/2 SUCCESS** en `4f3e4a3`, **70/70 casos PWA**, regresión offline/Drive/cuotas y revisión visual sintética sin fallos. La comparación de `634d358` a `4f3e4a3` contiene **solo dos archivos de tests**, sin diferencias de código ejecutable.
+- **Compilación idéntica a la 491:** JS `index-C0mRYTXI.js`, CSS `index-C_0pl5JT.css`, IA `ai-similarity.worker-B7-tW2b8.js` y `semantic-search.worker-C24Axn1h.js`. Scripts Worker backend, bindings y compatibilidad comprobados iguales entre la versión 491 y la candidata 497.
+- [Informe completo del corte 20/60](31-REACT-CORTE-20-MEDIA-IA-Y-WORKERS.md).
+- **Publicación real prevista en este corte:** promover versión compilada 497 solo con rollback 491 disponible; documentar ID de deployment después de la comprobación al 100 %.
+- **QA física pendiente** Samsung/iPhone/escritorio y retención offline prolongada. La equivalencia de hashes verifica el contenido emitido, no el comportamiento de todos los dispositivos.
 
 ## Puertas de verificación por cada 10 pasos
 
