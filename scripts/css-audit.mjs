@@ -129,6 +129,19 @@ function declaredRules(file, css) {
   return rules;
 }
 
+// Specificity is a triage hint only: complex :is/:not/:has and CSS nesting
+// require computed-style/browser validation before any rule is deleted.
+function approximateSpecificity(selector) {
+  const cleaned = selector.replace(/:where\([^)]*\)/g, '').replace(/::[\w-]+/g, '');
+  const ids = (cleaned.match(/#[\w-]+/g) || []).length;
+  const classes = (cleaned.match(/\.[\w-]+/g) || []).length +
+    (cleaned.match(/\[[^\]]+\]/g) || []).length +
+    (cleaned.match(/:(?!:)[\w-]+/g) || []).length;
+  const elements = (cleaned.match(/(?:^|[\s>+~])(?:[a-zA-Z][\w-]*)(?=[\s.#[:>+~]|$)/g) || []).length +
+    (selector.match(/::[\w-]+/g) || []).length;
+  return [ids, classes, elements];
+}
+
 function repeatedSelectorCandidates(rules) {
   const grouped = new Map();
   for (const rule of rules) {
@@ -151,6 +164,7 @@ function repeatedSelectorCandidates(rules) {
       new Set(entries.map(x => x.value)).size > 1).map(([name]) => name);
     candidates.push({
       selector: matches[0].selector,
+      specificityHint: approximateSpecificity(matches[0].selector),
       scope: matches[0].scope,
       files,
       sharedPropertyCount: sharedProperties.length,

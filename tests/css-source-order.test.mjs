@@ -526,10 +526,13 @@ test('CSS ownership inventory covers every stylesheet without treating dynamic c
   assert.ok(report.selectorRuleCount > 550, 'The CSS audit must enumerate complete selector rules');
   assert.ok(report.repeatedSelectors.length > 15, 'Cross-file selector candidates must be visible');
   assert.ok(report.repeatedSelectors.some(x => x.differingValues.length), 'Actual CSS precedence differences must remain detectable');
+  assert.ok(report.repeatedSelectors.every(x => x.specificityHint.length === 3), 'Audit reports specificity triage hints');
   console.log('# Read-only CSS inventory: ' + report.cssFileCount + ' sheets, ' +
     report.runtimeSourceCount + ' runtime files, ' +
     report.uniqueClasses + ' distinct classes, ' + report.importantOverrides +
     ' important overrides; ' + report.selectorRuleCount + ' rules, ' +
-    report.repeatedSelectors.length + ' shared-selector candidates; ' + report.potentialOrphans.length +
+    report.repeatedSelectors.length + ' shared-selector candidates (' +
+    report.repeatedSelectors.filter(x => x.differingValues.length).length +
+    ' with different declarations); ' + report.potentialOrphans.length +
     ' names flagged for review only. No automatic selector deletions.');
 });
