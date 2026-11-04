@@ -1,6 +1,8 @@
 // HAVANA CLOUD — immutable React release boundaries against approved 40/60.
 // This checks actual Git blob identity, not timestamps or file naming guesses.
-// Any intentional API/Android release must update this independent baseline.
+// Any intentional API/Android/SW release must update this independent baseline.
+// Approved 2026-11-04: SW install now rejects incomplete upgrades and delays
+// skipWaiting until all entrypoint assets are verified; photo cache stays untouched.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -38,7 +40,7 @@ const expected={
   "public/icon.svg": "880cd4dcfcae9dce2e62cc720fefe34d9f41c0c0",
   "public/manifest.webmanifest": "fc0f7b4f469b0cb0534cf176258e8a9c267bce79",
   "public/privacy.html": "ad6f32891e79708832f609029839a378d28898c6",
-  "public/sw.js": "1c9380268e3765f50e718fc67e44a9201648be54",
+  "public/sw.js": "fd8b9d6b2e4f7bc030b2a47812cf2496c5c3dff9",
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
