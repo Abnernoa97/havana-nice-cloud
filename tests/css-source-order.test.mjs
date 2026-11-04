@@ -109,6 +109,13 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       assert.equal(segment.slice(edit.offset + edit.after.length, edit.offset + edit.after.length + edit.postAnchor.length), edit.postAnchor);
       segment = segment.slice(0, edit.offset) + edit.before + segment.slice(edit.offset + edit.after.length);
     }
+    // Preserve the exact pre-consolidation source for the historical approved
+    // digest. The two removed blocks are duplicated by earlier declarations
+    // in the SAME stylesheet; restoring them here is audit-only, not shipped.
+    if (path === 'src/styles/base/editorial-palette.css') {
+      segment = segment.replace("\n.minimalCloud,\n.shell,", "\nbody {\n  background: var(--hn-bg) !important;\n}\n\n.minimalCloud,\n.shell,");
+      segment = segment.replace("\n.nativeUploadBar b {", "\n.nativeUploadBar {\n  background: var(--hn-surface) !important;\n  border-color: var(--hn-line) !important;\n}\n\n.nativeUploadBar b {");
+    }
     return segment;
   }).join('');
   // Orphan class styles absent from all 52 PWA, Worker, Android and public runtime files.
@@ -504,6 +511,14 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
   assert.match(read('src/styles/ai/review-detail.css'), /\.aiReviewPrimary/);
   assert.match(read('src/styles/trash/gallery-engine.css'), /\.trashGalleryScreen/);
   assert.match(read('src/styles/duplicates/mobile-layout.css'), /DUPLICATES MOBILE LAYOUT FIX/);
+});
+
+test('Base palette has no repeated equivalent background and upload-bar rules', () => {
+  const palette = read('src/styles/base/editorial-palette.css');
+  assert.match(palette, /html,\\nbody,\\n#root \\{\\n  background: var\\(--hn-bg\\) !important;/);
+  assert.doesNotMatch(palette, /\\nbody \\{\\n  background: var\\(--hn-bg\\) !important;\\n\\}/);
+  assert.match(palette, /\\.nativeUploadBar,\\n\\.fabMenu \\{/);
+  assert.doesNotMatch(palette, /\\n\\.nativeUploadBar \\{\\n  background: var\\(--hn-surface\\) !important;/);
 });
 
 test('Every CSS file imported by the PWA exists exactly once and only from the recorded source order', () => {

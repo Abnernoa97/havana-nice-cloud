@@ -22,10 +22,6 @@ body,
   color: var(--hn-text) !important;
 }
 
-body {
-  background: var(--hn-bg) !important;
-}
-
 .minimalCloud,
 .shell,
 .gate,
@@ -161,11 +157,6 @@ article,
   background: var(--hn-surface) !important;
   border-color: var(--hn-line) !important;
   color: var(--hn-text) !important;
-}
-
-.nativeUploadBar {
-  background: var(--hn-surface) !important;
-  border-color: var(--hn-line) !important;
 }
 
 .nativeUploadBar b {
