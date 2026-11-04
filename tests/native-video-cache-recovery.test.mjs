@@ -72,6 +72,6 @@ assert(worker.includes('url.pathname.match(/^\\/api\\/media\\/([^/]+)\\/content$
 assert(worker.includes('media.remoteId'));
 assert(worker.includes('url.searchParams.get(\'download\') === \'1\''),'original download remains separate');
 // The change must NEVER contain a media write/delete, conversion or upload.
-const helper=readFileSync('src/native-video-cache-recovery.ts','utf8');
+const helper=readFileSync('src/features/media/native-video-cache-recovery.ts','utf8');
 assert(!/fetch\s*\(|CacheStorage|caches\.delete|\.delete\(|ffmpeg|transcod|drive\.files\.update/i.test(helper));
 console.log('PASS: URL-scope, offline-to-online recovery, exact legacy case, stable cache key, 32-item bound, original media preservation.');

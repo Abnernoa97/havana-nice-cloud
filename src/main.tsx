@@ -38,7 +38,7 @@ import './styles/offline/profile.css';
 import './styles/gallery/one-ui.css';
 import './styles/media/one-ui-viewer-feedback.css';
 import './styles/ai/review.css';
-import SemanticSearch, { clearSemanticSearchIndex } from './SemanticSearch';
+import SemanticSearch, { clearSemanticSearchIndex } from './features/ai/SemanticSearch';
 import CloudflareUsage from './CloudflareUsage';
 import { formatStorage, formatFileSize, formatReclaimableSpace, validateMediaMutationBatch, formatDuration } from './features/media/utilities';
 import PublicInfoPage, { type PublicPage } from './PublicInfoPage';
@@ -52,12 +52,12 @@ import { shouldCloseViewerOnHistoryChange } from './components/navigation/histor
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from './features/gallery/drag-order';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from './features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation } from './features/gallery/paths';
-import { hexHammingDistance, buildAiQualityItems, suggestSimilarReviewPhoto } from './ai-review-pure';
-import { loadAiVisualCache, saveAiVisualCache, type AiVisualFingerprint } from './ai-fingerprint-cache';
+import { hexHammingDistance, buildAiQualityItems, suggestSimilarReviewPhoto } from './features/ai/review-pure';
+import { loadAiVisualCache, saveAiVisualCache, type AiVisualFingerprint } from './features/ai/fingerprint-cache';
 import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
 import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
-import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from './native-video-cache-recovery';
-import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from './video-web-probe';
+import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from './features/media/native-video-cache-recovery';
+import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from './features/media/video-web-probe';
 import { observeGalleryMediaResources } from './services/gallery-resource-telemetry';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './services/cloud-diagnostics';
 import {
@@ -244,7 +244,7 @@ function analyzeThumbnailInWorker(image: Blob): Promise<AiThumbnailMetrics | nul
   if (aiFingerprintWorkerUnavailable || typeof Worker === 'undefined') return Promise.resolve(null);
   try {
     if (!aiFingerprintWorker) {
-      const worker = new Worker(new URL('./ai-similarity.worker.ts', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./features/ai/ai-similarity.worker.ts', import.meta.url), { type: 'module' });
       worker.onerror = () => stopAiFingerprintWorker();
       worker.onmessage = (event: MessageEvent<{
         type?: string;
@@ -555,7 +555,7 @@ async function buildAiSimilarGroupsInBackground(
     const groups = await new Promise<Array<{ id: string; similarity: number; keys: string[] }>>(
       (resolve, reject) => {
         const worker = new Worker(
-          new URL('./ai-similarity.worker.ts', import.meta.url),
+          new URL('./features/ai/ai-similarity.worker.ts', import.meta.url),
           { type: 'module' },
         );
         const timeout = window.setTimeout(() => {

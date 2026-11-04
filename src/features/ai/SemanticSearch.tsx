@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { canAutoSyncOnWifi } from './offline';
-import { recordCloudActivity, type CloudOperation } from './services/cloud-activity';
-import { recordDiagnosticAction } from './services/cloud-diagnostics';
-import './styles/ai/semantic-search.css';
+import { canAutoSyncOnWifi } from '../../offline';
+import { recordCloudActivity, type CloudOperation } from '../../services/cloud-activity';
+import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
+import '../../styles/ai/semantic-search.css';
 
 interface SearchMedia {
   key: string; name: string; mimeType: string; size: number;

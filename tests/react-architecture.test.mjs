@@ -48,7 +48,7 @@ test('transition retains one real bootstrap and all 38 approved CSS imports in e
   assert.equal((main.match(/^import '\.\/styles\/[^']+\.css';$/gm) || []).length, 38, 'Do not drop or reorder CSS during React migration');
   assert.equal((main.match(/addEventListener\(['"]popstate['"]/g) || []).length, 1, 'Single browser back owner');
   assert.equal((main.match(/removeEventListener\(['"]popstate['"]/g) || []).length, 1, 'Single back cleanup');
-  assert.equal((main.match(/new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2, 'AI worker relative sources intact');
+  assert.equal((main.match(/new URL\('\.\/features\/ai\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2, 'AI worker relative sources intact');
   assert.equal(existsSync(resolve(root, 'src/app/main.tsx')), false, 'Do not create duplicate bootstrap placeholders');
   assert.equal(existsSync(resolve(root, 'src/app/App.tsx')), false, 'Do not fake the App extraction with a stub');
 });
@@ -74,4 +74,29 @@ test('service owners keep a single diagnostics, counters and resource observer i
   assert.ok(main.includes("from './services/gallery-resource-telemetry'"));
   assert.equal((main.match(/\bobserveGalleryMediaResources\(/g) || []).length, 1, 'Only one resource observer instance');
   assert.equal((main.match(/\binstallCloudDiagnostics\(/g) || []).length, 1, 'Only one diagnostics installation');
+});
+
+test('one real AI feature owns semantic search, inference workers and pure review helpers', () => {
+  const relocations = [
+    ['src/SemanticSearch.tsx', 'src/features/ai/SemanticSearch.tsx'],
+    ['src/semantic-search.worker.ts', 'src/features/ai/semantic-search.worker.ts'],
+    ['src/ai-similarity.worker.ts', 'src/features/ai/ai-similarity.worker.ts'],
+    ['src/ai-review-pure.ts', 'src/features/ai/review-pure.ts'],
+    ['src/ai-fingerprint-cache.ts', 'src/features/ai/fingerprint-cache.ts'],
+    ['src/native-video-cache-recovery.ts', 'src/features/media/native-video-cache-recovery.ts'],
+    ['src/video-web-probe.ts', 'src/features/media/video-web-probe.ts'],
+  ];
+  for (const [oldPath, newPath] of relocations) {
+    assert.equal(existsSync(resolve(root, oldPath)), false, 'Old duplicate must be gone: ' + oldPath);
+    assert.equal(existsSync(resolve(root, newPath)), true, 'Missing canonical owner: ' + newPath);
+    assert.doesNotMatch(read(newPath), /^export \* from /m, 'No wrapper allowed');
+  }
+  const semantic = read('src/features/ai/SemanticSearch.tsx');
+  assert.ok(main.includes("from './features/ai/SemanticSearch'"));
+  assert.ok(semantic.includes("new URL('./semantic-search.worker.ts', import.meta.url)"));
+  assert.ok(semantic.includes("from '../../offline'"));
+  assert.ok(semantic.includes("import '../../styles/ai/semantic-search.css'"));
+  assert.equal((main.match(/new URL\('\.\/features\/ai\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
+  assert.ok(read('src/features/ai/semantic-search.worker.ts').includes("const DB_NAME = 'hn_semantic_visual_search_v1'"));
+  assert.ok(read('src/features/media/native-video-cache-recovery.ts').includes('HavanaNative'));
 });

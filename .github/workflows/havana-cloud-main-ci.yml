@@ -53,9 +53,9 @@ jobs:
       - name: Compile pure gallery catalog helpers for isolated tests
         run: ./node_modules/.bin/esbuild src/features/gallery/catalog.ts --bundle --platform=node --format=esm --outfile=src/gallery-catalog-pure-test-build.mjs
       - name: Compile pure AI review helpers for synthetic tests
-        run: ./node_modules/.bin/esbuild src/ai-review-pure.ts --bundle --platform=node --format=esm --outfile=src/ai-review-pure-test-build.mjs
+        run: ./node_modules/.bin/esbuild src/features/ai/review-pure.ts --bundle --platform=node --format=esm --outfile=src/ai-review-pure-test-build.mjs
       - name: Compile AI fingerprint cache for isolated persistence regression
-        run: ./node_modules/.bin/esbuild src/ai-fingerprint-cache.ts --bundle --platform=node --format=esm --outfile=src/ai-fingerprint-cache-test-build.mjs
+        run: ./node_modules/.bin/esbuild src/features/ai/fingerprint-cache.ts --bundle --platform=node --format=esm --outfile=src/ai-fingerprint-cache-test-build.mjs
       - name: Compile pure gallery path labels for isolated tests
         run: ./node_modules/.bin/esbuild src/features/gallery/paths.ts --bundle --platform=node --format=esm --outfile=src/gallery-paths-test-build.mjs
       - name: Compile canonical navigation history decision for isolated tests
@@ -106,8 +106,8 @@ jobs:
             "src/offline-sync-coordination.ts:src/offline-sync-coordination-test-build.mjs" \
             "src/services/cloud-diagnostics.ts:src/cloud-diagnostics-test-build.mjs" \
             "src/services/cloud-activity.ts:src/cloud-activity-test-build.mjs" \
-            "src/video-web-probe.ts:src/video-web-probe-test-build.mjs" \
-            "src/native-video-cache-recovery.ts:src/native-video-cache-recovery-test-build.mjs"; do
+            "src/features/media/video-web-probe.ts:src/video-web-probe-test-build.mjs" \
+            "src/features/media/native-video-cache-recovery.ts:src/native-video-cache-recovery-test-build.mjs"; do
             source="${item%%:*}"
             dest="${item#*:}"
             test -f "$source"
