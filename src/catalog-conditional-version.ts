@@ -55,6 +55,8 @@ export function hasReadableCatalogShape(payload: unknown): boolean {
     if (!item || typeof item !== 'object' ||
         typeof item.key !== 'string' || !item.key ||
         mediaIds.has(item.key)) return false;
+    if ('accountId' in item &&
+        (typeof item.accountId !== 'string' || !item.accountId)) return false;
     mediaIds.add(item.key);
   }
   return true;
@@ -75,7 +77,8 @@ export function hasVerifiedBootstrapCatalog(payload: unknown, etag: string | nul
   // attestation and exact list counts still certify that full response. Never
   // invent an ETag: without a response header the next load re-fetches 200
   // instead of skipping verification with a 304.
-  if (etag && etag.replace(/^W\\//, '') !== '"hn-catalog-' + proof.revision + '"') return false;
+  const normalizedEtag = etag?.startsWith('W/') ? etag.slice(2) : etag;
+  if (normalizedEtag && normalizedEtag !== '"hn-catalog-' + proof.revision + '"') return false;
   if (proof.accounts !== data.accounts.length ||
       proof.folders !== data.folders.length ||
       proof.items !== data.items.length) return false;
