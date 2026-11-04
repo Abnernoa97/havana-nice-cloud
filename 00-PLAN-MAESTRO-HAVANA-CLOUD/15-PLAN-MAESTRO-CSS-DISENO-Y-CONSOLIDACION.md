@@ -101,6 +101,15 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - **Publicación por bloques:** se autoriza evaluar el despliegue del código verificado como corte 30 solo si Build Cloudflare y Worker bindings coinciden con el candidato de CI y existe rollback. Registrar el ID de versión/deployment una vez publicado.
 - **QA físico pendiente**: Samsung/Android 1.1.13, iPhone PWA, escritorio, 24/48/72 h offline. No declarar 30 pasos como aceptación física final del paquete CSS.
 
+## CORTE CSS 030 PUBLICADO · HAVANA CLOUD 470
+
+- **Producción confirmada:** Worker **470 al 100 %** (Cloudflare deployment `eb393ad1-2202-40a9-83fc-785e9703ae38`, 2026-11-04T03:07:32Z).
+- **Build Cloudflare** `success` compilado desde commit `6ecf0a24c1f3591d66e8c15f6eee47245fece914`. **GitHub CI de aprobación** [41764722127](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41764722127) en `4bb33efbe8d939e1aacddfff510c8747590f188d` **2/2 SUCCESS**. La comparación entre ambos commits confirma que solo cambió `tests/css-source-order.test.mjs`; el código ejecutable y CSS es idéntico.
+- **Backend/DO intactos:** mismo `script.etag`, bindings y compatibilidad que Worker **469**. **Rollback preparado: 469** (`e8d40643-ac43-46ec-9400-a43ed5937c3d`).
+- **Resultado material:** se retiraron dos bloques CSS redundantemente declarados dentro del tema base; reducción medida de 139.49 a 139.29 KB del CSS compilado (gzip 24.93 a 24.91 KB). No se elimina el CSS One UI ni las reglas específicas de galerías.
+- **Pruebas físicas pendientes:** confirmar galería, visor, Android Atrás, perfil, papelera, IA, Drive, Smart Offline Sync, modo avión y regreso de conexión en Samsung, iPhone PWA y computadora. Sin borrar cachés, fotos ni APK.
+- **Siguiente corte 040/060:** abordar consolidación de selectores cruzados y capas de galería solo con equivalencia computada y física. **No declarar resuelta la retención offline de 24/48/72 horas**.
+
 ## Checklist de ejecución (60 pasos)
 
 ## FASE 01 · Base, alcance y protección
