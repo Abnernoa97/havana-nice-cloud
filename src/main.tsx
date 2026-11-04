@@ -55,6 +55,8 @@ import GalleryAlbumList from './features/gallery/GalleryAlbumList';
 import GalleryGrid from './features/gallery/GalleryGrid';
 import MoveMediaSheet from './features/gallery/MoveMediaSheet';
 import FolderActionSheet from './features/gallery/FolderActionSheet';
+import CloudBottomDock from './components/navigation/CloudBottomDock';
+import CloudStatus from './components/common/CloudStatus';
 import GalleryPlusMenu from './features/gallery/GalleryPlusMenu';
 import CreateFolderSheet from './features/gallery/CreateFolderSheet';
 import DeleteMediaSheet from './features/gallery/DeleteMediaSheet';
@@ -5517,25 +5519,25 @@ function App() {
       )}
 
       {nativeUploadStatus?.error && !nativeUploadStatus.active && (
-        <div className="status error">{nativeUploadStatus.error}</div>
+        <CloudStatus variant="error">{nativeUploadStatus.error}</CloudStatus>
       )}
       {offlineMode && (
-        <div className="status success">
+        <CloudStatus variant="success">
           Biblioteca local · mostrando fotos guardadas mientras se recupera el acceso a HAVANA CLOUD
           {offlineConnectionInfo && (
             <small style={{display:'block', marginTop:6}} role="status">Conexión privada: {offlineConnectionInfo}</small>
           )}
-        </div>
+        </CloudStatus>
       )}
 
       {oauthMessage === 'connected' && (
-        <div className="status success">Google Drive conectado · preparando tus fotos y videos…</div>
+        <CloudStatus variant="success">Google Drive conectado · preparando tus fotos y videos…</CloudStatus>
       )}
       {driveSyncing && !driveSyncAutomaticRef.current && (
-        <div className="status success">Sincronizando Google Drive · {driveSyncText || 'buscando fotos y videos…'}</div>
+        <CloudStatus variant="success">Sincronizando Google Drive · {driveSyncText || 'buscando fotos y videos…'}</CloudStatus>
       )}
       {oauthMessage === 'error' && (
-        <div className="status error">La conexión con Google Drive falló. Intenta de nuevo.</div>
+        <CloudStatus variant="error">La conexión con Google Drive falló. Intenta de nuevo.</CloudStatus>
       )}
 
       <header className="galleryHeader">
@@ -5942,53 +5944,32 @@ function App() {
         />
       )}
 
-      <nav className="bottomDock" aria-label="Navegación principal">
-        <button
-          className="dockItem"
-          onClick={() => {
-            hidePlusMenuWithoutNavigation();
-            if (showStorageInfo) {
-              closeHistoryLayer('hnProfile', () => setShowStorageInfo(false));
-            } else {
-              setShowStorageInfo(true);
-            }
-          }}
-          aria-label="Perfil y almacenamiento"
-        >
-          <span className="dockIcon" aria-hidden="true">○</span>
-          <small>PERFIL</small>
-        </button>
-
-        <button
-          className={`dockAdd ${showPlusMenu ? 'open' : ''}`}
-          onClick={() => {
-            if (showPlusMenu) {
-              closeHistoryLayer('hnPlus', () => setShowPlusMenu(false));
-            } else {
-              setShowPlusMenu(true);
-            }
-          }}
-          aria-label="Crear carpeta o subir foto y video"
-        >
-          +
-        </button>
-
-        <button
-          className="dockItem"
-          onClick={() => {
-            hidePlusMenuWithoutNavigation();
-            if (showAiPanel) {
-              closeHistoryLayer('hnAi', () => setShowAiPanel(false));
-            } else {
-              setShowAiPanel(true);
-            }
-          }}
-          aria-label="IA"
-        >
-          <span className="dockIcon dockAi" aria-hidden="true">✦</span>
-          <small>IA</small>
-        </button>
-      </nav>
+      <CloudBottomDock
+        plusOpen={showPlusMenu}
+        onProfile={() => {
+          hidePlusMenuWithoutNavigation();
+          if (showStorageInfo) {
+            closeHistoryLayer('hnProfile', () => setShowStorageInfo(false));
+          } else {
+            setShowStorageInfo(true);
+          }
+        }}
+        onPlus={() => {
+          if (showPlusMenu) {
+            closeHistoryLayer('hnPlus', () => setShowPlusMenu(false));
+          } else {
+            setShowPlusMenu(true);
+          }
+        }}
+        onAi={() => {
+          hidePlusMenuWithoutNavigation();
+          if (showAiPanel) {
+            closeHistoryLayer('hnAi', () => setShowAiPanel(false));
+          } else {
+            setShowAiPanel(true);
+          }
+        }}
+      />
 
       {showCreateFolder && (
         <CreateFolderSheet

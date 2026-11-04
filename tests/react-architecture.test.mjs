@@ -240,3 +240,18 @@ test('canonical gallery plus, creation and selection delete dialogs own all form
   assert.match(main,/onSubmit=\{createFolder\}/);
   assert.doesNotMatch(plus+create+deletion,/\bfetch\(|history\.|localStorage|addEventListener\(/);
 });
+
+test('canonical bottom dock and actually reused status component retain original DOM', () => {
+  const dock=read('src/components/navigation/CloudBottomDock.tsx');
+  const status=read('src/components/common/CloudStatus.tsx');
+  assert.equal((main.match(/<CloudBottomDock\b/g)||[]).length,1);
+  assert.equal((main.match(/<CloudStatus\b/g)||[]).length,5);
+  assert.equal((main.match(/<nav className="bottomDock"/g)||[]).length,0);
+  assert.equal((dock.match(/<nav className="bottomDock"/g)||[]).length,1);
+  for(const x of ['dockItem','dockAdd','dockAi','onClick={onProfile}','onClick={onPlus}','onClick={onAi}']) assert.ok(dock.includes(x),x);
+  assert.match(status,/className=\{\`status \$\{variant\}\`\}/);
+  assert.match(main,/closeHistoryLayer\('hnProfile'/);
+  assert.match(main,/closeHistoryLayer\('hnPlus'/);
+  assert.match(main,/closeHistoryLayer\('hnAi'/);
+  assert.doesNotMatch(dock+status,/window\.history|fetch\(|addEventListener\(|setTimeout\(/);
+});

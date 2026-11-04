@@ -312,3 +312,9 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - **CI:** primer corte [41790076836](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41790076836) **2/2 SUCCESS, 76/76 pruebas PWA**; cierre [41790427801](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41790427801) **2/2 SUCCESS, 77/77 pruebas PWA** y regresión offline/Drive/cuotas, compilación frontend/backend y CSS visual sintética aprobadas.
 - **Métricas:** `src/main.tsx` de 8,232 a **7,942 líneas** (−290, al extraer JSX y responsabilidades), sin afirmar mejoría de carga; CSS `index-C_0pl5JT.css` hash conservado, JS de nuevo empaquetado `index-BVqdfJTB.js` (447.50 KB / 132.54 gzip).
 - **Producción NO DEPLOY:** Worker 497 sigue como última versión publicada verificada; Android 1.1.13 intacto. QA física Samsung/iPhone y retención offline 24/48/72 h no se certifican desde CI. **Próximo paso 24: trasladar y comprobar motor de drag/drop/reordenamiento sin duplicaciones**. Próximo corte de publicación: 30/60.
+
+## React · Extracción de controles compartidos y navegación · pendiente CI
+
+- **39:** `src/components/navigation/CloudBottomDock.tsx` contiene el `nav.bottomDock` real, con iconos, clases, etiquetas y orden originales; App conserva todos los callbacks y único historial.
+- **38:** `src/components/common/CloudStatus.tsx` tiene **cinco consumidores reales** en la shell (errores de subida nativa, aviso offline y tres avisos Drive). Es un componente verdaderamente compartido, no una carpeta vacía ni un shim.
+- Las dos extracciones retiran sus implementaciones JSX previas de `src/main.tsx`. El contador no se cambia hasta CI verde y evidencia de regresiones.
