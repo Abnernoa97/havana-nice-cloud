@@ -880,7 +880,7 @@ test('CSS ownership inventory covers every stylesheet without treating dynamic c
   assert.deepEqual(report.obsoletePatchCssFiles, [], 'No retired CSS generations, final-fix sheets or legacy override copies');
   assert.deepEqual(report.missingReferencedCssFiles, [], 'No import may reference a removed CSS sheet');
   assert.deepEqual(report.unreferencedCssFiles, [], 'Every retained stylesheet must have a verified consumer');
-  assert.equal(report.cssFileCount, 42, 'Forty-one owned internal sheets and the one public HTML CSS exception');
+  assert.equal(report.cssFileCount, 41, 'Forty internal sheets and the one public HTML CSS exception');
   assert.ok(cssPaths.every(path => !/core-polish-0[23]\.css|list-trash\.css/.test(path)),
     'Removed historic CSS filenames must not reappear as imported override layers');
   assert.ok(report.repeatedSelectors.every(x => x.specificityHint.length === 3), 'Audit reports specificity triage hints');
