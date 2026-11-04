@@ -1,5 +1,13 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## NUEVO PLAN MAESTRO REACT — CORTE 010/060 VERIFICADO (12/60 DE AVANCE)
+
+- [Plan Maestro React de 60 pasos](27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md) y [mapa real de dependencias](28-INVENTARIO-REACT-DEPENDENCIAS-Y-MAPA.md). La estructura destino `app / components / features / hooks / services / styles` queda **establecida**, no se fingen carpetas aún sin código.
+- **Primera migración real en `main`**: `src/gallery-paths.ts` → `src/features/gallery/paths.ts` y `src/navigation-history.ts` → `src/components/navigation/history.ts`. Se eliminaron orígenes, se conservaron blobs originales y se actualizaron imports/CI/tests sin proxies.
+- [CI 41779141564](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41779141564) **2/2 SUCCESS, 67 pruebas PWA**, JS/CSS/worker AI compilados con **hash idéntico** al baseline.
+- [Reporte React 10](29-CORTE-10-REACT-PRIMERA-MIGRACION.md). **Estado 12/60** (diez pasos de auditoría más dos pasos de módulos puros). `src/main.tsx` todavía se migrará en fases posteriores; no se ha declarado organizado al 100 %.
+- **Producción Cloudflare Worker 491 sigue al 100 %**; sin nuevo despliegue, sin tocar API/Worker, Google Drive, SW, caché, APK Android instalada 1.1.13 ni datos. El plan CSS permanece independiente en 50/60.
+
 ## CORTE 050/060 — CSS Y DISEÑO — HAVANA CLOUD 491
 
 - **Plan Maestro CSS: 50/60 pasos técnicos acreditados**. Los diez restantes requieren QA física y análisis de coincidencias de reglas antes del cierre. [Checklist actualizado](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md) e [informe del corte 50](25-CORTE-50-TOKENS-CONTROLES-VISOR-Y-LIMPIEZA.md).

@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia estable:** Cloudflare Worker **491**; Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado inicial:** 6/60 pasos de auditoría comprobados, **ninguna migración de `App.tsx` declarada completa**. Cada casilla exige evidencia. El recuento se actualiza al terminar la acción, no antes.
+**Estado verificado al primer corte:** **12/60 pasos** (01–10 y 12, 14). **Primera migración de módulos puros ya aprobada**, sin mover aún `App.tsx`. Cada casilla exige evidencia. El recuento se actualiza al terminar la acción, no antes.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -81,17 +81,17 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 ### Fase 02 — 02 · Protección y reglas de migración
 
 - [x] **06. Registrar CI base aprobada, cobertura de React/Worker/offline y bundle antes de mover código.
-- [ ] **07. Crear prueba de arquitectura que compruebe propietarios, bootstrap único y ausencia de rutas antiguas una vez migradas.
-- [ ] **08. Construir matriz de dependencias internas y consumidores de cada archivo candidato; incluir tests/workflows.
-- [ ] **09. Establecer métricas base: tamaño del `main.tsx`, bundle, listeners, imports y render de Galería/Visor.
-- [ ] **10. Validar la primera migración de módulos puros con CI 2/2 y documentar el corte 10 sin despliegue automático.
+- [x] **07. Crear prueba de arquitectura que compruebe propietarios, bootstrap único y ausencia de rutas antiguas una vez migradas.
+- [x] **08. Construir matriz de dependencias internas y consumidores de cada archivo candidato; incluir tests/workflows.
+- [x] **09. Establecer métricas base: tamaño del `main.tsx`, bundle, listeners, imports y render de Galería/Visor.
+- [x] **10. Validar la primera migración de módulos puros con CI 2/2 y documentar el corte 10 sin despliegue automático.
 
 ### Fase 03 — 03 · Galería y navegación puras
 
 - [ ] **11. Trasladar el catálogo puro de Galería a `features/gallery/`, sin reescribir algoritmos.
-- [ ] **12. Trasladar rutas y etiquetas de álbum/Drive a `features/gallery/` preservando salida exacta.
+- [x] **12. Trasladar rutas y etiquetas de álbum/Drive a `features/gallery/` preservando salida exacta.
 - [ ] **13. Trasladar ordenamiento de carpetas y drag puro al dueño Galería.
-- [ ] **14. Ubicar la decisión canónica del historial en `components/navigation/`, sin añadir listeners.
+- [x] **14. Ubicar la decisión canónica del historial en `components/navigation/`, sin añadir listeners.
 - [ ] **15. Mover utilidades de formato/media a `features/media/` con test de valores idénticos.
 
 ### Fase 04 — 04 · Servicios, estado compartido y hooks
@@ -166,6 +166,15 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 - [ ] **59. Actualizar documentación, inventario y métricas; revisar ramas Android/PR como proyecto separado.
 - [ ] **60. Cerrar 60/60 solo tras CI, aceptación física y offline prolongado verificados; registrar rollback.
 
+## Primer corte técnico registrado · 10/60 cerrado, avance general 12/60
+
+- GitHub commit ejecutable **`973ff22eff1c9ac7d3c22659354a7fe21212c0cc`**: los módulos `gallery-paths` y `navigation-history` se trasladaron sin cambiar contenido ni crear adaptadores antiguos.
+- **Mismo SHA Git blob** en ambas rutas nuevas; imports, tests y fuentes `esbuild` cambiados en un único commit con eliminación de las antiguas.
+- **GitHub Actions [41779141564](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41779141564) 2/2 SUCCESS**, **67/67 pruebas PWA** y suite histórica offline/Drive/cuotas aprobada.
+- **Paridad de build exacta frente a CI anterior:** `index-C0mRYTXI.js` (444.86 KB / 131.16 gzip), `index-C_0pl5JT.css` (138.31 KB / 24.95 gzip) y `ai-similarity.worker-B7-tW2b8.js` mantienen **los mismos nombres y hashes**.
+- **Producción verificada:** Cloudflare Worker **491 al 100 %**; no se hizo despliegue por cambios de rutas ni documentos. Android 1.1.13, SW, caché y Worker intactos.
+- El estado es **12/60** porque se cerraron los pasos de preparación 07–10 y también los primeros movimientos puros 12 y 14, en orden de riesgo. El paso 11 sigue abierto: catálogo puro aún no trasladado.
+- [Reporte del corte React 10 y primera migración](29-CORTE-10-REACT-PRIMERA-MIGRACION.md).
 ## Puertas de verificación por cada 10 pasos
 
 | Corte | Resultado obligatorio | Prohibición |
