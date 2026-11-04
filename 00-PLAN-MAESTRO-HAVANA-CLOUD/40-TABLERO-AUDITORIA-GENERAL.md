@@ -7,14 +7,14 @@
 
 ## Progreso verificado
 
-**21/30 acciones cerradas (70.0 %). 9 pendientes.** Esto mide el checklist de esta auditoría, **no** el grado de perfección de toda la aplicación.
+**23/30 acciones cerradas (76.7 %). 7 pendientes.** Esto mide el checklist de esta auditoría, **no** el grado de perfección de toda la aplicación.
 
 | Bloque | Cierre | Progreso |
 |---|---:|---|
 | A · Base estable | 5/5 | █████ |
 | B · Residuos y dependencias | 5/5 | █████ |
 | C · Cachés y Offline | 4/5 | ████░ |
-| D · React y CSS | 1/5 | █░░░░ |
+| D · React y CSS | 3/5 | ███░░ |
 | E · Worker y Android | 4/5 | ████░ |
 | F · Aceptación final | 2/5 | ██░░░ |
 
@@ -69,9 +69,9 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 ## D · REACT Y CSS
 
 - [x] **16. Inventariar dueños de estado, hooks, efectos, red y navegación dentro de `App.tsx`.** ✅ CERRADO (mapa, sin migración) — raíz de estados y sesiones `App.tsx`; `app/main.tsx` inicia React y SW; navegación `components/navigation`; Galería/Visor/Perfil/Papelera/IA/Duplicados/Drive/Offline en `features`; lectura de fotos `hooks/useLocalPhotoReadAccess`; servicios de llamadas/diagnósticos en `services`. En `App.tsx` siguen coordinación y efectos de sesión, arrastre, subidas, historial, Drive/Offline. Los movimientos efectivos están pendientes #17–#19. [App](../src/app/App.tsx), [contrato](../src/ARCHITECTURE.md), [auditor de imports](../scripts/react-import-audit.mjs).
-- [ ] **17. Separar coordinación de Galería, Visor y navegación en propietarios definitivos.** ⬜ PENDIENTE — Pendiente: migración mínima y reversibilidad
-- [ ] **18. Separar coordinación de Perfil, Papelera, Duplicados e IA sin JSX repetido.** ⬜ PENDIENTE — Pendiente: contratos y snapshots
-- [ ] **19. Separar coordinación de Offline, Google Drive y solicitudes sin segundo motor.** ⬜ PENDIENTE — Pendiente: misma sesión, claves y cachés
+- [x] **17. Separar coordinación de Galería, Visor y navegación en propietarios definitivos.** ✅ CERRADO (separación estructural, no QA física) — Galería: `GalleryGrid`, `useGalleryVirtualWindow` con medición y limpieza de listeners; Visor: `useViewerState`, `useViewerAutoHideControls` (1700 ms), `ViewerPhotoSurface`; navegación: `components/navigation/history.ts` único generador puro de estados, el `popstate` permanece únicamente en App para coordinar pantallas. Se verificó la equivalencia de marcadores, incl. `hnAiReview: false` y rollback. [CI 41932277459](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41932277459) 2/2, 106 pruebas de React/regresión, 131 extendidas, todas aprobadas. Sin cambio visual intencional; QA física pendiente #29.
+- [x] **18. Separar coordinación de Perfil, Papelera, Duplicados e IA sin JSX repetido.** ✅ CERRADO (propietarios estructurales) — Perfil: `ProfileScreenFrame`, paneles y `useInstallHelp`; Papelera: `TrashMediaList`, `TrashViewer`, `TrashPermanentSheet`, `useTrashState`; Duplicados: `DuplicatesScreen`, `useDuplicatesState`; IA: `SemanticSearch`, módulos y `useAiState`. Un solo estado por función, sin solicitudes ni motores en hooks de UI; App conserva la coordinación compartida de mutaciones para no duplicarla. [Pruebas de arquitectura](../tests/react-architecture.test.mjs), [CI 41932277459](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41932277459) 2/2; no se borraron datos ni se creó segunda raíz React.
+- [ ] **19. Separar coordinación de Offline, Google Drive y solicitudes sin segundo motor.** ⬜ PARCIAL — los estados/cancelaciones/recibos de Offline y la lectura de resumen están ahora en `useOfflineRuntimeState` y el cliente paginado `/api/google/sync` está en `features/drive/fetchSyncPage.ts`, conservando 30 s, un reintento, espera de 700 ms y la sesión original. [CI 41932277459](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41932277459) 2/2. **Pendiente:** separar con seguridad la coordinación de `syncGoogleDrives` y `synchronizeOfflinePhotos` que aún reside en App, sin cambiar escrituras y verificaciones de catálogo. No marcar cerrada prematuramente.
 - [ ] **20. Consolidar CSS verdaderamente redundante y certificar visual One UI sin alterar resultados.** ⬜ PENDIENTE — Pendiente: contraste de estilos y dispositivos
 
 ## E · WORKER Y ANDROID
@@ -110,6 +110,8 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 
 ## Última actividad
 
+- **2026-11-04 · 23/30, cambios en main sin deploy:** #17 y #18 cerradas con propietarios de estado y presentación únicos y pruebas de historia y scrolling. #19 avanzó al mover lectura Offline y solicitud Drive a sus propietarios, pero los coordinadores compartidos aún no se migraron. [CI 41932277459](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41932277459): 2/2 SUCCESS, 106 pruebas de regresión y 131 extendidas sin fallos. **Worker 568 permanece como producción, 564 rollback; Android 1.1.13 intacto.**
+
 - **2026-11-04 · 21/30, solo GitHub:** #23 corregida miniatura antigua tras cambio de Drive con clave de caché versionada. También se extrajo la ventana virtual de Galería a `features/gallery/useGalleryVirtualWindow.ts` y el timeout del Visor a `features/viewer/useViewerAutoHideControls.ts` (**#17 parcial, no cerrada todavía**). [CI 41929478386](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41929478386) 2/2 SUCCESS, 131 pruebas extendidas. **Sin nuevo despliegue; producción permanece Worker 568.**
 
 - **2026-11-04 · SEGUNDO CORTE PUBLICADO, 22:45:57 UTC:** Worker 568 al 100 % verificado en Cloudflare, versión `0d6a43b0-42d8-4013-a963-e59647051c9b`, deployment `e9ff8ff5-4ca3-4e34-930b-c85f17b12db3`; código exacto [b066bf9](https://github.com/Abnernoa97/havana-nice-cloud/commit/b066bf9a2dead9b12f7211bdb08142a8cd078ce0) + documentación de avance posterior sin cambio de runtime. Build Cloudflare `bb52d71f-013f-4d5c-9d0c-44937d34f155` SUCCESS. [CI 41927694239](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41927694239) 2/2 y 130/130 pruebas sintéticas. Secretos/bindings y configuración iguales a 564; Worker sí cambia por helper de miniaturas. **Rollback Worker 564** versión `37be32b5-8a19-4809-8a51-3d45e3a8a6a9`, deployment `67edbdfc-c9b7-435f-b443-0fa2725ab2f8`. QA física de 24/48/72 horas continúa pendiente.
@@ -121,4 +123,4 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 - **2026-11-04:** auditor de imports ampliado para alcance estático. [Commit cdcf9a7](https://github.com/Abnernoa97/havana-nice-cloud/commit/cdcf9a714425d2c42e016ec3b14af1480991b144). [CI 41921190545](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41921190545): 2/2 SUCCESS, sin deploy. Resultado: 73 módulos ejecutables alcanzables y 0 huérfanos.
 - **2026-11-04:** inventario de siete capas de caché agregado al [documento de entrada](00-LEER-PRIMERO.md).
 
-**Siguiente acción operativa: #17–#19 (completar módulos de React), #20 (CSS) y luego #15/#25/#28/#29 (validación física/rendimiento). Avance 21/30, Worker 568 sigue última producción comprobada; publicación objetivo 30/30 solo con compuertas de QA.**
+**Siguiente acción operativa: #19 (coordinación Offline/Drive pendiente), #20 (CSS) y #28 (rendimiento); #15/#25/#29 necesitan QA en dispositivos. Avance 23/30. Worker 568 sigue última producción comprobada; no publicar otra versión antes de 30/30 y las compuertas de QA.**
