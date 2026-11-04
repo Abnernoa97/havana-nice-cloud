@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { canAutoSyncOnWifi } from '../offline/engine';
 import { recordCloudActivity, type CloudOperation } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
 import '../../styles/ai/semantic-search.css';
@@ -16,6 +15,7 @@ interface SearchProps {
   folders: SearchFolder[];
   onClose: () => void;
   onIndexingChange: (active: boolean) => void;
+  canAutoSyncOnWifi: () => boolean;
   onOpenFolder: (key: string | null) => void;
 }
 type SearchResult = { key: string; score: number; kind: 'image' | 'poster' };
@@ -89,7 +89,7 @@ export function clearSemanticSearchIndex(): Promise<void> {
   });
 }
 
-export default function SemanticSearch({ visible, items, folders, onClose, onIndexingChange, onOpenFolder }: SearchProps) {
+export default function SemanticSearch({ visible, items, folders, onClose, onIndexingChange, onOpenFolder, canAutoSyncOnWifi }: SearchProps) {
   const workerRef = useRef<Worker | null>(null);
   const safeItems = useMemo(() => items
     .filter((item) => item.mimeType.startsWith('image/') || item.mimeType.startsWith('video/'))
@@ -269,7 +269,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onInd
       }
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [busy]);
+  }, [busy, canAutoSyncOnWifi]);
 
   async function chooseCloudReference(key: string) {
     if (cloudPicking) return;

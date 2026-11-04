@@ -1,24 +1,22 @@
+import type { ReactNode } from 'react';
 import type { GoogleAccount } from '../../services/drive-types';
 import type { DuplicateGroup, DuplicateScanResponse } from '../../services/duplicate-types';
 import type { MediaRecord } from '../../services/media-types';
 import { formatFileSize, formatReclaimableSpace } from '../../services/media-utilities';
-import DriveSyncRow from '../drive/DriveSyncRow';
 
 /** One real profile administration panel; delegated Drive, Trash and Duplicates actions. */
 export default function ProfileAdminPanel({
   duplicateBusy, duplicateScan, duplicateGroups, trashItems,
-  driveSyncing, driveSyncText, googleAccounts, onDuplicates, onTrash, onSyncDrive,
+  googleAccounts, onDuplicates, onTrash, driveSyncEntry,
 }: {
   duplicateBusy: boolean;
   duplicateScan: DuplicateScanResponse | null;
   duplicateGroups: DuplicateGroup[];
   trashItems: MediaRecord[];
-  driveSyncing: boolean;
-  driveSyncText: string;
   googleAccounts: GoogleAccount[];
+  driveSyncEntry: ReactNode;
   onDuplicates: () => void;
   onTrash: () => void;
-  onSyncDrive: () => void;
 }) {
   return (
                 <section className="galaxyProfileSection">
@@ -58,12 +56,7 @@ export default function ProfileAdminPanel({
                       </span>
                       <span className="galaxySettingsChevron">›</span>
                     </button>
-                    <DriveSyncRow
-                      googleAccounts={googleAccounts}
-                      driveSyncing={driveSyncing}
-                      driveSyncText={driveSyncText}
-                      onSync={onSyncDrive}
-                    />
+                    {driveSyncEntry}
 
                                         <div className="galaxySettingsRow static">
                       <span className="galaxySettingsIcon cloud">

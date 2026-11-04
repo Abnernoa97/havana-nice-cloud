@@ -14,6 +14,7 @@ import { shouldCloseViewerOnHistoryChange } from '../components/navigation/histo
 
 import GalleryAlbumTile from '../features/gallery/GalleryAlbumTile';
 import GalleryMediaTile from '../features/gallery/GalleryMediaTile';
+import GalleryThumbnail from '../features/gallery/GalleryThumbnail';
 import GalleryAlbumList from '../features/gallery/GalleryAlbumList';
 import GalleryGrid from '../features/gallery/GalleryGrid';
 import MoveMediaSheet from '../features/gallery/MoveMediaSheet';
@@ -41,6 +42,7 @@ import ProfileLogoutCard from '../features/profile/ProfileLogoutCard';
 import OfflineProfileSection from '../features/offline/OfflineProfileSection';
 import DriveAccountsSection from '../features/drive/DriveAccountsSection';
 import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
+import DriveSyncRow from '../features/drive/DriveSyncRow';
 import type { GoogleAccount } from '../services/drive-types';
 import DuplicatesScreen from '../features/duplicates/DuplicatesScreen';
 import type { DuplicateGroup, DuplicateScanResponse } from '../services/duplicate-types';
@@ -6192,6 +6194,7 @@ export default function App() {
 
       {semanticSessionMounted && (
         <SemanticSearch
+          canAutoSyncOnWifi={canAutoSyncOnWifi}
           visible={showAiPanel && showSemanticSearch}
           onIndexingChange={(active) => { semanticIndexingRef.current = active; }}
           items={mediaItems}
@@ -6464,15 +6467,18 @@ export default function App() {
                   duplicateScan={duplicateScan}
                   duplicateGroups={duplicateGroups}
                   trashItems={trashItems}
-                  driveSyncing={driveSyncing}
-                  driveSyncText={driveSyncText}
                   googleAccounts={googleAccounts}
+                  driveSyncEntry={<DriveSyncRow
+                    googleAccounts={googleAccounts}
+                    driveSyncing={driveSyncing}
+                    driveSyncText={driveSyncText}
+                    onSync={() => void syncGoogleDrives()}
+                  />}
                   onDuplicates={() => {
                     setShowTrash(false);
                     setShowDuplicates(true);
                   }}
                   onTrash={() => { setShowDuplicates(false); setShowTrash(true); }}
-                  onSyncDrive={() => void syncGoogleDrives()}
                 />
 
                 <DriveAccountsSection
@@ -6638,6 +6644,7 @@ export default function App() {
 
                 {trashItems.length ? (
                   <TrashMediaList
+                    Thumbnail={GalleryThumbnail}
                     trashItems={trashItems}
                     trashSelectedKeys={trashSelectedKeys}
                     viewModeClass={viewModeClass}

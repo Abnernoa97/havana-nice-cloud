@@ -102,7 +102,9 @@ test('one real AI feature owns semantic search, inference workers and pure revie
   const semantic = read('src/features/ai/SemanticSearch.tsx');
   assert.ok(main.includes("from '../features/ai/SemanticSearch'"));
   assert.ok(semantic.includes("new URL('./semantic-search.worker.ts', import.meta.url)"));
-  assert.ok(semantic.includes("from '../offline/engine'"));
+  assert.doesNotMatch(semantic,/from '\.\.\/offline\/engine'/);
+  assert.match(semantic,/canAutoSyncOnWifi: \(\) => boolean/);
+  assert.match(main,/canAutoSyncOnWifi=\{canAutoSyncOnWifi\}/);
   assert.ok(semantic.includes("import '../../styles/ai/semantic-search.css'"));
   assert.equal((read('src/features/ai/visual-analysis.ts').match(/new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
   assert.ok(read('src/features/ai/semantic-search.worker.ts').includes("const DB_NAME = 'hn_semantic_visual_search_v1'"));
@@ -122,8 +124,9 @@ test('real gallery thumbnail and viewer components retain isolated local-cache l
   assert.equal((main.match(/^import GalleryThumbnail from /gm)||[]).length,0);
   assert.equal((read('src/features/gallery/GalleryDragGhosts.tsx').match(/<GalleryThumbnail\b/g)||[]).length,1);
   assert.equal((main.match(/^import ViewerPhotoSurface from /gm)||[]).length,1);
-  assert.equal((main.match(/<GalleryThumbnail\b/g)||[]).length,0,'All gallery thumbnails are feature-owned');
-  assert.equal((read('src/features/trash/TrashMediaList.tsx').match(/<GalleryThumbnail\b/g)||[]).length,1, 'Trash media list now owns its thumbnail');
+  assert.equal((main.match(/<GalleryThumbnail\b/g)||[]).length,0,'No duplicate thumbnail surface in App');
+  assert.equal((read('src/features/trash/TrashMediaList.tsx').match(/<Thumbnail\b/g)||[]).length,1, 'Trash delegates the single gallery thumbnail implementation');
+  assert.match(main,/Thumbnail=\{GalleryThumbnail\}/);
   assert.equal((read('src/features/gallery/GalleryAlbumTile.tsx').match(/<GalleryThumbnail\b/g)||[]).length,1,'Album tile owns its cover thumbnail');
   assert.equal((main.match(/<ViewerPhotoSurface\b/g)||[]).length,1);
   for(const key of ["readLocalThumbnailObjectUrl(item, access)","URL.revokeObjectURL(objectUrl)",
@@ -313,6 +316,8 @@ test('trash gallery list, media viewer and irreversible confirmation have canoni
   assert.match(list,/onPointerDown\(item\.key, event\)/);
   assert.match(list,/onOpenOrSelect\(item\.key\)/);
   assert.match(list,/authenticatedCatalog\?\.get\(item\.key\)/);
+  assert.doesNotMatch(list,/from '\.\.\/gallery\/GalleryThumbnail'/);
+  assert.match(main,/Thumbnail=\{GalleryThumbnail\}/);
   assert.match(viewer,/className="trashViewerMedia"/);
   assert.match(viewer,/src=\{\`\/api\/media\/\$\{encodeURIComponent\(item\.key\)\}\/content\`\}/);
   assert.match(confirm,/Se borrarán de Google Drive y ya no podrán restaurarse/);
@@ -415,14 +420,16 @@ test('profile administration cards and Drive sync entry each have one real owner
   const admin=read('src/features/profile/ProfileAdminPanel.tsx');
   const sync=read('src/features/drive/DriveSyncRow.tsx');
   assert.equal((main.match(/<ProfileAdminPanel\b/g)||[]).length,1);
-  assert.equal((admin.match(/<DriveSyncRow\b/g)||[]).length,1);
+  assert.equal((admin.match(/<DriveSyncRow\b/g)||[]).length,0);
+  assert.equal((main.match(/<DriveSyncRow\b/g)||[]).length,1);
+  assert.match(admin,/\{driveSyncEntry\}/);
   assert.match(admin,/className="galaxySettingsCard"/);
   assert.match(admin,/onClick=\{onDuplicates\}/);
   assert.match(admin,/onClick=\{onTrash\}/);
-  assert.match(admin,/onSync=\{onSyncDrive\}/);
+  assert.match(main,/onSync=\{\(\) => void syncGoogleDrives\(\)\}/);
   assert.match(sync,/className="galaxySettingsRow galaxySyncRow"/);
   assert.match(sync,/googleAccounts\.some\(\(account\) => !account\.fullDriveAccess\)/);
-  assert.match(main,/onSyncDrive=\{\(\) => void syncGoogleDrives\(\)\}/);
+  assert.match(main,/driveSyncEntry=\{<DriveSyncRow/);
   assert.match(main,/setShowTrash\(false\)/);
   assert.match(main,/setShowDuplicates\(true\)/);
   assert.doesNotMatch(admin+sync,/\bfetch\(|window\.history|window\.location|localStorage|addEventListener\(/);

@@ -1,11 +1,10 @@
-import type { PointerEventHandler, PointerEvent as ReactPointerEvent, TouchEventHandler } from 'react';
-import GalleryThumbnail from '../gallery/GalleryThumbnail';
+import type { ComponentType, PointerEventHandler, PointerEvent as ReactPointerEvent, TouchEventHandler } from 'react';
 import { formatFileSize } from '../../services/media-utilities';
 import type { LocalThumbnailPermission, MediaRecord } from '../../services/media-types';
 
 /** Single trash gallery list. Keep back/history and selection decision in App. */
 export default function TrashMediaList({
-  trashItems, trashSelectedKeys, viewModeClass, localMode, authenticatedCatalog,
+  trashItems, trashSelectedKeys, viewModeClass, localMode, authenticatedCatalog, Thumbnail,
   onTouchStart, onTouchMove, onTouchEnd, onPointerDown, onPointerMove,
   onPointerEnd, onContextSelect, onOpenOrSelect,
 }: {
@@ -14,6 +13,7 @@ export default function TrashMediaList({
   viewModeClass: string;
   localMode: LocalThumbnailPermission;
   authenticatedCatalog: Map<string, MediaRecord> | null;
+  Thumbnail: ComponentType<{ item: MediaRecord; localMode: LocalThumbnailPermission; authenticatedItem?: MediaRecord }>;
   onTouchStart: TouchEventHandler<HTMLElement>;
   onTouchMove: TouchEventHandler<HTMLElement>;
   onTouchEnd: TouchEventHandler<HTMLElement>;
@@ -47,7 +47,7 @@ export default function TrashMediaList({
               onClick={() => onOpenOrSelect(item.key)}
               aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
             >
-              <GalleryThumbnail localMode={localMode} authenticatedItem={authenticatedCatalog?.get(item.key)} item={item} />
+              <Thumbnail localMode={localMode} authenticatedItem={authenticatedCatalog?.get(item.key)} item={item} />
               {isVideo && <span className="videoThumbPlay" aria-hidden="true">▶</span>}
               {selected && <span className="gallerySelectionMark" aria-hidden="true">✓</span>}
             </button>

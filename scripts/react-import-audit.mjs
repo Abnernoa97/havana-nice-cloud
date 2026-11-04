@@ -154,6 +154,17 @@ export function auditReactGraph() {
   if (crossFeature.some(edge => edge.endsWith('/media/utilities.ts'))) {
     failures.push('Cross-feature components still import old internal media utility');
   }
+  // These four imports are an explicitly reviewed local-cache read boundary.
+  // Keep them visible until the cache reader can move without data migration.
+  // Every additional cross-feature runtime dependency is a regression.
+  const allowedOfflineReaders = new Set([
+    'src/features/gallery/GalleryThumbnail.tsx → src/features/offline/cache.ts',
+    'src/features/gallery/GalleryThumbnail.tsx → src/features/offline/thumbnails.ts',
+    'src/features/viewer/ViewerPhotoSurface.tsx → src/features/offline/cache.ts',
+    'src/features/viewer/ViewerPhotoSurface.tsx → src/features/offline/thumbnails.ts',
+  ]);
+  for (const edge of crossFeature) if (!allowedOfflineReaders.has(edge))
+    failures.push('Unexpected cross-feature dependency: ' + edge);
   for (const [name, valid] of Object.entries(constraints))
     if (!valid) failures.push('Lifecycle contract failed: ' + name);
 
