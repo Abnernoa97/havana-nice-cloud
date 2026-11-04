@@ -13,7 +13,7 @@ import useDriveSetupState from '../features/drive/useDriveSetupState';
 import { fetchDriveSyncPage } from '../features/drive/fetchSyncPage';
 import { clearThumbnailManifest } from '../features/offline/thumbnails';
 import useOfflineRuntimeState from '../features/offline/useOfflineRuntimeState';
-import { shouldCloseViewerOnHistoryChange } from '../components/navigation/history';
+import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState } from '../components/navigation/history';
 
 import GalleryMediaTile from '../features/gallery/GalleryMediaTile';
 import GalleryThumbnail from '../features/gallery/GalleryThumbnail';
@@ -3957,32 +3957,7 @@ export default function App() {
 
     if (navigationHistoryReadyRef.current) {
       window.history.pushState(
-        {
-          ...(window.history.state ?? {}),
-          hnFolder: folderKey,
-          hnProfile: false,
-          hnTrash: false,
-          hnDuplicates: false,
-          hnTrashViewerKey: null,
-          hnTrashSelection: false,
-          hnTrashViewMenu: false,
-          hnTrashDelete: false,
-          hnViewer: false,
-          hnAi: false,
-        hnSemantic: false,
-        hnAiModule: null,
-        hnAiReview: false,
-          hnCreateFolder: false,
-          hnInstallHelp: false,
-          hnMediaDetailsKey: null,
-          hnFolderActionKey: null,
-          hnMoveMedia: false,
-          hnDeleteConfirm: false,
-          hnSelection: false,
-          hnPlus: false,
-          hnSearch: false,
-          hnGalleryMenu: false,
-        },
+        buildFolderNavigationState(window.history.state, folderKey),
         '',
         window.location.href,
       );
