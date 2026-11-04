@@ -45,3 +45,15 @@
 - Mantener Worker 543 mientras no se reporten problemas; no sobrescribir datos ni reactivar motores anteriores.
 - Los próximos cambios de código se preparan sobre `main` con QA y release gate antes de desplegar; no publicar cada retoque.
 - Si aparece una regresión importante, comparar con 523 y considerar rollback controlado preservando Drive y caché. Ningún rollback se ha ejecutado.
+
+
+## Avance automatizado de QA React 51–55 — Chrome real sin datos privados (04-Nov-2026)
+
+**CI:** [41902900529](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41902900529), sobre [6258cc9](https://github.com/Abnernoa97/havana-nice-cloud/commit/6258cc98fe95ace20aacb3f5c144cd4e4f6645bf), **2/2 SUCCESS**, 98/98 pruebas principales y 120/120 históricas. **Sin nuevo despliegue.**
+
+- **5/5 comprobaciones públicas y de acceso privado anónimo:** About, Privacidad, Términos, pantalla de contraseña en tamaño móvil y escritorio. El servidor simulado reproduce HTTP 200 más `authenticated:false`; sin contraseñas ni cuentas.
+- **34/34 aserciones interactivas con sesión ficticia:** 17 en pantalla de 390×844 y 17 en 1280×900. Álbum sintético, cuatro densidades de Galería, menú de vista, accesibilidad del campo de búsqueda, dos registros foto/video, abrir foto, mostrar visor, regresar al álbum y volver a raíz.
+- **Una sola implementación de control Chrome:** `scripts/chrome-cdp.mjs` usa CDP y espera selectores reales en tiempo de reloj; se retiró el método de captura prematura por tiempo virtual y el override temporal de `fetch`. `scripts/react-pwa-browser-smoke.mjs` y `scripts/react-gallery-browser-qa.mjs` lo comparten.
+- **Servidor de pruebas local:** `127.0.0.1` exclusivamente, perfiles efímeros, APIs privadas simuladas, mutaciones denegadas y cero datos/fotos reales. El código de aplicación, Worker, Android, WebView, CSS y Service Worker no se modificó. No hubo despliegue por este lote.
+- **Arquitectura:** 116 archivos fuente/versionados en `src/`, 28 directorios, cero archivos byte-idénticos, cero cruces de módulos, cero ciclos. CSS y workers IA conservan sus hashes publicados.
+- **Aceptación:** esta ampliación **NO cierra** las tareas 25, 30, 35, 40, 51, 52, 53, 54, 55 o 60. Para el paso 53 se acredita cobertura sintética adicional, pero teclado real, accesibilidad completa, dispositivos específicos, Drive autenticado y persistencia Offline de 24/48/72 h necesitan QA física real.
