@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { auditCssSources } from '../scripts/css-audit.mjs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
@@ -114,6 +115,17 @@ function fnv64(source) {
   }
   return hash.toString(16).padStart(16, '0');
 }
+
+test('Read-only CSS triage Markdown prints every shared selector with a decision', () => {
+  const cli = spawnSync(process.execPath, [new URL('../scripts/css-audit.mjs', import.meta.url).pathname, '--triage-md'],
+    { encoding: 'utf8', timeout: 20000 });
+  assert.equal(cli.status, 0, 'Read-only triage must succeed: ' + String(cli.stderr || ''));
+  const candidateRows = cli.stdout.split('\n').filter(row => row.startsWith('| ') && !row.startsWith('| Selector |'));
+  const count = auditCssSources().repeatedSelectors.length;
+  assert.equal(candidateRows.length, count, 'One Markdown row per classified selector');
+  assert.match(cli.stdout, /Cero eliminaciones automáticas/);
+  assert.ok(candidateRows.every(row => row.includes('conservar') || row.includes('investigar')));
+});
 
 test('CSS extraction preserves the complete original stylesheet unchanged, in order', () => {
   const currentCss = cssPaths.map(read).join('');

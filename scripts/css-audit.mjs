@@ -265,7 +265,7 @@ export function auditCssSources() {
 }
 
 function printableCell(value) {
-  return String(value).replaceAll('|', '\\|').replaceAll('\\n', ' ');
+  return String(value).replaceAll('|', '\\|').replaceAll('\n', ' ');
 }
 
 function auditMarkdown(report) {
@@ -294,7 +294,7 @@ function auditMarkdown(report) {
     printableCell(c.status),
     printableCell(c.reason),
   ].join(' | ') + ' |');
-  return lines.join('\\n') + '\\n';
+  return lines.join('\n') + '\n';
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
