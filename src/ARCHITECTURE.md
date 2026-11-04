@@ -2,7 +2,7 @@
 
 La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-PLAN-MAESTRO-HAVANA-CLOUD/27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md). Esta carpeta `src/` se modulariza **in situ** sobre la aplicación real, sin recrearla, duplicarla o cambiar su apariencia.
 
-**Estado vigente (04-Nov-2026): React 41/60.** El arranque real es `app/main.tsx → app/App.tsx`; los DTO compartidos `MediaRecord`, `GoogleAccount`, `FolderRecord` y `DuplicateGroup` son propiedad única de `services/` (`media-types.ts`, `drive-types.ts`, `folder-types.ts`, `duplicate-types.ts`). Se retiraron los tres contratos `features/{drive,gallery,duplicates}/types.ts` sin shims. CI [41886265040](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41886265040) 2/2 SUCCESS; la reorganización 41/60 **no está desplegada**. Los registros inferiores describen cortes históricos y no el inventario vigente.
+**Estado vigente (04-Nov-2026): React 42/60.** El arranque real es `app/main.tsx → app/App.tsx`. Contratos compartidos `services/media-types.ts`, `drive-types.ts`, `folder-types.ts`, `duplicate-types.ts` y `catalog-conditional-version.ts`; no subsisten las rutas raíz e internas sustituidas. `scripts/src-layout-audit.mjs` inspecciona archivos versionados: **112 archivos, 110 fuentes TS/TSX/CSS, 27 carpetas, cero vacíos y cero copias byte-identicas**. `scripts/react-import-audit.mjs` informa cuatro accesos cruzados aún necesarios para lectura de caché autorizada, y bloquea nuevos cruces; por ello el paso 47 sigue abierto. CI [41888706110](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41888706110) **2/2 SUCCESS**, 97/97 PWA y 120/120 históricos. **Este lote no está publicado**: Cloudflare sigue en 523 (rollback 497), Android 1.1.13 sin modificación. Los registros inferiores describen cortes históricos y no el inventario vigente.
 
 ## Únicos propietarios permitidos
 
@@ -22,13 +22,15 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 3. No importar internals de otro feature; compartir contratos mínimos por `services/` o componentes comunes.
 4. Cada módulo tiene propietario de estado, requests, timers, listeners, cache y cleanup. Una operación no vive simultáneamente en dos archivos.
 5. Preservar hook order/identidad, overlays y Android Atrás, rutas API, permisos, OAuth y contenido offline.
-6. El bootstrap real **aún permanece en `src/main.tsx`** hasta el corte que mueva atómicamente `App`, estilos e `index.html`. No inventar un `src/app/App.tsx` vacío.
+6. El bootstrap real está en **`src/app/main.tsx`** y la composición única en **`src/app/App.tsx`**; `src/main.tsx` fue eliminado. No crear otra raíz React, un segundo registro Service Worker ni componentes vacíos.
 7. Cada ruta movida elimina la antigua dentro del mismo commit; se actualizan imports, fuentes de esbuild, tests de contratos y referencias relativas.
 8. `src/styles/` mantiene secuencia de importación idéntica a la aprobada para no variar la cascada One UI.
 9. El Worker y APK nativa NO se modifican por organización React; backend se audita por separado.
 10. Los avances del Plan Maestro React y CSS se contabilizan independientemente. Nunca afirmar QA física sin resultados del dispositivo.
 
 **Localización de fallos:** la pantalla o función determina el propietario; después se revisa el componente, su hook/servicio, su prueba y finalmente el CSS, en vez de buscar indiscriminadamente por todo `main.tsx`.
+
+## Registros históricos — avances anteriores (no describen el árbol vigente)
 
 ## Primer traslado físico registrado
 

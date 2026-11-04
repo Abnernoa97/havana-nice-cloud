@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia de inicio:** Cloudflare Worker **491**; **versión publicada: 523** (rollback 497 conservado). Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado verificado actual:** **41/60 pasos** (01–18, 20–24, 26–29, 31–34, 36–39, 41, 43–46 y 49). **Composición React y único bootstrap reales en `src/app/`, con las raíces obsoletas retiradas.** Las pruebas físicas y las tareas 40, 42 y 47 permanecen abiertas; el corte se publicó en Worker 523 con reversión disponible a 497.
+**Estado verificado actual:** **42/60 pasos** (01–18, 20–24, 26–29, 31–34, 36–39, 41, 43–46, 49 y 56). **Composición React y único bootstrap reales en `src/app/`, con las raíces obsoletas retiradas.** El paso 56 incluye inventario físico automático y auditado; las tareas 19, 25, 30, 35, 40, 42, 47–48, 50–55 y 57–60 siguen abiertas. El último corte publicado fue React 40/60 en Worker 523; rollback 497 disponible.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -160,7 +160,7 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 
 ### Fase 12 — 12 · Sellado de la arquitectura y cierre
 
-- [ ] **56. Auditar cada carpeta/subcarpeta y su responsabilidad sin archivos vacíos, copias ni `legacy`.
+- [x] **56. Auditar cada carpeta/subcarpeta y su responsabilidad sin archivos vacíos, copias ni `legacy`.
 - [ ] **57. Comprobar `src/app/main.tsx`, `src/app/App.tsx`, hooks, services y features con importaciones canónicas.
 - [ ] **58. Auditar que producción Worker/API y Android nativo no hayan cambiado por accidente.
 - [ ] **59. Actualizar documentación, inventario y métricas; revisar ramas Android/PR como proyecto separado.
@@ -439,3 +439,13 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - Los tres tipos nuevos conservan **idéntico Git blob SHA** a sus originales. Los tests de arquitectura y el auditor de imports exigen propietarios únicos y ausencia de rutas de tipos obsoletas.
 - GitHub Actions [41886265040](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41886265040) sobre `2cec18bb`: **2/2 SUCCESS** (PWA/Worker/build/QA visual sintética y regresiones históricas Offline/Drive/cuotas).
 - **No se ha publicado este lote**. Worker 523 sigue como última publicación documentada, rollback 497. Android 1.1.13 intacto. Los pasos 42, 47, 48 y 50 y el QA físico siguen abiertos. Próximo corte de publicación, únicamente tras validación: **50/60**.
+
+## React · Auditoría y limpieza física de src — paso 56 (42/60, 04-Nov-2026)
+
+- **Composición sin imports cruzados innecesarios:** [6ba93af](https://github.com/Abnernoa97/havana-nice-cloud/commit/6ba93af83ef84bb10157a9caea793e36a239e216) retiró las referencias internas IA→Offline, Perfil→Drive y Papelera→Galería mediante inyección de la función Wi-Fi y componentes reales desde `App`. Sin motores repetidos ni nuevos efectos. Sus pruebas históricas se adaptaron en [4ce2ed3](https://github.com/Abnernoa97/havana-nice-cloud/commit/4ce2ed3d72addc0724d73c81ad9f2d7a3547ac74); CI [41887772160](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41887772160) 2/2 SUCCESS.
+- **Contrato HTTP/catalogal:** [390ec43](https://github.com/Abnernoa97/havana-nice-cloud/commit/390ec43ccf066bcf3f44e7788f39f2718eeb41f3) movió `src/catalog-conditional-version.ts` a `src/services/catalog-conditional-version.ts` con el **mismo contenido**, actualizando importaciones del Worker y React y las pruebas de integridad/304. El viejo root se eliminó. CI [41888029049](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41888029049) 2/2 SUCCESS.
+- **Guard permanente de limpieza:** `scripts/src-layout-audit.mjs`, conectado al CI principal, inspecciona **únicamente archivos rastreados por Git**; excluye los `*-test-build.mjs` temporales que genera esbuild durante las pruebas. Reporta carpetas sin propietario, rutas antiguas, archivos vacíos y copias con contenido idéntico; **no afirma haber demostrado ausencia de duplicación semántica**. Primer commit [ffe7be6](https://github.com/Abnernoa97/havana-nice-cloud/commit/ffe7be643590eacc0cefba92fb8c692d2e5410a6), ajuste de artefactos temporales [8dacab1](https://github.com/Abnernoa97/havana-nice-cloud/commit/8dacab1bfcf23e586f34bcfe7ac4b974bde8ec8b).
+- **Evidencia CI definitiva:** [41888706110](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41888706110), `8dacab1`: 2/2 SUCCESS, **97/97 pruebas PWA y 120/120 históricas**. Inventario **112 archivos en `src/`, 110 fuentes TS/TSX/CSS, 27 carpetas, cero archivos vacíos, cero archivos fuente byte a byte duplicados y cero fallos**. Las únicas rutas de raíz son `src/ARCHITECTURE.md` y `src/vite-env.d.ts` (ambas intencionales); `src/hooks/` aún no existe porque no hay un hook transversal real que justifique abrirla.
+- **Frontera pendiente:** cero ciclos y cero imports inválidos; **cuatro referencias cruzadas** permanecen exclusivamente para lectura autorizada de caché offline desde `GalleryThumbnail` y `ViewerPhotoSurface`. Quedaron enumeradas en `scripts/react-import-audit.mjs`, con falla automática para cualquier cruce adicional. No se ha cerrado el paso 47 ni se han migrado cachés / IndexedDB.
+- **Paridad visual compilada:** 38 imports CSS del bootstrap en el mismo orden, `index-C_0pl5JT.css` 138.31 kB / 24.95 gzip, exactamente el mismo asset que el corte anterior. JS reempaquetado `index-DnZputyf.js` 451.59 kB / 134.77 gzip; **no existe prueba de latencia en dispositivo** para cerrar el paso 48.
+- **Sin despliegue de este lote:** `main` tiene los cambios; Cloudflare mantiene la versión documentada Worker 523 (100 %), con 497 disponible para reversión. El siguiente corte de publicación sigue en **50/60**, condicionado a CI, integridad y QA real. Android 1.1.13 y fotos originales no se tocan.
