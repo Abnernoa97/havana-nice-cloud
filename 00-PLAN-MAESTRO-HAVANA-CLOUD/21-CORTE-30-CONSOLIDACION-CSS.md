@@ -50,6 +50,15 @@ En Chrome sintético, todos los escenarios conservaron:
 
 **Limitación de alcance:** estos fixtures cubren elementos críticos, no prueban todos los estados físicos de la PWA ni fotografías reales. La prueba móvil Samsung/iPhone y la persistencia offline 24/48/72 horas siguen pendientes, y no se debe declarar completa la depuración de galería hasta verificarlas.
 
+## CORTE CSS 030 PUBLICADO · HAVANA CLOUD 470
+
+- **Producción confirmada:** Worker **470 al 100 %** (Cloudflare deployment `eb393ad1-2202-40a9-83fc-785e9703ae38`, 2026-11-04T03:07:32Z).
+- **Build Cloudflare** `success` compilado desde commit `6ecf0a24c1f3591d66e8c15f6eee47245fece914`. **GitHub CI de aprobación** [41764722127](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41764722127) en `4bb33efbe8d939e1aacddfff510c8747590f188d` **2/2 SUCCESS**. La comparación entre ambos commits confirma que solo cambió `tests/css-source-order.test.mjs`; el código ejecutable y CSS es idéntico.
+- **Backend/DO intactos:** mismo `script.etag`, bindings y compatibilidad que Worker **469**. **Rollback preparado: 469** (`e8d40643-ac43-46ec-9400-a43ed5937c3d`).
+- **Resultado material:** se retiraron dos bloques CSS redundantemente declarados dentro del tema base; reducción medida de 139.49 a 139.29 KB del CSS compilado (gzip 24.93 a 24.91 KB). No se elimina el CSS One UI ni las reglas específicas de galerías.
+- **Pruebas físicas pendientes:** confirmar galería, visor, Android Atrás, perfil, papelera, IA, Drive, Smart Offline Sync, modo avión y regreso de conexión en Samsung, iPhone PWA y computadora. Sin borrar cachés, fotos ni APK.
+- **Siguiente corte 040/060:** abordar consolidación de selectores cruzados y capas de galería solo con equivalencia computada y física. **No declarar resuelta la retención offline de 24/48/72 horas**.
+
 ## Qué sigue sin eliminarse y por qué
 
 - `gallery/core-polish-02.css`, `gallery/core-polish-03.css` y `gallery/one-ui.css`: contienen reglas activas y diferencias de tamaño, prioridad, transiciones, foco y accesibilidad.
