@@ -54,8 +54,12 @@ const engine=readFileSync('src/features/offline/engine.ts','utf8');
 const run=engine.slice(engine.indexOf('export async function runOfflinePhotoSync('),
   engine.indexOf('export async function clearOfflinePhotoCopies('));
 assert(run.includes('lastSyncedAt: null'), 'new sync attempt must invalidate old completion stamp');
-assert(run.indexOf('lastSyncedAt: null') < run.indexOf('const photos = items.filter('),
-  'revoke success before photo sync starts or can be interrupted');
+assert(run.indexOf('lastSyncedAt: null') > run.indexOf('if (planOfflineReconciliation(photos, [...entries.values()]).hold)'),
+  'a rejected empty catalog must preserve the last completed sync timestamp');
+assert(run.indexOf('lastSyncedAt: null') < run.lastIndexOf('for (const task of tasks) {'),
+  'revoke old completion before a valid new photo download loop starts');
+assert(run.includes('if (signal.aborted) return { completed: false, errors: 0 };'),
+  'an already cancelled attempt cannot clear the prior completion');
 assert(!run.includes("lastSyncedAt: new Date().toISOString()"),
   'download pass may never declare cleanup completed');
 const finalizer=engine.slice(engine.indexOf('export async function pruneOfflineFiles('),
