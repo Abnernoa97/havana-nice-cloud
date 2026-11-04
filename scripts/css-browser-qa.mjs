@@ -162,10 +162,21 @@ function runChrome({ name, width, height, reduced }) {
     reduced ? '--force-prefers-reduced-motion' : '--force-prefers-no-reduced-motion',
     pathToFileURL(htmlFile).href
   ];
-  const command = spawnSync(chrome, args, { encoding: 'utf8', timeout: 45000, maxBuffer: 4 * 1024 * 1024 });
-  assert.equal(command.status, 0, name + ': Chrome rendering failed: ' + (command.stderr || '').slice(-1500) + (command.error ? String(command.error) : ''));
-  const match = command.stdout.match(/<pre id="css-audit-result">([^<]+)<\/pre>/);
-  assert.ok(match, name + ': computed CSS output was not produced by Chrome');
+  // Headless Chrome can occasionally finish before --dump-dom reflects the
+  // synchronous fixture. Retry once only when the DOM marker is missing;
+  // never silently accept a failed rendering or skip a CSS assertion.
+  let command, match;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const attemptArgs = attempt === 0 ? args : args.map(arg =>
+      arg.startsWith('--user-data-dir=') ? arg + '-retry' : arg);
+    command = spawnSync(chrome, attemptArgs, { encoding: 'utf8', timeout: 45000, maxBuffer: 4 * 1024 * 1024 });
+    assert.equal(command.status, 0, name + ': Chrome rendering failed: ' + (command.stderr || '').slice(-1500) +
+      (command.error ? String(command.error) : ''));
+    match = command.stdout.match(/<pre id="css-audit-result">([^<]+)<\\/pre>/);
+    if (match) break;
+  }
+  assert.ok(match, name + ': computed CSS marker absent after one Chrome retry. DOM tail: ' +
+    (command.stdout || '').slice(-2200) + ' stderr: ' + (command.stderr || '').slice(-500));
   const actual = JSON.parse(match[1]);
   assert.ok(actual.cssRuleCount > 120, name + ': real CSS rules were not parsed');
   assert.ok(Math.abs(actual.viewportWidth - width) < 60, name + ': unexpected viewport ' + actual.viewportWidth);
