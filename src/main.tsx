@@ -67,6 +67,9 @@ import ViewerPhotoSurface from './features/viewer/ViewerPhotoSurface';
 import { ViewerTopBar, ViewerTimeline, ViewerBottomActions } from './features/viewer/ViewerControls';
 import ViewerScreenFrame from './features/viewer/ViewerScreenFrame';
 import ViewerDetailsSheet from './features/viewer/ViewerDetailsSheet';
+import TrashMediaList from './features/trash/TrashMediaList';
+import TrashViewer from './features/trash/TrashViewer';
+import TrashPermanentSheet from './features/trash/TrashPermanentSheet';
 import DuplicatesScreen from './features/duplicates/DuplicatesScreen';
 import type { DuplicateGroup, DuplicateScanResponse } from './features/duplicates/types';
 import type { MediaRecord, LocalThumbnailPermission } from './features/media/types';
@@ -7529,55 +7532,33 @@ function App() {
                 </div>
 
                 {trashItems.length ? (
-                  <section
-                    className={`contentCollection ${viewModeClass} insideAlbumCollection mediaOnly trashCollection ${trashSelectedKeys.length ? 'selectionMode' : ''}`}
+                  <TrashMediaList
+                    trashItems={trashItems}
+                    trashSelectedKeys={trashSelectedKeys}
+                    viewModeClass={viewModeClass}
+                    localMode={thumbnailLocalMode}
+                    authenticatedCatalog={onlineCatalogVerified}
                     onTouchStart={handleGalleryTouchStart}
                     onTouchMove={handleGalleryTouchMove}
                     onTouchEnd={handleGalleryTouchEnd}
-                    onTouchCancel={handleGalleryTouchEnd}
-                  >
-                    {trashItems.map((item) => {
-                      const isVideo = item.mimeType.startsWith('video/');
-                      const selected = trashSelectedKeys.includes(item.key);
-
-                      return (
-                        <article className={`contentTile mediaTile ${selected ? 'selected' : ''}`} key={item.key}>
-                          <button
-                            className="mediaPreview mediaOpenButton"
-                            onPointerDown={(event) => beginTrashLongPress(item.key, event)}
-                            onPointerMove={trackTrashLongPress}
-                            onPointerUp={clearTrashLongPress}
-                            onPointerCancel={clearTrashLongPress}
-                            onPointerLeave={clearTrashLongPress}
-                            onContextMenu={(event) => {
-                              event.preventDefault();
-                              if (!selected) toggleTrashSelection(item.key);
-                            }}
-                            onClick={() => {
-                              if (suppressTrashClickRef.current === item.key) {
-                                suppressTrashClickRef.current = null;
-                                return;
-                              }
-                              if (trashSelectedKeys.length > 0) {
-                                toggleTrashSelection(item.key);
-                                return;
-                              }
-                              setTrashViewerKey(item.key);
-                            }}
-                            aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
-                          >
-                            <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(item.key)} item={item} />
-                            {isVideo && <span className="videoThumbPlay" aria-hidden="true">▶</span>}
-                            {selected && <span className="gallerySelectionMark" aria-hidden="true">✓</span>}
-                          </button>
-                          <div className="tileMeta mediaInfo trashMediaInfo">
-                            <b>{item.name}</b>
-                            <small>{formatFileSize(item.size)}</small>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </section>
+                    onPointerDown={beginTrashLongPress}
+                    onPointerMove={trackTrashLongPress}
+                    onPointerEnd={clearTrashLongPress}
+                    onContextSelect={(key, selected) => {
+                      if (!selected) toggleTrashSelection(key);
+                    }}
+                    onOpenOrSelect={(key) => {
+                      if (suppressTrashClickRef.current === key) {
+                        suppressTrashClickRef.current = null;
+                        return;
+                      }
+                      if (trashSelectedKeys.length > 0) {
+                        toggleTrashSelection(key);
+                        return;
+                      }
+                      setTrashViewerKey(key);
+                    }}
+                  />
                 ) : (
                   <div className="emptyCloud unifiedEmpty trashEmptyGallery">
                     <h2>La Papelera está vacía</h2>
@@ -7591,75 +7572,26 @@ function App() {
       )}
 
       {trashViewerItem && (
-        <div className="trashViewer" role="dialog" aria-modal="true" aria-label={trashViewerItem.name}>
-          <header className="trashViewerHeader">
-            <button
-              onClick={() => closeHistoryLayer('hnTrashViewerKey', () => setTrashViewerKey(null))}
-              aria-label="Cerrar"
-            >
-              ×
-            </button>
-            <div>
-              <strong>{trashViewerItem.name}</strong>
-              <small>{formatFileSize(trashViewerItem.size)}</small>
-            </div>
-          </header>
-
-          <div className="trashViewerMedia">
-            {trashViewerItem.mimeType.startsWith('video/') ? (
-              <video
-                src={`/api/media/${encodeURIComponent(trashViewerItem.key)}/content`}
-                controls
-                playsInline
-                preload="metadata"
-              />
-            ) : (
-              <img
-                src={`/api/media/${encodeURIComponent(trashViewerItem.key)}/content`}
-                alt={trashViewerItem.name}
-              />
-            )}
-          </div>
-
-          <div className="trashViewerActions">
-            <button
-              onClick={async () => {
-                const restored = await restoreTrashItems([trashViewerItem.key]);
-                if (restored) {
-                  closeHistoryLayer('hnTrashViewerKey', () => setTrashViewerKey(null));
-                }
-              }}
-              disabled={trashBusy}
-            >
-              RESTAURAR
-            </button>
-            <button
-              className="danger"
-              onClick={() => setTrashDeleteKeys([trashViewerItem.key])}
-              disabled={trashBusy}
-            >
-              BORRAR DEFINITIVAMENTE
-            </button>
-          </div>
-        </div>
+        <TrashViewer
+          item={trashViewerItem}
+          busy={trashBusy}
+          onClose={() => closeHistoryLayer('hnTrashViewerKey', () => setTrashViewerKey(null))}
+          onRestore={async () => {
+            const restored = await restoreTrashItems([trashViewerItem.key]);
+            if (restored) closeHistoryLayer('hnTrashViewerKey', () => setTrashViewerKey(null));
+          }}
+          onDelete={() => setTrashDeleteKeys([trashViewerItem.key])}
+        />
       )}
 
       {trashDeleteKeys && trashDeleteKeys.length > 0 && (
-        <div className="trashPermanentBackdrop" role="dialog" aria-modal="true">
-          <div className="trashPermanentSheet">
-            <div className="deleteMediaHandle" aria-hidden="true" />
-            <h2>{trashDeleteKeys.length === 1 ? '¿Eliminar definitivamente?' : `¿Eliminar ${trashDeleteKeys.length} archivos definitivamente?`}</h2>
-            <p>Se borrarán de Google Drive y ya no podrán restaurarse.</p>
-            <div className="trashReclaimAmount">
-              <span>LIBERARÁS</span>
-              <strong>{formatReclaimableSpace(trashDeleteBytes)}</strong>
-            </div>
-            <div className="deleteMediaActions">
-              <button onClick={() => !trashBusy && closeHistoryLayer('hnTrashDelete', () => setTrashDeleteKeys(null))} disabled={trashBusy}>CANCELAR</button>
-              <button className="danger" onClick={() => void permanentlyDeleteTrashItems(trashDeleteKeys)} disabled={trashBusy}>{trashBusy ? 'BORRANDO…' : 'BORRAR DEFINITIVAMENTE'}</button>
-            </div>
-          </div>
-        </div>
+        <TrashPermanentSheet
+          count={trashDeleteKeys.length}
+          reclaimableBytes={trashDeleteBytes}
+          busy={trashBusy}
+          onClose={() => closeHistoryLayer('hnTrashDelete', () => setTrashDeleteKeys(null))}
+          onConfirm={() => permanentlyDeleteTrashItems(trashDeleteKeys)}
+        />
       )}
     </main>
   );

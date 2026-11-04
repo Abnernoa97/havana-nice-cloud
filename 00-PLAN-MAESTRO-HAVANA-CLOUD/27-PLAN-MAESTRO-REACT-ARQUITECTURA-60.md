@@ -330,3 +330,10 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - `features/duplicates/DuplicatesScreen.tsx` contiene la pantalla completa de duplicados exactos, selección de cuál copia conservar, conteo de espacio recuperable, lista y mensajes de seguridad. Se retiró el JSX antiguo del `main.tsx`.
 - `features/duplicates/types.ts` es el dueño único de `DuplicateGroupItem`, `DuplicateGroup` y `DuplicateScanResponse`; toda la eliminación/Drive y actualización permanece en App mediante callbacks. No se borraron datos ni se modificaron endpoints.
 - Se añade prueba de no duplicación y de callbacks de selección/conservación; CI pendiente antes de cerrar paso 34.
+
+## React · Papelera: tres componentes físicos extraídos · pendiente CI
+
+- `features/trash/TrashMediaList.tsx` contiene el listado Samsung One UI con selección, miniaturas autorizadas, escala y gestos de toque prolongado; App conserva la selección y el clic suprimido.
+- `features/trash/TrashViewer.tsx` es el único visor foto/video de Papelera con controles restaurar/borrar, mismo endpoint y roles accesibles.
+- `features/trash/TrashPermanentSheet.tsx` es la confirmación de eliminación irreversible con cálculo exacto y bloqueo mientras procesa. Todas las mutaciones, checks HTTP y rutas siguen en App, nunca en los componentes.
+- Prueba de arquitectura añadida, sin despliegue de Worker. CI requerida para cerrar el paso 32.

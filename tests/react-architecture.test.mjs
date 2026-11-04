@@ -287,3 +287,21 @@ test('duplicates screen and DTO contracts have one real owner without changing w
   assert.match(main,/onMoveCopiesToTrash=\{trashExactDuplicateCopies\}/);
   assert.doesNotMatch(screen,/\bfetch\(|window\.history|localStorage|addEventListener\(/);
 });
+
+test('trash gallery list, media viewer and irreversible confirmation have canonical owners', () => {
+  const list=read('src/features/trash/TrashMediaList.tsx');
+  const viewer=read('src/features/trash/TrashViewer.tsx');
+  const confirm=read('src/features/trash/TrashPermanentSheet.tsx');
+  for(const name of ['TrashMediaList','TrashViewer','TrashPermanentSheet']) assert.equal((main.match(new RegExp('<'+name+'\\b','g'))||[]).length,1);
+  assert.match(list,/trashCollection/);
+  assert.match(list,/onPointerDown\(item\.key, event\)/);
+  assert.match(list,/onOpenOrSelect\(item\.key\)/);
+  assert.match(list,/authenticatedCatalog\?\.get\(item\.key\)/);
+  assert.match(viewer,/className="trashViewerMedia"/);
+  assert.match(viewer,/src=\{\`\/api\/media\/\$\{encodeURIComponent\(item\.key\)\}\/content\`\}/);
+  assert.match(confirm,/Se borrarán de Google Drive y ya no podrán restaurarse/);
+  assert.match(confirm,/reclaimableBytes/);
+  assert.match(main,/restoreTrashItems\(\[trashViewerItem\.key\]\)/);
+  assert.match(main,/permanentlyDeleteTrashItems\(trashDeleteKeys\)/);
+  assert.doesNotMatch(list+viewer+confirm,/\bfetch\(|window\.history|localStorage|addEventListener\(/);
+});
