@@ -172,7 +172,7 @@ function runChrome({ name, width, height, reduced }) {
     command = spawnSync(chrome, attemptArgs, { encoding: 'utf8', timeout: 45000, maxBuffer: 4 * 1024 * 1024 });
     assert.equal(command.status, 0, name + ': Chrome rendering failed: ' + (command.stderr || '').slice(-1500) +
       (command.error ? String(command.error) : ''));
-    match = command.stdout.match(/<pre id="css-audit-result">([^<]+)<\\/pre>/);
+    match = command.stdout.match(/<pre id="css-audit-result">([^<]+)<\/pre>/);
     if (match) break;
   }
   assert.ok(match, name + ': computed CSS marker absent after one Chrome retry. DOM tail: ' +
