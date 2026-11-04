@@ -251,3 +251,11 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - [Plan CSS existente — no se reinicia](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md).
 
 **Regla de avance:** cada tarea se marca terminada únicamente cuando su acción y prueba específica constan en GitHub. Las fases no son promesas de publicación automática.
+
+## Avance parcial posterior a 22/60 · controles visibles de Galería
+
+- Comenzada la separación del paso 22 con dos componentes reales: `features/gallery/GallerySearchBar.tsx` y `features/gallery/GalleryViewMenu.tsx`.
+- Se conserva en `App` una sola propiedad del filtrado, densidad de vista, selección y cierre de capas mediante historial. No se duplican listas ni listeners, ni se alteran estilos.
+- La búsqueda mantiene `autoFocus`, texto, borrado y etiqueta accesible; el menú conserva las cuatro vistas Samsung One UI, capa para cerrar y selección activa.
+- Prueba de arquitectura ampliada para evitar que estos controles vuelvan a `main.tsx`.
+- **El contador se mantiene 22/60**: el paso 22 exige también extraer álbumes, cuadrícula y tarjetas, aún pendientes. No se publica Worker 497 por este trabajo intermedio.

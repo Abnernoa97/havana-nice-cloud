@@ -49,6 +49,8 @@ import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { clearThumbnailManifest } from './local-first-thumbnails';
 import { shouldCloseViewerOnHistoryChange } from './components/navigation/history';
 import GalleryThumbnail from './features/gallery/GalleryThumbnail';
+import GallerySearchBar from './features/gallery/GallerySearchBar';
+import GalleryViewMenu from './features/gallery/GalleryViewMenu';
 import ViewerPhotoSurface from './features/viewer/ViewerPhotoSurface';
 import type { MediaRecord, LocalThumbnailPermission } from './features/media/types';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from './features/gallery/drag-order';
@@ -5638,47 +5640,23 @@ function App() {
         </div>
 
         {!selectedMediaKeys.length && showGallerySearch && (
-          <div className="gallerySearchBar">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="11" cy="11" r="6.5" />
-              <path d="M16 16l4.5 4.5" />
-            </svg>
-            <input
-              autoFocus
-              value={gallerySearch}
-              onChange={(event) => setGallerySearch(event.target.value)}
-              placeholder={currentFolder ? 'Buscar en ' + currentFolder.name : 'Buscar álbum o archivo'}
-              aria-label="Buscar álbum o archivo"
-            />
-            {gallerySearch && (
-              <button onClick={() => setGallerySearch('')} aria-label="Borrar búsqueda">×</button>
-            )}
-          </div>
+          <GallerySearchBar
+            value={gallerySearch}
+            placeholder={currentFolder ? 'Buscar en ' + currentFolder.name : 'Buscar álbum o archivo'}
+            onChange={setGallerySearch}
+            onClear={() => setGallerySearch('')}
+          />
         )}
 
         {!selectedMediaKeys.length && showGalleryMenu && (
-          <>
-            <button
-              type="button"
-              className="contextMenuDismissLayer"
-              aria-label="Cerrar opciones de vista"
-              onClick={() => closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false))}
-            />
-            <div className="galleryViewMenu" role="menu" aria-label="Vista">
-              <button className={viewDensity === 0 ? 'active' : ''} onClick={() => { setViewDensity(0); closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false)); }}>
-                <span>Lista</span><i aria-hidden="true">{viewDensity === 0 ? '✓' : ''}</i>
-              </button>
-              <button className={viewDensity === 1 ? 'active' : ''} onClick={() => { setViewDensity(1); closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false)); }}>
-                <span>Grande</span><i aria-hidden="true">{viewDensity === 1 ? '✓' : ''}</i>
-              </button>
-              <button className={viewDensity === 2 ? 'active' : ''} onClick={() => { setViewDensity(2); closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false)); }}>
-                <span>Mediana</span><i aria-hidden="true">{viewDensity === 2 ? '✓' : ''}</i>
-              </button>
-              <button className={viewDensity === 3 ? 'active' : ''} onClick={() => { setViewDensity(3); closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false)); }}>
-                <span>Pequeña</span><i aria-hidden="true">{viewDensity === 3 ? '✓' : ''}</i>
-              </button>
-            </div>
-          </>
+          <GalleryViewMenu
+            density={viewDensity}
+            onChange={(density) => {
+              setViewDensity(density);
+              closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false));
+            }}
+            onClose={() => closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false))}
+          />
         )}
       </header>
 

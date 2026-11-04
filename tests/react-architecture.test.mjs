@@ -122,3 +122,19 @@ test('real gallery thumbnail and viewer components retain isolated local-cache l
     "scale >= 2.25 && !originalRequestedRef.current","surface.removeEventListener('touchmove', onMove)",
     "window.cancelAnimationFrame(frameRef.current)"])assert.ok(viewer.includes(key),key);
 });
+
+test('gallery search and Samsung One UI view controls have a single presentational owner', () => {
+  const search = read('src/features/gallery/GallerySearchBar.tsx');
+  const menu = read('src/features/gallery/GalleryViewMenu.tsx');
+  assert.equal((main.match(/^import GallerySearchBar from /gm) || []).length, 1);
+  assert.equal((main.match(/^import GalleryViewMenu from /gm) || []).length, 1);
+  assert.equal((main.match(/<GallerySearchBar\b/g) || []).length, 1);
+  assert.equal((main.match(/<GalleryViewMenu\b/g) || []).length, 1);
+  assert.doesNotMatch(main, /className="gallerySearchBar"/);
+  assert.doesNotMatch(main, /className="galleryViewMenu"/);
+  assert.match(search, /autoFocus/);
+  assert.match(search, /aria-label="Buscar álbum o archivo"/);
+  assert.match(menu, /contextMenuDismissLayer/);
+  for (const label of ['Lista', 'Grande', 'Mediana', 'Pequeña']) assert.ok(menu.includes(label));
+  assert.doesNotMatch(search + menu, /history\.|popstate|fetch\(|localStorage|sessionStorage/);
+});
