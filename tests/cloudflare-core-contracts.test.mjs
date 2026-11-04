@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import vm from 'node:vm';
 
 // These are source-level safeguards migrated from two isolated branch workflows.
 // Production build, strict frontend+Worker types and synthetic unit tests run in
@@ -35,6 +36,34 @@ test('thumbnail legacy-trash fallback has exactly one backend owner and three gu
   assert(route.includes("!media.trashedAt || !media.mimeType.startsWith('image/')"));
   assert(route.includes("'cache-control': 'private, max-age=3600'"));
   assert(route.includes("return json({ error: 'thumbnail_metadata_failed' }"));
+});
+
+test('edge thumbnail version key separates modified Drive media without multiplying retries', () => {
+  const start = backend.indexOf('const requestedVersion = url.searchParams.get(\'v\');');
+  const end = backend.indexOf('const cachedThumbnail = await thumbnailCache.match(thumbnailCacheKey);', start);
+  assert(start > 0 && end > start, 'expected single version-aware thumbnail cache key');
+  const snippet = backend.slice(start, end);
+  const cacheKey = query => vm.runInNewContext(snippet + '\nthumbnailCacheKey.url', {
+    url: new URL('https://havana.test/api/media/media-1/thumbnail' + query),
+    mediaKey: 'media-1', Request, encodeURIComponent,
+  });
+  const old = 'https://havana.test/__hn_thumb_cache/media-1';
+  assert.equal(cacheKey(''), old, 'legacy clients retain stable cache key');
+  assert.equal(cacheKey('?retry=3'), old, 'legacy retries do not fork edge cache');
+  const first = cacheKey('?v=2026-10-10T10%3A00%3A00Z');
+  const updated = cacheKey('?v=2026-11-04T10%3A00%3A00Z');
+  assert.notEqual(first, old);
+  assert.notEqual(first, updated, 'new catalog version must not serve old thumbnail');
+  assert.equal(first, cacheKey('?v=2026-10-10T10%3A00%3A00Z&retry=6'),
+    'retry does not allocate a second edge copy');
+  assert.equal(cacheKey('?v=' + 'x'.repeat(129)), old, 'oversize version falls back to bounded key');
+  const thumbnail = readFileSync('src/features/gallery/GalleryThumbnail.tsx', 'utf8');
+  assert(thumbnail.includes("encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1')"));
+  assert(thumbnail.includes("thumbnailBase}?v="));
+  assert(thumbnail.includes("&retry="));
+  const sw = readFileSync('public/sw.js', 'utf8');
+  assert(sw.includes("kind === 'thumbnail'"));
+  assert(sw.includes('url.origin + url.pathname'), 'offline thumbnail fallback ignores URL query');
 });
 
 test('private Cloudflare usage panel stays authenticated and keeps secrets server side', () => {
