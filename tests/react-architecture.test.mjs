@@ -43,21 +43,21 @@ test('Gallery and Media pure helpers have unique owners and no old copies', () =
 });
 
 test('one real separated App and bootstrap retain 38 CSS imports, one root and one SW', () => {
-  assert.match(index, /src="\\/src\\/app\\/main\\.tsx"/);
+  assert.match(index, /src="\/src\/app\/main\.tsx"/);
   assert.equal(existsSync(resolve(root, 'src/main.tsx')), false, 'Original combined entry must be deleted');
   assert.equal(existsSync(resolve(root, 'src/app/main.tsx')), true);
   assert.equal(existsSync(resolve(root, 'src/app/App.tsx')), true);
-  assert.match(main, /export default function App\\(\\)/);
-  assert.match(bootstrap, /import App from '\\.\\/App'/);
-  assert.equal((bootstrap.match(/\\bcreateRoot\\(/g) || []).length, 1, 'Exactly one React root');
-  assert.equal((main.match(/\\bcreateRoot\\(/g) || []).length, 0, 'The feature composition must not bootstrap again');
-  assert.equal((bootstrap.match(/navigator\\.serviceWorker\\.register\\(/g) || []).length, 1);
-  assert.equal((main.match(/navigator\\.serviceWorker\\.register\\(/g) || []).length, 0);
-  assert.equal((bootstrap.match(/^import '\\.\\.\\/styles\\/[^']+\\.css';$/gm) || []).length, 38, 'Preserve source CSS cascade');
-  assert.equal((main.match(/^import .*\\.css';$/gm) || []).length, 0, 'No second CSS imports in App');
-  assert.equal((main.match(/addEventListener\\(['"]popstate['"]/g) || []).length, 1);
-  assert.equal((main.match(/removeEventListener\\(['"]popstate['"]/g) || []).length, 1);
-  assert.equal((main.match(/new URL\\('\\.\\.\\/features\\/ai\\/ai-similarity\\.worker\\.ts', import\\.meta\\.url\\)/g) || []).length, 2);
+  assert.match(main, /export default function App\(\)/);
+  assert.match(bootstrap, /import App from '\.\/App'/);
+  assert.equal((bootstrap.match(/\bcreateRoot\(/g) || []).length, 1, 'Exactly one React root');
+  assert.equal((main.match(/\bcreateRoot\(/g) || []).length, 0, 'The feature composition must not bootstrap again');
+  assert.equal((bootstrap.match(/navigator\.serviceWorker\.register\(/g) || []).length, 1);
+  assert.equal((main.match(/navigator\.serviceWorker\.register\(/g) || []).length, 0);
+  assert.equal((bootstrap.match(/^import '\.\.\/styles\/[^']+\.css';$/gm) || []).length, 38, 'Preserve source CSS cascade');
+  assert.equal((main.match(/^import .*\.css';$/gm) || []).length, 0, 'No second CSS imports in App');
+  assert.equal((main.match(/addEventListener\(['"]popstate['"]/g) || []).length, 1);
+  assert.equal((main.match(/removeEventListener\(['"]popstate['"]/g) || []).length, 1);
+  assert.equal((main.match(/new URL\('\.\.\/features\/ai\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
 });
 
 test('backend and native Android remain outside the React-only change', () => {
