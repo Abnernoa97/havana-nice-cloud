@@ -82,6 +82,15 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - **Compuerta de publicación:** evaluar versión Cloudflare compilada para commit `583f57e`, comprobar Worker/backend y bindings frente a 465 y promover solo la candidata probada. Mantener 465 como rollback y QA real del usuario pendiente.
 - **Siguiente corte:** 30/60; empezará la verdadera consolidación de declaraciones duplicadas y la separación del CSS mixto galería/papelera, sin parches.
 
+## PUBLICACIÓN CSS 20/60 · HAVANA CLOUD 469
+
+- **Worker 469 activo al 100 %**, deployment Cloudflare `34ff4efe-b41a-406f-8b9f-354ca091ef52` (2026-11-04T02:53:50Z). Revisado nuevamente tras publicar.
+- Versión fuente compilada **`583f57e474869711eb67ea177f4bb7c9a500dc7c`**, GitHub Actions [41763351583](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41763351583) **2/2 aprobado**, Cloudflare build `success`.
+- **Backend script.etag, siete bindings, DO, versión de compatibilidad y enrutamiento de assets** idénticos a Worker 465. **Rollback: Worker 465** `66d02923-7339-40a1-b86c-a9759310c458`.
+- CSS: 39 hojas internas en 10 carpetas + recurso público estático `/cloud-info.css`, usado en About / Privacy / Terms; 40 CSS en total. Los 25 movimientos conservan exactamente los blobs originales, sin eliminar declaraciones ni rediseñar.
+- **QA real en Samsung, iPhone PWA y escritorio aún pendiente**: comprobar sesiones, álbumes, fotos, videos, perfil, papelera, IA, Drive, Smart Offline Sync y modo avión/reconexión. No borrar datos o caché ni instalar APK.
+- **Siguiente corte: 30/60 pasos**. La verdadera consolidación de declaraciones repetidas aún falta; no atribuir eliminación de CSS obsoleto al traslado.
+
 ## Checklist de ejecución (60 pasos)
 
 ## FASE 01 · Base, alcance y protección
