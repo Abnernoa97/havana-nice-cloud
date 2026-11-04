@@ -11,7 +11,7 @@ import { dueAutoDriveAccounts } from '../features/drive/schedule';
 import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
 import useDriveSetupState from '../features/drive/useDriveSetupState';
 import { clearThumbnailManifest } from '../features/offline/thumbnails';
-import useOfflineStoragePersistence from '../features/offline/useOfflineStoragePersistence';
+import useOfflineRuntimeState from '../features/offline/useOfflineRuntimeState';
 import { shouldCloseViewerOnHistoryChange } from '../components/navigation/history';
 
 import GalleryMediaTile from '../features/gallery/GalleryMediaTile';
@@ -73,7 +73,7 @@ import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
   clearOfflinePhotoCopies, removeConfirmedDeletedOfflineCopies, loadOfflineCatalog, loadOfflineCatalogVersion, offlineProgress,
   offlineSettings, pruneOfflineFiles, runOfflinePhotoSync, saveOfflineCatalog,
-  type OfflineProgress, type OfflineSnapshot, type OfflineSettings, type OfflineSyncProgress,
+  type OfflineSnapshot,
 } from '../features/offline/engine';
 
 interface AuthStatus {
@@ -210,26 +210,25 @@ export default function App() {
     };
   }, [auth?.authenticated, onlineCatalogVerified, offlineMode]);
 
-  const [offlinePrefs, setOfflinePrefs] = useState<(OfflineSettings & {lastSyncedAt: string | null}) | null>(null);
-  // One best-effort persistence request on re-opening an already opted-in PWA.
-  // No data migration, cache deletion or additional sync pass.
-  const requestOfflinePersistence = useOfflineStoragePersistence(
-    auth?.authenticated === true && offlinePrefs?.enabled === true,
+  const {
+    requestOfflinePersistence,
+    offlinePrefs,
+    setOfflinePrefs,
+    offlineStats,
+    setOfflineStats,
+    offlineSyncDetail,
+    setOfflineSyncDetail,
+    offlineNote,
+    setOfflineNote,
+    offlineAbortRef,
+    offlineSyncActiveRef,
+    offlineAutoLastRef,
+    offlineSyncTaskRef,
+    offlineCatalogSaveRef,
+    liveCatalogRef,
+  } = useOfflineRuntimeState<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>(
+    auth?.authenticated === true,
   );
-  const [offlineStats, setOfflineStats] = useState<OfflineProgress | null>(null);
-  const [offlineSyncDetail, setOfflineSyncDetail] = useState<OfflineSyncProgress | null>(null);
-  const [offlineNote, setOfflineNote] = useState('');
-  const offlineAbortRef = useRef<AbortController | null>(null);
-  const offlineSyncActiveRef = useRef(false);
-  const offlineAutoLastRef = useRef(0);
-  const offlineSyncTaskRef = useRef<Promise<void> | null>(null);
-  const offlineCatalogSaveRef = useRef<Promise<void>>(Promise.resolve());
-  // Reuse one trusted catalog in memory even when opt-in offline is disabled.
-  // The in-memory copy is never persisted unless Smart Offline Sync is enabled.
-  const liveCatalogRef = useRef<{
-    data: OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>;
-    etag: string | null;
-  } | null>(null);
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const {
