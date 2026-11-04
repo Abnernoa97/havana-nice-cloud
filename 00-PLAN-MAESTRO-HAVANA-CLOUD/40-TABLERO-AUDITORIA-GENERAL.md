@@ -7,16 +7,16 @@
 
 ## Progreso verificado
 
-**10/30 acciones cerradas (33.3 %). 20 pendientes.** Esto mide el checklist de esta auditoría, **no** el grado de perfección de toda la aplicación.
+**17/30 acciones cerradas (56.7 %). 13 pendientes.** Esto mide el checklist de esta auditoría, **no** el grado de perfección de toda la aplicación.
 
 | Bloque | Cierre | Progreso |
 |---|---:|---|
 | A · Base estable | 5/5 | █████ |
 | B · Residuos y dependencias | 4/5 | ████░ |
-| C · Cachés y Offline | 1/5 | █░░░░ |
-| D · React y CSS | 0/5 | ░░░░░ |
-| E · Worker y Android | 0/5 | ░░░░░ |
-| F · Aceptación final | 0/5 | ░░░░░ |
+| C · Cachés y Offline | 4/5 | ████░ |
+| D · React y CSS | 1/5 | █░░░░ |
+| E · Worker y Android | 1/5 | █░░░░ |
+| F · Aceptación final | 2/5 | ██░░░ |
 
 ## Cómo se cierra una acción
 
@@ -61,14 +61,14 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 ## C · CACHÉS Y OFFLINE
 
 - [x] **11. Inventariar sistemas y propietarios de shell, fotos Offline, borde Cloudflare, IA, Drive y video Android.** ✅ CERRADO — [inventario validado](00-LEER-PRIMERO.md): siete categorías, no siete cachés intercambiables
-- [ ] **12. Auditar actualización y conservación del shell del Service Worker sin romper sesiones.** ⬜ PENDIENTE — Pendiente: control de actualización/rollback del shell
-- [ ] **13. Auditar recibos, versiones, expulsión, limpieza y sincronización de IndexedDB/Cache Storage.** ⬜ PENDIENTE — Pendiente: matriz de escrituras, lecturas, borrados y efectos
-- [ ] **14. Auditar caducidad/limpieza de IA, caché temporal Drive, borde Cloudflare y Media3.** ⬜ PENDIENTE — Pendiente: propiedad e invalidación por capa
+- [x] **12. Auditar actualización y conservación del shell del Service Worker sin romper sesiones.** ✅ CERRADO — corregida instalación incompleta: ahora falla antes de `skipWaiting`, conserva SW anterior, shell y caché privada. Dos regresiones específicas, incluido shell de distinta versión. [Código](../public/sw.js), [pruebas](../tests/service-worker-offline-phase-e.test.mjs), [CI 41926681374](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41926681374) 2/2, 129 históricos. **Sin deploy hasta 20/30**.
+- [x] **13. Auditar recibos, versiones, expulsión, limpieza y sincronización de IndexedDB/Cache Storage.** ✅ CERRADO (auditoría técnica) — escrituras bajo `engine.ts` por pareja `Cache Storage + IndexedDB`, rollback ante fallo, recibos/versiones comprobados en `cache.ts`; reconciliación solo tras pase completado, nunca por catálogo vacío; borrado confirmado o acción explícita. Se verificaron pruebas sintéticas de expulsión parcial y 72 horas; **física queda exclusivamente en #15**, sin certificación de persistencia real. [Motor](../src/features/offline/engine.ts), [pruebas](../tests/offline-retention-72h.test.mjs) y [CI](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41926681374).
+- [x] **14. Auditar caducidad/limpieza de IA, caché temporal Drive, borde Cloudflare y Media3.** ✅ CERRADO (inventario y riesgo) — IA usa IndexedDB semántico con borrado explícito y huellas en localStorage con escritura agrupada; Drive cache RAM por `runId` con TTL 20 min e invalidación; Cloudflare miniaturas `caches.default` 24 h navegador/7 días borde, clave por media; Media3 Android LRU 512 MiB. **Riesgo transferido a #23:** comprobar invalidación de miniatura de borde ante actualización del mismo mediaKey; no borrar datos ni fusionar cachés. [Worker](../worker/index.ts), [Drive RAM](../worker/drive-run-cache.ts), [IA](../src/features/ai/fingerprint-cache.ts), [Android](../android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt).
 - [ ] **15. Certificar retención REAL de 24/48/72 horas en Samsung e iPhone sin borrar datos.** ⬜ PENDIENTE — Pendiente: pruebas físicas; la simulación no equivale a certificación
 
 ## D · REACT Y CSS
 
-- [ ] **16. Inventariar dueños de estado, hooks, efectos, red y navegación dentro de `App.tsx`.** ⬜ PENDIENTE — Pendiente: mapa funcional del archivo grande
+- [x] **16. Inventariar dueños de estado, hooks, efectos, red y navegación dentro de `App.tsx`.** ✅ CERRADO (mapa, sin migración) — raíz de estados y sesiones `App.tsx`; `app/main.tsx` inicia React y SW; navegación `components/navigation`; Galería/Visor/Perfil/Papelera/IA/Duplicados/Drive/Offline en `features`; lectura de fotos `hooks/useLocalPhotoReadAccess`; servicios de llamadas/diagnósticos en `services`. En `App.tsx` siguen coordinación y efectos de sesión, arrastre, subidas, historial, Drive/Offline. Los movimientos efectivos están pendientes #17–#19. [App](../src/app/App.tsx), [contrato](../src/ARCHITECTURE.md), [auditor de imports](../scripts/react-import-audit.mjs).
 - [ ] **17. Separar coordinación de Galería, Visor y navegación en propietarios definitivos.** ⬜ PENDIENTE — Pendiente: migración mínima y reversibilidad
 - [ ] **18. Separar coordinación de Perfil, Papelera, Duplicados e IA sin JSX repetido.** ⬜ PENDIENTE — Pendiente: contratos y snapshots
 - [ ] **19. Separar coordinación de Offline, Google Drive y solicitudes sin segundo motor.** ⬜ PENDIENTE — Pendiente: misma sesión, claves y cachés
@@ -76,7 +76,7 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 
 ## E · WORKER Y ANDROID
 
-- [ ] **21. Mapear responsabilidades y rutas del `worker/index.ts` (API, auth, Google Drive, multimedia).** ⬜ PENDIENTE — Pendiente: inventario por función y efectos
+- [x] **21. Mapear responsabilidades y rutas del `worker/index.ts` (API, auth, Google Drive, multimedia).** ✅ CERRADO (mapa, sin mover API) — `GoogleAccountStore` Durable Object aprox. líneas 161–800; sesión y OAuth aprox. 803–1120; rutas `/api/auth`,`/api/bootstrap` y carpetas aprox. 1126–1670; Papelera/duplicados aprox. 1670–2230; descargas/miniaturas aprox. 2238–2520; sincronización/subida Drive aprox. 2526–3150; OAuth callback aprox. 3152–3276. Tres fallbacks de miniatura repetidos pasan a #22 y clave/invalidación al #23. [Worker](../worker/index.ts).
 - [ ] **22. Consolidar los dos bloques repetidos de recuperación de miniaturas solo tras pruebas.** ⬜ PENDIENTE — Pendiente: pruebas de casos de Papelera y errores Drive
 - [ ] **23. Auditar y simplificar lecturas, invalidación y cuotas sin variar credenciales ni API.** ⬜ PENDIENTE — Pendiente: mediciones y contratos
 - [ ] **24. Evaluar experimento temporal HEVC y recuperación del caché Media3 sin romper el visor.** ⬜ PENDIENTE — Pendiente: test Android; todavía tiene consumidores
@@ -84,16 +84,35 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 
 ## F · LIMPIEZA FINAL Y ACEPTACIÓN
 
-- [ ] **26. Auditar siete ramas existentes, tres PR abiertos y ambos workflows activos.** ⬜ PENDIENTE — Pendiente: clasificar antes de eliminar
-- [ ] **27. Dejar un solo punto documental vigente y separar registros históricos.** ⬜ PENDIENTE — Pendiente: eliminar contradicciones históricas, nunca evidencia
+- [x] **26. Auditar siete ramas existentes, tres PR abiertos y ambos workflows activos.** ✅ CERRADO (clasificación, no borrado) — seis ramas secundarias: `ai-picker-indexing-performance` (+3/−338), `android-duplicate-safe` (+5/−784), `experimental-android-video-reconnect-20261012` (+18/−470; PR #14), `feature/android-native-gallery-engine-01-20261020` (+237/−413; PR #39), `fix-native-upload-recovery-20261016` (+1/−413; PR #36), `gen2-havana-cloud-home-plan-20261013` (+4/−413). Los tres PR son borradores; mantener experimentos nativos apartados de main hasta prueba. Dos workflows reales: `havana-cloud-main-ci.yml` y `android-apk.yml`. **Sin fusiones, cierres o borrados**. [Ramas](https://github.com/Abnernoa97/havana-nice-cloud/branches), [PR](https://github.com/Abnernoa97/havana-nice-cloud/pulls).
+- [x] **27. Dejar un solo punto documental vigente y separar registros históricos.** ✅ CERRADO (entrada de auditoría) — punto canónico [00-LEER-PRIMERO](00-LEER-PRIMERO.md), tablero único 40; estado actual alineado en [README](../README.md) y cabecera [src/ARCHITECTURE](../src/ARCHITECTURE.md) con Worker 564 y rollback 559. Los cortes históricos quedan como registros, no instrucciones. **No se borró historial**.
 - [ ] **28. Medir inicio, galería, scroll, miniaturas, video, red y uso de memoria reales.** ⬜ PENDIENTE — Pendiente: establecer métricas antes/después
 - [ ] **29. Ejecutar QA completa en Samsung, iPhone, escritorio, offline, Drive, Papelera y navegación.** ⬜ PENDIENTE — Pendiente: pruebas físicas + regresiones
 - [ ] **30. Validar publicación controlada, rollback y cierre final del proyecto sin mezclas con V2.** ⬜ PENDIENTE — Pendiente: autorizar solo con evidencias y versión protegida
 
+## Auditoría técnica de este tramo · bloque 11–17
+
+**CI para modificación SW y tests:** [41926681374](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41926681374), 2/2 SUCCESS, 129 regresiones sintéticas. Commit SW [8cab558](https://github.com/Abnernoa97/havana-nice-cloud/commit/8cab558a1f285956fc13874f35ec897e506c1984), prueba [1259ef5](https://github.com/Abnernoa97/havana-nice-cloud/commit/1259ef5b08d75628c2e15b7d2a8cbdc93ff18092) y protección del blob [b5822ec](https://github.com/Abnernoa97/havana-nice-cloud/commit/b5822ec3df39e056c944b8a7de602bd917379d37). La publicación sigue limitada al corte **20/30**, no por cada commit.
+
+**Matriz de propiedad de cachés:**
+
+| Capa | Almacenamiento / vida | Quién invalida / riesgo |
+|---|---|---|
+| PWA shell | Cache Storage `hn-cloud-shell-v1` | SW instala assets antes de HTML y rechaza instalación incompleta; no toca caché privada |
+| Fotos offline | Cache Storage + IndexedDB `hn-cloud-private-offline-v1` | Motor único, recibos + versiones, reconciliación positiva; no vaciar catálogos transitorios |
+| IA semántica | IndexedDB `hn_semantic_visual_search_v1` | índice borrable bajo acción explícita; no elimina fotos |
+| Huellas IA | localStorage `hn_ai_visual_fingerprints_v1` | escrituras diferidas, versiones de análisis; no es caché de bytes de imagen |
+| Drive sincronización | memoria `DriveRunSnapshotCache`, 20 min | `runId`, clear/generation en modificaciones; no persistente |
+| Borde Cloudflare | `caches.default` thumbnail, 1 d/7 d | **Verificar invalidación en actualizaciones de contenido existentes (#23)** |
+| Android video | SimpleCache Media3, LRU 512 MiB | expulsión por tamaño; QA física y compatibilidad Android en #25 |
+
+**Pendientes que NO se deben dar por cerrados:** #08 ramas/dinámicos, #15 almacenamiento físico por días, #17–#19 migración, #22 repetición de recuperación de miniaturas, #23 invalidez/ETag borde, #25 nativo y #29 QA multiplataforma.
+
 ## Última actividad
 
+- **2026-11-04 · avance 17/30:** siete auditorías/documentaciones verificadas (12,13,14,16,21,26,27); SW corregido con pruebas, cachés inventariadas, rutas y ramas clasificadas. Sin nuevo deploy. 
 - **2026-11-04 · Corte 10/30 PUBLICADO, 22:28:08 UTC:** Worker 564 al 100 %, versión `37be32b5-8a19-4809-8a51-3d45e3a8a6a9`, deployment `67edbdfc-c9b7-435f-b443-0fa2725ab2f8`. Código publicado [359e0d0](https://github.com/Abnernoa97/havana-nice-cloud/commit/359e0d03b3a785bd4c56aa9bbbd38b95ff640530), Cloudflare Build `01918682-0cf8-40fd-94fb-5f325dbaf48a` SUCCESS, [CI 41924919000](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41924919000) 2/2 SUCCESS (reintento de Chromium por problema de arranque del runner). Backend `script.etag`, configuración de ejecución y siete bindings idénticos al Worker 559. CSS hash idéntico `index-Cs0P8GRE.css`; JS React nuevo `index-J_iY28kC.js`, con dos hooks inertes retirados. **Rollback inmediato: Worker 559**, versión `c575047d-b1cf-4af5-b3b7-ff6bdbb86365`, deployment `9e7ce7b7-f90f-4ec4-b0ca-1a91bdc3bf2b`. QA física de teléfonos pendiente, sin instalar APK ni limpiar cachés. Las acciones 09 y 10 cerraron; la 08 sigue abierta para ramas condicionales y consumidores dinámicos.
 - **2026-11-04:** auditor de imports ampliado para alcance estático. [Commit cdcf9a7](https://github.com/Abnernoa97/havana-nice-cloud/commit/cdcf9a714425d2c42e016ec3b14af1480991b144). [CI 41921190545](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41921190545): 2/2 SUCCESS, sin deploy. Resultado: 73 módulos ejecutables alcanzables y 0 huérfanos.
 - **2026-11-04:** inventario de siete capas de caché agregado al [documento de entrada](00-LEER-PRIMERO.md).
 
-**Siguiente acción operativa: #08 (rama condicional y consumidores dinámicos), seguida de #12–#15 sobre cachés y Offline. Corte 10/30 alcanzado; publicación en vivo se registra por separado, nunca inferirla de CI.**
+**Siguiente acción operativa: #08 y #22–#23, luego coordinación React #17–#19. Progreso 17/30; próximo hito de publicación a partir de 20/30 con CI y QA. Worker 564 sigue último deploy comprobado.**
