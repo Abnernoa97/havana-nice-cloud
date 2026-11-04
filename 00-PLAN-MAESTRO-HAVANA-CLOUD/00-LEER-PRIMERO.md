@@ -1,3 +1,13 @@
+# Estado vigente para comenzar desde otro chat — 04-Nov-2026
+
+**Repo:** `Abnernoa97/havana-nice-cloud`; único tronco de desarrollo `main`. **Producción:** Worker **559**, 100 % del tráfico, respaldo **557**. **Aprobación:** [CI 41916889352](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41916889352), 2/2.
+
+**Decisión definitiva:** retirado el antiguo enlace reservado para otra aplicación. Sin panel, ruta, módulo backend ni hoja CSS. No reconstruirlo ni ofrecerlo como pendiente. La nube personal, Google Drive, Durable Object de cuentas, Offline y Android 1.1.13 permanecen independientes e intactos.
+
+**Plan activo de arquitectura:** [27](27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md). Los registros posteriores al separador son historia, no instrucciones de reactivación.
+
+---
+
 # 00 · PLAN MAESTRO ÚNICO — HAVANA CLOUD
 
 ## NUEVO PLAN MAESTRO REACT — CORTE 010/060 VERIFICADO (12/60 DE AVANCE)
@@ -195,7 +205,7 @@ El indicador "100 % CSS" **no equivale** a haber movido archivos: requiere crite
      Storage/SW           WorkManager y subida nativa
 
 NATIVO LAB: rama/paquete AISLADO, sujeto a puertas de integración.
-HAVANA NICE APP V2-dev: otro Worker y otra línea; NO es subrama
+aplicación externa independiente-dev: otro Worker y otra línea; NO es subrama
 que pueda incrustarse sin contrato y autorización.
 ```
 

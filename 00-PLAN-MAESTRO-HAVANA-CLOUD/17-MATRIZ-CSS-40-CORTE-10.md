@@ -8,13 +8,12 @@
 
 ## Paso 10 — Mapa completo por propietario, consumidor y prueba
 
-**Inventario:** 40 CSS. **Consumidores internos conocidos:** 36 imports directos en `main.tsx` y 3 imports locales desde `CloudflareUsage.tsx`, `HavanaNiceAppProfile.tsx` y `SemanticSearch.tsx`. **Excepción:** 1 CSS de `public/` sin referencia interna demostrada.
+**Inventario:** 40 CSS. **Consumidores internos conocidos:** 36 imports directos en `main.tsx` y 3 imports locales desde `CloudflareUsage.tsx`, `componente de Perfil eliminado` y `SemanticSearch.tsx`. **Excepción:** 1 CSS de `public/` sin referencia interna demostrada.
 
 | CSS actual | Consumidor | Responsable | Destino planeado | Prueba de referencia | Estado |
 |---|---|---|---|---|---|
 | `public/cloud-info.css` | Recurso público independiente | Página pública estática | `public/cloud-info.css` | Acceso /cloud-info.css; referencias externas por confirmar | Excepción |
 | `src/cloudflare-usage.css` | src/CloudflareUsage.tsx | Perfil / estadísticas | `src/styles/profile/cloudflare-usage.css` | Contadores del panel | Propuesto |
-| `src/havana-nice-app-profile.css` | src/HavanaNiceAppProfile.tsx | Perfil | `src/styles/profile/havana-nice-app-profile.css` | Pantalla de perfil | Propuesto |
 | `src/semantic-search.css` | src/SemanticSearch.tsx | IA | `src/styles/ai/semantic-search.css` | Búsqueda IA | Propuesto |
 | `src/style.css` | Import PWA main.tsx | Base | `src/styles/base/global.css` | Pantalla login, estilos globales | Pendiente |
 | `src/styles/ai-center.css` | Import PWA main.tsx | IA | `src/styles/ai/ai-center.css` | IA y revisión | Propuesto |

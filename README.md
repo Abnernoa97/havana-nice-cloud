@@ -6,7 +6,8 @@ Private multi-provider media cloud for HAVANA NICE.
 
 - GitHub: source code only. No photos, videos, passwords, OAuth tokens, or storage payloads.
 - Cloudflare Workers: React PWA plus private backend API.
-- Cloudflare Workers Builds: direct GitHub integration. GitHub Actions are not required.
+- Cloudflare Workers Builds: GitHub `main` compiles y sube versiones sin publicarlas automáticamente.
+- GitHub Actions: prueba TypeScript/React/Worker/Offline/Drive y compila Android solo cuando procede.
 - Private app login: one server-side access password stored only as the Cloudflare secret `APP_ACCESS_PASSWORD`.
 - Session: signed HttpOnly + Secure + SameSite=Lax cookie.
 - Login protection: failed attempts are rate-limited in the Durable Object.
@@ -40,4 +41,4 @@ The Worker exchanges the authorization code server-side, reads Drive identity/qu
 
 ## GitHub Actions policy
 
-No GitHub Actions workflow is included. Cloudflare's Git integration builds and deploys from `main`.
+Los dos workflows activos son `havana-cloud-main-ci.yml` (sin desplegar) y `android-apk.yml` (Android). Las versiones de Cloudflare se promocionan de forma controlada. **Producción: Worker 559; respaldo 557.** La nube personal no comparte almacenamiento ni rutas con otras aplicaciones.

@@ -6,7 +6,7 @@
 
 - **40 CSS** presentes en GitHub. **39 CSS internos** bajo `src/styles/{base,gallery,profile,trash,media,ai,duplicates,offline,drive,public}/` y **1 archivo estático excepcional** `public/cloud-info.css`.
 - **25 CSS** trasladados durante los tres lotes, cada uno con **el mismo SHA de blob y los mismos bytes** que su archivo original: no se reescribieron declaraciones CSS, se actualizaron importaciones en la misma posición y desaparecieron las rutas antiguas.
-- **36 imports de CSS** en `src/main.tsx` y **tres CSS importados por componentes** `CloudflareUsage.tsx`, `HavanaNiceAppProfile.tsx`, `SemanticSearch.tsx`.
+- **36 imports de CSS** en `src/main.tsx` y **tres CSS importados por componentes** `CloudflareUsage.tsx`, `componente de Perfil eliminado`, `SemanticSearch.tsx`.
 - **Excepción documentada con consumidor demostrado:** `/cloud-info.css` está enlazado directamente por `public/about.html`, `public/privacy.html` y `public/terms.html`. Se conserva intacto. Esto corrige la incertidumbre indicada en el informe 17.
 - Manual para futuros cambios: [`src/styles/README.md`](../src/styles/README.md).
 

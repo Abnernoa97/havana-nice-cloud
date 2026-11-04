@@ -134,7 +134,7 @@ Dejar los estilos de HAVANA CLOUD **comprensibles, no duplicados sin justificaci
 6. `src/styles/profile-screen.css` — pantalla general de perfil.
 7. `src/styles/media-details.css` — detalles de archivos y visor multimedia.
 
-**Módulos previamente separados que permanecen:** `gallery-core.css`, `galaxy-profile.css`, `trash.css`, `gallery-interactions.css`, `duplicates.css`, `ai-center.css`, `drive-setup.css`, `offline-profile.css`, `one-ui-gallery.css` y `ai-review.css`. Otros CSS de componentes especializados (`cloudflare-usage.css`, `semantic-search.css`, `havana-nice-app-profile.css`) permanecen independientes.
+**Módulos previamente separados que permanecen:** `gallery-core.css`, `galaxy-profile.css`, `trash.css`, `gallery-interactions.css`, `duplicates.css`, `ai-center.css`, `drive-setup.css`, `offline-profile.css`, `one-ui-gallery.css` y `ai-review.css`. Otros CSS de componentes especializados (`cloudflare-usage.css`, `semantic-search.css`, `hoja de Perfil eliminada`) permanecen independientes.
 
 **Prueba estructural:** [commit `dcfc248`](https://github.com/Abnernoa97/havana-nice-cloud/commit/dcfc248899ad8dd6c67056e0050d2a92500caa18), con concatenación **exactamente igual a `src/style.css` antes de separarlo**. `tests/css-source-order.test.mjs` verifica orden de imports y digest del CSS histórico, considerando eliminaciones de reglas huérfanas anteriores.
 

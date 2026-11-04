@@ -11,7 +11,6 @@ El inventario de **40 CSS** deriva del árbol real de GitHub. El **destino es pr
 |---|---|---|---|
 | `public/cloud-info.css` | `public/cloud-info.css` | Página pública estática (mantener URL) | Excepción |
 | `src/cloudflare-usage.css` | `src/styles/profile/cloudflare-usage.css` | Estadísticas de almacenamiento (validar vista) | Por confirmar |
-| `src/havana-nice-app-profile.css` | `src/styles/profile/havana-nice-app-profile.css` | Perfil | Pendiente |
 | `src/semantic-search.css` | `src/styles/ai/semantic-search.css` | IA | Pendiente |
 | `src/style.css` | `src/styles/base/global.css` | Base | Pendiente |
 | `src/styles/ai-center.css` | `src/styles/ai/ai-center.css` | IA | Pendiente |

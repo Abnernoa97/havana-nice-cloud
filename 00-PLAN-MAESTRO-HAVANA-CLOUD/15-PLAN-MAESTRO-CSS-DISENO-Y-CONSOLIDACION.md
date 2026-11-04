@@ -12,7 +12,7 @@ Ordenar totalmente los estilos, cada uno con propietario y carpeta, unificar reg
 ## Línea base comprobada
 
 - 40 CSS: 1 `src/style.css`; 20 en raíz `src/styles/`; 15 en subcarpetas `src/styles/*/`; 3 hojas al lado de componentes en `src/`; 1 CSS público en `public/`.
-- 36 imports CSS en orden explícito desde `src/main.tsx`; las 3 hojas co-localizadas se importan en `CloudflareUsage.tsx`, `HavanaNiceAppProfile.tsx` y `SemanticSearch.tsx`. `public/cloud-info.css` se mantiene por su ruta pública.
+- 36 imports CSS en orden explícito desde `src/main.tsx`; las 3 hojas co-localizadas se importan en `CloudflareUsage.tsx`, `componente de Perfil eliminado` y `SemanticSearch.tsx`. `public/cloud-info.css` se mantiene por su ruta pública.
 - La auditoría histórica ya identificó **consumidor para los 40 CSS**. No confundir “no importado desde main” con “inútil”.
 - Última versión verificada de Cloudflare al preparar el plan: **464 al 100 %**, con Android 1.1.13 sin modificar.
 - Existe fase anterior de CSS cerrada operativamente con Worker 434. Este plan constituye **nueva consolidación de carpetas/cascada**, sin borrar los acuerdos históricos.
@@ -221,7 +221,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 
 ## FASE 08 · Perfil, papelera, IA, Drive y duplicados
 
-- [x] **36.** Agrupar los estilos de perfil y la hoja co-localizada de `HavanaNiceAppProfile`.
+- [x] **36.** Agrupar los estilos de perfil y la hoja co-localizada de `componente de Perfil eliminado`.
 - [x] **37.** Separar correctamente la interfaz de offline del perfil, sin duplicar sus reglas.
 - [x] **38.** Agrupar estilos de papelera y duplicados, incluidas versiones móviles.
 - [x] **39.** Agrupar IA, revisiones y búsqueda semántica manteniendo sus imports de componente.

@@ -11,7 +11,6 @@
 | `src/styles/editorial-palette.css` | `src/styles/base/editorial-palette.css` | 3378 |
 | `src/styles/profile-screen.css` | `src/styles/profile/screen.css` | 926 |
 | `src/styles/galaxy-profile.css` | `src/styles/profile/galaxy-profile.css` | 7386 |
-| `src/havana-nice-app-profile.css` | `src/styles/profile/havana-nice-app-profile.css` | 2898 |
 | `src/cloudflare-usage.css` | `src/styles/profile/cloudflare-usage.css` | 5019 |
 | `src/styles/media-details.css` | `src/styles/media/details.css` | 2598 |
 | `src/styles/gallery-viewer-polish.css` | `src/styles/media/gallery-viewer.css` | 7110 |
@@ -22,7 +21,7 @@
 | `src/styles/ai-review.css` | `src/styles/ai/review.css` | 3320 |
 | `src/semantic-search.css` | `src/styles/ai/semantic-search.css` | 7963 |
 
-Los catorce nuevos archivos reutilizan los **mismos SHA de blob** que sus catorce archivos originales. Se eliminan rutas originales, se sustituyen imports de `src/main.tsx` **sin cambiar posiciones** y los tres componentes independientes `CloudflareUsage`, `HavanaNiceAppProfile`, `SemanticSearch` conservan sus importaciones locales apuntando a la nueva sección. `tests/css-source-order.test.mjs` comprueba la concatenación por orden y las referencias históricas ya actualizadas.
+Los catorce nuevos archivos reutilizan los **mismos SHA de blob** que sus catorce archivos originales. Se eliminan rutas originales, se sustituyen imports de `src/main.tsx` **sin cambiar posiciones** y los tres componentes independientes `CloudflareUsage`, `componente de Perfil eliminado`, `SemanticSearch` conservan sus importaciones locales apuntando a la nueva sección. `tests/css-source-order.test.mjs` comprueba la concatenación por orden y las referencias históricas ya actualizadas.
 
 ## Alcance y excepciones importantes
 

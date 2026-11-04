@@ -525,18 +525,18 @@ La contabilidad de **29/234** mide hitos estrictamente cerrados y no el porcenta
 - [ ] **G11-14** — Realizar prueba de restauración segura de cuentas y config. **Cierre:** Sin extraer tokens ni datos reales.
 - [ ] **G11-15** — Aprobar seguridad antes de fusionar cambios de backend. **Cierre:** Gate obligatorio.
 
-## G12 · Separación con HAVANA NICE APP V2 y espacios reservados
+## G12 · Separación definitiva entre proyectos independientes
 
 - [x] **G12-01** — Confirmar Worker V2-dev separado del Worker oficial. **Cierre:** Cloudflare cuenta productiva, settings separados.
-- [x] **G12-02** — Confirmar espacio reservado HAVANA NICE APP en main. **Cierre:** Componente read-only y endpoint status.
+- [x] **G12-02** — Retirar espacio reservado de la antigua integración externa. **Cierre:** Sin panel, CSS, API, lector de backend ni pruebas afirmativas; Worker 559.
 - [ ] **G12-03** — Verificar que HAVANA NICE V2 no depende de main de HAVANA CLOUD sin contrato. **Cierre:** Endpoints/credenciales documentados.
 - [ ] **G12-04** — Verificar que Worker V2 no escribe DO de CLOUD oficial. **Cierre:** Bindings separados comprobados.
-- [ ] **G12-05** — Comprobar rutas y permiso de futuras fotos/chat sin mutación. **Cierre:** No mezclar namespaces media.
+- [x] **G12-05** — Eliminar ruta antigua para fotos/chat y no mezclar aplicaciones. **Cierre:** Sin contrato ni rutas compartidas.
 - [ ] **G12-06** — Revisar trazabilidad de despliegues API vs Wrangler y triggers. **Cierre:** Versiones verificables.
 - [ ] **G12-07** — Decidir destino de rama puente idéntica a main. **Cierre:** Sin perder documentación ni referencias.
 - [ ] **G12-08** — Asegurar límites de acceso de admin/chat vs Drive oficial. **Cierre:** Contrato y autorización.
 - [ ] **G12-09** — Separar documentación y releases V2 de la nube original. **Cierre:** Sin unificación artificial.
-- [ ] **G12-10** — Cerrar como 'sin integración' hasta contrato aprobado. **Cierre:** Ningún cambio lateral a la nube.
+- [x] **G12-10** — Confirmar separación definitiva sin integración. **Cierre:** La nube oficial no depende de otras apps.
 
 ## G13 · Control de limpieza: prueba antes de retirada
 

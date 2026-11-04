@@ -40,7 +40,7 @@
 | `src/SemanticSearch.tsx`, `src/ai-similarity.worker.ts`, `src/semantic-search.worker.ts` | `src/features/ai/` | Ajustar todas las rutas de workers y CSS, comprobar carga runtime |
 | `src/ai-review-pure.ts`, `src/ai-fingerprint-cache.ts` | `src/features/ai/` | Fingerprints, checksums y cache sin cambios |
 | `src/video-web-probe.ts`, `src/native-video-cache-recovery.ts` | `src/features/media/` | Mantener video web y WebView existentes |
-| `src/HavanaNiceAppProfile.tsx`, `src/CloudflareUsage.tsx` | `src/features/profile/` | CSS imports ajustados, perfil y cuotas con UI igual |
+| `src/CloudflareUsage.tsx` | `src/features/profile/` | CSS imports ajustados, perfil y cuotas con UI igual |
 | `src/PublicInfoPage.tsx` | `src/components/common/` | Mantener páginas públicas y SEO/URL visible |
 | `src/UnifiedCloudDiagnostics.tsx`, `src/cloud-diagnostics.ts` | `src/services/` | No alterar logs, consumo ni endpoints |
 | `src/cloud-activity.ts`, `src/gallery-resource-telemetry.ts` | `src/services/` + adaptador Galería si se necesita | Una medición por acción, sin observadores dobles |

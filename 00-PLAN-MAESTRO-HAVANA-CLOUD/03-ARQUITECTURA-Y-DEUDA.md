@@ -70,7 +70,6 @@
 | `src/storage/providers.ts` | Registro R2, B2 y Oracle sin adaptadores operativos evidentes | `INCIERTO`/declarativo | No confundir “ready-to-connect” con conectado |
 | `README.md` | Declara ausencia de Actions pese a 24 workflows | `OBSOLETO` documental confirmado | Actualizar después de aceptar mapa real |
 | `.github/workflows/android-diagnostic-apk.yml` | Pretende copiar APK v1.1.10 pero build genera v1.1.15 | `DEFECTO` de CI reproducible | Reparar sin reemplazar oficial |
-| `src/HavanaNiceAppProfile.tsx` | Espacio reservado, `uploadEnabled:false` | `ACTIVO` delimitación futura | No llamar “integración media V2” completa |
 
 **Resultado:** al menos **dos excepciones explícitas para un incidente de video** y **una contradicción de versión en CI**. No hay conteo demostrable de TODO el código “patch” sin estudiar el árbol de dependencias. No considerar `patch` en comentarios como parche ejecutable.
 
@@ -260,7 +259,7 @@ Se creó y evaluó una función pura independiente de la aplicación para recorr
 
 **Instrucción actual del propietario:** no rediseñar. Concentrarse en **depurar lo que ya está implementado** para dar el aspecto Samsung One UI: CSS, clases, reglas heredadas, overrides, componentes de JSX. Mantener idéntica la apariencia funcional. Nada de nuevos estilos añadidos para tapar viejos. Se conserva todo el trabajo en una misma línea de auditoría, sin desplegar.
 
-**Corte inspeccionado:** `main` `src/style.css`, SHA blob `ada060c4e8638bba54c1a54de31f4e7459d2c380`, 10,833 líneas (206,833 caracteres); `src/main.tsx`, `src/SemanticSearch.tsx`, `src/HavanaNiceAppProfile.tsx`, `src/CloudflareUsage.tsx`, `src/UnifiedCloudDiagnostics.tsx` e `index.html`. También comprobadas hojas CSS secundarias de los tres componentes importados.
+**Corte inspeccionado:** `main` `src/style.css`, SHA blob `ada060c4e8638bba54c1a54de31f4e7459d2c380`, 10,833 líneas (206,833 caracteres); `src/main.tsx`, `src/SemanticSearch.tsx`, `src/CloudflareUsage.tsx`, `src/UnifiedCloudDiagnostics.tsx` e `index.html`. También comprobadas hojas CSS secundarias de los tres componentes importados.
 
 ### Resultado sintáctico conservador
 
@@ -304,7 +303,7 @@ Se creó y evaluó una función pura independiente de la aplicación para recorr
 
 ### A. Resultado de cruzar CSS con interfaces actuales
 
-- `src/main.tsx` (9,528 líneas) es el entrypoint React y utiliza las pantallas de álbum, Papelera, visor y perfil; se leyeron además `src/SemanticSearch.tsx`, `src/HavanaNiceAppProfile.tsx`, `src/CloudflareUsage.tsx`, `src/UnifiedCloudDiagnostics.tsx`, `index.html` y hojas CSS asociadas. Las clases candidatas no aparecen literalmente en estos componentes activos.
+- `src/main.tsx` (9,528 líneas) es el entrypoint React y utiliza las pantallas de álbum, Papelera, visor y perfil; se leyeron además `src/SemanticSearch.tsx`, `src/CloudflareUsage.tsx`, `src/UnifiedCloudDiagnostics.tsx`, `index.html` y hojas CSS asociadas. Las clases candidatas no aparecen literalmente en estos componentes activos.
 - **La Papelera actual**: `src/main.tsx:9268–9425` monta `.galaxyTrashScreen.trashGalleryScreen`, `.galaxyTrashInfo.trashGalleryInfo`, `.trashCollection`, `.mediaPreview`, `.gallerySelectionMark` y `GalleryThumbnail`. **NO** utiliza `.galaxyTrashGrid`, `.galaxyTrashItem`, `.galaxyTrashThumb`, `.galaxyTrashMeta` de la estructura heredada.
 - **El visor actual**: están referenciadas todas las principales clases `.viewer*` y `.mediaViewer*`; no retirar bloques completos del visor por contener `!important` o CSS repetido.
 - **Las portadas**: clases `.albumCover-1` a `.albumCover-4` están compuestas dinámicamente por React y DEBEN conservarse.
