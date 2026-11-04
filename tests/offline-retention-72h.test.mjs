@@ -16,6 +16,11 @@ const guardCode=stripTypeScriptTypes(
 const guardUrl='data:text/javascript;base64,'+Buffer.from(guardCode).toString('base64');
 
 const RealDate=globalThis.Date;
+const ownedGlobals=['window','indexedDB','location','navigator','caches','fetch','Date'];
+const initialDescriptors=new Map(ownedGlobals.map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+function setSyntheticGlobal(key,value) {
+  Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});
+}
 function newLab() {
   const origin='https://havana.test';
   const requests=[];
@@ -119,13 +124,15 @@ function newLab() {
   };
   return {
     install(){
-      globalThis.window={indexedDB};
-      globalThis.indexedDB=indexedDB;
-      globalThis.location={href:origin+'/'};
-      globalThis.navigator={onLine:true,connection:{type:'wifi',saveData:false}};
-      globalThis.caches=caches;
-      globalThis.fetch=fetch;
-      globalThis.Date=VirtualDate;
+      setSyntheticGlobal('window',{indexedDB});
+      setSyntheticGlobal('indexedDB',indexedDB);
+      setSyntheticGlobal('location',{href:origin+'/'});
+      // Node 22 exposes a getter-only navigator. Replace its descriptor only
+      // inside this test, restoring the exact native descriptor afterward.
+      setSyntheticGlobal('navigator',{onLine:true,connection:{type:'wifi',saveData:false}});
+      setSyntheticGlobal('caches',caches);
+      setSyntheticGlobal('fetch',fetch);
+      setSyntheticGlobal('Date',VirtualDate);
     },
     travel(hours){now+=hours*60*60*1000;},
     requests,actions,dbStores,photoCache,shellCache,
@@ -136,7 +143,13 @@ const photo=(key)=>({key,accountId:'test-account',mimeType:'image/jpeg',
   uploadedAt:'2026-11-04T00:00:00Z'});
 const items=[photo('sample-photo-A'),photo('sample-photo-B')];
 const snapshot={folders:[],items,accounts:[{id:'test-account'}],google:{configured:true}};
-const restoreGlobals=()=>{for(const key of ['window','indexedDB','location','navigator','caches','fetch'])delete globalThis[key];globalThis.Date=RealDate;};
+const restoreGlobals=()=>{
+  for(const key of ownedGlobals){
+    const original=initialDescriptors.get(key);
+    if(original)Object.defineProperty(globalThis,key,original);
+    else delete globalThis[key];
+  }
+};
 
 test('72h simulated retention: verified photos, private receipts, catalog and sync date survive daily reads',async()=>{
   const lab=newLab();lab.install();
