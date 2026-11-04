@@ -28,10 +28,17 @@ const requestErrors=[];
 const server=createServer((req,res)=>{
   try {
     const pathname=new URL(req.url||'/', 'http://127.0.0.1').pathname;
-    if(pathname.startsWith('/api/')) {
-      // Never send credentials or private data. A denied session must show login.
-      res.writeHead(401,{'content-type':'application/json','cache-control':'no-store'});
+    if(pathname==='/api/auth/status') {
+      // Match the production Worker exactly: anonymous sessions return HTTP 200
+      // and authenticated:false, not HTTP 401. No test session is created.
+      res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
       res.end(JSON.stringify({configured:true,authenticated:false}));
+      return;
+    }
+    if(pathname.startsWith('/api/')) {
+      // All other APIs remain denied: tests must never access private media.
+      res.writeHead(401,{'content-type':'application/json','cache-control':'no-store'});
+      res.end(JSON.stringify({error:'unauthorized'}));
       return;
     }
     if(pathname==='/about'||pathname==='/privacy'||pathname==='/terms'||pathname==='/') {
