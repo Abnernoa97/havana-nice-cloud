@@ -342,3 +342,21 @@ test('viewer hook owns all viewer state/ref lifecycles without a second history 
   assert.doesNotMatch(state,/\bfetch\(|window\.history|addEventListener\(|setTimeout\(|setInterval\(/);
   assert.equal((main.match(/addEventListener\(['"]popstate['"]/g)||[]).length,1);
 });
+
+test('profile frame and storage/logout cards have one JSX owner and preserve session cleanup', () => {
+  const frame=read('src/features/profile/ProfileScreenFrame.tsx');
+  const header=read('src/features/profile/ProfileHeader.tsx');
+  const storage=read('src/features/profile/ProfileStorageCard.tsx');
+  const logout=read('src/features/profile/ProfileLogoutCard.tsx');
+  for(const name of ['ProfileScreenFrame','ProfileHeader','ProfileStorageCard','ProfileLogoutCard']) {
+    assert.equal((main.match(new RegExp('<'+name+'\\b','g'))||[]).length,1);
+  }
+  assert.match(frame,/className="profileScreen galaxyProfileScreen"/);
+  assert.match(header,/className="galaxyProfileHeader"/);
+  assert.match(storage,/galaxyStorageSummary/);
+  assert.match(storage,/formatStorage\(connectedBytes\)/);
+  assert.match(logout,/className="galaxySettingsRow logout"/);
+  assert.match(main,/closeHistoryLayer\('hnProfile'/);
+  assert.match(main,/onLogout=\{\(\) => void logout\(\)\}/);
+  assert.doesNotMatch(frame+header+storage+logout,/\bfetch\(|window\.history|localStorage|addEventListener\(/);
+});

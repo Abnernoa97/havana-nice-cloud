@@ -71,6 +71,10 @@ import useViewerState from './features/viewer/useViewerState';
 import TrashMediaList from './features/trash/TrashMediaList';
 import TrashViewer from './features/trash/TrashViewer';
 import TrashPermanentSheet from './features/trash/TrashPermanentSheet';
+import ProfileScreenFrame from './features/profile/ProfileScreenFrame';
+import { ProfileHeader } from './features/profile/ProfileHeader';
+import { ProfileStorageCard } from './features/profile/ProfileStorageCard';
+import ProfileLogoutCard from './features/profile/ProfileLogoutCard';
 import DuplicatesScreen from './features/duplicates/DuplicatesScreen';
 import type { DuplicateGroup, DuplicateScanResponse } from './features/duplicates/types';
 import type { MediaRecord, LocalThumbnailPermission } from './features/media/types';
@@ -6897,8 +6901,7 @@ function App() {
       })()}
 
       {showStorageInfo && (
-        <section className="profileScreen galaxyProfileScreen" aria-label="Perfil y almacenamiento">
-          <div className="profileContent galaxyProfileContent">
+        <ProfileScreenFrame>
             {showDuplicates ? (
               <DuplicatesScreen
                 duplicateBusy={duplicateBusy}
@@ -6917,29 +6920,12 @@ function App() {
               />
             ) : !showTrash ? (
               <>
-                <header className="galaxyProfileHeader">
-                  <button className="galaxyProfileBack" onClick={() => closeHistoryLayer('hnProfile', () => setShowStorageInfo(false))} aria-label="Volver">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12 15 19.5" /></svg>
-                  </button>
-                  <h1>Perfil</h1>
-                </header>
-
-                <section className="galaxyStorageCard">
-                  <div className="galaxyStorageTop">
-                    <div>
-                      <span>HAVANA NICE CLOUD</span>
-                      <strong>{formatStorage(usedBytes)}</strong>
-                      <small>de {formatStorage(connectedBytes)} usados</small>
-                    </div>
-                    <div className="galaxyStoragePercent">{connectedBytes > 0 ? Math.round((usedBytes / connectedBytes) * 100) : 0}%</div>
-                  </div>
-                  <div className="galaxyStorageTrack"><span style={{ width: `${connectedBytes > 0 ? Math.min(100, (usedBytes / connectedBytes) * 100) : 0}%` }} /></div>
-                  <div className="galaxyStorageSummary">
-                    <span><b>{formatStorage(connectedBytes)}</b><small>Total</small></span>
-                    <span><b>{formatStorage(usedBytes)}</b><small>Usado</small></span>
-                    <span><b>{formatStorage(availableBytes)}</b><small>Disponible</small></span>
-                  </div>
-                </section>
+                <ProfileHeader onBack={() => closeHistoryLayer('hnProfile', () => setShowStorageInfo(false))} />
+                <ProfileStorageCard
+                  usedBytes={usedBytes}
+                  connectedBytes={connectedBytes}
+                  availableBytes={availableBytes}
+                />
 
                 <section className="galaxyProfileSection hnOfflineSection" aria-label="Biblioteca sin conexión">
                   <h2>Biblioteca sin conexión</h2>
@@ -7311,13 +7297,7 @@ function App() {
                   </div>
                 </section>
 
-                <section className="galaxyProfileSection galaxyProfileBottomSection">
-                  <div className="galaxySettingsCard">
-                    <button className="galaxySettingsRow logout" onClick={() => void logout()}>
-                      <span className="galaxySettingsText"><b>Cerrar sesión</b></span>
-                    </button>
-                  </div>
-                </section>
+                <ProfileLogoutCard onLogout={() => void logout()} />
               </>
             ) : (
               <section className="galaxyTrashScreen trashGalleryScreen" aria-label="Papelera">
@@ -7468,8 +7448,7 @@ function App() {
                 )}
               </section>
             )}
-          </div>
-        </section>
+        </ProfileScreenFrame>
       )}
 
       {trashViewerItem && (

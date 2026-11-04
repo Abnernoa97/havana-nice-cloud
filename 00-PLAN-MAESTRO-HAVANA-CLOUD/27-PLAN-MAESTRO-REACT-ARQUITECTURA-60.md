@@ -359,3 +359,9 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - **Medidas exactas:** `src/main.tsx` **7,512 líneas**, desde 7,942 en el corte 24 (−430) y desde 9,089 al inicio React (−1,577). El JS build actual es `index-iwpoLZTO.js`, 450.67 kB / 133.84 kB gzip; **no afirmar mejora de velocidad sin QA física**.
 - **Entregado en GitHub, NO DESPLEGADO:** la versión Cloudflare Worker **497** sigue como última producción confirmada. Android **1.1.13** no se toca. Para cualquier publicación se requieren pruebas físicas de menú, drag/drop, visor/zoom/video, Papelera/Duplicados, y un rollback verificable; las casillas **25 y 30** del plan que exigen QA en dispositivos permanecen abiertas.
 - **Próximo foco:** QA física de Samsung/iPhone y continuidad de limpieza React sin migrar datos offline ni borrar las fotos originales. [Reporte detallado del corte 30/60](35-REACT-CORTE-30-DE-60.md).
+
+## React · Paso 31 en curso: Perfil visible modularizado · pendiente CI
+
+- `features/profile/ProfileScreenFrame.tsx`, `ProfileHeader.tsx`, `ProfileStorageCard.tsx` y `ProfileLogoutCard.tsx` contienen un único DOM de pantalla, encabezado, cuota total/uso/disponible y salida.
+- Se borró el JSX anterior de `src/main.tsx` sin cambiar estilos, cuotas, sesión, logout ni handler de regreso. Las secciones Offline/Drive siguen en App hasta sus propios pasos.
+- El paso 31 se considera finalizado al confirmar CI y constatar que sus tarjetas/quota permanecen visualmente equivalentes. QA física de dispositivos sigue abierta.
