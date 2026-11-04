@@ -25,6 +25,7 @@ const cssPaths = [
   'src/styles/profile/galaxy-profile.css',
   'src/styles/trash/core.css',
   'src/styles/trash/gallery-engine.css',
+  'src/styles/profile/account-access.css',
   'src/styles/gallery/interactions.css',
   'src/styles/media/gallery-viewer.css',
   'src/styles/gallery/folder-actions.css',
@@ -179,6 +180,8 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
   const cssBeforeFeatureCleanup = cssPaths.map((path) => {
     if (path === 'src/styles/profile/galaxy-profile.css' || path === 'src/styles/trash/core.css') return historicProfileTrashSource(path);
     if (path === 'src/styles/gallery/one-ui.css' || path === 'src/styles/media/one-ui-viewer-feedback.css') return historicGalleryViewerMotion(path);
+    if (path === 'src/styles/profile/account-access.css') return '';
+    if (path === 'src/styles/gallery/interactions.css') return read('src/styles/profile/account-access.css') + read(path);
     if (aiFeatureSegments.includes(path) && path !== aiFeatureSegments[0]) return '';
     let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(read).join('') : read(path);
     for (const edit of removedFeatureSelectorEdits.filter((item) => item.path === path)) {
@@ -425,6 +428,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     './styles/profile/galaxy-profile.css',
     './styles/trash/core.css',
     './styles/trash/gallery-engine.css',
+    './styles/profile/account-access.css',
     './styles/gallery/interactions.css',
     './styles/media/gallery-viewer.css',
     './styles/gallery/folder-actions.css',
@@ -569,6 +573,17 @@ test('Unused AI/Drive selector cleanup keeps dynamic album cover CSS classes int
   assert.match(main, /albumCover-'\s*\+\s*Math\.max\(1, previewMedia\.length\)/);
 });
 
+test('Account access styles are owned by Profile and retain the original Gallery interaction boundary', () => {
+  const account = read('src/styles/profile/account-access.css');
+  const menu = read('src/styles/gallery/interactions.css');
+  assert.match(account, /\.galaxyAccountAccess/);
+  assert.match(account, /\.galaxyRenewIndicator/);
+  assert.doesNotMatch(account, /\.galleryViewMenu|\\.fabMenuDismissLayer/);
+  assert.doesNotMatch(menu, /\.galaxyAccountAccess|\\.galaxyRenewIndicator/);
+  assert.match(menu, /\.fabMenuDismissLayer/);
+  assert.ok(cssPaths.indexOf('src/styles/gallery/interactions.css') === cssPaths.indexOf('src/styles/profile/account-access.css') + 1);
+});
+
 test('Separated gallery interaction modules preserve their original ownership and media fallbacks', () => {
   const menus = read('src/styles/gallery/interactions.css');
   const viewer = read('src/styles/media/gallery-viewer.css');
@@ -677,7 +692,7 @@ test('Every CSS file imported by the PWA exists exactly once and only from the r
 test('CSS ownership inventory covers every stylesheet without treating dynamic classes as unused', () => {
   const report = auditCssSources();
   assert.ok(report.runtimeSourceCount >= 45, 'Audit must scan all runtime source trees');
-  assert.equal(report.cssFileCount, 41, 'Galaxy proportions now have one canonical file; CSS ownership remains fully inventoried');
+  assert.equal(report.cssFileCount, 42, 'Account-access styles are split by owner without duplicate declarations');
   assert.equal(report.importedCssCount, report.cssFileCount, 'Every stylesheet must have a consumer');
   assert.deepEqual(report.unreferencedCssFiles, [], 'No unused CSS modules should be left behind');
   assert.deepEqual(report.missingReferencedCssFiles, [], 'Every referenced stylesheet must exist');

@@ -1,0 +1,150 @@
+/* =========================================================
+   HAVANA NICE CLOUD — GOOGLE DRIVE FULL SYNC
+   ========================================================= */
+
+.galaxySettingsIcon.sync {
+  background: #e7f2f9;
+  color: #126ca6;
+}
+
+.galaxySyncRow:disabled {
+  opacity: .58;
+}
+
+.galaxyAccountAccess {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  margin-top: 8px;
+}
+
+.galaxyAccountAccess > span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .025em;
+  white-space: nowrap;
+}
+
+.galaxyAccountAccess > span.ready {
+  background: #e8f5ed;
+  color: #2c7a4b;
+}
+
+.galaxyAccountAccess > span.limited {
+  background: #fff1df;
+  color: #a36a1b;
+}
+
+.galaxyAccountAccess > small {
+  min-width: 0;
+  overflow: hidden;
+  color: #8d959c;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.galaxyAccountAccess > button {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: #e9f3f9;
+  color: #12639c;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .025em;
+}
+
+.galaxyAccountAccess > button:active {
+  opacity: .62;
+}
+
+.galaxyRenewSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0 4px 12px;
+  padding: 11px 13px;
+  background: #f7fafc;
+  border: 1px solid #e2eaf0;
+  border-radius: 14px;
+}
+.galaxyRenewSummary strong {
+  color: #27688e;
+  font-size: 12px;
+  font-weight: 700;
+}
+.galaxyRenewSummary small {
+  color: #7b8790;
+  font-size: 10px;
+  line-height: 1.55;
+}
+.galaxyRenewIndicator {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  margin-top: 10px;
+  border-radius: 12px;
+}
+.galaxyRenewIndicator.confirmed {
+  background: #edf8f0;
+  color: #237446;
+}
+.galaxyRenewIndicator.unconfirmed {
+  background: #fff7e9;
+  color: #96631b;
+}
+.galaxyRenewIndicator b {
+  font-size: 10px;
+  letter-spacing: .035em;
+  font-weight: 700;
+}
+.galaxyRenewIndicator small {
+  font-size: 10px;
+  opacity: .85;
+  line-height: 1.4;
+}
+.galaxyAccountRenewAccess.isRenewed {
+  background: transparent;
+  border-color: transparent;
+  color: #788c98;
+  font-weight: 600;
+}
+.galaxyAccountRenewAccess {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  margin-top: 10px;
+  padding: 7px 12px;
+  border: 1px solid #d6e7f0;
+  border-radius: 10px;
+  background: #f4f9fc;
+  color: #12639c;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-align: center;
+  cursor: pointer;
+}
+
+.galaxyAccountRenewAccess:active:not(:disabled) {
+  background: #e3f0f8;
+}
+
+.galaxyAccountRenewAccess:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+/* HN deploy trigger — full Google Drive sync */
+/* drive auto-sync branch build */
+/* HN deploy trigger — Drive auto-sync */
+
+

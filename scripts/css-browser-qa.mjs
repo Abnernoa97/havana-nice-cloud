@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 const root = resolve(import.meta.dirname, '..');
 const entry = readFileSync(join(root, 'src/main.tsx'), 'utf8');
 const paths = [...entry.matchAll(/^import '\.\/([^']+\.css)';$/gm)].map(m => 'src/' + m[1]);
-assert.equal(paths.length, 37, 'All CSS modules must stay in their verified order');
+assert.equal(paths.length, 38, 'All CSS modules must stay in their verified order');
 const css = paths.map(path => readFileSync(join(root, path), 'utf8')).join('\n');
 assert.doesNotMatch(css, /<\/style\s*>/i, 'Never embed closing HTML style elements in browser fixture');
 
@@ -46,6 +46,8 @@ function sampleHTML() {
   <div class="contentCollection view-list" style="width:300px"><div class="contentTile" id="qa-list-item">List item</div></div>
   <div class="trashGalleryInfo"><b>Photo</b><span>Size</span></div>
   <div class="trashReclaimAmount"><span>Available</span><strong>1 MB</strong></div>
+  <div class="galaxyAccountAccess"><span class="ready">Connected</span><button type="button">Renew</button></div>
+  <button type="button" class="galaxyAccountRenewAccess">Renew access</button>
   <div class="trashPermanentBackdrop"><div class="trashPermanentSheet">Delete?</div></div>
   <div class="hnOfflineCard"><div class="hnOfflineNumbers"><div><b>128</b><small>Photos</small></div></div></div>
   <div class="aiCenterScreen" style="position:static"><div class="aiOverviewCard">AI</div></div>
@@ -126,6 +128,9 @@ function sampleHTML() {
     galleryListItemDisplay: cssValue('#qa-list-item', 'display'),
     trashInfoDisplay: cssValue('.trashGalleryInfo', 'display'),
     trashReclaimRadius: cssValue('.trashReclaimAmount', 'borderTopLeftRadius'),
+    galaxyAccountAccessDisplay: cssValue('.galaxyAccountAccess', 'display'),
+    galaxyAccountStatusColor: cssValue('.galaxyAccountAccess > span.ready', 'color'),
+    galaxyRenewAccessDisplay: cssValue('.galaxyAccountRenewAccess', 'display'),
     trashPermanentPosition: cssValue('.trashPermanentBackdrop', 'position'),
     trashPermanentZIndex: cssValue('.trashPermanentBackdrop', 'zIndex'),
     trashPermanentRadius: cssValue('.trashPermanentSheet', 'borderTopLeftRadius'),
@@ -192,6 +197,9 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.galleryListItemDisplay, 'grid', name + ': gallery list layout');
   assert.equal(actual.trashInfoDisplay, 'grid', name + ': trash info layout');
   assert.equal(actual.trashReclaimRadius, '16px', name + ': separated trash storage clarity');
+  assert.equal(actual.galaxyAccountAccessDisplay, 'flex', name + ': account status container remains flex');
+  assert.equal(actual.galaxyAccountStatusColor, 'rgb(44, 122, 75)', name + ': connected account badge stays green');
+  assert.equal(actual.galaxyRenewAccessDisplay, 'block', name + ': renewal action stays visible');
   assert.equal(actual.trashPermanentPosition, 'fixed', name + ': permanent-delete confirmation remains a fixed overlay');
   assert.equal(actual.trashPermanentZIndex, '151', name + ': permanent-delete dialog remains above the Trash viewer');
   assert.equal(actual.trashPermanentRadius, '28px', name + ': permanent-delete dialog keeps the Galaxy radius');

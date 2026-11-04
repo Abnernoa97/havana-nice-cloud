@@ -18,6 +18,7 @@ import './styles/gallery/media-delete.css';
 import './styles/profile/galaxy-profile.css';
 import './styles/trash/core.css';
 import './styles/trash/gallery-engine.css';
+import './styles/profile/account-access.css';
 import './styles/gallery/interactions.css';
 import './styles/media/gallery-viewer.css';
 import './styles/gallery/folder-actions.css';

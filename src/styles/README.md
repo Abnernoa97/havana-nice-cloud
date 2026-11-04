@@ -28,7 +28,7 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 7. Nunca modificar caché de fotos, Service Worker, React funcional, backend, Google Drive ni APK como efecto colateral de una auditoría de CSS.
 8. Antes de eliminar CSS debe existir evidencia de comportamiento equivalente: CSS fuente, cascada calculada, pruebas automáticas y prueba real de pantallas sensibles.
 9. Toda publicación se agrupa en los cortes 10/20/30/40/50/60 del [Plan Maestro](../../00-PLAN-MAESTRO-HAVANA-CLOUD/15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md) y requiere CI y rollback.
-10. **40 CSS internos** en estas 10 subcarpetas más el **CSS público excepcional** = 41, tras separar la hoja mixta de galería y papelera. El número de archivos no mide por sí mismo limpieza ni velocidad.
+10. **41 CSS internos** en estas 10 subcarpetas más el **CSS público excepcional** = 42, tras separar la hoja mixta de galería y papelera. El número de archivos no mide por sí mismo limpieza ni velocidad.
 
 ## Auditoría reproducible
 
@@ -82,3 +82,11 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 - `conservar` significa que las hojas comparten selector, pero aportan propiedades distintas en la auditoría estática; `investigar` significa que comparten propiedades y hay que comprobar prioridad y estados.
 - **Ningún estado elimina CSS automáticamente**: las reglas confirmadas sobrantes se retiran con commit, prueba de cascada y registro explícito.
 - La prueba de CI comprueba que **todos** los candidatos están etiquetados y conservan una justificación; la clasificación puede actualizarse cuando cambie el CSS.
+
+## Lote 009 · Acceso y renovación de cuentas devueltos a Perfil
+
+- `gallery/interactions.css` comenzaba con los estilos `.galaxyAccountAccess`, `.galaxyRenew...` y el estado de sincronización de Perfil, que no son estilos de menú de Galería.
+- Esos estilos se extrajeron **carácter por carácter** a `profile/account-access.css` y se importan inmediatamente antes de `gallery/interactions.css`, sin cambiar la concatenación total ni el orden de la cascada.
+- El archivo original `gallery/interactions.css` ya contiene únicamente menús y acciones interactivas del explorador; la nueva hoja tiene propiedad exclusiva de Perfil/Drive.
+- Chrome verifica los estilos de las insignias de cuenta conectada y del botón de renovación en los escenarios aprobados, sin acceso a cuentas reales.
+- **42 CSS** resultantes: 41 internos, uno estático público. Es una separación física, no una duplicación de código.
