@@ -153,7 +153,9 @@ try{
    const ok=marker[0].startsWith('PASS ');
    assert.ok(ok,name+': '+marker[1].slice(0,1300));
    const checks=JSON.parse(marker[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&'));
-   assert.ok(checks.checks>=20,name+': insufficient interactions');
+   // 17 distinct interaction assertions: 2 initial, 8 view-mode, 2 search,
+   // 5 album/viewer/back. Do not demand checks that the harness never ran.
+   assert.ok(checks.checks>=17,name+': insufficient interactions ('+checks.checks+')');
    console.log('PASS '+name+': '+checks.checks+' browser DOM interactions; only synthetic media and accounts');
  }
  // The app may send a harmless quota-refresh POST on startup; our server
