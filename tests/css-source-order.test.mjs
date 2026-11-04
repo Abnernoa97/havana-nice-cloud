@@ -16,8 +16,7 @@ const cssPaths = [
   'src/styles/media/media-thumbnails.css',
   'src/styles/media/swipe-viewer.css',
   'src/styles/gallery/core.css',
-  'src/styles/gallery/core-polish-02.css',
-  'src/styles/gallery/core-polish-03.css',
+  'src/styles/gallery/proportions.css',
   'src/styles/gallery/multi-select.css',
   'src/styles/gallery/folder-action-sheet.css',
   'src/styles/media/video-diagnostics.css',
@@ -45,6 +44,16 @@ const cssPaths = [
   'src/styles/media/one-ui-viewer-feedback.css',
   'src/styles/ai/review.css',
 ];
+
+// Audit-only historical source, not bundled into application CSS.
+// The old <=520px overrides were fully superseded by the later <=600px rules.
+function reconstructApprovedGalaxyProportions() {
+  const current = read('src/styles/gallery/proportions.css');
+  const boundary = "/* =========================================================\n   HAVANA NICE CLOUD — GALAXY GALLERY POLISH 03";
+  const supersededMobile = "@media (max-width: 520px) {\n  .galleryAlbumsRoot {\n    padding-left: 18px;\n    padding-right: 18px;\n  }\n\n  .galleryAlbumsRoot .galleryHeader {\n    padding-top: max(14px, env(safe-area-inset-top));\n    padding-bottom: 13px;\n  }\n\n  .galleryAlbumsRoot .galleryTitleRow {\n    min-height: 58px;\n  }\n\n  .galleryAlbumsRoot .galleryTitleRow h1 {\n    font-size: 33px;\n  }\n\n  .galleryAlbumsRoot .contentCollection.view-medium {\n    column-gap: 11px;\n    row-gap: 23px;\n  }\n\n  .galleryAlbumsRoot .samsungAlbumTile .albumCover {\n    border-radius: 20px;\n  }\n\n  .galleryAlbumsRoot .samsungAlbumTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta b {\n    font-size: 14px !important;\n  }\n\n  .galleryInsideAlbum {\n    padding-left: 5px;\n    padding-right: 5px;\n  }\n\n  .galleryInsideAlbum .galleryHeader {\n    padding-left: 13px;\n    padding-right: 13px;\n  }\n\n  .galleryInsideAlbum .contentCollection.mediaOnly.view-medium {\n    gap: 2px;\n  }\n\n  .galleryInsideAlbum .contentCollection.mediaOnly.view-small {\n    gap: 1px;\n  }\n}\n\n\n";
+  assert.equal(current.split(boundary).length, 2, 'One historical proportion boundary');
+  return current.replace(boundary, supersededMobile + boundary);
+}
 
 function fnv64(source) {
   let hash = 0xcbf29ce484222325n;
@@ -111,6 +120,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       assert.equal(segment.slice(edit.offset + edit.after.length, edit.offset + edit.after.length + edit.postAnchor.length), edit.postAnchor);
       segment = segment.slice(0, edit.offset) + edit.before + segment.slice(edit.offset + edit.after.length);
     }
+    if (path === 'src/styles/gallery/proportions.css') segment = reconstructApprovedGalaxyProportions();
     // Preserve the exact pre-consolidation source for the historical approved
     // digest. The two removed blocks are duplicated by earlier declarations
     // in the SAME stylesheet; restoring them here is audit-only, not shipped.
@@ -341,8 +351,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     './styles/media/media-thumbnails.css',
     './styles/media/swipe-viewer.css',
     './styles/gallery/core.css',
-    './styles/gallery/core-polish-02.css',
-    './styles/gallery/core-polish-03.css',
+    './styles/gallery/proportions.css',
     './styles/gallery/multi-select.css',
     './styles/gallery/folder-action-sheet.css',
     './styles/media/video-diagnostics.css',
@@ -413,7 +422,7 @@ test('Galaxy gallery, profile and trash sections are modular but retain existing
   const profile = read('src/styles/profile/galaxy-profile.css');
   const trash = read('src/styles/trash/core.css');
   const interactions = read('src/styles/gallery/interactions.css');
-  assert.match(read('src/styles/gallery/core-polish-02.css'), /\.galleryAlbumsRoot/);
+  assert.match(read('src/styles/gallery/proportions.css'), /\.galleryAlbumsRoot/);
   assert.match(read('src/styles/gallery/multi-select.css'), /\.gallerySelectionHeader/);
   assert.match(profile, /\.galaxyProfileScreen/);
   assert.match(profile, /\.galaxyStorageCard/);
@@ -503,13 +512,13 @@ test('Separated gallery interaction modules preserve their original ownership an
 test('Master CSS domains preserve approved version 432 source content byte-for-byte after reorganization', () => {
   const packages = [
     { name: 'src/styles/media/details.css', hash: '7af1856518e1b726', files: ["src/styles/media/details.css","src/styles/media/media-thumbnails.css","src/styles/media/swipe-viewer.css"] },
-    { name: 'src/styles/gallery/core.css', hash: '3960a1cb20a230cf', files: ["src/styles/gallery/core.css","src/styles/gallery/core-polish-02.css","src/styles/gallery/core-polish-03.css","src/styles/gallery/multi-select.css","src/styles/gallery/folder-action-sheet.css","src/styles/media/video-diagnostics.css","src/styles/gallery/media-delete.css"] },
+    { name: 'src/styles/gallery/core.css', hash: '3960a1cb20a230cf', files: ["src/styles/gallery/core.css","src/styles/gallery/proportions.css","src/styles/gallery/multi-select.css","src/styles/gallery/folder-action-sheet.css","src/styles/media/video-diagnostics.css","src/styles/gallery/media-delete.css"] },
     { name: 'src/styles/trash/core.css', hash: '78a5efb4e33c6ef7', files: ["src/styles/trash/core.css","src/styles/trash/gallery-engine.css"] },
     { name: 'src/styles/duplicates/core.css', hash: '440689708d0456cd', files: ["src/styles/duplicates/core.css","src/styles/duplicates/mobile-layout.css"] },
     { name: 'src/styles/ai/center.css', hash: '0c884ddab081a14a', files: ["src/styles/ai/center.css","src/styles/ai/quality-and-controls.css","src/styles/ai/module-accordion.css","src/styles/ai/review-detail.css","src/styles/ai/module-subscreens.css","src/styles/ai/review-large-media.css"] },
   ];
   for (const pkg of packages) {
-    const actual = pkg.files.map(read).join('');
+    const actual = pkg.files.map(p => p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() : read(p)).join('');
     assert.equal(fnv64(actual), pkg.hash, pkg.name + ': no declarations, order or media scopes may drift during file separation');
   }
   assert.match(read('src/styles/media/media-thumbnails.css'), /\.mediaOpenButton/);
@@ -520,6 +529,15 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
   assert.match(read('src/styles/ai/review-detail.css'), /\.aiReviewPrimary/);
   assert.match(read('src/styles/trash/gallery-engine.css'), /\.trashGalleryScreen/);
   assert.match(read('src/styles/duplicates/mobile-layout.css'), /DUPLICATES MOBILE LAYOUT FIX/);
+});
+
+test('Galaxy gallery proportions have a single source and no superseded 520px branch', () => {
+  const current = read('src/styles/gallery/proportions.css');
+  assert.match(current, /@media \(max-width: 600px\)/);
+  assert.match(current, /@media \(min-width: 601px\)/);
+  assert.doesNotMatch(current, /@media \(max-width: 520px\)/);
+  assert.equal(reconstructApprovedGalaxyProportions().length-current.length, 1209);
+  assert.ok(cssPaths.indexOf('src/styles/gallery/proportions.css') === cssPaths.indexOf('src/styles/gallery/core.css') + 1);
 });
 
 test('Base palette has no repeated equivalent background and upload-bar rules', () => {

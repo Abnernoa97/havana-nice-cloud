@@ -1,4 +1,253 @@
 /* =========================================================
+   HAVANA NICE CLOUD — GALAXY GALLERY POLISH 02
+   Samsung-inspired proportions. Bottom dock intentionally untouched.
+   ========================================================= */
+
+.galleryAlbumsRoot,
+.galleryInsideAlbum {
+  min-height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.galleryAlbumsRoot .galleryHeader {
+  padding-top: max(14px, env(safe-area-inset-top));
+  padding-bottom: 14px;
+}
+
+.galleryAlbumsRoot .galleryTitleRow {
+  min-height: 60px;
+  align-items: flex-end;
+}
+
+.galleryAlbumsRoot .galleryTitleRow h1 {
+  font-size: clamp(31px, 8.2vw, 36px);
+  font-weight: 600;
+  line-height: .98;
+  letter-spacing: -.045em;
+}
+
+.galleryHeaderActions {
+  gap: 2px;
+  padding-bottom: 1px;
+}
+
+.galleryHeaderActions button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.galleryHeaderActions button:active,
+.galleryBack:active {
+  background: rgb(23 79 131 / 8%);
+}
+
+.galleryHeaderActions svg {
+  width: 25px;
+  height: 25px;
+  stroke-width: 1.65;
+}
+
+.galleryHeaderActions .galleryMore {
+  font-size: 29px;
+  font-weight: 500;
+}
+
+.gallerySearchBar {
+  min-height: 46px;
+  margin-top: 13px;
+  padding: 0 14px;
+  border-radius: 23px;
+  background: #eceff3;
+}
+
+.gallerySearchBar input {
+  height: 44px;
+  font-size: 15px;
+  letter-spacing: -.01em;
+}
+
+.galleryViewMenu {
+  top: calc(max(14px, env(safe-area-inset-top)) + 47px);
+}
+
+.galleryViewMenu button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 0;
+}
+
+.galleryViewMenu button i {
+  font-style: normal;
+  color: #1764a1;
+  font-size: 15px;
+  text-align: center;
+}
+
+
+
+.galleryAlbumsRoot .contentCollection.view-large {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+  row-gap: 25px;
+}
+
+.galleryAlbumsRoot .contentCollection.view-medium {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 12px;
+  row-gap: 24px;
+}
+
+.galleryAlbumsRoot .contentCollection.view-small {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 7px;
+  row-gap: 17px;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile {
+  display: block;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile .albumCover {
+  border-radius: 21px;
+}
+
+.galleryAlbumsRoot .albumCover-2,
+.galleryAlbumsRoot .albumCover-3,
+.galleryAlbumsRoot .albumCover-4 {
+  gap: 1.5px;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile .albumMeta,
+.galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta,
+.galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta,
+.galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta {
+  min-width: 0;
+  padding: 8px 2px 0 !important;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile .albumMeta b,
+.galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta b,
+.galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta b,
+.galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #174f83 !important;
+  font-size: 14.5px !important;
+  font-weight: 500;
+  line-height: 1.18;
+  letter-spacing: -.02em;
+}
+
+.galleryAlbumsRoot .samsungAlbumTile .albumMeta small,
+.galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta small,
+.galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta small,
+.galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta small {
+  margin-top: 3px;
+  color: #8a949f !important;
+  font-size: 11.5px !important;
+  line-height: 1.1;
+}
+
+.galleryInsideAlbum {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.galleryInsideAlbum .galleryHeader {
+  padding: max(12px, env(safe-area-inset-top)) 12px 12px;
+}
+
+.galleryInsideAlbum .galleryTitleRow {
+  min-height: 55px;
+  align-items: center;
+}
+
+.galleryInsideAlbum .galleryBack {
+  width: 34px;
+  height: 40px;
+  padding-bottom: 1px;
+  font-size: 29px;
+}
+
+.galleryInsideAlbum .galleryTitleRow h1 {
+  font-size: clamp(25px, 7vw, 31px);
+  font-weight: 600;
+  letter-spacing: -.035em;
+  line-height: 1;
+}
+
+.galleryInsideAlbum .gallerySearchBar {
+  margin-top: 9px;
+}
+
+.galleryInsideAlbum .contentCollection.mediaOnly.view-large {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.galleryInsideAlbum .contentCollection.mediaOnly.view-medium {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.galleryInsideAlbum .contentCollection.mediaOnly.view-small {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1.5px;
+}
+
+.galleryInsideAlbum .contentCollection.hasAlbums.view-large {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 12px;
+  row-gap: 20px;
+}
+
+.galleryInsideAlbum .contentCollection.hasAlbums.view-medium {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 8px;
+  row-gap: 18px;
+}
+
+.galleryInsideAlbum .contentCollection.hasAlbums.view-small {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 5px;
+  row-gap: 14px;
+}
+
+.galleryInsideAlbum .mediaTile .mediaPreview {
+  background: #e8ebef !important;
+}
+
+.galleryInsideAlbum .contentCollection.mediaOnly.view-small .mediaTile .mediaPreview {
+  border-radius: 3px;
+}
+
+.galleryInsideAlbum .samsungAlbumTile .albumCover {
+  border-radius: 17px;
+}
+
+.galleryInsideAlbum .samsungAlbumTile .albumMeta {
+  padding: 7px 2px 0 !important;
+}
+
+.galleryInsideAlbum .samsungAlbumTile .albumMeta b {
+  font-size: 13px !important;
+  line-height: 1.15;
+}
+
+.galleryInsideAlbum .samsungAlbumTile .albumMeta small {
+  font-size: 10.5px !important;
+}
+
+
+
+
+
+/* =========================================================
    HAVANA NICE CLOUD — GALAXY GALLERY POLISH 03
    One UI / Galaxy S23 Ultra inspired visual proportions.
    Web UI only. Native video player and bottom dock are untouched.

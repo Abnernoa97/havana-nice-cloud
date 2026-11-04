@@ -28,7 +28,7 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 7. Nunca modificar caché de fotos, Service Worker, React funcional, backend, Google Drive ni APK como efecto colateral de una auditoría de CSS.
 8. Antes de eliminar CSS debe existir evidencia de comportamiento equivalente: CSS fuente, cascada calculada, pruebas automáticas y prueba real de pantallas sensibles.
 9. Toda publicación se agrupa en los cortes 10/20/30/40/50/60 del [Plan Maestro](../../00-PLAN-MAESTRO-HAVANA-CLOUD/15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md) y requiere CI y rollback.
-10. **41 CSS internos** en estas 10 subcarpetas más el **CSS público excepcional** = 42, tras separar la hoja mixta de galería y papelera. El número de archivos no mide por sí mismo limpieza ni velocidad.
+10. **40 CSS internos** en estas 10 subcarpetas más el **CSS público excepcional** = 41, tras separar la hoja mixta de galería y papelera. El número de archivos no mide por sí mismo limpieza ni velocidad.
 
 ## Auditoría reproducible
 
@@ -54,3 +54,10 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 - Concatenación **bit por bit idéntica** en el mismo orden; se mantienen animaciones, foco y sensibilidad de movimiento.
 - Una regla anterior de accesibilidad `@media` para `.mediaViewerScreen` permanece en `gallery/one-ui.css` por formar parte de una declaración agrupada que no se altera en esta fase; queda documentada para consolidación posterior.
 - **42 CSS físicos:** 41 módulos internos y el CSS público. El aumento es una división por propietario, no duplicación de reglas.
+
+## Lote 006 · Galería sin generaciones de proporciones
+
+- Se sustituyeron `gallery/core-polish-02.css` y `gallery/core-polish-03.css` por un solo archivo `gallery/proportions.css`. Los antiguos desaparecen de `main`, sin alterar el orden relativo de los módulos restantes.
+- Se retiró un bloque móvil **@media(max-width:520px)** con 14 selectores, previamente redefinidos bajo **@media(max-width:600px)** en la misma cascada y con igual o mayor prioridad. La copia histórica vive únicamente en una reconstrucción de checksum dentro de las pruebas, **no en CSS de producción**.
+- Los estilos móviles <=600px y de escritorio >=601px deben compararse en Chrome y físicamente antes de dar por concluidas otras capas de galería.
+- **41 hojas CSS** (40 internas y una estática pública), sin CSS nuevo superpuesto.
