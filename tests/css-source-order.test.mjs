@@ -519,7 +519,7 @@ test('Base palette has no repeated equivalent background and upload-bar rules', 
   assert.ok(!palette.includes("\nbody {\n  background: var(--hn-bg) !important;\n}"));
   assert.ok(palette.includes(".nativeUploadBar,\n.fabMenu {"));
   assert.ok(!palette.includes("\n.nativeUploadBar {\n  background: var(--hn-surface) !important;"));
-}
+});
 
 test('Every CSS file imported by the PWA exists exactly once and only from the recorded source order', () => {
   const main = read('src/main.tsx');
