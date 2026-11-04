@@ -15,7 +15,7 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 /** Read fully rendered DOM after a concrete selector exists. No virtual clock.
  * Profiles, cookies and browser processes are ephemeral and always cleaned up.
  */
-export async function runChromeDom({url,width=1280,height=900,selector,timeoutMs=16000}) {
+async function runChromeDomOnce({url,width=1280,height=900,selector,timeoutMs=16000}) {
   assert.ok(url.startsWith('http://127.0.0.1:'),'Browser QA cannot target production');
   const profile=mkdtempSync(join(tmpdir(),'havana-cloud-chrome-cdp-'));
   // Some CI Chrome builds never expose DevToolsActivePort for port=0.
@@ -98,4 +98,23 @@ export async function runChromeDom({url,width=1280,height=900,selector,timeoutMs
     if(!closed){child.kill('SIGKILL');await pause(100);}
     rmSync(profile,{recursive:true,force:true});
   }
+}
+
+
+/** Retry only a failed Chromium process launch. Never retry or hide a DOM
+ * assertion, broken React route or failed browser interaction.
+ * Shared CI runners occasionally fail to bind a debug target on first spawn.
+ */
+export async function runChromeDom(options) {
+  for (let attempt=1;attempt<=3;attempt++) {
+    try {
+      return await runChromeDomOnce(options);
+    } catch (error) {
+      if (!/No Chrome page target at CDP port/.test(String(error)) || attempt===3) {
+        throw error;
+      }
+      await pause(350 * attempt);
+    }
+  }
+  throw Error('Chromium startup unavailable');
 }
