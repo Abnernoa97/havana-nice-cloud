@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia de inicio:** Cloudflare Worker **491**; **versión actualmente publicada: 497**. Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado verificado actual:** **30/60 pasos** (01–15, 17, 20–24, 26–29, 32–34 y 38–39). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
+**Estado verificado actual:** **33/60 pasos** (01–15, 17, 20–24, 26–29, 31–34, 36–39). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -120,7 +120,7 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 
 ### Fase 07 — 07 · Perfil, Papelera, IA
 
-- [ ] **31. Mover la pantalla y tarjetas de Perfil a `features/profile/`; conservar sesión y cuotas.
+- [x] **31. Mover la pantalla y tarjetas de Perfil a `features/profile/`; conservar sesión y cuotas.
 - [x] **32. Mover lista, visor y confirmación de borrado definitivo a `features/trash/` sin cambiar endpoints.
 - [x] **33. Trasladar búsqueda semántica/worker/fingerprints a `features/ai/` manteniendo su ciclo de vida.
 - [x] **34. Aislar gestión de duplicados en `features/duplicates/` sin alterar selección ni borrado.
@@ -128,8 +128,8 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 
 ### Fase 08 — 08 · Offline, Drive y piezas compartidas
 
-- [ ] **36. Ubicar pantalla y ajustes de offline en `features/offline/` sin reiniciar datos.
-- [ ] **37. Ubicar UI de cuentas, permisos y sincronización en `features/drive/` manteniendo OAuth y acciones.
+- [x] **36. Ubicar pantalla y ajustes de offline en `features/offline/` sin reiniciar datos.
+- [x] **37. Ubicar UI de cuentas, permisos y sincronización en `features/drive/` manteniendo OAuth y acciones.
 - [x] **38. Mover solo componentes realmente reutilizados a `components/common/` (diálogos, estados, etc.).
 - [x] **39. Aislar controles visibles de navegación en `components/navigation/` sin doble manejo de Atrás.
 - [ ] **40. Probar Auth, Drive, Perfil, Papelera, IA, Offline y navegación de ida/vuelta.
@@ -383,3 +383,12 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - `features/profile/ProfileAdminPanel.tsx` contiene las tarjetas y contadores de Duplicados, Papelera, sincronización y número de cuentas reales. Ya no existe su JSX previo en `main.tsx`.
 - `features/drive/DriveSyncRow.tsx` es el único botón **Sincronizar Google Drive**; cuenta accesos listos/pendientes, muestra progreso e impide dobles pulsaciones. El motor `syncGoogleDrives()` sigue una sola vez en App.
 - Sumado a `ProfileScreenFrame/Header/StorageCard/LogoutCard` y `DriveAccountsSection`, los pasos **31 y 37** están completos técnicamente, pendientes de CI y QA física para publicación.
+
+## React · Corte verificado 33/60 · 4 noviembre 2026
+
+- **Tres pasos cerrados:** 31, 36 y 37. Reales: `features/profile/{ProfileScreenFrame,ProfileHeader,ProfileStorageCard,ProfileAdminPanel,ProfileLogoutCard}.tsx`, `features/offline/OfflineProfileSection.tsx`, `features/drive/{DriveAccountsSection,DriveSyncRow,types.ts}`.
+- **CI [41794900875](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41794900875), commit [64c2c27](https://github.com/Abnernoa97/havana-nice-cloud/commit/64c2c2725b9d1be70bbc54629eab43593e3bec10): 2/2 SUCCESS, 87/87 frontend tests y regresión ampliada offline/Google Drive/cuotas; TypeScript y build PWA/Worker aprobados.** Se actualizaron dos tests históricos para comprobar los nuevos propietarios reales sin suprimir invariantes de sincronización.
+- **Aislamiento:** el `main` único conserva la gestión de sesión, token/OAuth, validación de URLs, IndexedDB, sincronización, temporizadores y abortos; los módulos visuales dependen de callbacks. Los archivos de backend Worker, Android, CSS, `public` y motor `src/offline/` no fueron modificados.
+- **Métricas:** `src/main.tsx` pasó de **7,512 a 7,204 líneas** (−308). CSS build `index-C_0pl5JT.css` idéntico. JS build `index-L_gLLiK7.js` (452.37 kB, 134.74 gzip); aumenta ligeramente: sin afirmar mejor rendimiento hasta comparar en teléfonos.
+- **Sin publicar:** Worker 497 sigue siendo la última versión confirmada y Android 1.1.13 sigue intacto. QA física de funciones reales y permanencia de copias offline siguen abiertos; pasos 25 y 30 **no completados**.
+- **Siguiente bloque:** centralización HTTP (paso 16) solo de contratos realmente compartidos y verificación del motor offline (paso 18), con regresiones y sin shims de compatibilidad. Las fases de reubicación de App/bootstrap se harán después de cerrar dependencias.

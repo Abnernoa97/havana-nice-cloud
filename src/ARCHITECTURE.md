@@ -72,3 +72,10 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 - `features/duplicates/DuplicatesScreen.tsx` y `types.ts`: un solo centro de duplicados exactos, elección de copia conservada y DTOs únicos (paso 34).
 - `features/gallery/drag-runtime.ts` y `GalleryDragGhosts.tsx`: frames reales de arrastre y previews con mismo algoritmo, RAF y umbrales de agrupación; persistencia en App (paso 24).
 - Audit CI [41793030399](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41793030399): 83/83 pruebas, 2/2 jobs, CSS hash igual. `src/main.tsx` 7,512 líneas; las 38 importaciones CSS permanecen en orden. Worker 497 activo, cambios solo preparados en GitHub hasta QA física.
+
+## Corte 33/60 React · Perfil, Offline y Google Drive (2026-11-04)
+
+- Perfil con una pantalla y componentes reales: `features/profile/ProfileScreenFrame.tsx`, `ProfileHeader.tsx`, `ProfileStorageCard.tsx`, `ProfileAdminPanel.tsx`, `ProfileLogoutCard.tsx`. Ninguno realiza login/logout ni peticiones directamente.
+- `features/offline/OfflineProfileSection.tsx` tiene los controles visuales Smart Offline Sync completos, conserva operaciones de motor/progreso/abort/almacenamiento en App (sin cambiar cachés).
+- `features/drive/DriveAccountsSection.tsx` aloja las cuentas/permisos/renovación y setup OAuth; `features/drive/DriveSyncRow.tsx` posee el botón manual de sincronización; `features/drive/types.ts` contiene el único `GoogleAccount`.
+- QA automático verificado en [41794900875](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41794900875): 87/87 PWA, 2/2 jobs. CSS hash sin cambios, ni backend ni APK. Se mantienen los tests de sincronización manual cuando la acción pasó a un componente real.
