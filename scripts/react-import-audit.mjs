@@ -99,6 +99,31 @@ export function auditReactGraph() {
   }
   for (const node of nodes) visit(node, []);
 
+  // Static, read-only reachability inventory. A candidate is NOT proof of dead
+  // code: browser workers, native bridges or test-only modules need human review.
+  // Include the Worker backend as an external consumer of shared src services.
+  const workerEntry = join(root, 'worker/index.ts');
+  const externalRuntimeRoots = [];
+  if (existsSync(workerEntry)) {
+    for (const specifier of findImports(readFileSync(workerEntry, 'utf8'))) {
+      const target = resolveRelative(workerEntry, specifier);
+      if (target && nodes.has(normalize(target))) externalRuntimeRoots.push(normalize(target));
+    }
+  }
+  const reachableRuntime = new Set();
+  const pendingRuntime = ['src/app/main.tsx', ...externalRuntimeRoots];
+  while (pendingRuntime.length > 0) {
+    const current = pendingRuntime.pop();
+    if (!nodes.has(current) || reachableRuntime.has(current)) continue;
+    reachableRuntime.add(current);
+    for (const dependency of edges.get(current) || []) pendingRuntime.push(dependency);
+  }
+  // TypeScript's ambient Vite declarations are consumed at type-check time,
+  // not through JavaScript imports; they are not runtime orphan candidates.
+  const possibleUnreferenced = [...nodes]
+    .filter(path => path !== 'src/vite-env.d.ts' && !reachableRuntime.has(path))
+    .sort();
+
   const bootstrap = readFileSync(join(src, 'app/main.tsx'), 'utf8');
   const app = readFileSync(join(src, 'app/App.tsx'), 'utf8');
   const visualAnalysis = readFileSync(join(src, 'features/ai/visual-analysis.ts'), 'utf8');
@@ -198,6 +223,8 @@ export function auditReactGraph() {
     files: files.length,
     imports: references,
     cssReferences: externalCss,
+    runtimeReachableModules: reachableRuntime.size,
+    possibleUnreferenced,
     cycles,
     crossFeature: [...new Set(crossFeature)].sort(),
     constraints,
