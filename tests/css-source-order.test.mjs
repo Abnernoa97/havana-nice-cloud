@@ -7,7 +7,7 @@ import { auditCssSources } from '../scripts/css-audit.mjs';
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const cssPaths = [
   'src/style.css',
-  'src/styles/public-pages.css',
+  'src/styles/public/pages.css',
   'src/styles/library-browser.css',
   'src/styles/unified-library.css',
   'src/styles/editorial-palette.css',
@@ -38,8 +38,8 @@ const cssPaths = [
   'src/styles/ai/review-detail.css',
   'src/styles/ai/module-subscreens.css',
   'src/styles/ai/review-large-media.css',
-  'src/styles/drive-setup.css',
-  'src/styles/offline-profile.css',
+  'src/styles/drive/setup.css',
+  'src/styles/offline/profile.css',
   'src/styles/one-ui-gallery.css',
   'src/styles/ai-review.css',
 ];
@@ -72,21 +72,21 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       "postAnchor": "@media (max-width: 520px"
     },
     {
-      "path": "src/styles/drive-setup.css",
+      "path": "src/styles/drive/setup.css",
       "offset": 2281,
       "before": ".hnDriveSetupAction:focus-visible,\n.hnDriveSetupConfirm:focus-within,\n.hnDriveSetupFinish:focus-visible {",
       "after": ".hnDriveSetupAction:focus-visible,\n.hnDriveSetupFinish:focus-visible {",
       "postAnchor": "\n  outline: 2px solid #2"
     },
     {
-      "path": "src/styles/drive-setup.css",
+      "path": "src/styles/drive/setup.css",
       "offset": 2606,
       "before": ".hnDriveSetupStep.completed .hnDriveSetupConfirm {\n  background: #eef9f2;\n  color: #2b7951;\n}\n\n",
       "after": "",
       "postAnchor": ".hnDriveSetupError {\n  d"
     },
     {
-      "path": "src/styles/drive-setup.css",
+      "path": "src/styles/drive/setup.css",
       "offset": 2701,
       "before": ".hnDriveSetupHint,\n.hnDriveSetupError {",
       "after": ".hnDriveSetupError {",
@@ -323,7 +323,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
   const imports = [...main.matchAll(/^import '(\.\/[^']+\.css)';$/gm)].map((match) => match[1]);
   assert.deepEqual(imports, [
     './style.css',
-    './styles/public-pages.css',
+    './styles/public/pages.css',
     './styles/library-browser.css',
     './styles/unified-library.css',
     './styles/editorial-palette.css',
@@ -354,15 +354,15 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     './styles/ai/review-detail.css',
     './styles/ai/module-subscreens.css',
     './styles/ai/review-large-media.css',
-    './styles/drive-setup.css',
-    './styles/offline-profile.css',
+    './styles/drive/setup.css',
+    './styles/offline/profile.css',
     './styles/one-ui-gallery.css',
     './styles/ai-review.css',
   ], 'Vite must load these CSS files in their original cascade order');
 });
 
 test('One UI touch, reduced motion, offline controls and AI review styles remain in their original sections', () => {
-  const offline = read('src/styles/offline-profile.css');
+  const offline = read('src/styles/offline/profile.css');
   const gallery = read('src/styles/one-ui-gallery.css');
   const ai = read('src/styles/ai-review.css');
   assert.ok(offline.startsWith('/* HAVANA CLOUD 2 — Smart Offline Sync'));
@@ -378,7 +378,7 @@ test('One UI touch, reduced motion, offline controls and AI review styles remain
 test('Legacy duplicate-review, AI modules and Google Drive setup retain their original selectors', () => {
   const duplicates = read('src/styles/duplicates.css');
   const center = read('src/styles/ai-center.css');
-  const drive = read('src/styles/drive-setup.css');
+  const drive = read('src/styles/drive/setup.css');
   assert.ok(duplicates.startsWith('/* ========================================================='));
   assert.match(duplicates, /\.duplicateSummaryCard/);
   assert.match(center, /\.aiCenterScreen/);
@@ -435,7 +435,7 @@ test('Retired legacy palette selectors remain unreferenced by PWA, Worker, publi
 });
 
 test('Legacy CSS domains are split by ownership without changing the existing cascade', () => {
-  assert.match(read('src/styles/public-pages.css'), /^\.publicPage \{/);
+  assert.match(read('src/styles/public/pages.css'), /^\.publicPage \{/);
   assert.match(read('src/styles/library-browser.css'), /\.cloudBrowser \{/);
   assert.match(read('src/styles/unified-library.css'), /\.minimalCloud \{/);
   assert.match(read('src/styles/editorial-palette.css'), /--hn-bg: #f1eadf/);
@@ -444,7 +444,7 @@ test('Legacy CSS domains are split by ownership without changing the existing ca
   assert.doesNotMatch(read('src/style.css'), /\.publicPage\b|\.cloudBrowser\b|\.mediaDetailsBackdrop\b/);
   assert.equal(cssPaths.slice(0, 7).join('|'), [
     'src/style.css',
-    'src/styles/public-pages.css',
+    'src/styles/public/pages.css',
     'src/styles/library-browser.css',
     'src/styles/unified-library.css',
     'src/styles/editorial-palette.css',
@@ -455,7 +455,7 @@ test('Legacy CSS domains are split by ownership without changing the existing ca
 
 test('Unused AI/Drive selector cleanup keeps dynamic album cover CSS classes intact', () => {
   const ai = read('src/styles/ai-center.css');
-  const drive = read('src/styles/drive-setup.css');
+  const drive = read('src/styles/drive/setup.css');
   const gallery = read('src/styles/gallery-core.css');
   const main = read('src/main.tsx');
   assert.doesNotMatch(ai, /\.(?:aiSimilarSection|aiQualityEmpty)\b/);
