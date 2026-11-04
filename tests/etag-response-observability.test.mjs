@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
-const counter = readFileSync(new URL('../src/cloud-activity.ts', import.meta.url), 'utf8');
+const counter = readFileSync(new URL('../src/services/cloud-activity.ts', import.meta.url), 'utf8');
 const report = readFileSync(new URL('../src/UnifiedCloudDiagnostics.tsx', import.meta.url), 'utf8');
 const region = main.slice(
   main.indexOf("recordCloudActivity('bootstrapRequests');"),

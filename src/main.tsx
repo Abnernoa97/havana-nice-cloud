@@ -43,7 +43,7 @@ import CloudflareUsage from './CloudflareUsage';
 import { formatStorage, formatFileSize, formatReclaimableSpace, validateMediaMutationBatch, formatDuration } from './features/media/utilities';
 import PublicInfoPage, { type PublicPage } from './PublicInfoPage';
 import HavanaNiceAppProfile from './HavanaNiceAppProfile';
-import { recordCloudActivity } from './cloud-activity';
+import { recordCloudActivity } from './services/cloud-activity';
 import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from './catalog-conditional-version';
 import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
@@ -58,8 +58,8 @@ import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';
 import { canStartAutomaticOfflineSync } from './offline-sync-coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from './native-video-cache-recovery';
 import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from './video-web-probe';
-import { observeGalleryMediaResources } from './gallery-resource-telemetry';
-import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './cloud-diagnostics';
+import { observeGalleryMediaResources } from './services/gallery-resource-telemetry';
+import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from './services/cloud-diagnostics';
 import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
   clearOfflinePhotoCopies, removeConfirmedDeletedOfflineCopies, loadOfflineCatalog, loadOfflineCatalogVersion, offlineProgress,

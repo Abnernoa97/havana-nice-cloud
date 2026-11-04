@@ -45,7 +45,7 @@ jobs:
       - name: Check Worker TypeScript strictly
         run: npx tsc --noEmit -p tsconfig.worker.json
       - name: Compile telemetry for isolated Node tests
-        run: ./node_modules/.bin/esbuild src/gallery-resource-telemetry.ts --bundle --platform=node --format=esm --outfile=src/gallery-resource-telemetry-test-build.mjs
+        run: ./node_modules/.bin/esbuild src/services/gallery-resource-telemetry.ts --bundle --platform=node --format=esm --outfile=src/gallery-resource-telemetry-test-build.mjs
       - name: Compile pure folder drag ordering for isolated regression
         run: ./node_modules/.bin/esbuild src/features/gallery/drag-order.ts --bundle --platform=node --format=esm --outfile=src/folder-drag-order-test-build.mjs
       - name: Compile pure media utilities for synthetic tests
@@ -104,8 +104,8 @@ jobs:
             "src/local-first-thumbnails.ts:src/local-first-thumbnails-test-build.mjs" \
             "src/offline-sync-guard.ts:src/offline-sync-guard-test-build.mjs" \
             "src/offline-sync-coordination.ts:src/offline-sync-coordination-test-build.mjs" \
-            "src/cloud-diagnostics.ts:src/cloud-diagnostics-test-build.mjs" \
-            "src/cloud-activity.ts:src/cloud-activity-test-build.mjs" \
+            "src/services/cloud-diagnostics.ts:src/cloud-diagnostics-test-build.mjs" \
+            "src/services/cloud-activity.ts:src/cloud-activity-test-build.mjs" \
             "src/video-web-probe.ts:src/video-web-probe-test-build.mjs" \
             "src/native-video-cache-recovery.ts:src/native-video-cache-recovery-test-build.mjs"; do
             source="${item%%:*}"

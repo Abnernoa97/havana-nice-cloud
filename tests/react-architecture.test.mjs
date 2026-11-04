@@ -57,3 +57,21 @@ test('backend and native Android remain outside the React-only change', () => {
   assert.ok(existsSync(resolve(root, 'worker/index.ts')));
   assert.ok(existsSync(resolve(root, 'android/app/src/main/java/com/havananice/cloud/MainActivity.kt')));
 });
+
+test('service owners keep a single diagnostics, counters and resource observer implementation', () => {
+  const moved = [
+    ['src/cloud-activity.ts', 'src/services/cloud-activity.ts'],
+    ['src/cloud-diagnostics.ts', 'src/services/cloud-diagnostics.ts'],
+    ['src/gallery-resource-telemetry.ts', 'src/services/gallery-resource-telemetry.ts'],
+  ];
+  for (const [oldPath, newPath] of moved) {
+    assert.equal(existsSync(resolve(root, oldPath)), false, 'Old service implementation left behind: ' + oldPath);
+    assert.equal(existsSync(resolve(root, newPath)), true, 'Missing service owner: ' + newPath);
+    assert.doesNotMatch(read(newPath), /^export \* from /m, 'No proxy/compatibility shim');
+  }
+  assert.ok(main.includes("from './services/cloud-activity'"));
+  assert.ok(main.includes("from './services/cloud-diagnostics'"));
+  assert.ok(main.includes("from './services/gallery-resource-telemetry'"));
+  assert.equal((main.match(/\bobserveGalleryMediaResources\(/g) || []).length, 1, 'Only one resource observer instance');
+  assert.equal((main.match(/\binstallCloudDiagnostics\(/g) || []).length, 1, 'Only one diagnostics installation');
+});

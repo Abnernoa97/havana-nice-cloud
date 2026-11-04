@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './styles/profile/cloudflare-usage.css';
-import { readCloudActivity } from './cloud-activity';
+import { readCloudActivity } from './services/cloud-activity';
 import UnifiedCloudDiagnostics from './UnifiedCloudDiagnostics';
 
 type Day = {

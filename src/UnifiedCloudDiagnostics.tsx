@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import {
   ACTION_LABELS, REQUEST_LABELS, readCloudDiagnostics, saveCloudDiagnosticsNow,
   type DiagnosticsSnapshot, type DiagnosticAction, type DiagnosticRequest,
-} from './cloud-diagnostics';
-import { readCloudActivity, type CloudActivity, type CloudOperation } from './cloud-activity';
+} from './services/cloud-diagnostics';
+import { readCloudActivity, type CloudActivity, type CloudOperation } from './services/cloud-activity';
 
 type OfficialUsage = {
   status: string; updatedAt: string; resetAt: string;
