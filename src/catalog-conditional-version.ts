@@ -49,11 +49,11 @@ export function hasReadableCatalogShape(payload: unknown): boolean {
   }
   const mediaIds = new Set<string>();
   for (const item of data.items) {
+    // Older, real records may lack newer descriptive fields. Reject a missing
+    // identity or duplicate, not historical optional metadata: a catalogue
+    // admission guard must not lock an otherwise valid existing library.
     if (!item || typeof item !== 'object' ||
         typeof item.key !== 'string' || !item.key ||
-        typeof item.accountId !== 'string' || !item.accountId ||
-        typeof item.mimeType !== 'string' ||
-        typeof item.uploadedAt !== 'string' ||
         mediaIds.has(item.key)) return false;
     mediaIds.add(item.key);
   }
@@ -61,7 +61,7 @@ export function hasReadableCatalogShape(payload: unknown): boolean {
 }
 
 export function hasVerifiedBootstrapCatalog(payload: unknown, etag: string | null | undefined): boolean {
-  if (!hasReadableCatalogShape(payload) || !etag) return false;
+  if (!hasReadableCatalogShape(payload)) return false;
   // The shared shape check above already proved these are arrays.
   const data = payload as Record<string, unknown> & {
     accounts: unknown[]; folders: unknown[]; items: unknown[];
@@ -70,7 +70,12 @@ export function hasVerifiedBootstrapCatalog(payload: unknown, etag: string | nul
   if (!integrity || typeof integrity !== 'object' || Array.isArray(integrity)) return false;
   const proof = integrity as Record<string, unknown>;
   if (proof.consistent !== true || typeof proof.revision !== 'string' ||
-      !proof.revision || etag !== '"hn-catalog-' + proof.revision + '"') return false;
+      !proof.revision) return false;
+  // Cloudflare and some WebViews can omit ETag on a 200. The stable revision
+  // attestation and exact list counts still certify that full response. Never
+  // invent an ETag: without a response header the next load re-fetches 200
+  // instead of skipping verification with a 304.
+  if (etag && etag.replace(/^W\\//, '') !== '"hn-catalog-' + proof.revision + '"') return false;
   if (proof.accounts !== data.accounts.length ||
       proof.folders !== data.folders.length ||
       proof.items !== data.items.length) return false;
