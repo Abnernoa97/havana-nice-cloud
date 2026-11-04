@@ -100,3 +100,25 @@ test('one real AI feature owns semantic search, inference workers and pure revie
   assert.ok(read('src/features/ai/semantic-search.worker.ts').includes("const DB_NAME = 'hn_semantic_visual_search_v1'"));
   assert.ok(read('src/features/media/native-video-cache-recovery.ts').includes("NATIVE_VIDEO_OFFLINE_OPEN_STORAGE = 'hn-native-video-offline-open-v1'"));
 });
+
+test('real gallery thumbnail and viewer components retain isolated local-cache lifecycles', () => {
+  const thumbnail=read('src/features/gallery/GalleryThumbnail.tsx');
+  const viewer=read('src/features/viewer/ViewerPhotoSurface.tsx');
+  const types=read('src/features/media/types.ts');
+  assert.match(thumbnail,/export default function GalleryThumbnail\(/);
+  assert.match(viewer,/export default function ViewerPhotoSurface\(/);
+  assert.match(types,/export interface MediaRecord/);
+  assert.match(types,/export type LocalThumbnailPermission/);
+  assert.doesNotMatch(main,/function (?:GalleryThumbnail|ViewerPhotoSurface)\(/);
+  assert.doesNotMatch(main,/interface MediaRecord\s*\{/);
+  assert.equal((main.match(/^import GalleryThumbnail from /gm)||[]).length,1);
+  assert.equal((main.match(/^import ViewerPhotoSurface from /gm)||[]).length,1);
+  assert.equal((main.match(/<GalleryThumbnail\b/g)||[]).length,5);
+  assert.equal((main.match(/<ViewerPhotoSurface\b/g)||[]).length,1);
+  for(const key of ["readLocalThumbnailObjectUrl(item, access)","URL.revokeObjectURL(objectUrl)",
+    "if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current)"])assert.ok(thumbnail.includes(key),key);
+  for(const key of ["readLocalPhotoObjectUrl(item, 'preview', access)","readLocalPhotoObjectUrl(item, 'thumbnail', access)",
+    "URL.revokeObjectURL(previewObjectUrl)","URL.revokeObjectURL(thumbnailObjectUrl)",
+    "scale >= 2.25 && !originalRequestedRef.current","surface.removeEventListener('touchmove', onMove)",
+    "window.cancelAnimationFrame(frameRef.current)"])assert.ok(viewer.includes(key),key);
+});

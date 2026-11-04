@@ -12,6 +12,7 @@ const ORIGIN = 'https://baseline.test.invalid';
 const swSource = readFileSync('public/sw.js', 'utf8');
 const offlineSource = readFileSync('src/offline.ts', 'utf8');
 const mainSource = readFileSync('src/main.tsx', 'utf8');
+const viewerSource = readFileSync('src/features/viewer/ViewerPhotoSurface.tsx', 'utf8');
 const workerSource = readFileSync('worker/index.ts', 'utf8');
 const videoSource = readFileSync('android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt', 'utf8');
 const docsSource = readFileSync('docs/LOCAL_FIRST_PHASE_01_GUARDRAILS.md', 'utf8');
@@ -36,7 +37,7 @@ function assertBaselineCodeUnchanged() {
   assert(mainSource.includes('await loadPrivateData()'));
   assert(mainSource.includes('function queueMediaTrash('));
   assert(mainSource.includes('async function permanentlyDeleteTrashItems('));
-  assert(mainSource.includes('function ViewerPhotoSurface('));
+  assert(viewerSource.includes('function ViewerPhotoSurface('));
   assert(workerSource.includes("url.pathname === '/api/media/delete'"));
   assert(workerSource.includes("url.pathname === '/api/trash/delete'"));
   assert(workerSource.includes("method: 'DELETE'"));

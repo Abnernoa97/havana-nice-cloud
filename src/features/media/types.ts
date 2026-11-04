@@ -1,0 +1,23 @@
+/** Canonical media record shared by gallery and viewer. */
+export interface MediaRecord {
+  key: string;
+  remoteId: string;
+  accountId: string;
+  accountEmail: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  eventName: string;
+  folderKey: string | null;
+  uploadedAt: string;
+  trashedAt?: string | null;
+  driveTrashed?: boolean;
+  source?: 'app' | 'google-drive';
+  driveParentId?: string | null;
+  driveModifiedAt?: string | null;
+  driveSyncRunId?: string;
+  md5Checksum?: string | null;
+  sha256Checksum?: string | null;
+}
+
+export type LocalThumbnailPermission = 'online' | 'offline' | 'pending' | null;
