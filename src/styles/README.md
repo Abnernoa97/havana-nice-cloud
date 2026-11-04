@@ -61,3 +61,11 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 - Se retiró un bloque móvil **@media(max-width:520px)** con 14 selectores, previamente redefinidos bajo **@media(max-width:600px)** en la misma cascada y con igual o mayor prioridad. La copia histórica vive únicamente en una reconstrucción de checksum dentro de las pruebas, **no en CSS de producción**.
 - Los estilos móviles <=600px y de escritorio >=601px deben compararse en Chrome y físicamente antes de dar por concluidas otras capas de galería.
 - **41 hojas CSS** (40 internas y una estática pública), sin CSS nuevo superpuesto.
+
+## Lote 007 · Eliminación de mezcla Perfil/Papelera sin agregar hojas
+
+- `profile/galaxy-profile.css` ya no contiene estilos de pantallas de Papelera ni diálogo de eliminación definitiva.
+- Los bloques de `.galaxyTrashScreen`, `.galaxyTrashInfo` y `.trashPermanentBackdrop/Sheet` pasaron a la hoja **existente** `trash/core.css`. Son 906 caracteres reubicados, sin añadir ni retirar declaraciones.
+- La importación de `trash/core.css` ya era inmediatamente posterior a la de `profile/galaxy-profile.css`. Las únicas reglas atravesadas por el movimiento afectan exclusivamente a componentes `.galaxyProfile...`, sin solapamiento con los selectores de papelera.
+- El test de fuente histórica reconstruye la ubicación anterior únicamente para verificar el digest original; el navegador recibe exclusivamente la estructura nueva.
+- La validación Chrome mide z-index, posición y radio del diálogo de borrado en los cuatro escenarios, sin manipular fotos ni los datos eliminados.

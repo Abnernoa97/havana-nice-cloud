@@ -46,6 +46,7 @@ function sampleHTML() {
   <div class="contentCollection view-list" style="width:300px"><div class="contentTile" id="qa-list-item">List item</div></div>
   <div class="trashGalleryInfo"><b>Photo</b><span>Size</span></div>
   <div class="trashReclaimAmount"><span>Available</span><strong>1 MB</strong></div>
+  <div class="trashPermanentBackdrop"><div class="trashPermanentSheet">Delete?</div></div>
   <div class="hnOfflineCard"><div class="hnOfflineNumbers"><div><b>128</b><small>Photos</small></div></div></div>
   <div class="aiCenterScreen" style="position:static"><div class="aiOverviewCard">AI</div></div>
 </div>
@@ -125,6 +126,9 @@ function sampleHTML() {
     galleryListItemDisplay: cssValue('#qa-list-item', 'display'),
     trashInfoDisplay: cssValue('.trashGalleryInfo', 'display'),
     trashReclaimRadius: cssValue('.trashReclaimAmount', 'borderTopLeftRadius'),
+    trashPermanentPosition: cssValue('.trashPermanentBackdrop', 'position'),
+    trashPermanentZIndex: cssValue('.trashPermanentBackdrop', 'zIndex'),
+    trashPermanentRadius: cssValue('.trashPermanentSheet', 'borderTopLeftRadius'),
     offlineCardDisplay: cssValue('.hnOfflineCard', 'display'),
     offlineCardRadius: cssValue('.hnOfflineCard', 'borderTopLeftRadius'),
     aiCardRadius: cssValue('.aiOverviewCard', 'borderTopLeftRadius'),
@@ -177,6 +181,9 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.galleryListItemDisplay, 'grid', name + ': gallery list layout');
   assert.equal(actual.trashInfoDisplay, 'grid', name + ': trash info layout');
   assert.equal(actual.trashReclaimRadius, '16px', name + ': separated trash storage clarity');
+  assert.equal(actual.trashPermanentPosition, 'fixed', name + ': permanent-delete confirmation remains a fixed overlay');
+  assert.equal(actual.trashPermanentZIndex, '151', name + ': permanent-delete dialog remains above the Trash viewer');
+  assert.equal(actual.trashPermanentRadius, '28px', name + ': permanent-delete dialog keeps the Galaxy radius');
   assert.equal(actual.offlineCardDisplay, 'grid', name + ': Smart Offline Sync card');
   assert.equal(actual.offlineCardRadius, '20px', name + ': offline card shape');
   assert.equal(actual.aiCardRadius, width <= 520 ? '24px' : '26px', name + ': AI responsive card shape');

@@ -68,6 +68,26 @@ function reconstructApprovedGalaxyProportions() {
   return reconstructed.replace(boundary, supersededMobile + boundary);
 }
 
+// Audit-only historical pairing: the original Galaxy profile stylesheet
+// included Trash-only visual rules. Restore them only inside regression tests,
+// never into CSS shipped to browsers.
+const historicProfileTrashBlock = ".galaxyTrashScreen { min-height: calc(100dvh - 30px); }\n\n\n\n.galaxyTrashInfo {\n  margin: 0 0 18px;\n  padding: 13px 15px;\n  border-radius: 16px;\n  background: #eaf2f8;\n  color: #54707f;\n  font-size: 11px;\n  line-height: 1.4;\n}\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n.trashPermanentBackdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 151;\n  display: flex;\n  align-items: flex-end;\n  justify-content: center;\n  background: rgb(16 21 27 / 34%);\n  backdrop-filter: blur(3px);\n}\n\n.trashPermanentSheet {\n  width: min(620px, 100%);\n  box-sizing: border-box;\n  padding: 10px 22px calc(20px + env(safe-area-inset-bottom));\n  border-radius: 28px 28px 0 0;\n  background: #fff;\n  color: #252b30;\n  text-align: center;\n}\n\n.trashPermanentSheet h2 { margin: 18px 0 0; font-size: 21px; font-weight: 600; letter-spacing: -.025em; }\n.trashPermanentSheet p { margin: 9px auto 0; color: #7c858c; font-size: 12px; line-height: 1.45; }\n\n";
+function historicProfileTrashSource(path) {
+  const profile = read('src/styles/profile/galaxy-profile.css');
+  const trash = read('src/styles/trash/core.css');
+  if (path === 'src/styles/profile/galaxy-profile.css') {
+    const responsive = '@media (max-width: 600px) {';
+    assert.equal(profile.split(responsive).length, 2);
+    return profile.replace(responsive, historicProfileTrashBlock + responsive);
+  }
+  if (path === 'src/styles/trash/core.css') {
+    const marker = '.trashViewer {';
+    assert.equal(trash.split(historicProfileTrashBlock + marker).length, 2);
+    return trash.replace(historicProfileTrashBlock + marker, marker);
+  }
+  return read(path);
+}
+
 function fnv64(source) {
   let hash = 0xcbf29ce484222325n;
   for (let index = 0; index < source.length; index++) {
@@ -126,6 +146,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     'src/styles/ai/review-large-media.css',
   ];
   const cssBeforeFeatureCleanup = cssPaths.map((path) => {
+    if (path === 'src/styles/profile/galaxy-profile.css' || path === 'src/styles/trash/core.css') return historicProfileTrashSource(path);
     if (aiFeatureSegments.includes(path) && path !== aiFeatureSegments[0]) return '';
     let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(read).join('') : read(path);
     for (const edit of removedFeatureSelectorEdits.filter((item) => item.path === path)) {
@@ -430,6 +451,17 @@ test('Unused old gallery header selectors are absent from application entry poin
   }
 });
 
+test('Profile contains no Trash screen or permanent-delete styles after moving them to the existing Trash module', () => {
+  const profile = read('src/styles/profile/galaxy-profile.css');
+  const trash = read('src/styles/trash/core.css');
+  assert.doesNotMatch(profile, /\.galaxyTrashScreen|\\.trashPermanentBackdrop|\\.trashPermanentSheet/);
+  assert.match(trash, /\.galaxyTrashScreen/);
+  assert.match(trash, /\.trashPermanentBackdrop/);
+  assert.match(trash, /\.trashPermanentSheet/);
+  assert.ok(cssPaths.indexOf('src/styles/trash/core.css') === cssPaths.indexOf('src/styles/profile/galaxy-profile.css') + 1);
+  assert.equal(historicProfileTrashSource('src/styles/profile/galaxy-profile.css').length - profile.length, 906);
+});
+
 test('Galaxy gallery, profile and trash sections are modular but retain existing One UI selectors', () => {
   const gallery = read('src/styles/gallery/core.css');
   const profile = read('src/styles/profile/galaxy-profile.css');
@@ -531,7 +563,8 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
     { name: 'src/styles/ai/center.css', hash: '0c884ddab081a14a', files: ["src/styles/ai/center.css","src/styles/ai/quality-and-controls.css","src/styles/ai/module-accordion.css","src/styles/ai/review-detail.css","src/styles/ai/module-subscreens.css","src/styles/ai/review-large-media.css"] },
   ];
   for (const pkg of packages) {
-    const actual = pkg.files.map(p => p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() : read(p)).join('');
+    const actual = pkg.files.map(p => p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() :
+      (p === 'src/styles/trash/core.css' ? historicProfileTrashSource(p) : read(p))).join('');
     assert.equal(fnv64(actual), pkg.hash, pkg.name + ': no declarations, order or media scopes may drift during file separation');
   }
   assert.match(read('src/styles/media/media-thumbnails.css'), /\.mediaOpenButton/);
