@@ -57,3 +57,14 @@
 - **Servidor de pruebas local:** `127.0.0.1` exclusivamente, perfiles efímeros, APIs privadas simuladas, mutaciones denegadas y cero datos/fotos reales. El código de aplicación, Worker, Android, WebView, CSS y Service Worker no se modificó. No hubo despliegue por este lote.
 - **Arquitectura:** 116 archivos fuente/versionados en `src/`, 28 directorios, cero archivos byte-idénticos, cero cruces de módulos, cero ciclos. CSS y workers IA conservan sus hashes publicados.
 - **Aceptación:** esta ampliación **NO cierra** las tareas 25, 30, 35, 40, 51, 52, 53, 54, 55 o 60. Para el paso 53 se acredita cobertura sintética adicional, pero teclado real, accesibilidad completa, dispositivos específicos, Drive autenticado y persistencia Offline de 24/48/72 h necesitan QA física real.
+
+
+## QA ampliada React 51–55 — Búsqueda, selección y video sin datos privados (04-Nov-2026)
+
+- **Cambio verificado:** [1e49a461](https://github.com/Abnernoa97/havana-nice-cloud/commit/1e49a46135065be9ee9f9d2eb985d1d839adc91a), exclusivamente `scripts/react-gallery-browser-qa.mjs`. Ningún archivo de aplicación, Worker, Android o Service Worker modificado.
+- **CI [41904551674](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41904551674): 2/2 SUCCESS**, **98/98** React/PWA, **120/120** offline/Drive/backend histórico.
+- **Browser CDP:** **56/56 aserciones de Galería**, 28 por tamaño simulado de **390×844** y **1280×900**. También **5/5** pantallas públicas y acceso privado anónimo.
+- **Cobertura adicional a la anterior:** búsqueda efectiva en raíz (acierto/no acierto/cero resultados/restaurar); filtrado del catálogo dentro del álbum con video/foto; selección simulada por menú contextual + adición de segundo archivo + deselección y cancelación; visor de foto y video, navegación de vuelta a álbum y raíz. La prueba valida flujo UI, **no** la decodificación de video con contenido real en dispositivo físico.
+- **Seguridad:** servidor de pruebas exclusivamente localhost, cuentas ficticias, sin originales, sin operaciones destructivas. Cualquier mutación API queda rechazada; no modificó producción.
+- **Versión en vivo (comprobada por Cloudflare al terminar):** **Worker 543 al 100 %**, despliegue `d59ef243-9aa6-4d6f-8523-f22df930beb3`. Rollback histórico Worker **523** disponible.
+- **Aceptación formal no alterada:** **React 50/60**. Pasos 25/30/35/40/51/52/53/54/55/60 continúan abiertos para prueba en Samsung/iPhone/PC real, reproducción real, Google Drive y retención offline 24/48/72 h. No declararlos terminados por un test automatizado.
