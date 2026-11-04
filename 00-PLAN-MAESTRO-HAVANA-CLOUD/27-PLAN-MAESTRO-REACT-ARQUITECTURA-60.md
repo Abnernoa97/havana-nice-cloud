@@ -392,3 +392,10 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - **Métricas:** `src/main.tsx` pasó de **7,512 a 7,204 líneas** (−308). CSS build `index-C_0pl5JT.css` idéntico. JS build `index-L_gLLiK7.js` (452.37 kB, 134.74 gzip); aumenta ligeramente: sin afirmar mejor rendimiento hasta comparar en teléfonos.
 - **Sin publicar:** Worker 497 sigue siendo la última versión confirmada y Android 1.1.13 sigue intacto. QA física de funciones reales y permanencia de copias offline siguen abiertos; pasos 25 y 30 **no completados**.
 - **Siguiente bloque:** centralización HTTP (paso 16) solo de contratos realmente compartidos y verificación del motor offline (paso 18), con regresiones y sin shims de compatibilidad. Las fases de reubicación de App/bootstrap se harán después de cerrar dependencias.
+
+## React · Cliente único de mutaciones HTTP · pendiente CI
+
+- `src/services/mutation-client.ts` centraliza **8 solicitudes reales** a cinco endpoints de Galería/Álbumes: mover archivos ×2, agrupar archivos ×1, actualizar carpetas ×3, agrupar carpetas ×1 y reordenar carpetas ×1.
+- Se eliminan de `src/main.tsx` las ocho copias exactas de la construcción de `fetch`. El cliente conserva literalmente `POST`, `credentials: 'same-origin'`, cabecera JSON y `JSON.stringify(payload)`; no cambia rutas, formato ni respuesta.
+- **No altera** tiempos de respuesta, UI optimista, historial, reintentos o rollback: `response.ok`, `response.json()`, gestión de errores y relectura siguen junto a cada operación real en `App`.
+- Prueba adicional valida recuento de ocho llamadas, contrato HTTP, ausencia de transportes paralelos y preservación de respuestas. Paso 16 requiere aún auditar las peticiones restantes y CI antes de marcarse.

@@ -410,3 +410,28 @@ test('profile administration cards and Drive sync entry each have one real owner
   assert.match(main,/setShowDuplicates\(true\)/);
   assert.doesNotMatch(admin+sync,/\bfetch\(|window\.history|window\.location|localStorage|addEventListener\(/);
 });
+
+test('canonical HTTP mutation transport owns all eight existing album/media JSON POSTs', () => {
+  const service=read('src/services/mutation-client.ts');
+  assert.equal((main.match(/\bpostCloudMutation\(/g) || []).length,8);
+  for(const [route,count] of Object.entries({
+    '/api/media/move':2,
+    '/api/media/group':1,
+    '/api/folders/update':3,
+    '/api/folders/group':1,
+    '/api/folders/reorder':1,
+  })) {
+    assert.equal((main.split("postCloudMutation('"+route+"'").length-1),count,route);
+    assert.ok(service.includes("'"+route+"'"),route);
+    assert.equal((main.split("fetch('"+route+"'").length-1),0,route+' has no old parallel transport');
+  }
+  assert.match(service,/return fetch\(endpoint, \{/);
+  assert.match(service,/method: 'POST'/);
+  assert.match(service,/credentials: 'same-origin'/);
+  assert.match(service,/headers: \{ 'content-type': 'application\/json' \}/);
+  assert.match(service,/body: JSON\.stringify\(payload\)/);
+  assert.match(main,/const data = await response\.json\(\)\.catch\(\(\) => \(\{\}\)\)/);
+  assert.match(main,/if \(!response\.ok \|\| !data\.items\)/);
+  assert.match(main,/if \(!response\.ok \|\| !data\.folder\)/);
+  assert.doesNotMatch(service,/\bwindow\b|localStorage|sessionStorage|addEventListener\(|setInterval\(/);
+});

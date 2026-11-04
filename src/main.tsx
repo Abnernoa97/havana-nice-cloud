@@ -44,6 +44,7 @@ import { formatStorage, formatFileSize, formatReclaimableSpace, validateMediaMut
 import PublicInfoPage, { type PublicPage } from './PublicInfoPage';
 import HavanaNiceAppProfile from './HavanaNiceAppProfile';
 import { recordCloudActivity } from './services/cloud-activity';
+import { postCloudMutation } from './services/mutation-client';
 import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from './catalog-conditional-version';
 import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { clearThumbnailManifest } from './local-first-thumbnails';
@@ -3237,12 +3238,7 @@ function App() {
     setMovingMedia(true);
 
     try {
-      const response = await fetch('/api/media/move', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ keys, folderKey }),
-      });
+      const response = await postCloudMutation('/api/media/move', { keys, folderKey });
 
       const data = await response.json().catch(() => ({})) as {
         items?: MediaRecord[];
@@ -3276,12 +3272,7 @@ function App() {
     setMovingMedia(true);
 
     try {
-      const response = await fetch('/api/media/group', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ keys, targetKey }),
-      });
+      const response = await postCloudMutation('/api/media/group', { keys, targetKey });
 
       const data = await response.json().catch(() => ({})) as {
         folder?: FolderRecord;
@@ -3639,15 +3630,10 @@ function App() {
     )));
 
     try {
-      const response = await fetch('/api/folders/reorder', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+      const response = await postCloudMutation('/api/folders/reorder', {
           parentKey: currentFolderKey,
           orderedKeys,
-        }),
-      });
+        });
 
       if (!response.ok) throw new Error('folder_reorder_failed');
       flashGalleryMessage('Orden guardado.');
@@ -3690,15 +3676,10 @@ function App() {
       flashGalleryMessage('Moviendo carpeta…');
 
       try {
-        const response = await fetch('/api/folders/update', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
+        const response = await postCloudMutation('/api/folders/update', {
             key: sourceKey,
             parentKey: targetKey,
-          }),
-        });
+          });
 
         const data = await response.json().catch(() => ({})) as {
           folder?: FolderRecord;
@@ -3726,15 +3707,10 @@ function App() {
 
     // Two loose folders = create one wrapper once, then ask for its name.
     try {
-      const response = await fetch('/api/folders/group', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+      const response = await postCloudMutation('/api/folders/group', {
           sourceKey,
           targetKey,
           orderedKeys: folderDragOrderRef.current ?? childFolders.map((folder) => folder.key),
-        }),
       });
 
       const data = await response.json().catch(() => ({})) as {
@@ -3886,15 +3862,10 @@ function App() {
     flashGalleryMessage('Guardando nombre…');
 
     try {
-      const response = await fetch('/api/folders/update', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+      const response = await postCloudMutation('/api/folders/update', {
           key: original.key,
           name,
-        }),
-      });
+        });
 
       const data = await response.json().catch(() => ({})) as {
         folder?: FolderRecord;
@@ -3943,15 +3914,10 @@ function App() {
     flashGalleryMessage('Moviendo álbum…');
 
     try {
-      const response = await fetch('/api/folders/update', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+      const response = await postCloudMutation('/api/folders/update', {
           key: original.key,
           parentKey,
-        }),
-      });
+        });
 
       const data = await response.json().catch(() => ({})) as {
         folder?: FolderRecord;
@@ -4544,15 +4510,10 @@ function App() {
     );
 
     try {
-      const response = await fetch('/api/media/move', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+      const response = await postCloudMutation('/api/media/move', {
           keys,
           folderKey,
-        }),
-      });
+        });
 
       const data = await response.json().catch(() => ({})) as {
         items?: MediaRecord[];
