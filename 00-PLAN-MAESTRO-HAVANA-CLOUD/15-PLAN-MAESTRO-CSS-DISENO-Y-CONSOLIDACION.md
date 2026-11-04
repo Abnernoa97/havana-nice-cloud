@@ -2,7 +2,7 @@
 
 **Proyecto:** `Abnernoa97/havana-nice-cloud` · rama activa `main`  
 **Creado:** 3 de noviembre de 2026 (hora de México)  
-**Estado:** Plan de acción definido; **10/60 pasos de implementación verificados**.  
+**Estado:** Plan de acción definido; **20/60 pasos de implementación verificados**.  
 **Ámbito:** arquitectura visual y CSS; **ningún CSS ha sido modificado, movido, borrado ni publicado por este documento**.
 
 ## Objetivo no negociable
@@ -70,6 +70,18 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - **QA físico pendiente**: verificar Samsung/Android 1.1.13, iPhone PWA y escritorio, incluido modo avión y reconexión. No borrar datos ni caché.
 - **Política de publicación**: siguiente corte previsto al completar **20/60** pasos verificados (no basta sumar commits).
 
+## Segundo bloque verificado · Corte 020 de 060
+
+- **20/60 pasos completados**: los diez del corte 010, más **11, 13, 16, 17, 26, 31, 36, 38, 39, 40**. No marcar 12, 15, 18, 19 ni la retirada de CSS viejo: requieren consolidación de estilos activa y QA adicional.
+- **Organización física:** 39 CSS bajo las diez carpetas temáticas de `src/styles/`; el CSS `public/cloud-info.css` se conserva porque `public/about.html`, `public/privacy.html` y `public/terms.html` lo importan.
+- **25 archivos CSS trasladados en tres lotes** con SHA de blob inalterado; 36 imports PWA en el mismo orden, tres imports de componentes actualizados.
+- **Auditoría completa:** 40 hojas, 1,685 ocurrencias de selector, 138 candidatos de selector repetido por ámbito, 432 `!important`, 368 clases distintas. Candidatos **no equivalen a reglas inútiles**. Pista de especificidad aproximada y protección contra eliminación automática.
+- **Capas de galería examinadas:** en seis hojas, 35 selectores compartidos en el mismo ámbito y 20 con declaraciones de valor distinto. Para borrar algo hay que comparar estados, CSS calculado y QA real.
+- **CI:** lote 002 [41762337647](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41762337647), lote 003 [41762661546](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41762661546), inventario [41763116576](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41763116576) y especificidad [41763351583](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41763351583): **2/2 SUCCESS en los cuatro trabajos de verificación**.
+- [Auditoría CSS del corte 20](20-AUDITORIA-CSS-40-CORTE-20.md) y [guía de propiedad CSS](../../src/styles/README.md).
+- **Compuerta de publicación:** evaluar versión Cloudflare compilada para commit `583f57e`, comprobar Worker/backend y bindings frente a 465 y promover solo la candidata probada. Mantener 465 como rollback y QA real del usuario pendiente.
+- **Siguiente corte:** 30/60; empezará la verdadera consolidación de declaraciones duplicadas y la separación del CSS mixto galería/papelera, sin parches.
+
 ## Checklist de ejecución (60 pasos)
 
 ## FASE 01 · Base, alcance y protección
@@ -90,16 +102,16 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 
 ## FASE 03 · Clasificación y arquitectura final
 
-- [ ] **11.** Establecer `src/styles/base/` como dueño de tokens, reset y estilos realmente globales.
+- [x] **11.** Establecer `src/styles/base/` como dueño de tokens, reset y estilos realmente globales.
 - [ ] **12.** Establecer `gallery/`, `media/` y `profile/` con responsabilidades no superpuestas.
-- [ ] **13.** Establecer `trash/`, `duplicates/` y `ai/` con componentes propios.
+- [x] **13.** Establecer `trash/`, `duplicates/` y `ai/` con componentes propios.
 - [x] **14.** Establecer `offline/`, `drive/` y `public/`; documentar excepciones por URL pública.
 - [ ] **15.** Separar estilos compartidos de estilos por pantalla; no forzar un CSS único por carpeta.
 
 ## FASE 04 · Duplicados, versiones viejas y cascada
 
-- [ ] **16.** Inventariar selectores repetidos, reglas que compiten, especificidad y `!important`.
-- [ ] **17.** Examinar las capas `gallery-core`, `core-polish-02`, `core-polish-03` y `one-ui-gallery`.
+- [x] **16.** Inventariar selectores repetidos, reglas que compiten, especificidad y `!important`.
+- [x] **17.** Examinar las capas `gallery-core`, `core-polish-02`, `core-polish-03` y `one-ui-gallery`.
 - [ ] **18.** Comprobar cada posible duplicado en todos sus estados y breakpoints.
 - [ ] **19.** Marcar cada regla: conservar, trasladar, consolidar, borrar comprobado o investigar.
 - [ ] **20.** No eliminar CSS por nombre antiguo o aparente ausencia sin verificar clases dinámicas.
@@ -114,7 +126,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 
 ## FASE 06 · Galería y One UI
 
-- [ ] **26.** Reubicar CSS general de biblioteca y álbumes a `gallery/` conservando la cascada.
+- [x] **26.** Reubicar CSS general de biblioteca y álbumes a `gallery/` conservando la cascada.
 - [ ] **27.** Consolidar solo reglas repetidas comprobadas en `core-polish-02/03` y One UI.
 - [ ] **28.** Organizar header, búsqueda y vistas Lista/Grande/Mediana/Pequeña por propietario.
 - [ ] **29.** Organizar selección, carpetas, menús, drag/drop, movimientos y estados vacíos.
@@ -122,7 +134,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 
 ## FASE 07 · Fotografías, visor y multimedia
 
-- [ ] **31.** Reubicar detalles, miniaturas y reglas de presentación en `media/`.
+- [x] **31.** Reubicar detalles, miniaturas y reglas de presentación en `media/`.
 - [ ] **32.** Consolidar visor, swipe, zoom y overlays sin perder diferencias funcionales.
 - [ ] **33.** Clasificar las reglas compartidas por galería y papelera según su pantalla propietaria.
 - [ ] **34.** Comprobar videos, pantalla completa, botones de regreso y estados sin conexión.
@@ -130,11 +142,11 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 
 ## FASE 08 · Perfil, papelera, IA, Drive y duplicados
 
-- [ ] **36.** Agrupar los estilos de perfil y la hoja co-localizada de `HavanaNiceAppProfile`.
+- [x] **36.** Agrupar los estilos de perfil y la hoja co-localizada de `HavanaNiceAppProfile`.
 - [ ] **37.** Separar correctamente la interfaz de offline del perfil, sin duplicar sus reglas.
-- [ ] **38.** Agrupar estilos de papelera y duplicados, incluidas versiones móviles.
-- [ ] **39.** Agrupar IA, revisiones y búsqueda semántica manteniendo sus imports de componente.
-- [ ] **40.** Clasificar Drive, métricas Cloudflare y páginas públicas por el consumidor real.
+- [x] **38.** Agrupar estilos de papelera y duplicados, incluidas versiones móviles.
+- [x] **39.** Agrupar IA, revisiones y búsqueda semántica manteniendo sus imports de componente.
+- [x] **40.** Clasificar Drive, métricas Cloudflare y páginas públicas por el consumidor real.
 
 ## FASE 09 · Migración de archivos e imports
 
