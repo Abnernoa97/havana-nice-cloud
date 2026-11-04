@@ -674,6 +674,11 @@ test('CSS ownership inventory covers every stylesheet without treating dynamic c
   assert.ok(report.selectorRuleCount > 550, 'The CSS audit must enumerate complete selector rules');
   assert.ok(report.repeatedSelectors.length > 15, 'Cross-file selector candidates must be visible');
   assert.ok(report.repeatedSelectors.some(x => x.differingValues.length), 'Actual CSS precedence differences must remain detectable');
+  assert.ok(report.repeatedSelectors.length >= 100, 'All cross-stylesheet selector candidates remain in scope');
+  assert.ok(report.repeatedSelectors.every(x => ['conservar', 'investigar'].includes(x.status) && x.reason && x.next),
+    'Every shared selector must be classified without inventing an automatic deletion');
+  assert.ok(report.repeatedSelectors.some(x => x.status === 'conservar'), 'Additive declarations stay classified as nonduplicates');
+  assert.ok(report.repeatedSelectors.some(x => x.status === 'investigar'), 'Conflicting cascade remains for physical QA');
   assert.ok(report.repeatedSelectors.every(x => x.specificityHint.length === 3), 'Audit reports specificity triage hints');
   console.log('# Read-only CSS inventory: ' + report.cssFileCount + ' sheets, ' +
     report.runtimeSourceCount + ' runtime files, ' +

@@ -142,6 +142,27 @@ function approximateSpecificity(selector) {
   return [ids, classes, elements];
 }
 
+// Every shared selector receives a conservative, reproducible decision.
+// No static classification authorizes deletion: browser states and cascade
+// priority must be verified before moving it to 'borrar comprobado'.
+function candidateDisposition(candidate) {
+  if (candidate.sharedPropertyCount === 0) return {
+    status: 'conservar',
+    reason: 'Selector compartido, propiedades complementarias; no son declaraciones duplicadas',
+    next: 'Mantener ambas hojas mientras los módulos conserven sus responsabilidades',
+  };
+  if (candidate.differingValues.length > 0) return {
+    status: 'investigar',
+    reason: 'Valores de la misma propiedad difieren: puede ser cascada de tema, estado o legado',
+    next: 'Comparar propiedad computada por breakpoint, estado y !important antes de consolidar',
+  };
+  return {
+    status: 'investigar',
+    reason: 'Valores sintácticamente iguales, pero orden, !important y estados pueden importar',
+    next: 'Verificar especificidad y consumidores antes de decidir conservar o consolidar',
+  };
+}
+
 function repeatedSelectorCandidates(rules) {
   const grouped = new Map();
   for (const rule of rules) {
@@ -169,6 +190,7 @@ function repeatedSelectorCandidates(rules) {
       files,
       sharedPropertyCount: sharedProperties.length,
       differingValues,
+      ...candidateDisposition({ sharedPropertyCount: sharedProperties.length, differingValues }),
     });
   }
   return candidates.sort((a, b) =>
@@ -242,8 +264,45 @@ export function auditCssSources() {
   };
 }
 
+function printableCell(value) {
+  return String(value).replaceAll('|', '\\|').replaceAll('\\n', ' ');
+}
+
+function auditMarkdown(report) {
+  const counts = report.repeatedSelectors.reduce((acc, candidate) => {
+    acc[candidate.status] = (acc[candidate.status] || 0) + 1;
+    return acc;
+  }, {});
+  const lines = [
+    '# HAVANA CLOUD — clasificación CSS de solo lectura',
+    '',
+    'Cada fila es un selector repetido en dos o más hojas y mismo ámbito; no significa que sea basura.',
+    '**Cualquier estado investigar conserva su CSS actual. Cero eliminaciones automáticas.**',
+    '',
+    'Total: **' + report.repeatedSelectors.length + '**; conservar: **' + (counts.conservar || 0) +
+      '**; investigar: **' + (counts.investigar || 0) + '**.',
+    '',
+    '| Selector | Ámbito | Hojas | Propiedades compartidas | Valores distintos | Estado | Justificación |',
+    '|---|---|---|---:|---|---|---|',
+  ];
+  for (const c of report.repeatedSelectors) lines.push('| ' + [
+    printableCell(c.selector),
+    printableCell(c.scope || 'global'),
+    printableCell(c.files.join(', ')),
+    c.sharedPropertyCount,
+    printableCell(c.differingValues.join(', ') || '—'),
+    printableCell(c.status),
+    printableCell(c.reason),
+  ].join(' | ') + ' |');
+  return lines.join('\\n') + '\\n';
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const report = auditCssSources();
+  if (process.argv.includes('--triage-md')) {
+    process.stdout.write(auditMarkdown(report));
+    process.exit(0);
+  }
   const summary = {
     cssFileCount: report.cssFileCount,
     runtimeSourceCount: report.runtimeSourceCount,

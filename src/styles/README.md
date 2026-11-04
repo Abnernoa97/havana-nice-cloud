@@ -75,3 +75,10 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 - Se retiró la referencia a `.mediaViewerScreen` del selector agrupado de `gallery/one-ui.css`; el mismo `animation:none!important` se conserva en `media/one-ui-viewer-feedback.css`, que ya se importa inmediatamente después de One UI de galería.
 - El comentario principal de `profile/galaxy-profile.css` ahora describe solo Perfil, no Papelera; los estilos de Papelera se habían trasladado a `trash/core.css` en el lote 007.
 - Las pruebas reconstruyen el CSS histórico en memoria exclusivamente para verificar el checksum previo y comprueban la propiedad final y movimiento reducido del visor. Sin nuevas hojas, sin nuevos motores, sin CSS de parches.
+
+## Clasificación exhaustiva de selectores compartidos (corte CSS 50 en preparación)
+
+- `node scripts/css-audit.mjs --triage-md` genera **en solo lectura** una tabla Markdown actualizada con **cada candidato** que aparece en varios CSS en el mismo ámbito; incluye selector, archivos, valores diferentes, decisión y justificación.
+- `conservar` significa que las hojas comparten selector, pero aportan propiedades distintas en la auditoría estática; `investigar` significa que comparten propiedades y hay que comprobar prioridad y estados.
+- **Ningún estado elimina CSS automáticamente**: las reglas confirmadas sobrantes se retiran con commit, prueba de cascada y registro explícito.
+- La prueba de CI comprueba que **todos** los candidatos están etiquetados y conservan una justificación; la clasificación puede actualizarse cuando cambie el CSS.
