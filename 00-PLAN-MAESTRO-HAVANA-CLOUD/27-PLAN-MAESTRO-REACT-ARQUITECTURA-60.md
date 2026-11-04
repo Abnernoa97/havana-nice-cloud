@@ -275,3 +275,10 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - `src/features/gallery/GalleryMediaTile.tsx` contiene la única tarjeta de foto/video de Galería: miniatura, duración, selección, estados de arrastre y metadatos Samsung One UI.
 - Se retira su JSX original del `main.tsx`; el enrutamiento a video nativo, WebView, el visor y los handlers de selección permanecen en su propietario original, conectados por callbacks tipados.
 - Test de arquitectura ampliado para garantizar propietario único. El paso 22 aún requiere extraer el contenedor cuadrícula/listado. **No se declara 23/60 todavía**; sin deployment intermedio.
+
+## Cuadrícula y listado Samsung One UI físicamente modularizados · pendiente CI
+
+- `features/gallery/GalleryAlbumList.tsx` es el listado que monta las tarjetas de álbum conservando el índice de portadas calculado en memoria, el orden visible y los callbacks originales del arrastre.
+- `features/gallery/GalleryGrid.tsx` contiene el único elemento `section.contentCollection`, las clases Lista/Grande/Mediana/Pequeña, los handlers originales de gesto y el estado vacío/búsqueda. No crea otro contenedor DOM ni suscripciones.
+- `App` conserva la selección, virtualización de medios, los cálculos de scroll, la lógica de historial y la apertura del visor; se retiraron el JSX duplicado del listado y la cuadrícula central.
+- **Paso 22 candidato a cierre tras CI 2/2, build y regresión CSS/offline**; no publicar Worker 497 hasta el corte 30/60.

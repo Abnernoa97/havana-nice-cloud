@@ -51,6 +51,8 @@ import { shouldCloseViewerOnHistoryChange } from './components/navigation/histor
 import GalleryThumbnail from './features/gallery/GalleryThumbnail';
 import GalleryAlbumTile from './features/gallery/GalleryAlbumTile';
 import GalleryMediaTile from './features/gallery/GalleryMediaTile';
+import GalleryAlbumList from './features/gallery/GalleryAlbumList';
+import GalleryGrid from './features/gallery/GalleryGrid';
 import type { FolderRecord } from './features/gallery/types';
 import GallerySearchBar from './features/gallery/GallerySearchBar';
 import GalleryViewMenu from './features/gallery/GalleryViewMenu';
@@ -3060,19 +3062,19 @@ function App() {
 
   const viewModeClass = ['view-list', 'view-large', 'view-medium', 'view-small'][viewDensity];
 
-  function touchDistance(touches: ReactTouchEvent<HTMLDivElement>['touches']) {
+  function touchDistance(touches: ReactTouchEvent<HTMLElement>['touches']) {
     const first = touches.item(0);
     const second = touches.item(1);
     if (!first || !second) return null;
     return Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY);
   }
 
-  function handleGalleryTouchStart(event: ReactTouchEvent<HTMLDivElement>) {
+  function handleGalleryTouchStart(event: ReactTouchEvent<HTMLElement>) {
     if (event.touches.length !== 2) return;
     pinchDistanceRef.current = touchDistance(event.touches);
   }
 
-  function handleGalleryTouchMove(event: ReactTouchEvent<HTMLDivElement>) {
+  function handleGalleryTouchMove(event: ReactTouchEvent<HTMLElement>) {
     if (event.touches.length !== 2 || pinchDistanceRef.current === null) return;
 
     const distance = touchDistance(event.touches);
@@ -3090,7 +3092,7 @@ function App() {
     }
   }
 
-  function handleGalleryTouchEnd(event: ReactTouchEvent<HTMLDivElement>) {
+  function handleGalleryTouchEnd(event: ReactTouchEvent<HTMLElement>) {
     if (event.touches.length < 2) {
       pinchDistanceRef.current = null;
     }
@@ -5711,50 +5713,42 @@ function App() {
         );
       })()}
 
-      <section
-        ref={galleryGridRef}
-        className={`contentCollection ${viewModeClass} ${currentFolder ? 'insideAlbumCollection' : 'albumsCollection'} ${shownFolders.length ? 'hasAlbums' : 'mediaOnly'}`}
+      <GalleryGrid
+        gridRef={galleryGridRef}
+        viewModeClass={viewModeClass}
+        insideAlbum={Boolean(currentFolder)}
+        hasAlbums={shownFolders.length > 0}
+        isEmpty={!shownFolders.length && !shownMedia.length}
+        hasSearch={Boolean(normalizedSearch)}
         onTouchStart={handleGalleryTouchStart}
         onTouchMove={handleGalleryTouchMove}
         onTouchEnd={handleGalleryTouchEnd}
         onTouchCancel={handleGalleryTouchEnd}
       >
-        {shownFolders.map((folder) => {
-          const previewMedia = albumCoverIndex.directCovers.get(folder.key)
-            ?? albumCoverIndex.descendantCovers.get(folder.key) ?? [];
-          const albumMediaCount = albumCoverIndex.directCounts.get(folder.key) ?? 0;
-          const nestedFolders = albumCoverIndex.childCounts.get(folder.key) ?? 0;
-
-          return (
-            <GalleryAlbumTile
-              key={folder.key}
-              folder={folder}
-              previewMedia={previewMedia}
-              albumMediaCount={albumMediaCount}
-              nestedFolders={nestedFolders}
-              isDraggingSource={folderDragVisual?.key === folder.key}
-              isGroupTarget={folderDragVisual?.groupTargetKey === folder.key}
-              isMediaDropTarget={mediaDragVisual?.targetFolderKey === folder.key}
-              localMode={thumbnailLocalMode}
-              authenticatedCatalog={onlineCatalogVerified}
-              onPointerDown={(event) => beginFolderLongPress(folder, event)}
-              onPointerMove={trackFolderLongPress}
-              onPointerUp={(event) => finishFolderPointer(folder, event)}
-              onPointerCancel={cancelFolderPointer}
-              onPointerLeave={leaveFolderPointer}
-              onActions={() => {
-                if (!folderDragRef.current) openFolderAction(folder);
-              }}
-              onOpen={() => {
-                if (suppressFolderClickRef.current === folder.key) {
-                  suppressFolderClickRef.current = null;
-                  return;
-                }
-                openFolderWithHistory(folder.key);
-              }}
-            />
-          );
-        })}
+        <GalleryAlbumList
+          folders={shownFolders}
+          covers={albumCoverIndex}
+          draggingFolderKey={folderDragVisual?.key ?? null}
+          groupingFolderKey={folderDragVisual?.groupTargetKey ?? null}
+          mediaDropFolderKey={mediaDragVisual?.targetFolderKey ?? null}
+          localMode={thumbnailLocalMode}
+          authenticatedCatalog={onlineCatalogVerified}
+          onPointerDown={beginFolderLongPress}
+          onPointerMove={trackFolderLongPress}
+          onPointerUp={finishFolderPointer}
+          onPointerCancel={cancelFolderPointer}
+          onPointerLeave={leaveFolderPointer}
+          onActions={(folder) => {
+            if (!folderDragRef.current) openFolderAction(folder);
+          }}
+          onOpen={(folder) => {
+            if (suppressFolderClickRef.current === folder.key) {
+              suppressFolderClickRef.current = null;
+              return;
+            }
+            openFolderWithHistory(folder.key);
+          }}
+        />
 
         {virtualizeGalleryGrid && galleryTopSpacer > 0 && (
           <div className="galleryVirtualSpacer" style={{ height: galleryTopSpacer }} aria-hidden="true" />
@@ -5851,23 +5845,8 @@ function App() {
           <div className="galleryVirtualSpacer" style={{ height: galleryBottomSpacer }} aria-hidden="true" />
         )}
 
-        {!shownFolders.length && !shownMedia.length && (
-          <div className="emptyCloud unifiedEmpty">
-            <h2>
-              {normalizedSearch
-                ? 'Sin resultados'
-                : currentFolder
-                  ? 'Álbum vacío'
-                  : 'Tu nube está vacía'}
-            </h2>
-            <p>
-              {normalizedSearch
-                ? 'Prueba con otro nombre.'
-                : 'Toca + para crear una carpeta o subir fotos y videos.'}
-            </p>
-          </div>
-        )}
-      </section>
+
+      </GalleryGrid>
 
       {deleteMediaKeys && deleteMediaKeys.length > 0 && (
         <div

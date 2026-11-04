@@ -174,3 +174,21 @@ test('real gallery media card owns image/video layout while App keeps native pla
   assert.match(main,/window\.HavanaNativeMedia\.openVideos\(/);
   assert.doesNotMatch(tile,/\bfetch\(|\blocalStorage\b|\bhistory\.|window\.HavanaNativeMedia/);
 });
+
+test('gallery album list and grid have one actual DOM owner with no duplicate scroll root', () => {
+  const albums=read('src/features/gallery/GalleryAlbumList.tsx');
+  const grid=read('src/features/gallery/GalleryGrid.tsx');
+  assert.equal((main.match(/<GalleryAlbumList\b/g)||[]).length,1);
+  assert.equal((main.match(/<GalleryGrid\b/g)||[]).length,1);
+  assert.equal((albums.match(/<GalleryAlbumTile\b/g)||[]).length,1);
+  assert.equal((grid.match(/<section\b/g)||[]).length,1);
+  assert.doesNotMatch(main,/ref=\{galleryGridRef\}/);
+  assert.match(grid,/ref=\{gridRef\}/);
+  assert.match(grid,/insideAlbumCollection/);
+  assert.match(grid,/albumsCollection/);
+  assert.match(grid,/onTouchMove=\{onTouchMove\}/);
+  assert.match(grid,/hasSearch \? 'Sin resultados'/);
+  assert.match(albums,/covers\.directCovers\.get\(folder\.key\)/);
+  assert.match(albums,/covers\.descendantCovers\.get\(folder\.key\)/);
+  assert.doesNotMatch(albums+grid,/\bfetch\(|addEventListener\(|serviceWorker\.register\(/);
+});
