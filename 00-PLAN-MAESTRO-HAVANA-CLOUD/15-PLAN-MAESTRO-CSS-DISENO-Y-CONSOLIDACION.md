@@ -2,7 +2,7 @@
 
 **Proyecto:** `Abnernoa97/havana-nice-cloud` · rama activa `main`  
 **Creado:** 3 de noviembre de 2026 (hora de México)  
-**Estado:** Plan de acción definido; **20/60 pasos de implementación verificados**.  
+**Estado:** Plan de acción definido; **30/60 pasos de implementación verificados**.  
 **Ámbito:** arquitectura visual y CSS; **ningún CSS ha sido modificado, movido, borrado ni publicado por este documento**.
 
 ## Objetivo no negociable
@@ -91,6 +91,16 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - **QA real en Samsung, iPhone PWA y escritorio aún pendiente**: comprobar sesiones, álbumes, fotos, videos, perfil, papelera, IA, Drive, Smart Offline Sync y modo avión/reconexión. No borrar datos o caché ni instalar APK.
 - **Siguiente corte: 30/60 pasos**. La verdadera consolidación de declaraciones repetidas aún falta; no atribuir eliminación de CSS obsoleto al traslado.
 
+## Tercer corte técnico · 30/60 pasos verificados
+
+- **Completados en este bloque:** **15, 20, 22, 24, 28, 29, 37, 41, 42, 43**. Los pasos de pruebas **físicas** (02, 25, 30, 35, 56–57) **permanecen pendientes**, igual que la consolidación exhaustiva de `core-polish-02/03` (27).
+- [Informe técnico 21 — corte 30](21-CORTE-30-CONSOLIDACION-CSS.md) documenta fuente exacta, evidencias de los diez pasos, reducción real y auditoría responsive.
+- **25 traslados físicos** durante lotes 001–003; ahora 39 CSS internos están organizados por propietario, más un CSS público consumido por tres páginas HTML reales.
+- **Reducción real**: dos bloques repetidos retirados del archivo CSS base original; 158 bytes ASCII menos; 432→429 `!important` y 1685→1683 reglas sintácticas contabilizadas. CSS compilado 139.49→139.29 KB y gzip 24.93→24.91 KB. Pequeña mejora medida, **sin atribuir velocidad no probada**.
+- **CI [41764722127](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41764722127)** aprobó 2/2 jobs sobre commit ejecutable `4bb33efbe8d939e1aacddfff510c8747590f188d`; Chrome con 500/820/1280 px y movimiento reducido sin regresiones en los elementos evaluados.
+- **Publicación por bloques:** se autoriza evaluar el despliegue del código verificado como corte 30 solo si Build Cloudflare y Worker bindings coinciden con el candidato de CI y existe rollback. Registrar el ID de versión/deployment una vez publicado.
+- **QA físico pendiente**: Samsung/Android 1.1.13, iPhone PWA, escritorio, 24/48/72 h offline. No declarar 30 pasos como aceptación física final del paquete CSS.
+
 ## Checklist de ejecución (60 pasos)
 
 ## FASE 01 · Base, alcance y protección
@@ -115,7 +125,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - [ ] **12.** Establecer `gallery/`, `media/` y `profile/` con responsabilidades no superpuestas.
 - [x] **13.** Establecer `trash/`, `duplicates/` y `ai/` con componentes propios.
 - [x] **14.** Establecer `offline/`, `drive/` y `public/`; documentar excepciones por URL pública.
-- [ ] **15.** Separar estilos compartidos de estilos por pantalla; no forzar un CSS único por carpeta.
+- [x] **15.** Separar estilos compartidos de estilos por pantalla; no forzar un CSS único por carpeta.
 
 ## FASE 04 · Duplicados, versiones viejas y cascada
 
@@ -123,22 +133,22 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - [x] **17.** Examinar las capas `gallery-core`, `core-polish-02`, `core-polish-03` y `one-ui-gallery`.
 - [ ] **18.** Comprobar cada posible duplicado en todos sus estados y breakpoints.
 - [ ] **19.** Marcar cada regla: conservar, trasladar, consolidar, borrar comprobado o investigar.
-- [ ] **20.** No eliminar CSS por nombre antiguo o aparente ausencia sin verificar clases dinámicas.
+- [x] **20.** No eliminar CSS por nombre antiguo o aparente ausencia sin verificar clases dinámicas.
 
 ## FASE 05 · Diseño base y sistema visual
 
 - [ ] **21.** Unificar tokens de color, fondo, texto, borde, sombra, radios y espacio preservando valores.
-- [ ] **22.** Organizar tipografías, temas, estilos globales y variables en `base/`.
+- [x] **22.** Organizar tipografías, temas, estilos globales y variables en `base/`.
 - [ ] **23.** Consolidar botones, campos, diálogos y barras compartidas solo donde sean equivalentes.
-- [ ] **24.** Revisar `safe-area`, alturas móviles y temas claros/oscuros sin nuevos offsets superpuestos.
+- [x] **24.** Revisar `safe-area`, alturas móviles y temas claros/oscuros sin nuevos offsets superpuestos.
 - [ ] **25.** Validar visualmente la base antes de comenzar componentes específicos.
 
 ## FASE 06 · Galería y One UI
 
 - [x] **26.** Reubicar CSS general de biblioteca y álbumes a `gallery/` conservando la cascada.
 - [ ] **27.** Consolidar solo reglas repetidas comprobadas en `core-polish-02/03` y One UI.
-- [ ] **28.** Organizar header, búsqueda y vistas Lista/Grande/Mediana/Pequeña por propietario.
-- [ ] **29.** Organizar selección, carpetas, menús, drag/drop, movimientos y estados vacíos.
+- [x] **28.** Organizar header, búsqueda y vistas Lista/Grande/Mediana/Pequeña por propietario.
+- [x] **29.** Organizar selección, carpetas, menús, drag/drop, movimientos y estados vacíos.
 - [ ] **30.** Verificar en Samsung que el diseño y gestos aprobados permanezcan exactamente iguales.
 
 ## FASE 07 · Fotografías, visor y multimedia
@@ -152,16 +162,16 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 ## FASE 08 · Perfil, papelera, IA, Drive y duplicados
 
 - [x] **36.** Agrupar los estilos de perfil y la hoja co-localizada de `HavanaNiceAppProfile`.
-- [ ] **37.** Separar correctamente la interfaz de offline del perfil, sin duplicar sus reglas.
+- [x] **37.** Separar correctamente la interfaz de offline del perfil, sin duplicar sus reglas.
 - [x] **38.** Agrupar estilos de papelera y duplicados, incluidas versiones móviles.
 - [x] **39.** Agrupar IA, revisiones y búsqueda semántica manteniendo sus imports de componente.
 - [x] **40.** Clasificar Drive, métricas Cloudflare y páginas públicas por el consumidor real.
 
 ## FASE 09 · Migración de archivos e imports
 
-- [ ] **41.** Mover cada módulo al destino asignado en `styles/` mediante lotes pequeños.
-- [ ] **42.** Actualizar los imports y consumidores reales sin provocar archivos huérfanos.
-- [ ] **43.** Conservar el orden efectivo de cascada o demostrar paridad computada tras ajustarlo.
+- [x] **41.** Mover cada módulo al destino asignado en `styles/` mediante lotes pequeños.
+- [x] **42.** Actualizar los imports y consumidores reales sin provocar archivos huérfanos.
+- [x] **43.** Conservar el orden efectivo de cascada o demostrar paridad computada tras ajustarlo.
 - [ ] **44.** Retirar físicamente las reglas y rutas antiguas que ya fueron reemplazadas.
 - [ ] **45.** No mantener copias CSS viejas ni hojas de sobreescritura como solución permanente.
 
