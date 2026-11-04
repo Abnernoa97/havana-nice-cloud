@@ -1,0 +1,230 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+
+// Execute the REAL Offline engine with an in-memory IndexedDB/Cache Storage
+// implementation, retaining the same stores across simulated restarts/days.
+// This does not prove that Android/iOS will preserve browser storage for 72 h.
+const ts=readFileSync(new URL('../src/features/offline/engine.ts',import.meta.url),'utf8');
+const engineCode=stripTypeScriptTypes(ts,{mode:'strip'});
+const engineUrl='data:text/javascript;base64,'+Buffer.from(engineCode).toString('base64');
+const guardCode=stripTypeScriptTypes(
+  readFileSync(new URL('../src/features/offline/guard.ts',import.meta.url),'utf8'),
+  {mode:'strip'},
+).replace(/import type \{ OfflineProgress \} from '\.\/engine';/, '');
+const guardUrl='data:text/javascript;base64,'+Buffer.from(guardCode).toString('base64');
+
+const RealDate=globalThis.Date;
+function newLab() {
+  const origin='https://havana.test';
+  const requests=[];
+  const actions=[];
+  const dbStores={
+    meta:new Map(),
+    files:new Map(),
+  };
+  const photoCache=new Map();
+  const shellCache=new Map();
+  const cachesByName=new Map([
+    ['hn-cloud-private-photos-v1',photoCache],
+    ['hn-cloud-shell-v1',shellCache],
+  ]);
+  const normalize=(key)=>new URL(typeof key==='string'?key:key.url,origin).href;
+  const caches={
+    async open(name) {
+      if(!cachesByName.has(name))cachesByName.set(name,new Map());
+      const rows=cachesByName.get(name);
+      return {
+        async keys(){return [...rows.keys()].map(url=>new Request(url));},
+        async match(key){return rows.get(normalize(key))?.clone();},
+        async put(key,response){
+          actions.push(['put',name,normalize(key)]);
+          rows.set(normalize(key),response.clone());
+        },
+        async delete(key){
+          actions.push(['delete-entry',name,normalize(key)]);
+          return rows.delete(normalize(key));
+        },
+      };
+    },
+    async keys(){return [...cachesByName.keys()];},
+    async delete(name){
+      actions.push(['delete-cache',name]);
+      return cachesByName.delete(name);
+    },
+  };
+  const db={
+    objectStoreNames:{contains(name){return Object.hasOwn(dbStores,name);}},
+    createObjectStore(name){dbStores[name]=new Map();},
+    close(){},
+    transaction(name,mode){
+      const tx={oncomplete:null,onabort:null,onerror:null};
+      const tasks=[];
+      tx.objectStore=(store)=>{
+        assert.equal(store,name);
+        const map=dbStores[name];
+        const op=(kind,key,value)=>{
+          const req={result:undefined,error:null,onsuccess:null,onerror:null};
+          tasks.push({req,kind,key,value});
+          queueMicrotask(()=>{
+            try{
+              if(kind==='get')req.result=map.get(key);
+              else if(kind==='getAll')req.result=[...map.values()];
+              else if(kind==='put')map.set(value.id,structuredClone(value));
+              else if(kind==='delete')map.delete(key);
+              else if(kind==='clear')map.clear();
+              req.onsuccess?.({target:req});
+            }catch(error){req.error=error;req.onerror?.({target:req});tx.onerror?.({target:tx});}
+            queueMicrotask(()=>tx.oncomplete?.({target:tx}));
+          });
+          return req;
+        };
+        return {
+          get(key){return op('get',key);},
+          getAll(){return op('getAll');},
+          put(value){return op('put',null,value);},
+          delete(key){return op('delete',key);},
+          clear(){return op('clear');},
+        };
+      };
+      return tx;
+    },
+  };
+  const indexedDB={
+    open(name,version) {
+      assert.equal(name,'hn-cloud-private-offline-v1');
+      assert.equal(version,1);
+      const req={result:db,error:null,onsuccess:null,onerror:null,onupgradeneeded:null};
+      queueMicrotask(()=>{
+        if(!db.__initialized){db.__initialized=true;req.onupgradeneeded?.({target:req});}
+        req.onsuccess?.({target:req});
+      });
+      return req;
+    },
+  };
+  let now=RealDate.parse('2026-11-04T00:00:00.000Z');
+  class VirtualDate extends RealDate {
+    constructor(...args){super(...(args.length?args:[now]));}
+    static now(){return now;}
+  }
+  const fetch=async(resource,opts)=>{
+    const url=new URL(resource,origin);
+    requests.push({url:url.pathname+url.search,headers:opts?.headers,credentials:opts?.credentials});
+    if(!url.pathname.includes('/api/media/'))throw Error('Unexpected external fetch');
+    const bytes=new TextEncoder().encode('PHOTO-RETAINED:'+url.pathname+url.search);
+    return new Response(bytes,{status:200,headers:{
+      'content-type':'image/jpeg','content-length':String(bytes.length),
+    }});
+  };
+  return {
+    install(){
+      globalThis.window={indexedDB};
+      globalThis.indexedDB=indexedDB;
+      globalThis.location={href:origin+'/'};
+      globalThis.navigator={onLine:true,connection:{type:'wifi',saveData:false}};
+      globalThis.caches=caches;
+      globalThis.fetch=fetch;
+      globalThis.Date=VirtualDate;
+    },
+    travel(hours){now+=hours*60*60*1000;},
+    requests,actions,dbStores,photoCache,shellCache,
+    clock(){return new VirtualDate().toISOString();},
+  };
+}
+const photo=(key)=>({key,accountId:'test-account',mimeType:'image/jpeg',
+  uploadedAt:'2026-11-04T00:00:00Z'});
+const items=[photo('sample-photo-A'),photo('sample-photo-B')];
+const snapshot={folders:[],items,accounts:[{id:'test-account'}],google:{configured:true}};
+const restoreGlobals=()=>{for(const key of ['window','indexedDB','location','navigator','caches','fetch'])delete globalThis[key];globalThis.Date=RealDate;};
+
+test('72h simulated retention: verified photos, private receipts, catalog and sync date survive daily reads',async()=>{
+  const lab=newLab();lab.install();
+  try{
+    const engine=await import(engineUrl+'#72h');
+    const guard=await import(guardUrl+'#72h');
+    await engine.changeOfflineSettings({enabled:true,autoWifi:true});
+    await engine.saveOfflineCatalog(snapshot,'"hn-catalog-synthetic-retention"');
+    const first=await engine.runOfflinePhotoSync(items,()=>{},new AbortController().signal);
+    assert.deepEqual(first,{completed:true,errors:0,outOfSpace:false});
+    assert.equal(await engine.pruneOfflineFiles(items,()=>true),true);
+    const starting=await engine.offlineProgress(items);
+    assert.equal(starting.photoCount,2);
+    assert.equal(starting.thumbnailsReady,2);
+    assert.equal(starting.previewsReady,2);
+    assert.equal(lab.photoCache.size,4);
+    assert.equal(lab.requests.length,4);
+    assert.ok(starting.lastSyncedAt);
+    assert.equal(guard.canSkipPreparedAutoPhotoSync(starting),true);
+    const originalBytes=[...lab.photoCache.entries()].map(([url,response])=>url);
+    for(const elapsed of [24,24,24]){
+      lab.travel(elapsed);
+      // A logical app restart has no right to delete browser stores.
+      const fresh=await import(engineUrl+'#day-'+lab.clock());
+      const progress=await fresh.offlineProgress(items);
+      const saved=await fresh.loadOfflineCatalogVersion();
+      assert.equal(progress.photoCount,2);
+      assert.equal(progress.thumbnailsReady,2);
+      assert.equal(progress.previewsReady,2);
+      assert.equal(progress.lastSyncedAt,starting.lastSyncedAt);
+      assert.equal(guard.canSkipPreparedAutoPhotoSync(progress),true);
+      assert.deepEqual(saved?.data,snapshot);
+      assert.equal(saved?.etag,'"hn-catalog-synthetic-retention"');
+      assert.deepEqual([...lab.photoCache.keys()],originalBytes);
+      assert.equal(lab.requests.length,4,'No extra media downloads for complete verified receipts');
+    }
+    assert.ok(!lab.actions.some(x=>x[0].startsWith('delete')));
+  }finally{restoreGlobals();}
+});
+
+test('partial external cache eviction after 48h is detected without purging surviving photos; sync restores only missing copy',async()=>{
+  const lab=newLab();lab.install();
+  try{
+    const engine=await import(engineUrl+'#partial-eviction');
+    await engine.changeOfflineSettings({enabled:true});
+    assert.equal((await engine.runOfflinePhotoSync(items,()=>{},new AbortController().signal)).completed,true);
+    await engine.pruneOfflineFiles(items,()=>true);
+    lab.travel(48);
+    // Simulate OS evicting one cached preview while IndexedDB receipts survive.
+    const missing=[...lab.photoCache.keys()].find(url=>url.includes('sample-photo-B/preview'));
+    assert.ok(missing);
+    lab.photoCache.delete(missing);
+    const partial=await engine.offlineProgress(items);
+    assert.equal(partial.thumbnailsReady,2);
+    assert.equal(partial.previewsReady,1);
+    assert.equal(lab.photoCache.size,3);
+    assert.ok(partial.storedBytes>0);
+    const before=lab.requests.length;
+    const result=await engine.runOfflinePhotoSync(items,()=>{},new AbortController().signal);
+    assert.equal(result.completed,true);
+    await engine.pruneOfflineFiles(items,()=>true);
+    assert.equal(lab.requests.length,before+1,'Only one missing derivative re-fetched');
+    const restored=await engine.offlineProgress(items);
+    assert.equal(restored.thumbnailsReady,2);
+    assert.equal(restored.previewsReady,2);
+    assert.equal(lab.photoCache.size,4);
+  }finally{restoreGlobals();}
+});
+
+test('transient zero-photo catalog cannot erase saved offline copies or authorize cleanup after 72h',async()=>{
+  const lab=newLab();lab.install();
+  try{
+    const engine=await import(engineUrl+'#empty');
+    await engine.changeOfflineSettings({enabled:true});
+    assert.equal((await engine.runOfflinePhotoSync(items,()=>{},new AbortController().signal)).completed,true);
+    await engine.pruneOfflineFiles(items,()=>true);
+    const savedCount=lab.photoCache.size;
+    lab.travel(72);
+    const emptyResult=await engine.runOfflinePhotoSync([],()=>{},new AbortController().signal);
+    assert.equal(emptyResult.completed,false,'Empty server catalog cannot be trusted as deletion proof');
+    assert.equal(lab.photoCache.size,savedCount);
+    const plan=engine.planOfflineReconciliation([],
+      [...lab.dbStores.files.values()]);
+    assert.equal(plan.hold,true);
+    assert.equal(await engine.pruneOfflineFiles([],()=>true),false);
+    const original=await engine.offlineProgress(items);
+    assert.equal(original.thumbnailsReady,2);
+    assert.equal(original.previewsReady,2);
+    assert.ok(!lab.actions.some(a=>a[0].startsWith('delete')));
+  }finally{restoreGlobals();}
+});
