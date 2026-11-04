@@ -7,12 +7,12 @@
 
 ## Progreso verificado
 
-**8/30 acciones cerradas (26.7 %). 22 pendientes.** Esto mide el checklist de esta auditoría, **no** el grado de perfección de toda la aplicación.
+**10/30 acciones cerradas (33.3 %). 20 pendientes.** Esto mide el checklist de esta auditoría, **no** el grado de perfección de toda la aplicación.
 
 | Bloque | Cierre | Progreso |
 |---|---:|---|
 | A · Base estable | 5/5 | █████ |
-| B · Residuos y dependencias | 2/5 | ██░░░ |
+| B · Residuos y dependencias | 4/5 | ████░ |
 | C · Cachés y Offline | 1/5 | █░░░░ |
 | D · React y CSS | 0/5 | ░░░░░ |
 | E · Worker y Android | 0/5 | ░░░░░ |
@@ -54,9 +54,9 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 
 - [x] **06. Comprobar módulos TS/TSX alcanzables, imports y ciclos en React.** ✅ CERRADO — [auditor](../scripts/react-import-audit.mjs): 73/73 ejecutables, 0 candidatos huérfanos, 171 referencias, 0 ciclos; [CI](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41921190545)
 - [x] **07. Comprobar estructura de `src/`, archivos vacíos y duplicados idénticos.** ✅ CERRADO — [auditor](../scripts/src-layout-audit.mjs): 116 archivos, 28 carpetas, 0 vacíos, 0 duplicados exactos
-- [ ] **08. Analizar exports/funciones/variables/ramas internas sin consumidores demostrables.** ⬜ PENDIENTE — Pendiente: informe por archivo, con dependencias y pruebas
-- [ ] **09. Identificar responsabilidades lógicas repetidas, efectos, listeners, temporizadores y limpieza de recursos.** ⬜ PENDIENTE — Pendiente: matriz de coincidencias y propietarios
-- [ ] **10. Eliminar únicamente código muerto confirmado, con regresiones y equivalencia funcional.** ⬜ PENDIENTE — Pendiente: lista autorizable + QA; no eliminación automática
+- [ ] **08. Analizar exports/funciones/variables/ramas internas sin consumidores demostrables.** ⬜ PENDIENTE — TypeScript encontró 8 declaraciones sin lectura, retiradas las 8 tras CI. Falta revisar ramas condicionales y consumidores dinámicos, por eso esta acción permanece abierta. [Auditor](../scripts/react-import-audit.mjs)
+- [x] **09. Identificar responsabilidades lógicas repetidas, efectos, listeners, temporizadores y limpieza de recursos.** ✅ CERRADO — 16 pares de listeners en `App.tsx`: 16 altas/16 bajas; 5 intervalos con limpieza; intervalos Drive, Offline y reconexión cumplen fines diferentes. Tres caminos de fallback de miniaturas en Worker comparten lógica a consolidar en acción 22. [App](../src/app/App.tsx), [Worker](../worker/index.ts). Auditoría estática, no prueba de memoria Android.
+- [x] **10. Eliminar únicamente código muerto confirmado, con regresiones y equivalencia funcional.** ✅ CERRADO — retirados seis imports/declaraciones sin consumidores y dos hooks `useState` sin setters; en sus usos se conservaron `false` y `null` literalmente, sin cambiar visual ni API. [Commits 46a2935](https://github.com/Abnernoa97/havana-nice-cloud/commit/46a2935964a5c9ee773d6c6771ee5690fcce5465) y [359e0d0](https://github.com/Abnernoa97/havana-nice-cloud/commit/359e0d03b3a785bd4c56aa9bbbd38b95ff640530). [CI 41924919000](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41924919000): 2/2 SUCCESS en reintento tras incidencia de arranque de Chromium.
 
 ## C · CACHÉS Y OFFLINE
 
@@ -92,7 +92,8 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 
 ## Última actividad
 
+- **2026-11-04 · Cierre corte 10:** dos acciones verificadas (09, 10) adicionales: matriz de listeners/fallback y ocho residuos eliminados con paridad de valores. [CI 41924919000](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41924919000) 2/2. **Aún no desplegado al momento del acta.**
 - **2026-11-04:** auditor de imports ampliado para alcance estático. [Commit cdcf9a7](https://github.com/Abnernoa97/havana-nice-cloud/commit/cdcf9a714425d2c42e016ec3b14af1480991b144). [CI 41921190545](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41921190545): 2/2 SUCCESS, sin deploy. Resultado: 73 módulos ejecutables alcanzables y 0 huérfanos.
 - **2026-11-04:** inventario de siete capas de caché agregado al [documento de entrada](00-LEER-PRIMERO.md).
 
-**Siguiente acción operativa: #08, comprobar funciones/exports internos sin uso; después #09 sobre duplicaciones semánticas.**
+**Siguiente acción operativa: #08 (rama condicional y consumidores dinámicos), seguida de #12–#15 sobre cachés y Offline. Corte 10/30 alcanzado; publicación en vivo se registra por separado, nunca inferirla de CI.**
