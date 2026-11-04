@@ -33,3 +33,18 @@ La compuerta del corte 50 es **CI y documentación aprobadas, build retenido, si
 - [CI compilada con artefacto 41892382004](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41892382004).
 - [Plan Maestro React 60](27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md).
 - La prueba en teléfono para este candidato no se ha realizado. Antes de promoción, verificar funcionalidades sensibles y registrar resultados concretos, no marcar QA como realizada sin observarla.
+
+
+## Publicación controlada posterior a la validación técnica — 04-Nov-2026
+
+**ESTADO VIGENTE: PUBLICADO.** El encabezado de este informe describe el candidato *antes de publicar*; este registro posterior prevalece sobre todas las menciones históricas de «sin despliegue» de este archivo.
+
+- **Autorización:** el propietario respondió «Adelante» a la propuesta explícita de publicar el corte React 50.
+- **Worker desplegado:** **543**, versión `b0e229a5-79e4-4526-879f-4a1843f191a8`.
+- **Deployment:** `d59ef243-9aa6-4d6f-8523-f22df930beb3`, creado 2026-11-04T19:29:11.482Z.
+- **Cloudflare consultado tras la publicación:** 543 entrega **100 %** del tráfico; el deployment anterior Worker 523 permanece disponible.
+- **Build originaria en Cloudflare:** `e2090e81-cd1c-46ed-818f-c914f40d2545`, éxito, desde commit de código `909b57e3cfdf0b0893433b3f5696c4e1fca92dd7`. Los commits posteriores hasta `c75d22b8` solo modificaron CI/documentación, sin alterar el bundle funcional.
+- **CI final:** [41892809610](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41892809610) **2/2 SUCCESS**, 98/98 casos principales + 120/120 históricos; compilación de PWA/Worker y artefacto `havana-cloud-react-50-candidate`, ID `13355255949`.
+- **Comprobación de recursos:** siete bindings y configuración de compatibilidad, exports, headers, routing y Service Worker idénticos al Worker 523. No hubo migraciones ni cambio de Android o de archivos de usuario.
+- **Rollback prioritario:** Worker 523, versión `95f68d40-4c4a-44b7-8352-0b34d57aafb6`, deployment histórico `43f0f337-713e-4b1b-82f2-c7ff2533774c`. Alternativa histórica: Worker 497, versión `26cf7042-41b7-4455-bcd8-58a25e8bc852`.
+- **QA:** el estado en Cloudflare y la CI están confirmados; **no existe confirmación de prueba de uso real en Samsung, iPhone o escritorio para la versión 543**. Seguimiento 24/48/72 h de caché offline pendiente; no declarar 60/60 ni rendimiento físico aprobado.

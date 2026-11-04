@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia de inicio:** Cloudflare Worker **491**; **versión publicada: 523** (rollback 497 conservado). Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado técnico actual: 50/60 pasos verificados.** Cerrados los pasos 19, 42, 47, 48, 50, 57, 58 y 59 sobre la base anterior de 42. Pendientes de QA física o cierre integral: **25, 30, 35, 40, 51–55 y 60**. **El corte 50 está compilado y validado en GitHub, NO desplegado.** La publicación requiere comprobar dispositivos y conservar rollback; Worker **523** sigue activo al **100 %**, rollback **497**. Android 1.1.13 intacto. No confundir cierre técnico 50 con aceptación física 60.
+**Estado técnico actual: 50/60 pasos verificados.** Cerrados los pasos 19, 42, 47, 48, 50, 57, 58 y 59 sobre la base anterior de 42. Pendientes de QA física o cierre integral: **25, 30, 35, 40, 51–55 y 60**. **React 50/60 PUBLICADO el 04-Nov-2026 a las 19:29:11 UTC:** Worker **543** versión `b0e229a5-79e4-4526-879f-4a1843f191a8`, deployment `d59ef243-9aa6-4d6f-8523-f22df930beb3`, confirmado por Cloudflare al **100 %**. Rollback inmediato conservado: Worker **523** (versión `95f68d40-4c4a-44b7-8352-0b34d57aafb6`); 497 como alternativa histórica. Android 1.1.13 intacto. El cierre técnico 50 no equivale a la aceptación física 60: quedan QA y retención offline.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
