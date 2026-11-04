@@ -52,7 +52,7 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 
 - Se separó exactamente la sección final de controles de visor de `gallery/one-ui.css` hacia `media/one-ui-viewer-feedback.css`.
 - Concatenación **bit por bit idéntica** en el mismo orden; se mantienen animaciones, foco y sensibilidad de movimiento.
-- Una regla anterior de accesibilidad `@media` para `.mediaViewerScreen` permanece en `gallery/one-ui.css` por formar parte de una declaración agrupada que no se altera en esta fase; queda documentada para consolidación posterior.
+- La excepción antigua se resolvió: `.mediaViewerScreen` tiene su `prefers-reduced-motion` en `media/one-ui-viewer-feedback.css`; `gallery/one-ui.css` ya solo declara elementos de Galería.
 - **42 CSS físicos:** 41 módulos internos y el CSS público. El aumento es una división por propietario, no duplicación de reglas.
 
 ## Lote 006 · Galería sin generaciones de proporciones
@@ -69,3 +69,9 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 - La importación de `trash/core.css` ya era inmediatamente posterior a la de `profile/galaxy-profile.css`. Las únicas reglas atravesadas por el movimiento afectan exclusivamente a componentes `.galaxyProfile...`, sin solapamiento con los selectores de papelera.
 - El test de fuente histórica reconstruye la ubicación anterior únicamente para verificar el digest original; el navegador recibe exclusivamente la estructura nueva.
 - La validación Chrome mide z-index, posición y radio del diálogo de borrado en los cuatro escenarios, sin manipular fotos ni los datos eliminados.
+
+## Lote 008 · Dueños de estilo sin referencias a pantallas ajenas
+
+- Se retiró la referencia a `.mediaViewerScreen` del selector agrupado de `gallery/one-ui.css`; el mismo `animation:none!important` se conserva en `media/one-ui-viewer-feedback.css`, que ya se importa inmediatamente después de One UI de galería.
+- El comentario principal de `profile/galaxy-profile.css` ahora describe solo Perfil, no Papelera; los estilos de Papelera se habían trasladado a `trash/core.css` en el lote 007.
+- Las pruebas reconstruyen el CSS histórico en memoria exclusivamente para verificar el checksum previo y comprueban la propiedad final y movimiento reducido del visor. Sin nuevas hojas, sin nuevos motores, sin CSS de parches.

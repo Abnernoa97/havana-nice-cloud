@@ -78,12 +78,31 @@ function historicProfileTrashSource(path) {
   if (path === 'src/styles/profile/galaxy-profile.css') {
     const responsive = '@media (max-width: 600px) {';
     assert.equal(profile.split(responsive).length, 2);
-    return profile.replace(responsive, historicProfileTrashBlock + responsive);
+    return profile.replace("HAVANA NICE CLOUD — GALAXY S23 PROFILE", "HAVANA NICE CLOUD — GALAXY S23 PROFILE + TRASH").replace(responsive, historicProfileTrashBlock + responsive);
   }
   if (path === 'src/styles/trash/core.css') {
     const marker = '.trashViewer {';
     assert.equal(trash.split(historicProfileTrashBlock + marker).length, 2);
     return trash.replace(historicProfileTrashBlock + marker, marker);
+  }
+  return read(path);
+}
+
+// Only test fixtures reconstruct the previous CSS source for the historical
+// digest. The distributed application does not import these retired rules.
+function historicGalleryViewerMotion(path) {
+  const gallery = read('src/styles/gallery/one-ui.css');
+  const viewer = read('src/styles/media/one-ui-viewer-feedback.css');
+  const before = "  .galleryAlbumsRoot .galleryTitleRow h1,\n  .galleryInsideAlbum .galleryTitleRow h1,\n  .mediaViewerScreen {\n    animation: none !important;\n  }";
+  const after = "  .galleryAlbumsRoot .galleryTitleRow h1,\n  .galleryInsideAlbum .galleryTitleRow h1 {\n    animation: none !important;\n  }";
+  const moved = "\n/* Viewer motion belongs to Media, not the Gallery heading. */\n@media (prefers-reduced-motion: reduce) {\n  .mediaViewerScreen {\n    animation: none !important;\n  }\n}\n";
+  if (path === 'src/styles/gallery/one-ui.css') {
+    assert.equal(gallery.split(after).length, 2);
+    return gallery.replace(after, before);
+  }
+  if (path === 'src/styles/media/one-ui-viewer-feedback.css') {
+    assert.ok(viewer.endsWith(moved));
+    return viewer.slice(0, -moved.length);
   }
   return read(path);
 }
@@ -147,6 +166,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
   ];
   const cssBeforeFeatureCleanup = cssPaths.map((path) => {
     if (path === 'src/styles/profile/galaxy-profile.css' || path === 'src/styles/trash/core.css') return historicProfileTrashSource(path);
+    if (path === 'src/styles/gallery/one-ui.css' || path === 'src/styles/media/one-ui-viewer-feedback.css') return historicGalleryViewerMotion(path);
     if (aiFeatureSegments.includes(path) && path !== aiFeatureSegments[0]) return '';
     let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(read).join('') : read(path);
     for (const edit of removedFeatureSelectorEdits.filter((item) => item.path === path)) {
@@ -424,10 +444,11 @@ test('One UI touch, reduced motion, offline controls and AI review styles remain
   assert.match(offline, /\.hnOfflineCard/);
   assert.match(gallery, /@keyframes hnOneUiMenuAppear/);
   assert.match(gallery, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(gallery, /\.mediaViewerScreen/); // Accessibility reduced-motion exception remains in its original cascade position.
+  assert.doesNotMatch(gallery, /\.mediaViewerScreen/); // All viewer-only reduced-motion styles belong to Media.
   assert.match(viewerOneUI, /\.mediaViewerScreen \.viewerClose/);
   assert.match(viewerOneUI, /:focus-visible/);
   assert.match(viewerOneUI, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(viewerOneUI, /\.mediaViewerScreen \{\n    animation: none !important/);
   assert.ok(ai.startsWith('/* HAVANA CLOUD 3 — IA One UI'));
   assert.match(ai, /\.aiSimilarSuggestion/);
   assert.match(ai, /\.aiReviewPrimary \.aiSuggestedBadge/);
@@ -609,6 +630,19 @@ test('Gallery list and trash storage clarity are separated without changing sour
   assert.doesNotMatch(trash, /\.contentCollection\.view-list/);
   assert.ok(cssPaths.indexOf('src/styles/trash/storage-clarity.css') === cssPaths.indexOf('src/styles/gallery/list.css') + 1,
     'Keep the exact pre-split cascade order even while storing trash rules in trash/');
+});
+
+test('Gallery, Profile and Media own their screen-specific CSS without a cross-module viewer animation', () => {
+  const gallery = read('src/styles/gallery/one-ui.css');
+  const viewer = read('src/styles/media/one-ui-viewer-feedback.css');
+  const profile = read('src/styles/profile/galaxy-profile.css');
+  assert.doesNotMatch(gallery, /\.mediaViewerScreen/);
+  assert.match(viewer, /\.mediaViewerScreen \{/);
+  assert.match(viewer, /animation: none !important/);
+  assert.match(profile, /GALAXY S23 PROFILE/);
+  assert.doesNotMatch(profile, /PROFILE \+ TRASH|\\.galaxyTrashScreen/);
+  assert.equal(historicGalleryViewerMotion('src/styles/gallery/one-ui.css').length - gallery.length,
+    22);
 });
 
 test('Viewer-specific One UI controls moved into media without changing source cascade', () => {

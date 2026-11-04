@@ -113,8 +113,7 @@
 /* Reduced-motion users get instant opening with no scale or fade. */
 @media (prefers-reduced-motion: reduce) {
   .galleryAlbumsRoot .galleryTitleRow h1,
-  .galleryInsideAlbum .galleryTitleRow h1,
-  .mediaViewerScreen {
+  .galleryInsideAlbum .galleryTitleRow h1 {
     animation: none !important;
   }
 }

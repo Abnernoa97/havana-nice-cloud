@@ -33,3 +33,10 @@
 }
 
 
+
+/* Viewer motion belongs to Media, not the Gallery heading. */
+@media (prefers-reduced-motion: reduce) {
+  .mediaViewerScreen {
+    animation: none !important;
+  }
+}
