@@ -40,12 +40,12 @@ test('folder navigation preserves unrelated browser state but closes all transie
   assert.equal(next.extra, 'keep-me');
   assert.equal(previous.hnViewer, true, 'pure helper must never mutate existing history state');
   for (const flag of ['hnProfile','hnTrash','hnDuplicates','hnTrashSelection',
-    'hnTrashViewMenu','hnTrashDelete','hnViewer','hnAi','hnSemantic',
+    'hnTrashViewMenu','hnTrashDelete','hnViewer','hnAi','hnSemantic','hnAiReview',
     'hnCreateFolder','hnInstallHelp','hnMoveMedia','hnDeleteConfirm',
     'hnSelection','hnPlus','hnSearch','hnGalleryMenu']) {
     assert.equal(next[flag], false, 'transient flag must close: ' + flag);
   }
-  for (const key of ['hnTrashViewerKey','hnAiModule','hnAiReview',
+  for (const key of ['hnTrashViewerKey','hnAiModule',
     'hnMediaDetailsKey','hnFolderActionKey']) {
     assert.equal(next[key], null, 'detail must clear: ' + key);
   }
