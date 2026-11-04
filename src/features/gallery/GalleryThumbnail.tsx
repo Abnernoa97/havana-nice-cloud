@@ -91,10 +91,14 @@ export default function GalleryThumbnail({
     };
   }, [identity, canReadLocal, readLocalPhoto]);
 
+  // A changed Drive revision must request a fresh edge/browser thumbnail.
+  // The Service Worker still matches the existing, version-verified private
+  // offline copy by its canonical path, even when this URL has ?v or ?retry.
   const thumbnailBase = `/api/media/${encodeURIComponent(item.key)}/thumbnail`;
+  const revision = encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1');
   const remoteSrc = useOriginal
     ? `/api/media/${encodeURIComponent(item.key)}/content`
-    : `${thumbnailBase}${attempt > 0 ? `?retry=${attempt}` : ''}`;
+    : `${thumbnailBase}?v=${revision}${attempt > 0 ? `&retry=${attempt}` : ''}`;
   const localUrl = canReadLocal && localResult?.identity === identity
     ? localResult.url : undefined;
   // undefined = wait for nearby local verification; null = verified miss.
