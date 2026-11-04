@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia de inicio:** Cloudflare Worker **491**; **versión actualmente publicada: 497**. Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado verificado actual:** **23/60 pasos** (01–15, 17, 20, 21, 22, 26, 28, 29 y 33). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
+**Estado verificado actual:** **24/60 pasos** (01–15, 17, 20, 21, 22, 23, 26, 28, 29 y 33). **Migración de módulos puros y servicios de diagnóstico aprobada**, sin mover aún `App.tsx` ni publicar nuevo Worker. Cada casilla exige evidencia; el recuento se actualiza únicamente tras pruebas.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -106,7 +106,7 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 
 - [x] **21. Extraer `GalleryThumbnail` con props tipadas y carga/cleanup equivalentes.
 - [x] **22. Extraer listados de álbumes, cuadrícula, tarjetas, búsqueda y vistas Samsung One UI.
-- [ ] **23. Separar menús de carpetas y sheets sin duplicar lógica de selección.
+- [x] **23. Separar menús de carpetas y sheets sin duplicar lógica de selección.
 - [ ] **24. Integrar drag/drop y ordenamiento en `features/gallery/` sin esperar una red para el primer movimiento.
 - [ ] **25. Verificar selección múltiple, búsqueda y vistas en PWA/Android/iPhone con capturas y navegación.
 
@@ -303,3 +303,12 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - `features/gallery/CreateFolderSheet.tsx`: mismo formulario, `autoFocus`, cierre tocando el fondo, cancelación y envío original, sin duplicar creación.
 - `features/gallery/DeleteMediaSheet.tsx`: confirmación de envío a Papelera basada en la selección actual, sin realizar solicitudes propias ni crear otro estado de selección.
 - Junto con `FolderActionSheet.tsx` y `MoveMediaSheet.tsx`, los paneles y menús operativos de Galería tienen dueños individuales; sigue pendiente CI de esta segunda extracción antes de cerrar el paso 23. No despliegue intermedio.
+
+## REACT · Paso 23 CERRADO CON PRUEBAS — avance 24/60
+
+- **Cinco nuevos propietarios reales:** `src/features/gallery/MoveMediaSheet.tsx`, `FolderActionSheet.tsx`, `GalleryPlusMenu.tsx`, `CreateFolderSheet.tsx` y `DeleteMediaSheet.tsx`. El código JSX anterior de cada panel fue eliminado de `src/main.tsx` en los mismos commits.
+- **Menús y modos cubiertos:** Detalles/Renombrar/Mover/Borrar carpetas, lista de destinos de selección, añadir foto/video/álbum y confirmación de Papelera. Se conservan las clases CSS aprobadas, los labels, autoFocus, los estados ocupados y cancelaciones.
+- **Control único preservado:** toda la selección, las rutas de Google Drive, peticiones, estado de la Galería, apertura de picker Android y navegación atrás por History API permanecen en `App`; el componente visual recibe solamente callbacks y datos, sin efectos nuevos ni llamadas de red.
+- **CI:** primer corte [41790076836](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41790076836) **2/2 SUCCESS, 76/76 pruebas PWA**; cierre [41790427801](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41790427801) **2/2 SUCCESS, 77/77 pruebas PWA** y regresión offline/Drive/cuotas, compilación frontend/backend y CSS visual sintética aprobadas.
+- **Métricas:** `src/main.tsx` de 8,232 a **7,942 líneas** (−290, al extraer JSX y responsabilidades), sin afirmar mejoría de carga; CSS `index-C_0pl5JT.css` hash conservado, JS de nuevo empaquetado `index-BVqdfJTB.js` (447.50 KB / 132.54 gzip).
+- **Producción NO DEPLOY:** Worker 497 sigue como última versión publicada verificada; Android 1.1.13 intacto. QA física Samsung/iPhone y retención offline 24/48/72 h no se certifican desde CI. **Próximo paso 24: trasladar y comprobar motor de drag/drop/reordenamiento sin duplicaciones**. Próximo corte de publicación: 30/60.

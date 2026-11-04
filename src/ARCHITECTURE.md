@@ -53,3 +53,12 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 - `features/gallery/GalleryGrid.tsx`: sección DOM única, con clases aprobadas, gesto original de escala y empty state; el observador de virtualización mantiene el mismo ref desde App.
 - `features/gallery/types.ts`: `FolderRecord` único. `src/main.tsx` conserva estado y coordinación hasta la extracción final de App.
 - CI [41788614218](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41788614218) 2/2 SUCCESS, 75/75. **No hay desplegue React intermedio**; Worker 497 permanece activo hasta el corte 30/60.
+
+## Galería · paneles y sheets modulares (cierre del paso 23 · 24/60)
+
+- `features/gallery/MoveMediaSheet.tsx`: mover archivos seleccionados a raíz u otro álbum; sin duplicar selección ni peticiones.
+- `features/gallery/FolderActionSheet.tsx`: única implementación de vista Detalles, Renombrar, Mover, Borrar, validación de destinos y resumen de archivos/subálbumes.
+- `features/gallery/GalleryPlusMenu.tsx`: menú (+) original de subir multimedia o crear álbum; la selección nativa de Android continúa en App.
+- `features/gallery/CreateFolderSheet.tsx`: único formulario de creación y cierre por fondo, mantiene autoFocus.
+- `features/gallery/DeleteMediaSheet.tsx`: confirmación de borrado a Papelera, sin mover callbacks de API fuera de App.
+- Pruebas de propietarios, CSS, offline/Drive y render sintético: CI [41790427801](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41790427801) 2/2 SUCCESS y 77/77 pruebas PWA. **Worker 497, APK y datos permanecen sin despliegue ni migraciones.**
