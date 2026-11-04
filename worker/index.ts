@@ -2381,8 +2381,16 @@ export default {
     if (mediaThumbnailMatch && request.method === 'GET') {
       const mediaKey = decodeURIComponent(mediaThumbnailMatch[1]);
       const thumbnailCache = caches.default;
+      // Use the catalog's Drive revision supplied by the gallery. Old Android
+      // and saved unversioned URLs keep their existing cache identity.
+      // ?retry is diagnostic only: never allocate a new edge entry per retry.
+      const requestedVersion = url.searchParams.get('v');
+      const cacheVersion = requestedVersion &&
+        requestedVersion.length <= 128 &&
+        /^[A-Za-z0-9_:.+\-]+$/.test(requestedVersion)
+        ? requestedVersion : null;
       const thumbnailCacheKey = new Request(
-        `${url.origin}/__hn_thumb_cache/${encodeURIComponent(mediaKey)}`,
+        `${url.origin}/__hn_thumb_cache/${encodeURIComponent(mediaKey)}${cacheVersion ? `?v=${encodeURIComponent(cacheVersion)}` : ''}`,
         { method: 'GET' },
       );
       const cachedThumbnail = await thumbnailCache.match(thumbnailCacheKey);
