@@ -65,3 +65,11 @@
 ## Estado del primer lote
 
 Los pasos 01–06 de auditoría están acreditados. La migración de código comienza únicamente con archivos puros y tests de salida idéntica. Al completar 10/60 se entrega commit, CI y mediciones sin desplegar el cambio por sorpresa.
+
+## Primera migración atómica — ejecutada en `main`
+
+- `src/gallery-paths.ts` pasó a `src/features/gallery/paths.ts` sin modificar un carácter del módulo puro.
+- `src/navigation-history.ts` pasó a `src/components/navigation/history.ts` sin modificar un carácter de la decisión canónica Atrás.
+- Se sustituyeron los dos imports correspondientes en `src/main.tsx` y los orígenes de compilación esbuild en el workflow CI. Sus nombres de artefactos de prueba se conservaron para no modificar el contrato de los tests.
+- Las dos rutas originales fueron borradas del árbol Git; no son shims, no hay archivos antiguos duplicados. El test arquitectónico refuerza estos requisitos.
+- El inventario inicial anterior describe las rutas **antes** de esta primera migración y sirve como línea base de comparación.

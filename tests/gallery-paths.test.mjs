@@ -49,9 +49,9 @@ test('local app-managed and unlinked Drive locations retain original fallback la
 });
 
 test('path labels never access network, storage or change folder arrays', () => {
-  const source = readFileSync(new URL('../src/gallery-paths.ts', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/features/gallery/paths.ts', import.meta.url), 'utf8');
   const app = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
-  assert.match(app, /from '\.\/gallery-paths';/);
+  assert.match(app, /from '\.\/features\/gallery\/paths';/);
   assert.doesNotMatch(app, /function buildFolderPath|function buildDriveLocation/);
   assert.match(source, /export function buildFolderPath/);
   assert.match(source, /export function buildDriveLocation/);

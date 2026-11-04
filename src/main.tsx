@@ -48,10 +48,10 @@ import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBoots
 import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { readLocalPhotoObjectUrl, readLocalThumbnailObjectUrl, clearThumbnailManifest } from './local-first-thumbnails';
 import { sameLocalPhotoVersion } from './local-first-cache';
-import { shouldCloseViewerOnHistoryChange } from './navigation-history';
+import { shouldCloseViewerOnHistoryChange } from './components/navigation/history';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from './folder-drag-order';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from './gallery-catalog-pure';
-import { buildFolderPath, buildDriveLocation } from './gallery-paths';
+import { buildFolderPath, buildDriveLocation } from './features/gallery/paths';
 import { hexHammingDistance, buildAiQualityItems, suggestSimilarReviewPhoto } from './ai-review-pure';
 import { loadAiVisualCache, saveAiVisualCache, type AiVisualFingerprint } from './ai-fingerprint-cache';
 import { canSkipPreparedAutoPhotoSync } from './offline-sync-guard';

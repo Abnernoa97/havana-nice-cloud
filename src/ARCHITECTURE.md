@@ -27,3 +27,11 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 10. Los avances del Plan Maestro React y CSS se contabilizan independientemente. Nunca afirmar QA física sin resultados del dispositivo.
 
 **Localización de fallos:** la pantalla o función determina el propietario; después se revisa el componente, su hook/servicio, su prueba y finalmente el CSS, en vez de buscar indiscriminadamente por todo `main.tsx`.
+
+## Primer traslado físico registrado
+
+- `src/gallery-paths.ts` → `src/features/gallery/paths.ts` (**mismo blob SHA de contenido**).
+- `src/navigation-history.ts` → `src/components/navigation/history.ts` (**mismo blob SHA de contenido**).
+- Los antiguos archivos desaparecen. `src/main.tsx`, las pruebas Node y la compilación explícita de GitHub importan exclusivamente la nueva ruta.
+- `tests/react-architecture.test.mjs` protege un único bootstrap, único Service Worker, único `popstate`, 38 CSS en orden y los workers de IA relativos.
+- No se ha movido `src/main.tsx` ni creado archivos `app/` ficticios; esos pasos se ejecutarán con extracción real más adelante.
