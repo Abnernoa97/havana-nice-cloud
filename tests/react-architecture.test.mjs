@@ -618,3 +618,26 @@ test('canonical cross-feature media contract is unique, immutable and shared thr
   assert.match(read('src/features/viewer/ViewerPhotoSurface.tsx'),/from '\.\.\/\.\.\/services\/media-types'/);
   assert.doesNotMatch(types,/fetch\(|localStorage|sessionStorage|indexedDB|new Worker\(/);
 });
+
+test('gallery virtualization and viewer control timer have one feature owner each', () => {
+  const gallery = read('src/features/gallery/useGalleryVirtualWindow.ts');
+  const viewer = read('src/features/viewer/useViewerAutoHideControls.ts');
+  assert.match(main, /useGalleryVirtualWindow\(\{/);
+  assert.match(main, /useViewerAutoHideControls\(/);
+  assert.equal((main.match(/useGalleryVirtualWindow\(\{/g) || []).length, 1);
+  assert.equal((main.match(/useViewerAutoHideControls\(/g) || []).length, 1);
+  assert(!main.includes('setGalleryGridWindow('), 'gallery scroll state must not remain in App');
+  assert(!main.includes('galleryGridMetricsRef'), 'gallery measurements now belong to gallery');
+  assert.match(gallery, /window\.addEventListener\('scroll', onScroll, \{ passive: true \}\)/);
+  assert.match(gallery, /window\.removeEventListener\('scroll', onScroll\)/);
+  assert.match(gallery, /window\.cancelAnimationFrame\(pendingFrame\)/);
+  assert.match(gallery, /Math\.floor\(Math\.max\(0, firstVisibleRow - 8\) \/ 4\) \* 4/);
+  assert.match(gallery, /shownMedia\.slice\(gridStartRow \* gridColumns/);
+  assert.match(gallery, /!mediaDragging && !folderDragging/);
+  assert.doesNotMatch(gallery, /fetch\(|localStorage|indexedDB|caches\./);
+  assert.match(viewer, /window\.setTimeout\(\(\) => \{/);
+  assert.match(viewer, /\}, 1700\)/);
+  assert.match(viewer, /window\.clearTimeout\(timer\)/);
+  assert.doesNotMatch(main, /const timer = window\.setTimeout\(\(\) => \{\s*setViewerControlsVisible\(false\)/);
+  assert.doesNotMatch(viewer, /fetch\(|history\.|localStorage|indexedDB|HavanaNativeMedia/);
+});
