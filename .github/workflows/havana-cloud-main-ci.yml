@@ -76,6 +76,16 @@ jobs:
         env:
           HNC_CAPTURE_CSS_SCREENSHOTS: '1'
         run: node scripts/css-browser-qa.mjs
+      - name: Retain verified React 50 build candidate for controlled release (NO DEPLOY)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: havana-cloud-react-50-candidate
+          path: |
+            dist/client/
+            dist/havana_nice_cloud/
+          if-no-files-found: error
+          retention-days: 3
       - name: Preserve synthetic CSS screenshots for visual audit
         if: always()
         uses: actions/upload-artifact@v4
