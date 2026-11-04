@@ -51,11 +51,12 @@ function reconstructApprovedGalaxyProportions() {
   const current = read('src/styles/gallery/proportions.css');
   const boundary = "/* =========================================================\n   HAVANA NICE CLOUD — GALAXY GALLERY POLISH 03";
   const supersededMobile = "@media (max-width: 520px) {\n  .galleryAlbumsRoot {\n    padding-left: 18px;\n    padding-right: 18px;\n  }\n\n  .galleryAlbumsRoot .galleryHeader {\n    padding-top: max(14px, env(safe-area-inset-top));\n    padding-bottom: 13px;\n  }\n\n  .galleryAlbumsRoot .galleryTitleRow {\n    min-height: 58px;\n  }\n\n  .galleryAlbumsRoot .galleryTitleRow h1 {\n    font-size: 33px;\n  }\n\n  .galleryAlbumsRoot .contentCollection.view-medium {\n    column-gap: 11px;\n    row-gap: 23px;\n  }\n\n  .galleryAlbumsRoot .samsungAlbumTile .albumCover {\n    border-radius: 20px;\n  }\n\n  .galleryAlbumsRoot .samsungAlbumTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta b {\n    font-size: 14px !important;\n  }\n\n  .galleryInsideAlbum {\n    padding-left: 5px;\n    padding-right: 5px;\n  }\n\n  .galleryInsideAlbum .galleryHeader {\n    padding-left: 13px;\n    padding-right: 13px;\n  }\n\n  .galleryInsideAlbum .contentCollection.mediaOnly.view-medium {\n    gap: 2px;\n  }\n\n  .galleryInsideAlbum .contentCollection.mediaOnly.view-small {\n    gap: 1px;\n  }\n}\n\n\n";
-  assert.equal(current.split(boundary).length, 2, 'One historical proportion boundary');
+  assert.equal(current.includes('GALAXY GALLERY PROPORTIONS — RESPONSIVE'), true, 'Canonical responsive section must be present');
   // Audit only: reverse confirmed removals to reproduce the original approved digest.
   let reconstructed = current
     .replace("GALAXY GALLERY PROPORTIONS — BASE", "GALAXY GALLERY POLISH 02")
     .replace("GALAXY GALLERY PROPORTIONS — RESPONSIVE", "GALAXY GALLERY POLISH 03");
+  assert.equal(reconstructed.split(boundary).length, 2, 'One restored historic proportion boundary');
   const coverAnchor = "\n.galleryAlbumsRoot .samsungAlbumTile .albumMeta,";
   const mediaAnchor = "\n.galleryInsideAlbum .contentCollection.hasAlbums.view-large {";
   assert.equal(reconstructed.split(coverAnchor).length, 2);
