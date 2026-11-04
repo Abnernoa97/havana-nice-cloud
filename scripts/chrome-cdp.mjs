@@ -5,6 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer as makeTcpServer } from 'node:net';
 
 const probe=spawnSync('bash',['-lc','command -v google-chrome || command -v chromium || command -v chromium-browser'],{encoding:'utf8'});
 const executable=process.env.CHROME_BIN || probe.stdout.trim().split('\n')[0];
@@ -17,10 +18,20 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 export async function runChromeDom({url,width=1280,height=900,selector,timeoutMs=16000}) {
   assert.ok(url.startsWith('http://127.0.0.1:'),'Browser QA cannot target production');
   const profile=mkdtempSync(join(tmpdir(),'havana-cloud-chrome-cdp-'));
+  // Some CI Chrome builds never expose DevToolsActivePort for port=0.
+  // Reserve an OS-chosen local port and ask Chrome to bind it explicitly.
+  const reservation=makeTcpServer();
+  await new Promise((resolve,reject)=>{
+    reservation.once('error',reject);
+    reservation.listen(0,'127.0.0.1',resolve);
+  });
+  const reservedPort=reservation.address().port;
+  await new Promise(resolve=>reservation.close(resolve));
   const flags=['--headless=new','--no-sandbox','--disable-gpu','--disable-extensions',
     '--no-first-run','--no-default-browser-check','--disable-background-networking',
     '--disable-component-update','--disable-sync','--disable-translate',
-    '--disable-features=MediaRouter','--remote-debugging-port=0',
+    '--disable-features=MediaRouter','--remote-debugging-address=127.0.0.1',
+    '--remote-debugging-port='+reservedPort,
     '--user-data-dir='+profile,'about:blank'];
   const child=spawn(executable,flags,{stdio:['ignore','ignore','pipe']});
   let stderr='',port=null,closed=false,ws=null,callId=0;
@@ -49,15 +60,17 @@ export async function runChromeDom({url,width=1280,height=900,selector,timeoutMs
       }
       if(!port)await pause(30);
     }
-    assert.ok(port,'Chrome remote debugger missing (banner and DevToolsActivePort): '+stderr.slice(-600));
+    // Fixed port may not print the DevTools banner, but the /json/list
+    // endpoint must become responsive. Do not trust a banner as readiness.
+    if(!port)port=reservedPort;
     let targets=null;
-    for(let i=0;i<60;i++){
+    for(let i=0;i<160;i++){
       const r=await fetch('http://127.0.0.1:'+port+'/json/list').catch(()=>null);
       if(r?.ok){targets=await r.json();if(targets?.find(x=>x.type==='page'))break;}
       await pause(40);
     }
     const tab=targets?.find(x=>x.type==='page');
-    assert.ok(tab?.webSocketDebuggerUrl,'No Chrome page target');
+    assert.ok(tab?.webSocketDebuggerUrl,'No Chrome page target at CDP port '+port+'; stderr='+stderr.slice(-700));
     ws=new WebSocket(tab.webSocketDebuggerUrl);
     ws.addEventListener('message',event=>{
       const data=JSON.parse(event.data);
