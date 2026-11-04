@@ -3,12 +3,18 @@
 // Never touches private photos, session data, cache storage or Cloudflare resources.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const src = join(root, 'src');
+// Test jobs generate temporary esbuild .mjs under src/. Audit only real tracked
+// source files, not ephemeral build outputs or preview artifacts.
+const tracked = new Set(execFileSync('git', ['ls-files', '--', 'src'], {
+  cwd: root, encoding: 'utf8',
+}).split(/\r?\n/).filter(Boolean));
 const permitted = new Set(['app','components','features','hooks','services','styles']);
 const permittedRoots = new Set(['ARCHITECTURE.md', 'vite-env.d.ts']);
 const suspicious = /^(?:old|legacy|backup|backups|copies|copy|tmp|temp|misc|v2|fix)$/i;
@@ -28,6 +34,7 @@ function walk(path) {
       directories.push(rel);
       walk(absolute);
     } else if (stat.isFile()) {
+      if (!tracked.has(rel)) continue;
       files.push({path:rel, bytes:stat.size});
       if (stat.size === 0) failures.push('Blank source file: ' + rel);
       const remainder = rel.slice('src/'.length);
@@ -41,6 +48,8 @@ function walk(path) {
   }
 }
 walk(src);
+for (const path of tracked) if (!existsSync(join(root,path)))
+  failures.push('Tracked source file is missing: ' + path);
 
 for (const mandatory of ['src/app/main.tsx','src/app/App.tsx',
  'src/services/catalog-conditional-version.ts','src/services/folder-types.ts',
