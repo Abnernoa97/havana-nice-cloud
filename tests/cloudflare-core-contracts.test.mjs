@@ -23,6 +23,20 @@ test('quota refresh changes catalog revision only when account quota changes', (
   assert(backend.includes("return new Response(null, { status: 304"));
 });
 
+test('thumbnail legacy-trash fallback has exactly one backend owner and three guarded callers', () => {
+  const start = backend.indexOf("const mediaThumbnailMatch = url.pathname.match(");
+  const end = backend.indexOf("if (url.pathname === '/api/media/register'", start);
+  assert(start > 0 && end > start, 'one thumbnail route before media registration');
+  const route = backend.slice(start, end);
+  assert.equal((route.match(/legacyTrashedImageFallback = async/g) || []).length, 1);
+  assert.equal((route.match(/await legacyTrashedImageFallback\(\)/g) || []).length, 3);
+  assert.equal((route.match(/LEGACY-ORIGINAL/g) || []).length, 1);
+  assert.equal((route.match(/alt=media/g) || []).length, 1);
+  assert(route.includes("!media.trashedAt || !media.mimeType.startsWith('image/')"));
+  assert(route.includes("'cache-control': 'private, max-age=3600'"));
+  assert(route.includes("return json({ error: 'thumbnail_metadata_failed' }"));
+});
+
 test('private Cloudflare usage panel stays authenticated and keeps secrets server side', () => {
   const authentication = backend.indexOf('if (!authenticated) {');
   const route = backend.indexOf("if (url.pathname === '/api/admin/cloudflare-usage'");
