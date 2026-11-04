@@ -76,6 +76,26 @@ function sampleHTML() {
 (() => {
   const query = selector => document.querySelector(selector);
   const cssValue = (selector, key) => getComputedStyle(query(selector))[key];
+  // Contrast of computed opaque text/surface colors. This is a synthetic
+  // accessibility baseline, NOT a blanket WCAG audit of all components.
+  const contrastRatio = (foreground, background) => {
+    const channels = value => {
+      const match = value.match(/^rgba?\\(([^)]+)\\)$/);
+      if (!match) throw new Error('Cannot parse computed color: ' + value);
+      const parts = match[1].split(/[,\\s]+/).filter(Boolean).slice(0, 3).map(Number);
+      if (parts.length !== 3 || parts.some(x => !Number.isFinite(x))) throw new Error('Invalid RGB: ' + value);
+      return parts;
+    };
+    const luminance = value => {
+      const channel = channels(value).map(v => {
+        const s = v / 255;
+        return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return channel[0] * 0.2126 + channel[1] * 0.7152 + channel[2] * 0.0722;
+    };
+    const a = luminance(foreground), b = luminance(background);
+    return Number(((Math.max(a,b) + 0.05) / (Math.min(a,b) + 0.05)).toFixed(2));
+  };
   // Narrow CSS viewport probes run inside fixed-size same-origin iframes so
   // Chrome's >=500px top-level window floor does not hide 360/390/414px cases.
   function responsiveIframeProbe(width, height) {
@@ -164,6 +184,8 @@ function sampleHTML() {
     galleryFocusOutlineDeclared: document.querySelector('style').textContent.includes('.galleryAlbumsRoot .galleryHeaderActions button:focus-visible'),
     profileForeground: cssValue('.galaxyProfileScreen', 'color'),
     profileBackground: cssValue('.galaxyProfileScreen', 'backgroundColor'),
+    profileTextContrast: contrastRatio(cssValue('.galaxyProfileScreen', 'color'), cssValue('.galaxyProfileScreen', 'backgroundColor')),
+    viewerCloseContrastOnBlack: contrastRatio(cssValue('.viewerClose', 'color'), cssValue('.mediaViewerScreen', 'backgroundColor')),
     profilePaddingTop: cssValue('.galaxyProfileScreen', 'paddingTop'),
     canonicalOneUiPage: getComputedStyle(query(':root')).getPropertyValue('--hn-oneui-page').trim(),
     canonicalOneUiBlue: getComputedStyle(query(':root')).getPropertyValue('--hn-oneui-blue').trim(),
@@ -263,6 +285,8 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.galleryFocusOutlineDeclared, true, name + ': gallery keyboard focus style is present');
   assert.ok(actual.profileForeground.startsWith('rgb('), name + ': foreground color is calculated');
   assert.equal(actual.profileBackground, 'rgb(245, 246, 248)', name + ': profile background');
+  assert.ok(actual.profileTextContrast >= 7, name + ': profile base text maintains strong synthetic contrast');
+  assert.ok(actual.viewerCloseContrastOnBlack >= 7, name + ': close icon remains legible on black viewer');
   assert.ok(Number.parseFloat(actual.profilePaddingTop) >= 14, name + ': top safe-area fallback');
   assert.equal(actual.canonicalOneUiPage, '#f5f6f8', name + ': One UI page color token');
   assert.equal(actual.canonicalOneUiBlue, '#12639c', name + ': Profile and AI blue');
