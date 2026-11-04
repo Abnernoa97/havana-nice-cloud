@@ -1,7 +1,7 @@
 # HAVANA CLUB / HAVANA CLOUD — TABLERO VISUAL DE AUDITORÍA Y DEPURACIÓN
 
 **Fecha de apertura:** 2026-11-04 · **Repositorio:** `Abnernoa97/havana-nice-cloud` · **Tronco:** `main`.
-**Producción protegida al abrir:** Cloudflare Worker **559** (100 %); respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
+**Producción al 04-Nov-2026, 22:28 UTC:** Cloudflare Worker **564** (100 %); respaldo inmediato 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
 
 > Este es el ÚNICO tablero de seguimiento de la auditoría general. `00-LEER-PRIMERO.md` es la entrada canónica y enlaza aquí. Los documentos anteriores conservan historia, no crean tableros rivales.
 
@@ -38,7 +38,7 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 
 | Corte | Estado | Publicación y evidencia |
 |---|---|---|
-| 10/30 | PENDIENTE | No desplegado |
+| 10/30 | **PUBLICADO (100 %)** | **Worker 564** · versión `37be32b5-8a19-4809-8a51-3d45e3a8a6a9` · deployment `67edbdfc-c9b7-435f-b443-0fa2725ab2f8` · fuente `359e0d03` · [CI 41924919000](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41924919000) 2/2 · rollback 559 |
 | 20/30 | PENDIENTE | No desplegado |
 | 30/30 | PENDIENTE | No desplegado |
 
@@ -92,7 +92,7 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 
 ## Última actividad
 
-- **2026-11-04 · Cierre corte 10:** dos acciones verificadas (09, 10) adicionales: matriz de listeners/fallback y ocho residuos eliminados con paridad de valores. [CI 41924919000](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41924919000) 2/2. **Aún no desplegado al momento del acta.**
+- **2026-11-04 · Corte 10/30 PUBLICADO, 22:28:08 UTC:** Worker 564 al 100 %, versión `37be32b5-8a19-4809-8a51-3d45e3a8a6a9`, deployment `67edbdfc-c9b7-435f-b443-0fa2725ab2f8`. Código publicado [359e0d0](https://github.com/Abnernoa97/havana-nice-cloud/commit/359e0d03b3a785bd4c56aa9bbbd38b95ff640530), Cloudflare Build `01918682-0cf8-40fd-94fb-5f325dbaf48a` SUCCESS, [CI 41924919000](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41924919000) 2/2 SUCCESS (reintento de Chromium por problema de arranque del runner). Backend `script.etag`, configuración de ejecución y siete bindings idénticos al Worker 559. CSS hash idéntico `index-Cs0P8GRE.css`; JS React nuevo `index-J_iY28kC.js`, con dos hooks inertes retirados. **Rollback inmediato: Worker 559**, versión `c575047d-b1cf-4af5-b3b7-ff6bdbb86365`, deployment `9e7ce7b7-f90f-4ec4-b0ca-1a91bdc3bf2b`. QA física de teléfonos pendiente, sin instalar APK ni limpiar cachés. Las acciones 09 y 10 cerraron; la 08 sigue abierta para ramas condicionales y consumidores dinámicos.
 - **2026-11-04:** auditor de imports ampliado para alcance estático. [Commit cdcf9a7](https://github.com/Abnernoa97/havana-nice-cloud/commit/cdcf9a714425d2c42e016ec3b14af1480991b144). [CI 41921190545](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41921190545): 2/2 SUCCESS, sin deploy. Resultado: 73 módulos ejecutables alcanzables y 0 huérfanos.
 - **2026-11-04:** inventario de siete capas de caché agregado al [documento de entrada](00-LEER-PRIMERO.md).
 
