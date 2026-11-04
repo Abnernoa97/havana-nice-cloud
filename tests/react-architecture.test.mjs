@@ -679,3 +679,18 @@ test('one AI feature hook owns semantic panel and fingerprint state without star
   assert.doesNotMatch(main, /const \[showAiPanel, setShowAiPanel\] = useState/);
   assert.doesNotMatch(ai, /fetch\(|new Worker\(|indexedDB|caches\.|history\.|addEventListener\(/);
 });
+
+test('Drive setup state has one owner and keeps OAuth/session behavior unchanged', () => {
+  const drive = read('src/features/drive/useDriveSetupState.ts');
+  assert.equal((main.match(/useDriveSetupState\(\)/g) || []).length, 1);
+  assert.match(drive, /hn_drive_setup_open/);
+  assert.match(drive, /hn_drive_link_in_progress/);
+  assert.match(drive, /hn_drive_console_link/);
+  assert.match(drive, /target\.hostname === 'console\.cloud\.google\.com'/);
+  for (const field of ['showStorageInfo', 'showAddDriveSetup',
+    'driveConsoleLink', 'driveLinkConfirmed']) {
+    assert(!new RegExp('const \\[\\s*' + field + ',').test(main),
+      'Drive state should not be duplicated in App: ' + field);
+  }
+  assert.doesNotMatch(drive, /\bfetch\(|caches\.|indexedDB|addEventListener|googleapis\.com\/token/);
+});
