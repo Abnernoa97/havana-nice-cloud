@@ -1,0 +1,58 @@
+# HAVANA CLOUD — Cierre final de CSS y diseño · Diez compuertas verificables
+
+**Fecha de registro:** 4 de noviembre de 2026.  
+**Referencia productiva:** Cloudflare Worker **491**, publicado al 100 % desde el 2026-11-04T04:34:28Z, con Worker **474** disponible para recuperación.  
+**Plan Maestro:** **50/60 pasos cerrados**; estos diez pasos restantes no pueden confundirse con la validación sintética en GitHub.  
+**Instrucción de seguridad:** NO reinstalar Android 1.1.13, borrar Cache Storage/IndexedDB, eliminar fotos guardadas, cerrar sesiones, forzar recargas destructivas ni cambiar Drive/R2.
+
+## 1 · Estado de los diez pendientes
+
+| Paso | Qué debe comprobarse para aprobar | Cobertura automatizada ya existente | Evidencia física todavía necesaria |
+|---|---|---|---|
+| **02** | Capturas comparables de las pantallas aprobadas antes/después | GitHub guarda capturas sintéticas de Chrome 500/820/1280 y movimiento reducido durante siete días | Capturas reales de Samsung, iPhone y PC en las mismas vistas; sin comparar imágenes incompatibles |
+| **18** | Revisar cada selector compartido con sus estados y prioridades reales | `node scripts/css-audit.mjs --triage-md` clasifica todos los candidatos, por propietario y valores diferentes | Revisar las coincidencias marcadas `investigar` con estados activos, menú, foco, perfil, álbum, papelera y breakpoints; registrar decisión por caso antes de borrar |
+| **25** | Aprobar visualmente colores, radios, tokens, fondo y espaciado base | CSS calculado y valores exactos de Perfil, IA y Galería; snapshots sintéticos | Aceptación visual en la instalación real de las pantallas base |
+| **30** | Comprobar Samsung: diseño, Atrás, zoom, selección y gestos | CSS de scroll snap, touch-action y navegación, sin uso de datos privados | Prueba táctil Samsung con una foto y un video reales, selección, regresar a Galería, menú y perfil |
+| **34** | Video, pantalla completa, regreso y conectividad | Suite de video y navegación, CSS de video `object-fit:contain`, overlays y posición del botón Atrás | Reproducción real en Samsung, iPhone y PC; conexión normal, sin red y después de volver a conectarse |
+| **35** | Contrastar antes/después para cada visor y cada contexto | Capturas sintéticas comparables y computed styles de visor, menús, fondo, animación, video y timeline | Capturas físicas del visor de imagen y video con controles visibles, ocultos, zoom activo y horizontal |
+| **54** | Foco, contraste, movimiento reducido, overlays y gestos | `:focus-visible` en CSS, contraste calculado en elementos críticos, Chrome movimiento reducido y overlays | Teclado/tabulación, lector de pantalla si se utiliza y gestos reales en dispositivos |
+| **56** | Samsung, iPhone PWA y computadora operando con su instalación habitual | Chrome virtual 11 tamaños y horizontal; regresión TypeScript/Worker | Revisión en los tres dispositivos sin reinstalación ni borrar caché |
+| **57** | Modo avión, fotos conservadas y reconexión del paquete A–F | Tests del Service Worker, fallback de miniaturas y previews, no borrado de fotos privadas | Foto preparada que abra sin conexión en Samsung/iPhone, regrese al online y persista tras 24/48/72 h reales |
+| **60** | Cierre integral del plan sin omitir excepciones | Inventario de 42 CSS, imports, carpetas, sin hojas byte-idénticas y CI 2/2 | Actas de los nueve controles anteriores, resultados físicos y decisión documentada de candidatos CSS aún bajo investigación |
+
+**Importante:** aprobar una prueba automática NO es aprobar una prueba física. Si falta evidencia, mantener `[ ]` en el Plan Maestro. **No declarar 60/60 por voluntad ni por la cantidad de commits.**
+
+## 2 · Ensayo físico seguro y corto
+
+**Samsung con la app 1.1.13 instalada:** abrir normalmente; entrar a álbumes y probar Lista/Grande/Mediana/Pequeña, búsqueda, una fotografía con zoom, un video hasta pantalla completa, Atrás y regreso, Perfil, Papelera, IA y panel de Smart Offline Sync. Mantener sesión sin reinstalar. Escribir resultado para cada punto, con captura solamente si hay una diferencia.
+
+**iPhone PWA:** repetir álbum, visor, Atrás, video y Perfil. En caso de anomalía, anotar modelo, versión de iOS, PWA o Safari, conexión y pantalla exacta. No reinicializar datos.
+
+**Computadora:** repetir galería, video, teclado Tab para foco de botones y Escape/Atrás según la interfaz. Verificar que no cambien tamaños o menús con ventana estrecha y ancha.
+
+**Fotos offline y 24/48/72 h:** elegir una fotografía que YA esté disponible sin red. Sin borrar ningún caché: modo avión, abrir preview, cerrar y abrir la app; volver a conectar, verificar que sigue visible; repetir en el mismo dispositivo después de 24, 48 y 72 horas. Una pasada inmediata NO verifica la retención de tres días.
+
+## 3 · Prueba de resultados que debe archivarse
+
+Para cada dispositivo y caso registrar:
+
+- Fecha/hora local y versión de app o navegador, sin capturar datos privados.
+- Pantalla/acción; resultado **OK**, **FALLA** o **NO PROBADO**.
+- En caso de falla: captura o video limitado a interfaz, sin fotografías privadas ni credenciales, y pasos exactos para reproducir.
+- Aceptación física de diseño base y visores. **Una afirmación general «todo perfecto» valida una primera revisión, no todas las combinaciones de estados**.
+
+## 4 · Qué demuestra GitHub y qué no
+
+**Compuerta de CI:** TypeScript PWA y Worker, test suite PWA, prueba histórica offline/cache/Drive/cuotas, build Vite y Chrome sintético. El flujo es **NO DEPLOY** y preserva capturas sintéticas como artefactos temporales.
+
+Los tests de Chrome verifican Galería, Visor, video sin un archivo real, zoom CSS, controles, perfil, papelera, IA, Smart Offline Sync, resoluciones 360/390/414/500/520/521/600/601/820/1280, horizontal 850×390 y movimiento reducido. También pueden medir contraste matemático de colores computados; **no equivalen a accesibilidad integral ni reproducción real de archivos multimedia**.
+
+**Inspección CSS de solo lectura:** 42 archivos físicos, 41 internos en diez carpetas y uno público usado por About/Privacy/Terms. Ninguna copia CSS byte-idéntica ni fichero de generación antigua `core-polish-02/03`. Los candidatos de selector compartido requieren clasificación individual, no borrado masivo.
+
+## 5 · Regla de publicación / cierre
+
+El documento de referencia permanece [Plan Maestro CSS de 60 pasos](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md). Mantener el **Worker 491** sin promociones nuevas por cambios de documentación o pruebas sintéticas. Las pruebas que no modifican la aplicación no justifican una nueva versión pública.
+
+Cerrar cada compuerta solo cuando conste su evidencia, y **60** solo cuando se hayan aprobado las nueve anteriores, concluya la investigación de solapamientos relevantes y haya aceptación física. Hasta entonces mantener **50/60** registrado y los diez controles sin marcar.
+
+**No cambiar HAVANA CLOUD original fuera del alcance de CSS/QA ni integrar ramas Android por esta tarea.**
