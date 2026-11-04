@@ -1,5 +1,10 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## NUEVO PLAN DE CONSOLIDACIÓN CSS · 60 PASOS · 2026-11-03 (México)
+
+El propietario autorizó **planificar** una organización definitiva de los 40 CSS, por carpetas `base/gallery/profile/trash/media/ai/duplicates/offline/drive/public`, eliminación de duplicaciones solo demostradas y paridad visual. El registro ejecutable y checklist se encuentra en **[15 · Plan Maestro CSS/Diseño — 60 pasos](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md)**. **0/60 pasos de implementación cerrados al crear el plan; no se modificaron CSS ni producción.** La versión de referencia es Worker 464; mantener separada la validación de retención offline 24/48/72 horas. Las entradas históricas siguientes reflejan el estado de sus fechas, no el estado productivo actual.
+
+
 ## OFFLINE/CACHÉ · Worker 437 LIVE · 2026-11-03T19:08Z
 
 Se detectaron **dos llamadas automáticas** a `pruneOfflineFiles`: una tras cada `/api/bootstrap` y otra tras sincronización completa. Se retiró la del refresco normal y se dejó la **única lógica canónica de limpieza después de sincronización exitosa**, para que un catálogo transitoriamente incompleto no elimine copias preparadas. [Commit `25e1f4e`](https://github.com/Abnernoa97/havana-nice-cloud/commit/25e1f4e9593b76cafbc0f2aa2261a58d9d06574f), [GitHub CI 41700082471](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41700082471) 2/2 aprobados y 53/53 pruebas; **437 al 100 %** confirmado. **436 sigue como última versión aprobada físicamente**, recuperación inmediata; **QA de 437 pendiente**. No borrar caches/datos privados ni prometer retención por varios días sin comprobarla. [Informe detallado](12-OFFLINE-CACHE-AUDITORIA-20261103.md).
