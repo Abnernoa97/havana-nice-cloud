@@ -2,7 +2,7 @@
 
 **Proyecto:** `Abnernoa97/havana-nice-cloud` · rama activa `main`  
 **Creado:** 3 de noviembre de 2026 (hora de México)  
-**Estado:** Plan de acción definido; **0/60 pasos de implementación marcados como completados**.  
+**Estado:** Plan de acción definido; **7/60 pasos de implementación verificados**.  
 **Ámbito:** arquitectura visual y CSS; **ningún CSS ha sido modificado, movido, borrado ni publicado por este documento**.
 
 ## Objetivo no negociable
@@ -41,21 +41,32 @@ public/
 
 Cada selector debe tener una responsabilidad documentada; puede existir en más de un módulo **cuando la variante es intencional** por pantalla, media query o estado. No eliminar por coincidencia de nombre o por encontrar `!important`. La estructura final se determina por consumidores efectivos, no por nombres heredados.
 
+## PRIMER AVANCE REAL · Lote CSS 001
+
+- **7/60 pasos completados**: 01, 03, 04, 05, 06, 07, 08. Los demás siguen pendientes o en ejecución parcial; el movimiento de 3/40 CSS **NO** cierra el paso 41 (todos los módulos).
+- **Archivo de inventario técnico:** [16 · Inventario CSS 40/40 — Lote 001](16-INVENTARIO-CSS-40-LOTE-001.md).
+- **Commit atómico de código:** [40fc517](https://github.com/Abnernoa97/havana-nice-cloud/commit/40fc51714a0e678f100ec66e2c2b0d29c17b9327).
+- **Tres CSS reubicados byte a byte idénticos**, importaciones y test actualizados, ninguna copia sobrante; total **40 CSS** antes y después.
+- **CI [41761014713](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41761014713)**: 2/2 jobs correctos; compilación Cloudflare del commit exitosa.
+- **Worker 464 continúa activo al 100 %**; el cambio permanece en código `main`, aún sin promoción del build.
+- **Pendiente:** completar matriz de consumidores, guardar capturas base multidispositivo, comparar cascada de módulos de galería y QA físico del lote.
+- **Prohibido declarar fase CSS terminada** o descongelar retención offline por el éxito de este primer traslado.
+
 ## Checklist de ejecución (60 pasos)
 
 ## FASE 01 · Base, alcance y protección
 
-- [ ] **01.** Registrar el SHA de `main`, la versión 464 y el rollback antes de cualquier cambio.
+- [x] **01.** Registrar el SHA de `main`, la versión 464 y el rollback antes de cualquier cambio.
 - [ ] **02.** Congelar visualmente las pantallas aprobadas con capturas comparables.
-- [ ] **03.** Limitar este paquete a CSS y rutas de importación: no modificar offline, Worker, Drive ni APK.
-- [ ] **04.** Definir lote pequeño, responsable, evidencia y criterio de reversión antes de editar.
-- [ ] **05.** Prohibir parches, nuevas ramas, ficheros `final-fix` y borrado de datos de usuario.
+- [x] **03.** Limitar este paquete a CSS y rutas de importación: no modificar offline, Worker, Drive ni APK.
+- [x] **04.** Definir lote pequeño, responsable, evidencia y criterio de reversión antes de editar.
+- [x] **05.** Prohibir parches, nuevas ramas, ficheros `final-fix` y borrado de datos de usuario.
 
 ## FASE 02 · Inventario total de CSS
 
-- [ ] **06.** Auditar los 40 CSS físicos con rutas, hashes, tamaños y número de líneas.
-- [ ] **07.** Auditar los 36 imports ordenados de `src/main.tsx`.
-- [ ] **08.** Auditar los tres CSS importados por sus propios componentes React.
+- [x] **06.** Auditar los 40 CSS físicos con rutas, hashes, tamaños y número de líneas.
+- [x] **07.** Auditar los 36 imports ordenados de `src/main.tsx`.
+- [x] **08.** Auditar los tres CSS importados por sus propios componentes React.
 - [ ] **09.** Auditar `public/cloud-info.css` y su ruta pública antes de decidir su destino.
 - [ ] **10.** Construir mapa **origen → consumidor → responsable → carpeta final → prueba** para los 40.
 
