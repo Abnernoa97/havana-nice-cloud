@@ -694,3 +694,17 @@ test('Drive setup state has one owner and keeps OAuth/session behavior unchanged
   }
   assert.doesNotMatch(drive, /\bfetch\(|caches\.|indexedDB|addEventListener|googleapis\.com\/token/);
 });
+
+test('single Offline state owner keeps opt-in, abort, catalog receipt and persistence coordination', () => {
+  const offline = read('src/features/offline/useOfflineRuntimeState.ts');
+  assert.equal((main.match(/useOfflineRuntimeState<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>\(/g) || []).length, 1);
+  assert.match(offline, /const \[offlinePrefs, setOfflinePrefs\] = useState/);
+  assert.match(offline, /const offlineAbortRef = useRef/);
+  assert.match(offline, /const offlineSyncTaskRef = useRef/);
+  assert.match(offline, /const offlineCatalogSaveRef = useRef/);
+  assert.match(offline, /const liveCatalogRef = useRef/);
+  assert.match(offline, /useOfflineStoragePersistence\(/);
+  assert.doesNotMatch(main, /const \[offlinePrefs, setOfflinePrefs\] = useState/);
+  assert.doesNotMatch(main, /const offlineAbortRef = useRef/);
+  assert.doesNotMatch(offline, /\bfetch\(|caches\.|indexedDB|localStorage|deleteDatabase|clearAllOfflineData|runOfflinePhotoSync\(/);
+});
