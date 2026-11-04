@@ -6044,16 +6044,22 @@ function App() {
 
   useEffect(() => {
     if (!auth?.authenticated || !offlineMode) return;
+    let disposed = false;
     let reconnectInProgress = false;
     let lastAttemptAt = 0;
+    let failedAttempts = 0;
+    let retryTimer: number | null = null;
+
     const reconnect = () => {
-      if (reconnectInProgress || document.visibilityState === 'hidden') return;
+      if (disposed || reconnectInProgress || document.visibilityState === 'hidden') return;
       if (Date.now() < cloudQuotaUntilRef.current) return;
-      // Avoid repeatedly scanning thousands of Durable Object records on
-      // simultaneous foreground, focus and online events from Android.
-      if (Date.now() - lastAttemptAt < 90_000) return;
+      // Android can fire "online" before Wi-Fi actually routes traffic. A failed
+      // probe must not impose the old 90-second blackout on every later event.
+      if (Date.now() - lastAttemptAt < 2_500) return;
       lastAttemptAt = Date.now();
       reconnectInProgress = true;
+      let authReachable = false;
+      let resolved = false;
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 9_000);
       void fetch('/api/auth/status', {
@@ -6061,48 +6067,66 @@ function App() {
         cache: 'no-store',
         signal: controller.signal,
       }).then(async response => {
+        if (disposed) return;
+        authReachable = true;
         if (!response.ok) {
           setOfflineConnectionInfo('Sesión: HTTP ' + response.status);
           return;
         }
         const status = await response.json() as AuthStatus;
-        setOfflineConnectionInfo(status.authenticated
-          ? 'Sesión confirmada · consultando catálogo…'
-          : 'Sesión no autenticada · recuperación de acceso necesaria');
         if (!status.authenticated) {
+          setOfflineConnectionInfo('Sesión no autenticada · recuperación de acceso necesaria');
           setOnlineCatalogVerified(null);
           clearThumbnailManifest();
           setAuth(status);
           setOfflineMode(false);
+          resolved = true;
           return;
         }
-        await loadPrivateData();
+        setOfflineConnectionInfo('Sesión confirmada · consultando catálogo…');
+        // Only a verified 200/304 can reopen online mutations. Images remain
+        // usable from their existing local cache during an interrupted probe.
+        const items = await loadPrivateData();
+        resolved = items !== null;
       }).catch((error: unknown) => {
+        if (disposed) return;
         const kind = controller.signal.aborted ? 'tiempo de espera agotado (9 s)' :
           error instanceof Error ? error.name : 'error de red';
         setOfflineConnectionInfo('Sesión: sin respuesta · ' + kind);
       }).finally(() => {
         window.clearTimeout(timeout);
         reconnectInProgress = false;
+        if (disposed || resolved || Date.now() < cloudQuotaUntilRef.current) return;
+        // Retry only while the offline screen is active. Auth probes are cheap;
+        // once the server answers, slow down catalog retries to protect D.O.
+        // free-tier reads when the backend is reachable but the catalog fails.
+        failedAttempts += 1;
+        const baseDelay = authReachable ? 45_000 : 4_000;
+        const maxDelay = authReachable ? 180_000 : 30_000;
+        const delay = Math.min(baseDelay * 2 ** Math.min(failedAttempts - 1, 3), maxDelay);
+        if (retryTimer !== null) window.clearTimeout(retryTimer);
+        retryTimer = window.setTimeout(() => {
+          retryTimer = null;
+          reconnect();
+        }, delay);
       });
     };
-    // Android WebView sometimes resumes without emitting a new 'online' event.
-    // Retry when the app returns to the foreground and periodically while
-    // using the saved offline library. These reads never alter saved photos.
+    // Resume and connectivity events wake the same recovery path; short
+    // bounded retries also cover Android WebViews that emit no second event.
     const onVisible = () => {
       if (document.visibilityState === 'visible') reconnect();
     };
     const first = window.setTimeout(reconnect, 600);
-    // 15 minutes is enough for recovery while foreground/online events give
-    // faster wakeups; a 45-second full catalog scan can exhaust free read quota.
     const interval = window.setInterval(reconnect, 15 * 60_000);
     window.addEventListener('online', reconnect);
     window.addEventListener('focus', reconnect);
     window.addEventListener('pageshow', reconnect);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      disposed = true;
       window.clearTimeout(first);
       window.clearInterval(interval);
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
       window.removeEventListener('online', reconnect);
       window.removeEventListener('focus', reconnect);
       window.removeEventListener('pageshow', reconnect);
