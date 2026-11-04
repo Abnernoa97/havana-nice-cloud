@@ -24,6 +24,24 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 
 **Reglas:** no borrar cachés ni imágenes privadas; no migrar IndexedDB sin necesidad; no modificar Google Drive, la APK 1.1.13 ni HAVANA NICE V2 por una limpieza de código; CI no equivale a despliegue. Toda publicación requiere control de versión y rollback.
 
+## Política de publicación obligatoria — cada 10 acciones
+
+**Cortes productivos:** **10/30**, **20/30** y **30/30**, cada uno con paquete funcional acumulado desde el corte anterior. No acumular cambios ejecutables hasta el final. Los commits de auditoría y documentación en GitHub no equivalen a publicar al tráfico.
+
+- En cada corte se realiza **CI íntegra**, prueba de regresión (galería, visor, offline, sesiones y Google Drive), comparación de los archivos/contratos protegidos y validación de seguridad y reversión. Solo entonces se promociona una versión preparada y se verifica en Cloudflare que sirve el 100 % del tráfico.
+- Si una acción detecta un riesgo que impide publicar, **no publicar a ciegas** ni marcar el hito como publicado: registrar motivo, corregirlo y repetir la compuerta. Nunca limpiar la caché privada, reinstalar Android 1.1.13 o alterar las fotos para completar el contador.
+- No asociar los cortes de auditoría a versiones de APK: Android nativo se publica solo cuando su propia revisión y compatibilidad estén aprobadas.
+- Después de publicar se registran **Worker/version ID, deployment, SHA del código, CI, rollback y evidencia de QA**. El siguiente grupo de diez arranca inmediatamente desde esa base confirmada.
+- Al abrir este tablero: **8/30** y siguiente publicación objetivo **10/30**, sin nueva publicación aún.
+
+**Registro de publicaciones de esta auditoría:**
+
+| Corte | Estado | Publicación y evidencia |
+|---|---|---|
+| 10/30 | PENDIENTE | No desplegado |
+| 20/30 | PENDIENTE | No desplegado |
+| 30/30 | PENDIENTE | No desplegado |
+
 ## A · BASE ESTABLE Y AISLAMIENTO
 
 - [x] **01. Confirmar repositorio `Abnernoa97/havana-nice-cloud` y `main` como fuente canónica.** ✅ CERRADO — [árbol principal](https://github.com/Abnernoa97/havana-nice-cloud/tree/main)
