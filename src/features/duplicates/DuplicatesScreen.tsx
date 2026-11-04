@@ -1,6 +1,6 @@
 import { formatFileSize, formatReclaimableSpace } from '../../services/media-utilities';
 import type { FolderRecord } from '../gallery/types';
-import type { DuplicateGroup, DuplicateScanResponse } from './types';
+import type { DuplicateGroup, DuplicateScanResponse } from '../../services/duplicate-types';
 
 /** One duplicate review screen. Selection and Drive trash mutations remain owned by App. */
 export default function DuplicatesScreen({

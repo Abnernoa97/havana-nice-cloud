@@ -283,7 +283,10 @@ test('viewer chrome, fullscreen shell and details overlay keep one owner and his
 
 test('duplicates screen and DTO contracts have one real owner without changing which copies are kept', () => {
   const screen=read('src/features/duplicates/DuplicatesScreen.tsx');
-  const types=read('src/features/duplicates/types.ts');
+  const types=read('src/services/duplicate-types.ts');
+  assert.equal(existsSync(resolve(root,'src/features/duplicates/types.ts')),false);
+  assert.match(screen,/from '\.\.\/\.\.\/services\/duplicate-types'/);
+  assert.match(read('src/features/profile/ProfileAdminPanel.tsx'),/from '\.\.\/\.\.\/services\/duplicate-types'/);
   assert.equal((main.match(/<DuplicatesScreen\b/g)||[]).length,1);
   assert.equal((screen.match(/className="duplicateCenter"/g)||[]).length,1);
   assert.match(screen,/duplicateKeepKeys\[group\.id\]/);

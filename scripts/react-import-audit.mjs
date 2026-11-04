@@ -109,6 +109,13 @@ export function auditReactGraph() {
       count(driveHook, /addEventListener\('pointerdown', noteInteraction/g) === 1 &&
       count(driveHook, /removeEventListener\('pointerdown', noteInteraction/g) === 1,
   };
+  if (existsSync(join(src, 'features/duplicates/types.ts')) ||
+      !existsSync(join(src, 'services/duplicate-types.ts'))) {
+    failures.push('Cross-feature duplicate DTO must have its canonical shared service owner');
+  }
+  if (crossFeature.some(edge => edge.endsWith('/duplicates/types.ts'))) {
+    failures.push('Cross-feature consumer imports a duplicate feature-internal DTO');
+  }
   if (existsSync(join(src, 'features/media/types.ts')) ||
       !existsSync(join(src, 'services/media-types.ts'))) {
     failures.push('Shared media DTO types must be owned by the canonical service');

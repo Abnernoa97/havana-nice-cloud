@@ -43,7 +43,7 @@ import DriveAccountsSection from '../features/drive/DriveAccountsSection';
 import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
 import type { GoogleAccount } from '../features/drive/types';
 import DuplicatesScreen from '../features/duplicates/DuplicatesScreen';
-import type { DuplicateGroup, DuplicateScanResponse } from '../features/duplicates/types';
+import type { DuplicateGroup, DuplicateScanResponse } from '../services/duplicate-types';
 import type { MediaRecord, LocalThumbnailPermission } from '../services/media-types';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/gallery/drag-order';
 import { renderFolderDragFrame, renderMediaDragFrame } from '../features/gallery/drag-runtime';

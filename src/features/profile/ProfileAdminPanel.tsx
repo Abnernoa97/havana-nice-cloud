@@ -1,5 +1,5 @@
 import type { GoogleAccount } from '../drive/types';
-import type { DuplicateGroup, DuplicateScanResponse } from '../duplicates/types';
+import type { DuplicateGroup, DuplicateScanResponse } from '../../services/duplicate-types';
 import type { MediaRecord } from '../../services/media-types';
 import { formatFileSize, formatReclaimableSpace } from '../../services/media-utilities';
 import DriveSyncRow from '../drive/DriveSyncRow';
