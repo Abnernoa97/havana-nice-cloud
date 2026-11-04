@@ -2,7 +2,7 @@
 
 **Proyecto:** `Abnernoa97/havana-nice-cloud` · rama activa `main`  
 **Creado:** 3 de noviembre de 2026 (hora de México)  
-**Estado:** Plan de acción definido; **46/60 pasos de implementación verificados**.  
+**Estado:** Plan de acción definido; **50/60 pasos de implementación verificados**.  
 **Ámbito:** arquitectura visual y CSS; **ningún CSS ha sido modificado, movido, borrado ni publicado por este documento**.
 
 ## Objetivo no negociable
@@ -143,6 +143,17 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - [Informe 24 · Arquitectura y clasificación CSS (46/60)](24-CSS-PROPIEDAD-Y-TRIAJE-46-DE-60.md).
 - **Cloudflare Worker 474 continúa al 100 %**, con recuperación 470. No publicar nuevo paquete hasta **50/60**, CI aprobada y coincidencia de backend/DO/bindings. Aceptación real Samsung/iPhone y retención offline 24/48/72h pendientes.
 
+## CORTE 050/060 PUBLICADO · HAVANA CLOUD 491
+
+- **Pasos técnicos nuevos verificados:** **21, 23, 32, 45**. Con ellos, el Plan Maestro alcanza **50/60 (83.3 %)**. Los restantes **02, 18, 25, 30, 34, 35, 54, 56, 57 y 60** quedan abiertos y requieren pruebas de pantalla, gestos y/o retención offline, además de evaluar las coincidencias de CSS sin borrado por intuición.
+- **Trabajo real en `main`:** seis tokens canónicos reutilizados en Perfil, IA y Galería; cinco declaraciones idénticas de botones unificadas; controles CSS de `photoSurface` y zoom consolidados en una regla por estado; auditoría automática prohíbe copias de CSS, hojas obsoletas, rutas sin propietario e imports sin consumidor.
+- **Inventario final del corte:** 42 CSS (41 internos en 10 carpetas + `public/cloud-info.css`). **124 selectores compartidos** siguen bajo investigación, 72 con algún valor diferente; no están declarados basura.
+- **Métricas:** CSS Vite **139.29→138.31 KB**, gzip **24.91→24.95 KB** desde Worker 474. **424 `!important`**; no afirmar mejora de velocidad física sin pruebas.
+- **CI definitiva [41773785579](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41773785579): 2/2 SUCCESS, 64/64 tests PWA**, pruebas offline/Drive/quotas y CSS calculado para 11 resoluciones incluyendo horizontal + movimiento reducido.
+- **Cloudflare Worker 491 al 100 %**, deployment `0b66adcf-67cb-4cea-8c71-c8e03a781f6a` del 2026-11-04T04:34:28Z; build del commit `eb823f56ef6a1c1f731528780426fc0233f0a37f`. Sin cambios de backend, DO, 7 bindings ni compatibilidad. **Rollback: Worker 474**.
+- **QA físico pendiente:** Samsung Android 1.1.13, iPhone PWA y escritorio, fotos/videos reales, zoom, Atrás, perfil, papelera, IA y continuidad offline 24/48/72 h. Sin reinstalar ni borrar Cache Storage/IndexedDB.
+- [Informe detallado del corte CSS 50/60](25-CORTE-50-TOKENS-CONTROLES-VISOR-Y-LIMPIEZA.md), registrado en la misma rama `main`.
+
 ## Checklist de ejecución (60 pasos)
 
 ## FASE 01 · Base, alcance y protección
@@ -179,9 +190,9 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 
 ## FASE 05 · Diseño base y sistema visual
 
-- [ ] **21.** Unificar tokens de color, fondo, texto, borde, sombra, radios y espacio preservando valores.
+- [x] **21.** Unificar tokens de color, fondo, texto, borde, sombra, radios y espacio preservando valores.
 - [x] **22.** Organizar tipografías, temas, estilos globales y variables en `base/`.
-- [ ] **23.** Consolidar botones, campos, diálogos y barras compartidas solo donde sean equivalentes.
+- [x] **23.** Consolidar botones, campos, diálogos y barras compartidas solo donde sean equivalentes.
 - [x] **24.** Revisar `safe-area`, alturas móviles y temas claros/oscuros sin nuevos offsets superpuestos.
 - [ ] **25.** Validar visualmente la base antes de comenzar componentes específicos.
 
@@ -196,7 +207,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 ## FASE 07 · Fotografías, visor y multimedia
 
 - [x] **31.** Reubicar detalles, miniaturas y reglas de presentación en `media/`.
-- [ ] **32.** Consolidar visor, swipe, zoom y overlays sin perder diferencias funcionales.
+- [x] **32.** Consolidar visor, swipe, zoom y overlays sin perder diferencias funcionales.
 - [x] **33.** Clasificar las reglas compartidas por galería y papelera según su pantalla propietaria.
 - [ ] **34.** Comprobar videos, pantalla completa, botones de regreso y estados sin conexión.
 - [ ] **35.** Comparar capturas y estilos computados de cada visor antes/después.
@@ -215,7 +226,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - [x] **42.** Actualizar los imports y consumidores reales sin provocar archivos huérfanos.
 - [x] **43.** Conservar el orden efectivo de cascada o demostrar paridad computada tras ajustarlo.
 - [x] **44.** Retirar físicamente las reglas y rutas antiguas que ya fueron reemplazadas.
-- [ ] **45.** No mantener copias CSS viejas ni hojas de sobreescritura como solución permanente.
+- [x] **45.** No mantener copias CSS viejas ni hojas de sobreescritura como solución permanente.
 
 ## FASE 10 · Optimización medible
 
