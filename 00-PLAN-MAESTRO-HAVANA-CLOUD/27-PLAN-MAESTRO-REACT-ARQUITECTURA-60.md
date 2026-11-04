@@ -183,6 +183,15 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 - No se crearon wrappers, no hay dobles listeners, ni se cambió Worker de producción **491**, caché, datos, APK o endpoints. El contador de cuotas facturable continúa en su propietario backend; los diagnósticos locales en `services/`.
 - [Reporte técnico del lote y medidas](30-REACT-SERVICIOS-Y-AVANCE-17-DE-60.md). **Próximo corte: 20/60**, no publicar código intermedio sin una nueva validación y decisión de despliegue.
 
+
+## REGLA FIJA DE PUBLICACIÓN SOLICITADA · cada diez pasos
+
+**Aprobación del propietario:** cada bloque acumulado de **10 tareas completas y verificadas** del Plan Maestro React requiere **una nueva versión publicada efectivamente al 100 % de Cloudflare**, no solo un commit en `main`, una compilación o una versión creada. Los cortes son **10, 20, 30, 40, 50 y 60**. El corte inicial **10/60** ya ocurrió antes de esta regla y no fue desplegado porque los bundles eran idénticos; **no se falsifica una publicación retroactiva**. Próxima meta desde el estado actual 17/60: **20/60**.
+
+**Procedimiento obligatorio de cada publicación:** cerrar diez pasos con evidencia y tests 2/2 SUCCESS; verificar el commit compilado, Worker y bindings, preservar un rollback real y promover al 100 % con comprobación de deployment activo. Registrar versión, SHA, fecha y estado de QA en el Plan Maestro. Los cambios de React deben preservar funciones, sesión, caché, Google Drive, Android y una única raíz; si CI o compatibilidad falla, **no publicar** y dejar el corte bloqueado hasta corregirlo.
+
+**Nota sobre evidencia física:** publicar una versión no equivale a certificar Samsung/iPhone ni la retención de 24/48/72 horas; mantener esas pruebas pendientes hasta comprobación real. Nunca borrar fotos, cachés ni reinstalar APK como requisito del corte.
+
 ## Puertas de verificación por cada 10 pasos
 
 | Corte | Resultado obligatorio | Prohibición |
