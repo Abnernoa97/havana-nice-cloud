@@ -154,6 +154,13 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - **QA físico pendiente:** Samsung Android 1.1.13, iPhone PWA y escritorio, fotos/videos reales, zoom, Atrás, perfil, papelera, IA y continuidad offline 24/48/72 h. Sin reinstalar ni borrar Cache Storage/IndexedDB.
 - [Informe detallado del corte CSS 50/60](25-CORTE-50-TOKENS-CONTROLES-VISOR-Y-LIMPIEZA.md), registrado en la misma rama `main`.
 
+## Cierre del último bloque — pruebas automáticas reforzadas, aceptación física aún abierta
+
+- [Acta verificable de las diez compuertas restantes](26-CIERRE-FINAL-CSS-60-COMPUERTAS-DE-ACEPTACION.md): instrucciones concretas y evidencia requerida de los pasos **02, 18, 25, 30, 34, 35, 54, 56, 57 y 60**.
+- **GitHub Actions [41776125091](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41776125091)**: 2/2 SUCCESS; 64 pruebas PWA y suite offline/Drive aprobadas. Control Chrome de visor/video sin archivo real, Atrás/timeline, foco declarado, contraste de texto Perfil **14.45:1**, cierre visor sobre negro **21:1**, movimiento reducido y 11 tamaños de pantalla.
+- **El CSS distribuido es idéntico al de Worker 491**, `index-C_0pl5JT.css` (138.31 KB, gzip 24.95 KB); solo se actualizaron herramientas de QA y documentos, sin necesidad de nueva publicación.
+- **No marcar como completas** pruebas de Samsung/iPhone/PC ni retención real 24/48/72 horas que no tienen evidencia. Se conserva el estado **50/60** para distinguir pruebas automáticas de aceptación final, sin reinterpretar «todo perfecto» como ensayo integral de todos los estados.
+
 ## Checklist de ejecución (60 pasos)
 
 ## FASE 01 · Base, alcance y protección
