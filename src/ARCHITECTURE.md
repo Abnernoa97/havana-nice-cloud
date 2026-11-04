@@ -2,6 +2,8 @@
 
 La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-PLAN-MAESTRO-HAVANA-CLOUD/27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md). Esta carpeta `src/` se modulariza **in situ** sobre la aplicación real, sin recrearla, duplicarla o cambiar su apariencia.
 
+**Estado vigente (04-Nov-2026): React 41/60.** El arranque real es `app/main.tsx → app/App.tsx`; los DTO compartidos `MediaRecord`, `GoogleAccount`, `FolderRecord` y `DuplicateGroup` son propiedad única de `services/` (`media-types.ts`, `drive-types.ts`, `folder-types.ts`, `duplicate-types.ts`). Se retiraron los tres contratos `features/{drive,gallery,duplicates}/types.ts` sin shims. CI [41886265040](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41886265040) 2/2 SUCCESS; la reorganización 41/60 **no está desplegada**. Los registros inferiores describen cortes históricos y no el inventario vigente.
+
 ## Únicos propietarios permitidos
 
 - **`app/main.tsx`**: arranque React y registro Service Worker una vez.

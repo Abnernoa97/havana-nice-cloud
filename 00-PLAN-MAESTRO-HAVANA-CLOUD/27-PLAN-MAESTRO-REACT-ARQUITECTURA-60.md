@@ -2,7 +2,7 @@
 
 **Proyecto único:** `Abnernoa97/havana-nice-cloud` · **rama única de producción:** `main`.
 **Referencia de inicio:** Cloudflare Worker **491**; **versión publicada: 523** (rollback 497 conservado). Android instalado **1.1.13**. La nueva arquitectura React es independiente del plan CSS (50/60 y QA física abierta).
-**Estado verificado actual:** **40/60 pasos** (01–18, 20–24, 26–29, 31–34, 36–39, 41 y 43–46). **Composición React y único bootstrap reales en `src/app/`, con las raíces obsoletas retiradas.** Las pruebas físicas y las tareas 40, 42 y 47 permanecen abiertas; el corte se publicó en Worker 523 con reversión disponible a 497.
+**Estado verificado actual:** **41/60 pasos** (01–18, 20–24, 26–29, 31–34, 36–39, 41, 43–46 y 49). **Composición React y único bootstrap reales en `src/app/`, con las raíces obsoletas retiradas.** Las pruebas físicas y las tareas 40, 42 y 47 permanecen abiertas; el corte se publicó en Worker 523 con reversión disponible a 497.
 
 ## Estructura objetivo EXACTA — no una simulación de carpetas
 
@@ -147,7 +147,7 @@ Git **no almacena directorios vacíos**. Cada carpeta aparecerá físicamente so
 - [x] **46. Eliminar archivos raíz obsoletos cuando sus módulos reales estén en destino y sin referencias.
 - [ ] **47. Comprobar que no haya ciclos, dobles listeners, efectos repetidos ni imports entre internas ajenas.
 - [ ] **48. Verificar bundles/chunks JS, CSS, caché, cargas iniciales y ausencia de regresión de rendimiento.
-- [ ] **49. Consolidar contratos y tipos comunes en `services/` o el dueño real, sin añadir capas de proxy.
+- [x] **49. Consolidar contratos y tipos comunes en `services/` o el dueño real, sin añadir capas de proxy.
 - [ ] **50. Aprobar CI 2/2 y documentar antes/después en `main`; publicar solo con QA y rollback comprobados.
 
 ### Fase 11 — 11 · Calidad visual, seguridad y dispositivos
@@ -429,3 +429,13 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - **Producción (actualización posterior a este corte):** Worker **523 publicado el 04-NOV-2026 a las 09:01:10 UTC**, desplegado al 100 % tras autorización expresa. La versión **497** se conservó para rollback por despliegue de versión existente. Android **1.1.13** intacto. QA física Samsung/iPhone continúa abierta; pasos **25, 30, 35 y 40** NO se marcan como completados.
 - **Pendiente posterior:** `42` efectos/estado, `47` ciclos/listeners/importaciones, `48` auditoría de tamaño/tiempos reales, `49` contratos, `50` aceptación y rollback. `App.tsx` aún es grande: no presentar este corte como depuración terminada.
 - Informe individual: [Corte React 40/60](36-REACT-CORTE-40-DE-60.md).
+
+## React · Paso 49 cerrado — contratos únicos compartidos (41/60, 04-Nov-2026)
+
+- Contrato de **Duplicados** movido de `features/duplicates/types.ts` a `services/duplicate-types.ts` mediante [13b089a](https://github.com/Abnernoa97/havana-nice-cloud/commit/13b089ae346300c5c56fa1f7d2fc50a773b0c915).
+- Contrato de **cuentas Drive** movido de `features/drive/types.ts` a `services/drive-types.ts` mediante [4fa750f](https://github.com/Abnernoa97/havana-nice-cloud/commit/4fa750fc222a0175672567c82974aa4fe3881bd7).
+- Contrato de **carpetas** movido de `features/gallery/types.ts` a `services/folder-types.ts` mediante [2cec18b](https://github.com/Abnernoa97/havana-nice-cloud/commit/2cec18bb568c070b9f9abd94b3a0ef17c14e9c89).
+- Se retiraron las tres rutas internas antiguas **sin reexportaciones/puentes**; App, Profile, Gallery, Viewer, Drive y Duplicates importan las rutas de services. La interfaz, API, Offline y backend no se reescribieron.
+- Los tres tipos nuevos conservan **idéntico Git blob SHA** a sus originales. Los tests de arquitectura y el auditor de imports exigen propietarios únicos y ausencia de rutas de tipos obsoletas.
+- GitHub Actions [41886265040](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41886265040) sobre `2cec18bb`: **2/2 SUCCESS** (PWA/Worker/build/QA visual sintética y regresiones históricas Offline/Drive/cuotas).
+- **No se ha publicado este lote**. Worker 523 sigue como última publicación documentada, rollback 497. Android 1.1.13 intacto. Los pasos 42, 47, 48 y 50 y el QA físico siguen abiertos. Próximo corte de publicación, únicamente tras validación: **50/60**.
