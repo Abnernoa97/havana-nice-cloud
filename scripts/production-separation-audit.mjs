@@ -48,7 +48,7 @@ const expected={
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='0e55e8a9ad66fd15177ab38803f69c14ec837a85';
+const approvedWorkerBlob='fc2ebb0fcc852873a67fdfe1cd0dbbd08ed70c67';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -62,7 +62,9 @@ for(const path of paths) {
 }
 // Approved change set: removed obsolete external-app reservation; later
 // consolidated three identical legacy thumbnail fallbacks into one helper
-// (2026-11-04) without modifying API response behavior.
+// (2026-11-04) without modifying API response behavior. Later gallery
+// requests gained a bounded ?v revision key for fresh edge thumbnails.
+// Legacy unversioned Android and offline copies retain the same URL.
 // Confirm source invariants with cloudflare-core-contracts.test.mjs.
 // Approved change set removes only the obsolete external application reservation:
  // no remaining Worker route, Durable Object status reader or backend module.
