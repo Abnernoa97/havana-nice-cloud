@@ -1,0 +1,47 @@
+# HAVANA CLOUD — React 50 · QA de publicación Worker 543 y matriz de dispositivos
+
+**Fecha:** 4 noviembre 2026 · Repositorio `Abnernoa97/havana-nice-cloud` · Línea de trabajo `main`.
+
+## Estado real de publicación
+
+- **Versión ACTIVA confirmada por API Cloudflare:** Worker **543**, versión `b0e229a5-79e4-4526-879f-4a1843f191a8`, deployment `d59ef243-9aa6-4d6f-8523-f22df930beb3`, **100 %** tráfico.
+- **Rollback disponible (NO ejecutado):** Worker **523**, versión `95f68d40-4c4a-44b7-8352-0b34d57aafb6`; antecedente de emergencia 497 `26cf7042-41b7-4455-bcd8-58a25e8bc852`.
+- **Confirmación del propietario:** «Todo bien, seguimos» tras revisión de la aplicación publicada. **Resultado general satisfactorio**. No confirmó plataforma exacta, pruebas específicas, calidad de video ni estado de caché a largo plazo; no inventar resultados individuales.
+- **Android nativo instalado:** 1.1.13; sin paquete nativo nuevo. App PWA y nativa comparten frontend donde corresponde.
+- **Resultado de QA AUTOMÁTICA posterior al despliegue:** CI [41899033059](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41899033059), commit de prueba [4d96ee4](https://github.com/Abnernoa97/havana-nice-cloud/commit/4d96ee44f304e2d9e9ffe0ca747ca8a4d4ae4740), **2/2 SUCCESS**; **98/98** regresiones React/PWA + **120/120** regresiones offline, Drive y backend históricos.
+- **Nueva comprobación real de render en Chrome headless, localhost, build sin credenciales:** `scripts/react-pwa-browser-smoke.mjs` — **5/5**: About y Términos con ventana estrecha, Privacidad y acceso con ventana de escritorio, y acceso con ventana estrecha. El servidor de QA responde a `/api/auth/status` con el mismo HTTP 200 + `authenticated:false` que el Worker real; el resto de APIs permanecen denegadas. **No visita producción, no accede a cuentas privadas ni toca archivos**.
+- **Regresiones de separación:** cero cambios en 22 Android, 8 archivos públicos, 4 helpers Worker y 3 configuraciones. El único cambio al Worker principal es la ruta de import del contrato canónico; las 7 vinculaciones y opciones runtime coinciden con el Worker 523.
+
+## Matriz de aceptación — 10 pasos que permanecen abiertos
+
+| Paso React | Lugar de prueba / objetivo real | Estado |
+| --- | --- | --- |
+| 25 | Selección múltiple, búsqueda, vistas de Galería y navegación en Samsung + iPhone | **PENDIENTE de verificación detallada** |
+| 30 | Fotos/videos reales, zoom, controles, swipe, Atrás, reconexión | **PENDIENTE de verificación detallada** |
+| 35 | Samsung One UI: capas, colores, fondos, menús, pantallas y retorno | **PENDIENTE de visual QA física** |
+| 40 | Auth, Perfil, Drive, Papelera, IA, Offline y navegación circular | **PENDIENTE de operación autenticada real** |
+| 51 | Samsung: álbumes/lista, cuatro vistas, visor, menús, foto/video/zoom | **PENDIENTE de ejecución completa** |
+| 52 | iPhone PWA: instalación, safe-area, viewport, gestos, Atrás, video | **PENDIENTE de ejecución completa** |
+| 53 | Escritorio: foco/teclado, búsqueda, ventanas y páginas públicas | **PARCIAL sintético** (Chrome 5/5); **QA real pendiente** |
+| 54 | Modo avión, fotos cacheadas, retención 24/48/72 h sin borrar datos | **PENDIENTE (requiere tiempo real)** |
+| 55 | Drive, subidas, borrado, restauración, duplicados, reconexión | **PENDIENTE de revisión real** |
+| 60 | Certificación integral 60/60 y registro de rollback | **NO CERRADO** |
+
+## Secuencia de QA física, sin romper ni reinstalar nada
+
+**Samsung / Android 1.1.13**: abrir app, verificar sesión/álbumes; cambiar Lista/Grande/Mediana/Pequeña; buscar y seleccionar; abrir foto, zoom y Atrás; reproducir video; entrar a Perfil, Papelera y Duplicados; probar fotos guardadas en modo avión **sin borrar cachés**.
+
+**iPhone PWA**: abrir desde icono instalado, comprobar viewport/safe-area, menú, navegación de regreso, gestos, fotos/videos y cierre/reapertura conservando sesión.
+
+**PC**: abrir web, comprobar búsqueda, foco/teclado y navegación; probar /about, /privacy, /terms; verificar acciones y regreso, sin confundir render Chrome simulado con uso real.
+
+**Operaciones sensibles**: después de validar vistas, realizar una prueba deliberada de restauración/subida con material no crítico; evitar borrado permanente de archivos valiosos como prueba. Confirmar sincronización Drive solamente bajo autenticación real.
+
+**Offline prolongado**: conservar fotografías previamente sincronizadas, sin vaciar datos ni reinstalar; revisar acceso tras 24 h, 48 h y 72 h para detectar reaparición del defecto de retención. No sustituir prueba de calendario real por CI instantánea.
+
+## Reglas de avance
+
+- No convertir «Todo bien» en 10 pruebas individuales aprobadas ni en 60/60.
+- Mantener Worker 543 mientras no se reporten problemas; no sobrescribir datos ni reactivar motores anteriores.
+- Los próximos cambios de código se preparan sobre `main` con QA y release gate antes de desplegar; no publicar cada retoque.
+- Si aparece una regresión importante, comparar con 523 y considerar rollback controlado preservando Drive y caché. Ningún rollback se ha ejecutado.
