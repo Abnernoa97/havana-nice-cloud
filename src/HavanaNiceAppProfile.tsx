@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react';
-import './havana-nice-app-profile.css';
+import './styles/profile/havana-nice-app-profile.css';
 
 type SpaceStatus={space:'havana-nice-app';photoCount:number;videoCount:number;
  totalBytes:number;state:'reserved';uploadEnabled:false};

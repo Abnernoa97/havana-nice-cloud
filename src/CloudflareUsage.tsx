@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import './cloudflare-usage.css';
+import './styles/profile/cloudflare-usage.css';
 import { readCloudActivity } from './cloud-activity';
 import UnifiedCloudDiagnostics from './UnifiedCloudDiagnostics';
 
