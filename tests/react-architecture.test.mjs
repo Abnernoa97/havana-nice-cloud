@@ -391,7 +391,10 @@ test('offline profile settings have one visual owner with unchanged sync/abort/c
 
 test('Google Drive accounts and OAuth setup own one UI without duplicating session or redirect logic', () => {
   const section=read('src/features/drive/DriveAccountsSection.tsx');
-  const types=read('src/features/drive/types.ts');
+  const types=read('src/services/drive-types.ts');
+  assert.equal(existsSync(resolve(root,'src/features/drive/types.ts')),false);
+  assert.match(read('src/features/profile/ProfileAdminPanel.tsx'),/from '\.\.\/\.\.\/services\/drive-types'/);
+  assert.match(read('src/features/drive/DriveSyncRow.tsx'),/from '\.\.\/\.\.\/services\/drive-types'/);
   assert.equal((main.match(/<DriveAccountsSection\b/g)||[]).length,1);
   assert.match(types,/export interface GoogleAccount/);
   assert.doesNotMatch(main,/interface GoogleAccount\s*\{/);

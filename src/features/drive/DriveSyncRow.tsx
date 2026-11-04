@@ -1,4 +1,4 @@
-import type { GoogleAccount } from './types';
+import type { GoogleAccount } from '../../services/drive-types';
 
 /** One Drive synchronization entry. App owns scan sequencing and all HTTP calls. */
 export default function DriveSyncRow({

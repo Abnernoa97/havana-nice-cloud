@@ -109,6 +109,13 @@ export function auditReactGraph() {
       count(driveHook, /addEventListener\('pointerdown', noteInteraction/g) === 1 &&
       count(driveHook, /removeEventListener\('pointerdown', noteInteraction/g) === 1,
   };
+  if (existsSync(join(src, 'features/drive/types.ts')) ||
+      !existsSync(join(src, 'services/drive-types.ts'))) {
+    failures.push('Cross-feature Google Drive account DTO must be owned by shared services');
+  }
+  if (crossFeature.some(edge => edge.endsWith('/drive/types.ts'))) {
+    failures.push('Cross-feature consumer imports Drive feature-internal DTO');
+  }
   if (existsSync(join(src, 'features/duplicates/types.ts')) ||
       !existsSync(join(src, 'services/duplicate-types.ts'))) {
     failures.push('Cross-feature duplicate DTO must have its canonical shared service owner');

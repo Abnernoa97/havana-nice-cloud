@@ -1,5 +1,5 @@
 import { formatStorage } from '../../services/media-utilities';
-import type { GoogleAccount } from './types';
+import type { GoogleAccount } from '../../services/drive-types';
 
 /** Real Google Drive account and OAuth setup UI; auth, local/session storage
  * and navigation remain exclusively owned by App via stable callbacks.

@@ -41,7 +41,7 @@ import ProfileLogoutCard from '../features/profile/ProfileLogoutCard';
 import OfflineProfileSection from '../features/offline/OfflineProfileSection';
 import DriveAccountsSection from '../features/drive/DriveAccountsSection';
 import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
-import type { GoogleAccount } from '../features/drive/types';
+import type { GoogleAccount } from '../services/drive-types';
 import DuplicatesScreen from '../features/duplicates/DuplicatesScreen';
 import type { DuplicateGroup, DuplicateScanResponse } from '../services/duplicate-types';
 import type { MediaRecord, LocalThumbnailPermission } from '../services/media-types';
