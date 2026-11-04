@@ -1,5 +1,16 @@
 # HAVANA CLOUD — Auditoría y paquete grande CSS · 2026-11-03
 
+## ACTUALIZACIÓN · PLAN MAESTRO CSS 2026-11-04 · CORTE 50 EN PREPARACIÓN
+
+El cierre anterior de la fase CSS (434) **se conserva como registro histórico de aceptación operativa**, no como certificación de la nueva limpieza general. Actualmente el Plan Maestro de 60 pasos está en **44/60 pasos técnicos verificados**. La versión **publicada al 100 % sigue siendo Cloudflare 474**, no hay nueva publicación de los cambios de esta etapa.
+
+**Cambios en `main` aún sin publicar:** retirados los antiguos archivos `core-polish-02.css` y `core-polish-03.css`, integrados en `src/styles/gallery/proportions.css`. Se eliminaron **cuatro bloques de reglas redundantes** (1,590 caracteres de declaraciones antiguas), sin reemplazarlos con archivos de parches. Ahora son **41 CSS (40 internos en diez carpetas + `public/cloud-info.css`)**, contra 42 en 474. Los 37 imports CSS PWA mantienen un orden controlado. CSS Vite **139.29 → 137.97 KB**, gzip **24.91 → 24.81 KB**. Los candidatos de selector repetido bajaron **138 → 124**; **no están certificados como 124 duplicaciones inútiles**.
+
+**Pruebas automáticas** [41768851140](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41768851140): **2/2 SUCCESS**, 57 tests PWA, comparación de propiedades computadas a 360/390/414/500/520/521/600/601/820/1280 px y horizontal, modo reducido y diagnóstico sintético estilo/layout (no es benchmark del teléfono). **Pendientes** aceptación Samsung/iPhone, visor/videos reales y retención offline 24/48/72 h. No reinstalar APK 1.1.13 ni borrar cachés.
+
+**Fuente actual:** [Plan Maestro CSS (44/60)](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md) y [corte 50 en preparación](23-CONCLUSIONES-CSS-GALERIA-Y-QA-CORTE-50-EN-PREPARACION.md). **Política:** próxima publicación solo al completar **50/60 pasos verificados**, con CI y rollback; conservar 474 mientras tanto.
+
+
 ## Aceptación de cierre estructural y backlog postergado · 2026-11-03T18:39Z
 
 El propietario volvió a revisar la 434, reportó **«todo bien»** y decidió que botones de regreso, rapidez inicial y visualización de todas las fotos se tratarán **al final, directamente en `main` y sin parches**. Se da por **terminada la reorganización de CSS/diseño como fase de trabajo**; los ítems de QA visual exhaustiva que aparecían abajo **quedan diferidos para el refinamiento final**, en lugar de bloquear offline/caché. **No confundir esta decisión de alcance con evidencia de QA total en cada dispositivo.** [Nueva etapa y reglas](11-CIERRE-CSS-BASE-MAIN-Y-MEJORAS-POSTERGADAS-20261103.md).
