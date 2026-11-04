@@ -31,6 +31,7 @@ import { ViewerTopBar, ViewerTimeline, ViewerBottomActions } from '../features/v
 import ViewerScreenFrame from '../features/viewer/ViewerScreenFrame';
 import ViewerDetailsSheet from '../features/viewer/ViewerDetailsSheet';
 import useViewerState from '../features/viewer/useViewerState';
+import useViewerAutoHideControls from '../features/viewer/useViewerAutoHideControls';
 import usePauseHiddenViewerVideo from '../features/viewer/usePauseHiddenViewerVideo';
 import TrashMediaList from '../features/trash/TrashMediaList';
 import TrashViewer from '../features/trash/TrashViewer';
@@ -2154,20 +2155,12 @@ export default function App() {
     setViewerPhotoZoom(1);
   }, [viewerIndex]);
 
-  useEffect(() => {
-    if (!viewerMedia?.mimeType.startsWith('video/')) return;
-
-    if (!viewerPlaying) {
-      setViewerControlsVisible(true);
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      setViewerControlsVisible(false);
-    }, 1700);
-
-    return () => window.clearTimeout(timer);
-  }, [viewerPlaying, viewerMedia?.key]);
+  useViewerAutoHideControls(
+    viewerMedia?.key,
+    viewerMedia?.mimeType.startsWith('video/') === true,
+    viewerPlaying,
+    setViewerControlsVisible,
+  );
 
   // The virtual viewer already mounts the preceding and next thumbnail.
   // Avoid creating two more detached Image objects on every slide change.
