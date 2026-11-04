@@ -6,6 +6,31 @@
 
 **Plan activo de arquitectura:** [27](27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md). Los registros posteriores al separador son historia, no instrucciones de reactivación.
 
+## Auditoría general · Tanda 01 — 04-Nov-2026 · SOLO DIAGNÓSTICO
+
+**Commit de auditoría:** [cdcf9a7](https://github.com/Abnernoa97/havana-nice-cloud/commit/cdcf9a714425d2c42e016ec3b14af1480991b144).
+**CI verificada:** [41921190545](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41921190545), **2/2 success** y **NO DEPLOY**.
+Se amplió el auditor existente `scripts/react-import-audit.mjs`, sin crear otro motor: revisa accesibilidad estática desde `src/app/main.tsx` más los consumidores de `worker/index.ts`.
+
+- **74 fuentes TS/TSX:** 73 alcanzables estáticamente; el archivo restante `src/vite-env.d.ts` es una declaración de tipos y está excluido justificadamente. **0 candidatos de módulo huérfano**, **171 referencias locales**, **0 imports cruzados**, **0 ciclos** y **0 errores del auditor**.
+- **116 archivos rastreados dentro de `src/`**, 114 TS/TSX/CSS, 28 directorios; **0 archivos vacíos** y **0 copias idénticas por bytes**. Esto NO prueba ausencia de funciones, ramas o responsabilidades muertas dentro de archivos utilizados.
+- **Sin eliminaciones:** no se modificaron React, Worker, Android, SW, cachés, Drive, sesiones ni datos persistidos.
+
+**Inventario de cachés con propietarios diferentes (NO fusionar por nombre):**
+
+| Capa | Identidad / almacenamiento | Dueño y función |
+|---|---|---|
+| Shell PWA | Cache Storage `hn-cloud-shell-v1` | `public/sw.js`: entrada HTML, assets y fallback offline |
+| Biblioteca privada Offline | Cache Storage `hn-cloud-private-photos-v1` + IndexedDB `hn-cloud-private-offline-v1` | `src/features/offline/engine.ts`: escritor/recibos/catálogo; `cache.ts`, `thumbnails.ts` y `hooks/useLocalPhotoReadAccess.ts`: lectura autorizada; el SW solo recupera copias |
+| Miniaturas en borde Cloudflare | `caches.default`, clave `/__hn_thumb_cache/...` | `worker/index.ts`: caché de miniaturas del servidor; distinto de las copias del teléfono |
+| Búsqueda semántica IA | IndexedDB `hn_semantic_visual_search_v1` | `src/features/ai/SemanticSearch.tsx`: índice visual |
+| Huellas visuales IA | localStorage `hn_ai_visual_fingerprints_v1` | `src/features/ai/fingerprint-cache.ts`: resultados de análisis; no bytes de fotos |
+| Sincronización Google Drive | Caché RAM por ejecución | `worker/drive-run-cache.ts`: mapa temporal de catálogo, no almacenamiento durable |
+| Video nativo Android | `hn_video_cache` con Media3 `SimpleCache` | `NativeVideoActivity.kt`: rangos de video del dispositivo; requiere auditoría Android independiente |
+
+**Candidatos con uso comprobado, por tanto NO eliminar automáticamente:** `src/features/media/video-web-probe.ts` todavía tiene consumidores en `App.tsx`; `worker/index.ts` tiene bloques similares de recuperación de miniaturas que requieren pruebas antes de consolidar. `App.tsx` y `worker/index.ts` siguen concentrando responsabilidades. **Siguiente paso:** estudiar duplicación semántica interna y temporizadores/efectos repetidos, más QA física 24/48/72 h.
+
+
 ---
 
 # 00 · PLAN MAESTRO ÚNICO — HAVANA CLOUD
