@@ -4,18 +4,13 @@
 // catalog and browser DOM interaction tests on mobile/desktop-sized windows.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { runChromeDom } from './chrome-cdp.mjs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 
 const root=resolve(import.meta.dirname,'..');
 const dir=join(root,'dist/client');
 assert.ok(existsSync(join(dir,'index.html')),'Build PWA before browser QA');
-const checked=spawnSync('bash',['-lc','command -v google-chrome || command -v chromium || command -v chromium-browser'],{encoding:'utf8'});
-const chrome=process.env.CHROME_BIN || checked.stdout.trim().split('\n')[0];
-assert.ok(chrome,'Chromium required');
-
 const timestamp='2026-01-15T12:00:00.000Z';
 const account={id:'qa-account',email:'synthetic@browser.invalid',displayName:'Synthetic QA',quotaLimit:1000000,quotaUsage:20000,connectedAt:timestamp,fullDriveAccess:false};
 const folder={key:'qa-folder',name:'QA Album',parentKey:null,createdAt:timestamp};
@@ -144,28 +139,9 @@ const server=createServer((req,res)=>{
   res.end(readFileSync(target));
  }catch(e){failures.push(String(e).slice(0,170));res.writeHead(500);res.end('Error');}
 });
+// Browser lifecycle and wall-clock readiness share the one Chrome CDP driver.
 async function openChrome(url,width,height){
- const profile=mkdtempSync(join(tmpdir(),'havana-cloud-gallery-browser-'));
- const args=['--headless=new','--no-sandbox','--disable-gpu','--disable-extensions',
-   '--no-first-run','--no-default-browser-check','--disable-background-networking',
-   '--disable-component-update','--disable-sync','--disable-translate',
-   '--virtual-time-budget=23000','--window-size='+width+','+height,
-   '--user-data-dir='+profile,'--dump-dom',url];
- try{
-  return await new Promise((resolve,reject)=>{
-   let output='',stderr='',settled=false;
-   const child=spawn(chrome,args,{stdio:['ignore','pipe','pipe']});
-   const finish=(err,value)=>{
-    if(settled)return;settled=true;clearTimeout(timer);
-    if(err)reject(err);else resolve(value);
-   };
-   const timer=setTimeout(()=>{child.kill('SIGKILL');finish(Error('Chrome gallery smoke timeout '+stderr.slice(-350)));},37000);
-   child.stdout.on('data',part=>{output+=part.toString();if(output.length>9_000_000){child.kill('SIGKILL');finish(Error('Oversize DOM'));}});
-   child.stderr.on('data',part=>{stderr=(stderr+part.toString()).slice(-12000);});
-   child.on('error',err=>finish(err));
-   child.on('close',code=>code===0?finish(null,output):finish(Error('Chrome '+code+' '+stderr.slice(-550))));
-  });
- }finally{rmSync(profile,{recursive:true,force:true});}
+  return runChromeDom({url,width,height,selector:'#qa-gallery-browser-result',timeoutMs:30000});
 }
 await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
 try{

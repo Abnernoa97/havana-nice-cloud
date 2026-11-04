@@ -2,18 +2,14 @@
 // No production host, no customer account, no external API, no private data.
 // This is supplemental browser evidence, NOT physical Samsung/iPhone QA.
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { runChromeDom } from './chrome-cdp.mjs';
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 
 const root=resolve(import.meta.dirname,'..');
 const dir=join(root,'dist/client');
 assert.ok(existsSync(join(dir,'index.html')),'PWA build must exist before smoke QA');
-const probe=spawnSync('bash',['-lc','command -v google-chrome || command -v chromium || command -v chromium-browser'],{encoding:'utf8'});
-const chrome=process.env.CHROME_BIN || probe.stdout.trim().split('\n')[0];
-assert.ok(chrome,'Chromium required, never skip browser QA');
 const mime={
   '.html':'text/html; charset=utf-8',
   '.css':'text/css; charset=utf-8',
@@ -80,34 +76,13 @@ const server=createServer((req,res)=>{
   }
 });
 
+// Wait on the real DOM using Chrome CDP; virtual-time dump-dom raced auth fetch.
 async function runChrome(url,size,label) {
-  const profile=mkdtempSync(join(tmpdir(),'havana-cloud-pwa-smoke-'));
-  const args=['--headless=new','--no-sandbox','--disable-gpu','--disable-extensions',
-    '--no-default-browser-check','--no-first-run','--disable-background-networking',
-    '--disable-component-update','--disable-sync','--disable-translate',
-    '--disable-features=MediaRouter','--virtual-time-budget=11000',
-    '--window-size='+size,'--user-data-dir='+profile,'--dump-dom',url];
-  try {
-    return await new Promise((resolve,reject)=>{
-      const p=spawn(chrome,args,{stdio:['ignore','pipe','pipe']});
-      let output='',stderr='',settled=false;
-      const finish=(error,value)=>{
-        if(settled)return;settled=true;clearTimeout(watchdog);
-        if(error)reject(error);else resolve(value);
-      };
-      const watchdog=setTimeout(()=>{
-        p.kill('SIGKILL');
-        finish(new Error(label+': Chrome timeout '+stderr.slice(-450)));
-      },25000);
-      p.stdout.on('data',x=>{output+=x.toString();if(output.length>6_000_000){p.kill('SIGKILL');finish(new Error(label+': oversize DOM output'));}});
-      p.stderr.on('data',x=>{stderr+=x.toString().slice(-3000);if(stderr.length>12000)stderr=stderr.slice(-12000);});
-      p.on('error',error=>finish(error));
-      p.on('close',code=>{
-        if(code!==0)finish(new Error(label+': Chrome exited '+code+' '+stderr.slice(-850)));
-        else finish(null,output);
-      });
-    });
-  } finally {rmSync(profile,{recursive:true,force:true});}
+  const [width,height]=size.split(',').map(Number);
+  return runChromeDom({
+    url,width,height,selector:label.includes('Private gate')?'#access-password':'.publicPage',
+    timeoutMs:20000,
+  });
 }
 await new Promise((resolve,reject)=>{
   server.once('error',reject);
