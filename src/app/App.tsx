@@ -1,5 +1,6 @@
 import { FormEvent, PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
+import useAiState from '../features/ai/useAiState';
 import CloudflareUsage from '../features/profile/CloudflareUsage';
 import { formatFileSize, formatReclaimableSpace, validateMediaMutationBatch } from '../services/media-utilities';
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
@@ -59,8 +60,8 @@ import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from '../features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation } from '../features/gallery/paths';
 import { buildAiQualityItems, suggestSimilarReviewPhoto } from '../features/ai/review-pure';
-import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldAiWorkToInterface, type AiSimilarGroup } from '../features/ai/visual-analysis';
-import { loadAiVisualCache, saveAiVisualCache, type AiVisualFingerprint } from '../features/ai/fingerprint-cache';
+import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldAiWorkToInterface } from '../features/ai/visual-analysis';
+import { saveAiVisualCache, type AiVisualFingerprint } from '../features/ai/fingerprint-cache';
 import { canSkipPreparedAutoPhotoSync } from '../features/offline/guard';
 import { canStartAutomaticOfflineSync } from '../features/offline/coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from '../features/media/native-video-cache-recovery';
@@ -276,33 +277,41 @@ export default function App() {
     duplicateScan, setDuplicateScan,
     duplicateKeepKeys, setDuplicateKeepKeys,
   } = useDuplicatesState();
-  const [showAiPanel, setShowAiPanel] = useState(false);
-  const [showSemanticSearch, setShowSemanticSearch] = useState(false);
-  // The semantic-search worker runs independently of the older AI scan state.
-  // Its flag must immediately block costly automatic cloud operations.
-  const semanticIndexingRef = useRef(false);
-  // Timers must see the latest view state, even before indexing begins.
-  const aiPanelOpenRef = useRef(false);
-  aiPanelOpenRef.current = showAiPanel;
-  // Preserve the full semantic-search session when opening a result's album.
-  // The component stays mounted but hidden; its AI worker pauses separately.
-  const [semanticSessionMounted, setSemanticSessionMounted] = useState(false);
-  const [aiFingerprints, setAiFingerprints] = useState<Record<string, AiVisualFingerprint>>(
-    () => loadAiVisualCache(),
-  );
-  const [aiSimilarGroups, setAiSimilarGroups] = useState<AiSimilarGroup[]>([]);
-  const [aiSimilarRefreshTick, setAiSimilarRefreshTick] = useState(0);
-  const [aiScanning, setAiScanning] = useState(false);
-  const [aiModuleRunning, setAiModuleRunning] = useState({ similar: false, quality: false });
-  const [aiScanMessage, setAiScanMessage] = useState('');
-  const [aiModuleMessages, setAiModuleMessages] = useState({ similar: '', quality: '' });
-  const [aiRunMode, setAiRunMode] = useState<'all' | 'similar' | 'quality' | null>(null);
-  const [aiExpandedModule, setAiExpandedModule] = useState<'duplicates' | 'similar' | 'quality' | null>(null);
-  const [aiReviewDetail, setAiReviewDetail] = useState<AiReviewDetailState | null>(null);
-  const [aiReviewSelectedKeys, setAiReviewSelectedKeys] = useState<string[]>([]);
-  const aiFingerprintRef = useRef<Record<string, AiVisualFingerprint>>(loadAiVisualCache());
-  const aiActiveModesRef = useRef<Set<'background' | 'all' | 'similar' | 'quality'>>(new Set());
-  const aiFullScanInFlightRef = useRef(false);
+  const {
+    showAiPanel,
+    setShowAiPanel,
+    showSemanticSearch,
+    setShowSemanticSearch,
+    semanticIndexingRef,
+    aiPanelOpenRef,
+    semanticSessionMounted,
+    setSemanticSessionMounted,
+    aiFingerprints,
+    setAiFingerprints,
+    aiSimilarGroups,
+    setAiSimilarGroups,
+    aiSimilarRefreshTick,
+    setAiSimilarRefreshTick,
+    aiScanning,
+    setAiScanning,
+    aiModuleRunning,
+    setAiModuleRunning,
+    aiScanMessage,
+    setAiScanMessage,
+    aiModuleMessages,
+    setAiModuleMessages,
+    aiRunMode,
+    setAiRunMode,
+    aiExpandedModule,
+    setAiExpandedModule,
+    aiReviewDetail,
+    setAiReviewDetail,
+    aiReviewSelectedKeys,
+    setAiReviewSelectedKeys,
+    aiFingerprintRef,
+    aiActiveModesRef,
+    aiFullScanInFlightRef,
+  } = useAiState<AiReviewDetailState>();
   // Mutations continue after closing or switching AI views. The set prevents
   // a second tap from sending the same file to the server twice.
   const mediaTrashPendingRef = useRef<Set<string>>(new Set());
