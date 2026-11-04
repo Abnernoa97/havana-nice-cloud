@@ -10,6 +10,7 @@ import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBoots
 import { dueAutoDriveAccounts } from '../features/drive/schedule';
 import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
 import { clearThumbnailManifest } from '../features/offline/thumbnails';
+import useOfflineStoragePersistence from '../features/offline/useOfflineStoragePersistence';
 import { shouldCloseViewerOnHistoryChange } from '../components/navigation/history';
 
 import GalleryAlbumTile from '../features/gallery/GalleryAlbumTile';
@@ -212,6 +213,11 @@ export default function App() {
   }, [auth?.authenticated, onlineCatalogVerified, offlineMode]);
 
   const [offlinePrefs, setOfflinePrefs] = useState<(OfflineSettings & {lastSyncedAt: string | null}) | null>(null);
+  // One best-effort persistence request on re-opening an already opted-in PWA.
+  // No data migration, cache deletion or additional sync pass.
+  const requestOfflinePersistence = useOfflineStoragePersistence(
+    auth?.authenticated === true && offlinePrefs?.enabled === true,
+  );
   const [offlineStats, setOfflineStats] = useState<OfflineProgress | null>(null);
   const [offlineSyncDetail, setOfflineSyncDetail] = useState<OfflineSyncProgress | null>(null);
   const [offlineNote, setOfflineNote] = useState('');
@@ -4623,9 +4629,9 @@ export default function App() {
     }
     try {
       await changeOfflineSettings({enabled: true});
-      // Best effort only: some Android WebViews deny persistent storage.
-      // The UI never promises retention if the platform refuses it.
-      void navigator.storage?.persist?.().catch(() => false);
+      // Preserve the original manual-enable request, but use the same
+      // once-per-session path as an already-enabled app reopening later.
+      requestOfflinePersistence();
       await loadPrivateData();
       await refreshOfflineOverview(mediaItems);
       setOfflineNote('Biblioteca offline activada. Pulsa Sincronizar para preparar tus fotos.');
