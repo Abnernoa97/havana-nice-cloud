@@ -109,6 +109,13 @@ export function auditReactGraph() {
       count(driveHook, /addEventListener\('pointerdown', noteInteraction/g) === 1 &&
       count(driveHook, /removeEventListener\('pointerdown', noteInteraction/g) === 1,
   };
+  if (existsSync(join(src, 'features/gallery/types.ts')) ||
+      !existsSync(join(src, 'services/folder-types.ts'))) {
+    failures.push('Shared gallery folder DTO must have a single canonical services owner');
+  }
+  if (crossFeature.some(edge => edge.endsWith('/gallery/types.ts'))) {
+    failures.push('Cross-feature consumer imports Gallery feature-internal DTO');
+  }
   if (existsSync(join(src, 'features/drive/types.ts')) ||
       !existsSync(join(src, 'services/drive-types.ts'))) {
     failures.push('Cross-feature Google Drive account DTO must be owned by shared services');

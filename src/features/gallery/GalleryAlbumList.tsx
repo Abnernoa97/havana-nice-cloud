@@ -1,5 +1,5 @@
 import type { PointerEventHandler, PointerEvent as ReactPointerEvent } from 'react';
-import type { FolderRecord } from './types';
+import type { FolderRecord } from '../../services/folder-types';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
 import GalleryAlbumTile from './GalleryAlbumTile';
 

@@ -1,4 +1,4 @@
-import type { FolderRecord } from './types';
+import type { FolderRecord } from '../../services/folder-types';
 
 /** Single existing selection-move sheet. Selection, history and network writes remain in App. */
 export default function MoveMediaSheet({

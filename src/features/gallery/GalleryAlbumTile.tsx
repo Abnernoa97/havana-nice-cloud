@@ -1,7 +1,7 @@
 import type { PointerEventHandler } from 'react';
 import GalleryThumbnail from './GalleryThumbnail';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
-import type { FolderRecord } from './types';
+import type { FolderRecord } from '../../services/folder-types';
 
 /** A real gallery album tile. Drag/order/history operations stay in the owning App. */
 export default function GalleryAlbumTile({

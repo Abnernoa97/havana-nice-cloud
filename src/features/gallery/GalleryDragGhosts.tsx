@@ -1,6 +1,6 @@
 import type { CSSProperties, Ref } from 'react';
 import GalleryThumbnail from './GalleryThumbnail';
-import type { FolderRecord } from './types';
+import type { FolderRecord } from '../../services/folder-types';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
 
 type Position = { x: number; y: number; offsetX: number; offsetY: number; width: number; };

@@ -23,7 +23,7 @@ import CloudStatus from '../components/common/CloudStatus';
 import GalleryPlusMenu from '../features/gallery/GalleryPlusMenu';
 import CreateFolderSheet from '../features/gallery/CreateFolderSheet';
 import DeleteMediaSheet from '../features/gallery/DeleteMediaSheet';
-import type { FolderRecord } from '../features/gallery/types';
+import type { FolderRecord } from '../services/folder-types';
 import GallerySearchBar from '../features/gallery/GallerySearchBar';
 import GalleryViewMenu from '../features/gallery/GalleryViewMenu';
 import ViewerPhotoSurface from '../features/viewer/ViewerPhotoSurface';

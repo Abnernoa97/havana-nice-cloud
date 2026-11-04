@@ -152,7 +152,10 @@ test('gallery search and Samsung One UI view controls have a single presentation
 
 test('album tile component has the sole gallery album card markup and event wiring', () => {
   const tile=read('src/features/gallery/GalleryAlbumTile.tsx');
-  const types=read('src/features/gallery/types.ts');
+  const types=read('src/services/folder-types.ts');
+  assert.equal(existsSync(resolve(root,'src/features/gallery/types.ts')),false);
+  assert.match(read('src/features/viewer/ViewerDetailsSheet.tsx'),/from '\.\.\/\.\.\/services\/folder-types'/);
+  assert.match(read('src/features/duplicates/DuplicatesScreen.tsx'),/from '\.\.\/\.\.\/services\/folder-types'/);
   assert.match(types,/export interface FolderRecord/);
   assert.doesNotMatch(main,/interface FolderRecord\s*\{/);
   assert.equal((read('src/features/gallery/GalleryAlbumList.tsx').match(/<GalleryAlbumTile\b/g)||[]).length,1);

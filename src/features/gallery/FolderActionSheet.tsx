@@ -1,4 +1,4 @@
-import type { FolderRecord } from './types';
+import type { FolderRecord } from '../../services/folder-types';
 import { formatFileSize } from '../../services/media-utilities';
 
 type FolderActionMode = 'details' | 'rename' | 'move' | 'delete';
