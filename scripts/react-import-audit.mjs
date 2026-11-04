@@ -162,6 +162,13 @@ export function auditReactGraph() {
   // There must be no direct feature-internal imports in any other feature.
   for (const edge of crossFeature)
     failures.push('Cross-feature internal dependency: ' + edge);
+  const ownedLifecycleHooks = [
+    'features/viewer/usePauseHiddenViewerVideo.ts',
+    'features/gallery/useDragTouchGuard.ts',
+    'features/profile/useInstallHelp.ts',
+  ];
+  for (const owner of ownedLifecycleHooks) if (!existsSync(join(src, owner)))
+    failures.push('Feature lifecycle owner missing: ' + owner);
   const sharedPhotoHook = join(src, 'hooks/useLocalPhotoReadAccess.ts');
   if (!existsSync(sharedPhotoHook)) failures.push('Missing real shared photo reader hook');
   else {

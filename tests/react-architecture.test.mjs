@@ -60,6 +60,30 @@ test('one real separated App and bootstrap retain 38 CSS imports, one root and o
   assert.equal((read('src/features/ai/visual-analysis.ts').match(/new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
 });
 
+test('one home composition delegates isolated effect/state lifecycles to actual owners', () => {
+  const video=read('src/features/viewer/usePauseHiddenViewerVideo.ts');
+  const drag=read('src/features/gallery/useDragTouchGuard.ts');
+  const install=read('src/features/profile/useInstallHelp.ts');
+  assert.match(main,/usePauseHiddenViewerVideo\(viewerVideoRefs\)/);
+  assert.match(video,/document\.addEventListener\('visibilitychange', pauseWhenHidden\)/);
+  assert.match(video,/document\.removeEventListener\('visibilitychange', pauseWhenHidden\)/);
+  assert.doesNotMatch(main,/const pauseWhenHidden =/);
+  assert.match(main,/useDragTouchGuard\(folderDragRef, mediaDragRef\)/);
+  assert.match(drag,/passive: false/);
+  assert.match(drag,/capture: true/);
+  assert.match(drag,/document\.removeEventListener\('touchmove', preventNativeScrollWhileDragging, true\)/);
+  assert.doesNotMatch(main,/const preventNativeScrollWhileDragging =/);
+  assert.match(main,/const \{ showInstallHelp, setShowInstallHelp \} = useInstallHelp\(\)/);
+  assert.match(install,/window\.addEventListener\('beforeinstallprompt', handleBeforeInstall\)/);
+  assert.match(install,/window\.removeEventListener\('beforeinstallprompt', handleBeforeInstall\)/);
+  assert.match(install,/window\.addEventListener\('appinstalled', handleInstalled\)/);
+  assert.match(install,/window\.removeEventListener\('appinstalled', handleInstalled\)/);
+  assert.match(install,/setShowInstallHelp\(false\)/);
+  assert.doesNotMatch(main,/const \[installPrompt, setInstallPrompt\]/);
+  assert.doesNotMatch(main,/const \[isInstalled, setIsInstalled\]/);
+  assert.doesNotMatch(main,/window\.addEventListener\('beforeinstallprompt'/);
+});
+
 test('backend and native Android remain outside the React-only change', () => {
   assert.ok(existsSync(resolve(root, 'worker/index.ts')));
   assert.ok(existsSync(resolve(root, 'android/app/src/main/java/com/havananice/cloud/MainActivity.kt')));

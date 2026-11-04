@@ -32,6 +32,7 @@ import { ViewerTopBar, ViewerTimeline, ViewerBottomActions } from '../features/v
 import ViewerScreenFrame from '../features/viewer/ViewerScreenFrame';
 import ViewerDetailsSheet from '../features/viewer/ViewerDetailsSheet';
 import useViewerState from '../features/viewer/useViewerState';
+import usePauseHiddenViewerVideo from '../features/viewer/usePauseHiddenViewerVideo';
 import TrashMediaList from '../features/trash/TrashMediaList';
 import TrashViewer from '../features/trash/TrashViewer';
 import TrashPermanentSheet from '../features/trash/TrashPermanentSheet';
@@ -42,6 +43,7 @@ import ProfileLogoutCard from '../features/profile/ProfileLogoutCard';
 import OfflineProfileSection from '../features/offline/OfflineProfileSection';
 import DriveAccountsSection from '../features/drive/DriveAccountsSection';
 import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
+import useInstallHelp from '../features/profile/useInstallHelp';
 import DriveSyncRow from '../features/drive/DriveSyncRow';
 import type { GoogleAccount } from '../services/drive-types';
 import DuplicatesScreen from '../features/duplicates/DuplicatesScreen';
@@ -50,6 +52,7 @@ import type { MediaRecord, LocalThumbnailPermission } from '../services/media-ty
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/gallery/drag-order';
 import { renderFolderDragFrame, renderMediaDragFrame } from '../features/gallery/drag-runtime';
 import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDragGhosts';
+import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from '../features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation } from '../features/gallery/paths';
 import { buildAiQualityItems, suggestSimilarReviewPhoto } from '../features/ai/review-pure';
@@ -75,11 +78,6 @@ interface AuthStatus {
 
 interface GoogleStatus {
   configured: boolean;
-}
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt(): Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
 interface NativeUploadStatus {
@@ -367,16 +365,8 @@ export default function App() {
   useEffect(() => installCloudDiagnostics(), []);
   // Passive resource timings do not trigger any gallery or backend requests.
   useEffect(() => observeGalleryMediaResources(), []);
-  // Pausing hidden WebView videos prevents decoding and audio work in the
-  // background; playback remains user-controlled on returning to the app.
-  useEffect(() => {
-    const pauseWhenHidden = () => {
-      if (document.visibilityState !== 'hidden') return;
-      Object.values(viewerVideoRefs.current).forEach((video) => video?.pause());
-    };
-    document.addEventListener('visibilitychange', pauseWhenHidden);
-    return () => document.removeEventListener('visibilitychange', pauseWhenHidden);
-  }, []);
+  // One viewer-owned listener; no parallel listener in App.
+  usePauseHiddenViewerVideo(viewerVideoRefs);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
   const [driveSyncing, setDriveSyncing] = useState(false);
@@ -390,11 +380,7 @@ export default function App() {
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadMessage, setUploadMessage] = useState('');
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(
-    window.matchMedia('(display-mode: standalone)').matches,
-  );
-  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const { showInstallHelp, setShowInstallHelp } = useInstallHelp();
   const [nativeUploadStatus, setNativeUploadStatus] = useState<NativeUploadStatus | null>(null);
   const [nativeVideoDiagnostic, setNativeVideoDiagnostic] = useState<string | null>(null);
   const [viewDensity, setViewDensity] = useState<0 | 1 | 2 | 3>(2);
@@ -464,21 +450,8 @@ export default function App() {
   const quotaLastRefreshRef = useRef(0);
   const nativeUploadProgressRef = useRef<{ current: number; completed: boolean } | null>(null);
 
-  useEffect(() => {
-    const preventNativeScrollWhileDragging = (event: TouchEvent) => {
-      if (!folderDragRef.current && !mediaDragRef.current) return;
-      event.preventDefault();
-    };
-
-    document.addEventListener('touchmove', preventNativeScrollWhileDragging, {
-      passive: false,
-      capture: true,
-    });
-
-    return () => {
-      document.removeEventListener('touchmove', preventNativeScrollWhileDragging, true);
-    };
-  }, []);
+  // Preserve the one document-level drag scroll guard in its gallery owner.
+  useDragTouchGuard(folderDragRef, mediaDragRef);
 
   const loadTrashItems = useCallback(async () => {
     const readVersion = ++trashReadVersionRef.current;
@@ -1708,20 +1681,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const handleBeforeInstall = (event: Event) => {
-      event.preventDefault();
-      setInstallPrompt(event as BeforeInstallPromptEvent);
-    };
-
-    const handleInstalled = () => {
-      setInstallPrompt(null);
-      setIsInstalled(true);
-      setShowInstallHelp(false);
-    };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-    window.addEventListener('appinstalled', handleInstalled);
-
     void (async () => {
       // Render the already verified phone catalog IMMEDIATELY, whether
       // Android reports Wi-Fi or not. Authentication is then checked silently.
@@ -1823,11 +1782,6 @@ export default function App() {
         setAuth({ configured: true, authenticated: false });
       }
     })();
-
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
-      window.removeEventListener('appinstalled', handleInstalled);
-    };
   }, [loadPrivateData]);
 
   useEffect(() => {
