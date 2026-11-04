@@ -42,6 +42,7 @@ const cssPaths = [
   'src/styles/drive/setup.css',
   'src/styles/offline/profile.css',
   'src/styles/gallery/one-ui.css',
+  'src/styles/media/one-ui-viewer-feedback.css',
   'src/styles/ai/review.css',
 ];
 
@@ -366,6 +367,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     './styles/drive/setup.css',
     './styles/offline/profile.css',
     './styles/gallery/one-ui.css',
+    './styles/media/one-ui-viewer-feedback.css',
     './styles/ai/review.css',
   ], 'Vite must load these CSS files in their original cascade order');
 });
@@ -373,12 +375,16 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
 test('One UI touch, reduced motion, offline controls and AI review styles remain in their original sections', () => {
   const offline = read('src/styles/offline/profile.css');
   const gallery = read('src/styles/gallery/one-ui.css');
+  const viewerOneUI = read('src/styles/media/one-ui-viewer-feedback.css');
   const ai = read('src/styles/ai/review.css');
   assert.ok(offline.startsWith('/* HAVANA CLOUD 2 — Smart Offline Sync'));
   assert.match(offline, /\.hnOfflineCard/);
   assert.match(gallery, /@keyframes hnOneUiMenuAppear/);
   assert.match(gallery, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(gallery, /\.mediaViewerScreen/);
+  assert.match(gallery, /\.mediaViewerScreen/); // Accessibility reduced-motion exception remains in its original cascade position.
+  assert.match(viewerOneUI, /\.mediaViewerScreen \.viewerClose/);
+  assert.match(viewerOneUI, /:focus-visible/);
+  assert.match(viewerOneUI, /@media \(prefers-reduced-motion: reduce\)/);
   assert.ok(ai.startsWith('/* HAVANA CLOUD 3 — IA One UI'));
   assert.match(ai, /\.aiSimilarSuggestion/);
   assert.match(ai, /\.aiReviewPrimary \.aiSuggestedBadge/);
@@ -536,6 +542,14 @@ test('Gallery list and trash storage clarity are separated without changing sour
     'Keep the exact pre-split cascade order even while storing trash rules in trash/');
 });
 
+test('Viewer-specific One UI controls moved into media without changing source cascade', () => {
+  const gallery = read('src/styles/gallery/one-ui.css');
+  const media = read('src/styles/media/one-ui-viewer-feedback.css');
+  assert.doesNotMatch(gallery, /\.mediaViewerScreen \.viewerClose/);
+  assert.match(media, /\.mediaViewerScreen \.viewerClose/);
+  assert.ok(cssPaths.indexOf('src/styles/media/one-ui-viewer-feedback.css') === cssPaths.indexOf('src/styles/gallery/one-ui.css') + 1);
+});
+
 test('Every CSS file imported by the PWA exists exactly once and only from the recorded source order', () => {
   const main = read('src/main.tsx');
   const imported = [...main.matchAll(/^import '\.\/([^']+\.css)';$/gm)].map(m => 'src/' + m[1]);
@@ -547,7 +561,7 @@ test('Every CSS file imported by the PWA exists exactly once and only from the r
 test('CSS ownership inventory covers every stylesheet without treating dynamic classes as unused', () => {
   const report = auditCssSources();
   assert.ok(report.runtimeSourceCount >= 45, 'Audit must scan all runtime source trees');
-  assert.equal(report.cssFileCount, 41, 'All 40 prior sheets plus the deliberate gallery/trash split must be inventoried');
+  assert.equal(report.cssFileCount, 42, 'Both owner-specific splits retain every source declaration in 42 sheets');
   assert.equal(report.importedCssCount, report.cssFileCount, 'Every stylesheet must have a consumer');
   assert.deepEqual(report.unreferencedCssFiles, [], 'No unused CSS modules should be left behind');
   assert.deepEqual(report.missingReferencedCssFiles, [], 'Every referenced stylesheet must exist');
