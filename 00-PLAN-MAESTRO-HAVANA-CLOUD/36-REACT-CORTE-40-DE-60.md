@@ -50,3 +50,10 @@ Algunos módulos activos independientes siguen en raíz hasta que sus dependenci
 Queda por comprobar en Samsung, PWA iPhone y navegador: inicio de sesión, regreso único y navegación; galería en cuatro tamaños, selección y búsqueda; arrastrar/soltar y agrupación; video/foto, zoom, duración, scroll-snap; Papelera/restaurar/borrado; Duplicados, IA, Drive/OAuth/sincronización; almacenamiento offline en modo avión y retención 24/48/72 horas. La reversión a Worker 497 está identificada y disponible en Cloudflare; confirmar las pruebas físicas antes de dar por aprobada la versión.
 
 **Próximos pasos técnicos:** extraer efectos/estado con un solo dueño, auditar ciclos y listeners/importaciones, y comparar rendimiento real. Los hitos 25, 30, 35 y 40 que dependen de pruebas físicas permanecen sin marcar.
+
+## Registro de QA inicial tras publicar Worker 523
+
+- **04 de noviembre de 2026:** el propietario informó **«Todo bien»** tras recibir la instrucción de abrir la app publicada y revisar su funcionamiento. **Resultado reportado: satisfactorio, sin incidencias comunicadas.**
+- **Alcance preciso:** no se identificó el dispositivo concreto ni se aportaron resultados individualizados de cada función. No atribuir esta confirmación simultáneamente a Samsung, iPhone y navegador.
+- **Estado:** mantener **Worker 523 activo** y la versión **497 identificada como rollback**. Sin cambios de backend, Android ni datos offline.
+- **QA todavía abierta:** pruebas específicas por dispositivo, verificaciones en modo avión, persistencia de caché durante 24/48/72 horas, navegación y módulos sensibles; no marcar los pasos de QA física 25/30/35/40 como 100 % completados por un único «Todo bien».
