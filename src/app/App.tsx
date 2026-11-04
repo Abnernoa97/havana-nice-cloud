@@ -212,6 +212,7 @@ export default function App() {
   }, [auth?.authenticated, onlineCatalogVerified, offlineMode]);
 
   const {
+    refreshOfflineOverview,
     requestOfflinePersistence,
     offlinePrefs,
     setOfflinePrefs,
@@ -4375,17 +4376,6 @@ export default function App() {
     googleAccounts,
     driveSyncing,
   ]);
-
-  const refreshOfflineOverview = useCallback(async (items: MediaRecord[]) => {
-    try {
-      const settings = await offlineSettings();
-      setOfflinePrefs(settings);
-      const state = await offlineProgress(items);
-      setOfflineStats(state);
-    } catch {
-      setOfflineNote('El almacenamiento offline no está disponible en este dispositivo.');
-    }
-  }, []);
 
   async function synchronizeOfflinePhotos(automatic = false) {
     if ((automatic && (
