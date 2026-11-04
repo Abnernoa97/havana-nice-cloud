@@ -684,9 +684,12 @@ test('Plus menu and gallery view menu use one canonical block only for identical
   const source = read('src/styles/gallery/interactions.css');
   assert.equal(source.split('.fabMenu button,\n.galleryViewMenu button {').length, 2);
   for (const declaration of ["border: 0 !important;","background: transparent !important;","font-family: inherit !important;","font-weight: 500 !important;","letter-spacing: 0 !important;"]) assert.ok(source.includes(declaration), declaration);
-  assert.ok(!source.match(/\.fabMenu button \{[\s\S]*?background: transparent !important/),
+  const plusBody = source.match(/\.fabMenu button \{([^}]*)\}/)?.[1];
+  const viewBody = source.match(/\.galleryViewMenu button \{([^}]*)\}/)?.[1];
+  assert.ok(plusBody && viewBody, 'Both owner-specific button rules must remain');
+  assert.ok(!plusBody.includes('background: transparent !important;'),
     'Shared background property should not be duplicated in the Plus menu body');
-  assert.ok(!source.match(/\.galleryViewMenu button \{[\s\S]*?font-family: inherit !important/),
+  assert.ok(!viewBody.includes('font-family: inherit !important;'),
     'Shared typography property should not be duplicated in the gallery menu body');
   assert.ok(historicMenuButtons(source).includes('background: transparent !important;'));
 });
