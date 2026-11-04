@@ -109,6 +109,10 @@ export function auditReactGraph() {
       count(driveHook, /addEventListener\('pointerdown', noteInteraction/g) === 1 &&
       count(driveHook, /removeEventListener\('pointerdown', noteInteraction/g) === 1,
   };
+  if (existsSync(join(src, 'catalog-conditional-version.ts')) ||
+      !existsSync(join(src, 'services/catalog-conditional-version.ts'))) {
+    failures.push('Conditional catalog read contract must have one canonical shared service owner');
+  }
   if (existsSync(join(src, 'features/gallery/types.ts')) ||
       !existsSync(join(src, 'services/folder-types.ts'))) {
     failures.push('Shared gallery folder DTO must have a single canonical services owner');

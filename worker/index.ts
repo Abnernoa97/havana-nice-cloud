@@ -3,7 +3,7 @@ import { readCloudflareUsage } from './cloudflare-usage';
 import {HAVANA_APP_MEDIA_PREFIX,summarizeHavanaAppAssets} from './havana-v2-app-space';
 import { googleQuotaChanged } from './account-quota';
 import { DriveRunSnapshotCache } from './drive-run-cache';
-import { clientHasCurrentCatalogVersion } from '../src/catalog-conditional-version';
+import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 
 interface StoredGoogleAccount {
   id: string;

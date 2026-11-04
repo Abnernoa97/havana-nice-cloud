@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
 
-const helperSource = readFileSync(new URL('../src/catalog-conditional-version.ts', import.meta.url), 'utf8');
+const helperSource = readFileSync(new URL('../src/services/catalog-conditional-version.ts', import.meta.url), 'utf8');
 const helperJs = stripTypeScriptTypes(helperSource, { mode: 'strip' });
 const { catalogVersionRequestHeaders, clientHasCurrentCatalogVersion, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } =
   await import('data:text/javascript;base64,' + Buffer.from(helperJs).toString('base64'));
@@ -40,7 +40,7 @@ test('version mismatch does not skip reloading the authoritative full catalog', 
 test('fallback changes neither authentication nor user content nor local photo cache', () => {
   const worker = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8');
   const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
-  assert.ok(worker.includes("import { clientHasCurrentCatalogVersion } from '../src/catalog-conditional-version';"));
+  assert.ok(worker.includes("import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';"));
   assert.ok(worker.includes("if (clientHasCurrentCatalogVersion(request.headers, etag)) {"));
   assert.ok(worker.includes('if (!authenticated) {'));
   assert.ok(main.includes("headers: catalogVersionRequestHeaders(verifiedLocalCatalog?.etag)"));
@@ -254,7 +254,7 @@ test('startup and offline failure recovery use the same structural validation',(
   assert.match(main,/if \(cached && hasReadableCatalogShape\(cached\)\) \{\s*liveCatalogRef\.current = previous;/);
   assert.match(main,/if \(!cached \|\| !hasReadableCatalogShape\(cached\) \|\| !isLatestRead\(\)\) return;/);
   assert.match(main,/if \(cached && hasReadableCatalogShape\(cached\)\) \{\s*setAuth\(\{configured: true, authenticated: true\}\);/);
-  const source=readFileSync(new URL('../src/catalog-conditional-version.ts',import.meta.url),'utf8');
+  const source=readFileSync(new URL('../src/services/catalog-conditional-version.ts',import.meta.url),'utf8');
   assert.ok(source.includes('if (!hasReadableCatalogShape(payload)) return false;'));
   assert.ok(source.includes('const normalizedEtag ='));
   assert.ok(source.includes('proof.consistent !== true'));

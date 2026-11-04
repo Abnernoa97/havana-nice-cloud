@@ -6,7 +6,7 @@ import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPa
 import HavanaNiceAppProfile from '../features/profile/HavanaNiceAppProfile';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
-import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from '../catalog-conditional-version';
+import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from '../services/catalog-conditional-version';
 import { dueAutoDriveAccounts } from '../features/drive/schedule';
 import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
 import { clearThumbnailManifest } from '../features/offline/thumbnails';
