@@ -259,3 +259,6 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - La búsqueda mantiene `autoFocus`, texto, borrado y etiqueta accesible; el menú conserva las cuatro vistas Samsung One UI, capa para cerrar y selección activa.
 - Prueba de arquitectura ampliada para evitar que estos controles vuelvan a `main.tsx`.
 - **El contador se mantiene 22/60**: el paso 22 exige también extraer álbumes, cuadrícula y tarjetas, aún pendientes. No se publica Worker 497 por este trabajo intermedio.
+- **CI final comprobada:** [41786501166](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41786501166), commit [d6d2d7a](https://github.com/Abnernoa97/havana-nice-cloud/commit/d6d2d7a047f346330c1fd085f83e8d251147debc), **2/2 SUCCESS, 72/72 pruebas PWA**. El callback del menú usa la unión exacta de densidades `0 | 1 | 2 | 3`, sin ampliar el tipo de estado.
+- **Build sin despliegue:** CSS `index-C_0pl5JT.css` con el hash conservado; JS `index-BspF341k.js` regenerado por extracción modular. `src/main.tsx` ahora tiene **8,323 líneas** (antes 8,345).
+
