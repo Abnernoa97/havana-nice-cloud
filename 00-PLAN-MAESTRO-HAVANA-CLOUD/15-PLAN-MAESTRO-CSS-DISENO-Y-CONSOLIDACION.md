@@ -2,7 +2,7 @@
 
 **Proyecto:** `Abnernoa97/havana-nice-cloud` · rama activa `main`  
 **Creado:** 3 de noviembre de 2026 (hora de México)  
-**Estado:** Plan de acción definido; **30/60 pasos de implementación verificados**.  
+**Estado:** Plan de acción definido; **40/60 pasos de implementación verificados**.  
 **Ámbito:** arquitectura visual y CSS; **ningún CSS ha sido modificado, movido, borrado ni publicado por este documento**.
 
 ## Objetivo no negociable
@@ -110,6 +110,19 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - **Pruebas físicas pendientes:** confirmar galería, visor, Android Atrás, perfil, papelera, IA, Drive, Smart Offline Sync, modo avión y regreso de conexión en Samsung, iPhone PWA y computadora. Sin borrar cachés, fotos ni APK.
 - **Siguiente corte 040/060:** abordar consolidación de selectores cruzados y capas de galería solo con equivalencia computada y física. **No declarar resuelta la retención offline de 24/48/72 horas**.
 
+## Cuarto corte técnico · CSS 40/60 · Worker 474 publicado
+
+- **Diez nuevos pasos verificados**: 33, 44, 46, 47, 49, 50, 51, 52, 55, 58. **Avance total 40/60**; pendientes de limpieza funcional profunda y QA físico no se consideran terminados.
+- **Trabajo real:** `gallery/list-trash.css` fue dividido byte a byte en `gallery/list.css` + `trash/storage-clarity.css`; `gallery/one-ui.css` separó el bloque de controles de visor en `media/one-ui-viewer-feedback.css`. Ambos grupos se importan consecutivamente en su posición original.
+- **42 CSS físicos** = 41 internos organizados en 10 carpetas + 1 CSS público `public/cloud-info.css` utilizado por About/Privacy/Terms. El número aumenta por dos separaciones, **no por duplicar estilos**.
+- **Compilación idéntica:** Vite emitió exactamente `index-BstTrmfe.css` tanto antes (Worker 470) como después (Worker 474), **139.29 KB / 24.91 KB gzip**; misma identidad del CSS construido.
+- **QA [41766229915](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41766229915)**: dos jobs SUCCESS, 56 casos de regresión PWA, prueba histórica offline/Drive/Worker, Chrome sintético en 500/820/1280 px y movimiento reducido; se validan galería, papelera, perfil, visor, IA y panel offline.
+- **Publicación confirmada:** Cloudflare Worker **474 100 %**, deployment `d697eab5-0c1a-4175-a110-257863883298` (2026-11-04T03:21:02Z); build de commit `c3b242a53e6abe5343c573d8ba44d90fbee7c66f`. Script backend, Durable Object, bindings y configuración idénticos a 470.
+- **Recuperación:** Worker **470** `2dc55d40-f3d3-44f5-9e4c-345ae727266a` permanece disponible.
+- **Pendiente imprescindible:** prueba física Samsung/Android 1.1.13, iPhone PWA y computadora; comportamiento offline 24/48/72 h. No se declara cierre visual ni se borra caché.
+- [Informe técnico de la fase 40](22-CORTE-40-SEPARACION-GALERIA-MEDIA-PAPELERA.md) documenta excepciones y criterios de paro.
+- **Próximo corte 50/60**: consolidación comprobada de reglas efectivamente obsoletas de `core-polish-02/03` y One UI, priorizando comportamiento real y cero parches.
+
 ## Checklist de ejecución (60 pasos)
 
 ## FASE 01 · Base, alcance y protección
@@ -164,7 +177,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 
 - [x] **31.** Reubicar detalles, miniaturas y reglas de presentación en `media/`.
 - [ ] **32.** Consolidar visor, swipe, zoom y overlays sin perder diferencias funcionales.
-- [ ] **33.** Clasificar las reglas compartidas por galería y papelera según su pantalla propietaria.
+- [x] **33.** Clasificar las reglas compartidas por galería y papelera según su pantalla propietaria.
 - [ ] **34.** Comprobar videos, pantalla completa, botones de regreso y estados sin conexión.
 - [ ] **35.** Comparar capturas y estilos computados de cada visor antes/después.
 
@@ -181,30 +194,30 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - [x] **41.** Mover cada módulo al destino asignado en `styles/` mediante lotes pequeños.
 - [x] **42.** Actualizar los imports y consumidores reales sin provocar archivos huérfanos.
 - [x] **43.** Conservar el orden efectivo de cascada o demostrar paridad computada tras ajustarlo.
-- [ ] **44.** Retirar físicamente las reglas y rutas antiguas que ya fueron reemplazadas.
+- [x] **44.** Retirar físicamente las reglas y rutas antiguas que ya fueron reemplazadas.
 - [ ] **45.** No mantener copias CSS viejas ni hojas de sobreescritura como solución permanente.
 
 ## FASE 10 · Optimización medible
 
-- [ ] **46.** Medir bytes y gzip del CSS generado, reglas activas y número de imports iniciales.
-- [ ] **47.** Contabilizar `!important`, selectores cruzados y duplicaciones funcionales confirmadas.
+- [x] **46.** Medir bytes y gzip del CSS generado, reglas activas y número de imports iniciales.
+- [x] **47.** Contabilizar `!important`, selectores cruzados y duplicaciones funcionales confirmadas.
 - [ ] **48.** Evaluar estilos computados, recalculado y efectos de animaciones sin confundir archivos con lentitud.
-- [ ] **49.** Documentar qué se redujo, qué se conservó y por qué aumentó cualquier tamaño.
-- [ ] **50.** Dejar guía de estilo para evitar volver a introducir capas `polish/fix`.
+- [x] **49.** Documentar qué se redujo, qué se conservó y por qué aumentó cualquier tamaño.
+- [x] **50.** Dejar guía de estilo para evitar volver a introducir capas `polish/fix`.
 
 ## FASE 11 · QA y regresiones
 
-- [ ] **51.** Ejecutar `tests/css-source-order.test.mjs` y `scripts/css-audit.mjs`.
-- [ ] **52.** Ejecutar `scripts/css-browser-qa.mjs` con estados de galería, perfil, papelera, IA y offline.
+- [x] **51.** Ejecutar `tests/css-source-order.test.mjs` y `scripts/css-audit.mjs`.
+- [x] **52.** Ejecutar `scripts/css-browser-qa.mjs` con estados de galería, perfil, papelera, IA y offline.
 - [ ] **53.** Comparar móvil y escritorio en 360, 390, 414, 500, 820 y 1280 px, y horizontal.
 - [ ] **54.** Validar foco, contraste, zoom, movimiento reducido, overlays y gestos reales.
-- [ ] **55.** Exigir ambos trabajos del CI aprobados; no relajar pruebas para que el cambio pase.
+- [x] **55.** Exigir ambos trabajos del CI aprobados; no relajar pruebas para que el cambio pase.
 
 ## FASE 12 · Publicación, certificación y documentación
 
 - [ ] **56.** Comprobar Samsung, iPhone PWA y computadora sin borrar cachés ni reinstalar.
 - [ ] **57.** Verificar modo avión, fotos ya guardadas y reconexión para evitar regresiones del paquete A–F.
-- [ ] **58.** Registrar SHA, build, versión Cloudflare y rollback; publicar solo lote validado y autorizado.
+- [x] **58.** Registrar SHA, build, versión Cloudflare y rollback; publicar solo lote validado y autorizado.
 - [ ] **59.** Actualizar los documentos 09/10/11 y el tablero con mapa CSS final y registro de eliminaciones.
 - [ ] **60.** Cerrar al 100 % únicamente con inventario completo, cero duplicación funcional demostrada pendiente y aceptación física.
 
