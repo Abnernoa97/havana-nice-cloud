@@ -1,5 +1,15 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## PUBLICACIÓN CSS 20/60 · HAVANA CLOUD 469
+
+- **Worker 469 activo al 100 %**, deployment Cloudflare `34ff4efe-b41a-406f-8b9f-354ca091ef52` (2026-11-04T02:53:50Z). Revisado nuevamente tras publicar.
+- Versión fuente compilada **`583f57e474869711eb67ea177f4bb7c9a500dc7c`**, GitHub Actions [41763351583](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41763351583) **2/2 aprobado**, Cloudflare build `success`.
+- **Backend script.etag, siete bindings, DO, versión de compatibilidad y enrutamiento de assets** idénticos a Worker 465. **Rollback: Worker 465** `66d02923-7339-40a1-b86c-a9759310c458`.
+- CSS: 39 hojas internas en 10 carpetas + recurso público estático `/cloud-info.css`, usado en About / Privacy / Terms; 40 CSS en total. Los 25 movimientos conservan exactamente los blobs originales, sin eliminar declaraciones ni rediseñar.
+- **QA real en Samsung, iPhone PWA y escritorio aún pendiente**: comprobar sesiones, álbumes, fotos, videos, perfil, papelera, IA, Drive, Smart Offline Sync y modo avión/reconexión. No borrar datos o caché ni instalar APK.
+- **Siguiente corte: 30/60 pasos**. La verdadera consolidación de declaraciones repetidas aún falta; no atribuir eliminación de CSS obsoleto al traslado.
+
+
 ## NUEVO PLAN DE CONSOLIDACIÓN CSS · 60 PASOS · 2026-11-03 (México)
 
 El propietario autorizó **planificar** una organización definitiva de los 40 CSS, por carpetas `base/gallery/profile/trash/media/ai/duplicates/offline/drive/public`, eliminación de duplicaciones solo demostradas y paridad visual. El registro ejecutable y checklist se encuentra en **[15 · Plan Maestro CSS/Diseño — 60 pasos](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md)**. **0/60 pasos de implementación cerrados al crear el plan; no se modificaron CSS ni producción.** La versión de referencia es Worker 464; mantener separada la validación de retención offline 24/48/72 horas. Las entradas históricas siguientes reflejan el estado de sus fechas, no el estado productivo actual.
