@@ -532,5 +532,5 @@ test('media formatters and mutation acknowledgements have one shared service own
     assert.match(source, new RegExp('export function '+item+'\\('));
   }
   assert.ok(main.includes("from '../services/media-utilities'"));
-  assert.doesNotMatch(source, /\\bfetch\\(|\\blocalStorage\\b|\\bindexedDB\\b|new Worker\\(/);
+  assert.doesNotMatch(source, /\bfetch\(|\blocalStorage\b|\bindexedDB\b|new Worker\(/);
 });
