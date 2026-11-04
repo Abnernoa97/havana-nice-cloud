@@ -2,7 +2,7 @@
 
 **Proyecto:** `Abnernoa97/havana-nice-cloud` · rama activa `main`  
 **Creado:** 3 de noviembre de 2026 (hora de México)  
-**Estado:** Plan de acción definido; **40/60 pasos de implementación verificados**.  
+**Estado:** Plan de acción definido; **44/60 pasos de implementación verificados**.  
 **Ámbito:** arquitectura visual y CSS; **ningún CSS ha sido modificado, movido, borrado ni publicado por este documento**.
 
 ## Objetivo no negociable
@@ -123,6 +123,15 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - [Informe técnico de la fase 40](22-CORTE-40-SEPARACION-GALERIA-MEDIA-PAPELERA.md) documenta excepciones y criterios de paro.
 - **Próximo corte 50/60**: consolidación comprobada de reglas efectivamente obsoletas de `core-polish-02/03` y One UI, priorizando comportamiento real y cero parches.
 
+## Bloque CSS 041–050 en ejecución — 44/60 verificados
+
+- **Pasos nuevos cerrados con evidencia:** 27 (generaciones `core-polish-02/03` consolidadas y redundancias retiradas; la propiedad One UI del visor ya se separó), 48 (diagnóstico sintético de estilo/layout, CSS calculado y movimiento reducido), 53 (matriz 360–1280 px + 850×390 horizontal), 59 (actualizados documentos históricos 09/10/11 y tablero).
+- **Trabajo en `main` sin publicar:** sustituidos los dos `core-polish` por `gallery/proportions.css` y retirados cuatro bloques históricos, con referencia de checksum de la versión aprobada solo en pruebas. **41 CSS físicos** (40 en 10 carpetas + 1 público), **37 imports CSS PWA** y ninguna copia de CSS físicamente idéntica.
+- **Métricas comprobadas:** CSS Vite **139.29→137.97 KB**, gzip **24.91→24.81 KB**; `!important` **429→428**, reglas **1,683→1,664**, candidatos compartidos **138→124**, 72 con valores distintos. No afirmar beneficios de velocidad en el teléfono sin mediciones reales.
+- **CI [41768851140](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41768851140): 2/2 SUCCESS**, 57 pruebas PWA y prueba sintética de visor, perfil, galería, papelera, IA, panel offline, breakpoints y movimiento reducido.
+- **Publicación actual sigue siendo Worker 474 al 100 %**. No publicar candidato de CSS antes de completar **50/60** pasos verdaderamente verificados, CI final, comparación con backend/DO/bindings y rollback. [Reporte completo del avance 44/60](23-CONCLUSIONES-CSS-GALERIA-Y-QA-CORTE-50-EN-PREPARACION.md).
+- **Sin certificación física:** Samsung Android 1.1.13, iPhone PWA, fotos offline 24/48/72 h y visor/video reales siguen pendientes. **No marcar 18,19,21,23,25,30,32,34,35,45,54,56,57 ni 60 sin completar sus controles.**
+
 ## Checklist de ejecución (60 pasos)
 
 ## FASE 01 · Base, alcance y protección
@@ -168,7 +177,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 ## FASE 06 · Galería y One UI
 
 - [x] **26.** Reubicar CSS general de biblioteca y álbumes a `gallery/` conservando la cascada.
-- [ ] **27.** Consolidar solo reglas repetidas comprobadas en `core-polish-02/03` y One UI.
+- [x] **27.** Consolidar solo reglas repetidas comprobadas en `core-polish-02/03` y One UI.
 - [x] **28.** Organizar header, búsqueda y vistas Lista/Grande/Mediana/Pequeña por propietario.
 - [x] **29.** Organizar selección, carpetas, menús, drag/drop, movimientos y estados vacíos.
 - [ ] **30.** Verificar en Samsung que el diseño y gestos aprobados permanezcan exactamente iguales.
@@ -201,7 +210,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 
 - [x] **46.** Medir bytes y gzip del CSS generado, reglas activas y número de imports iniciales.
 - [x] **47.** Contabilizar `!important`, selectores cruzados y duplicaciones funcionales confirmadas.
-- [ ] **48.** Evaluar estilos computados, recalculado y efectos de animaciones sin confundir archivos con lentitud.
+- [x] **48.** Evaluar estilos computados, recalculado y efectos de animaciones sin confundir archivos con lentitud.
 - [x] **49.** Documentar qué se redujo, qué se conservó y por qué aumentó cualquier tamaño.
 - [x] **50.** Dejar guía de estilo para evitar volver a introducir capas `polish/fix`.
 
@@ -209,7 +218,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 
 - [x] **51.** Ejecutar `tests/css-source-order.test.mjs` y `scripts/css-audit.mjs`.
 - [x] **52.** Ejecutar `scripts/css-browser-qa.mjs` con estados de galería, perfil, papelera, IA y offline.
-- [ ] **53.** Comparar móvil y escritorio en 360, 390, 414, 500, 820 y 1280 px, y horizontal.
+- [x] **53.** Comparar móvil y escritorio en 360, 390, 414, 500, 820 y 1280 px, y horizontal.
 - [ ] **54.** Validar foco, contraste, zoom, movimiento reducido, overlays y gestos reales.
 - [x] **55.** Exigir ambos trabajos del CI aprobados; no relajar pruebas para que el cambio pase.
 
@@ -218,7 +227,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - [ ] **56.** Comprobar Samsung, iPhone PWA y computadora sin borrar cachés ni reinstalar.
 - [ ] **57.** Verificar modo avión, fotos ya guardadas y reconexión para evitar regresiones del paquete A–F.
 - [x] **58.** Registrar SHA, build, versión Cloudflare y rollback; publicar solo lote validado y autorizado.
-- [ ] **59.** Actualizar los documentos 09/10/11 y el tablero con mapa CSS final y registro de eliminaciones.
+- [x] **59.** Actualizar los documentos 09/10/11 y el tablero con mapa CSS final y registro de eliminaciones.
 - [ ] **60.** Cerrar al 100 % únicamente con inventario completo, cero duplicación funcional demostrada pendiente y aceptación física.
 
 ## Puerta de calidad obligatoria por lote
