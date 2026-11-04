@@ -523,9 +523,13 @@ test('CSS ownership inventory covers every stylesheet without treating dynamic c
   assert.deepEqual(report.missingReferencedCssFiles, [], 'Every referenced stylesheet must exist');
   assert.deepEqual(report.repeatedImportsWithinOneFile, [], 'No file should import the same CSS twice');
   assert.ok(report.uniqueClasses > 150, 'Do not silently skip actual CSS selectors');
+  assert.ok(report.selectorRuleCount > 550, 'The CSS audit must enumerate complete selector rules');
+  assert.ok(report.repeatedSelectors.length > 15, 'Cross-file selector candidates must be visible');
+  assert.ok(report.repeatedSelectors.some(x => x.differingValues.length), 'Actual CSS precedence differences must remain detectable');
   console.log('# Read-only CSS inventory: ' + report.cssFileCount + ' sheets, ' +
     report.runtimeSourceCount + ' runtime files, ' +
     report.uniqueClasses + ' distinct classes, ' + report.importantOverrides +
-    ' important overrides; ' + report.potentialOrphans.length +
+    ' important overrides; ' + report.selectorRuleCount + ' rules, ' +
+    report.repeatedSelectors.length + ' shared-selector candidates; ' + report.potentialOrphans.length +
     ' names flagged for review only. No automatic selector deletions.');
 });

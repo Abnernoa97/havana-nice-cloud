@@ -64,6 +64,105 @@ function classSelectors(css) {
   return classes;
 }
 
+
+// Read-only candidate inventory. CSS selectors and nested scopes are walked
+// without rewriting them; repeated selectors are NOT automatically redundant.
+function splitSelectorList(header) {
+  const parts = [];
+  let start = 0, depth = 0, bracket = 0, quote = null;
+  for (let i = 0; i < header.length; i++) {
+    const ch = header[i];
+    if (quote) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    else if (ch === '[') bracket++;
+    else if (ch === ']') bracket--;
+    else if (ch === ',' && depth === 0 && bracket === 0) {
+      parts.push(header.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(header.slice(start).trim());
+  return parts.filter(Boolean);
+}
+
+function declaredRules(file, css) {
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [], stack = [];
+  let start = 0, quote = null;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (quote) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === '{') {
+      const header = src.slice(start, i).trim();
+      const scope = stack.filter(x => x.header.startsWith('@')).map(x => x.header).join(' && ');
+      stack.push({ header, opened: i, scope });
+      start = i + 1;
+    } else if (ch === '}') {
+      const rule = stack.pop();
+      if (rule && !rule.header.startsWith('@') &&
+          !stack.some(x => /@(?:-webkit-)?keyframes\b/i.test(x.header))) {
+        const body = src.slice(rule.opened + 1, i);
+        if (!body.includes('{')) {
+          const declarations = [...body.matchAll(/(?:^|;)\s*([-\w]+)\s*:\s*([^;{}]+)/g)]
+            .map(match => ({ property: match[1], value: match[2].trim().replace(/\s+/g, ' ') }));
+          for (const selector of splitSelectorList(rule.header)) {
+            if (declarations.length) rules.push({ file, selector, scope: rule.scope, declarations });
+          }
+        }
+      }
+      start = i + 1;
+    } else if (ch === ';' && (!stack.length || stack[stack.length - 1].header.startsWith('@'))) {
+      start = i + 1;
+    }
+  }
+  return rules;
+}
+
+function repeatedSelectorCandidates(rules) {
+  const grouped = new Map();
+  for (const rule of rules) {
+    const key = rule.scope + '\0' + rule.selector;
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(rule);
+  }
+  const candidates = [];
+  for (const matches of grouped.values()) {
+    const files = [...new Set(matches.map(x => x.file))];
+    if (files.length < 2) continue;
+    const properties = new Map();
+    for (const rule of matches) for (const declaration of rule.declarations) {
+      if (!properties.has(declaration.property)) properties.set(declaration.property, []);
+      properties.get(declaration.property).push({ file: rule.file, value: declaration.value });
+    }
+    const sharedProperties = [...properties].filter(([, entries]) =>
+      new Set(entries.map(x => x.file)).size > 1);
+    const differingValues = sharedProperties.filter(([, entries]) =>
+      new Set(entries.map(x => x.value)).size > 1).map(([name]) => name);
+    candidates.push({
+      selector: matches[0].selector,
+      scope: matches[0].scope,
+      files,
+      sharedPropertyCount: sharedProperties.length,
+      differingValues,
+    });
+  }
+  return candidates.sort((a, b) =>
+    b.differingValues.length - a.differingValues.length ||
+    b.files.length - a.files.length ||
+    a.selector.localeCompare(b.selector));
+}
+
 export function auditCssSources() {
   const cssFiles = [...walk(join(root, 'src')), ...walk(join(root, 'public'))]
     .filter(path => path.endsWith('.css'));
@@ -89,9 +188,11 @@ export function auditCssSources() {
     !cssFiles.some(actual => nameFor(actual) === path)
   );
   const classFiles = new Map();
+  const selectorRules = [];
   const perModule = cssFiles.map(path => {
     const body = readFileSync(path, 'utf8');
     const classes = classSelectors(body);
+    selectorRules.push(...declaredRules(nameFor(path), body));
     for (const name of classes) {
       if (!classFiles.has(name)) classFiles.set(name, []);
       classFiles.get(name).push(nameFor(path));
@@ -121,6 +222,8 @@ export function auditCssSources() {
     unreferencedCssFiles,
     repeatedImportsWithinOneFile,
     potentialOrphans,
+    selectorRuleCount: selectorRules.length,
+    repeatedSelectors: repeatedSelectorCandidates(selectorRules),
     modules: perModule,
   };
 }
@@ -137,6 +240,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     missingReferencedCssFiles: report.missingReferencedCssFiles,
     unreferencedCssFiles: report.unreferencedCssFiles,
     potentialOrphansCount: report.potentialOrphans.length,
+    selectorRuleCount: report.selectorRuleCount,
+    sameScopeSharedSelectors: report.repeatedSelectors.length,
+    sameScopeConflictingSelectors: report.repeatedSelectors.filter(x => x.differingValues.length).length,
+    topSharedSelectorCandidates: report.repeatedSelectors.slice(0, 12),
     potentialOrphans: report.potentialOrphans.slice(0, 60),
     largestModules: report.modules.slice(0, 12),
   };
