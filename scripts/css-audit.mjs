@@ -202,6 +202,10 @@ function repeatedSelectorCandidates(rules) {
 export function auditCssSources() {
   const cssFiles = [...walk(join(root, 'src')), ...walk(join(root, 'public'))]
     .filter(path => path.endsWith('.css'));
+  const unownedCssFiles = cssFiles.map(nameFor).filter(path =>
+    !path.startsWith('src/styles/') && path !== 'public/cloud-info.css');
+  const obsoletePatchCssFiles = cssFiles.map(nameFor).filter(path =>
+    /(?:^|\/)(?:core-polish-\d+|polish-\d+|list-trash|fix-final(?:-[\w-]+)?|legacy-override(?:-[\w-]+)?)\.css$/i.test(path));
   const runtimeFiles = [
     ...walk(join(root, 'src')),
     ...walk(join(root, 'worker')),
@@ -253,6 +257,8 @@ export function auditCssSources() {
   return {
     cssFileCount: cssFiles.length,
     exactDuplicateCssGroups: [...filesByExactText.values()].filter(group => group.length > 1),
+    unownedCssFiles,
+    obsoletePatchCssFiles,
     runtimeSourceCount: runtimeFiles.length,
     totalCssLines: perModule.reduce((a, x) => a + x.lines, 0),
     uniqueClasses: classFiles.size,
@@ -310,6 +316,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const summary = {
     cssFileCount: report.cssFileCount,
     exactDuplicateCssGroups: report.exactDuplicateCssGroups,
+    unownedCssFiles: report.unownedCssFiles,
+    obsoletePatchCssFiles: report.obsoletePatchCssFiles,
     runtimeSourceCount: report.runtimeSourceCount,
     totalCssLines: report.totalCssLines,
     uniqueClasses: report.uniqueClasses,

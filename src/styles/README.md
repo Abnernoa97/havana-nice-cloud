@@ -109,3 +109,9 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 - `media/gallery-viewer.css` dejó de declarar dos veces `.photoSurface` y `.photoSurface.is-zoomed`. Las propiedades cursor, aislamiento, desbordamiento y `touch-action` ahora se definen juntas en el único bloque de cada estado.
 - `media/swipe-viewer.css` continúa como fuente del carrusel, scroll-snap y representación de video; `media/one-ui-viewer-feedback.css` conserva foco, controles y movimiento reducido. No se fusionan motores de video ni se cambia la lógica de gestos.
 - Chrome comprueba el CSS calculado de swipe normal y zoom activo, cursor, `touch-action`, ajuste de imagen y overlay. La aceptación física de gestos y reproducción todavía es una prueba distinta.
+
+## Lote 013 · Control permanente contra hojas duplicadas u obsoletas
+
+- El auditor de solo lectura inspecciona **cada CSS físico** y reporta `exactDuplicateCssGroups`, `unownedCssFiles` y `obsoletePatchCssFiles`.
+- Las pruebas exigen **cero copias idénticas**, **cero archivos fuera de propietarios**, **cero hojas `polish-0N` / `core-polish-N` / `fix-final` / `legacy-override`** y **cero imports huérfanos**. La excepción `public/cloud-info.css` está vinculada a páginas HTML públicas reales.
+- Este control certifica la **limpieza estructural de archivos**, no que los selectores compartidos restantes deban borrarse; los candidatos con prioridad/valores distintos permanecen marcados como investigar.

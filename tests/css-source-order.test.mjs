@@ -876,6 +876,11 @@ test('CSS ownership inventory covers every stylesheet without treating dynamic c
   assert.ok(report.repeatedSelectors.some(x => x.status === 'conservar'), 'Additive declarations stay classified as nonduplicates');
   assert.ok(report.repeatedSelectors.some(x => x.status === 'investigar'), 'Conflicting cascade remains for physical QA');
   assert.deepEqual(report.exactDuplicateCssGroups, [], 'No two physical CSS modules should be byte-identical copies');
+  assert.deepEqual(report.unownedCssFiles, [], 'Every stylesheet must belong to one of the ten design modules or the public HTML exception');
+  assert.deepEqual(report.obsoletePatchCssFiles, [], 'No retired CSS generations, final-fix sheets or legacy override copies');
+  assert.deepEqual(report.missingReferencedCssFiles, [], 'No import may reference a removed CSS sheet');
+  assert.deepEqual(report.unreferencedCssFiles, [], 'Every retained stylesheet must have a verified consumer');
+  assert.equal(report.cssFileCount, 42, 'Forty-one owned internal sheets and the one public HTML CSS exception');
   assert.ok(cssPaths.every(path => !/core-polish-0[23]\.css|list-trash\.css/.test(path)),
     'Removed historic CSS filenames must not reappear as imported override layers');
   assert.ok(report.repeatedSelectors.every(x => x.specificityHint.length === 3), 'Audit reports specificity triage hints');
