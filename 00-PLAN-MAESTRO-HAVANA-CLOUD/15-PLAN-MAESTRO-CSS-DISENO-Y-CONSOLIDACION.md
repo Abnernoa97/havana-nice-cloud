@@ -1,0 +1,168 @@
+# PLAN MAESTRO — CSS, DISEÑO Y ORGANIZACIÓN TOTAL · HAVANA CLOUD
+
+**Proyecto:** `Abnernoa97/havana-nice-cloud` · rama activa `main`  
+**Creado:** 3 de noviembre de 2026 (hora de México)  
+**Estado:** Plan de acción definido; **0/60 pasos de implementación marcados como completados**.  
+**Ámbito:** arquitectura visual y CSS; **ningún CSS ha sido modificado, movido, borrado ni publicado por este documento**.
+
+## Objetivo no negociable
+
+Ordenar totalmente los estilos, cada uno con propietario y carpeta, unificar reglas equivalentes, retirar código obsoleto **solo cuando se demuestre**, conservar exactamente el diseño One UI ya aprobado y mejorar la mantenibilidad sin introducir parches. Modular **no** significa concentrar todo en un archivo. **Un solo `main` activo** y ningún cambio oculto a otros sistemas.
+
+## Línea base comprobada
+
+- 40 CSS: 1 `src/style.css`; 20 en raíz `src/styles/`; 15 en subcarpetas `src/styles/*/`; 3 hojas al lado de componentes en `src/`; 1 CSS público en `public/`.
+- 36 imports CSS en orden explícito desde `src/main.tsx`; las 3 hojas co-localizadas se importan en `CloudflareUsage.tsx`, `HavanaNiceAppProfile.tsx` y `SemanticSearch.tsx`. `public/cloud-info.css` se mantiene por su ruta pública.
+- La auditoría histórica ya identificó **consumidor para los 40 CSS**. No confundir “no importado desde main” con “inútil”.
+- Última versión verificada de Cloudflare al preparar el plan: **464 al 100 %**, con Android 1.1.13 sin modificar.
+- Existe fase anterior de CSS cerrada operativamente con Worker 434. Este plan constituye **nueva consolidación de carpetas/cascada**, sin borrar los acuerdos históricos.
+- El QA de retención offline 24/48/72 horas **sigue pendiente**; la consolidación CSS no puede afectar copias locales ni sincronización.
+
+## Estructura objetivo
+
+```text
+src/
+  styles/
+    base/        # global, tokens, tema
+    gallery/     # álbumes, vistas, acciones, drag/drop
+    profile/     # perfil, panel de usuario
+    trash/       # papelera
+    media/       # miniaturas, detalles, visor, videos
+    ai/          # centro IA, review y búsqueda
+    duplicates/  # clasificación y layout móvil
+    offline/     # panel visual de Smart Offline Sync
+    drive/       # configuración Drive
+    public/      # páginas públicas de la PWA
+public/
+  cloud-info.css # excepción: conservar URL estática hasta verificar migración
+```
+
+### Regla de propiedad
+
+Cada selector debe tener una responsabilidad documentada; puede existir en más de un módulo **cuando la variante es intencional** por pantalla, media query o estado. No eliminar por coincidencia de nombre o por encontrar `!important`. La estructura final se determina por consumidores efectivos, no por nombres heredados.
+
+## Checklist de ejecución (60 pasos)
+
+## FASE 01 · Base, alcance y protección
+
+- [ ] **01.** Registrar el SHA de `main`, la versión 464 y el rollback antes de cualquier cambio.
+- [ ] **02.** Congelar visualmente las pantallas aprobadas con capturas comparables.
+- [ ] **03.** Limitar este paquete a CSS y rutas de importación: no modificar offline, Worker, Drive ni APK.
+- [ ] **04.** Definir lote pequeño, responsable, evidencia y criterio de reversión antes de editar.
+- [ ] **05.** Prohibir parches, nuevas ramas, ficheros `final-fix` y borrado de datos de usuario.
+
+## FASE 02 · Inventario total de CSS
+
+- [ ] **06.** Auditar los 40 CSS físicos con rutas, hashes, tamaños y número de líneas.
+- [ ] **07.** Auditar los 36 imports ordenados de `src/main.tsx`.
+- [ ] **08.** Auditar los tres CSS importados por sus propios componentes React.
+- [ ] **09.** Auditar `public/cloud-info.css` y su ruta pública antes de decidir su destino.
+- [ ] **10.** Construir mapa **origen → consumidor → responsable → carpeta final → prueba** para los 40.
+
+## FASE 03 · Clasificación y arquitectura final
+
+- [ ] **11.** Establecer `src/styles/base/` como dueño de tokens, reset y estilos realmente globales.
+- [ ] **12.** Establecer `gallery/`, `media/` y `profile/` con responsabilidades no superpuestas.
+- [ ] **13.** Establecer `trash/`, `duplicates/` y `ai/` con componentes propios.
+- [ ] **14.** Establecer `offline/`, `drive/` y `public/`; documentar excepciones por URL pública.
+- [ ] **15.** Separar estilos compartidos de estilos por pantalla; no forzar un CSS único por carpeta.
+
+## FASE 04 · Duplicados, versiones viejas y cascada
+
+- [ ] **16.** Inventariar selectores repetidos, reglas que compiten, especificidad y `!important`.
+- [ ] **17.** Examinar las capas `gallery-core`, `core-polish-02`, `core-polish-03` y `one-ui-gallery`.
+- [ ] **18.** Comprobar cada posible duplicado en todos sus estados y breakpoints.
+- [ ] **19.** Marcar cada regla: conservar, trasladar, consolidar, borrar comprobado o investigar.
+- [ ] **20.** No eliminar CSS por nombre antiguo o aparente ausencia sin verificar clases dinámicas.
+
+## FASE 05 · Diseño base y sistema visual
+
+- [ ] **21.** Unificar tokens de color, fondo, texto, borde, sombra, radios y espacio preservando valores.
+- [ ] **22.** Organizar tipografías, temas, estilos globales y variables en `base/`.
+- [ ] **23.** Consolidar botones, campos, diálogos y barras compartidas solo donde sean equivalentes.
+- [ ] **24.** Revisar `safe-area`, alturas móviles y temas claros/oscuros sin nuevos offsets superpuestos.
+- [ ] **25.** Validar visualmente la base antes de comenzar componentes específicos.
+
+## FASE 06 · Galería y One UI
+
+- [ ] **26.** Reubicar CSS general de biblioteca y álbumes a `gallery/` conservando la cascada.
+- [ ] **27.** Consolidar solo reglas repetidas comprobadas en `core-polish-02/03` y One UI.
+- [ ] **28.** Organizar header, búsqueda y vistas Lista/Grande/Mediana/Pequeña por propietario.
+- [ ] **29.** Organizar selección, carpetas, menús, drag/drop, movimientos y estados vacíos.
+- [ ] **30.** Verificar en Samsung que el diseño y gestos aprobados permanezcan exactamente iguales.
+
+## FASE 07 · Fotografías, visor y multimedia
+
+- [ ] **31.** Reubicar detalles, miniaturas y reglas de presentación en `media/`.
+- [ ] **32.** Consolidar visor, swipe, zoom y overlays sin perder diferencias funcionales.
+- [ ] **33.** Clasificar las reglas compartidas por galería y papelera según su pantalla propietaria.
+- [ ] **34.** Comprobar videos, pantalla completa, botones de regreso y estados sin conexión.
+- [ ] **35.** Comparar capturas y estilos computados de cada visor antes/después.
+
+## FASE 08 · Perfil, papelera, IA, Drive y duplicados
+
+- [ ] **36.** Agrupar los estilos de perfil y la hoja co-localizada de `HavanaNiceAppProfile`.
+- [ ] **37.** Separar correctamente la interfaz de offline del perfil, sin duplicar sus reglas.
+- [ ] **38.** Agrupar estilos de papelera y duplicados, incluidas versiones móviles.
+- [ ] **39.** Agrupar IA, revisiones y búsqueda semántica manteniendo sus imports de componente.
+- [ ] **40.** Clasificar Drive, métricas Cloudflare y páginas públicas por el consumidor real.
+
+## FASE 09 · Migración de archivos e imports
+
+- [ ] **41.** Mover cada módulo al destino asignado en `styles/` mediante lotes pequeños.
+- [ ] **42.** Actualizar los imports y consumidores reales sin provocar archivos huérfanos.
+- [ ] **43.** Conservar el orden efectivo de cascada o demostrar paridad computada tras ajustarlo.
+- [ ] **44.** Retirar físicamente las reglas y rutas antiguas que ya fueron reemplazadas.
+- [ ] **45.** No mantener copias CSS viejas ni hojas de sobreescritura como solución permanente.
+
+## FASE 10 · Optimización medible
+
+- [ ] **46.** Medir bytes y gzip del CSS generado, reglas activas y número de imports iniciales.
+- [ ] **47.** Contabilizar `!important`, selectores cruzados y duplicaciones funcionales confirmadas.
+- [ ] **48.** Evaluar estilos computados, recalculado y efectos de animaciones sin confundir archivos con lentitud.
+- [ ] **49.** Documentar qué se redujo, qué se conservó y por qué aumentó cualquier tamaño.
+- [ ] **50.** Dejar guía de estilo para evitar volver a introducir capas `polish/fix`.
+
+## FASE 11 · QA y regresiones
+
+- [ ] **51.** Ejecutar `tests/css-source-order.test.mjs` y `scripts/css-audit.mjs`.
+- [ ] **52.** Ejecutar `scripts/css-browser-qa.mjs` con estados de galería, perfil, papelera, IA y offline.
+- [ ] **53.** Comparar móvil y escritorio en 360, 390, 414, 500, 820 y 1280 px, y horizontal.
+- [ ] **54.** Validar foco, contraste, zoom, movimiento reducido, overlays y gestos reales.
+- [ ] **55.** Exigir ambos trabajos del CI aprobados; no relajar pruebas para que el cambio pase.
+
+## FASE 12 · Publicación, certificación y documentación
+
+- [ ] **56.** Comprobar Samsung, iPhone PWA y computadora sin borrar cachés ni reinstalar.
+- [ ] **57.** Verificar modo avión, fotos ya guardadas y reconexión para evitar regresiones del paquete A–F.
+- [ ] **58.** Registrar SHA, build, versión Cloudflare y rollback; publicar solo lote validado y autorizado.
+- [ ] **59.** Actualizar los documentos 09/10/11 y el tablero con mapa CSS final y registro de eliminaciones.
+- [ ] **60.** Cerrar al 100 % únicamente con inventario completo, cero duplicación funcional demostrada pendiente y aceptación física.
+
+## Puerta de calidad obligatoria por lote
+
+| Evidencia | Registrar antes de cerrar |
+|---|---|
+| Fuente y destino | Rutas exactas y propietario CSS |
+| Control | SHA de `main`, Worker vigente, rollback |
+| Depuración | Selectores duplicados **comprobados** y eliminados, líneas/bytes reales |
+| Paridad | Capturas y estilos calculados antes/después con los mismos estados |
+| Tests | CSS source-order + auditoría + QA Chromium + CI de ambos jobs |
+| Físico | Samsung/iPhone/escritorio cuando aplique; ninguna regresión en datos offline |
+| Estado | Pendiente / en curso / validado / bloqueado / revertido |
+
+## Reglas de paro inmediato
+
+- Un elemento de la galería cambia de aspecto sin autorización o se rompe el visor, menú, regreso, zoom, selección, papelera, perfil, IA o video.
+- Cambia el acceso, la sesión, los originales, el catálogo, las fotografías offline o su persistencia.
+- Se propone corregir pruebas debilitándolas, borrar caché/IndexedDB, añadir CSS `polish-04` o abrir otra rama paralela.
+- La publicación no coincide con el commit probado o no existe opción real de regreso.
+
+## Documentos de referencia
+
+- `09-CSS-DISENO-FASE-CIERRE-20261103.md` (cierre del paquete anterior).
+- `10-AUDITORIA-CSS-PAQUETE-GRANDE-20261103.md` (40/40 consumidores, reordenamiento conservador).
+- `11-CIERRE-CSS-BASE-MAIN-Y-MEJORAS-POSTERGADAS-20261103.md` (mejoras pospuestas y pautas).
+- `14-QA-FISICA-PAQUETE-A-F-20261103.md` (persistencia offline en curso).
+
+**El plan queda fijado, no ejecutado.** Se trabaja por lote desde el origen en `main`, con pruebas y registro explícito de lo eliminado. Nunca se declara 100 % sin QA real.
