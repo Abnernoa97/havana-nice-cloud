@@ -60,6 +60,44 @@ function sampleHTML() {
 (() => {
   const query = selector => document.querySelector(selector);
   const cssValue = (selector, key) => getComputedStyle(query(selector))[key];
+  // Narrow CSS viewport probes run inside fixed-size same-origin iframes so
+  // Chrome's >=500px top-level window floor does not hide 360/390/414px cases.
+  function responsiveIframeProbe(width, height) {
+    const frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = 'position:absolute;left:-10000px;top:-10000px;border:0;width:' + width + 'px;height:' + height + 'px';
+    frame.width = width;
+    frame.height = height;
+    document.body.appendChild(frame);
+    const child = frame.contentDocument;
+    const sourceCss = document.querySelector('style').textContent;
+    child.open();
+    child.write('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<style>' + sourceCss + '</style>' +
+      '<div class="galleryAlbumsRoot"><header class="galleryHeader"><div class="galleryTitleRow"><h1>Albums</h1></div></header>' +
+      '<div class="gallerySearchBar"><input value=""></div><div class="samsungAlbumTile"><div class="albumCover"></div></div></div>' +
+      '<div class="galleryInsideAlbum"><header class="galleryHeader"></header>' +
+      '<div class="contentCollection mediaOnly view-medium"></div><div class="contentCollection mediaOnly view-small"></div></div>');
+    child.close();
+    const view = frame.contentWindow;
+    const get = (selector, property) => view.getComputedStyle(child.querySelector(selector))[property];
+    const result = {
+      width: view.innerWidth,
+      height: view.innerHeight,
+      landscape: view.matchMedia('(orientation: landscape)').matches,
+      titleSize: get('.galleryAlbumsRoot .galleryTitleRow h1', 'fontSize'),
+      albumCoverRadius: get('.galleryAlbumsRoot .samsungAlbumTile .albumCover', 'borderTopLeftRadius'),
+      searchMargin: get('.galleryAlbumsRoot .gallerySearchBar', 'marginTop'),
+      galleryHeaderPadding: get('.galleryAlbumsRoot .galleryHeader', 'paddingTop'),
+      insideMediumGap: get('.galleryInsideAlbum .contentCollection.mediaOnly.view-medium', 'columnGap'),
+      insidePadding: get('.galleryInsideAlbum', 'paddingLeft'),
+    };
+    frame.remove();
+    return result;
+  }
+  const responsiveMatrix = [360, 390, 414, 500, 520, 521, 600, 601, 820, 1280]
+    .map(width => responsiveIframeProbe(width, 850));
+  responsiveMatrix.push(responsiveIframeProbe(850, 390));
   const output = {
     viewportWidth: window.innerWidth,
     viewportHeight: window.innerHeight,
@@ -81,6 +119,7 @@ function sampleHTML() {
     aiCardRadius: cssValue('.aiOverviewCard', 'borderTopLeftRadius'),
     aiCardBackground: cssValue('.aiOverviewCard', 'backgroundColor'),
     listColumns: cssValue('.contentCollection.view-large', 'gridTemplateColumns'),
+    responsiveMatrix,
     cssRuleCount: document.styleSheets[0].cssRules.length
   };
   query('#css-audit-result').textContent = JSON.stringify(output);
@@ -130,6 +169,18 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.offlineCardRadius, '20px', name + ': offline card shape');
   assert.equal(actual.aiCardRadius, width <= 520 ? '24px' : '26px', name + ': AI responsive card shape');
   assert.equal(actual.aiCardBackground, 'rgb(255, 255, 255)', name + ': AI card surface');
+  assert.equal(actual.responsiveMatrix.length, 11, name + ': all mobile and landscape breakpoints tested');
+  for (const sample of actual.responsiveMatrix) {
+    assert.ok([360,390,414,500,520,521,600,601,820,1280,850].includes(sample.width), name + ': exact iframe viewport');
+    const mobile = sample.width <= 600;
+    assert.equal(sample.titleSize, mobile ? '34px' : '36px', name + ': gallery headline at ' + sample.width);
+    assert.equal(sample.albumCoverRadius, mobile ? '22px' : '21px', name + ': album cover at ' + sample.width);
+    assert.equal(sample.searchMargin, mobile ? '14px' : '13px', name + ': search margin at ' + sample.width);
+    assert.equal(sample.insideMediumGap, mobile ? '1.5px' : '2px', name + ': album interior gap at ' + sample.width);
+    assert.equal(sample.insidePadding, mobile ? '2px' : '8px', name + ': interior padding at ' + sample.width);
+    assert.equal(sample.galleryHeaderPadding, mobile ? '13px' : '14px', name + ': header safe-area fallback at ' + sample.width);
+    if (sample.width === 850 && sample.height === 390) assert.ok(sample.landscape, name + ': landscape must be real');
+  }
   if (reduced) assert.equal(actual.menuAnimation, 'none', name + ': menus must stop animating');
   console.log('# CSS BROWSER QA ' + name + ' ' + JSON.stringify(actual));
 
@@ -155,7 +206,7 @@ try {
   runChrome({ name: 'tablet-820', width: 820, height: 920, reduced: false });
   runChrome({ name: 'desktop-1280', width: 1280, height: 920, reduced: false });
   runChrome({ name: 'reduced-motion-500', width: 500, height: 860, reduced: true });
-  console.log('# PASS: synthetic computed-CSS verification on 3 screen widths and reduced motion. No private content accessed.');
+  console.log('# PASS: synthetic computed-CSS verification across 360/390/414/500/520/521/600/601/820/1280px, landscape, and reduced motion. No private content accessed.');
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
