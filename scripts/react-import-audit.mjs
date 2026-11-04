@@ -1,6 +1,7 @@
 // Read-only dependency audit for the actual HAVANA CLOUD React source tree.
 // No browser, Cloudflare credentials, private media or network calls.
 import assert from 'node:assert/strict';
+import ts from 'typescript';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -236,3 +237,45 @@ const report = auditReactGraph();
 assert.deepEqual(report.failures, [], 'All local React imports must resolve and lifecycle owners stay unique');
 assert.deepEqual(report.cycles, [], 'React source imports must have no dependency cycles');
 console.log('REACT ARCHITECTURE AUDIT: ' + JSON.stringify(report));
+
+/**
+ * Advisory internal-symbol scan across the PWA and backend. TypeScript knows
+ * scopes and references; a grep/name-only match would incorrectly flag React
+ * closures, methods and dynamic paths. Never delete declarations automatically.
+ * Exported APIs, native bridges and dynamically consumed symbols also require
+ * an explicit consumer audit before removal.
+ */
+function unusedDeclarationCandidates(configPath) {
+  const absolute = join(root, configPath);
+  const config = ts.readConfigFile(absolute, ts.sys.readFile);
+  if (config.error) throw Error(ts.flattenDiagnosticMessageText(config.error.messageText, '\n'));
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
+  if (parsed.errors.length) throw Error(parsed.errors.map(d =>
+    ts.flattenDiagnosticMessageText(d.messageText, '\n')).join('\n'));
+  const program = ts.createProgram({
+    rootNames: parsed.fileNames,
+    options: { ...parsed.options, noUnusedLocals: true, noUnusedParameters: false },
+  });
+  const candidates = ts.getPreEmitDiagnostics(program)
+    .filter(d => [6133, 6192, 6196].includes(d.code) && d.file && typeof d.start === 'number')
+    .map(d => {
+      const position = d.file.getLineAndCharacterOfPosition(d.start);
+      return {
+        file: normalize(d.file.fileName),
+        line: position.line + 1,
+        code: d.code,
+        message: ts.flattenDiagnosticMessageText(d.messageText, ' '),
+      };
+    })
+    .filter(d => d.file.startsWith('src/') || d.file.startsWith('worker/'));
+  return candidates;
+}
+
+const internalUnused = {
+  pwa: unusedDeclarationCandidates('tsconfig.app.json'),
+  backend: unusedDeclarationCandidates('tsconfig.worker.json'),
+};
+console.log('INTERNAL UNUSED DECLARATION CANDIDATES (REVIEW ONLY): ' +
+  JSON.stringify({count: internalUnused.pwa.length + internalUnused.backend.length,
+    pwaCount: internalUnused.pwa.length, backendCount: internalUnused.backend.length,
+    candidates: [...internalUnused.pwa, ...internalUnused.backend].slice(0, 100)}));
