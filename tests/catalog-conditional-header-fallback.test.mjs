@@ -39,7 +39,7 @@ test('version mismatch does not skip reloading the authoritative full catalog', 
 
 test('fallback changes neither authentication nor user content nor local photo cache', () => {
   const worker = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8');
-  const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
   assert.ok(worker.includes("import { clientHasCurrentCatalogVersion } from '../src/catalog-conditional-version';"));
   assert.ok(worker.includes("if (clientHasCurrentCatalogVersion(request.headers, etag)) {"));
   assert.ok(worker.includes('if (!authenticated) {'));
@@ -120,7 +120,7 @@ test('duplicate keys and missing account identity reject response', () => {
 });
 
 test('frontend verifies 200 before replacing UI, saved catalog or synced contents', () => {
-  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   const bootstrap=main.slice(main.indexOf('if (bootstrapResponse?.ok) {'),
     main.indexOf('// The only failure path is read-only recovery from the existing opted-in'));
   const proof=bootstrap.indexOf('if (!hasVerifiedBootstrapCatalog(payload, responseEtag))');
@@ -145,7 +145,7 @@ test('backend verifies revision twice and attests completed list reads', () => {
 });
 
 test('catalog refresh has one online source and no stitched legacy snapshots', () => {
-  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   const begin=main.indexOf('const loadPrivateData = useCallback(async () => {');
   const end=main.indexOf('}, []);',begin);
   const flow=main.slice(begin,end);
@@ -159,7 +159,7 @@ test('catalog refresh has one online source and no stitched legacy snapshots', (
 });
 
 test('read-only offline recovery never saves an unverified response as catalog', () => {
-  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   const start=main.indexOf('const restoreOfflineView = async (): Promise<void> => {');
   const end=main.indexOf('// A confirmed daily quota error',start);
   const helper=main.slice(start,end);
@@ -171,7 +171,7 @@ test('read-only offline recovery never saves an unverified response as catalog',
 });
 
 test('401 or 403 is fail-closed before any cached recovery',()=>{
-  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   const flow=main.slice(main.indexOf('const loadPrivateData = useCallback(async () => {'),
     main.indexOf('}, []);',main.indexOf('const loadPrivateData = useCallback(async () => {')));
   const auth=flow.indexOf('if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403) {');
@@ -186,7 +186,7 @@ test('401 or 403 is fail-closed before any cached recovery',()=>{
 });
 
 test('304 without a verified local snapshot never becomes an online success',()=>{
-  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   const flow=main.slice(main.indexOf('const loadPrivateData = useCallback(async () => {'),
     main.indexOf('}, []);',main.indexOf('const loadPrivateData = useCallback(async () => {')));
   assert.match(flow,/if \(bootstrapResponse\?\.status === 304 && verifiedLocalCatalog\)/);
@@ -196,7 +196,7 @@ test('304 without a verified local snapshot never becomes an online success',()=
 });
 
 test('superseded 304 and 200 responses cannot supply stale media to offline sync',()=>{
-  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   const begin=main.indexOf('const loadPrivateData = useCallback(async () => {');
   const end=main.indexOf('}, []);',begin);
   const read=main.slice(begin,end);
@@ -250,7 +250,7 @@ test('corrupted snapshot, duplicate folder or missing account fails admission wi
 });
 
 test('startup and offline failure recovery use the same structural validation',()=>{
-  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   assert.match(main,/if \(cached && hasReadableCatalogShape\(cached\)\) \{\s*liveCatalogRef\.current = previous;/);
   assert.match(main,/if \(!cached \|\| !hasReadableCatalogShape\(cached\) \|\| !isLatestRead\(\)\) return;/);
   assert.match(main,/if \(cached && hasReadableCatalogShape\(cached\)\) \{\s*setAuth\(\{configured: true, authenticated: true\}\);/);
@@ -261,7 +261,7 @@ test('startup and offline failure recovery use the same structural validation',(
 });
 
 test('confirmed session denial and logout drop volatile catalog ETag',()=>{
-  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   const logout=main.slice(main.indexOf('async function logout()'),
     main.indexOf('if (publicPage) return',main.indexOf('async function logout()')));
   assert.match(logout,/liveCatalogRef\.current = null;/);
@@ -274,7 +274,7 @@ test('confirmed session denial and logout drop volatile catalog ETag',()=>{
 });
 
 test('Android offline reconnection has bounded retry even without another online event', () => {
-  const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
   const start = main.indexOf("  useEffect(() => {\n    if (!auth?.authenticated || !offlineMode) return;");
   const end = main.indexOf('  }, [auth?.authenticated, offlineMode, loadPrivateData]);', start);
   assert.ok(start >= 0 && end > start, 'single offline recovery effect must exist');

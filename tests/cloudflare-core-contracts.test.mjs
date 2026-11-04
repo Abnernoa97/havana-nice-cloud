@@ -37,7 +37,7 @@ test('private Cloudflare usage panel stays authenticated and keeps secrets serve
 });
 
 
-const main = readFileSync('src/main.tsx', 'utf8');
+const main = readFileSync('src/app/App.tsx', 'utf8');
 const semantic = readFileSync('src/features/ai/SemanticSearch.tsx', 'utf8');
 const visualWorker = readFileSync('src/features/ai/semantic-search.worker.ts', 'utf8');
 const diagnostics = readFileSync('src/UnifiedCloudDiagnostics.tsx', 'utf8');

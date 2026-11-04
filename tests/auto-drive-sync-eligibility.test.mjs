@@ -49,7 +49,7 @@ test('invalid or future server times never suppress a reconciliation', () => {
 });
 
 test('manual synchronization, mutation reconciliation and storage implementation are untouched', () => {
-  const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
   const syncRow = readFileSync(new URL('../src/features/drive/DriveSyncRow.tsx', import.meta.url), 'utf8');
   assert.match(main, /onSyncDrive=\{\(\) => void syncGoogleDrives\(\)\}/);
   assert.match(syncRow, /onClick=\{onSync\}/);

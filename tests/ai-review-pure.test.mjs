@@ -59,8 +59,8 @@ test('similar review recommends a photo only on clear evidence', () => {
 
 test('pure calculations never access media files, network or browser storage', () => {
   const source = readFileSync(new URL('../src/features/ai/review-pure.ts', import.meta.url), 'utf8');
-  const app = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
-  assert.match(app, /from '\.\/features\/ai\/review-pure';/);
+  const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /from '\.\.\/features\/ai\/review-pure';/);
   for (const name of ['hexHammingDistance', 'buildAiQualityItems', 'suggestSimilarReviewPhoto']) {
     assert.match(source, new RegExp('export function ' + name + '(?:<[^>]*>)?\\('));
     assert.doesNotMatch(app, new RegExp('function ' + name + '\\('));

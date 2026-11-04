@@ -49,7 +49,7 @@ test('immediate first preview; later throttled; release never throttled', () => 
   assert.equal(shouldPreviewFolderDrag(100, 101, true), true);
 });
 test('runtime only changes drag rendering, not server mutation or offline policy', () => {
-  const s = readFileSync('src/main.tsx', 'utf8');
+  const s = readFileSync('src/app/App.tsx', 'utf8');
   const style = readFileSync('src/styles/gallery/drag-drop.css', 'utf8');
   assert.match(s, /nextFolderDragOrder\(order, drag\.key, targetKey, clientX, clientY, rect\)/);
   assert.match(s, /shouldPreviewFolderDrag\(folderDragLastReorderPreviewAtRef\.current, now, finalize\)/);
