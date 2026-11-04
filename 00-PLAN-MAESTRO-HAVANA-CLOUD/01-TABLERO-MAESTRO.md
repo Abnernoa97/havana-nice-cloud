@@ -1,5 +1,15 @@
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
+## CSS / DISEÑO — AVANCE DEL CORTE 050: 46/60, TODAVÍA SIN PUBLICAR
+
+- **Versión pública comprobada:** Cloudflare Worker **474 al 100 %**. Los lotes posteriores 007–009 están en GitHub `main`, pero **no se han desplegado**.
+- **46/60 pasos técnicos del Plan Maestro** (se completaron 12 y 19 desde el hito anterior 44/60). [Checklist canónico](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md) y [auditoría 46/60](24-CSS-PROPIEDAD-Y-TRIAJE-46-DE-60.md).
+- **Galería, Visor, Perfil y Papelera:** CSS de pantallas ajenas se trasladó a propietarios reales. Se conservan **42 hojas** (41 internas en diez carpetas + 1 recurso público), sin copias de hoja completas. El CSS construido en el lote de separación de cuentas mantiene hash `index-3rs9DMB6.css`, mismo resultado que antes de separarlo.
+- **Auditoría reproducible de 124 selectores compartidos:** `node scripts/css-audit.mjs --triage-md`; estados `conservar`/`investigar`, nunca eliminación sin prueba. **72 con valores distintos**, no 72 errores confirmados.
+- **Pruebas [41771498829](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41771498829)**: 2/2 SUCCESS, 61/61 pruebas PWA, Chrome 11 viewports y movimiento reducido, pruebas de offline/cache/Drive/cuotas aprobadas.
+- **Próxima publicación en 50/60, no antes.** No se eliminó ni reinicializó caché, IndexedDB, fotografías guardadas, sesiones, Google Drive ni APK Android 1.1.13; QA física Samsung/iPhone y retención 24/48/72h pendiente.
+
+
 ## ACTUALIZACIÓN · PLAN MAESTRO CSS 2026-11-04 · CORTE 50 EN PREPARACIÓN
 
 El cierre anterior de la fase CSS (434) **se conserva como registro histórico de aceptación operativa**, no como certificación de la nueva limpieza general. Actualmente el Plan Maestro de 60 pasos está en **44/60 pasos técnicos verificados**. La versión **publicada al 100 % sigue siendo Cloudflare 474**, no hay nueva publicación de los cambios de esta etapa.
