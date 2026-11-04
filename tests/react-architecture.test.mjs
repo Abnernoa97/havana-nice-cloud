@@ -112,7 +112,7 @@ test('one real AI feature owns semantic search, inference workers and pure revie
 test('real gallery thumbnail and viewer components retain isolated local-cache lifecycles', () => {
   const thumbnail=read('src/features/gallery/GalleryThumbnail.tsx');
   const viewer=read('src/features/viewer/ViewerPhotoSurface.tsx');
-  const types=read('src/features/media/types.ts');
+  const types=read('src/services/media-types.ts');
   assert.match(thumbnail,/export default function GalleryThumbnail\(/);
   assert.match(viewer,/export default function ViewerPhotoSurface\(/);
   assert.match(types,/export interface MediaRecord/);
@@ -561,4 +561,15 @@ test('local-first read cache and thumbnail object-URL ownership relocated into o
   assert.match(cache,/export const LOCAL_FIRST_DB = DATABASE/);
   assert.match(cache,/export const LOCAL_FIRST_CACHE = CACHE/);
   assert.match(thumbnails,/URL\.revokeObjectURL/);
+});
+
+test('canonical cross-feature media contract is unique, immutable and shared through services', () => {
+  assert.equal(existsSync(resolve(root,'src/features/media/types.ts')),false);
+  const types=read('src/services/media-types.ts');
+  assert.match(types,/export interface MediaRecord/);
+  assert.match(types,/export type LocalThumbnailPermission/);
+  assert.match(main,/from '\.\.\/services\/media-types'/);
+  assert.match(read('src/features/gallery/GalleryThumbnail.tsx'),/from '\.\.\/\.\.\/services\/media-types'/);
+  assert.match(read('src/features/viewer/ViewerPhotoSurface.tsx'),/from '\.\.\/\.\.\/services\/media-types'/);
+  assert.doesNotMatch(types,/fetch\(|localStorage|sessionStorage|indexedDB|new Worker\(/);
 });

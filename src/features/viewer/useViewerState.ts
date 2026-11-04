@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { MediaRecord } from '../media/types';
+import type { MediaRecord } from '../../services/media-types';
 
 /** The sole viewer state and ref owner; no HTTP, browser history, timers or effects here.
  * App retains the canonical popstate listener and Native/WebView player control.

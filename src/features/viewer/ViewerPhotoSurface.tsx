@@ -2,7 +2,7 @@ import { MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'reac
 import { readLocalPhotoObjectUrl } from '../offline/thumbnails';
 import { sameLocalPhotoVersion } from '../offline/cache';
 import { recordCloudActivity } from '../../services/cloud-activity';
-import type { MediaRecord, LocalThumbnailPermission } from '../media/types';
+import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
 
 /** Preview stays visible until the original completes decoding.
  * All pinch and drag frames paint imperatively: React re-renders only when the

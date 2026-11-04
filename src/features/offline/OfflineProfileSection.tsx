@@ -1,4 +1,4 @@
-import type { MediaRecord } from '../media/types';
+import type { MediaRecord } from '../../services/media-types';
 import type { OfflineProgress, OfflineSettings, OfflineSyncProgress } from './engine';
 import { formatFileSize } from '../../services/media-utilities';
 
