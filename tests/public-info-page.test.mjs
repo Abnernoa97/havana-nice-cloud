@@ -6,8 +6,8 @@ const read = (name) => readFileSync(new URL('../' + name, import.meta.url), 'utf
 
 test('public routes preserve their independent info component', () => {
   const app = read('src/app/App.tsx');
-  const pages = read('src/PublicInfoPage.tsx');
-  assert.match(app, /import PublicInfoPage, \{ type PublicPage \} from '\.\.\/PublicInfoPage';/);
+  const pages = read('src/features/public/PublicInfoPage.tsx');
+  assert.match(app, /import PublicInfoPage, \{ type PublicPage \} from '\.\.\/features\/public\/PublicInfoPage';/);
   assert.doesNotMatch(app, /function PublicInfoPage\(/);
   assert.match(app, /<PublicInfoPage page=\{publicPage\}/);
   assert.match(pages, /export type PublicPage = 'ABOUT' \| 'PRIVACY' \| 'TERMS';/);
@@ -21,7 +21,7 @@ test('public routes preserve their independent info component', () => {
 });
 
 test('public info component cannot access private storage or native bridges', () => {
-  const pages = read('src/PublicInfoPage.tsx');
+  const pages = read('src/features/public/PublicInfoPage.tsx');
   assert.doesNotMatch(pages, /(?:fetch\(|localStorage|sessionStorage|HavanaNative|\/api\/)/);
   assert.doesNotMatch(pages, /(?:setInterval|addEventListener|new Worker)/);
 });

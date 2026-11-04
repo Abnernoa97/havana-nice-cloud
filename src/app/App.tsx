@@ -2,8 +2,8 @@ import { FormEvent, PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchE
 import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
 import CloudflareUsage from '../CloudflareUsage';
 import { formatStorage, formatFileSize, formatReclaimableSpace, validateMediaMutationBatch, formatDuration } from '../features/media/utilities';
-import PublicInfoPage, { type PublicPage } from '../PublicInfoPage';
-import HavanaNiceAppProfile from '../HavanaNiceAppProfile';
+import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
+import HavanaNiceAppProfile from '../features/profile/HavanaNiceAppProfile';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
 import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from '../catalog-conditional-version';
