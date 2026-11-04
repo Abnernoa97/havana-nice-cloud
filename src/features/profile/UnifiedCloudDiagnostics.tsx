@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   ACTION_LABELS, REQUEST_LABELS, readCloudDiagnostics, saveCloudDiagnosticsNow,
-  type DiagnosticsSnapshot, type DiagnosticAction, type DiagnosticRequest,
+  type DiagnosticsSnapshot,
 } from '../../services/cloud-diagnostics';
 import { readCloudActivity, type CloudActivity, type CloudOperation } from '../../services/cloud-activity';
 
