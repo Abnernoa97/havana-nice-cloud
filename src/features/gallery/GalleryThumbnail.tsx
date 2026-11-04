@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { readLocalThumbnailObjectUrl } from '../../local-first-thumbnails';
-import { sameLocalPhotoVersion } from '../../local-first-cache';
+import { readLocalThumbnailObjectUrl } from '../offline/thumbnails';
+import { sameLocalPhotoVersion } from '../offline/cache';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
 import type { MediaRecord, LocalThumbnailPermission } from '../media/types';

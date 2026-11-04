@@ -457,7 +457,7 @@ test('single offline IndexedDB and Cache Storage engine owns old database withou
   assert.match(engine,/export async function storeOfflineCacheCopyWithRollback/);
   assert.match(main,/from '\.\.\/features\/offline\/engine'/);
   assert.match(read('src/features/offline/OfflineProfileSection.tsx'),/from '\.\/engine'/);
-  assert.match(read('src/local-first-cache.ts'),/from '\.\/features\/offline\/engine'/);
+  assert.match(read('src/features/offline/cache.ts'),/from '\.\/engine'/);
   assert.match(read('src/features/offline/guard.ts'),/from '\.\/engine'/);
   assert.doesNotMatch(engine,/^export \* from /m);
 });
@@ -543,4 +543,22 @@ test('automatic Drive reconciliation policy has one real Drive owner', () => {
   assert.match(source,/export const AUTO_DRIVE_FULL_SYNC_COOLDOWN_MS = 4 \* 60 \* 60_000/);
   assert.match(source,/export const AUTO_DRIVE_INTERACTION_IDLE_MS = 2 \* 60_000/);
   assert.doesNotMatch(source,/fetch\(|setInterval\(|localStorage\.setItem/);
+});
+
+test('local-first read cache and thumbnail object-URL ownership relocated into offline without changing storage identity', () => {
+  assert.equal(existsSync(resolve(root,'src/local-first-cache.ts')),false);
+  assert.equal(existsSync(resolve(root,'src/local-first-thumbnails.ts')),false);
+  const cache=read('src/features/offline/cache.ts');
+  const thumbnails=read('src/features/offline/thumbnails.ts');
+  assert.match(cache,/from '\.\/engine'/);
+  assert.match(thumbnails,/from '\.\/cache'/);
+  assert.match(main,/from '\.\.\/features\/offline\/thumbnails'/);
+  assert.match(read('src/features/gallery/GalleryThumbnail.tsx'),/from '\.\.\/offline\/cache'/);
+  assert.match(read('src/features/viewer/ViewerPhotoSurface.tsx'),/from '\.\.\/offline\/thumbnails'/);
+  for(const invariant of ["hn-cloud-private-offline-v1","hn-cloud-private-photos-v1"]) {
+    assert.ok(read('src/features/offline/engine.ts').includes(invariant));
+  }
+  assert.match(cache,/export const LOCAL_FIRST_DB = DATABASE/);
+  assert.match(cache,/export const LOCAL_FIRST_CACHE = CACHE/);
+  assert.match(thumbnails,/URL\.revokeObjectURL/);
 });

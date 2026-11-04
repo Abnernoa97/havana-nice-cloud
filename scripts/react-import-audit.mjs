@@ -109,6 +109,12 @@ export function auditReactGraph() {
       count(driveHook, /addEventListener\('pointerdown', noteInteraction/g) === 1 &&
       count(driveHook, /removeEventListener\('pointerdown', noteInteraction/g) === 1,
   };
+  if (existsSync(join(src, 'local-first-cache.ts')) ||
+      existsSync(join(src, 'local-first-thumbnails.ts')) ||
+      !existsSync(join(src, 'features/offline/cache.ts')) ||
+      !existsSync(join(src, 'features/offline/thumbnails.ts'))) {
+    failures.push('Offline cache reader and thumbnail manager must have unique feature owners');
+  }
   if (existsSync(join(src, 'auto-drive-sync-schedule.ts')) ||
       !existsSync(join(src, 'features/drive/schedule.ts'))) {
     failures.push('Drive automatic sync policy must live in its canonical Drive feature');

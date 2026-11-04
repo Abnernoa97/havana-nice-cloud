@@ -1,6 +1,6 @@
 import { MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
-import { readLocalPhotoObjectUrl } from '../../local-first-thumbnails';
-import { sameLocalPhotoVersion } from '../../local-first-cache';
+import { readLocalPhotoObjectUrl } from '../offline/thumbnails';
+import { sameLocalPhotoVersion } from '../offline/cache';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission } from '../media/types';
 

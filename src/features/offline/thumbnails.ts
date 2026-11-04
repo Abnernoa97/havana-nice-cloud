@@ -15,7 +15,7 @@ import {
   type LocalPhotoAccess,
   type LocalPhotoKind,
   type LocalPhotoRecord,
-} from './local-first-cache';
+} from './cache';
 
 export type ThumbnailObjectUrlResult =
   | { status: 'hit'; url: string }

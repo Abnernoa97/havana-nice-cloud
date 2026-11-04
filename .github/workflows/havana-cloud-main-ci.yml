@@ -102,8 +102,8 @@ jobs:
             "worker/account-quota.ts:worker/account-quota-test-build.mjs" \
             "worker/cloudflare-usage.ts:worker/cloudflare-usage-test-build.mjs" \
             "worker/drive-run-cache.ts:worker/drive-run-cache-test-build.mjs" \
-            "src/local-first-cache.ts:src/local-first-cache-test-build.mjs" \
-            "src/local-first-thumbnails.ts:src/local-first-thumbnails-test-build.mjs" \
+            "src/features/offline/cache.ts:src/local-first-cache-test-build.mjs" \
+            "src/features/offline/thumbnails.ts:src/local-first-thumbnails-test-build.mjs" \
             "src/features/offline/guard.ts:src/offline-sync-guard-test-build.mjs" \
             "src/features/offline/coordination.ts:src/offline-sync-coordination-test-build.mjs" \
             "src/services/cloud-diagnostics.ts:src/cloud-diagnostics-test-build.mjs" \

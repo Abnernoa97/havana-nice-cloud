@@ -9,7 +9,7 @@ import { postCloudMutation } from '../services/mutation-client';
 import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from '../catalog-conditional-version';
 import { dueAutoDriveAccounts } from '../features/drive/schedule';
 import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
-import { clearThumbnailManifest } from '../local-first-thumbnails';
+import { clearThumbnailManifest } from '../features/offline/thumbnails';
 import { shouldCloseViewerOnHistoryChange } from '../components/navigation/history';
 
 import GalleryAlbumTile from '../features/gallery/GalleryAlbumTile';

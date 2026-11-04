@@ -11,7 +11,7 @@
  * authorized opt-in snapshot saved on this same device.
  */
 
-import { DATABASE, CACHE, MAX_RESPONSE, idFor, versionFor, offlinePhotoUrl } from './features/offline/engine';
+import { DATABASE, CACHE, MAX_RESPONSE, idFor, versionFor, offlinePhotoUrl } from './engine';
 
 // Reuse the canonical writer's schema and identity, rather than maintaining
 // a second set of copy-pasted constants that could drift after an update.
