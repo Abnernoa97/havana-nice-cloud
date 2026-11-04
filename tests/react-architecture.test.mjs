@@ -113,8 +113,8 @@ test('real gallery thumbnail and viewer components retain isolated local-cache l
   assert.doesNotMatch(main,/interface MediaRecord\s*\{/);
   assert.equal((main.match(/^import GalleryThumbnail from /gm)||[]).length,1);
   assert.equal((main.match(/^import ViewerPhotoSurface from /gm)||[]).length,1);
-  assert.equal((main.match(/<GalleryThumbnail\\b/g)||[]).length,3, 'Thumbnail sites in App excluding extracted album tile');
-  assert.equal((read('src/features/gallery/GalleryAlbumTile.tsx').match(/<GalleryThumbnail\\b/g)||[]).length,1,'Album tile owns its cover thumbnail');
+  assert.equal((main.match(/<GalleryThumbnail\b/g)||[]).length,3, 'Thumbnail sites in App excluding extracted album tile');
+  assert.equal((read('src/features/gallery/GalleryAlbumTile.tsx').match(/<GalleryThumbnail\b/g)||[]).length,1,'Album tile owns its cover thumbnail');
   assert.equal((main.match(/<ViewerPhotoSurface\b/g)||[]).length,1);
   for(const key of ["readLocalThumbnailObjectUrl(item, access)","URL.revokeObjectURL(objectUrl)",
     "if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current)"])assert.ok(thumbnail.includes(key),key);

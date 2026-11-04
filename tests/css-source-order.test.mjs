@@ -687,13 +687,13 @@ test('Unused AI/Drive selector cleanup keeps dynamic album cover CSS classes int
   const ai = read('src/styles/ai/center.css');
   const drive = read('src/styles/drive/setup.css');
   const gallery = read('src/styles/gallery/core.css');
-  const main = read('src/main.tsx');
+  const albumTile = read('src/features/gallery/GalleryAlbumTile.tsx');
   assert.doesNotMatch(ai, /\.(?:aiSimilarSection|aiQualityEmpty)\b/);
   assert.doesNotMatch(drive, /\.(?:hnDriveSetupHint|hnDriveSetupConfirm)\b/);
   for (const n of [1, 2, 3, 4]) {
     assert.match(gallery, new RegExp('\\.albumCover-' + n + '\\s*\\{'));
   }
-  assert.match(main, /albumCover-'\s*\+\s*Math\.max\(1, previewMedia\.length\)/);
+  assert.match(albumTile, /albumCover-'\s*\+\s*Math\.max\(1, previewMedia\.length\)/);
 });
 
 test('Plus menu and gallery view menu use one canonical block only for identical button declarations', () => {
