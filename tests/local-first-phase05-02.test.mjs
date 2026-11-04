@@ -42,7 +42,7 @@ const prior=baseline.lastAttemptAt;
 assert.equal(canStartAutomaticOfflineSync({...baseline,driveSyncBusy:true}),false);
 assert.equal(canStartAutomaticOfflineSync({...baseline,driveSyncBusy:false,lastAttemptAt:prior}),true);
 
-const source=readFileSync('src/main.tsx','utf8');
+const source=readFileSync('src/app/App.tsx','utf8');
 const driveStart=source.indexOf('async function syncGoogleDrives(accountIds?: string[], automatic = false)');
 const driveEnd=source.indexOf('// Foreground-only: establish',driveStart);
 assert(driveStart>=0 && driveEnd>driveStart);

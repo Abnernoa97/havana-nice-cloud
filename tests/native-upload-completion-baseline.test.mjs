@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
 const nativeBlock = source.slice(
   source.indexOf('const readNativeStatus = () => {'),
   source.indexOf('    readNativeStatus();\n    const timer =', source.indexOf('const readNativeStatus = () => {')),

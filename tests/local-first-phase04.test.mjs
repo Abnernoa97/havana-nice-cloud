@@ -100,7 +100,7 @@ assert.equal(r.status,'miss');
 
 // Static architecture checks: local first preview, no automatic original and
 // no next-photo prefetch, original only after explicit zoom. No output changes.
-const main=readFileSync('src/main.tsx','utf8');
+const main=readFileSync('src/app/App.tsx','utf8');
 const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
 const thumbnail=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
 const backend=readFileSync('worker/index.ts','utf8');

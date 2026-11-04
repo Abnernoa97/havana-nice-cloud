@@ -72,8 +72,8 @@ test('missing, malformed, duplicate and foreign server keys never count as succe
 
 test('extracted media utilities remain synchronous and have no private side effects', () => {
   const src = readFileSync(new URL('../src/features/media/utilities.ts', import.meta.url), 'utf8');
-  const app = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
-  assert.match(app, /from '\.\/features\/media\/utilities';/);
+  const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /from '\.\.\/features\/media\/utilities';/);
   assert.doesNotMatch(src, /fetch\(|localStorage|sessionStorage|setInterval|HavanaNative|\/api\//);
   for (const fn of ['formatStorage', 'formatFileSize', 'formatReclaimableSpace', 'formatDuration', 'validateMediaMutationBatch']) {
     assert.match(src, new RegExp('export function ' + fn + '\\('));
