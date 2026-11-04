@@ -1,7 +1,7 @@
 # HAVANA CLUB / HAVANA CLOUD — TABLERO VISUAL DE AUDITORÍA Y DEPURACIÓN
 
 **Fecha de apertura:** 2026-11-04 · **Repositorio:** `Abnernoa97/havana-nice-cloud` · **Tronco:** `main`.
-**Producción al 04-Nov-2026, 22:28 UTC:** Cloudflare Worker **564** (100 %); respaldo inmediato 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
+**Producción al 04-Nov-2026, 22:45:57 UTC:** Cloudflare Worker **568** (100 %); respaldo inmediato 564. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
 
 > Este es el ÚNICO tablero de seguimiento de la auditoría general. `00-LEER-PRIMERO.md` es la entrada canónica y enlaza aquí. Los documentos anteriores conservan historia, no crean tableros rivales.
 
@@ -39,7 +39,7 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 | Corte | Estado | Publicación y evidencia |
 |---|---|---|
 | 10/30 | **PUBLICADO (100 %)** | **Worker 564** · versión `37be32b5-8a19-4809-8a51-3d45e3a8a6a9` · deployment `67edbdfc-c9b7-435f-b443-0fa2725ab2f8` · fuente `359e0d03` · [CI 41924919000](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41924919000) 2/2 · rollback 559 |
-| 20/30 | PENDIENTE | No desplegado |
+| 20/30 | **PUBLICADO (100 %)** | **Worker 568** · versión `0d6a43b0-42d8-4013-a963-e59647051c9b` · deployment `e9ff8ff5-4ca3-4e34-930b-c85f17b12db3` · fuente `b066bf9a2` · build `bb52d71f` SUCCESS · [CI 41927694239](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41927694239) 2/2, 130 tests · rollback Worker 564 |
 | 30/30 | PENDIENTE | No desplegado |
 
 ## A · BASE ESTABLE Y AISLAMIENTO
@@ -110,6 +110,8 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 
 ## Última actividad
 
+- **2026-11-04 · SEGUNDO CORTE PUBLICADO, 22:45:57 UTC:** Worker 568 al 100 % verificado en Cloudflare, versión `0d6a43b0-42d8-4013-a963-e59647051c9b`, deployment `e9ff8ff5-4ca3-4e34-930b-c85f17b12db3`; código exacto [b066bf9](https://github.com/Abnernoa97/havana-nice-cloud/commit/b066bf9a2dead9b12f7211bdb08142a8cd078ce0) + documentación de avance posterior sin cambio de runtime. Build Cloudflare `bb52d71f-013f-4d5c-9d0c-44937d34f155` SUCCESS. [CI 41927694239](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41927694239) 2/2 y 130/130 pruebas sintéticas. Secretos/bindings y configuración iguales a 564; Worker sí cambia por helper de miniaturas. **Rollback Worker 564** versión `37be32b5-8a19-4809-8a51-3d45e3a8a6a9`, deployment `67edbdfc-c9b7-435f-b443-0fa2725ab2f8`. QA física de 24/48/72 horas continúa pendiente.
+
 - **2026-11-04 · corte 20/30 VALIDADO (aún sin promoción):** #08 alcance estático sin huérfanos/ramas inalcanzables; #22 tres fallbacks de miniatura consolidados; #24 diagnóstico de video evaluado sin retirar excepción. [CI 41927694239](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41927694239) 2/2 SUCCESS, 130 históricos/0 fallos. SW de actualización segura también incluido. Código base `b066bf9a2`; no declarar despliegue hasta consultar tráfico real.
 
 - **2026-11-04 · avance 17/30:** siete auditorías/documentaciones verificadas (12,13,14,16,21,26,27); SW corregido con pruebas, cachés inventariadas, rutas y ramas clasificadas. Sin nuevo deploy. 
@@ -117,4 +119,4 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 - **2026-11-04:** auditor de imports ampliado para alcance estático. [Commit cdcf9a7](https://github.com/Abnernoa97/havana-nice-cloud/commit/cdcf9a714425d2c42e016ec3b14af1480991b144). [CI 41921190545](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41921190545): 2/2 SUCCESS, sin deploy. Resultado: 73 módulos ejecutables alcanzables y 0 huérfanos.
 - **2026-11-04:** inventario de siete capas de caché agregado al [documento de entrada](00-LEER-PRIMERO.md).
 
-**Siguiente acción operativa: #23 (invalidación de miniaturas del borde) y #17–#19 (separación real de coordinación React). Avance 20/30; segundo corte preparado, registrar deployment verificado antes de marcar PUBLICADO.**
+**Siguiente acción operativa: #23 (invalidación de miniaturas del borde) y #17–#19 (separación real de coordinación React), después #15/#25/#29 QA física. Avance 20/30, Worker 568 PUBLICADO al 100 %, rollback 564. Próxima publicación: 30/30 bajo las mismas compuertas.**
