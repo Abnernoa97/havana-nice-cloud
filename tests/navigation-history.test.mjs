@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { shouldCloseViewerOnHistoryChange } from '../src/navigation-history-test-build.mjs';
 
-const app = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
 const android = readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/MainActivity.kt', import.meta.url), 'utf8');
 
 test('One browser popstate owner handles fullscreen viewer without parallel listeners', () => {
-  assert.match(app, /from '\.\/components\/navigation\/history';/);
+  assert.match(app, /from '\.\.\/components\/navigation\/history';/);
   assert.equal((app.match(/addEventListener\(['"]popstate['"]/g) ?? []).length, 1);
   assert.equal((app.match(/removeEventListener\(['"]popstate['"]/g) ?? []).length, 1);
   assert.match(app, /const handleCloudBack = \(event: PopStateEvent\)/);

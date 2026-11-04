@@ -20,7 +20,7 @@ assert.match(describeWebVideoError(4,3,0),/formato/);
 assert.match(describeWebVideoError(1,1,0),/interrumpida/);
 assert.match(describeWebVideoError(null,0,0),/no identificado/);
 
-const web=readFileSync('src/main.tsx','utf8');
+const web=readFileSync('src/app/App.tsx','utf8');
 const native=readFileSync('android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt','utf8');
 const serviceWorker=readFileSync('public/sw.js','utf8');
 const worker=readFileSync('worker/index.ts','utf8');

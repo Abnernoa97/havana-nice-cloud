@@ -5,9 +5,9 @@ import { readFileSync } from 'node:fs';
 const read = (name) => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 
 test('public routes preserve their independent info component', () => {
-  const app = read('src/main.tsx');
+  const app = read('src/app/App.tsx');
   const pages = read('src/PublicInfoPage.tsx');
-  assert.match(app, /import PublicInfoPage, \{ type PublicPage \} from '\.\/PublicInfoPage';/);
+  assert.match(app, /import PublicInfoPage, \{ type PublicPage \} from '\.\.\/PublicInfoPage';/);
   assert.doesNotMatch(app, /function PublicInfoPage\(/);
   assert.match(app, /<PublicInfoPage page=\{publicPage\}/);
   assert.match(pages, /export type PublicPage = 'ABOUT' \| 'PRIVACY' \| 'TERMS';/);

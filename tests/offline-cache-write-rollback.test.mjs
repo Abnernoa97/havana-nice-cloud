@@ -220,7 +220,7 @@ test('partial catalog absent keys never become deletions without confirmation',(
 });
 
 test('permanent-delete integration requires server-confirmed deletedKeys and settles sync',()=>{
-  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   const start=main.indexOf('async function permanentlyDeleteTrashItems(keys: string[])');
   const end=main.indexOf('function confirmDeleteMedia()',start);
   assert.ok(start>=0 && end>start);
@@ -404,7 +404,7 @@ test('confirmed deletion shares physical cleanup but cannot set sync timestamp',
 });
 
 test('the one main sync captures live read revision and rejects superseded cleanup',()=>{
-  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   const flow=main.slice(main.indexOf('async function synchronizeOfflinePhotos('),
     main.indexOf('function queueOfflinePhotoSync(',main.indexOf('async function synchronizeOfflinePhotos(')));
   const verified=flow.indexOf('const liveItems = await loadPrivateData();');
