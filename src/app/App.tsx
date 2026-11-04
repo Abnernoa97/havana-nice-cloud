@@ -3,7 +3,6 @@ import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/Semanti
 import CloudflareUsage from '../features/profile/CloudflareUsage';
 import { formatStorage, formatFileSize, formatReclaimableSpace, validateMediaMutationBatch, formatDuration } from '../services/media-utilities';
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
-import HavanaNiceAppProfile from '../features/profile/HavanaNiceAppProfile';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
 import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from '../services/catalog-conditional-version';
@@ -6417,8 +6416,6 @@ export default function App() {
                   }}
                   onToggleEnabled={(enabled) => { void setOfflineEnabled(enabled); }}
                 />
-
-                <HavanaNiceAppProfile />
 
                 <CloudflareUsage />
 

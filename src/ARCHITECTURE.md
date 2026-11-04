@@ -95,7 +95,7 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 - Entrada real: `index.html → src/app/main.tsx → src/app/App.tsx`. **Una** llamada `createRoot`, **un** `StrictMode`, **un** registro de SW `/sw.js`, **un** `popstate` en App.
 - El bootstrap importa los **38 CSS originales en orden**; App no importa esos CSS otra vez. Hay dos Web Workers de análisis que siguen usando la misma fuente `src/features/ai/ai-similarity.worker.ts` con ruta relativa correcta desde `src/app/`.
 - Root antiguo `src/main.tsx` eliminado. Composición principal App mantiene sus estados y refs sin duplicarse en otro Context. Los paneles tienen propietarios reales en `features/*`.
-- Se trasladaron con imports adaptados y sin cambios lógicos el coordinador/guard de Offline, el monitor Cloudflare, el panel HAVANA NICE APP, diagnósticos y páginas públicas. Sin archivos puente ni JSX duplicado.
+- Se trasladaron con imports adaptados y sin cambios lógicos el coordinador/guard de Offline, el monitor Cloudflare, diagnósticos y páginas públicas. Sin archivos puente ni JSX duplicado.
 - CI final [41801940786](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41801940786): 91/91 PWA, 2/2 jobs, mismo JS/CSS que en el corte 35. **En el momento de la CI no había publicación; posteriormente se activó Worker 523 al 100 % con rollback 497 disponible.** Android 1.1.13 sin cambios. QA física abierta.
 
 ## Registro de publicación React 40/60 · Cloudflare
@@ -114,3 +114,7 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 ### Publicación posterior: Worker 557 (04-Nov-2026)
 
 Se publicaron las dos correcciones Offline del [informe 39](../00-PLAN-MAESTRO-HAVANA-CLOUD/39-OFFLINE-RETENCION-72H-CANDIDATO-VALIDADO-SIN-DEPLOY.md) sobre el **Worker 557** a las **20:45:07 UTC**, con rollback **543** disponible. El nombre del informe 39 corresponde a su fase histórica previa a la publicación; su sección final registra la situación actual. Cambios solo en `src/features/offline/engine.ts`, `src/features/offline/storage-persistence.ts`, `src/features/offline/useOfflineStoragePersistence.ts` y su único punto de integración en `src/app/App.tsx`; las demás incorporaciones son QA y documentación. No equivale a aprobación de retención física durante 72 h.
+
+## Limpieza del enlace externo abandonado (04-Nov-2026)
+
+El panel reservado, la ruta de estado y el lector correspondiente del Durable Object se retiraron de la PWA y el Worker. La prueba `tests/external-app-removal.test.mjs` impide reintroducirlos, sin modificar Drive personal, Offline, Android, SQLite, autenticación ni el Service Worker.

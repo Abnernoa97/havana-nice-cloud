@@ -61,7 +61,7 @@ jobs:
       - name: Compile canonical navigation history decision for isolated tests
         run: ./node_modules/.bin/esbuild src/components/navigation/history.ts --bundle --platform=node --format=esm --outfile=src/navigation-history-test-build.mjs
       - name: Run regression tests without real accounts
-        run: node --test tests/local-first-minimal-release.test.mjs tests/havana-nice-app-profile.test.mjs tests/gallery-resource-telemetry.test.mjs tests/public-info-page.test.mjs tests/media-utilities.test.mjs tests/gallery-catalog-pure.test.mjs tests/ai-review-pure.test.mjs tests/ai-fingerprint-cache.test.mjs tests/gallery-paths.test.mjs tests/react-architecture.test.mjs tests/css-source-order.test.mjs tests/folder-drag-main407.test.mjs tests/navigation-history.test.mjs
+        run: node --test tests/local-first-minimal-release.test.mjs tests/external-app-removal.test.mjs tests/gallery-resource-telemetry.test.mjs tests/public-info-page.test.mjs tests/media-utilities.test.mjs tests/gallery-catalog-pure.test.mjs tests/ai-review-pure.test.mjs tests/ai-fingerprint-cache.test.mjs tests/gallery-paths.test.mjs tests/react-architecture.test.mjs tests/css-source-order.test.mjs tests/folder-drag-main407.test.mjs tests/navigation-history.test.mjs
       - name: Audit React import graph, ownership and event cleanup (read-only)
         run: node scripts/react-import-audit.mjs
       - name: Audit canonical source folders, roots, blank files and exact duplicates

@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+
+const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+const retired=[
+  'src/features/profile/HavanaNiceAppProfile.tsx',
+  'src/styles/profile/havana-nice-app-profile.css',
+  'worker/havana-v2-app-space.ts',
+  'tests/havana-nice-app-profile.test.mjs',
+  'tests/havana-v2-app-space.test.mjs',
+];
+const core=['src/app/App.tsx','worker/index.ts','src/app/main.tsx',
+  '.github/workflows/havana-cloud-main-ci.yml',
+  'scripts/production-separation-audit.mjs'];
+
+test('abandoned integration has no component, stylesheet, module, or legacy positive tests',()=>{
+  for(const path of retired){
+    assert.equal(existsSync(new URL('../'+path,import.meta.url)),false,'retired path exists: '+path);
+  }
+});
+test('the only shipped backend and front-end have no reserved external application endpoint or UI',()=>{
+  for(const path of core){
+    const source=read(path);
+    for(const dead of ['HavanaNiceAppProfile','havana-nice-app/status',
+      'getHavanaNiceAppStatus','HAVANA_APP_MEDIA_PREFIX','havana-v2-app-space',
+      'hnAppProfile','havana-nice-app-profile.css']){
+      assert.equal(source.includes(dead),false,'legacy integration in '+path+': '+dead);
+    }
+  }
+});
+test('independent personal-cloud Drive, Offline and production security remain wired',()=>{
+  const app=read('src/app/App.tsx');
+  const worker=read('worker/index.ts');
+  assert.match(app,/<CloudflareUsage\s*\/>/);
+  assert.match(app,/from '\.\.\/features\/offline\/OfflineProfileSection'/);
+  assert.match(worker,/if \(!authenticated\)/);
+  assert.match(worker,/\/api\/oauth\/google\/callback/);
+  assert.match(worker,/from '\.\/drive-run-cache'/);
+  assert.match(read('src/app/main.tsx'),/serviceWorker\.register\('\/sw\.js'\)/);
+});

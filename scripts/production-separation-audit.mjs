@@ -2,7 +2,6 @@
 // This checks actual Git blob identity, not timestamps or file naming guesses.
 // Any intentional API/Android release must update this independent baseline.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -45,10 +44,9 @@ const expected={
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
-  "worker/havana-v2-app-space.ts": "a0cfdd017680a633b987eae377b4771ee2d776ad",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const baselineWorkerIndex='ef4a1bd97c1e9ae69b0c9ed93d31a5699572be0f';
+const approvedWorkerBlob='4c95948c829d956aaf37e0f9d4f7c677d15d2b2b';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -60,20 +58,24 @@ for(const path of paths) {
   const current=execFileSync('git',['hash-object','--',path],{cwd:root,encoding:'utf8'}).trim();
   assert.equal(current,expected[path],'Protected runtime file changed unexpectedly: ' + path);
 }
+// Approved change set removes only the obsolete external application reservation:
+ // no remaining Worker route, Durable Object status reader or backend module.
 const worker=readFileSync(resolve(root,'worker/index.ts'),'utf8');
-const newPath="from '../src/services/catalog-conditional-version'";
-const oldPath="from '../src/catalog-conditional-version'";
-assert.equal(worker.split(newPath).length,2,'Worker must import exactly one canonical moved contract');
-const normalized=worker.replace(newPath,oldPath);
-const binary=Buffer.from(normalized,'utf8');
-const calculatedBlob=createHash('sha1').update('blob ' + binary.length + '\0').update(binary).digest('hex');
-assert.equal(calculatedBlob,baselineWorkerIndex,
-  'Worker backend logic changed outside the documented pure import relocation');
+assert.equal(worker.split("from '../src/services/catalog-conditional-version'").length,2,
+  'Catalog contract must still have one canonical shared import');
+for(const retired of ['/api/havana-nice-app/status','getHavanaNiceAppStatus',
+  'HAVANA_APP_MEDIA_PREFIX','havana-v2-app-space']) {
+  assert.equal(worker.includes(retired),false,'Obsolete external integration survived: '+retired);
+}
+const calculatedBlob=execFileSync('git',['hash-object','--','worker/index.ts'],
+  {cwd:root,encoding:'utf8'}).trim();
+assert.equal(calculatedBlob,approvedWorkerBlob,
+  'Protected Worker source changed beyond the approved external-integration removal');
 console.log('PRODUCTION SEPARATION AUDIT: ' + JSON.stringify({
   baselineCommit,protectedBlobs:paths.length,
   androidProtected:paths.filter(p=>p.startsWith('android/')).length,
   backendProtected:paths.filter(p=>p.startsWith('worker/')).length+1,
   publicProtected:paths.filter(p=>p.startsWith('public/')).length,
-  workerIndexOnlyCanonicalImportChange:true,
-  productionDeploymentUnchangedByThisReadOnlyCheck:true,
+  workerIndexApprovedRemoval:true,
+  productionDeploymentNotVerifiedBySourceCheck:true,
 }));
