@@ -2410,6 +2410,24 @@ export default {
 
       try {
         const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+        // One fallback for the three thumbnail failure branches. Never cache
+        // original bytes at the edge; preserve existing response headers.
+        const legacyTrashedImageFallback = async (): Promise<Response | null> => {
+          if (!media.trashedAt || !media.mimeType.startsWith('image/')) return null;
+          const original = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?alt=media`,
+            { headers: { authorization: `Bearer ${accessToken}` } },
+          );
+          if (!original.ok || !original.body) return null;
+          return new Response(original.body, {
+            status: 200,
+            headers: {
+              'content-type': media.mimeType || 'image/jpeg',
+              'cache-control': 'private, max-age=3600',
+              'x-hn-thumbnail-cache': 'LEGACY-ORIGINAL',
+            },
+          });
+        };
         const metadataResponse = await fetch(
           `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?fields=thumbnailLink,mimeType`,
           {
@@ -2420,22 +2438,8 @@ export default {
         );
 
         if (!metadataResponse.ok) {
-          if (media.trashedAt && media.mimeType.startsWith('image/')) {
-            const original = await fetch(
-              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?alt=media`,
-              { headers: { authorization: `Bearer ${accessToken}` } },
-            );
-            if (original.ok && original.body) {
-              return new Response(original.body, {
-                status: 200,
-                headers: {
-                  'content-type': media.mimeType || 'image/jpeg',
-                  'cache-control': 'private, max-age=3600',
-                  'x-hn-thumbnail-cache': 'LEGACY-ORIGINAL',
-                },
-              });
-            }
-          }
+          const legacyOriginal = await legacyTrashedImageFallback();
+          if (legacyOriginal) return legacyOriginal;
           return json({ error: 'thumbnail_metadata_failed' }, { status: 502 });
         }
 
@@ -2445,22 +2449,8 @@ export default {
         };
 
         if (!metadata.thumbnailLink) {
-          if (media.trashedAt && media.mimeType.startsWith('image/')) {
-            const original = await fetch(
-              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?alt=media`,
-              { headers: { authorization: `Bearer ${accessToken}` } },
-            );
-            if (original.ok && original.body) {
-              return new Response(original.body, {
-                status: 200,
-                headers: {
-                  'content-type': media.mimeType || 'image/jpeg',
-                  'cache-control': 'private, max-age=3600',
-                  'x-hn-thumbnail-cache': 'LEGACY-ORIGINAL',
-                },
-              });
-            }
-          }
+          const legacyOriginal = await legacyTrashedImageFallback();
+          if (legacyOriginal) return legacyOriginal;
           return new Response(null, { status: 404 });
         }
 
@@ -2471,22 +2461,8 @@ export default {
         });
 
         if (!thumbnailResponse.ok || !thumbnailResponse.body) {
-          if (media.trashedAt && media.mimeType.startsWith('image/')) {
-            const original = await fetch(
-              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?alt=media`,
-              { headers: { authorization: `Bearer ${accessToken}` } },
-            );
-            if (original.ok && original.body) {
-              return new Response(original.body, {
-                status: 200,
-                headers: {
-                  'content-type': media.mimeType || 'image/jpeg',
-                  'cache-control': 'private, max-age=3600',
-                  'x-hn-thumbnail-cache': 'LEGACY-ORIGINAL',
-                },
-              });
-            }
-          }
+          const legacyOriginal = await legacyTrashedImageFallback();
+          if (legacyOriginal) return legacyOriginal;
           return new Response(null, { status: 404 });
         }
 
