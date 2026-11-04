@@ -12,7 +12,7 @@ export default function GalleryViewMenu({
   onClose,
 }: {
   density: number;
-  onChange: (nextDensity: number) => void;
+  onChange: (nextDensity: (typeof VIEW_OPTIONS)[number]['density']) => void;
   onClose: () => void;
 }) {
   return (
