@@ -1,0 +1,129 @@
+// Read-only dependency audit for the actual HAVANA CLOUD React source tree.
+// No browser, Cloudflare credentials, private media or network calls.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, extname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const src = join(root, 'src');
+const sourceExtensions = new Set(['.ts', '.tsx']);
+const resolvedExtensions = ['.ts', '.tsx', '.js', '.mjs', '.css', '.json'];
+const normalize = path => relative(root, path).replaceAll('\\', '/');
+
+function walk(dir) {
+  return readdirSync(dir).flatMap(name => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path) : sourceExtensions.has(extname(path)) ? [path] : [];
+  });
+}
+
+function findImports(content) {
+  const refs = new Set();
+  for (const re of [
+    /\bfrom\s*['"](\.[^'"]+)['"]/g,
+    /^\s*import\s*['"](\.[^'"]+)['"]/gm,
+    /\bimport\s*\(\s*['"](\.[^'"]+)['"]\s*\)/g,
+    /\bnew\s+URL\s*\(\s*['"](\.[^'"]+\.(?:ts|tsx))['"]\s*,\s*import\.meta\.url\s*\)/g,
+  ]) for (const match of content.matchAll(re)) refs.add(match[1]);
+  return [...refs];
+}
+
+function resolveRelative(importer, specifier) {
+  const target = resolve(dirname(importer), specifier);
+  const candidates = extname(target)
+    ? [target]
+    : [...resolvedExtensions.map(ext => target + ext),
+       ...resolvedExtensions.map(ext => join(target, 'index' + ext))];
+  return candidates.find(existsSync) || null;
+}
+
+export function auditReactGraph() {
+  const files = walk(src).sort();
+  const nodes = new Set(files.map(normalize));
+  const edges = new Map();
+  const failures = [];
+  const crossFeature = [];
+  let references = 0;
+  let externalCss = 0;
+
+  for (const file of files) {
+    const owner = normalize(file);
+    const imports = findImports(readFileSync(file, 'utf8'));
+    const destinations = new Set();
+    for (const specifier of imports) {
+      const target = resolveRelative(file, specifier);
+      references++;
+      if (!target) {
+        failures.push(owner + ': unresolved import ' + specifier);
+        continue;
+      }
+      const id = normalize(target);
+      if (id.endsWith('.css')) externalCss++;
+      if (nodes.has(id)) destinations.add(id);
+      const fromFeature = owner.match(/^src\/features\/([^/]+)\//)?.[1];
+      const toFeature = id.match(/^src\/features\/([^/]+)\//)?.[1];
+      if (fromFeature && toFeature && fromFeature !== toFeature) {
+        crossFeature.push(owner + ' → ' + id);
+      }
+    }
+    edges.set(owner, destinations);
+  }
+
+  const visited = new Set();
+  const active = new Map();
+  const cycles = [];
+  function visit(path, stack) {
+    if (active.has(path)) {
+      cycles.push(stack.slice(active.get(path)).concat(path).join(' → '));
+      return;
+    }
+    if (visited.has(path)) return;
+    active.set(path, stack.length);
+    const nextStack = stack.concat(path);
+    for (const target of edges.get(path) || []) visit(target, nextStack);
+    active.delete(path);
+    visited.add(path);
+  }
+  for (const node of nodes) visit(node, []);
+
+  const bootstrap = readFileSync(join(src, 'app/main.tsx'), 'utf8');
+  const app = readFileSync(join(src, 'app/App.tsx'), 'utf8');
+  const visualAnalysis = readFileSync(join(src, 'features/ai/visual-analysis.ts'), 'utf8');
+  const driveHook = readFileSync(join(src, 'features/drive/useDriveInteractionActivity.ts'), 'utf8');
+  const entry = readFileSync(join(root, 'index.html'), 'utf8');
+
+  const count = (body, re) => [...body.matchAll(re)].length;
+  const constraints = {
+    uniqueBootstrap: !existsSync(join(src, 'main.tsx')) &&
+      count(bootstrap, /\bcreateRoot\(/g) === 1 && count(app, /\bcreateRoot\(/g) === 0 &&
+      count(bootstrap, /navigator\.serviceWorker\.register\(/g) === 1,
+    entry: entry.includes('src="/src/app/main.tsx"') &&
+      !entry.includes('src="/src/main.tsx"'),
+    cssOrder: count(bootstrap, /^import '\.\.\/styles\/[^']+\.css';$/gm) === 38,
+    historyCleanup: count(app, /addEventListener\(['"]popstate['"]/g) === 1 &&
+      count(app, /removeEventListener\(['"]popstate['"]/g) === 1,
+    aiWorkers: count(visualAnalysis, /new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) === 2 &&
+      count(app, /new Worker\(/g) === 0,
+    driveClock: count(app, /useDriveInteractionActivity\(lastUserInteractionRef\)/g) === 1 &&
+      count(driveHook, /addEventListener\('pointerdown', noteInteraction/g) === 1 &&
+      count(driveHook, /removeEventListener\('pointerdown', noteInteraction/g) === 1,
+  };
+  for (const [name, valid] of Object.entries(constraints))
+    if (!valid) failures.push('Lifecycle contract failed: ' + name);
+
+  return {
+    files: files.length,
+    imports: references,
+    cssReferences: externalCss,
+    cycles,
+    crossFeature: [...new Set(crossFeature)].sort(),
+    constraints,
+    failures,
+  };
+}
+
+const report = auditReactGraph();
+assert.deepEqual(report.failures, [], 'All local React imports must resolve and lifecycle owners stay unique');
+assert.deepEqual(report.cycles, [], 'React source imports must have no dependency cycles');
+console.log('REACT ARCHITECTURE AUDIT: ' + JSON.stringify(report));
