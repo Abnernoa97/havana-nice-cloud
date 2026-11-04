@@ -216,3 +216,27 @@ test('the media move and folder action sheets have unique JSX owners without dup
   assert.match(main,/getFolderDescendantKeys\(folderAction\.key\)/);
   assert.match(main,/selectedMediaKeys\.length > 0/);
 });
+
+test('canonical gallery plus, creation and selection delete dialogs own all former JSX', () => {
+  const plus=read('src/features/gallery/GalleryPlusMenu.tsx');
+  const create=read('src/features/gallery/CreateFolderSheet.tsx');
+  const deletion=read('src/features/gallery/DeleteMediaSheet.tsx');
+  for(const name of ['GalleryPlusMenu','CreateFolderSheet','DeleteMediaSheet']) {
+    assert.equal((main.match(new RegExp('<'+name+'\\b','g')) || []).length,1,name);
+  }
+  for(const old of ['fabMenuDismissLayer','createFolderBackdrop','deleteMediaBackdrop']) {
+    assert.doesNotMatch(main,new RegExp('className="'+old+'"'));
+  }
+  assert.match(plus,/CREAR CARPETA/);
+  assert.match(plus,/SUBIR FOTO \/ VIDEO/);
+  assert.match(create,/onSubmit=\{onSubmit\}/);
+  assert.match(create,/event\.target !== event\.currentTarget/);
+  assert.match(create,/autoFocus/);
+  assert.match(deletion,/selectedCount === 1/);
+  assert.match(deletion,/className="danger"/);
+  assert.match(deletion,/disabled=\{deletingMedia\}/);
+  assert.match(main,/window\.HavanaNativeUploads\.pickFiles\(/);
+  assert.match(main,/onConfirm=\{confirmDeleteMedia\}/);
+  assert.match(main,/onSubmit=\{createFolder\}/);
+  assert.doesNotMatch(plus+create+deletion,/\bfetch\(|history\.|localStorage|addEventListener\(/);
+});

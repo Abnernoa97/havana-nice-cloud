@@ -296,3 +296,10 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - **Extracción real:** `src/features/gallery/MoveMediaSheet.tsx` y `FolderActionSheet.tsx`. Se retiraron ambos árboles JSX previos de `src/main.tsx` y se conservan exactamente los cuatro modos del panel de carpeta (details, rename, move, delete).
 - La selección, bloqueos durante operaciones, rutas, listas de destinos válidos, historial Atrás y llamadas HTTP siguen en el único `App`; los nuevos componentes solo reciben propiedades/callbacks.
 - Se incluye prueba de arquitectura para asegurar propietario único, estados completos y ausencia de nuevas suscripciones/API. Pendiente validar CI y extraer los demás menús del paso 23; **23/60 sin aumentar**. Sin despliegue hasta el corte 30.
+
+## React · Paso 23 · Menús menores y confirmaciones extraídos, pendiente CI
+
+- `features/gallery/GalleryPlusMenu.tsx`: menú de añadir; invocación nativa, elección de archivos y cierre por historial permanecen en App.
+- `features/gallery/CreateFolderSheet.tsx`: mismo formulario, `autoFocus`, cierre tocando el fondo, cancelación y envío original, sin duplicar creación.
+- `features/gallery/DeleteMediaSheet.tsx`: confirmación de envío a Papelera basada en la selección actual, sin realizar solicitudes propias ni crear otro estado de selección.
+- Junto con `FolderActionSheet.tsx` y `MoveMediaSheet.tsx`, los paneles y menús operativos de Galería tienen dueños individuales; sigue pendiente CI de esta segunda extracción antes de cerrar el paso 23. No despliegue intermedio.

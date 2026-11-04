@@ -55,6 +55,9 @@ import GalleryAlbumList from './features/gallery/GalleryAlbumList';
 import GalleryGrid from './features/gallery/GalleryGrid';
 import MoveMediaSheet from './features/gallery/MoveMediaSheet';
 import FolderActionSheet from './features/gallery/FolderActionSheet';
+import GalleryPlusMenu from './features/gallery/GalleryPlusMenu';
+import CreateFolderSheet from './features/gallery/CreateFolderSheet';
+import DeleteMediaSheet from './features/gallery/DeleteMediaSheet';
 import type { FolderRecord } from './features/gallery/types';
 import GallerySearchBar from './features/gallery/GallerySearchBar';
 import GalleryViewMenu from './features/gallery/GalleryViewMenu';
@@ -5851,46 +5854,12 @@ function App() {
       </GalleryGrid>
 
       {deleteMediaKeys && deleteMediaKeys.length > 0 && (
-        <div
-          className="deleteMediaBackdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirmar borrado"
-          onClick={cancelDeleteMedia}
-        >
-          <div className="deleteMediaSheet" onClick={(event) => event.stopPropagation()}>
-            <div className="deleteMediaHandle" aria-hidden="true" />
-            <div className="deleteMediaIcon" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M8 9v8M12 9v8M16 9v8" />
-                <path d="M5 6h14M9 6l1-2h4l1 2M7 6l1 14h8l1-14" />
-              </svg>
-            </div>
-            <h2>
-              {deleteMediaKeys.length === 1
-                ? '¿Mover este archivo a Papelera?'
-                : `¿Mover ${deleteMediaKeys.length} archivos a Papelera?`}
-            </h2>
-            <p>
-              Dejarán de aparecer en la galería y pasarán a la Papelera. Puedes restaurarlos después.
-            </p>
-            <div className="deleteMediaActions">
-              <button
-                onClick={cancelDeleteMedia}
-                disabled={deletingMedia}
-              >
-                CANCELAR
-              </button>
-              <button
-                className="danger"
-                onClick={() => void confirmDeleteMedia()}
-                disabled={deletingMedia}
-              >
-                {deletingMedia ? 'MOVIENDO…' : 'MOVER A PAPELERA'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <DeleteMediaSheet
+          selectedCount={deleteMediaKeys.length}
+          deletingMedia={deletingMedia}
+          onClose={cancelDeleteMedia}
+          onConfirm={confirmDeleteMedia}
+        />
       )}
 
       {showMoveMedia && selectedMediaKeys.length > 0 && (
@@ -5949,43 +5918,28 @@ function App() {
       />
 
       {showPlusMenu && (
-        <>
-          <button
-            type="button"
-            className="fabMenuDismissLayer"
-            aria-label="Cerrar menú de añadir"
-            onClick={() => closeHistoryLayer('hnPlus', () => setShowPlusMenu(false))}
-          />
-          <div className="fabMenu" role="menu" aria-label="Añadir">
-            <button
-              onClick={() => {
-                hidePlusMenuWithoutNavigation();
-                setShowCreateFolder(true);
-              }}
-            >
-              CREAR CARPETA
-            </button>
-            <button
-              onClick={() => {
-                hidePlusMenuWithoutNavigation();
+        <GalleryPlusMenu
+          uploading={uploading}
+          onClose={() => closeHistoryLayer('hnPlus', () => setShowPlusMenu(false))}
+          onCreateFolder={() => {
+            hidePlusMenuWithoutNavigation();
+            setShowCreateFolder(true);
+          }}
+          onUpload={() => {
+            hidePlusMenuWithoutNavigation();
 
-                if (window.HavanaNativeUploads?.isAvailable?.()) {
-                  recordDiagnosticAction('uploadNativeSelected');
-                  window.HavanaNativeUploads.pickFiles(
-                    currentFolderKey ?? '',
-                    currentFolder?.name ?? 'RAÍZ',
-                  );
-                  return;
-                }
+            if (window.HavanaNativeUploads?.isAvailable?.()) {
+              recordDiagnosticAction('uploadNativeSelected');
+              window.HavanaNativeUploads.pickFiles(
+                currentFolderKey ?? '',
+                currentFolder?.name ?? 'RAÍZ',
+              );
+              return;
+            }
 
-                uploadInputRef.current?.click();
-              }}
-              disabled={uploading}
-            >
-              {uploading ? 'SUBIENDO…' : 'SUBIR FOTO / VIDEO'}
-            </button>
-          </div>
-        </>
+            uploadInputRef.current?.click();
+          }}
+        />
       )}
 
       <nav className="bottomDock" aria-label="Navegación principal">
@@ -6037,47 +5991,16 @@ function App() {
       </nav>
 
       {showCreateFolder && (
-        <div
-          className="backdrop createFolderBackdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Crear carpeta"
-          onPointerDown={(event) => {
-            if (event.target !== event.currentTarget) return;
+        <CreateFolderSheet
+          name={newFolderName}
+          creating={creatingFolder}
+          onChange={setNewFolderName}
+          onSubmit={createFolder}
+          onClose={() => {
             setNewFolderName('');
             closeHistoryLayer('hnCreateFolder', () => setShowCreateFolder(false));
           }}
-        >
-          <form
-            className="modal folderModal samsungFolderModal"
-            onSubmit={createFolder}
-            onPointerDown={(event) => event.stopPropagation()}
-          >
-            <small>NUEVA CARPETA</small>
-            <h2>Crear carpeta</h2>
-            <input
-              autoFocus
-              type="text"
-              placeholder="Nombre de la carpeta"
-              value={newFolderName}
-              onChange={(event) => setNewFolderName(event.target.value)}
-              required
-            />
-            <button type="submit" disabled={creatingFolder || !newFolderName.trim()}>
-              {creatingFolder ? 'CREANDO…' : 'CREAR'}
-            </button>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                setNewFolderName('');
-                closeHistoryLayer('hnCreateFolder', () => setShowCreateFolder(false));
-              }}
-            >
-              CANCELAR
-            </button>
-          </form>
-        </div>
+        />
       )}
 
       {showInstallHelp && (
