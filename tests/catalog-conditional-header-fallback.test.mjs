@@ -272,3 +272,24 @@ test('confirmed session denial and logout drop volatile catalog ETag',()=>{
     main.indexOf('if (bootstrapResponse && !bootstrapResponse.ok',main.indexOf('if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403)')));
   assert.match(denied,/liveCatalogRef\.current = null;/);
 });
+
+test('Android offline reconnection has bounded retry even without another online event', () => {
+  const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+  const start = main.indexOf("  useEffect(() => {\n    if (!auth?.authenticated || !offlineMode) return;");
+  const end = main.indexOf('  }, [auth?.authenticated, offlineMode, loadPrivateData]);', start);
+  assert.ok(start >= 0 && end > start, 'single offline recovery effect must exist');
+  const recovery = main.slice(start, end);
+  assert.ok(!recovery.includes('lastAttemptAt < 90_000'), 'no 90-second blackout after a failed probe');
+  assert.ok(recovery.includes('lastAttemptAt < 2_500'), 'debounce duplicate Android connectivity events');
+  assert.ok(recovery.includes('const baseDelay = authReachable ? 45_000 : 4_000;'));
+  assert.ok(recovery.includes('const maxDelay = authReachable ? 180_000 : 30_000;'));
+  assert.ok(recovery.includes('retryTimer = window.setTimeout(() => {'));
+  assert.ok(recovery.includes('reconnect();'), 'retry must run even with no new online event');
+  assert.ok(recovery.includes('resolved = items !== null;'), 'only verified catalog success completes recovery');
+  assert.ok(recovery.includes('await loadPrivateData()'), 'auth probe never bypasses catalog verification');
+  assert.ok(recovery.includes('Date.now() < cloudQuotaUntilRef.current'), 'respect Cloudflare quota backoff');
+  assert.ok(recovery.includes("window.addEventListener('online', reconnect)"));
+  assert.ok(recovery.includes("window.addEventListener('focus', reconnect)"));
+  assert.ok(recovery.includes("document.addEventListener('visibilitychange', onVisible)"));
+  assert.ok(recovery.includes('if (retryTimer !== null) window.clearTimeout(retryTimer)'), 'cleanup cancels outstanding retries');
+});
