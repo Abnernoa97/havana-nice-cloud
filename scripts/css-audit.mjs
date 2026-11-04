@@ -225,8 +225,11 @@ export function auditCssSources() {
   );
   const classFiles = new Map();
   const selectorRules = [];
+  const filesByExactText = new Map();
   const perModule = cssFiles.map(path => {
     const body = readFileSync(path, 'utf8');
+    if (!filesByExactText.has(body)) filesByExactText.set(body, []);
+    filesByExactText.get(body).push(nameFor(path));
     const classes = classSelectors(body);
     selectorRules.push(...declaredRules(nameFor(path), body));
     for (const name of classes) {
@@ -249,6 +252,7 @@ export function auditCssSources() {
   }).map(([name, files]) => ({ name, files })).sort((a, b) => a.name.localeCompare(b.name));
   return {
     cssFileCount: cssFiles.length,
+    exactDuplicateCssGroups: [...filesByExactText.values()].filter(group => group.length > 1),
     runtimeSourceCount: runtimeFiles.length,
     totalCssLines: perModule.reduce((a, x) => a + x.lines, 0),
     uniqueClasses: classFiles.size,
@@ -305,6 +309,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   const summary = {
     cssFileCount: report.cssFileCount,
+    exactDuplicateCssGroups: report.exactDuplicateCssGroups,
     runtimeSourceCount: report.runtimeSourceCount,
     totalCssLines: report.totalCssLines,
     uniqueClasses: report.uniqueClasses,

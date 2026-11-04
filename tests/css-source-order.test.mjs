@@ -691,6 +691,9 @@ test('CSS ownership inventory covers every stylesheet without treating dynamic c
     'Every shared selector must be classified without inventing an automatic deletion');
   assert.ok(report.repeatedSelectors.some(x => x.status === 'conservar'), 'Additive declarations stay classified as nonduplicates');
   assert.ok(report.repeatedSelectors.some(x => x.status === 'investigar'), 'Conflicting cascade remains for physical QA');
+  assert.deepEqual(report.exactDuplicateCssGroups, [], 'No two physical CSS modules should be byte-identical copies');
+  assert.ok(cssPaths.every(path => !/core-polish-0[23]\.css|list-trash\.css/.test(path)),
+    'Removed historic CSS filenames must not reappear as imported override layers');
   assert.ok(report.repeatedSelectors.every(x => x.specificityHint.length === 3), 'Audit reports specificity triage hints');
   console.log('# Read-only CSS inventory: ' + report.cssFileCount + ' sheets, ' +
     report.runtimeSourceCount + ' runtime files, ' +
