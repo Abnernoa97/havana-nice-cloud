@@ -24,6 +24,23 @@ test('first React modularization uses real feature and navigation owners without
   }
 });
 
+test('Gallery and Media pure helpers have unique owners and no old copies', () => {
+  const files = [
+    ['src/gallery-catalog-pure.ts', 'src/features/gallery/catalog.ts', "from './features/gallery/catalog'"],
+    ['src/folder-drag-order.ts', 'src/features/gallery/drag-order.ts', "from './features/gallery/drag-order'"],
+    ['src/media-utilities.ts', 'src/features/media/utilities.ts', "from './features/media/utilities'"],
+  ];
+  for (const [oldFile, currentFile, appImport] of files) {
+    assert.equal(existsSync(resolve(root, oldFile)), false, 'Old file must be deleted: ' + oldFile);
+    assert.equal(existsSync(resolve(root, currentFile)), true, 'Missing real owner: ' + currentFile);
+    assert.ok(main.includes(appImport), 'App must use one owner: ' + currentFile);
+    const source = read(currentFile);
+    assert.match(source, /export (function|interface) /);
+    assert.doesNotMatch(source, /\bfetch\(|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|new Worker\(/);
+    assert.doesNotMatch(source, /^export \* from /m, 'No compatibility shim');
+  }
+});
+
 test('transition retains one real bootstrap and all 38 approved CSS imports in exact order', () => {
   assert.match(index, /src="\/src\/main\.tsx"/);
   assert.equal((main.match(/\bcreateRoot\(/g) || []).length, 1, 'One React root');

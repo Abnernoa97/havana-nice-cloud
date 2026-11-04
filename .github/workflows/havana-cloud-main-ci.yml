@@ -47,11 +47,11 @@ jobs:
       - name: Compile telemetry for isolated Node tests
         run: ./node_modules/.bin/esbuild src/gallery-resource-telemetry.ts --bundle --platform=node --format=esm --outfile=src/gallery-resource-telemetry-test-build.mjs
       - name: Compile pure folder drag ordering for isolated regression
-        run: ./node_modules/.bin/esbuild src/folder-drag-order.ts --bundle --platform=node --format=esm --outfile=src/folder-drag-order-test-build.mjs
+        run: ./node_modules/.bin/esbuild src/features/gallery/drag-order.ts --bundle --platform=node --format=esm --outfile=src/folder-drag-order-test-build.mjs
       - name: Compile pure media utilities for synthetic tests
-        run: ./node_modules/.bin/esbuild src/media-utilities.ts --bundle --platform=node --format=esm --outfile=src/media-utilities-test-build.mjs
+        run: ./node_modules/.bin/esbuild src/features/media/utilities.ts --bundle --platform=node --format=esm --outfile=src/media-utilities-test-build.mjs
       - name: Compile pure gallery catalog helpers for isolated tests
-        run: ./node_modules/.bin/esbuild src/gallery-catalog-pure.ts --bundle --platform=node --format=esm --outfile=src/gallery-catalog-pure-test-build.mjs
+        run: ./node_modules/.bin/esbuild src/features/gallery/catalog.ts --bundle --platform=node --format=esm --outfile=src/gallery-catalog-pure-test-build.mjs
       - name: Compile pure AI review helpers for synthetic tests
         run: ./node_modules/.bin/esbuild src/ai-review-pure.ts --bundle --platform=node --format=esm --outfile=src/ai-review-pure-test-build.mjs
       - name: Compile AI fingerprint cache for isolated persistence regression
