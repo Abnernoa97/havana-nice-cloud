@@ -72,16 +72,60 @@ const harness=String.raw`(function(){
        await waitFor('.contentCollection.'+klass);
        check('View '+name+' updates gallery',!document.querySelector('[role="menu"][aria-label="Vista"]'));
      }
+     // Change React-controlled inputs through the native HTMLInputElement setter,
+     // as real browser typing does; direct input.value assignment can miss React's tracker.
+     const typeSearch=(field,value)=>{
+       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,value);
+       field.dispatchEvent(new Event('input',{bubbles:true}));
+     };
      document.querySelector('button[aria-label="Buscar"]').click();
      const input=await waitFor('.gallerySearchBar input');
      check('Search has accessible label',input.getAttribute('aria-label')==='Buscar álbum o archivo');
      check('Search is focusable',typeof input.focus==='function');
+     typeSearch(input,'QA ALBUM');
+     await waitUntil(()=>Boolean(document.querySelector('[data-folder-key="qa-folder"]')),'matching album remains');
+     check('Folder search retains case-insensitive match',document.querySelectorAll('[data-folder-key="qa-folder"]').length===1);
+     typeSearch(input,'does-not-exist');
+     await waitUntil(()=>!document.querySelector('[data-folder-key="qa-folder"]'),'nonmatching folder disappears');
+     check('Empty search shows no results',document.querySelector('.emptyCloud')?.textContent.includes('Sin resultados'));
+     const clearRoot=await waitFor('button[aria-label="Borrar búsqueda"]');
+     clearRoot.click();
+     await waitFor('[data-folder-key="qa-folder"]');
+     check('Clear search restores album',Boolean(document.querySelector('[data-folder-key="qa-folder"]')));
      document.querySelector('button[aria-label="Buscar"]').click();
      await waitUntil(()=>!document.querySelector('.gallerySearchBar input'),'search closes');
      const album=await waitFor('[data-folder-key="qa-folder"]');
      album.click();
      await waitFor('.insideAlbumCollection');
      check('Album opens both synthetic records',Boolean(document.querySelector('[data-media-key="qa-photo"]'))&&Boolean(document.querySelector('[data-media-key="qa-video"]')));
+     // Verify search filters actual media cards, not just input visibility.
+     document.querySelector('button[aria-label="Buscar"]').click();
+     const mediaSearch=await waitFor('.gallerySearchBar input');
+     typeSearch(mediaSearch,'sample-video');
+     await waitUntil(()=>!document.querySelector('[data-media-key="qa-photo"]'),'photo filtered out');
+     check('Media search finds video only',Boolean(document.querySelector('[data-media-key="qa-video"]'))&&
+       !document.querySelector('[data-media-key="qa-photo"]'));
+     document.querySelector('button[aria-label="Borrar búsqueda"]').click();
+     await waitFor('[data-media-key="qa-photo"]');
+     check('Clearing media search restores both tiles',Boolean(document.querySelector('[data-media-key="qa-video"]')));
+     document.querySelector('button[aria-label="Buscar"]').click();
+     await waitUntil(()=>!document.querySelector('.gallerySearchBar'),'media search closes');
+     // Browser contextmenu is supported on Chrome desktop and represents
+     // the long-press selection route without a real OS touch surface.
+     const photoTile=document.querySelector('[data-media-key="qa-photo"] .mediaOpenButton');
+     photoTile.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}));
+     await waitUntil(()=>document.querySelector('.gallerySelectionHeader strong')?.textContent.trim()==='1','first item selected');
+     check('Long-press selection highlights photo',document.querySelector('[data-media-key="qa-photo"].selected')!==null);
+     document.querySelector('[data-media-key="qa-video"] .mediaOpenButton').click();
+     await waitUntil(()=>document.querySelector('.gallerySelectionHeader strong')?.textContent.trim()==='2','second item selected');
+     check('Selection count reaches two',document.querySelectorAll('[data-media-key].selected').length===2);
+     document.querySelector('[data-media-key="qa-video"] .mediaOpenButton').click();
+     await waitUntil(()=>document.querySelector('.gallerySelectionHeader strong')?.textContent.trim()==='1','video deselected');
+     check('Deselect leaves original photo selected',document.querySelector('[data-media-key="qa-photo"].selected')!==null&&
+       !document.querySelector('[data-media-key="qa-video"].selected'));
+     document.querySelector('button[aria-label="Cancelar selección"]').click();
+     await waitUntil(()=>!document.querySelector('.gallerySelectionHeader'),'selection canceled');
+     check('Selection cancel returns normal gallery',document.querySelectorAll('[data-media-key].selected').length===0);
      document.querySelector('button[aria-label="Abrir foto QA-SAMPLE-PHOTO.jpg"]').click();
      await waitFor('.mediaCarousel');
      check('Viewer opens with same photo',document.body.textContent.includes('QA-SAMPLE-PHOTO.jpg'));
@@ -90,6 +134,12 @@ const harness=String.raw`(function(){
      topBack.click();
      await waitUntil(()=>!document.querySelector('.mediaCarousel'),'viewer returns to album');
      check('Album tiles restored after viewer back',Boolean(document.querySelector('[data-media-key="qa-photo"]')));
+     document.querySelector('button[aria-label="Abrir video QA-SAMPLE-VIDEO.mp4"]').click();
+     await waitFor('.mediaCarousel');
+     check('Video opens in the same web viewer',document.body.textContent.includes('QA-SAMPLE-VIDEO.mp4'));
+     document.querySelector('button[aria-label="Volver"]').click();
+     await waitUntil(()=>!document.querySelector('.mediaCarousel'),'video viewer returns to album');
+     check('Video back returns to album',document.querySelector('[data-media-key="qa-video"]')!==null);
      document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();
      await waitUntil(()=>Boolean(document.querySelector('[data-folder-key="qa-folder"]')),'gallery returns to albums');
      check('Back returns to album root',document.querySelector('.galleryHeader h1')?.textContent==='Álbumes');
@@ -153,9 +203,9 @@ try{
    const ok=marker[0].startsWith('PASS ');
    assert.ok(ok,name+': '+marker[1].slice(0,1300));
    const checks=JSON.parse(marker[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&'));
-   // 17 distinct interaction assertions: 2 initial, 8 view-mode, 2 search,
-   // 5 album/viewer/back. Do not demand checks that the harness never ran.
-   assert.ok(checks.checks>=17,name+': insufficient interactions ('+checks.checks+')');
+   // Count every named assertion in this exact harness. Never invent a
+   // larger minimum than the assertions actually executed.
+   assert.ok(checks.checks>=26,name+': insufficient interactions ('+checks.checks+')');
    console.log('PASS '+name+': '+checks.checks+' browser DOM interactions; only synthetic media and accounts');
  }
  // The app may send a harmless quota-refresh POST on startup; our server
