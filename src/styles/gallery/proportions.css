@@ -1,5 +1,5 @@
 /* =========================================================
-   HAVANA NICE CLOUD — GALAXY GALLERY POLISH 02
+   HAVANA NICE CLOUD — GALAXY GALLERY PROPORTIONS — BASE
    Samsung-inspired proportions. Bottom dock intentionally untouched.
    ========================================================= */
 
@@ -114,12 +114,6 @@
   border-radius: 21px;
 }
 
-.galleryAlbumsRoot .albumCover-2,
-.galleryAlbumsRoot .albumCover-3,
-.galleryAlbumsRoot .albumCover-4 {
-  gap: 1.5px;
-}
-
 .galleryAlbumsRoot .samsungAlbumTile .albumMeta,
 .galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta,
 .galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta,
@@ -190,16 +184,6 @@
   gap: 3px;
 }
 
-.galleryInsideAlbum .contentCollection.mediaOnly.view-medium {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 2px;
-}
-
-.galleryInsideAlbum .contentCollection.mediaOnly.view-small {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 1.5px;
-}
-
 .galleryInsideAlbum .contentCollection.hasAlbums.view-large {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 12px;
@@ -248,7 +232,7 @@
 
 
 /* =========================================================
-   HAVANA NICE CLOUD — GALAXY GALLERY POLISH 03
+   HAVANA NICE CLOUD — GALAXY GALLERY PROPORTIONS — RESPONSIVE
    One UI / Galaxy S23 Ultra inspired visual proportions.
    Web UI only. Native video player and bottom dock are untouched.
    ========================================================= */

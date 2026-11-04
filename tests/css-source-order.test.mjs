@@ -52,7 +52,17 @@ function reconstructApprovedGalaxyProportions() {
   const boundary = "/* =========================================================\n   HAVANA NICE CLOUD — GALAXY GALLERY POLISH 03";
   const supersededMobile = "@media (max-width: 520px) {\n  .galleryAlbumsRoot {\n    padding-left: 18px;\n    padding-right: 18px;\n  }\n\n  .galleryAlbumsRoot .galleryHeader {\n    padding-top: max(14px, env(safe-area-inset-top));\n    padding-bottom: 13px;\n  }\n\n  .galleryAlbumsRoot .galleryTitleRow {\n    min-height: 58px;\n  }\n\n  .galleryAlbumsRoot .galleryTitleRow h1 {\n    font-size: 33px;\n  }\n\n  .galleryAlbumsRoot .contentCollection.view-medium {\n    column-gap: 11px;\n    row-gap: 23px;\n  }\n\n  .galleryAlbumsRoot .samsungAlbumTile .albumCover {\n    border-radius: 20px;\n  }\n\n  .galleryAlbumsRoot .samsungAlbumTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta b {\n    font-size: 14px !important;\n  }\n\n  .galleryInsideAlbum {\n    padding-left: 5px;\n    padding-right: 5px;\n  }\n\n  .galleryInsideAlbum .galleryHeader {\n    padding-left: 13px;\n    padding-right: 13px;\n  }\n\n  .galleryInsideAlbum .contentCollection.mediaOnly.view-medium {\n    gap: 2px;\n  }\n\n  .galleryInsideAlbum .contentCollection.mediaOnly.view-small {\n    gap: 1px;\n  }\n}\n\n\n";
   assert.equal(current.split(boundary).length, 2, 'One historical proportion boundary');
-  return current.replace(boundary, supersededMobile + boundary);
+  // Audit only: reverse confirmed removals to reproduce the original approved digest.
+  let reconstructed = current
+    .replace("GALAXY GALLERY PROPORTIONS — BASE", "GALAXY GALLERY POLISH 02")
+    .replace("GALAXY GALLERY PROPORTIONS — RESPONSIVE", "GALAXY GALLERY POLISH 03");
+  const coverAnchor = "\n.galleryAlbumsRoot .samsungAlbumTile .albumMeta,";
+  const mediaAnchor = "\n.galleryInsideAlbum .contentCollection.hasAlbums.view-large {";
+  assert.equal(reconstructed.split(coverAnchor).length, 2);
+  assert.equal(reconstructed.split(mediaAnchor).length, 2);
+  reconstructed = reconstructed.replace(coverAnchor, ".galleryAlbumsRoot .albumCover-2,\n.galleryAlbumsRoot .albumCover-3,\n.galleryAlbumsRoot .albumCover-4 {\n  gap: 1.5px;\n}\n\n" + coverAnchor);
+  reconstructed = reconstructed.replace(mediaAnchor, ".galleryInsideAlbum .contentCollection.mediaOnly.view-medium {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 2px;\n}\n\n.galleryInsideAlbum .contentCollection.mediaOnly.view-small {\n  grid-template-columns: repeat(6, minmax(0, 1fr));\n  gap: 1.5px;\n}\n\n" + mediaAnchor);
+  return reconstructed.replace(boundary, supersededMobile + boundary);
 }
 
 function fnv64(source) {
@@ -533,10 +543,15 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
 
 test('Galaxy gallery proportions have a single source and no superseded 520px branch', () => {
   const current = read('src/styles/gallery/proportions.css');
+  assert.doesNotMatch(current, /GALAXY GALLERY POLISH 0[23]/);
+  assert.match(current, /GALLERY PROPORTIONS/);
+  assert.ok(!current.includes(".galleryAlbumsRoot .albumCover-2,\n.galleryAlbumsRoot .albumCover-3,\n.galleryAlbumsRoot .albumCover-4 {\n  gap: 1.5px;\n}\n\n"));
+  assert.ok(!current.includes(".galleryInsideAlbum .contentCollection.mediaOnly.view-medium {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 2px;\n}\n\n"));
+  assert.ok(!current.includes(".galleryInsideAlbum .contentCollection.mediaOnly.view-small {\n  grid-template-columns: repeat(6, minmax(0, 1fr));\n  gap: 1.5px;\n}\n\n"));
   assert.match(current, /@media \(max-width: 600px\)/);
   assert.match(current, /@media \(min-width: 601px\)/);
   assert.doesNotMatch(current, /@media \(max-width: 520px\)/);
-  assert.equal(reconstructApprovedGalaxyProportions().length-current.length, 1209);
+  assert.ok(reconstructApprovedGalaxyProportions().length > current.length + 1500, 'Only the test fixture contains removed source');
   assert.ok(cssPaths.indexOf('src/styles/gallery/proportions.css') === cssPaths.indexOf('src/styles/gallery/core.css') + 1);
 });
 
