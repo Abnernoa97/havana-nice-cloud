@@ -7,8 +7,6 @@ import type { MediaRecord, LocalThumbnailPermission } from '../media/types';
 
 const VIDEO_THUMBNAIL_RETRY_DELAYS = [2500, 6000, 12000, 25000, 45000, 90000];
 
-type LocalThumbnailPermission = 'online' | 'offline' | 'pending' | null;
-
 /** Every album cover and gallery tile goes through this one component.
  * Online local thumbnails require a server-confirmed catalog record.
  * Offline thumbnails require the user's existing opt-in/saved snapshot.
