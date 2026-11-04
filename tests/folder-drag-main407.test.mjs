@@ -55,8 +55,8 @@ test('runtime only changes drag rendering, not server mutation or offline policy
   assert.match(s, /shouldPreviewFolderDrag\(folderDragLastReorderPreviewAtRef\.current, now, finalize\)/);
   assert.match(s, /reorderFolderDragAround\(targetKey, event\.clientX, event\.clientY, true\)/);
   const client = readFileSync('src/services/mutation-client.ts', 'utf8');
-  assert.match(s, /postCloudMutation\('\\/api\\/folders\\/update'/);
-  assert.match(s, /postCloudMutation\('\\/api\\/folders\\/group'/);
+  assert.match(s, /postCloudMutation\('\/api\/folders\/update'/);
+  assert.match(s, /postCloudMutation\('\/api\/folders\/group'/);
   assert.match(client, /credentials: 'same-origin'/);
   assert.match(client, /method: 'POST'/);
   assert.match(s, /function cloneFolderDragCover\(node: HTMLSpanElement \| null\)/);
