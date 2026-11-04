@@ -337,3 +337,10 @@ Contabilizar `src/main.tsx` en líneas/bytes, archivos raíz TS/TSX restantes, m
 - `features/trash/TrashViewer.tsx` es el único visor foto/video de Papelera con controles restaurar/borrar, mismo endpoint y roles accesibles.
 - `features/trash/TrashPermanentSheet.tsx` es la confirmación de eliminación irreversible con cálculo exacto y bloqueo mientras procesa. Todas las mutaciones, checks HTTP y rutas siguen en App, nunca en los componentes.
 - Prueba de arquitectura añadida, sin despliegue de Worker. CI requerida para cerrar el paso 32.
+
+## React · Paso 24 · Arrastre real de álbumes y archivos en feature Galería · pendiente CI
+
+- `features/gallery/drag-runtime.ts` es propietario real del frame de arrastre media/folder: hit-testing en DOM, zona de agrupación, movimiento de ghost con GPU, scroll automático por bordes y actualización de destinos.
+- `features/gallery/GalleryDragGhosts.tsx` aloja los dos previews reales con sus mismas clases y estilos; el ghost de carpeta **clona los nodos existentes** sin iniciar una segunda lectura offline. Los fotogramas conservan el RAF existente y no esperan respuesta HTTP.
+- `features/gallery/drag-order.ts` sigue calculando orden puro antes/después; App retiene refs, persistencia de cambios y filtros offline con una sola ruta de peticiones.
+- Las implementaciones visuales y hit-testing anteriores se borran de `main.tsx` y las pruebas de estructura y drag histórico se adaptan a propietarios reales. Paso 24 se marca solo tras CI verde.

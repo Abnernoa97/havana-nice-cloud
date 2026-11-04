@@ -1,4 +1,4 @@
-import { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, PointerEvent as ReactPointerEvent, StrictMode, TouchEvent as ReactTouchEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/base/global.css';
 import './styles/public/pages.css';
@@ -48,7 +48,7 @@ import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBoots
 import { dueAutoDriveAccounts } from './auto-drive-sync-schedule';
 import { clearThumbnailManifest } from './local-first-thumbnails';
 import { shouldCloseViewerOnHistoryChange } from './components/navigation/history';
-import GalleryThumbnail from './features/gallery/GalleryThumbnail';
+
 import GalleryAlbumTile from './features/gallery/GalleryAlbumTile';
 import GalleryMediaTile from './features/gallery/GalleryMediaTile';
 import GalleryAlbumList from './features/gallery/GalleryAlbumList';
@@ -74,6 +74,8 @@ import DuplicatesScreen from './features/duplicates/DuplicatesScreen';
 import type { DuplicateGroup, DuplicateScanResponse } from './features/duplicates/types';
 import type { MediaRecord, LocalThumbnailPermission } from './features/media/types';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from './features/gallery/drag-order';
+import { renderFolderDragFrame, renderMediaDragFrame } from './features/gallery/drag-runtime';
+import { FolderDragGhost, MediaDragGhost } from './features/gallery/GalleryDragGhosts';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from './features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation } from './features/gallery/paths';
 import { hexHammingDistance, buildAiQualityItems, suggestSimilarReviewPhoto } from './features/ai/review-pure';
@@ -3193,58 +3195,17 @@ function App() {
 
   function processMediaDragFrame() {
     mediaDragFrameRef.current = null;
-
     const drag = mediaDragRef.current;
     const point = mediaDragPendingPointRef.current;
     if (!drag || !point) return;
-
-    const ghost = mediaDragGhostRef.current;
-    if (ghost) {
-      ghost.style.setProperty('--hn-media-drag-x', `${point.x - drag.startX}px`);
-      ghost.style.setProperty('--hn-media-drag-y', `${point.y - drag.startY}px`);
-    }
-
-    if (point.y < 115) {
-      window.scrollBy({ top: -10, behavior: 'auto' });
-    } else if (point.y > window.innerHeight - 145) {
-      window.scrollBy({ top: 10, behavior: 'auto' });
-    }
-
-    const hit = document.elementFromPoint(point.x, point.y);
-    const folderTile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
-    const folderKey = folderTile?.dataset.folderKey ?? null;
-
-    if (folderKey) {
-      if (drag.targetFolderKey !== folderKey || drag.targetMediaKey !== null) {
-        drag.targetFolderKey = folderKey;
-        drag.targetMediaKey = null;
+    renderMediaDragFrame({
+      drag, point, ghost: mediaDragGhostRef.current,
+      onTargetsChanged: (targetFolderKey, targetMediaKey) => {
         setMediaDragVisual((current) => current ? {
-          ...current,
-          targetFolderKey: folderKey,
-          targetMediaKey: null,
+          ...current, targetFolderKey, targetMediaKey,
         } : current);
-      }
-      return;
-    }
-
-    const mediaTile = hit?.closest?.('[data-media-key]') as HTMLElement | null;
-    const mediaKey = mediaTile?.dataset.mediaKey ?? null;
-    const validMediaTarget = mediaKey && !drag.keys.includes(mediaKey)
-      ? mediaKey
-      : null;
-
-    if (
-      drag.targetFolderKey !== null ||
-      drag.targetMediaKey !== validMediaTarget
-    ) {
-      drag.targetFolderKey = null;
-      drag.targetMediaKey = validMediaTarget;
-      setMediaDragVisual((current) => current ? {
-        ...current,
-        targetFolderKey: null,
-        targetMediaKey: validMediaTarget,
-      } : current);
-    }
+      },
+    });
   }
 
   function trackMediaLongPress(event: ReactPointerEvent<HTMLButtonElement>) {
@@ -3634,37 +3595,12 @@ function App() {
     const drag = folderDragRef.current;
     const point = folderDragPendingPointRef.current;
     if (!drag || !point) return;
-
-    // Hit testing precedes GPU updates, reducing forced layouts on Android.
-    const hit = document.elementFromPoint(point.x, point.y);
-    const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
-    const targetKey = tile?.dataset.folderKey ?? null;
-    if (!tile || !targetKey || targetKey === drag.key) {
-      clearFolderGroupHover();
-    } else {
-      const coverRect = tile.querySelector<HTMLElement>('.albumCover')?.getBoundingClientRect();
-      const inGroupZone = Boolean(
-        coverRect &&
-        point.x > coverRect.left + coverRect.width * 0.22 &&
-        point.x < coverRect.right - coverRect.width * 0.22 &&
-        point.y > coverRect.top + coverRect.height * 0.18 &&
-        point.y < coverRect.bottom - coverRect.height * 0.18
-      );
-      if (inGroupZone) scheduleFolderGroupTarget(targetKey);
-      else {
-        clearFolderGroupHover();
-        reorderFolderDragAround(targetKey, point.x, point.y);
-      }
-    }
-
-    const ghost = folderDragGhostRef.current;
-    if (ghost) {
-      const dx = point.x - drag.startX;
-      const dy = point.y - drag.startY;
-      ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.03)`;
-    }
-    if (point.y < 115) window.scrollBy({ top: -10, behavior: 'auto' });
-    else if (point.y > window.innerHeight - 145) window.scrollBy({ top: 10, behavior: 'auto' });
+    renderFolderDragFrame({
+      drag, point, ghost: folderDragGhostRef.current,
+      onClearGroup: clearFolderGroupHover,
+      onScheduleGroup: scheduleFolderGroupTarget,
+      onReorder: reorderFolderDragAround,
+    });
   }
 
   function trackFolderLongPress(event: ReactPointerEvent<HTMLButtonElement>) {
@@ -5638,63 +5574,30 @@ function App() {
       </header>
 
       {mediaDragVisual && (() => {
-        const dragItem = mediaItems.find((item) => item.key === mediaDragVisual.key);
-        if (!dragItem) return null;
-
-        return (
-          <div
-            ref={mediaDragGhostRef}
-            className="mediaDragGhost"
-            style={{
-              left: mediaDragVisual.x - mediaDragVisual.offsetX,
-              top: mediaDragVisual.y - mediaDragVisual.offsetY,
-              width: mediaDragVisual.width,
-              height: mediaDragVisual.height,
-              '--hn-media-drag-x': '0px',
-              '--hn-media-drag-y': '0px',
-            } as CSSProperties}
-            aria-hidden="true"
-          >
-            <GalleryThumbnail localMode={thumbnailLocalMode} authenticatedItem={onlineCatalogVerified?.get(dragItem.key)} item={dragItem} />
-            {dragItem.mimeType.startsWith('video/') && (
-              <span className="videoThumbPlay" aria-hidden="true">▶</span>
-            )}
-            {mediaDragVisual.keys.length > 1 && (
-              <span className="mediaDragCount">{mediaDragVisual.keys.length}</span>
-            )}
-          </div>
-        );
+        const item = mediaItems.find((entry) => entry.key === mediaDragVisual.key);
+        if (!item) return null;
+        return <MediaDragGhost
+          visual={mediaDragVisual}
+          item={item}
+          localMode={thumbnailLocalMode}
+          authenticatedItem={onlineCatalogVerified?.get(item.key)}
+          ghostRef={mediaDragGhostRef}
+        />;
       })()}
 
       {folderDragVisual && (() => {
-        const dragFolder = folders.find((folder) => folder.key === folderDragVisual.key);
-        if (!dragFolder) return null;
-
-        const dragMedia = albumCoverIndex.directCovers.get(dragFolder.key)
-          ?? albumCoverIndex.descendantCovers.get(dragFolder.key) ?? [];
-        const dragNested = albumCoverIndex.childCounts.get(dragFolder.key) ?? 0;
-
-        return (
-          <div
-            ref={folderDragGhostRef}
-            className="folderDragGhost"
-            style={{
-              left: folderDragVisual.x - folderDragVisual.offsetX,
-              top: folderDragVisual.y - folderDragVisual.offsetY,
-              width: folderDragVisual.width,
-            } as CSSProperties}
-            aria-hidden="true"
-          >
-            <span
-              ref={cloneFolderDragCover}
-              className={'folderPreview albumCover albumCover-' + Math.max(1, dragMedia.length)}
-            />
-            <span className="tileMeta albumMeta listInfoPanel">
-              <b>{dragFolder.name}</b>
-              <small>{String(dragMedia.length + dragNested)}</small>
-            </span>
-          </div>
-        );
+        const folder = folders.find((entry) => entry.key === folderDragVisual.key);
+        if (!folder) return null;
+        const covers = albumCoverIndex.directCovers.get(folder.key)
+          ?? albumCoverIndex.descendantCovers.get(folder.key) ?? [];
+        return <FolderDragGhost
+          visual={folderDragVisual}
+          folder={folder}
+          coverCount={covers.length}
+          nestedCount={albumCoverIndex.childCounts.get(folder.key) ?? 0}
+          ghostRef={folderDragGhostRef}
+          cloneCover={cloneFolderDragCover}
+        />;
       })()}
 
       <GalleryGrid

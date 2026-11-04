@@ -111,9 +111,10 @@ test('real gallery thumbnail and viewer components retain isolated local-cache l
   assert.match(types,/export type LocalThumbnailPermission/);
   assert.doesNotMatch(main,/function (?:GalleryThumbnail|ViewerPhotoSurface)\(/);
   assert.doesNotMatch(main,/interface MediaRecord\s*\{/);
-  assert.equal((main.match(/^import GalleryThumbnail from /gm)||[]).length,1);
+  assert.equal((main.match(/^import GalleryThumbnail from /gm)||[]).length,0);
+  assert.equal((read('src/features/gallery/GalleryDragGhosts.tsx').match(/<GalleryThumbnail\b/g)||[]).length,1);
   assert.equal((main.match(/^import ViewerPhotoSurface from /gm)||[]).length,1);
-  assert.equal((main.match(/<GalleryThumbnail\b/g)||[]).length,1, 'Only drag ghost thumbnail remains in App after trash gallery extraction');
+  assert.equal((main.match(/<GalleryThumbnail\b/g)||[]).length,0,'All gallery thumbnails are feature-owned');
   assert.equal((read('src/features/trash/TrashMediaList.tsx').match(/<GalleryThumbnail\b/g)||[]).length,1, 'Trash media list now owns its thumbnail');
   assert.equal((read('src/features/gallery/GalleryAlbumTile.tsx').match(/<GalleryThumbnail\b/g)||[]).length,1,'Album tile owns its cover thumbnail');
   assert.equal((main.match(/<ViewerPhotoSurface\b/g)||[]).length,1);
@@ -305,4 +306,23 @@ test('trash gallery list, media viewer and irreversible confirmation have canoni
   assert.match(main,/restoreTrashItems\(\[trashViewerItem\.key\]\)/);
   assert.match(main,/permanentlyDeleteTrashItems\(trashDeleteKeys\)/);
   assert.doesNotMatch(list+viewer+confirm,/\bfetch\(|window\.history|localStorage|addEventListener\(/);
+});
+
+test('both drag RAF paths and visual ghosts have one owner in features/gallery', () => {
+  const runtime=read('src/features/gallery/drag-runtime.ts');
+  const ghosts=read('src/features/gallery/GalleryDragGhosts.tsx');
+  for(const name of ['renderFolderDragFrame','renderMediaDragFrame']) {
+    assert.match(runtime,new RegExp('export function '+name+'\\('));
+    assert.match(main,new RegExp(name+'\\(\\{'));
+  }
+  assert.match(runtime,/document\.elementFromPoint\(point\.x, point\.y\)/);
+  assert.match(runtime,/point\.x > coverRect\.left \+ coverRect\.width \* 0\.22/);
+  assert.match(runtime,/point\.y > coverRect\.top \+ coverRect\.height \* 0\.18/);
+  assert.match(runtime,/ghost\.style\.transform/);
+  assert.match(runtime,/ghost\.style\.setProperty\('--hn-media-drag-x'/);
+  assert.match(main,/nextFolderDragOrder\(order, drag\.key, targetKey, clientX, clientY, rect\)/);
+  assert.match(ghosts,/ref=\{cloneCover\}/);
+  assert.equal((main.match(/<FolderDragGhost\b/g)||[]).length,1);
+  assert.equal((main.match(/<MediaDragGhost\b/g)||[]).length,1);
+  assert.doesNotMatch(runtime+ghosts,/\bfetch\(|localStorage|addEventListener\(|setInterval\(/);
 });

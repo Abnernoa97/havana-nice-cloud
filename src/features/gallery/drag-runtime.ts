@@ -1,0 +1,87 @@
+type DragPoint = { x: number; y: number };
+type DragBase = { startX: number; startY: number };
+type MediaDrag = DragBase & {
+  keys: string[];
+  targetFolderKey: string | null;
+  targetMediaKey: string | null;
+};
+type FolderDrag = DragBase & { key: string };
+
+/** The original requestAnimationFrame-driven media preview/hit test without network waits. */
+export function renderMediaDragFrame({
+  drag, point, ghost, onTargetsChanged,
+}: {
+  drag: MediaDrag;
+  point: DragPoint;
+  ghost: HTMLDivElement | null;
+  onTargetsChanged: (folderKey: string | null, mediaKey: string | null) => void;
+}) {
+  if (ghost) {
+    ghost.style.setProperty('--hn-media-drag-x', `${point.x - drag.startX}px`);
+    ghost.style.setProperty('--hn-media-drag-y', `${point.y - drag.startY}px`);
+  }
+  if (point.y < 115) {
+    window.scrollBy({ top: -10, behavior: 'auto' });
+  } else if (point.y > window.innerHeight - 145) {
+    window.scrollBy({ top: 10, behavior: 'auto' });
+  }
+  const hit = document.elementFromPoint(point.x, point.y);
+  const folderTile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
+  const folderKey = folderTile?.dataset.folderKey ?? null;
+  if (folderKey) {
+    if (drag.targetFolderKey !== folderKey || drag.targetMediaKey !== null) {
+      drag.targetFolderKey = folderKey;
+      drag.targetMediaKey = null;
+      onTargetsChanged(folderKey, null);
+    }
+    return;
+  }
+  const mediaTile = hit?.closest?.('[data-media-key]') as HTMLElement | null;
+  const mediaKey = mediaTile?.dataset.mediaKey ?? null;
+  const validMediaTarget = mediaKey && !drag.keys.includes(mediaKey) ? mediaKey : null;
+  if (drag.targetFolderKey !== null || drag.targetMediaKey !== validMediaTarget) {
+    drag.targetFolderKey = null;
+    drag.targetMediaKey = validMediaTarget;
+    onTargetsChanged(null, validMediaTarget);
+  }
+}
+
+/** Same exact grouping thresholds, hit-testing order and GPU transform as original runtime. */
+export function renderFolderDragFrame({
+  drag, point, ghost, onClearGroup, onScheduleGroup, onReorder,
+}: {
+  drag: FolderDrag;
+  point: DragPoint;
+  ghost: HTMLDivElement | null;
+  onClearGroup: () => void;
+  onScheduleGroup: (targetKey: string) => void;
+  onReorder: (targetKey: string, x: number, y: number) => void;
+}) {
+  const hit = document.elementFromPoint(point.x, point.y);
+  const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
+  const targetKey = tile?.dataset.folderKey ?? null;
+  if (!tile || !targetKey || targetKey === drag.key) {
+    onClearGroup();
+  } else {
+    const coverRect = tile.querySelector<HTMLElement>('.albumCover')?.getBoundingClientRect();
+    const inGroupZone = Boolean(
+      coverRect &&
+      point.x > coverRect.left + coverRect.width * 0.22 &&
+      point.x < coverRect.right - coverRect.width * 0.22 &&
+      point.y > coverRect.top + coverRect.height * 0.18 &&
+      point.y < coverRect.bottom - coverRect.height * 0.18
+    );
+    if (inGroupZone) onScheduleGroup(targetKey);
+    else {
+      onClearGroup();
+      onReorder(targetKey, point.x, point.y);
+    }
+  }
+  if (ghost) {
+    const dx = point.x - drag.startX;
+    const dy = point.y - drag.startY;
+    ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.03)`;
+  }
+  if (point.y < 115) window.scrollBy({ top: -10, behavior: 'auto' });
+  else if (point.y > window.innerHeight - 145) window.scrollBy({ top: 10, behavior: 'auto' });
+}

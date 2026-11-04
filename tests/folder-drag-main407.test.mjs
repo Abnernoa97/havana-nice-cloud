@@ -57,12 +57,10 @@ test('runtime only changes drag rendering, not server mutation or offline policy
   assert.match(s, /fetch\('\/api\/folders\/update'/);
   assert.match(s, /fetch\('\/api\/folders\/group'/);
   assert.match(s, /function cloneFolderDragCover\(node: HTMLSpanElement \| null\)/);
-  const ghostStart=s.indexOf('      {folderDragVisual && (() => {');
-  const ghostEnd=s.indexOf('      <GalleryGrid', ghostStart);
-  assert.ok(ghostStart >= 0 && ghostEnd > ghostStart, 'Ghost must precede the one canonical GalleryGrid');
-  const ghost=s.slice(ghostStart,ghostEnd);
-  assert.match(ghost, /ref=\{cloneFolderDragCover\}/);
-  assert.doesNotMatch(ghost, /<GalleryThumbnail/);
+  const ghost = readFileSync('src/features/gallery/GalleryDragGhosts.tsx','utf8');
+  assert.match(s, /<FolderDragGhost\b/);
+  assert.match(ghost, /ref=\{cloneCover\}/);
+  assert.doesNotMatch(ghost.slice(ghost.indexOf('export function FolderDragGhost')), /<GalleryThumbnail/);
   assert.match(style, /\.folderDragGhost \{/);
   const ghostCSS=style.slice(style.indexOf('.folderDragGhost {'),style.indexOf('.folderDragGhost .albumCover {'));
   assert.doesNotMatch(ghostCSS, /filter:\s*drop-shadow/);
