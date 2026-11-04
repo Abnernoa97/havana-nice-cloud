@@ -1,7 +1,7 @@
 // Read-only dependency audit for the actual HAVANA CLOUD React source tree.
 // No browser, Cloudflare credentials, private media or network calls.
 import assert from 'node:assert/strict';
-import ts from 'typescript';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -246,29 +246,24 @@ console.log('REACT ARCHITECTURE AUDIT: ' + JSON.stringify(report));
  * an explicit consumer audit before removal.
  */
 function unusedDeclarationCandidates(configPath) {
-  const absolute = join(root, configPath);
-  const config = ts.readConfigFile(absolute, ts.sys.readFile);
-  if (config.error) throw Error(ts.flattenDiagnosticMessageText(config.error.messageText, '\n'));
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
-  if (parsed.errors.length) throw Error(parsed.errors.map(d =>
-    ts.flattenDiagnosticMessageText(d.messageText, '\n')).join('\n'));
-  const program = ts.createProgram({
-    rootNames: parsed.fileNames,
-    options: { ...parsed.options, noUnusedLocals: true, noUnusedParameters: false },
-  });
-  const candidates = ts.getPreEmitDiagnostics(program)
-    .filter(d => [6133, 6192, 6196].includes(d.code) && d.file && typeof d.start === 'number')
-    .map(d => {
-      const position = d.file.getLineAndCharacterOfPosition(d.start);
-      return {
-        file: normalize(d.file.fileName),
-        line: position.line + 1,
-        code: d.code,
-        message: ts.flattenDiagnosticMessageText(d.messageText, ' '),
-      };
-    })
-    .filter(d => d.file.startsWith('src/') || d.file.startsWith('worker/'));
-  return candidates;
+  // Call the SAME tsc CLI already validated in CI. TypeScript 7's programmatic
+  // loader lacks some host helpers; the CLI is the stable project contract.
+  const compiler = join(root, 'node_modules/.bin/tsc');
+  let stdout = '';
+  try {
+    stdout = execFileSync(compiler, [
+      '--noEmit', '--noUnusedLocals', '--pretty', 'false', '--project', configPath,
+    ], { cwd: root, encoding: 'utf8', maxBuffer: 5 * 1024 * 1024 });
+  } catch (error) {
+    stdout = String(error.stdout || '');
+    const unexpected = stdout.split(/\\r?\\n/).filter(line =>
+      /error TS\\d+/.test(line) && !/error TS(?:6133|6192|6196):/.test(line));
+    if (unexpected.length) throw Error('TypeScript diagnostic audit failed:\\n' +
+      unexpected.slice(0, 10).join('\\n'));
+  }
+  return stdout.split(/\\r?\\n/).filter(line =>
+    /error TS(?:6133|6192|6196):/.test(line))
+    .map(line => ({ diagnostic: line.trim() }));
 }
 
 const internalUnused = {
