@@ -1,7 +1,7 @@
 import type { GoogleAccount } from '../drive/types';
 import type { DuplicateGroup, DuplicateScanResponse } from '../duplicates/types';
 import type { MediaRecord } from '../media/types';
-import { formatFileSize, formatReclaimableSpace } from '../media/utilities';
+import { formatFileSize, formatReclaimableSpace } from '../../services/media-utilities';
 import DriveSyncRow from '../drive/DriveSyncRow';
 
 /** One real profile administration panel; delegated Drive, Trash and Duplicates actions. */

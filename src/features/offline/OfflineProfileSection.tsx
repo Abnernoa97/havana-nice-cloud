@@ -1,6 +1,6 @@
 import type { MediaRecord } from '../media/types';
 import type { OfflineProgress, OfflineSettings, OfflineSyncProgress } from './engine';
-import { formatFileSize } from '../media/utilities';
+import { formatFileSize } from '../../services/media-utilities';
 
 /** Visual Smart Offline Sync settings only. The existing IndexedDB engine,
  * synchronization, abort, persistence and cleanup remain owned by App.

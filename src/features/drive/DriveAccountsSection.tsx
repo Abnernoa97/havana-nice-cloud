@@ -1,4 +1,4 @@
-import { formatStorage } from '../media/utilities';
+import { formatStorage } from '../../services/media-utilities';
 import type { GoogleAccount } from './types';
 
 /** Real Google Drive account and OAuth setup UI; auth, local/session storage

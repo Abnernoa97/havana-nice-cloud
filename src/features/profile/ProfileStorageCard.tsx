@@ -1,4 +1,4 @@
-import { formatStorage } from '../media/utilities';
+import { formatStorage } from '../../services/media-utilities';
 
 /** Existing three-number Drive quota summary, no independent counters/requests. */
 export function ProfileStorageCard({

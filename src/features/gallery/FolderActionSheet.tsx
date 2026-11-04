@@ -1,5 +1,5 @@
 import type { FolderRecord } from './types';
-import { formatFileSize } from '../media/utilities';
+import { formatFileSize } from '../../services/media-utilities';
 
 type FolderActionMode = 'details' | 'rename' | 'move' | 'delete';
 

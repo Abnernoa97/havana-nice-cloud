@@ -1,4 +1,4 @@
-import { formatFileSize, formatReclaimableSpace } from '../media/utilities';
+import { formatFileSize, formatReclaimableSpace } from '../../services/media-utilities';
 import type { FolderRecord } from '../gallery/types';
 import type { DuplicateGroup, DuplicateScanResponse } from './types';
 
