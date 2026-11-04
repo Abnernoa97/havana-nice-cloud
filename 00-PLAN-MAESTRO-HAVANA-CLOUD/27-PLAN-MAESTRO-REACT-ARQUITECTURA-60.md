@@ -495,3 +495,9 @@ La compuerta del corte 50 es **CI y documentación aprobadas, build retenido, si
 - **Seguridad:** servidor de pruebas exclusivamente localhost, cuentas ficticias, sin originales, sin operaciones destructivas. Cualquier mutación API queda rechazada; no modificó producción.
 - **Versión en vivo (comprobada por Cloudflare al terminar):** **Worker 543 al 100 %**, despliegue `d59ef243-9aa6-4d6f-8523-f22df930beb3`. Rollback histórico Worker **523** disponible.
 - **Aceptación formal no alterada:** **React 50/60**. Pasos 25/30/35/40/51/52/53/54/55/60 continúan abiertos para prueba en Samsung/iPhone/PC real, reproducción real, Google Drive y retención offline 24/48/72 h. No declararlos terminados por un test automatizado.
+
+## Corrección Offline preparada y auditada — 04-Nov-2026
+
+**Nuevo documento de referencia:** [39-OFFLINE-RETENCION-72H-CANDIDATO-VALIDADO-SIN-DEPLOY.md](39-OFFLINE-RETENCION-72H-CANDIDATO-VALIDADO-SIN-DEPLOY.md).
+
+**GitHub listo, producción sin cambios:** [CI 41908139732](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41908139732) **2/2 SUCCESS**; **98/98** pruebas PWA, **128/128** históricas, 5/5 pantallas y 56/56 interacciones sintéticas de Chrome. Nuevos módulos Offline: permiso de almacenamiento persistente al reabrir una biblioteca ya activada (una solicitud por sesión, silenciosa, sin garantía de concesión), y conservar `lastSyncedAt` tras rechazo de catálogo vacío antes de iniciar una descarga. Probadas 72 h *simuladas*, expiración/expulsión parcial y ausencia de borrado indebido. **Aún NO publicado**: Worker **543** permanece activo al 100 %, rollback 523. Pendiente prueba real 24/48/72 h. **Estado formal React 50/60**, sin cerrar falsamente pasos QA.
