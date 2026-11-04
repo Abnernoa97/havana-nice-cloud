@@ -480,7 +480,8 @@ test('Profile contains no Trash screen or permanent-delete styles after moving t
   assert.match(trash, /\.trashPermanentBackdrop/);
   assert.match(trash, /\.trashPermanentSheet/);
   assert.ok(cssPaths.indexOf('src/styles/trash/core.css') === cssPaths.indexOf('src/styles/profile/galaxy-profile.css') + 1);
-  assert.equal(historicProfileTrashSource('src/styles/profile/galaxy-profile.css').length - profile.length, 906);
+  assert.equal(historicProfileTrashSource('src/styles/profile/galaxy-profile.css').length - profile.length,
+    historicProfileTrashBlock.length + ' + TRASH'.length, 'Historical checksum restores both moved rules and the old title');
 });
 
 test('Galaxy gallery, profile and trash sections are modular but retain existing One UI selectors', () => {
