@@ -10,4 +10,6 @@
 - **Permanecen:** título, contador de miniaturas/fotografías, barra, espacio ocupado, fecha de última sincronización, configuración de 10 GB, Wi-Fi, sincronizar, liberar, desactivar, progreso, mensajes de error y ayudas necesarias cuando está desactivado.
 - **No modifica:** IndexedDB, Cache Storage, Service Worker, datos locales, archivos de Google Drive, autorizaciones, Cloudflare ni Android 1.1.13.
 
-**Estado:** perfeccionamiento **005/010** en `main`, sujeto a GitHub CI y a comprobación visual física después de publicar el grupo de diez. La versión publicada sigue siendo Worker 648.
+**Verificación técnica:** [GitHub Actions 42104908468](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42104908468), **2/2 SUCCESS**: PWA, TypeScript, suite React/Offline/Drive, reconstrucción CSS histórica, Chrome sintético y pruebas extendidas de caché/cuotas. Primera ejecución: 208/209 pruebas de regresión aprobadas y un error de escape en la reconstrucción de CSS histórico; se corrigió únicamente el test y la segunda ejecución aprobó. Falta comprobación visual real una vez publicado.
+
+**Estado:** perfeccionamiento **005/010**, aprobado técnicamente en `main`, **no publicado** hasta completar las diez mejoras verificadas. La versión pública sigue siendo Worker 648; el texto retirado no está en la fuente de la PWA.
