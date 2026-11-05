@@ -2,7 +2,7 @@
 
 **Regla:** este anexo **NO es un segundo tablero de avances**. El único contador y las decisiones de cierre permanecen en [40-TABLERO-AUDITORIA-GENERAL.md](40-TABLERO-AUDITORIA-GENERAL.md), actualmente **24/30**. Aquí se indica cómo producir evidencia válida para las acciones todavía abiertas **#15, #20, #25, #28, #29 y #30**.
 
-**Corte de partida verificado:** Cloudflare HAVANA CLOUD **Worker 568** (100 %), rollback Worker 564, última compilación de \`main\` validada mediante [CI 41964110795](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41964110795), 139/139 tests PWA y 131/131 extendidos. **Estos cambios de QA no están desplegados en la PWA pública.** El Android instalado de referencia es **1.1.13 (versionCode 15)**. La fuente Android en \`main\` declara **1.1.15 (versionCode 17)**; no asumir que está instalada ni ofrecer una APK nueva sin QA.
+**Corte productivo actual verificado (05-Nov-2026):** HAVANA CLOUD Worker **638 al 100 %**, versión `a18c2e16-eb4f-4137-91ed-0ef3cddab32c`, deployment `4209c31d-d13f-405a-9d9a-e6e2411a8a2d`, rollback seguro Worker **623**. Fuente ejecutable publicada `e51d06bfd0f3591d4c31f70011aa46ff46c75256` ([CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292), 197/197 principales + 131/131 extendidas). La CI de mantenimiento posterior [41993888045](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41993888045) pasó **199/199 + 131/131**, sin desplegar una app distinta; corrigió solo el cierre/arranque del Chromium sintético. **No confundir estas pruebas con una sesión real en Samsung/iPhone.** Android instalado de referencia **1.1.13 (versionCode 15)**; la fuente Android en `main` declara **1.1.15 (versionCode 17)** y **no se instaló**. No ofrecer nueva APK sin verificar firma/compatibilidad y autorización.
 
 ## 0. Preparación y reglas que protegen datos
 
@@ -73,9 +73,9 @@ Las medidas de Chromium de CI y su \`performance.memory\` corresponden a un serv
 ## #30 · Publicación y reversión (bloqueada hasta completar #15/#20/#25/#28/#29)
 
 1. Verificar que cada punto anterior tiene evidencia fechada, no «se ve bien» ni inferencias de CI; registrar los cinco cierres en el **único tablero 40**. #30 es el sexto cierre, posterior a la publicación validada.
-2. Obtener nueva CI **2/2 SUCCESS** para el SHA exacto, prueba de frontera Worker/Android/SW, builds controlados y revisión de diferencias desde **Worker 568**.
-3. Preparar rollback desde la **versión Worker 564** y definir criterios de reversión por pérdida Offline, sesión, navegación, vídeo o carga. No vaciar cachés de usuario.
-4. Únicamente en el **corte del plan general 30/30** y con compuertas aprobadas, desplegar el candidato; confirmar version ID, deployment ID y porcentaje real de tráfico Cloudflare y probar entradas públicas y sesión de prueba.
+2. Si se propone **un cambio de aplicación nuevo** después del Worker 638, exigir CI **2/2 SUCCESS** para el SHA ejecutable exacto, fronteras Worker/Android/SW, build Cloudflare coincidente y comparación desde **Worker 638**. La CI [41993888045](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41993888045) de mantenimiento de pruebas **no supone una actualización del Worker en producción**.
+3. Mantener disponible como rollback el **Worker 623**, versión `2f99e256-0751-4d4a-9c9f-df383415f408`. Definir reversión por pérdida Offline, sesión, navegación, vídeo o carga, sin vaciar cachés del usuario.
+4. El **Worker 638 ya está publicado**: completar el checklist general **30/30 no exige ni autoriza volver a desplegar el mismo código**. Solo si las pruebas físicas revelan una incidencia y hay un candidato nuevo aprobado, publicarlo con CI y build exactos; confirmar versión, deployment ID, porcentaje de tráfico y prueba controlada de sesión.
 5. Registrar en tablero SHA exacto, CI, build, versión de Worker, fecha, rollback y resultado posterior; si falla una compuerta, **detener/revertir**, sin dar por cerrado #30.
 
 ## Formato mínimo de evidencia real
@@ -83,3 +83,10 @@ Las medidas de Chromium de CI y su \`performance.memory\` corresponden a un serv
 \`Hito / dispositivo / versión instalada / fecha y hora (CDMX) / estado PASS, FAIL, BLOQUEADO o NO PROBADO / acción concreta / resultado observado / fotografía o captura / excepción si la hubo\`.
 
 **No se ha llenado ninguna celda física aquí con resultados inventados.** Esta ficha documenta cómo ejecutar el ensayo; el avance sigue gobernado exclusivamente por el tablero 40.
+
+
+## Estado del protocolo tras cierre de `App.tsx` (05-Nov-2026)
+
+El plan estructural de App está **80/80 y publicado en Worker 638**; el checklist de aceptación física **permanece 24/30**, con seis puntos abiertos (#15, #20, #25, #28, #29, #30). React histórico **50/60** también se conserva separado porque sus 10 puntos no completados exigen dispositivos, navegación o datos reales. No extrapolar las capturas y pruebas de Chromium a un iPhone o Samsung.
+
+**Resultado de la última auditoría reproducible:** CI [41993888045](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41993888045) **2/2 SUCCESS (199/199 PWA, 131/131 extendidas)**, 0 errores en grafo de imports React (0 cruces, 0 ciclos, 0 huérfanos observados), 0 candidatos TypeScript sin uso, QA navegador sintético 5/5 y galería sintética; límites físicos NO PROBADOS. El ajuste fue exclusivo de `scripts/chrome-cdp.mjs` y de su test para soportar cierres y arranques lentos de Chrome en CI sin ocultar fallos de DOM. **No se modificaron cachés, archivos personales ni el código de producción desplegado.**
