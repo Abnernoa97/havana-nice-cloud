@@ -24,3 +24,6 @@
 No se modifican las fotos ni el contenido de Google Drive, Worker backend, tokens, Service Worker, cachés privadas, claves IndexedDB, formatos de recibos, archivos en Android 1.1.13 ni instalación del usuario.
 
 **QA físico pendiente:** cerrar por completo la PWA en el Samsung, abrir, entrar a Perfil de inmediato y comparar cuánto tarda en mostrar los conteos reales con Worker 661. Repetir sin borrar datos y con fotos offline reales. Se espera reducir la espera visible aprovechando el inicio en paralelo, **pero no se promete latencia cero**: la velocidad real depende del navegador y del almacenamiento del teléfono.
+
+
+**PUBLICADO · 05/11/2026 21:45 UTC:** Worker **666**, versión `231d92a1-2b78-4c0c-966e-784897bdbe0a` al **100 %** confirmada mediante segunda lectura de Cloudflare; deployment `c2efba73-e715-4714-b85b-0f0d14644a6a`. Código fuente `e9938a228922508b4d2804e104890481c8856df4`, build Cloudflare `71b52b6f-0d6a-43f1-968c-6d5b26b492a8` exitoso, [GitHub CI 42114650793](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42114650793) 2/2 SUCCESS. La 661 (`42b612cd-b64f-4334-b2b7-3663df6381c3`) sigue disponible para revertir. **Validación física del tiempo de aparición de contadores pendiente**; no hay evidencia todavía de mejora medida en Samsung. Ver [acta 53](53-PUBLICACION-007-008-SMART-OFFLINE-WORKER-666.md).
