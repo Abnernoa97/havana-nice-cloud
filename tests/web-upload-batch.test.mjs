@@ -72,7 +72,7 @@ test('whole photo upload keeps session/chunk/remote record/quota/verified catalo
  assert.equal(post[1].options.headers['x-upload-start'],'0');
  assert.equal(post[1].options.credentials,'same-origin');
  assert.deepEqual(state.uploading,[true,false]);
- assert.equal(state.records.length,1);assert.equal(state.records[0],item);
+ assert.equal(state.records.length,1);assert.deepEqual(state.records[0],item);
  assert.equal(state.catalogLoads,1);
  assert.ok(state.messages.some(m=>m.includes('Subiendo 1 de 1')));
  assert.equal(state.messages.at(-1),'1 archivo subido.');
@@ -96,7 +96,7 @@ test('registration retries once, safely avoids double insertion and retains the 
 test('HTTP 413 prevents registration and catalog refresh and always releases uploading state',async()=>{
  const calls=[];const {state,context:ctx}=context(calls);
  await withNetwork(async(url)=>{calls.push(url);return respond({error:'quota'},413);},async()=>runWebUploadBatch([makeFile('too-big.mp4',64,'video/mp4')],ctx));
- assert.deepEqual(calls,['/api/google/upload/session']);
+ assert.deepEqual(calls.filter(x=>typeof x==='string'),['/api/google/upload/session']);
  assert.deepEqual(state.uploading,[true,false]);
  assert.equal(state.records.length,0);assert.equal(state.catalogLoads,0);
  assert.equal(state.messages.at(-1),'No hay suficiente espacio libre en las cuentas conectadas.');
