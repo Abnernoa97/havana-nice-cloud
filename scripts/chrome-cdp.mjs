@@ -76,6 +76,9 @@ async function runChromeDomOnce({url,width=1280,height=900,selector,timeoutMs=16
     '--user-data-dir='+profile,'about:blank'];
   const child=spawn(executable,flags,{stdio:['ignore','ignore','pipe']});
   let stderr='',closed=false,ws=null,callId=0;
+  // Browser smoke must report the real JavaScript exception, not only an
+  // empty React root after the selector timeout. Diagnostic-only; no app code.
+  const runtimeExceptions=[];
   const port=reservedPort;
   const inflight=new Map();
   child.stderr.on('data',data=>{stderr=(stderr+data.toString()).slice(-12000);});
@@ -102,6 +105,11 @@ async function runChromeDomOnce({url,width=1280,height=900,selector,timeoutMs=16
     ws=new WebSocket(tab.webSocketDebuggerUrl);
     ws.addEventListener('message',event=>{
       const data=JSON.parse(event.data);
+      if(data.method==='Runtime.exceptionThrown') {
+        const detail=data.params?.exceptionDetails;
+        const summary=detail?.exception?.description || detail?.text || 'Unidentified browser exception';
+        runtimeExceptions.push(String(summary).slice(0,650));
+      }
       if(data.id && inflight.has(data.id)){
         const item=inflight.get(data.id);inflight.delete(data.id);
         if(data.error)item.reject(new Error(data.error.message));else item.resolve(data.result);
@@ -128,7 +136,8 @@ async function runChromeDomOnce({url,width=1280,height=900,selector,timeoutMs=16
     }
     if(!ready){
       const value=await command('Runtime.evaluate',{expression:'document.body?.innerHTML?.slice(0,480)',returnByValue:true});
-      throw Error('DOM readiness timeout: '+selector+'; actual='+JSON.stringify(value?.result?.value));
+      throw Error('DOM readiness timeout: '+selector+'; actual='+JSON.stringify(value?.result?.value)+
+        '; runtimeExceptions='+JSON.stringify(runtimeExceptions.slice(-4)));
     }
     const result=await command('Runtime.evaluate',{expression:'document.documentElement.outerHTML',returnByValue:true});
     assert.ok(typeof result?.result?.value==='string','Missing Chrome DOM from CDP');
