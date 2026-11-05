@@ -118,8 +118,10 @@ assert(!viewer.includes('neighbor.src ='),'automatic next-preview download must 
 assert(viewer.includes("if (previewSrc?.startsWith('blob:'))"),'a corrupt local preview must recover');
 assert(thumbnail.includes('URL.revokeObjectURL(objectUrl)'),'do not retain private blob URLs');
 assert(readFileSync('src/hooks/useLocalPhotoReadAccess.ts','utf8').includes('sameLocalPhotoVersion(item, authenticatedItem)'));
-assert(main.includes('const childFolders = useMemo('),'folder navigation must reuse memory');
-assert(main.includes('const visibleMedia = useMemo('),'media navigation must reuse memory');
+const galleryView=readFileSync('src/features/gallery/useGalleryCatalogView.ts','utf8');
+assert(main.includes('useGalleryCatalogView({'),'App must wire the single read-only gallery hook');
+assert(galleryView.includes('const childFolders = useMemo('),'folder navigation must reuse memory in the gallery owner');
+assert(galleryView.includes('const visibleMedia = useMemo('),'media navigation must reuse memory in the gallery owner');
 assert(sw.includes('const fresh = await fetch(req);'),'retain network-first global SW security');
 assert(offlineCode.includes("const CACHE = 'hn-cloud-private-photos-v1'"),'single existing private cache');
 assert(backend.includes("url.pathname === '/api/trash/delete'"),'permanent deletion remains separate');
