@@ -1,0 +1,135 @@
+import type { Dispatch, RefObject, SetStateAction } from 'react';
+import type { MediaRecord } from '../../services/media-types';
+import type { OfflineProgress, OfflineSyncProgress } from './engine';
+import { canAutoSyncOnWifi, offlineProgress, pruneOfflineFiles, runOfflinePhotoSync } from './engine';
+import { canSkipPreparedAutoPhotoSync } from './guard';
+import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
+
+/** One Offline photo preparation coordinator. The existing offline engine
+ * remains the only writer/pruner; no second cache, database or Drive sync.
+ * Caller passes its existing verified-catalog reader and cancellation refs.
+ */
+export interface OfflinePhotoSyncContext {
+  semanticIndexingRef: RefObject<boolean>;
+  aiPanelOpenRef: RefObject<boolean>;
+  driveSyncInFlightRef: RefObject<boolean>;
+  offlineSyncActiveRef: RefObject<boolean>;
+  offlineAbortRef: RefObject<AbortController | null>;
+  privateDataReadVersionRef: RefObject<number>;
+  driveSyncing: boolean;
+  aiScanning: boolean;
+  duplicateBusy: boolean;
+  authenticated: boolean;
+  uploading: boolean;
+  nativeUploadActive?: boolean;
+  offlineMode: boolean;
+  mediaItems: MediaRecord[];
+  offlineStats: OfflineProgress | null;
+  setOfflineNote: Dispatch<SetStateAction<string>>;
+  setOfflineSyncDetail: Dispatch<SetStateAction<OfflineSyncProgress | null>>;
+  loadPrivateData: () => Promise<MediaRecord[] | null | undefined>;
+  refreshOfflineOverview: (items: MediaRecord[]) => Promise<void>;
+}
+
+export async function runPhotoSync(
+  automatic: boolean,
+  context: OfflinePhotoSyncContext,
+): Promise<void> {
+  const {
+    semanticIndexingRef,
+    aiPanelOpenRef,
+    driveSyncInFlightRef,
+    driveSyncing,
+    aiScanning,
+    duplicateBusy,
+    authenticated,
+    offlineSyncActiveRef,
+    uploading,
+    nativeUploadActive,
+    offlineMode,
+    offlineAbortRef,
+    mediaItems,
+    setOfflineNote,
+    setOfflineSyncDetail,
+    offlineStats,
+    loadPrivateData,
+    privateDataReadVersionRef,
+    refreshOfflineOverview,
+  } = context;
+    if ((automatic && (
+          semanticIndexingRef.current || aiPanelOpenRef.current ||
+          driveSyncInFlightRef.current || driveSyncing || aiScanning || duplicateBusy
+        )) || !authenticated ||
+        offlineSyncActiveRef.current || uploading || nativeUploadActive) return;
+    // Automatic downloads still require confirmed Wi-Fi. Manual downloads may
+    // recover from stale Android connectivity indicators after checking the server.
+    if (automatic && (offlineMode || !canAutoSyncOnWifi())) return;
+    recordDiagnosticAction('offlineSyncStart');
+    offlineSyncActiveRef.current = true;
+    const controller = new AbortController();
+    offlineAbortRef.current = controller;
+    let catalogForSync = mediaItems;
+    setOfflineNote('');
+    setOfflineSyncDetail({done:0,total:0,kind:'Verificando acceso a HAVANA CLOUD',errorCount:0,
+      photoCount:offlineStats?.photoCount ?? mediaItems.filter(x=>x.mimeType.startsWith('image/')).length,
+      thumbnailsReady:offlineStats?.thumbnailsReady ?? 0,
+      previewsReady:offlineStats?.previewsReady ?? 0,
+      storedBytes:offlineStats?.storedBytes ?? 0});
+    try {
+      // Never synchronize or prune using a stale offline catalog. The API
+      // response proves access to this private gallery on this device.
+      const liveItems = await loadPrivateData();
+      if (controller.signal.aborted) return;
+      if (!liveItems) {
+        throw Error('No se pudo comprobar la conexión con HAVANA CLOUD. Tus fotos guardadas siguen disponibles.');
+      }
+      catalogForSync = liveItems;
+      // Later catalog reads or edits invalidate this precise authorization.
+      // A long-running download must not prune against a superseded snapshot.
+      const syncCatalogVersion = privateDataReadVersionRef.current;
+      // An automatic Drive scan may begin during the awaited authenticated
+      // catalog read. Never start bulk local preparation against that moving
+      // catalog. The next idle foreground attempt will try again.
+      if (automatic && driveSyncInFlightRef.current) return;
+      if (automatic) {
+        // The authoritative online catalog has just been checked. Before
+        // repeating thousands of per-photo tasks, cheaply verify receipts,
+        // exact versions and Cache Storage existence using the existing
+        // offlineProgress reader. NO network/media downloads occur here.
+        // Missing, evicted, stale or unreadable local state falls through
+        // to the unchanged recovery/synchronization engine.
+        const currentLocal = await offlineProgress(liveItems).catch(() => null);
+        if (controller.signal.aborted) return;
+        if (currentLocal && canSkipPreparedAutoPhotoSync(currentLocal)) {
+          recordDiagnosticAction('offlineAutoSyncSkippedReady');
+          return;
+        }
+      }
+      const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal);
+      const isCurrentSyncCatalog = () =>
+        !controller.signal.aborted && privateDataReadVersionRef.current === syncCatalogVersion;
+      // Only a fully downloaded and still-current catalog may complete the
+      // existing cleanup. Its successful end writes the sync timestamp once.
+      const finalized = result.completed && result.errors === 0 && isCurrentSyncCatalog()
+        ? await pruneOfflineFiles(liveItems, isCurrentSyncCatalog)
+        : false;
+      if (controller.signal.aborted) {
+        setOfflineNote('Sincronización pausada. Se conservan las fotos preparadas.');
+      } else if (result.completed && result.errors === 0 && !finalized) {
+        setOfflineNote('El catálogo cambió durante la sincronización. Tus fotos preparadas se conservan; vuelve a sincronizar.');
+      } else {
+        setOfflineNote(result.outOfSpace
+          ? 'Se alcanzó el límite offline configurado o el espacio disponible del teléfono. Amplía el límite o libera copias.'
+          : finalized
+            ? 'Biblioteca local actualizada.'
+            : 'Sincronización parcial. Puedes continuar más tarde.');
+      }
+    } catch (error) {
+      setOfflineNote(error instanceof Error ? error.message : 'No se pudo sincronizar.');
+    } finally {
+      offlineAbortRef.current = null;
+      offlineSyncActiveRef.current = false;
+      await refreshOfflineOverview(catalogForSync);
+      setOfflineSyncDetail(null);
+    }
+  }
