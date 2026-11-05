@@ -50,6 +50,7 @@ test('invalid or future server times never suppress a reconciliation', () => {
 
 test('manual synchronization, mutation reconciliation and storage implementation are untouched', () => {
   const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  const drive = readFileSync(new URL('../src/features/drive/runDriveSync.ts', import.meta.url), 'utf8');
   const syncRow = readFileSync(new URL('../src/features/drive/DriveSyncRow.tsx', import.meta.url), 'utf8');
   assert.match(main, /driveSyncEntry=\{<DriveSyncRow/);
   assert.match(main, /onSync=\{\(\) => void syncGoogleDrives\(\)\}/);
@@ -58,5 +59,6 @@ test('manual synchronization, mutation reconciliation and storage implementation
   assert.match(main, /void syncGoogleDrives\(dueAccountIds, true\)/);
   assert.match(readFileSync('src/features/drive/useDriveInteractionActivity.ts','utf8'), /document\.addEventListener\('pointerdown', noteInteraction/);
   assert.match(readFileSync('src/features/drive/useDriveInteractionActivity.ts','utf8'), /document\.removeEventListener\('pointerdown', noteInteraction/);
-  assert.match(main, /await loadPrivateData\(\);[\s\S]*?hn-cloud-drive-last-full-sync-v1/);
+  assert.match(drive, /await loadPrivateData\(\);[\s\S]*?hn-cloud-drive-last-full-sync-v1/);
+  assert.match(main, /runDriveSync\(accountIds, automatic, \{/);
 });
