@@ -457,7 +457,8 @@ test('Read-only CSS triage Markdown prints every shared selector with a decision
   const cli = spawnSync(process.execPath, [new URL('../scripts/css-audit.mjs', import.meta.url).pathname, '--triage-md'],
     { encoding: 'utf8', timeout: 20000 });
   assert.equal(cli.status, 0, 'Read-only triage must succeed: ' + String(cli.stderr || ''));
-  const candidateRows = cli.stdout.split('\n').filter(row => row.startsWith('| ') && !row.startsWith('| Selector |'));
+  const sharedSection = cli.stdout.split('## Propiedades compartidas dentro de la misma hoja')[0];
+  const candidateRows = sharedSection.split('\n').filter(row => row.startsWith('| ') && !row.startsWith('| Selector |'));
   const count = auditCssSources().repeatedSelectors.length;
   assert.equal(candidateRows.length, count, 'One Markdown row per classified selector');
   assert.match(cli.stdout, /Cero eliminaciones automáticas/);
