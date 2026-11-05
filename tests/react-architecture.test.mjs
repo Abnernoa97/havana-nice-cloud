@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
 
@@ -762,4 +762,36 @@ test('full Drive synchronization owns page loop and automatic/manual guards in o
   assert.match(drive, /if \(\(!automatic && pageNumber === 1\) \|\| data\.done\)/);
   assert.doesNotMatch(main, /\bconst runId = crypto\.randomUUID\(\)/);
   assert.doesNotMatch(drive, /indexedDB|caches\.|deleteMedia\(|clearAllOfflineData\(/);
+});
+
+test('global browser listeners are paired in the SAME source owner', () => {
+  const sourceFiles = [];
+  const walk = path => {
+    for (const name of readdirSync(path)) {
+      const absolute = resolve(path, name);
+      if (statSync(absolute).isDirectory()) walk(absolute);
+      else if (/\.tsx?$/.test(name) && !name.endsWith('.d.ts')) sourceFiles.push(absolute);
+    }
+  };
+  walk(resolve(root, 'src'));
+  const unbalanced = [];
+  for (const path of sourceFiles) {
+    const source = readFileSync(path, 'utf8');
+    const subscriptions = new Map();
+    for (const match of source.matchAll(/\b(window|document)\.(addEventListener|removeEventListener)\(\s*['"]([^'"]+)['"]/g)) {
+      const key = match[1] + ':' + match[3];
+      const current = subscriptions.get(key) || { add: 0, remove: 0 };
+      current[match[2] === 'addEventListener' ? 'add' : 'remove']++;
+      subscriptions.set(key, current);
+    }
+    for (const [event, counts] of subscriptions) {
+      if (counts.add !== counts.remove) {
+        unbalanced.push(path.slice(root.length + 1) + ' ' + event + ' ' + JSON.stringify(counts));
+      }
+    }
+  }
+  assert.deepEqual(unbalanced, [], 'No new orphaned global listener or parallel event engine');
+  assert.ok(sourceFiles.length >= 80, 'Must inspect the actual whole React source tree');
+  assert.equal((main.match(/window\.addEventListener\('popstate'/g) || []).length, 1,
+    'One canonical browser Back listener');
 });
