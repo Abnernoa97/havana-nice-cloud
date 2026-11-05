@@ -1,7 +1,7 @@
 # HAVANA CLUB / HAVANA CLOUD — TABLERO VISUAL DE AUDITORÍA Y DEPURACIÓN
 
 **Fecha de apertura:** 2026-11-04 · **Repositorio:** `Abnernoa97/havana-nice-cloud` · **Tronco:** `main`.
-**Producción vigente 05-Nov-2026 05:35:26 UTC:** Cloudflare Worker **611** (100 %), respaldo inmediato **609**; segundo corte 20/80 del plan específico App.tsx publicado. La QA general de 72 horas no se ha cerrado. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
+**Producción vigente 05-Nov-2026 05:46:38 UTC:** Cloudflare Worker **612** (100 %), respaldo inmediato **611**; tercer corte 30/80 del plan específico App.tsx publicado. La QA general de 72 horas no se ha cerrado. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
 
 > Este es el ÚNICO tablero de seguimiento de la auditoría general. `00-LEER-PRIMERO.md` es la entrada canónica y enlaza aquí. Los documentos anteriores conservan historia, no crean tableros rivales.
 
@@ -227,3 +227,8 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 ## Publicación posterior del Plan APP · Paquete B 20/80 (sin alterar el contador general)
 
 **05-Nov-2026 05:35:26 UTC:** segundo paquete de [Plan Maestro App.tsx 80 pasos](42-PLAN-MAESTRO-APP-TSX-80.md) publicado al 100 %: Cloudflare Worker **611**, versión `c26d5813-b0aa-4a3f-8fef-ab066228de3e`, deployment `8c805077-6512-43a7-affb-efa1ddc2a5c3`, rollback **609**. [CI 41974640341](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41974640341) 2/2 SUCCESS, 148/148 frontend y 131/131 extendidas. Build Cloudflare `1d2e6feb-6870-4646-9b12-9ac0bf6c114d` SUCCESS del código exacto `25f4a7402678ebbb5f11448988c2725bfa3fd58d`. `App.tsx` ahora tiene **5,907** líneas (−191 frente al inicio APP). Se separaron vigilancia de sesión, login, cuotas y guardas puras; **loadPrivateData y logout no se trasladaron por seguridad**. Contador general **24/30** intacto; Android 1.1.13, SW, fotos y sus cachés privadas sin cambios.
+
+
+## Publicación del Plan APP · Paquete C 30/80 (sin cerrar auditoría física)
+
+**05-Nov-2026 05:46:38 UTC:** tercer paquete de [Plan Maestro App.tsx 80 pasos](42-PLAN-MAESTRO-APP-TSX-80.md) publicado al 100 %: Cloudflare Worker **612**, versión `34439c6b-fc7f-430b-b8fa-6a9cdd4052ed`, deployment `ad64f7e2-4ba7-4ea6-9967-bf7d722fbacd`, rollback inmediato **611**. [CI 41975922628](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41975922628) 2/2 SUCCESS, 152/152 frontend y 131/131 extendidas. Build Cloudflare `00730fb6-4b79-4e02-963b-350470ab9791` SUCCESS del código exacto `ab1139d1cd60230cc02aac0bdc3b639c7dacb802`, tests revisados `e2e48556b2e43b2994b4794f7e80e3844b610f70`. `App.tsx` ahora **5,880 líneas**. Selector puro Galería y hook único memoizado; se optimizó búsqueda durante drag y descendientes sin repetir los módulos extraídos en paquete A. El tablero general sigue en **24/30**, y la retención física Offline está sin certificar. No se alteraron APK, SW ni Google Drive.

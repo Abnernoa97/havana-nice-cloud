@@ -1,9 +1,9 @@
 # HAVANA CLOUD · PLAN MAESTRO EXCLUSIVO `src/app/App.tsx` — 80 pasos / 8 publicaciones
 
 **Fecha:** 05-Nov-2026. **Repositorio:** `Abnernoa97/havana-nice-cloud`. **Rama de trabajo y único código de aplicación:** `main`.
-**Referencia inicial de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Fuente validada del corte A:** `59aa4651e9371497cf84df9f43182b00e5cc6134`. **Producción actual:** Worker **611** al 100 % (publicado 2026-11-05 05:35:26 UTC), rollback Worker **609**. Código del paquete B: `25f4a7402678ebbb5f11448988c2725bfa3fd58d`; Android instalado **1.1.13** NO se modifica.
+**Referencia inicial de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Fuente validada del corte A:** `59aa4651e9371497cf84df9f43182b00e5cc6134`. **Producción actual:** Worker **612** al 100 % (publicado 2026-11-05 05:46:38 UTC), rollback Worker **611**. Código del paquete C: `ab1139d1cd60230cc02aac0bdc3b639c7dacb802` y ajuste de tests `e2e48556b2e43b2994b4794f7e80e3844b610f70`; Android instalado **1.1.13** NO se modifica.
 
-> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `20/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
+> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `30/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
 
 ## 1. Radiografía comprobada del archivo original
 
@@ -64,7 +64,7 @@ src/
 
 ## 4. Checklist único de esta etapa
 
-**Estado actualizado:** **20/80 · Paquetes A y B publicados**. Paquete C pendiente de iniciar. La auditoría general sigue en 24/30 y la QA física de Offline 72 horas continúa pendiente.
+**Estado actualizado:** **30/80 · Paquetes A, B y C publicados**. Paquete D pendiente de iniciar. La auditoría general sigue en 24/30 y la QA física de Offline 72 horas continúa pendiente.
 
 ### Paquete A · 01–10 — A · Mapa exacto y primeras extracciones seguras
 
@@ -102,20 +102,20 @@ src/
 
 ### Paquete C · 21–30 — C · Catálogo, álbumes y cálculos de galería
 
-**Zona de intervención:** App aprox. 1904–2099; catálogo/carpetas/miniaturas. **Estado:** 0/10; NO PUBLICADO (nuevo plan).
+**Zona de intervención:** App aprox. 1904–2099; catálogo/carpetas/miniaturas. **Estado:** **10/10 · PUBLICADO Worker 612**, CI 41975922628 2/2 SUCCESS, rollback Worker 611.
 
-- [ ] **21.** Definir el flujo único del catálogo desde loadPrivateData hasta GalleryGrid y sus dependencias de cuenta/carpeta.
-- [ ] **22.** Separar selectores puros de carpeta actual, carpetas hijas y medios visibles reutilizando features/gallery/catalog.ts.
-- [ ] **23.** Extraer el cálculo de portadas de álbum al feature de Galería, conservando máximo de miniaturas y herencia de subcarpetas.
-- [ ] **24.** Extraer cálculo de ruta, descendientes, cantidades y estadísticas de carpetas, con pruebas de árbol profundo y ciclos inválidos.
-- [ ] **25.** Consolidar ordenación y actualización inmutable de carpetas sin modificar la prioridad que ya utiliza la UI.
-- [ ] **26.** Centralizar filtrado y búsqueda visual en selector puro sin descargar miniaturas nuevas al buscar.
-- [ ] **27.** Revisar la virtualización: un único hook para ventanas, medición, scroll y limpieza; conservar la pausa durante arrastre.
-- [ ] **28.** Eliminar cálculos y remapeos innecesarios únicamente si un perfil demuestra costo o redundancia real.
-- [ ] **29.** Probar bibliotecas sintéticas pequeñas/grandes, álbumes anidados, cuatro densidades y cero desbordamiento horizontal.
-- [ ] **30.** CI+comparación One UI y rendimiento sintético; PUBLICAR CORTE 30/80 tras pruebas y registrar rollback.
+- [x] **21.** Definir el flujo único del catálogo desde loadPrivateData hasta GalleryGrid y sus dependencias de cuenta/carpeta.
+- [x] **22.** Separar selectores puros de carpeta actual, carpetas hijas y medios visibles reutilizando features/gallery/catalog.ts.
+- [x] **23.** Validar el cálculo de portadas ya extraído en el paquete A (NO volver a contarlo como extracción nueva); conservar máximo de miniaturas, herencia de subcarpetas y propietario único en `features/gallery/catalog.ts`.
+- [x] **24.** Auditar rutas y estadísticas previamente extraídas en A; optimizar recorridos de descendientes con índice de hijos O(F) y probar árbol de 3,000 niveles, ciclos y orden BFS sin duplicar funciones.
+- [x] **25.** Consolidar ordenación y actualización inmutable de carpetas sin modificar la prioridad que ya utiliza la UI.
+- [x] **26.** Centralizar filtrado y búsqueda visual en selector puro sin descargar miniaturas nuevas al buscar.
+- [x] **27.** Revisar la virtualización: un único hook para ventanas, medición, scroll y limpieza; conservar la pausa durante arrastre.
+- [x] **28.** Eliminar el patrón de búsqueda de carpetas O(F×orden) en drag, reemplazándolo por índice de primera coincidencia, y medir selectores sintéticos sin imponer límites de tiempo frágiles; conservar comportamiento exacto.
+- [x] **29.** Probar bibliotecas sintéticas pequeñas/grandes, álbumes anidados, cuatro densidades y cero desbordamiento horizontal.
+- [x] **30.** CI+comparación One UI y rendimiento sintético; PUBLICAR CORTE 30/80 tras pruebas y registrar rollback.
 
-**Compuerta 30:** evidencia en CI + versión Worker desplegada + rollback o BLOQUEADO con causa. No se da por cerrada antes de tener prueba.
+**Compuerta 30 SUPERADA:** [CI 41975922628](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41975922628) **2/2 SUCCESS**, **152/152 tests app** + **131/131 extendidos**. Build Cloudflare `00730fb6-4b79-4e02-963b-350470ab9791` SUCCESS del SHA `ab1139d1cd60230cc02aac0bdc3b639c7dacb802`; Worker **612** UUID `34439c6b-fc7f-430b-b8fa-6a9cdd4052ed`, deployment `ad64f7e2-4ba7-4ea6-9967-bf7d722fbacd` al **100 %**, rollback Worker **611**.
 
 ### Paquete D · 31–40 — D · Navegación, gestos y carpetas
 
@@ -208,7 +208,7 @@ src/
 |---|---:|---|---|
 | A | 1–10 | **10/10 · PUBLICADO** | Worker **609** al 100 %, deployment `d4bf07c0-6ca6-46f0-a942-618694f79532`, rollback **607**, [CI 41972524576](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41972524576) |
 | B | 11–20 | **10/10 · PUBLICADO** | Worker **611** al 100 %, [CI 41974640341](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41974640341) 2/2 SUCCESS · rollback **609** |
-| C | 21–30 | **0/10 · PENDIENTE** | — |
+| C | 21–30 | **10/10 · PUBLICADO** | Worker **612** al 100 %, [CI 41975922628](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41975922628), 2/2 SUCCESS · rollback **611** |
 | D | 31–40 | **0/10 · PENDIENTE** | — |
 | E | 41–50 | **0/10 · PENDIENTE** | — |
 | F | 51–60 | **0/10 · PENDIENTE** | — |
@@ -219,7 +219,7 @@ src/
 
 ## 6. Próximo trabajo autorizado
 
-**Paquete C · pasos 21–30**: revisar selectores de Galería, cálculo y filtros del catálogo, virtualización y rendimiento sin reintroducir lógica ya extraída en paquete A. Mantener el único cliente de sesión, lectura autorizada de fotografías y las cachés actuales. Publicar siguiente versión solo al completar 30/80 y superar CI/contratos protegidos.
+**Paquete D · pasos 31–40**: navegación, botón Atrás, gestos, arrastres y organización de carpetas. Mantener un único `popstate` y la semántica original de Android WebView. Publicar solo tras aprobar el siguiente paquete y conservar Worker 612 como respaldo.
 
 
 ## 7. Evidencias reales del paquete A · 10/10 publicado
@@ -266,3 +266,22 @@ src/
 - **Incidencias de la tanda, registradas:** una prueba histórica buscaba la lógica de revocación dos veces dentro de App y fue actualizada al nuevo propietario; se corrigieron cierres sobrantes de módulos extraídos y una regex de la prueba nueva. **Solo se publicó tras CI 2/2 verde y comprobación de SHA del build.** Las ejecuciones fallidas previas no equivalen a regresiones productivas.
 - **Límite:** esto no cierra la aceptación de teléfonos, datos reales, retención Offline 72 h o Android 1.1.13 del plan general. Auditoría general sigue en **24/30**, independiente de APP 20/80. No se eliminaron datos del usuario ni se cambió el código Android, `public/sw.js`, backend Worker o las claves de almacenamiento.
 
+
+
+## 9. Evidencias reales del paquete C · 10/10 publicado
+
+**Fecha:** 2026-11-05 05:46:38 UTC. **Código del cambio:** `ab1139d1cd60230cc02aac0bdc3b639c7dacb802`. **Última CI de código + tests:** `e2e48556b2e43b2994b4794f7e80e3844b610f70`, [run 41975922628](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41975922628).
+
+- **21 · Flujo único:** `loadPrivateData` (un único lector autorizado en App) → `folders`/`mediaItems` verificados → `useGalleryCatalogView` (read-only, sin I/O) → `useGalleryVirtualWindow` (el único propietario de ventanas) → `GalleryGrid`/`GalleryAlbumList` (solo render). No existe otra solicitud de catálogo, inicializador o permiso de fotos en los selectores.
+- **22 · Selectores puros:** `selectCurrentFolder`, `selectChildFolders` y `selectFolderMedia` añadidos a `src/features/gallery/catalog.ts`; `src/features/gallery/useGalleryCatalogView.ts` es el único hook que memoiza y une esas proyecciones. Los originales se retiraron de App, conservando `currentFolderKey`, `gallerySearch` y `folderDragOrder` propiedad de App.
+- **23 · Portadas:** `buildAlbumCoverIndex` **ya existía desde paquete A**; se reconectó por el nuevo hook, con mismo `useMemo([folders,mediaItems])`, máximo cuatro, orden de fechas, herencia y protección de ciclos. Este paso valida reutilización, **no es segunda extracción ni segunda función**.
+- **24 · Árbol/estadísticas:** `getFolderDescendantKeys` y `getFolderStats` ya eran de `catalog.ts`; la primera sustituyó el escaneo completo en cada nivel por un índice `childrenByParent` construido una vez, manteniendo BFS, ciclos, duplicados y selección exacta. Regresión comparativa con algoritmo anterior sobre árbol malformado y ensayo sintético de **3,000 carpetas**.
+- **25 · Orden original:** `selectChildFolders` hace `filter(...).sort(compareFolderDisplayOrder)` sobre una **nueva lista**, no muta `folders`, y reutiliza el comparador original de `sortOrder` más nombre. Test de raíz y subcarpetas.
+- **26 · Búsqueda:** `selectGallerySearchResults` centraliza `trim().toLocaleLowerCase()`, filtrado de carpetas y medios y respuesta vacía, sin llamadas de red; conserva la regla de ignorar drag-order durante búsqueda. Test de mayúsculas, acentos, espacio, vacío y sin resultados.
+- **27 · Ventana virtual:** el hook **preexistente** `features/gallery/useGalleryVirtualWindow.ts` sigue siendo el único propietario de `scroll`/`resize`, rAF, medición, ventanas y espaciadores. Desactiva temporalmente la virtualización al arrastrar. **No se duplicó ni se cambió el funcionamiento**. Browser QA montó **640 medios sintéticos** para comprobar ventana virtual real.
+- **28 · Rendimiento:** el drag de carpetas antes hacía `folderDragOrder.map(key=>childFolders.find(...))`, potencialmente O(F×orden). Ahora usa un índice de primera coincidencia con coste O(F+orden), conservando incluso el primer resultado si hay IDs duplicados. Benchmark exploratorio de CI: **4.74 ms** para descendientes sintéticos de 3,000 carpetas y **5.78 ms** para proyección de 2,000 carpetas + 12,000 archivos (entorno CI, **NO métricas de dispositivos reales ni promesa de rendimiento**).
+- **29 · Visual y regresiones:** Chromium verifica cuatro densidades Lista/Grande/Mediana/Pequeña, búsqueda de álbum y medios, visor, navegación y álbum virtualizado, 390/1280 px; **0 px de overflow horizontal** en ambos tamaños. `tests/gallery-catalog-pure.test.mjs` ahora cubre selección, búsqueda, árbol profundo, malformaciones, 2,000 álbumes y 12,000 medios, además de las protecciones previas.
+- **30 · Corte final:** [CI 41975922628](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41975922628), **2/2 SUCCESS: 152/152** app y **131/131** extendidas. Auditoría: **136 archivos `src/`**, **94 TS/TSX**, **93 módulos ejecutables alcanzables**, 40 CSS y 2 documentos; **0 huérfanos, ciclos, imports cruzados, archivos fuente exactamente duplicados**. Cloudflare build `00730fb6-4b79-4e02-963b-350470ab9791` SUCCESS vinculado al código `ab1139d1...`; Worker **612** `34439c6b-fc7f-430b-b8fa-6a9cdd4052ed` publicado el 05-Nov-2026 05:46:38 UTC al **100 %**, deployment `ad64f7e2-4ba7-4ea6-9967-bf7d722fbacd`; rollback inmediato **611**. No se cambió el script del Worker, sus bindings, Durable Objects, assets de configuración ni la fecha de compatibilidad.
+- **Regresión corregida antes de publicar:** `tests/local-first-phase04.test.mjs` exigía literalmente dos `useMemo` dentro de App. Se actualizó para comprobar su propietario nuevo `useGalleryCatalogView.ts` y que App consume el hook. La primera ejecución quedó cancelada al iniciar la nueva CI; la segunda aprobó **todas** las pruebas. Ninguna versión fallida recibió tráfico.
+- **Resultado tangible:** `App.tsx` de **5,907 a 5,880 líneas** durante C (−27); desde el inicio del plan **6,098 → 5,880 (−218)**. La mejora de eficiencia en índices y búsqueda es más importante que esa cifra.
+- **Límite:** la auditoría general conserva **24/30** hasta comprobar QA física y retención Offline; esta publicación del plan APP **30/80** no certifica Samsung, iPhone ni 72 h de caché. Android 1.1.13, Cloudflare Worker backend, Service Worker, Google Drive y fotos originales continúan sin cambios.

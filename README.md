@@ -41,4 +41,4 @@ The Worker exchanges the authorization code server-side, reads Drive identity/qu
 
 ## GitHub Actions policy
 
-Los dos workflows activos son `havana-cloud-main-ci.yml` (sin desplegar) y `android-apk.yml` (Android). Las versiones de Cloudflare se promocionan de forma controlada. **Producción: Worker 611 (100 %, 05-Nov-2026 05:35:26 UTC); respaldo Worker 609. APP.tsx 20/80 publicado; QA física y retención Offline 72h aún pendientes.** La nube personal no comparte almacenamiento ni rutas con otras aplicaciones.
+Los dos workflows activos son `havana-cloud-main-ci.yml` (sin desplegar) y `android-apk.yml` (Android). Las versiones de Cloudflare se promocionan de forma controlada. **Producción: Worker 612 (100 %, 05-Nov-2026 05:46:38 UTC); respaldo Worker 611. APP.tsx 30/80 publicado; QA física y retención Offline 72h aún pendientes.** La nube personal no comparte almacenamiento ni rutas con otras aplicaciones.
