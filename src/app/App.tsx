@@ -6,7 +6,7 @@ import useAiState from '../features/ai/useAiState';
 import AiOverviewCard from '../features/ai/AiOverviewCard';
 import AiModulesPanel from '../features/ai/AiModulesPanel';
 import AiReviewScreen from '../features/ai/AiReviewScreen';
-import AiThumbnailImage from '../features/ai/AiThumbnailImage';
+
 import { runWebUploadBatch } from '../features/media/runWebUploadBatch';
 import { runMediaDownloads } from '../features/media/runMediaDownloads';
 import useNativeUploadStatus, { type NativeUploadStatus } from '../features/media/useNativeUploadStatus';
@@ -4142,6 +4142,7 @@ export default function App() {
               hnPath: buildFolderPath(item.folderKey, folders),
             }))}
             selectedKeys={aiReviewSelectedKeys}
+            selectableCount={selectableItems.length}
             selectedSet={selectedSet}
             protectedKey={protectedKey}
             maxBytes={maxBytes}

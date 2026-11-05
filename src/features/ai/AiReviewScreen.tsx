@@ -13,6 +13,7 @@ interface AiReviewScreenProps {
   items: MediaRecord[];
   rows: Array<{item: MediaRecord; hnPath: string; drive: {accountEmail: string; folderPath: string; remoteId: string}}>;
   selectedKeys: string[];
+  selectableCount: number;
   selectedSet: Set<string>;
   protectedKey: string | null;
   maxBytes: number;
@@ -30,7 +31,7 @@ interface AiReviewScreenProps {
  * App still computes the protected copy and owns all selection mutations.
  */
 export default function AiReviewScreen({
-  detail, items, rows, selectedKeys, selectedSet, protectedKey, maxBytes,
+  detail, items, rows, selectedKeys, selectableCount, selectedSet, protectedKey, maxBytes,
   selectedBytes, allSelected, similarGroupFullySelected, suggestion,
   onBack, onSelectAll, onToggle, onDelete,
 }: AiReviewScreenProps) {
@@ -38,7 +39,7 @@ export default function AiReviewScreen({
           <section className="aiReviewScreen" aria-label="Análisis detallado">
             <div className="aiReviewContent">
               <header className="aiReviewHeader">
-                <button className="galleryBack" onClick={closeAiReviewDetail} aria-label="Volver">
+                <button className="galleryBack" onClick={onBack} aria-label="Volver">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M15 4.5 7.5 12 15 19.5" />
                   </svg>
@@ -56,7 +57,7 @@ export default function AiReviewScreen({
                 <button
                   className="aiReviewSelectAll"
                   onClick={onSelectAll}
-                  disabled={!selectableItems.length}
+                  disabled={!selectableCount}
                 >
                   {allSelected ? 'NINGUNO' : 'TODO'}
                 </button>
