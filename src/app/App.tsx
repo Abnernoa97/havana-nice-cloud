@@ -5,6 +5,8 @@ import AiModuleDetailHeader from '../features/ai/AiModuleDetailHeader';
 import AiModuleAnalyzeButton from '../features/ai/AiModuleAnalyzeButton';
 import AiThumbnailImage from '../features/ai/AiThumbnailImage';
 import { runWebUploadBatch } from '../features/media/runWebUploadBatch';
+import { runMediaDownloads } from '../features/media/runMediaDownloads';
+import { previewMediaMove, reconcileMediaRecords } from '../features/media/media-move';
 import CloudflareUsage from '../features/profile/CloudflareUsage';
 import { formatFileSize, formatReclaimableSpace, toggleSelectedKey, validateMediaMutationBatch } from '../services/media-utilities';
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
@@ -2854,54 +2856,8 @@ export default function App() {
 
   function downloadMediaRecords(items: MediaRecord[]) {
     if (!items.length) return;
-
     setActionMedia(null);
-
-    if (window.HavanaNativeDownloads?.isAvailable?.()) {
-      try {
-        const queued = window.HavanaNativeDownloads.downloadItems(
-          JSON.stringify({
-            items: items.map((item) => ({
-              key: item.key,
-              name: item.name,
-              mimeType: item.mimeType,
-              url: `/api/media/${encodeURIComponent(item.key)}/content?download=1`,
-            })),
-          }),
-        );
-
-        if (queued > 0) {
-          flashGalleryMessage(
-            queued === 1
-              ? 'Descarga iniciada.'
-              : `${queued} descargas iniciadas.`,
-          );
-          setSelectedMediaKeys([]);
-          return;
-        }
-      } catch {
-        // Fall through to browser downloads if the native bridge is unavailable.
-      }
-    }
-
-    items.forEach((item, index) => {
-      window.setTimeout(() => {
-        const link = document.createElement('a');
-        link.href = `/api/media/${encodeURIComponent(item.key)}/content?download=1`;
-        link.download = item.name;
-        link.style.display = 'none';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-      }, index * 180);
-    });
-
-    flashGalleryMessage(
-      items.length === 1
-        ? 'Descarga iniciada.'
-        : `${items.length} descargas iniciadas.`,
-    );
-    setSelectedMediaKeys([]);
+    runMediaDownloads(items, flashGalleryMessage, () => setSelectedMediaKeys([]));
   }
 
   function downloadSelectedMedia() {
@@ -3212,9 +3168,7 @@ export default function App() {
     const originals = mediaItems.filter((item) => keySet.has(item.key));
 
     // UI-first: reflect destination and close selection/move sheet immediately.
-    setMediaItems((current) => current.map((item) => (
-      keySet.has(item.key) ? { ...item, folderKey } : item
-    )));
+    setMediaItems((current) => previewMediaMove(current, keySet, folderKey));
     setSelectedMediaKeys([]);
     setShowMoveMedia(false);
     setMovingMedia(false);
@@ -3244,14 +3198,12 @@ export default function App() {
         throw new Error(data.error || 'No se pudieron mover los archivos.');
       }
 
-      const movedByKey = new Map(data.items.map((item) => [item.key, item]));
-      setMediaItems((current) => current.map((item) => movedByKey.get(item.key) ?? item));
+      setMediaItems((current) => reconcileMediaRecords(current, data.items as MediaRecord[]));
       flashGalleryMessage(
         `${data.items.length} archivo${data.items.length === 1 ? '' : 's'} movido${data.items.length === 1 ? '' : 's'}.`,
       );
     } catch (error) {
-      const originalByKey = new Map(originals.map((item) => [item.key, item]));
-      setMediaItems((current) => current.map((item) => originalByKey.get(item.key) ?? item));
+      setMediaItems((current) => reconcileMediaRecords(current, originals));
       flashGalleryMessage(error instanceof Error ? error.message : 'No se pudieron mover los archivos.');
       void loadPrivateData();
     }
