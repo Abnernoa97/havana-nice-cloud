@@ -24,14 +24,34 @@ test('restore and permanent delete reuse precisely the authenticated JSON transp
   ]);
 });
 
-test('independent restore and permanent deletion error/verification logic stays in App',()=>{
-  assert.equal((app.match(/postCloudMutation\('\/api\/trash\/restore', \{ keys: chunk \}\)\.catch\(\(\) => null\)/g)||[]).length,1);
-  assert.equal((app.match(/postCloudMutation\('\/api\/trash\/delete', \{ keys: chunk \}\)\.catch\(\(\) => null\)/g)||[]).length,1);
+test('restoration and permanent delete share transport but keep destructive barriers in App',()=>{
+  const feature=read('src/features/trash/runTrashMutations.ts');
+  assert.match(app,/await runTrashRestoreWrites\(uniqueKeys, restoredItems, failures\)/);
+  assert.match(app,/await runConfirmedTrashDeleteWrites\(uniqueKeys, deletedKeys, failures\)/);
+  assert.equal((feature.match(/postCloudMutation\('\/api\/trash\/restore', \{ keys: chunk \}\)\.catch\(\(\) => null\)/g)||[]).length,1);
+  assert.equal((feature.match(/postCloudMutation\('\/api\/trash\/delete', \{ keys: chunk \}\)\.catch\(\(\) => null\)/g)||[]).length,1);
   assert.doesNotMatch(app,/fetch\('\/api\/trash\/(?:restore|delete)'/);
-  assert.match(app,/error: 'restore_failed'/);
-  assert.match(app,/error: 'delete_failed'/);
-  assert.match(app,/validateMediaMutationBatch\(await response\.json\(\)\.catch\(\(\) => null\), chunk, 'deletedKeys'\)/);
+  assert.match(feature,/error: 'restore_failed'/);
+  assert.match(feature,/error: 'delete_failed'/);
+  assert.match(feature,/validateMediaMutationBatch\(await response\.json\(\)\.catch\(\(\) => null\), chunk, 'deletedKeys'\)/);
   assert.match(app,/removeConfirmedDeletedOfflineCopies\(confirmedPhotos\)/);
-  assert.match(app,/data\.restored\.some\(\(item\) => !item \|\| !chunk\.includes\(item\.key\)\)/);
-  assert.match(app,/data\.failed\.some\(\(item\) => !item \|\| !chunk\.includes\(item\.key\)\)/);
+  assert.match(feature,/data\.restored\.some\(\(item\) => !item \|\| !chunk\.includes\(item\.key\)\)/);
+  assert.match(feature,/data\.failed\.some\(\(item\) => !item \|\| !chunk\.includes\(item\.key\)\)/);
+});
+
+test('only confirmed server deletions reach device copy cleanup after offline sync settles',()=>{
+  const feature=read('src/features/trash/runTrashMutations.ts');
+  const start=app.indexOf('async function permanentlyDeleteTrashItems(');
+  const end=app.indexOf('function confirmDeleteMedia()',start);
+  const flow=app.slice(start,end);
+  assert.match(flow,/if \(deletedKeys.length\) \{/);
+  assert.match(flow,/await offlineSyncTaskRef.current\?\.catch/);
+  assert.match(flow,/await offlineCatalogSaveRef.current.catch/);
+  assert.match(flow,/const confirmed = new Set\(deletedKeys\)/);
+  assert.match(flow,/const confirmedPhotos = originals.filter/);
+  assert.match(flow,/await removeConfirmedDeletedOfflineCopies\(confirmedPhotos\)/);
+  assert.match(flow,/await runConfirmedTrashDeleteWrites\(uniqueKeys, deletedKeys, failures\)/);
+  assert.doesNotMatch(feature,/removeConfirmedDeletedOfflineCopies|clearOfflinePhotoCopies|clearAllOfflineData|indexedDB/);
+  const queued=app.slice(app.indexOf('function queueMediaTrash('),app.indexOf('function trashExactDuplicateCopies('));
+  assert.doesNotMatch(queued,/removeConfirmedDeletedOfflineCopies|clearAllOfflineData/);
 });

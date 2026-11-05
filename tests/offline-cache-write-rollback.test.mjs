@@ -225,7 +225,10 @@ test('permanent-delete integration requires server-confirmed deletedKeys and set
   const end=main.indexOf('function confirmDeleteMedia()',start);
   assert.ok(start>=0 && end>start);
   const flow=main.slice(start,end);
-  assert.match(flow,/validateMediaMutationBatch\(await response\.json\(\)\.catch\(\(\) => null\), chunk, 'deletedKeys'\)/);
+  const transport=readFileSync(new URL('../src/features/trash/runTrashMutations.ts',import.meta.url),'utf8');
+  assert.match(flow,/await runConfirmedTrashDeleteWrites\(uniqueKeys, deletedKeys, failures\)/);
+  assert.match(transport,/validateMediaMutationBatch\(await response\.json\(\)\.catch\(\(\) => null\), chunk, 'deletedKeys'\)/);
+  assert.doesNotMatch(transport,/removeConfirmedDeletedOfflineCopies\(|clearAllOfflineData\(/);
   assert.match(flow,/if \(deletedKeys\.length\) \{/);
   assert.match(flow,/offlineAbortRef\.current\?\.abort\(\)/);
   assert.match(flow,/await offlineSyncTaskRef\.current\?\.catch\(/);

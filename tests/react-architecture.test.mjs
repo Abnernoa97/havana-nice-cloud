@@ -464,7 +464,10 @@ test('profile administration cards and Drive sync entry each have one real owner
 
 test('canonical HTTP mutation transport owns all ten album, media and trash JSON POSTs', () => {
   const service=read('src/services/mutation-client.ts');
-  assert.equal((main.match(/\bpostCloudMutation\(/g) || []).length,10);
+  const trashTransport=read('src/features/trash/runTrashMutations.ts');
+  assert.equal((main.match(/\bpostCloudMutation\(/g) || []).length,8);
+  assert.equal((trashTransport.match(/\bpostCloudMutation\(/g) || []).length,2);
+  assert.equal(((main+trashTransport).match(/\bpostCloudMutation\(/g) || []).length,10);
   for(const [route,count] of Object.entries({
     '/api/media/move':2,
     '/api/media/group':1,
@@ -474,9 +477,9 @@ test('canonical HTTP mutation transport owns all ten album, media and trash JSON
     '/api/trash/restore':1,
     '/api/trash/delete':1,
   })) {
-    assert.equal((main.split("postCloudMutation('"+route+"'").length-1),count,route);
+    assert.equal(((main+trashTransport).split("postCloudMutation('"+route+"'").length-1),count,route);
     assert.ok(service.includes("'"+route+"'"),route);
-    assert.equal((main.split("fetch('"+route+"'").length-1),0,route+' has no old parallel transport');
+    assert.equal(((main+trashTransport).split("fetch('"+route+"'").length-1),0,route+' has no old parallel transport');
   }
   assert.match(service,/return fetch\(endpoint, \{/);
   assert.match(service,/method: 'POST'/);
