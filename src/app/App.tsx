@@ -3323,6 +3323,9 @@ export default function App() {
     let lastAttemptAt = 0;
     let failedAttempts = 0;
     let retryTimer: number | null = null;
+    // The reconnect probe belongs to this effect lifecycle: abort it when
+    // leaving Offline, logging out or unmounting, without touching photo sync.
+    let activeReconnectController: AbortController | null = null;
 
     const reconnect = () => {
       if (disposed || reconnectInProgress || document.visibilityState === 'hidden') return;
@@ -3335,6 +3338,7 @@ export default function App() {
       let authReachable = false;
       let resolved = false;
       const controller = new AbortController();
+      activeReconnectController = controller;
       const timeout = window.setTimeout(() => controller.abort(), 9_000);
       void fetch('/api/auth/status', {
         credentials: 'same-origin',
@@ -3369,6 +3373,7 @@ export default function App() {
         setOfflineConnectionInfo('Sesión: sin respuesta · ' + kind);
       }).finally(() => {
         window.clearTimeout(timeout);
+        if (activeReconnectController === controller) activeReconnectController = null;
         reconnectInProgress = false;
         if (disposed || resolved || Date.now() < cloudQuotaUntilRef.current) return;
         // Retry only while the offline screen is active. Auth probes are cheap;
@@ -3398,6 +3403,8 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       disposed = true;
+      activeReconnectController?.abort();
+      activeReconnectController = null;
       window.clearTimeout(first);
       window.clearInterval(interval);
       if (retryTimer !== null) window.clearTimeout(retryTimer);
