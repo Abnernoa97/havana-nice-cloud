@@ -52,8 +52,9 @@ test('manual synchronization, mutation reconciliation and storage implementation
   const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
   const drive = readFileSync(new URL('../src/features/drive/runDriveSync.ts', import.meta.url), 'utf8');
   const syncRow = readFileSync(new URL('../src/features/drive/DriveSyncRow.tsx', import.meta.url), 'utf8');
-  assert.match(main, /driveSyncEntry=\{<DriveSyncRow/);
-  assert.match(main, /onSync=\{\(\) => void syncGoogleDrives\(\)\}/);
+  const overview = readFileSync(new URL('../src/features/profile/ProfileOverview.tsx', import.meta.url), 'utf8');
+  assert.match(overview, /driveSyncEntry=\{<DriveSyncRow/);
+  assert.match(main, /onSync: \(\) => void syncGoogleDrives\(\)/);
   assert.doesNotMatch(readFileSync(new URL('../src/features/profile/ProfileAdminPanel.tsx', import.meta.url), 'utf8'), /from '\.\.\/drive\/DriveSyncRow'/);
   assert.match(syncRow, /onClick=\{onSync\}/);
   assert.match(main, /void syncGoogleDrives\(dueAccountIds, true\)/);

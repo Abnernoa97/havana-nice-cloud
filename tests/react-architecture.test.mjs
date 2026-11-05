@@ -467,7 +467,7 @@ test('profile administration cards and Drive sync entry each have one real owner
   assert.match(main,/onSync: \(\) => void syncGoogleDrives\(\)/);
   assert.match(sync,/className="galaxySettingsRow galaxySyncRow"/);
   assert.match(sync,/googleAccounts\.some\(\(account\) => !account\.fullDriveAccess\)/);
-  assert.match(main,/driveSyncEntry=\{<DriveSyncRow/);
+  assert.match(overview,/driveSyncEntry=\{<DriveSyncRow/);
   assert.match(main,/setShowTrash\(false\)/);
   assert.match(main,/setShowDuplicates\(true\)/);
   assert.doesNotMatch(admin+sync,/\bfetch\(|window\.history|window\.location|localStorage|addEventListener\(/);

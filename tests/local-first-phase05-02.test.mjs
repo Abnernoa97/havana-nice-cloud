@@ -69,7 +69,8 @@ assert(effect.indexOf('offlineAutoLastRef.current = now;')>effect.indexOf('if (!
   'cooldown must not be consumed by deferred work');
 assert(effect.includes('queueOfflinePhotoSync(true);'));
 const offlineView=readFileSync('src/features/offline/OfflineProfileSection.tsx','utf8');
-assert(source.includes('onSync={() => queueOfflinePhotoSync()}') && offlineView.includes('onClick={onSync}'),
+const overview=readFileSync('src/features/profile/ProfileOverview.tsx','utf8');
+assert(source.includes('onSync: () => queueOfflinePhotoSync()') && overview.includes('<OfflineProfileSection {...offline} />') && offlineView.includes('onClick={onSync}'),
   'manual user initiated offline sync stays wired from the single Offline view to App');
 const unchanged=readFileSync('src/features/offline/engine.ts','utf8');
 assert(unchanged.includes('export async function runOfflinePhotoSync('));
