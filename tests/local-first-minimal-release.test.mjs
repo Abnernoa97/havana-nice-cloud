@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
 const drive = readFileSync(new URL('../src/features/drive/runDriveSync.ts', import.meta.url), 'utf8');
+const photoSync = readFileSync(new URL('../src/features/offline/runPhotoSync.ts', import.meta.url), 'utf8');
 const offline = readFileSync(new URL('../src/features/offline/engine.ts', import.meta.url), 'utf8');
 test('partial sync is never marked completed', () => assert.match(offline, /const completed = !outOfSpace && !signal\.aborted && errors === 0;/));
 test('catalog read guards remain present', () => {
@@ -23,14 +24,12 @@ test('normal authenticated catalog refresh never destroys prepared offline photo
 });
 
 test('offline copy pruning runs only after a complete successful sync', () => {
- const sync = main.slice(
-   main.indexOf('async function synchronizeOfflinePhotos(automatic = false)'),
-   main.indexOf('function queueOfflinePhotoSync(automatic = false)')
- );
+ const sync = photoSync.slice(photoSync.indexOf('export async function runPhotoSync('));
+ assert.match(main, /runPhotoSync\(automatic, \{/);
  assert.match(sync, /const finalized = result\.completed && result\.errors === 0 && isCurrentSyncCatalog\(\)/);
  assert.match(sync, /await pruneOfflineFiles\(liveItems, isCurrentSyncCatalog\)/);
  assert.match(sync, /privateDataReadVersionRef\.current === syncCatalogVersion/);
  assert.doesNotMatch(sync, /await pruneOfflineFiles\(liveItems\);/);
  assert.match(offline, /const completed = !outOfSpace && !signal\.aborted && errors === 0;/);
- assert.equal((main.match(/pruneOfflineFiles\(/g) ?? []).length, 1, 'only one canonical prune call in the app');
+ assert.equal((photoSync.match(/pruneOfflineFiles\(/g) ?? []).length, 1, 'only one canonical prune call in the Offline coordinator');
 });
