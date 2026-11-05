@@ -399,8 +399,8 @@ test('profile frame and storage/logout cards have one JSX owner and preserve ses
   const header=read('src/features/profile/ProfileHeader.tsx');
   const storage=read('src/features/profile/ProfileStorageCard.tsx');
   const logout=read('src/features/profile/ProfileLogoutCard.tsx');
-  assert.equal((main.match(/<ProfileOverview\\b/g)||[]).length,1);
-  assert.equal((main.match(/<ProfileScreenFrame\\b/g)||[]).length,1);
+  assert.equal((main.match(/<ProfileOverview\b/g)||[]).length,1);
+  assert.equal((main.match(/<ProfileScreenFrame\b/g)||[]).length,1);
   for(const name of ['ProfileHeader','ProfileStorageCard','ProfileLogoutCard']) {
     assert.equal((overview.match(new RegExp('<'+name+'\\b','g'))||[]).length,1);
   }
@@ -549,7 +549,7 @@ test('remaining root UI modules live in their true feature owners without proxie
     assert.equal(existsSync(resolve(root,newPath)),true,'canonical module must exist '+newPath);
     assert.doesNotMatch(read(newPath),/^export \* from /m,'no shim '+newPath);
   }
-  assert.match(main,/from '\.\.\/features\/profile\/CloudflareUsage'/);
+  assert.match(read('src/features/profile/ProfileOverview.tsx'),/from '\.\/CloudflareUsage'/);
   assert.match(main,/from '\.\.\/features\/public\/PublicInfoPage'/);
   assert.match(read('src/features/profile/CloudflareUsage.tsx'),/from '\.\/UnifiedCloudDiagnostics'/);
   assert.match(read('src/features/profile/UnifiedCloudDiagnostics.tsx'),/from '\.\.\/\.\.\/services\/cloud-diagnostics'/);
