@@ -143,6 +143,79 @@ export async function loadOfflineCatalogVersion<T extends OfflineSnapshot>():
 export async function loadOfflineCatalog<T extends OfflineSnapshot>(): Promise<T | null> {
   return (await loadOfflineCatalogVersion<T>())?.data ?? null;
 }
+
+/** Last genuinely verified device inventory (NOT a live/authoritative count).
+ * Saved in the existing private IndexedDB meta store for instant cold-open UI.
+ * Displayed only as "última comprobación" until a fresh physical scan finishes.
+ * Never consulted for sync, quota enforcement, permissions or media access.
+ */
+export interface LastVerifiedOfflineOverview {
+  verifiedAt: string;
+  progress: Pick<OfflineProgress, 'photoCount' | 'thumbnailsReady' | 'previewsReady' | 'storedBytes'>;
+}
+const VERIFIED_OVERVIEW_KEY = 'last-verified-overview-v1';
+type StoredVerifiedOverview = LastVerifiedOfflineOverview & {
+  id: typeof VERIFIED_OVERVIEW_KEY;
+  catalogSignature: string;
+};
+
+/** Stable catalog-version signature; no remote keys/files or private names
+ * are persisted in the checkpoint itself. This is a display-only match gate.
+ */
+export function offlineCatalogSignature(items: readonly OfflineMedia[]): string {
+  const descriptors = items.filter(item => item.mimeType.startsWith('image/'))
+    .map(item => JSON.stringify([item.key, item.mimeType, versionFor(item)])).sort();
+  let first = 2166136261, second = 3339675911;
+  for (const descriptor of descriptors) {
+    for (let i = 0; i < descriptor.length; i++) {
+      const code = descriptor.charCodeAt(i);
+      first = Math.imul(first ^ code, 16777619) >>> 0;
+      second = Math.imul(second ^ (code + 17), 2246822519) >>> 0;
+    }
+    first = Math.imul(first ^ 255, 16777619) >>> 0;
+    second = Math.imul(second ^ 127, 2246822519) >>> 0;
+  }
+  return descriptors.length + ':' + first.toString(16).padStart(8,'0') +
+    ':' + second.toString(16).padStart(8,'0');
+}
+export async function loadLastVerifiedOfflineOverview(
+  items: readonly OfflineMedia[],
+): Promise<LastVerifiedOfflineOverview | null> {
+  try {
+    const saved = await getRecord<StoredVerifiedOverview>('meta', VERIFIED_OVERVIEW_KEY);
+    if (!saved || saved.id !== VERIFIED_OVERVIEW_KEY ||
+        saved.catalogSignature !== offlineCatalogSignature(items)) return null;
+    const {photoCount, thumbnailsReady, previewsReady, storedBytes} = saved.progress ?? {};
+    const timestamp = Date.parse(saved.verifiedAt);
+    if (!Number.isFinite(timestamp) || timestamp > Date.now() + 60_000 ||
+        Date.now() - timestamp > 7 * 24 * 60 * 60_000 ||
+        ![photoCount,thumbnailsReady,previewsReady,storedBytes].every(Number.isSafeInteger) ||
+        photoCount !== items.filter(x => x.mimeType.startsWith('image/')).length ||
+        thumbnailsReady < 0 || previewsReady < 0 || storedBytes < 0 ||
+        thumbnailsReady > photoCount || previewsReady > photoCount) return null;
+    return {verifiedAt: saved.verifiedAt, progress: saved.progress};
+  } catch {
+    return null;
+  }
+}
+export async function saveLastVerifiedOfflineOverview(
+  items: readonly OfflineMedia[], progress: OfflineProgress,
+  verifiedAt: string,
+): Promise<void> {
+  if (!progress.enabled || progress.photoCount !== items.filter(x=>x.mimeType.startsWith('image/')).length) return;
+  const checkpoint: StoredVerifiedOverview = {
+    id: VERIFIED_OVERVIEW_KEY,
+    catalogSignature: offlineCatalogSignature(items),
+    verifiedAt,
+    progress: {
+      photoCount: progress.photoCount, thumbnailsReady: progress.thumbnailsReady,
+      previewsReady: progress.previewsReady, storedBytes: progress.storedBytes,
+    },
+  };
+  try { await setRecord('meta', checkpoint); }
+  catch { /* Last display checkpoint is optional; never block a verified scan. */ }
+}
+
 export function offlinePhotoUrl(item: OfflineMedia, kind: 'thumbnail' | 'preview') {
   const base = '/api/media/' + encodeURIComponent(item.key) + '/' + kind;
   if (kind === 'thumbnail') return base;
@@ -587,6 +660,8 @@ export async function runOfflinePhotoSync(
   return { completed, errors, outOfSpace };
 }
 export async function clearOfflinePhotoCopies(): Promise<void> {
+  // A confirmed clear must never resurrect an old "last verified" readout.
+  await removeRecord('meta', VERIFIED_OVERVIEW_KEY);
   await caches.delete(CACHE);
   const db = await openDb();
   try {

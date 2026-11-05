@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import useOfflineStoragePersistence from './useOfflineStoragePersistence';
 import {
   offlineSettings, offlineProgressFromInventory, readOfflineCopyInventory,
+  loadLastVerifiedOfflineOverview, saveLastVerifiedOfflineOverview,
   type OfflineCopyInventory, type OfflineSettings, type OfflineProgress, type OfflineSyncProgress, type OfflineSnapshot,
 } from './engine';
 import type { MediaRecord } from '../../services/media-types';
@@ -17,6 +18,8 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
     authenticated && offlinePrefs?.enabled === true,
   );
   const [offlineStats, setOfflineStats] = useState<OfflineProgress | null>(null);
+  const [offlineOverviewSource, setOfflineOverviewSource] = useState<'checking' | 'previous' | 'verified'>('checking');
+  const [offlineOverviewVerifiedAt, setOfflineOverviewVerifiedAt] = useState<string | null>(null);
   const [offlineSyncDetail, setOfflineSyncDetail] = useState<OfflineSyncProgress | null>(null);
   const [offlineNote, setOfflineNote] = useState('');
   const offlineAbortRef = useRef<AbortController | null>(null);
@@ -64,17 +67,38 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
     }
     const inventoryPromise = prewarmOfflineCopyInventory();
     try {
-      // Read settings concurrently with the phone's physical inventory.
-      // No network access, no downloads, no persisted/simulated counter.
-      const [settings, inventory] = await Promise.all([
+      // Tiny private IndexedDB checkpoint and settings read in parallel with
+      // physical receipt/key scan. "previous" is explicitly time-qualified;
+      // no checkpoint ever grants access or substitutes the current verifier.
+      const [settings, previous] = await Promise.all([
         offlineSettings(),
-        inventoryPromise,
+        forcePhysicalRead ? Promise.resolve(null) : loadLastVerifiedOfflineOverview(items),
       ]);
-      const state = offlineProgressFromInventory(items, settings, inventory);
       if (readId !== offlineOverviewReadRef.current) return;
       setOfflinePrefs(settings);
+      if (settings.enabled && previous) {
+        setOfflineStats({
+          ...previous.progress, maxBytes: settings.maxBytes, enabled: true,
+          autoWifi: settings.autoWifi, lastSyncedAt: settings.lastSyncedAt,
+        });
+        setOfflineOverviewSource('previous');
+        setOfflineOverviewVerifiedAt(previous.verifiedAt);
+      } else if (!settings.enabled) {
+        setOfflineStats(null);
+        setOfflineOverviewSource('checking');
+        setOfflineOverviewVerifiedAt(null);
+      }
+      const inventory = await inventoryPromise;
+      const state = offlineProgressFromInventory(items, settings, inventory);
+      if (readId !== offlineOverviewReadRef.current) return;
+      const verifiedAt = new Date().toISOString();
       setOfflineStats(state);
+      setOfflineOverviewSource('verified');
+      setOfflineOverviewVerifiedAt(verifiedAt);
       setOfflineNote(current => current === 'El almacenamiento offline no está disponible en este dispositivo.' ? '' : current);
+      // The only checkpoint writer follows the canonical physical verifier.
+      // It is read-only display metadata, not a second offline sync engine.
+      if (state.enabled) void saveLastVerifiedOfflineOverview(items, state, verifiedAt);
     } catch {
       if (readId === offlineOverviewReadRef.current) {
         setOfflineNote('El almacenamiento offline no está disponible en este dispositivo.');
@@ -99,6 +123,9 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
     setOfflinePrefs,
     offlineStats,
     setOfflineStats,
+    offlineOverviewSource,
+    setOfflineOverviewSource,
+    offlineOverviewVerifiedAt,
     offlineSyncDetail,
     setOfflineSyncDetail,
     offlineNote,

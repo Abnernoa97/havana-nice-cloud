@@ -187,6 +187,9 @@ export default function App() {
     setOfflinePrefs,
     offlineStats,
     setOfflineStats,
+    offlineOverviewSource,
+    setOfflineOverviewSource,
+    offlineOverviewVerifiedAt,
     offlineSyncDetail,
     setOfflineSyncDetail,
     offlineNote,
@@ -4204,6 +4207,7 @@ export default function App() {
                 storage={{ usedBytes, connectedBytes, availableBytes }}
                 offline={{
                   offlinePrefs, offlineStats, offlineSyncDetail, mediaItems, offlineNote,
+                  offlineOverviewSource, offlineOverviewVerifiedAt,
                   onChangeMaxBytes: (maxBytes) => {
                     void changeOfflineSettings({maxBytes})
                       .then(() => refreshOfflineOverview(mediaItems))
