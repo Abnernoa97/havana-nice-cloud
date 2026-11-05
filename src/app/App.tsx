@@ -202,6 +202,11 @@ export default function App() {
     driveLinkConfirmed,
     setDriveLinkConfirmed,
     validDriveConsoleLink,
+    toggleDriveSetup,
+    changeDriveConsoleLink,
+    openDriveConsole,
+    startDriveOAuth,
+    finishDriveSetup,
   } = useDriveSetupState();
   const {
     showTrash, setShowTrash,
@@ -4956,39 +4961,11 @@ export default function App() {
                   oauthError={oauthMessage === 'error'}
                   linkInProgress={window.sessionStorage.getItem('hn_drive_link_in_progress') === '1'}
                   onAuthorize={authorizeFullDrive}
-                  onToggleSetup={() => {
-                    if (showAddDriveSetup) {
-                      setShowAddDriveSetup(false);
-                      setDriveLinkConfirmed(false);
-                      window.sessionStorage.removeItem('hn_drive_setup_open');
-                      window.sessionStorage.removeItem('hn_drive_link_in_progress');
-                    } else {
-                      setShowAddDriveSetup(true);
-                      setDriveLinkConfirmed(false);
-                      window.sessionStorage.setItem('hn_drive_setup_open', '1');
-                      window.sessionStorage.removeItem('hn_drive_link_in_progress');
-                    }
-                  }}
-                  onConsoleLinkChange={(link) => {
-                    setDriveConsoleLink(link);
-                    try { window.localStorage.setItem('hn_drive_console_link', link); }
-                    catch { /* The link remains editable if storage is unavailable. */ }
-                  }}
-                  onOpenConsole={() => {
-                    window.sessionStorage.setItem('hn_drive_setup_open', '1');
-                    window.location.href = driveConsoleLink.trim();
-                  }}
-                  onStartOAuth={() => {
-                    window.sessionStorage.setItem('hn_drive_setup_open', '1');
-                    window.sessionStorage.setItem('hn_drive_link_in_progress', '1');
-                    window.location.href = '/api/oauth/google/start';
-                  }}
-                  onFinishSetup={() => {
-                    setShowAddDriveSetup(false);
-                    setDriveLinkConfirmed(false);
-                    window.sessionStorage.removeItem('hn_drive_setup_open');
-                    window.sessionStorage.removeItem('hn_drive_link_in_progress');
-                  }}
+                  onToggleSetup={toggleDriveSetup}
+                  onConsoleLinkChange={changeDriveConsoleLink}
+                  onOpenConsole={openDriveConsole}
+                  onStartOAuth={startDriveOAuth}
+                  onFinishSetup={finishDriveSetup}
                 />
 
                 <ProfileLogoutCard onLogout={() => void logout()} />

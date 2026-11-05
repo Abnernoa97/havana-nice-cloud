@@ -437,9 +437,13 @@ test('Google Drive accounts and OAuth setup own one UI without duplicating sessi
   assert.match(section,/onAuthorize\(account\)/);
   assert.match(section,/onStartOAuth/);
   assert.match(section,/onConsoleLinkChange\(event\.target\.value\)/);
-  assert.match(main,/window\.location\.href = '\/api\/oauth\/google\/start'/);
-  assert.match(main,/window\.sessionStorage\.setItem\('hn_drive_link_in_progress', '1'\)/);
-  assert.match(main,/window\.localStorage\.setItem\('hn_drive_console_link', link\)/);
+  const setupOwner=read('src/features/drive/useDriveSetupState.ts');
+  assert.match(setupOwner,/window\.location\.href = '\/api\/oauth\/google\/start'/);
+  assert.match(setupOwner,/window\.sessionStorage\.setItem\('hn_drive_link_in_progress', '1'\)/);
+  assert.match(setupOwner,/window\.localStorage\.setItem\('hn_drive_console_link', link\)/);
+  assert.match(main,/onStartOAuth=\{startDriveOAuth\}/);
+  assert.match(main,/onConsoleLinkChange=\{changeDriveConsoleLink\}/);
+  assert.doesNotMatch(main,/window\.location\.href = '\/api\/oauth\/google\/start'/);
   assert.doesNotMatch(section,/\bfetch\(|window\.location|window\.history|localStorage|sessionStorage|addEventListener\(/);
 });
 

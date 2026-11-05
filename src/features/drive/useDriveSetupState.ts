@@ -32,7 +32,47 @@ export default function useDriveSetupState() {
     () => window.sessionStorage.getItem('hn_drive_link_in_progress') === '1' &&
       new URLSearchParams(window.location.search).get('google') === 'connected',
   );
+  // One setup owner: same session markers, URL and redirect as the former
+  // App callbacks. No OAuth tokens or Google Drive data are read or written here.
+  const toggleDriveSetup = () => {
+    if (showAddDriveSetup) {
+      setShowAddDriveSetup(false);
+      setDriveLinkConfirmed(false);
+      window.sessionStorage.removeItem('hn_drive_setup_open');
+      window.sessionStorage.removeItem('hn_drive_link_in_progress');
+    } else {
+      setShowAddDriveSetup(true);
+      setDriveLinkConfirmed(false);
+      window.sessionStorage.setItem('hn_drive_setup_open', '1');
+      window.sessionStorage.removeItem('hn_drive_link_in_progress');
+    }
+  };
+  const changeDriveConsoleLink = (link: string) => {
+    setDriveConsoleLink(link);
+    try { window.localStorage.setItem('hn_drive_console_link', link); }
+    catch { /* The link remains editable if storage is unavailable. */ }
+  };
+  const openDriveConsole = () => {
+    window.sessionStorage.setItem('hn_drive_setup_open', '1');
+    window.location.href = driveConsoleLink.trim();
+  };
+  const startDriveOAuth = () => {
+    window.sessionStorage.setItem('hn_drive_setup_open', '1');
+    window.sessionStorage.setItem('hn_drive_link_in_progress', '1');
+    window.location.href = '/api/oauth/google/start';
+  };
+  const finishDriveSetup = () => {
+    setShowAddDriveSetup(false);
+    setDriveLinkConfirmed(false);
+    window.sessionStorage.removeItem('hn_drive_setup_open');
+    window.sessionStorage.removeItem('hn_drive_link_in_progress');
+  };
   return {
+    toggleDriveSetup,
+    changeDriveConsoleLink,
+    openDriveConsole,
+    startDriveOAuth,
+    finishDriveSetup,
     showStorageInfo,
     setShowStorageInfo,
     showAddDriveSetup,
