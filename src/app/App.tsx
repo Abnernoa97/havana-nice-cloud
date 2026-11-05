@@ -55,6 +55,8 @@ import OfflineProfileSection from '../features/offline/OfflineProfileSection';
 import DriveAccountsSection from '../features/drive/DriveAccountsSection';
 import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
 import useInstallHelp from '../features/profile/useInstallHelp';
+import useOnlineSessionVerification from '../features/profile/useOnlineSessionVerification';
+import type { AuthStatus, GoogleStatus } from '../services/auth-types';
 import DriveSyncRow from '../features/drive/DriveSyncRow';
 import type { GoogleAccount } from '../services/drive-types';
 import DuplicatesScreen from '../features/duplicates/DuplicatesScreen';
@@ -81,15 +83,6 @@ import {
   offlineSettings, saveOfflineCatalog,
   type OfflineSnapshot,
 } from '../features/offline/engine';
-
-interface AuthStatus {
-  configured: boolean;
-  authenticated: boolean;
-}
-
-interface GoogleStatus {
-  configured: boolean;
-}
 
 interface NativeUploadStatus {
   active: boolean;
@@ -167,54 +160,14 @@ export default function App() {
       return Number.isFinite(stored) && stored > Date.now() ? stored : 0;
     } catch { return 0; }
   })());
-  // One inexpensive authentication check per ~5 min WHILE an online local
-  // catalog gate is active. This does not query Durable Objects / SQL rows,
-  // and revokes cached-image authorization if the server revokes the session.
-  // Never poll per thumbnail, and never replace an explicit denial with cache.
-  useEffect(() => {
-    if (!auth?.authenticated || !onlineCatalogVerified || offlineMode) return;
-    let disposed = false;
-    let checking = false;
-    let last = Date.now();
-    const verify = () => {
-      if (checking || disposed || document.visibilityState !== 'visible' ||
-          Date.now() - last < 5 * 60_000) return;
-      last = Date.now();
-      checking = true;
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 9000);
-      void fetch('/api/auth/status', {
-        credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
-      }).then(async response => {
-        if (disposed) return;
-        if (response.status === 401 || response.status === 403) {
-          liveCatalogRef.current = null;
-          setOnlineCatalogVerified(null);
-          clearThumbnailManifest();
-          setAuth(current => current ? { ...current, authenticated: false } : current);
-          return;
-        }
-        if (!response.ok) return; // Network errors use existing offline flow.
-        const status = await response.json() as AuthStatus;
-        if (!disposed && !status.authenticated) {
-          liveCatalogRef.current = null;
-          setOnlineCatalogVerified(null);
-          clearThumbnailManifest();
-          setAuth(status);
-        }
-      }).catch(() => undefined).finally(() => {
-        window.clearTimeout(timeout);
-        checking = false;
-      });
-    };
-    const id = window.setInterval(verify, 60_000);
-    document.addEventListener('visibilitychange', verify);
-    return () => {
-      disposed = true;
-      window.clearInterval(id);
-      document.removeEventListener('visibilitychange', verify);
-    };
-  }, [auth?.authenticated, onlineCatalogVerified, offlineMode]);
+  // Authentication revalidation retains the original effect position/order.
+  useOnlineSessionVerification(auth?.authenticated, onlineCatalogVerified, offlineMode, (status) => {
+    liveCatalogRef.current = null;
+    setOnlineCatalogVerified(null);
+    clearThumbnailManifest();
+    if (status) setAuth(status);
+    else setAuth(current => current ? { ...current, authenticated: false } : current);
+  });
 
   const {
     refreshOfflineOverview,
