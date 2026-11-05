@@ -204,7 +204,9 @@ test('album tile component has the sole gallery album card markup and event wiri
 
 test('real gallery media card owns image/video layout while App keeps native player logic', () => {
   const tile=read('src/features/gallery/GalleryMediaTile.tsx');
-  assert.equal((main.match(/<GalleryMediaTile\b/g)||[]).length,1);
+  const collection=read('src/features/gallery/GalleryCollection.tsx');
+  assert.equal((main.match(/<GalleryCollection\b/g)||[]).length,1);
+  assert.equal((collection.match(/<GalleryMediaTile\b/g)||[]).length,1);
   assert.doesNotMatch(main,/className=\{\`contentTile mediaTile \$\{selectedMediaKeys/);
   assert.equal((tile.match(/<GalleryThumbnail\b/g)||[]).length,1);
   assert.match(tile,/data-media-key=\{item\.key\}/);
@@ -221,8 +223,9 @@ test('real gallery media card owns image/video layout while App keeps native pla
 test('gallery album list and grid have one actual DOM owner with no duplicate scroll root', () => {
   const albums=read('src/features/gallery/GalleryAlbumList.tsx');
   const grid=read('src/features/gallery/GalleryGrid.tsx');
-  assert.equal((main.match(/<GalleryAlbumList\b/g)||[]).length,1);
-  assert.equal((main.match(/<GalleryGrid\b/g)||[]).length,1);
+  const collection=read('src/features/gallery/GalleryCollection.tsx');
+  assert.equal((collection.match(/<GalleryAlbumList\b/g)||[]).length,1);
+  assert.equal((collection.match(/<GalleryGrid\b/g)||[]).length,1);
   assert.equal((albums.match(/<GalleryAlbumTile\b/g)||[]).length,1);
   assert.equal((grid.match(/<section\b/g)||[]).length,1);
   assert.doesNotMatch(main,/ref=\{galleryGridRef\}/);
