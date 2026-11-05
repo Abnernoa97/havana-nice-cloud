@@ -11,5 +11,6 @@
 
 ## Validación
 - Pruebas unitarias: raíz y carpeta separadas, subcarpeta independiente, carpeta futura en Mediana, navegación/gestos y reinicio completo con preferencias persistentes; defensas ante datos malformados.
-- CI completa `main` requerida antes de publicación, y prueba física tras despliegue.
+- **CI comprobada:** [GitHub Actions 42099998257](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42099998257), **2/2 SUCCESS**: suite PWA (tipos, pruebas unitarias y browser Chrome compilado) y suite extendida Offline/Cache/Drive/cuotas. La ejecución inmediatamente anterior compiló y pasó las pruebas unitarias, pero tuvo un timeout transitorio del navegador Chrome al abrir la página pública; se añadió un diagnóstico real de excepciones JS a `scripts/chrome-cdp.mjs` sin tocar la aplicación, y la siguiente ejecución completó el browser smoke con éxito.
+- **QA físico tras despliegue pendiente:** Inicio = Mediana; cambiar Familia a Grande, volver y confirmar Inicio = Mediana; cambiar Proyectos a Lista; verificar subcarpeta nueva = Mediana hasta elegir otra; cerrar y reabrir y comprobar retención independiente; cambiar Papelera sin modificar las vistas de la Galería.
 - **No publicar hasta el corte de diez mejoras verificado.** Este es perfeccionamiento #002; el #001 es la hidratación de Smart Offline Sync.
