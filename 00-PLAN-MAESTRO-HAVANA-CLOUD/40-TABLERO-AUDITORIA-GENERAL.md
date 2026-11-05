@@ -1,7 +1,7 @@
 # HAVANA CLUB / HAVANA CLOUD — TABLERO VISUAL DE AUDITORÍA Y DEPURACIÓN
 
 **Fecha de apertura:** 2026-11-04 · **Repositorio:** `Abnernoa97/havana-nice-cloud` · **Tronco:** `main`.
-**Producción vigente 05-Nov-2026 06:37:55 UTC:** Cloudflare Worker **619** (100 %), respaldo inmediato **616**; sexto corte 60/80 del plan específico App.tsx publicado. La QA general de 72 horas no se ha cerrado. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
+**Producción vigente 05-Nov-2026 06:57:48 UTC:** Cloudflare Worker **623** (100 %), respaldo inmediato **619**; séptimo corte 70/80 del plan específico App.tsx publicado. La QA general de 72 horas no se ha cerrado. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
 
 > Este es el ÚNICO tablero de seguimiento de la auditoría general. `00-LEER-PRIMERO.md` es la entrada canónica y enlaza aquí. Los documentos anteriores conservan historia, no crean tableros rivales.
 
@@ -247,3 +247,8 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 ## Publicación del Plan APP · Paquete F 60/80
 
 **05-Nov-2026 06:37:55 UTC:** Worker **619** al 100 %, versión `2354d260-47e2-48d4-9d88-25abd840d9ac`, deployment `f4884b5c-4eab-475b-af33-150e3b450bd5`, respaldo **616**. [CI 41981408004](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41981408004) 2/2 SUCCESS: 181/181 PWA + 131/131 extendidas. Fuente ejecutable `0146d25cdd1a36964caa87e89e2c1ac83875e052`, build Cloudflare `94d9f893-cd85-4ed4-9273-182c7489cef7` SUCCESS; los commits posteriores hasta la CI solo contienen tests/workflow. `App.tsx` tiene **5,289** líneas (−809 desde 6,098): transporte de Papelera en `features/trash/runTrashMutations.ts` conservando la única cola App y limpieza Offline solo de claves confirmadas; selectores puros en `features/duplicates/scan-projections.ts` y `features/ai/review-pure.ts` sin trabajos IA nuevos. Auditoría general **24/30**; QA física y retención de caché sin certificar.
+
+
+## Publicación del Plan APP · Paquete G 70/80
+
+**05-Nov-2026 06:57:48 UTC:** Worker **623** al **100 %**, versión `2f99e256-0751-4d4a-9c9f-df383415f408`, deployment `590e0a88-ecbd-4efc-90c8-4aa4b8ed1512` desde **05-Nov-2026 06:57:48 UTC**, rollback **619**. [CI 41983409167](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41983409167) **2/2 SUCCESS**: **181/181 app + 131/131 extendidas**, Chromium PWA **5/5** y revisión sintética de galería/CSS, separación de producción y TypeScript sin candidatos sin usar. Fuente productiva `fbda4b4b8bf4b321b3ee743b87e4ce2c2db15690`, build Cloudflare `5ed94780-0155-4976-9ff1-9d8fd9d36e63` SUCCESS. `App.tsx` **5,155 líneas**, reducción total de **943** desde 6,098. Observador nativo y sus banners en `features/media`, diagnóstico vídeo nativo, banner de estado Offline, callbacks existentes Drive en `features/drive/useDriveSetupState.ts` y cancelación segura de sondeo de reconexión. Sin nuevas copias, segundo coordinador, cambios Android/Worker backend/Service Worker, modificaciones de Drive ni manipulación de cachés. Auditoría general continúa **24/30**: QA real Samsung/iPhone y retención Offline de 24/48/72 horas pendientes.

@@ -1,9 +1,9 @@
 # HAVANA CLOUD · PLAN MAESTRO EXCLUSIVO `src/app/App.tsx` — 80 pasos / 8 publicaciones
 
 **Fecha:** 05-Nov-2026. **Repositorio:** `Abnernoa97/havana-nice-cloud`. **Rama de trabajo y único código de aplicación:** `main`.
-**Referencia inicial de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Fuente validada del corte A:** `59aa4651e9371497cf84df9f43182b00e5cc6134`. **Producción actual:** Worker **619** al 100 % (publicado 2026-11-05 06:37:55 UTC), rollback Worker **616**. Fuente ejecutable paquete F `0146d25cdd1a36964caa87e89e2c1ac83875e052`; CI final aprobada del commit de tests `1da51e8165ffec8ad232f472a9f63b036f6c7cce`. Android instalado **1.1.13** NO se modifica.
+**Referencia inicial de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Fuente validada del corte A:** `59aa4651e9371497cf84df9f43182b00e5cc6134`. **Producción actual:** Worker **623** al 100 % (publicado 2026-11-05 06:57:48 UTC), rollback Worker **619**. Fuente ejecutable paquete G `fbda4b4b8bf4b321b3ee743b87e4ce2c2db15690`; CI final [41983409167](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41983409167) 2/2 SUCCESS (181/181 + 131/131). Android instalado **1.1.13** NO se modifica.
 
-> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `60/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
+> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `70/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
 
 ## 1. Radiografía comprobada del archivo original
 
@@ -64,7 +64,7 @@ src/
 
 ## 4. Checklist único de esta etapa
 
-**Estado actualizado:** **60/80 · Paquetes A, B, C, D, E y F publicados**. Paquete G pendiente de iniciar. La auditoría general sigue en 24/30 y la QA física de Offline 72 horas continúa pendiente.
+**Estado actualizado:** **70/80 · Paquetes A–G publicados**. Paquete H (71–80) pendiente; su QA física sigue separada del corte técnico. La auditoría general sigue en 24/30 y la QA física de Offline 72 horas continúa pendiente.
 
 ### Paquete A · 01–10 — A · Mapa exacto y primeras extracciones seguras
 
@@ -170,20 +170,20 @@ src/
 
 ### Paquete G · 61–70 — G · Offline, Drive y señales Android
 
-**Zona de intervención:** App aprox. 1654–1903, 3957–4291 y sus pantallas. **Estado:** 0/10; NO PUBLICADO (nuevo plan).
+**Zona de intervención:** App aprox. 1654–1903, 3957–4291 y sus pantallas. **Estado:** **10/10 · PUBLICADO Worker 623**, [CI 41983409167](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41983409167) 2/2 SUCCESS, rollback 619.
 
-- [ ] **61.** Verificar que runPhotoSync siga siendo un único coordinador y features/offline/engine.ts el único escritor/pruner.
-- [ ] **62.** Extraer únicamente el estado/presentación residual de Offline en App sin alterar los recibos, revisiones ni claves locales.
-- [ ] **63.** Unificar actualización de estado Offline/errores de lectura con un solo propietario y limpieza de AbortController.
-- [ ] **64.** Verificar que runDriveSync siga siendo un único coordinador y fetchSyncPage el único transporte; eliminar llamadas redundantes demostradas.
-- [ ] **65.** Separar la presentación/control de cuentas Drive, OAuth y sincronización automática sin modificar los tokens ni backend.
-- [ ] **66.** Revisar listeners de visibility/online/offline y su limpieza; mantener protección contra auto-sync durante IA/subidas.
-- [ ] **67.** Encapsular estado de subida nativa Android de forma que PWA y WebView usen exactamente las mismas señales originales.
-- [ ] **68.** Revisar diagnósticos de vídeo nativo y fallback web sin alterar código Android ni abrir reproducción duplicada.
-- [ ] **69.** Probar recuperación de red, catálogo desactualizado, pausa/reanudación, Wi-Fi, almacenamiento y sesión en QA sintética.
-- [ ] **70.** CI+smoke de sincronización Offline/Drive/Android-WebView; PUBLICAR CORTE 70/80 si pasa, sin borrar copias locales.
+- [x] **61.** Verificar que runPhotoSync siga siendo un único coordinador y features/offline/engine.ts el único escritor/pruner.
+- [x] **62.** Extraer únicamente el estado/presentación residual de Offline en App sin alterar los recibos, revisiones ni claves locales.
+- [x] **63.** Unificar actualización de estado Offline/errores de lectura con un solo propietario y limpieza de AbortController.
+- [x] **64.** Verificar que runDriveSync siga siendo un único coordinador y fetchSyncPage el único transporte; eliminar llamadas redundantes demostradas.
+- [x] **65.** Separar la presentación/control de cuentas Drive, OAuth y sincronización automática sin modificar los tokens ni backend.
+- [x] **66.** Revisar listeners de visibility/online/offline y su limpieza; mantener protección contra auto-sync durante IA/subidas.
+- [x] **67.** Encapsular estado de subida nativa Android de forma que PWA y WebView usen exactamente las mismas señales originales.
+- [x] **68.** Revisar diagnósticos de vídeo nativo y fallback web sin alterar código Android ni abrir reproducción duplicada.
+- [x] **69.** Probar recuperación de red, catálogo desactualizado, pausa/reanudación, Wi-Fi, almacenamiento y sesión en QA sintética.
+- [x] **70.** CI+smoke de sincronización Offline/Drive/Android-WebView; PUBLICAR CORTE 70/80 si pasa, sin borrar copias locales.
 
-**Compuerta 70:** evidencia en CI + versión Worker desplegada + rollback o BLOQUEADO con causa. No se da por cerrada antes de tener prueba.
+**Compuerta 70 SUPERADA:** [CI 41983409167](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41983409167) **2/2 SUCCESS, 181/181 app + 131/131 extendidas**, pruebas sintéticas Chromium 5/5 y galería 390/1280 px, build Cloudflare `5ed94780-0155-4976-9ff1-9d8fd9d36e63` SUCCESS del código `fbda4b4b8bf4b321b3ee743b87e4ce2c2db15690`. Worker **623** al **100 %**, versión `2f99e256-0751-4d4a-9c9f-df383415f408`, deployment `590e0a88-ecbd-4efc-90c8-4aa4b8ed1512` desde **05-Nov-2026 06:57:48 UTC**, rollback **619**. QA física y retención real 24/48/72h siguen abiertas.
 
 ### Paquete H · 71–80 — H · Composición final, legibilidad y cierre de App
 
@@ -212,14 +212,14 @@ src/
 | D | 31–40 | **10/10 · PUBLICADO** | Worker **614** 100 %, [CI 41977324516](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41977324516) 2/2 SUCCESS · rollback **612** |
 | E | 41–50 | **10/10 · PUBLICADO** | Worker **616** 100 %, [CI 41979635855](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41979635855) SUCCESS, rollback **614** |
 | F | 51–60 | **10/10 · PUBLICADO** | Worker **619** al 100 %, [CI 41981408004](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41981408004) 2/2 SUCCESS, rollback **616** |
-| G | 61–70 | **0/10 · PENDIENTE** | — |
+| G | 61–70 | **10/10 · PUBLICADO** | Worker **623** al 100 %, [CI 41983409167](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41983409167) 2/2 SUCCESS, rollback **619** |
 | H | 71–80 | **0/10 · PENDIENTE** | — |
 
 **Base histórica anterior al plan (NO es un corte de estos 80 pasos):** Worker **607** `75e87fcb-e0d5-43e9-a327-4ea988e1735d`, deployment `486f1c07-1b86-46a9-8671-ac279d8249f1`, rollback histórico **568**. Para **este corte nuevo**, Worker 609 tiene como respaldo 607. Este archivo se actualiza con evidencia por tanda, no mediante documentos nuevos.
 
 ## 6. Próximo trabajo autorizado
 
-**Paquete G · pasos 61–70**: sincronización Offline, Google Drive y responsabilidades restantes de coordinadores de datos. Proteger sincronizaciones, contratos de almacenamiento y retención de cachés. Publicar solo después de CI completa y contratos protegidos, conservando Worker 619 como respaldo.
+**Paquete H · pasos 71–80**: extraer composición restante de Galería, Visor, Perfil, Papelera e IA hacia propietarios React existentes, auditar dependencias y cerrar `App.tsx` tras CI completa. Conservar Worker 623 como referencia productiva y Worker 619 como rollback; no suponer QA física certificada.
 
 
 ## 7. Evidencias reales del paquete A · 10/10 publicado
@@ -342,3 +342,19 @@ src/
 - **Correcciones verificadas:** dos tests históricos esperaban diez llamadas de mutación y un validador destructivo **dentro de App**; ahora verifican total 8 en App y 2 en su propietario de Papelera, incluido el vínculo obligatorio con copia Offline confirmada. Otro test sintético esperaba que se mostrara un grupo con una sola copia, contradiciendo la regla de mínimo 2; corregido antes de la CI verde. Ninguna versión de CI fallida se promovió a producción.
 - **Reducción:** `App.tsx` de **5,446 a 5,289 líneas** en F (−157), y **6,098 → 5,289** desde el inicio (−809). La lógica funcional está en su feature, no eliminada artificialmente.
 - **Fronteras intactas:** no se modificaron datos de Google Drive, Worker backend/DO, APK Android 1.1.13, `public/sw.js`, claves IndexedDB/Cache Storage ni fotos del usuario. Auditoría general independiente sigue en **24/30**; pruebas físicas de Samsung/iPhone y retención Offline 72h **no están certificadas**.
+
+
+## 13. Evidencias reales del paquete G · 10/10 publicado
+
+- **61 · Offline único:** revisión de `features/offline/runPhotoSync.ts` y `features/offline/engine.ts`; `runPhotoSync` es el único coordinador, el motor conserva `runOfflinePhotoSync` y el único `pruneOfflineFiles` después de descarga completa, 0 errores y versión autenticada vigente. `tests/app-offline-drive-contracts.test.mjs` y pruebas anteriores lo protegen. Sin segunda caché ni escritor.
+- **62 · Presentación Offline:** `features/offline/OfflineConnectionBanner.tsx` muestra el estado de biblioteca local desde las señales existentes en `App.tsx`. `features/offline/useOfflineRuntimeState.ts` conserva las preferencias, progreso, mensajes y refs. No se cambiaron recibos, permisos de acceso, claves locales ni listas privadas.
+- **63 · Propietario y cancelación:** el modo desconectado y el diagnóstico de conexión continúan con único propietario de estado en `App.tsx`; el sondeo `/api/auth/status` guarda ahora `activeReconnectController` y hace `abort` al desmontarse el efecto, liberando timers/listeners. La cancelación no toca el motor Offline ni la galería local; se prueban por separado.
+- **64 · Drive único:** `features/drive/runDriveSync.ts` mantiene el recorrido manual/automático y `features/drive/fetchSyncPage.ts` la petición paginada. Guardas de exclusión Drive/Offline y protección contra IA/subidas verificadas; **no se encontraron solicitudes redundantes que justificaran cambiar la cadencia**. Ningún token se mueve al frontend.
+- **65 · OAuth y cuentas:** se trasladaron a `features/drive/useDriveSetupState.ts` cinco callbacks de configuración (abrir/cerrar asistente, URL de consola, abrir consola, iniciar OAuth y finalizar). Conservan exactamente las mismas claves de sesión y las rutas existentes. `DriveAccountsSection.tsx` sigue siendo la única pantalla; el auto-sync permanece en el coordinador establecido, sin un segundo temporizador.
+- **66 · Eventos:** `useNativeUploadStatus.ts` registra y limpia el listener de Android, `visibilitychange` y su sondeo de 1 segundo; la reconexión Offline limpia `online`, `focus`, `pageshow`, `visibilitychange`, timeout y sus reintentos. Las guardas de auto-sync de Drive y Offline contra IA, subida, sesión y Wi-Fi mantienen su comportamiento.
+- **67 · Señales Android:** el observador de `HavanaNativeUploads` pasó a `features/media/useNativeUploadStatus.ts` sin alterar el primer sondeo, deduplicación de 2 s, refresco después de cada archivo o finalización ni los eventos originales. `App.tsx` retiene el estado/ref de integración consumido por sus controles (no duplicado); `NativeUploadBanner.tsx` es solo UI. No se publicó APK.
+- **68 · Vídeo nativo:** `NativeVideoDiagnosticDialog.tsx` es el único diálogo de diagnóstico con idénticos botones; copia/borrado del reporte sigue en App. El fallback excepcional `video-web-probe.ts` y las claves de `native-video-cache-recovery.ts` no cambiaron; no hay otro reproductor.
+- **69 · QA sintética:** `tests/native-app-ui-boundaries.test.mjs`, `tests/app-offline-drive-contracts.test.mjs`, pruebas de recepción Android, Local First 05.1/05.2 y regresión anterior comprueban guardas, errores, cola, cancelación y acceso. Chromium PWA **5/5**, Galería/PWA a 390/1280 px y CSS responsivo; pruebas con datos ficticios, no con fotos o cuentas reales.
+- **70 · Publicación:** [CI 41983409167](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41983409167) **2/2 SUCCESS**, **181/181 PWA + 131/131 extendidas**, TypeScript frontend/Worker, auditor de imports y de separación de producción, **cero candidatos TS no usados**. Build Cloudflare `5ed94780-0155-4976-9ff1-9d8fd9d36e63` SUCCESS del SHA exacto `fbda4b4b8bf4b321b3ee743b87e4ce2c2db15690`. Worker **623** al **100 %**, versión `2f99e256-0751-4d4a-9c9f-df383415f408`, deployment `590e0a88-ecbd-4efc-90c8-4aa4b8ed1512` desde **05-Nov-2026 06:57:48 UTC**, rollback **619**. `App.tsx` **5,289 → 5,155 líneas** en G (−134), **6,098 → 5,155** desde el inicio (−943). Rollback conservado y QA física pendiente.
+
+**Incidencias de la tanda:** tras mover JSX/listener, tests históricos buscaban expresiones en `App.tsx` en lugar de su propietario; se actualizaron sin reducir cobertura. Otro intento de CI falló por carrera `ENOTEMPTY` al eliminar el perfil Chromium de un runner; se habilitaron reintentos del borrado temporal. **Solo la última CI verde se desplegó**. No se modificaron Android 1.1.13, Worker backend, `public/sw.js`, Google Drive, Durable Objects, IndexedDB ni fotografías. La auditoría general continúa en **24/30**, con 6 comprobaciones físicas abiertas.
