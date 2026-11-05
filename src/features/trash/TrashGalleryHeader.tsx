@@ -13,7 +13,7 @@ interface TrashGalleryHeaderProps {
   onEmpty: () => void;
   onToggleMenu: () => void;
   onCloseMenu: () => void;
-  onDensityChange: (value: number) => void;
+  onDensityChange: (value: 0 | 1 | 2 | 3) => void;
 }
 export default function TrashGalleryHeader({
   selectedCount, itemCount, busy, menuOpen, viewDensity,
@@ -49,7 +49,7 @@ export default function TrashGalleryHeader({
           <button type="button" className="contextMenuDismissLayer" aria-label="Cerrar opciones de vista" onClick={onCloseMenu} />
           <div className="galleryViewMenu trashViewMenu" role="menu" aria-label="Vista de Papelera">
             {(['Lista','Grande','Mediana','Pequeña'] as const).map((label,density) => (
-              <button key={density} className={viewDensity === density ? 'active' : ''} onClick={() => onDensityChange(density)}>
+              <button key={density} className={viewDensity === density ? 'active' : ''} onClick={() => onDensityChange(density as 0 | 1 | 2 | 3)}>
                 <span>{label}</span><i aria-hidden="true">{viewDensity === density ? '✓' : ''}</i>
               </button>
             ))}
