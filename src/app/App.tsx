@@ -180,7 +180,6 @@ export default function App() {
 
   const {
     refreshOfflineOverview,
-    prewarmOfflineCopyInventory,
     invalidateOfflineOverview,
     requestOfflinePersistence,
     offlinePrefs,

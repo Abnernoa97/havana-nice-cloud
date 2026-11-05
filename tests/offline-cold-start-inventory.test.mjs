@@ -11,13 +11,14 @@ test('cold-start Cache Storage key scan runs once for multiple catalog hydration
   assert.match(owner, /if \(offlineCopyInventoryRef\.current\) return offlineCopyInventoryRef\.current/);
   assert.match(owner, /const inventoryPromise = prewarmOfflineCopyInventory\(\)/);
   assert.match(owner, /offlineCopyInventoryRef\.current = promise/);
-  assert.match(app, /void prewarmOfflineCopyInventory\(\)\.catch\(\(\) => undefined\)/);
+  assert.doesNotMatch(app, /void prewarmOfflineCopyInventory\(\)\.catch\(\(\) => undefined\)/);
+  assert.match(app, /window\.requestIdleCallback\(check, \{timeout: 4000\}\)/);
   assert.match(owner, /offlineProgressFromInventory\(items, settings, inventory\)/);
   assert.match(owner, /if \(readId !== offlineOverviewReadRef\.current\) return/);
   assert.match(owner, /if \(forcePhysicalRead \|\| expired\)/);
   assert.match(owner, /offlineInventoryVerifiedAtRef\.current = Date\.now\(\)/);
   assert.match(owner, /Date\.now\(\) - offlineInventoryVerifiedAtRef\.current > 60_000/);
-  assert.match(app, /\[auth\?\.authenticated, showStorageInfo, mediaItems, refreshOfflineOverview\]/);
+  assert.match(app, /\[auth\?\.authenticated, showStorageInfo, mediaItems, offlineMode, refreshOfflineOverview\]/);
 });
 test('inventory is physically read concurrently and projections reuse the one validator', () => {
   assert.match(engine, /export async function readOfflineCopyInventory\(/);
@@ -45,11 +46,13 @@ test('actual offline writes invalidate the recent verified inventory before show
   assert.match(app, /await refreshOfflineOverview\(mediaItems, true\)/);
 });
 
-test('prewarming is only a read-only local scan, and cannot publish private values before authentication', () => {
+test('prewarming is read-only and yields to the online gallery first paint', () => {
   const cached = app.indexOf('if (cached && hasReadableCatalogShape(cached)) {');
-  const warm = app.indexOf('void prewarmOfflineCopyInventory().catch(() => undefined)',cached);
   const auth = app.indexOf('setAuth({ configured: true, authenticated: true });',cached);
-  assert.ok(cached > 0 && warm > cached && auth > warm);
+  assert.ok(cached > 0 && auth > cached);
+  assert.doesNotMatch(app.slice(cached,auth), /prewarmOfflineCopyInventory\(\)/);
+  assert.match(app, /if \(showStorageInfo \|\| offlineMode\) \{\s*check\(\)/);
+  assert.match(app, /requestIdleCallback\(check, \{timeout: 4000\}\)/);
   const begin = owner.indexOf('const prewarmOfflineCopyInventory = useCallback');
   const end = owner.indexOf('const refreshOfflineOverview',begin);
   const prewarm = owner.slice(begin,end);
