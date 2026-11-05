@@ -42,7 +42,8 @@ import type { FolderRecord } from '../services/folder-types';
 import GalleryToolbar from '../features/gallery/GalleryToolbar';
 
 import ViewerPhotoSurface from '../features/viewer/ViewerPhotoSurface';
-import { ViewerTopBar, ViewerTimeline, ViewerBottomActions } from '../features/viewer/ViewerControls';
+import { ViewerTopBar } from '../features/viewer/ViewerControls';
+import ViewerPlaybackActions from '../features/viewer/ViewerPlaybackActions';
 import ViewerScreenFrame from '../features/viewer/ViewerScreenFrame';
 import ViewerDetailsSheet from '../features/viewer/ViewerDetailsSheet';
 import useViewerState from '../features/viewer/useViewerState';
@@ -4093,21 +4094,16 @@ export default function App() {
             )}
           </div>
 
-          {viewerMedia.mimeType.startsWith('video/') && (
-            <ViewerTimeline
-              visible={viewerControlsVisible}
-              currentTime={viewerTime}
-              duration={viewerDuration}
-              onSeek={(value) => {
-                setViewerTime(value);
-                const video = viewerVideoRefs.current[viewerMedia.key];
-                if (video) video.currentTime = value;
-              }}
-            />
-          )}
-
-          <ViewerBottomActions
+          <ViewerPlaybackActions
+            isVideo={viewerMedia.mimeType.startsWith('video/')}
             visible={viewerControlsVisible}
+            currentTime={viewerTime}
+            duration={viewerDuration}
+            onSeek={(value) => {
+              setViewerTime(value);
+              const video = viewerVideoRefs.current[viewerMedia.key];
+              if (video) video.currentTime = value;
+            }}
             onDetails={() => setSelectedMedia(viewerMedia)}
             onDownload={() => downloadMediaRecords([viewerMedia])}
             onDelete={() => requestDeleteMedia([viewerMedia.key])}
