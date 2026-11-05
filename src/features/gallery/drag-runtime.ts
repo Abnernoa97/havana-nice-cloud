@@ -156,3 +156,8 @@ export function dragVisualOrigin(
     width: rect.width,
   };
 }
+
+/** Same strict > geometry for folder, media and trash gestures (6/12/20 px). */
+export function pointerMovedBeyond(start: { x: number; y: number }, point: { clientX: number; clientY: number }, threshold: number) {
+  return Math.hypot(point.clientX - start.x, point.clientY - start.y) > threshold;
+}

@@ -1,4 +1,4 @@
-import { FormEvent, PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
 import useAiState from '../features/ai/useAiState';
 import AiModuleDetailHeader from '../features/ai/AiModuleDetailHeader';
@@ -19,7 +19,7 @@ import { runRefreshStorageQuotas } from '../features/drive/refreshStorageQuotas'
 import { clearThumbnailManifest } from '../features/offline/thumbnails';
 import useOfflineRuntimeState from '../features/offline/useOfflineRuntimeState';
 import { runPhotoSync } from '../features/offline/runPhotoSync';
-import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState } from '../components/navigation/history';
+import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState } from '../components/navigation/history';
 
 import GalleryMediaTile from '../features/gallery/GalleryMediaTile';
 import GalleryThumbnail from '../features/gallery/GalleryThumbnail';
@@ -42,6 +42,7 @@ import ViewerDetailsSheet from '../features/viewer/ViewerDetailsSheet';
 import useViewerState from '../features/viewer/useViewerState';
 import useViewerAutoHideControls from '../features/viewer/useViewerAutoHideControls';
 import useGalleryVirtualWindow from '../features/gallery/useGalleryVirtualWindow';
+import useGalleryPinchDensity from '../features/gallery/useGalleryPinchDensity';
 import useGalleryCatalogView from '../features/gallery/useGalleryCatalogView';
 import usePauseHiddenViewerVideo from '../features/viewer/usePauseHiddenViewerVideo';
 import TrashMediaList from '../features/trash/TrashMediaList';
@@ -67,7 +68,7 @@ import useDuplicatesState from '../features/duplicates/useDuplicatesState';
 import type { DuplicateGroup, DuplicateScanResponse } from '../services/duplicate-types';
 import type { MediaRecord, LocalThumbnailPermission } from '../services/media-types';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/gallery/drag-order';
-import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, renderFolderDragFrame, renderMediaDragFrame } from '../features/gallery/drag-runtime';
+import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, renderFolderDragFrame, renderMediaDragFrame, pointerMovedBeyond } from '../features/gallery/drag-runtime';
 import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDragGhosts';
 import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, replaceFolderByKey, getFolderDescendantKeys, getFolderStats } from '../features/gallery/catalog';
@@ -339,7 +340,7 @@ export default function App() {
   const [nativeVideoDiagnostic, setNativeVideoDiagnostic] = useState<string | null>(null);
   const [viewDensity, setViewDensity] = useState<0 | 1 | 2 | 3>(2);
   const uploadInputRef = useRef<HTMLInputElement>(null);
-  const pinchDistanceRef = useRef<number | null>(null);
+  const { handleGalleryTouchStart, handleGalleryTouchMove, handleGalleryTouchEnd } = useGalleryPinchDensity(setViewDensity);
   const mediaLongPressTimerRef = useRef<number | null>(null);
   const mediaLongPressStartRef = useRef<{
     key: string;
@@ -1099,46 +1100,10 @@ export default function App() {
       return;
     }
 
-    const chain: string[] = [];
-    const visited = new Set<string>();
-    let cursor = initialFolderKey;
-
-    while (cursor && !visited.has(cursor)) {
-      const folder = folders.find((entry) => entry.key === cursor);
-      if (!folder) break;
-      visited.add(cursor);
-      chain.unshift(folder.key);
-      cursor = folder.parentKey;
-    }
+    const chain = buildFolderNavigationChain(initialFolderKey, folders);
 
     window.history.replaceState(
-      {
-        ...(window.history.state ?? {}),
-        hnCloud: true,
-        hnFolder: null,
-        hnProfile: false,
-        hnTrash: false,
-        hnDuplicates: false,
-        hnTrashViewerKey: null,
-        hnTrashSelection: false,
-        hnTrashViewMenu: false,
-        hnTrashDelete: false,
-        hnViewer: false,
-        hnAi: false,
-        hnSemantic: false,
-        hnAiModule: null,
-        hnAiReview: false,
-        hnCreateFolder: false,
-        hnInstallHelp: false,
-        hnMediaDetailsKey: null,
-        hnFolderActionKey: null,
-        hnMoveMedia: false,
-        hnDeleteConfirm: false,
-        hnSelection: false,
-        hnPlus: false,
-        hnSearch: false,
-        hnGalleryMenu: false,
-      },
+      buildInitialCloudHistoryState(window.history.state),
       '',
       window.location.href,
     );
@@ -1192,13 +1157,11 @@ export default function App() {
         showGallerySearch ||
         showGalleryMenu
       );
-      if (
-        navigationHistoryReadyRef.current &&
-        state.hnCloud === true &&
-        targetFolderKey === currentFolderKey &&
-        state.hnAi !== true &&
-        !hasVisibleHistoryLayer
-      ) {
+      if (shouldSkipStaleHistoryEntry({
+        historyReady: navigationHistoryReadyRef.current,
+        destination: state,
+        targetFolderKey, currentFolderKey, hasVisibleHistoryLayer,
+      })) {
         window.history.back();
         return;
       }
@@ -2271,42 +2234,6 @@ export default function App() {
 
   const viewModeClass = ['view-list', 'view-large', 'view-medium', 'view-small'][viewDensity];
 
-  function touchDistance(touches: ReactTouchEvent<HTMLElement>['touches']) {
-    const first = touches.item(0);
-    const second = touches.item(1);
-    if (!first || !second) return null;
-    return Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY);
-  }
-
-  function handleGalleryTouchStart(event: ReactTouchEvent<HTMLElement>) {
-    if (event.touches.length !== 2) return;
-    pinchDistanceRef.current = touchDistance(event.touches);
-  }
-
-  function handleGalleryTouchMove(event: ReactTouchEvent<HTMLElement>) {
-    if (event.touches.length !== 2 || pinchDistanceRef.current === null) return;
-
-    const distance = touchDistance(event.touches);
-    if (distance === null || distance <= 0) return;
-
-    event.preventDefault();
-    const ratio = distance / pinchDistanceRef.current;
-
-    if (ratio > 1.18) {
-      setViewDensity((current) => Math.max(0, current - 1) as 0 | 1 | 2 | 3);
-      pinchDistanceRef.current = distance;
-    } else if (ratio < 0.84) {
-      setViewDensity((current) => Math.min(3, current + 1) as 0 | 1 | 2 | 3);
-      pinchDistanceRef.current = distance;
-    }
-  }
-
-  function handleGalleryTouchEnd(event: ReactTouchEvent<HTMLElement>) {
-    if (event.touches.length < 2) {
-      pinchDistanceRef.current = null;
-    }
-  }
-
   function toggleMediaSelection(key: string) {
     setSelectedMediaKeys((current) => toggleSelectedKey(current, key));
     setActionMedia(null);
@@ -2408,7 +2335,7 @@ export default function App() {
       const start = mediaLongPressStartRef.current;
       if (!start) return;
 
-      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 20) {
+      if (pointerMovedBeyond(start, event, 20)) {
         clearMediaLongPress();
       }
       return;
@@ -2417,7 +2344,7 @@ export default function App() {
     if (event.pointerId !== drag.pointerId) return;
     event.preventDefault();
 
-    if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 6) {
+    if (pointerMovedBeyond({ x: drag.startX, y: drag.startY }, event, 6)) {
       drag.moved = true;
     }
 
@@ -2593,7 +2520,7 @@ export default function App() {
     const start = trashLongPressStartRef.current;
     if (!start) return;
 
-    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) {
+    if (pointerMovedBeyond(start, event, 12)) {
       clearTrashLongPress();
     }
   }
@@ -2769,7 +2696,7 @@ export default function App() {
       const start = folderLongPressStartRef.current;
       if (!start) return;
 
-      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 20) {
+      if (pointerMovedBeyond(start, event, 20)) {
         clearFolderLongPress();
       }
       return;
@@ -2778,7 +2705,7 @@ export default function App() {
     if (event.pointerId !== drag.pointerId) return;
     event.preventDefault();
 
-    if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 6) {
+    if (pointerMovedBeyond({ x: drag.startX, y: drag.startY }, event, 6)) {
       drag.moved = true;
     }
 
@@ -3665,7 +3592,7 @@ export default function App() {
     fallback: () => void,
   ) {
     const state = (window.history.state ?? {}) as Record<string, unknown>;
-    if (state[marker]) {
+    if (shouldNavigateBackForLayer(state, marker)) {
       window.history.back();
       return;
     }
@@ -3694,32 +3621,19 @@ export default function App() {
 
   function clearCurrentHistoryFlag(marker: string) {
     const state = (window.history.state ?? {}) as Record<string, unknown>;
-    if (state[marker] !== true && state[marker] == null) return;
-
-    window.history.replaceState(
-      {
-        ...state,
-        [marker]: marker.endsWith('Key') ? null : false,
-      },
-      '',
-      window.location.href,
-    );
+    const next = clearHistoryFlagState(state, marker);
+    if (!next) return;
+    window.history.replaceState(next, '', window.location.href);
   }
 
   function leaveHistoryLayersImmediately(markers: string[]) {
     const state = (window.history.state ?? {}) as Record<string, unknown>;
-    const active = markers.filter((marker) => Boolean(state[marker]));
-
-    if (active.length > 0) {
-      window.history.go(-active.length);
+    const backDepth = activeHistoryLayerCount(state, markers);
+    if (backDepth > 0) {
+      window.history.go(-backDepth);
       return;
     }
-
-    const next = { ...state };
-    markers.forEach((marker) => {
-      next[marker] = marker.endsWith('Key') ? null : false;
-    });
-    window.history.replaceState(next, '', window.location.href);
+    window.history.replaceState(resetHistoryLayersState(state, markers), '', window.location.href);
   }
 
   function closeFolderActionAfterSuccess() {
