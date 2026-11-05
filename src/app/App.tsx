@@ -13,6 +13,7 @@ import useDriveSetupState from '../features/drive/useDriveSetupState';
 import { runDriveSync } from '../features/drive/runDriveSync';
 import { clearThumbnailManifest } from '../features/offline/thumbnails';
 import useOfflineRuntimeState from '../features/offline/useOfflineRuntimeState';
+import { runPhotoSync } from '../features/offline/runPhotoSync';
 import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState } from '../components/navigation/history';
 
 import GalleryMediaTile from '../features/gallery/GalleryMediaTile';
@@ -64,7 +65,6 @@ import { buildFolderPath, buildDriveLocation } from '../features/gallery/paths';
 import { buildAiQualityItems, suggestSimilarReviewPhoto } from '../features/ai/review-pure';
 import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldAiWorkToInterface } from '../features/ai/visual-analysis';
 import { saveAiVisualCache, type AiVisualFingerprint } from '../features/ai/fingerprint-cache';
-import { canSkipPreparedAutoPhotoSync } from '../features/offline/guard';
 import { canStartAutomaticOfflineSync } from '../features/offline/coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from '../features/media/native-video-cache-recovery';
 import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from '../features/media/video-web-probe';
@@ -72,8 +72,8 @@ import { observeGalleryMediaResources } from '../services/gallery-resource-telem
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from '../services/cloud-diagnostics';
 import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
-  clearOfflinePhotoCopies, removeConfirmedDeletedOfflineCopies, loadOfflineCatalog, loadOfflineCatalogVersion, offlineProgress,
-  offlineSettings, pruneOfflineFiles, runOfflinePhotoSync, saveOfflineCatalog,
+  clearOfflinePhotoCopies, removeConfirmedDeletedOfflineCopies, loadOfflineCatalog, loadOfflineCatalogVersion,
+  offlineSettings, saveOfflineCatalog,
   type OfflineSnapshot,
 } from '../features/offline/engine';
 
@@ -4204,82 +4204,16 @@ export default function App() {
   ]);
 
   async function synchronizeOfflinePhotos(automatic = false) {
-    if ((automatic && (
-          semanticIndexingRef.current || aiPanelOpenRef.current ||
-          driveSyncInFlightRef.current || driveSyncing || aiScanning || duplicateBusy
-        )) || !auth?.authenticated ||
-        offlineSyncActiveRef.current || uploading || nativeUploadStatus?.active) return;
-    // Automatic downloads still require confirmed Wi-Fi. Manual downloads may
-    // recover from stale Android connectivity indicators after checking the server.
-    if (automatic && (offlineMode || !canAutoSyncOnWifi())) return;
-    recordDiagnosticAction('offlineSyncStart');
-    offlineSyncActiveRef.current = true;
-    const controller = new AbortController();
-    offlineAbortRef.current = controller;
-    let catalogForSync = mediaItems;
-    setOfflineNote('');
-    setOfflineSyncDetail({done:0,total:0,kind:'Verificando acceso a HAVANA CLOUD',errorCount:0,
-      photoCount:offlineStats?.photoCount ?? mediaItems.filter(x=>x.mimeType.startsWith('image/')).length,
-      thumbnailsReady:offlineStats?.thumbnailsReady ?? 0,
-      previewsReady:offlineStats?.previewsReady ?? 0,
-      storedBytes:offlineStats?.storedBytes ?? 0});
-    try {
-      // Never synchronize or prune using a stale offline catalog. The API
-      // response proves access to this private gallery on this device.
-      const liveItems = await loadPrivateData();
-      if (controller.signal.aborted) return;
-      if (!liveItems) {
-        throw Error('No se pudo comprobar la conexión con HAVANA CLOUD. Tus fotos guardadas siguen disponibles.');
-      }
-      catalogForSync = liveItems;
-      // Later catalog reads or edits invalidate this precise authorization.
-      // A long-running download must not prune against a superseded snapshot.
-      const syncCatalogVersion = privateDataReadVersionRef.current;
-      // An automatic Drive scan may begin during the awaited authenticated
-      // catalog read. Never start bulk local preparation against that moving
-      // catalog. The next idle foreground attempt will try again.
-      if (automatic && driveSyncInFlightRef.current) return;
-      if (automatic) {
-        // The authoritative online catalog has just been checked. Before
-        // repeating thousands of per-photo tasks, cheaply verify receipts,
-        // exact versions and Cache Storage existence using the existing
-        // offlineProgress reader. NO network/media downloads occur here.
-        // Missing, evicted, stale or unreadable local state falls through
-        // to the unchanged recovery/synchronization engine.
-        const currentLocal = await offlineProgress(liveItems).catch(() => null);
-        if (controller.signal.aborted) return;
-        if (currentLocal && canSkipPreparedAutoPhotoSync(currentLocal)) {
-          recordDiagnosticAction('offlineAutoSyncSkippedReady');
-          return;
-        }
-      }
-      const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal);
-      const isCurrentSyncCatalog = () =>
-        !controller.signal.aborted && privateDataReadVersionRef.current === syncCatalogVersion;
-      // Only a fully downloaded and still-current catalog may complete the
-      // existing cleanup. Its successful end writes the sync timestamp once.
-      const finalized = result.completed && result.errors === 0 && isCurrentSyncCatalog()
-        ? await pruneOfflineFiles(liveItems, isCurrentSyncCatalog)
-        : false;
-      if (controller.signal.aborted) {
-        setOfflineNote('Sincronización pausada. Se conservan las fotos preparadas.');
-      } else if (result.completed && result.errors === 0 && !finalized) {
-        setOfflineNote('El catálogo cambió durante la sincronización. Tus fotos preparadas se conservan; vuelve a sincronizar.');
-      } else {
-        setOfflineNote(result.outOfSpace
-          ? 'Se alcanzó el límite offline configurado o el espacio disponible del teléfono. Amplía el límite o libera copias.'
-          : finalized
-            ? 'Biblioteca local actualizada.'
-            : 'Sincronización parcial. Puedes continuar más tarde.');
-      }
-    } catch (error) {
-      setOfflineNote(error instanceof Error ? error.message : 'No se pudo sincronizar.');
-    } finally {
-      offlineAbortRef.current = null;
-      offlineSyncActiveRef.current = false;
-      await refreshOfflineOverview(catalogForSync);
-      setOfflineSyncDetail(null);
-    }
+    return runPhotoSync(automatic, {
+      semanticIndexingRef, aiPanelOpenRef, driveSyncInFlightRef,
+      offlineSyncActiveRef, offlineAbortRef, privateDataReadVersionRef,
+      driveSyncing, aiScanning, duplicateBusy,
+      authenticated: auth?.authenticated === true,
+      uploading, nativeUploadActive: nativeUploadStatus?.active,
+      offlineMode, mediaItems, offlineStats,
+      setOfflineNote, setOfflineSyncDetail,
+      loadPrivateData, refreshOfflineOverview,
+    });
   }
 
   function queueOfflinePhotoSync(automatic = false) {
