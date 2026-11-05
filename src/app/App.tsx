@@ -76,7 +76,7 @@ import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDrag
 import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, replaceFolderByKey, getFolderDescendantKeys, getFolderStats, updateFolderSortOrder, buildOptimisticFolderMove, mergeGroupedFolderRecords } from '../features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation, formatFolderDisplayPath } from '../features/gallery/paths';
-import { buildAiQualityItems, suggestSimilarReviewPhoto } from '../features/ai/review-pure';
+import { buildAiQualityItems, suggestSimilarReviewPhoto, selectPendingVisualScan, wouldRemoveAllSimilarReviewItems } from '../features/ai/review-pure';
 import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldAiWorkToInterface } from '../features/ai/visual-analysis';
 import { saveAiVisualCache, type AiVisualFingerprint } from '../features/ai/fingerprint-cache';
 import { canStartAutomaticOfflineSync } from '../features/offline/coordination';
@@ -537,19 +537,7 @@ export default function App() {
     // checks photos/videos and builds visual groups. Both reuse fingerprints
     // that were already calculated, avoiding a second thumbnail download.
     const current = aiFingerprintRef.current;
-    const relevantItems = mode === 'quality'
-      ? mediaItems.filter((item) => item.mimeType.startsWith('image/'))
-      : mediaItems;
-    const pending = relevantItems.filter((item) => {
-      const fingerprint = current[item.key];
-      return !fingerprint ||
-        fingerprint.size !== item.size ||
-        fingerprint.mimeType !== item.mimeType ||
-        fingerprint.analysisVersion !== 2;
-    });
-    const candidates = limit === null
-      ? pending
-      : pending.slice(0, Math.max(1, limit));
+    const { relevantItems, pending, candidates } = selectPendingVisualScan(mediaItems, current, mode, limit);
 
     if (!candidates.length) {
       if (mode !== 'quality') {
@@ -2827,13 +2815,10 @@ export default function App() {
   }
 
   function removesEveryPhotoFromSimilarReview(keys: string[]) {
-    if (aiReviewDetail?.kind !== 'similar') return false;
-    const wanted = new Set(keys);
-    const active = new Set(mediaItems.map((item) => item.key));
-    const group = aiReviewDetail.keys.filter((key) => active.has(key));
-    // Never submit a whole visually similar group to trash in one operation.
-    // The user can decide which photo to keep after comparing full previews.
-    return group.length >= 2 && group.every((key) => wanted.has(key));
+    return wouldRemoveAllSimilarReviewItems(
+      aiReviewDetail?.kind === 'similar' ? aiReviewDetail.keys : null,
+      keys, mediaItems,
+    );
   }
 
   function requestDeleteMedia(keys: string[]) {

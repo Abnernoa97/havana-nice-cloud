@@ -110,3 +110,38 @@ export function suggestSimilarReviewPhoto(
   return null;
 }
 
+
+/** Matches the original analysisVersion=2 and MIME/size checks. This function
+ * does not scan, fetch thumbnails, create workers or update the fingerprint cache.
+ */
+export function selectPendingVisualScan<T extends AiReviewMedia>(
+  mediaItems: T[], fingerprints: Record<string, AiReviewFingerprint>,
+  mode: 'background' | 'all' | 'similar' | 'quality',
+  limit: number | null,
+) {
+  const relevantItems = mode === 'quality'
+    ? mediaItems.filter((item) => item.mimeType.startsWith('image/'))
+    : mediaItems;
+  const pending = relevantItems.filter((item) => {
+    const fingerprint = fingerprints[item.key];
+    return !fingerprint ||
+      fingerprint.size !== item.size ||
+      fingerprint.mimeType !== item.mimeType ||
+      fingerprint.analysisVersion !== 2;
+  });
+  const candidates = limit === null ? pending : pending.slice(0, Math.max(1, limit));
+  return { relevantItems, pending, candidates };
+}
+
+/** In Similar review, never move the entire currently visible group to Trash
+ * in one action. No protections are bypassed by closing the dialog.
+ */
+export function wouldRemoveAllSimilarReviewItems<T extends {key:string}>(
+  reviewKeys: string[] | null, requestedKeys: string[], activeMedia: T[],
+): boolean {
+  if (!reviewKeys) return false;
+  const wanted = new Set(requestedKeys);
+  const active = new Set(activeMedia.map((item) => item.key));
+  const group = reviewKeys.filter((key) => active.has(key));
+  return group.length >= 2 && group.every((key) => wanted.has(key));
+}
