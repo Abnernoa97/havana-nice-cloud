@@ -87,7 +87,7 @@ test('one shared pointer threshold keeps strict 6px drag and 12px/20px cancel se
   assert.equal((app.match(/pointerMovedBeyond\(/g)||[]).length,5);
 });
 
-test('folder drag ghost clones existing DOM only, with no network or new thumbnails',()=>{
+test('folder drag ghost clones existing DOM only, with no network or new thumbnails',async()=>{
   const {copyFolderCoverToGhost}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
   const source={childNodes:[{cloneNode:()=>({copy:true})}]};
   const node={childNodes:[],append(...children){this.childNodes.push(...children);}};
