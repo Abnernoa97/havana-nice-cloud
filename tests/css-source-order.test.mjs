@@ -920,8 +920,8 @@ test('Responsive Gallery proportions inherit identical base values without dupli
     assert.ok(!css.includes(before), 'Duplicated responsive declaration removed');
     assert.ok(old.includes(before), 'Historical fixture faithfully reconstructs approved values');
   }
-  assert.ok(css.includes('.galleryAlbumsRoot .contentCollection.view-medium {\\n  grid-template-columns: repeat(3, minmax(0, 1fr));'));
-  assert.ok(css.includes('.galleryInsideAlbum .galleryBack {\\n  width: 34px;\\n  height: 40px;'));
+  assert.ok(css.includes('.galleryAlbumsRoot .contentCollection.view-medium {\n  grid-template-columns: repeat(3, minmax(0, 1fr));'));
+  assert.ok(css.includes('.galleryInsideAlbum .galleryBack {\n  width: 34px;\n  height: 40px;'));
 });
 
 test('Plus menu and gallery view menu use one canonical block only for identical button declarations', () => {
