@@ -75,8 +75,6 @@
 
 .galleryHeaderActions svg,
 .gallerySearchBar svg {
-  width: 28px;
-  height: 28px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.7;

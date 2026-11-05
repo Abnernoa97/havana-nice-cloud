@@ -68,6 +68,8 @@ function sampleHTML() {
   <div class="trashPermanentBackdrop"><div class="trashPermanentSheet">Delete?</div></div>
   <div class="hnOfflineCard"><div class="hnOfflineNumbers"><div><b>128</b><small>Photos</small></div></div></div>
   <div class="aiCenterScreen" style="position:static"><div class="aiOverviewCard">AI</div><div class="aiModuleActions" id="qa-ai-actions"><button class="aiModuleAnalyze" type="button">Analyze</button></div></div>
+  <div class="gallerySearchBar"><svg id="qa-search-icon"></svg></div>
+  <footer class="publicFooter" id="qa-public-footer">Footer</footer>
 </div>
 <div class="mediaViewerScreen" id="qa-hidden-viewer" aria-hidden="true">
   <button type="button" class="viewerClose">Close</button>
@@ -210,6 +212,8 @@ function sampleHTML() {
     dockZIndex: cssValue('#qa-dock', 'zIndex'),
     contentPreviewOverflow: cssValue('#qa-content-preview', 'overflow'),
     folderPreviewOverflow: cssValue('#qa-folder-preview', 'overflow'),
+    gallerySearchIconWidth: cssValue('#qa-search-icon', 'width'),
+    publicFooterJustify: cssValue('#qa-public-footer', 'justifyContent'),
     galleryListItemDisplay: cssValue('#qa-list-item', 'display'),
     trashInfoDisplay: cssValue('.trashGalleryInfo', 'display'),
     trashReclaimRadius: cssValue('.trashReclaimAmount', 'borderTopLeftRadius'),
@@ -329,6 +333,8 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.contentPreviewOverflow, 'hidden', name + ': gallery thumbnails keep their clipped media surface');
   assert.equal(actual.folderPreviewOverflow, 'hidden', name + ': album folder covers keep their clipped surface');
   assert.equal(actual.galleryListItemDisplay, 'grid', name + ': gallery list layout');
+  assert.equal(actual.gallerySearchIconWidth, '22px', name + ': search icon final canonical width');
+  assert.equal(actual.publicFooterJustify, 'flex-start', name + ': footer final canonical alignment');
   assert.equal(actual.trashInfoDisplay, 'grid', name + ': trash info layout');
   assert.equal(actual.trashReclaimRadius, '16px', name + ': separated trash storage clarity');
   assert.equal(actual.galaxyAccountAccessDisplay, 'flex', name + ': account status container remains flex');

@@ -102,3 +102,17 @@ test('CSS: AI module grid uses one effective important column owner', () => {
   assert.equal(row.status, 'complementary');
   assert.deepEqual(row.repeatedProperties, []);
 });
+
+test('CSS: superseded footer, search icon and AI review code declarations have one owner', () => {
+  const findings=auditCssSources().withinFileSelectorRepetitions;
+  const targets=[
+    ['src/styles/public/pages.css','.publicFooter','justify-content'],
+    ['src/styles/gallery/core.css','.gallerySearchBar svg','width'],
+    ['src/styles/gallery/core.css','.gallerySearchBar svg','height'],
+    ['src/styles/ai/review-large-media.css','.aiReviewFileCard .aiReviewData code','font-size']
+  ];
+  for(const [file,selector,property] of targets){
+    const group=findings.find(x=>x.file===file&&x.selector===selector&&!x.scope);
+    if(group) assert.ok(!group.repeatedProperties.includes(property),file+': old '+property+' no longer competes');
+  }
+});

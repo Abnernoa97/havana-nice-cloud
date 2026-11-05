@@ -210,3 +210,10 @@ Prueba añadida a `tests/css-source-order.test.mjs`; la reconstrucción históri
 
 - `ai/quality-and-controls.css`: retirada `grid-template-columns:minmax(0,1fr) auto` de la primera regla `.aiModuleActions`. Una regla posterior del mismo ámbito y selector establece `grid-template-columns:1fr!important` y siempre ganaba. Se conservan `display:grid`, espaciado, estados, `:focus-visible` y botón de análisis.
 - Fuente histórica reconstruida solo en pruebas; inventario exige bloques complementarios, Chromium comprueba una columna real. No tocar lógica IA, React, Worker, Android, Offline o Drive. CSS **50/60** hasta QA real; publicar según grupos de 10 y CI.
+
+## Lotes CSS 028–030 · Tres cascadas con propietario final (05-Nov-2026)
+
+- **028, `public/pages.css`:** retirada `justify-content:space-between` del primer `.publicFooter`, ya reemplazada por `justify-content:flex-start` al final de la misma hoja; los botones, huecos y layout no cambian.
+- **029, `gallery/core.css`:** retirados `width:28px` y `height:28px` de la primera `.gallerySearchBar svg`, anulados por la declaración posterior `22px`/`22px` del mismo selector, archivo y ámbito. Se mantienen stroke, relleno y la búsqueda activa.
+- **030, `ai/review-large-media.css`:** retirada `font-size:11px` inicial de `.aiReviewFileCard .aiReviewData code`, anulada por `font-size:9px` posterior del mismo selector. Se conservan margen y altura de línea.
+- Todas las reglas antiguas se reconstruyen solo en el test del hash histórico. Chromium sintético valida ancho efectivo del icono y alineación del pie. PWA, React, OAuth/Drive, Android, SW y Offline intactos. Pendiente CI/QA real, CSS 50/60 y Worker 648 continúa publicado hasta corte de diez cambios aceptados.

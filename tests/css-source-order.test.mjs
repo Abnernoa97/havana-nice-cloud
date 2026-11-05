@@ -155,6 +155,38 @@ function historicalAiModuleGrid(source) {
 // The old module grid value was always overridden by 1fr !important later
 // in the same file and scope. Recreate it only for the old approved CSS hash.
 
+
+// Historical reference ONLY: overridden layout declarations removed in
+// CSS lots 028-030 are restored for the pre-cleanup stylesheet digest.
+const historicalSameSelectorFallbacks = [
+  {
+    "path": "src/styles/public/pages.css",
+    "now": ".publicFooter {\n  display: flex;\n  align-items: center;\n  gap: 18px;\n}",
+    "old": ".publicFooter {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 18px;\n}"
+  },
+  {
+    "path": "src/styles/gallery/core.css",
+    "now": ".gallerySearchBar svg {\n  fill: none;\n  stroke: currentColor;\n  stroke-width: 1.7;\n  stroke-linecap: round;\n}",
+    "old": ".gallerySearchBar svg {\n  width: 28px;\n  height: 28px;\n  fill: none;\n  stroke: currentColor;\n  stroke-width: 1.7;\n  stroke-linecap: round;\n}"
+  },
+  {
+    "path": "src/styles/ai/review-large-media.css",
+    "now": ".aiReviewFileCard .aiReviewData code {\n  margin-top: 5px;\n  line-height: 1.45;\n}",
+    "old": ".aiReviewFileCard .aiReviewData code {\n  margin-top: 5px;\n  font-size: 11px;\n  line-height: 1.45;\n}"
+  }
+];
+function restoreSameSelectorFallbacks(path, css) {
+  let result=css;
+  for(const edit of historicalSameSelectorFallbacks.filter(x=>x.path===path)) {
+    assert.equal(result.split(edit.now).length, 2, 'Unique historical fallback: '+path);
+    result=result.replace(edit.now, edit.old);
+  }
+  return result;
+}
+function restoreCombinedAiReviewFallback(css) {
+  return restoreSameSelectorFallbacks('src/styles/ai/review-large-media.css',css);
+}
+
 // Audit-only historical source, not bundled into application CSS.
 // The old <=520px overrides were fully superseded by the later <=600px rules.
 function reconstructApprovedGalaxyProportions() {
@@ -493,6 +525,8 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     if (path === 'src/styles/media/gallery-viewer.css') segment = historicViewerZoomSources(segment);
     if (path === 'src/styles/media/details.css') segment = historicalMediaDetailsFallbacks(segment);
     if (path === 'src/styles/drive/setup.css') segment = historicalDriveErrorColor(segment);
+    if (path === 'src/styles/public/pages.css' || path === 'src/styles/gallery/core.css') segment = restoreSameSelectorFallbacks(path,segment);
+    if (path === aiFeatureSegments[0]) segment = restoreCombinedAiReviewFallback(segment);
     if (path === aiFeatureSegments[0]) segment = historicalAiModuleGrid(segment);
     for (const edit of removedFeatureSelectorEdits.filter((item) => item.path === path)) {
       assert.equal(segment.slice(edit.offset, edit.offset + edit.after.length), edit.after);
@@ -1029,7 +1063,8 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
       p === 'src/styles/media/details.css' ? historicalMediaDetailsFallbacks(read(p)) :
       p === 'src/styles/ai/quality-and-controls.css' ? historicalAiModuleGrid(read(p)) :
       p === 'src/styles/media/swipe-viewer.css' ? historicMobileViewerFallbacks(historicViewerScrollAndFit(read(p))) :
-      p === 'src/styles/gallery/core.css' ? historicMediaPreviewOverflow(read(p)) :
+      p === 'src/styles/gallery/core.css' ? historicMediaPreviewOverflow(restoreSameSelectorFallbacks(p,read(p))) :
+      p === 'src/styles/ai/review-large-media.css' ? restoreSameSelectorFallbacks(p,read(p)) :
       p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() :
       (p === 'src/styles/trash/core.css' ? historicProfileTrashSource(p) : read(p)))).join('');
     assert.equal(fnv64(actual), pkg.hash, pkg.name + ': no declarations, order or media scopes may drift during file separation');
