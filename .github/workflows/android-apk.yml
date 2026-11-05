@@ -45,11 +45,13 @@ jobs:
           cp HAVANA-NICE-CLOUD-Media3-v1.1.15-debug.apk HAVANA-NICE-CLOUD-latest.apk
 
       - name: Publish latest APK
+        # Explicit human-initiated dispatch is required; push can only build/test.
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           if ! gh release view android-latest >/dev/null 2>&1; then
-            gh release create android-latest               --title "HAVANA NICE CLOUD · Android latest"               --notes "Latest private Android test build. Generated automatically from main."               --prerelease
+            gh release create android-latest               --title "HAVANA NICE CLOUD · Android latest"               --notes "Latest private Android test build. Published only by manual workflow dispatch."               --prerelease
           fi
           gh release upload android-latest             android/HAVANA-NICE-CLOUD-latest.apk             --clobber

@@ -10,7 +10,7 @@
 - [React](27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md): **50/60**, diez controles pendientes de aceptación multidispositivo y Offline, sin otra segunda raíz o motor.
 - [G00–G14 histórico](01-TABLERO-MAESTRO.md): **31 casillas marcadas y 203 sin marcar en un plan antiguo**; no son 203 defectos nuevos, ni se deben reactivar automáticamente.
 - [Ramas y PR](02-RAMAS-PRS-Y-WORKFLOWS.md): **6 ramas secundarias y 3 PR draft** aislados del `main` oficial. Android experimental y Home USB son un frente de decisión separado, **no pasos 31–36 de este tablero**.
-- **Control pendiente fuera de este contador:** `main.protected=false`, y workflow Android que actualiza `android-latest` por cambios Android en `main`. Ambos registrados en [protocolo](04-PROTOCOLO-DE-CAMBIOS.md).
+- **Control pendiente fuera de este contador:** `main.protected=false`, y control de publicación Android (ya **limitado a `workflow_dispatch` manual**, compilación automática preservada). Pendiente de seguridad únicamente la protección real de `main` y verificación física/firmas de Android; [protocolo](04-PROTOCOLO-DE-CAMBIOS.md).
 
 **No sumar los pendientes repetidos como si fueran trabajo diferente; tampoco presentarlos como finalizados.** En esta conciliación no hubo cambios ejecutables, no se actualizaron cachés, no se mezcló HAVANA NICE V2 y no se publicó nuevo Worker/APK.
 

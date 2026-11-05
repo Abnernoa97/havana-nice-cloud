@@ -14,7 +14,7 @@
 
 **Los pendientes de CSS, React y auditoría general se superponen**: no sumar 10+10+6 como 26 defectos distintos. Permanencia Offline 24/48/72 h, QA real Samsung/iPhone/escritorio, Android 1.1.13 frente al código 1.1.15, mediciones reales, revisión CSS de selectores y sello final siguen abiertos. Las pruebas sintéticas no sustituyen pruebas físicas.
 
-**Gobernanza pendiente confirmada:** `main` tiene `protected=false`; los permisos de la integración actual no incluyen una operación para imponer protección/ruleset. `.github/workflows/android-apk.yml` permite `push` a `main` con cambios `android/**` y actualiza la release de prueba `android-latest`. No introducir cambios Android sin controlar ese disparador y su firma; no instalar ni sustituir la APK 1.1.13. Ninguna de las seis ramas secundarias puede fusionarse o borrarse por simple criterio de antigüedad.
+**Gobernanza pendiente confirmada:** `main` tiene `protected=false`; los permisos de la integración actual no incluyen una operación para imponer protección/ruleset. `.github/workflows/android-apk.yml` conserva compilación automática para cambios `android/**`, pero **la publicación de `android-latest` está limitada a `workflow_dispatch` manual**; compuerta con prueba en CI. Esta mejora NO modifica el código Android ni su firma. No introducir cambios Android sin controlar ese disparador y su firma; no instalar ni sustituir la APK 1.1.13. Ninguna de las seis ramas secundarias puede fusionarse o borrarse por simple criterio de antigüedad.
 
 **Estado de `main` al conciliar:** `5697a3834c4e819d2117bfb71297ec9da6e6e64b`. Esta actualización no crea nuevos planes paralelos ni altera los contadores técnicos.
 

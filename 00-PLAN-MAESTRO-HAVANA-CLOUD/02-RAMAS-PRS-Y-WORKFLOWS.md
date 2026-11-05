@@ -16,7 +16,7 @@
 
 **Importante sobre `ahead/behind`:** son divergencias históricas respecto al `main` más reciente, no una medida de «código inútil». No implican que todos esos commits deban integrarse. El cuadro demuestra que **ninguna de las seis ramas está validada hoy para borrado automático**. Conservamos PR/release/historial y no creamos otra rama.
 
-**Riesgo pendiente:** GitHub reporta `main.protected=false`; esta conexión no dispone de una acción administrativa para activar protection/rulesets. El workflow Android existente compila y actualiza una release de prueba al recibir `push` a `main` en `android/**`. **No hubo cambios de workflow, APK, rama ni publicación** durante esta conciliación. Abrir una evaluación específica antes de modificar automatización Android o su firma.
+**Riesgo pendiente:** GitHub reporta `main.protected=false`; esta conexión no dispone de una acción administrativa para activar protection/rulesets. El workflow Android **sigue compilando en push a `main`**, pero ahora la acción `Publish latest APK` está protegida con `if: github.event_name == 'workflow_dispatch'`: **ningún push reemplaza `android-latest`**. La CI principal incluye un test de esta compuerta. No cambian el APK, la rama de código Android ni el Worker. Abrir una evaluación específica antes de modificar automatización Android o su firma.
 
 ---
 

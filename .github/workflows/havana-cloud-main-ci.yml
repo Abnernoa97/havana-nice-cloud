@@ -40,6 +40,8 @@ jobs:
           node-version: '22'
       - name: Install dependencies (no cloud credentials)
         run: npm ci --no-audit --no-fund
+      - name: Verify Android release requires manual dispatch (NO DEPLOY)
+        run: node --test tests/android-release-manual-gate.test.mjs
       - name: Check PWA TypeScript strictly
         run: npx tsc --noEmit -p tsconfig.app.json
       - name: Check Worker TypeScript strictly
