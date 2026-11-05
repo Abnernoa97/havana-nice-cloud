@@ -61,7 +61,7 @@ import useTrashState from '../features/trash/useTrashState';
 import { prependMissingTrashItems } from '../features/trash/prependMissingTrashItems';
 import { runQueuedMediaTrashWrites, runTrashRestoreWrites, runConfirmedTrashDeleteWrites } from '../features/trash/runTrashMutations';
 import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
-import ProfileOverview from '../features/profile/ProfileOverview';
+import ProfileOverview from './ProfileOverview';
 
 
 

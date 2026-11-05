@@ -397,7 +397,7 @@ test('viewer hook owns all viewer state/ref lifecycles without a second history 
 });
 
 test('profile frame and storage/logout cards have one JSX owner and preserve session cleanup', () => {
-  const overview=read('src/features/profile/ProfileOverview.tsx');
+  const overview=read('src/app/ProfileOverview.tsx');
   const frame=read('src/features/profile/ProfileScreenFrame.tsx');
   const header=read('src/features/profile/ProfileHeader.tsx');
   const storage=read('src/features/profile/ProfileStorageCard.tsx');
@@ -419,7 +419,7 @@ test('profile frame and storage/logout cards have one JSX owner and preserve ses
 
 test('offline profile settings have one visual owner with unchanged sync/abort/catalog callbacks', () => {
   const source=read('src/features/offline/OfflineProfileSection.tsx');
-  assert.equal((read('src/features/profile/ProfileOverview.tsx').match(/<OfflineProfileSection\b/g)||[]).length,1);
+  assert.equal((read('src/app/ProfileOverview.tsx').match(/<OfflineProfileSection\b/g)||[]).length,1);
   assert.equal((source.match(/className="galaxyProfileSection hnOfflineSection"/g)||[]).length,1);
   assert.match(source,/offlinePrefs\.maxBytes/);
   assert.match(source,/offlinePrefs\.autoWifi/);
@@ -440,7 +440,7 @@ test('Google Drive accounts and OAuth setup own one UI without duplicating sessi
   assert.equal(existsSync(resolve(root,'src/features/drive/types.ts')),false);
   assert.match(read('src/features/profile/ProfileAdminPanel.tsx'),/from '\.\.\/\.\.\/services\/drive-types'/);
   assert.match(read('src/features/drive/DriveSyncRow.tsx'),/from '\.\.\/\.\.\/services\/drive-types'/);
-  assert.equal((read('src/features/profile/ProfileOverview.tsx').match(/<DriveAccountsSection\b/g)||[]).length,1);
+  assert.equal((read('src/app/ProfileOverview.tsx').match(/<DriveAccountsSection\b/g)||[]).length,1);
   assert.match(types,/export interface GoogleAccount/);
   assert.doesNotMatch(main,/interface GoogleAccount\s*\{/);
   for(const item of ['galaxyAccountsCard','galaxyAccountRenewAccess','hn-drive-setup','hnDriveSetupSuccess','hnDriveSetupError']) assert.ok(section.includes(item),item);
@@ -460,7 +460,7 @@ test('Google Drive accounts and OAuth setup own one UI without duplicating sessi
 test('profile administration cards and Drive sync entry each have one real owner', () => {
   const admin=read('src/features/profile/ProfileAdminPanel.tsx');
   const sync=read('src/features/drive/DriveSyncRow.tsx');
-  const overview=read('src/features/profile/ProfileOverview.tsx');
+  const overview=read('src/app/ProfileOverview.tsx');
   assert.equal((overview.match(/<ProfileAdminPanel\b/g)||[]).length,1);
   assert.equal((admin.match(/<DriveSyncRow\b/g)||[]).length,0);
   assert.equal((overview.match(/<DriveSyncRow\b/g)||[]).length,1);
@@ -552,7 +552,7 @@ test('remaining root UI modules live in their true feature owners without proxie
     assert.equal(existsSync(resolve(root,newPath)),true,'canonical module must exist '+newPath);
     assert.doesNotMatch(read(newPath),/^export \* from /m,'no shim '+newPath);
   }
-  assert.match(read('src/features/profile/ProfileOverview.tsx'),/from '\.\/CloudflareUsage'/);
+  assert.match(read('src/app/ProfileOverview.tsx'),/from '\.\/CloudflareUsage'/);
   assert.match(main,/from '\.\.\/features\/public\/PublicInfoPage'/);
   assert.match(read('src/features/profile/CloudflareUsage.tsx'),/from '\.\/UnifiedCloudDiagnostics'/);
   assert.match(read('src/features/profile/UnifiedCloudDiagnostics.tsx'),/from '\.\.\/\.\.\/services\/cloud-diagnostics'/);

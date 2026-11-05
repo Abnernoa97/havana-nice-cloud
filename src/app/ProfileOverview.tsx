@@ -1,12 +1,12 @@
 import type { ComponentProps } from 'react';
-import CloudflareUsage from './CloudflareUsage';
-import { ProfileHeader } from './ProfileHeader';
-import { ProfileStorageCard } from './ProfileStorageCard';
-import ProfileLogoutCard from './ProfileLogoutCard';
-import ProfileAdminPanel from './ProfileAdminPanel';
-import OfflineProfileSection from '../offline/OfflineProfileSection';
-import DriveAccountsSection from '../drive/DriveAccountsSection';
-import DriveSyncRow from '../drive/DriveSyncRow';
+import CloudflareUsage from '../features/profile/CloudflareUsage';
+import { ProfileHeader } from '../features/profile/ProfileHeader';
+import { ProfileStorageCard } from '../features/profile/ProfileStorageCard';
+import ProfileLogoutCard from '../features/profile/ProfileLogoutCard';
+import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
+import OfflineProfileSection from '../features/offline/OfflineProfileSection';
+import DriveAccountsSection from '../features/drive/DriveAccountsSection';
+import DriveSyncRow from '../features/drive/DriveSyncRow';
 
 interface ProfileOverviewProps {
   onBack: () => void;
