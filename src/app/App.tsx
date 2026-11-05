@@ -68,6 +68,7 @@ import DriveSyncRow from '../features/drive/DriveSyncRow';
 import type { GoogleAccount } from '../services/drive-types';
 import DuplicatesScreen from '../features/duplicates/DuplicatesScreen';
 import useDuplicatesState from '../features/duplicates/useDuplicatesState';
+import { projectScannedDuplicateGroups, keepDuplicateGroupSelections, protectedDuplicateReviewKey, excludeQueuedDuplicateItems, disposableExactDuplicateKeys } from '../features/duplicates/scan-projections';
 import type { DuplicateGroup, DuplicateScanResponse } from '../services/duplicate-types';
 import type { MediaRecord, LocalThumbnailPermission } from '../services/media-types';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/gallery/drag-order';
@@ -446,20 +447,7 @@ export default function App() {
         if (!response?.ok) break;
 
         latest = await response.json() as DuplicateScanResponse;
-        const visibleGroups = (latest.groups ?? []).flatMap((group) => {
-          const items = group.items.filter((item) =>
-            !mediaTrashPendingRef.current.has(item.key),
-          );
-          if (items.length < 2) return [];
-          const total = items.reduce((sum, item) => sum + item.size, 0);
-          const heaviest = Math.max(...items.map((item) => item.size));
-          return [{
-            ...group,
-            items,
-            count: items.length,
-            reclaimableBytes: Math.max(0, total - heaviest),
-          }];
-        });
+        const visibleGroups = projectScannedDuplicateGroups(latest.groups ?? [], mediaTrashPendingRef.current);
         setDuplicateScan({
           ...latest,
           groups: visibleGroups,
@@ -467,16 +455,7 @@ export default function App() {
           reclaimableBytes: visibleGroups.reduce((sum, group) => sum + group.reclaimableBytes, 0),
         });
         setDuplicateGroups(visibleGroups);
-        setDuplicateKeepKeys((current) => {
-          const next: Record<string, string> = {};
-          for (const group of visibleGroups) {
-            const existing = current[group.id];
-            next[group.id] = group.items.some((item) => item.key === existing)
-              ? existing
-              : (group.items[0]?.key ?? '');
-          }
-          return next;
-        });
+        setDuplicateKeepKeys((current) => keepDuplicateGroupSelections(current, visibleGroups));
 
         if (!latest.remaining) break;
 
@@ -698,14 +677,7 @@ export default function App() {
 
   function protectedAiDuplicateKey(): string | null {
     if (aiReviewDetail?.kind !== 'duplicate') return null;
-    const availableKeys = aiReviewDetail.keys.filter((key) =>
-      mediaItems.some((item) => item.key === key),
-    );
-    if (!availableKeys.length) return null;
-    const preferredKey = duplicateKeepKeys[aiReviewDetail.id];
-    return preferredKey && availableKeys.includes(preferredKey)
-      ? preferredKey
-      : availableKeys[0];
+    return protectedDuplicateReviewKey(aiReviewDetail.keys, aiReviewDetail.id, mediaItems, duplicateKeepKeys);
   }
 
   function toggleAiReviewSelection(key: string) {
@@ -757,19 +729,7 @@ export default function App() {
     setMediaItems((current) => current.filter((item) => !keySet.has(item.key)));
     setSelectedMediaKeys((current) => current.filter((key) => !keySet.has(key)));
     setAiReviewSelectedKeys((current) => current.filter((key) => !keySet.has(key)));
-    setDuplicateGroups((current) => current.flatMap((group) => {
-      const remaining = group.items.filter((item) => !keySet.has(item.key));
-      if (remaining.length === group.items.length) return [group];
-      if (remaining.length < 2) return [];
-      const total = remaining.reduce((sum, item) => sum + item.size, 0);
-      const largest = Math.max(...remaining.map((item) => item.size));
-      return [{
-        ...group,
-        items: remaining,
-        count: remaining.length,
-        reclaimableBytes: Math.max(0, total - largest),
-      }];
-    }));
+    setDuplicateGroups((current) => excludeQueuedDuplicateItems(current, keySet));
     // Remove affected cards immediately. Do not rerun all similarity pairs
     // while several items are being processed by the background trash queue.
     setAiSimilarGroups((current) => {
@@ -856,17 +816,7 @@ export default function App() {
   }
 
   function trashExactDuplicateCopies(group: DuplicateGroup) {
-    if (group.items.length < 2) return;
-    const requestedKeepKey = duplicateKeepKeys[group.id] || group.items[0]?.key;
-    const surviving = group.items.filter((item) =>
-      mediaItems.some((record) => record.key === item.key) &&
-      !mediaTrashPendingRef.current.has(item.key),
-    );
-    if (surviving.length < 2) return;
-    const keepKey = surviving.some((item) => item.key === requestedKeepKey)
-      ? requestedKeepKey
-      : surviving[0].key;
-    const keys = surviving.filter((item) => item.key !== keepKey).map((item) => item.key);
+    const keys = disposableExactDuplicateKeys(group, mediaItems, mediaTrashPendingRef.current, duplicateKeepKeys);
     if (keys.length) queueMediaTrash(keys, 'ai');
   }
 
