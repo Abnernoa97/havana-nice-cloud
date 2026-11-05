@@ -7,7 +7,6 @@ import { formatFileSize } from '../../services/media-utilities';
  */
 export default function OfflineProfileSection({
   offlinePrefs, offlineStats, offlineSyncDetail, mediaItems, offlineNote,
-  offlineOverviewSource, offlineOverviewVerifiedAt,
   onChangeMaxBytes, onChangeAutoWifi, onSync, onPause, onClearCopies, onToggleEnabled,
 }: {
   offlinePrefs: (OfflineSettings & { lastSyncedAt: string | null }) | null;
@@ -15,8 +14,6 @@ export default function OfflineProfileSection({
   offlineSyncDetail: OfflineSyncProgress | null;
   mediaItems: MediaRecord[];
   offlineNote: string;
-  offlineOverviewSource: 'checking' | 'previous' | 'verified';
-  offlineOverviewVerifiedAt: string | null;
   onChangeMaxBytes: (bytes: number) => void;
   onChangeAutoWifi: (enabled: boolean) => void;
   onSync: () => void;
@@ -38,12 +35,6 @@ export default function OfflineProfileSection({
   const actualStoredBytes = counts?.storedBytes;
   const totalPhotos = photoCount;
   const checkingCopies = offlinePrefs?.enabled && !counts;
-  const usingPreviousCheck = offlineOverviewSource === 'previous' && !liveCopies;
-  const lastCheckedLabel = offlineOverviewVerifiedAt &&
-    Number.isFinite(Date.parse(offlineOverviewVerifiedAt))
-    ? new Date(offlineOverviewVerifiedAt).toLocaleString('es-MX', {
-      day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
-    }) : null;
   return (
                 <section className="galaxyProfileSection hnOfflineSection" aria-label="Biblioteca sin conexión">
                   <h2>Biblioteca sin conexión</h2>
@@ -79,13 +70,6 @@ export default function OfflineProfileSection({
                             : (previewCount || thumbnailCount)
                               ? 'Copias disponibles · preparación completa pendiente'
                               : 'Biblioteca pendiente de preparar'}</span>
-                        </div>
-                        <div className={`hnOfflineVerification${usingPreviousCheck ? ' is-previous' : ''}`} role="status" aria-live="polite">
-                          <span className="hnOfflineVerificationDot" aria-hidden="true" />
-                          <span>{liveCopies ? 'Preparando copias · recuento físico en curso'
-                            : usingPreviousCheck ? `Último recuento verificado${lastCheckedLabel ? ' · ' + lastCheckedLabel : ''} · actualizando…`
-                            : checkingCopies ? 'Verificando copias reales del teléfono…'
-                            : 'Copias comprobadas en este dispositivo'}</span>
                         </div>
                         <label className="hnOfflineField">
                           <span>Espacio máximo de copias offline</span>

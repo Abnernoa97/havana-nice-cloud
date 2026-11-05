@@ -57,33 +57,7 @@
 
 
 
-/* HAVANA CLOUD · SMART OFFLINE — VERIFIED DEVICE STATUS + SEPARATE TASK PROGRESS */
-.hnOfflineVerification {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 24px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: #f2f7fa;
-  color: #487089;
-  font-size: 11px;
-  line-height: 1.45;
-}
-.hnOfflineVerification.is-previous {
-  background: #f6f7f9;
-  color: #667888;
-}
-.hnOfflineVerificationDot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: #2f8c9d;
-}
-.hnOfflineVerification.is-previous .hnOfflineVerificationDot {
-  background: #8a99a6;
-}
+/* HAVANA CLOUD · SMART OFFLINE — SEPARATE TASK PROGRESS */
 .hnOfflineRunning {
   display: flex;
   flex-direction: column;

@@ -89,10 +89,10 @@ test('tiny private IndexedDB checkpoint is based on real verified inventory, not
       progress:{photoCount:2,thumbnailsReady:2,previewsReady:1,storedBytes:197}});
     assert.equal(await offline.loadLastVerifiedOfflineOverview([photo('a'),photo('b','v2')]),null);
     assert.equal(await offline.loadLastVerifiedOfflineOverview([photo('a')]),null);
-    // Browser eviction cannot be conclusively detected from saved metadata;
-    // UI must explicitly call this a last check and verify physical keys again.
-    assert.match(ui,/Último recuento verificado/);
-    assert.match(ui,/actualizando…/);
+    // Browser eviction cannot be conclusively detected from saved metadata.
+    // Keep the fast verified reading without showing a redundant status box;
+    // physical inventory still replaces the previous display in the background.
+    assert.doesNotMatch(ui,/Último recuento verificado|Copias comprobadas en este dispositivo|hnOfflineVerification/);
     assert.match(runtime,/const inventory = await inventoryPromise/);
     const checkpoint=data.get('last-verified-overview-v1');
     data.set('last-verified-overview-v1',{...checkpoint,
@@ -121,7 +121,9 @@ test('a new sync preflight never replaces physical copy counters with 0/0',()=>{
   assert.match(ui,/tareas revisadas \(miniaturas \+ fotos\)/);
   assert.match(ui,/Última preparación completa/);
   assert.doesNotMatch(ui,/Primera sincronización pendiente/);
-  assert.match(app,/offlineOverviewSource, offlineOverviewVerifiedAt/);
+  assert.doesNotMatch(app,/offlineOverviewSource|offlineOverviewVerifiedAt/);
+  assert.doesNotMatch(ui,/usingPreviousCheck|lastCheckedLabel/);
+  assert.match(ui,/const counts = liveCopies \?\? verifiedOverview/);
 });
 
 test('verified display checkpoint cannot grant gallery access or authorize a destructive prune',()=>{
@@ -132,4 +134,16 @@ test('verified display checkpoint cannot grant gallery access or authorize a des
   assert.match(runtime,/if \(readId !== offlineOverviewReadRef\.current\) return/);
   assert.match(runtime,/saveLastVerifiedOfflineOverview\(items, state, verifiedAt\)/);
   assert.match(app,/if \(!auth\?\.authenticated\) return/);
+});
+
+test('status-band cleanup keeps the last real checkpoint and live task progress unchanged', () => {
+  const css=read('src/styles/offline/profile.css');
+  assert.doesNotMatch(css,/\.hnOfflineVerification(?:Dot|\.is-previous|\s*\{)/);
+  assert.doesNotMatch(ui,/offlineOverviewSource|offlineOverviewVerifiedAt|Último recuento verificado/);
+  assert.match(ui,/thumbnailCount \?\? '—'/);
+  assert.match(ui,/previewCount \?\? '—'/);
+  assert.match(ui,/offlineSyncDetail\.total > 0/);
+  assert.match(runtime,/loadLastVerifiedOfflineOverview\(items\)/);
+  assert.match(runtime,/saveLastVerifiedOfflineOverview\(items, state, verifiedAt\)/);
+  assert.match(css,/\.hnOfflineRunning > small/);
 });
