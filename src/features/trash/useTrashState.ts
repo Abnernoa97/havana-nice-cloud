@@ -12,6 +12,7 @@ export default function useTrashState() {
   const [trashSelectedKeys, setTrashSelectedKeys] = useState<string[]>([]);
   const [showTrashViewMenu, setShowTrashViewMenu] = useState(false);
   const [trashDeleteKeys, setTrashDeleteKeys] = useState<string[] | null>(null);
+  const [trashFailure, setTrashFailure] = useState<string | null>(null);
   const trashReadVersionRef = useRef(0);
   return {
     showTrash, setShowTrash,
@@ -21,6 +22,7 @@ export default function useTrashState() {
     trashSelectedKeys, setTrashSelectedKeys,
     showTrashViewMenu, setShowTrashViewMenu,
     trashDeleteKeys, setTrashDeleteKeys,
+    trashFailure, setTrashFailure,
     trashReadVersionRef,
   };
 }

@@ -8,6 +8,7 @@ interface TrashGalleryScreenProps {
   items: MediaRecord[];
   selectedKeys: string[];
   bytes: number;
+  failure: string | null;
   Thumbnail: ComponentProps<typeof TrashMediaList>['Thumbnail'];
   header: ComponentProps<typeof TrashGalleryHeader>;
   list: Omit<ComponentProps<typeof TrashMediaList>, 'trashItems' | 'trashSelectedKeys' | 'Thumbnail'>;
@@ -16,7 +17,7 @@ interface TrashGalleryScreenProps {
 /** One Trash display owner. App remains responsible for confirmation,
  * permission checks, optimistic updates and all remote/local deletions.
  */
-export default function TrashGalleryScreen({items,selectedKeys,bytes,Thumbnail,header,list}: TrashGalleryScreenProps) {
+export default function TrashGalleryScreen({items,selectedKeys,bytes,failure,Thumbnail,header,list}: TrashGalleryScreenProps) {
   return (
               <section className="galaxyTrashScreen trashGalleryScreen" aria-label="Papelera">
                 <TrashGalleryHeader {...header} />
@@ -27,6 +28,7 @@ export default function TrashGalleryScreen({items,selectedKeys,bytes,Thumbnail,h
                     {items.length} archivo{items.length === 1 ? '' : 's'} · el espacio se libera al borrar definitivamente.
                   </span>
                 </div>
+                {failure && <p className="trashFailureDetail" role="alert">{failure}</p>}
 
                 {items.length ? (
                   <TrashMediaList

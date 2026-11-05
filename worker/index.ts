@@ -1781,7 +1781,7 @@ export default {
           );
 
           if (!driveResponse.ok) {
-            failed.push({ key, error: 'google_restore_failed' });
+            failed.push({ key, error: 'google_restore_http_' + driveResponse.status });
             continue;
           }
 
@@ -1854,7 +1854,7 @@ export default {
           );
 
           if (!driveResponse.ok && driveResponse.status !== 404) {
-            failed.push({ key, error: 'google_delete_failed' });
+            failed.push({ key, error: 'google_delete_http_' + driveResponse.status });
             continue;
           }
 

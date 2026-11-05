@@ -62,6 +62,7 @@ import TrashViewer from '../features/trash/TrashViewer';
 import TrashPermanentSheet from '../features/trash/TrashPermanentSheet';
 import useTrashState from '../features/trash/useTrashState';
 import { prependMissingTrashItems } from '../features/trash/prependMissingTrashItems';
+import { describeTrashFailure } from '../features/trash/describeTrashFailure';
 import { runQueuedMediaTrashWrites, runTrashRestoreWrites, runConfirmedTrashDeleteWrites } from '../features/trash/runTrashMutations';
 import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
 import ProfileOverview from './ProfileOverview';
@@ -216,6 +217,7 @@ export default function App() {
     trashSelectedKeys, setTrashSelectedKeys,
     showTrashViewMenu, setShowTrashViewMenu,
     trashDeleteKeys, setTrashDeleteKeys,
+    trashFailure, setTrashFailure,
     trashReadVersionRef,
   } = useTrashState();
   const {
@@ -2738,6 +2740,7 @@ export default function App() {
   async function restoreTrashItems(keys: string[]) {
     if (denyOfflineWrite()) return false;
     if (!keys.length) return false;
+    setTrashFailure(null);
 
     const uniqueKeys = [...new Set(keys)];
     const originals = trashItems.filter((item) => uniqueKeys.includes(item.key));
@@ -2788,6 +2791,7 @@ export default function App() {
       if (failedKeys.size) {
         const failedOriginals = originals.filter((item) => failedKeys.has(item.key));
         setTrashItems((current) => prependMissingTrashItems(current, failedOriginals));
+        if (failures[0]) setTrashFailure(describeTrashFailure(failures[0].error, 'restore', failedOriginals[0]?.name));
         void loadPrivateData();
       }
 
@@ -2810,6 +2814,7 @@ export default function App() {
   async function permanentlyDeleteTrashItems(keys: string[]) {
     if (denyOfflineWrite()) return;
     if (!keys.length) return;
+    setTrashFailure(null);
 
     const uniqueKeys = [...new Set(keys)];
     const originals = trashItems.filter((item) => uniqueKeys.includes(item.key));
@@ -2866,6 +2871,7 @@ export default function App() {
       if (failedKeys.size) {
         const failedOriginals = originals.filter((item) => failedKeys.has(item.key));
         setTrashItems((current) => prependMissingTrashItems(current, failedOriginals));
+        if (failures[0]) setTrashFailure(describeTrashFailure(failures[0].error, 'delete', failedOriginals[0]?.name));
       }
 
       flashGalleryMessage(
@@ -4236,6 +4242,7 @@ export default function App() {
                 Thumbnail={GalleryThumbnail}
                 items={trashItems}
                 selectedKeys={trashSelectedKeys}
+                failure={trashFailure}
                 bytes={trashBytes}
                 header={{
                   selectedCount: trashSelectedKeys.length, itemCount: trashItems.length,
