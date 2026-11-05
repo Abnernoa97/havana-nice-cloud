@@ -1,9 +1,9 @@
 # HAVANA CLOUD · PLAN MAESTRO EXCLUSIVO `src/app/App.tsx` — 80 pasos / 8 publicaciones
 
 **Fecha:** 05-Nov-2026. **Repositorio:** `Abnernoa97/havana-nice-cloud`. **Rama de trabajo y único código de aplicación:** `main`.
-**Referencia de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Producción actual:** Worker **607** al 100 %, respaldo para rollback Worker **568**; Android instalado **1.1.13** NO se modifica.
+**Referencia inicial de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Fuente validada del corte A:** `59aa4651e9371497cf84df9f43182b00e5cc6134`. **Producción actual:** Worker **609** al 100 %, rollback Worker **607**; Android instalado **1.1.13** NO se modifica.
 
-> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `0/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
+> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `10/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
 
 ## 1. Radiografía comprobada del archivo original
 
@@ -64,22 +64,24 @@ src/
 
 ## 4. Checklist único de esta etapa
 
+**Estado actualizado:** **10/80 · Paquete A publicado**. Paquete B pendiente de iniciar. La auditoría general sigue en 24/30 y la QA física de Offline 72 horas continúa pendiente.
+
 ### Paquete A · 01–10 — A · Mapa exacto y primeras extracciones seguras
 
-**Zona de intervención:** App entero, especialmente contratos, utilidades y derivaciones locales. **Estado:** 0/10; NO PUBLICADO (nuevo plan).
+**Zona de intervención:** App entero, especialmente contratos, utilidades y derivaciones locales. **Estado:** **10/10 · PUBLICADO Worker 609** (CI 41972524576; rollback 607).
 
-- [ ] **01.** Fijar el punto de partida publicado: Worker 607, SHA fuente, pruebas, rollback 568 y Android 1.1.13; prohibir trabajar sobre otra app.
-- [ ] **02.** Inventariar las 77 importaciones: dueño, módulo, uso real, circularidad y dependencias de alto riesgo; retirar solo las innecesarias demostrables.
-- [ ] **03.** Registrar las 79 funciones declaradas en App con rango, responsable, efectos secundarios, retornos, clientes y llamadas.
-- [ ] **04.** Mapear 40 estados directos, 41 refs directas, efectos y relaciones entre ellos; determinar cuáles son realmente de App y cuáles pertenecen a un feature.
-- [ ] **05.** Mapear los 47 useEffect directos: disparadores, temporizadores, listeners, cancelaciones, limpieza y dependencia de la sesión.
-- [ ] **06.** Auditar el bloque de render (aprox. líneas 4380–6098) por secciones, props, callbacks y JSX que pertenece a componentes existentes.
-- [ ] **07.** Extraer la primera utilidad determinista segura a su feature existente, o demostrar en CI que no hay candidata sin duplicar lógica.
-- [ ] **08.** Unificar una repetición verificable de presentador o regla de selección sin cambiar orden de estados ni eventos.
-- [ ] **09.** Extraer una segunda responsabilidad pura independiente y añadir pruebas de equivalencia antes/después; evitar nuevos hooks cuando no sean necesarios.
-- [ ] **10.** CI completa, auditor de importaciones, prueba de pantallas y datos sintéticos, revisión del diff; PUBLICAR CORTE 10/80 al 100 % solo si pasa la compuerta; registrar versión y rollback.
+- [x] **01.** Fijar el punto de partida publicado: Worker 607, SHA fuente, pruebas, rollback 568 y Android 1.1.13; prohibir trabajar sobre otra app.
+- [x] **02.** Inventariar las 77 importaciones: dueño, módulo, uso real, circularidad y dependencias de alto riesgo; retirar solo las innecesarias demostrables.
+- [x] **03.** Registrar las 79 funciones declaradas en App con rango, responsable, efectos secundarios, retornos, clientes y llamadas.
+- [x] **04.** Mapear 40 estados directos, 41 refs directas, efectos y relaciones entre ellos; determinar cuáles son realmente de App y cuáles pertenecen a un feature.
+- [x] **05.** Mapear los 47 useEffect directos: disparadores, temporizadores, listeners, cancelaciones, limpieza y dependencia de la sesión.
+- [x] **06.** Auditar el bloque de render (aprox. líneas 4380–6098) por secciones, props, callbacks y JSX que pertenece a componentes existentes.
+- [x] **07.** Extraer la primera utilidad determinista segura a su feature existente, o demostrar en CI que no hay candidata sin duplicar lógica.
+- [x] **08.** Unificar una repetición verificable de presentador o regla de selección sin cambiar orden de estados ni eventos.
+- [x] **09.** Extraer una segunda responsabilidad pura independiente y añadir pruebas de equivalencia antes/después; evitar nuevos hooks cuando no sean necesarios.
+- [x] **10.** CI completa, auditor de importaciones, prueba de pantallas y datos sintéticos, revisión del diff; PUBLICAR CORTE 10/80 al 100 % solo si pasa la compuerta; registrar versión y rollback.
 
-**Compuerta 10:** evidencia en CI + versión Worker desplegada + rollback o BLOQUEADO con causa. No se da por cerrada antes de tener prueba.
+**Compuerta 10 SUPERADA:** [CI 41972524576](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41972524576) **2/2 SUCCESS**, **143/143** tests PWA y **131/131** extendidos; Cloudflare **Worker 609** UUID `39fdfdfd-2d4a-4290-8b7d-a9b545936bc1`, deployment `d4bf07c0-6ca6-46f0-a942-618694f79532` al **100 %**, rollback **607**. Publicado 05-Nov-2026 05:14:42 UTC. Riesgos físicos previos permanecen registrados.
 
 ### Paquete B · 11–20 — B · Sesiones, autenticación y datos privados
 
@@ -204,7 +206,7 @@ src/
 
 | Paquete | Pasos | Estado inicial | Versión y rollback al cerrar |
 |---|---:|---|---|
-| A | 1–10 | **0/10 · PENDIENTE** | — |
+| A | 1–10 | **10/10 · PUBLICADO** | Worker **609** al 100 %, deployment `d4bf07c0-6ca6-46f0-a942-618694f79532`, rollback **607**, [CI 41972524576](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41972524576) |
 | B | 11–20 | **0/10 · PENDIENTE** | — |
 | C | 21–30 | **0/10 · PENDIENTE** | — |
 | D | 31–40 | **0/10 · PENDIENTE** | — |
@@ -213,8 +215,35 @@ src/
 | G | 61–70 | **0/10 · PENDIENTE** | — |
 | H | 71–80 | **0/10 · PENDIENTE** | — |
 
-**Base ya publicada (no cuenta como corte del nuevo plan):** Worker **607** `75e87fcb-e0d5-43e9-a327-4ea988e1735d`, deployment `486f1c07-1b86-46a9-8671-ac279d8249f1`, rollback **568**. Este archivo se actualiza **en el mismo commit de cada cierre** con evidencia, no mediante documentos nuevos por tanda.
+**Base histórica anterior al plan (NO es un corte de estos 80 pasos):** Worker **607** `75e87fcb-e0d5-43e9-a327-4ea988e1735d`, deployment `486f1c07-1b86-46a9-8671-ac279d8249f1`, rollback histórico **568**. Para **este corte nuevo**, Worker 609 tiene como respaldo 607. Este archivo se actualiza con evidencia por tanda, no mediante documentos nuevos.
 
-## 6. Primer trabajo autorizado
+## 6. Próximo trabajo autorizado
 
-Comenzar el paquete A desde el código real. No cambiar `App.tsx` antes de establecer dependencias de los primeros candidatos. El primer avance verificable consiste en inventariar imports, estados, efectos, funciones y JSX; luego extraer **solo** responsabilidades cuya equivalencia esté probada, publicar al completar 10/80 y repetir en los siguientes siete cortes.
+**Paquete B · pasos 11–20**: sesiones, autenticación, catálogo privado y limpieza de la coordinación. Mantener un único cliente de sesión, lectura autorizada de fotografías, sin borrar IndexedDB ni Cache Storage. Publicar de nuevo solo al completar 20/80 y superar CI/contratos protegidos.
+
+
+## 7. Evidencias reales del paquete A · 10/10 publicado
+
+### A1–A6 · Auditoría del código antes de extraer
+
+- **#01 Base protegida:** primera lectura de `main` `77197ad2`, referencia productiva Worker **607**, rollback **568**. Android 1.1.13 y HAVANA NICE V2 no participaron; después del corte, Worker **609** y respaldo **607**.
+- **#02 Imports:** **77 declaraciones de importación** repartidas entre React (2), `features/gallery` (18), `services` (10), IA (8), Perfil (7), Visor (7), Drive (6), Offline (5), Papelera (5), Media (3), navegación (2), Duplicados (2), pública (1) y componente común (1). Se mantuvieron las rutas canónicas, sin crear un barrel ni un segundo App; se revisan con el import-graph automático.
+- **#03 Funciones:** **79 funciones nombradas** al empezar; **76 después de extraer 3 funciones nombradas** de la Galería (descendientes, estadísticas, presentación de rutas) y el selector `useMemo` de portadas. Propietarios principales: IA/duplicados, sesiones/lectura verificada, subidas, gestos y arrastre de fotos, carpetas/álbumes, papelera/mutaciones, navegación, sincronización Drive, Offline y diagnóstico Android. Referencias de ubicación original: IA ~723–964, login/carga ~2102–2448, gestos/álbumes ~2449–3407, papelera y navegación ~3503–3956, Drive/Offline ~3962–4292; los rangos cambian al extraer.
+- **#04 Estado y refs:** **40 `useState` y 41 `useRef` directos**. Estado de sesión y acceso (`auth`, `offlineMode`, `onlineCatalogVerified`, `awaitingOnlineSession`, `password`), catálogo/vistas (`folders`, `mediaItems`, `currentFolderKey`, `gallerySearch`, selección y menús), acciones de carpeta/medios, cuotas/Drive y puentes Android. Refs de arrastre, punteros y rAF se concentran en gestos; refs de bloqueo/sesión en `privateDataReadVersionRef`, `driveSyncInFlightRef`, `foregroundSyncBaselineReadyRef`, `quotaRefreshInFlightRef` y similares. No se alteró el orden de hooks.
+- **#05 Efectos:** **47 `useEffect` directos**. Se identificaron **25 efectos** en el tramo de historial/capas (líneas iniciales ~1389–1652), con un solo listener `popstate` principal y otros efectos `pushState`; su siguiente destino es navegación (paquete D), **NO se consolidaron ahora**. También hay efectos de sesión, arranque, cuota, visor, estado Android, sincronización Drive automática, preparación Offline y reconexión. Donde hay listeners/intervalos/rAF se comprobó la existencia de sus limpiezas; no se añadió ninguno en el paquete A. La equivalencia física Android sigue pendiente de probar.
+- **#06 JSX:** render principal empezaba ~línea **4380** (antes) y ahora ~línea **4296**. Propietarios visibles identificados: shell/Galería ~4295–4779; Visor ~4780–5038; Centro IA y búsqueda semántica ~5038–5712; Perfil/Drive/Offline ~5712–5987; Papelera y confirmaciones ~5948–6014. La prioridad de la extracción visual es paquete H: no se movió JSX para la primera publicación.
+
+### A7–A9 · Depuración concreta, no una simulación
+
+- **#07:** `getFolderDescendantKeys` y `getFolderStats` salieron de `App.tsx` hacia el **dueño existente** `src/features/gallery/catalog.ts`. Conservan recorrido, exclusión de carpeta `null`, bytes y conteo de descendientes. Pruebas de catálogo anidado, carpeta ausente y ausencia de mutación.
+- **#08:** se detectó que `folderDisplayPath` **sí era utilizado** por `MoveMediaSheet` y `FolderActionSheet` como callback; **NO se borró**. Su recorrido puro de padres pasó a `src/features/gallery/paths.ts`, compartido con `buildFolderPath` y `buildDriveLocation`; `App.tsx` conserva solo un adaptador de una línea. Pruebas de rutas de Drive, álbumes anidados, ausencia de padre y ciclos.
+- **#09:** cálculo `albumCoverIndex` movido a `buildAlbumCoverIndex` en `features/gallery/catalog.ts`, con el mismo `useMemo` en App, máximos de **4 portadas** y protección de ciclos; pruebas del orden por fecha, portadas heredadas y cantidades. No se añadieron solicitudes a Drive.
+- **Reducción comprobada:** `App.tsx` de **6,098 a 6,014 líneas**, `–84` netas. El nuevo código útil está en los módulos existentes; la cifra por sí sola no implica aceleración ni prueba ausencia absoluta de duplicación.
+
+### A10 · Verificación, incidentes y publicación
+
+- **CI aprobada:** [GitHub Actions 41972524576](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41972524576), commit ejecutable/test **`59aa4651e9371497cf84df9f43182b00e5cc6134`**, **2/2 SUCCESS**, **143/143 pruebas frontend** y **131/131 extendidas**. Incluyó TypeScript PWA/Worker, auditoría de imports, React synthetic Chrome y CSS, contrato Android/Worker/SW y compilación.
+- **Incidencias detectadas y corregidas ANTES de publicar:** una primera extracción de portadas dejó un cierre de `useMemo` en el módulo nuevo; el primer CI falló y se corrigió. La segunda ejecución detectó que el callback `folderDisplayPath` se seguía usando en JSX: se conservó con propietario puro y adaptador. Luego una aserción histórica esperaba el helper antiguo en App: se actualizó el test para exigir su propietario correcto. Las ejecuciones fallidas no se presentan como aprobadas; la publicación utiliza únicamente la **última CI verde**.
+- **Revisión Cloudflare prepublicación:** Worker **607** activa al 100 %, candidata **609** cargada posteriormente a los cambios de código, mismos bindings, Durable Objects y ajustes de assets/compatibilidad; el `script` de backend no se modificó (ETag igual), mientras que los assets React sí se recompilaron.
+- **Publicación verificada:** Worker **609**, version ID `39fdfdfd-2d4a-4290-8b7d-a9b545936bc1`, deployment `d4bf07c0-6ca6-46f0-a942-618694f79532` de **2026-11-05 05:14:42 UTC**, 100 % del tráfico. **Rollback inmediato Worker 607** (`75e87fcb-e0d5-43e9-a327-4ea988e1735d`). Sin publicar APK, sin tocar cachés de usuarios, Google Drive, Durable Object, Worker backend ni Service Worker.
+- **Límite de aceptación:** el nuevo plan APP 10/80 cuenta depuración y publicación de su primer corte, **NO** cierra las 6 pruebas físicas pendientes del tablero general (24/30), ni verifica retención Offline 72 horas.

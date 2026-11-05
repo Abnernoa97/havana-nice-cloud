@@ -1,7 +1,7 @@
 # HAVANA CLUB / HAVANA CLOUD — TABLERO VISUAL DE AUDITORÍA Y DEPURACIÓN
 
 **Fecha de apertura:** 2026-11-04 · **Repositorio:** `Abnernoa97/havana-nice-cloud` · **Tronco:** `main`.
-**Producción vigente 05-Nov-2026 04:20:03 UTC:** Cloudflare Worker **607** (100 %), respaldo inmediato **568**; publicación anticipada solicitada explícitamente por el usuario, sin esperar 72 horas de QA física. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
+**Producción vigente 05-Nov-2026 05:14:42 UTC:** Cloudflare Worker **609** (100 %), respaldo inmediato **607**; nuevo corte 10/80 del plan específico App.tsx publicado. La QA general de 72 horas no se ha cerrado. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
 
 > Este es el ÚNICO tablero de seguimiento de la auditoría general. `00-LEER-PRIMERO.md` es la entrada canónica y enlaza aquí. Los documentos anteriores conservan historia, no crean tableros rivales.
 
@@ -217,3 +217,8 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 **05-Nov-2026 04:20:03 UTC:** ante la instrucción expresa de publicar inmediatamente sin esperar dos o tres días, se promovió vía API de Cloudflare la versión Worker **607**, UUID `75e87fcb-e0d5-43e9-a327-4ea988e1735d`, al **100 % del tráfico**. Despliegue `486f1c07-1b86-46a9-8671-ac279d8249f1` confirmado mediante lectura independiente de deployments; Worker **568** quedó como versión anterior para rollback. No se mezclaron porcentajes entre versiones React. **No se modificó Android, la APK 1.1.13, HAVANA NICE V2, ni se eliminó almacenamiento privado.**
 
 **Estado de aceptación:** 24/30; las pruebas físicas #15/#20/#25/#28/#29 NO se han realizado y la aceptación final #30 NO se marca cerrada por despliegue únicamente. Este corte está **publicado bajo riesgo aceptado**, no certificado como estable por pruebas de 72 horas. Vigilar errores de carga y navegación, miniaturas, funcionamiento Offline/Drive, reproducción de video y papelera; si aparece regresión, usar el rollback **568**. Los párrafos previos que dicen «Worker 568 vigente», «607 sin tráfico» o «Lote 02 no publicado» son **registro histórico anterior a esta sección**.
+
+
+## Publicación posterior del Plan APP · Paquete A 10/80 (sin alterar el contador general)
+
+**05-Nov-2026 05:14:42 UTC:** se completó el primer paquete de [Plan Maestro `src/app/App.tsx` 80 pasos](42-PLAN-MAESTRO-APP-TSX-80.md) y se publicó Cloudflare Worker **609** al **100 %**, versión `39fdfdfd-2d4a-4290-8b7d-a9b545936bc1`, deployment `d4bf07c0-6ca6-46f0-a942-618694f79532`, respaldo **607**. [CI 41972524576](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41972524576), **2/2 SUCCESS**, 143/143 frontend y 131/131 extendidas. App.tsx **6098 → 6014 líneas** tras extracción de lógica pura de álbumes, reutilización de ruta de padres y conservación del callback utilizado por pantallas. **No cambia auditoría general: 24/30**, cuyos seis puntos físicos/finales siguen abiertos; tampoco se tocó APK ni se certifica retención Offline 72h.

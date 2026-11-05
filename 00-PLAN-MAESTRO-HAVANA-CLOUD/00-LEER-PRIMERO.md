@@ -1,6 +1,6 @@
 # Estado vigente para comenzar desde otro chat — 05-Nov-2026
 
-**Repo:** `Abnernoa97/havana-nice-cloud`; único tronco de desarrollo `main`. **Producción:** Worker **607**, 100 % del tráfico desde 2026-11-05 04:20:03 UTC, respaldo inmediato **568**. **Aprobación técnica:** [CI 41964635771](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41964635771) SUCCESS y [CI 41964110795](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41964110795) con 139/139 + 131/131 tests. **QA física pendiente; publicada por autorización expresa del usuario.**
+**Repo:** `Abnernoa97/havana-nice-cloud`; único tronco de desarrollo `main`. **Producción:** Worker **609**, 100 % del tráfico desde 2026-11-05 05:14:42 UTC, respaldo inmediato **607**. **Aprobación técnica:** [CI 41964635771](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41964635771) SUCCESS y [CI 41964110795](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41964110795) con 139/139 + 131/131 tests. **QA física pendiente; publicada por autorización expresa del usuario.**
 
 **Decisión definitiva:** retirado el antiguo enlace reservado para otra aplicación. Sin panel, ruta, módulo backend ni hoja CSS. No reconstruirlo ni ofrecerlo como pendiente. La nube personal, Google Drive, Durable Object de cuentas, Offline y Android 1.1.13 permanecen independientes e intactos.
 
@@ -8,7 +8,7 @@
 
 **Evidencia del último lote QA y del despliegue posterior (no certifica dispositivos físicos):** [CI 41964110795](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41964110795): 2/2 SUCCESS, 139/139 aplicación y 131/131 extendidas, vista React compilada a 390/1280 px sin desbordamiento horizontal; fotos y cuentas sintéticas. [Anexo 41 de aceptación física](41-PROTOCOLO-ACEPTACION-FISICA.md) para #15/#20/#25/#28/#29/#30, **sin segundo tablero de avances**. Cloudflare ya sirve el candidato como Worker 607 al 100 % desde 04:20:03 UTC. Android 1.1.13 permanece sin cambios.
 
-**Nuevo foco autorizado: depuración integral de `src/app/App.tsx`** — [Plan Maestro exclusivo de 80 pasos / 8 cortes de publicación](42-PLAN-MAESTRO-APP-TSX-80.md), **0/80** por iniciar, base real **6,098 líneas**, Worker 607 ya publicado. Este contador es independiente de auditoría 24/30 y React 50/60; no reemplaza el tablero general.
+**Nuevo foco autorizado: depuración integral de `src/app/App.tsx`** — [Plan Maestro exclusivo de 80 pasos / 8 cortes de publicación](42-PLAN-MAESTRO-APP-TSX-80.md), **10/80** primer corte PUBLICADO como Worker **609** (rollback **607**), `App.tsx` de **6,098 → 6,014 líneas**, [CI 41972524576](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41972524576) SUCCESS. Este contador es independiente de auditoría 24/30 y React 50/60; no reemplaza el tablero general.
 
 **Plan activo de arquitectura:** [27](27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md). Los registros posteriores al separador son historia, no instrucciones de reactivación.
 
