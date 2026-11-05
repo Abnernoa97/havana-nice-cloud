@@ -180,6 +180,7 @@ export default function App() {
 
   const {
     refreshOfflineOverview,
+    invalidateOfflineOverview,
     requestOfflinePersistence,
     offlinePrefs,
     setOfflinePrefs,
@@ -2859,7 +2860,7 @@ export default function App() {
         );
         try {
           const removed = await removeConfirmedDeletedOfflineCopies(confirmedPhotos);
-          if (removed) void refreshOfflineOverview(mediaItems);
+          if (removed) void refreshOfflineOverview(mediaItems, true);
         } catch {
           // A failed device cleanup must not turn a confirmed server deletion
           // into a false failure or delete any other offline photograph.
@@ -3266,6 +3267,7 @@ export default function App() {
         await offlineSyncTaskRef.current?.catch(()=>undefined);
         await offlineCatalogSaveRef.current.catch(()=>undefined);
         await clearAllOfflineData();
+        invalidateOfflineOverview();
         setOfflinePrefs(await offlineSettings());
         setOfflineStats(null);
         setOfflineNote('Copias locales borradas; Google Drive no se modificó.');
@@ -3280,7 +3282,7 @@ export default function App() {
       // once-per-session path as an already-enabled app reopening later.
       requestOfflinePersistence();
       await loadPrivateData();
-      await refreshOfflineOverview(mediaItems);
+      await refreshOfflineOverview(mediaItems, true);
       setOfflineNote('Biblioteca offline activada. Pulsa Sincronizar para preparar tus fotos.');
     } catch {
       setOfflineNote('No fue posible habilitar el almacenamiento offline.');
@@ -3461,6 +3463,7 @@ export default function App() {
     await clearAllOfflineData().catch(() => {
       setOfflineNote('No se pudieron borrar las copias offline locales. Revisa el almacenamiento del dispositivo.');
     });
+    invalidateOfflineOverview();
     // Semantic embeddings are private to this WebView account; erase them on logout.
     setShowSemanticSearch(false);
     await clearSemanticSearchIndex().catch(() => {
@@ -4210,7 +4213,7 @@ export default function App() {
                   onClearCopies: () => {
                     if (!window.confirm('¿Liberar copias offline del teléfono? Los originales en Google Drive no se modificarán.')) return;
                     void clearOfflinePhotoCopies()
-                      .then(() => refreshOfflineOverview(mediaItems))
+                      .then(() => refreshOfflineOverview(mediaItems, true))
                       .catch(() => setOfflineNote('No se pudieron limpiar las copias locales.'));
                   },
                   onToggleEnabled: (enabled) => { void setOfflineEnabled(enabled); },

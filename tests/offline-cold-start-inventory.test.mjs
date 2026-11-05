@@ -31,3 +31,12 @@ test('no new fake counters, no extra online calls or destructive actions in over
   assert.match(owner, /offlineCopyInventoryRef\.current = null/);
   assert.match(engine, /accountedOfflineReceiptBytes\(receipt, cachedUrls, baseHref\) > 0/);
 });
+
+test('actual offline writes invalidate the recent verified inventory before showing fresh numbers', () => {
+  const coordinator = read('src/features/offline/runPhotoSync.ts');
+  assert.match(coordinator, /await refreshOfflineOverview\(catalogForSync, true\)/);
+  assert.match(app, /if \(removed\) void refreshOfflineOverview\(mediaItems, true\)/);
+  assert.match(app, /clearOfflinePhotoCopies\(\)[\s\S]*?refreshOfflineOverview\(mediaItems, true\)/);
+  assert.match(app, /await clearAllOfflineData\(\);\s*invalidateOfflineOverview\(\)/);
+  assert.match(app, /await refreshOfflineOverview\(mediaItems, true\)/);
+});

@@ -28,7 +28,7 @@ export interface OfflinePhotoSyncContext {
   setOfflineNote: Dispatch<SetStateAction<string>>;
   setOfflineSyncDetail: Dispatch<SetStateAction<OfflineSyncProgress | null>>;
   loadPrivateData: () => Promise<MediaRecord[] | null | undefined>;
-  refreshOfflineOverview: (items: MediaRecord[]) => Promise<void>;
+  refreshOfflineOverview: (items: MediaRecord[], forcePhysicalRead?: boolean) => Promise<void>;
 }
 
 export async function runPhotoSync(
@@ -129,7 +129,9 @@ export async function runPhotoSync(
     } finally {
       offlineAbortRef.current = null;
       offlineSyncActiveRef.current = false;
-      await refreshOfflineOverview(catalogForSync);
+      // Sync may have just written 6,000+ new receipts/cached bytes. Never
+      // reuse the previous physical inventory for the final verified count.
+      await refreshOfflineOverview(catalogForSync, true);
       setOfflineSyncDetail(null);
     }
   }
