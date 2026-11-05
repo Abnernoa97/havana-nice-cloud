@@ -6,7 +6,7 @@ import AiModuleAnalyzeButton from '../features/ai/AiModuleAnalyzeButton';
 import AiThumbnailImage from '../features/ai/AiThumbnailImage';
 import { uploadRetryDelayMs } from '../features/media/uploadRetryDelay';
 import CloudflareUsage from '../features/profile/CloudflareUsage';
-import { formatFileSize, formatReclaimableSpace, validateMediaMutationBatch } from '../services/media-utilities';
+import { formatFileSize, formatReclaimableSpace, toggleSelectedKey, validateMediaMutationBatch } from '../services/media-utilities';
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
@@ -765,11 +765,7 @@ export default function App() {
       flashGalleryMessage('Esta copia está protegida. Siempre conservamos una.');
       return;
     }
-    setAiReviewSelectedKeys((current) => (
-      current.includes(key)
-        ? current.filter((entry) => entry !== key)
-        : [...current, key]
-    ));
+    setAiReviewSelectedKeys((current) => toggleSelectedKey(current, key));
   }
 
   function closeAiReviewDetail() {
@@ -2487,11 +2483,7 @@ export default function App() {
   }
 
   function toggleMediaSelection(key: string) {
-    setSelectedMediaKeys((current) => (
-      current.includes(key)
-        ? current.filter((entry) => entry !== key)
-        : [...current, key]
-    ));
+    setSelectedMediaKeys((current) => toggleSelectedKey(current, key));
     setActionMedia(null);
   }
 
@@ -2751,11 +2743,7 @@ export default function App() {
   }
 
   function toggleTrashSelection(key: string) {
-    setTrashSelectedKeys((current) => (
-      current.includes(key)
-        ? current.filter((entry) => entry !== key)
-        : [...current, key]
-    ));
+    setTrashSelectedKeys((current) => toggleSelectedKey(current, key));
     setShowTrashViewMenu(false);
   }
 

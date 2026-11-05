@@ -73,3 +73,13 @@ export function formatDuration(value: number | undefined) {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
+
+/** Single immutable toggle used by normal gallery, trash and AI review
+ * selection. Their distinct UI close actions and protected-duplicate guard
+ * remain with the caller. Always return a new array as before.
+ */
+export function toggleSelectedKey(current: string[], key: string): string[] {
+  return current.includes(key)
+    ? current.filter((entry) => entry !== key)
+    : [...current, key];
+}

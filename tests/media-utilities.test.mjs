@@ -7,6 +7,7 @@ import {
   formatReclaimableSpace,
   formatDuration,
   validateMediaMutationBatch,
+  toggleSelectedKey,
 } from '../src/media-utilities-test-build.mjs';
 
 test('original storage, media size and duration labels stay byte-for-byte compatible', () => {
@@ -79,4 +80,23 @@ test('extracted media utilities remain synchronous and have no private side effe
     assert.match(src, new RegExp('export function ' + fn + '\\('));
     assert.doesNotMatch(app, new RegExp('function ' + fn + '\\('));
   }
+});
+
+
+test('gallery, trash and AI review use the same immutable selection toggle', () => {
+  const current=['first','second','third'];
+  const added=toggleSelectedKey(current,'fourth');
+  assert.deepEqual(added,['first','second','third','fourth']);
+  assert.notEqual(added,current);
+  const removed=toggleSelectedKey(current,'second');
+  assert.deepEqual(removed,['first','third']);
+  assert.notEqual(removed,current);
+  assert.deepEqual(current,['first','second','third']);
+  // The original filter operation removes every matching duplicate key.
+  assert.deepEqual(toggleSelectedKey(['x','x','y'],'x'),['y']);
+  const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  assert.equal((app.match(/toggleSelectedKey\(current, key\)/g)||[]).length,3);
+  assert.match(app,/if \(protectedAiDuplicateKey\(\) === key\)/);
+  assert.match(app,/setActionMedia\(null\)/);
+  assert.match(app,/setShowTrashViewMenu\(false\)/);
 });
