@@ -112,3 +112,47 @@ export function releaseDragPointer(pointer: CapturableDragPointer): void {
     // Pointer capture is best-effort in Android WebView.
   }
 }
+
+/** Preserve React pointer snapshot on mouse, touch and Android WebView.
+ * One point-in-time copy: never retain the synthetic React event itself.
+ */
+export function dragPointerStart(event: {
+  clientX: number;
+  clientY: number;
+  pointerId: number;
+  currentTarget: HTMLButtonElement;
+}): { x: number; y: number; pointerId: number; element: HTMLButtonElement } {
+  return {
+    x: event.clientX,
+    y: event.clientY,
+    pointerId: event.pointerId,
+    element: event.currentTarget,
+  };
+}
+
+/** Shared initial gesture geometry; drag-specific targets stay with the caller. */
+export function dragStartFields(start: {
+  x: number; y: number; pointerId: number; element: HTMLButtonElement;
+}) {
+  return {
+    startX: start.x,
+    startY: start.y,
+    pointerId: start.pointerId,
+    element: start.element,
+    moved: false,
+  };
+}
+
+/** Exact unchanged ghost origin relative to the tile bounding rectangle. */
+export function dragVisualOrigin(
+  start: { x: number; y: number },
+  rect: { left: number; top: number; width: number },
+) {
+  return {
+    x: start.x,
+    y: start.y,
+    offsetX: start.x - rect.left,
+    offsetY: start.y - rect.top,
+    width: rect.width,
+  };
+}

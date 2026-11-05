@@ -62,7 +62,7 @@ import useDuplicatesState from '../features/duplicates/useDuplicatesState';
 import type { DuplicateGroup, DuplicateScanResponse } from '../services/duplicate-types';
 import type { MediaRecord, LocalThumbnailPermission } from '../services/media-types';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/gallery/drag-order';
-import { captureDragPointer, releaseDragPointer, renderFolderDragFrame, renderMediaDragFrame } from '../features/gallery/drag-runtime';
+import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, renderFolderDragFrame, renderMediaDragFrame } from '../features/gallery/drag-runtime';
 import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDragGhosts';
 import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, replaceFolderByKey } from '../features/gallery/catalog';
@@ -2518,15 +2518,7 @@ export default function App() {
     if (selectedMediaKeys.length > 0 && !selectedMediaKeys.includes(key)) return;
 
     clearMediaLongPress();
-    const element = event.currentTarget;
-
-    mediaLongPressStartRef.current = {
-      key,
-      x: event.clientX,
-      y: event.clientY,
-      pointerId: event.pointerId,
-      element,
-    };
+    mediaLongPressStartRef.current = { key, ...dragPointerStart(event) };
 
     mediaLongPressTimerRef.current = window.setTimeout(() => {
       const start = mediaLongPressStartRef.current;
@@ -2547,11 +2539,7 @@ export default function App() {
       mediaDragRef.current = {
         key,
         keys: dragKeys,
-        startX: start.x,
-        startY: start.y,
-        pointerId: start.pointerId,
-        element: start.element,
-        moved: false,
+        ...dragStartFields(start),
         targetFolderKey: null,
         targetMediaKey: null,
       };
@@ -2559,11 +2547,7 @@ export default function App() {
       setMediaDragVisual({
         keys: dragKeys,
         key,
-        x: start.x,
-        y: start.y,
-        offsetX: start.x - rect.left,
-        offsetY: start.y - rect.top,
-        width: rect.width,
+        ...dragVisualOrigin(start, rect),
         height: rect.height,
         targetFolderKey: null,
         targetMediaKey: null,
@@ -2854,14 +2838,7 @@ export default function App() {
     if (selectedMediaKeys.length > 0) return;
 
     clearFolderLongPress();
-    const element = event.currentTarget;
-    folderLongPressStartRef.current = {
-      key: folder.key,
-      x: event.clientX,
-      y: event.clientY,
-      pointerId: event.pointerId,
-      element,
-    };
+    folderLongPressStartRef.current = { key: folder.key, ...dragPointerStart(event) };
 
     folderLongPressTimerRef.current = window.setTimeout(() => {
       const start = folderLongPressStartRef.current;
@@ -2885,11 +2862,7 @@ export default function App() {
       folderDragRef.current = {
         key: folder.key,
         folder,
-        startX: start.x,
-        startY: start.y,
-        pointerId: start.pointerId,
-        element: start.element,
-        moved: false,
+        ...dragStartFields(start),
         groupTargetKey: null,
       };
       folderDragOrderRef.current = order;
@@ -2897,11 +2870,7 @@ export default function App() {
       setFolderDragOrder(order);
       setFolderDragVisual({
         key: folder.key,
-        x: start.x,
-        y: start.y,
-        offsetX: start.x - rect.left,
-        offsetY: start.y - rect.top,
-        width: rect.width,
+        ...dragVisualOrigin(start, rect),
         groupTargetKey: null,
       });
 

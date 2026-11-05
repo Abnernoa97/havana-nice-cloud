@@ -7,7 +7,7 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url),'utf8')
 const app = read('src/app/App.tsx');
 const runtime = read('src/features/gallery/drag-runtime.ts');
 const js = stripTypeScriptTypes(runtime,{mode:'strip'});
-const { captureDragPointer, releaseDragPointer } = await import(
+const { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin } = await import(
   'data:text/javascript;base64,'+Buffer.from(js).toString('base64')
 );
 
@@ -43,4 +43,34 @@ test('release only acts on a captured pointer and swallows platform exceptions',
 test('shared pointer helper owns no drag state, timers, subscriptions, cache or API', () => {
   const helpers = runtime.slice(runtime.indexOf('type CapturableDragPointer ='));
   assert.doesNotMatch(helpers,/fetch\(|indexedDB|caches\.|setTimeout|setInterval|addEventListener|useState/);
+});
+
+
+test('snapshot coordinates for media and folder preserve pointer and element identity', () => {
+  const element={};
+  const event={clientX:112,clientY:248,pointerId:7,currentTarget:element};
+  const point=dragPointerStart(event);
+  assert.deepEqual(point,{x:112,y:248,pointerId:7,element});
+  assert.equal(point.element,element);
+  assert.equal((app.match(/dragPointerStart\(event\)/g)||[]).length,2);
+  assert.doesNotMatch(app,/x: event\.clientX,\s*y: event\.clientY,\s*pointerId: event\.pointerId,\s*element,/);
+});
+
+test('initial drag fields retain exact coordinates, pointer and unmoved state',()=>{
+  const element={};
+  const state=dragStartFields({x:27,y:35,pointerId:3,element});
+  assert.deepEqual(state,{startX:27,startY:35,pointerId:3,element,moved:false});
+  assert.equal((app.match(/\.\.\.dragStartFields\(start\)/g)||[]).length,2);
+  assert.ok(runtime.includes('moved: false'));
+});
+
+test('ghost offset geometry is identical for media and folder drags',()=>{
+  const point={x:230,y:365};
+  const rect={left:100,top:300,width:180};
+  assert.deepEqual(dragVisualOrigin(point,rect),{
+    x:230,y:365,offsetX:130,offsetY:65,width:180,
+  });
+  assert.equal((app.match(/\.\.\.dragVisualOrigin\(start, rect\)/g)||[]).length,2);
+  assert.match(app,/height: rect\.height/);
+  assert.match(app,/groupTargetKey: null/);
 });
