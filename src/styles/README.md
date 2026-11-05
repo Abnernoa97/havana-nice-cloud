@@ -22,22 +22,28 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 1. Un componente o pantalla tiene un **propietario principal**. Regla compartida que afecte varias pantallas se documenta y se mantiene en el lugar más central aplicable.
 2. No agregar archivos `polish-04`, `fix-final` ni sobreescrituras para reparar una regla que deba corregirse desde su origen.
 3. No tratar dos reglas con el mismo selector como duplicadas automáticamente: el contexto `@media`, el orden, la prioridad, `!important`, el estado y las variables CSS determinan qué se aplica.
-4. Los archivos `gallery/core-polish-02.css`, `gallery/core-polish-03.css` y `gallery/one-ui.css` siguen operativos **provisionalmente** hasta completar la consolidación comprobada de la cascada.
+4. Los antiguos `gallery/core-polish-02.css` y `gallery/core-polish-03.css` **ya no existen**: sus proporciones vigentes tienen un único dueño en `gallery/proportions.css`. `gallery/one-ui.css` continúa activo para Galería y `media/one-ui-viewer-feedback.css` para el Visor. No crear nuevos `core-polish-*`.
 5. Los estilos de lista pertenecen a `gallery/list.css` y los de claridad de almacenamiento de Papelera a `trash/storage-clarity.css`, importados consecutivamente para conservar la cascada.
 6. Todo traslado se hace en **un commit atómico**, conservando SHA de blob de CSS cuando solo cambia la ubicación; los imports se actualizan en la misma operación.
 7. Nunca modificar caché de fotos, Service Worker, React funcional, backend, Google Drive ni APK como efecto colateral de una auditoría de CSS.
 8. Antes de eliminar CSS debe existir evidencia de comportamiento equivalente: CSS fuente, cascada calculada, pruebas automáticas y prueba real de pantallas sensibles.
 9. Toda publicación se agrupa en los cortes 10/20/30/40/50/60 del [Plan Maestro](../../00-PLAN-MAESTRO-HAVANA-CLOUD/15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md) y requiere CI y rollback.
-10. **41 CSS internos** en estas 10 subcarpetas más el **CSS público excepcional** = 42, tras separar la hoja mixta de galería y papelera. El número de archivos no mide por sí mismo limpieza ni velocidad.
+10. **40 CSS internos** distribuidos en 10 subcarpetas, más el **CSS público excepcional** `public/cloud-info.css` = **41 hojas totales**. De los internos, 38 se cargan desde `src/app/main.tsx` y dos pertenecen a componentes (Búsqueda semántica y Cloudflare Usage). El número de archivos no mide por sí mismo limpieza ni velocidad.
 
 ## Auditoría reproducible
 
-- `scripts/css-audit.mjs`: 40 CSS, clases, reglas, candidatos de selector compartido por ámbito, propiedades con valores diferentes, `!important` e indicio aproximado de especificidad; todo en **solo lectura**.
-- `tests/css-source-order.test.mjs`: orden de 36 imports desde `src/main.tsx`, 3 CSS de componentes y el CSS de páginas públicas.
+- `scripts/css-audit.mjs`: 41 CSS totales, clases, reglas, candidatos de selector compartido por ámbito, propiedades con valores diferentes, `!important` e indicio aproximado de especificidad; todo en **solo lectura**.
+- `tests/css-source-order.test.mjs`: contrato de orden/cascada de 38 imports desde `src/app/main.tsx`, 2 hojas de componentes y el CSS de páginas públicas. Algunas pruebas también reconstruyen únicamente el historial de consolidaciones anteriores.
 - `scripts/css-browser-qa.mjs`: estilos calculados y movimiento reducido en Chromium sintético.
 - La comparación visual real Samsung/iPhone/escritorio sigue siendo una compuerta independiente.
 
 **Estado de este manual:** organización física terminada; consolidación funcional de las reglas repetidas todavía pendiente. No confundir ambos avances.
+
+## Estado actual de auditoría 2026-11-04 (corte 23/30)
+
+- Inventario verificado en `main`: **40 hojas CSS internas** (~179 KB de fuente) y **1 hoja pública**. La propiedad por área está separada; archivos `core-polish-*`, `list-trash.css` y `fix-final.css` no aparecen en el árbol actual.
+- Inspección estática conservadora de las **40 hojas internas**: no se encontraron bloques completos literalmente iguales en un mismo ámbito entre los grupos revisados; esto **no demuestra** que todos los estilos compartidos sean redundantes o inocuos. Selectores con propiedades complementarias y cascadas por breakpoint se mantienen.
+- No se modificaron declaraciones visuales ni órdenes de importación en este paso. **La acción 20 NO se considera cerrada** hasta comparar en navegador y dispositivos reales los estilos calculados y las pantallas One UI más sensibles.
 
 ## Lote 004 · Propiedad exclusiva de papelera
 
