@@ -52,10 +52,9 @@ assert(drive.includes('if (!automatic)'),
   'manual Drive synchronization must preserve its original path');
 const autoDrive=source.slice(source.indexOf('const runForegroundSync = () => {'),source.indexOf('const initial = window.setTimeout(runForegroundSync,'));
 assert(autoDrive.includes('offlineSyncActiveRef.current'), 'foreground Drive scheduler must respect photo downloads');
-const offlineStart=source.indexOf('async function synchronizeOfflinePhotos(automatic = false)');
-const offlineEnd=source.indexOf('function queueOfflinePhotoSync(automatic = false)',offlineStart);
-assert(offlineStart>=0 && offlineEnd>offlineStart);
-const offline=source.slice(offlineStart,offlineEnd);
+const offline=readFileSync('src/features/offline/runPhotoSync.ts','utf8');
+assert(source.includes('runPhotoSync(automatic, {'), 'App keeps one Offline sync call');
+assert(offline.includes('export async function runPhotoSync('), 'Offline owns guarded coordination');
 assert(offline.includes('driveSyncInFlightRef.current || driveSyncing || aiScanning || duplicateBusy'),
   'automatic offline synchronization must respect Drive/AI state');
 assert(offline.includes('const liveItems = await loadPrivateData();'),
