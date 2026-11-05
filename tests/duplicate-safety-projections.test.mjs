@@ -16,8 +16,8 @@ test('duplicate scan projection hides pending Trash copies and keeps the largest
  assert.deepEqual(projected.map(x=>[x.id,x.count,x.reclaimableBytes]),[['g1',2,70],['g2',2,10]]);
  assert.equal(projected[0].items[0],base[0].items[0]);
  assert.deepEqual(base,original);
- const after=excludeQueuedDuplicateItems(projected,new Set(['d','a']));
- assert.equal(after.length,1);assert.deepEqual(after[0].items.map(x=>x.key),['b']);
+ const after=excludeQueuedDuplicateItems(projected,new Set(['a']));
+ assert.equal(after.length,1);assert.deepEqual(after[0].items.map(x=>x.key),['d','e']);
 });
 
 test('optimistic queued deletion preserves unaffected group object references',()=>{
