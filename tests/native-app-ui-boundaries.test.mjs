@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = path => readFileSync(path, 'utf8');
+const app = read('src/app/App.tsx');
+const observer = read('src/features/media/useNativeUploadStatus.ts');
+const banner = read('src/features/media/NativeUploadBanner.tsx');
+const dialog = read('src/features/media/NativeVideoDiagnosticDialog.tsx');
+const offline = read('src/features/offline/OfflineConnectionBanner.tsx');
+
+test('a single Android status observer owns the original native bridge and listeners', () => {
+  assert.equal((app.match(/useNativeUploadStatus\(/g) || []).length, 1);
+  assert.equal((observer.match(/window\.setInterval\(readNativeStatus, 1000\)/g) || []).length, 1);
+  assert.match(observer, /status\.current > previous\.current/);
+  assert.match(observer, /previous !== null && previous\.completed !== true/);
+  assert.match(observer, /window\.clearInterval\(timer\)/);
+  assert.match(observer, /removeEventListener\('hn-native-upload-status', handleNativeStatus\)/);
+  assert.match(observer, /removeEventListener\('visibilitychange', handleVisibility\)/);
+  assert.doesNotMatch(app, /const readNativeStatus =/);
+});
+
+test('native status, diagnostic and offline banners stay display-only', () => {
+  assert.equal((app.match(/<NativeUploadBanner\b/g) || []).length, 1);
+  assert.equal((app.match(/<NativeVideoDiagnosticDialog\b/g) || []).length, 1);
+  assert.equal((app.match(/<OfflineConnectionBanner\b/g) || []).length, 1);
+  assert.match(banner, /SUBIENDO EN SEGUNDO PLANO/);
+  assert.match(dialog, /Diagnóstico del reproductor/);
+  assert.match(offline, /Biblioteca local/);
+  for (const source of [banner, dialog, offline]) {
+    assert.doesNotMatch(source, /\bfetch\(|indexedDB|localStorage|sessionStorage|setInterval|addEventListener/);
+  }
+  assert.equal((app.match(/window\.HavanaNativeDiagnostics\?\.clearReport/g) || []).length, 1);
+  assert.match(app, /nativeVideoContentUrl\(/);
+});

@@ -1,0 +1,98 @@
+import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { recordDiagnosticAction, recordDiagnosticIssue } from '../../services/cloud-diagnostics';
+
+export interface NativeUploadStatus {
+  active: boolean;
+  total: number;
+  current: number;
+  percent: number;
+  sentBytes?: number;
+  totalBytes?: number;
+  text: string;
+  completed?: boolean;
+  error?: string | null;
+}
+
+/**
+ * Single native bridge status observer, used by the existing App coordinator.
+ * Keeps its original 1s polling, event handlers, first-poll baseline and
+ * per-completed-file catalog refresh. No Android or API changes.
+ */
+export default function useNativeUploadStatus(
+  setNativeUploadStatus: Dispatch<SetStateAction<NativeUploadStatus | null>>,
+  nativeUploadProgressRef: RefObject<{ current: number; completed: boolean } | null>,
+  loadPrivateData: () => Promise<unknown>,
+): void {
+  useEffect(() => {
+    if (!window.HavanaNativeUploads?.isAvailable?.()) return;
+
+    const readNativeStatus = () => {
+      try {
+        const raw = window.HavanaNativeUploads?.getStatus?.();
+        if (!raw) return;
+        const status = JSON.parse(raw) as NativeUploadStatus;
+        const previous = nativeUploadProgressRef.current;
+
+        setNativeUploadStatus(status);
+
+        // The native worker registers each file as soon as that file finishes.
+        // Refresh the gallery when the worker advances to the next file so
+        // completed photos/videos appear without leaving the current folder.
+        const advancedToNextFile = status.active
+          && status.current > 1
+          && (previous === null || status.current > previous.current);
+        // First poll after reopening can report an OLD completed native batch.
+        // Establish that status as a baseline, never count it as a fresh upload
+        // or launch a second catalog refresh beside the startup auth refresh.
+        const batchJustCompleted = status.completed
+          && previous !== null && previous.completed !== true;
+        if (batchJustCompleted) {
+          recordDiagnosticAction(status.error ? 'uploadNativeError' : 'uploadNativeDone');
+          if (status.error) recordDiagnosticIssue('Subida Android', 'Error Android');
+        }
+
+        nativeUploadProgressRef.current = {
+          current: status.current,
+          completed: Boolean(status.completed),
+        };
+
+        if (advancedToNextFile || batchJustCompleted) {
+          void loadPrivateData();
+        }
+      } catch {
+        // Native status is best-effort; the web app continues to work without it.
+      }
+    };
+
+    readNativeStatus();
+    const timer = window.setInterval(readNativeStatus, 1000);
+
+    const handleNativeStatus = () => {
+      readNativeStatus();
+    };
+
+    // Android can dispatch duplicate visible events on a single resume.
+    // Suppress only a duplicate event within 2 seconds; all explicit,
+    // upload-completion, login and remote-operation catalog reads remain intact.
+    let lastVisibleCatalogRefreshAt = 0;
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        readNativeStatus();
+        const now = Date.now();
+        if (now - lastVisibleCatalogRefreshAt < 2_000) return;
+        lastVisibleCatalogRefreshAt = now;
+        void loadPrivateData();
+      }
+    };
+
+    window.addEventListener('hn-native-upload-status', handleNativeStatus);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('hn-native-upload-status', handleNativeStatus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [loadPrivateData]);
+
+}

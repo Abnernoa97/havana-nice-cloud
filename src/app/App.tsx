@@ -6,6 +6,10 @@ import AiModuleAnalyzeButton from '../features/ai/AiModuleAnalyzeButton';
 import AiThumbnailImage from '../features/ai/AiThumbnailImage';
 import { runWebUploadBatch } from '../features/media/runWebUploadBatch';
 import { runMediaDownloads } from '../features/media/runMediaDownloads';
+import useNativeUploadStatus, { type NativeUploadStatus } from '../features/media/useNativeUploadStatus';
+import NativeUploadBanner from '../features/media/NativeUploadBanner';
+import NativeVideoDiagnosticDialog from '../features/media/NativeVideoDiagnosticDialog';
+import OfflineConnectionBanner from '../features/offline/OfflineConnectionBanner';
 import { previewMediaMove, reconcileMediaRecords } from '../features/media/media-move';
 import CloudflareUsage from '../features/profile/CloudflareUsage';
 import { formatFileSize, formatReclaimableSpace, toggleSelectedKey } from '../services/media-utilities';
@@ -92,17 +96,6 @@ import {
   type OfflineSnapshot,
 } from '../features/offline/engine';
 
-interface NativeUploadStatus {
-  active: boolean;
-  total: number;
-  current: number;
-  percent: number;
-  sentBytes?: number;
-  totalBytes?: number;
-  text: string;
-  completed?: boolean;
-  error?: string | null;
-}
 
 declare global {
   interface Window {
@@ -1618,77 +1611,7 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', handleQuotaVisibility);
   }, [auth?.authenticated, googleAccounts.length, refreshStorageQuotas]);
 
-  useEffect(() => {
-    if (!window.HavanaNativeUploads?.isAvailable?.()) return;
-
-    const readNativeStatus = () => {
-      try {
-        const raw = window.HavanaNativeUploads?.getStatus?.();
-        if (!raw) return;
-        const status = JSON.parse(raw) as NativeUploadStatus;
-        const previous = nativeUploadProgressRef.current;
-
-        setNativeUploadStatus(status);
-
-        // The native worker registers each file as soon as that file finishes.
-        // Refresh the gallery when the worker advances to the next file so
-        // completed photos/videos appear without leaving the current folder.
-        const advancedToNextFile = status.active
-          && status.current > 1
-          && (previous === null || status.current > previous.current);
-        // First poll after reopening can report an OLD completed native batch.
-        // Establish that status as a baseline, never count it as a fresh upload
-        // or launch a second catalog refresh beside the startup auth refresh.
-        const batchJustCompleted = status.completed
-          && previous !== null && previous.completed !== true;
-        if (batchJustCompleted) {
-          recordDiagnosticAction(status.error ? 'uploadNativeError' : 'uploadNativeDone');
-          if (status.error) recordDiagnosticIssue('Subida Android', 'Error Android');
-        }
-
-        nativeUploadProgressRef.current = {
-          current: status.current,
-          completed: Boolean(status.completed),
-        };
-
-        if (advancedToNextFile || batchJustCompleted) {
-          void loadPrivateData();
-        }
-      } catch {
-        // Native status is best-effort; the web app continues to work without it.
-      }
-    };
-
-    readNativeStatus();
-    const timer = window.setInterval(readNativeStatus, 1000);
-
-    const handleNativeStatus = () => {
-      readNativeStatus();
-    };
-
-    // Android can dispatch duplicate visible events on a single resume.
-    // Suppress only a duplicate event within 2 seconds; all explicit,
-    // upload-completion, login and remote-operation catalog reads remain intact.
-    let lastVisibleCatalogRefreshAt = 0;
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        readNativeStatus();
-        const now = Date.now();
-        if (now - lastVisibleCatalogRefreshAt < 2_000) return;
-        lastVisibleCatalogRefreshAt = now;
-        void loadPrivateData();
-      }
-    };
-
-    window.addEventListener('hn-native-upload-status', handleNativeStatus);
-    document.addEventListener('visibilitychange', handleVisibility);
-
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('hn-native-upload-status', handleNativeStatus);
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
-  }, [loadPrivateData]);
+  useNativeUploadStatus(setNativeUploadStatus, nativeUploadProgressRef, loadPrivateData);
 
   // Only recompute and sort quality flags when their source data changes,
   // never for every button press, panel transition or progress message.
@@ -3570,51 +3493,13 @@ export default function App() {
 
   return (
     <main className={`shell cloudBrowser minimalCloud ${currentFolder ? 'galleryInsideAlbum' : 'galleryAlbumsRoot'} ${selectedMediaKeys.length ? 'selectionMode' : ''}`}>
-      {nativeVideoDiagnostic && (
-        <div className="videoDiagnosticBackdrop" role="dialog" aria-modal="true" aria-label="Diagnóstico del reproductor">
-          <div className="videoDiagnosticSheet">
-            <div className="videoDiagnosticHandle" aria-hidden="true" />
-            <div className="videoDiagnosticHeader">
-              <div>
-                <strong>Diagnóstico del reproductor</strong>
-                <small>Android detectó información útil del último cierre.</small>
-              </div>
-            </div>
-            <pre>{nativeVideoDiagnostic}</pre>
-            <div className="videoDiagnosticActions">
-              <button onClick={() => void copyNativeVideoDiagnostic()}>COPIAR</button>
-              <button onClick={dismissNativeVideoDiagnostic}>OCULTAR</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {nativeUploadStatus?.active && (
-        <div className="nativeUploadBar" role="status" aria-live="polite">
-          <div>
-            <b>SUBIENDO EN SEGUNDO PLANO</b>
-            <span>
-              {nativeUploadStatus.text}
-              {nativeUploadStatus.totalBytes
-                ? ` · ${formatFileSize(nativeUploadStatus.sentBytes ?? 0)} de ${formatFileSize(nativeUploadStatus.totalBytes)}`
-                : ''}
-            </span>
-          </div>
-          <strong>{nativeUploadStatus.percent}%</strong>
-        </div>
-      )}
-
-      {nativeUploadStatus?.error && !nativeUploadStatus.active && (
-        <CloudStatus variant="error">{nativeUploadStatus.error}</CloudStatus>
-      )}
-      {offlineMode && (
-        <CloudStatus variant="success">
-          Biblioteca local · mostrando fotos guardadas mientras se recupera el acceso a HAVANA CLOUD
-          {offlineConnectionInfo && (
-            <small style={{display:'block', marginTop:6}} role="status">Conexión privada: {offlineConnectionInfo}</small>
-          )}
-        </CloudStatus>
-      )}
+      <NativeVideoDiagnosticDialog
+        report={nativeVideoDiagnostic}
+        onCopy={() => void copyNativeVideoDiagnostic()}
+        onDismiss={dismissNativeVideoDiagnostic}
+      />
+      <NativeUploadBanner status={nativeUploadStatus} />
+      <OfflineConnectionBanner offlineMode={offlineMode} info={offlineConnectionInfo} />
 
       {oauthMessage === 'connected' && (
         <CloudStatus variant="success">Google Drive conectado · preparando tus fotos y videos…</CloudStatus>
