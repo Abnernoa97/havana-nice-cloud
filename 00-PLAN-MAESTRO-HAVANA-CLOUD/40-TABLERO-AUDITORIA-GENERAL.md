@@ -169,3 +169,15 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 - **2026-11-04:** inventario de siete capas de caché agregado al [documento de entrada](00-LEER-PRIMERO.md).
 
 **Siguiente acción operativa: #20 (QA visual One UI), #15 (retención de copias en teléfonos), #25 (nativo Android 1.1.13), #28 (métricas reales), #29 (QA completa), #30 (cierre y publicación). Avance 24/30 (80 %). Producción VERIFICADA Worker 568, rollback 564. Ningún corte 30/30 debe publicarse sin las pruebas reales pendientes.**
+
+
+## Auditoría integral de duplicados · Lote 02 (en ejecución)
+
+**Estado: 1/10 mejoras de este sublote verificadas.** Este contador técnico no incrementa los **24/30** del plan general ni adelanta la publicación de **30/30**. No se modifica producción ni la APK 1.1.13 por este registro.
+
+| Nº | Área | Estado y evidencia |
+|---:|---|---|
+| 01 | Tres acciones de análisis de IA | ✅ **Consolidadas sin cambiar comportamiento.** Los tres botones de Duplicados, Similares y Calidad compartían el mismo árbol DOM y la gestión de propagación del clic. Ahora usan un único [AiModuleAnalyzeButton](../src/features/ai/AiModuleAnalyzeButton.tsx), con el análisis, la etiqueta y el bloqueo por subida aún controlados por App. Se quitaron 20 líneas netas de App (6205 → 6185), se añadió [prueba de propiedad](../tests/ai-module-analyze-ownership.test.mjs) ejecutada en CI y no se tocaron CSS, Worker, Android, SW ni almacenamiento. [Commit f5634c3](https://github.com/Abnernoa97/havana-nice-cloud/commit/f5634c357d6a07c77ea39a341cdb016e6cca6deb), [CI 41960874434](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41960874434): **2/2 SUCCESS, 124/124 pruebas de aplicación y 131/131 extendidas**. |
+| 02–10 | Verificaciones siguientes | ⬜ Sin marcar ni inventar equivalencias; cualquier código efectivamente repetido deberá conservar prueba de paridad antes de consolidarse. |
+
+**Frontera vigente:** Cloudflare Worker 568 sigue productivo al 100 %, rollback 564; las seis acciones generales pendientes (#15, #20, #25, #28, #29, #30) requieren datos físicos o compuertas explícitas antes de su cierre. No afirmar que CI sustituye QA real.
