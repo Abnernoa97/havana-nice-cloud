@@ -785,9 +785,22 @@ test('global browser listeners are paired in the SAME source owner', () => {
       subscriptions.set(key, current);
     }
     for (const [event, counts] of subscriptions) {
-      if (counts.add !== counts.remove) {
-        unbalanced.push(path.slice(root.length + 1) + ' ' + event + ' ' + JSON.stringify(counts));
+      if (counts.add === counts.remove) continue;
+      const owner = path.slice(root.length + 1);
+      // Two deliberate app-lifetime subscriptions are not React effect leaks:
+      // the single bootstrap load event and a guarded one-time AI flush.
+      if (owner === 'src/app/main.tsx' && event === 'window:load' &&
+          counts.add === 1 && counts.remove === 0) {
+        assert.match(source, /navigator\.serviceWorker\.register\('\/sw\.js'\)/);
+        continue;
       }
+      if (owner === 'src/features/ai/fingerprint-cache.ts' && event === 'window:pagehide' &&
+          counts.add === 1 && counts.remove === 0) {
+        assert.match(source, /if \(!aiCachePagehideRegistered\) \{/);
+        assert.match(source, /aiCachePagehideRegistered = true;/);
+        continue;
+      }
+      unbalanced.push(owner + ' ' + event + ' ' + JSON.stringify(counts));
     }
   }
   assert.deepEqual(unbalanced, [], 'No new orphaned global listener or parallel event engine');
