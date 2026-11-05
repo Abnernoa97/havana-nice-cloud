@@ -36,7 +36,8 @@ const main=readFileSync('src/app/App.tsx','utf8');
 const entry=main.indexOf('async function synchronizeOfflinePhotos(automatic = false)');
 const exit=main.indexOf('function queueOfflinePhotoSync(automatic = false)',entry);
 assert(entry!==-1 && exit>entry,'the original Smart Offline Sync entrypoint must remain');
-const flow=main.slice(entry,exit);
+const flow=readFileSync('src/features/offline/runPhotoSync.ts','utf8');
+assert(main.slice(entry,exit).includes('runPhotoSync(automatic, {'), 'original App entry delegates to Offline owner');
 assert(flow.includes('const liveItems = await loadPrivateData();'), 'remote authoritative catalog must be checked first');
 assert(flow.indexOf('const liveItems = await loadPrivateData();') <
   flow.indexOf('const currentLocal = await offlineProgress(liveItems)'),
