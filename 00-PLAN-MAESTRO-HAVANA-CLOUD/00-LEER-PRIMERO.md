@@ -4,7 +4,7 @@
 
 **Decisión definitiva:** retirado el antiguo enlace reservado para otra aplicación. Sin panel, ruta, módulo backend ni hoja CSS. No reconstruirlo ni ofrecerlo como pendiente. La nube personal, Google Drive, Durable Object de cuentas, Offline y Android 1.1.13 permanecen independientes e intactos.
 
-**Tablero ÚNICO de la auditoría general (avance visual y checklist):** [40 · 30 acciones de depuración](40-TABLERO-AUDITORIA-GENERAL.md). **20/30 acciones verificadas; 10 abiertas al 2026-11-04. Segundo corte 20/30 PUBLICADO como Worker 568; primero 10/30 fue Worker 564.** Cada cierre se actualiza ahí con evidencia. Este porcentaje es del checklist, no la calidad total de la aplicación.
+**Tablero ÚNICO de la auditoría general (avance visual y checklist):** [40 · 30 acciones de depuración](40-TABLERO-AUDITORIA-GENERAL.md). **24/30 acciones verificadas; 6 abiertas al 2026-11-04. Último corte PUBLICADO: 20/30 como Worker 568, con rollback 564; el corte 30/30 espera QA física y métricas reales.** Cada cierre se actualiza ahí con evidencia. Este porcentaje es del checklist, no la calidad total de la aplicación.
 
 **Plan activo de arquitectura:** [27](27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md). Los registros posteriores al separador son historia, no instrucciones de reactivación.
 
