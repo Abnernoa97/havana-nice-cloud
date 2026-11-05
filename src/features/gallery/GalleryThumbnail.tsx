@@ -15,10 +15,12 @@ export default function GalleryThumbnail({
   item,
   localMode,
   authenticatedItem,
+  priority = false,
 }: {
   item: MediaRecord;
   localMode: LocalThumbnailPermission;
   authenticatedItem?: MediaRecord;
+  priority?: boolean;
 }) {
   const isVideo = item.mimeType.startsWith('video/');
   const [attempt, setAttempt] = useState(0);
@@ -103,7 +105,7 @@ export default function GalleryThumbnail({
     ? localResult.url : undefined;
   // undefined = wait for nearby local verification; null = verified miss.
   // Never start a remote image request before this lookup has finished.
-  const src = localMode === 'pending' && !isVideo ? undefined
+  const src = localMode === 'pending' ? undefined
     : !canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc;
 
@@ -143,11 +145,12 @@ export default function GalleryThumbnail({
   return (
     <img
       ref={imageRef}
-      className={`galleryThumbImage ${ready ? 'is-ready' : 'is-pending'}`}
+      className={`galleryThumbImage ${isVideo ? 'is-video ' : ''}${ready ? 'is-ready' : 'is-pending'}`}
       src={src}
       alt=""
       aria-hidden="true"
-      loading="lazy"
+      loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : 'auto'}
       decoding="async"
       draggable={false}
       onLoad={() => {

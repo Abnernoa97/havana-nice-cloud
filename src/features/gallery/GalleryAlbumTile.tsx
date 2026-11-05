@@ -7,6 +7,7 @@ import type { FolderRecord } from '../../services/folder-types';
 export default function GalleryAlbumTile({
   folder,
   previewMedia,
+  firstCoverPriority,
   albumMediaCount,
   nestedFolders,
   isDraggingSource,
@@ -24,6 +25,7 @@ export default function GalleryAlbumTile({
 }: {
   folder: FolderRecord;
   previewMedia: MediaRecord[];
+  firstCoverPriority: boolean;
   albumMediaCount: number;
   nestedFolders: number;
   isDraggingSource: boolean;
@@ -60,12 +62,13 @@ export default function GalleryAlbumTile({
         aria-hidden="true"
       >
         {previewMedia.length ? (
-          previewMedia.map((preview) => (
+          previewMedia.map((preview, coverIndex) => (
             <GalleryThumbnail
               localMode={localMode}
               authenticatedItem={authenticatedCatalog?.get(preview.key)}
               key={preview.key}
               item={preview}
+              priority={firstCoverPriority && coverIndex === 0}
             />
           ))
         ) : (

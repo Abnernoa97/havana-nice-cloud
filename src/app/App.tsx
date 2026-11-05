@@ -1471,6 +1471,27 @@ export default function App() {
 
   useEffect(() => {
     void (async () => {
+      // Begin the online session check before waiting on IndexedDB catalog
+      // hydration. Its result is consumed through the same existing auth
+      // gate; no thumbnail, profile or private API access is granted early.
+      const requestInitialSession = async (): Promise<AuthStatus> => {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 9000);
+        try {
+          const response = await fetch('/api/auth/status', {
+            credentials: 'same-origin', signal: controller.signal,
+          });
+          if (!response.ok) throw Error('session_check_failed');
+          return await response.json() as AuthStatus;
+        } finally { window.clearTimeout(timeout); }
+      };
+      // Resolve rejection into a result so IndexedDB completion cannot
+      // produce an unhandled promise rejection before we consume the check.
+      const onlineSessionCheck = navigator.onLine
+        ? requestInitialSession().then(
+          status => ({ok: true as const, status}),
+          error => ({ok: false as const, error}),
+        ) : null;
       // Render the already verified phone catalog IMMEDIATELY, whether
       // Android reports Wi-Fi or not. Authentication is then checked silently.
       // Nothing here downloads photos or turns on offline storage for opt-outs.
@@ -1480,15 +1501,16 @@ export default function App() {
       const cached = previous?.data;
       if (cached && hasReadableCatalogShape(cached)) {
         liveCatalogRef.current = previous;
-        // Start the genuine local receipt/cache-key scan during session
-        // verification, instead of waiting for Profile to be opened.
-        // Nothing is rendered from this read before authentication.
-        void prewarmOfflineCopyInventory().catch(() => undefined);
-        // The verified offline snapshot only exists for explicit opt-in.
-        // Load the existing setting before first gallery render, so cached
-        // images are considered immediately after online authentication.
-        const existingOfflinePrefs = await offlineSettings().catch(() => null);
-        if (existingOfflinePrefs) setOfflinePrefs(existingOfflinePrefs);
+        // The saved catalog is allowed only under the existing opt-in and
+        // authentication rules. Don't block the ONLINE first gallery paint
+        // on Offline settings or a scan of thousands of cache keys.
+        const offlinePrefsRead = offlineSettings().catch(() => null);
+        if (navigator.onLine) {
+          void offlinePrefsRead.then(prefs => { if (prefs) setOfflinePrefs(prefs); });
+        } else {
+          const prefs = await offlinePrefsRead;
+          if (prefs) setOfflinePrefs(prefs);
+        }
         // Withhold online thumbnail requests while restoring an existing
         // offline catalog; the server still must confirm session/canonical
         // catalog before a local-first image can be exposed.
@@ -1502,16 +1524,12 @@ export default function App() {
         if (!navigator.onLine) return;
       }
       try {
-        const controller = new AbortController();
-        const timeout = window.setTimeout(()=>controller.abort(), 9000);
-        let status: AuthStatus;
-        try {
-          const response = await fetch('/api/auth/status', {
-            credentials: 'same-origin', signal: controller.signal,
-          });
-          if (!response.ok) throw Error('session_check_failed');
-          status = await response.json() as AuthStatus;
-        } finally { window.clearTimeout(timeout); }
+        const sessionCheck = await (onlineSessionCheck ?? requestInitialSession().then(
+          status => ({ok: true as const, status}),
+          error => ({ok: false as const, error}),
+        ));
+        if (!sessionCheck.ok) throw sessionCheck.error;
+        const status = sessionCheck.status;
 
         if (status.authenticated) {
           setAuth(status);
@@ -3296,13 +3314,22 @@ export default function App() {
 
   useEffect(() => {
     if (!auth?.authenticated) return;
-    // Re-read local verified receipts when the bootstrap (or a saved catalog)
-    // hydrates mediaItems after authentication. The previous effect only
-    // depended on the Profile screen, so its startup scan against [] could
-    // remain displayed as 0 / 3054 until another navigation/manual sync.
-    // Cache Storage is the authority: this does not call the cloud or sync.
-    void refreshOfflineOverview(mediaItems);
-  }, [auth?.authenticated, showStorageInfo, mediaItems, refreshOfflineOverview]);
+    // Gallery-first startup: do not let a 6,000+ key physical Offline scan
+    // compete with the first online album covers and video thumbnails.
+    // Profile requests an immediate real scan; airplane mode retains the
+    // existing local-first behavior. An unchanged catalog is checked idle.
+    const check = () => { void refreshOfflineOverview(mediaItems); };
+    if (showStorageInfo || offlineMode) {
+      check();
+      return;
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const handle = window.requestIdleCallback(check, {timeout: 4000});
+      return () => window.cancelIdleCallback(handle);
+    }
+    const handle = window.setTimeout(check, 1800);
+    return () => window.clearTimeout(handle);
+  }, [auth?.authenticated, showStorageInfo, mediaItems, offlineMode, refreshOfflineOverview]);
 
   useEffect(() => {
     if (!auth?.authenticated || offlineMode || !offlinePrefs?.enabled || !offlinePrefs.autoWifi) return;

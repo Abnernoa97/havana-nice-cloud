@@ -55,7 +55,9 @@ const offlineRuntime = read('src/features/offline/useOfflineRuntimeState.ts');
 const offlineProfile = read('src/features/offline/OfflineProfileSection.tsx');
 
 test('Smart Offline Sync: cold start rechecks actual local counters when catalog items arrive', () => {
-  assert.match(app, /\[auth\?\.authenticated, showStorageInfo, mediaItems, refreshOfflineOverview\]/);
+  assert.match(app, /\[auth\?\.authenticated, showStorageInfo, mediaItems, offlineMode, refreshOfflineOverview\]/);
+  assert.match(app, /window\.requestIdleCallback\(check, \{timeout: 4000\}\)/);
+  assert.match(app, /if \(showStorageInfo \|\| offlineMode\)/);
   assert.match(offlineRuntime, /const readId = \+\+offlineOverviewReadRef\.current/);
   assert.match(offlineRuntime, /readId !== offlineOverviewReadRef\.current/);
   assert.match(offlineRuntime, /offlineProgressFromInventory\(items, settings, inventory\)/);

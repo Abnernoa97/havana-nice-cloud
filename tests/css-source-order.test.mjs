@@ -176,6 +176,16 @@ function historicalTrashFilePlaceholderCss(source) {
   return source.slice(0,index);
 }
 
+// Compare the approved original CSS source, excluding only the new visual
+// video placeholder background which is shipped in production.
+function historicalGalleryFirstPaintCss(source) {
+  const marker = "\n/* HAVANA CLOUD · GALLERY FIRST PAINT — VIDEO POSTER FALLBACK */";
+  const at = source.indexOf(marker);
+  assert.ok(at > 0, 'One gallery-first video placeholder CSS block');
+  assert.equal(source.indexOf(marker, at + 1), -1);
+  return source.slice(0,at);
+}
+
 // Historical source comparison only: Drive previously declared a gray error
 // fallback that lost to the subsequent red .hnDriveSetupError color.
 function historicalDriveErrorColor(source) {
@@ -580,6 +590,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     if (path === 'src/styles/drive/setup.css') segment = historicalDriveErrorColor(historicalDriveManualStep(segment));
     if (path === 'src/styles/offline/profile.css') segment = historicOfflineDisclaimer(segment);
     if (path === 'src/styles/trash/gallery-engine.css') segment = historicalTrashFilePlaceholderCss(segment);
+    if (path === 'src/styles/gallery/core.css') segment = historicalGalleryFirstPaintCss(segment);
     if (path === 'src/styles/public/pages.css' || path === 'src/styles/gallery/core.css') segment = restoreSameSelectorFallbacks(path,segment);
     if (path === aiFeatureSegments[0]) segment = restoreCombinedAiReviewFallback(segment);
     if (path === aiFeatureSegments[0]) segment = historicalAiModuleGrid(segment);

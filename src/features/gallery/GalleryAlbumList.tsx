@@ -33,7 +33,7 @@ export default function GalleryAlbumList({
 }) {
   return (
     <>
-      {folders.map((folder) => {
+      {folders.map((folder, albumIndex) => {
         const previewMedia = covers.directCovers.get(folder.key)
           ?? covers.descendantCovers.get(folder.key) ?? [];
         const albumMediaCount = covers.directCounts.get(folder.key) ?? 0;
@@ -43,6 +43,7 @@ export default function GalleryAlbumList({
             key={folder.key}
             folder={folder}
             previewMedia={previewMedia}
+            firstCoverPriority={albumIndex < 3}
             albumMediaCount={albumMediaCount}
             nestedFolders={nestedFolders}
             isDraggingSource={draggingFolderKey === folder.key}
