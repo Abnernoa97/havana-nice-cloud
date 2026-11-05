@@ -8,7 +8,7 @@ import { runWebUploadBatch } from '../features/media/runWebUploadBatch';
 import { runMediaDownloads } from '../features/media/runMediaDownloads';
 import { previewMediaMove, reconcileMediaRecords } from '../features/media/media-move';
 import CloudflareUsage from '../features/profile/CloudflareUsage';
-import { formatFileSize, formatReclaimableSpace, toggleSelectedKey, validateMediaMutationBatch } from '../services/media-utilities';
+import { formatFileSize, formatReclaimableSpace, toggleSelectedKey } from '../services/media-utilities';
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
@@ -52,6 +52,7 @@ import TrashViewer from '../features/trash/TrashViewer';
 import TrashPermanentSheet from '../features/trash/TrashPermanentSheet';
 import useTrashState from '../features/trash/useTrashState';
 import { prependMissingTrashItems } from '../features/trash/prependMissingTrashItems';
+import { runQueuedMediaTrashWrites, runTrashRestoreWrites, runConfirmedTrashDeleteWrites } from '../features/trash/runTrashMutations';
 import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
 import { ProfileHeader } from '../features/profile/ProfileHeader';
 import { ProfileStorageCard } from '../features/profile/ProfileStorageCard';
@@ -800,47 +801,7 @@ export default function App() {
       const success: string[] = [];
       const failures: Array<{ key: string; error: string }> = [];
       try {
-        for (let offset = 0; offset < uniqueKeys.length; offset += 25) {
-          const chunk = uniqueKeys.slice(offset, offset + 25);
-          // A lost network response must not hold the serial queue forever.
-          // On timeout the result remains unconfirmed and will be reconciled.
-          const controller = new AbortController();
-          const timeoutId = window.setTimeout(() => controller.abort(), 30_000);
-          let response: Response | null = null;
-          try {
-            response = await fetch('/api/media/delete', {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ keys: chunk }),
-              signal: controller.signal,
-            }).catch(() => null);
-          } finally {
-            window.clearTimeout(timeoutId);
-          }
-
-          if (!response?.ok) {
-            chunk.forEach((key) => failures.push({ key, error: 'delete_request_failed' }));
-            continue;
-          }
-
-          const result = validateMediaMutationBatch(
-            await response.json().catch(() => null),
-            chunk,
-            'trashedKeys',
-          );
-          success.push(...result.succeeded);
-          failures.push(...result.failed);
-        }
-      } catch (error) {
-        // Network or decoding failures must never make a queued job vanish.
-        const processed = new Set([...success, ...failures.map((item) => item.key)]);
-        uniqueKeys.filter((key) => !processed.has(key)).forEach((key) => {
-          failures.push({
-            key,
-            error: error instanceof Error ? error.message : 'background_trash_failed',
-          });
-        });
+        await runQueuedMediaTrashWrites(uniqueKeys, success, failures);
       } finally {
         // Invalidate reads started while Drive was still accepting the delete.
         // A late /api/bootstrap response must never resurrect a completed job.
@@ -2946,48 +2907,7 @@ export default function App() {
     const failures: Array<{ key: string; error: string }> = [];
 
     try {
-      for (let index = 0; index < uniqueKeys.length; index += 25) {
-        const chunk = uniqueKeys.slice(index, index + 25);
-        const response = await postCloudMutation('/api/trash/restore', { keys: chunk }).catch(() => null);
-
-        if (!response?.ok) {
-          chunk.forEach((key) => failures.push({ key, error: 'restore_failed' }));
-          continue;
-        }
-
-        const data = await response.json().catch(() => null) as {
-          restored?: MediaRecord[];
-          failed?: Array<{ key: string; error: string }>;
-        } | null;
-
-        if (
-          !data ||
-          !Array.isArray(data.restored) ||
-          !Array.isArray(data.failed) ||
-          data.restored.some((item) => !item || !chunk.includes(item.key)) ||
-          data.failed.some((item) => !item || !chunk.includes(item.key))
-        ) {
-          chunk.forEach((key) => failures.push({ key, error: 'unconfirmed_restore' }));
-          continue;
-        }
-
-        const confirmed = new Set<string>();
-        data.restored.forEach((item) => {
-          if (!confirmed.has(item.key)) {
-            restoredItems.push(item);
-            confirmed.add(item.key);
-          }
-        });
-        data.failed.forEach((item) => {
-          if (!confirmed.has(item.key)) {
-            failures.push(item);
-            confirmed.add(item.key);
-          }
-        });
-        chunk.filter((key) => !confirmed.has(key)).forEach((key) => {
-          failures.push({ key, error: 'unconfirmed_restore' });
-        });
-      }
+      await runTrashRestoreWrites(uniqueKeys, restoredItems, failures);
 
       const restoredMap = new Map(restoredItems.map((item) => [item.key, item]));
       const failedKeys = new Set(failures.map((entry) => entry.key));
@@ -3050,21 +2970,9 @@ export default function App() {
     const failures: Array<{ key: string; error: string }> = [];
 
     try {
-      for (let index = 0; index < uniqueKeys.length; index += 25) {
-        const chunk = uniqueKeys.slice(index, index + 25);
-        const response = await postCloudMutation('/api/trash/delete', { keys: chunk }).catch(() => null);
+      await runConfirmedTrashDeleteWrites(uniqueKeys, deletedKeys, failures);
 
-        if (!response?.ok) {
-          chunk.forEach((key) => failures.push({ key, error: 'delete_failed' }));
-          continue;
-        }
-
-        const result = validateMediaMutationBatch(await response.json().catch(() => null), chunk, 'deletedKeys');
-        deletedKeys.push(...result.succeeded);
-        failures.push(...result.failed);
-      }
-
-      // This path is NEVER triggered by an optimistic UI delete, a failed
+            // This path is NEVER triggered by an optimistic UI delete, a failed
       // request, or moving a photo to Papelera. It uses only confirmed keys
       // and checks the locally saved account/version before removing bytes.
       if (deletedKeys.length) {
