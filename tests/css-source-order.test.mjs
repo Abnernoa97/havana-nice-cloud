@@ -163,6 +163,14 @@ function historicOfflineDisclaimer(css) {
   return css.replace(current, former).replace(beforeNote, beforeNote + ".hnOfflineDisclaimer { display: block; }\n");
 }
 
+function historicalTrashFilePlaceholderCss(source) {
+  const marker = "\n/* HAVANA CLOUD · PAPELERA 006 — ARCHIVOS SIN VISTA PREVIA */";
+  const index = source.indexOf(marker);
+  assert.ok(index > 0, 'One appended Trash document style block');
+  assert.equal(source.indexOf(marker, index + 1), -1);
+  return source.slice(0,index);
+}
+
 // Historical source comparison only: Drive previously declared a gray error
 // fallback that lost to the subsequent red .hnDriveSetupError color.
 function historicalDriveErrorColor(source) {
@@ -566,6 +574,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     if (path === 'src/styles/media/details.css') segment = historicalMediaDetailsFallbacks(segment);
     if (path === 'src/styles/drive/setup.css') segment = historicalDriveErrorColor(historicalDriveManualStep(segment));
     if (path === 'src/styles/offline/profile.css') segment = historicOfflineDisclaimer(segment);
+    if (path === 'src/styles/trash/gallery-engine.css') segment = historicalTrashFilePlaceholderCss(segment);
     if (path === 'src/styles/public/pages.css' || path === 'src/styles/gallery/core.css') segment = restoreSameSelectorFallbacks(path,segment);
     if (path === aiFeatureSegments[0]) segment = restoreCombinedAiReviewFallback(segment);
     if (path === aiFeatureSegments[0]) segment = historicalAiModuleGrid(segment);
@@ -1108,7 +1117,8 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
       p === 'src/styles/gallery/core.css' ? historicMediaPreviewOverflow(restoreSameSelectorFallbacks(p,read(p))) :
       p === 'src/styles/ai/review-large-media.css' ? restoreSameSelectorFallbacks(p,read(p)) :
       p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() :
-      (p === 'src/styles/trash/core.css' ? historicProfileTrashSource(p) : read(p)))).join('');
+      (p === 'src/styles/trash/core.css' ? historicProfileTrashSource(p) :
+      p === 'src/styles/trash/gallery-engine.css' ? historicalTrashFilePlaceholderCss(read(p)) : read(p)))).join('');
     assert.equal(fnv64(actual), pkg.hash, pkg.name + ': no declarations, order or media scopes may drift during file separation');
   }
   assert.match(read('src/styles/media/media-thumbnails.css'), /\.mediaOpenButton/);

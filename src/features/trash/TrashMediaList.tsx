@@ -1,5 +1,6 @@
 import type { ComponentType, PointerEventHandler, PointerEvent as ReactPointerEvent, TouchEventHandler } from 'react';
 import { formatFileSize } from '../../services/media-utilities';
+import TrashFilePlaceholder, { isTrashFileWithoutImagePreview } from './TrashFilePlaceholder';
 import type { LocalThumbnailPermission, MediaRecord } from '../../services/media-types';
 
 /** Single trash gallery list. Keep back/history and selection decision in App. */
@@ -33,6 +34,7 @@ export default function TrashMediaList({
     >
       {trashItems.map((item) => {
         const isVideo = item.mimeType.startsWith('video/');
+        const isFile = isTrashFileWithoutImagePreview(item);
         const selected = trashSelectedKeys.includes(item.key);
         return (
           <article className={`contentTile mediaTile ${selected ? 'selected' : ''}`} key={item.key}>
@@ -45,9 +47,11 @@ export default function TrashMediaList({
               onPointerLeave={onPointerEnd}
               onContextMenu={(event) => { event.preventDefault(); onContextSelect(item.key, selected); }}
               onClick={() => onOpenOrSelect(item.key)}
-              aria-label={isVideo ? `Abrir video ${item.name}` : `Abrir foto ${item.name}`}
+              aria-label={isVideo ? `Abrir video ${item.name}` : isFile ? `Abrir archivo ${item.name}` : `Abrir foto ${item.name}`}
             >
-              <Thumbnail localMode={localMode} authenticatedItem={authenticatedCatalog?.get(item.key)} item={item} />
+              {isFile
+                ? <TrashFilePlaceholder item={item} />
+                : <Thumbnail localMode={localMode} authenticatedItem={authenticatedCatalog?.get(item.key)} item={item} />}
               {isVideo && <span className="videoThumbPlay" aria-hidden="true">▶</span>}
               {selected && <span className="gallerySelectionMark" aria-hidden="true">✓</span>}
             </button>
