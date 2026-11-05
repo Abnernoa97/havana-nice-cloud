@@ -175,6 +175,11 @@ function sampleHTML() {
     viewerImageFit: cssValue('#qa-photo-plain .viewerImage', 'objectFit'),
     viewerOverlayPosition: cssValue('.viewerTopBar', 'position'),
     viewerOverlayZIndex: cssValue('.viewerTopBar', 'zIndex'),
+    viewerTopBarMinHeight: cssValue('.viewerTopBar', 'minHeight'),
+    viewerCloseWidth: cssValue('.viewerClose', 'width'),
+    viewerCloseHeight: cssValue('.viewerClose', 'height'),
+    viewerTimelineBottom: cssValue('.viewerTimeline', 'bottom'),
+    viewerTimelineWidth: cssValue('.viewerTimeline', 'width'),
     videoObjectFit: cssValue('#qa-synthetic-video', 'objectFit'),
     videoDisplay: cssValue('#qa-synthetic-video', 'display'),
     videoBackface: cssValue('#qa-synthetic-video', 'backfaceVisibility'),
@@ -279,6 +284,11 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.viewerImageFit, 'contain', name + ': full image remains contained');
   assert.equal(actual.viewerOverlayPosition, 'fixed', name + ': viewer overlay remains fixed');
   assert.equal(actual.viewerOverlayZIndex, '144', name + ': viewer overlay remains above media');
+  assert.equal(actual.viewerTopBarMinHeight, width <= 520 ? '58px' : '64px', name + ': Galaxy top bar responsive min-height');
+  assert.equal(actual.viewerCloseWidth, width <= 520 ? '40px' : '42px', name + ': Galaxy close button width');
+  assert.equal(actual.viewerCloseHeight, width <= 520 ? '40px' : '42px', name + ': Galaxy close button height');
+  assert.equal(actual.viewerTimelineBottom, width <= 520 ? '71px' : '74px', name + ': video timeline safe bottom position');
+  assert.equal(actual.viewerTimelineWidth, width <= 520 ? `${width - 20}px` : '620px', name + ': video timeline horizontal safe width');
   assert.equal(actual.videoObjectFit, 'contain', name + ': native-like web video fits without cropping');
   assert.equal(actual.videoDisplay, 'block', name + ': web video remains visible');
   assert.equal(actual.videoBackface, 'hidden', name + ': video compositor setting preserved');

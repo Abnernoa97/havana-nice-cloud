@@ -155,13 +155,7 @@ button.viewerMediaSurface {
 }
 
 @media (max-width: 520px) {
-  .viewerTopBar {
-    min-height: 52px;
-  }
-
   .viewerClose {
-    width: 34px;
-    height: 34px;
     font-size: 24px;
   }
 
@@ -172,8 +166,6 @@ button.viewerMediaSurface {
   }
 
   .viewerTimeline {
-    bottom: max(8px, env(safe-area-inset-bottom));
-    width: calc(100vw - 20px);
     padding: 7px 9px;
     grid-template-columns: 34px minmax(0, 1fr) 34px;
   }

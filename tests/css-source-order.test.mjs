@@ -199,6 +199,18 @@ function restorePreTokenStyles(path, source) {
   return result;
 }
 
+// Test-only reconstruction of five superseded mobile declarations that the
+// later Gallery viewer !important rules always override in the shipped PWA.
+function historicMobileViewerFallbacks(source) {
+  const currentHead = "@media (max-width: 520px) {\n  .viewerClose {\n    font-size: 24px;";
+  const oldHead = "@media (max-width: 520px) {\n  .viewerTopBar {\n    min-height: 52px;\n  }\n\n  .viewerClose {\n    width: 34px;\n    height: 34px;\n    font-size: 24px;";
+  const currentTimeline = "  .viewerTimeline {\n    padding: 7px 9px;";
+  const oldTimeline = "  .viewerTimeline {\n    bottom: max(8px, env(safe-area-inset-bottom));\n    width: calc(100vw - 20px);\n    padding: 7px 9px;";
+  assert.equal(source.split(currentHead).length, 2, 'viewer mobile close retains font-size and one active owner');
+  assert.equal(source.split(currentTimeline).length, 2, 'viewer timeline retains its own grid/padding');
+  return source.replace(currentHead, oldHead).replace(currentTimeline, oldTimeline);
+}
+
 // Test-only reconstruction of a declaration superseded by the earlier
 // unified-library owner; shipped Gallery CSS never receives this duplicate.
 function historicMediaPreviewOverflow(source) {
@@ -329,6 +341,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       assert.equal(segment.slice(edit.offset + edit.after.length, edit.offset + edit.after.length + edit.postAnchor.length), edit.postAnchor);
       segment = segment.slice(0, edit.offset) + edit.before + segment.slice(edit.offset + edit.after.length);
     }
+    if (path === 'src/styles/media/swipe-viewer.css') segment = historicMobileViewerFallbacks(segment);
     if (path === 'src/styles/gallery/core.css') segment = historicMediaPreviewOverflow(segment);
     if (path === 'src/styles/gallery/proportions.css') segment = reconstructApprovedGalaxyProportions();
     // Preserve the exact pre-consolidation source for the historical approved
@@ -793,6 +806,7 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
   ];
   for (const pkg of packages) {
     const actual = pkg.files.map(p => restorePreTokenStyles(p,
+      p === 'src/styles/media/swipe-viewer.css' ? historicMobileViewerFallbacks(read(p)) :
       p === 'src/styles/gallery/core.css' ? historicMediaPreviewOverflow(read(p)) :
       p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() :
       (p === 'src/styles/trash/core.css' ? historicProfileTrashSource(p) : read(p)))).join('');
@@ -869,6 +883,27 @@ test('Gallery, Profile and Media own their screen-specific CSS without a cross-m
   assert.doesNotMatch(profile, /PROFILE \+ TRASH|\\.galaxyTrashScreen/);
   assert.equal(historicGalleryViewerMotion('src/styles/gallery/one-ui.css').length - gallery.length,
     22);
+});
+
+test('Viewer mobile fallback dimensions are owned only by active Galaxy polish CSS', () => {
+  const base = read('src/styles/media/swipe-viewer.css');
+  const polish = read('src/styles/media/gallery-viewer.css');
+  assert.ok(base.includes('.viewerClose {\\n    font-size: 24px;'.replaceAll('\\n', '\n')),
+    'The original mobile viewer still owns its button typography');
+  assert.ok(base.includes('.viewerTimeline {\\n    padding: 7px 9px;'.replaceAll('\\n', '\n')),
+    'The original mobile viewer still owns timeline grid/padding');
+  assert.ok(!base.includes('min-height: 52px;') &&
+    !base.includes('width: 34px;') && !base.includes('height: 34px;') &&
+    !base.includes('bottom: max(8px, env(safe-area-inset-bottom));'),
+    'Superseded mobile fallback sizes must not reappear');
+  assert.ok(polish.includes('min-height: 58px !important;') &&
+    polish.includes('width: 40px !important;') &&
+    polish.includes('height: 40px !important;') &&
+    polish.includes('bottom: calc(max(7px, env(safe-area-inset-bottom)) + 64px) !important;') &&
+    polish.includes('width: calc(100vw - 20px) !important;'),
+    'The active mobile viewer controls still have one owner');
+  assert.ok(historicMobileViewerFallbacks(base).includes('min-height: 52px;'),
+    'Historical checksum reconstruction remains test-only');
 });
 
 test('Viewer zoom and swipe controls have one canonical CSS rule per state', () => {
