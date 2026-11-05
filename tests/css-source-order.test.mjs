@@ -842,8 +842,8 @@ test('Gallery base omits superseded plus-menu button rules and mobile offsets', 
     'bottom: calc(86px + env(safe-area-inset-bottom)) !important;'
   ]) assert.ok(oneUi.includes(rule), 'One UI must own: ' + rule);
   const old = historicInactivePlusMenuRules(base);
-  assert.ok(old.includes('.fabMenu button:last-child {\\n  border-bottom: 0;\\n}'));
-  assert.ok(old.includes('  .fabMenu {\\n    right: 18px;\\n  }'));
+  assert.ok(old.includes('.fabMenu button:last-child {\n  border-bottom: 0;\n}'));
+  assert.ok(old.includes('  .fabMenu {\n    right: 18px;\n  }'));
 });
 
 test('Plus menu and gallery view menu use one canonical block only for identical button declarations', () => {
