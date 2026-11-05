@@ -1,9 +1,9 @@
 # HAVANA CLOUD · PLAN MAESTRO EXCLUSIVO `src/app/App.tsx` — 80 pasos / 8 publicaciones
 
 **Fecha:** 05-Nov-2026. **Repositorio:** `Abnernoa97/havana-nice-cloud`. **Rama de trabajo y único código de aplicación:** `main`.
-**Referencia inicial de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Fuente validada del corte A:** `59aa4651e9371497cf84df9f43182b00e5cc6134`. **Producción actual:** Worker **616** al 100 % (publicado 2026-11-05 06:18:07 UTC), rollback Worker **614**. Código ejecutable del paquete E: `2cb2c4a78b50017af4ff729bd10c7fd19d4e1ee3`; CI final 171+131 del commit de pruebas `6e5d1d9354c71a847ec3d65a5e4755cfa36b67e9`. Android instalado **1.1.13** NO se modifica.
+**Referencia inicial de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Fuente validada del corte A:** `59aa4651e9371497cf84df9f43182b00e5cc6134`. **Producción actual:** Worker **619** al 100 % (publicado 2026-11-05 06:37:55 UTC), rollback Worker **616**. Fuente ejecutable paquete F `0146d25cdd1a36964caa87e89e2c1ac83875e052`; CI final aprobada del commit de tests `1da51e8165ffec8ad232f472a9f63b036f6c7cce`. Android instalado **1.1.13** NO se modifica.
 
-> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `50/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
+> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `60/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
 
 ## 1. Radiografía comprobada del archivo original
 
@@ -64,7 +64,7 @@ src/
 
 ## 4. Checklist único de esta etapa
 
-**Estado actualizado:** **50/80 · Paquetes A, B, C, D y E publicados**. Paquete F pendiente de iniciar. La auditoría general sigue en 24/30 y la QA física de Offline 72 horas continúa pendiente.
+**Estado actualizado:** **60/80 · Paquetes A, B, C, D, E y F publicados**. Paquete G pendiente de iniciar. La auditoría general sigue en 24/30 y la QA física de Offline 72 horas continúa pendiente.
 
 ### Paquete A · 01–10 — A · Mapa exacto y primeras extracciones seguras
 
@@ -153,20 +153,20 @@ src/
 
 ### Paquete F · 51–60 — F · Papelera, duplicados e inteligencia visual
 
-**Zona de intervención:** App aprox. 450–964, 1505–1604, 3503–3750 y JSX asociado. **Estado:** 0/10; NO PUBLICADO (nuevo plan).
+**Zona de intervención:** App aprox. 450–964, 1505–1604, 3503–3750 y JSX asociado. **Estado:** **10/10 · PUBLICADO Worker 619**, [CI 41981408004](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41981408004) 2/2 SUCCESS, respaldo 616.
 
-- [ ] **51.** Inventariar mutaciones de Papelera y protección contra borrado irreversible; definir la frontera de cada comando.
-- [ ] **52.** Extraer el coordinador de envío a Papelera sin introducir una segunda cola ni cambiar el bloqueo de operaciones simultáneas.
-- [ ] **53.** Extraer restauración y rollback de Papelera manteniendo estrictamente diferencia entre restaurar y borrar para siempre.
-- [ ] **54.** Extraer eliminación definitiva con confirmación obligatoria, selección exacta y pruebas que impidan borrar originales por error.
-- [ ] **55.** Unificar selección/gestos de Papelera sin mezclar su estado con selección normal de Galería.
-- [ ] **56.** Revisar el propietario del análisis de duplicados para no ejecutar checksum automático en navegación o al iniciar.
-- [ ] **57.** Separar coordinación de IA visible y análisis manual, preservando trabajadores, huellas y cache sin recálculo incidental.
-- [ ] **58.** Deduplicar handlers de acciones IA semejantes solo donde los efectos sean exactamente equivalentes.
-- [ ] **59.** Probar fallos parciales, rollback, duplicados protegidos, análisis voluntario y Papelera vacía en entorno sintético.
-- [ ] **60.** CI+smoke de Papelera/IA/Duplicados; PUBLICAR CORTE 60/80 únicamente tras verificación de operaciones destructivas.
+- [x] **51.** Inventariar mutaciones de Papelera y protección contra borrado irreversible; definir la frontera de cada comando.
+- [x] **52.** Extraer a `features/trash/runTrashMutations.ts` el transporte del envío a Papelera sin crear una segunda cola. App conserva sus refs de serialización, bloqueos, confirmación y rollback; no equivale a mover el coordinador de estado completo.
+- [x] **53.** Extraer únicamente la solicitud/remapeo de acuses de restauración a `runTrashRestoreWrites`; el estado optimista, la devolución de fallos, relectura y rollback permanecen en App y en `prependMissingTrashItems`.
+- [x] **54.** Extraer exclusivamente `runConfirmedTrashDeleteWrites`; confirmación, fotos originales, espera de sincronización, limpieza exclusiva de copias Offline confirmadas y recálculo de cuotas continúan en App. No hay una segunda función destructiva sin confirmación.
+- [x] **55.** Auditar y conservar los estados **separados** de Papelera (`useTrashState`) y selección Galería/IA; reutilizar solo el toggle puro existente `toggleSelectedKey` sin mover gestos ni fusionar confirmaciones de borrado.
+- [x] **56.** Extraer cálculos puros de grupos de duplicados y copia protegida a `features/duplicates/scan-projections.ts`. Conservar `loadDuplicateGroups` como único coordinador de escaneo manual, sin checksum añadido en arranque o navegación.
+- [x] **57.** Extraer selección de huellas pendientes y filtro calidad a `features/ai/review-pure.ts`. **No mover** `runAiVisualScan`, workers, lectura de miniaturas o guardado de huellas para evitar un segundo motor y análisis incidental.
+- [x] **58.** Unificar únicamente los selectores puros de mantener copia exacta y conservar una foto similar; dejar independientes los handlers de confirmación, revisión y limpieza de interfaz.
+- [x] **59.** Probar en CI 25+2 claves, acuses parciales/malformados, fallo de red, restauración fallida, eliminación definitiva sin falso éxito, listas vacías, protección de copia duplicada y selección de huellas manual. Pruebas sintéticas; no borrar archivos reales.
+- [x] **60.** CI+smoke de Papelera/IA/Duplicados; PUBLICAR CORTE 60/80 únicamente tras verificación de operaciones destructivas.
 
-**Compuerta 60:** evidencia en CI + versión Worker desplegada + rollback o BLOQUEADO con causa. No se da por cerrada antes de tener prueba.
+**Compuerta 60 SUPERADA:** [CI 41981408004](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41981408004) **2/2 SUCCESS**, **181/181 PWA** + **131/131 extendidas**; build Cloudflare `94d9f893-cd85-4ed4-9273-182c7489cef7` SUCCESS del código `0146d25cdd1a36964caa87e89e2c1ac83875e052` (comprobado que los tres commits posteriores solo cambian tests/workflow); Worker **619** UUID `2354d260-47e2-48d4-9d88-25abd840d9ac`, deployment `f4884b5c-4eab-475b-af33-150e3b450bd5` al **100 %**, rollback **616**.
 
 ### Paquete G · 61–70 — G · Offline, Drive y señales Android
 
@@ -211,7 +211,7 @@ src/
 | C | 21–30 | **10/10 · PUBLICADO** | Worker **612** al 100 %, [CI 41975922628](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41975922628), 2/2 SUCCESS · rollback **611** |
 | D | 31–40 | **10/10 · PUBLICADO** | Worker **614** 100 %, [CI 41977324516](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41977324516) 2/2 SUCCESS · rollback **612** |
 | E | 41–50 | **10/10 · PUBLICADO** | Worker **616** 100 %, [CI 41979635855](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41979635855) SUCCESS, rollback **614** |
-| F | 51–60 | **0/10 · PENDIENTE** | — |
+| F | 51–60 | **10/10 · PUBLICADO** | Worker **619** al 100 %, [CI 41981408004](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41981408004) 2/2 SUCCESS, rollback **616** |
 | G | 61–70 | **0/10 · PENDIENTE** | — |
 | H | 71–80 | **0/10 · PENDIENTE** | — |
 
@@ -219,7 +219,7 @@ src/
 
 ## 6. Próximo trabajo autorizado
 
-**Paquete F · pasos 51–60**: papelera, duplicados y procesos de IA. Proteger borrado definitivo, restauración y resultados IA; evitar checksums automáticos. Publicar solo tras CI completa y prueba de contratos destructivos, conservando Worker 616 como respaldo.
+**Paquete G · pasos 61–70**: sincronización Offline, Google Drive y responsabilidades restantes de coordinadores de datos. Proteger sincronizaciones, contratos de almacenamiento y retención de cachés. Publicar solo después de CI completa y contratos protegidos, conservando Worker 619 como respaldo.
 
 
 ## 7. Evidencias reales del paquete A · 10/10 publicado
@@ -323,3 +323,22 @@ src/
 - **Incidencias antes del cierre:** primer test añadido de upload esperaba identidad referencial tras `response.json()`, que devuelve un objeto nuevo; otra aserción incluía el marcador UI `closePlus` como llamada de red. Ambos falsos supuestos de test se corrigieron. La CI verde posterior pasó los 168/168 y después se añadieron 3 escenarios (401, retry chunk, fallo de registro), llegando a 171/171. Ningún cambio fallido se promovió a producción.
 - **Resultado cuantificable:** `App.tsx` **5,753 → 5,446 líneas** durante E (−307); **6,098 → 5,446** desde el arranque del plan (−652). La lógica funcional no se borró: pasó a módulos con responsables únicos.
 - **Límite de aceptación:** pruebas CI/Chromium son sintéticas, no usan archivos privados, no demuestran tiempo de subida físico ni retención Offline. La auditoría general independiente sigue **24/30**; Android 1.1.13, HAVANA NICE V2, `public/sw.js`, backend Worker y cachés de fotos no se tocaron.
+
+
+## 12. Evidencias reales del paquete F · 10/10 publicado
+
+**Fuente productiva:** `0146d25cdd1a36964caa87e89e2c1ac83875e052`. **CI final:** `1da51e8165ffec8ad232f472a9f63b036f6c7cce` — [41981408004](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41981408004), **2/2 SUCCESS (181/181 PWA + 131/131 extendidas)**. La comparación de GitHub después de la fuente ejecutable contiene **solo** workflow y archivos `tests/`, no cambios de código productivo.
+
+- **51 · Mapa de protección:** separadas tres rutas existentes: **mover a Papelera** `/api/media/delete`, **restaurar** `/api/trash/restore` y **borrar definitivamente** `/api/trash/delete`. La primera es reversible; la tercera libera copias locales solo tras acuse explícito `deletedKeys`, no en una eliminación optimista. Este contrato se verificó con tests nuevos y los históricos Offline.
+- **52 · Transporte único de cola:** `features/trash/runTrashMutations.ts` contiene `runQueuedMediaTrashWrites` (lotes de 25, mismo endpoint/credenciales, AbortController de 30s, acuses estrictos `trashedKeys`, errores por clave). En App permanecen **una sola** cola `mediaTrashQueueRef`, los bloqueos de claves, la invalidación de lecturas y la reconciliación al terminar todos los trabajos. No se añadió otra cola.
+- **53 · Restauración:** `runTrashRestoreWrites` es el único bucle de solicitudes de restauración y validación de acuses (no admite claves ajenas, faltantes ni malformadas). App conserva las transiciones UI-first, `prependMissingTrashItems` y relectura del catálogo tras resultados parciales. Restaurar no toca eliminación definitiva de fotos locales.
+- **54 · Destrucción confirmada:** `runConfirmedTrashDeleteWrites` produce únicamente `deletedKeys` y fallos; App conserva el control de confirmación por usuario, `offlineAbortRef.current?.abort()`, espera de `offlineSyncTaskRef` y `offlineCatalogSaveRef`, construcción de `confirmedPhotos` desde originales y **única** llamada `removeConfirmedDeletedOfflineCopies(confirmedPhotos)`. La función extraída **no importa** ni invoca el motor Offline.
+- **55 · Selecciones separadas:** `useTrashState` continúa con `trashSelectedKeys`, `trashDeleteKeys` y visor de Papelera; Galería/IA usan otros estados. El helper puro `toggleSelectedKey` ya existente evita duplicación sin mezclar contextos, cancelación ni pantalla de confirmación.
+- **56 · Duplicados:** `features/duplicates/scan-projections.ts` contiene `projectScannedDuplicateGroups`, `excludeQueuedDuplicateItems` y `keepDuplicateGroupSelections`. Los grupos que quedan con menos de 2 copias desaparecen de la lista; la reducción de espacio descontable usa la copia más grande, sin alterar la lista original. No se iniciaron nuevas descargas, checksums ni lecturas de Drive en este módulo.
+- **57 · IA visual:** `selectPendingVisualScan` en `features/ai/review-pure.ts` conserva versión de huella **2**, comparación de tamaño/MIME, selección `quality` solo imágenes y límite del análisis. `runAiVisualScan`, `runAiFullAnalysis`, trabajadores y caché de huellas siguen bajo su control original, sin escaneo nuevo al abrir carpetas.
+- **58 · Mantener una copia:** `protectedDuplicateReviewKey`, `disposableExactDuplicateKeys` y `wouldRemoveAllSimilarReviewItems` retienen el comportamiento conservador. Pruebas de copia elegida, preferencia ausente, archivos pendientes y grupo visual entero prohibido. **No se fusionaron funciones con efectos diferentes**.
+- **59 · Pruebas críticas:** `tests/trash-remote-guard.test.mjs` comprueba 25+2 claves, 30s de timeout configurado, `trashedKeys` parciales, respuestas malformadas, red caída, restauración de resultados inválidos, `deletedKeys` confirmados y listas vacías. `tests/duplicate-safety-projections.test.mjs` comprueba grupos, selección protegida e inmutabilidad; `tests/ai-review-pure.test.mjs` cubre candidatos de análisis manual y veto a vaciar grupo similar.
+- **60 · QA + publicación:** [CI 41981408004](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41981408004) **2/2 SUCCESS**, **181/181 tests frontend** y **131/131 extendidos**. Auditoría de código: `143` archivos en `src/`, `101` TS/TSX, `100` módulos ejecutables alcanzables, **cero módulos huérfanos, ciclos, referencias cruzadas indebidas o duplicados exactos**. Chromium 390/1280 px: 0 overflow horizontal con fotos/cuentas sintéticas. Cloudflare build `94d9f893-cd85-4ed4-9273-182c7489cef7` SUCCESS del código exacto `0146d25c...`; versión **619**, id `2354d260-47e2-48d4-9d88-25abd840d9ac`, deployment `f4884b5c-4eab-475b-af33-150e3b450bd5`, **100 %** desde **2026-11-05 06:37:55 UTC**. Rollback inmediato Worker **616**.
+- **Correcciones verificadas:** dos tests históricos esperaban diez llamadas de mutación y un validador destructivo **dentro de App**; ahora verifican total 8 en App y 2 en su propietario de Papelera, incluido el vínculo obligatorio con copia Offline confirmada. Otro test sintético esperaba que se mostrara un grupo con una sola copia, contradiciendo la regla de mínimo 2; corregido antes de la CI verde. Ninguna versión de CI fallida se promovió a producción.
+- **Reducción:** `App.tsx` de **5,446 a 5,289 líneas** en F (−157), y **6,098 → 5,289** desde el inicio (−809). La lógica funcional está en su feature, no eliminada artificialmente.
+- **Fronteras intactas:** no se modificaron datos de Google Drive, Worker backend/DO, APK Android 1.1.13, `public/sw.js`, claves IndexedDB/Cache Storage ni fotos del usuario. Auditoría general independiente sigue en **24/30**; pruebas físicas de Samsung/iPhone y retención Offline 72h **no están certificadas**.
