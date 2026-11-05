@@ -4,13 +4,18 @@ import test from 'node:test';
 const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
 const drive = readFileSync(new URL('../src/features/drive/runDriveSync.ts', import.meta.url), 'utf8');
 const photoSync = readFileSync(new URL('../src/features/offline/runPhotoSync.ts', import.meta.url), 'utf8');
+const nativeStatus = readFileSync(new URL('../src/features/media/useNativeUploadStatus.ts', import.meta.url), 'utf8');
 const offline = readFileSync(new URL('../src/features/offline/engine.ts', import.meta.url), 'utf8');
 test('partial sync is never marked completed', () => assert.match(offline, /const completed = !outOfSpace && !signal\.aborted && errors === 0;/));
 test('catalog read guards remain present', () => {
  assert.match(main, /readVersion === privateDataReadVersionRef\.current/);
  assert.equal(((main + drive).match(/privateDataReadVersionRef\.current \+= 1/g) ?? []).length, 8, 'catalog revision guards remain shared across App and the one Drive coordinator');
 });
-test('visibility coalescing is limited to duplicate resume events', () => assert.match(main, /now - lastVisibleCatalogRefreshAt < 2_000/));
+test('visibility coalescing is limited to duplicate resume events', () => {
+ assert.match(main, /useNativeUploadStatus\(setNativeUploadStatus, nativeUploadProgressRef, loadPrivateData\)/);
+ assert.match(nativeStatus, /now - lastVisibleCatalogRefreshAt < 2_000/);
+ assert.match(nativeStatus, /document\.removeEventListener\('visibilitychange', handleVisibility\)/);
+});
 test('experimental network coalescer is not activated', () => assert.doesNotMatch(main, /from ['"]\.\/catalog-request-coalescer['"]/));
 
 test('normal authenticated catalog refresh never destroys prepared offline photos', () => {

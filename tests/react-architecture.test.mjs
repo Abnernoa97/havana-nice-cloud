@@ -288,7 +288,10 @@ test('canonical bottom dock and actually reused status component retain original
   const dock=read('src/components/navigation/CloudBottomDock.tsx');
   const status=read('src/components/common/CloudStatus.tsx');
   assert.equal((main.match(/<CloudBottomDock\b/g)||[]).length,1);
-  assert.equal((main.match(/<CloudStatus\b/g)||[]).length,5);
+  const nativeBanner = read('src/features/media/NativeUploadBanner.tsx');
+  const offlineBanner = read('src/features/offline/OfflineConnectionBanner.tsx');
+  assert.equal((main.match(/<CloudStatus\b/g)||[]).length,3);
+  assert.equal(((main + nativeBanner + offlineBanner).match(/<CloudStatus\b/g)||[]).length,5, 'Five real status instances, owned by App and feature banners');
   assert.equal((main.match(/<nav className="bottomDock"/g)||[]).length,0);
   assert.equal((dock.match(/<nav className="bottomDock"/g)||[]).length,1);
   for(const x of ['dockItem','dockAdd','dockAi','onClick={onProfile}','onClick={onPlus}','onClick={onAi}']) assert.ok(dock.includes(x),x);
