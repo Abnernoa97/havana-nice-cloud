@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const app=readFileSync('src/app/App.tsx','utf8');
+const screen=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
+test('viewer is one carousel with existing neighboring photo and streaming video behavior',()=>{
+ assert.equal((app.match(/<ViewerMediaCarousel\b/g)||[]).length,1);
+ assert.equal((screen.match(/<ViewerPhotoSurface\b/g)||[]).length,1);
+ assert.match(screen,/prepareLocal=\{Math\.abs\(slideIndex - index\) <= 1\}/);
+ assert.match(screen,/src=\{\`\/api\/media\/\$\{encodeURIComponent\(item\.key\)\}\/content\`\}/);
+ assert.match(screen,/className="viewerVideo viewerVideoPoster"/);
+ assert.match(app,/onScroll=\{handleViewerCarouselScroll\}/);
+ assert.match(app,/viewerVideoRefs\.current\[key\] = node/);
+ assert.match(app,/onVideoError=\{\(item, video\) => \{/);
+ assert.doesNotMatch(screen,/\bfetch\(|window\.history|localStorage|useState\(|addEventListener\(|new Worker\(/);
+});
