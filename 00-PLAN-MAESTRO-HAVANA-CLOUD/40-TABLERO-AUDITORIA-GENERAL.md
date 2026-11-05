@@ -1,7 +1,7 @@
 # HAVANA CLUB / HAVANA CLOUD — TABLERO VISUAL DE AUDITORÍA Y DEPURACIÓN
 
 **Fecha de apertura:** 2026-11-04 · **Repositorio:** `Abnernoa97/havana-nice-cloud` · **Tronco:** `main`.
-**Producción vigente 05-Nov-2026 05:46:38 UTC:** Cloudflare Worker **612** (100 %), respaldo inmediato **611**; tercer corte 30/80 del plan específico App.tsx publicado. La QA general de 72 horas no se ha cerrado. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
+**Producción vigente 05-Nov-2026 06:00:07 UTC:** Cloudflare Worker **614** (100 %), respaldo inmediato **612**; cuarto corte 40/80 del plan específico App.tsx publicado. La QA general de 72 horas no se ha cerrado. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
 
 > Este es el ÚNICO tablero de seguimiento de la auditoría general. `00-LEER-PRIMERO.md` es la entrada canónica y enlaza aquí. Los documentos anteriores conservan historia, no crean tableros rivales.
 
@@ -232,3 +232,8 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 ## Publicación del Plan APP · Paquete C 30/80 (sin cerrar auditoría física)
 
 **05-Nov-2026 05:46:38 UTC:** tercer paquete de [Plan Maestro App.tsx 80 pasos](42-PLAN-MAESTRO-APP-TSX-80.md) publicado al 100 %: Cloudflare Worker **612**, versión `34439c6b-fc7f-430b-b8fa-6a9cdd4052ed`, deployment `ad64f7e2-4ba7-4ea6-9967-bf7d722fbacd`, rollback inmediato **611**. [CI 41975922628](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41975922628) 2/2 SUCCESS, 152/152 frontend y 131/131 extendidas. Build Cloudflare `00730fb6-4b79-4e02-963b-350470ab9791` SUCCESS del código exacto `ab1139d1cd60230cc02aac0bdc3b639c7dacb802`, tests revisados `e2e48556b2e43b2994b4794f7e80e3844b610f70`. `App.tsx` ahora **5,880 líneas**. Selector puro Galería y hook único memoizado; se optimizó búsqueda durante drag y descendientes sin repetir los módulos extraídos en paquete A. El tablero general sigue en **24/30**, y la retención física Offline está sin certificar. No se alteraron APK, SW ni Google Drive.
+
+
+## Publicación posterior del Plan APP · Paquete D 40/80
+
+**05-Nov-2026 06:00:07 UTC:** Worker **614** al 100 %, version ID `0310ba96-488f-4830-a796-c2d0def41bfe`, deployment `4340016f-ce72-42ee-bc7b-24a35b6e09dc`, respaldo **612**. [CI 41977324516](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41977324516) 2/2 SUCCESS, 158 pruebas PWA y 131 extendidas; build Cloudflare SUCCESS del código `b0368645ab2fe77b85b558a25fb928408bc86a81`. Un único popstate, reglas puras de historia, pellizco en hook, umbrales comunes y proyecciones optimistas de carpetas. `App.tsx` 6,098 → **5,753**. QA real Android/iPhone y retención Offline todavía sin certificar; tablero general **24/30**, no cambia con esta publicación.

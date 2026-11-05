@@ -1,9 +1,9 @@
 # HAVANA CLOUD · PLAN MAESTRO EXCLUSIVO `src/app/App.tsx` — 80 pasos / 8 publicaciones
 
 **Fecha:** 05-Nov-2026. **Repositorio:** `Abnernoa97/havana-nice-cloud`. **Rama de trabajo y único código de aplicación:** `main`.
-**Referencia inicial de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Fuente validada del corte A:** `59aa4651e9371497cf84df9f43182b00e5cc6134`. **Producción actual:** Worker **612** al 100 % (publicado 2026-11-05 05:46:38 UTC), rollback Worker **611**. Código del paquete C: `ab1139d1cd60230cc02aac0bdc3b639c7dacb802` y ajuste de tests `e2e48556b2e43b2994b4794f7e80e3844b610f70`; Android instalado **1.1.13** NO se modifica.
+**Referencia inicial de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Fuente validada del corte A:** `59aa4651e9371497cf84df9f43182b00e5cc6134`. **Producción actual:** Worker **614** al 100 % (publicado 2026-11-05 06:00:07 UTC), rollback Worker **612**. Código ejecutable del paquete D: `b0368645ab2fe77b85b558a25fb928408bc86a81`, ajuste exclusivo de pruebas en `f2ba71f30231f6b8891e725c65b77f1a2a1193b8`; Android instalado **1.1.13** NO se modifica.
 
-> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `30/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
+> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `40/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
 
 ## 1. Radiografía comprobada del archivo original
 
@@ -64,7 +64,7 @@ src/
 
 ## 4. Checklist único de esta etapa
 
-**Estado actualizado:** **30/80 · Paquetes A, B y C publicados**. Paquete D pendiente de iniciar. La auditoría general sigue en 24/30 y la QA física de Offline 72 horas continúa pendiente.
+**Estado actualizado:** **40/80 · Paquetes A, B, C y D publicados**. Paquete E pendiente de iniciar. La auditoría general sigue en 24/30 y la QA física de Offline 72 horas continúa pendiente.
 
 ### Paquete A · 01–10 — A · Mapa exacto y primeras extracciones seguras
 
@@ -119,20 +119,20 @@ src/
 
 ### Paquete D · 31–40 — D · Navegación, gestos y carpetas
 
-**Zona de intervención:** App aprox. 1235–1655, 2449–3405, 3851–3956. **Estado:** 0/10; NO PUBLICADO (nuevo plan).
+**Zona de intervención:** App aprox. 1235–1655, 2449–3405, 3851–3956. **Estado:** **10/10 · PUBLICADO Worker 614**, [CI 41977324516](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41977324516) 2/2 SUCCESS, respaldo Worker 612.
 
-- [ ] **31.** Inventariar todos los marcadores history.state y asignar un solo generador de transición en components/navigation/history.ts.
-- [ ] **32.** Consolidar cierre de capas y botón Atrás sin agregar otro popstate ni romper Android WebView.
-- [ ] **33.** Separar el gesto pinch-to-zoom/densidad de Galería en hook propio solo si puede mantener mismo control y orden de efectos.
-- [ ] **34.** Centralizar eventos de selección y pulsación larga en medios; preservar puntero, umbrales, temporizadores y cleanup.
-- [ ] **35.** Delegar renderizado/estado transitorio de drag de medios al propietario de Galería, sin tocar el flujo de mutaciones.
-- [ ] **36.** Delegar drag de carpetas, destino y ordenación a un propietario de Galería sin duplicar listeners ni subir archivos extra.
-- [ ] **37.** Separar acciones de agrupar/renombrar/mover carpetas conservando rollback optimista y confirmaciones existentes.
-- [ ] **38.** Revisar simultaneidad de gesto móvil, visor, popstate, overlay y arrastre para evitar dobles acciones y fugas.
-- [ ] **39.** Ejecutar prueba de navegación y gestos en Chromium móvil/escritorio y checklist visible Android/iPhone.
-- [ ] **40.** CI+smoke de Atrás, pulsación larga, selección, carpeta y drag; PUBLICAR CORTE 40/80 si pasa.
+- [x] **31.** Inventariar todos los marcadores history.state y asignar un solo generador de transición en components/navigation/history.ts.
+- [x] **32.** Consolidar cierre de capas y botón Atrás sin agregar otro popstate ni romper Android WebView.
+- [x] **33.** Separar el gesto pinch-to-zoom/densidad de Galería en hook propio solo si puede mantener mismo control y orden de efectos.
+- [x] **34.** Auditar selección/pulsación larga; compartir el cálculo puro de desplazamiento y preservar los mismos propietarios de eventos, umbrales, temporizadores y limpieza, sin introducir otro handler paralelo.
+- [x] **35.** Verificar el propietario preexistente `renderMediaDragFrame` en Galería y el único rAF de App; sustituir geometría de movimiento duplicada sin mover ni duplicar el flujo de mutaciones.
+- [x] **36.** Verificar propietario preexistente `renderFolderDragFrame`, ordenamiento y captura del puntero; trasladar la clonación de cubierta al runtime DOM puro, sin segundo lector de miniaturas ni listeners nuevos.
+- [x] **37.** Extraer selectores puros de movimiento, orden y agrupación de carpetas; conservar acciones de servidor, renombrado, confirmaciones y rollback optimista originales como un único propietario en App.
+- [x] **38.** Revisar propiedad única de `popstate`, cierre de capas, captura/liberación de puntero, rAF y listeners de arrastre; probar transiciones sintéticas sin introducir nuevos listeners. Validación física Android sigue pendiente.
+- [x] **39.** Ejecutar Chromium sintético móvil/escritorio con navegación, modos y gestos; documentar checklist de Android/iPhone **sin afirmar prueba física** (Atrás, visor, pinch, drag, cancelación, iconos y menús).
+- [x] **40.** CI+smoke de Atrás, pulsación larga, selección, carpeta y drag; PUBLICAR CORTE 40/80 si pasa.
 
-**Compuerta 40:** evidencia en CI + versión Worker desplegada + rollback o BLOQUEADO con causa. No se da por cerrada antes de tener prueba.
+**Compuerta 40 SUPERADA:** [CI 41977324516](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41977324516) **2/2 SUCCESS**, **158/158 app** + **131/131 extendidas**, Chromium 390/1280 px. Build Cloudflare `4eecb82f-99f4-4f58-a668-8da8c235145f` SUCCESS de código `b0368645ab2fe77b85b558a25fb928408bc86a81`; Worker **614** UUID `0310ba96-488f-4830-a796-c2d0def41bfe`, deployment `4340016f-ce72-42ee-bc7b-24a35b6e09dc` al **100 %**, respaldo **612**.
 
 ### Paquete E · 41–50 — E · Subidas, descargas y mutaciones
 
@@ -209,7 +209,7 @@ src/
 | A | 1–10 | **10/10 · PUBLICADO** | Worker **609** al 100 %, deployment `d4bf07c0-6ca6-46f0-a942-618694f79532`, rollback **607**, [CI 41972524576](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41972524576) |
 | B | 11–20 | **10/10 · PUBLICADO** | Worker **611** al 100 %, [CI 41974640341](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41974640341) 2/2 SUCCESS · rollback **609** |
 | C | 21–30 | **10/10 · PUBLICADO** | Worker **612** al 100 %, [CI 41975922628](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41975922628), 2/2 SUCCESS · rollback **611** |
-| D | 31–40 | **0/10 · PENDIENTE** | — |
+| D | 31–40 | **10/10 · PUBLICADO** | Worker **614** 100 %, [CI 41977324516](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41977324516) 2/2 SUCCESS · rollback **612** |
 | E | 41–50 | **0/10 · PENDIENTE** | — |
 | F | 51–60 | **0/10 · PENDIENTE** | — |
 | G | 61–70 | **0/10 · PENDIENTE** | — |
@@ -219,7 +219,7 @@ src/
 
 ## 6. Próximo trabajo autorizado
 
-**Paquete D · pasos 31–40**: navegación, botón Atrás, gestos, arrastres y organización de carpetas. Mantener un único `popstate` y la semántica original de Android WebView. Publicar solo tras aprobar el siguiente paquete y conservar Worker 612 como respaldo.
+**Paquete E · pasos 41–50**: subidas, descargas, acciones de archivos y transporte de mutaciones. Mantener el único backend y no alterar la subida Android 1.1.13. Publicar siguiente paquete tras CI completa, conservando Worker 614 como respaldo.
 
 
 ## 7. Evidencias reales del paquete A · 10/10 publicado
@@ -285,3 +285,22 @@ src/
 - **Regresión corregida antes de publicar:** `tests/local-first-phase04.test.mjs` exigía literalmente dos `useMemo` dentro de App. Se actualizó para comprobar su propietario nuevo `useGalleryCatalogView.ts` y que App consume el hook. La primera ejecución quedó cancelada al iniciar la nueva CI; la segunda aprobó **todas** las pruebas. Ninguna versión fallida recibió tráfico.
 - **Resultado tangible:** `App.tsx` de **5,907 a 5,880 líneas** durante C (−27); desde el inicio del plan **6,098 → 5,880 (−218)**. La mejora de eficiencia en índices y búsqueda es más importante que esa cifra.
 - **Límite:** la auditoría general conserva **24/30** hasta comprobar QA física y retención Offline; esta publicación del plan APP **30/80** no certifica Samsung, iPhone ni 72 h de caché. Android 1.1.13, Cloudflare Worker backend, Service Worker, Google Drive y fotos originales continúan sin cambios.
+
+
+## 10. Evidencias reales del paquete D · 10/10 publicado
+
+**Fuente ejecutable:** `b0368645ab2fe77b85b558a25fb928408bc86a81`; test de navegación ajustado `f2ba71f30231f6b8891e725c65b77f1a2a1193b8`. **CI 41977324516**, 2/2 SUCCESS. El navegador de prueba usa cuentas y medios sintéticos; NO certifica teléfonos físicos.
+
+- **31 · Inventario y estado inicial:** `components/navigation/history.ts` conserva `buildFolderNavigationState`, ahora con `buildInitialCloudHistoryState` que reutiliza sus mismas banderas y añade `hnCloud: true`; `buildFolderNavigationChain` reconstruye antecesores en orden padre→hijo, protegiendo ciclos. App solo llama a esas funciones, no mantiene otra enumeración del estado raíz.
+- **32 · Un único Atrás:** `shouldSkipStaleHistoryEntry`, `shouldNavigateBackForLayer`, `clearHistoryFlagState`, `activeHistoryLayerCount`, `resetHistoryLayersState` trasladan las decisiones puras; **App conserva un único listener popstate y las mismas operaciones history.back/go/push/replace**. Nueva prueba de entradas invisibles, pantalla IA, visor persistente, banderas verdaderas/falsas y claves nulas. Browser Android no se ha probado físicamente.
+- **33 · Pellizco:** `features/gallery/useGalleryPinchDensity.ts` posee la referencia temporal y handlers `touchstart/move/end` del pellizco, los mismos umbrales exactos `1.18`/`0.84` y los cuatro niveles `0..3`; **sin nuevo evento global ni segundo motor**.
+- **34 · Pulsación larga y selección:** `pointerMovedBeyond` en `features/gallery/drag-runtime.ts` es la única geometría de desplazamiento compartida: umbral estricto `>20` px (antes de drag medios/carpetas), `>12` px Papelera, `>6` px marca de arrastre activo. No se movieron timers de 340/360 ms, click suppression ni reglas de selección a otra copia.
+- **35 · Drag de medios:** mantiene el motor ya existente `renderMediaDragFrame` y un rAF/ghost del evento; no altera mover/agrupar medios, endpoints, reintentos ni el sistema Offline.
+- **36 · Drag de carpetas:** mantiene `renderFolderDragFrame`, `nextFolderDragOrder`, rAF, captura/liberación de pointer y hit-testing. Extraída `copyFolderCoverToGhost` al runtime compartido, **clonando DOM existente** sin montar `GalleryThumbnail` ni disparar nuevas descargas.
+- **37 · Operaciones y rollback:** `features/gallery/catalog.ts` centraliza `buildOptimisticFolderMove` utilizado por mover desde hoja de acciones y desde drop, `updateFolderSortOrder` y `mergeGroupedFolderRecords`. App conserva **una única** operación de red por acción y las mismas ramas de success/rollback; renombrar y borrar no se trasladaron por implicar efectos destructivos. Pruebas de listado inmutable, IDs duplicados, posición final y conciliación server.
+- **38 · Limpieza/simultaneidad:** CI `react-import-audit` comprueba `historyCleanup`, importaciones y propietarios sin ciclos; pruebas nuevas cubren `popstate`, puntero WebView capturable/no capturable, gesto cancelado, clonación única y banderas de capas, sin listeners extra. No se representa como QA real de Android.
+- **39 · Chromium y checklist real:** [CI 41977324516](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41977324516) ejecutó navegador compilado a **390 × 844 y 1280 × 900**, búsqueda, navegación, selección, apertura/cierre de visor, cuatro densidades y catálogo grande de 640 medios sintéticos; **0 px de overflow horizontal**. Checklist físico pendiente para Samsung/iPhone: Atrás dentro y fuera de álbum/visor, pinch a cuatro densidades, selección y pulsación larga, arrastrar/reordenar y agrupar, cancelar gesto y Papelera.
+- **40 · Release real:** CI **158/158** aplicación + **131/131** históricas; auditó `137` archivos en `src/`, `95` TS/TSX (incluidos tipos), `94` módulos ejecutables alcanzables, `0` huérfanos, ciclos, imports cruzados, duplicados exactos; misma raíz React, mismo CSS y único listener `popstate`. Cloudflare build `4eecb82f-99f4-4f58-a668-8da8c235145f` SUCCESS de `b0368645...`; el único commit posterior `f2ba71f3...` modifica únicamente el test histórico. Worker **614** versión `0310ba96-488f-4830-a796-c2d0def41bfe` publicado **2026-11-05 06:00:07 UTC**, deployment `4340016f-ce72-42ee-bc7b-24a35b6e09dc` al 100 %, rollback inmediato **612**, mismos bindings/DO/backend ETag y compatibilidad.
+- **Incidencias, sin ocultarlas:** una primera ejecución tuvo fallo de arranque de Chrome (sin CDP target) en el runner; otra encontró que una prueba nueva esperaba erróneamente `null` cuando un indicador history era `false`, pese a que el código original sí reemplazaba el estado. Se corrigió la expectativa; la **última** CI 41977324516 aprobó ambas tareas. Ninguna versión de CI fallida fue promocionada al tráfico.
+- **Reducción:** `App.tsx` **5,880 → 5,753 líneas** en D (−127). **6,098 → 5,753** desde el inicio APP (−345). Trabajo modular reutilizado, no carpetas duplicadas.
+- **Aprobación de ámbito:** NO altera Android 1.1.13, HAVANA NICE V2, Service Worker, Drive, cachés privadas ni el motor de datos Offline. El checklist de auditoría general se mantiene **24/30** hasta pruebas físicas.
