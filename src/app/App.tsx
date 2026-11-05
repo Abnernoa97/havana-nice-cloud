@@ -66,7 +66,7 @@ import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFiel
 import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDragGhosts';
 import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, replaceFolderByKey, getFolderDescendantKeys, getFolderStats, buildAlbumCoverIndex } from '../features/gallery/catalog';
-import { buildFolderPath, buildDriveLocation } from '../features/gallery/paths';
+import { buildFolderPath, buildDriveLocation, formatFolderDisplayPath } from '../features/gallery/paths';
 import { buildAiQualityItems, suggestSimilarReviewPhoto } from '../features/ai/review-pure';
 import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldAiWorkToInterface } from '../features/ai/visual-analysis';
 import { saveAiVisualCache, type AiVisualFingerprint } from '../features/ai/fingerprint-cache';
@@ -3317,6 +3317,8 @@ export default function App() {
       void loadTrashItems();
     }
   }
+
+  const folderDisplayPath = (folder: FolderRecord) => formatFolderDisplayPath(folder, folders);
 
   async function copyNativeVideoDiagnostic() {
     if (!nativeVideoDiagnostic) return;

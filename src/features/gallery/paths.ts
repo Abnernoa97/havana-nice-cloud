@@ -36,6 +36,11 @@ function folderNameTrail(start: GalleryPathFolder | undefined, folders: GalleryP
   return parts;
 }
 
+/** Original FolderActionSheet and MoveMediaSheet display label without UI state. */
+export function formatFolderDisplayPath(folder: GalleryPathFolder, folders: GalleryPathFolder[]) {
+  return folderNameTrail(folder, folders).join(' / ');
+}
+
 export function buildFolderPath(folderKey: string | null, folders: GalleryPathFolder[]) {
   if (!folderKey) return 'Álbumes / Raíz';
   const parts = folderNameTrail(folders.find((folder) => folder.key === folderKey), folders);

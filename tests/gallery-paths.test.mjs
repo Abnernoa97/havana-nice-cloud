@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildFolderPath, buildDriveLocation } from '../src/gallery-paths-test-build.mjs';
+import { buildFolderPath, buildDriveLocation, formatFolderDisplayPath } from '../src/gallery-paths-test-build.mjs';
 
 const folders = [
   { key: 'root', name: 'Eventos', parentKey: null },
@@ -63,11 +63,13 @@ test('path labels never access network, storage or change folder arrays', () => 
 });
 
 
-test('album and Drive path formatting share one cycle-safe ancestor walk; no dead App formatter', () => {
+test('album and Drive path formatting share one cycle-safe ancestor walk; App only adapts the callback', () => {
   const source=readFileSync(new URL('../src/features/gallery/paths.ts',import.meta.url),'utf8');
   const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   assert.equal((source.match(/while \(cursor && !visited\.has\(cursor\.key\)\)/g)||[]).length,1);
   assert.doesNotMatch(app,/function folderDisplayPath\(/);
+  assert.equal(formatFolderDisplayPath(folders[2],folders),'Eventos / Boda / Fotos');
+  assert.equal(formatFolderDisplayPath({key:'orphan',name:'Orphan',parentKey:'missing'},folders),'Orphan');
   assert.equal(buildFolderPath('photos',folders),'Álbumes / Eventos / Boda / Fotos');
   assert.equal(buildDriveLocation(item,folders,accounts).folderPath,'Drive 2026 / Entrega');
 });
