@@ -37,6 +37,7 @@ assert.equal((await readLocalPhotoObjectUrl({...photo,accountId:'wrong'},'previe
 assert.equal((await readLocalPhotoObjectUrl({...photo,driveModifiedAt:'new-version'},'thumbnail',{...access,catalogItem:{...photo,driveModifiedAt:'new-version'}},{ports,createObjectUrl:creator})).status,'miss');
 const code=readFileSync('src/app/App.tsx','utf8');
 const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+const carousel=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
 assert(viewer.includes('prepareLocal'),'viewer must distinguish allowed local neighbors');
 assert(viewer.includes('Math.abs')===false,'only owner chooses exact neighbor radius');
 assert(viewer.includes("readLocalPhoto('preview')"));
@@ -55,5 +56,6 @@ assert(viewer.includes("Keep the neighboring cached preview decoded and visible"
 assert(!viewer.includes('setTimeout(() => setLoadOriginal(true)'), 'old unconditional original prefetch prohibited');
 assert(!viewer.includes('neighbor.src ='), 'old neighbor network prefetch prohibited');
 assert(viewer.includes("scale >= 2.25 && !originalRequestedRef.current"),'original only on user zoom');
-assert(code.includes("prepareLocal={Math.abs(index - viewerIndex) <= 1}"),'bounded neighboring photo reads');
+assert(carousel.includes("prepareLocal={Math.abs(slideIndex - index) <= 1}"),'bounded neighboring photo reads');
+assert(code.includes('index={viewerIndex}'),'single viewer index stays in App state');
 console.log('PASS: verified neighbor preview and thumbnail read from existing phone cache, no network, no originals, decoded image retained across swipe; version/auth checks intact.');

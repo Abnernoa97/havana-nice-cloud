@@ -21,6 +21,7 @@ assert.match(describeWebVideoError(1,1,0),/interrumpida/);
 assert.match(describeWebVideoError(null,0,0),/no identificado/);
 
 const web=readFileSync('src/app/App.tsx','utf8');
+const carousel=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
 const native=readFileSync('android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt','utf8');
 const serviceWorker=readFileSync('public/sw.js','utf8');
 const worker=readFileSync('worker/index.ts','utf8');
@@ -31,10 +32,10 @@ assert(start>0 && end>start,'single-video native bypass must be in the gallery t
 const nativeRoute=web.slice(start,end);
 assert(nativeRoute.includes('!shouldProbeWithExistingWebViewer(item, true)'));
 assert(nativeRoute.includes('window.HavanaNativeMedia.openVideos('),'all other videos retain existing native player');
-assert(web.includes('src={`/api/media/${encodeURIComponent(item.key)}/content`}'),'original web streaming remains intact');
+assert(carousel.includes('src={`/api/media/${encodeURIComponent(item.key)}/content`}'),'original web streaming remains intact');
 assert(web.includes('describeWebVideoError(video.error?.code, video.networkState, video.readyState)'),
   'web probe must classify decode, network and unsupported-source failures');
-assert(web.includes('onPlaying={() => {'),'only first frame playback success is reported');
+assert(carousel.includes('onPlaying={() => { if (isActive) onVideoPlaying(item); }}'),'only first frame playback success is reported');
 assert(web.includes("isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.()"),'only diagnosed video shows probe');
 assert(worker.includes('const mediaContentMatch = url.pathname.match(/^\\/api\\/media\\/([^/]+)\\/content$/);'),
   'existing Google Drive original content endpoint is unchanged');
