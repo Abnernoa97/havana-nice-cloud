@@ -65,7 +65,7 @@ import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/galler
 import { captureDragPointer, releaseDragPointer, renderFolderDragFrame, renderMediaDragFrame } from '../features/gallery/drag-runtime';
 import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDragGhosts';
 import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
-import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from '../features/gallery/catalog';
+import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, replaceFolderByKey } from '../features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation } from '../features/gallery/paths';
 import { buildAiQualityItems, suggestSimilarReviewPhoto } from '../features/ai/review-pure';
 import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldAiWorkToInterface } from '../features/ai/visual-analysis';
@@ -3061,9 +3061,7 @@ export default function App() {
         manualParent: true,
       };
 
-      setFolders((current) => current.map((folder) => (
-        folder.key === sourceKey ? optimistic : folder
-      )));
+      setFolders((current) => replaceFolderByKey(current, sourceKey, optimistic));
       setShowGalleryMenu(false);
       setShowGallerySearch(false);
       setActionMedia(null);
@@ -3090,9 +3088,7 @@ export default function App() {
         flashGalleryMessage('Carpeta movida.');
         void loadPrivateData();
       } catch {
-        setFolders((current) => current.map((folder) => (
-          folder.key === original.key ? original : folder
-        )));
+        setFolders((current) => replaceFolderByKey(current, original.key, original));
         flashGalleryMessage('No se pudo mover la carpeta.');
         void loadPrivateData();
       }
@@ -3244,9 +3240,7 @@ export default function App() {
     const original = folderAction;
     const optimistic: FolderRecord = { ...original, name };
 
-    setFolders((current) => current.map((entry) => (
-      entry.key === optimistic.key ? optimistic : entry
-    )));
+    setFolders((current) => replaceFolderByKey(current, optimistic.key, optimistic));
     closeFolderActionAfterSuccess();
     flashGalleryMessage('Guardando nombre…');
 
@@ -3270,9 +3264,7 @@ export default function App() {
       )));
       flashGalleryMessage('Nombre actualizado.');
     } catch (error) {
-      setFolders((current) => current.map((entry) => (
-        entry.key === original.key ? original : entry
-      )));
+      setFolders((current) => replaceFolderByKey(current, original.key, original));
       flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo actualizar el álbum.');
       void loadPrivateData();
     }
@@ -3296,9 +3288,7 @@ export default function App() {
     // Reject catalog reads started before this optimistic folder move.
     privateDataReadVersionRef.current += 1;
     // Navigation must never wait for the network mutation.
-    setFolders((current) => current.map((entry) => (
-      entry.key === optimistic.key ? optimistic : entry
-    )));
+    setFolders((current) => replaceFolderByKey(current, optimistic.key, optimistic));
     closeFolderActionAfterSuccess();
     flashGalleryMessage('Moviendo álbum…');
 
@@ -3325,9 +3315,7 @@ export default function App() {
       // Reconcile sibling sort order later; never block Back or the next gesture.
       void loadPrivateData();
     } catch (error) {
-      setFolders((current) => current.map((entry) => (
-        entry.key === original.key ? original : entry
-      )));
+      setFolders((current) => replaceFolderByKey(current, original.key, original));
       flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo mover el álbum.');
       void loadPrivateData();
     }

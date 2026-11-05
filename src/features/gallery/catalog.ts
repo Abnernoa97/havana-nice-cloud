@@ -40,3 +40,15 @@ export function compareFolderDisplayOrder(a: FolderOrderEntry, b: FolderOrderEnt
   return a.name.localeCompare(b.name);
 }
 
+
+/** The same identity-preserving replacement for optimistic edits and rollback
+ * across folder drag, rename and move. Never mutates the old catalog, and
+ * deliberately preserves map() behavior for missing or repeated keys.
+ */
+export function replaceFolderByKey<T extends { key: string }>(
+  current: T[],
+  targetKey: string,
+  replacement: T,
+): T[] {
+  return current.map((entry) => entry.key === targetKey ? replacement : entry);
+}
