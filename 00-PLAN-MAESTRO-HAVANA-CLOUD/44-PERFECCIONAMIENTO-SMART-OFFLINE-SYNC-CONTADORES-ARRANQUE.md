@@ -18,5 +18,6 @@ En `src/app/App.tsx`, el efecto de lectura local de `refreshOfflineOverview(medi
 ## Verificación y publicación
 
 - Test de regresión ampliado en `tests/app-offline-drive-contracts.test.mjs` para dependencia de catálogo, lectura local exacta, race guard y ausencia de 0 falso.
-- Comprobar GitHub CI de `main` después del commit y probar visualmente en dispositivo.
+- **CI GitHub verificada:** [42097419152](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42097419152), **2/2 SUCCESS**: PWA + Worker types/regresiones/build y suite extendida Offline/Cache/Drive/cuotas. La primera CI señaló una expectativa antigua en `tests/react-architecture.test.mjs`; se ajustó a la llamada eficiente con configuración ya leída y la segunda ejecución pasó completa.
+- QA físico pendiente cuando se publique el próximo grupo: cerrar por completo la PWA, abrir de cero, visitar Perfil inmediatamente y verificar que se presentan los contadores reales sin usar «Sincronizar ahora».
 - **No desplegar por separado si aún no se cumple el acuerdo de publicar lotes de diez mejoras verificadas.** Código candidato en `main`; Worker público 648 permanece como referencia hasta el siguiente corte autorizado y probado.
