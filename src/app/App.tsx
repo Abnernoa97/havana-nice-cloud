@@ -1,4 +1,4 @@
-import { FormEvent, PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, PointerEvent as ReactPointerEvent, UIEvent as ReactUIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
 import useAiState from '../features/ai/useAiState';
 import AiModuleDetailHeader from '../features/ai/AiModuleDetailHeader';
@@ -42,7 +42,7 @@ import DeleteMediaSheet from '../features/gallery/DeleteMediaSheet';
 import type { FolderRecord } from '../services/folder-types';
 import GalleryToolbar from '../features/gallery/GalleryToolbar';
 
-import ViewerPhotoSurface from '../features/viewer/ViewerPhotoSurface';
+import ViewerMediaCarousel from '../features/viewer/ViewerMediaCarousel';
 import { ViewerTopBar } from '../features/viewer/ViewerControls';
 import ViewerPlaybackActions from '../features/viewer/ViewerPlaybackActions';
 import ViewerScreenFrame from '../features/viewer/ViewerScreenFrame';
@@ -3531,6 +3531,59 @@ export default function App() {
 
   }
 
+  function handleViewerCarouselScroll(event: ReactUIEvent<HTMLDivElement>) {
+
+              const carousel = event.currentTarget;
+              if (!carousel.clientWidth || viewerNeedsPositionRef.current) return;
+
+              // Recenter render window during a rapid multi-slide swipe, not
+              // only after the settled index changes. This prevents blank gaps.
+              const scrollIndex = Math.max(0, Math.min(
+                visibleMedia.length - 1,
+                Math.round(carousel.scrollLeft / carousel.clientWidth),
+              ));
+              if (Math.abs(scrollIndex - viewerWindowCenter) >= 2) {
+                setViewerWindowAnchor(scrollIndex);
+              }
+
+              if (viewerScrollTimerRef.current !== null) {
+                window.clearTimeout(viewerScrollTimerRef.current);
+              }
+
+              viewerScrollTimerRef.current = window.setTimeout(() => {
+                const nextIndex = Math.max(
+                  0,
+                  Math.min(
+                    visibleMedia.length - 1,
+                    Math.round(carousel.scrollLeft / carousel.clientWidth),
+                  ),
+                );
+
+                if (nextIndex === viewerSettledIndexRef.current) return;
+
+                const nextItem = visibleMedia[nextIndex];
+                viewerSettledIndexRef.current = nextIndex;
+
+                Object.entries(viewerVideoRefs.current).forEach(([key, video]) => {
+                  if (key !== nextItem?.key) {
+                    video?.pause();
+                    if (video) video.currentTime = 0;
+                  }
+                });
+
+                recordDiagnosticAction('viewerSwipe');
+                setViewerIndex(nextIndex);
+                setViewerPlaying(false);
+                setViewerTime(0);
+                setViewerDuration(
+                  nextItem ? (videoDurations[nextItem.key] ?? 0) : 0,
+                );
+                setViewerControlsVisible(true);
+                setViewerPhotoZoom(1);
+              }, 90);
+
+  }
+
   if (publicPage) return <PublicInfoPage page={publicPage} />;
 
   if (!auth) {
@@ -3869,216 +3922,67 @@ export default function App() {
             }}
           />
 
-          <div
-            ref={viewerCarouselRef}
-            className={`mediaCarousel ${viewerPhotoZoom > 1 ? 'photoZoomed' : ''}`}
-            onScroll={(event) => {
-              const carousel = event.currentTarget;
-              if (!carousel.clientWidth || viewerNeedsPositionRef.current) return;
-
-              // Recenter render window during a rapid multi-slide swipe, not
-              // only after the settled index changes. This prevents blank gaps.
-              const scrollIndex = Math.max(0, Math.min(
-                visibleMedia.length - 1,
-                Math.round(carousel.scrollLeft / carousel.clientWidth),
-              ));
-              if (Math.abs(scrollIndex - viewerWindowCenter) >= 2) {
-                setViewerWindowAnchor(scrollIndex);
-              }
-
-              if (viewerScrollTimerRef.current !== null) {
-                window.clearTimeout(viewerScrollTimerRef.current);
-              }
-
-              viewerScrollTimerRef.current = window.setTimeout(() => {
-                const nextIndex = Math.max(
-                  0,
-                  Math.min(
-                    visibleMedia.length - 1,
-                    Math.round(carousel.scrollLeft / carousel.clientWidth),
-                  ),
-                );
-
-                if (nextIndex === viewerSettledIndexRef.current) return;
-
-                const nextItem = visibleMedia[nextIndex];
-                viewerSettledIndexRef.current = nextIndex;
-
-                Object.entries(viewerVideoRefs.current).forEach(([key, video]) => {
-                  if (key !== nextItem?.key) {
-                    video?.pause();
-                    if (video) video.currentTime = 0;
-                  }
-                });
-
-                recordDiagnosticAction('viewerSwipe');
-                setViewerIndex(nextIndex);
-                setViewerPlaying(false);
-                setViewerTime(0);
-                setViewerDuration(
-                  nextItem ? (videoDurations[nextItem.key] ?? 0) : 0,
-                );
-                setViewerControlsVisible(true);
-                setViewerPhotoZoom(1);
-              }, 90);
+          <ViewerMediaCarousel
+            carouselRef={viewerCarouselRef}
+            zoom={viewerPhotoZoom}
+            items={visibleMedia}
+            index={viewerIndex}
+            windowStart={viewerWindowStart}
+            windowEnd={viewerWindowEnd}
+            windowCenter={viewerWindowCenter}
+            playing={viewerPlaying}
+            localMode={thumbnailLocalMode}
+            offlineMode={offlineMode}
+            authenticatedCatalog={onlineCatalogVerified}
+            probeMessage={videoWebProbeResult}
+            onScroll={handleViewerCarouselScroll}
+            onVideoRef={(key, node) => {
+              if (node) viewerVideoRefs.current[key] = node;
+              else delete viewerVideoRefs.current[key];
             }}
-          >
-            {viewerWindowStart > 0 && (
-              <div
-                className="mediaViewerSpacer"
-                style={{ flexBasis: `${viewerWindowStart * 100}%` }}
-                aria-hidden="true"
-              />
-            )}
-            {visibleMedia.slice(viewerWindowStart, viewerWindowEnd).map((item, offset) => {
-              const index = viewerWindowStart + offset;
-              const isVideo = item.mimeType.startsWith('video/');
-              const isActive = index === viewerIndex;
-              // Render lightweight neighboring images around the visible swipe
-              // position too, even before the settled index updates.
-              const isNear = Math.abs(index - viewerIndex) <= 1 ||
-                Math.abs(index - viewerWindowCenter) <= 1;
-
-              return (
-                <section
-                  className="mediaViewerSlide"
-                  key={item.key}
-                  aria-label={item.name}
-                >
-                  {isVideo ? (
-                    isNear ? (
-                    <div
-                      className="viewerMediaSurface"
-                      role="button"
-                      tabIndex={0}
-                      aria-label={
-                        isActive && viewerPlaying
-                          ? 'Pausar video'
-                          : 'Reproducir video'
-                      }
-                      onClick={() => {
-                        if (!isActive) return;
-                        const video = viewerVideoRefs.current[item.key];
-                        if (!video) return;
-
-                        setViewerControlsVisible(true);
-
-                        if (video.paused) {
-                          void video.play().catch(() => undefined);
-                        } else {
-                          video.pause();
-                        }
-                      }}
-                    >
-                      {isActive ? (
-                      <video
-                        ref={(node) => {
-                          if (node) viewerVideoRefs.current[item.key] = node;
-                          else delete viewerVideoRefs.current[item.key];
-                        }}
-                        className="viewerVideo"
-                        src={`/api/media/${encodeURIComponent(item.key)}/content`}
-                        poster={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                        preload="auto"
-                        playsInline
-                        disablePictureInPicture
-                        onLoadedMetadata={(event) => {
-                          const duration = event.currentTarget.duration;
-                          if (Number.isFinite(duration) && duration > 0) {
-                            setVideoDurations((current) => {
-                              if (current[item.key] === duration) return current;
-                              const next = { ...current, [item.key]: duration };
-                              // Only recent viewed videos need duration labels.
-                              // Avoid retaining an unbounded metadata map.
-                              const keys = Object.keys(next);
-                              if (keys.length > 256) delete next[keys[0]];
-                              return next;
-                            });
-                            if (isActive) setViewerDuration(duration);
-                          }
-                        }}
-                        onError={(event) => {
-                          recordDiagnosticAction('webVideoError');
-                          recordDiagnosticIssue('Video web', 'Error multimedia');
-                          if (isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.()) {
-                            const video = event.currentTarget;
-                            setVideoWebProbeResult({key:item.key,
-                              message: describeWebVideoError(video.error?.code, video.networkState, video.readyState)});
-                          }
-                        }}
-                        onCanPlay={(event) => {
-                          if (isActive && viewerTime > 0 && Math.abs(event.currentTarget.currentTime - viewerTime) > 0.5) {
-                            event.currentTarget.currentTime = viewerTime;
-                          }
-                        }}
-                        onTimeUpdate={(event) => {
-                          if (isActive) setViewerTime(event.currentTarget.currentTime);
-                        }}
-                        onPlay={() => {
-                          if (isActive) setViewerPlaying(true);
-                        }}
-                        onPlaying={() => {
-                          if (isActive && isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.()) {
-                            setVideoWebProbeResult({key:item.key,
-                              message:'Prueba web: reproduciendo correctamente con el visor existente.'});
-                          }
-                        }}
-                        onPause={() => {
-                          if (isActive) {
-                            setViewerPlaying(false);
-                            setViewerControlsVisible(true);
-                          }
-                        }}
-                        onEnded={() => {
-                          if (isActive) setViewerPlaying(false);
-                        }}
-                      />
-                      ) : (
-                        <img
-                          className="viewerVideo viewerVideoPoster"
-                          src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                          alt=""
-                          aria-hidden="true"
-                          decoding="async"
-                          draggable={false}
-                        />
-                      )}
-
-                      {isActive && isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.() && (
-                        <small role="status" aria-live="polite" style={{position:'absolute',top:14,left:12,right:12,zIndex:5,padding:'8px 10px',borderRadius:8,background:'rgba(0,0,0,.78)',color:'#fff',fontSize:12,lineHeight:1.35}}>
-                          {videoWebProbeResult?.key === item.key ? videoWebProbeResult.message : 'Prueba de reproducción web (solo este video).'}
-                        </small>
-                      )}
-                      {isActive && !viewerPlaying && (
-                        <span className="viewerPlay" aria-hidden="true">▶</span>
-                      )}
-                    </div>
-                    ) : null
-                  ) : (
-                    isNear ? (
-                      <ViewerPhotoSurface
-                        item={item}
-                        isActive={isActive}
-                        prepareLocal={Math.abs(index - viewerIndex) <= 1}
-                        offlineMode={offlineMode}
-                        localMode={thumbnailLocalMode}
-                        authenticatedItem={onlineCatalogVerified?.get(item.key)}
-                        onZoomChange={setViewerPhotoZoom}
-                        setControlsVisible={setViewerControlsVisible}
-                      />
-                    ) : null
-                  )}
-                </section>
-              );
-            })}
-            {viewerWindowEnd < visibleMedia.length && (
-              <div
-                className="mediaViewerSpacer"
-                style={{ flexBasis: `${(visibleMedia.length - viewerWindowEnd) * 100}%` }}
-                aria-hidden="true"
-              />
-            )}
-          </div>
+            onToggleVideo={(key) => {
+              const video = viewerVideoRefs.current[key];
+              if (!video) return;
+              setViewerControlsVisible(true);
+              if (video.paused) void video.play().catch(() => undefined);
+              else video.pause();
+            }}
+            onVideoMetadata={(key, isActive, duration) => {
+              if (!Number.isFinite(duration) || duration <= 0) return;
+              setVideoDurations((current) => {
+                if (current[key] === duration) return current;
+                const next = { ...current, [key]: duration };
+                const keys = Object.keys(next);
+                if (keys.length > 256) delete next[keys[0]];
+                return next;
+              });
+              if (isActive) setViewerDuration(duration);
+            }}
+            onVideoError={(item, video) => {
+              recordDiagnosticAction('webVideoError');
+              recordDiagnosticIssue('Video web', 'Error multimedia');
+              if (isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.()) {
+                setVideoWebProbeResult({key:item.key,
+                  message: describeWebVideoError(video.error?.code, video.networkState, video.readyState)});
+              }
+            }}
+            onVideoCanPlay={(video, isActive) => {
+              if (isActive && viewerTime > 0 && Math.abs(video.currentTime - viewerTime) > 0.5) video.currentTime = viewerTime;
+            }}
+            onVideoTimeUpdate={(time) => setViewerTime(time)}
+            onVideoPlay={() => setViewerPlaying(true)}
+            onVideoPlaying={(item) => {
+              if (isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.()) {
+                setVideoWebProbeResult({key:item.key,
+                  message:'Prueba web: reproduciendo correctamente con el visor existente.'});
+              }
+            }}
+            onVideoPause={() => { setViewerPlaying(false); setViewerControlsVisible(true); }}
+            onVideoEnded={() => setViewerPlaying(false)}
+            showWebProbe={(item) => isIncidentVideo(item) && Boolean(window.HavanaNativeMedia?.isAvailable?.())}
+            onPhotoZoomChange={setViewerPhotoZoom}
+            onControlsVisible={setViewerControlsVisible}
+          />
 
           <ViewerPlaybackActions
             isVideo={viewerMedia.mimeType.startsWith('video/')}
