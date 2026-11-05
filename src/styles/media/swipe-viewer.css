@@ -17,7 +17,6 @@
   overflow-x: auto;
   overflow-y: hidden;
   scroll-snap-type: x mandatory;
-  scroll-behavior: smooth;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   touch-action: pan-x;
@@ -201,10 +200,6 @@ button.viewerMediaSurface {
   transform: none;
   backface-visibility: visible;
   will-change: auto;
-}
-
-.viewerVideo {
-  object-fit: contain;
 }
 
 .viewerTimeline {

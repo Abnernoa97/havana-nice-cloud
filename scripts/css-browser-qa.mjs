@@ -166,6 +166,7 @@ function sampleHTML() {
     viewerBackground: cssValue('.mediaViewerScreen', 'backgroundColor'),
     viewerAnimation: cssValue('.mediaViewerScreen', 'animationName'),
     carouselSnap: cssValue('.mediaCarousel', 'scrollSnapType'),
+    carouselScrollBehavior: cssValue('.mediaCarousel', 'scrollBehavior'),
     zoomedCarouselSnap: cssValue('#qa-carousel-zoomed', 'scrollSnapType'),
     carouselTouchAction: cssValue('.mediaCarousel', 'touchAction'),
     photoCursor: cssValue('#qa-photo-plain', 'cursor'),
@@ -275,6 +276,7 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.viewerBackground, 'rgb(0, 0, 0)', name + ': fullscreen viewer background');
   assert.equal(actual.viewerAnimation, reduced ? 'none' : 'hnViewerIn', name + ': viewer animation must honor reduced motion');
   assert.equal(actual.carouselSnap, 'x mandatory', name + ': native photo swipe snapping preserved');
+  assert.equal(actual.carouselScrollBehavior, 'auto', name + ': original active smooth-scroll override remains auto');
   assert.equal(actual.zoomedCarouselSnap, 'none', name + ': scroll snapping disabled while zoomed');
   assert.equal(actual.carouselTouchAction, 'pan-x', name + ': horizontal swipe gesture preserved');
   assert.equal(actual.photoCursor, 'zoom-in', name + ': photo initial zoom cue');

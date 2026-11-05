@@ -199,6 +199,19 @@ function restorePreTokenStyles(path, source) {
   return result;
 }
 
+// Reconstruction used ONLY by historical source-hash tests: the default
+// smooth scroll is superseded by auto!important, and video-fit repeats a
+// value already declared in the shared image/video base rule.
+function historicViewerScrollAndFit(source) {
+  const scrollNow = "  scroll-snap-type: x mandatory;\n  overscroll-behavior-x: contain;";
+  const scrollThen = "  scroll-snap-type: x mandatory;\n  scroll-behavior: smooth;\n  overscroll-behavior-x: contain;";
+  const videoNow = ".viewerTimeline {\n  pointer-events: auto;\n}";
+  const videoThen = ".viewerVideo {\n  object-fit: contain;\n}\n\n" + videoNow;
+  assert.equal(source.split(scrollNow).length, 2, 'The active carousel keeps one scroll behavior owner');
+  assert.equal(source.split(videoNow).length, 2, 'The video retains the canonical object-fit rule');
+  return source.replace(scrollNow, scrollThen).replace(videoNow, videoThen);
+}
+
 // Test-only reconstruction of five superseded mobile declarations that the
 // later Gallery viewer !important rules always override in the shipped PWA.
 function historicMobileViewerFallbacks(source) {
@@ -341,7 +354,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       assert.equal(segment.slice(edit.offset + edit.after.length, edit.offset + edit.after.length + edit.postAnchor.length), edit.postAnchor);
       segment = segment.slice(0, edit.offset) + edit.before + segment.slice(edit.offset + edit.after.length);
     }
-    if (path === 'src/styles/media/swipe-viewer.css') segment = historicMobileViewerFallbacks(segment);
+    if (path === 'src/styles/media/swipe-viewer.css') segment = historicMobileViewerFallbacks(historicViewerScrollAndFit(segment));
     if (path === 'src/styles/gallery/core.css') segment = historicMediaPreviewOverflow(segment);
     if (path === 'src/styles/gallery/proportions.css') segment = reconstructApprovedGalaxyProportions();
     // Preserve the exact pre-consolidation source for the historical approved
@@ -806,7 +819,7 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
   ];
   for (const pkg of packages) {
     const actual = pkg.files.map(p => restorePreTokenStyles(p,
-      p === 'src/styles/media/swipe-viewer.css' ? historicMobileViewerFallbacks(read(p)) :
+      p === 'src/styles/media/swipe-viewer.css' ? historicMobileViewerFallbacks(historicViewerScrollAndFit(read(p))) :
       p === 'src/styles/gallery/core.css' ? historicMediaPreviewOverflow(read(p)) :
       p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() :
       (p === 'src/styles/trash/core.css' ? historicProfileTrashSource(p) : read(p)))).join('');
@@ -883,6 +896,22 @@ test('Gallery, Profile and Media own their screen-specific CSS without a cross-m
   assert.doesNotMatch(profile, /PROFILE \+ TRASH|\\.galaxyTrashScreen/);
   assert.equal(historicGalleryViewerMotion('src/styles/gallery/one-ui.css').length - gallery.length,
     22);
+});
+
+test('Viewer keeps single live scroll and video object-fit declarations', () => {
+  const viewer = read('src/styles/media/swipe-viewer.css');
+  assert.ok(viewer.includes('scroll-snap-type: x mandatory;'),
+    'Swiping photos must keep mandatory snap');
+  assert.ok(viewer.includes('scroll-behavior: auto !important;'),
+    'Current fast compositor scroll behavior stays in place');
+  assert.ok(!viewer.includes('scroll-behavior: smooth;'),
+    'The superseded smooth-scroll fallback must not return');
+  assert.ok(viewer.includes('.viewerVideo,\n.viewerImage {\n  display: block;\n  width: 100%;\n  height: 100%;\n  object-fit: contain;'),
+    'Video/image shared base remains the canonical object-fit owner');
+  assert.ok(!viewer.includes('.viewerVideo {\n  object-fit: contain;\n}'),
+    'The later identical video object-fit declaration must not return');
+  assert.ok(historicViewerScrollAndFit(viewer).includes('scroll-behavior: smooth;'),
+    'The original stylesheet hash is reconstructed only for tests');
 });
 
 test('Viewer mobile fallback dimensions are owned only by active Galaxy polish CSS', () => {
