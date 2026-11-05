@@ -52,6 +52,7 @@ import useGalleryPinchDensity from '../features/gallery/useGalleryPinchDensity';
 import useGalleryCatalogView from '../features/gallery/useGalleryCatalogView';
 import usePauseHiddenViewerVideo from '../features/viewer/usePauseHiddenViewerVideo';
 import TrashMediaList from '../features/trash/TrashMediaList';
+import TrashGalleryHeader from '../features/trash/TrashGalleryHeader';
 import TrashViewer from '../features/trash/TrashViewer';
 import TrashPermanentSheet from '../features/trash/TrashPermanentSheet';
 import useTrashState from '../features/trash/useTrashState';
@@ -4976,109 +4977,28 @@ export default function App() {
               </>
             ) : (
               <section className="galaxyTrashScreen trashGalleryScreen" aria-label="Papelera">
-                <header className="trashGalleryHeader">
-                  {trashSelectedKeys.length > 0 ? (
-                    <div className="gallerySelectionHeader trashSelectionHeader">
-                      <button
-                        className="gallerySelectionClose"
-                        onClick={() => closeHistoryLayer('hnTrashSelection', () => setTrashSelectedKeys([]))}
-                        aria-label="Cancelar selección"
-                      >
-                        ×
-                      </button>
-                      <strong>{trashSelectedKeys.length}</strong>
-                      <div className="gallerySelectionActions">
-                        <button
-                          className="trashSelectAllAction"
-                          onClick={() => setTrashSelectedKeys(trashItems.map((item) => item.key))}
-                          disabled={trashBusy || trashSelectedKeys.length === trashItems.length}
-                          aria-label="Seleccionar todos los archivos de la Papelera"
-                        >
-                          TODO
-                        </button>
-                        <button
-                          className="trashRestoreAction"
-                          onClick={() => void restoreTrashItems(trashSelectedKeys)}
-                          disabled={trashBusy}
-                        >
-                          RESTAURAR
-                        </button>
-                        <button
-                          className="galleryDeleteAction"
-                          onClick={() => setTrashDeleteKeys(trashSelectedKeys)}
-                          disabled={trashBusy}
-                        >
-                          BORRAR
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="galleryTitleRow trashTitleRow">
-                      <button
-                        className="galleryBack"
-                        onClick={() => closeHistoryLayer('hnTrash', () => setShowTrash(false))}
-                        aria-label="Volver a Perfil"
-                      >
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="M15 4.5 7.5 12 15 19.5" />
-                        </svg>
-                      </button>
-                      <div className="trashTitleText">
-                        <h1>Papelera</h1>
-                        <small>{trashItems.length} archivo{trashItems.length === 1 ? '' : 's'}</small>
-                      </div>
-                      <div className="galleryHeaderActions">
-                        {trashItems.length > 0 && (
-                          <button
-                            className="trashEmptyHeaderAction"
-                            onClick={() => setTrashDeleteKeys(trashItems.map((item) => item.key))}
-                            disabled={trashBusy}
-                          >
-                            VACIAR
-                          </button>
-                        )}
-                        <button
-                          onClick={() => {
-                            if (showTrashViewMenu) {
-                              closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false));
-                            } else {
-                              setShowTrashViewMenu(true);
-                            }
-                          }}
-                          aria-label="Opciones de vista"
-                          title="Opciones de vista"
-                        >
-                          ⋮
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {!trashSelectedKeys.length && showTrashViewMenu && (
-                    <>
-                      <button
-                        type="button"
-                        className="contextMenuDismissLayer"
-                        aria-label="Cerrar opciones de vista"
-                        onClick={() => closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false))}
-                      />
-                      <div className="galleryViewMenu trashViewMenu" role="menu" aria-label="Vista de Papelera">
-                        <button className={viewDensity === 0 ? 'active' : ''} onClick={() => { setViewDensity(0); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
-                          <span>Lista</span><i aria-hidden="true">{viewDensity === 0 ? '✓' : ''}</i>
-                        </button>
-                        <button className={viewDensity === 1 ? 'active' : ''} onClick={() => { setViewDensity(1); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
-                          <span>Grande</span><i aria-hidden="true">{viewDensity === 1 ? '✓' : ''}</i>
-                        </button>
-                        <button className={viewDensity === 2 ? 'active' : ''} onClick={() => { setViewDensity(2); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
-                          <span>Mediana</span><i aria-hidden="true">{viewDensity === 2 ? '✓' : ''}</i>
-                        </button>
-                        <button className={viewDensity === 3 ? 'active' : ''} onClick={() => { setViewDensity(3); closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)); }}>
-                          <span>Pequeña</span><i aria-hidden="true">{viewDensity === 3 ? '✓' : ''}</i>
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </header>
+                <TrashGalleryHeader
+                  selectedCount={trashSelectedKeys.length}
+                  itemCount={trashItems.length}
+                  busy={trashBusy}
+                  menuOpen={showTrashViewMenu}
+                  viewDensity={viewDensity}
+                  onCancelSelection={() => closeHistoryLayer('hnTrashSelection', () => setTrashSelectedKeys([]))}
+                  onSelectAll={() => setTrashSelectedKeys(trashItems.map((item) => item.key))}
+                  onRestore={() => void restoreTrashItems(trashSelectedKeys)}
+                  onDelete={() => setTrashDeleteKeys(trashSelectedKeys)}
+                  onBack={() => closeHistoryLayer('hnTrash', () => setShowTrash(false))}
+                  onEmpty={() => setTrashDeleteKeys(trashItems.map((item) => item.key))}
+                  onToggleMenu={() => {
+                    if (showTrashViewMenu) closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false));
+                    else setShowTrashViewMenu(true);
+                  }}
+                  onCloseMenu={() => closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false))}
+                  onDensityChange={(density) => {
+                    setViewDensity(density);
+                    closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false));
+                  }}
+                />
 
                 <div className="galaxyTrashInfo trashGalleryInfo">
                   <b>{formatReclaimableSpace(trashBytes)} en Papelera</b>
