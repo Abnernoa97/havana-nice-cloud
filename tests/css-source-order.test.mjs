@@ -135,6 +135,16 @@ function historicalMediaDetailsFallbacks(source) {
   return result;
 }
 
+
+// Historical source comparison only: Drive previously declared a gray error
+// fallback that lost to the subsequent red .hnDriveSetupError color.
+function historicalDriveErrorColor(source) {
+  const now = "  margin-top: 9px;\n  font-size: 10px;\n  line-height: 1.5;";
+  const old = "  margin-top: 9px;\n  color: #88959d;\n  font-size: 10px;\n  line-height: 1.5;";
+  assert.equal(source.split(now).length, 2, 'Unique Drive error color in historical source');
+  return source.replace(now, old);
+}
+
 // Audit-only historical source, not bundled into application CSS.
 // The old <=520px overrides were fully superseded by the later <=600px rules.
 function reconstructApprovedGalaxyProportions() {
@@ -472,6 +482,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     segment = restorePreTokenStyles(path, segment);
     if (path === 'src/styles/media/gallery-viewer.css') segment = historicViewerZoomSources(segment);
     if (path === 'src/styles/media/details.css') segment = historicalMediaDetailsFallbacks(segment);
+    if (path === 'src/styles/drive/setup.css') segment = historicalDriveErrorColor(segment);
     for (const edit of removedFeatureSelectorEdits.filter((item) => item.path === path)) {
       assert.equal(segment.slice(edit.offset, edit.offset + edit.after.length), edit.after);
       assert.equal(segment.slice(edit.offset + edit.after.length, edit.offset + edit.after.length + edit.postAnchor.length), edit.postAnchor);
