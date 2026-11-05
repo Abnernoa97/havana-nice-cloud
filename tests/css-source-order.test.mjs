@@ -154,6 +154,11 @@ function historicalDriveManualStep(source) {
 // retired from the profile UI and its two orphaned CSS selectors removed.
 // Keep the approved reference byte-identical without shipping dead styles.
 function historicOfflineDisclaimer(css) {
+  const marker = "\n/* HAVANA CLOUD · SMART OFFLINE — VERIFIED DEVICE STATUS + SEPARATE TASK PROGRESS */";
+  const index = css.indexOf(marker);
+  assert.ok(index > 0, 'One appended Smart Offline status style block');
+  assert.equal(css.indexOf(marker, index + 1), -1);
+  css = css.slice(0, index);
   const current = ".hnOfflineHeading small, .hnOfflineMeta,\n.hnOfflineIntro { font-size: 12px; line-height: 1.5; color: #788798; }";
   const former = ".hnOfflineHeading small, .hnOfflineMeta, .hnOfflineDisclaimer,\n.hnOfflineIntro { font-size: 12px; line-height: 1.5; color: #788798; }";
   const beforeNote = ".hnOfflineNote { margin: 0; color: #2e668e; font-size: 12px; line-height: 1.45; }\n";

@@ -7,6 +7,7 @@ import { formatFileSize } from '../../services/media-utilities';
  */
 export default function OfflineProfileSection({
   offlinePrefs, offlineStats, offlineSyncDetail, mediaItems, offlineNote,
+  offlineOverviewSource, offlineOverviewVerifiedAt,
   onChangeMaxBytes, onChangeAutoWifi, onSync, onPause, onClearCopies, onToggleEnabled,
 }: {
   offlinePrefs: (OfflineSettings & { lastSyncedAt: string | null }) | null;
@@ -14,6 +15,8 @@ export default function OfflineProfileSection({
   offlineSyncDetail: OfflineSyncProgress | null;
   mediaItems: MediaRecord[];
   offlineNote: string;
+  offlineOverviewSource: 'checking' | 'previous' | 'verified';
+  offlineOverviewVerifiedAt: string | null;
   onChangeMaxBytes: (bytes: number) => void;
   onChangeAutoWifi: (enabled: boolean) => void;
   onSync: () => void;
@@ -22,12 +25,25 @@ export default function OfflineProfileSection({
   onToggleEnabled: (enabled: boolean) => void;
 }) {
   const photoCount = mediaItems.filter(item => item.mimeType.startsWith('image/')).length;
+  // These are two distinct measurements:
+  // - last physically verified copies (persisted checkpoint or fresh scan)
+  // - tasks processed during THIS download (done / total, up to 2 per photo).
+  // The 0/0 preflight is NOT an inventory and may never erase genuine counts.
   const verifiedOverview = offlineStats?.photoCount === photoCount ? offlineStats : null;
-  const thumbnailCount = offlineSyncDetail?.thumbnailsReady ?? verifiedOverview?.thumbnailsReady;
-  const previewCount = offlineSyncDetail?.previewsReady ?? verifiedOverview?.previewsReady;
-  const actualStoredBytes = offlineSyncDetail?.storedBytes ?? verifiedOverview?.storedBytes;
-  const totalPhotos = offlineSyncDetail?.photoCount ?? verifiedOverview?.photoCount ?? photoCount;
-  const checkingCopies = offlinePrefs?.enabled && !offlineSyncDetail && !verifiedOverview;
+  const liveCopies = offlineSyncDetail && offlineSyncDetail.total > 0 &&
+    offlineSyncDetail.photoCount === photoCount ? offlineSyncDetail : null;
+  const counts = liveCopies ?? verifiedOverview;
+  const thumbnailCount = counts?.thumbnailsReady;
+  const previewCount = counts?.previewsReady;
+  const actualStoredBytes = counts?.storedBytes;
+  const totalPhotos = photoCount;
+  const checkingCopies = offlinePrefs?.enabled && !counts;
+  const usingPreviousCheck = offlineOverviewSource === 'previous' && !liveCopies;
+  const lastCheckedLabel = offlineOverviewVerifiedAt &&
+    Number.isFinite(Date.parse(offlineOverviewVerifiedAt))
+    ? new Date(offlineOverviewVerifiedAt).toLocaleString('es-MX', {
+      day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
+    }) : null;
   return (
                 <section className="galaxyProfileSection hnOfflineSection" aria-label="Biblioteca sin conexión">
                   <h2>Biblioteca sin conexión</h2>
@@ -57,10 +73,20 @@ export default function OfflineProfileSection({
                           {previewCount !== undefined && <span style={{width: `${totalPhotos ? Math.min(100, previewCount / totalPhotos * 100) : 0}%`}}/>}
                         </div>
                         <div className="hnOfflineMeta">
-                          <span>{actualStoredBytes === undefined ? 'Comprobando espacio local…' : `${formatFileSize(actualStoredBytes)} usados en este teléfono`}</span>
-                          <span>{offlinePrefs.lastSyncedAt ? `Última: ${new Date(offlinePrefs.lastSyncedAt).toLocaleDateString('es-MX')}` : 'Primera sincronización pendiente'}</span>
+                          <span>{actualStoredBytes === undefined ? 'Verificando espacio local…' : `${formatFileSize(actualStoredBytes)} guardados en este teléfono`}</span>
+                          <span>{offlinePrefs.lastSyncedAt
+                            ? `Última preparación completa: ${new Date(offlinePrefs.lastSyncedAt).toLocaleDateString('es-MX')}`
+                            : (previewCount || thumbnailCount)
+                              ? 'Copias disponibles · preparación completa pendiente'
+                              : 'Biblioteca pendiente de preparar'}</span>
                         </div>
-                        {checkingCopies && <small role="status">Comprobando copias guardadas en este teléfono…</small>}
+                        <div className={`hnOfflineVerification${usingPreviousCheck ? ' is-previous' : ''}`} role="status" aria-live="polite">
+                          <span className="hnOfflineVerificationDot" aria-hidden="true" />
+                          <span>{liveCopies ? 'Preparando copias · recuento físico en curso'
+                            : usingPreviousCheck ? `Último recuento verificado${lastCheckedLabel ? ' · ' + lastCheckedLabel : ''} · actualizando…`
+                            : checkingCopies ? 'Verificando copias reales del teléfono…'
+                            : 'Copias comprobadas en este dispositivo'}</span>
+                        </div>
                         <label className="hnOfflineField">
                           <span>Espacio máximo de copias offline</span>
                           <select
@@ -84,8 +110,11 @@ export default function OfflineProfileSection({
                         </label>
                         {offlineSyncDetail && (
                           <div className="hnOfflineRunning" role="status">
-                            {offlineSyncDetail.kind} · {offlineSyncDetail.done} / {offlineSyncDetail.total}
-                            {offlineSyncDetail.errorCount > 0 ? ` · ${offlineSyncDetail.errorCount} fallos` : ''}
+                            <span>{offlineSyncDetail.kind}</span>
+                            {offlineSyncDetail.total > 0 && (
+                              <small>{offlineSyncDetail.done.toLocaleString('es-MX')} de {offlineSyncDetail.total.toLocaleString('es-MX')} tareas revisadas (miniaturas + fotos)</small>
+                            )}
+                            {offlineSyncDetail.errorCount > 0 && <small>{offlineSyncDetail.errorCount} fallos</small>}
                           </div>
                         )}
                         <div className="hnOfflineActions">
