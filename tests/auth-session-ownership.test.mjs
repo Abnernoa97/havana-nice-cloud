@@ -86,7 +86,7 @@ test('the session watcher and logout keep one owner and no new cache writer',()=
   const app=read('src/app/App.tsx');
   const watcher=read('src/features/profile/useOnlineSessionVerification.ts');
   assert.match(app,/useOnlineSessionVerification\(auth\?\.authenticated, onlineCatalogVerified, offlineMode/);
-  assert.equal((watcher.match(/fetch\('\\/api\\/auth\\/status'/g)||[]).length,1);
+  assert.equal(watcher.split("fetch('/api/auth/status'").length-1,1);
   assert.match(watcher,/Date\.now\(\) - last < 5 \* 60_000/);
   assert.match(watcher,/setInterval\(verify, 60_000\)/);
   assert.match(watcher,/window\.setTimeout\(\(\) => controller\.abort\(\), 9000\)/);

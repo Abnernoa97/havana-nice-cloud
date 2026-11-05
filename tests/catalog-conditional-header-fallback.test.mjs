@@ -265,9 +265,13 @@ test('confirmed session denial and logout drop volatile catalog ETag',()=>{
   const logout=main.slice(main.indexOf('async function logout()'),
     main.indexOf('if (publicPage) return',main.indexOf('async function logout()')));
   assert.match(logout,/liveCatalogRef\.current = null;/);
-  const monitor=main.slice(main.indexOf('const verify = () => {'),
-    main.indexOf('const [offlinePrefs,',main.indexOf('const verify = () => {')));
-  assert.ok((monitor.match(/liveCatalogRef\.current = null;/g)||[]).length>=2);
+  const monitor=readFileSync(new URL('../src/features/profile/useOnlineSessionVerification.ts',import.meta.url),'utf8');
+  const appSessionGate=main.slice(main.indexOf('useOnlineSessionVerification('),
+    main.indexOf('const {',main.indexOf('useOnlineSessionVerification(')));
+  assert.equal((monitor.match(/onSessionDenied\(/g)||[]).length,2,
+    'HTTP denial and an unauthenticated success both revoke through the single callback');
+  assert.match(appSessionGate,/liveCatalogRef\.current = null;/);
+  assert.match(appSessionGate,/clearThumbnailManifest\(\)/);
   const denied=main.slice(main.indexOf('if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403)'),
     main.indexOf('if (bootstrapResponse && !bootstrapResponse.ok',main.indexOf('if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403)')));
   assert.match(denied,/liveCatalogRef\.current = null;/);
