@@ -712,6 +712,14 @@ test('single Offline state owner keeps opt-in, abort, catalog receipt and persis
   assert.doesNotMatch(main, /const \[offlinePrefs, setOfflinePrefs\] = useState/);
   assert.doesNotMatch(main, /const offlineAbortRef = useRef/);
   assert.doesNotMatch(offline, /\bfetch\(|caches\.|indexedDB|localStorage|deleteDatabase|clearAllOfflineData|runOfflinePhotoSync\(/);
+  const coordinator = read('src/features/offline/runPhotoSync.ts');
+  assert.match(main, /runPhotoSync\(automatic, \{/);
+  assert.match(coordinator, /export async function runPhotoSync\(/);
+  assert.match(coordinator, /const liveItems = await loadPrivateData\(\)/);
+  assert.match(coordinator, /const isCurrentSyncCatalog = \(\) =>/);
+  assert.match(coordinator, /await pruneOfflineFiles\(liveItems, isCurrentSyncCatalog\)/);
+  assert.match(coordinator, /runOfflinePhotoSync\(liveItems, setOfflineSyncDetail, controller.signal\)/);
+  assert.doesNotMatch(main, /const result = await runOfflinePhotoSync\(/);
 });
 
 test('one Drive HTTP page client preserves request and retry contract without a second engine', () => {
