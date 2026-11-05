@@ -53,8 +53,8 @@ import useGalleryVirtualWindow from '../features/gallery/useGalleryVirtualWindow
 import useGalleryPinchDensity from '../features/gallery/useGalleryPinchDensity';
 import useGalleryCatalogView from '../features/gallery/useGalleryCatalogView';
 import usePauseHiddenViewerVideo from '../features/viewer/usePauseHiddenViewerVideo';
-import TrashMediaList from '../features/trash/TrashMediaList';
-import TrashGalleryHeader from '../features/trash/TrashGalleryHeader';
+import TrashGalleryScreen from '../features/trash/TrashGalleryScreen';
+
 import TrashViewer from '../features/trash/TrashViewer';
 import TrashPermanentSheet from '../features/trash/TrashPermanentSheet';
 import useTrashState from '../features/trash/useTrashState';
@@ -4846,73 +4846,45 @@ export default function App() {
                 onLogout={() => void logout()}
               />
             ) : (
-              <section className="galaxyTrashScreen trashGalleryScreen" aria-label="Papelera">
-                <TrashGalleryHeader
-                  selectedCount={trashSelectedKeys.length}
-                  itemCount={trashItems.length}
-                  busy={trashBusy}
-                  menuOpen={showTrashViewMenu}
-                  viewDensity={viewDensity}
-                  onCancelSelection={() => closeHistoryLayer('hnTrashSelection', () => setTrashSelectedKeys([]))}
-                  onSelectAll={() => setTrashSelectedKeys(trashItems.map((item) => item.key))}
-                  onRestore={() => void restoreTrashItems(trashSelectedKeys)}
-                  onDelete={() => setTrashDeleteKeys(trashSelectedKeys)}
-                  onBack={() => closeHistoryLayer('hnTrash', () => setShowTrash(false))}
-                  onEmpty={() => setTrashDeleteKeys(trashItems.map((item) => item.key))}
-                  onToggleMenu={() => {
+              <TrashGalleryScreen
+                items={trashItems}
+                selectedKeys={trashSelectedKeys}
+                bytes={trashBytes}
+                header={{
+                  selectedCount: trashSelectedKeys.length, itemCount: trashItems.length,
+                  busy: trashBusy, menuOpen: showTrashViewMenu, viewDensity,
+                  onCancelSelection: () => closeHistoryLayer('hnTrashSelection', () => setTrashSelectedKeys([])),
+                  onSelectAll: () => setTrashSelectedKeys(trashItems.map(item => item.key)),
+                  onRestore: () => void restoreTrashItems(trashSelectedKeys),
+                  onDelete: () => setTrashDeleteKeys(trashSelectedKeys),
+                  onBack: () => closeHistoryLayer('hnTrash', () => setShowTrash(false)),
+                  onEmpty: () => setTrashDeleteKeys(trashItems.map(item => item.key)),
+                  onToggleMenu: () => {
                     if (showTrashViewMenu) closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false));
                     else setShowTrashViewMenu(true);
-                  }}
-                  onCloseMenu={() => closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false))}
-                  onDensityChange={(density) => {
+                  },
+                  onCloseMenu: () => closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)),
+                  onDensityChange: (density) => {
                     setViewDensity(density);
                     closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false));
-                  }}
-                />
-
-                <div className="galaxyTrashInfo trashGalleryInfo">
-                  <b>{formatReclaimableSpace(trashBytes)} en Papelera</b>
-                  <span>
-                    {trashItems.length} archivo{trashItems.length === 1 ? '' : 's'} · el espacio se libera al borrar definitivamente.
-                  </span>
-                </div>
-
-                {trashItems.length ? (
-                  <TrashMediaList
-                    Thumbnail={GalleryThumbnail}
-                    trashItems={trashItems}
-                    trashSelectedKeys={trashSelectedKeys}
-                    viewModeClass={viewModeClass}
-                    localMode={thumbnailLocalMode}
-                    authenticatedCatalog={onlineCatalogVerified}
-                    onTouchStart={handleGalleryTouchStart}
-                    onTouchMove={handleGalleryTouchMove}
-                    onTouchEnd={handleGalleryTouchEnd}
-                    onPointerDown={beginTrashLongPress}
-                    onPointerMove={trackTrashLongPress}
-                    onPointerEnd={clearTrashLongPress}
-                    onContextSelect={(key, selected) => {
-                      if (!selected) toggleTrashSelection(key);
-                    }}
-                    onOpenOrSelect={(key) => {
-                      if (suppressTrashClickRef.current === key) {
-                        suppressTrashClickRef.current = null;
-                        return;
-                      }
-                      if (trashSelectedKeys.length > 0) {
-                        toggleTrashSelection(key);
-                        return;
-                      }
-                      setTrashViewerKey(key);
-                    }}
-                  />
-                ) : (
-                  <div className="emptyCloud unifiedEmpty trashEmptyGallery">
-                    <h2>La Papelera está vacía</h2>
-                    <p>Los archivos que borres desde la galería aparecerán aquí.</p>
-                  </div>
-                )}
-              </section>
+                  },
+                }}
+                list={{
+                  viewModeClass, localMode: thumbnailLocalMode, authenticatedCatalog: onlineCatalogVerified,
+                  onTouchStart: handleGalleryTouchStart, onTouchMove: handleGalleryTouchMove,
+                  onTouchEnd: handleGalleryTouchEnd,
+                  onPointerDown: beginTrashLongPress, onPointerMove: trackTrashLongPress, onPointerEnd: clearTrashLongPress,
+                  onContextSelect: (key, selected) => { if (!selected) toggleTrashSelection(key); },
+                  onOpenOrSelect: (key) => {
+                    if (suppressTrashClickRef.current === key) {
+                      suppressTrashClickRef.current = null;
+                      return;
+                    }
+                    if (trashSelectedKeys.length > 0) { toggleTrashSelection(key); return; }
+                    setTrashViewerKey(key);
+                  },
+                }}
+              />
             )}
         </ProfileScreenFrame>
       )}
