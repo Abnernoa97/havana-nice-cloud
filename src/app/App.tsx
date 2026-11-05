@@ -28,10 +28,10 @@ import useOfflineRuntimeState from '../features/offline/useOfflineRuntimeState';
 import { runPhotoSync } from '../features/offline/runPhotoSync';
 import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState } from '../components/navigation/history';
 
-import GalleryMediaTile from '../features/gallery/GalleryMediaTile';
+
 import GalleryThumbnail from '../features/gallery/GalleryThumbnail';
-import GalleryAlbumList from '../features/gallery/GalleryAlbumList';
-import GalleryGrid from '../features/gallery/GalleryGrid';
+
+import GalleryCollection from '../features/gallery/GalleryCollection';
 import MoveMediaSheet from '../features/gallery/MoveMediaSheet';
 import FolderActionSheet from '../features/gallery/FolderActionSheet';
 import CloudBottomDock from '../components/navigation/CloudBottomDock';
@@ -3465,6 +3465,72 @@ export default function App() {
     setCurrentFolderKey(null);
   }
 
+  function openGalleryMedia(item: MediaRecord) {
+    const isVideo = item.mimeType.startsWith('video/');
+
+                  if (suppressMediaClickRef.current === item.key) {
+                    suppressMediaClickRef.current = null;
+                    return;
+                  }
+
+                  if (selectedMediaKeys.length > 0) {
+                    toggleMediaSelection(item.key);
+                    return;
+                  }
+
+                  setActionMedia(null);
+
+                  if (isVideo && window.HavanaNativeMedia?.isAvailable?.() &&
+                      !shouldProbeWithExistingWebViewer(item, true)) {
+                    const videos = visibleMedia.filter((entry) => entry.mimeType.startsWith('video/'));
+                    const nativeIndex = videos.findIndex((entry) => entry.key === item.key);
+
+                    // WebView can keep an incomplete Media3 cache entry after
+                    // a video was attempted with no internet. Record that
+                    // particular key and bypass ONLY its original URL cache
+                    // entry on subsequent online opens. All other videos,
+                    // photo caches and Google Drive originals are unchanged.
+                    const noConnection = offlineMode || navigator.onLine === false;
+                    const recoveryStorage = (() => {
+                      try { return window.localStorage; } catch { return null; }
+                    })();
+                    if (noConnection) {
+                      noteNativeVideoOpenedOffline(item.key, recoveryStorage);
+                    }
+                    const offlineOpenedKeys = readPreviouslyOpenedOfflineVideos(recoveryStorage);
+                    recordDiagnosticAction('openVideoNative');
+                    window.HavanaNativeMedia.openVideos(
+                      JSON.stringify({
+                        index: Math.max(0, nativeIndex),
+                        items: videos.map((video) => ({
+                          key: video.key,
+                          name: video.name,
+                          url: nativeVideoContentUrl(video, noConnection, offlineOpenedKeys),
+                          posterUrl: `/api/media/${encodeURIComponent(video.key)}/thumbnail`,
+                        })),
+                      }),
+                    );
+                    return;
+                  }
+
+                  const index = visibleMedia.findIndex((entry) => entry.key === item.key);
+                  if (index < 0) return;
+                  if (isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.()) {
+                    setVideoWebProbeResult({key: item.key, message: 'Prueba web: toca ▶ para comprobar si este visor reproduce el video.'});
+                    recordDiagnosticAction('openVideoWeb');
+                  }
+                  viewerNeedsPositionRef.current = true;
+                  viewerSettledIndexRef.current = index;
+                  setViewerWindowAnchor(index);
+                  setViewerIndex(index);
+                  setViewerPlaying(false);
+                  setViewerTime(0);
+                  setViewerDuration(videoDurations[item.key] ?? 0);
+                  setViewerControlsVisible(true);
+                  setViewerPhotoZoom(1);
+
+  }
+
   if (publicPage) return <PublicInfoPage page={publicPage} />;
 
   if (!auth) {
@@ -3587,140 +3653,59 @@ export default function App() {
         />;
       })()}
 
-      <GalleryGrid
-        gridRef={galleryGridRef}
-        viewModeClass={viewModeClass}
-        insideAlbum={Boolean(currentFolder)}
-        hasAlbums={shownFolders.length > 0}
-        isEmpty={!shownFolders.length && !shownMedia.length}
-        hasSearch={Boolean(normalizedSearch)}
-        onTouchStart={handleGalleryTouchStart}
-        onTouchMove={handleGalleryTouchMove}
-        onTouchEnd={handleGalleryTouchEnd}
-        onTouchCancel={handleGalleryTouchEnd}
-      >
-        <GalleryAlbumList
-          folders={shownFolders}
-          covers={albumCoverIndex}
-          draggingFolderKey={folderDragVisual?.key ?? null}
-          groupingFolderKey={folderDragVisual?.groupTargetKey ?? null}
-          mediaDropFolderKey={mediaDragVisual?.targetFolderKey ?? null}
-          localMode={thumbnailLocalMode}
-          authenticatedCatalog={onlineCatalogVerified}
-          onPointerDown={beginFolderLongPress}
-          onPointerMove={trackFolderLongPress}
-          onPointerUp={finishFolderPointer}
-          onPointerCancel={cancelFolderPointer}
-          onPointerLeave={leaveFolderPointer}
-          onActions={(folder) => {
-            if (!folderDragRef.current) openFolderAction(folder);
-          }}
-          onOpen={(folder) => {
-            if (suppressFolderClickRef.current === folder.key) {
-              suppressFolderClickRef.current = null;
-              return;
-            }
-            openFolderWithHistory(folder.key);
-          }}
-        />
-
-        {virtualizeGalleryGrid && galleryTopSpacer > 0 && (
-          <div className="galleryVirtualSpacer" style={{ height: galleryTopSpacer }} aria-hidden="true" />
-        )}
-        {galleryRenderMedia.map((item) => {
-          const isVideo = item.mimeType.startsWith('video/');
-
-          return (
-            <GalleryMediaTile
-              key={item.key}
-              item={item}
-              selected={selectedMediaKeys.includes(item.key)}
-              draggingSource={Boolean(mediaDragVisual?.keys.includes(item.key))}
-              dropTarget={mediaDragVisual?.targetMediaKey === item.key}
-              localMode={thumbnailLocalMode}
-              authenticatedItem={onlineCatalogVerified?.get(item.key)}
-              duration={videoDurations[item.key]}
-              onPointerDown={(event) => beginMediaLongPress(item.key, event)}
-              onPointerMove={trackMediaLongPress}
-              onPointerUp={(event) => finishMediaPointer(item.key, event)}
-              onPointerCancel={cancelMediaPointer}
-              onPointerLeave={leaveMediaPointer}
-              onContextSelect={() => {
-                if (!selectedMediaKeys.includes(item.key)) {
-                  toggleMediaSelection(item.key);
-                }
-              }}
-              onOpen={() => {
-                  if (suppressMediaClickRef.current === item.key) {
-                    suppressMediaClickRef.current = null;
-                    return;
-                  }
-
-                  if (selectedMediaKeys.length > 0) {
-                    toggleMediaSelection(item.key);
-                    return;
-                  }
-
-                  setActionMedia(null);
-
-                  if (isVideo && window.HavanaNativeMedia?.isAvailable?.() &&
-                      !shouldProbeWithExistingWebViewer(item, true)) {
-                    const videos = visibleMedia.filter((entry) => entry.mimeType.startsWith('video/'));
-                    const nativeIndex = videos.findIndex((entry) => entry.key === item.key);
-
-                    // WebView can keep an incomplete Media3 cache entry after
-                    // a video was attempted with no internet. Record that
-                    // particular key and bypass ONLY its original URL cache
-                    // entry on subsequent online opens. All other videos,
-                    // photo caches and Google Drive originals are unchanged.
-                    const noConnection = offlineMode || navigator.onLine === false;
-                    const recoveryStorage = (() => {
-                      try { return window.localStorage; } catch { return null; }
-                    })();
-                    if (noConnection) {
-                      noteNativeVideoOpenedOffline(item.key, recoveryStorage);
-                    }
-                    const offlineOpenedKeys = readPreviouslyOpenedOfflineVideos(recoveryStorage);
-                    recordDiagnosticAction('openVideoNative');
-                    window.HavanaNativeMedia.openVideos(
-                      JSON.stringify({
-                        index: Math.max(0, nativeIndex),
-                        items: videos.map((video) => ({
-                          key: video.key,
-                          name: video.name,
-                          url: nativeVideoContentUrl(video, noConnection, offlineOpenedKeys),
-                          posterUrl: `/api/media/${encodeURIComponent(video.key)}/thumbnail`,
-                        })),
-                      }),
-                    );
-                    return;
-                  }
-
-                  const index = visibleMedia.findIndex((entry) => entry.key === item.key);
-                  if (index < 0) return;
-                  if (isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.()) {
-                    setVideoWebProbeResult({key: item.key, message: 'Prueba web: toca ▶ para comprobar si este visor reproduce el video.'});
-                    recordDiagnosticAction('openVideoWeb');
-                  }
-                  viewerNeedsPositionRef.current = true;
-                  viewerSettledIndexRef.current = index;
-                  setViewerWindowAnchor(index);
-                  setViewerIndex(index);
-                  setViewerPlaying(false);
-                  setViewerTime(0);
-                  setViewerDuration(videoDurations[item.key] ?? 0);
-                  setViewerControlsVisible(true);
-                  setViewerPhotoZoom(1);
-              }}
-            />
-          );
-        })}
-        {virtualizeGalleryGrid && galleryBottomSpacer > 0 && (
-          <div className="galleryVirtualSpacer" style={{ height: galleryBottomSpacer }} aria-hidden="true" />
-        )}
-
-
-      </GalleryGrid>
+      <GalleryCollection
+        grid={{
+          gridRef: galleryGridRef, viewModeClass,
+          insideAlbum: Boolean(currentFolder),
+          hasAlbums: shownFolders.length > 0,
+          isEmpty: !shownFolders.length && !shownMedia.length,
+          hasSearch: Boolean(normalizedSearch),
+          onTouchStart: handleGalleryTouchStart,
+          onTouchMove: handleGalleryTouchMove,
+          onTouchEnd: handleGalleryTouchEnd,
+          onTouchCancel: handleGalleryTouchEnd,
+        }}
+        albums={{
+          folders: shownFolders, covers: albumCoverIndex,
+          draggingFolderKey: folderDragVisual?.key ?? null,
+          groupingFolderKey: folderDragVisual?.groupTargetKey ?? null,
+          mediaDropFolderKey: mediaDragVisual?.targetFolderKey ?? null,
+          localMode: thumbnailLocalMode,
+          authenticatedCatalog: onlineCatalogVerified,
+          onPointerDown: beginFolderLongPress,
+          onPointerMove: trackFolderLongPress,
+          onPointerUp: finishFolderPointer,
+          onPointerCancel: cancelFolderPointer,
+          onPointerLeave: leaveFolderPointer,
+        }}
+        media={galleryRenderMedia}
+        selectedKeys={selectedMediaKeys}
+        draggingKeys={mediaDragVisual?.keys ?? []}
+        mediaDropKey={mediaDragVisual?.targetMediaKey ?? null}
+        localMode={thumbnailLocalMode}
+        authenticatedCatalog={onlineCatalogVerified}
+        videoDurations={videoDurations}
+        virtualize={virtualizeGalleryGrid}
+        topSpacer={galleryTopSpacer}
+        bottomSpacer={galleryBottomSpacer}
+        onFolderActions={(folder) => { if (!folderDragRef.current) openFolderAction(folder); }}
+        onFolderOpen={(folder) => {
+          if (suppressFolderClickRef.current === folder.key) {
+            suppressFolderClickRef.current = null;
+            return;
+          }
+          openFolderWithHistory(folder.key);
+        }}
+        onMediaPointerDown={beginMediaLongPress}
+        onMediaPointerMove={trackMediaLongPress}
+        onMediaPointerUp={finishMediaPointer}
+        onMediaPointerCancel={cancelMediaPointer}
+        onMediaPointerLeave={leaveMediaPointer}
+        onMediaContextSelect={(key) => {
+          if (!selectedMediaKeys.includes(key)) toggleMediaSelection(key);
+        }}
+        onMediaOpen={openGalleryMedia}
+      />
 
       {deleteMediaKeys && deleteMediaKeys.length > 0 && (
         <DeleteMediaSheet
