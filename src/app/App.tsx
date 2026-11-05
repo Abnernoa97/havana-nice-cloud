@@ -2,6 +2,7 @@ import { FormEvent, PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchE
 import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
 import useAiState from '../features/ai/useAiState';
 import AiModuleDetailHeader from '../features/ai/AiModuleDetailHeader';
+import AiModuleAnalyzeButton from '../features/ai/AiModuleAnalyzeButton';
 import AiThumbnailImage from '../features/ai/AiThumbnailImage';
 import { uploadRetryDelayMs } from '../features/media/uploadRetryDelay';
 import CloudflareUsage from '../features/profile/CloudflareUsage';
@@ -5309,18 +5310,11 @@ export default function App() {
                             ? `${formatReclaimableSpace(exactReclaimable)} recuperables`
                             : duplicateScan ? 'Sin duplicados exactos' : 'Pulsa ANALIZAR DUPLICADOS para revisar'}
                       </p>
-                      <div className="aiModuleActions">
-                        <button
-                          className="aiModuleAnalyze"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void loadDuplicateGroups(true);
-                          }}
+                      <AiModuleAnalyzeButton
+                          onAnalyze={() => { void loadDuplicateGroups(true); }}
                           disabled={duplicateBusy || aiRunMode === 'all' || uploading || Boolean(nativeUploadStatus?.active)}
-                        >
-                          {duplicateBusy ? 'ANALIZANDO DUPLICADOS…' : 'ANALIZAR DUPLICADOS'}
-                        </button>
-                      </div>
+                          label={duplicateBusy ? 'ANALIZANDO DUPLICADOS…' : 'ANALIZAR DUPLICADOS'}
+                        />
                     </div>
 
                     {aiExpandedModule === 'duplicates' && (
@@ -5463,18 +5457,11 @@ export default function App() {
                               ? 'Sin coincidencias cercanas'
                               : 'Esperando análisis')}
                       </p>
-                      <div className="aiModuleActions">
-                        <button
-                          className="aiModuleAnalyze"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void runAiVisualScan(null, 'similar');
-                          }}
+                      <AiModuleAnalyzeButton
+                          onAnalyze={() => { void runAiVisualScan(null, 'similar'); }}
                           disabled={aiModuleRunning.similar || aiRunMode === 'all' || uploading || Boolean(nativeUploadStatus?.active)}
-                        >
-                          {aiModuleRunning.similar ? 'ANALIZANDO SIMILARES…' : 'ANALIZAR SIMILARES'}
-                        </button>
-                      </div>
+                          label={aiModuleRunning.similar ? 'ANALIZANDO SIMILARES…' : 'ANALIZAR SIMILARES'}
+                        />
                     </div>
 
                     {aiExpandedModule === 'similar' && (
@@ -5604,18 +5591,11 @@ export default function App() {
                               ? 'Sin alertas importantes'
                               : 'Esperando análisis')}
                       </p>
-                      <div className="aiModuleActions">
-                        <button
-                          className="aiModuleAnalyze"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void runAiVisualScan(null, 'quality');
-                          }}
+                      <AiModuleAnalyzeButton
+                          onAnalyze={() => { void runAiVisualScan(null, 'quality'); }}
                           disabled={aiModuleRunning.quality || aiRunMode === 'all' || uploading || Boolean(nativeUploadStatus?.active)}
-                        >
-                          {aiModuleRunning.quality ? 'ANALIZANDO CALIDAD…' : 'ANALIZAR CALIDAD'}
-                        </button>
-                      </div>
+                          label={aiModuleRunning.quality ? 'ANALIZANDO CALIDAD…' : 'ANALIZAR CALIDAD'}
+                        />
                     </div>
 
                     {aiExpandedModule === 'quality' && (
