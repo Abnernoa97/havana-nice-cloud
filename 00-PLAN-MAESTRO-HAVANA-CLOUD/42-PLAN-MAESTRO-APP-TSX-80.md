@@ -1,9 +1,9 @@
 # HAVANA CLOUD · PLAN MAESTRO EXCLUSIVO `src/app/App.tsx` — 80 pasos / 8 publicaciones
 
 **Fecha:** 05-Nov-2026. **Repositorio:** `Abnernoa97/havana-nice-cloud`. **Rama de trabajo y único código de aplicación:** `main`.
-**Referencia inicial de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Fuente validada del corte A:** `59aa4651e9371497cf84df9f43182b00e5cc6134`. **Producción actual:** Worker **609** al 100 %, rollback Worker **607**; Android instalado **1.1.13** NO se modifica.
+**Referencia inicial de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Fuente validada del corte A:** `59aa4651e9371497cf84df9f43182b00e5cc6134`. **Producción actual:** Worker **611** al 100 % (publicado 2026-11-05 05:35:26 UTC), rollback Worker **609**. Código del paquete B: `25f4a7402678ebbb5f11448988c2725bfa3fd58d`; Android instalado **1.1.13** NO se modifica.
 
-> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `10/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
+> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `20/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
 
 ## 1. Radiografía comprobada del archivo original
 
@@ -64,7 +64,7 @@ src/
 
 ## 4. Checklist único de esta etapa
 
-**Estado actualizado:** **10/80 · Paquete A publicado**. Paquete B pendiente de iniciar. La auditoría general sigue en 24/30 y la QA física de Offline 72 horas continúa pendiente.
+**Estado actualizado:** **20/80 · Paquetes A y B publicados**. Paquete C pendiente de iniciar. La auditoría general sigue en 24/30 y la QA física de Offline 72 horas continúa pendiente.
 
 ### Paquete A · 01–10 — A · Mapa exacto y primeras extracciones seguras
 
@@ -85,20 +85,20 @@ src/
 
 ### Paquete B · 11–20 — B · Sesiones, autenticación y datos privados
 
-**Zona de intervención:** App aprox. líneas 85–240, 965–1168, 2102–2139, 4292–4379. **Estado:** 0/10; NO PUBLICADO (nuevo plan).
+**Zona de intervención:** App aprox. líneas 85–240, 965–1168, 2102–2139, 4292–4379. **Estado:** **10/10 · PUBLICADO Worker 611**, CI 41974640341 2/2 SUCCESS, rollback Worker 609.
 
-- [ ] **11.** Revisar y centralizar tipos de autenticación, estado de Google y señales de sesión en archivos ya existentes o contratos de services.
-- [ ] **12.** Separar del componente el cálculo puro de permisos de lectura local y autorización del catálogo, sin anticipar acceso sin sesión.
-- [ ] **13.** Consolidar la política de verificación de sesión y su backoff conservando la cadencia, la revocación y el mismo número de peticiones.
-- [ ] **14.** Aislar las transiciones de sesión/Offline en un único propietario; no limpiar IndexedDB ni Cache Storage al mover estados.
-- [ ] **15.** Auditar el resultado /api/bootstrap 200/304, catálogos parciales y recuperación únicamente autorizada; pruebas 200/304/401/offline.
-- [ ] **16.** Extraer, si es seguro, la coordinación de lectura de catálogo verificado sin crear otro cliente de datos ni una segunda caché.
-- [ ] **17.** Aislar la obtención/actualización de cuotas sin duplicar consultas ni modificar Durable Objects.
-- [ ] **18.** Limpiar la presentación y manejo de errores de login sin crear contraseñas, usuarios ni pantallas nuevas.
-- [ ] **19.** Separar la coordinación de cierre de sesión y limpieza de UI, manteniendo intacta la semántica de fotos y caché local autorizada.
-- [ ] **20.** CI+smoke de login/logout/caducidad/reconexión/Offline; PUBLICAR CORTE 20/80 si pasa; registrar respaldo.
+- [x] **11.** Revisar y centralizar tipos de autenticación, estado de Google y señales de sesión en archivos ya existentes o contratos de services.
+- [x] **12.** Separar del componente el cálculo puro de permisos de lectura local y autorización del catálogo, sin anticipar acceso sin sesión.
+- [x] **13.** Consolidar la política de verificación de sesión y su backoff conservando la cadencia, la revocación y el mismo número de peticiones.
+- [x] **14.** Aislar las transiciones de sesión/Offline en un único propietario; no limpiar IndexedDB ni Cache Storage al mover estados.
+- [x] **15.** Auditar el resultado /api/bootstrap 200/304, catálogos parciales y recuperación únicamente autorizada; pruebas 200/304/401/offline.
+- [x] **16.** Extraer, si es seguro, la coordinación de lectura de catálogo verificado sin crear otro cliente de datos ni una segunda caché.
+- [x] **17.** Aislar la obtención/actualización de cuotas sin duplicar consultas ni modificar Durable Objects.
+- [x] **18.** Limpiar la presentación y manejo de errores de login sin crear contraseñas, usuarios ni pantallas nuevas.
+- [x] **19.** Auditar la frontera de cierre de sesión y limpieza de UI; **conservar íntegra la operación destructiva de cierre** si moverla introduce riesgos para fotografías o caché local. Estado: revisado; se mantiene su orden y propietario original, sin simular una extracción.
+- [x] **20.** CI+smoke de login/logout/caducidad/reconexión/Offline; PUBLICAR CORTE 20/80 si pasa; registrar respaldo.
 
-**Compuerta 20:** evidencia en CI + versión Worker desplegada + rollback o BLOQUEADO con causa. No se da por cerrada antes de tener prueba.
+**Compuerta 20 SUPERADA:** [CI 41974640341](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41974640341) **2/2 SUCCESS**: **148/148 app** + **131/131 extendidas**; Cloudflare build `1d2e6feb-6870-4646-9b12-9ac0bf6c114d` SUCCESS, fuente exacta `25f4a7402678ebbb5f11448988c2725bfa3fd58d`; Worker **611** UUID `c26d5813-b0aa-4a3f-8fef-ab066228de3e`, deployment `8c805077-6512-43a7-affb-efa1ddc2a5c3` al 100 %, rollback Worker **609**.
 
 ### Paquete C · 21–30 — C · Catálogo, álbumes y cálculos de galería
 
@@ -207,7 +207,7 @@ src/
 | Paquete | Pasos | Estado inicial | Versión y rollback al cerrar |
 |---|---:|---|---|
 | A | 1–10 | **10/10 · PUBLICADO** | Worker **609** al 100 %, deployment `d4bf07c0-6ca6-46f0-a942-618694f79532`, rollback **607**, [CI 41972524576](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41972524576) |
-| B | 11–20 | **0/10 · PENDIENTE** | — |
+| B | 11–20 | **10/10 · PUBLICADO** | Worker **611** al 100 %, [CI 41974640341](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41974640341) 2/2 SUCCESS · rollback **609** |
 | C | 21–30 | **0/10 · PENDIENTE** | — |
 | D | 31–40 | **0/10 · PENDIENTE** | — |
 | E | 41–50 | **0/10 · PENDIENTE** | — |
@@ -219,7 +219,7 @@ src/
 
 ## 6. Próximo trabajo autorizado
 
-**Paquete B · pasos 11–20**: sesiones, autenticación, catálogo privado y limpieza de la coordinación. Mantener un único cliente de sesión, lectura autorizada de fotografías, sin borrar IndexedDB ni Cache Storage. Publicar de nuevo solo al completar 20/80 y superar CI/contratos protegidos.
+**Paquete C · pasos 21–30**: revisar selectores de Galería, cálculo y filtros del catálogo, virtualización y rendimiento sin reintroducir lógica ya extraída en paquete A. Mantener el único cliente de sesión, lectura autorizada de fotografías y las cachés actuales. Publicar siguiente versión solo al completar 30/80 y superar CI/contratos protegidos.
 
 
 ## 7. Evidencias reales del paquete A · 10/10 publicado
@@ -247,3 +247,22 @@ src/
 - **Revisión Cloudflare prepublicación:** Worker **607** activa al 100 %, candidata **609** cargada posteriormente a los cambios de código, mismos bindings, Durable Objects y ajustes de assets/compatibilidad; el `script` de backend no se modificó (ETag igual), mientras que los assets React sí se recompilaron.
 - **Publicación verificada:** Worker **609**, version ID `39fdfdfd-2d4a-4290-8b7d-a9b545936bc1`, deployment `d4bf07c0-6ca6-46f0-a942-618694f79532` de **2026-11-05 05:14:42 UTC**, 100 % del tráfico. **Rollback inmediato Worker 607** (`75e87fcb-e0d5-43e9-a327-4ea988e1735d`). Sin publicar APK, sin tocar cachés de usuarios, Google Drive, Durable Object, Worker backend ni Service Worker.
 - **Límite de aceptación:** el nuevo plan APP 10/80 cuenta depuración y publicación de su primer corte, **NO** cierra las 6 pruebas físicas pendientes del tablero general (24/30), ni verifica retención Offline 72 horas.
+
+
+## 8. Evidencias reales del paquete B · 10/10 publicado
+
+**Base:** Worker 609; código aprobado del corte B `25f4a7402678ebbb5f11448988c2725bfa3fd58d`. `App.tsx` de **6,014 a 5,907 líneas** (−107 netas en B, −191 desde 6,098 originales). **Se extrajeron responsabilidades al propietario correcto; no se eliminaron funciones necesarias ni se cambió el sistema de acceso.**
+
+- **11 — Contratos:** `AuthStatus` y `GoogleStatus` se trasladaron sin variación a `src/services/auth-types.ts`; el módulo también concentra una nueva función pura de autorización de miniaturas. Las señales Android siguen conservando sus contratos originales.
+- **12 — Acceso local:** `thumbnailReadPermission` vive en `services/auth-types.ts` y conserva las cinco condiciones originales: autenticación, modo Offline, opt-in, sesión online pendiente y catálogo verificado. Prueba de denegación previa a autenticación y de las rutas `online/offline/pending/null`.
+- **13 — Revalidación:** `features/profile/useOnlineSessionVerification.ts` es el único propietario de la vigilancia periódica antes alojada en App. Conserva exactamente **5 minutos** entre verificaciones elegibles, intervalo de **60 segundos**, timeout de **9 segundos** y listener de visibilidad con cleanup; mismo endpoint `/api/auth/status`.
+- **14 — Revocación segura:** App mantiene la transición de autenticación y catálogo (el estado `liveCatalogRef.current = null`, `setOnlineCatalogVerified(null)`, `clearThumbnailManifest()`, `setAuth(...)`), ahora invocada por los dos resultados negativos del mismo hook. **No se borran fotos del dispositivo por revocar el acceso a miniaturas.**
+- **15 — Contrato bootstrap:** se comprobó el código original 200/304/401/403 y recuperación Offline existente; solo se extrajeron las **funciones puras** `describeBootstrapFailure` y `nextCloudQuotaResetUtc` a `services/catalog-conditional-version.ts`. Fecha UTC de pausa se conserva a **00:00:15**. Los tests existentes de catálogo completo, ETag, autorización y respuesta parcial siguen aprobados.
+- **16 — Lector privado único:** `loadPrivateData` **permanece como única coordinación de lectura** en App, sin clon ni segundo motor: extraer todo su ciclo de efectos/refs en esta tanda pondría en riesgo la equivalencia de los snapshots. La admisión estricta, la recuperación local autorizada y el guardado Offline **no se cambiaron**; se revisó el diff y CI preserva sus contratos. Esta decisión de no duplicar ni mover innecesariamente es el resultado de la revisión condicional del paso 16.
+- **17 — Cuotas:** `features/drive/refreshStorageQuotas.ts` conserva exactamente **un** request in-flight y cooldown **30 segundos** (salvo refresh explícito); mismo POST `/api/google/accounts/refresh`, cookies y manejo de errores. App conserva el `useCallback` que lo invoca y el estado original.
+- **18 — Login:** `features/profile/runLogin.ts` mantiene POST `/api/auth/login` `same-origin`, errores de intentos/contraseña, bridge Android trusted-device cuando existe y lectura del catálogo solo después de login aprobado; el formulario sigue en App. Nuevas pruebas de éxito, rechazo y límites.
+- **19 — Logout:** tras comparar el código base, se **conservó íntegro** el cierre de sesión original, incluido `clearAllOfflineData` **solo después de logout explícito exitoso**, cancelación/sincronización de tareas pendientes y limpieza del índice IA. No se creó un segundo punto de borrado ni se declaró una extracción inexistente. Se redefinió este paso como **auditoría de frontera y decisión de seguridad**.
+- **20 — Compilación, QA y publicación:** [CI 41974640341](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41974640341): 2/2 SUCCESS; **148/148 app** y **131/131 históricas**. Chromium con catálogo sintético a **390/1280 px sin desbordamiento horizontal**. Auditorías: **135 archivos fuente**, **93 módulos TS/TSX (incl. tipos)**, **92 módulos ejecutables alcanzables**, **0 módulos huérfanos, ciclos, imports cruzados ni duplicados exactos**. Cloudflare Builds `1d2e6feb-6870-4646-9b12-9ac0bf6c114d` SUCCESS con SHA exacto `25f4a7402678ebbb5f11448988c2725bfa3fd58d`. Comprobado que Worker 609 y 611 conservan los mismos bindings, Durable Objects, assets y compatibilidad; script backend sin variación (mismo ETag). **Worker 611 publicado al 100 %** el **2026-11-05 05:35:26 UTC**, versión `c26d5813-b0aa-4a3f-8fef-ab066228de3e`, deployment `8c805077-6512-43a7-affb-efa1ddc2a5c3`, respaldo inmediato **609**.
+- **Incidencias de la tanda, registradas:** una prueba histórica buscaba la lógica de revocación dos veces dentro de App y fue actualizada al nuevo propietario; se corrigieron cierres sobrantes de módulos extraídos y una regex de la prueba nueva. **Solo se publicó tras CI 2/2 verde y comprobación de SHA del build.** Las ejecuciones fallidas previas no equivalen a regresiones productivas.
+- **Límite:** esto no cierra la aceptación de teléfonos, datos reales, retención Offline 72 h o Android 1.1.13 del plan general. Auditoría general sigue en **24/30**, independiente de APP 20/80. No se eliminaron datos del usuario ni se cambió el código Android, `public/sw.js`, backend Worker o las claves de almacenamiento.
+
