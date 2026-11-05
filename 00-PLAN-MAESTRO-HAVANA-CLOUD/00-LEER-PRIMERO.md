@@ -1,10 +1,12 @@
-# Estado vigente para comenzar desde otro chat — 04-Nov-2026
+# Estado vigente para comenzar desde otro chat — 05-Nov-2026
 
 **Repo:** `Abnernoa97/havana-nice-cloud`; único tronco de desarrollo `main`. **Producción:** Worker **568**, 100 % del tráfico desde 2026-11-04 22:45:57 UTC, respaldo **564**. **Aprobación:** [CI 41927694239](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41927694239), 2/2, 130 tests; código `b066bf9a2`.
 
 **Decisión definitiva:** retirado el antiguo enlace reservado para otra aplicación. Sin panel, ruta, módulo backend ni hoja CSS. No reconstruirlo ni ofrecerlo como pendiente. La nube personal, Google Drive, Durable Object de cuentas, Offline y Android 1.1.13 permanecen independientes e intactos.
 
-**Tablero ÚNICO de la auditoría general (avance visual y checklist):** [40 · 30 acciones de depuración](40-TABLERO-AUDITORIA-GENERAL.md). **24/30 acciones verificadas; 6 abiertas al 2026-11-04. Último corte PUBLICADO: 20/30 como Worker 568, con rollback 564; el corte 30/30 espera QA física y métricas reales.** Cada cierre se actualiza ahí con evidencia. Este porcentaje es del checklist, no la calidad total de la aplicación.
+**Tablero ÚNICO de la auditoría general (avance visual y checklist):** [40 · 30 acciones de depuración](40-TABLERO-AUDITORIA-GENERAL.md). **24/30 acciones verificadas; 6 abiertas al 2026-11-05. Último corte PUBLICADO: 20/30 como Worker 568, con rollback 564; el corte 30/30 espera QA física y métricas reales.** Cada cierre se actualiza ahí con evidencia. Este porcentaje es del checklist, no la calidad total de la aplicación.
+
+**Evidencia del último lote QA sin despliegue:** [CI 41964110795](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41964110795): 2/2 SUCCESS, 139/139 aplicación y 131/131 extendidas, vista React compilada a 390/1280 px sin desbordamiento horizontal; fotos y cuentas sintéticas. [Anexo 41 de aceptación física](41-PROTOCOLO-ACEPTACION-FISICA.md) para #15/#20/#25/#28/#29/#30, **sin segundo tablero de avances**. Cloudflare sigue en Worker 568; estas correcciones recientes permanecen solo en GitHub.
 
 **Plan activo de arquitectura:** [27](27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md). Los registros posteriores al separador son historia, no instrucciones de reactivación.
 
