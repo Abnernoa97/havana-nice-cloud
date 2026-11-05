@@ -405,8 +405,8 @@ test('confirmed deletion shares physical cleanup but cannot set sync timestamp',
 
 test('the one main sync captures live read revision and rejects superseded cleanup',()=>{
   const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
-  const flow=main.slice(main.indexOf('async function synchronizeOfflinePhotos('),
-    main.indexOf('function queueOfflinePhotoSync(',main.indexOf('async function synchronizeOfflinePhotos(')));
+  const flow=readFileSync(new URL('../src/features/offline/runPhotoSync.ts',import.meta.url),'utf8');
+  assert(main.includes('runPhotoSync(automatic, {'), 'App preserves one guarded Offline coordinator call');
   const verified=flow.indexOf('const liveItems = await loadPrivateData();');
   const snapshot=flow.indexOf('const syncCatalogVersion = privateDataReadVersionRef.current;');
   const downloaded=flow.indexOf('const result = await runOfflinePhotoSync(liveItems');
