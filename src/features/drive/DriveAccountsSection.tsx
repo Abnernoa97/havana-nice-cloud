@@ -24,16 +24,18 @@ export default function DriveAccountsSection({
   return (
                 <section className="galaxyProfileSection">
                   <h2>Almacenamiento por cuenta</h2>
-                  <div className="galaxyRenewSummary" role="status">
-                    <strong>
-                      {googleAccounts.filter((account) => account.fullDriveAccess && account.lastOAuthAuthorizationAt).length}
-                      {' de '}
-                      {googleAccounts.filter((account) => account.fullDriveAccess).length}
-                      {' autorizaciones registradas'}
-                    </strong>
-                    <small>Solo se puede confirmar automáticamente una autorización realizada desde esta actualización. Las anteriores pueden estar funcionando aunque no tengan fecha registrada.</small>
-                  </div>
-                  <div className="galaxyAccountsCard">
+                  <details className="galaxyAccountsAccordion" open={showAddDriveSetup}>
+                    <summary className="galaxyRenewSummary">
+                      <strong>
+                        {googleAccounts.filter((account) => account.fullDriveAccess && account.lastOAuthAuthorizationAt).length}
+                        {' de '}
+                        {googleAccounts.filter((account) => account.fullDriveAccess).length}
+                        {' autorizaciones registradas'}
+                      </strong>
+                      <small>Ver cuentas conectadas, almacenamiento y autorizaciones.</small>
+                      <span className="galaxyAccountsAccordionChevron" aria-hidden="true">⌄</span>
+                    </summary>
+                    <div className="galaxyAccountsCard">
                     {googleAccounts.map((account) => {
                       const total = account.quotaLimit ?? 0;
                       const used = account.quotaUsage ?? 0;
@@ -147,7 +149,9 @@ export default function DriveAccountsSection({
                         )}
                       </section>
                     )}
-                  </div>
+                    <p className="galaxyRenewSummaryNote">Solo se puede confirmar automáticamente una autorización realizada desde esta actualización. Las anteriores pueden estar funcionando aunque no tengan fecha registrada.</p>
+                    </div>
+                  </details>
                 </section>
   );
 }

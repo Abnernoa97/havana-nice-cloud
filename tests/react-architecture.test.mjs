@@ -450,6 +450,9 @@ test('Google Drive accounts and OAuth setup own one UI without duplicating sessi
   assert.match(types,/export interface GoogleAccount/);
   assert.doesNotMatch(main,/interface GoogleAccount\s*\{/);
   for(const item of ['galaxyAccountsCard','galaxyAccountRenewAccess','hn-drive-setup','hnDriveSetupSuccess','hnDriveSetupError']) assert.ok(section.includes(item),item);
+  assert.match(section, /<details className="galaxyAccountsAccordion" open=\{showAddDriveSetup\}>/);
+  assert.match(section, /<summary className="galaxyRenewSummary">/);
+  assert.match(section, /<div className="galaxyAccountsCard">/);
   assert.match(section,/onAuthorize\(account\)/);
   assert.match(section,/onStartOAuth/);
   assert.doesNotMatch(section,/onConsoleLinkChange|onOpenConsole|hn-drive-console-url|hnDriveSetupUrl/);

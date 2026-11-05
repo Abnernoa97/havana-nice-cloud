@@ -378,6 +378,18 @@ function historicPlusMenuMobileFont(source) {
   return source.replace(current, previous);
 }
 
+// Hash-compatibility reconstruction for this archived approved stylesheet.
+// New accordion rules are appended in the live Profile CSS and deliberately
+// excluded only from the historical checksum test; they remain in the PWA.
+function historicProfileAccountAccess() {
+  const live = read('src/styles/profile/account-access.css');
+  const marker = '/* HAVANA CLOUD — GOOGLE DRIVE ACCOUNTS ACCORDION (PROFILE) */';
+  const index = live.indexOf(marker);
+  assert.ok(index > 0, 'Accordion styles are appended after the old Profile CSS');
+  assert.equal(live.indexOf(marker, index + 1), -1, 'One Drive accordion CSS owner');
+  return live.slice(0, index);
+}
+
 // Test-only original for the two normal-priority menu properties superseded
 // by identical !important values in the later One UI interactions stylesheet.
 function historicMenuPriorityDefaults(source) {
@@ -533,7 +545,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     if (path === 'src/styles/trash/core.css') return historicProfileTrashSource(path);
     if (path === 'src/styles/gallery/one-ui.css' || path === 'src/styles/media/one-ui-viewer-feedback.css') return historicGalleryViewerMotion(path);
     if (path === 'src/styles/profile/account-access.css') return '';
-    if (path === 'src/styles/gallery/interactions.css') return read('src/styles/profile/account-access.css') + historicMenuButtons(historicDuplicateDockRule(historicPlusMenuMobileFont(read(path))));
+    if (path === 'src/styles/gallery/interactions.css') return historicProfileAccountAccess() + historicMenuButtons(historicDuplicateDockRule(historicPlusMenuMobileFont(read(path))));
     if (aiFeatureSegments.includes(path) && path !== aiFeatureSegments[0]) return '';
     let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(read).join('') : read(path);
     segment = restorePreTokenStyles(path, segment);

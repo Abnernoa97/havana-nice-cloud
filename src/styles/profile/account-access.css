@@ -148,3 +148,80 @@
 /* HN deploy trigger — Drive auto-sync */
 
 
+/* HAVANA CLOUD — GOOGLE DRIVE ACCOUNTS ACCORDION (PROFILE) */
+.galaxyAccountsAccordion {
+  margin: 0 4px;
+  overflow: hidden;
+  border: 1px solid #e2eaf0;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.galaxyAccountsAccordion > .galaxyRenewSummary {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 65px;
+  margin: 0;
+  padding: 13px 43px 13px 15px;
+  border: 0;
+  border-radius: 0;
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.galaxyAccountsAccordion > .galaxyRenewSummary::-webkit-details-marker {
+  display: none;
+}
+
+.galaxyAccountsAccordion > .galaxyRenewSummary::marker {
+  content: '';
+}
+
+.galaxyAccountsAccordion > .galaxyRenewSummary:focus-visible {
+  outline: 2px solid #1678b2;
+  outline-offset: -3px;
+}
+
+.galaxyAccountsAccordionChevron {
+  position: absolute;
+  top: 50%;
+  right: 17px;
+  color: #7c929f;
+  font-size: 23px;
+  font-weight: 400;
+  line-height: 1;
+  transform: translateY(-50%);
+  transition: transform 160ms ease;
+}
+
+.galaxyAccountsAccordion[open] > .galaxyRenewSummary {
+  border-bottom: 1px solid #e2eaf0;
+}
+
+.galaxyAccountsAccordion[open] > .galaxyRenewSummary .galaxyAccountsAccordionChevron {
+  transform: translateY(-50%) rotate(180deg);
+}
+
+.galaxyAccountsAccordion > .galaxyAccountsCard {
+  margin: 0;
+  border-radius: 0;
+  background: #fff;
+}
+
+.galaxyRenewSummaryNote {
+  margin: 0;
+  padding: 13px 16px;
+  border-top: 1px solid #edf0f2;
+  color: #7b8790;
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .galaxyAccountsAccordionChevron {
+    transition: none;
+  }
+}
