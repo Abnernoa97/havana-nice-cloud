@@ -164,12 +164,13 @@ test('real gallery thumbnail and viewer components retain isolated local-cache l
 });
 
 test('gallery search and Samsung One UI view controls have a single presentational owner', () => {
+  const toolbar = read('src/features/gallery/GalleryToolbar.tsx');
   const search = read('src/features/gallery/GallerySearchBar.tsx');
   const menu = read('src/features/gallery/GalleryViewMenu.tsx');
-  assert.equal((main.match(/^import GallerySearchBar from /gm) || []).length, 1);
-  assert.equal((main.match(/^import GalleryViewMenu from /gm) || []).length, 1);
-  assert.equal((main.match(/<GallerySearchBar\b/g) || []).length, 1);
-  assert.equal((main.match(/<GalleryViewMenu\b/g) || []).length, 1);
+  assert.equal((main.match(/^import GalleryToolbar from /gm) || []).length, 1);
+  assert.equal((main.match(/<GalleryToolbar\b/g) || []).length, 1);
+  assert.equal((toolbar.match(/<GallerySearchBar\b/g) || []).length, 1);
+  assert.equal((toolbar.match(/<GalleryViewMenu\b/g) || []).length, 1);
   assert.doesNotMatch(main, /className="gallerySearchBar"/);
   assert.doesNotMatch(main, /className="galleryViewMenu"/);
   assert.match(search, /autoFocus/);

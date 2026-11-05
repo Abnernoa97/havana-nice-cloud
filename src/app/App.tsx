@@ -39,8 +39,8 @@ import GalleryPlusMenu from '../features/gallery/GalleryPlusMenu';
 import CreateFolderSheet from '../features/gallery/CreateFolderSheet';
 import DeleteMediaSheet from '../features/gallery/DeleteMediaSheet';
 import type { FolderRecord } from '../services/folder-types';
-import GallerySearchBar from '../features/gallery/GallerySearchBar';
-import GalleryViewMenu from '../features/gallery/GalleryViewMenu';
+import GalleryToolbar from '../features/gallery/GalleryToolbar';
+
 import ViewerPhotoSurface from '../features/viewer/ViewerPhotoSurface';
 import { ViewerTopBar, ViewerTimeline, ViewerBottomActions } from '../features/viewer/ViewerControls';
 import ViewerScreenFrame from '../features/viewer/ViewerScreenFrame';
@@ -3522,125 +3522,41 @@ export default function App() {
         <CloudStatus variant="error">La conexión con Google Drive falló. Intenta de nuevo.</CloudStatus>
       )}
 
-      <header className="galleryHeader">
-        {selectedMediaKeys.length > 0 && (
-          <div className="gallerySelectionHeader">
-            <button
-              className="gallerySelectionClose"
-              onClick={() => {
-                setSelectedMediaKeys([]);
-                setShowMoveMedia(false);
-              }}
-              aria-label="Cancelar selección"
-            >
-              ×
-            </button>
-            <strong>{selectedMediaKeys.length}</strong>
-            <div className="gallerySelectionActions">
-              <button
-                className="galleryDownloadAction"
-                onClick={downloadSelectedMedia}
-                aria-label="Descargar archivos seleccionados"
-              >
-                DESCARGAR
-              </button>
-              <button
-                className="galleryMoveAction"
-                onClick={() => setShowMoveMedia(true)}
-                aria-label="Mover archivos seleccionados"
-              >
-                MOVER
-              </button>
-              <button
-                className="galleryDeleteAction"
-                onClick={() => requestDeleteMedia(selectedMediaKeys)}
-                aria-label="Borrar archivos seleccionados"
-              >
-                BORRAR
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className={`galleryTitleRow ${selectedMediaKeys.length ? 'selectionHidden' : ''}`}>
-          {currentFolder ? (
-            <>
-              <button
-                className="galleryBack"
-                onClick={() => {
-                  setGallerySearch('');
-                  setShowGallerySearch(false);
-                  setShowGalleryMenu(false);
-                  backFromFolder(currentFolder.parentKey);
-                }}
-                aria-label="Volver a la carpeta anterior"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M15 4.5 7.5 12 15 19.5" />
-                </svg>
-              </button>
-              <h1 key={currentFolder.key}>{currentFolder.name}</h1>
-            </>
-          ) : (
-            <h1>Álbumes</h1>
-          )}
-
-          <div className="galleryHeaderActions">
-            <button
-              onClick={() => {
-                setShowGalleryMenu(false);
-                if (showGallerySearch) {
-                  closeHistoryLayer('hnSearch', () => setShowGallerySearch(false));
-                } else {
-                  setShowGallerySearch(true);
-                }
-              }}
-              aria-label="Buscar"
-              title="Buscar"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="11" cy="11" r="6.5" />
-                <path d="M16 16l4.5 4.5" />
-              </svg>
-            </button>
-            <button
-              className="galleryMore"
-              onClick={() => {
-                setShowGallerySearch(false);
-                if (showGalleryMenu) {
-                  closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false));
-                } else {
-                  setShowGalleryMenu(true);
-                }
-              }}
-              aria-label="Opciones de vista"
-              title="Opciones de vista"
-            >
-              ⋮
-            </button>
-          </div>
-        </div>
-
-        {!selectedMediaKeys.length && showGallerySearch && (
-          <GallerySearchBar
-            value={gallerySearch}
-            placeholder={currentFolder ? 'Buscar en ' + currentFolder.name : 'Buscar álbum o archivo'}
-            onChange={setGallerySearch}
-            onClear={() => setGallerySearch('')}
-          />
-        )}
-
-        {!selectedMediaKeys.length && showGalleryMenu && (
-          <GalleryViewMenu
-            density={viewDensity}
-            onChange={(density) => {
-              setViewDensity(density);
-              closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false));
-            }}
-            onClose={() => closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false))}
-          />
-        )}
-      </header>
+      <GalleryToolbar
+        selectedCount={selectedMediaKeys.length}
+        currentFolder={currentFolder}
+        searchOpen={showGallerySearch}
+        menuOpen={showGalleryMenu}
+        search={gallerySearch}
+        density={viewDensity}
+        onCancelSelection={() => { setSelectedMediaKeys([]); setShowMoveMedia(false); }}
+        onDownload={downloadSelectedMedia}
+        onMove={() => setShowMoveMedia(true)}
+        onDelete={() => requestDeleteMedia(selectedMediaKeys)}
+        onBackFolder={() => {
+          setGallerySearch('');
+          setShowGallerySearch(false);
+          setShowGalleryMenu(false);
+          backFromFolder(currentFolder?.parentKey ?? null);
+        }}
+        onToggleSearch={() => {
+          setShowGalleryMenu(false);
+          if (showGallerySearch) closeHistoryLayer('hnSearch', () => setShowGallerySearch(false));
+          else setShowGallerySearch(true);
+        }}
+        onToggleMenu={() => {
+          setShowGallerySearch(false);
+          if (showGalleryMenu) closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false));
+          else setShowGalleryMenu(true);
+        }}
+        onSearchChange={setGallerySearch}
+        onSearchClear={() => setGallerySearch('')}
+        onChangeDensity={(density) => {
+          setViewDensity(density);
+          closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false));
+        }}
+        onCloseMenu={() => closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false))}
+      />
 
       {mediaDragVisual && (() => {
         const item = mediaItems.find((entry) => entry.key === mediaDragVisual.key);
