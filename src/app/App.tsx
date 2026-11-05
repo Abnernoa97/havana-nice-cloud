@@ -68,10 +68,10 @@ import useDuplicatesState from '../features/duplicates/useDuplicatesState';
 import type { DuplicateGroup, DuplicateScanResponse } from '../services/duplicate-types';
 import type { MediaRecord, LocalThumbnailPermission } from '../services/media-types';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/gallery/drag-order';
-import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, renderFolderDragFrame, renderMediaDragFrame, pointerMovedBeyond } from '../features/gallery/drag-runtime';
+import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, renderFolderDragFrame, renderMediaDragFrame, pointerMovedBeyond, copyFolderCoverToGhost } from '../features/gallery/drag-runtime';
 import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDragGhosts';
 import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
-import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, replaceFolderByKey, getFolderDescendantKeys, getFolderStats } from '../features/gallery/catalog';
+import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, replaceFolderByKey, getFolderDescendantKeys, getFolderStats, updateFolderSortOrder, buildOptimisticFolderMove, mergeGroupedFolderRecords } from '../features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation, formatFolderDisplayPath } from '../features/gallery/paths';
 import { buildAiQualityItems, suggestSimilarReviewPhoto } from '../features/ai/review-pure';
 import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldAiWorkToInterface } from '../features/ai/visual-analysis';
@@ -2550,10 +2550,7 @@ export default function App() {
   // GalleryThumbnail components or start new local-first reads for the ghost.
   // A cover not yet loaded can be visually incomplete: physical QA is required.
   function cloneFolderDragCover(node: HTMLSpanElement | null) {
-    if (!node || node.childNodes.length) return;
-    const sourceCover = folderDragRef.current?.element.querySelector('.albumCover');
-    if (!sourceCover) return;
-    node.append(...Array.from(sourceCover.childNodes, (child) => child.cloneNode(true)));
+    copyFolderCoverToGhost(node, folderDragRef.current?.element);
   }
 
   function resetFolderDrag(restoreOrder = false) {
@@ -2724,12 +2721,7 @@ export default function App() {
     const originalOrder = childFolders.map((folder) => folder.key);
     if (orderedKeys.join('|') === originalOrder.join('|')) return;
 
-    const orderIndex = new Map(orderedKeys.map((key, index) => [key, index]));
-    setFolders((current) => current.map((folder) => (
-      folder.parentKey === currentFolderKey && orderIndex.has(folder.key)
-        ? { ...folder, sortOrder: orderIndex.get(folder.key) }
-        : folder
-    )));
+    setFolders((current) => updateFolderSortOrder(current, currentFolderKey, orderedKeys));
 
     try {
       const response = await postCloudMutation('/api/folders/reorder', {
@@ -2759,15 +2751,7 @@ export default function App() {
         return;
       }
 
-      const targetChildCount = folders.filter(
-        (folder) => folder.key !== sourceKey && folder.parentKey === targetKey,
-      ).length;
-      const optimistic: FolderRecord = {
-        ...original,
-        parentKey: targetKey,
-        sortOrder: targetChildCount,
-        manualParent: true,
-      };
+      const optimistic = buildOptimisticFolderMove(original, targetKey, folders);
 
       setFolders((current) => replaceFolderByKey(current, sourceKey, optimistic));
       setShowGalleryMenu(false);
@@ -2822,24 +2806,7 @@ export default function App() {
       }
 
       if (data.children?.length) {
-        const returned = new Map(
-          [data.folder, ...data.children].map((folder) => [folder.key, folder]),
-        );
-        setFolders((current) => {
-          const seen = new Set<string>();
-          const next = current.map((folder) => {
-            const updated = returned.get(folder.key);
-            if (!updated) return folder;
-            seen.add(folder.key);
-            return updated;
-          });
-
-          returned.forEach((folder, key) => {
-            if (!seen.has(key)) next.push(folder);
-          });
-
-          return next;
-        });
+        setFolders((current) => mergeGroupedFolderRecords(current, data.folder as FolderRecord, data.children as FolderRecord[]));
       } else {
         setFolders((current) => (
           current.some((folder) => folder.key === data.folder?.key)
@@ -2954,15 +2921,7 @@ export default function App() {
     if (!folderAction) return;
 
     const original = folderAction;
-    const targetSiblingCount = folders.filter(
-      (folder) => folder.key !== original.key && folder.parentKey === parentKey,
-    ).length;
-    const optimistic: FolderRecord = {
-      ...original,
-      parentKey,
-      sortOrder: targetSiblingCount,
-      manualParent: true,
-    };
+    const optimistic = buildOptimisticFolderMove(original, parentKey, folders);
 
     // Reject catalog reads started before this optimistic folder move.
     privateDataReadVersionRef.current += 1;

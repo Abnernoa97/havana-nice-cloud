@@ -161,3 +161,14 @@ export function dragVisualOrigin(
 export function pointerMovedBeyond(start: { x: number; y: number }, point: { clientX: number; clientY: number }, threshold: number) {
   return Math.hypot(point.clientX - start.x, point.clientY - start.y) > threshold;
 }
+
+
+/** Reuse the existing album cover DOM for drag ghost; no second image or
+ * local-first thumbnail reader is mounted during the gesture.
+ */
+export function copyFolderCoverToGhost(node: HTMLSpanElement | null, sourceElement: HTMLButtonElement | undefined) {
+  if (!node || node.childNodes.length) return;
+  const sourceCover = sourceElement?.querySelector('.albumCover');
+  if (!sourceCover) return;
+  node.append(...Array.from(sourceCover.childNodes, (child) => child.cloneNode(true)));
+}

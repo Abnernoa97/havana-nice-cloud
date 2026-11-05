@@ -7,7 +7,7 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url),'utf8')
 const app = read('src/app/App.tsx');
 const runtime = read('src/features/gallery/drag-runtime.ts');
 const js = stripTypeScriptTypes(runtime,{mode:'strip'});
-const { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin } = await import(
+const { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, pointerMovedBeyond } = await import(
   'data:text/javascript;base64,'+Buffer.from(js).toString('base64')
 );
 
@@ -73,4 +73,31 @@ test('ghost offset geometry is identical for media and folder drags',()=>{
   assert.equal((app.match(/\.\.\.dragVisualOrigin\(start, rect\)/g)||[]).length,2);
   assert.match(app,/height: rect\.height/);
   assert.match(app,/groupTargetKey: null/);
+});
+
+
+test('one shared pointer threshold keeps strict 6px drag and 12px/20px cancel semantics',()=>{
+  const start={x:10,y:20};
+  assert.equal(pointerMovedBeyond(start,{clientX:16,clientY:20},6),false);
+  assert.equal(pointerMovedBeyond(start,{clientX:17,clientY:20},6),true);
+  assert.equal(pointerMovedBeyond(start,{clientX:22,clientY:20},12),false);
+  assert.equal(pointerMovedBeyond(start,{clientX:23,clientY:20},12),true);
+  assert.equal(pointerMovedBeyond(start,{clientX:30,clientY:20},20),false);
+  assert.equal(pointerMovedBeyond(start,{clientX:31,clientY:20},20),true);
+  assert.equal((app.match(/pointerMovedBeyond\(/g)||[]).length,5);
+});
+
+test('folder drag ghost clones existing DOM only, with no network or new thumbnails',()=>{
+  const {copyFolderCoverToGhost}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+  const source={childNodes:[{cloneNode:()=>({copy:true})}]};
+  const node={childNodes:[],append(...children){this.childNodes.push(...children);}};
+  const element={querySelector:(selector)=>selector==='.albumCover'?source:null};
+  copyFolderCoverToGhost(node,element);
+  assert.deepEqual(node.childNodes,[{copy:true}]);
+  copyFolderCoverToGhost(node,element);
+  assert.equal(node.childNodes.length,1);
+  copyFolderCoverToGhost(null,element);
+  copyFolderCoverToGhost({childNodes:[],append(){}},undefined);
+  assert.match(app,/function cloneFolderDragCover\(node: HTMLSpanElement \| null\)/);
+  assert.doesNotMatch(runtime,/\bfetch\(|\bindexedDB\b|\bnew Image\(/);
 });

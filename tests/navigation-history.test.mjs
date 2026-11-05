@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState } from '../src/navigation-history-test-build.mjs';
+import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState } from '../src/navigation-history-test-build.mjs';
 
 const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
 const android = readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/MainActivity.kt', import.meta.url), 'utf8');
@@ -51,4 +51,49 @@ test('folder navigation preserves unrelated browser state but closes all transie
   }
   assert.equal(buildFolderNavigationState(null, null).hnFolder, null);
   assert.match(app, /buildFolderNavigationState\(window\.history\.state, folderKey\)/);
+});
+
+
+test('initial cloud history uses canonical folder flags and restores parent-first album chain',()=>{
+  const old={hnProfile:true,hnAi:true,custom:17};
+  const base=buildInitialCloudHistoryState(old);
+  assert.equal(base.hnCloud,true);
+  assert.equal(base.hnFolder,null);
+  assert.equal(base.hnViewer,false);
+  assert.equal(base.hnAi,false);
+  assert.equal(base.hnProfile,false);
+  assert.equal(base.custom,17);
+  assert.equal(old.hnAi,true);
+  const folders=[{key:'root',parentKey:null},{key:'child',parentKey:'root'},{key:'leaf',parentKey:'child'}];
+  assert.deepEqual(buildFolderNavigationChain('leaf',folders),['root','child','leaf']);
+  assert.deepEqual(buildFolderNavigationChain('missing',folders),[]);
+  assert.deepEqual(buildFolderNavigationChain(null,folders),[]);
+  const cycle=[{key:'a',parentKey:'b'},{key:'b',parentKey:'a'}];
+  assert.deepEqual(buildFolderNavigationChain('a',cycle),['b','a']);
+});
+
+test('stale back skips only invisible transient history entries; AI and viewer remain protected',()=>{
+  const same={historyReady:true,destination:{hnCloud:true,hnAi:false},targetFolderKey:'a',currentFolderKey:'a',hasVisibleHistoryLayer:false};
+  assert.equal(shouldSkipStaleHistoryEntry(same),true);
+  assert.equal(shouldSkipStaleHistoryEntry({...same,historyReady:false}),false);
+  assert.equal(shouldSkipStaleHistoryEntry({...same,destination:{hnCloud:true,hnAi:true}}),false);
+  assert.equal(shouldSkipStaleHistoryEntry({...same,hasVisibleHistoryLayer:true}),false);
+  assert.equal(shouldSkipStaleHistoryEntry({...same,targetFolderKey:'b'}),false);
+  assert.equal(shouldSkipStaleHistoryEntry({...same,destination:{hnCloud:false}}),false);
+  assert.equal(shouldNavigateBackForLayer({hnPlus:true},'hnPlus'),true);
+  assert.equal(shouldNavigateBackForLayer({hnPlus:false},'hnPlus'),false);
+});
+
+test('close layer preserves null-key and true-flag semantics and original go depth',()=>{
+  const state={hnPlus:true,hnFolderActionKey:'f1',hnSelection:false,extra:'keep'};
+  assert.deepEqual(clearHistoryFlagState(state,'hnPlus'),{...state,hnPlus:false});
+  assert.deepEqual(clearHistoryFlagState(state,'hnFolderActionKey'),{...state,hnFolderActionKey:null});
+  assert.equal(clearHistoryFlagState(state,'absent'),null);
+  assert.equal(clearHistoryFlagState(state,'hnSelection'),null);
+  assert.equal(activeHistoryLayerCount(state,['hnPlus','hnFolderActionKey','hnSelection']),2);
+  const cleared=resetHistoryLayersState(state,['hnPlus','hnFolderActionKey']);
+  assert.deepEqual(cleared,{...state,hnPlus:false,hnFolderActionKey:null});
+  assert.equal(state.hnPlus,true);
+  assert.equal((app.match(/addEventListener\(['"]popstate['"]/g)||[]).length,1);
+  assert.equal((app.match(/removeEventListener\(['"]popstate['"]/g)||[]).length,1);
 });

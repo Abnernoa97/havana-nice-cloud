@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, getFolderDescendantKeys, getFolderStats, buildAlbumCoverIndex, selectCurrentFolder, selectChildFolders, selectFolderMedia, selectGallerySearchResults } from '../src/gallery-catalog-pure-test-build.mjs';
+import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, getFolderDescendantKeys, getFolderStats, buildAlbumCoverIndex, selectCurrentFolder, selectChildFolders, selectFolderMedia, selectGallerySearchResults, updateFolderSortOrder, buildOptimisticFolderMove, mergeGroupedFolderRecords } from '../src/gallery-catalog-pure-test-build.mjs';
 
 test('unchanged catalog uses the identical list and record references', () => {
   const previous = [{ key: 'a', name: 'A', size: 100 }, { key: 'b', name: 'B', size: 200 }];
@@ -198,4 +198,26 @@ test('large catalog query preserves counts and avoids extra reads or network acc
   assert.match(hook,/useMemo\(/);
   assert.doesNotMatch(hook,/\bfetch\(|\blocalStorage\b|\bindexedDB\b|\bwindow\./);
   console.log('GALLERY PROJECTION 2000 FOLDERS + 12000 MEDIA (synthetic milliseconds):',elapsed.toFixed(2));
+});
+
+
+test('optimistic folder updates share one owner and preserve server rollback inputs',()=>{
+  const folders=[{key:'a',name:'Alpha',parentKey:null,sortOrder:4},{key:'b',name:'Bravo',parentKey:null,sortOrder:5},{key:'child',name:'Child',parentKey:'b',sortOrder:6}];
+  const a=folders[0];
+  const moved=buildOptimisticFolderMove(a,'b',folders);
+  assert.deepEqual(moved,{...a,parentKey:'b',sortOrder:1,manualParent:true});
+  assert.equal(a.parentKey,null);
+  assert.deepEqual(buildOptimisticFolderMove(folders[2],null,folders),{...folders[2],parentKey:null,sortOrder:2,manualParent:true});
+  const sorted=updateFolderSortOrder(folders,null,['b','a']);
+  assert.deepEqual(sorted.map(f=>f.sortOrder),[1,0,6]);
+  assert.equal(sorted[2],folders[2]);
+  assert.equal(folders[0].sortOrder,4);
+  const response=[{key:'wrapper',name:'Wrapper',parentKey:null},{key:'a',name:'Alpha',parentKey:'wrapper',sortOrder:0}];
+  const merged=mergeGroupedFolderRecords(folders,response[0],response.slice(1));
+  assert.deepEqual(merged.map(f=>f.key),['a','b','child','wrapper']);
+  assert.equal(merged[0],response[1]);
+  assert.equal(merged[1],folders[1]);
+  assert.deepEqual(folders.map(f=>f.key),['a','b','child']);
+  const repeated=mergeGroupedFolderRecords(folders,response[0],[response[1],{...response[1],name:'Last'}]);
+  assert.equal(repeated[0].name,'Last');
 });

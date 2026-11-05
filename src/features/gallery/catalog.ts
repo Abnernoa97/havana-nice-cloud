@@ -190,3 +190,40 @@ export function selectGallerySearchResults(
     : visibleMedia;
   return { normalizedSearch, shownFolders, shownMedia };
 }
+
+
+/** The original optimistic sibling-order projection for folder dragging. */
+export function updateFolderSortOrder(folders: FolderRecord[], parentKey: string | null, orderedKeys: string[]) {
+  const orderIndex = new Map(orderedKeys.map((key, index) => [key, index]));
+  return folders.map((folder) => (
+    folder.parentKey === parentKey && orderIndex.has(folder.key)
+      ? { ...folder, sortOrder: orderIndex.get(folder.key) }
+      : folder
+  ));
+}
+
+/** Both the action sheet and folder drop used exactly the same move logic. */
+export function buildOptimisticFolderMove(original: FolderRecord, parentKey: string | null, folders: FolderRecord[]): FolderRecord {
+  const siblingCount = folders.filter(
+    (folder) => folder.key !== original.key && folder.parentKey === parentKey,
+  ).length;
+  return { ...original, parentKey, sortOrder: siblingCount, manualParent: true };
+}
+
+/** Pure grouping reconciliation. Preserve first-hit map semantics and return
+ * order when a server response contains repeated keys or unexpected children.
+ */
+export function mergeGroupedFolderRecords(current: FolderRecord[], group: FolderRecord, children: FolderRecord[]) {
+  const returned = new Map([group, ...children].map((folder) => [folder.key, folder]));
+  const seen = new Set<string>();
+  const next = current.map((folder) => {
+    const updated = returned.get(folder.key);
+    if (!updated) return folder;
+    seen.add(folder.key);
+    return updated;
+  });
+  returned.forEach((folder, key) => {
+    if (!seen.has(key)) next.push(folder);
+  });
+  return next;
+}
