@@ -8,6 +8,8 @@
 
 **Evidencia del último lote QA y del despliegue posterior (no certifica dispositivos físicos):** [CI 41964110795](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41964110795): 2/2 SUCCESS, 139/139 aplicación y 131/131 extendidas, vista React compilada a 390/1280 px sin desbordamiento horizontal; fotos y cuentas sintéticas. [Anexo 41 de aceptación física](41-PROTOCOLO-ACEPTACION-FISICA.md) para #15/#20/#25/#28/#29/#30, **sin segundo tablero de avances**. Cloudflare ya sirve el candidato como Worker 607 al 100 % desde 04:20:03 UTC. Android 1.1.13 permanece sin cambios.
 
+**Nuevo foco autorizado: depuración integral de `src/app/App.tsx`** — [Plan Maestro exclusivo de 80 pasos / 8 cortes de publicación](42-PLAN-MAESTRO-APP-TSX-80.md), **0/80** por iniciar, base real **6,098 líneas**, Worker 607 ya publicado. Este contador es independiente de auditoría 24/30 y React 50/60; no reemplaza el tablero general.
+
 **Plan activo de arquitectura:** [27](27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md). Los registros posteriores al separador son historia, no instrucciones de reactivación.
 
 ## Auditoría general · Tanda 01 — 04-Nov-2026 · SOLO DIAGNÓSTICO

@@ -12,6 +12,10 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 - Offline: `features/offline/runPhotoSync.ts` coordina el catálogo verificado, cancelaciones, recibos y limpieza solo tras completar; `features/offline/engine.ts` continúa como **único motor de escritura/borrado de copias**. No hay segundo caché ni cambios de esquema.
 - CSS: 40 hojas internas, 38 imports en arranque y 2 importadas desde componentes; no se han modificado reglas visuales en esta ronda. QA física y medidas de memoria pendientes. **Producción Worker 607 al 100 %, rollback Worker 568 desde 05-Nov-2026 04:20 UTC.**
 
+## Etapa específica activa: App.tsx (posterior a Worker 607)
+
+[Plan Maestro App.tsx de 80 pasos, 8 publicaciones](../00-PLAN-MAESTRO-HAVANA-CLOUD/42-PLAN-MAESTRO-APP-TSX-80.md). Base al arrancar: 6,098 líneas y 0/80 verificaciones del nuevo plan. Se trabaja sobre los propietarios ya creados en `features/`, `components/`, `hooks/` y `services/`; no hacer un segundo App. El contador es independiente del plan React 50/60 y del tablero 24/30.
+
 ## Únicos propietarios permitidos
 
 - **`app/main.tsx`**: arranque React y registro Service Worker una vez.
