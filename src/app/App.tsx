@@ -42,6 +42,7 @@ import ViewerDetailsSheet from '../features/viewer/ViewerDetailsSheet';
 import useViewerState from '../features/viewer/useViewerState';
 import useViewerAutoHideControls from '../features/viewer/useViewerAutoHideControls';
 import useGalleryVirtualWindow from '../features/gallery/useGalleryVirtualWindow';
+import useGalleryCatalogView from '../features/gallery/useGalleryCatalogView';
 import usePauseHiddenViewerVideo from '../features/viewer/usePauseHiddenViewerVideo';
 import TrashMediaList from '../features/trash/TrashMediaList';
 import TrashViewer from '../features/trash/TrashViewer';
@@ -69,7 +70,7 @@ import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/galler
 import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, renderFolderDragFrame, renderMediaDragFrame } from '../features/gallery/drag-runtime';
 import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDragGhosts';
 import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
-import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, replaceFolderByKey, getFolderDescendantKeys, getFolderStats, buildAlbumCoverIndex } from '../features/gallery/catalog';
+import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, replaceFolderByKey, getFolderDescendantKeys, getFolderStats } from '../features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation, formatFolderDisplayPath } from '../features/gallery/paths';
 import { buildAiQualityItems, suggestSimilarReviewPhoto } from '../features/ai/review-pure';
 import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldAiWorkToInterface } from '../features/ai/visual-analysis';
@@ -1877,40 +1878,12 @@ export default function App() {
     onlineCatalogVerified: onlineCatalogVerified !== null,
   });
 
-  const currentFolder = useMemo(
-    () => folders.find((folder) => folder.key === currentFolderKey) ?? null,
-    [folders, currentFolderKey],
-  );
-  const childFolders = useMemo(
-    () => folders
-      .filter((folder) => folder.parentKey === currentFolderKey)
-      .sort(compareFolderDisplayOrder),
-    [folders, currentFolderKey],
-  );
-  const visibleMedia = useMemo(
-    () => mediaItems.filter((item) => (item.folderKey ?? null) === currentFolderKey),
-    [mediaItems, currentFolderKey],
-  );
-
-  // Calculate at most four cover thumbnails per album, once per catalog change.
-  // Parents containing only subalbums borrow photos from descendants. The
-  // original direct-photo cover order, counters and folder structure stay intact.
-  const albumCoverIndex = useMemo(
-    () => buildAlbumCoverIndex(folders, mediaItems),
-    [folders, mediaItems],
-  );
-  const normalizedSearch = gallerySearch.trim().toLocaleLowerCase();
-  const baseShownFolders = normalizedSearch
-    ? childFolders.filter((folder) => folder.name.toLocaleLowerCase().includes(normalizedSearch))
-    : childFolders;
-  const shownFolders = !normalizedSearch && folderDragOrder
-    ? folderDragOrder
-        .map((key) => childFolders.find((folder) => folder.key === key))
-        .filter((folder): folder is FolderRecord => Boolean(folder))
-    : baseShownFolders;
-  const shownMedia = normalizedSearch
-    ? visibleMedia.filter((item) => item.name.toLocaleLowerCase().includes(normalizedSearch))
-    : visibleMedia;
+  const {
+    currentFolder, childFolders, visibleMedia, albumCoverIndex,
+    normalizedSearch, shownFolders, shownMedia,
+  } = useGalleryCatalogView({
+    folders, mediaItems, currentFolderKey, gallerySearch, folderDragOrder,
+  });
 
   const {
     galleryGridRef, virtualizeGalleryGrid, galleryRenderMedia,

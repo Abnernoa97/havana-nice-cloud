@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, getFolderDescendantKeys, getFolderStats, buildAlbumCoverIndex } from '../src/gallery-catalog-pure-test-build.mjs';
+import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, getFolderDescendantKeys, getFolderStats, buildAlbumCoverIndex, selectCurrentFolder, selectChildFolders, selectFolderMedia, selectGallerySearchResults } from '../src/gallery-catalog-pure-test-build.mjs';
 
 test('unchanged catalog uses the identical list and record references', () => {
   const previous = [{ key: 'a', name: 'A', size: 100 }, { key: 'b', name: 'B', size: 200 }];
@@ -113,6 +113,89 @@ test('single owner for album aggregation and folder size in catalog, not App', (
     assert.match(catalog,new RegExp('export function '+name+'\\('));
     assert.doesNotMatch(app,new RegExp('function '+name+'\\('));
   }
-  assert.match(app,/buildAlbumCoverIndex\(folders, mediaItems\)/);
+  const hook = readFileSync(new URL('../src/features/gallery/useGalleryCatalogView.ts',import.meta.url),'utf8');
+  assert.match(app,/useGalleryCatalogView\(\{/);
+  assert.match(hook,/buildAlbumCoverIndex\(folders, mediaItems\)/);
   assert.doesNotMatch(catalog,/\bfetch\(|\blocalStorage\b|\bindexedDB\b|\bwindow\./);
+});
+
+
+test('catalog projection matches old gallery semantics for root, nested folders and four search variations', () => {
+  const folders = [
+    {key:'a',name:'Álbum B',parentKey:null,sortOrder:3},
+    {key:'b',name:'Alpha',parentKey:null,sortOrder:1},
+    {key:'c',name:'Café evento',parentKey:'a',sortOrder:2},
+    {key:'d',name:'Acentos',parentKey:'a',sortOrder:1},
+    {key:'e',name:'Éxitos',parentKey:'c'},
+  ];
+  const media = [
+    {key:'m1',name:'VIDEO de prueba.MP4',folderKey:'a'},
+    {key:'m2',name:'Boda Café 2026.jpg',folderKey:'a'},
+    {key:'m3',name:'Imagen Raíz.png',folderKey:null},
+    {key:'m4',name:'Otra',folderKey:'c'},
+    {key:'m5',name:'Sin carpeta'},
+  ];
+  assert.equal(selectCurrentFolder(folders,'a'),folders[0]);
+  assert.equal(selectCurrentFolder(folders,'missing'),null);
+  assert.deepEqual(selectChildFolders(folders,null).map(x=>x.key),['b','a']);
+  assert.deepEqual(selectChildFolders(folders,'a').map(x=>x.key),['d','c']);
+  assert.deepEqual(selectFolderMedia(media,null).map(x=>x.key),['m3','m5']);
+  assert.deepEqual(selectFolderMedia(media,'a').map(x=>x.key),['m1','m2']);
+  const children=selectChildFolders(folders,'a');
+  const items=selectFolderMedia(media,'a');
+  for (const query of ['', 'CaFÉ', '  vidéo  ', 'SIN RESULTADOS']) {
+    const normalized=query.trim().toLocaleLowerCase();
+    const expectedFolders=normalized?children.filter(f=>f.name.toLocaleLowerCase().includes(normalized)):children;
+    const expectedMedia=normalized?items.filter(f=>f.name.toLocaleLowerCase().includes(normalized)):items;
+    const result=selectGallerySearchResults(children,items,query,['c','d']);
+    assert.equal(result.normalizedSearch,normalized);
+    assert.deepEqual(result.shownFolders.map(f=>f.key),normalized?expectedFolders.map(f=>f.key):['c','d']);
+    assert.deepEqual(result.shownMedia.map(f=>f.key),expectedMedia.map(f=>f.key));
+    if(!normalized)assert.equal(result.shownMedia,items,'no-query leaves the input media reference intact');
+  }
+  assert.deepEqual(folders.map(f=>f.key),['a','b','c','d','e'],'source folders are never sorted in place');
+});
+
+test('reorder preserves previous first-match behavior with duplicate IDs and missing keys',()=>{
+  const folders=[{key:'dup',name:'First'},{key:'dup',name:'Second'},{key:'z',name:'Z'}];
+  const result=selectGallerySearchResults(folders,[],'',['missing','dup','z','dup']);
+  assert.deepEqual(result.shownFolders.map(f=>f.name),['First','Z','First']);
+  assert.equal(result.shownFolders[0],folders[0]);
+  assert.deepEqual(selectGallerySearchResults(folders,[],'foo',['dup']).shownFolders,[]);
+  assert.equal(selectGallerySearchResults(folders,[],'',null).shownFolders,folders);
+});
+
+test('descendant selector uses one adjacency index and preserves old breadth-first order on malformed cycles',()=>{
+  const source=readFileSync(new URL('../src/features/gallery/catalog.ts',import.meta.url),'utf8');
+  assert.match(source,/const childrenByParent = new Map/);
+  const base=[{key:'root',parentKey:'a'},{key:'a',parentKey:'root'},{key:'a',parentKey:'root'},{key:'b',parentKey:'root'},{key:'leaf',parentKey:'a'},{key:'else',parentKey:null}];
+  const legacy=(key,list)=>{const found=new Set(),queue=[key];while(queue.length){const parent=queue.shift();list.forEach(f=>{if(f.parentKey===parent&&!found.has(f.key)){found.add(f.key);queue.push(f.key)}})}return [...found]};
+  for(const key of ['root','a','b','else','missing']) assert.deepEqual([...getFolderDescendantKeys(key,base)],legacy(key,base));
+  const deep=Array.from({length:3000},(_,i)=>({key:'f'+i,parentKey:i?'f'+(i-1):null}));
+  const start=performance.now();
+  const result=getFolderDescendantKeys('f0',deep);
+  const elapsed=performance.now()-start;
+  assert.equal(result.size,2999);
+  assert.deepEqual([...result].slice(0,3),['f1','f2','f3']);
+  console.log('GALLERY DESCENDANTS 3000 FOLDERS (synthetic milliseconds):',elapsed.toFixed(2));
+});
+
+test('large catalog query preserves counts and avoids extra reads or network access',()=>{
+  const folderCount=2000,mediaCount=12000;
+  const folders=Array.from({length:folderCount},(_,i)=>({key:'f'+i,name:'Album '+i,parentKey:null,sortOrder:i}));
+  const media=Array.from({length:mediaCount},(_,i)=>({key:'m'+i,name:i%7?'Photo '+i:'Video '+i,folderKey:i%2?'f0':null,size:100,uploadedAt:'2026-11-01T00:00:00Z'}));
+  const start=performance.now();
+  const children=selectChildFolders(folders,null);
+  const visible=selectFolderMedia(media,'f0');
+  const projected=selectGallerySearchResults(children,visible,'ALBUM 1',null);
+  const elapsed=performance.now()-start;
+  assert.equal(children.length,2000);
+  assert.equal(visible.length,6000);
+  assert.equal(projected.shownMedia.length,0);
+  assert.equal(projected.shownFolders.length,1111);
+  assert.equal(children[0],folders[0]);
+  const hook=readFileSync(new URL('../src/features/gallery/useGalleryCatalogView.ts',import.meta.url),'utf8');
+  assert.match(hook,/useMemo\(/);
+  assert.doesNotMatch(hook,/\bfetch\(|\blocalStorage\b|\bindexedDB\b|\bwindow\./);
+  console.log('GALLERY PROJECTION 2000 FOLDERS + 12000 MEDIA (synthetic milliseconds):',elapsed.toFixed(2));
 });

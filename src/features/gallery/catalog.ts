@@ -59,20 +59,25 @@ export function replaceFolderByKey<T extends { key: string }>(
 // Pure selectors moved from the giant App component. No state, cache writes,
 // network requests or browser APIs: callers pass the currently rendered catalog.
 export function getFolderDescendantKeys(folderKey: string, folders: FolderRecord[]): Set<string> {
-    const descendants = new Set<string>();
-    const queue = [folderKey];
-
-    while (queue.length) {
-      const parentKey = queue.shift();
-      folders.forEach((folder) => {
-        if (folder.parentKey === parentKey && !descendants.has(folder.key)) {
-          descendants.add(folder.key);
-          queue.push(folder.key);
-        }
-      });
+  // One index build instead of scanning every folder for every nested level.
+  // Preserve the original breadth-first order, first occurrence and cycle guard.
+  const childrenByParent = new Map<string | null, FolderRecord[]>();
+  for (const folder of folders) {
+    const children = childrenByParent.get(folder.parentKey);
+    if (children) children.push(folder);
+    else childrenByParent.set(folder.parentKey, [folder]);
+  }
+  const descendants = new Set<string>();
+  const queue = [folderKey];
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    for (const folder of childrenByParent.get(queue[cursor]) ?? []) {
+      if (!descendants.has(folder.key)) {
+        descendants.add(folder.key);
+        queue.push(folder.key);
+      }
     }
-
-    return descendants;
+  }
+  return descendants;
 }
 
 export function getFolderStats(folderKey: string, folders: FolderRecord[], mediaItems: MediaRecord[]) {
@@ -134,4 +139,54 @@ export function buildAlbumCoverIndex(folders: FolderRecord[], mediaItems: MediaR
     }
 
     return { directCovers, descendantCovers, directCounts, childCounts };
+}
+
+
+/** Folder and media selection is intentionally read-only. These functions
+ * never authorize private records; the caller supplies the already admitted
+ * catalog and App retains ownership of the original session gating.
+ */
+export function selectCurrentFolder(folders: FolderRecord[], currentFolderKey: string | null) {
+  return folders.find((folder) => folder.key === currentFolderKey) ?? null;
+}
+
+export function selectChildFolders(folders: FolderRecord[], currentFolderKey: string | null) {
+  return folders
+    .filter((folder) => folder.parentKey === currentFolderKey)
+    .sort(compareFolderDisplayOrder);
+}
+
+export function selectFolderMedia(mediaItems: MediaRecord[], currentFolderKey: string | null) {
+  return mediaItems.filter((item) => (item.folderKey ?? null) === currentFolderKey);
+}
+
+/** Existing case-folding, drag order, and visible search semantics, with a
+ * first-match lookup built only while dragging. The original .find returned
+ * the FIRST record if malformed input repeated a folder key; keep that rule.
+ * While a query is active the drag order is ignored, exactly as before.
+ */
+export function selectGallerySearchResults(
+  childFolders: FolderRecord[],
+  visibleMedia: MediaRecord[],
+  gallerySearch: string,
+  folderDragOrder: string[] | null,
+) {
+  const normalizedSearch = gallerySearch.trim().toLocaleLowerCase();
+  const baseShownFolders = normalizedSearch
+    ? childFolders.filter((folder) => folder.name.toLocaleLowerCase().includes(normalizedSearch))
+    : childFolders;
+  let shownFolders = baseShownFolders;
+  if (!normalizedSearch && folderDragOrder) {
+    const firstFolderByKey = new Map<string, FolderRecord>();
+    for (const folder of childFolders) {
+      if (!firstFolderByKey.has(folder.key)) firstFolderByKey.set(folder.key, folder);
+    }
+    shownFolders = folderDragOrder
+      .map((key) => firstFolderByKey.get(key))
+      .filter((folder): folder is FolderRecord => Boolean(folder));
+  }
+  const shownMedia = normalizedSearch
+    ? visibleMedia.filter((item) => item.name.toLocaleLowerCase().includes(normalizedSearch))
+    : visibleMedia;
+  return { normalizedSearch, shownFolders, shownMedia };
 }
