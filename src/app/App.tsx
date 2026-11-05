@@ -42,6 +42,7 @@ import TrashMediaList from '../features/trash/TrashMediaList';
 import TrashViewer from '../features/trash/TrashViewer';
 import TrashPermanentSheet from '../features/trash/TrashPermanentSheet';
 import useTrashState from '../features/trash/useTrashState';
+import { prependMissingTrashItems } from '../features/trash/prependMissingTrashItems';
 import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
 import { ProfileHeader } from '../features/profile/ProfileHeader';
 import { ProfileStorageCard } from '../features/profile/ProfileStorageCard';
@@ -3717,13 +3718,7 @@ export default function App() {
 
       if (failedKeys.size) {
         const failedOriginals = originals.filter((item) => failedKeys.has(item.key));
-        setTrashItems((current) => {
-          const currentKeys = new Set(current.map((item) => item.key));
-          return [
-            ...failedOriginals.filter((item) => !currentKeys.has(item.key)),
-            ...current,
-          ];
-        });
+        setTrashItems((current) => prependMissingTrashItems(current, failedOriginals));
         void loadPrivateData();
       }
 
@@ -3818,13 +3813,7 @@ export default function App() {
       const failedKeys = new Set(failures.map((entry) => entry.key));
       if (failedKeys.size) {
         const failedOriginals = originals.filter((item) => failedKeys.has(item.key));
-        setTrashItems((current) => {
-          const currentKeys = new Set(current.map((item) => item.key));
-          return [
-            ...failedOriginals.filter((item) => !currentKeys.has(item.key)),
-            ...current,
-          ];
-        });
+        setTrashItems((current) => prependMissingTrashItems(current, failedOriginals));
       }
 
       flashGalleryMessage(
