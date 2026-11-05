@@ -5,6 +5,7 @@ import useAiState from '../features/ai/useAiState';
 
 import AiOverviewCard from '../features/ai/AiOverviewCard';
 import AiModulesPanel from '../features/ai/AiModulesPanel';
+import AiReviewScreen from '../features/ai/AiReviewScreen';
 import AiThumbnailImage from '../features/ai/AiThumbnailImage';
 import { runWebUploadBatch } from '../features/media/runWebUploadBatch';
 import { runMediaDownloads } from '../features/media/runMediaDownloads';
@@ -4133,169 +4134,26 @@ export default function App() {
           detailItems.length >= 2 && detailItems.every((item) => selectedSet.has(item.key));
 
         return (
-          <section className="aiReviewScreen" aria-label="Análisis detallado">
-            <div className="aiReviewContent">
-              <header className="aiReviewHeader">
-                <button className="galleryBack" onClick={closeAiReviewDetail} aria-label="Volver">
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M15 4.5 7.5 12 15 19.5" />
-                  </svg>
-                </button>
-                <div>
-                  <small>
-                    {aiReviewDetail.kind === 'duplicate'
-                      ? 'DUPLICADO EXACTO'
-                      : aiReviewDetail.kind === 'similar'
-                        ? 'SIMILITUD VISUAL'
-                        : 'CALIDAD'}
-                  </small>
-                  <h1>{aiReviewDetail.title}</h1>
-                </div>
-                <button
-                  className="aiReviewSelectAll"
-                  onClick={() => setAiReviewSelectedKeys(
-                    allSelected ? [] : selectableItems.map((item) => item.key),
-                  )}
-                  disabled={!selectableItems.length}
-                >
-                  {allSelected ? 'NINGUNO' : 'TODO'}
-                </button>
-              </header>
-
-              <section className="aiReviewSummary">
-                <span>
-                  <b>{detailItems.length}</b>
-                  <small>Archivos</small>
-                </span>
-                <span>
-                  <b>{formatReclaimableSpace(detailItems.reduce((sum, item) => sum + item.size, 0))}</b>
-                  <small>Peso total</small>
-                </span>
-                <span>
-                  <b>{formatReclaimableSpace(maxBytes)}</b>
-                  <small>Más pesado</small>
-                </span>
-                {typeof aiReviewDetail.similarity === 'number' && (
-                  <span>
-                    <b>{aiReviewDetail.similarity}%</b>
-                    <small>Similitud</small>
-                  </span>
-                )}
-              </section>
-
-              {aiReviewDetail.kind === 'similar' && (
-                <p className="aiReviewSimilarityNote">
-                  {reviewSuggestion
-                    ? `✦ Revisa primero "${reviewSuggestion.name}": ${reviewSuggestion.reason.toLowerCase()}.`
-                    : 'Compara las fotos antes de elegir qué conservar.'}
-                  {' '}Es una sugerencia técnica, no una evaluación artística.
-                  Conserva al menos una foto del grupo.
-                </p>
-              )}
-
-              {protectedKey && (
-                <p className="aiReviewKeepNotice">
-                  <span aria-hidden="true">✓</span>
-                  Una copia de este grupo permanece protegida. Puedes seleccionar las demás.
-                </p>
-              )}
-
-              <div className="aiReviewFiles">
-                {detailItems.map((item) => {
-                  const isProtected = protectedKey === item.key;
-                  const selected = selectedSet.has(item.key) && !isProtected;
-                  const drive = buildDriveLocation(item, folders, googleAccounts);
-                  const hnPath = buildFolderPath(item.folderKey, folders);
-                  const qualityReasons = aiReviewDetail.reasonsByKey?.[item.key] ?? [];
-                  const isHeaviest = item.size === maxBytes && detailItems.length > 1;
-
-                  return (
-                    <article className={`aiReviewFileCard ${selected ? 'selected' : ''}`} key={item.key}>
-                      <button
-                        className="aiReviewFileSelect"
-                        onClick={() => toggleAiReviewSelection(item.key)}
-                        disabled={isProtected}
-                        aria-label={isProtected
-                          ? 'Copia protegida: se conservará'
-                          : selected ? 'Quitar selección' : 'Seleccionar archivo'}
-                      >
-                        <span className="aiReviewPreview">
-                          <AiThumbnailImage mediaKey={item.key} />
-                          {item.mimeType.startsWith('video/') && <i>▶</i>}
-                          <em>{selected || isProtected ? '✓' : ''}</em>
-                        </span>
-
-                        <span className="aiReviewPrimary">
-                          <b>{item.name}</b>
-                          <small>
-                            {item.mimeType.startsWith('video/') ? 'VIDEO' : 'FOTO'} · {formatFileSize(item.size)}
-                          </small>
-                          <span>
-                            {isProtected && <i className="aiProtectedBadge">CONSERVAR · COPIA PROTEGIDA</i>}
-                            {reviewSuggestion?.key === item.key && (
-                              <i className="aiSuggestedBadge">✦ REVISAR PRIMERO</i>
-                            )}
-                            {isHeaviest && <i className="aiHeaviestBadge">MÁS PESADO</i>}
-                            {qualityReasons.map((reason) => (
-                              <i className="aiQualityBadge" key={reason}>{reason}</i>
-                            ))}
-                          </span>
-                        </span>
-                      </button>
-
-                      <div className="aiReviewData">
-                        <div>
-                          <small>HAVANA NICE CLOUD</small>
-                          <b>{hnPath}</b>
-                        </div>
-                        <div>
-                          <small>GOOGLE DRIVE · CUENTA</small>
-                          <b>{drive.accountEmail}</b>
-                        </div>
-                        <div>
-                          <small>GOOGLE DRIVE · CARPETA</small>
-                          <b>{drive.folderPath}</b>
-                        </div>
-                        <div>
-                          <small>DRIVE ID</small>
-                          <code>{drive.remoteId}</code>
-                        </div>
-                        <div>
-                          <small>FECHA</small>
-                          <b>
-                            {new Date(item.uploadedAt).toLocaleString('es-MX', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </b>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-
-              <div className={`aiReviewBottomBar ${aiReviewSelectedKeys.length ? 'visible' : ''}`}>
-                <div>
-                  <b>{aiReviewSelectedKeys.length} seleccionado{aiReviewSelectedKeys.length === 1 ? '' : 's'}</b>
-                  <small>
-                    {similarGroupFullySelected
-                      ? 'Desmarca una foto para conservarla.'
-                      : formatReclaimableSpace(selectedBytes)}
-                  </small>
-                </div>
-                <button
-                  onClick={() => requestDeleteMedia(aiReviewSelectedKeys)}
-                  disabled={!aiReviewSelectedKeys.length || similarGroupFullySelected}
-                >
-                  {similarGroupFullySelected ? 'CONSERVA UNA' : 'BORRAR'}
-                </button>
-              </div>
-            </div>
-          </section>
+          <AiReviewScreen
+            detail={aiReviewDetail}
+            items={detailItems}
+            rows={detailItems.map((item) => ({
+              item, drive: buildDriveLocation(item, folders, googleAccounts),
+              hnPath: buildFolderPath(item.folderKey, folders),
+            }))}
+            selectedKeys={aiReviewSelectedKeys}
+            selectedSet={selectedSet}
+            protectedKey={protectedKey}
+            maxBytes={maxBytes}
+            selectedBytes={selectedBytes}
+            allSelected={allSelected}
+            similarGroupFullySelected={similarGroupFullySelected}
+            suggestion={reviewSuggestion}
+            onBack={closeAiReviewDetail}
+            onSelectAll={() => setAiReviewSelectedKeys(allSelected ? [] : selectableItems.map((item) => item.key))}
+            onToggle={toggleAiReviewSelection}
+            onDelete={() => requestDeleteMedia(aiReviewSelectedKeys)}
+          />
         );
       })()}
 
