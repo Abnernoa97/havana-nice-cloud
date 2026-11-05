@@ -12,6 +12,47 @@ const executable=process.env.CHROME_BIN || probe.stdout.trim().split('\n')[0];
 assert.ok(executable,'Headless Chrome/Chromium required; never skip browser QA');
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
+/** Wait for a browser to release its profile instead of racing subprocess
+ * writes. The timeout is bounded, so a stuck Chromium cannot hang CI.
+ */
+function waitForBrowserClose(child,timeoutMs) {
+  if(child.exitCode!==null || child.signalCode!==null) return Promise.resolve(true);
+  return new Promise(resolve=>{
+    let done=false;
+    const finish=closed=>{
+      if(done)return;
+      done=true;
+      clearTimeout(timer);
+      child.removeListener('close',onClose);
+      resolve(closed);
+    };
+    const onClose=()=>finish(true);
+    const timer=setTimeout(()=>finish(false),timeoutMs);
+    child.once('close',onClose);
+  });
+}
+
+/** Browser QA success must never be rewritten as failure only because
+ * a shared CI runner is still releasing its private, temporary profile.
+ * Retry only transient OS races; never suppress real DOM/test failures.
+ */
+async function removeBrowserProfile(profile) {
+  for(let attempt=0;attempt<5;attempt++){
+    try {
+      rmSync(profile,{recursive:true,force:true,maxRetries:10,retryDelay:150});
+      return;
+    } catch(error) {
+      const code=error?.code;
+      if(!['ENOTEMPTY','EBUSY','EPERM'].includes(code))throw error;
+      if(attempt===4){
+        console.warn('Chromium temporary profile cleanup still busy after bounded retries: '+code);
+        return;
+      }
+      await pause(300*(attempt+1));
+    }
+  }
+}
+
 /** Read fully rendered DOM after a concrete selector exists. No virtual clock.
  * Profiles, cookies and browser processes are ephemeral and always cleaned up.
  */
@@ -103,10 +144,14 @@ async function runChromeDomOnce({url,width=1280,height=900,selector,timeoutMs=16
     if(ws){try{ws.close();}catch{}}
     for(const pending of inflight.values())pending.reject(Error('Chrome CDP closed'));
     inflight.clear();
-    if(!closed){child.kill('SIGKILL');await pause(100);}
-    // Chromium may still finish closing its profile after SIGKILL on CI.
-    // Retry filesystem races only; DOM/navigation failures must still fail.
-    rmSync(profile,{recursive:true,force:true,maxRetries:10,retryDelay:150});
+    if(!closed) {
+      child.kill('SIGTERM');
+      if(!(await waitForBrowserClose(child,1000))) {
+        child.kill('SIGKILL');
+        await waitForBrowserClose(child,1600);
+      }
+    }
+    await removeBrowserProfile(profile);
   }
 }
 
