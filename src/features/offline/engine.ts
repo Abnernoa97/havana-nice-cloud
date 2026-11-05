@@ -533,7 +533,9 @@ export async function runOfflinePhotoSync(
   ]);
   if (!settings.enabled) throw Error('Activa primero la biblioteca sin conexión');
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
-  const {cachedUrls} = inventory;
+  // Local writer may add downloaded URLs; never mutate the verifier's
+  // read-only inventory shared with its automatic preflight.
+  const cachedUrls = new Set(inventory.cachedUrls);
   const entries = new Map(inventory.all.map(x=>[x.id,x]));
   // Start with every thumbnail so the WHOLE gallery becomes useful first.
   const tasks = (['thumbnail','preview'] as const).flatMap(kind => photos.map(item => ({ item, kind })));

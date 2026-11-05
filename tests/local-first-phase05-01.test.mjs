@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { canSkipPreparedAutoPhotoSync } from '../src/offline-sync-guard-test-build.mjs';
 
 // No private photos, actual browser cache, network, Google Drive or SQL.
-// The real offlineProgress reader is unchanged. These cases model its
-// independently verified receipt/version + Cache Storage presence counters.
+// The canonical offlineProgressFromInventory validator is unchanged. These
+// cases model physically verified receipt/version + Cache Storage counters.
 const full = Object.freeze({
   enabled: true, photoCount: 3200, thumbnailsReady: 3200,
   previewsReady: 3200, storedBytes: 480_000_000,
@@ -40,17 +40,19 @@ const flow=readFileSync('src/features/offline/runPhotoSync.ts','utf8');
 assert(main.slice(entry,exit).includes('runPhotoSync(automatic, {'), 'original App entry delegates to Offline owner');
 assert(flow.includes('const liveItems = await loadPrivateData();'), 'remote authoritative catalog must be checked first');
 assert(flow.indexOf('const liveItems = await loadPrivateData();') <
-  flow.indexOf('const currentLocal = await offlineProgress(liveItems)'),
+  flow.indexOf('offlineProgressFromInventory(liveItems, settings, inventory)'),
   'no local cache shortcut before server validation');
 assert(flow.includes('if (automatic) {'), 'manual sync must NEVER be skipped');
-assert(flow.includes('const currentLocal = await offlineProgress(liveItems).catch(() => null);'),
-  'local index unreadable must fall back to the original sync path');
+assert(flow.includes('catch { verifiedPreflight = undefined; }'),
+  'unreadable preflight must fall back to an independent physical writer scan');
+assert(flow.includes('readOfflineCopyInventory()'),
+  'only the canonical receipt and cache-key scanner is allowed');
 assert(flow.includes('if (controller.signal.aborted) return;'),
   'cancelled work must not skip or start more synchronization');
 assert(flow.includes("recordDiagnosticAction('offlineAutoSyncSkippedReady')"),
   'record anonymous local skip without network telemetry');
-assert(flow.includes('const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal);'),
-  'original engine must remain available for missing/stale copies');
+assert(flow.includes('const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal, verifiedPreflight);'),
+  'one original engine still downloads missing/stale copies after guarded preflight');
 const engine=readFileSync('src/features/offline/engine.ts','utf8');
 const run=engine.slice(engine.indexOf('export async function runOfflinePhotoSync('),
   engine.indexOf('export async function clearOfflinePhotoCopies('));
