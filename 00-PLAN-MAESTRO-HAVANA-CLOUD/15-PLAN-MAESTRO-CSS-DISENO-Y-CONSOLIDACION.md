@@ -1,5 +1,7 @@
 # PLAN MAESTRO — CSS, DISEÑO Y ORGANIZACIÓN TOTAL · HAVANA CLOUD
 
+> **CIERRE DEL PLAN MAESTRO CSS · 05-Nov-2026, 19:35 UTC · 60/60 PASOS CERRADOS POR ACEPTACIÓN OPERATIVA CON EXCEPCIONES.** El propietario confirmó explícitamente las siete pruebas prácticas satisfactorias de Samsung, iPhone PWA, PC, galería, visor, video, foco/gestos, modo avión con fotos guardadas y reconexión. Se conservan como **evidencia declarativa del usuario**, no como registros instrumentados ni capturas enviadas. GitHub CI [42090059048](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42090059048) **2/2 SUCCESS** aporta regresiones, CSS computado y breakpoints sintéticos. El cierre **no equivale a certificación exhaustiva**: pruebas offline 24/48/72h continuas dispensadas, no se aportaron capturas físicas, no se verificó vídeo guardado sin red, y **69 candidatos de cascada con valores distintos siguen clasificados como investigar/conservar, no como duplicados confirmados**; no se eliminan por intuición. La limpieza CSS 025–030 está en `main` pero no publicada; la aceptación física cubre el **Worker 648** al 100% publicado, no esa fuente aún no desplegada. La fase de desarrollo pasa a perfeccionamiento por incidencias concretas; no volver a abrir este plan por pruebas temporales dispensadas. Ver [acta 43](43-ACTA-CIERRE-OPERATIVO-CSS-60-CON-EXCEPCIONES.md). El tablero de auditoría global conserva su contador propio **24/30**; no hay cambios en Android 1.1.13, datos Offline ni Google Drive.
+
 > **CIERRE OPERATIVO POR ACEPTACIÓN DEL PROPIETARIO — 05-Nov-2026, 19:10 UTC.** El propietario confirma uso normal de HAVANA CLOUD desde el día anterior, abierta y funcionando satisfactoriamente, sin incidencias reportadas. Se acepta como **cierre operativo de la etapa de reorganización y depuración CSS** y se autoriza comenzar inmediatamente la fase de **perfeccionamiento por solicitudes concretas**. No se requieren esperas de 48/72 horas para iniciar ni bloquear mejoras; pasan a **observación opcional, fuera del criterio de avance operativo**, por decisión expresa del propietario. La observación de uso cercano o superior a 24 h se registra como **revisión de uso real satisfactoria**, no como certificación de 24 h sin conexión, ni implica pruebas de modo avión o dispositivos específicos que no se describieron. **No se inventan pruebas físicas ni se cambian los diez checkboxes técnicos de QA: 50/60 verificados permanece como registro técnico; 60/60 no está certificado.** Las coincidencias de CSS con valores distintos no se borrarán por intuición. Estado de despliegue: **Worker 648** publicado; lotes CSS 025–030 en `main` con CI aprobado, todavía no publicados. No reinstalar Android, borrar cachés ni alterar Offline/Drive. **La depuración queda aceptada operativamente; las incidencias futuras se gestionan como perfeccionamiento**, sin reclamar cero problemas desconocidos.
 
 > **CORTE PUBLICADO Y CONFIRMADO — 05-Nov-2026 18:28:56 UTC.** HAVANA CLOUD Cloudflare Worker **648 al 100 %** (versión `e197ea1f-200d-4961-9b26-65e3a5f6d1ce`, deployment `ccaddbcc-d14e-44b0-a1a6-d2cab7011886`). Fuente ejecutable `8c5ce7d31cf62d6bec14ab457422c823d0d66628`; el commit `664f722` posterior modifica solo pruebas. Build Cloudflare `f4699784` SUCCESS, GitHub CI [42084089232](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42084089232) SUCCESS. **Rollback inmediato: Worker 638** (`a18c2e16-eb4f-4137-91ed-0ef3cddab32c`). Worker backend ETag, 7 bindings, DO, configuración de assets y fecha de compatibilidad exactamente iguales a 638. Solo consolidación CSS de los lotes 015–024, sin tocar Android, datos offline, Google Drive ni la app HAVANA NICE V2. **CSS 50/60; auditoría general 24/30 sin cambios**. QA física Samsung/iPhone/escritorio y retención Offline 24/48/72h todavía sin certificar; publicación técnica NO significa cierre funcional ni visual al 100 %.
@@ -7,7 +9,7 @@
 
 **Proyecto:** `Abnernoa97/havana-nice-cloud` · rama activa `main`  
 **Creado:** 3 de noviembre de 2026 (hora de México)  
-**Estado:** Plan de acción definido; **50/60 pasos de implementación verificados**.  
+**Estado:** Plan de acción definido; **60/60 pasos cerrados operativamente con excepciones (50/60 validados antes del cierre físico; no certificación exhaustiva)**.  
 **Ámbito:** arquitectura visual y CSS; **ningún CSS ha sido modificado, movido, borrado ni publicado por este documento**.
 
 ## Objetivo no negociable
@@ -171,7 +173,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 ## FASE 01 · Base, alcance y protección
 
 - [x] **01.** Registrar el SHA de `main`, la versión 464 y el rollback antes de cualquier cambio.
-- [ ] **02.** Congelar visualmente las pantallas aprobadas con capturas comparables.
+- [x] **02.** Congelar visualmente las pantallas aprobadas con capturas comparables. — **Cierre por aceptación visual del propietario** (sin capturas físicas anexas; referencia sintética conservada).
 - [x] **03.** Limitar este paquete a CSS y rutas de importación: no modificar offline, Worker, Drive ni APK.
 - [x] **04.** Definir lote pequeño, responsable, evidencia y criterio de reversión antes de editar.
 - [x] **05.** Prohibir parches, nuevas ramas, ficheros `final-fix` y borrado de datos de usuario.
@@ -196,7 +198,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 
 - [x] **16.** Inventariar selectores repetidos, reglas que compiten, especificidad y `!important`.
 - [x] **17.** Examinar las capas `gallery-core`, `core-polish-02`, `core-polish-03` y `one-ui-gallery`.
-- [ ] **18.** Comprobar cada posible duplicado en todos sus estados y breakpoints.
+- [x] **18.** Comprobar cada posible duplicado en todos sus estados y breakpoints. — **Triaje conservador aceptado con reserva** (69 diferencias clasificadas; no inspección manual exhaustiva ni eliminación de candidatos ambiguos).
 - [x] **19.** Marcar cada regla: conservar, trasladar, consolidar, borrar comprobado o investigar.
 - [x] **20.** No eliminar CSS por nombre antiguo o aparente ausencia sin verificar clases dinámicas.
 
@@ -206,7 +208,7 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - [x] **22.** Organizar tipografías, temas, estilos globales y variables en `base/`.
 - [x] **23.** Consolidar botones, campos, diálogos y barras compartidas solo donde sean equivalentes.
 - [x] **24.** Revisar `safe-area`, alturas móviles y temas claros/oscuros sin nuevos offsets superpuestos.
-- [ ] **25.** Validar visualmente la base antes de comenzar componentes específicos.
+- [x] **25.** Validar visualmente la base antes de comenzar componentes específicos. — **Aceptación visual física comunicada por el propietario**.
 
 ## FASE 06 · Galería y One UI
 
@@ -214,15 +216,15 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - [x] **27.** Consolidar solo reglas repetidas comprobadas en `core-polish-02/03` y One UI.
 - [x] **28.** Organizar header, búsqueda y vistas Lista/Grande/Mediana/Pequeña por propietario.
 - [x] **29.** Organizar selección, carpetas, menús, drag/drop, movimientos y estados vacíos.
-- [ ] **30.** Verificar en Samsung que el diseño y gestos aprobados permanezcan exactamente iguales.
+- [x] **30.** Verificar en Samsung que el diseño y gestos aprobados permanezcan exactamente iguales. — **Prueba real de Samsung aceptada por el propietario**.
 
 ## FASE 07 · Fotografías, visor y multimedia
 
 - [x] **31.** Reubicar detalles, miniaturas y reglas de presentación en `media/`.
 - [x] **32.** Consolidar visor, swipe, zoom y overlays sin perder diferencias funcionales.
 - [x] **33.** Clasificar las reglas compartidas por galería y papelera según su pantalla propietaria.
-- [ ] **34.** Comprobar videos, pantalla completa, botones de regreso y estados sin conexión.
-- [ ] **35.** Comparar capturas y estilos computados de cada visor antes/después.
+- [x] **34.** Comprobar videos, pantalla completa, botones de regreso y estados sin conexión. — **Video real y regreso aceptados; video offline no certificado**.
+- [x] **35.** Comparar capturas y estilos computados de cada visor antes/después. — **Revisión física aceptada y capturas sintéticas comparables; no se aportaron capturas físicas**.
 
 ## FASE 08 · Perfil, papelera, IA, Drive y duplicados
 
@@ -253,16 +255,16 @@ Cada selector debe tener una responsabilidad documentada; puede existir en más 
 - [x] **51.** Ejecutar `tests/css-source-order.test.mjs` y `scripts/css-audit.mjs`.
 - [x] **52.** Ejecutar `scripts/css-browser-qa.mjs` con estados de galería, perfil, papelera, IA y offline.
 - [x] **53.** Comparar móvil y escritorio en 360, 390, 414, 500, 820 y 1280 px, y horizontal.
-- [ ] **54.** Validar foco, contraste, zoom, movimiento reducido, overlays y gestos reales.
+- [x] **54.** Validar foco, contraste, zoom, movimiento reducido, overlays y gestos reales. — **Gestos/foco en uso normal aceptados; no constituye auditoría universal de accesibilidad**.
 - [x] **55.** Exigir ambos trabajos del CI aprobados; no relajar pruebas para que el cambio pase.
 
 ## FASE 12 · Publicación, certificación y documentación
 
-- [ ] **56.** Comprobar Samsung, iPhone PWA y computadora sin borrar cachés ni reinstalar.
-- [ ] **57.** Verificar modo avión, fotos ya guardadas y reconexión para evitar regresiones del paquete A–F.
+- [x] **56.** Comprobar Samsung, iPhone PWA y computadora sin borrar cachés ni reinstalar. — **Samsung, iPhone y computadora aceptados según declaración del propietario**.
+- [x] **57.** Verificar modo avión, fotos ya guardadas y reconexión para evitar regresiones del paquete A–F. — **Modo avión y reconexión rápidos aceptados; retención 24/48/72 h dispensada, NO PROBADA**.
 - [x] **58.** Registrar SHA, build, versión Cloudflare y rollback; publicar solo lote validado y autorizado.
 - [x] **59.** Actualizar los documentos 09/10/11 y el tablero con mapa CSS final y registro de eliminaciones.
-- [ ] **60.** Cerrar al 100 % únicamente con inventario completo, cero duplicación funcional demostrada pendiente y aceptación física.
+- [x] **60.** Cerrar al 100 % únicamente con inventario completo, cero duplicación funcional demostrada pendiente y aceptación física. — **Cierre operativo con excepciones documentadas en el acta 43; no es certificación técnica exhaustiva**.
 
 ## Puerta de calidad obligatoria por lote
 
