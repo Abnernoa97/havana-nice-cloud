@@ -3583,12 +3583,7 @@ export default function App() {
     try {
       for (let index = 0; index < uniqueKeys.length; index += 25) {
         const chunk = uniqueKeys.slice(index, index + 25);
-        const response = await fetch('/api/trash/restore', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ keys: chunk }),
-        }).catch(() => null);
+        const response = await postCloudMutation('/api/trash/restore', { keys: chunk }).catch(() => null);
 
         if (!response?.ok) {
           chunk.forEach((key) => failures.push({ key, error: 'restore_failed' }));
@@ -3692,12 +3687,7 @@ export default function App() {
     try {
       for (let index = 0; index < uniqueKeys.length; index += 25) {
         const chunk = uniqueKeys.slice(index, index + 25);
-        const response = await fetch('/api/trash/delete', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ keys: chunk }),
-        }).catch(() => null);
+        const response = await postCloudMutation('/api/trash/delete', { keys: chunk }).catch(() => null);
 
         if (!response?.ok) {
           chunk.forEach((key) => failures.push({ key, error: 'delete_failed' }));
