@@ -104,7 +104,9 @@ async function runChromeDomOnce({url,width=1280,height=900,selector,timeoutMs=16
     for(const pending of inflight.values())pending.reject(Error('Chrome CDP closed'));
     inflight.clear();
     if(!closed){child.kill('SIGKILL');await pause(100);}
-    rmSync(profile,{recursive:true,force:true});
+    // Chromium may still finish closing its profile after SIGKILL on CI.
+    // Retry filesystem races only; DOM/navigation failures must still fail.
+    rmSync(profile,{recursive:true,force:true,maxRetries:10,retryDelay:150});
   }
 }
 

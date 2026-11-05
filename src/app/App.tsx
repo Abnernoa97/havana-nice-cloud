@@ -79,7 +79,7 @@ import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/galler
 import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, renderFolderDragFrame, renderMediaDragFrame, pointerMovedBeyond, copyFolderCoverToGhost } from '../features/gallery/drag-runtime';
 import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDragGhosts';
 import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
-import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, replaceFolderByKey, getFolderDescendantKeys, getFolderStats, updateFolderSortOrder, buildOptimisticFolderMove, mergeGroupedFolderRecords } from '../features/gallery/catalog';
+import { retainUnchangedCatalogRecords, replaceFolderByKey, getFolderDescendantKeys, getFolderStats, updateFolderSortOrder, buildOptimisticFolderMove, mergeGroupedFolderRecords } from '../features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation, formatFolderDisplayPath } from '../features/gallery/paths';
 import { buildAiQualityItems, suggestSimilarReviewPhoto, selectPendingVisualScan, wouldRemoveAllSimilarReviewItems } from '../features/ai/review-pure';
 import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldAiWorkToInterface } from '../features/ai/visual-analysis';
@@ -196,11 +196,8 @@ export default function App() {
     showStorageInfo,
     setShowStorageInfo,
     showAddDriveSetup,
-    setShowAddDriveSetup,
     driveConsoleLink,
-    setDriveConsoleLink,
     driveLinkConfirmed,
-    setDriveLinkConfirmed,
     validDriveConsoleLink,
     toggleDriveSetup,
     changeDriveConsoleLink,
