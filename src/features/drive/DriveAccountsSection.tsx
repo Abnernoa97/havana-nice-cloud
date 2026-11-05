@@ -6,23 +6,18 @@ import type { GoogleAccount } from '../../services/drive-types';
  */
 export default function DriveAccountsSection({
   googleAccounts, driveSyncing, configured, showAddDriveSetup,
-  driveConsoleLink, validDriveConsoleLink, driveLinkConfirmed,
-  oauthError, linkInProgress, onAuthorize, onToggleSetup,
-  onConsoleLinkChange, onOpenConsole, onStartOAuth, onFinishSetup,
+  driveLinkConfirmed, oauthError, linkInProgress, onAuthorize,
+  onToggleSetup, onStartOAuth, onFinishSetup,
 }: {
   googleAccounts: GoogleAccount[];
   driveSyncing: boolean;
   configured: boolean;
   showAddDriveSetup: boolean;
-  driveConsoleLink: string;
-  validDriveConsoleLink: boolean;
   driveLinkConfirmed: boolean;
   oauthError: boolean;
   linkInProgress: boolean;
   onAuthorize: (account: GoogleAccount) => void | Promise<void>;
   onToggleSetup: () => void;
-  onConsoleLinkChange: (value: string) => void;
-  onOpenConsole: () => void;
   onStartOAuth: () => void;
   onFinishSetup: () => void;
 }) {
@@ -112,46 +107,7 @@ export default function DriveAccountsSection({
                       <section id="hn-drive-setup" className="hnDriveSetup" aria-label="Añadir una cuenta Google Drive">
                         <div className="hnDriveSetupIntro">
                           <b>Conectar una nueva cuenta</b>
-                          <small>Pega tu enlace de Google Cloud y después vincula el correo con HAVANA NICE CLOUD.</small>
-                        </div>
-
-                        <div className="hnDriveSetupStep">
-                          <div className="hnDriveSetupStepHead">
-                            <span className="hnDriveSetupNumber" aria-hidden="true">1</span>
-                            <div>
-                              <b>Enlace de autorización</b>
-                              <small>Google Cloud · Pega tu propio enlace</small>
-                            </div>
-                          </div>
-                          <label className="hnDriveSetupUrlLabel" htmlFor="hn-drive-console-url">
-                            ENLACE DE GOOGLE CLOUD
-                          </label>
-                          <input
-                            id="hn-drive-console-url"
-                            className="hnDriveSetupUrlInput"
-                            type="url"
-                            inputMode="url"
-                            autoComplete="url"
-                            autoCapitalize="off"
-                            spellCheck={false}
-                            placeholder="https://console.cloud.google.com/..."
-                            value={driveConsoleLink}
-                            onChange={(event) => onConsoleLinkChange(event.target.value)}
-                          />
-                          <small className="hnDriveSetupUrlHelp">
-                            {driveConsoleLink.trim() && !validDriveConsoleLink
-                              ? 'Pega un enlace HTTPS de console.cloud.google.com.'
-                              : 'Se guarda en este dispositivo y podrás cambiarlo cuando quieras.'}
-                          </small>
-                          <button
-                            type="button"
-                            className="hnDriveSetupAction"
-                            disabled={!validDriveConsoleLink}
-                            onClick={onOpenConsole}
-                          >
-                            <span>Abrir mi enlace</span>
-                            <span aria-hidden="true">↗</span>
-                          </button>
+                          <small>Vincula tu cuenta de Google Drive directamente con HAVANA NICE CLOUD.</small>
                         </div>
 
                         <div className="hnDriveSetupStep">
@@ -162,7 +118,7 @@ export default function DriveAccountsSection({
                               <small>Autorizar almacenamiento en HAVANA NICE CLOUD</small>
                             </div>
                           </div>
-                          <p>Después de autorizar tu correo en Google Cloud, regresa aquí para conectarlo.</p>
+                          <p>Conecta tu cuenta de Google Drive para autorizar su almacenamiento en HAVANA NICE CLOUD.</p>
                           {driveLinkConfirmed ? (
                             <div className="hnDriveSetupSuccess" role="status">✓ Cuenta vinculada a HAVANA NICE CLOUD</div>
                           ) : (

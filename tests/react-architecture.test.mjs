@@ -452,13 +452,14 @@ test('Google Drive accounts and OAuth setup own one UI without duplicating sessi
   for(const item of ['galaxyAccountsCard','galaxyAccountRenewAccess','hn-drive-setup','hnDriveSetupSuccess','hnDriveSetupError']) assert.ok(section.includes(item),item);
   assert.match(section,/onAuthorize\(account\)/);
   assert.match(section,/onStartOAuth/);
-  assert.match(section,/onConsoleLinkChange\(event\.target\.value\)/);
+  assert.doesNotMatch(section,/onConsoleLinkChange|onOpenConsole|hn-drive-console-url|hnDriveSetupUrl/);
+  assert.match(section,/Vincular Google Drive/);
   const setupOwner=read('src/features/drive/useDriveSetupState.ts');
   assert.match(setupOwner,/window\.location\.href = '\/api\/oauth\/google\/start'/);
   assert.match(setupOwner,/window\.sessionStorage\.setItem\('hn_drive_link_in_progress', '1'\)/);
-  assert.match(setupOwner,/window\.localStorage\.setItem\('hn_drive_console_link', link\)/);
+  assert.doesNotMatch(setupOwner,/driveConsoleLink|hn_drive_console_link|openDriveConsole|changeDriveConsoleLink|console\\.cloud\\.google\\.com/);
   assert.match(main,/onStartOAuth: startDriveOAuth/);
-  assert.match(main,/onConsoleLinkChange: changeDriveConsoleLink/);
+  assert.doesNotMatch(main,/onConsoleLinkChange|changeDriveConsoleLink|openDriveConsole|driveConsoleLink/);
   assert.doesNotMatch(main,/window\.location\.href = '\/api\/oauth\/google\/start'/);
   assert.doesNotMatch(section,/\bfetch\(|window\.location|window\.history|localStorage|sessionStorage|addEventListener\(/);
 });
@@ -713,10 +714,9 @@ test('Drive setup state has one owner and keeps OAuth/session behavior unchanged
   assert.equal((main.match(/useDriveSetupState\(\)/g) || []).length, 1);
   assert.match(drive, /hn_drive_setup_open/);
   assert.match(drive, /hn_drive_link_in_progress/);
-  assert.match(drive, /hn_drive_console_link/);
-  assert.match(drive, /target\.hostname === 'console\.cloud\.google\.com'/);
+  assert.doesNotMatch(drive, /hn_drive_console_link|driveConsoleLink|console\\.cloud\\.google\\.com/);
   for (const field of ['showStorageInfo', 'showAddDriveSetup',
-    'driveConsoleLink', 'driveLinkConfirmed']) {
+    'driveLinkConfirmed']) {
     assert(!new RegExp('const \\[\\s*' + field + ',').test(main),
       'Drive state should not be duplicated in App: ' + field);
   }

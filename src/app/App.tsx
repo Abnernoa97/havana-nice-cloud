@@ -203,12 +203,8 @@ export default function App() {
     showStorageInfo,
     setShowStorageInfo,
     showAddDriveSetup,
-    driveConsoleLink,
     driveLinkConfirmed,
-    validDriveConsoleLink,
     toggleDriveSetup,
-    changeDriveConsoleLink,
-    openDriveConsole,
     startDriveOAuth,
     finishDriveSetup,
   } = useDriveSetupState();
@@ -4225,14 +4221,11 @@ export default function App() {
                 drive={{
                   googleAccounts, driveSyncing,
                   configured: Boolean(googleStatus?.configured),
-                  showAddDriveSetup, driveConsoleLink, validDriveConsoleLink,
-                  driveLinkConfirmed,
+                  showAddDriveSetup, driveLinkConfirmed,
                   oauthError: oauthMessage === 'error',
                   linkInProgress: window.sessionStorage.getItem('hn_drive_link_in_progress') === '1',
                   onAuthorize: authorizeFullDrive,
                   onToggleSetup: toggleDriveSetup,
-                  onConsoleLinkChange: changeDriveConsoleLink,
-                  onOpenConsole: openDriveConsole,
                   onStartOAuth: startDriveOAuth,
                   onFinishSetup: finishDriveSetup,
                 }}
