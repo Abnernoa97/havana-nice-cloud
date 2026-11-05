@@ -1,3 +1,25 @@
+<!-- CORTE DE CONCILIACION 2026-11-05 -->
+> **CORTE ACTUAL VERIFICADO · 5 de noviembre de 2026 · NO MODIFICA LA APLICACIÓN.** Esta nota prevalece sobre los estados históricos que figuran debajo. El código productivo continúa en **Cloudflare Worker 638**, rollback **623**; los cambios de esta conciliación son exclusivamente documentación de GitHub.
+
+## INVENTARIO GITHUB ACTUAL REVISADO · 2026-11-05
+
+**Fuente:** API GitHub, rama `main` `5697a3834c4e819d2117bfb71297ec9da6e6e64b`. **7 ramas totales: 1 principal + 6 secundarias; 3 PR abiertos en draft [#14](https://github.com/Abnernoa97/havana-nice-cloud/pull/14), [#36](https://github.com/Abnernoa97/havana-nice-cloud/pull/36) y [#39](https://github.com/Abnernoa97/havana-nice-cloud/pull/39); 2 workflows dentro de `main`** (`havana-cloud-main-ci.yml`, `android-apk.yml`). El [issue #71](https://github.com/Abnernoa97/havana-nice-cloud/issues/71) contiene las decisiones nativas. Este inventario sustituye los cortes anteriores de 81, 54, 43 o 7 ramas con referencias obsoletas de versiones.
+
+| Rama restante | Comparación GitHub contra main actual (ahead / behind) | Decisión segura por ahora |
+| --- | ---: | --- |
+| `ai-picker-indexing-performance` | **3 / 524**, 10 archivos diferentes | **REVISAR**: aunque se había etiquetado como «nativo solamente», la comparación actual también muestra `src/*`, pruebas PWA y `worker/*`. No asumir que el branch está depurado para fusionar ni importar código de HAVANA NICE V2. |
+| `android-duplicate-safe` | **5 / 970**, 5 archivos | Mantener aislada; contrastar deduplicación/subidas con Android 1.1.13 y main antes de decidir. |
+| `experimental-android-video-reconnect-20261012` | **18 / 656**, 9 archivos | PR #14: mantener hasta evaluación de errores video/HEVC/red real. |
+| `feature/android-native-gallery-engine-01-20261020` | **237 / 599**, 62 archivos | PR #39, piloto nativo: decidir producto, firma/release/QA antes de mover o descartar. |
+| `fix-native-upload-recovery-20261016` | **1 / 599**, 11 archivos | PR #36, subidas nativas: comparar UI y lógica Kotlin, no fusionar `src/main.tsx` antiguo. |
+| `gen2-havana-cloud-home-plan-20261013` | **4 / 599**, 13 archivos | Proyecto Home Android USB independiente: conservar separado o archivar tras decisión explícita. |
+
+**Importante sobre `ahead/behind`:** son divergencias históricas respecto al `main` más reciente, no una medida de «código inútil». No implican que todos esos commits deban integrarse. El cuadro demuestra que **ninguna de las seis ramas está validada hoy para borrado automático**. Conservamos PR/release/historial y no creamos otra rama.
+
+**Riesgo pendiente:** GitHub reporta `main.protected=false`; esta conexión no dispone de una acción administrativa para activar protection/rulesets. El workflow Android existente compila y actualiza una release de prueba al recibir `push` a `main` en `android/**`. **No hubo cambios de workflow, APK, rama ni publicación** durante esta conciliación. Abrir una evaluación específica antes de modificar automatización Android o su firma.
+
+---
+
 # 02 · INVENTARIO EXACTO DE RAMAS, PR Y WORKFLOWS
 
 ## 2026-11-02/03 · SUSTITUCIÓN SEGURA DE PR #34 POR PR #67

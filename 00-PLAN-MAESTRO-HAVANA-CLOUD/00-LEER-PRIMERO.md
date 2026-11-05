@@ -1,3 +1,25 @@
+<!-- CORTE DE CONCILIACION 2026-11-05 -->
+> **CORTE ACTUAL VERIFICADO · 5 de noviembre de 2026 · NO MODIFICA LA APLICACIÓN.** Esta nota prevalece sobre los estados históricos que figuran debajo. El código productivo continúa en **Cloudflare Worker 638**, rollback **623**; los cambios de esta conciliación son exclusivamente documentación de GitHub.
+
+## Cuadro de mando definitivo: planes maestros y decisiones abiertas
+
+| Plan / registro | Estado exacto | Decisión |
+| --- | --- | --- |
+| [App.tsx 80 pasos](42-PLAN-MAESTRO-APP-TSX-80.md) | **80/80** ejecutado y publicado | **CERRADO**. No reabrir ni refactorizar por rutina. |
+| [CSS / diseño 60](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md) | **50/60** | 10 verificaciones, incluyendo selectores compartidos, comparación visual y QA física. |
+| [React 60](27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md) | **50/60** | 10 controles de QA y cierre físico sobre arquitectura ya reorganizada. |
+| [Auditoría 30](40-TABLERO-AUDITORIA-GENERAL.md) | **24/30** | 6 acciones pendientes (#15, #20, #25, #28, #29, #30). **Este es el contador operativo de aceptación general.** |
+| [G00–G14, tablero original](01-TABLERO-MAESTRO.md) | **31 marcadas / 203 sin marcar en el archivo histórico** | **ARCHIVO, NO tablero activo.** No equivalen a 203 defectos ni pueden tacharse sin evidencia; ver conciliación en ese documento. |
+| [Ramas / PR / workflows](02-RAMAS-PRS-Y-WORKFLOWS.md) | **7 ramas (1 main + 6), 3 PR draft, 2 workflows** | Registro administrativo separado; mantener experimentos nativos aislados y resolverlos explícitamente. |
+
+**Los pendientes de CSS, React y auditoría general se superponen**: no sumar 10+10+6 como 26 defectos distintos. Permanencia Offline 24/48/72 h, QA real Samsung/iPhone/escritorio, Android 1.1.13 frente al código 1.1.15, mediciones reales, revisión CSS de selectores y sello final siguen abiertos. Las pruebas sintéticas no sustituyen pruebas físicas.
+
+**Gobernanza pendiente confirmada:** `main` tiene `protected=false`; los permisos de la integración actual no incluyen una operación para imponer protección/ruleset. `.github/workflows/android-apk.yml` permite `push` a `main` con cambios `android/**` y actualiza la release de prueba `android-latest`. No introducir cambios Android sin controlar ese disparador y su firma; no instalar ni sustituir la APK 1.1.13. Ninguna de las seis ramas secundarias puede fusionarse o borrarse por simple criterio de antigüedad.
+
+**Estado de `main` al conciliar:** `5697a3834c4e819d2117bfb71297ec9da6e6e64b`. Esta actualización no crea nuevos planes paralelos ni altera los contadores técnicos.
+
+---
+
 # Estado vigente para comenzar desde otro chat — 05-Nov-2026
 
 **Repo:** `Abnernoa97/havana-nice-cloud`; único tronco `main`. **Producción:** Worker **638**, al **100 %** desde 2026-11-05 07:58:24 UTC; respaldo inmediato **623**. Fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) **2/2 SUCCESS (197/197 PWA + 131/131 extendidas)**, Cloudflare build SUCCESS. **QA física Samsung/iPhone y retención Offline 24/48/72 h NO verificadas.**

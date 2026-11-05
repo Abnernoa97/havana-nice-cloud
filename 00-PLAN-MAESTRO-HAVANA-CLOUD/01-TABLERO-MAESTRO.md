@@ -1,3 +1,25 @@
+<!-- CORTE DE CONCILIACION 2026-11-05 -->
+> **CORTE ACTUAL VERIFICADO · 5 de noviembre de 2026 · NO MODIFICA LA APLICACIÓN.** Esta nota prevalece sobre los estados históricos que figuran debajo. El código productivo continúa en **Cloudflare Worker 638**, rollback **623**; los cambios de esta conciliación son exclusivamente documentación de GitHub.
+
+## CLASIFICACIÓN VIGENTE DEL TABLERO ORIGINAL G00–G14
+
+**REGISTRO HISTÓRICO / NO EJECUTAR COMO CHECKLIST NUEVO.** Este archivo comenzó como plan exhaustivo antes de los planes específicos. Conserva **234 casillas: 31 marcadas y 203 sin marcar**, distribuidas en 15 grupos (G00 a G14). No representa el estado actual de la PWA ni un backlog de 203 errores. **No marcar automáticamente casillas antiguas** por suponerlas completadas: algunos criterios no coinciden con los planes posteriores y otros incluyen Android/seguridad no certificados.
+
+| Familia del plan histórico | Conciliación con la situación actual |
+| --- | --- |
+| G00, G02, G11, G14 — gobierno, CI, seguridad, publicación | CI central NO DEPLOY y rollback documentados. **Sigue abierta** la protección de `main` (`protected=false`) y el control de la release Android disparada por `push`. |
+| G01 — ramas, PR y experimentos | Seguimiento vigente en [02](02-RAMAS-PRS-Y-WORKFLOWS.md): **7 ramas**, **3 PR draft**, **2 workflows**. Seis ramas no deben eliminarse sin decidir su código exclusivo y dependencias. |
+| G03 — Android nativo | **Aplazado como proyecto nativo**: instalada 1.1.13; código en repo 1.1.15. Firma, reemplazo in-place, recuperación de subidas, HEVC y piloto nativo pendientes. |
+| G04, G08 — PWA, CSS, interfaz y rendimiento | Reorganización [App 80/80](42-PLAN-MAESTRO-APP-TSX-80.md) finalizada; [CSS 50/60](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md), [React 50/60](27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md) y métricas físicas todavía pendientes. |
+| G05, G06, G09, G10 — backend, proveedores, subida, IA | Auditorías y pruebas automáticas superadas en los planes recientes, **sin certificar todas las acciones históricas**; no reintroducir enlace a HAVANA NICE V2 ni alterar Google Drive. |
+| G07 — caché y Offline | Auditoría de motor completada; **persistencia REAL 24/48/72 h sigue pendiente** en [40](40-TABLERO-AUDITORIA-GENERAL.md) #15. |
+| G12 — aislamiento de proyectos | El enlace anterior con HAVANA NICE APP/V2 se retiró; no reabrirlo. |
+| G13 — control de limpieza / código muerto | Auditorías de código y módulos sin huérfanos/duplicados exactos detectados; no equivale a garantía absoluta de ausencia de redundancia semántica. |
+
+**Fuente de verdad a partir de ahora:** [00](00-LEER-PRIMERO.md) para el estado global, [40](40-TABLERO-AUDITORIA-GENERAL.md) para aceptar la PWA, [02](02-RAMAS-PRS-Y-WORKFLOWS.md) para ramas/Android; [15], [27] y [42] son los checklists específicos. Mantener el resto de este archivo como **bitácora histórica**, sin plan de trabajo duplicado. Los contadores del archivo histórico NO se agregan a los de planes vigentes.
+
+---
+
 # 01 · TABLERO ÚNICO DE EJECUCIÓN
 
 ## REACT · Corte 020/060 PUBLICADO — HAVANA CLOUD 497

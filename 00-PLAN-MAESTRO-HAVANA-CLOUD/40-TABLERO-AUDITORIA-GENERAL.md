@@ -1,3 +1,21 @@
+<!-- CORTE DE CONCILIACION 2026-11-05 -->
+> **CORTE ACTUAL VERIFICADO · 5 de noviembre de 2026 · NO MODIFICA LA APLICACIÓN.** Esta nota prevalece sobre los estados históricos que figuran debajo. El código productivo continúa en **Cloudflare Worker 638**, rollback **623**; los cambios de esta conciliación son exclusivamente documentación de GitHub.
+
+## Conciliación de todos los planes, sin duplicar pendientes
+
+**Este tablero sigue en 24/30** (6 abiertos: **#15 Offline real 24/48/72 h, #20 CSS visual/candidatos redundantes, #25 Android 1.1.13/1.1.15, #28 medición física, #29 QA funcional física, #30 aceptación final**). No tachar hasta tener evidencia. [Protocolo](41-PROTOCOLO-ACEPTACION-FISICA.md).
+
+- [App.tsx](42-PLAN-MAESTRO-APP-TSX-80.md): **80/80 CERRADO y publicado** en Worker 638, rollback 623. **No se reabre.**
+- [CSS](15-PLAN-MAESTRO-CSS-DISENO-Y-CONSOLIDACION.md): **50/60**, diez controles pendientes, principalmente de CSS en estados reales y verificación visual física.
+- [React](27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md): **50/60**, diez controles pendientes de aceptación multidispositivo y Offline, sin otra segunda raíz o motor.
+- [G00–G14 histórico](01-TABLERO-MAESTRO.md): **31 casillas marcadas y 203 sin marcar en un plan antiguo**; no son 203 defectos nuevos, ni se deben reactivar automáticamente.
+- [Ramas y PR](02-RAMAS-PRS-Y-WORKFLOWS.md): **6 ramas secundarias y 3 PR draft** aislados del `main` oficial. Android experimental y Home USB son un frente de decisión separado, **no pasos 31–36 de este tablero**.
+- **Control pendiente fuera de este contador:** `main.protected=false`, y workflow Android que actualiza `android-latest` por cambios Android en `main`. Ambos registrados en [protocolo](04-PROTOCOLO-DE-CAMBIOS.md).
+
+**No sumar los pendientes repetidos como si fueran trabajo diferente; tampoco presentarlos como finalizados.** En esta conciliación no hubo cambios ejecutables, no se actualizaron cachés, no se mezcló HAVANA NICE V2 y no se publicó nuevo Worker/APK.
+
+---
+
 # HAVANA CLUB / HAVANA CLOUD — TABLERO VISUAL DE AUDITORÍA Y DEPURACIÓN
 
 **Fecha de apertura:** 2026-11-04 · **Repositorio:** `Abnernoa97/havana-nice-cloud` · **Tronco:** `main`.

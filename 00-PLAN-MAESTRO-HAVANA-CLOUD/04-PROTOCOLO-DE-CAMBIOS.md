@@ -1,3 +1,16 @@
+<!-- CORTE DE CONCILIACION 2026-11-05 -->
+> **CORTE ACTUAL VERIFICADO · 5 de noviembre de 2026 · NO MODIFICA LA APLICACIÓN.** Esta nota prevalece sobre los estados históricos que figuran debajo. El código productivo continúa en **Cloudflare Worker 638**, rollback **623**; los cambios de esta conciliación son exclusivamente documentación de GitHub.
+
+## Compuerta de seguridad vigente · 2026-11-05
+
+**Diagnóstico GitHub:** rama `main` **NO protegida por regla de branch protection** (`protected=false`). La conexión GitHub actual **no expone escritura de reglas de protección**; por tanto NO afirmar que este control está implementado. La protección real debe habilitarse con permisos adecuados de administración mediante GitHub Settings → Branches / Rulesets, de manera compatible con la publicación controlada.
+
+**Hallazgo de Android:** `.github/workflows/android-apk.yml` tiene evento `push` sobre `main` al cambiar `android/**` o el propio workflow. Da `contents: write` y usa `gh release upload android-latest --clobber`. Hoy NO se cambió ese workflow, pero **antes de editar Android** se debe decidir y verificar un disparador manual (o gate de aprobación), política de firma y rollback. No interpretar que el workflow despliega al teléfono del usuario: genera/reemplaza un APK en la release de prueba.
+
+**Política mientras tanto:** no fusionar ramas experimentales a `main`, no cambiar `android/**` ni lanzar releases automáticamente para resolver la auditoría documental; preservar Worker 638, rollback 623 y APK instalada 1.1.13. Los cambios de Markdown en `00-PLAN-MAESTRO-HAVANA-CLOUD/` no modifican el bundle de aplicación y no constituyen promoción de Worker.
+
+---
+
 # 04 · PROTOCOLO INNEGOCIABLE DE CAMBIOS, LIMPIEZA Y RELEASE
 
 **ESTADO ACTUAL PRIORITARIO — 2026-11-03:** Cloudflare Workers Builds de `havana-nice-cloud` ya no hace `wrangler deploy` por cada push a `main`; el comando actual es **`npx wrangler versions upload`**. Se conserva `npm run build`, la conexión de GitHub y el Worker activo **427**. El bloque histórico sobre riesgo de autodespliegue (más abajo) describe la configuración anterior. **La aprobación de QA y la promoción manual continúan siendo obligatorias.** Ver [acta actual](08-AUDITORIA-RELEASES-Y-AUTODEPLOY-20261103.md).
