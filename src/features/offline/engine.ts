@@ -204,13 +204,32 @@ function networkPolicyAllowsAuto() {
 }
 export const canAutoSyncOnWifi = networkPolicyAllowsAuto;
 
-export async function offlineProgress(
+/** Physical receipts and cache keys actually read from this device.
+ * Can be projected onto a newly hydrated catalog without re-scanning keys.
+ */
+export interface OfflineCopyInventory {
+  all: StoredEntry[];
+  cachedUrls: ReadonlySet<string>;
+}
+
+export async function readOfflineCopyInventory(): Promise<OfflineCopyInventory> {
+  // Two independent local reads begin together, not one after the other.
+  const [all, cachedUrls] = await Promise.all([
+    allEntries(),
+    (async () => {
+      const cache = await caches.open(CACHE);
+      const cachedUrls = new Set((await cache.keys()).map(request => request.url));
+      return cachedUrls;
+    })(),
+  ]);
+  return {all, cachedUrls};
+}
+
+export function offlineProgressFromInventory(
   items: OfflineMedia[],
-  knownSettings?: OfflineSettings & {lastSyncedAt: string | null},
-): Promise<OfflineProgress> {
-  // The startup overview already has verified device settings. Reuse those
-  // instead of opening IndexedDB twice before reading real local receipts.
-  const settings = knownSettings ?? await offlineSettings();
+  settings: OfflineSettings & {lastSyncedAt: string | null},
+  inventory: OfflineCopyInventory,
+): OfflineProgress {
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
   const expected = new Map<string, { item: OfflineMedia; kind: 'thumbnail' | 'preview' }>();
   for (const item of photos) {
@@ -218,10 +237,7 @@ export async function offlineProgress(
       expected.set(idFor(item, kind), {item, kind});
     }
   }
-  const all = await allEntries();
-  const cache = await caches.open(CACHE);
-  // One Cache Storage index lookup, not thousands of cache.match() calls.
-  const cachedUrls = new Set((await cache.keys()).map(request => request.url));
+  const {all, cachedUrls} = inventory;
   let thumbnailsReady = 0, previewsReady = 0, storedBytes = 0;
   for (const record of all) {
     const target = expected.get(record.id);
@@ -238,6 +254,17 @@ export async function offlineProgress(
   };
 }
 
+/** Backward-compatible one-shot verified overview, with concurrent reads. */
+export async function offlineProgress(
+  items: OfflineMedia[],
+  knownSettings?: OfflineSettings & {lastSyncedAt: string | null},
+): Promise<OfflineProgress> {
+  const [settings, inventory] = await Promise.all([
+    knownSettings ?? offlineSettings(),
+    readOfflineCopyInventory(),
+  ]);
+  return offlineProgressFromInventory(items, settings, inventory);
+}
 
 /**
  * One reconciliation policy for Smart Offline Sync and cleanup.
