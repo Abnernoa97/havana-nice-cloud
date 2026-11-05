@@ -58,9 +58,17 @@ const harness=String.raw`(function(){
  }
  async function run(){
    let failure='';
+   // Timings are diagnostic only: synthetic media, local server, CI Chromium.
+   // They are not physical Samsung/iPhone performance measurements.
+   const timingsMs={};
+   const round=value=>Number(value.toFixed(1));
    try{
      await waitFor('.shell.cloudBrowser');
      const originalAlbum=await waitFor('[data-folder-key="qa-folder"]');
+     const navigation=performance.getEntriesByType('navigation')[0];
+     if(navigation?.domContentLoadedEventEnd>0){
+       timingsMs.domContentLoaded=round(navigation.domContentLoadedEventEnd);
+     }
      check('Authenticated synthetic album visible',originalAlbum.getAttribute('aria-label')==='Abrir álbum QA Album');
      check('One UI medium view initially',Boolean(document.querySelector('.contentCollection.view-medium')));
      for(const [name,klass] of [['Lista','view-list'],['Grande','view-large'],['Mediana','view-medium'],['Pequeña','view-small']]){
@@ -95,8 +103,10 @@ const harness=String.raw`(function(){
      document.querySelector('button[aria-label="Buscar"]').click();
      await waitUntil(()=>!document.querySelector('.gallerySearchBar input'),'search closes');
      const album=await waitFor('[data-folder-key="qa-folder"]');
+     const albumOpenStarted=performance.now();
      album.click();
      await waitFor('.insideAlbumCollection');
+     timingsMs.albumOpen=round(performance.now()-albumOpenStarted);
      check('Album opens both synthetic records',Boolean(document.querySelector('[data-media-key="qa-photo"]'))&&Boolean(document.querySelector('[data-media-key="qa-video"]')));
      // Verify search filters actual media cards, not just input visibility.
      document.querySelector('button[aria-label="Buscar"]').click();
@@ -126,16 +136,20 @@ const harness=String.raw`(function(){
      document.querySelector('button[aria-label="Cancelar selección"]').click();
      await waitUntil(()=>!document.querySelector('.gallerySelectionHeader'),'selection canceled');
      check('Selection cancel returns normal gallery',document.querySelectorAll('[data-media-key].selected').length===0);
+     const photoViewerStarted=performance.now();
      document.querySelector('button[aria-label="Abrir foto QA-SAMPLE-PHOTO.jpg"]').click();
      await waitFor('.mediaCarousel');
+     timingsMs.photoViewerOpen=round(performance.now()-photoViewerStarted);
      check('Viewer opens with same photo',document.body.textContent.includes('QA-SAMPLE-PHOTO.jpg'));
      const topBack=document.querySelector('button[aria-label="Volver"]');
      check('Viewer back accessible',Boolean(topBack));
      topBack.click();
      await waitUntil(()=>!document.querySelector('.mediaCarousel'),'viewer returns to album');
      check('Album tiles restored after viewer back',Boolean(document.querySelector('[data-media-key="qa-photo"]')));
+     const videoViewerStarted=performance.now();
      document.querySelector('button[aria-label="Abrir video QA-SAMPLE-VIDEO.mp4"]').click();
      await waitFor('.mediaCarousel');
+     timingsMs.videoViewerOpen=round(performance.now()-videoViewerStarted);
      check('Video opens in the same web viewer',document.body.textContent.includes('QA-SAMPLE-VIDEO.mp4'));
      document.querySelector('button[aria-label="Volver"]').click();
      await waitUntil(()=>!document.querySelector('.mediaCarousel'),'video viewer returns to album');
@@ -146,7 +160,10 @@ const harness=String.raw`(function(){
    } catch(e){failure=String(e?.stack||e);}
    const result=document.createElement('pre');
    result.id='qa-gallery-browser-result';
-   result.textContent=(failure?'FAIL ':'PASS ')+'HAVANA-CLOUD-BROWSER-GALLERY '+JSON.stringify({steps,checks:steps.length,failed:!!failure,error:failure});
+   const heapMb=performance.memory?.usedJSHeapSize>0
+     ? Number((performance.memory.usedJSHeapSize / 1048576).toFixed(2)) : null;
+   result.textContent=(failure?'FAIL ':'PASS ')+'HAVANA-CLOUD-BROWSER-GALLERY '+JSON.stringify({steps,checks:steps.length,failed:!!failure,error:failure,
+     timingsMs,heapMb,metricScope:'local Chromium synthetic only'});
    document.body.append(result);
  }
  void run();
@@ -206,7 +223,14 @@ try{
    // Count every named assertion in this exact harness. Never invent a
    // larger minimum than the assertions actually executed.
    assert.ok(checks.checks>=26,name+': insufficient interactions ('+checks.checks+')');
+   for(const key of ['albumOpen','photoViewerOpen','videoViewerOpen']) {
+     assert.ok(Number.isFinite(checks.timingsMs[key]) && checks.timingsMs[key]>=0,
+       name+': missing synthetic '+key+' timing');
+   }
    console.log('PASS '+name+': '+checks.checks+' browser DOM interactions; only synthetic media and accounts');
+   console.log('SYNTHETIC CHROMIUM INTERACTION TIMINGS (NOT DEVICE KPI): '+JSON.stringify({
+     viewport:name,timingsMs:checks.timingsMs,heapMb:checks.heapMb,synthetic:true,
+   }));
  }
  // The app may send a harmless quota-refresh POST on startup; our server
  // refuses *all* writes, so no real account or file can be mutated.
