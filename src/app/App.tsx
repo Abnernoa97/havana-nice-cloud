@@ -2,6 +2,7 @@ import { FormEvent, PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchE
 import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
 import useAiState from '../features/ai/useAiState';
 import AiModuleDetailHeader from '../features/ai/AiModuleDetailHeader';
+import AiThumbnailImage from '../features/ai/AiThumbnailImage';
 import CloudflareUsage from '../features/profile/CloudflareUsage';
 import { formatFileSize, formatReclaimableSpace, validateMediaMutationBatch } from '../services/media-utilities';
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
@@ -5385,12 +5386,7 @@ export default function App() {
                                           disabled={cleaning}
                                         >
                                           <span className="aiInlineDuplicateThumb">
-                                            <img
-                                              src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                                              alt=""
-                                              loading="lazy"
-                                              decoding="async"
-                                            />
+                                            <AiThumbnailImage mediaKey={item.key} />
                                             {item.mimeType.startsWith('video/') && <i>▶</i>}
                                           </span>
                                           <span className="aiInlineDuplicateMeta">
@@ -5542,12 +5538,7 @@ export default function App() {
                                       }}
                                       aria-label={`Abrir ${item.name}`}
                                     >
-                                      <img
-                                        src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                                        alt=""
-                                        loading="lazy"
-                                        decoding="async"
-                                      />
+                                      <AiThumbnailImage mediaKey={item.key} />
                                       {item.mimeType.startsWith('video/') && <i>▶</i>}
                                     </button>
                                   ))}
@@ -5658,12 +5649,7 @@ export default function App() {
                                 })}
                               >
                                 <span className="aiQualityThumb">
-                                  <img
-                                    src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                                    alt=""
-                                    loading="lazy"
-                                    decoding="async"
-                                  />
+                                  <AiThumbnailImage mediaKey={item.key} />
                                 </span>
                                 <span className="aiQualityMeta">
                                   <b>{item.name}</b>
@@ -5843,12 +5829,7 @@ export default function App() {
                           : selected ? 'Quitar selección' : 'Seleccionar archivo'}
                       >
                         <span className="aiReviewPreview">
-                          <img
-                            src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                          />
+                          <AiThumbnailImage mediaKey={item.key} />
                           {item.mimeType.startsWith('video/') && <i>▶</i>}
                           <em>{selected || isProtected ? '✓' : ''}</em>
                         </span>
