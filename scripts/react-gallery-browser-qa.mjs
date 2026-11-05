@@ -195,11 +195,19 @@ const harness=String.raw`(function(){
    } catch(e){failure=String(e?.stack||e);}
    const result=document.createElement('pre');
    result.id='qa-gallery-browser-result';
+   // The long JSON result is machine-readable only. Keeping this <pre> visible
+   // creates false horizontal overflow in the screenshots of the actual React UI.
+   result.style.setProperty('display','none','important');
    const heapMb=performance.memory?.usedJSHeapSize>0
      ? Number((performance.memory.usedJSHeapSize / 1048576).toFixed(2)) : null;
    result.textContent=(failure?'FAIL ':'PASS ')+'HAVANA-CLOUD-BROWSER-GALLERY '+JSON.stringify({steps,checks:steps.length,failed:!!failure,error:failure,
      timingsMs,heapMb,metricScope:'local Chromium synthetic only'});
    document.body.append(result);
+   // Measure overflow after the hidden diagnostic marker has been appended;
+   // it must not affect the real UI scroll width being investigated.
+   const horizontalOverflowPx=Math.max(0,
+     document.documentElement.scrollWidth-document.documentElement.clientWidth);
+   result.dataset.horizontalOverflowPx=String(horizontalOverflowPx);
  }
  void run();
 })();`;
@@ -266,6 +274,9 @@ try{
        name+': missing synthetic '+key+' timing');
    }
    console.log('PASS '+name+': '+checks.checks+' browser DOM interactions; only synthetic media and accounts');
+   const overflow=Number(dom.match(/data-horizontal-overflow-px="(\d+)"/)?.[1]||'NaN');
+   assert.ok(Number.isFinite(overflow),name+': missing visible UI overflow metric');
+   console.log('COMPILED REACT VIEWPORT HORIZONTAL OVERFLOW PX (synthetic): '+JSON.stringify({viewport:name,px:overflow}));
    console.log('SYNTHETIC CHROMIUM INTERACTION TIMINGS (NOT DEVICE KPI): '+JSON.stringify({
      viewport:name,timingsMs:checks.timingsMs,heapMb:checks.heapMb,synthetic:true,
    }));
