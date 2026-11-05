@@ -734,7 +734,7 @@ test('single Offline state owner keeps opt-in, abort, catalog receipt and persis
   assert.match(offline, /useOfflineStoragePersistence\(/);
   assert.match(offline, /const refreshOfflineOverview = useCallback/);
   assert.match(offline, /const settings = await offlineSettings\(\)/);
-  assert.match(offline, /const state = await offlineProgress\(items\)/);
+  assert.match(offline, /const state = await offlineProgress\(items, settings\)/);
   assert.match(main, /refreshOfflineOverview,/);
   assert.doesNotMatch(main, /const refreshOfflineOverview = useCallback/);
   assert.doesNotMatch(main, /const \[offlinePrefs, setOfflinePrefs\] = useState/);
