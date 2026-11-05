@@ -119,3 +119,54 @@ test('App keeps account/Offline/duplicate-click gates; upload lives in one featu
  assert.doesNotMatch(math,/\bfetch\(|\blocalStorage\b|\bindexedDB\b/);
  assert.doesNotMatch(batch,/\bindexedDB\b|\blocalStorage\b|\bcaches\./);
 });
+
+
+test('expired upload session HTTP 401 fails closed, without chunk, register or catalog write',async()=>{
+ const calls=[];const {state,context:ctx}=context(calls);
+ await withNetwork(async(url)=>{calls.push(url);return respond({error:'unauthorized'},401);},async()=>runWebUploadBatch([makeFile('private.jpg',300)],ctx));
+ assert.deepEqual(calls.filter(x=>typeof x==='string'),['/api/google/upload/session']);
+ assert.equal(state.catalogLoads,0);
+ assert.equal(state.records.length,0);
+ assert.deepEqual(state.uploading,[true,false]);
+ assert.equal(state.messages.at(-1),'No se pudo preparar la subida.');
+});
+
+test('failed chunk retries the same offset, then resumes from confirmed nextOffset without duplicate registration',async()=>{
+ const calls=[];let chunks=0;const {state,context:ctx}=context(calls);
+ await withNetwork(async(url,opts)=>{
+  calls.push({url,opts});
+  if(url==='/api/google/upload/session')return respond({uploadKey:'multi',chunkSize:MIB,account:{id:'acct',email:'x'}});
+  if(url==='/api/google/upload/chunk'){
+   chunks++;
+   if(chunks===1)return respond({error:'unavailable'},503);
+   if(chunks===2)return respond({complete:false,nextOffset:MIB});
+   return respond({complete:true,file:{id:'remote'},item:{key:'ok',name:'large.jpg',folderKey:'album'}});
+  }
+  if(url==='/api/google/accounts/refresh')return respond({accounts:[]});
+  throw Error('unexpected endpoint '+url);
+ },async()=>runWebUploadBatch([makeFile('large.jpg',MIB+4)],ctx));
+ assert.equal(chunks,3);
+ assert.deepEqual(calls.filter(x=>x.url==='/api/google/upload/chunk').map(x=>x.opts.headers['x-upload-start']),['0','0',String(MIB)]);
+ assert.equal(calls.filter(x=>x.url==='/api/media/register').length,0);
+ assert.equal(state.records.length,1);
+ assert.equal(state.catalogLoads,1);
+ assert.ok(state.messages.some(m=>m.startsWith('Reintentando ·')));
+ assert.equal(state.messages.at(-1),'1 archivo subido.');
+});
+
+test('exhausted registration leaves remote file recoverable without claiming success',async()=>{
+ const calls=[];let attempts=0;const {state,context:ctx}=context(calls);
+ await withNetwork(async(url)=>{
+  calls.push(url);
+  if(url==='/api/google/upload/session')return respond({uploadKey:'k',chunkSize:MIB,account:{id:'acct',email:'x'}});
+  if(url==='/api/google/upload/chunk')return respond({complete:true,file:{id:'remote'}});
+  if(url==='/api/media/register'){attempts++;return respond({error:'temporarily unavailable'},503);}
+  throw Error('unexpected '+url);
+ },async()=>runWebUploadBatch([makeFile('unregistered.jpg',15)],ctx));
+ assert.equal(attempts,4);
+ assert.equal(state.records.length,0);
+ assert.equal(state.catalogLoads,0);
+ assert.deepEqual(state.uploading,[true,false]);
+ assert.ok(state.messages.at(-1).includes('ya está guardado; HAVANA NICE CLOUD conservará la sesión'));
+ assert.equal(calls.filter(x=>x==='/api/google/accounts/refresh').length,0);
+});
