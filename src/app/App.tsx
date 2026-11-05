@@ -1,6 +1,7 @@
 import { FormEvent, PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
 import useAiState from '../features/ai/useAiState';
+import AiModuleDetailHeader from '../features/ai/AiModuleDetailHeader';
 import CloudflareUsage from '../features/profile/CloudflareUsage';
 import { formatFileSize, formatReclaimableSpace, validateMediaMutationBatch } from '../services/media-utilities';
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
@@ -3980,6 +3981,10 @@ export default function App() {
     fallback();
   }
 
+  function closeAiExpandedModule() {
+    closeHistoryLayer('hnAiModule', () => setAiExpandedModule(null));
+  }
+
   function hidePlusMenuWithoutNavigation() {
     setShowPlusMenu(false);
 
@@ -5288,26 +5293,11 @@ export default function App() {
                     }}
                   >
                     {aiExpandedModule === 'duplicates' && (
-                      <header className="aiModuleDetailHeader">
-                        <button
-                          type="button"
-                          className="galleryBack"
-                          aria-label="Volver al Centro IA"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            closeHistoryLayer('hnAiModule', () => setAiExpandedModule(null));
-                          }}
-                        >
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M15 4.5 7.5 12 15 19.5" />
-                          </svg>
-                        </button>
-                        <div>
-                          <small>COPIAS EXACTAS</small>
-                          <h1>Duplicados</h1>
-                        </div>
-                        <span>IA</span>
-                      </header>
+                      <AiModuleDetailHeader
+                        eyebrow="COPIAS EXACTAS"
+                        title="Duplicados"
+                        onBack={closeAiExpandedModule}
+                      />
                     )}
 
                     <div className="aiModuleSummary">
@@ -5460,26 +5450,11 @@ export default function App() {
                     }}
                   >
                     {aiExpandedModule === 'similar' && (
-                      <header className="aiModuleDetailHeader">
-                        <button
-                          type="button"
-                          className="galleryBack"
-                          aria-label="Volver al Centro IA"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            closeHistoryLayer('hnAiModule', () => setAiExpandedModule(null));
-                          }}
-                        >
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M15 4.5 7.5 12 15 19.5" />
-                          </svg>
-                        </button>
-                        <div>
-                          <small>COINCIDENCIAS VISUALES</small>
-                          <h1>Similares</h1>
-                        </div>
-                        <span>IA</span>
-                      </header>
+                      <AiModuleDetailHeader
+                        eyebrow="COINCIDENCIAS VISUALES"
+                        title="Similares"
+                        onBack={closeAiExpandedModule}
+                      />
                     )}
 
                     <div className="aiModuleSummary">
@@ -5621,26 +5596,11 @@ export default function App() {
                     }}
                   >
                     {aiExpandedModule === 'quality' && (
-                      <header className="aiModuleDetailHeader">
-                        <button
-                          type="button"
-                          className="galleryBack"
-                          aria-label="Volver al Centro IA"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            closeHistoryLayer('hnAiModule', () => setAiExpandedModule(null));
-                          }}
-                        >
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M15 4.5 7.5 12 15 19.5" />
-                          </svg>
-                        </button>
-                        <div>
-                          <small>FOTOS PARA REVISAR</small>
-                          <h1>Calidad</h1>
-                        </div>
-                        <span>IA</span>
-                      </header>
+                      <AiModuleDetailHeader
+                        eyebrow="FOTOS PARA REVISAR"
+                        title="Calidad"
+                        onBack={closeAiExpandedModule}
+                      />
                     )}
 
                     <div className="aiModuleSummary">
