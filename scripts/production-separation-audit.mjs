@@ -48,7 +48,7 @@ const expected={
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='fc2ebb0fcc852873a67fdfe1cd0dbbd08ed70c67';
+const approvedWorkerBlob='31d0751e06ce137cfd47551f42ccb73705196115';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -65,6 +65,13 @@ for(const path of paths) {
 // (2026-11-04) without modifying API response behavior. Later gallery
 // requests gained a bounded ?v revision key for fresh edge thumbnails.
 // Legacy unversioned Android and offline copies retain the same URL.
+// 2026-11-05 intentional, audited Worker change for the single legacy PDF
+// stuck in Trash: expose the actual Google Drive HTTP status on failed
+// restore/delete. This may improve diagnosis but NEVER bypasses a failed
+// request, clears an unverified catalog record, or changes the existing
+// verified Drive DELETE 404 behavior. Approved new blob recorded above.
+assert.match(worker, /if \(!driveResponse\.ok && driveResponse\.status !== 404\)\s*\{\s*failed\.push\(\{ key, error: 'google_delete_http_' \+ driveResponse\.status \}\);/);
+assert.match(worker, /if \(!driveResponse\.ok\)\s*\{\s*failed\.push\(\{ key, error: 'google_restore_http_' \+ driveResponse\.status \}\);/);
 // Confirm source invariants with cloudflare-core-contracts.test.mjs.
 // Approved change set removes only the obsolete external application reservation:
  // no remaining Worker route, Durable Object status reader or backend module.
