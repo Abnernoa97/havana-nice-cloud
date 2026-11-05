@@ -1479,11 +1479,11 @@ export default function App() {
       >().catch(() => null);
       const cached = previous?.data;
       if (cached && hasReadableCatalogShape(cached)) {
+        liveCatalogRef.current = previous;
         // Start the genuine local receipt/cache-key scan during session
         // verification, instead of waiting for Profile to be opened.
         // Nothing is rendered from this read before authentication.
         void prewarmOfflineCopyInventory().catch(() => undefined);
-        liveCatalogRef.current = previous;
         // The verified offline snapshot only exists for explicit opt-in.
         // Load the existing setting before first gallery render, so cached
         // images are considered immediately after online authentication.
