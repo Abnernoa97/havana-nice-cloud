@@ -382,3 +382,8 @@ Prueba añadida a `tests/css-source-order.test.mjs`; la reconstrucción históri
 
 - **023 álbumes:** quitar ocho propiedades `@media <=600px` con mismo valor, importancia y selector en el bloque base. **024 interior de álbum:** quitar otras once propiedades iguales; mantener alturas/tamaños distintos, espacios activos y todas las variantes de escritorio. Reconstrucción histórica exclusivamente dentro de los tests.
 - Los lotes **015–024 son diez lotes de limpieza**, no diez cambios funcionales de pantalla ni autorización automática de publicación. CSS 50/60, auditoría general 24/30. Pendientes CI de esta consolidación y QA Samsung/iPhone/escritorio/Offline.
+
+## Lote CSS 025 · Drive error sin color anulado (05-Nov-2026)
+
+- Depuración dirigida del archivo `drive/setup.css`: `.hnDriveSetupError` declaraba primero `color: #88959d` que siempre perdía frente al bloque posterior del mismo selector y ámbito global `color: #b24a43`. Se retira únicamente el color gris inactivo; el texto de error permanece rojo y el resto de tipografía/espaciado inalterado.
+- Prueba de auditoría añadida: las dos reglas del mismo selector siguen complementarias, sin propiedades repetidas. Sin cambios de lógica OAuth, Worker, caché, Android ni datos. **Pendiente CI y publicación por grupos de 10 cambios verificados**; se mantiene en `main`, Worker publicado 648, CSS 50/60 hasta QA física.

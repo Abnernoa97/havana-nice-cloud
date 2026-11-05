@@ -195,3 +195,8 @@ Prueba añadida a `tests/css-source-order.test.mjs`; la reconstrucción históri
 - **024, interior de álbum:** se retiraron once declaraciones responsive de alineación, pesos, altura, columnas o separación que coincidían exactamente con las bases del mismo selector. Se conservan reglas de 27px, espaciado, filas, contenedores y columnas de escritorio.
 - Para proteger los hashes históricos, `tests/css-source-order.test.mjs` reconstruye solo en memoria los valores eliminados; prueba que el CSS real ya no los repite. No cambian imports, componentes, Android, Offline ni Worker.
 - **Pendiente verificación CI y QA física.** Este corte alcanza nominalmente 10 lotes 015–024, pero no equivale a 10 mejoras funcionales aceptadas: no desplegar hasta cerrar compuerta y confirmar consistencia visual.
+
+## Lote CSS 025 · Drive error sin color anulado (05-Nov-2026)
+
+- Depuración dirigida del archivo `drive/setup.css`: `.hnDriveSetupError` declaraba primero `color: #88959d` que siempre perdía frente al bloque posterior del mismo selector y ámbito global `color: #b24a43`. Se retira únicamente el color gris inactivo; el texto de error permanece rojo y el resto de tipografía/espaciado inalterado.
+- Prueba de auditoría añadida: las dos reglas del mismo selector siguen complementarias, sin propiedades repetidas. Sin cambios de lógica OAuth, Worker, caché, Android ni datos. **Pendiente CI y publicación por grupos de 10 cambios verificados**; se mantiene en `main`, Worker publicado 648, CSS 50/60 hasta QA física.

@@ -84,3 +84,12 @@ test('CSS: entire current style inventory is classified, never deleted by analys
   assert.ok(!dock.sameValueProperties.includes('z-index') && !dock.differingValues.includes('z-index'),
     'Only the redundant z-index declaration was removed, leaving the editorial theme intact');
 });
+
+test('CSS: Drive error has one effective color owner, obsolete gray fallback removed', () => {
+  const report = auditCssSources();
+  const drive = report.withinFileSelectorRepetitions.find(x =>
+    x.file === 'src/styles/drive/setup.css' && x.selector === '.hnDriveSetupError' && !x.scope);
+  assert.ok(drive, 'The two complementary Drive error rules must remain visible to audit');
+  assert.equal(drive.status, 'complementary');
+  assert.deepEqual(drive.repeatedProperties, []);
+});
