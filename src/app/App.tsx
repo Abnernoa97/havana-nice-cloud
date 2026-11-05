@@ -2682,6 +2682,17 @@ export default function App() {
     }
   }
 
+  // Both media grouping and folder grouping must open the same rename UI.
+  // Keep backend mutations and their error/rollback paths separate.
+  function presentNewGroupedFolder(folder: FolderRecord) {
+    setFolderAction(folder);
+    setFolderActionMode('rename');
+    setFolderRename(folder.name);
+    setShowGalleryMenu(false);
+    setShowGallerySearch(false);
+    setActionMedia(null);
+  }
+
   async function groupDraggedMedia(keys: string[], targetKey: string) {
     if (!keys.length || movingMedia) return;
 
@@ -2706,12 +2717,7 @@ export default function App() {
       setSelectedMediaKeys([]);
       setShowMoveMedia(false);
 
-      setFolderAction(data.folder);
-      setFolderActionMode('rename');
-      setFolderRename(data.folder.name);
-      setShowGalleryMenu(false);
-      setShowGallerySearch(false);
-      setActionMedia(null);
+      presentNewGroupedFolder(data.folder);
 
       flashGalleryMessage('Carpeta creada · ponle un nombre.');
     } catch (error) {
@@ -3166,12 +3172,7 @@ export default function App() {
         ));
       }
 
-      setFolderAction(data.folder);
-      setFolderActionMode('rename');
-      setFolderRename(data.folder.name);
-      setShowGalleryMenu(false);
-      setShowGallerySearch(false);
-      setActionMedia(null);
+      presentNewGroupedFolder(data.folder);
       flashGalleryMessage('Carpeta creada · ponle un nombre.');
       void loadPrivateData();
     } catch {
