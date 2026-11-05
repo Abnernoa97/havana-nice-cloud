@@ -1,3 +1,11 @@
+
+## Auditoría CSS 025–030 y clasificación final automatizada (05-Nov-2026)
+
+- CI de código [42089280271](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42089280271) **2/2 SUCCESS** para el commit `6159a274057b434d5f76ec3ad5ac2e763940f52a`. Lotes 025–030 en `main`, sin promoción de Worker; **648 sigue público** hasta otro corte verificable.
+- Inventario posterior a las seis limpiezas: **41 CSS físicos**, **122 selectores compartidos**, **53 sin propiedades en conflicto**, **69 por investigar** (incluye diferencias de tema), **16 solapamientos de propiedades dentro de un archivo** (antes 23), **2 candidatos con valor igual entre hojas** y **1 regla literal igual entre hojas**; este último es el reset `* { box-sizing: border-box }` en la PWA versus `public/cloud-info.css`, hoja independiente enlazada desde páginas HTML, NO CSS duplicado en el mismo bundle. **0 clases huérfanas detectadas, 0 imports faltantes y 0 hojas idénticas.**
+- El informe `css-selector-triage.md` que adjunta GitHub Actions ahora abarca candidatos cruzados, propiedades repetidas dentro de hoja y reglas textualmente iguales. Su estado `investigar` no autoriza eliminar ni declarar cerrada la compuerta #18 sin estados reales.
+- Comparación de capturas compiladas de Galería en 390 y 1280 px frente al Worker 648: composición estable; pequeñas variaciones de píxeles en Chromium sintético, sin aceptación física. No se certifican gestos, vídeo real ni 72 horas offline.
+- **Plan CSS sigue 50/60**, con 02,18,25,30,34,35,54,56,57,60 pendientes. Estado físico sin pruebas inventadas. Ningún cambio a Android, SW, Drive o datos.
 # HAVANA CLOUD · Protocolo de aceptación física (anexo de ejecución)
 
 **Regla:** este anexo **NO es un segundo tablero de avances**. El único contador y las decisiones de cierre permanecen en [40-TABLERO-AUDITORIA-GENERAL.md](40-TABLERO-AUDITORIA-GENERAL.md), actualmente **24/30**. Aquí se indica cómo producir evidencia válida para las acciones todavía abiertas **#15, #20, #25, #28, #29 y #30**.

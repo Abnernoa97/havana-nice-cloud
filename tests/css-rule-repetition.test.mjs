@@ -4,6 +4,7 @@ import {
   auditCssSources,
   classifyWithinFileSelectorRepetitions,
   classifyExactCssRuleRepetitions,
+  auditMarkdown,
 } from '../scripts/css-audit.mjs';
 
 const rule = (file, selector, declarations, scope = '') => ({
@@ -115,4 +116,18 @@ test('CSS: superseded footer, search icon and AI review code declarations have o
     const group=findings.find(x=>x.file===file&&x.selector===selector&&!x.scope);
     if(group) assert.ok(!group.repeatedProperties.includes(property),file+': old '+property+' no longer competes');
   }
+});
+
+test('CSS: complete triage report covers shared, within-file and exact-rule conflicts', () => {
+  const report = auditCssSources();
+  const markdown = auditMarkdown(report);
+  assert.match(markdown, /Propiedades compartidas dentro de la misma hoja/);
+  assert.match(markdown, /Reglas literalmente iguales entre hojas/);
+  assert.ok(markdown.includes('Total con propiedades solapadas: **' +
+    report.withinFileSelectorRepetitions.filter(row => row.repeatedProperties.length).length + '**.'));
+  assert.ok(markdown.includes('Total: **' + report.exactRuleRepetitions.length + '**.'));
+  const isolated = report.exactRuleRepetitions.find(x => x.selector === '*');
+  assert.ok(isolated?.files.includes('public/cloud-info.css') &&
+    isolated.files.includes('src/styles/base/global.css'),
+    'The duplicated reset is intentional across public HTML vs private PWA entry points');
 });

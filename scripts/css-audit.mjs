@@ -349,7 +349,7 @@ function printableCell(value) {
   return String(value).replaceAll('|', '\\|').replaceAll('\n', ' ');
 }
 
-function auditMarkdown(report) {
+export function auditMarkdown(report) {
   const counts = report.repeatedSelectors.reduce((acc, candidate) => {
     acc[candidate.status] = (acc[candidate.status] || 0) + 1;
     return acc;
@@ -374,6 +374,30 @@ function auditMarkdown(report) {
     printableCell(c.differingValues.join(', ') || '—'),
     printableCell(c.status),
     printableCell(c.reason),
+  ].join(' | ') + ' |');
+  const internal = report.withinFileSelectorRepetitions.filter(item => item.repeatedProperties.length > 0);
+  lines.push('', '## Propiedades compartidas dentro de la misma hoja', '',
+    'Son candidatos de CASCADA, no declaraciones automáticamente inútiles. Si los valores cambian por diseño/estado, se conservan hasta QA computada y física.',
+    '',
+    'Total con propiedades solapadas: **' + internal.length + '**.',
+    '',
+    '| Hoja | Selector | Ámbito | Propiedades superpuestas | Valores diferentes | Clasificación |',
+    '|---|---|---|---|---|---|');
+  for (const c of internal) lines.push('| ' + [
+    printableCell(c.file), printableCell(c.selector), printableCell(c.scope || 'global'),
+    printableCell(c.repeatedProperties.join(', ')), printableCell(c.differingValues.join(', ') || '—'),
+    printableCell(c.status),
+  ].join(' | ') + ' |');
+  lines.push('', '## Reglas literalmente iguales entre hojas', '',
+    'La igualdad de contenido NO justifica borrar una regla cuando se sirve desde hojas de distinto punto de entrada (por ejemplo, páginas HTML públicas frente a PWA).',
+    '',
+    'Total: **' + report.exactRuleRepetitions.length + '**.',
+    '',
+    '| Selector | Ámbito | Hojas | Apariciones |',
+    '|---|---|---|---:|');
+  for(const c of report.exactRuleRepetitions) lines.push('| ' + [
+    printableCell(c.selector), printableCell(c.scope || 'global'),
+    printableCell(c.files.join(', ')), c.appearances,
   ].join(' | ') + ' |');
   return lines.join('\n') + '\n';
 }
