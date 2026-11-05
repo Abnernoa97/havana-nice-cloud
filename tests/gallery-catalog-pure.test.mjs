@@ -113,6 +113,6 @@ test('single owner for album aggregation and folder size in catalog, not App', (
     assert.match(catalog,new RegExp('export function '+name+'\\('));
     assert.doesNotMatch(app,new RegExp('function '+name+'\\('));
   }
-  assert.match(app,/buildAlbumCoverIndex\\(folders, mediaItems\\)/);
-  assert.doesNotMatch(catalog,/\\bfetch\\(|\\blocalStorage\\b|\\bindexedDB\\b|\\bwindow\\./);
+  assert.match(app,/buildAlbumCoverIndex\(folders, mediaItems\)/);
+  assert.doesNotMatch(catalog,/\bfetch\(|\blocalStorage\b|\bindexedDB\b|\bwindow\./);
 });

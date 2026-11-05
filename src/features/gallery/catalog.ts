@@ -134,5 +134,4 @@ export function buildAlbumCoverIndex(folders: FolderRecord[], mediaItems: MediaR
     }
 
     return { directCovers, descendantCovers, directCounts, childCounts };
-  }, [folders, mediaItems]);
 }

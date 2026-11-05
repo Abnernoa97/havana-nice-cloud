@@ -66,8 +66,8 @@ test('path labels never access network, storage or change folder arrays', () => 
 test('album and Drive path formatting share one cycle-safe ancestor walk; no dead App formatter', () => {
   const source=readFileSync(new URL('../src/features/gallery/paths.ts',import.meta.url),'utf8');
   const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
-  assert.equal((source.match(/while \\(cursor && !visited\\.has\\(cursor\\.key\\)\\)/g)||[]).length,1);
-  assert.doesNotMatch(app,/function folderDisplayPath\\(/);
+  assert.equal((source.match(/while \(cursor && !visited\.has\(cursor\.key\)\)/g)||[]).length,1);
+  assert.doesNotMatch(app,/function folderDisplayPath\(/);
   assert.equal(buildFolderPath('photos',folders),'Álbumes / Eventos / Boda / Fotos');
   assert.equal(buildDriveLocation(item,folders,accounts).folderPath,'Drive 2026 / Entrega');
 });
