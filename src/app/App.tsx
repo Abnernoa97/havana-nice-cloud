@@ -3,6 +3,7 @@ import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/Semanti
 import useAiState from '../features/ai/useAiState';
 import AiModuleDetailHeader from '../features/ai/AiModuleDetailHeader';
 import AiThumbnailImage from '../features/ai/AiThumbnailImage';
+import { uploadRetryDelayMs } from '../features/media/uploadRetryDelay';
 import CloudflareUsage from '../features/profile/CloudflareUsage';
 import { formatFileSize, formatReclaimableSpace, validateMediaMutationBatch } from '../services/media-utilities';
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
@@ -2315,7 +2316,7 @@ export default function App() {
             window.clearTimeout(timeout);
           }
 
-          await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+          await new Promise((resolve) => setTimeout(resolve, uploadRetryDelayMs(attempt)));
         }
 
         if (!chunkResponse || !chunkResponse.ok) {
@@ -2394,7 +2395,7 @@ export default function App() {
 
           if (attempt < 3) {
             updateOverallProgress(index, file.size, true);
-            await new Promise((resolve) => window.setTimeout(resolve, 500 * (attempt + 1)));
+            await new Promise((resolve) => window.setTimeout(resolve, uploadRetryDelayMs(attempt)));
           }
         }
       }
