@@ -457,7 +457,7 @@ test('Google Drive accounts and OAuth setup own one UI without duplicating sessi
   const setupOwner=read('src/features/drive/useDriveSetupState.ts');
   assert.match(setupOwner,/window\.location\.href = '\/api\/oauth\/google\/start'/);
   assert.match(setupOwner,/window\.sessionStorage\.setItem\('hn_drive_link_in_progress', '1'\)/);
-  assert.doesNotMatch(setupOwner,/driveConsoleLink|hn_drive_console_link|openDriveConsole|changeDriveConsoleLink|console\\.cloud\\.google\\.com/);
+  assert.doesNotMatch(setupOwner,/driveConsoleLink|hn_drive_console_link|openDriveConsole|changeDriveConsoleLink|console\.cloud\.google\.com/);
   assert.match(main,/onStartOAuth: startDriveOAuth/);
   assert.doesNotMatch(main,/onConsoleLinkChange|changeDriveConsoleLink|openDriveConsole|driveConsoleLink/);
   assert.doesNotMatch(main,/window\.location\.href = '\/api\/oauth\/google\/start'/);
@@ -714,7 +714,7 @@ test('Drive setup state has one owner and keeps OAuth/session behavior unchanged
   assert.equal((main.match(/useDriveSetupState\(\)/g) || []).length, 1);
   assert.match(drive, /hn_drive_setup_open/);
   assert.match(drive, /hn_drive_link_in_progress/);
-  assert.doesNotMatch(drive, /hn_drive_console_link|driveConsoleLink|console\\.cloud\\.google\\.com/);
+  assert.doesNotMatch(drive, /hn_drive_console_link|driveConsoleLink|console\.cloud\.google\.com/);
   for (const field of ['showStorageInfo', 'showAddDriveSetup',
     'driveLinkConfirmed']) {
     assert(!new RegExp('const \\[\\s*' + field + ',').test(main),

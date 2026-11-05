@@ -138,7 +138,7 @@ function historicalMediaDetailsFallbacks(source) {
 
 // Historical source check only. No removed rule is shipped in runtime CSS.
 function historicalDriveManualStep(source) {
-  assert.doesNotMatch(source, /\\.hnDriveSetupUrl(?:Label|Input|Help)/);
+  assert.doesNotMatch(source, /\.hnDriveSetupUrl(?:Label|Input|Help)/);
   assert.equal(source.split('.hnDriveSetupStepHead {').length, 2);
   assert.equal(source.split('.hnDriveSetupStepHead > div {').length, 2);
   assert.equal(source.split('.hnDriveSetupAction:disabled {').length, 2);
@@ -841,8 +841,8 @@ test('Legacy duplicate-review, AI modules and Google Drive setup retain their or
   assert.match(center, /\.aiCenterScreen/);
   assert.match(read('src/styles/ai/review-detail.css'), /\.aiReviewPrimary/);
   assert.ok(drive.startsWith('/* HAVANA NICE CLOUD — GOOGLE DRIVE ACCOUNT SETUP'));
-  assert.match(drive, /\\.hnDriveSetupConnect/);
-  assert.doesNotMatch(drive, /\\.hnDriveSetupUrl(?:Input|Label|Help)/);
+  assert.match(drive, /\.hnDriveSetupConnect/);
+  assert.doesNotMatch(drive, /\.hnDriveSetupUrl(?:Input|Label|Help)/);
 });
 
 test('Unused old gallery header selectors are absent from application entry points', () => {
