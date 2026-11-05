@@ -23,7 +23,7 @@ test('Offline photo sync keeps one coordinator, engine and destructive prune gua
 test('Drive keeps one paginated coordinator with one fetch transport and busy guards', () => {
   assert.equal((app.match(/runDriveSync\(accountIds, automatic, \{/g) ?? []).length, 1);
   assert.equal((drive.match(/fetchDriveSyncPage\(/g) ?? []).length, 1);
-  assert.match(driveTransport, /\/api\/google\/auto-sync/);
+  assert.match(driveTransport, /\/api\/google\/sync/);
   assert.match(drive, /driveSyncInFlightRef\.current/);
   assert.match(app, /offlineSyncActiveRef\.current \|\|/);
   assert.match(app, /nativeUploadStatus\?\.active/);
