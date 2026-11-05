@@ -12,4 +12,6 @@
 
 **No se alteran:** Google OAuth, sincronización, cuentas almacenadas, tokens, cuotas, Worker, offline cachés, Android, permisos ni datos de usuarios.
 
-**Publicación:** mejora **004/010**, candidata en `main`, sujeta a CI y validación física después del corte de diez. La versión publicada sigue siendo **Worker 648** hasta un despliegue separado.
+**Verificación:** [GitHub Actions 42103290318](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42103290318), **2/2 SUCCESS**: TypeScript, pruebas de regresión, historial CSS, build PWA, navegador Chrome y suite extendida Offline/Cache/Google Drive/cuotas. Verificación física de abrir/cerrar con cuentas reales pendiente después de publicar.
+
+**Publicación:** mejora **004/010**, verificada técnicamente en `main`, **sin desplegar** (acuerdo de publicar cada diez mejoras verificadas). La versión pública sigue siendo **Worker 648** hasta el próximo corte. Ninguna cuenta vinculada ni dato se modificó.
