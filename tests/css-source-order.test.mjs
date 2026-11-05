@@ -1130,7 +1130,7 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
       p === 'src/styles/media/details.css' ? historicalMediaDetailsFallbacks(read(p)) :
       p === 'src/styles/ai/quality-and-controls.css' ? historicalAiModuleGrid(read(p)) :
       p === 'src/styles/media/swipe-viewer.css' ? historicMobileViewerFallbacks(historicViewerScrollAndFit(read(p))) :
-      p === 'src/styles/gallery/core.css' ? historicMediaPreviewOverflow(restoreSameSelectorFallbacks(p,read(p))) :
+      p === 'src/styles/gallery/core.css' ? historicalGalleryFirstPaintCss(historicMediaPreviewOverflow(restoreSameSelectorFallbacks(p,read(p)))) :
       p === 'src/styles/ai/review-large-media.css' ? restoreSameSelectorFallbacks(p,read(p)) :
       p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() :
       (p === 'src/styles/trash/core.css' ? historicProfileTrashSource(p) :
