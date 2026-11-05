@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  clampUploadChunkSize, nextUploadChunkSize, selectUploadConcurrency,
+  calculateUploadNumbers, MIB, MIN_CHUNK, MAX_CHUNK,
+} from '../src/web-upload-math-test-build.mjs';
+import { runWebUploadBatch } from '../src/web-upload-batch-test-build.mjs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+
+test('chunk bounds, adaptation and concurrency preserve original exact values',()=>{
+  assert.equal(MIB,1048576);assert.equal(MIN_CHUNK,MIB);assert.equal(MAX_CHUNK,8*MIB);
+  for(const [suggested,wanted] of [[0,4*MIB],[1,MIB],[MIB, MIB],[5*MIB,5*MIB],[40*MIB,8*MIB],[-1,MIB]])
+    assert.equal(clampUploadChunkSize(suggested),wanted);
+  assert.equal(nextUploadChunkSize(4*MIB,1,1799),8*MIB);
+  assert.equal(nextUploadChunkSize(4*MIB,1,1800),4*MIB);
+  assert.equal(nextUploadChunkSize(4*MIB,1,7001),2*MIB);
+  assert.equal(nextUploadChunkSize(4*MIB,2,20),2*MIB);
+  assert.equal(nextUploadChunkSize(MIB,2,9999),MIB);
+  assert.equal(nextUploadChunkSize(8*MIB,1,200),8*MIB);
+  for(const [types,expected] of [[[],0],[['image/jpeg'],1],[['image/jpeg','image/png','image/heic'],3],[['image/jpeg','image/png','image/heic','image/webp'],3],[['image/jpeg','video/mp4','image/png'],2],[['video/mp4','video/mp4','video/mp4'],2]])
+    assert.equal(selectUploadConcurrency(types.map(type=>({type}))),expected);
+});
+
+test('aggregate progress remains bytes-weighted and does not mutate request map',()=>{
+  const files=[{size:10},{size:30}];const progress=new Map([[0,9],[1,15]]);
+  assert.deepEqual(calculateUploadNumbers(files,progress,40),{sentBytes:24,totalPercent:60});
+  assert.deepEqual([...progress],[[0,9],[1,15]]);
+  assert.deepEqual(calculateUploadNumbers([{size:0}],new Map([[0,0]]),0),{sentBytes:0,totalPercent:0});
+});
+
+const respond=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
+const makeFile=(name,size,type='image/jpeg')=>({name,size,type,slice:(a,b)=>({start:a,end:b,name})});
+const context=(entries)=>{
+ let messages=[],uploading=[],records=[],accounts=[],catalogLoads=0;
+ return {state:{get messages(){return messages;},get uploading(){return uploading;},get records(){return records;},get accounts(){return accounts;},get catalogLoads(){return catalogLoads;}},context:{
+ currentFolderKey:'album',folderName:'Event',
+ setUploading:v=>uploading.push(v),setUploadMessage:v=>messages.push(v),
+ setMediaItems:fn=>{records=typeof fn==='function'?fn(records):fn;},
+ setGoogleAccounts:fn=>{accounts=typeof fn==='function'?fn(accounts):fn;},
+ hidePlusMenuWithoutNavigation:()=>entries.push({kind:'closePlus'}),
+ loadPrivateData:async()=>{catalogLoads++;},
+ }};
+};
+const withNetwork=async(handler,fn)=>{
+ const originalFetch=globalThis.fetch,originalWindow=globalThis.window;
+ globalThis.window={localStorage:{getItem:()=>null,setItem:()=>{}},setTimeout:(callback,delay)=>{
+  if(delay===4000||delay===60000)return 1;return setTimeout(callback,0);
+ },clearTimeout:()=>{}};
+ globalThis.fetch=handler;
+ try{return await fn();}finally{globalThis.fetch=originalFetch;globalThis.window=originalWindow;}
+};
+
+test('whole photo upload keeps session/chunk/remote record/quota/verified catalog order, no duplicate registration',async()=>{
+ const calls=[];const {state,context:ctx}=context(calls);
+ const item={key:'new-photo',remoteId:'google-id',name:'photo.jpg',folderKey:'album'};
+ await withNetwork(async(url,options)=>{
+  calls.push({url,options});
+  if(url==='/api/google/upload/session')return respond({uploadKey:'only-key',chunkSize:1024,account:{id:'acct',email:'test@example.com',displayName:'Test'}});
+  if(url==='/api/google/upload/chunk')return respond({complete:true,file:{id:'google-id'},item});
+  if(url==='/api/google/accounts/refresh')return respond({accounts:[{id:'acct',email:'test@example.com'}]});
+  throw Error('unexpected endpoint '+url);
+ },async()=>{
+  await runWebUploadBatch([makeFile('photo.jpg',150)],ctx);
+  await Promise.resolve();
+ });
+ assert.deepEqual(calls.filter(x=>x.url).map(x=>x.url),['/api/google/upload/session','/api/google/upload/chunk','/api/google/accounts/refresh']);
+ const post=calls.filter(x=>x.url);
+ assert.equal(post[0].options.credentials,'same-origin');assert.equal(post[0].options.method,'POST');
+ assert.deepEqual(JSON.parse(post[0].options.body),{name:'photo.jpg',size:150,type:'image/jpeg',folderKey:'album',eventName:'Event'});
+ assert.equal(post[1].options.headers['x-upload-key'],'only-key');
+ assert.equal(post[1].options.headers['x-upload-start'],'0');
+ assert.equal(post[1].options.credentials,'same-origin');
+ assert.deepEqual(state.uploading,[true,false]);
+ assert.equal(state.records.length,1);assert.equal(state.records[0],item);
+ assert.equal(state.catalogLoads,1);
+ assert.ok(state.messages.some(m=>m.includes('Subiendo 1 de 1')));
+ assert.equal(state.messages.at(-1),'1 archivo subido.');
+});
+
+test('registration retries once, safely avoids double insertion and retains the original fallback',async()=>{
+ const calls=[];let registers=0;const {state,context:ctx}=context(calls);
+ await withNetwork(async(url,opts)=>{
+  calls.push({url,opts});
+  if(url==='/api/google/upload/session')return respond({uploadKey:'k',chunkSize:MIB,account:{id:'acct',email:'test@example.com'}});
+  if(url==='/api/google/upload/chunk')return respond({complete:true,file:{id:'remote',size:'34'}});
+  if(url==='/api/media/register')return ++registers===1?respond({error:'temporary'},503):respond({item:{key:'registered',name:'rec.jpg',folderKey:'album'}});
+  if(url==='/api/google/accounts/refresh')return respond({accounts:[]});
+  throw Error('unexpected '+url);
+ },async()=>{await runWebUploadBatch([makeFile('rec.jpg',34)],ctx);await Promise.resolve();});
+ assert.equal(registers,2);assert.equal(state.records.length,1);assert.equal(state.records[0].key,'registered');
+ assert.equal(state.catalogLoads,1);assert.ok(state.messages.some(m=>m.startsWith('Reintentando ·')));
+ assert.equal(state.messages.at(-1),'1 archivo subido.');
+});
+
+test('HTTP 413 prevents registration and catalog refresh and always releases uploading state',async()=>{
+ const calls=[];const {state,context:ctx}=context(calls);
+ await withNetwork(async(url)=>{calls.push(url);return respond({error:'quota'},413);},async()=>runWebUploadBatch([makeFile('too-big.mp4',64,'video/mp4')],ctx));
+ assert.deepEqual(calls,['/api/google/upload/session']);
+ assert.deepEqual(state.uploading,[true,false]);
+ assert.equal(state.records.length,0);assert.equal(state.catalogLoads,0);
+ assert.equal(state.messages.at(-1),'No hay suficiente espacio libre en las cuentas conectadas.');
+});
+
+test('App keeps account/Offline/duplicate-click gates; upload lives in one feature and Android remains untouched',()=>{
+ const app=read('src/app/App.tsx'),batch=read('src/features/media/runWebUploadBatch.ts'),math=read('src/features/media/upload-math.ts');
+ assert.match(app,/async function uploadFiles\(files: File\[\]\)/);
+ assert.match(app,/if \(!files\.length \|\| uploading\) return/);
+ assert.match(app,/if \(!googleAccounts\.length\)/);
+ assert.match(app,/if \(denyOfflineWrite\(\)\) return/);
+ assert.match(app,/await runWebUploadBatch\(files, \{/);
+ assert.doesNotMatch(app,/fetch\('\/api\/google\/upload\/(?:session|chunk)'/);
+ assert.equal((batch.match(/fetch\('\/api\/google\/upload\/session'/g)||[]).length,1);
+ assert.equal((batch.match(/fetch\('\/api\/google\/upload\/chunk'/g)||[]).length,1);
+ assert.equal((batch.match(/fetch\('\/api\/media\/register'/g)||[]).length,1);
+ assert.match(batch,/new AbortController\(\)/);
+ assert.match(batch,/controller\.abort\(\), 60_000/);
+ assert.equal((batch.match(/for \(let attempt = 0; attempt < 4; attempt \+= 1\)/g)||[]).length,2);
+ assert.doesNotMatch(math,/\bfetch\(|\blocalStorage\b|\bindexedDB\b/);
+ assert.doesNotMatch(batch,/\bindexedDB\b|\blocalStorage\b|\bcaches\./);
+});
