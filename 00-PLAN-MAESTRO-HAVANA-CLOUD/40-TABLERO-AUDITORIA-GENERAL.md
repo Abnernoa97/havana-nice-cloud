@@ -1,7 +1,7 @@
 # HAVANA CLUB / HAVANA CLOUD — TABLERO VISUAL DE AUDITORÍA Y DEPURACIÓN
 
 **Fecha de apertura:** 2026-11-04 · **Repositorio:** `Abnernoa97/havana-nice-cloud` · **Tronco:** `main`.
-**Producción vigente 05-Nov-2026 06:57:48 UTC:** Cloudflare Worker **623** (100 %), respaldo inmediato **619**; séptimo corte 70/80 del plan específico App.tsx publicado. La QA general de 72 horas no se ha cerrado. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
+**Producción vigente 05-Nov-2026 07:58:24 UTC:** Cloudflare Worker **638** (100 %), respaldo inmediato **623**; octavo y último corte **80/80** del plan específico App.tsx publicado. La QA general de 72 horas no se ha cerrado. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
 
 > Este es el ÚNICO tablero de seguimiento de la auditoría general. `00-LEER-PRIMERO.md` es la entrada canónica y enlaza aquí. Los documentos anteriores conservan historia, no crean tableros rivales.
 
@@ -254,6 +254,11 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 **05-Nov-2026 06:57:48 UTC:** Worker **623** al **100 %**, versión `2f99e256-0751-4d4a-9c9f-df383415f408`, deployment `590e0a88-ecbd-4efc-90c8-4aa4b8ed1512` desde **05-Nov-2026 06:57:48 UTC**, rollback **619**. [CI 41983409167](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41983409167) **2/2 SUCCESS**: **181/181 app + 131/131 extendidas**, Chromium PWA **5/5** y revisión sintética de galería/CSS, separación de producción y TypeScript sin candidatos sin usar. Fuente productiva `fbda4b4b8bf4b321b3ee743b87e4ce2c2db15690`, build Cloudflare `5ed94780-0155-4976-9ff1-9d8fd9d36e63` SUCCESS. `App.tsx` **5,155 líneas**, reducción total de **943** desde 6,098. Observador nativo y sus banners en `features/media`, diagnóstico vídeo nativo, banner de estado Offline, callbacks existentes Drive en `features/drive/useDriveSetupState.ts` y cancelación segura de sondeo de reconexión. Sin nuevas copias, segundo coordinador, cambios Android/Worker backend/Service Worker, modificaciones de Drive ni manipulación de cachés. Auditoría general continúa **24/30**: QA real Samsung/iPhone y retención Offline de 24/48/72 horas pendientes.
 
 
-## Precorte Plan APP H · 72/80 en código, **NO PUBLICADO**
+## Histórico: precorte Plan APP H · 72/80 en código (SUPERADO por publicación 80/80)
 
 **05-Nov-2026:** fuente `7c18849116c2829e00f47dd140cf80b68806a1c7`, [CI 41987220864](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41987220864) **2/2 SUCCESS** (193/193 PWA, 131/131 extendidas). La pantalla de Perfil ya se compone desde `src/app/ProfileOverview.tsx` respetando la prohibición de imports cruzados, y Papelera desde su único `features/trash/TrashGalleryScreen.tsx`. Extracciones parciales de cabecera de Galería, controles de Visor y progreso IA; pendientes sus contenedores principales y cierre final. `App.tsx` **4,918 líneas** (−237 frente al corte G, −1,180 desde el inicio). **El Worker 623 sigue al 100 %; NO se ha publicado la tanda H.** El tablero general permanece **24/30** con 6 acciones de QA física pendientes; Android 1.1.13 y otras apps no se tocaron.
+
+
+## Cierre de Plan APP H · **80/80 PUBLICADO**
+
+**05-Nov-2026 07:58:24 UTC:** Worker **638** al 100 %, versión `a18c2e16-eb4f-4137-91ed-0ef3cddab32c`, deployment `4209c31d-d13f-405a-9d9a-e6e2411a8a2d`; rollback Worker **623**. SHA fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) **2/2 SUCCESS, 197/197 PWA + 131/131 extendidas**, 0 candidatos TS sin usar, imports sin cruces y pruebas sintéticas Chromium PWA 5/5, galería 390/1280 px, CSS, y archivos productivos protegidos. `App.tsx` **6,098 → 4,299 líneas** (−1,799). Galería, Visor, Perfil, Papelera y paneles de IA tienen propietarios de vista propios, con las mutaciones y motores originales intactos. **Auditoría general mantiene 24/30**, React histórico 50/60; **NO ESTÁN APROBADAS las pruebas físicas Samsung/iPhone ni la persistencia Offline real 24/48/72 h**. Android instalado 1.1.13 no fue alterado. Solo el plan APP 80/80 está cerrado.
