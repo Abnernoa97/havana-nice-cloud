@@ -62,7 +62,7 @@ import useDuplicatesState from '../features/duplicates/useDuplicatesState';
 import type { DuplicateGroup, DuplicateScanResponse } from '../services/duplicate-types';
 import type { MediaRecord, LocalThumbnailPermission } from '../services/media-types';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/gallery/drag-order';
-import { renderFolderDragFrame, renderMediaDragFrame } from '../features/gallery/drag-runtime';
+import { captureDragPointer, releaseDragPointer, renderFolderDragFrame, renderMediaDragFrame } from '../features/gallery/drag-runtime';
 import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDragGhosts';
 import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
 import { retainUnchangedCatalogRecords, compareFolderDisplayOrder } from '../features/gallery/catalog';
@@ -2509,13 +2509,7 @@ export default function App() {
 
     const drag = mediaDragRef.current;
     if (drag) {
-      try {
-        if (drag.element.hasPointerCapture?.(drag.pointerId)) {
-          drag.element.releasePointerCapture(drag.pointerId);
-        }
-      } catch {
-        // Pointer capture is best-effort in Android WebView.
-      }
+      releaseDragPointer(drag);
     }
 
     if (mediaDragFrameRef.current !== null) {
@@ -2586,11 +2580,7 @@ export default function App() {
 
       document.body.classList.add('hnMediaDragging');
 
-      try {
-        start.element.setPointerCapture(start.pointerId);
-      } catch {
-        // WebView can continue without pointer capture.
-      }
+      captureDragPointer(start);
 
       if ('vibrate' in navigator) navigator.vibrate?.(18);
     }, 340);
@@ -2845,13 +2835,7 @@ export default function App() {
 
     const drag = folderDragRef.current;
     if (drag) {
-      try {
-        if (drag.element.hasPointerCapture?.(drag.pointerId)) {
-          drag.element.releasePointerCapture(drag.pointerId);
-        }
-      } catch {
-        // Pointer capture is best-effort.
-      }
+      releaseDragPointer(drag);
     }
 
     if (folderDragFrameRef.current !== null) {
@@ -2937,11 +2921,7 @@ export default function App() {
 
       document.body.classList.add('hnFolderDragging');
 
-      try {
-        start.element.setPointerCapture(start.pointerId);
-      } catch {
-        // WebView can continue without pointer capture.
-      }
+      captureDragPointer(start);
 
       if ('vibrate' in navigator) navigator.vibrate?.(18);
     }, 340);

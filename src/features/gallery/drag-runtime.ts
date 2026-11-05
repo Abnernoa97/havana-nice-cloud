@@ -85,3 +85,30 @@ export function renderFolderDragFrame({
   if (point.y < 115) window.scrollBy({ top: -10, behavior: 'auto' });
   else if (point.y > window.innerHeight - 145) window.scrollBy({ top: 10, behavior: 'auto' });
 }
+
+type CapturableDragPointer = {
+  element: HTMLButtonElement;
+  pointerId: number;
+};
+
+/** One best-effort pointer capture policy shared by media and folder dragging.
+ * Android WebView may reject capture; visual drag must still proceed.
+ */
+export function captureDragPointer(pointer: CapturableDragPointer): void {
+  try {
+    pointer.element.setPointerCapture(pointer.pointerId);
+  } catch {
+    // Continue without capture exactly as before.
+  }
+}
+
+/** Reset both drag types without throwing if capture ended or is unsupported. */
+export function releaseDragPointer(pointer: CapturableDragPointer): void {
+  try {
+    if (pointer.element.hasPointerCapture?.(pointer.pointerId)) {
+      pointer.element.releasePointerCapture(pointer.pointerId);
+    }
+  } catch {
+    // Pointer capture is best-effort in Android WebView.
+  }
+}
