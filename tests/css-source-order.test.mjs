@@ -199,6 +199,15 @@ function restorePreTokenStyles(path, source) {
   return result;
 }
 
+// Source-hash fixture only: earlier mobile menu repeated the exact same
+// font-size already fixed globally with identical !important priority.
+function historicPlusMenuMobileFont(source) {
+  const current = "  .fabMenu button {\n    min-height: 56px !important;\n    padding-left: 17px !important;\n    padding-right: 17px !important;\n  }\n}";
+  const previous = "  .fabMenu button {\n    min-height: 56px !important;\n    padding-left: 17px !important;\n    padding-right: 17px !important;\n    font-size: 15px !important;\n  }\n}";
+  assert.equal(source.split(current).length, 2, 'Only one responsive plus menu button rule exists');
+  return source.replace(current, previous);
+}
+
 // Test-only original for the two normal-priority menu properties superseded
 // by identical !important values in the later One UI interactions stylesheet.
 function historicMenuPriorityDefaults(source) {
@@ -353,7 +362,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     if (path === 'src/styles/trash/core.css') return historicProfileTrashSource(path);
     if (path === 'src/styles/gallery/one-ui.css' || path === 'src/styles/media/one-ui-viewer-feedback.css') return historicGalleryViewerMotion(path);
     if (path === 'src/styles/profile/account-access.css') return '';
-    if (path === 'src/styles/gallery/interactions.css') return read('src/styles/profile/account-access.css') + historicMenuButtons(historicDuplicateDockRule(read(path)));
+    if (path === 'src/styles/gallery/interactions.css') return read('src/styles/profile/account-access.css') + historicMenuButtons(historicDuplicateDockRule(historicPlusMenuMobileFont(read(path))));
     if (aiFeatureSegments.includes(path) && path !== aiFeatureSegments[0]) return '';
     let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(read).join('') : read(path);
     segment = restorePreTokenStyles(path, segment);
@@ -773,6 +782,20 @@ test('Dock z-index has one CSS owner, preserving its historic computed layer', (
   assert.ok(historicDuplicateDockRule(interactions).includes('\n.bottomDock {\n  z-index: 40;\n}\n'),
     'The historical digest reconstructs the old duplicate only in test memory');
 });
+test('Plus menu has one 15px font owner across all viewport widths', () => {
+  const source = read('src/styles/gallery/interactions.css');
+  assert.ok(source.includes('.fabMenu button {\n  position: relative;\n  width: 100% !important;'),
+    'One UI keeps the button owner');
+  assert.ok(source.includes('  font-size: 15px !important;\n  line-height: 1.2 !important;'),
+    'Button typography is defined globally');
+  assert.ok(source.includes("  .fabMenu button {\n    min-height: 56px !important;\n    padding-left: 17px !important;\n    padding-right: 17px !important;\n  }\n}"),
+    'Mobile must keep reduced height and tighter padding');
+  assert.ok(!source.includes("  .fabMenu button {\n    min-height: 56px !important;\n    padding-left: 17px !important;\n    padding-right: 17px !important;\n    font-size: 15px !important;\n  }\n}"),
+    'The repeated font-size is not shipped in the mobile rule');
+  assert.ok(historicPlusMenuMobileFont(source).includes("  .fabMenu button {\n    min-height: 56px !important;\n    padding-left: 17px !important;\n    padding-right: 17px !important;\n    font-size: 15px !important;\n  }\n}"),
+    'Only the historical fixture recreates the redundant declaration');
+});
+
 test('Plus menu priority defaults are owned by One UI, not repeated in the base stylesheet', () => {
   const base = read('src/styles/gallery/library-browser.css');
   const oneUi = read('src/styles/gallery/interactions.css');
