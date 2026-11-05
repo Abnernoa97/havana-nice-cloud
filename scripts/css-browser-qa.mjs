@@ -43,6 +43,7 @@ function sampleHTML() {
 <div class="trashGalleryScreen">Recycle bin</div>
 <!-- Offscreen synthetic elements verify CSS ownership without covering gallery screenshots. -->
 <div class="qa-extra-tests" aria-hidden="true" style="position:absolute;left:-10000px;top:-10000px;visibility:hidden;width:300px">
+  <div class="bottomDock" id="qa-dock">Dock</div>
   <div class="contentCollection view-list" style="width:300px"><div class="contentTile" id="qa-list-item">List item</div></div>
   <div class="mediaCarousel"><div class="mediaViewerSlide"><div class="viewerMediaSurface">
     <div class="photoSurface" id="qa-photo-plain"><img class="viewerImage" alt=""></div>
@@ -190,6 +191,7 @@ function sampleHTML() {
     canonicalOneUiPage: getComputedStyle(query(':root')).getPropertyValue('--hn-oneui-page').trim(),
     canonicalOneUiBlue: getComputedStyle(query(':root')).getPropertyValue('--hn-oneui-blue').trim(),
     canonicalGalleryBlue: getComputedStyle(query(':root')).getPropertyValue('--hn-gallery-title-blue').trim(),
+    dockZIndex: cssValue('#qa-dock', 'zIndex'),
     galleryListItemDisplay: cssValue('#qa-list-item', 'display'),
     trashInfoDisplay: cssValue('.trashGalleryInfo', 'display'),
     trashReclaimRadius: cssValue('.trashReclaimAmount', 'borderTopLeftRadius'),
@@ -291,6 +293,7 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.canonicalOneUiPage, '#f5f6f8', name + ': One UI page color token');
   assert.equal(actual.canonicalOneUiBlue, '#12639c', name + ': Profile and AI blue');
   assert.equal(actual.canonicalGalleryBlue, '#174f83', name + ': distinct Gallery headline blue');
+  assert.equal(actual.dockZIndex, '40', name + ': original dock stacking layer is preserved');
   assert.equal(actual.galleryListItemDisplay, 'grid', name + ': gallery list layout');
   assert.equal(actual.trashInfoDisplay, 'grid', name + ': trash info layout');
   assert.equal(actual.trashReclaimRadius, '16px', name + ': separated trash storage clarity');

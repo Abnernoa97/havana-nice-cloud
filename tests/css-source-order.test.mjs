@@ -199,6 +199,14 @@ function restorePreTokenStyles(path, source) {
   return result;
 }
 
+// Test-only reconstruction: a later identical dock z-index used to be
+// repeated in Gallery interactions. The shipping CSS keeps a single owner.
+function historicDuplicateDockRule(source) {
+  const anchor = ".fabMenu button:disabled {\n  color: #a5acb2 !important;\n  opacity: 1 !important;\n}\n\n@media (max-width: 520px) {";
+  assert.equal(source.split(anchor).length, 2, 'Dock duplicate historic insertion anchor');
+  return source.replace(anchor, anchor.replace("\n\n@media", "\n\n.bottomDock {\n  z-index: 40;\n}\n\n@media"));
+}
+
 // Test-only reconstruction of Gallery and Plus menus before combining their
 // identical button declarations. No duplicate CSS is loaded by the app.
 function historicMenuButtons(source) {
@@ -302,7 +310,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     if (path === 'src/styles/trash/core.css') return historicProfileTrashSource(path);
     if (path === 'src/styles/gallery/one-ui.css' || path === 'src/styles/media/one-ui-viewer-feedback.css') return historicGalleryViewerMotion(path);
     if (path === 'src/styles/profile/account-access.css') return '';
-    if (path === 'src/styles/gallery/interactions.css') return read('src/styles/profile/account-access.css') + historicMenuButtons(read(path));
+    if (path === 'src/styles/gallery/interactions.css') return read('src/styles/profile/account-access.css') + historicMenuButtons(historicDuplicateDockRule(read(path)));
     if (aiFeatureSegments.includes(path) && path !== aiFeatureSegments[0]) return '';
     let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(read).join('') : read(path);
     segment = restorePreTokenStyles(path, segment);
@@ -694,6 +702,14 @@ test('Unused AI/Drive selector cleanup keeps dynamic album cover CSS classes int
     assert.match(gallery, new RegExp('\\.albumCover-' + n + '\\s*\\{'));
   }
   assert.match(albumTile, /albumCover-'\s*\+\s*Math\.max\(1, previewMedia\.length\)/);
+});
+
+test('Dock z-index has one CSS owner, preserving its historic computed layer', () => {
+  const owner = read('src/styles/gallery/unified-library.css');
+  const interactions = read('src/styles/gallery/interactions.css');
+  assert.match(owner, /\\.bottomDock \\{[^}]*z-index: 40;/);
+  assert.doesNotMatch(interactions, /(?:^|\\n)\\.bottomDock \\{/);
+  assert.match(historicDuplicateDockRule(interactions), /\\.bottomDock \\{\\n  z-index: 40;\\n\\}/);
 });
 
 test('Plus menu and gallery view menu use one canonical block only for identical button declarations', () => {

@@ -98,10 +98,6 @@
   opacity: 1 !important;
 }
 
-.bottomDock {
-  z-index: 40;
-}
-
 @media (max-width: 520px) {
   .minimalCloud .fabMenu,
   .fabMenu {

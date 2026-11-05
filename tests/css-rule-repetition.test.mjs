@@ -67,4 +67,11 @@ test('CSS: entire current style inventory is classified, never deleted by analys
   assert.ok(report.withinFileSelectorRepetitions.every(item =>
     ['complementary', 'same-values', 'different-values'].includes(item.status)));
   assert.ok(report.exactRuleRepetitions.every(item => item.appearances >= 2));
+  assert.ok(report.repeatedSelectors.every(item => Array.isArray(item.sameValueProperties)));
+  assert.ok(report.repeatedSelectors.some(item =>
+    item.selector === '.contentTile .mediaPreview' &&
+    item.sameValueProperties.includes('overflow')),
+    'Identical overflow in Gallery layers remains visible for later cascade review');
+  assert.ok(!report.repeatedSelectors.some(item => item.selector === '.bottomDock'),
+    'Dock has exactly one owner after removing the confirmed duplicate');
 });

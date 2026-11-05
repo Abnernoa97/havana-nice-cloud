@@ -183,12 +183,15 @@ function repeatedSelectorCandidates(rules) {
       new Set(entries.map(x => x.file)).size > 1);
     const differingValues = sharedProperties.filter(([, entries]) =>
       new Set(entries.map(x => x.value)).size > 1).map(([name]) => name);
+    const sameValueProperties = sharedProperties.filter(([, entries]) =>
+      new Set(entries.map(x => x.value)).size === 1).map(([name]) => name);
     candidates.push({
       selector: matches[0].selector,
       specificityHint: approximateSpecificity(matches[0].selector),
       scope: matches[0].scope,
       files,
       sharedPropertyCount: sharedProperties.length,
+      sameValueProperties,
       differingValues,
       ...candidateDisposition({ sharedPropertyCount: sharedProperties.length, differingValues }),
     });
@@ -402,6 +405,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     topWithinFileCandidates: report.withinFileSelectorRepetitions.slice(0, 20),
     topExactRuleCandidates: report.exactRuleRepetitions.slice(0, 20),
     sameScopeSharedSelectors: report.repeatedSelectors.length,
+    sameScopeRepeatedSameValueProperties: report.repeatedSelectors.filter(x => x.sameValueProperties.length).length,
+    topSharedSameValueCandidates: report.repeatedSelectors.filter(x => x.sameValueProperties.length).slice(0,12),
     sameScopeConflictingSelectors: report.repeatedSelectors.filter(x => x.differingValues.length).length,
     topSharedSelectorCandidates: report.repeatedSelectors.slice(0, 12),
     potentialOrphans: report.potentialOrphans.slice(0, 60),

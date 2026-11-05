@@ -131,3 +131,10 @@ Revisión manual inicial de 12 hojas críticas (Galería, Visor, Perfil, Papeler
 - Pruebas nuevas: `tests/css-rule-repetition.test.mjs` integradas a `havana-cloud-main-ci.yml`.
 - Sin cambio de colores, tamaños, orden CSS, nombres de clases, cachés, Android, Worker, Drive o distribución de la PWA.
 - **Paso 18 continúa PENDIENTE**: requiere corroborar los candidatos problemáticos en estados reales y breakpoints. El plan permanece **50/60**. Se publicará únicamente un lote funcional autorizado y validado, no documentación de diagnóstico.
+
+## Lote 015 · Retirada comprobada de un override idéntico de CSS (05-Nov-2026)
+
+- Hallazgo: el selector global `.bottomDock` declaraba `z-index: 40` tanto en `gallery/unified-library.css` (propietario original, importado primero) como en `gallery/interactions.css` (repetición posterior, idéntica y sin `!important`). Se retiró **solo el bloque repetido** del archivo de interacciones. `gallery/unified-library.css` conserva el `z-index: 40` y todas las propiedades originales.
+- El test del checksum histórico reconstruye el bloque antiguo **solo en memoria**, no en el CSS distribuido. Una prueba de propiedad única impide reintroducir la copia y la QA sintética de Chromium verifica que el dock conserva el `z-index` calculado de **40**.
+- El auditor existente expone ahora `sameValueProperties` para distinguir colisiones entre hojas con el mismo valor de las que sí alteran propiedades. No equivale a licencia para retirar otras reglas con cascadas y valores distintos.
+- Sin cambios en importaciones, breakpoints, Media3, Android, API/Worker, cachés, fotos ni Google Drive. **CSS 50/60 se mantiene**, porque las validaciones físicas y el triaje integral de #18 siguen abiertos. Sin despliegue de producción hasta pruebas y corte autorizado.
