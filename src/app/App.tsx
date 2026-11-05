@@ -15,7 +15,7 @@ import NativeVideoDiagnosticDialog from '../features/media/NativeVideoDiagnostic
 import OfflineConnectionBanner from '../features/offline/OfflineConnectionBanner';
 import { previewMediaMove, reconcileMediaRecords } from '../features/media/media-move';
 
-import { formatFileSize, formatReclaimableSpace, toggleSelectedKey } from '../services/media-utilities';
+import { toggleSelectedKey } from '../services/media-utilities';
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
