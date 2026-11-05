@@ -9,18 +9,11 @@
 
 
 .mediaDetailsBackdrop {
-  align-items: end !important;
   justify-content: center !important;
-  padding: 0 !important;
 }
 
 .mediaDetailsSheet {
-  width: min(620px, 100%) !important;
-  max-height: min(86vh, 760px);
   overflow-y: auto;
-  margin: 0 auto !important;
-  padding: 24px 20px calc(24px + env(safe-area-inset-bottom)) !important;
-  border-radius: 18px 18px 0 0;
 }
 
 .mediaDetailsSheet > small {

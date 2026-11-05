@@ -387,3 +387,8 @@ Prueba añadida a `tests/css-source-order.test.mjs`; la reconstrucción históri
 
 - Depuración dirigida del archivo `drive/setup.css`: `.hnDriveSetupError` declaraba primero `color: #88959d` que siempre perdía frente al bloque posterior del mismo selector y ámbito global `color: #b24a43`. Se retira únicamente el color gris inactivo; el texto de error permanece rojo y el resto de tipografía/espaciado inalterado.
 - Prueba de auditoría añadida: las dos reglas del mismo selector siguen complementarias, sin propiedades repetidas. Sin cambios de lógica OAuth, Worker, caché, Android ni datos. **Pendiente CI y publicación por grupos de 10 cambios verificados**; se mantiene en `main`, Worker publicado 648, CSS 50/60 hasta QA física.
+
+## Lote CSS 026 · Ventana de detalles, solo reglas que pierden la cascada (05-Nov-2026)
+
+- `media/details.css`: el primer `.mediaDetailsSheet` conserva `overflow-y:auto`; se retiran cinco declaraciones de geometría anuladas por la regla posterior del mismo selector (ancho, altura máxima, margen, padding y radio). El primer `.mediaDetailsBackdrop` conserva `justify-content:center!important`, mientras que `align-items:end!important` y `padding:0!important` dejan de repetirse porque `place-items:center!important` y `padding:18px!important` posteriores deciden la geometría final.
+- Prueba histórica reconstruye estas declaraciones **solo en memoria**; Chromium sintético comprobará scrolling, radio, padding y grid del modal en móvil y escritorio. Sin alterar JS, Android, Google Drive, Offline, Service Worker ni la versión pública 648. Pendiente CI y QA física: CSS 50/60.

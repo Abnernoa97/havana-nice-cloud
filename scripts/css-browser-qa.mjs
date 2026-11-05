@@ -58,6 +58,7 @@ function sampleHTML() {
   <div class="viewerBottomBar"><button type="button" id="qa-viewer-back">Back</button></div>
   <div class="viewerTimeline"><input type="range" id="qa-viewer-timeline" value="50"></div>
   <div class="videoDiagnosticBackdrop"><div class="videoDiagnosticSheet" id="qa-video-diagnostic">Video details</div></div>
+  <div class="mediaDetailsBackdrop"><section class="mediaDetailsSheet" id="qa-media-details-sheet">File details</section></div>
 
   <div class="fabMenu"><button type="button" id="qa-plus-menu-button">Add folder</button></div>
   <div class="trashGalleryInfo"><b>Photo</b><span>Size</span></div>
@@ -192,6 +193,10 @@ function sampleHTML() {
     viewerTimelinePosition: cssValue('.viewerTimeline', 'position'),
     videoDiagnosticPosition: cssValue('.videoDiagnosticBackdrop', 'position'),
     videoDiagnosticRadius: cssValue('#qa-video-diagnostic', 'borderTopLeftRadius'),
+    mediaDetailsOverflowY: cssValue('#qa-media-details-sheet', 'overflowY'),
+    mediaDetailsRadius: cssValue('#qa-media-details-sheet', 'borderTopLeftRadius'),
+    mediaDetailsPaddingTop: cssValue('#qa-media-details-sheet', 'paddingTop'),
+    mediaDetailsBackdropDisplay: cssValue('.mediaDetailsBackdrop', 'display'),
     viewerFocusOutlineDeclared: document.querySelector('style').textContent.includes('.mediaViewerScreen .viewerClose:focus-visible'),
     galleryFocusOutlineDeclared: document.querySelector('style').textContent.includes('.galleryAlbumsRoot .galleryHeaderActions button:focus-visible'),
     profileForeground: cssValue('.galaxyProfileScreen', 'color'),
@@ -305,6 +310,10 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.viewerTimelinePosition, 'fixed', name + ': video timeline stays fixed');
   assert.equal(actual.videoDiagnosticPosition, 'fixed', name + ': video diagnostic overlay stays fixed');
   assert.equal(actual.videoDiagnosticRadius, width <= 600 ? '26px' : '28px', name + ': video diagnostic safe mobile radius');
+  assert.equal(actual.mediaDetailsOverflowY, 'auto', name + ': media details retain scrolling');
+  assert.equal(actual.mediaDetailsRadius, '18px', name + ': centered details sheet keeps radius');
+  assert.equal(actual.mediaDetailsPaddingTop, '24px', name + ': file details still have visible top padding');
+  assert.equal(actual.mediaDetailsBackdropDisplay, 'grid', name + ': details backdrop remains a modal grid');
   assert.equal(actual.viewerFocusOutlineDeclared, true, name + ': viewer keyboard focus style is present');
   assert.equal(actual.galleryFocusOutlineDeclared, true, name + ': gallery keyboard focus style is present');
   assert.ok(actual.profileForeground.startsWith('rgb('), name + ': foreground color is calculated');

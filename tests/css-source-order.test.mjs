@@ -112,6 +112,29 @@ function restoreResponsiveCopies(source) {
   return restored;
 }
 
+
+// Historical fixture only: the first file-details backdrop/sheet declarations
+// were replaced by later !important selectors with identical specificity.
+// The live CSS retains overflow scrolling and centered horizontal alignment.
+function historicalMediaDetailsFallbacks(source) {
+  const changes = [
+  [
+    ".mediaDetailsBackdrop {\n  justify-content: center !important;\n}",
+    ".mediaDetailsBackdrop {\n  align-items: end !important;\n  justify-content: center !important;\n  padding: 0 !important;\n}"
+  ],
+  [
+    ".mediaDetailsSheet {\n  overflow-y: auto;\n}",
+    ".mediaDetailsSheet {\n  width: min(620px, 100%) !important;\n  max-height: min(86vh, 760px);\n  overflow-y: auto;\n  margin: 0 auto !important;\n  padding: 24px 20px calc(24px + env(safe-area-inset-bottom)) !important;\n  border-radius: 18px 18px 0 0;\n}"
+  ]
+];
+  let result = source;
+  for (const [now, then] of changes) {
+    assert.equal(result.split(now).length, 2, 'Unique old media-details CSS restoration block');
+    result = result.replace(now, then);
+  }
+  return result;
+}
+
 // Audit-only historical source, not bundled into application CSS.
 // The old <=520px overrides were fully superseded by the later <=600px rules.
 function reconstructApprovedGalaxyProportions() {
@@ -448,6 +471,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(read).join('') : read(path);
     segment = restorePreTokenStyles(path, segment);
     if (path === 'src/styles/media/gallery-viewer.css') segment = historicViewerZoomSources(segment);
+    if (path === 'src/styles/media/details.css') segment = historicalMediaDetailsFallbacks(segment);
     for (const edit of removedFeatureSelectorEdits.filter((item) => item.path === path)) {
       assert.equal(segment.slice(edit.offset, edit.offset + edit.after.length), edit.after);
       assert.equal(segment.slice(edit.offset + edit.after.length, edit.offset + edit.after.length + edit.postAnchor.length), edit.postAnchor);
@@ -980,6 +1004,7 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
   ];
   for (const pkg of packages) {
     const actual = pkg.files.map(p => restorePreTokenStyles(p,
+      p === 'src/styles/media/details.css' ? historicalMediaDetailsFallbacks(read(p)) :
       p === 'src/styles/media/swipe-viewer.css' ? historicMobileViewerFallbacks(historicViewerScrollAndFit(read(p))) :
       p === 'src/styles/gallery/core.css' ? historicMediaPreviewOverflow(read(p)) :
       p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() :
@@ -994,6 +1019,19 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
   assert.match(read('src/styles/ai/review-detail.css'), /\.aiReviewPrimary/);
   assert.match(read('src/styles/trash/gallery-engine.css'), /\.trashGalleryScreen/);
   assert.match(read('src/styles/duplicates/mobile-layout.css'), /DUPLICATES MOBILE LAYOUT FIX/);
+});
+
+test('Media details modal inherits only its winning overlay and sheet dimensions', () => {
+  const css = read('src/styles/media/details.css');
+  const historical = historicalMediaDetailsFallbacks(css);
+  assert.notEqual(historical, css);
+  assert.ok(css.includes(".mediaDetailsBackdrop {\n  justify-content: center !important;\n}"));
+  assert.ok(css.includes(".mediaDetailsSheet {\n  overflow-y: auto;\n}"));
+  assert.ok(!css.includes(".mediaDetailsBackdrop {\n  align-items: end !important;\n  justify-content: center !important;\n  padding: 0 !important;\n}"));
+  assert.ok(!css.includes(".mediaDetailsSheet {\n  width: min(620px, 100%) !important;\n  max-height: min(86vh, 760px);\n  overflow-y: auto;\n  margin: 0 auto !important;\n  padding: 24px 20px calc(24px + env(safe-area-inset-bottom)) !important;\n  border-radius: 18px 18px 0 0;\n}"));
+  assert.match(css, /\.mediaDetailsBackdrop\s*\{[^}]*place-items:\s*center\s*!important;/);
+  assert.match(css, /\.mediaDetailsSheet\s*\{[^}]*width:\s*min\(540px, calc\(100vw - 36px\)\)\s*!important;/);
+  assert.match(css, /overflow-y:\s*auto;/);
 });
 
 test('Galaxy gallery proportions have a single source and no superseded 520px branch', () => {
