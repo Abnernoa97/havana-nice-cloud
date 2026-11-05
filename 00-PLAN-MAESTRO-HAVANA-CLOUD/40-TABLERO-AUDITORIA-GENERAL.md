@@ -1,7 +1,7 @@
 # HAVANA CLUB / HAVANA CLOUD — TABLERO VISUAL DE AUDITORÍA Y DEPURACIÓN
 
 **Fecha de apertura:** 2026-11-04 · **Repositorio:** `Abnernoa97/havana-nice-cloud` · **Tronco:** `main`.
-**Producción al 04-Nov-2026, 22:45:57 UTC:** Cloudflare Worker **568** (100 %); respaldo inmediato 564. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
+**Producción vigente 05-Nov-2026 04:20:03 UTC:** Cloudflare Worker **607** (100 %), respaldo inmediato **568**; publicación anticipada solicitada explícitamente por el usuario, sin esperar 72 horas de QA física. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
 
 > Este es el ÚNICO tablero de seguimiento de la auditoría general. `00-LEER-PRIMERO.md` es la entrada canónica y enlaza aquí. Los documentos anteriores conservan historia, no crean tableros rivales.
 
@@ -40,7 +40,8 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 |---|---|---|
 | 10/30 | **PUBLICADO (100 %)** | **Worker 564** · versión `37be32b5-8a19-4809-8a51-3d45e3a8a6a9` · deployment `67edbdfc-c9b7-435f-b443-0fa2725ab2f8` · fuente `359e0d03` · [CI 41924919000](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41924919000) 2/2 · rollback 559 |
 | 20/30 | **PUBLICADO (100 %)** | **Worker 568** · versión `0d6a43b0-42d8-4013-a963-e59647051c9b` · deployment `e9ff8ff5-4ca3-4e34-930b-c85f17b12db3` · fuente `b066bf9a2` · build `bb52d71f` SUCCESS · [CI 41927694239](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41927694239) 2/2, 130 tests · rollback Worker 564 |
-| 30/30 | PENDIENTE | No desplegado |
+| 24/30 · publicación extraordinaria | **PUBLICADO (100 %)** | **Worker 607** · versión `75e87fcb-e0d5-43e9-a327-4ea988e1735d` · deployment `486f1c07-1b86-46a9-8671-ac279d8249f1` · [CI 41964635771](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41964635771) SUCCESS · rollback Worker **568** · **QA física 72h sigue pendiente** |
+| 30/30 | PENDIENTE | La publicación anticipada 24/30 NO equivale a aceptación física ni cierre de 30/30 |
 
 ## A · BASE ESTABLE Y AISLAMIENTO
 
@@ -209,3 +210,10 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 - **Advertencia de despliegue gradual:** el dominio productivo `workers.dev` y los ficheros React con hash distinto pueden servir HTML de una versión y JS de otra al distribuir porcentajes sin afinidad de versión; por seguridad, **no lanzar un reparto 1/10/50 % sin una solución comprobada de afinidad**. Ver [documentación de afinidad de versiones](https://developers.cloudflare.com/workers/versions-and-deployments/gradual-deployments/version-affinity/). El corte final se evaluará como publicación consistente, con rollback preparado y solo tras #15/#20/#25/#28/#29.
 
 **Decisión vigente:** el candidato es **apto para evaluación técnica de publicación**, pero **NO APROBADO para promocionar** hasta pruebas reales. Contador principal sin alteración: **24/30**. No se modificaron archivos de usuario, Android, CSS, Service Worker ni producción en esta revisión.
+
+
+## Cambio efectivo de producción · Worker 607 publicado por decisión explícita
+
+**05-Nov-2026 04:20:03 UTC:** ante la instrucción expresa de publicar inmediatamente sin esperar dos o tres días, se promovió vía API de Cloudflare la versión Worker **607**, UUID `75e87fcb-e0d5-43e9-a327-4ea988e1735d`, al **100 % del tráfico**. Despliegue `486f1c07-1b86-46a9-8671-ac279d8249f1` confirmado mediante lectura independiente de deployments; Worker **568** quedó como versión anterior para rollback. No se mezclaron porcentajes entre versiones React. **No se modificó Android, la APK 1.1.13, HAVANA NICE V2, ni se eliminó almacenamiento privado.**
+
+**Estado de aceptación:** 24/30; las pruebas físicas #15/#20/#25/#28/#29 NO se han realizado y la aceptación final #30 NO se marca cerrada por despliegue únicamente. Este corte está **publicado bajo riesgo aceptado**, no certificado como estable por pruebas de 72 horas. Vigilar errores de carga y navegación, miniaturas, funcionamiento Offline/Drive, reproducción de video y papelera; si aparece regresión, usar el rollback **568**. Los párrafos previos que dicen «Worker 568 vigente», «607 sin tráfico» o «Lote 02 no publicado» son **registro histórico anterior a esta sección**.
