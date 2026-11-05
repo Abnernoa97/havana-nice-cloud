@@ -127,7 +127,6 @@
 
 .aiModuleActions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
   margin-top: auto;
   padding-top: 13px;

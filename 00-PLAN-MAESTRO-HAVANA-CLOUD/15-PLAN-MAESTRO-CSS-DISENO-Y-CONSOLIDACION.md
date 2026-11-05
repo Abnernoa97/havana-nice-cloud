@@ -392,3 +392,8 @@ Prueba añadida a `tests/css-source-order.test.mjs`; la reconstrucción históri
 
 - `media/details.css`: el primer `.mediaDetailsSheet` conserva `overflow-y:auto`; se retiran cinco declaraciones de geometría anuladas por la regla posterior del mismo selector (ancho, altura máxima, margen, padding y radio). El primer `.mediaDetailsBackdrop` conserva `justify-content:center!important`, mientras que `align-items:end!important` y `padding:0!important` dejan de repetirse porque `place-items:center!important` y `padding:18px!important` posteriores deciden la geometría final.
 - Prueba histórica reconstruye estas declaraciones **solo en memoria**; Chromium sintético comprobará scrolling, radio, padding y grid del modal en móvil y escritorio. Sin alterar JS, Android, Google Drive, Offline, Service Worker ni la versión pública 648. Pendiente CI y QA física: CSS 50/60.
+
+## Lote CSS 027 · AI módulo de acciones con una sola cuadrícula efectiva (05-Nov-2026)
+
+- `ai/quality-and-controls.css`: retirada `grid-template-columns:minmax(0,1fr) auto` de la primera regla `.aiModuleActions`. Una regla posterior del mismo ámbito y selector establece `grid-template-columns:1fr!important` y siempre ganaba. Se conservan `display:grid`, espaciado, estados, `:focus-visible` y botón de análisis.
+- Fuente histórica reconstruida solo en pruebas; inventario exige bloques complementarios, Chromium comprueba una columna real. No tocar lógica IA, React, Worker, Android, Offline o Drive. CSS **50/60** hasta QA real; publicar según grupos de 10 y CI.

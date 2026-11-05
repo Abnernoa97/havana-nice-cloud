@@ -145,6 +145,16 @@ function historicalDriveErrorColor(source) {
   return source.replace(now, old);
 }
 
+
+function historicalAiModuleGrid(source) {
+  const before = ".aiModuleActions {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  gap: 6px;\n  margin-top: auto;";
+  const after = ".aiModuleActions {\n  display: grid;\n  gap: 6px;\n  margin-top: auto;";
+  assert.equal(source.split(after).length, 2, 'Only one superseded AI grid-track declaration');
+  return source.replace(after, before);
+}
+// The old module grid value was always overridden by 1fr !important later
+// in the same file and scope. Recreate it only for the old approved CSS hash.
+
 // Audit-only historical source, not bundled into application CSS.
 // The old <=520px overrides were fully superseded by the later <=600px rules.
 function reconstructApprovedGalaxyProportions() {
@@ -483,6 +493,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     if (path === 'src/styles/media/gallery-viewer.css') segment = historicViewerZoomSources(segment);
     if (path === 'src/styles/media/details.css') segment = historicalMediaDetailsFallbacks(segment);
     if (path === 'src/styles/drive/setup.css') segment = historicalDriveErrorColor(segment);
+    if (path === aiFeatureSegments[0]) segment = historicalAiModuleGrid(segment);
     for (const edit of removedFeatureSelectorEdits.filter((item) => item.path === path)) {
       assert.equal(segment.slice(edit.offset, edit.offset + edit.after.length), edit.after);
       assert.equal(segment.slice(edit.offset + edit.after.length, edit.offset + edit.after.length + edit.postAnchor.length), edit.postAnchor);
@@ -1016,6 +1027,7 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
   for (const pkg of packages) {
     const actual = pkg.files.map(p => restorePreTokenStyles(p,
       p === 'src/styles/media/details.css' ? historicalMediaDetailsFallbacks(read(p)) :
+      p === 'src/styles/ai/quality-and-controls.css' ? historicalAiModuleGrid(read(p)) :
       p === 'src/styles/media/swipe-viewer.css' ? historicMobileViewerFallbacks(historicViewerScrollAndFit(read(p))) :
       p === 'src/styles/gallery/core.css' ? historicMediaPreviewOverflow(read(p)) :
       p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() :

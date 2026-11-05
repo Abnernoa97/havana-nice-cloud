@@ -67,7 +67,7 @@ function sampleHTML() {
   <button type="button" class="galaxyAccountRenewAccess">Renew access</button>
   <div class="trashPermanentBackdrop"><div class="trashPermanentSheet">Delete?</div></div>
   <div class="hnOfflineCard"><div class="hnOfflineNumbers"><div><b>128</b><small>Photos</small></div></div></div>
-  <div class="aiCenterScreen" style="position:static"><div class="aiOverviewCard">AI</div></div>
+  <div class="aiCenterScreen" style="position:static"><div class="aiOverviewCard">AI</div><div class="aiModuleActions" id="qa-ai-actions"><button class="aiModuleAnalyze" type="button">Analyze</button></div></div>
 </div>
 <div class="mediaViewerScreen" id="qa-hidden-viewer" aria-hidden="true">
   <button type="button" class="viewerClose">Close</button>
@@ -221,6 +221,7 @@ function sampleHTML() {
     trashPermanentRadius: cssValue('.trashPermanentSheet', 'borderTopLeftRadius'),
     offlineCardDisplay: cssValue('.hnOfflineCard', 'display'),
     offlineCardRadius: cssValue('.hnOfflineCard', 'borderTopLeftRadius'),
+    aiModuleActionColumns: cssValue('#qa-ai-actions', 'gridTemplateColumns'),
     aiCardRadius: cssValue('.aiOverviewCard', 'borderTopLeftRadius'),
     aiCardBackground: cssValue('.aiOverviewCard', 'backgroundColor'),
     listColumns: cssValue('.contentCollection.view-large', 'gridTemplateColumns'),
@@ -339,6 +340,7 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.offlineCardDisplay, 'grid', name + ': Smart Offline Sync card');
   assert.equal(actual.offlineCardRadius, '20px', name + ': offline card shape');
   assert.equal(actual.aiCardRadius, width <= 520 ? '24px' : '26px', name + ': AI responsive card shape');
+  assert.equal(actual.aiModuleActionColumns.split(' ').length, 1, name + ': AI module uses one single effective 1fr track');
   assert.equal(actual.aiCardBackground, 'rgb(255, 255, 255)', name + ': AI card surface');
   assert.ok(Number.isFinite(actual.syntheticStyleAndLayoutMs) && actual.syntheticStyleAndLayoutMs >= 0,
     name + ': measurable style/layout diagnostic with no performance claim');

@@ -93,3 +93,12 @@ test('CSS: Drive error has one effective color owner, obsolete gray fallback rem
   assert.equal(drive.status, 'complementary');
   assert.deepEqual(drive.repeatedProperties, []);
 });
+
+test('CSS: AI module grid uses one effective important column owner', () => {
+  const report = auditCssSources();
+  const row = report.withinFileSelectorRepetitions.find(x =>
+    x.file === 'src/styles/ai/quality-and-controls.css' && x.selector === '.aiModuleActions' && !x.scope);
+  assert.ok(row, 'AI module actions has its structural and important layout rules');
+  assert.equal(row.status, 'complementary');
+  assert.deepEqual(row.repeatedProperties, []);
+});
