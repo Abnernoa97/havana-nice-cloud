@@ -49,4 +49,3 @@ export async function runLogin(password: string, {
     setAuth({ configured: true, authenticated: true });
     await loadPrivateData();
 }
-}

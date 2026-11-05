@@ -38,4 +38,3 @@ export async function runRefreshStorageQuotas(force: boolean, {
       quotaRefreshInFlightRef.current = false;
     }
 }
-}
