@@ -716,9 +716,13 @@ test('single Offline state owner keeps opt-in, abort, catalog receipt and persis
 
 test('one Drive HTTP page client preserves request and retry contract without a second engine', () => {
   const request = read('src/features/drive/fetchSyncPage.ts');
-  assert.match(main, /from '\.\.\/features\/drive\/fetchSyncPage'/);
-  assert.equal((main.match(/fetchDriveSyncPage\(/g) || []).length, 1,
-    'Only the existing sync coordinator calls the Drive page client');
+  const coordinator = read('src/features/drive/runDriveSync.ts');
+  assert.match(main, /from '\.\.\/features\/drive\/runDriveSync'/);
+  assert.match(coordinator, /from '\.\/fetchSyncPage'/);
+  assert.equal((main.match(/fetchDriveSyncPage\(/g) || []).length, 0);
+  assert.equal((coordinator.match(/fetchDriveSyncPage\(/g) || []).length, 1,
+    'Only the single Drive coordinator calls the page client');
+  assert.equal((main.match(/runDriveSync\(accountIds, automatic, \{/g) || []).length, 1);
   assert.doesNotMatch(main, /async function fetchDriveSyncPage\(/);
   assert.match(request, /export async function fetchDriveSyncPage\(/);
   for (const contract of [
@@ -732,4 +736,21 @@ test('one Drive HTTP page client preserves request and retry contract without a 
     "window.clearTimeout(timeout)",
   ]) assert(request.includes(contract), 'Drive page contract changed: ' + contract);
   assert.doesNotMatch(request, /\/api\/google\/accounts\/refresh|\/api\/oauth|deleteMedia|indexedDB|caches\./);
+});
+
+test('full Drive synchronization owns page loop and automatic/manual guards in one feature', () => {
+  const drive = read('src/features/drive/runDriveSync.ts');
+  assert.match(drive, /export async function runDriveSync\(/);
+  assert.match(drive, /privateDataReadVersionRef\.current \+= 1/);
+  assert.match(drive, /driveSyncInFlightRef\.current = true/);
+  assert.match(drive, /driveSyncInFlightRef\.current = false/);
+  assert.match(drive, /driveSyncAutomaticRef\.current = false/);
+  assert.match(drive, /await loadPrivateData\(\)/);
+  assert.match(drive, /hn-cloud-drive-last-full-sync-v1/);
+  assert.match(drive, /AUTO_PAUSED/);
+  assert.match(drive, /if \(!eligible\.length && automatic\) return/);
+  assert.match(drive, /pageToken = data\.done \? null/);
+  assert.match(drive, /if \(\(!automatic && pageNumber === 1\) \|\| data\.done\)/);
+  assert.doesNotMatch(main, /\bconst runId = crypto\.randomUUID\(\)/);
+  assert.doesNotMatch(drive, /indexedDB|caches\.|deleteMedia\(|clearAllOfflineData\(/);
 });
