@@ -43,10 +43,9 @@ assert.equal(canStartAutomaticOfflineSync({...baseline,driveSyncBusy:true}),fals
 assert.equal(canStartAutomaticOfflineSync({...baseline,driveSyncBusy:false,lastAttemptAt:prior}),true);
 
 const source=readFileSync('src/app/App.tsx','utf8');
-const driveStart=source.indexOf('async function syncGoogleDrives(accountIds?: string[], automatic = false)');
-const driveEnd=source.indexOf('// Foreground-only: establish',driveStart);
-assert(driveStart>=0 && driveEnd>driveStart);
-const drive=source.slice(driveStart,driveEnd);
+const drive=readFileSync('src/features/drive/runDriveSync.ts','utf8');
+assert(source.includes('runDriveSync(accountIds, automatic, {'), 'App retains one Drive coordinator call');
+assert(drive.includes('export async function runDriveSync('), 'one Drive feature owns the full sync loop');
 assert(drive.includes('automatic && (semanticIndexingRef.current || aiPanelOpenRef.current || offlineSyncActiveRef.current)'),
   'automatic Drive must not begin during active offline photo preparation');
 assert(drive.includes('if (!automatic)'),
