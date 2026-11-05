@@ -707,11 +707,13 @@ test('Unused AI/Drive selector cleanup keeps dynamic album cover CSS classes int
 test('Dock z-index has one CSS owner, preserving its historic computed layer', () => {
   const owner = read('src/styles/gallery/unified-library.css');
   const interactions = read('src/styles/gallery/interactions.css');
-  assert.match(owner, /\\.bottomDock \\{[^}]*z-index: 40;/);
-  assert.doesNotMatch(interactions, /(?:^|\\n)\\.bottomDock \\{/);
-  assert.match(historicDuplicateDockRule(interactions), /\\.bottomDock \\{\\n  z-index: 40;\\n\\}/);
+  assert.ok(owner.includes('.bottomDock {\n  position: fixed;\n  left: 50%;\n  bottom: 0;\n  z-index: 40;'),
+    'The structural dock owns z-index 40');
+  assert.ok(!interactions.includes('\n.bottomDock {\n'),
+    'The interactions sheet must not repeat the dock structural block');
+  assert.ok(historicDuplicateDockRule(interactions).includes('\n.bottomDock {\n  z-index: 40;\n}\n'),
+    'The historical digest reconstructs the old duplicate only in test memory');
 });
-
 test('Plus menu and gallery view menu use one canonical block only for identical button declarations', () => {
   const source = read('src/styles/gallery/interactions.css');
   assert.equal(source.split('.fabMenu button,\n.galleryViewMenu button {').length, 2);
