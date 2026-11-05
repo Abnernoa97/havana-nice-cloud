@@ -754,7 +754,7 @@ test('single Offline state owner keeps opt-in, abort, catalog receipt and persis
   assert.match(coordinator, /const liveItems = await loadPrivateData\(\)/);
   assert.match(coordinator, /const isCurrentSyncCatalog = \(\) =>/);
   assert.match(coordinator, /await pruneOfflineFiles\(liveItems, isCurrentSyncCatalog\)/);
-  assert.match(coordinator, /runOfflinePhotoSync\(liveItems, setOfflineSyncDetail, controller.signal\)/);
+  assert.match(coordinator, /runOfflinePhotoSync\(liveItems, setOfflineSyncDetail, controller.signal, verifiedPreflight\)/);
   assert.doesNotMatch(main, /const result = await runOfflinePhotoSync\(/);
 });
 

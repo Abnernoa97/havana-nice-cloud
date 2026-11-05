@@ -57,3 +57,15 @@ test('prewarming is only a read-only local scan, and cannot publish private valu
   assert.match(prewarm, /readOfflineCopyInventory\(\)/);
   assert.match(owner, /if \(offlineCopyInventoryRef\.current === promise\)/);
 });
+
+test('automatic sync reuses one verified physical inventory for skip decision and writer', () => {
+  const coordinator = read('src/features/offline/runPhotoSync.ts');
+  assert.match(coordinator, /const \[settings, inventory\] = await Promise\.all\(\[/);
+  assert.match(coordinator, /offlineProgressFromInventory\(liveItems, settings, inventory\)/);
+  assert.match(coordinator, /runOfflinePhotoSync\(liveItems, setOfflineSyncDetail, controller\.signal, verifiedPreflight\)/);
+  assert.doesNotMatch(coordinator, /offlineProgress\(liveItems\)/);
+  const sync = engine.slice(engine.indexOf('export async function runOfflinePhotoSync('));
+  assert.match(sync, /verifiedPreflight \? Promise\.resolve\(verifiedPreflight\.inventory\) : readOfflineCopyInventory\(\)/);
+  assert.match(sync, /const entries = new Map\(inventory\.all\.map/);
+  assert.match(sync, /isPreparedOfflineReceipt\(task\.item, task\.kind, receipt, cachedUrls, location\.href\)/);
+});

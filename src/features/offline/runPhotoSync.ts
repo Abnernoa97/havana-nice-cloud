@@ -1,7 +1,8 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { MediaRecord } from '../../services/media-types';
 import type { OfflineProgress, OfflineSyncProgress } from './engine';
-import { canAutoSyncOnWifi, offlineProgress, pruneOfflineFiles, runOfflinePhotoSync } from './engine';
+import { canAutoSyncOnWifi, offlineSettings, readOfflineCopyInventory,
+  offlineProgressFromInventory, pruneOfflineFiles, runOfflinePhotoSync } from './engine';
 import { canSkipPreparedAutoPhotoSync } from './guard';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
 
@@ -91,21 +92,28 @@ export async function runPhotoSync(
       // catalog read. Never start bulk local preparation against that moving
       // catalog. The next idle foreground attempt will try again.
       if (automatic && driveSyncInFlightRef.current) return;
+      let verifiedPreflight: {
+        settings: Awaited<ReturnType<typeof offlineSettings>>;
+        inventory: Awaited<ReturnType<typeof readOfflineCopyInventory>>;
+      } | undefined;
       if (automatic) {
-        // The authoritative online catalog has just been checked. Before
-        // repeating thousands of per-photo tasks, cheaply verify receipts,
-        // exact versions and Cache Storage existence using the existing
-        // offlineProgress reader. NO network/media downloads occur here.
-        // Missing, evicted, stale or unreadable local state falls through
-        // to the unchanged recovery/synchronization engine.
-        const currentLocal = await offlineProgress(liveItems).catch(() => null);
+        // One canonical physical receipt/cache scan for BOTH the auto-skip
+        // decision and the actual writer. The identity/version/byte validator
+        // remains offlineProgressFromInventory, never a stored display count.
+        // On read failure, the writer attempts one independent real scan.
+        try {
+          const [settings, inventory] = await Promise.all([
+            offlineSettings(), readOfflineCopyInventory(),
+          ]);
+          verifiedPreflight = {settings, inventory};
+          if (canSkipPreparedAutoPhotoSync(offlineProgressFromInventory(liveItems, settings, inventory))) {
+            recordDiagnosticAction('offlineAutoSyncSkippedReady');
+            return;
+          }
+        } catch { verifiedPreflight = undefined; }
         if (controller.signal.aborted) return;
-        if (currentLocal && canSkipPreparedAutoPhotoSync(currentLocal)) {
-          recordDiagnosticAction('offlineAutoSyncSkippedReady');
-          return;
-        }
       }
-      const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal);
+      const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal, verifiedPreflight);
       const isCurrentSyncCatalog = () =>
         !controller.signal.aborted && privateDataReadVersionRef.current === syncCatalogVersion;
       // Only a fully downloaded and still-current catalog may complete the

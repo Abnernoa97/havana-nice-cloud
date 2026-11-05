@@ -518,13 +518,23 @@ export async function runOfflinePhotoSync(
   items: OfflineMedia[],
   onProgress: (progress: OfflineSyncProgress) => void,
   signal: AbortSignal,
+  verifiedPreflight?: {
+    settings: OfflineSettings & {lastSyncedAt: string | null};
+    inventory: OfflineCopyInventory;
+  },
 ): Promise<{ completed: boolean; errors: number; outOfSpace?: boolean }> {
-  const settings = await offlineSettings();
+  // Auto sync just verified these exact physical receipts/cache keys before
+  // deciding to download. Reuse that scan instead of enumerating thousands of
+  // Cache Storage entries twice. Manual sync still reads physically once.
+  const [settings, inventory, cache] = await Promise.all([
+    verifiedPreflight ? Promise.resolve(verifiedPreflight.settings) : offlineSettings(),
+    verifiedPreflight ? Promise.resolve(verifiedPreflight.inventory) : readOfflineCopyInventory(),
+    caches.open(CACHE),
+  ]);
   if (!settings.enabled) throw Error('Activa primero la biblioteca sin conexión');
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
-  const cache = await caches.open(CACHE);
-  const cachedUrls = new Set((await cache.keys()).map(request=>request.url));
-  const entries = new Map((await allEntries()).map(x=>[x.id,x]));
+  const {cachedUrls} = inventory;
+  const entries = new Map(inventory.all.map(x=>[x.id,x]));
   // Start with every thumbnail so the WHOLE gallery becomes useful first.
   const tasks = (['thumbnail','preview'] as const).flatMap(kind => photos.map(item => ({ item, kind })));
   // Browser eviction can remove image bodies while leaving IndexedDB receipts.
