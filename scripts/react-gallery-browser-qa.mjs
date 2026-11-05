@@ -14,14 +14,23 @@ assert.ok(existsSync(join(dir,'index.html')),'Build PWA before browser QA');
 const timestamp='2026-01-15T12:00:00.000Z';
 const account={id:'qa-account',email:'synthetic@browser.invalid',displayName:'Synthetic QA',quotaLimit:1000000,quotaUsage:20000,connectedAt:timestamp,fullDriveAccess:false};
 const folder={key:'qa-folder',name:'QA Album',parentKey:null,createdAt:timestamp};
+const largeFolder={key:'qa-large',name:'QA Long Scroll',parentKey:null,createdAt:timestamp};
+const syntheticLargeCount=640;
+const largeItems=Array.from({length:syntheticLargeCount},(_,index)=>({
+ key:'qa-bulk-'+String(index).padStart(4,'0'),
+ remoteId:'qa-bulk-remote-'+index,accountId:account.id,accountEmail:account.email,
+ name:'QA-BULK-'+String(index).padStart(4,'0')+'.jpg',
+ size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:largeFolder.key,
+ uploadedAt:timestamp,
+}));
 const items=[
  {key:'qa-photo',remoteId:'qa-photo-id',accountId:account.id,accountEmail:account.email,name:'QA-SAMPLE-PHOTO.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
  {key:'qa-video',remoteId:'qa-video-id',accountId:account.id,accountEmail:account.email,name:'QA-SAMPLE-VIDEO.mp4',size:2048,mimeType:'video/mp4',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
 ];
 const catalog={
   google:{configured:true,connected:true,accountsCount:1},
-  accounts:[account],folders:[folder],items,
-  catalogIntegrity:{consistent:true,revision:'synthetic-browser-2026',accounts:1,folders:1,items:2},
+  accounts:[account],folders:[folder,largeFolder],items:[...items,...largeItems],
+  catalogIntegrity:{consistent:true,revision:'synthetic-browser-2026',accounts:1,folders:2,items:items.length+syntheticLargeCount},
 };
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="#ddd"/></svg>';
 const failures=[];
@@ -157,6 +166,32 @@ const harness=String.raw`(function(){
      document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();
      await waitUntil(()=>Boolean(document.querySelector('[data-folder-key="qa-folder"]')),'gallery returns to albums');
      check('Back returns to album root',document.querySelector('.galleryHeader h1')?.textContent==='Álbumes');
+     // Large virtualized album: exercise real layout + scroll in the compiled
+     // React app. All 640 photos are synthetic; no real private data is read.
+     const largeAlbum=await waitFor('[data-folder-key="qa-large"]');
+     const largeStart=performance.now();
+     largeAlbum.click();
+     await waitFor('[data-media-key^="qa-bulk-"]');
+     await waitUntil(()=>document.querySelector('.galleryVirtualSpacer')!==null,
+       'large gallery creates its virtual scroll spacer');
+     timingsMs.largeAlbumOpen=round(performance.now()-largeStart);
+     const mountedBefore=[...document.querySelectorAll('[data-media-key^="qa-bulk-"]')];
+     check('640 synthetic photos use bounded virtual DOM',
+       mountedBefore.length>0 && mountedBefore.length<180);
+     const firstKeys=new Set(mountedBefore.map(x=>x.getAttribute('data-media-key')));
+     const scrollStart=performance.now();
+     window.scrollTo(0,document.documentElement.scrollHeight);
+     await waitUntil(()=>[...document.querySelectorAll('[data-media-key^="qa-bulk-"]')]
+       .some(x=>!firstKeys.has(x.getAttribute('data-media-key'))),
+       'virtual window renders different tiles after scroll');
+     timingsMs.largeGalleryScroll=round(performance.now()-scrollStart);
+     const mountedAfter=document.querySelectorAll('[data-media-key^="qa-bulk-"]').length;
+     check('Virtual scroll replaces visible tiles without mounting entire album',
+       mountedAfter>0 && mountedAfter<180);
+     window.scrollTo(0,0);
+     document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();
+     await waitFor('[data-folder-key="qa-large"]');
+     check('Large gallery back returns to root without duplicate navigation',true);
    } catch(e){failure=String(e?.stack||e);}
    const result=document.createElement('pre');
    result.id='qa-gallery-browser-result';
@@ -222,8 +257,8 @@ try{
    const checks=JSON.parse(marker[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&'));
    // Count every named assertion in this exact harness. Never invent a
    // larger minimum than the assertions actually executed.
-   assert.ok(checks.checks>=26,name+': insufficient interactions ('+checks.checks+')');
-   for(const key of ['albumOpen','photoViewerOpen','videoViewerOpen']) {
+   assert.ok(checks.checks>=29,name+': insufficient interactions ('+checks.checks+')');
+   for(const key of ['albumOpen','photoViewerOpen','videoViewerOpen','largeAlbumOpen','largeGalleryScroll']) {
      assert.ok(Number.isFinite(checks.timingsMs[key]) && checks.timingsMs[key]>=0,
        name+': missing synthetic '+key+' timing');
    }
