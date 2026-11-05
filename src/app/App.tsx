@@ -1804,18 +1804,10 @@ export default function App() {
     setShowMoveMedia(false);
     setActionMedia(null);
 
-    if (mediaLongPressTimerRef.current !== null) {
-      window.clearTimeout(mediaLongPressTimerRef.current);
-      mediaLongPressTimerRef.current = null;
-    }
-    mediaLongPressStartRef.current = null;
+    clearMediaLongPress();
     suppressMediaClickRef.current = null;
 
-    if (folderLongPressTimerRef.current !== null) {
-      window.clearTimeout(folderLongPressTimerRef.current);
-      folderLongPressTimerRef.current = null;
-    }
-    folderLongPressStartRef.current = null;
+    clearFolderLongPress();
     suppressFolderClickRef.current = null;
     setFolderAction(null);
     setFolderActionMode('details');
