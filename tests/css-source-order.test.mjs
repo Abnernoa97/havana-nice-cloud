@@ -156,10 +156,10 @@ function historicalDriveManualStep(source) {
 function historicOfflineDisclaimer(css) {
   const current = ".hnOfflineHeading small, .hnOfflineMeta,\n.hnOfflineIntro { font-size: 12px; line-height: 1.5; color: #788798; }";
   const former = ".hnOfflineHeading small, .hnOfflineMeta, .hnOfflineDisclaimer,\n.hnOfflineIntro { font-size: 12px; line-height: 1.5; color: #788798; }";
-  const beforeNote = ".hnOfflineNote { margin: 0; color: #2e668e; font-size: 12px; line-height: 1.45; }\\n";
+  const beforeNote = ".hnOfflineNote { margin: 0; color: #2e668e; font-size: 12px; line-height: 1.45; }\n";
   assert.equal(css.split(current).length, 2, 'One Offline meta/help shared selector');
   assert.equal(css.split(beforeNote).length, 2, 'One Offline status note selector');
-  assert.doesNotMatch(css, /\\.hnOfflineDisclaimer/);
+  assert.doesNotMatch(css, /\.hnOfflineDisclaimer/);
   return css.replace(current, former).replace(beforeNote, beforeNote + ".hnOfflineDisclaimer { display: block; }\n");
 }
 
