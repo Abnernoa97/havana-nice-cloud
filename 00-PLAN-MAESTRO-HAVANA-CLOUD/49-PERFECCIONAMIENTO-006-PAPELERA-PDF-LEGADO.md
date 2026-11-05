@@ -23,4 +23,6 @@
 
 Después de publicar el grupo de diez mejoras, probar **únicamente** `menu_pirris.pdf`. Si falla, copiar o fotografiar el mensaje persistente de Papelera. Ese código permitirá actuar sobre el vínculo o permiso concreto sin purgar un registro a ciegas. Si funciona, confirmar que el servidor devolvió éxito y que no reaparece al recargar.
 
-**Estado:** mejora **006/010**. Código en `main`, técnicamente en proceso de validación; **sin despliegue** hasta llegar a 10 mejoras verificadas. Versión pública sigue siendo Worker 648.
+**Validación técnica:** [GitHub Actions 42107286892](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42107286892), **2/2 SUCCESS**: TypeScript, compilación de PWA/Worker sin desplegar, regresiones de Papelera, confirmación/rollback, contrato de protección de Worker, navegador Chrome y suite extendida de Offline/Cache/Drive/cuotas. La aprobación de la nueva huella exacta de Worker es solo para dos códigos descriptivos HTTP y la auditoría comprueba que DELETE 404 mantiene el comportamiento aprobado. **No es evidencia de haber procesado el PDF real.**
+
+**Estado:** mejora **006/010** verificada técnicamente en `main`, **sin despliegue** hasta llegar a 10 mejoras verificadas. La causa exacta del fallo en el registro privado sigue pendiente del código que devolverá Google después de la publicación. Versión pública sigue siendo Worker 648.
