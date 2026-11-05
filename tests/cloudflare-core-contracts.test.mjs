@@ -82,6 +82,7 @@ test('private Cloudflare usage panel stays authenticated and keeps secrets serve
 
 const main = readFileSync('src/app/App.tsx', 'utf8');
 const driveSync = readFileSync('src/features/drive/runDriveSync.ts', 'utf8');
+const photoSync = readFileSync('src/features/offline/runPhotoSync.ts', 'utf8');
 const semantic = readFileSync('src/features/ai/SemanticSearch.tsx', 'utf8');
 const visualWorker = readFileSync('src/features/ai/semantic-search.worker.ts', 'utf8');
 const diagnostics = readFileSync('src/features/profile/UnifiedCloudDiagnostics.tsx', 'utf8');
@@ -138,10 +139,11 @@ test('Drive sync preserves manually organized folders, photos and authoritative 
 test('gallery diagnostics remain local, explicit and available in the private panel', () => {
   assert(main.includes('useEffect(() => observeGalleryMediaResources(), []);'));
   assert(main.includes('useEffect(() => installCloudDiagnostics(), [])'));
-  for (const action of ['openVideoNative', 'offlineSyncStart', 'viewerSwipe']) {
+  for (const action of ['openVideoNative', 'viewerSwipe']) {
     assert(main.includes("recordDiagnosticAction('" + action + "')"));
   }
   assert(driveSync.includes("recordDiagnosticAction('driveSyncStart')"));
+  assert(photoSync.includes("recordDiagnosticAction('offlineSyncStart')"));
   for (const event of [
     'bootstrapNotModified', 'bootstrapFullResponse', 'bootstrapWithoutEtag', 'bootstrapFailed',
   ]) assert(main.includes("recordCloudActivity('" + event + "')"));
