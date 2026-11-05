@@ -1,7 +1,7 @@
 # HAVANA CLUB / HAVANA CLOUD — TABLERO VISUAL DE AUDITORÍA Y DEPURACIÓN
 
 **Fecha de apertura:** 2026-11-04 · **Repositorio:** `Abnernoa97/havana-nice-cloud` · **Tronco:** `main`.
-**Producción vigente 05-Nov-2026 06:00:07 UTC:** Cloudflare Worker **614** (100 %), respaldo inmediato **612**; cuarto corte 40/80 del plan específico App.tsx publicado. La QA general de 72 horas no se ha cerrado. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
+**Producción vigente 05-Nov-2026 06:18:07 UTC:** Cloudflare Worker **616** (100 %), respaldo inmediato **614**; quinto corte 50/80 del plan específico App.tsx publicado. La QA general de 72 horas no se ha cerrado. Corte 10/30 fue Worker 564; versión anterior al plan 559. Al abrir era 559 con respaldo 557. Android instalado de referencia 1.1.13. **HAVANA NICE V2 no participa**.
 
 > Este es el ÚNICO tablero de seguimiento de la auditoría general. `00-LEER-PRIMERO.md` es la entrada canónica y enlaza aquí. Los documentos anteriores conservan historia, no crean tableros rivales.
 
@@ -237,3 +237,8 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 ## Publicación posterior del Plan APP · Paquete D 40/80
 
 **05-Nov-2026 06:00:07 UTC:** Worker **614** al 100 %, version ID `0310ba96-488f-4830-a796-c2d0def41bfe`, deployment `4340016f-ce72-42ee-bc7b-24a35b6e09dc`, respaldo **612**. [CI 41977324516](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41977324516) 2/2 SUCCESS, 158 pruebas PWA y 131 extendidas; build Cloudflare SUCCESS del código `b0368645ab2fe77b85b558a25fb928408bc86a81`. Un único popstate, reglas puras de historia, pellizco en hook, umbrales comunes y proyecciones optimistas de carpetas. `App.tsx` 6,098 → **5,753**. QA real Android/iPhone y retención Offline todavía sin certificar; tablero general **24/30**, no cambia con esta publicación.
+
+
+## Publicación del Plan APP · Paquete E 50/80
+
+**05-Nov-2026 06:18:07 UTC:** Worker **616** al 100 %, versión `c0da90e2-fd5b-4349-a1a9-e73fdece333a`, deployment `e062c630-b7c7-4fac-98c9-70e81de6064c`, respaldo **614**. [CI 41979635855](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41979635855) 2/2 SUCCESS, 171/171 PWA + 131/131 extendidas. Código ejecutable `2cb2c4a78b50017af4ff729bd10c7fd19d4e1ee3`, build Cloudflare `aaab2470-3160-4245-aa1e-e121e18670e4` SUCCESS. `App.tsx` ahora tiene **5,446** líneas (−652 desde el inicio): el único motor web de subida, cálculo de progreso, descarga nativa/web y selectores reversibles de movimiento están en `features/media`, sin alterar backend, Drive, Offline ni Android. Contador de auditoría general **24/30** intacto; QA de dispositivos y retención Offline no certificada.

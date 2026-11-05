@@ -1,9 +1,9 @@
 # HAVANA CLOUD · PLAN MAESTRO EXCLUSIVO `src/app/App.tsx` — 80 pasos / 8 publicaciones
 
 **Fecha:** 05-Nov-2026. **Repositorio:** `Abnernoa97/havana-nice-cloud`. **Rama de trabajo y único código de aplicación:** `main`.
-**Referencia inicial de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Fuente validada del corte A:** `59aa4651e9371497cf84df9f43182b00e5cc6134`. **Producción actual:** Worker **614** al 100 % (publicado 2026-11-05 06:00:07 UTC), rollback Worker **612**. Código ejecutable del paquete D: `b0368645ab2fe77b85b558a25fb928408bc86a81`, ajuste exclusivo de pruebas en `f2ba71f30231f6b8891e725c65b77f1a2a1193b8`; Android instalado **1.1.13** NO se modifica.
+**Referencia inicial de código:** `6eb537fb48d3138202b8c33a4fd72017557164be`. **Fuente validada del corte A:** `59aa4651e9371497cf84df9f43182b00e5cc6134`. **Producción actual:** Worker **616** al 100 % (publicado 2026-11-05 06:18:07 UTC), rollback Worker **614**. Código ejecutable del paquete E: `2cb2c4a78b50017af4ff729bd10c7fd19d4e1ee3`; CI final 171+131 del commit de pruebas `6e5d1d9354c71a847ec3d65a5e4755cfa36b67e9`. Android instalado **1.1.13** NO se modifica.
 
-> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `40/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
+> **Alcance estricto:** este plan es una ejecución técnica dependiente del [tablero de auditoría general](40-TABLERO-AUDITORIA-GENERAL.md) y del [contrato de arquitectura React](../src/ARCHITECTURE.md), **no un segundo proyecto ni una nueva app**. El contador `50/80` es exclusivo de esta nueva etapa: no altera el `24/30` general ni el `50/60` de React previo. No contar planificación como depuración realizada.
 
 ## 1. Radiografía comprobada del archivo original
 
@@ -64,7 +64,7 @@ src/
 
 ## 4. Checklist único de esta etapa
 
-**Estado actualizado:** **40/80 · Paquetes A, B, C y D publicados**. Paquete E pendiente de iniciar. La auditoría general sigue en 24/30 y la QA física de Offline 72 horas continúa pendiente.
+**Estado actualizado:** **50/80 · Paquetes A, B, C, D y E publicados**. Paquete F pendiente de iniciar. La auditoría general sigue en 24/30 y la QA física de Offline 72 horas continúa pendiente.
 
 ### Paquete A · 01–10 — A · Mapa exacto y primeras extracciones seguras
 
@@ -136,20 +136,20 @@ src/
 
 ### Paquete E · 41–50 — E · Subidas, descargas y mutaciones
 
-**Zona de intervención:** App aprox. 2140–2448, 3446–3542 y 3751–3850. **Estado:** 0/10; NO PUBLICADO (nuevo plan).
+**Zona de intervención:** App aprox. 2140–2448, 3446–3542 y 3751–3850. **Estado:** **10/10 · PUBLICADO Worker 616**, [CI 41979635855](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41979635855) 2/2 SUCCESS, respaldo 614.
 
-- [ ] **41.** Mapear uploadFiles: validaciones, límites, progreso, cancelación, tiempos, reintentos y dependencias de cuentas.
-- [ ] **42.** Separar las validaciones puras de subida y nombres a un módulo de features/media, reutilizando media-utilities cuando corresponda.
-- [ ] **43.** Extraer el cálculo de progreso agregado sin nuevos timers ni pérdida de actualizaciones visibles.
-- [ ] **44.** Separar coordinador de carga por archivo del componente, conservando los mismos endpoints, lotes, reintentos y subida nativa.
-- [ ] **45.** Consolidar gestión de errores y abortos sin cambios en semántica de un archivo parcialmente subido.
-- [ ] **46.** Extraer utilidades de descargas y selección sin hacer llamadas a Drive innecesarias ni modificar permisos.
-- [ ] **47.** Separar el flujo mover medios y validación de carpetas de la vista, conservando bloqueo Offline y rollback.
-- [ ] **48.** Unificar transporte de mutaciones realmente idénticas por mutation-client; conservar políticas de borrado/restauración separadas.
-- [ ] **49.** Probar tamaños extremos, mezcla foto/video, fallo de red, reintento, sesión vencida y duplicación de clics con datos ficticios.
-- [ ] **50.** CI+smoke de subir/descargar/mover/abortos; PUBLICAR CORTE 50/80 tras garantías de Drive/Offline.
+- [x] **41.** Mapear uploadFiles: validaciones, límites, progreso, cancelación, tiempos, reintentos y dependencias de cuentas.
+- [x] **42.** Trasladar a `features/media/upload-math.ts` reglas puras de tamaño de bloque y concurrencia; preservar el envío original del nombre, MIME y carpeta sin inventar nuevas restricciones de archivo ni cambiar `media-utilities`.
+- [x] **43.** Extraer las cuentas puras de bytes y porcentaje a `upload-math.ts`, dejando en el mismo único coordinador `updateOverallProgress`, sus mensajes, referencias y secuencia de progreso.
+- [x] **44.** Trasladar el coordinador completo de subida web por archivo y lote a `features/media/runWebUploadBatch.ts`, dejando en App solo la puerta Offline, control de subida activa, comprobación de cuentas y llamada. **Subida nativa Android no se mueve**.
+- [x] **45.** Conservar cuatro intentos de fragmentos, AbortController 60s, reintento lineal, reanudación por offset, registro final y mensajes de error; probar HTTP 401/413, fragmento 503 y registro remoto agotado sin éxito falso. No se introduce una segunda cola ni nuevo AbortController global.
+- [x] **46.** Extraer a `features/media/runMediaDownloads.ts` la elección nativa Android / fallback web y el escalonado 180ms; App mantiene acción visual y borrado de selección; sin petición adicional a Drive.
+- [x] **47.** Extraer solo `previewMediaMove` y `reconcileMediaRecords` a `features/media/media-move.ts`; App conserva el bloqueo Offline, la autorización, el POST, los mensajes, la navegación y rollback originales. No introducir un coordinador de movimiento paralelo.
+- [x] **48.** Verificar y reutilizar `services/mutation-client.ts` existente como único transporte de mover archivos; dejar intactos los controles y políticas propias de papelera, restauración y eliminación definitiva. **Sin nuevo cliente ni endpoints**.
+- [x] **49.** Probar límites de fragmentos y concurrencia foto/video, progreso en bytes, errores HTTP 401/413/503, mismo offset tras reintento, registro exhausto y fallback de descarga con datos sintéticos; comprobar que App conserva la guarda de clic/subida en curso. No se hizo subida real ni prueba con cuentas privadas.
+- [x] **50.** CI+smoke de subir/descargar/mover/abortos; PUBLICAR CORTE 50/80 tras garantías de Drive/Offline.
 
-**Compuerta 50:** evidencia en CI + versión Worker desplegada + rollback o BLOQUEADO con causa. No se da por cerrada antes de tener prueba.
+**Compuerta 50 SUPERADA:** [CI 41979635855](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41979635855), **2/2 SUCCESS**, **171/171 app + 131/131 extendidas**, Chromium 390/1280 px. Cloudflare build `aaab2470-3160-4245-aa1e-e121e18670e4` SUCCESS del código `2cb2c4a78b50017af4ff729bd10c7fd19d4e1ee3`; versión **Worker 616** UUID `c0da90e2-fd5b-4349-a1a9-e73fdece333a` deployment `e062c630-b7c7-4fac-98c9-70e81de6064c`, **100 %**, rollback **614**. Cambios posteriores de GitHub a `2cb2` solo a tests y workflow, comprobados con compare API.
 
 ### Paquete F · 51–60 — F · Papelera, duplicados e inteligencia visual
 
@@ -210,7 +210,7 @@ src/
 | B | 11–20 | **10/10 · PUBLICADO** | Worker **611** al 100 %, [CI 41974640341](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41974640341) 2/2 SUCCESS · rollback **609** |
 | C | 21–30 | **10/10 · PUBLICADO** | Worker **612** al 100 %, [CI 41975922628](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41975922628), 2/2 SUCCESS · rollback **611** |
 | D | 31–40 | **10/10 · PUBLICADO** | Worker **614** 100 %, [CI 41977324516](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41977324516) 2/2 SUCCESS · rollback **612** |
-| E | 41–50 | **0/10 · PENDIENTE** | — |
+| E | 41–50 | **10/10 · PUBLICADO** | Worker **616** 100 %, [CI 41979635855](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41979635855) SUCCESS, rollback **614** |
 | F | 51–60 | **0/10 · PENDIENTE** | — |
 | G | 61–70 | **0/10 · PENDIENTE** | — |
 | H | 71–80 | **0/10 · PENDIENTE** | — |
@@ -219,7 +219,7 @@ src/
 
 ## 6. Próximo trabajo autorizado
 
-**Paquete E · pasos 41–50**: subidas, descargas, acciones de archivos y transporte de mutaciones. Mantener el único backend y no alterar la subida Android 1.1.13. Publicar siguiente paquete tras CI completa, conservando Worker 614 como respaldo.
+**Paquete F · pasos 51–60**: papelera, duplicados y procesos de IA. Proteger borrado definitivo, restauración y resultados IA; evitar checksums automáticos. Publicar solo tras CI completa y prueba de contratos destructivos, conservando Worker 616 como respaldo.
 
 
 ## 7. Evidencias reales del paquete A · 10/10 publicado
@@ -304,3 +304,22 @@ src/
 - **Incidencias, sin ocultarlas:** una primera ejecución tuvo fallo de arranque de Chrome (sin CDP target) en el runner; otra encontró que una prueba nueva esperaba erróneamente `null` cuando un indicador history era `false`, pese a que el código original sí reemplazaba el estado. Se corrigió la expectativa; la **última** CI 41977324516 aprobó ambas tareas. Ninguna versión de CI fallida fue promocionada al tráfico.
 - **Reducción:** `App.tsx` **5,880 → 5,753 líneas** en D (−127). **6,098 → 5,753** desde el inicio APP (−345). Trabajo modular reutilizado, no carpetas duplicadas.
 - **Aprobación de ámbito:** NO altera Android 1.1.13, HAVANA NICE V2, Service Worker, Drive, cachés privadas ni el motor de datos Offline. El checklist de auditoría general se mantiene **24/30** hasta pruebas físicas.
+
+
+## 11. Evidencias reales del paquete E · 10/10 publicado
+
+**Publicación:** Worker **616** 100 %, 2026-11-05 **06:18:07 UTC**, version `c0da90e2-fd5b-4349-a1a9-e73fdece333a`, deployment `e062c630-b7c7-4fac-98c9-70e81de6064c`, rollback Worker **614**. **Fuente compilada:** `2cb2c4a78b50017af4ff729bd10c7fd19d4e1ee3`; build Cloudflare `aaab2470-3160-4245-aa1e-e121e18670e4` SUCCESS; últimas pruebas de código y test `6e5d1d9354c71a847ec3d65a5e4755cfa36b67e9`. La comparación de commits después de `2cb2c4a` muestra solo `.github/workflows` y pruebas, **sin cambiar fuentes productivas**.
+
+- **41 · Inventario:** la función original `uploadFiles` tenía **~270 líneas** de responsabilidades: guarda Offline y de sesión/cuentas, solicitud de sesión de carga, adaptación de bloques de 1–8 MiB, reintentos de fragmentos hasta cuatro veces, un AbortController de 60 s por intento, consolidación de bytes de todos los archivos, registro de metadatos con reintentos y actualización del catálogo/cuotas. Concurrencia 3 para solo imágenes y 2 si aparece otro tipo de archivo; se mantiene. El bridge Android tenía flujo separado y no se movió.
+- **42 · Validaciones sin cambio funcional:** `src/features/media/upload-math.ts` contiene `clampUploadChunkSize` (1–8 MiB, sugerencia nula→4 MiB), `selectUploadConcurrency` (imágenes→hasta 3; mezcla/video→hasta 2), `nextUploadChunkSize` y cómputo numérico del progreso. Los nombres, tipos, carpeta y permisos de subida siguen tomándose de los mismos `File` y contexto original; no se inventó un límite que pudiera bloquear archivos de usuario.
+- **43 · Progreso:** `calculateUploadNumbers` lee el `Map` de progreso sin escribirlo; `runWebUploadBatch` mantiene el único `Map` y los textos `Subiendo…`/`Reintentando…`/`archivo subido`, redondeo y bytes. No se añadieron timers de actualización.
+- **44 · Subida:** `src/features/media/runWebUploadBatch.ts` es el único ejecutor web: `/api/google/upload/session`→`/api/google/upload/chunk`→`/api/media/register` cuando el chunk no proporciona ya `item`→refresh de cuota→catálogo. `App.tsx` conserva **un wrapper de 14 líneas** con `denyOfflineWrite()`, `files.length`, `uploading` y existencia de cuentas; no hay otro motor y no se modificó `android/`.
+- **45 · Cancelaciones/errores:** la estructura `for attempt<4`, AbortController local y timeout **60,000ms**, secuencia de retardos original [500,1000,1500,2000] ms, ajuste por tiempo y el mensaje de archivo guardado pero registro no finalizado permanecen iguales. Pruebas sintéticas de sesión HTTP 401, falta de espacio HTTP 413, fragmento temporal HTTP 503 con retry del mismo offset y fallo de los cuatro registros sin falso éxito. No se realizó ningún upload real.
+- **46 · Descargas:** `src/features/media/runMediaDownloads.ts` concentra la misma llamada `HavanaNativeDownloads.downloadItems` cuando está disponible; si no funciona, descarga navegador con enlaces `/api/media/:key/content?download=1` codificados y escalonamiento **180ms**. `App.tsx` conserva cerrar menú de acción y limpiar selección. Prueba de escape de claves y fallback sin llamadas extra a API/Drive.
+- **47 · Mover fotos/vídeos:** `src/features/media/media-move.ts` concentra `previewMediaMove` y `reconcileMediaRecords` (resultado y rollback), sin tocar red ni almacenamiento. `moveSelectedMedia` en App mantiene `denyOfflineWrite()`, guardas, cierre inmediato de capas y `postCloudMutation('/api/media/move',…)`. Test de inmutabilidad, identidad referencial y restauración de originales.
+- **48 · Transporte:** el servicio existente `services/mutation-client.ts` sigue siendo el único cliente JSON autenticado para mover, agrupar, restaurar y borrar. La eliminación permanente y Papelera conservan **validación de acuses y sus propias barreras**; no se añadió otro transportador.
+- **49 · QA de casos extremos:** `tests/web-upload-batch.test.mjs` cubre límites, aceleración/reducción de tamaño de chunk, 0/varios archivos, mezcla de tipos, progreso de distinto peso, sesión aprobada, fallo 401/413, retry HTTP503 con offset preservado, éxito de registro tras intento fallido y 4 fallos de registro sin mostrar éxito. `tests/media-move-download-ownership.test.mjs` verifica descargas nativas/fallback y movimiento reversible. `tests/upload-retry-ownership.test.mjs` exige un solo propietario. La protección de doble click `if (!files.length || uploading) return` se mantiene explícitamente en App y se comprueba estructuralmente; no se presenta como prueba física simultánea de taps.
+- **50 · QA/publish:** [CI 41979635855](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41979635855) **2/2 SUCCESS**, **171/171 pruebas frontend** y **131/131 extendidas**. Auditoría: `141` archivos `src/`, `99` TS/TSX con tipos, `98` módulos ejecutables alcanzables, **0 huérfanos, importaciones cruzadas indebidas, ciclos ni archivos fuente exactamente duplicados**; Chromium 390×844 y 1280×900 sin overflow horizontal y con catálogo sintético. Cloudflare Worker **616** 100 % confirmado dos veces por API, respaldo **614**, mismos bindings, Durable Objects, recursos de static assets, compatibilidad y ETag de script backend.
+- **Incidencias antes del cierre:** primer test añadido de upload esperaba identidad referencial tras `response.json()`, que devuelve un objeto nuevo; otra aserción incluía el marcador UI `closePlus` como llamada de red. Ambos falsos supuestos de test se corrigieron. La CI verde posterior pasó los 168/168 y después se añadieron 3 escenarios (401, retry chunk, fallo de registro), llegando a 171/171. Ningún cambio fallido se promovió a producción.
+- **Resultado cuantificable:** `App.tsx` **5,753 → 5,446 líneas** durante E (−307); **6,098 → 5,446** desde el arranque del plan (−652). La lógica funcional no se borró: pasó a módulos con responsables únicos.
+- **Límite de aceptación:** pruebas CI/Chromium son sintéticas, no usan archivos privados, no demuestran tiempo de subida físico ni retención Offline. La auditoría general independiente sigue **24/30**; Android 1.1.13, HAVANA NICE V2, `public/sw.js`, backend Worker y cachés de fotos no se tocaron.
