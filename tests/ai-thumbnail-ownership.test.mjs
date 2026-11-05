@@ -13,7 +13,7 @@ test('four AI thumbnail surfaces reuse one exact original HTML image contract', 
   for (const part of ['alt=""', 'loading="lazy"', 'decoding="async"']) {
     assert.ok(image.includes(part), 'preserve browser image semantics: ' + part);
   }
-  assert.equal((image.match(/<img\b/g) || []).length, 1);
+  assert.equal((image.match(/<img\s+src=/g) || []).length, 1, 'only count real JSX image tags, not documentation');
 });
 
 test('AI media indicators and native video poster remain separate and unchanged', () => {
