@@ -555,7 +555,7 @@ test('remaining root UI modules live in their true feature owners without proxie
     assert.equal(existsSync(resolve(root,newPath)),true,'canonical module must exist '+newPath);
     assert.doesNotMatch(read(newPath),/^export \* from /m,'no shim '+newPath);
   }
-  assert.match(read('src/app/ProfileOverview.tsx'),/from '\.\/CloudflareUsage'/);
+  assert.match(read('src/app/ProfileOverview.tsx'),/from '\.\.\/features\/profile\/CloudflareUsage'/);
   assert.match(main,/from '\.\.\/features\/public\/PublicInfoPage'/);
   assert.match(read('src/features/profile/CloudflareUsage.tsx'),/from '\.\/UnifiedCloudDiagnostics'/);
   assert.match(read('src/features/profile/UnifiedCloudDiagnostics.tsx'),/from '\.\.\/\.\.\/services\/cloud-diagnostics'/);

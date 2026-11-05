@@ -32,7 +32,7 @@ test('independent personal-cloud Drive, Offline and production security remain w
   const app=read('src/app/App.tsx');
   const worker=read('worker/index.ts');
   assert.match(readFileSync(new URL('../src/app/ProfileOverview.tsx', import.meta.url), 'utf8'),/<CloudflareUsage\s*\/>/);
-  assert.match(read('src/app/ProfileOverview.tsx'),/from '\.\.\/offline\/OfflineProfileSection'/);
+  assert.match(read('src/app/ProfileOverview.tsx'),/from '\.\.\/features\/offline\/OfflineProfileSection'/);
   assert.match(worker,/if \(!authenticated\)/);
   assert.match(worker,/\/api\/oauth\/google\/callback/);
   assert.match(worker,/from '\.\/drive-run-cache'/);
