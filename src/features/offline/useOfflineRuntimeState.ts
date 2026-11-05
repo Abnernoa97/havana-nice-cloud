@@ -29,37 +29,46 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
   // reprojects the same physical receipts rather than re-scanning 6000+ keys.
   const offlineCopyInventoryRef = useRef<Promise<OfflineCopyInventory> | null>(null);
   const offlineInventoryVerifiedAtRef = useRef(0);
-  // Reuse one trusted catalog in memory even when opt-in offline is disabled.
-  // The in-memory copy is never persisted unless Smart Offline Sync is enabled.
-  // Read the actual IndexedDB receipts AND physical Cache Storage keys. This
-  // is a local-only overview: never fetch Drive/Cloudflare or start downloads.
-  // A new catalog can arrive while an older scan is pending. Only the newest
-  // scan may publish numbers; otherwise first launch can show stale 0 / N.
+  // A verified local catalog can begin inspecting its actual device copies
+  // while the network is still checking authentication. Prewarm never sets
+  // UI numbers and never contacts the server, writes data or downloads media.
+  // Cache Storage keys + IndexedDB receipts are read only once per physical
+  // inventory, and authentication is still required to display the results.
+  const prewarmOfflineCopyInventory = useCallback((): Promise<OfflineCopyInventory> => {
+    if (offlineCopyInventoryRef.current) return offlineCopyInventoryRef.current;
+    const promise = readOfflineCopyInventory();
+    offlineCopyInventoryRef.current = promise;
+    offlineInventoryVerifiedAtRef.current = 0;
+    void promise.then(() => {
+      if (offlineCopyInventoryRef.current === promise) {
+        offlineInventoryVerifiedAtRef.current = Date.now();
+      }
+    }, () => {
+      if (offlineCopyInventoryRef.current === promise) {
+        offlineCopyInventoryRef.current = null;
+      }
+    });
+    return promise;
+  }, []);
+
+  // Keep only readings from the latest catalog; never publish stale 0 / N.
   const refreshOfflineOverview = useCallback(async (items: MediaRecord[], forcePhysicalRead = false) => {
     const readId = ++offlineOverviewReadRef.current;
-    // Browser storage eviction can invalidate an older index. A later visit
-    // or catalog refresh after 60s rechecks physical Cache Storage keys.
-    // Sync, clear and verified delete force a new physical inventory now.
+    // Browser eviction can invalidate a scan over time; writers/explicit
+    // clears demand a new physical verification immediately.
     const expired = offlineInventoryVerifiedAtRef.current > 0 &&
       Date.now() - offlineInventoryVerifiedAtRef.current > 60_000;
-    if (forcePhysicalRead || !offlineCopyInventoryRef.current || expired) {
-      const promise = readOfflineCopyInventory();
-      offlineCopyInventoryRef.current = promise;
+    if (forcePhysicalRead || expired) {
+      offlineCopyInventoryRef.current = null;
       offlineInventoryVerifiedAtRef.current = 0;
-      void promise.then(() => {
-        if (offlineCopyInventoryRef.current === promise) {
-          offlineInventoryVerifiedAtRef.current = Date.now();
-        }
-      }, () => {
-        if (offlineCopyInventoryRef.current === promise) offlineCopyInventoryRef.current = null;
-      });
     }
+    const inventoryPromise = prewarmOfflineCopyInventory();
     try {
       // Read settings concurrently with the phone's physical inventory.
       // No network access, no downloads, no persisted/simulated counter.
       const [settings, inventory] = await Promise.all([
         offlineSettings(),
-        offlineCopyInventoryRef.current!,
+        inventoryPromise,
       ]);
       const state = offlineProgressFromInventory(items, settings, inventory);
       if (readId !== offlineOverviewReadRef.current) return;
@@ -71,7 +80,7 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
         setOfflineNote('El almacenamiento offline no está disponible en este dispositivo.');
       }
     }
-  }, []);
+  }, [prewarmOfflineCopyInventory]);
   const invalidateOfflineOverview = useCallback(() => {
     ++offlineOverviewReadRef.current;
     offlineCopyInventoryRef.current = null;
@@ -83,6 +92,7 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
   } | null>(null);
   return {
     refreshOfflineOverview,
+    prewarmOfflineCopyInventory,
     invalidateOfflineOverview,
     requestOfflinePersistence,
     offlinePrefs,

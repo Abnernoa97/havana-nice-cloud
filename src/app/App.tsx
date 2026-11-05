@@ -180,6 +180,7 @@ export default function App() {
 
   const {
     refreshOfflineOverview,
+    prewarmOfflineCopyInventory,
     invalidateOfflineOverview,
     requestOfflinePersistence,
     offlinePrefs,
@@ -1478,6 +1479,10 @@ export default function App() {
       >().catch(() => null);
       const cached = previous?.data;
       if (cached && hasReadableCatalogShape(cached)) {
+        // Start the genuine local receipt/cache-key scan during session
+        // verification, instead of waiting for Profile to be opened.
+        // Nothing is rendered from this read before authentication.
+        void prewarmOfflineCopyInventory().catch(() => undefined);
         liveCatalogRef.current = previous;
         // The verified offline snapshot only exists for explicit opt-in.
         // Load the existing setting before first gallery render, so cached

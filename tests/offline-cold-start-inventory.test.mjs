@@ -7,10 +7,14 @@ const owner = read('src/features/offline/useOfflineRuntimeState.ts');
 const app = read('src/app/App.tsx');
 
 test('cold-start Cache Storage key scan runs once for multiple catalog hydrations', () => {
-  assert.match(owner, /if \(forcePhysicalRead \|\| !offlineCopyInventoryRef\.current \|\| expired\)/);
+  assert.match(owner, /const prewarmOfflineCopyInventory = useCallback/);
+  assert.match(owner, /if \(offlineCopyInventoryRef\.current\) return offlineCopyInventoryRef\.current/);
+  assert.match(owner, /const inventoryPromise = prewarmOfflineCopyInventory\(\)/);
   assert.match(owner, /offlineCopyInventoryRef\.current = promise/);
+  assert.match(app, /void prewarmOfflineCopyInventory\(\)\.catch\(\(\) => undefined\)/);
   assert.match(owner, /offlineProgressFromInventory\(items, settings, inventory\)/);
   assert.match(owner, /if \(readId !== offlineOverviewReadRef\.current\) return/);
+  assert.match(owner, /if \(forcePhysicalRead \|\| expired\)/);
   assert.match(owner, /offlineInventoryVerifiedAtRef\.current = Date\.now\(\)/);
   assert.match(owner, /Date\.now\(\) - offlineInventoryVerifiedAtRef\.current > 60_000/);
   assert.match(app, /\[auth\?\.authenticated, showStorageInfo, mediaItems, refreshOfflineOverview\]/);
@@ -39,4 +43,17 @@ test('actual offline writes invalidate the recent verified inventory before show
   assert.match(app, /clearOfflinePhotoCopies\(\)[\s\S]*?refreshOfflineOverview\(mediaItems, true\)/);
   assert.match(app, /await clearAllOfflineData\(\);\s*invalidateOfflineOverview\(\)/);
   assert.match(app, /await refreshOfflineOverview\(mediaItems, true\)/);
+});
+
+test('prewarming is only a read-only local scan, and cannot publish private values before authentication', () => {
+  const cached = app.indexOf('if (cached && hasReadableCatalogShape(cached)) {');
+  const warm = app.indexOf('void prewarmOfflineCopyInventory().catch(() => undefined)',cached);
+  const auth = app.indexOf('setAuth({ configured: true, authenticated: true });',cached);
+  assert.ok(cached > 0 && warm > cached && auth > warm);
+  const begin = owner.indexOf('const prewarmOfflineCopyInventory = useCallback');
+  const end = owner.indexOf('const refreshOfflineOverview',begin);
+  const prewarm = owner.slice(begin,end);
+  assert.doesNotMatch(prewarm, /setOfflineStats\(|setOfflinePrefs\(|setAuth\(|fetch\(|localStorage|sessionStorage/);
+  assert.match(prewarm, /readOfflineCopyInventory\(\)/);
+  assert.match(owner, /if \(offlineCopyInventoryRef\.current === promise\)/);
 });
