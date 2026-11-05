@@ -564,6 +564,14 @@ export default function App() {
       setAiModuleRunning((previous) => ({ ...previous, [mode]: true }));
     }
 
+    // Single owner of both main progress and per-module visual messages.
+    const publishAiScanMessage = (message: string) => {
+      setAiScanMessage(message);
+      if (mode === 'similar' || mode === 'quality') {
+        setAiModuleMessages((previous) => ({ ...previous, [mode]: message }));
+      }
+    };
+
     try {
     // Each card runs its own job. Quality only checks photographs; Similar
     // checks photos/videos and builds visual groups. Both reuse fingerprints
@@ -594,10 +602,7 @@ export default function App() {
         : mode === 'similar'
           ? 'Similares al día · archivos y grupos revisados.'
           : 'Biblioteca visual al día.';
-      setAiScanMessage(message);
-      if (mode === 'similar' || mode === 'quality') {
-        setAiModuleMessages((previous) => ({ ...previous, [mode]: message }));
-      }
+      publishAiScanMessage(message);
       return;
     }
 
@@ -674,10 +679,7 @@ export default function App() {
             : mode === 'similar'
               ? `Buscando similares · ${progress} archivos`
               : `Analizando en segundo plano · ${progress} archivos`;
-          setAiScanMessage(message);
-          if (mode === 'similar' || mode === 'quality') {
-            setAiModuleMessages((previous) => ({ ...previous, [mode]: message }));
-          }
+          publishAiScanMessage(message);
           processedSincePublish = 0;
           lastUiPublishAt = now;
         }
@@ -708,10 +710,7 @@ export default function App() {
         : analyzed
           ? `${analyzed} archivo${analyzed === 1 ? '' : 's'} estudiado${analyzed === 1 ? '' : 's'} en segundo plano.`
           : 'No se pudieron estudiar nuevos archivos en esta pasada.';
-      setAiScanMessage(message);
-      if (mode === 'similar' || mode === 'quality') {
-        setAiModuleMessages((previous) => ({ ...previous, [mode]: message }));
-      }
+      publishAiScanMessage(message);
     } finally {
       activeModes.delete(mode);
       setAiScanning(activeModes.size > 0);
