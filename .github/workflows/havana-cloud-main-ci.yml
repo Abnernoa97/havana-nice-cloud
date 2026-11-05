@@ -75,6 +75,8 @@ jobs:
       - name: Chromium PWA public pages and login shell smoke (local synthetic server, NO DEPLOY)
         run: node scripts/react-pwa-browser-smoke.mjs
       - name: Chromium synthetic authorized gallery, view modes, search and viewer navigation (NO DEPLOY)
+        env:
+          HNC_CAPTURE_REACT_GALLERY_SCREENSHOTS: '1'
         run: node scripts/react-gallery-browser-qa.mjs
       - name: Browser-computed CSS and reduced-motion regression (synthetic data only)
         env:
@@ -90,6 +92,14 @@ jobs:
             dist/havana_nice_cloud/
           if-no-files-found: error
           retention-days: 3
+      - name: Preserve actual compiled React gallery screenshots (synthetic accounts only)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: havana-cloud-real-react-gallery-qa
+          path: artifacts/react-gallery-browser-qa/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Preserve synthetic CSS screenshots for visual audit
         if: always()
         uses: actions/upload-artifact@v4

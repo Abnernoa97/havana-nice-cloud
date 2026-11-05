@@ -242,14 +242,17 @@ const server=createServer((req,res)=>{
  }catch(e){failures.push(String(e).slice(0,170));res.writeHead(500);res.end('Error');}
 });
 // Browser lifecycle and wall-clock readiness share the one Chrome CDP driver.
-async function openChrome(url,width,height){
-  return runChromeDom({url,width,height,selector:'#qa-gallery-browser-result',timeoutMs:30000});
+async function openChrome(url,width,height,screenshotPath){
+  return runChromeDom({url,width,height,selector:'#qa-gallery-browser-result',timeoutMs:30000,screenshotPath});
 }
 await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
 try{
  const port=server.address().port;
  for(const [name,width,height] of [['mobile-sized Chrome',390,844],['desktop-sized Chrome',1280,900]]){
-   const dom=await openChrome('http://127.0.0.1:'+port+'/',width,height);
+   const screenshotPath=process.env.HNC_CAPTURE_REACT_GALLERY_SCREENSHOTS==='1'
+     ? join(root,'artifacts/react-gallery-browser-qa',width===390?'mobile-react-390.png':'desktop-react-1280.png')
+     : null;
+   const dom=await openChrome('http://127.0.0.1:'+port+'/',width,height,screenshotPath);
    const marker=dom.match(/(?:PASS|FAIL) HAVANA-CLOUD-BROWSER-GALLERY ([\s\S]*?)<\/pre>/);
    assert.ok(marker,name+': missing live test result; DOM '+dom.slice(-1600));
    const ok=marker[0].startsWith('PASS ');

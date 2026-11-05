@@ -2,9 +2,9 @@
 // no network outside the explicitly local target under test.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createServer as makeTcpServer } from 'node:net';
 
 const probe=spawnSync('bash',['-lc','command -v google-chrome || command -v chromium || command -v chromium-browser'],{encoding:'utf8'});
@@ -15,7 +15,7 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 /** Read fully rendered DOM after a concrete selector exists. No virtual clock.
  * Profiles, cookies and browser processes are ephemeral and always cleaned up.
  */
-async function runChromeDomOnce({url,width=1280,height=900,selector,timeoutMs=16000}) {
+async function runChromeDomOnce({url,width=1280,height=900,selector,timeoutMs=16000,screenshotPath=null}) {
   assert.ok(url.startsWith('http://127.0.0.1:'),'Browser QA cannot target production');
   const profile=mkdtempSync(join(tmpdir(),'havana-cloud-chrome-cdp-'));
   // Some CI Chrome builds never expose DevToolsActivePort for port=0.
@@ -90,6 +90,14 @@ async function runChromeDomOnce({url,width=1280,height=900,selector,timeoutMs=16
     }
     const result=await command('Runtime.evaluate',{expression:'document.documentElement.outerHTML',returnByValue:true});
     assert.ok(typeof result?.result?.value==='string','Missing Chrome DOM from CDP');
+    // Optional evidence is of the actual compiled React screen (not the CSS fixture).
+    // It contains synthetic data only and is never opened against production.
+    if(screenshotPath){
+      const png=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+      assert.ok(typeof png?.data==='string' && png.data.length>100,'Chrome screenshot not available');
+      mkdirSync(dirname(screenshotPath),{recursive:true});
+      writeFileSync(screenshotPath,Buffer.from(png.data,'base64'));
+    }
     return result.result.value;
   }finally {
     if(ws){try{ws.close();}catch{}}
