@@ -393,12 +393,15 @@ test('viewer hook owns all viewer state/ref lifecycles without a second history 
 });
 
 test('profile frame and storage/logout cards have one JSX owner and preserve session cleanup', () => {
+  const overview=read('src/features/profile/ProfileOverview.tsx');
   const frame=read('src/features/profile/ProfileScreenFrame.tsx');
   const header=read('src/features/profile/ProfileHeader.tsx');
   const storage=read('src/features/profile/ProfileStorageCard.tsx');
   const logout=read('src/features/profile/ProfileLogoutCard.tsx');
-  for(const name of ['ProfileScreenFrame','ProfileHeader','ProfileStorageCard','ProfileLogoutCard']) {
-    assert.equal((main.match(new RegExp('<'+name+'\\b','g'))||[]).length,1);
+  assert.equal((main.match(/<ProfileOverview\\b/g)||[]).length,1);
+  assert.equal((main.match(/<ProfileScreenFrame\\b/g)||[]).length,1);
+  for(const name of ['ProfileHeader','ProfileStorageCard','ProfileLogoutCard']) {
+    assert.equal((overview.match(new RegExp('<'+name+'\\b','g'))||[]).length,1);
   }
   assert.match(frame,/className="profileScreen galaxyProfileScreen"/);
   assert.match(header,/className="galaxyProfileHeader"/);
@@ -412,7 +415,7 @@ test('profile frame and storage/logout cards have one JSX owner and preserve ses
 
 test('offline profile settings have one visual owner with unchanged sync/abort/catalog callbacks', () => {
   const source=read('src/features/offline/OfflineProfileSection.tsx');
-  assert.equal((main.match(/<OfflineProfileSection\b/g)||[]).length,1);
+  assert.equal((read('src/features/profile/ProfileOverview.tsx').match(/<OfflineProfileSection\b/g)||[]).length,1);
   assert.equal((source.match(/className="galaxyProfileSection hnOfflineSection"/g)||[]).length,1);
   assert.match(source,/offlinePrefs\.maxBytes/);
   assert.match(source,/offlinePrefs\.autoWifi/);
@@ -433,7 +436,7 @@ test('Google Drive accounts and OAuth setup own one UI without duplicating sessi
   assert.equal(existsSync(resolve(root,'src/features/drive/types.ts')),false);
   assert.match(read('src/features/profile/ProfileAdminPanel.tsx'),/from '\.\.\/\.\.\/services\/drive-types'/);
   assert.match(read('src/features/drive/DriveSyncRow.tsx'),/from '\.\.\/\.\.\/services\/drive-types'/);
-  assert.equal((main.match(/<DriveAccountsSection\b/g)||[]).length,1);
+  assert.equal((read('src/features/profile/ProfileOverview.tsx').match(/<DriveAccountsSection\b/g)||[]).length,1);
   assert.match(types,/export interface GoogleAccount/);
   assert.doesNotMatch(main,/interface GoogleAccount\s*\{/);
   for(const item of ['galaxyAccountsCard','galaxyAccountRenewAccess','hn-drive-setup','hnDriveSetupSuccess','hnDriveSetupError']) assert.ok(section.includes(item),item);
@@ -444,8 +447,8 @@ test('Google Drive accounts and OAuth setup own one UI without duplicating sessi
   assert.match(setupOwner,/window\.location\.href = '\/api\/oauth\/google\/start'/);
   assert.match(setupOwner,/window\.sessionStorage\.setItem\('hn_drive_link_in_progress', '1'\)/);
   assert.match(setupOwner,/window\.localStorage\.setItem\('hn_drive_console_link', link\)/);
-  assert.match(main,/onStartOAuth=\{startDriveOAuth\}/);
-  assert.match(main,/onConsoleLinkChange=\{changeDriveConsoleLink\}/);
+  assert.match(main,/onStartOAuth: startDriveOAuth/);
+  assert.match(main,/onConsoleLinkChange: changeDriveConsoleLink/);
   assert.doesNotMatch(main,/window\.location\.href = '\/api\/oauth\/google\/start'/);
   assert.doesNotMatch(section,/\bfetch\(|window\.location|window\.history|localStorage|sessionStorage|addEventListener\(/);
 });
@@ -453,14 +456,15 @@ test('Google Drive accounts and OAuth setup own one UI without duplicating sessi
 test('profile administration cards and Drive sync entry each have one real owner', () => {
   const admin=read('src/features/profile/ProfileAdminPanel.tsx');
   const sync=read('src/features/drive/DriveSyncRow.tsx');
-  assert.equal((main.match(/<ProfileAdminPanel\b/g)||[]).length,1);
+  const overview=read('src/features/profile/ProfileOverview.tsx');
+  assert.equal((overview.match(/<ProfileAdminPanel\b/g)||[]).length,1);
   assert.equal((admin.match(/<DriveSyncRow\b/g)||[]).length,0);
-  assert.equal((main.match(/<DriveSyncRow\b/g)||[]).length,1);
+  assert.equal((overview.match(/<DriveSyncRow\b/g)||[]).length,1);
   assert.match(admin,/\{driveSyncEntry\}/);
   assert.match(admin,/className="galaxySettingsCard"/);
   assert.match(admin,/onClick=\{onDuplicates\}/);
   assert.match(admin,/onClick=\{onTrash\}/);
-  assert.match(main,/onSync=\{\(\) => void syncGoogleDrives\(\)\}/);
+  assert.match(main,/onSync: \(\) => void syncGoogleDrives\(\)/);
   assert.match(sync,/className="galaxySettingsRow galaxySyncRow"/);
   assert.match(sync,/googleAccounts\.some\(\(account\) => !account\.fullDriveAccess\)/);
   assert.match(main,/driveSyncEntry=\{<DriveSyncRow/);

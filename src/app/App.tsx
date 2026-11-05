@@ -11,7 +11,7 @@ import NativeUploadBanner from '../features/media/NativeUploadBanner';
 import NativeVideoDiagnosticDialog from '../features/media/NativeVideoDiagnosticDialog';
 import OfflineConnectionBanner from '../features/offline/OfflineConnectionBanner';
 import { previewMediaMove, reconcileMediaRecords } from '../features/media/media-move';
-import CloudflareUsage from '../features/profile/CloudflareUsage';
+
 import { formatFileSize, formatReclaimableSpace, toggleSelectedKey } from '../services/media-utilities';
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
 import { recordCloudActivity } from '../services/cloud-activity';
@@ -59,17 +59,18 @@ import useTrashState from '../features/trash/useTrashState';
 import { prependMissingTrashItems } from '../features/trash/prependMissingTrashItems';
 import { runQueuedMediaTrashWrites, runTrashRestoreWrites, runConfirmedTrashDeleteWrites } from '../features/trash/runTrashMutations';
 import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
-import { ProfileHeader } from '../features/profile/ProfileHeader';
-import { ProfileStorageCard } from '../features/profile/ProfileStorageCard';
-import ProfileLogoutCard from '../features/profile/ProfileLogoutCard';
-import OfflineProfileSection from '../features/offline/OfflineProfileSection';
-import DriveAccountsSection from '../features/drive/DriveAccountsSection';
-import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
+import ProfileOverview from '../features/profile/ProfileOverview';
+
+
+
+
+
+
 import useInstallHelp from '../features/profile/useInstallHelp';
 import useOnlineSessionVerification from '../features/profile/useOnlineSessionVerification';
 import { runLogin } from '../features/profile/runLogin';
 import { thumbnailReadPermission, type AuthStatus, type GoogleStatus } from '../services/auth-types';
-import DriveSyncRow from '../features/drive/DriveSyncRow';
+
 import type { GoogleAccount } from '../services/drive-types';
 import DuplicatesScreen from '../features/duplicates/DuplicatesScreen';
 import useDuplicatesState from '../features/duplicates/useDuplicatesState';
@@ -4900,81 +4901,55 @@ export default function App() {
                 onMoveCopiesToTrash={trashExactDuplicateCopies}
               />
             ) : !showTrash ? (
-              <>
-                <ProfileHeader onBack={() => closeHistoryLayer('hnProfile', () => setShowStorageInfo(false))} />
-                <ProfileStorageCard
-                  usedBytes={usedBytes}
-                  connectedBytes={connectedBytes}
-                  availableBytes={availableBytes}
-                />
-
-                <OfflineProfileSection
-                  offlinePrefs={offlinePrefs}
-                  offlineStats={offlineStats}
-                  offlineSyncDetail={offlineSyncDetail}
-                  mediaItems={mediaItems}
-                  offlineNote={offlineNote}
-                  onChangeMaxBytes={(maxBytes) => {
+              <ProfileOverview
+                onBack={() => closeHistoryLayer('hnProfile', () => setShowStorageInfo(false))}
+                storage={{ usedBytes, connectedBytes, availableBytes }}
+                offline={{
+                  offlinePrefs, offlineStats, offlineSyncDetail, mediaItems, offlineNote,
+                  onChangeMaxBytes: (maxBytes) => {
                     void changeOfflineSettings({maxBytes})
                       .then(() => refreshOfflineOverview(mediaItems))
                       .catch(() => setOfflineNote('No se pudo actualizar el límite.'));
-                  }}
-                  onChangeAutoWifi={(autoWifi) => {
+                  },
+                  onChangeAutoWifi: (autoWifi) => {
                     void changeOfflineSettings({autoWifi})
                       .then(() => setOfflinePrefs(current => current ? {...current, autoWifi} : current));
-                  }}
-                  onSync={() => queueOfflinePhotoSync()}
-                  onPause={() => offlineAbortRef.current?.abort()}
-                  onClearCopies={() => {
+                  },
+                  onSync: () => queueOfflinePhotoSync(),
+                  onPause: () => offlineAbortRef.current?.abort(),
+                  onClearCopies: () => {
                     if (!window.confirm('¿Liberar copias offline del teléfono? Los originales en Google Drive no se modificarán.')) return;
                     void clearOfflinePhotoCopies()
                       .then(() => refreshOfflineOverview(mediaItems))
                       .catch(() => setOfflineNote('No se pudieron limpiar las copias locales.'));
-                  }}
-                  onToggleEnabled={(enabled) => { void setOfflineEnabled(enabled); }}
-                />
-
-                <CloudflareUsage />
-
-                <ProfileAdminPanel
-                  duplicateBusy={duplicateBusy}
-                  duplicateScan={duplicateScan}
-                  duplicateGroups={duplicateGroups}
-                  trashItems={trashItems}
-                  googleAccounts={googleAccounts}
-                  driveSyncEntry={<DriveSyncRow
-                    googleAccounts={googleAccounts}
-                    driveSyncing={driveSyncing}
-                    driveSyncText={driveSyncText}
-                    onSync={() => void syncGoogleDrives()}
-                  />}
-                  onDuplicates={() => {
-                    setShowTrash(false);
-                    setShowDuplicates(true);
-                  }}
-                  onTrash={() => { setShowDuplicates(false); setShowTrash(true); }}
-                />
-
-                <DriveAccountsSection
-                  googleAccounts={googleAccounts}
-                  driveSyncing={driveSyncing}
-                  configured={Boolean(googleStatus?.configured)}
-                  showAddDriveSetup={showAddDriveSetup}
-                  driveConsoleLink={driveConsoleLink}
-                  validDriveConsoleLink={validDriveConsoleLink}
-                  driveLinkConfirmed={driveLinkConfirmed}
-                  oauthError={oauthMessage === 'error'}
-                  linkInProgress={window.sessionStorage.getItem('hn_drive_link_in_progress') === '1'}
-                  onAuthorize={authorizeFullDrive}
-                  onToggleSetup={toggleDriveSetup}
-                  onConsoleLinkChange={changeDriveConsoleLink}
-                  onOpenConsole={openDriveConsole}
-                  onStartOAuth={startDriveOAuth}
-                  onFinishSetup={finishDriveSetup}
-                />
-
-                <ProfileLogoutCard onLogout={() => void logout()} />
-              </>
+                  },
+                  onToggleEnabled: (enabled) => { void setOfflineEnabled(enabled); },
+                }}
+                admin={{
+                  duplicateBusy, duplicateScan, duplicateGroups, trashItems, googleAccounts,
+                  onDuplicates: () => { setShowTrash(false); setShowDuplicates(true); },
+                  onTrash: () => { setShowDuplicates(false); setShowTrash(true); },
+                }}
+                driveSync={{
+                  googleAccounts, driveSyncing, driveSyncText,
+                  onSync: () => void syncGoogleDrives(),
+                }}
+                drive={{
+                  googleAccounts, driveSyncing,
+                  configured: Boolean(googleStatus?.configured),
+                  showAddDriveSetup, driveConsoleLink, validDriveConsoleLink,
+                  driveLinkConfirmed,
+                  oauthError: oauthMessage === 'error',
+                  linkInProgress: window.sessionStorage.getItem('hn_drive_link_in_progress') === '1',
+                  onAuthorize: authorizeFullDrive,
+                  onToggleSetup: toggleDriveSetup,
+                  onConsoleLinkChange: changeDriveConsoleLink,
+                  onOpenConsole: openDriveConsole,
+                  onStartOAuth: startDriveOAuth,
+                  onFinishSetup: finishDriveSetup,
+                }}
+                onLogout={() => void logout()}
+              />
             ) : (
               <section className="galaxyTrashScreen trashGalleryScreen" aria-label="Papelera">
                 <TrashGalleryHeader
