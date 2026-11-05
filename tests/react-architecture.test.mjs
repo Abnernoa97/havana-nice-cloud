@@ -513,7 +513,8 @@ test('offline guard and scheduling logic have exactly one actual feature owner',
     assert.ok(existsSync(resolve(root,newPath)),'real owner: '+newPath);
     assert.doesNotMatch(read(newPath),/^export \* from /m);
   }
-  assert.match(main,/from '\.\.\/features\/offline\/guard'/);
+  assert.match(read('src/features/offline/runPhotoSync.ts'),/from '\.\/guard'/);
+  assert.doesNotMatch(main,/from '\.\.\/features\/offline\/guard'/);
   assert.match(main,/from '\.\.\/features\/offline\/coordination'/);
   assert.match(read('src/features/offline/guard.ts'),/canSkipPreparedAutoPhotoSync/);
   assert.match(read('src/features/offline/coordination.ts'),/canStartAutomaticOfflineSync/);
