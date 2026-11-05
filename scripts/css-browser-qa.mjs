@@ -158,6 +158,8 @@ function sampleHTML() {
     menuBackground: cssValue('.galleryViewMenu', 'backgroundColor'),
     galleryMenuButtonWeight: cssValue('#qa-menu-button', 'fontWeight'),
     plusMenuButtonWeight: cssValue('#qa-plus-menu-button', 'fontWeight'),
+    plusMenuZIndex: cssValue('.fabMenu', 'zIndex'),
+    plusMenuPadding: cssValue('.fabMenu', 'paddingTop'),
     galleryMenuBorderWidth: cssValue('#qa-menu-button', 'borderTopWidth'),
     plusMenuBorderWidth: cssValue('#qa-plus-menu-button', 'borderTopWidth'),
     galleryMenuButtonBackground: cssValue('#qa-menu-button', 'backgroundColor'),
@@ -269,6 +271,8 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.menuBackground, 'rgb(255, 255, 255)', name + ': Galaxy menu background');
   assert.equal(actual.galleryMenuButtonWeight, '500', name + ': gallery view button font weight');
   assert.equal(actual.plusMenuButtonWeight, '500', name + ': plus menu button font weight');
+  assert.equal(actual.plusMenuZIndex, '29', name + ': plus menu keeps its existing stack layer');
+  assert.equal(actual.plusMenuPadding, '8px', name + ': plus menu preserves One UI padding');
   assert.equal(actual.galleryMenuBorderWidth, '0px', name + ': gallery view button border');
   assert.equal(actual.plusMenuBorderWidth, '0px', name + ': plus menu button border');
   assert.equal(actual.galleryMenuButtonBackground, 'rgba(0, 0, 0, 0)', name + ': gallery view menu transparent button');

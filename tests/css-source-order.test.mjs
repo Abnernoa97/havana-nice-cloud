@@ -199,6 +199,15 @@ function restorePreTokenStyles(path, source) {
   return result;
 }
 
+// Test-only original for the two normal-priority menu properties superseded
+// by identical !important values in the later One UI interactions stylesheet.
+function historicMenuPriorityDefaults(source) {
+  const current = ".fabMenu {\n  position: fixed;\n  right: max(22px, calc((100vw - 680px) / 2 + 22px));\n  bottom: 98px;\n  width: min(250px, calc(100vw - 44px));\n  border: 1px solid #333;";
+  const original = ".fabMenu {\n  position: fixed;\n  right: max(22px, calc((100vw - 680px) / 2 + 22px));\n  bottom: 98px;\n  z-index: 29;\n  width: min(250px, calc(100vw - 44px));\n  padding: 8px;\n  border: 1px solid #333;";
+  assert.equal(source.split(current).length, 2, 'The base menu has one structural owner');
+  return source.replace(current, original);
+}
+
 // Reconstruction used ONLY by historical source-hash tests: the default
 // smooth scroll is superseded by auto!important, and video-fit repeats a
 // value already declared in the shared image/video base rule.
@@ -355,6 +364,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       segment = segment.slice(0, edit.offset) + edit.before + segment.slice(edit.offset + edit.after.length);
     }
     if (path === 'src/styles/media/swipe-viewer.css') segment = historicMobileViewerFallbacks(historicViewerScrollAndFit(segment));
+    if (path === 'src/styles/gallery/library-browser.css') segment = historicMenuPriorityDefaults(segment);
     if (path === 'src/styles/gallery/core.css') segment = historicMediaPreviewOverflow(segment);
     if (path === 'src/styles/gallery/proportions.css') segment = reconstructApprovedGalaxyProportions();
     // Preserve the exact pre-consolidation source for the historical approved
@@ -763,6 +773,17 @@ test('Dock z-index has one CSS owner, preserving its historic computed layer', (
   assert.ok(historicDuplicateDockRule(interactions).includes('\n.bottomDock {\n  z-index: 40;\n}\n'),
     'The historical digest reconstructs the old duplicate only in test memory');
 });
+test('Plus menu priority defaults are owned by One UI, not repeated in the base stylesheet', () => {
+  const base = read('src/styles/gallery/library-browser.css');
+  const oneUi = read('src/styles/gallery/interactions.css');
+  assert.ok(base.includes(".fabMenu {\n  position: fixed;\n  right: max(22px, calc((100vw - 680px) / 2 + 22px));\n  bottom: 98px;\n  width: min(250px, calc(100vw - 44px));\n  border: 1px solid #333;"), 'The base menu keeps its original positioning and border');
+  assert.ok(!base.includes(".fabMenu {\n  position: fixed;\n  right: max(22px, calc((100vw - 680px) / 2 + 22px));\n  bottom: 98px;\n  z-index: 29;\n  width: min(250px, calc(100vw - 44px));\n  padding: 8px;\n  border: 1px solid #333;"), 'Duplicate base padding and stacking declarations are absent');
+  assert.ok(oneUi.includes('  z-index: 29 !important;') && oneUi.includes('  padding: 8px !important;'),
+    'One UI remains the sole owner of the final z-index and padding values');
+  assert.ok(historicMenuPriorityDefaults(base).includes(".fabMenu {\n  position: fixed;\n  right: max(22px, calc((100vw - 680px) / 2 + 22px));\n  bottom: 98px;\n  z-index: 29;\n  width: min(250px, calc(100vw - 44px));\n  padding: 8px;\n  border: 1px solid #333;"),
+    'Historical source reconstruction exists only in the test');
+});
+
 test('Plus menu and gallery view menu use one canonical block only for identical button declarations', () => {
   const source = read('src/styles/gallery/interactions.css');
   assert.equal(source.split('.fabMenu button,\n.galleryViewMenu button {').length, 2);

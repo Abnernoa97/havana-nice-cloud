@@ -48,9 +48,7 @@
   position: fixed;
   right: max(22px, calc((100vw - 680px) / 2 + 22px));
   bottom: 98px;
-  z-index: 29;
   width: min(250px, calc(100vw - 44px));
-  padding: 8px;
   border: 1px solid #333;
   background: #111;
   box-shadow: 0 16px 40px rgb(0 0 0 / 48%);
