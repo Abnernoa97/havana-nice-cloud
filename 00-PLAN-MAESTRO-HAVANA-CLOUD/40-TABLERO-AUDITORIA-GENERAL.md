@@ -108,6 +108,25 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 
 **Pendientes que NO se deben dar por cerrados:** #08 ramas/dinámicos, #15 almacenamiento físico por días, #17–#19 migración, #22 repetición de recuperación de miniaturas, #23 invalidez/ETag borde, #25 nativo y #29 QA multiplataforma.
 
+## Auditoría integral de duplicados · Lote 01 (paralelo al cierre físico)
+
+**Estado del sublote: 6/10 verificaciones completadas; 4 frentes de revisión abiertos.** Este sublote NO suma acciones nuevas al contador principal **24/30** ni autoriza desplegar: evita confundir refactorizaciones con las seis certificaciones aún pendientes.
+
+| Nº | Área | Estado y evidencia |
+|---:|---|---|
+| 01 | Inventario físico | ✅ Auditado. **276 archivos** en `main`, `src/` con 128 fuentes/documentos; 40 CSS internos y 39 pruebas. Sin copias de archivos fuente byte-idénticas ni carpetas vacías detectadas por el auditor. |
+| 02 | Huérfanos y React | ✅ Auditado. [CI 41951449734](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41951449734): 86 archivos TS/TSX, 85 módulos runtime alcanzables, sin huérfanos detectados, ciclos, cruces indebidos o declaraciones TypeScript sin uso. El archivo de ambient types no forma parte del runtime. |
+| 03 | CSS exacto y propietarios | ✅ Inventariado, **no eliminado**. 40 CSS internos + 1 público; 1636 reglas, 357 clases, 424 declaraciones `!important`. Sin hojas idénticas, importaciones duplicadas ni hojas sin referencias. Búsqueda adicional: cero propiedades con igual valor repetidas dentro de la misma regla simple; no implica que toda regla repetida sea inútil. |
+| 04 | Papelera: rollback duplicado | ✅ **Duplicación eliminada**. Dos bloques idénticos de reposición de archivos fallidos reemplazados por una función pura [`features/trash/prependMissingTrashItems.ts`](../src/features/trash/prependMissingTrashItems.ts), con pruebas que protegen orden, referencias y claves únicas; sin tocar el motor de borrado. |
+| 05 | IA: tres cabeceras copiadas | ✅ **Duplicación eliminada**. Duplicados, Similares y Calidad usan [`features/ai/AiModuleDetailHeader.tsx`](../src/features/ai/AiModuleDetailHeader.tsx), conservando DOM, textos, evento `stopPropagation` y regreso. No hay CSS nuevo ni cambios de presentación. |
+| 06 | Eventos, listeners e intervalos | ✅ Auditado y protegido por regresión. Suscripciones de `App.tsx`, hooks de galería/visor y Drive tienen limpieza; existe prueba que recorre toda fuente React para detectar `addEventListener` sin dueño de `removeEventListener`. Dos excepciones intencionales, verificadas: evento de carga para registrar SW y `pagehide` registrado una sola vez para persistir fingerprint IA. |
+| 07 | CSS repetido por cascada | ⬜ **Investigar, no borrar**. `css-audit.mjs` informa **124 selectores compartidos por ámbito**, de los cuales **72** poseen valores distintos. Resolver por propiedad, orden, estados y breakpoints con estilos calculados; QA real One UI antes de mover/borrar. Relacionado con #20. |
+| 08 | Red, reintentos y acciones concurrentes | ⬜ **Investigar frecuencia**. `App.tsx` invoca `/api/auth/status` en tres contextos y `/api/google/accounts/refresh` en dos; NO son solicitudes comprobadas como equivalentes: arranque, reconexión, cuotas y registro tras subida tienen momentos distintos. Medir antes de coalescer; preservar autorización, progreso y recuperación. |
+| 09 | Backend Worker y tipos | ⬜ **Revisión protegida**. `StoredGoogleAccount` y `PublicGoogleAccount` comparten campos de tipo, pero el privado contiene `refreshToken` y su separación impide exposición. No fusionar contratos de seguridad ni modificar Worker protegido sin compuerta independiente y nuevas pruebas. |
+| 10 | Pruebas de equivalencia y publicación | ⬜ **QA física pendiente**. CSS en Samsung/iPhone, 24/48/72 h Offline, video Android 1.1.13 y tiempos reales. Hasta demostrar equivalencia, el CSS y Worker siguen sin cambiar y no se publica el corte 30/30. |
+
+**Resultado del lote:** se retiraron **cinco ocurrencias de lógica/JSX duplicadas** (dos rollback Papelera, tres cabeceras IA); `App.tsx` bajó de 6281 a 6230 líneas entre estos refactors. Nuevos propietarios con regresiones específicas. [CI 41951449734](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41951449734): **2/2 SUCCESS**, 108 tests aplicación + 131 extendidos; 0 fallos. El inventario muestra **0 archivos obsoletos demostrados** que deban borrarse a ciegas en esta etapa. **Producción no tocada**; Worker 568 permanece público y 564 como rollback.
+
 ## Evidencia de rendimiento y protocolo físico pendiente · bloque 24–30
 
 **Versión de prueba:** código de `main` en [CI 41941087081](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41941087081), sin despliegue. Solo Chromium local con cuenta y fotos sintéticas: dos tamaños, 28 interacciones en cada uno, 107 pruebas de aplicación y 131 pruebas extendidas, 0 fallos. Medidas de apertura tomadas con sondeo de DOM de 75 ms; son señales de regresión, NO tiempos del teléfono.
@@ -124,6 +143,9 @@ Cada acción empieza pendiente `[ ]`, cambia a `[x]` **solo al comprobarse con e
 **Comparación Android auditada:** código 1.1.13 (`b3ea288ee05d`) frente al corte fuente 1.1.15 (`fe6655601dbb`): nueve archivos nativos afectados. Esta comparación no verifica bytes ni firma del APK instalado en el teléfono; no equivale a una instalación, prueba de codecs ni a una autorización de actualizar.
 
 ## Última actividad
+
+- **2026-11-05 · auditoría de duplicados lote 01 SIN PUBLICAR:** [CI 41951449734](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41951449734) **2/2 SUCCESS** (108 app + 131 extendidos). Dos bloques rollback Papelera unificados en helper puro; tres cabeceras IA en componente único. Auditadas 40 hojas CSS, 124 selectores compartidos (72 distintos), 86 TS/TSX, listeners/intervalos y rutas API repetidas. No se borró CSS sin evidencia ni se alteró Worker/Android. **Lote 6/10, checklist 24/30, sin despliegue**.
+
 
 - **2026-11-04 · avance de cobertura sintética sin despliegue:** [CI 41945105434](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41945105434) **2/2 SUCCESS**, 107 pruebas app, 131 extendidas; 31 interacciones en cada uno de dos viewports, ahora con 640 medios sintéticos, virtualización efectiva, scroll y regreso. Sin tocar código de producción, CSS, cache ni datos reales. #28 y #29 continúan abiertos hasta mediciones y QA físicas. **24/30 cerrado; Worker 568 sigue la última versión pública verificada.**
 
