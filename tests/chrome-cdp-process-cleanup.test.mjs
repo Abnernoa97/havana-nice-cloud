@@ -10,6 +10,9 @@ test('Chromium waits for real browser exit before cleaning ephemeral profile',()
   assert.match(source,/child\.kill\('SIGKILL'\)/);
   assert.match(source,/await removeBrowserProfile\(profile\)/);
   assert.match(source,/await waitForBrowserClose\(child,1600\)/);
+  assert.match(source,/--disable-dev-shm-usage/);
+  assert.match(source,/for\(let i=0;i<300;i\+\+\)/);
+  assert.match(source,/if\(closed\)break/);
 });
 
 test('transient filesystem cleanup races do not override real QA assertions',()=>{

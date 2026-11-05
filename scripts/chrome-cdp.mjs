@@ -68,7 +68,7 @@ async function runChromeDomOnce({url,width=1280,height=900,selector,timeoutMs=16
   });
   const reservedPort=reservation.address().port;
   await new Promise(resolve=>reservation.close(resolve));
-  const flags=['--headless=new','--no-sandbox','--disable-gpu','--disable-extensions',
+  const flags=['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-extensions',
     '--no-first-run','--no-default-browser-check','--disable-background-networking',
     '--disable-component-update','--disable-sync','--disable-translate',
     '--disable-features=MediaRouter','--remote-debugging-address=127.0.0.1',
@@ -91,13 +91,14 @@ async function runChromeDomOnce({url,width=1280,height=900,selector,timeoutMs=16
     // The kernel assigned port is known. Only the HTTP target probe controls
     // readiness, avoiding banner parsing and obsolete port=0 fallbacks.
     let targets=null;
-    for(let i=0;i<160;i++){
+    for(let i=0;i<300;i++){
       const r=await fetch('http://127.0.0.1:'+port+'/json/list').catch(()=>null);
       if(r?.ok){targets=await r.json();if(targets?.find(x=>x.type==='page'))break;}
-      await pause(40);
+      if(closed)break; // A crashed Chrome cannot become ready; outer retry owns relaunch.
+      await pause(50);
     }
     const tab=targets?.find(x=>x.type==='page');
-    assert.ok(tab?.webSocketDebuggerUrl,'No Chrome page target at CDP port '+port+'; stderr='+stderr.slice(-700));
+    assert.ok(tab?.webSocketDebuggerUrl,'No Chrome page target at CDP port '+port+'; exit='+child.exitCode+'; signal='+child.signalCode+'; stderr='+stderr.slice(-1100));
     ws=new WebSocket(tab.webSocketDebuggerUrl);
     ws.addEventListener('message',event=>{
       const data=JSON.parse(event.data);
