@@ -85,3 +85,25 @@ export function hasVerifiedBootstrapCatalog(payload: unknown, etag: string | nul
 
   return true;
 }
+
+
+/** UI-only diagnosis of an existing failed private bootstrap read. No logging
+ * of private IDs, tokens or request content; no network or cache side effects.
+ */
+export type BootstrapFailureDetail = {error?: string; stage?: string; reason?: string};
+export function describeBootstrapFailure(status: number, detail: BootstrapFailureDetail | null): string {
+  const stage = detail?.error === 'bootstrap_storage_read_failed' &&
+    ['accounts', 'folders', 'media'].includes(detail.stage ?? '')
+    ? ' · fallo interno: ' + detail?.stage : '';
+  const reason = detail?.reason === 'daily_quota' ? ' · límite diario de Cloudflare'
+    : detail?.reason === 'overloaded' ? ' · servidor sobrecargado'
+    : detail?.reason === 'storage_full' ? ' · almacenamiento lleno'
+    : detail?.reason === 'storage_error' ? ' · error de almacenamiento'
+    : '';
+  return 'Catálogo: HTTP ' + status + stage + reason;
+}
+
+/** Keep the same next-day UTC quota pause boundary (00:00:15 UTC). */
+export function nextCloudQuotaResetUtc(now: Date): number {
+  return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 15);
+}

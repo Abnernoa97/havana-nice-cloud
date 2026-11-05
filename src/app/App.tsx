@@ -10,11 +10,12 @@ import { formatFileSize, formatReclaimableSpace, toggleSelectedKey, validateMedi
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
-import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from '../services/catalog-conditional-version';
+import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog, describeBootstrapFailure, nextCloudQuotaResetUtc, type BootstrapFailureDetail } from '../services/catalog-conditional-version';
 import { dueAutoDriveAccounts } from '../features/drive/schedule';
 import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
 import useDriveSetupState from '../features/drive/useDriveSetupState';
 import { runDriveSync } from '../features/drive/runDriveSync';
+import { runRefreshStorageQuotas } from '../features/drive/refreshStorageQuotas';
 import { clearThumbnailManifest } from '../features/offline/thumbnails';
 import useOfflineRuntimeState from '../features/offline/useOfflineRuntimeState';
 import { runPhotoSync } from '../features/offline/runPhotoSync';
@@ -56,7 +57,8 @@ import DriveAccountsSection from '../features/drive/DriveAccountsSection';
 import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
 import useInstallHelp from '../features/profile/useInstallHelp';
 import useOnlineSessionVerification from '../features/profile/useOnlineSessionVerification';
-import type { AuthStatus, GoogleStatus } from '../services/auth-types';
+import { runLogin } from '../features/profile/runLogin';
+import { thumbnailReadPermission, type AuthStatus, type GoogleStatus } from '../services/auth-types';
 import DriveSyncRow from '../features/drive/DriveSyncRow';
 import type { GoogleAccount } from '../services/drive-types';
 import DuplicatesScreen from '../features/duplicates/DuplicatesScreen';
@@ -915,32 +917,10 @@ export default function App() {
     if (keys.length) queueMediaTrash(keys, 'ai');
   }
 
-  const refreshStorageQuotas = useCallback(async (force = false) => {
-    if (quotaRefreshInFlightRef.current) return;
-
-    const now = Date.now();
-    if (!force && now - quotaLastRefreshRef.current < 30_000) return;
-
-    quotaRefreshInFlightRef.current = true;
-
-    try {
-      const response = await fetch('/api/google/accounts/refresh', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-
-      if (!response.ok) return;
-      const data = await response.json() as { accounts: GoogleAccount[] };
-      setGoogleAccounts(data.accounts);
-      quotaLastRefreshRef.current = Date.now();
-    } catch {
-      // The next foreground/open retries automatically.
-    } finally {
-      quotaRefreshInFlightRef.current = false;
-    }
-  }, []);
+  const refreshStorageQuotas = useCallback((force = false) =>
+    runRefreshStorageQuotas(force, {
+      quotaRefreshInFlightRef, quotaLastRefreshRef, setGoogleAccounts,
+    }), []);
 
   const loadPrivateData = useCallback(async () => {
     const readVersion = ++privateDataReadVersionRef.current;
@@ -1039,21 +1019,12 @@ export default function App() {
     }
     if (bootstrapResponse && !bootstrapResponse.ok && isLatestRead()) {
       const detail = await bootstrapResponse.clone().json().catch(() => null) as
-        { error?: string; stage?: string; reason?: string } | null;
-      const stage = detail?.error === 'bootstrap_storage_read_failed' &&
-        ['accounts', 'folders', 'media'].includes(detail.stage ?? '')
-        ? ' · fallo interno: ' + detail?.stage : '';
-      const reason = detail?.reason === 'daily_quota' ? ' · límite diario de Cloudflare'
-        : detail?.reason === 'overloaded' ? ' · servidor sobrecargado'
-        : detail?.reason === 'storage_full' ? ' · almacenamiento lleno'
-        : detail?.reason === 'storage_error' ? ' · error de almacenamiento'
-        : '';
+        BootstrapFailureDetail | null;
       if (isLatestRead()) {
-        setOfflineConnectionInfo('Catálogo: HTTP ' + bootstrapResponse.status + stage + reason);
+        setOfflineConnectionInfo(describeBootstrapFailure(bootstrapResponse.status, detail));
       }
       if (detail?.error === 'bootstrap_storage_read_failed' && detail.reason === 'daily_quota') {
-        const now = new Date();
-        const reset = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 15);
+        const reset = nextCloudQuotaResetUtc(new Date());
         cloudQuotaUntilRef.current = reset;
         try { window.localStorage.setItem('hn-cloud-quota-until', String(reset)); } catch { /* optional */ }
         await restoreOfflineView();
@@ -1898,11 +1869,13 @@ export default function App() {
     : null;
   // Existing Smart Offline Sync opt-in controls whether the very same copies
   // can be used for faster thumbnails while online. Videos keep their path.
-  const thumbnailLocalMode: LocalThumbnailPermission = !auth?.authenticated
-    ? null : offlineMode
-      ? (offlinePrefs?.enabled ? 'offline' : null)
-      : awaitingOnlineSession ? 'pending'
-        : onlineCatalogVerified && offlinePrefs?.enabled ? 'online' : null;
+  const thumbnailLocalMode: LocalThumbnailPermission = thumbnailReadPermission({
+    authenticated: auth?.authenticated === true,
+    offlineMode,
+    offlineEnabled: offlinePrefs?.enabled === true,
+    awaitingOnlineSession,
+    onlineCatalogVerified: onlineCatalogVerified !== null,
+  });
 
   const currentFolder = useMemo(
     () => folders.find((folder) => folder.key === currentFolderKey) ?? null,
@@ -2013,40 +1986,7 @@ export default function App() {
 
   async function login(event: FormEvent) {
     event.preventDefault();
-    setLoginError('');
-
-    const response = await fetch('/api/auth/login', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ password }),
-    });
-
-    const data = await response.json().catch(() => ({})) as {
-      error?: string;
-      deviceToken?: string;
-    };
-
-    if (!response.ok) {
-      setLoginError(
-        data.error === 'too_many_attempts'
-          ? 'Demasiados intentos. Intenta de nuevo en unos minutos.'
-          : 'Contraseña incorrecta.',
-      );
-      return;
-    }
-
-    if (window.HavanaNativeUploads?.isAvailable?.() && data.deviceToken) {
-      try {
-        window.localStorage.setItem('hn_trusted_device_token', data.deviceToken);
-      } catch {
-        // La sesión normal sigue funcionando aunque el almacenamiento local falle.
-      }
-    }
-
-    setPassword('');
-    setAuth({ configured: true, authenticated: true });
-    await loadPrivateData();
+    return runLogin(password, { setLoginError, setPassword, setAuth, loadPrivateData });
   }
 
   async function createFolder(event: FormEvent) {
