@@ -121,3 +121,13 @@ Este directorio es la única estructura **interna** de estilos de HAVANA CLOUD. 
 - El auditor de solo lectura inspecciona **cada CSS físico** y reporta `exactDuplicateCssGroups`, `unownedCssFiles` y `obsoletePatchCssFiles`.
 - Las pruebas exigen **cero copias idénticas**, **cero archivos fuera de propietarios**, **cero hojas `polish-0N` / `core-polish-N` / `fix-final` / `legacy-override`** y **cero imports huérfanos**. La excepción `public/cloud-info.css` está vinculada a páginas HTML públicas reales.
 - Este control certifica la **limpieza estructural de archivos**, no que los selectores compartidos restantes deban borrarse; los candidatos con prioridad/valores distintos permanecen marcados como investigar.
+
+## Lote 014 · CSS — repetición real frente a responsabilidades complementarias (05-Nov-2026)
+
+Se amplió el auditor **existente** `scripts/css-audit.mjs`, sin crear otra lógica de CSS ni alterar hojas productivas. Ahora identifica también selectores repetidos **dentro de una misma hoja y ámbito**, separados en `complementary`, `same-values` y `different-values`, y registra coincidencias exactas de regla por selector/ámbito/declaraciones. **Una coincidencia no autoriza borrar CSS:** sigue haciendo falta comparar orden de cascada, estados, breakpoints y consumidores.
+
+Revisión manual inicial de 12 hojas críticas (Galería, Visor, Perfil, Papelera y base): 441 bloques analizados, **0 bloques selector+declaraciones idénticos** y **0 propiedades repetidas dentro de un mismo bloque** con el analizador conservador. Revisión específica de siete hojas confirmó **6 selectores reutilizados** en `gallery/proportions.css`, todos con propiedades complementarias; no se eliminan porque no son duplicados. No extrapolar estas cifras a todas las hojas: el CI nuevo clasifica automáticamente el inventario completo de 41 CSS.
+
+- Pruebas nuevas: `tests/css-rule-repetition.test.mjs` integradas a `havana-cloud-main-ci.yml`.
+- Sin cambio de colores, tamaños, orden CSS, nombres de clases, cachés, Android, Worker, Drive o distribución de la PWA.
+- **Paso 18 continúa PENDIENTE**: requiere corroborar los candidatos problemáticos en estados reales y breakpoints. El plan permanece **50/60**. Se publicará únicamente un lote funcional autorizado y validado, no documentación de diagnóstico.

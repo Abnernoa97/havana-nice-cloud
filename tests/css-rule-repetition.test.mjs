@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  auditCssSources,
+  classifyWithinFileSelectorRepetitions,
+  classifyExactCssRuleRepetitions,
+} from '../scripts/css-audit.mjs';
+
+const rule = (file, selector, declarations, scope = '') => ({
+  file, selector, scope,
+  declarations: Object.entries(declarations).map(([property, value]) => ({ property, value })),
+});
+
+test('CSS: same selector with complementary declarations is not called duplicate', () => {
+  const findings = classifyWithinFileSelectorRepetitions([
+    rule('a.css', '.gallery', { display: 'grid' }),
+    rule('a.css', '.gallery', { gap: '8px' }),
+  ]);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].status, 'complementary');
+  assert.deepEqual(findings[0].repeatedProperties, []);
+});
+
+test('CSS: repeated properties classify equal values and different values', () => {
+  const findings = classifyWithinFileSelectorRepetitions([
+    rule('a.css', '.same', { color: 'red' }),
+    rule('a.css', '.same', { color: 'red' }),
+    rule('a.css', '.different', { color: 'red' }),
+    rule('a.css', '.different', { color: 'blue' }),
+  ]);
+  const bySelector = Object.fromEntries(findings.map(f => [f.selector, f]));
+  assert.equal(bySelector['.same'].status, 'same-values');
+  assert.deepEqual(bySelector['.same'].repeatedProperties, ['color']);
+  assert.equal(bySelector['.different'].status, 'different-values');
+  assert.deepEqual(bySelector['.different'].differingValues, ['color']);
+});
+
+test('CSS: separate @media scopes and files cannot become same-file duplicates', () => {
+  const findings = classifyWithinFileSelectorRepetitions([
+    rule('a.css', '.x', { color: 'red' }),
+    rule('a.css', '.x', { color: 'blue' }, '@media (max-width: 520px)'),
+    rule('b.css', '.x', { color: 'green' }),
+  ]);
+  assert.deepEqual(findings, []);
+});
+
+test('CSS: exact rule matching is a candidate, not deletion authorization', () => {
+  const matches = classifyExactCssRuleRepetitions([
+    rule('a.css', '.x', { color: 'red' }),
+    rule('b.css', '.x', { color: 'red' }),
+    rule('c.css', '.x', { color: 'red' }, '@media (max-width: 520px)'),
+    rule('d.css', '.x', { color: 'blue' }),
+  ]);
+  assert.equal(matches.length, 1);
+  assert.deepEqual(matches[0].files, ['a.css', 'b.css']);
+  assert.equal(matches[0].appearances, 2);
+});
+
+test('CSS: entire current style inventory is classified, never deleted by analysis', () => {
+  const report = auditCssSources();
+  assert.equal(report.cssFileCount, 41);
+  assert.deepEqual(report.exactDuplicateCssGroups, []);
+  assert.deepEqual(report.unownedCssFiles, []);
+  assert.deepEqual(report.obsoletePatchCssFiles, []);
+  assert.deepEqual(report.missingReferencedCssFiles, []);
+  assert.deepEqual(report.unreferencedCssFiles, []);
+  assert.ok(report.withinFileSelectorRepetitions.every(item =>
+    ['complementary', 'same-values', 'different-values'].includes(item.status)));
+  assert.ok(report.exactRuleRepetitions.every(item => item.appearances >= 2));
+});

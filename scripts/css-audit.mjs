@@ -199,6 +199,72 @@ function repeatedSelectorCandidates(rules) {
     a.selector.localeCompare(b.selector));
 }
 
+// Same selector in the same file/scope is not necessarily a duplicate: a later
+// block may add properties while preserving the earlier cascade. Report both
+// complementary blocks and real property overlaps without deleting either.
+export function classifyWithinFileSelectorRepetitions(rules) {
+  const groups = new Map();
+  for (const rule of rules) {
+    const key = [rule.file, rule.scope, rule.selector].join('\0');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(rule);
+  }
+  const findings = [];
+  for (const matches of groups.values()) {
+    if (matches.length < 2) continue;
+    const properties = new Map();
+    for (const [ruleIndex, rule] of matches.entries()) {
+      for (const { property, value } of rule.declarations) {
+        if (!properties.has(property)) properties.set(property, []);
+        properties.get(property).push({ ruleIndex, value });
+      }
+    }
+    const overlapping = [...properties].filter(([, declarations]) =>
+      new Set(declarations.map(x => x.ruleIndex)).size > 1);
+    const differingValues = overlapping
+      .filter(([, declarations]) => new Set(declarations.map(x => x.value)).size > 1)
+      .map(([property]) => property);
+    const repeatedProperties = overlapping.map(([property]) => property);
+    findings.push({
+      file: matches[0].file,
+      selector: matches[0].selector,
+      scope: matches[0].scope,
+      ruleCount: matches.length,
+      repeatedProperties,
+      differingValues,
+      status: !repeatedProperties.length ? 'complementary' :
+        differingValues.length ? 'different-values' : 'same-values',
+    });
+  }
+  return findings.sort((a, b) =>
+    a.file.localeCompare(b.file) || a.scope.localeCompare(b.scope) ||
+    a.selector.localeCompare(b.selector));
+}
+
+// Fully matching individual selector/declaration sets are inventory candidates
+// only: the cascade can still depend on rule order, selector groups and states.
+// In particular this cannot justify automatic deletion of CSS.
+export function classifyExactCssRuleRepetitions(rules) {
+  const groups = new Map();
+  for (const rule of rules) {
+    const declarations = rule.declarations
+      .map(({ property, value }) => property + ':' + value).join(';');
+    const key = [rule.scope, rule.selector, declarations].join('\0');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(rule);
+  }
+  return [...groups.values()]
+    .filter(matches => matches.length > 1)
+    .map(matches => ({
+      selector: matches[0].selector,
+      scope: matches[0].scope,
+      files: [...new Set(matches.map(x => x.file))].sort(),
+      appearances: matches.length,
+    }))
+    .sort((a, b) => a.selector.localeCompare(b.selector) ||
+      a.scope.localeCompare(b.scope));
+}
+
 export function auditCssSources() {
   const cssFiles = [...walk(join(root, 'src')), ...walk(join(root, 'public'))]
     .filter(path => path.endsWith('.css'));
@@ -270,6 +336,8 @@ export function auditCssSources() {
     potentialOrphans,
     selectorRuleCount: selectorRules.length,
     repeatedSelectors: repeatedSelectorCandidates(selectorRules),
+    withinFileSelectorRepetitions: classifyWithinFileSelectorRepetitions(selectorRules),
+    exactRuleRepetitions: classifyExactCssRuleRepetitions(selectorRules),
     modules: perModule,
   };
 }
@@ -327,6 +395,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     unreferencedCssFiles: report.unreferencedCssFiles,
     potentialOrphansCount: report.potentialOrphans.length,
     selectorRuleCount: report.selectorRuleCount,
+    sameFileRepeatedSelectors: report.withinFileSelectorRepetitions.length,
+    sameFileComplementarySelectors: report.withinFileSelectorRepetitions.filter(x => x.status === 'complementary').length,
+    sameFileRepeatedPropertySelectors: report.withinFileSelectorRepetitions.filter(x => x.repeatedProperties.length > 0).length,
+    exactRepeatedRules: report.exactRuleRepetitions.length,
+    topWithinFileCandidates: report.withinFileSelectorRepetitions.slice(0, 20),
+    topExactRuleCandidates: report.exactRuleRepetitions.slice(0, 20),
     sameScopeSharedSelectors: report.repeatedSelectors.length,
     sameScopeConflictingSelectors: report.repeatedSelectors.filter(x => x.differingValues.length).length,
     topSharedSelectorCandidates: report.repeatedSelectors.slice(0, 12),
