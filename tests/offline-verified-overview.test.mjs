@@ -74,8 +74,10 @@ test('checkpoint fingerprint is order-independent and rejects changed versions/f
 test('tiny private IndexedDB checkpoint is based on real verified inventory, not a fake counter',async()=>{
   const {idb,data}=memoryIndexedDb();
   const previousWindow=globalThis.window,previousIndexedDB=globalThis.indexedDB;
+  const previousCaches=globalThis.caches;
   globalThis.window={indexedDB:idb};
   globalThis.indexedDB=idb;
+  globalThis.caches={delete:async()=>true};
   try {
     const items=[photo('a'),photo('b')];
     const physicalCount={enabled:true,autoWifi:false,maxBytes:10*1024**3,
@@ -108,6 +110,7 @@ test('tiny private IndexedDB checkpoint is based on real verified inventory, not
   } finally {
     globalThis.window=previousWindow;
     globalThis.indexedDB=previousIndexedDB;
+    globalThis.caches=previousCaches;
   }
 });
 
