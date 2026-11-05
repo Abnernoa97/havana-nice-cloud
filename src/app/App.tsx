@@ -4847,6 +4847,7 @@ export default function App() {
               />
             ) : (
               <TrashGalleryScreen
+                Thumbnail={GalleryThumbnail}
                 items={trashItems}
                 selectedKeys={trashSelectedKeys}
                 bytes={trashBytes}

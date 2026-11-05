@@ -152,7 +152,7 @@ test('real gallery thumbnail and viewer components retain isolated local-cache l
   assert.equal((main.match(/^import ViewerPhotoSurface from /gm)||[]).length,1);
   assert.equal((main.match(/<GalleryThumbnail\b/g)||[]).length,0,'No duplicate thumbnail surface in App');
   assert.equal((read('src/features/trash/TrashMediaList.tsx').match(/<Thumbnail\b/g)||[]).length,1, 'Trash delegates the single gallery thumbnail implementation');
-  assert.match(read('src/features/trash/TrashGalleryScreen.tsx'),/Thumbnail=\{GalleryThumbnail\}/);
+  assert.match(main,/Thumbnail=\{GalleryThumbnail\}/);
   assert.equal((read('src/features/gallery/GalleryAlbumTile.tsx').match(/<GalleryThumbnail\b/g)||[]).length,1,'Album tile owns its cover thumbnail');
   assert.equal((main.match(/<ViewerPhotoSurface\b/g)||[]).length,1);
   for(const key of ["readLocalPhoto('thumbnail')","URL.revokeObjectURL(objectUrl)",
@@ -354,7 +354,7 @@ test('trash gallery list, media viewer and irreversible confirmation have canoni
   assert.match(list,/onOpenOrSelect\(item\.key\)/);
   assert.match(list,/authenticatedCatalog\?\.get\(item\.key\)/);
   assert.doesNotMatch(list,/from '\.\.\/gallery\/GalleryThumbnail'/);
-  assert.match(screen,/Thumbnail=\{GalleryThumbnail\}/);
+  assert.match(screen,/Thumbnail=\{Thumbnail\}/);
   assert.match(viewer,/className="trashViewerMedia"/);
   assert.match(viewer,/src=\{\`\/api\/media\/\$\{encodeURIComponent\(item\.key\)\}\/content\`\}/);
   assert.match(confirm,/Se borrarán de Google Drive y ya no podrán restaurarse/);

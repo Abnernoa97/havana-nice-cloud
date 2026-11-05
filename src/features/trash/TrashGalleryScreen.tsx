@@ -1,7 +1,6 @@
 import type { ComponentProps } from 'react';
 import type { MediaRecord } from '../../services/media-types';
 import { formatReclaimableSpace } from '../../services/media-utilities';
-import GalleryThumbnail from '../gallery/GalleryThumbnail';
 import TrashGalleryHeader from './TrashGalleryHeader';
 import TrashMediaList from './TrashMediaList';
 
@@ -9,6 +8,7 @@ interface TrashGalleryScreenProps {
   items: MediaRecord[];
   selectedKeys: string[];
   bytes: number;
+  Thumbnail: ComponentProps<typeof TrashMediaList>['Thumbnail'];
   header: ComponentProps<typeof TrashGalleryHeader>;
   list: Omit<ComponentProps<typeof TrashMediaList>, 'trashItems' | 'trashSelectedKeys' | 'Thumbnail'>;
 }
@@ -16,7 +16,7 @@ interface TrashGalleryScreenProps {
 /** One Trash display owner. App remains responsible for confirmation,
  * permission checks, optimistic updates and all remote/local deletions.
  */
-export default function TrashGalleryScreen({items,selectedKeys,bytes,header,list}: TrashGalleryScreenProps) {
+export default function TrashGalleryScreen({items,selectedKeys,bytes,Thumbnail,header,list}: TrashGalleryScreenProps) {
   return (
               <section className="galaxyTrashScreen trashGalleryScreen" aria-label="Papelera">
                 <TrashGalleryHeader {...header} />
@@ -30,7 +30,7 @@ export default function TrashGalleryScreen({items,selectedKeys,bytes,header,list
 
                 {items.length ? (
                   <TrashMediaList
-                    Thumbnail={GalleryThumbnail}
+                    Thumbnail={Thumbnail}
                     trashItems={items}
                     trashSelectedKeys={selectedKeys}
                     {...list}
