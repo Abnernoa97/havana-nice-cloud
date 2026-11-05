@@ -461,15 +461,17 @@ test('profile administration cards and Drive sync entry each have one real owner
   assert.doesNotMatch(admin+sync,/\bfetch\(|window\.history|window\.location|localStorage|addEventListener\(/);
 });
 
-test('canonical HTTP mutation transport owns all eight existing album/media JSON POSTs', () => {
+test('canonical HTTP mutation transport owns all ten album, media and trash JSON POSTs', () => {
   const service=read('src/services/mutation-client.ts');
-  assert.equal((main.match(/\bpostCloudMutation\(/g) || []).length,8);
+  assert.equal((main.match(/\bpostCloudMutation\(/g) || []).length,10);
   for(const [route,count] of Object.entries({
     '/api/media/move':2,
     '/api/media/group':1,
     '/api/folders/update':3,
     '/api/folders/group':1,
     '/api/folders/reorder':1,
+    '/api/trash/restore':1,
+    '/api/trash/delete':1,
   })) {
     assert.equal((main.split("postCloudMutation('"+route+"'").length-1),count,route);
     assert.ok(service.includes("'"+route+"'"),route);
