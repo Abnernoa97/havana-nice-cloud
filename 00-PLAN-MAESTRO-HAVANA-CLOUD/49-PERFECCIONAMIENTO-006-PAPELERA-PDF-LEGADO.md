@@ -1,0 +1,26 @@
+# HAVANA CLOUD — Perfeccionamiento 006 · PDF antiguo atascado en Papelera
+
+**Caso del usuario:** `menu_pirris.pdf` (950 KB), en Papelera desde hace meses, no se puede restaurar ni borrar definitivamente. El resto de archivos/carpetas sí funcionan, y la vista previa muestra icono de foto rota sobre pantalla negra.
+
+## Diagnóstico confirmado en código
+
+1. La vista previa es un fallo de interpretación del tipo de archivo: `TrashViewer` trataba cualquier archivo que no fuera vídeo como `<img>`. Un PDF no es una imagen. La vista rota **no demuestra corrupción del PDF**.
+2. El Worker conserva en catálogo una entrada de Papelera con `trashedAt`. Para restaurar un registro viejo con `driveTrashed` heredado debe localizar su cuenta de origen, renovar acceso y realizar Google Drive PATCH. Para borrar definitivamente exige cuenta original y Google Drive DELETE; **un 404 confirmado ya cuenta como archivo ausente y elimina la ficha**. Una ficha persistente puede deberse a falta de cuenta original, permiso 401/403, vínculo roto, fallo temporal o metadata antigua. **No se ha inspeccionado el registro privado del usuario y no sabemos aún cuál de estas causas exactas se aplica al PDF.**
+3. El front-end solo presentaba durante ~1.8 segundos «0 eliminados · 1 con error» y volvía a mostrar el elemento. Era imposible distinguir el motivo.
+
+## Mejoras realizadas en `main`
+
+- `src/features/trash/TrashFilePlaceholder.tsx` centraliza el tratamiento de PDF y otros archivos no imagen/video. Lo usan `TrashMediaList` y `TrashViewer`; muestra PDF/archivo, sin solicitar miniatura como fotografía ni inventar bytes.
+- `src/features/trash/describeTrashFailure.ts` traduce errores del servidor: registro no encontrado, cuenta original ausente, autorización o permisos 401/403, archivo inexistente 404 en restauración, límite 429, fallos temporales 5xx. Mensajes **sin afirmar éxito**.
+- `useTrashState`, `App` y `TrashGalleryScreen` presentan una alerta persistente dentro de Papelera después de un fallo. Intentar de nuevo limpia el error anterior y preserva la reversión optimista de elementos no confirmados.
+- `worker/index.ts` solo aporta el código HTTP específico de Google Drive cuando PATCH o DELETE fallan. Conserva exactamente la comprobación de cuenta, tokens, registros, permisos y semántica original del DELETE 404. La auditoría de separación de producción registra la nueva huella aprobada y verifica expresamente estas condiciones.
+- Estilos añadidos al propietario existente `src/styles/trash/gallery-engine.css` sin nueva hoja ni parches; prueba de hash histórico los omite únicamente para la comparación con CSS anterior.
+- Tests nuevos `tests/trash-nonimage-placeholder.test.mjs` y `tests/trash-legacy-failure-diagnostic.test.mjs`, además de suite existente de rollback/confirmaciones, Worker y offline.
+
+**No realizado:** no se borró ni restauró el PDF de la cuenta real; no se realizó operación remota autenticada ni se inspeccionaron fichas privadas; no se modificaron las otras cuentas, fotos, videos, Google Drive, cache offline, SW ni Android.
+
+## Próxima validación
+
+Después de publicar el grupo de diez mejoras, probar **únicamente** `menu_pirris.pdf`. Si falla, copiar o fotografiar el mensaje persistente de Papelera. Ese código permitirá actuar sobre el vínculo o permiso concreto sin purgar un registro a ciegas. Si funciona, confirmar que el servidor devolvió éxito y que no reaparece al recargar.
+
+**Estado:** mejora **006/010**. Código en `main`, técnicamente en proceso de validación; **sin despliegue** hasta llegar a 10 mejoras verificadas. Versión pública sigue siendo Worker 648.
