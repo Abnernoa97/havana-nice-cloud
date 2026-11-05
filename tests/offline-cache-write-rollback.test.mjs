@@ -273,7 +273,7 @@ test('versioned previews use same canonical verifier and never accept stale copi
 });
 
 test('progress totals and sync reuse use the one receipt validator, never inline duplicates',()=>{
-  const progress=source.slice(source.indexOf('export async function offlineProgress('),
+  const progress=source.slice(source.indexOf('export function offlineProgressFromInventory('),
     source.indexOf('/**\n * One reconciliation policy for Smart Offline Sync'));
   const sync=source.slice(source.indexOf('export async function runOfflinePhotoSync('));
   assert.match(progress,/isPreparedOfflineReceipt\(target\.item, target\.kind, record, cachedUrls, location\.href\)/);

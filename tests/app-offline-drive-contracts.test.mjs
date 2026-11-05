@@ -58,8 +58,11 @@ test('Smart Offline Sync: cold start rechecks actual local counters when catalog
   assert.match(app, /\[auth\?\.authenticated, showStorageInfo, mediaItems, refreshOfflineOverview\]/);
   assert.match(offlineRuntime, /const readId = \+\+offlineOverviewReadRef\.current/);
   assert.match(offlineRuntime, /readId !== offlineOverviewReadRef\.current/);
-  assert.match(offlineRuntime, /offlineProgress\(items, settings\)/);
+  assert.match(offlineRuntime, /offlineProgressFromInventory\(items, settings, inventory\)/);
   assert.match(offlineEngine, /const cachedUrls = new Set\(\(await cache\.keys\(\)\)/);
+  assert.match(offlineEngine, /export function offlineProgressFromInventory\(/);
+  assert.match(offlineRuntime, /offlineCopyInventoryRef = useRef/);
+  assert.match(offlineRuntime, /Date\.now\(\) - offlineInventoryVerifiedAtRef\.current > 60_000/);
   assert.match(offlineProfile, /verifiedOverview = offlineStats\?\.photoCount === photoCount/);
   assert.match(offlineProfile, /thumbnailCount \?\? '—'/);
   assert.match(offlineProfile, /previewCount \?\? '—'/);
