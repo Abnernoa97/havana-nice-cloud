@@ -255,7 +255,8 @@ test('the media move and folder action sheets have unique JSX owners without dup
   assert.match(folder,/deleteFolderAction\(\)/);
   assert.match(folder,/autoFocus/);
   assert.doesNotMatch(move+folder,/\bfetch\(|history\.|addEventListener\(|serviceWorker\.register\(/);
-  assert.match(main,/getFolderDescendantKeys\(folderAction\.key\)/);
+  assert.match(main,/getFolderDescendantKeys\(folderAction\.key, folders\)/);
+  assert.match(read('src/features/gallery/catalog.ts'),/export function getFolderDescendantKeys/);
   assert.match(main,/selectedMediaKeys\.length > 0/);
 });
 
