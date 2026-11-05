@@ -31,7 +31,7 @@ export default function TrashGalleryScreen({items,selectedKeys,bytes,header,list
                 {items.length ? (
                   <TrashMediaList
                     Thumbnail={GalleryThumbnail}
-                    items={items}
+                    trashItems={items}
                     trashSelectedKeys={selectedKeys}
                     {...list}
                   />
