@@ -199,6 +199,22 @@ function restorePreTokenStyles(path, source) {
   return result;
 }
 
+
+// Historical regression fixture ONLY: the pre-One-UI menu button styles
+// and mobile offsets were powerless in the live cascade. Recreate exactly
+// for the approved source digest without shipping them to the browser.
+function historicInactivePlusMenuRules(source) {
+  const baseButtons = ".fabMenu button {\n  width: 100%;\n  border: 0;\n  border-bottom: 1px solid #252525;\n  background: transparent;\n  color: #f5f2e9;\n  padding: 16px 14px;\n  text-align: left;\n  font-size: 10px;\n  letter-spacing: 0.13em;\n}\n\n.fabMenu button:last-child {\n  border-bottom: 0;\n}\n\n";
+  const baseAnchor = ".folderModal input {";
+  assert.equal(source.split(baseAnchor).length, 2, 'Unique insertion point for old button rules');
+  assert.ok(!source.includes(".fabMenu button {"), 'No old plus-menu button owner remains in Gallery base');
+  const oldMobile = "  .cloudBrowser {\n    padding: 16px 18px 110px;\n  }\n\n  .fabMenu {\n    right: 18px;\n  }\n\n  .fabMenu {\n    bottom: 92px;\n  }\n";
+  const nowMobile = "  .cloudBrowser {\n    padding: 16px 18px 110px;\n  }\n";
+  assert.equal(source.split(nowMobile).length, 2, 'One browser mobile layout block');
+  const restored = source.replace(baseAnchor, baseButtons + baseAnchor);
+  return restored.replace(nowMobile, oldMobile);
+}
+
 // Source-hash fixture only: earlier mobile menu repeated the exact same
 // font-size already fixed globally with identical !important priority.
 function historicPlusMenuMobileFont(source) {
@@ -373,7 +389,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       segment = segment.slice(0, edit.offset) + edit.before + segment.slice(edit.offset + edit.after.length);
     }
     if (path === 'src/styles/media/swipe-viewer.css') segment = historicMobileViewerFallbacks(historicViewerScrollAndFit(segment));
-    if (path === 'src/styles/gallery/library-browser.css') segment = historicMenuPriorityDefaults(segment);
+    if (path === 'src/styles/gallery/library-browser.css') segment = historicMenuPriorityDefaults(historicInactivePlusMenuRules(segment));
     if (path === 'src/styles/gallery/core.css') segment = historicMediaPreviewOverflow(segment);
     if (path === 'src/styles/gallery/proportions.css') segment = reconstructApprovedGalaxyProportions();
     // Preserve the exact pre-consolidation source for the historical approved
@@ -805,6 +821,29 @@ test('Plus menu priority defaults are owned by One UI, not repeated in the base 
     'One UI remains the sole owner of the final z-index and padding values');
   assert.ok(historicMenuPriorityDefaults(base).includes(".fabMenu {\n  position: fixed;\n  right: max(22px, calc((100vw - 680px) / 2 + 22px));\n  bottom: 98px;\n  z-index: 29;\n  width: min(250px, calc(100vw - 44px));\n  padding: 8px;\n  border: 1px solid #333;"),
     'Historical source reconstruction exists only in the test');
+});
+
+
+test('Gallery base omits superseded plus-menu button rules and mobile offsets', () => {
+  const base = read('src/styles/gallery/library-browser.css');
+  const oneUi = read('src/styles/gallery/interactions.css');
+  assert.doesNotMatch(base, /\.fabMenu button(?:\:last-child)?\s*\{/);
+  assert.doesNotMatch(base, /\.fabMenu\s*\{\s*right:\s*18px;/);
+  assert.doesNotMatch(base, /\.fabMenu\s*\{\s*bottom:\s*92px;/);
+  for (const rule of [
+    'width: 100% !important;',
+    'padding: 0 18px !important;',
+    'text-align: left !important;',
+    'font-size: 15px !important;',
+    'border: 0 !important;',
+    'background: transparent !important;',
+    'letter-spacing: 0 !important;',
+    'right: 50% !important;',
+    'bottom: calc(86px + env(safe-area-inset-bottom)) !important;'
+  ]) assert.ok(oneUi.includes(rule), 'One UI must own: ' + rule);
+  const old = historicInactivePlusMenuRules(base);
+  assert.ok(old.includes('.fabMenu button:last-child {\\n  border-bottom: 0;\\n}'));
+  assert.ok(old.includes('  .fabMenu {\\n    right: 18px;\\n  }'));
 });
 
 test('Plus menu and gallery view menu use one canonical block only for identical button declarations', () => {

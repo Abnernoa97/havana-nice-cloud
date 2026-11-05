@@ -54,22 +54,6 @@
   box-shadow: 0 16px 40px rgb(0 0 0 / 48%);
 }
 
-.fabMenu button {
-  width: 100%;
-  border: 0;
-  border-bottom: 1px solid #252525;
-  background: transparent;
-  color: #f5f2e9;
-  padding: 16px 14px;
-  text-align: left;
-  font-size: 10px;
-  letter-spacing: 0.13em;
-}
-
-.fabMenu button:last-child {
-  border-bottom: 0;
-}
-
 .folderModal input {
   width: 100%;
   margin-top: 16px;
@@ -108,14 +92,6 @@
 @media (max-width: 520px) {
   .cloudBrowser {
     padding: 16px 18px 110px;
-  }
-
-  .fabMenu {
-    right: 18px;
-  }
-
-  .fabMenu {
-    bottom: 92px;
   }
 }
 

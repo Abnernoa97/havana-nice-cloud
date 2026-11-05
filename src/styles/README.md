@@ -179,3 +179,10 @@ Prueba añadida a `tests/css-source-order.test.mjs`; la reconstrucción históri
 - Se eliminó solamente `font-size: 15px !important;` de la regla `@media (max-width: 520px) .fabMenu button` porque **el mismo archivo y selector global**, sin restricción de viewport, ya fijan `font-size: 15px !important`. Igual importancia, especificidad y valor. En móvil permanecen `min-height: 56px` y ambos paddings `17px`; para los demás tamaños permanecen `min-height: 58px`, padding `18px`, texto y fondos aprobados. No se modifica `.galleryViewMenu button`.
 - La reconstrucción del CSS histórico se limita a `tests/css-source-order.test.mjs`; test adicional asegura propietario global único y conservación de los tamaños responsivos. Chromium comprueba `fontSize: 15px` de los botones «+» en móvil, escritorio y movimiento reducido.
 - Sin cambios de JS, navegabilidad, React, Worker, Android, PWA pública, multimedia, Drive u Offline. Plan CSS **50/60**, compuertas de dispositivos aún abiertas. Acumular este lote en `main` hasta la publicación agrupada de 10 mejoras verificadas.
+
+## Lotes 021–022 · Retirada de fallbacks inactivos del menú «+» (05-Nov-2026)
+
+- **021:** se retiran de `gallery/library-browser.css` los bloques de `.fabMenu button` y `.fabMenu button:last-child`: todas sus propiedades estaban anuladas por el módulo One UI importado más tarde mediante `!important` (`gallery/interactions.css`). No se altera el propietario activo, ni los botones de otros menús.
+- **022:** se retiran los dos offsets móviles antiguos de `.fabMenu` (`right:18px` y `bottom:92px`) que nunca ganaban frente a los offsets globales y móviles `!important` de One UI. Se conserva íntegra la regla responsive de `.cloudBrowser`.
+- `tests/css-source-order.test.mjs` reconstruye los textos históricos *solo en memoria* para el digest aprobado y añade prueba de exclusión de declaraciones muertas y presencia de la cascada activa.
+- **Pendiente validar CI y QA real.** Mantener CSS 50/60; no promover a Worker ni alterar Android, cachés, Offline o Drive; estos dos lotes no son por sí solos dos mejoras funcionales aceptadas.
