@@ -47,10 +47,75 @@ const cssPaths = [
   'src/styles/ai/review.css',
 ];
 
+// Audit-only historical declarations: responsive copies with the exact same
+// property/value/importance already present on each base selector.
+const historicResponsiveCopies = [
+  [
+    "  .galleryAlbumsRoot .galleryTitleRow {\n    min-height: 62px;\n  }",
+    "  .galleryAlbumsRoot .galleryTitleRow {\n    min-height: 62px;\n    align-items: flex-end;\n  }"
+  ],
+  [
+    "  .galleryAlbumsRoot .galleryTitleRow h1 {\n    font-size: 34px;\n    line-height: 1;\n    letter-spacing: -.048em;\n  }",
+    "  .galleryAlbumsRoot .galleryTitleRow h1 {\n    font-size: 34px;\n    font-weight: 600;\n    line-height: 1;\n    letter-spacing: -.048em;\n  }"
+  ],
+  [
+    "  .galleryAlbumsRoot .contentCollection.view-medium {\n    row-gap: 22px;\n  }",
+    "  .galleryAlbumsRoot .contentCollection.view-medium {\n    grid-template-columns: repeat(3, minmax(0, 1fr));\n    column-gap: 12px;\n    row-gap: 22px;\n  }"
+  ],
+  [
+    "  .galleryAlbumsRoot .contentCollection.view-large {\n    column-gap: 14px;\n    row-gap: 24px;\n  }",
+    "  .galleryAlbumsRoot .contentCollection.view-large {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n    column-gap: 14px;\n    row-gap: 24px;\n  }"
+  ],
+  [
+    "  .galleryAlbumsRoot .contentCollection.view-small {\n    row-gap: 16px;\n  }",
+    "  .galleryAlbumsRoot .contentCollection.view-small {\n    grid-template-columns: repeat(4, minmax(0, 1fr));\n    column-gap: 7px;\n    row-gap: 16px;\n  }"
+  ],
+  [
+    "    font-size: 14px !important;\n    line-height: 1.14;",
+    "    font-size: 14px !important;\n    font-weight: 500;\n    line-height: 1.14;"
+  ],
+  [
+    "  .galleryInsideAlbum .galleryTitleRow {\n    min-height: 52px;\n    gap: 5px;\n  }",
+    "  .galleryInsideAlbum .galleryTitleRow {\n    min-height: 52px;\n    align-items: center;\n    gap: 5px;\n  }"
+  ],
+  [
+    "  .galleryInsideAlbum .galleryBack {\n    width: 35px;\n  }",
+    "  .galleryInsideAlbum .galleryBack {\n    width: 35px;\n    height: 40px;\n  }"
+  ],
+  [
+    "  .galleryInsideAlbum .galleryTitleRow h1 {\n    font-size: 27px;\n  }",
+    "  .galleryInsideAlbum .galleryTitleRow h1 {\n    font-size: 27px;\n    font-weight: 600;\n    line-height: 1;\n    letter-spacing: -.035em;\n  }"
+  ],
+  [
+    "  .galleryInsideAlbum .contentCollection.mediaOnly.view-large {\n    gap: 2px;\n  }",
+    "  .galleryInsideAlbum .contentCollection.mediaOnly.view-large {\n    grid-template-columns: repeat(3, minmax(0, 1fr));\n    gap: 2px;\n  }"
+  ],
+  [
+    "  .galleryInsideAlbum .contentCollection.hasAlbums.view-large {\n    column-gap: 10px;\n    row-gap: 18px;\n    padding-left: 10px;\n    padding-right: 10px;\n  }",
+    "  .galleryInsideAlbum .contentCollection.hasAlbums.view-large {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n    column-gap: 10px;\n    row-gap: 18px;\n    padding-left: 10px;\n    padding-right: 10px;\n  }"
+  ],
+  [
+    "  .galleryInsideAlbum .contentCollection.hasAlbums.view-medium {\n    row-gap: 17px;\n    padding-left: 8px;\n    padding-right: 8px;\n  }",
+    "  .galleryInsideAlbum .contentCollection.hasAlbums.view-medium {\n    grid-template-columns: repeat(3, minmax(0, 1fr));\n    column-gap: 8px;\n    row-gap: 17px;\n    padding-left: 8px;\n    padding-right: 8px;\n  }"
+  ],
+  [
+    "  .galleryInsideAlbum .contentCollection.hasAlbums.view-small {\n    row-gap: 13px;\n    padding-left: 6px;\n    padding-right: 6px;\n  }",
+    "  .galleryInsideAlbum .contentCollection.hasAlbums.view-small {\n    grid-template-columns: repeat(4, minmax(0, 1fr));\n    column-gap: 5px;\n    row-gap: 13px;\n    padding-left: 6px;\n    padding-right: 6px;\n  }"
+  ]
+];
+function restoreResponsiveCopies(source) {
+  let restored = source;
+  for (const [now, then] of historicResponsiveCopies) {
+    assert.equal(restored.split(now).length, 2, 'Restoring one precisely scoped mobile rule');
+    restored = restored.replace(now, then);
+  }
+  return restored;
+}
+
 // Audit-only historical source, not bundled into application CSS.
 // The old <=520px overrides were fully superseded by the later <=600px rules.
 function reconstructApprovedGalaxyProportions() {
-  const current = read('src/styles/gallery/proportions.css');
+  const current = restoreResponsiveCopies(read('src/styles/gallery/proportions.css'));
   const boundary = "/* =========================================================\n   HAVANA NICE CLOUD — GALAXY GALLERY POLISH 03";
   const supersededMobile = "@media (max-width: 520px) {\n  .galleryAlbumsRoot {\n    padding-left: 18px;\n    padding-right: 18px;\n  }\n\n  .galleryAlbumsRoot .galleryHeader {\n    padding-top: max(14px, env(safe-area-inset-top));\n    padding-bottom: 13px;\n  }\n\n  .galleryAlbumsRoot .galleryTitleRow {\n    min-height: 58px;\n  }\n\n  .galleryAlbumsRoot .galleryTitleRow h1 {\n    font-size: 33px;\n  }\n\n  .galleryAlbumsRoot .contentCollection.view-medium {\n    column-gap: 11px;\n    row-gap: 23px;\n  }\n\n  .galleryAlbumsRoot .samsungAlbumTile .albumCover {\n    border-radius: 20px;\n  }\n\n  .galleryAlbumsRoot .samsungAlbumTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta b {\n    font-size: 14px !important;\n  }\n\n  .galleryInsideAlbum {\n    padding-left: 5px;\n    padding-right: 5px;\n  }\n\n  .galleryInsideAlbum .galleryHeader {\n    padding-left: 13px;\n    padding-right: 13px;\n  }\n\n  .galleryInsideAlbum .contentCollection.mediaOnly.view-medium {\n    gap: 2px;\n  }\n\n  .galleryInsideAlbum .contentCollection.mediaOnly.view-small {\n    gap: 1px;\n  }\n}\n\n\n";
   assert.equal(current.includes('GALAXY GALLERY PROPORTIONS — RESPONSIVE'), true, 'Canonical responsive section must be present');
@@ -844,6 +909,19 @@ test('Gallery base omits superseded plus-menu button rules and mobile offsets', 
   const old = historicInactivePlusMenuRules(base);
   assert.ok(old.includes('.fabMenu button:last-child {\n  border-bottom: 0;\n}'));
   assert.ok(old.includes('  .fabMenu {\n    right: 18px;\n  }'));
+});
+
+test('Responsive Gallery proportions inherit identical base values without duplicate declarations', () => {
+  const css = read('src/styles/gallery/proportions.css');
+  const old = restoreResponsiveCopies(css);
+  assert.notEqual(old, css);
+  for (const [now, before] of historicResponsiveCopies) {
+    assert.ok(css.includes(now), 'Active responsive dimensions remain');
+    assert.ok(!css.includes(before), 'Duplicated responsive declaration removed');
+    assert.ok(old.includes(before), 'Historical fixture faithfully reconstructs approved values');
+  }
+  assert.ok(css.includes('.galleryAlbumsRoot .contentCollection.view-medium {\\n  grid-template-columns: repeat(3, minmax(0, 1fr));'));
+  assert.ok(css.includes('.galleryInsideAlbum .galleryBack {\\n  width: 34px;\\n  height: 40px;'));
 });
 
 test('Plus menu and gallery view menu use one canonical block only for identical button declarations', () => {

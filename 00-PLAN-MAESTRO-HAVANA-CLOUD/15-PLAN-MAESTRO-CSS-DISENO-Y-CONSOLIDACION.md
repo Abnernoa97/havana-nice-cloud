@@ -374,3 +374,8 @@ Prueba añadida a `tests/css-source-order.test.mjs`; la reconstrucción históri
 - Se eliminan de `gallery/library-browser.css` dos clases de fallback inactivo: (021) propiedades de `.fabMenu button` y `:last-child` anuladas completamente por One UI; (022) `right:18px` y `bottom:92px` bajo `max-width:520px` anulados por `!important` del propietario activo. `cloudBrowser` y sus reglas móviles quedan intactas.
 - Pruebas agregadas para afirmar el propietario único y reconstrucción del CSS histórico solo en memoria. **No acreditar CSS 51/60 ni aceptación física** por estos cambios: el paso #18 requiere triaje general, QA responsive y gestos reales.
 - Mantener producción Worker 638 y rollback 623 sin desplegar hasta CI verde y corte de publicación habilitado, sin modificar Android 1.1.13 ni datos Offline.
+
+## Lotes 023–024 · Reglas de Galería heredadas y responsive (05-Nov-2026)
+
+- **023 álbumes:** quitar ocho propiedades `@media <=600px` con mismo valor, importancia y selector en el bloque base. **024 interior de álbum:** quitar otras once propiedades iguales; mantener alturas/tamaños distintos, espacios activos y todas las variantes de escritorio. Reconstrucción histórica exclusivamente dentro de los tests.
+- Los lotes **015–024 son diez lotes de limpieza**, no diez cambios funcionales de pantalla ni autorización automática de publicación. CSS 50/60, auditoría general 24/30. Pendientes CI de esta consolidación y QA Samsung/iPhone/escritorio/Offline.

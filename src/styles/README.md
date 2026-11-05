@@ -186,3 +186,10 @@ Prueba añadida a `tests/css-source-order.test.mjs`; la reconstrucción históri
 - **022:** se retiran los dos offsets móviles antiguos de `.fabMenu` (`right:18px` y `bottom:92px`) que nunca ganaban frente a los offsets globales y móviles `!important` de One UI. Se conserva íntegra la regla responsive de `.cloudBrowser`.
 - `tests/css-source-order.test.mjs` reconstruye los textos históricos *solo en memoria* para el digest aprobado y añade prueba de exclusión de declaraciones muertas y presencia de la cascada activa.
 - **Pendiente validar CI y QA real.** Mantener CSS 50/60; no promover a Worker ni alterar Android, cachés, Offline o Drive; estos dos lotes no son por sí solos dos mejoras funcionales aceptadas.
+
+## Lotes 023–024 · Proporciones responsive sin valores heredados repetidos (05-Nov-2026)
+
+- **023, álbumes:** en `gallery/proportions.css`, se retiraron ocho declaraciones bajo `@media (max-width: 600px)` que repetían exactamente su valor base para título, pesos, columnas o separación. Se conservan las diferencias reales de altura, tipografía, márgenes y filas.
+- **024, interior de álbum:** se retiraron once declaraciones responsive de alineación, pesos, altura, columnas o separación que coincidían exactamente con las bases del mismo selector. Se conservan reglas de 27px, espaciado, filas, contenedores y columnas de escritorio.
+- Para proteger los hashes históricos, `tests/css-source-order.test.mjs` reconstruye solo en memoria los valores eliminados; prueba que el CSS real ya no los repite. No cambian imports, componentes, Android, Offline ni Worker.
+- **Pendiente verificación CI y QA física.** Este corte alcanza nominalmente 10 lotes 015–024, pero no equivale a 10 mejoras funcionales aceptadas: no desplegar hasta cerrar compuerta y confirmar consistencia visual.

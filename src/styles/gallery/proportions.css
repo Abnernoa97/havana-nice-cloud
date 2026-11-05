@@ -440,12 +440,10 @@
 
   .galleryAlbumsRoot .galleryTitleRow {
     min-height: 62px;
-    align-items: flex-end;
   }
 
   .galleryAlbumsRoot .galleryTitleRow h1 {
     font-size: 34px;
-    font-weight: 600;
     line-height: 1;
     letter-spacing: -.048em;
   }
@@ -476,20 +474,15 @@
   }
 
   .galleryAlbumsRoot .contentCollection.view-medium {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: 12px;
     row-gap: 22px;
   }
 
   .galleryAlbumsRoot .contentCollection.view-large {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 14px;
     row-gap: 24px;
   }
 
   .galleryAlbumsRoot .contentCollection.view-small {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    column-gap: 7px;
     row-gap: 16px;
   }
 
@@ -509,7 +502,6 @@
   .galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta b,
   .galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta b {
     font-size: 14px !important;
-    font-weight: 500;
     line-height: 1.14;
   }
 
@@ -536,13 +528,11 @@
 
   .galleryInsideAlbum .galleryTitleRow {
     min-height: 52px;
-    align-items: center;
     gap: 5px;
   }
 
   .galleryInsideAlbum .galleryBack {
     width: 35px;
-    height: 40px;
   }
 
   .galleryInsideAlbum .galleryBack svg {
@@ -552,9 +542,6 @@
 
   .galleryInsideAlbum .galleryTitleRow h1 {
     font-size: 27px;
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: -.035em;
   }
 
   .galleryInsideAlbum .galleryHeaderActions button {
@@ -572,7 +559,6 @@
   }
 
   .galleryInsideAlbum .contentCollection.mediaOnly.view-large {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 2px;
   }
 
@@ -587,7 +573,6 @@
   }
 
   .galleryInsideAlbum .contentCollection.hasAlbums.view-large {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 10px;
     row-gap: 18px;
     padding-left: 10px;
@@ -595,16 +580,12 @@
   }
 
   .galleryInsideAlbum .contentCollection.hasAlbums.view-medium {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: 8px;
     row-gap: 17px;
     padding-left: 8px;
     padding-right: 8px;
   }
 
   .galleryInsideAlbum .contentCollection.hasAlbums.view-small {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    column-gap: 5px;
     row-gap: 13px;
     padding-left: 6px;
     padding-right: 6px;
