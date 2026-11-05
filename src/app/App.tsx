@@ -65,7 +65,7 @@ import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/galler
 import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, renderFolderDragFrame, renderMediaDragFrame } from '../features/gallery/drag-runtime';
 import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDragGhosts';
 import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
-import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, replaceFolderByKey } from '../features/gallery/catalog';
+import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, replaceFolderByKey, getFolderDescendantKeys, getFolderStats, buildAlbumCoverIndex } from '../features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation } from '../features/gallery/paths';
 import { buildAiQualityItems, suggestSimilarReviewPhoto } from '../features/ai/review-pure';
 import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldAiWorkToInterface } from '../features/ai/visual-analysis';
@@ -1969,51 +1969,10 @@ export default function App() {
   // Calculate at most four cover thumbnails per album, once per catalog change.
   // Parents containing only subalbums borrow photos from descendants. The
   // original direct-photo cover order, counters and folder structure stay intact.
-  const albumCoverIndex = useMemo(() => {
-    const parentByKey = new Map(folders.map((folder) => [folder.key, folder.parentKey] as const));
-    const directCovers = new Map<string, MediaRecord[]>();
-    const descendantCovers = new Map<string, MediaRecord[]>();
-    const directCounts = new Map<string, number>();
-    const childCounts = new Map<string, number>();
-
-    for (const folder of folders) {
-      if (!folder.parentKey) continue;
-      childCounts.set(folder.parentKey, (childCounts.get(folder.parentKey) ?? 0) + 1);
-    }
-
-    const addCover = (covers: Map<string, MediaRecord[]>, key: string, item: MediaRecord) => {
-      let top = covers.get(key);
-      if (!top) {
-        covers.set(key, [item]);
-        return;
-      }
-      const position = top.findIndex((existing) => existing.uploadedAt.localeCompare(item.uploadedAt) < 0);
-      if (position < 0) {
-        if (top.length < 4) top.push(item);
-      } else {
-        top.splice(position, 0, item);
-        if (top.length > 4) top.pop();
-      }
-    };
-
-    for (const item of mediaItems) {
-      if (!item.folderKey) continue;
-      directCounts.set(item.folderKey, (directCounts.get(item.folderKey) ?? 0) + 1);
-      addCover(directCovers, item.folderKey, item);
-
-      // Use the existing in-memory catalog; never fetch images or traverse
-      // folders during each render. Guard malformed parent cycles.
-      const seen = new Set<string>([item.folderKey]);
-      let ancestor = parentByKey.get(item.folderKey);
-      while (ancestor && !seen.has(ancestor)) {
-        addCover(descendantCovers, ancestor, item);
-        seen.add(ancestor);
-        ancestor = parentByKey.get(ancestor);
-      }
-    }
-
-    return { directCovers, descendantCovers, directCounts, childCounts };
-  }, [folders, mediaItems]);
+  const albumCoverIndex = useMemo(
+    () => buildAlbumCoverIndex(folders, mediaItems),
+    [folders, mediaItems],
+  );
   const normalizedSearch = gallerySearch.trim().toLocaleLowerCase();
   const baseShownFolders = normalizedSearch
     ? childFolders.filter((folder) => folder.name.toLocaleLowerCase().includes(normalizedSearch))
@@ -3154,35 +3113,6 @@ export default function App() {
     if (!folderDragRef.current) clearFolderLongPress();
   }
 
-  function getFolderDescendantKeys(folderKey: string) {
-    const descendants = new Set<string>();
-    const queue = [folderKey];
-
-    while (queue.length) {
-      const parentKey = queue.shift();
-      folders.forEach((folder) => {
-        if (folder.parentKey === parentKey && !descendants.has(folder.key)) {
-          descendants.add(folder.key);
-          queue.push(folder.key);
-        }
-      });
-    }
-
-    return descendants;
-  }
-
-  function getFolderStats(folderKey: string) {
-    const descendants = getFolderDescendantKeys(folderKey);
-    const keys = new Set<string>([folderKey, ...descendants]);
-    const items = mediaItems.filter((item) => item.folderKey !== null && keys.has(item.folderKey));
-
-    return {
-      files: items.length,
-      bytes: items.reduce((total, item) => total + item.size, 0),
-      subfolders: descendants.size,
-    };
-  }
-
   async function renameFolderAction() {
     if (denyOfflineWrite()) return;
     if (!folderAction) return;
@@ -3286,7 +3216,7 @@ export default function App() {
     const originalMedia = mediaItems;
     const originalCurrentFolderKey = currentFolderKey;
 
-    const descendantKeys = getFolderDescendantKeys(originalAction.key);
+    const descendantKeys = getFolderDescendantKeys(originalAction.key, folders);
     const optimisticDeleteKeys = new Set<string>([
       originalAction.key,
       ...descendantKeys,
@@ -3386,22 +3316,6 @@ export default function App() {
       void loadPrivateData();
       void loadTrashItems();
     }
-  }
-
-  function folderDisplayPath(folder: FolderRecord) {
-    const names = [folder.name];
-    const visited = new Set([folder.key]);
-    let parentKey = folder.parentKey;
-
-    while (parentKey) {
-      const parent = folders.find((entry) => entry.key === parentKey);
-      if (!parent || visited.has(parent.key)) break;
-      visited.add(parent.key);
-      names.unshift(parent.name);
-      parentKey = parent.parentKey;
-    }
-
-    return names.join(' / ');
   }
 
   async function copyNativeVideoDiagnostic() {
@@ -4739,8 +4653,8 @@ export default function App() {
       )}
 
       {folderAction && (() => {
-        const stats = getFolderStats(folderAction.key);
-        const blockedTargets = getFolderDescendantKeys(folderAction.key);
+        const stats = getFolderStats(folderAction.key, folders, mediaItems);
+        const blockedTargets = getFolderDescendantKeys(folderAction.key, folders);
         blockedTargets.add(folderAction.key);
         return (
           <FolderActionSheet

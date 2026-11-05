@@ -21,13 +21,11 @@ export type GalleryPathAccount = {
   rootRemoteId?: string | null;
 };
 
-export function buildFolderPath(folderKey: string | null, folders: GalleryPathFolder[]) {
-  if (!folderKey) return 'Álbumes / Raíz';
-
+/** Shared, read-only ancestor traversal for album and Drive labels. */
+function folderNameTrail(start: GalleryPathFolder | undefined, folders: GalleryPathFolder[]) {
   const parts: string[] = [];
   const visited = new Set<string>();
-  let cursor = folders.find((folder) => folder.key === folderKey);
-
+  let cursor = start;
   while (cursor && !visited.has(cursor.key)) {
     visited.add(cursor.key);
     parts.unshift(cursor.name);
@@ -35,7 +33,12 @@ export function buildFolderPath(folderKey: string | null, folders: GalleryPathFo
       ? folders.find((folder) => folder.key === cursor?.parentKey)
       : undefined;
   }
+  return parts;
+}
 
+export function buildFolderPath(folderKey: string | null, folders: GalleryPathFolder[]) {
+  if (!folderKey) return 'Álbumes / Raíz';
+  const parts = folderNameTrail(folders.find((folder) => folder.key === folderKey), folders);
   return parts.length ? `Álbumes / ${parts.join(' / ')}` : 'Álbumes / Raíz';
 }
 
@@ -52,19 +55,7 @@ export function buildDriveLocation(item: GalleryPathMedia, folders: GalleryPathF
   let folderPath = 'Ubicación de Drive pendiente de indexar';
 
   if (driveFolder) {
-    const parts: string[] = [];
-    const visited = new Set<string>();
-    let cursor: GalleryPathFolder | undefined = driveFolder;
-
-    while (cursor && !visited.has(cursor.key)) {
-      visited.add(cursor.key);
-      parts.unshift(cursor.name);
-      cursor = cursor.parentKey
-        ? folders.find((folder) => folder.key === cursor?.parentKey)
-        : undefined;
-    }
-
-    folderPath = parts.join(' / ');
+    folderPath = folderNameTrail(driveFolder, folders).join(' / ');
   } else if (item.driveParentId && account?.rootRemoteId === item.driveParentId) {
     folderPath = 'Google Drive / Raíz';
   } else if (!item.driveParentId && item.source === 'app') {
