@@ -187,12 +187,12 @@ src/
 
 ### Paquete H · 71–80 — H · Composición final, legibilidad y cierre de App
 
-**Zona de intervención:** JSX aprox. 4380–6098, App como coordinador, auditorías de regresión. **Estado:** 0/10; NO PUBLICADO (nuevo plan).
+**Zona de intervención:** JSX principal, App como coordinador y QA final. **Estado:** **2/10 verificados en `main` (73 y 74), 8 abiertos; NO PUBLICADO.** Código candidato `7c18849116c2829e00f47dd140cf80b68806a1c7`, [CI 41987220864](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41987220864) 2/2 SUCCESS, 193/193 PWA + 131/131 extendidas. Producción sigue Worker 623. Los pasos 71, 72 y 75 tienen extracciones parciales útiles, pero **no se marcan terminados**.
 
 - [ ] **71.** Separar el render de la pantalla principal de Galería en contenedor legible reutilizando GalleryGrid y componentes existentes.
 - [ ] **72.** Separar el render de Visor/detalles en componente conectado por props explícitas sin duplicar los estados de visor.
-- [ ] **73.** Separar el render de Perfil y Drive/Offline a sus componentes ya existentes, con navegación y autorización intactas.
-- [ ] **74.** Separar render de Papelera y confirmaciones sin mover lógica destructiva al JSX ni perder accesibilidad.
+- [x] **73.** Separar el render de Perfil y Drive/Offline a sus componentes ya existentes, con navegación y autorización intactas.
+- [x] **74.** Separar render de Papelera y confirmaciones sin mover lógica destructiva al JSX ni perder accesibilidad.
 - [ ] **75.** Separar render de IA, búsquedas y duplicados en paneles con contratos mínimos de props.
 - [ ] **76.** Reducir App a composición superior, hooks/coordinadores únicos y handlers indispensables; medir líneas y complejidad sin imponer cuota artificial.
 - [ ] **77.** Auditar de nuevo todos los archivos alcanzables, imports cruzados, exportaciones, dependencias, listeners, estados y lógica repetida; resolver solo hallazgos demostrados.
@@ -213,7 +213,7 @@ src/
 | E | 41–50 | **10/10 · PUBLICADO** | Worker **616** 100 %, [CI 41979635855](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41979635855) SUCCESS, rollback **614** |
 | F | 51–60 | **10/10 · PUBLICADO** | Worker **619** al 100 %, [CI 41981408004](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41981408004) 2/2 SUCCESS, rollback **616** |
 | G | 61–70 | **10/10 · PUBLICADO** | Worker **623** al 100 %, [CI 41983409167](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41983409167) 2/2 SUCCESS, rollback **619** |
-| H | 71–80 | **0/10 · PENDIENTE** | — |
+| H | 71–80 | **2/10 · EN DESARROLLO (NO PUBLICADO)** | CI [41987220864](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41987220864) 2/2 SUCCESS, **193/193 + 131/131**, producción aún **623**, rollback **619** |
 
 **Base histórica anterior al plan (NO es un corte de estos 80 pasos):** Worker **607** `75e87fcb-e0d5-43e9-a327-4ea988e1735d`, deployment `486f1c07-1b86-46a9-8671-ac279d8249f1`, rollback histórico **568**. Para **este corte nuevo**, Worker 609 tiene como respaldo 607. Este archivo se actualiza con evidencia por tanda, no mediante documentos nuevos.
 
@@ -358,3 +358,17 @@ src/
 - **70 · Publicación:** [CI 41983409167](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41983409167) **2/2 SUCCESS**, **181/181 PWA + 131/131 extendidas**, TypeScript frontend/Worker, auditor de imports y de separación de producción, **cero candidatos TS no usados**. Build Cloudflare `5ed94780-0155-4976-9ff1-9d8fd9d36e63` SUCCESS del SHA exacto `fbda4b4b8bf4b321b3ee743b87e4ce2c2db15690`. Worker **623** al **100 %**, versión `2f99e256-0751-4d4a-9c9f-df383415f408`, deployment `590e0a88-ecbd-4efc-90c8-4aa4b8ed1512` desde **05-Nov-2026 06:57:48 UTC**, rollback **619**. `App.tsx` **5,289 → 5,155 líneas** en G (−134), **6,098 → 5,155** desde el inicio (−943). Rollback conservado y QA física pendiente.
 
 **Incidencias de la tanda:** tras mover JSX/listener, tests históricos buscaban expresiones en `App.tsx` en lugar de su propietario; se actualizaron sin reducir cobertura. Otro intento de CI falló por carrera `ENOTEMPTY` al eliminar el perfil Chromium de un runner; se habilitaron reintentos del borrado temporal. **Solo la última CI verde se desplegó**. No se modificaron Android 1.1.13, Worker backend, `public/sw.js`, Google Drive, Durable Objects, IndexedDB ni fotografías. La auditoría general continúa en **24/30**, con 6 comprobaciones físicas abiertas.
+
+
+## 14. Precorte H · 2/10 verificados, 8/10 abiertos, SIN PUBLICACIÓN
+
+**Estado real al 05-Nov-2026:** fuente actual en `main` `7c18849116c2829e00f47dd140cf80b68806a1c7`; [CI 41987220864](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41987220864) **2/2 SUCCESS**, **193/193 pruebas de app + 131/131 extendidas**, auditor de importaciones sin dependencias cruzadas, ningún candidato TS sin usar, Chromium **5/5** y galería sintética. `App.tsx` de **5,155 a 4,918 líneas** (−237 durante H; −1,180 desde 6,098 iniciales). **No confundir este código en GitHub/versión candidata con un despliegue**: producción permanece en Worker **623** al 100 %, rollback **619**. No se publica antes de completar los diez puntos.
+
+- **71 · PARCIAL, abierto:** `features/gallery/GalleryToolbar.tsx` concentra cabecera, selección, búsqueda y densidad. `GalleryGrid` y los tiles siguen gobernados desde App; falta extraer la composición principal legible sin cambiar gestos y lista virtualizada.
+- **72 · PARCIAL, abierto:** `features/viewer/ViewerPlaybackActions.tsx` agrupa la línea de tiempo y acciones inferiores. El carrusel y sus refs siguen en App; falta separar la superficie de visor con callbacks y controles de navegación explícitos. `ViewerDetailsSheet` ya era dueño único de detalles, no contar otra extracción.
+- **73 · CERRADO en código y CI:** `app/ProfileOverview.tsx` compone Perfil, almacenamiento, Offline, Cloudflare, administración, Drive, OAuth visual y logout desde props tipadas. Se movió de `features/profile` a `app` para impedir imports cruzados entre features; los propietarios internos de Drive/Offline y el controlador de sesión permanecen intactos. Eliminado el archivo previo en el mismo commit.
+- **74 · CERRADO en código y CI:** `features/trash/TrashGalleryScreen.tsx` contiene la pantalla completa, `TrashGalleryHeader.tsx` su cabecera y `TrashMediaList.tsx` la lista; `GalleryThumbnail` se inyecta desde App (sin dependencias cruzadas). Confirmación irreversible, cola, restauración, protección de foto local y rollback siguen fuera del JSX y sin segundo motor. El modal de confirmación ya estaba aislado y no se duplicó.
+- **75 · PARCIAL, abierto:** `features/ai/AiOverviewCard.tsx` contiene el resumen y el botón de análisis manual. Faltan los paneles extensos de Duplicados, Similares, Calidad y búsqueda; no ejecutar escaneos automáticos.
+- **76–80 · ABIERTOS:** App todavía contiene coordinación/JSX que debe separarse de forma segura; después corresponden auditoría global, comparativas de calidad, aceptar explícitamente qué no puede verificarse en dispositivos, y la compuerta final con CI, Worker y rollback. No marcar 80/80 por tener verde el CI de un precorte.
+
+**Cobertura real de pruebas:** se agregaron al workflow existente los ocho archivos de regresión de propietarios Native/Offline/Drive y los nuevos componentes H; antes existían sin ejecutarse en CI. Tras incluirlos: **193/193 app** en lugar de 181/181, más las mismas **131/131 extendidas**. No hay CI nueva para Android; no se modificaron su APK 1.1.13, Worker backend, Google Drive, Service Worker ni copias offline. La **QA física Samsung/iPhone y retención 24/48/72 h** siguen pendientes. Auditoría general 24/30 y React histórico 50/60 independientes.
