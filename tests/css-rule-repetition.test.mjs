@@ -72,6 +72,9 @@ test('CSS: entire current style inventory is classified, never deleted by analys
     item.selector === '.contentTile .mediaPreview' &&
     item.sameValueProperties.includes('overflow')),
     'Identical overflow in Gallery layers remains visible for later cascade review');
-  assert.ok(!report.repeatedSelectors.some(item => item.selector === '.bottomDock'),
-    'Dock has exactly one owner after removing the confirmed duplicate');
+  const dock = report.repeatedSelectors.find(item => item.selector === '.bottomDock' && !item.scope);
+  assert.ok(dock, 'Dock remains styled by both its structural and editorial owner');
+  assert.equal(dock.status, 'conservar', 'Dock background and border remain additive');
+  assert.ok(!dock.sameValueProperties.includes('z-index'),
+    'Only the redundant dock z-index was removed, not editorial styles');
 });
