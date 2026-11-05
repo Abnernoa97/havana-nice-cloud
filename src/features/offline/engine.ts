@@ -204,8 +204,13 @@ function networkPolicyAllowsAuto() {
 }
 export const canAutoSyncOnWifi = networkPolicyAllowsAuto;
 
-export async function offlineProgress(items: OfflineMedia[]): Promise<OfflineProgress> {
-  const settings = await offlineSettings();
+export async function offlineProgress(
+  items: OfflineMedia[],
+  knownSettings?: OfflineSettings & {lastSyncedAt: string | null},
+): Promise<OfflineProgress> {
+  // The startup overview already has verified device settings. Reuse those
+  // instead of opening IndexedDB twice before reading real local receipts.
+  const settings = knownSettings ?? await offlineSettings();
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
   const expected = new Map<string, { item: OfflineMedia; kind: 'thumbnail' | 'preview' }>();
   for (const item of photos) {

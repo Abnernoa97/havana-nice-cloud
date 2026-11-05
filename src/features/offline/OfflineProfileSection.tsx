@@ -21,6 +21,13 @@ export default function OfflineProfileSection({
   onClearCopies: () => void;
   onToggleEnabled: (enabled: boolean) => void;
 }) {
+  const photoCount = mediaItems.filter(item => item.mimeType.startsWith('image/')).length;
+  const verifiedOverview = offlineStats?.photoCount === photoCount ? offlineStats : null;
+  const thumbnailCount = offlineSyncDetail?.thumbnailsReady ?? verifiedOverview?.thumbnailsReady;
+  const previewCount = offlineSyncDetail?.previewsReady ?? verifiedOverview?.previewsReady;
+  const actualStoredBytes = offlineSyncDetail?.storedBytes ?? verifiedOverview?.storedBytes;
+  const totalPhotos = offlineSyncDetail?.photoCount ?? verifiedOverview?.photoCount ?? photoCount;
+  const checkingCopies = offlinePrefs?.enabled && !offlineSyncDetail && !verifiedOverview;
   return (
                 <section className="galaxyProfileSection hnOfflineSection" aria-label="Biblioteca sin conexión">
                   <h2>Biblioteca sin conexión</h2>
@@ -35,23 +42,25 @@ export default function OfflineProfileSection({
                     {offlinePrefs?.enabled ? (
                       <>
                         <div className="hnOfflineNumbers">
-                          <div><b>{offlineSyncDetail?.thumbnailsReady ?? offlineStats?.thumbnailsReady ?? 0}<span> / {offlineStats?.photoCount ?? mediaItems.filter(item => item.mimeType.startsWith('image/')).length}</span></b><small>Miniaturas listas</small></div>
-                          <div><b>{offlineSyncDetail?.previewsReady ?? offlineStats?.previewsReady ?? 0}<span> / {offlineStats?.photoCount ?? mediaItems.filter(item => item.mimeType.startsWith('image/')).length}</span></b><small>Fotografías para ver offline</small></div>
+                          <div><b>{thumbnailCount ?? '—'}<span> / {totalPhotos}</span></b><small>Miniaturas listas</small></div>
+                          <div><b>{previewCount ?? '—'}<span> / {totalPhotos}</span></b><small>Fotografías para ver offline</small></div>
                         </div>
                         <div
                           className="hnOfflineTrack"
                           role="progressbar"
                           aria-label="Fotografías preparadas para uso sin conexión"
-                          aria-valuenow={offlineSyncDetail?.previewsReady ?? offlineStats?.previewsReady ?? 0}
+                          aria-valuenow={previewCount}
                           aria-valuemin={0}
-                          aria-valuemax={Math.max(1, offlineSyncDetail?.photoCount ?? offlineStats?.photoCount ?? 1)}
+                          aria-valuemax={Math.max(1, totalPhotos)}
+                          aria-busy={Boolean(checkingCopies)}
                         >
-                          <span style={{width: `${(offlineSyncDetail?.photoCount ?? offlineStats?.photoCount) ? Math.min(100, (offlineSyncDetail?.previewsReady ?? offlineStats?.previewsReady ?? 0) / (offlineSyncDetail?.photoCount ?? offlineStats?.photoCount ?? 1) * 100) : 0}%`}}/>
+                          {previewCount !== undefined && <span style={{width: `${totalPhotos ? Math.min(100, previewCount / totalPhotos * 100) : 0}%`}}/>}
                         </div>
                         <div className="hnOfflineMeta">
-                          <span>{formatFileSize(offlineSyncDetail?.storedBytes ?? offlineStats?.storedBytes ?? 0)} usados en este teléfono</span>
+                          <span>{actualStoredBytes === undefined ? 'Comprobando espacio local…' : `${formatFileSize(actualStoredBytes)} usados en este teléfono`}</span>
                           <span>{offlinePrefs.lastSyncedAt ? `Última: ${new Date(offlinePrefs.lastSyncedAt).toLocaleDateString('es-MX')}` : 'Primera sincronización pendiente'}</span>
                         </div>
+                        {checkingCopies && <small role="status">Comprobando copias guardadas en este teléfono…</small>}
                         <label className="hnOfflineField">
                           <span>Espacio máximo de copias offline</span>
                           <select

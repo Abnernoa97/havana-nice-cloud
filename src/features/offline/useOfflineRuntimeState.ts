@@ -24,18 +24,25 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
   const offlineAutoLastRef = useRef(0);
   const offlineSyncTaskRef = useRef<Promise<void> | null>(null);
   const offlineCatalogSaveRef = useRef<Promise<void>>(Promise.resolve());
+  const offlineOverviewReadRef = useRef(0);
   // Reuse one trusted catalog in memory even when opt-in offline is disabled.
   // The in-memory copy is never persisted unless Smart Offline Sync is enabled.
-  // Overview belongs to Offline. Preserve the exact read/error semantics
-  // and stable callback consumed by the existing App sync coordinator.
+  // Read the actual IndexedDB receipts AND physical Cache Storage keys. This
+  // is a local-only overview: never fetch Drive/Cloudflare or start downloads.
+  // A new catalog can arrive while an older scan is pending. Only the newest
+  // scan may publish numbers; otherwise first launch can show stale 0 / N.
   const refreshOfflineOverview = useCallback(async (items: MediaRecord[]) => {
+    const readId = ++offlineOverviewReadRef.current;
     try {
       const settings = await offlineSettings();
+      const state = await offlineProgress(items, settings);
+      if (readId !== offlineOverviewReadRef.current) return;
       setOfflinePrefs(settings);
-      const state = await offlineProgress(items);
       setOfflineStats(state);
     } catch {
-      setOfflineNote('El almacenamiento offline no está disponible en este dispositivo.');
+      if (readId === offlineOverviewReadRef.current) {
+        setOfflineNote('El almacenamiento offline no está disponible en este dispositivo.');
+      }
     }
   }, []);
   const liveCatalogRef = useRef<{

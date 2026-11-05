@@ -3280,8 +3280,13 @@ export default function App() {
 
   useEffect(() => {
     if (!auth?.authenticated) return;
+    // Re-read local verified receipts when the bootstrap (or a saved catalog)
+    // hydrates mediaItems after authentication. The previous effect only
+    // depended on the Profile screen, so its startup scan against [] could
+    // remain displayed as 0 / 3054 until another navigation/manual sync.
+    // Cache Storage is the authority: this does not call the cloud or sync.
     void refreshOfflineOverview(mediaItems);
-  }, [auth?.authenticated, showStorageInfo, refreshOfflineOverview]);
+  }, [auth?.authenticated, showStorageInfo, mediaItems, refreshOfflineOverview]);
 
   useEffect(() => {
     if (!auth?.authenticated || offlineMode || !offlinePrefs?.enabled || !offlinePrefs.autoWifi) return;

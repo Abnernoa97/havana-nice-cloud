@@ -50,3 +50,19 @@ test('Native status keeps original 1000ms poll and cleanup without adding a seco
   assert.equal((app.match(/useNativeUploadStatus\(/g) ?? []).length, 1);
   assert.doesNotMatch(app, /const readNativeStatus =/);
 });
+
+const offlineRuntime = read('src/features/offline/useOfflineRuntimeState.ts');
+const offlineProfile = read('src/features/offline/OfflineProfileSection.tsx');
+
+test('Smart Offline Sync: cold start rechecks actual local counters when catalog items arrive', () => {
+  assert.match(app, /\[auth\?\.authenticated, showStorageInfo, mediaItems, refreshOfflineOverview\]/);
+  assert.match(offlineRuntime, /const readId = \+\+offlineOverviewReadRef\.current/);
+  assert.match(offlineRuntime, /readId !== offlineOverviewReadRef\.current/);
+  assert.match(offlineRuntime, /offlineProgress\(items, settings\)/);
+  assert.match(offlineEngine, /const cachedUrls = new Set\(\(await cache\.keys\(\)\)/);
+  assert.match(offlineProfile, /verifiedOverview = offlineStats\?\.photoCount === photoCount/);
+  assert.match(offlineProfile, /thumbnailCount \?\? '—'/);
+  assert.match(offlineProfile, /previewCount \?\? '—'/);
+  assert.doesNotMatch(offlineProfile, /offlineStats\?\.thumbnailsReady \?\? 0/);
+  assert.doesNotMatch(offlineProfile, /offlineStats\?\.previewsReady \?\? 0/);
+});
