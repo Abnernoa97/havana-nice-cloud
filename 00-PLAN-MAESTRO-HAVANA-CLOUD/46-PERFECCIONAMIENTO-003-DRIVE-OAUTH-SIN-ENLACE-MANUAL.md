@@ -10,4 +10,6 @@ Solicitud: retirar por completo el antiguo paso **1 · Enlace de autorización**
 
 **Fuera de alcance:** no modificar backend Worker, credenciales, sesiones de Google, tokens, cuentas Drive, archivos, almacenamiento Offline ni Android 1.1.13. El viejo valor de localStorage ya no tiene ningún lector/escritor en ejecución; no se vacían cachés ni almacenamiento del usuario.
 
-**Estado:** candidato n.º 003 en `main`; verificar CI y conservar publicación por lote de diez mejoras.
+**Validación técnica:** [GitHub Actions 42102070612](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42102070612) **2/2 SUCCESS**: TypeScript, tests de contratos OAuth/Drive, hash histórico CSS, build PWA y navegador Chrome; suite extendida Offline/Cache/Drive/cuotas. La primera ejecución pasó 208/209 pruebas principales, con una prueba de CSS que esperaba una secuencia de escape obsoleta; se corrigió el propio test y la repetición aprobó íntegramente.
+
+**Estado:** perfeccionamiento **003/010** registrado en `main`, técnicamente verificado. **No publicado** hasta completar el bloque acordado; la versión pública sigue siendo Worker 648 y la validación física de este cambio queda pendiente del despliegue. Mantener intactos usuarios, sesiones, cuentas y datos.
