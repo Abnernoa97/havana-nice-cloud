@@ -268,7 +268,6 @@
 }
 
 .contentTile .mediaPreview {
-  overflow: hidden;
   border-radius: 12px;
   background: #e7ebf0 !important;
 }

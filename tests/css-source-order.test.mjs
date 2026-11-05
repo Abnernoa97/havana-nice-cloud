@@ -199,6 +199,15 @@ function restorePreTokenStyles(path, source) {
   return result;
 }
 
+// Test-only reconstruction of a declaration superseded by the earlier
+// unified-library owner; shipped Gallery CSS never receives this duplicate.
+function historicMediaPreviewOverflow(source) {
+  const current = ".contentTile .mediaPreview {\\n  border-radius: 12px;".replaceAll('\\n', '\n');
+  const previous = ".contentTile .mediaPreview {\\n  overflow: hidden;\\n  border-radius: 12px;".replaceAll('\\n', '\n');
+  assert.equal(source.split(current).length, 2, 'Gallery media preview has one editable owner-specific block');
+  return source.replace(current, previous);
+}
+
 // Test-only reconstruction: a later identical dock z-index used to be
 // repeated in Gallery interactions. The shipping CSS keeps a single owner.
 function historicDuplicateDockRule(source) {
@@ -320,6 +329,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
       assert.equal(segment.slice(edit.offset + edit.after.length, edit.offset + edit.after.length + edit.postAnchor.length), edit.postAnchor);
       segment = segment.slice(0, edit.offset) + edit.before + segment.slice(edit.offset + edit.after.length);
     }
+    if (path === 'src/styles/gallery/core.css') segment = historicMediaPreviewOverflow(segment);
     if (path === 'src/styles/gallery/proportions.css') segment = reconstructApprovedGalaxyProportions();
     // Preserve the exact pre-consolidation source for the historical approved
     // digest. The two removed blocks are duplicated by earlier declarations
@@ -704,6 +714,19 @@ test('Unused AI/Drive selector cleanup keeps dynamic album cover CSS classes int
   assert.match(albumTile, /albumCover-'\s*\+\s*Math\.max\(1, previewMedia\.length\)/);
 });
 
+test('Gallery preview overflow has one canonical owner, without losing tile-specific visuals', () => {
+  const unified = read('src/styles/gallery/unified-library.css');
+  const gallery = read('src/styles/gallery/core.css');
+  assert.ok(unified.includes('.contentTile .mediaPreview,\n.folderPreview {'),
+    'Unified library retains the shared preview and folder geometry');
+  assert.ok(unified.includes('  aspect-ratio: 1 / 1;\n  overflow: hidden;\n  border: 0;'),
+    'Unified library remains the actual overflow owner');
+  assert.ok(gallery.includes('.contentTile .mediaPreview {\n  border-radius: 12px;\n  background: #e7ebf0 !important;'),
+    'Gallery still owns the approved radius and visual fallback');
+  assert.ok(historicMediaPreviewOverflow(gallery).includes('.contentTile .mediaPreview {\n  overflow: hidden;\n  border-radius: 12px;'),
+    'Only the historical test reconstructs the extra declaration');
+});
+
 test('Dock z-index has one CSS owner, preserving its historic computed layer', () => {
   const owner = read('src/styles/gallery/unified-library.css');
   const interactions = read('src/styles/gallery/interactions.css');
@@ -770,6 +793,7 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
   ];
   for (const pkg of packages) {
     const actual = pkg.files.map(p => restorePreTokenStyles(p,
+      p === 'src/styles/gallery/core.css' ? historicMediaPreviewOverflow(read(p)) :
       p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() :
       (p === 'src/styles/trash/core.css' ? historicProfileTrashSource(p) : read(p)))).join('');
     assert.equal(fnv64(actual), pkg.hash, pkg.name + ': no declarations, order or media scopes may drift during file separation');

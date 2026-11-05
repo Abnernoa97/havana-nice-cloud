@@ -44,6 +44,8 @@ function sampleHTML() {
 <!-- Offscreen synthetic elements verify CSS ownership without covering gallery screenshots. -->
 <div class="qa-extra-tests" aria-hidden="true" style="position:absolute;left:-10000px;top:-10000px;visibility:hidden;width:300px">
   <div class="bottomDock" id="qa-dock">Dock</div>
+  <div class="contentTile" id="qa-preview-tile"><div class="mediaPreview" id="qa-content-preview"></div></div>
+  <div class="folderPreview" id="qa-folder-preview"></div>
   <div class="contentCollection view-list" style="width:300px"><div class="contentTile" id="qa-list-item">List item</div></div>
   <div class="mediaCarousel"><div class="mediaViewerSlide"><div class="viewerMediaSurface">
     <div class="photoSurface" id="qa-photo-plain"><img class="viewerImage" alt=""></div>
@@ -192,6 +194,8 @@ function sampleHTML() {
     canonicalOneUiBlue: getComputedStyle(query(':root')).getPropertyValue('--hn-oneui-blue').trim(),
     canonicalGalleryBlue: getComputedStyle(query(':root')).getPropertyValue('--hn-gallery-title-blue').trim(),
     dockZIndex: cssValue('#qa-dock', 'zIndex'),
+    contentPreviewOverflow: cssValue('#qa-content-preview', 'overflow'),
+    folderPreviewOverflow: cssValue('#qa-folder-preview', 'overflow'),
     galleryListItemDisplay: cssValue('#qa-list-item', 'display'),
     trashInfoDisplay: cssValue('.trashGalleryInfo', 'display'),
     trashReclaimRadius: cssValue('.trashReclaimAmount', 'borderTopLeftRadius'),
@@ -294,6 +298,8 @@ function runChrome({ name, width, height, reduced }) {
   assert.equal(actual.canonicalOneUiBlue, '#12639c', name + ': Profile and AI blue');
   assert.equal(actual.canonicalGalleryBlue, '#174f83', name + ': distinct Gallery headline blue');
   assert.equal(actual.dockZIndex, '40', name + ': original dock stacking layer is preserved');
+  assert.equal(actual.contentPreviewOverflow, 'hidden', name + ': gallery thumbnails keep their clipped media surface');
+  assert.equal(actual.folderPreviewOverflow, 'hidden', name + ': album folder covers keep their clipped surface');
   assert.equal(actual.galleryListItemDisplay, 'grid', name + ': gallery list layout');
   assert.equal(actual.trashInfoDisplay, 'grid', name + ': trash info layout');
   assert.equal(actual.trashReclaimRadius, '16px', name + ': separated trash storage clarity');

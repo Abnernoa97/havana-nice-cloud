@@ -68,10 +68,14 @@ test('CSS: entire current style inventory is classified, never deleted by analys
     ['complementary', 'same-values', 'different-values'].includes(item.status)));
   assert.ok(report.exactRuleRepetitions.every(item => item.appearances >= 2));
   assert.ok(report.repeatedSelectors.every(item => Array.isArray(item.sameValueProperties)));
-  assert.ok(report.repeatedSelectors.some(item =>
-    item.selector === '.contentTile .mediaPreview' &&
-    item.sameValueProperties.includes('overflow')),
-    'Identical overflow in Gallery layers remains visible for later cascade review');
+  const preview = report.repeatedSelectors.find(item =>
+    item.selector === '.contentTile .mediaPreview' && !item.scope);
+  assert.ok(preview, 'Tile-specific background remains a cross-file design override');
+  assert.ok(preview.differingValues.includes('background'),
+    'The historical dark preview background and newer Galaxy surface stay independent');
+  assert.ok(!preview.sameValueProperties.includes('overflow') &&
+    !preview.differingValues.includes('overflow'),
+    'There is now one canonical overflow owner, in unified-library.css');
   const dock = report.repeatedSelectors.find(item => item.selector === '.bottomDock' && !item.scope);
   assert.ok(dock, 'Dock remains styled by both its structural and editorial owner');
   assert.equal(dock.status, 'investigar', 'Editorial background intentionally overrides the structural background');
