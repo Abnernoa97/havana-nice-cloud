@@ -3,6 +3,7 @@ import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/Semanti
 import useAiState from '../features/ai/useAiState';
 import AiModuleDetailHeader from '../features/ai/AiModuleDetailHeader';
 import AiModuleAnalyzeButton from '../features/ai/AiModuleAnalyzeButton';
+import AiOverviewCard from '../features/ai/AiOverviewCard';
 import AiThumbnailImage from '../features/ai/AiThumbnailImage';
 import { runWebUploadBatch } from '../features/media/runWebUploadBatch';
 import { runMediaDownloads } from '../features/media/runMediaDownloads';
@@ -4155,32 +4156,14 @@ export default function App() {
                 <span className="aiZeroCost">0 PESOS</span>
               </header>
 
-              <section className="aiOverviewCard">
-                <div className="aiOverviewTop">
-                  <div>
-                    <small>BIBLIOTECA INTELIGENTE</small>
-                    <strong>{analyzedCount} <i>de {mediaItems.length}</i></strong>
-                    <p>archivos estudiados visualmente</p>
-                  </div>
-                  <span>{analysisPercent}%</span>
-                </div>
-                <div className="aiProgressTrack">
-                  <span style={{ width: `${analysisPercent}%` }} />
-                </div>
-                <div className="aiPrivacyLine">
-                  <span>✦</span>
-                  <p>Análisis local en este dispositivo. Los originales permanecen en Google Drive.</p>
-                </div>
-                <button
-                  className="aiAnalyzeNow"
-                  onClick={() => void runAiFullAnalysis()}
-                  disabled={aiScanning || duplicateBusy || uploading || Boolean(nativeUploadStatus?.active)}
-                >
-                  {aiRunMode === 'all'
-                    ? 'ANALIZANDO TODO…'
-                    : 'ANALIZAR TODO DE INICIO A FIN'}
-                </button>
-              </section>
+              <AiOverviewCard
+                analyzedCount={analyzedCount}
+                total={mediaItems.length}
+                percent={analysisPercent}
+                disabled={aiScanning || duplicateBusy || uploading || Boolean(nativeUploadStatus?.active)}
+                analyzingAll={aiRunMode === 'all'}
+                onAnalyze={() => void runAiFullAnalysis()}
+              />
 
               <section className="aiModuleSection">
                 <h2>Herramientas IA</h2>
