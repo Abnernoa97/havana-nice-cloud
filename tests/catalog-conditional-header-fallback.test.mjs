@@ -220,8 +220,8 @@ test('superseded 304 and 200 responses cannot supply stale media to offline sync
     branch200.indexOf('setOnlineCatalogVerified(new Map(data.items.map'),
     'an outdated 200 must not replace the visible catalog');
 
-  const sync=main.slice(main.indexOf('async function synchronizeOfflinePhotos(automatic = false)'),
-    main.indexOf('function queueOfflinePhotoSync(automatic = false)'));
+  const sync=readFileSync(new URL('../src/features/offline/runPhotoSync.ts',import.meta.url),'utf8');
+  assert(main.includes('runPhotoSync(automatic, {'), 'App still invokes the sole Offline coordinator');
   assert.ok(sync.indexOf('const liveItems = await loadPrivateData();') <
     sync.indexOf('if (!liveItems) {'));
   assert.ok(sync.indexOf('if (!liveItems) {') <
