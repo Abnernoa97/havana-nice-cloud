@@ -5,6 +5,7 @@ import test from 'node:test';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const app = read('src/app/App.tsx');
 const header = read('src/features/ai/AiModuleDetailHeader.tsx');
+const grid = read('src/features/ai/AiModulesPanel.tsx');
 
 test('one AI module detail header produces the same markup and back event', () => {
   assert.equal((header.match(/<header className="aiModuleDetailHeader">/g) || []).length, 1);
@@ -20,8 +21,8 @@ test('one AI module detail header produces the same markup and back event', () =
 });
 
 test('Duplicates, Similar and Quality each use the ONE shared header', () => {
-  assert.equal((app.match(/<AiModuleDetailHeader\b/g) || []).length, 3);
-  assert.equal((app.match(/onBack=\{closeAiExpandedModule\}/g) || []).length, 3);
+  assert.equal((grid.match(/<AiModuleDetailHeader\b/g) || []).length, 3);
+  assert.equal((grid.match(/onBack=\{closeAiExpandedModule\}/g) || []).length, 3);
   assert.doesNotMatch(app, /<header className="aiModuleDetailHeader">/);
   assert.equal((app.match(/closeHistoryLayer\('hnAiModule', \(\) => setAiExpandedModule\(null\)\)/g)||[]).length, 1);
   for (const [module, eyebrow, title] of [
@@ -29,9 +30,9 @@ test('Duplicates, Similar and Quality each use the ONE shared header', () => {
     ['similar', 'COINCIDENCIAS VISUALES', 'Similares'],
     ['quality', 'FOTOS PARA REVISAR', 'Calidad'],
   ]) {
-    const open = app.indexOf("aiExpandedModule === '" + module + "' && (");
+    const open = grid.indexOf("aiExpandedModule === '" + module + "' && (");
     assert.ok(open >= 0, 'module opens: ' + module);
-    const fragment = app.slice(open,open+350);
+    const fragment = grid.slice(open,open+350);
     assert.match(fragment, /<AiModuleDetailHeader/);
     assert.ok(fragment.includes('eyebrow="' + eyebrow + '"'));
     assert.ok(fragment.includes('title="' + title + '"'));

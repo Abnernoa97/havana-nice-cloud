@@ -5,10 +5,11 @@ import test from 'node:test';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const app = read('src/app/App.tsx');
 const component = read('src/features/ai/AiModuleAnalyzeButton.tsx');
+const grid = read('src/features/ai/AiModulesPanel.tsx');
 
 test('all three AI cards share one action markup and click boundary', () => {
-  assert.equal((app.match(/<AiModuleAnalyzeButton\b/g) || []).length, 3);
-  assert.equal((app.match(/import AiModuleAnalyzeButton from/g) || []).length, 1);
+  assert.equal((grid.match(/<AiModuleAnalyzeButton\b/g) || []).length, 3);
+  assert.equal((grid.match(/import AiModuleAnalyzeButton from/g) || []).length, 1);
   assert.doesNotMatch(app, /<div className="aiModuleActions">/);
   assert.equal((component.match(/<div className="aiModuleActions">/g) || []).length, 1);
   assert.equal((component.match(/<button\s/g) || []).length, 1);
@@ -30,8 +31,9 @@ test('each analysis keeps the original operation, label and upload lock', () => 
     'aiModuleRunning.similar || aiRunMode',
     'aiModuleRunning.quality || aiRunMode',
   ]) {
-    assert.ok(app.includes(marker), 'the card must retain: ' + marker);
+    assert.ok((app+grid).includes(marker), 'the card must retain: ' + marker);
   }
-  assert.ok((app.match(/Boolean\(nativeUploadStatus\?\.active\)/g) || []).length >= 3);
+  assert.match(app,/nativeUploadActive=\{Boolean\(nativeUploadStatus\?\.active\)\}/);
+  assert.ok((grid.match(/nativeUploadActive/g) || []).length >= 3);
   assert.doesNotMatch(component, /fetch\(|indexedDB|caches\.|localStorage|setTimeout|useState|useEffect|document\./);
 });
