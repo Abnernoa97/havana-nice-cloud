@@ -150,6 +150,19 @@ function historicalDriveManualStep(source) {
     .replace('.hnDriveSetupAction:disabled {', "/* HAVANA NICE CLOUD — MANUAL GOOGLE CLOUD URL FIELD */\n.hnDriveSetupUrlLabel {\n  display: block;\n  margin: 14px 1px 7px;\n  color: #667983;\n  font-size: 10px;\n  font-weight: 700;\n  letter-spacing: .05em;\n}\n\n.hnDriveSetupUrlInput {\n  box-sizing: border-box;\n  display: block;\n  width: 100%;\n  min-width: 0;\n  height: 50px;\n  padding: 0 13px;\n  border: 1px solid #d7e0e6;\n  border-radius: 12px;\n  outline: none;\n  background: #f8fafb;\n  color: #263945;\n  font: inherit;\n  font-size: 12px;\n  letter-spacing: normal;\n  -webkit-text-size-adjust: 100%;\n}\n\n.hnDriveSetupUrlInput::placeholder {\n  color: #93a0a8;\n}\n\n.hnDriveSetupUrlInput:focus {\n  border-color: #2386bc;\n  background: #fff;\n  box-shadow: 0 0 0 3px rgb(35 134 188 / 12%);\n}\n\n.hnDriveSetupUrlHelp {\n  display: block;\n  margin: 7px 2px 12px;\n  color: #818f97;\n  font-size: 10px;\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n\n" + '.hnDriveSetupAction:disabled {');
 }
 
+// Historical CSS digest only: the former lengthy Offline help disclaimer was
+// retired from the profile UI and its two orphaned CSS selectors removed.
+// Keep the approved reference byte-identical without shipping dead styles.
+function historicOfflineDisclaimer(css) {
+  const current = ".hnOfflineHeading small, .hnOfflineMeta,\n.hnOfflineIntro { font-size: 12px; line-height: 1.5; color: #788798; }";
+  const former = ".hnOfflineHeading small, .hnOfflineMeta, .hnOfflineDisclaimer,\n.hnOfflineIntro { font-size: 12px; line-height: 1.5; color: #788798; }";
+  const beforeNote = ".hnOfflineNote { margin: 0; color: #2e668e; font-size: 12px; line-height: 1.45; }\\n";
+  assert.equal(css.split(current).length, 2, 'One Offline meta/help shared selector');
+  assert.equal(css.split(beforeNote).length, 2, 'One Offline status note selector');
+  assert.doesNotMatch(css, /\\.hnOfflineDisclaimer/);
+  return css.replace(current, former).replace(beforeNote, beforeNote + ".hnOfflineDisclaimer { display: block; }\n");
+}
+
 // Historical source comparison only: Drive previously declared a gray error
 // fallback that lost to the subsequent red .hnDriveSetupError color.
 function historicalDriveErrorColor(source) {
@@ -552,6 +565,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     if (path === 'src/styles/media/gallery-viewer.css') segment = historicViewerZoomSources(segment);
     if (path === 'src/styles/media/details.css') segment = historicalMediaDetailsFallbacks(segment);
     if (path === 'src/styles/drive/setup.css') segment = historicalDriveErrorColor(historicalDriveManualStep(segment));
+    if (path === 'src/styles/offline/profile.css') segment = historicOfflineDisclaimer(segment);
     if (path === 'src/styles/public/pages.css' || path === 'src/styles/gallery/core.css') segment = restoreSameSelectorFallbacks(path,segment);
     if (path === aiFeatureSegments[0]) segment = restoreCombinedAiReviewFallback(segment);
     if (path === aiFeatureSegments[0]) segment = historicalAiModuleGrid(segment);

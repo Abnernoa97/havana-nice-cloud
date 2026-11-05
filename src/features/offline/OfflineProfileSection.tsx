@@ -111,7 +111,6 @@ export default function OfflineProfileSection({
                       </button>
                     </div>
                     {offlineNote && <p className="hnOfflineNote" role="status">{offlineNote}</p>}
-                    <small className="hnOfflineDisclaimer">Solo se guardan copias optimizadas. Los originales y videos completos siguen en Google Drive. Si falta espacio o Android borra datos de la app, los archivos no preparados requerirán internet. El acceso offline en este dispositivo debe protegerse con bloqueo de pantalla.</small>
                   </div>
                 </section>
   );

@@ -433,6 +433,7 @@ test('offline profile settings have one visual owner with unchanged sync/abort/c
   assert.match(source,/onChangeAutoWifi\(event\.currentTarget\.checked\)/);
   assert.match(source,/onToggleEnabled\(!offlinePrefs\?\.enabled\)/);
   assert.match(source,/onClearCopies/);
+  assert.doesNotMatch(source, /hnOfflineDisclaimer|Solo se guardan copias optimizadas/);
   assert.match(source,/onPause/);
   assert.match(main,/clearOfflinePhotoCopies\(\)/);
   assert.match(main,/changeOfflineSettings\(\{maxBytes\}\)/);
