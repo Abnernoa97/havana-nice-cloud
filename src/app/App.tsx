@@ -53,6 +53,7 @@ import useViewerState from '../features/viewer/useViewerState';
 import useViewerAutoHideControls from '../features/viewer/useViewerAutoHideControls';
 import useGalleryVirtualWindow from '../features/gallery/useGalleryVirtualWindow';
 import useGalleryPinchDensity from '../features/gallery/useGalleryPinchDensity';
+import useGalleryViewPreferences from '../features/gallery/useGalleryViewPreferences';
 import useGalleryCatalogView from '../features/gallery/useGalleryCatalogView';
 import usePauseHiddenViewerVideo from '../features/viewer/usePauseHiddenViewerVideo';
 import TrashGalleryScreen from '../features/trash/TrashGalleryScreen';
@@ -343,9 +344,14 @@ export default function App() {
   const { showInstallHelp, setShowInstallHelp } = useInstallHelp();
   const [nativeUploadStatus, setNativeUploadStatus] = useState<NativeUploadStatus | null>(null);
   const [nativeVideoDiagnostic, setNativeVideoDiagnostic] = useState<string | null>(null);
-  const [viewDensity, setViewDensity] = useState<0 | 1 | 2 | 3>(2);
+  const { viewDensity, setViewDensity, trashViewDensity, setTrashViewDensity } =
+    useGalleryViewPreferences(currentFolderKey);
   const uploadInputRef = useRef<HTMLInputElement>(null);
-  const { handleGalleryTouchStart, handleGalleryTouchMove, handleGalleryTouchEnd } = useGalleryPinchDensity(setViewDensity);
+  // The existing pinch handler targets the location actually being viewed.
+  // No new gesture listeners or gallery state machine are introduced.
+  const setActiveViewDensity = showStorageInfo && showTrash ? setTrashViewDensity : setViewDensity;
+  const { handleGalleryTouchStart, handleGalleryTouchMove, handleGalleryTouchEnd } =
+    useGalleryPinchDensity(setActiveViewDensity);
   const mediaLongPressTimerRef = useRef<number | null>(null);
   const mediaLongPressStartRef = useRef<{
     key: string;
@@ -1806,6 +1812,7 @@ export default function App() {
   }
 
   const viewModeClass = ['view-list', 'view-large', 'view-medium', 'view-small'][viewDensity];
+  const trashViewModeClass = ['view-list', 'view-large', 'view-medium', 'view-small'][trashViewDensity];
 
   function toggleMediaSelection(key: string) {
     setSelectedMediaKeys((current) => toggleSelectedKey(current, key));
@@ -4239,7 +4246,7 @@ export default function App() {
                 bytes={trashBytes}
                 header={{
                   selectedCount: trashSelectedKeys.length, itemCount: trashItems.length,
-                  busy: trashBusy, menuOpen: showTrashViewMenu, viewDensity,
+                  busy: trashBusy, menuOpen: showTrashViewMenu, viewDensity: trashViewDensity,
                   onCancelSelection: () => closeHistoryLayer('hnTrashSelection', () => setTrashSelectedKeys([])),
                   onSelectAll: () => setTrashSelectedKeys(trashItems.map(item => item.key)),
                   onRestore: () => void restoreTrashItems(trashSelectedKeys),
@@ -4252,12 +4259,12 @@ export default function App() {
                   },
                   onCloseMenu: () => closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false)),
                   onDensityChange: (density) => {
-                    setViewDensity(density);
+                    setTrashViewDensity(density);
                     closeHistoryLayer('hnTrashViewMenu', () => setShowTrashViewMenu(false));
                   },
                 }}
                 list={{
-                  viewModeClass, localMode: thumbnailLocalMode, authenticatedCatalog: onlineCatalogVerified,
+                  viewModeClass: trashViewModeClass, localMode: thumbnailLocalMode, authenticatedCatalog: onlineCatalogVerified,
                   onTouchStart: handleGalleryTouchStart, onTouchMove: handleGalleryTouchMove,
                   onTouchEnd: handleGalleryTouchEnd,
                   onPointerDown: beginTrashLongPress, onPointerMove: trackTrashLongPress, onPointerEnd: clearTrashLongPress,
