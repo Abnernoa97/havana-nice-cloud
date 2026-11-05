@@ -9,15 +9,21 @@ test('grouping files and grouping folders share ONE new-folder rename presentati
   assert.ok(begin >= 0, 'one grouped-folder presenter exists');
   assert.equal((app.match(/function presentNewGroupedFolder\(/g) || []).length, 1);
   assert.equal((app.match(/presentNewGroupedFolder\(data\.folder\);/g) || []).length, 2);
-  const fragment = app.slice(begin,begin+450);
+  const fragment = app.slice(begin,begin+145);
+  assert.match(fragment,/presentFolderAction\(folder, 'rename'\)/);
+  assert.equal((app.match(/function presentFolderAction\(/g)||[]).length,1);
+  assert.match(app,/function openFolderAction\(folder: FolderRecord\) \{\s*presentFolderAction\(folder, 'details'\)/);
+  const owner = app.slice(app.indexOf('function presentFolderAction('), app.indexOf('function presentNewGroupedFolder('));
   for (const marker of [
     'setFolderAction(folder)',
-    "setFolderActionMode('rename')",
+    'setFolderActionMode(mode)',
     'setFolderRename(folder.name)',
     'setShowGalleryMenu(false)',
     'setShowGallerySearch(false)',
     'setActionMedia(null)',
-  ]) assert.ok(fragment.includes(marker), 'preserved rename UI operation: '+marker);
+  ]) assert.ok(owner.includes(marker), 'preserved folder sheet presentation: '+marker);
+  assert.ok(owner.indexOf('setFolderAction(folder)') < owner.indexOf('setFolderActionMode(mode)'));
+  assert.ok(owner.indexOf('setFolderActionMode(mode)') < owner.indexOf('setFolderRename(folder.name)'));
 });
 
 test('distinct backend routes, record updates and error handling remain untouched', () => {

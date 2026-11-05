@@ -2658,13 +2658,17 @@ export default function App() {
 
   // Both media grouping and folder grouping must open the same rename UI.
   // Keep backend mutations and their error/rollback paths separate.
-  function presentNewGroupedFolder(folder: FolderRecord) {
+  function presentFolderAction(folder: FolderRecord, mode: 'rename' | 'details') {
     setFolderAction(folder);
-    setFolderActionMode('rename');
+    setFolderActionMode(mode);
     setFolderRename(folder.name);
     setShowGalleryMenu(false);
     setShowGallerySearch(false);
     setActionMedia(null);
+  }
+
+  function presentNewGroupedFolder(folder: FolderRecord) {
+    presentFolderAction(folder, 'rename');
   }
 
   async function groupDraggedMedia(keys: string[], targetKey: string) {
@@ -2843,12 +2847,7 @@ export default function App() {
   }
 
   function openFolderAction(folder: FolderRecord) {
-    setFolderAction(folder);
-    setFolderActionMode('details');
-    setFolderRename(folder.name);
-    setShowGalleryMenu(false);
-    setShowGallerySearch(false);
-    setActionMedia(null);
+    presentFolderAction(folder, 'details');
   }
 
   function beginFolderLongPress(folder: FolderRecord, event: ReactPointerEvent<HTMLButtonElement>) {
