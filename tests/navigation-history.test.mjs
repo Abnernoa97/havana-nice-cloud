@@ -89,7 +89,7 @@ test('close layer preserves null-key and true-flag semantics and original go dep
   assert.deepEqual(clearHistoryFlagState(state,'hnPlus'),{...state,hnPlus:false});
   assert.deepEqual(clearHistoryFlagState(state,'hnFolderActionKey'),{...state,hnFolderActionKey:null});
   assert.equal(clearHistoryFlagState(state,'absent'),null);
-  assert.equal(clearHistoryFlagState(state,'hnSelection'),null);
+  assert.deepEqual(clearHistoryFlagState(state,'hnSelection'),{...state,hnSelection:false},'the original false flag still generated a replaceState');
   assert.equal(activeHistoryLayerCount(state,['hnPlus','hnFolderActionKey','hnSelection']),2);
   const cleared=resetHistoryLayersState(state,['hnPlus','hnFolderActionKey']);
   assert.deepEqual(cleared,{...state,hnPlus:false,hnFolderActionKey:null});
