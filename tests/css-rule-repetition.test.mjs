@@ -74,7 +74,9 @@ test('CSS: entire current style inventory is classified, never deleted by analys
     'Identical overflow in Gallery layers remains visible for later cascade review');
   const dock = report.repeatedSelectors.find(item => item.selector === '.bottomDock' && !item.scope);
   assert.ok(dock, 'Dock remains styled by both its structural and editorial owner');
-  assert.equal(dock.status, 'conservar', 'Dock background and border remain additive');
-  assert.ok(!dock.sameValueProperties.includes('z-index'),
-    'Only the redundant dock z-index was removed, not editorial styles');
+  assert.equal(dock.status, 'investigar', 'Editorial background intentionally overrides the structural background');
+  assert.ok(dock.differingValues.includes('background'),
+    'Retain the editorial theme background rather than labeling its override obsolete');
+  assert.ok(!dock.sameValueProperties.includes('z-index') && !dock.differingValues.includes('z-index'),
+    'Only the redundant z-index declaration was removed, leaving the editorial theme intact');
 });
