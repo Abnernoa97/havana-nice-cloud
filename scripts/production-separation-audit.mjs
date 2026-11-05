@@ -65,6 +65,7 @@ for(const path of paths) {
 // (2026-11-04) without modifying API response behavior. Later gallery
 // requests gained a bounded ?v revision key for fresh edge thumbnails.
 // Legacy unversioned Android and offline copies retain the same URL.
+const worker=readFileSync(resolve(root,'worker/index.ts'),'utf8');
 // 2026-11-05 intentional, audited Worker change for the single legacy PDF
 // stuck in Trash: expose the actual Google Drive HTTP status on failed
 // restore/delete. This may improve diagnosis but NEVER bypasses a failed
@@ -75,7 +76,7 @@ assert.match(worker, /if \(!driveResponse\.ok\)\s*\{\s*failed\.push\(\{ key, err
 // Confirm source invariants with cloudflare-core-contracts.test.mjs.
 // Approved change set removes only the obsolete external application reservation:
  // no remaining Worker route, Durable Object status reader or backend module.
-const worker=readFileSync(resolve(root,'worker/index.ts'),'utf8');
+
 assert.equal(worker.split("from '../src/services/catalog-conditional-version'").length,2,
   'Catalog contract must still have one canonical shared import');
 for(const retired of ['/api/havana-nice-app/status','getHavanaNiceAppStatus',
