@@ -13,3 +13,8 @@ Solicitud: retirar por completo el antiguo paso **1 · Enlace de autorización**
 **Validación técnica:** [GitHub Actions 42102070612](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42102070612) **2/2 SUCCESS**: TypeScript, tests de contratos OAuth/Drive, hash histórico CSS, build PWA y navegador Chrome; suite extendida Offline/Cache/Drive/cuotas. La primera ejecución pasó 208/209 pruebas principales, con una prueba de CSS que esperaba una secuencia de escape obsoleta; se corrigió el propio test y la repetición aprobó íntegramente.
 
 **Estado:** perfeccionamiento **003/010** registrado en `main`, técnicamente verificado. **No publicado** hasta completar el bloque acordado; la versión pública sigue siendo Worker 648 y la validación física de este cambio queda pendiente del despliegue. Mantener intactos usuarios, sesiones, cuentas y datos.
+
+
+---
+
+**PUBLICADO EN PRODUCCIÓN · 05/11/2026 21:07 UTC:** Worker **661** al **100 %** en Cloudflare (deployment `6a38f48f-2f6b-4082-ab7d-866555c908f6`, versión `42b612cd-b64f-4334-b2b7-3663df6381c3`). Paquete de seis mejoras 001–006 aprobado expresamente por el propietario para publicación anticipada, junto con las limpiezas CSS 025–030 ya incorporadas en `main`. Fuente compilada `ccc7a99018654144b3dae7c0494f379b9cdb2d97`; el último commit posterior `a5d82b9` solo cambió documentación. GitHub CI `42107286892` 2/2 aprobada; Cloudflare build `2b5dd09c-ee18-4faf-8627-1d7de5aceed9` exitoso. **QA físico posterior al despliegue pendiente**; no confundir con los tests sintéticos. Rollback preparado: Worker **648**, versión `e197ea1f-200d-4961-9b26-65e3a5f6d1ce`. Acta: [Publicación 50](50-PUBLICACION-PERFECCIONAMIENTOS-001-006-WORKER-661.md).

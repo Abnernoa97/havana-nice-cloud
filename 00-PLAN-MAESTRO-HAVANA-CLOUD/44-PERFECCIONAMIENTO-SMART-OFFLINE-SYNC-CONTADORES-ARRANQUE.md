@@ -21,3 +21,8 @@ En `src/app/App.tsx`, el efecto de lectura local de `refreshOfflineOverview(medi
 - **CI GitHub verificada:** [42097419152](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42097419152), **2/2 SUCCESS**: PWA + Worker types/regresiones/build y suite extendida Offline/Cache/Drive/cuotas. La primera CI señaló una expectativa antigua en `tests/react-architecture.test.mjs`; se ajustó a la llamada eficiente con configuración ya leída y la segunda ejecución pasó completa.
 - QA físico pendiente cuando se publique el próximo grupo: cerrar por completo la PWA, abrir de cero, visitar Perfil inmediatamente y verificar que se presentan los contadores reales sin usar «Sincronizar ahora».
 - **No desplegar por separado si aún no se cumple el acuerdo de publicar lotes de diez mejoras verificadas.** Código candidato en `main`; Worker público 648 permanece como referencia hasta el siguiente corte autorizado y probado.
+
+
+---
+
+**PUBLICADO EN PRODUCCIÓN · 05/11/2026 21:07 UTC:** Worker **661** al **100 %** en Cloudflare (deployment `6a38f48f-2f6b-4082-ab7d-866555c908f6`, versión `42b612cd-b64f-4334-b2b7-3663df6381c3`). Paquete de seis mejoras 001–006 aprobado expresamente por el propietario para publicación anticipada, junto con las limpiezas CSS 025–030 ya incorporadas en `main`. Fuente compilada `ccc7a99018654144b3dae7c0494f379b9cdb2d97`; el último commit posterior `a5d82b9` solo cambió documentación. GitHub CI `42107286892` 2/2 aprobada; Cloudflare build `2b5dd09c-ee18-4faf-8627-1d7de5aceed9` exitoso. **QA físico posterior al despliegue pendiente**; no confundir con los tests sintéticos. Rollback preparado: Worker **648**, versión `e197ea1f-200d-4961-9b26-65e3a5f6d1ce`. Acta: [Publicación 50](50-PUBLICACION-PERFECCIONAMIENTOS-001-006-WORKER-661.md).
