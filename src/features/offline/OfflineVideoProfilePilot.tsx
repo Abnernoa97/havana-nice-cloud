@@ -13,6 +13,16 @@ import { listRemoteOpfsVideos, syncQueuedOpfsVideo, type RemoteOpfsVideo } from 
 
 type Task = 'compress' | 'sync' | null;
 type SecondaryQuota = { email: string; usedBytes: number; totalBytes: number; freeBytes: number; checkedAt: string };
+type SecondaryDriveAudit = {
+  scannedFiles: number;
+  registeredVideos: number;
+  unregisteredCopies: number;
+  exactDuplicateGroups: Array<{ name: string; copies: number; registeredCopies: number }>;
+  repeatedNameGroups: Array<{ name: string; copies: number; registeredCopies: number }>;
+  suspectFiles: Array<{ name: string; size: number; registered: boolean; fingerprint: string | null }>;
+  truncated: boolean;
+  suspectTruncated: boolean;
+};
 const formatDriveSize = (bytes: number) => bytes >= 1_000_000_000
   ? `${(bytes / 1_000_000_000).toLocaleString('es-MX', {maximumFractionDigits: 2})} GB`
   : `${(bytes / 1_000_000).toLocaleString('es-MX', {maximumFractionDigits: 1})} MB`;
@@ -33,6 +43,9 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   const [secondaryQuota, setSecondaryQuota] = useState<SecondaryQuota | null>(null);
   const [quotaLoading, setQuotaLoading] = useState(false);
   const [quotaError, setQuotaError] = useState(false);
+  const [driveAudit, setDriveAudit] = useState<SecondaryDriveAudit | null>(null);
+  const [auditBusy, setAuditBusy] = useState(false);
+  const [auditError, setAuditError] = useState('');
   const [progress, setProgress] = useState(0);
   const [stage, setStage] = useState('');
   const [error, setError] = useState('');
@@ -52,7 +65,25 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   const eligibleNext = nextVideos.filter(item => Number.isSafeInteger(item.size) && item.size > 0 &&
     !ineffective.has(item.key + ':' + item.size));
   const skippedNow = nextVideos.filter(item => ineffective.has(item.key + ':' + item.size));
-  const unsupportedNext = nextVideos.length - eligibleNext.length;
+  const unsupportedNext = nextVideos.length - eligibleNext.length - skippedNow.length;
+
+  async function auditSecondaryDrive() {
+    if (auditBusy || task) return;
+    setAuditBusy(true);
+    setAuditError('');
+    try {
+      const response = await fetch('/api/opfs/video/audit', {
+        credentials: 'same-origin', cache: 'no-store',
+      });
+      if (!response.ok) throw new Error('No fue posible revisar los archivos del Drive secundario.');
+      setDriveAudit(await response.json() as SecondaryDriveAudit);
+    } catch (cause) {
+      setDriveAudit(null);
+      setAuditError(cause instanceof Error ? cause.message : 'No fue posible revisar los archivos.');
+    } finally {
+      setAuditBusy(false);
+    }
+  }
 
   async function refreshQuota() {
     setQuotaLoading(true);
@@ -299,6 +330,30 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       </> : <small role="status">{quotaLoading ? 'Consultando almacenamiento…' : quotaError
         ? 'No se pudo consultar el espacio. Toca Actualizar.' : 'Esperando información de almacenamiento…'}</small>}
     </div>}
+    <div className="hnOpfsAudit">
+      <button type="button" className="secondary" disabled={!linked || auditBusy || task !== null}
+        onClick={() => { void auditSecondaryDrive(); }}>
+        {auditBusy ? 'REVISANDO ARCHIVOS…' : 'REVISAR VIDEOS REPETIDOS EN DRIVE'}
+      </button>
+      {auditError && <small role="alert">{auditError}</small>}
+      {driveAudit && <div className="hnOpfsAuditResult" role="status">
+        <strong>Auditoría del Drive secundario</strong>
+        <small>{driveAudit.scannedFiles} copias OPFS revisadas · {driveAudit.registeredVideos} registradas · {driveAudit.unregisteredCopies} sin registro OPFS</small>
+        <small>{driveAudit.exactDuplicateGroups.length} grupos idénticos por contenido · {driveAudit.repeatedNameGroups.length} nombres repetidos</small>
+        {driveAudit.exactDuplicateGroups.slice(0, 8).map((group, i) =>
+          <small key={'hash' + i}>Duplicado exacto: {group.name} · {group.copies} copias</small>)}
+        {driveAudit.repeatedNameGroups.slice(0, 8).map((group, i) =>
+          <small key={'name' + i}>Mismo nombre: {group.name} · {group.copies} copias (comprobar contenido)</small>)}
+        <strong>Susana y Mario</strong>
+        {driveAudit.suspectFiles.length
+          ? driveAudit.suspectFiles.map((file, i) => <small key={i}>
+              {file.name} · {formatDriveSize(file.size)} · {file.registered ? 'Registrado' : 'Sin registro OPFS'}
+            </small>)
+          : <small>No aparecen copias OPFS con Susana o Mario en el nombre.</small>}
+        {driveAudit.truncated && <small>La revisión alcanzó el límite de páginas; puede haber más archivos.</small>}
+        <small>Solo lectura. No se ha borrado ni modificado ningún video.</small>
+      </div>}
+    </div>
     <div><small>Comprimidos en este dispositivo: {queue.length} · Sincronizados en Drive secundario: {remote.length} · Pendientes de subir: {pending.length}</small></div>
     <div><small>Por comprimir: {eligibleNext.length}{skippedNow.length ? ' · ' + skippedNow.length + ' omitidos sin ahorro con esta calidad' : ''}{unsupportedNext ? ' · ' + unsupportedNext + ' sin tamaño válido' : ''}</small></div>
     <div className="hnOfflineActions">
