@@ -1,7 +1,12 @@
 /**
- * Local, opt-in video transcoding pilot. Does not touch originals or Google Drive.
- * MediaRecorder uses real-time playback: long videos can take their full duration.
- * Browser support varies; no silent fallback to copying the original.
+ * Foreground, real-time local video compression.
+ *
+ * Source playback is streamed from a same-origin authenticated URL. The
+ * recorder emits small chunks to the caller instead of buffering a second
+ * full-sized video in JavaScript memory. No original file is overwritten.
+ *
+ * Recording requires captureStream and WebM MediaRecorder; unsupported
+ * browsers and codecs fail explicitly, never silently copy the original.
  */
 export interface CompressionResult {
   blob: Blob;
@@ -10,79 +15,159 @@ export interface CompressionResult {
   compressedBytes: number;
   savedPercent: number;
 }
+export type CompressionStreamResult = Omit<CompressionResult, 'blob'>;
+export interface VideoStreamSource {
+  url: string;
+  mimeType: string;
+  originalBytes: number;
+}
 export interface CompressionOptions {
   bitsPerSecond?: number;
   signal?: AbortSignal;
   onProgress?: (fraction: number) => void;
 }
+export interface CompressionStreamOptions extends CompressionOptions {
+  onChunk: (chunk: Blob) => Promise<void>;
+}
 type CapturableMedia = HTMLMediaElement & { captureStream?: () => MediaStream };
+const WEBM_TYPES = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm'];
 
 export function canCompressVideo(): boolean {
   return typeof document !== 'undefined' &&
     typeof MediaRecorder !== 'undefined' &&
     typeof HTMLMediaElement !== 'undefined' &&
     typeof (HTMLMediaElement.prototype as CapturableMedia).captureStream === 'function' &&
-    ['video/webm;codecs=vp8,opus', 'video/webm'].some(type => MediaRecorder.isTypeSupported(type));
+    WEBM_TYPES.some(type => MediaRecorder.isTypeSupported(type));
 }
-export async function compressVideo(file: Blob, options: CompressionOptions = {}): Promise<CompressionResult> {
-  if (!file.type.startsWith('video/')) throw new Error('El archivo no es un video.');
-  if (!canCompressVideo()) throw new Error('Este navegador no permite comprimir video con audio. No se modificó el original.');
+export async function compressVideoFromUrl(
+  source: VideoStreamSource,
+  options: CompressionStreamOptions,
+): Promise<CompressionStreamResult> {
+  if (!source.mimeType.startsWith('video/') ||
+      !Number.isSafeInteger(source.originalBytes) || source.originalBytes <= 0) {
+    throw new Error('El archivo original no está identificado como video válido.');
+  }
+  if (!canCompressVideo()) {
+    throw new Error('Este navegador no admite la compresión WebM. No se modificó el original.');
+  }
+  const sourceUrl = new URL(source.url, window.location.origin);
+  if (sourceUrl.origin !== window.location.origin) throw new Error('La fuente debe pertenecer a HAVANA CLOUD.');
   if (options.signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
-  const mimeType = ['video/webm;codecs=vp8,opus', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type))!;
+  const mimeType = WEBM_TYPES.find(type => MediaRecorder.isTypeSupported(type))!;
   const video = document.createElement('video');
   video.playsInline = true;
-  video.preload = 'auto';
-  // Muted autoplay works after async downloading. CaptureStream retains audio.
+  video.preload = 'metadata';
+  // A muted player can autoplay on mobile; captureStream retains source audio.
   video.muted = true;
   video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0;';
   document.body.appendChild(video);
-  const url = URL.createObjectURL(file);
-  video.src = url;
-  const chunks: BlobPart[] = [];
-  let recorder: MediaRecorder | undefined;
+  video.src = sourceUrl.href;
+  let recorder: MediaRecorder | null = null;
+  let videoStream: MediaStream | null = null;
+  let bytes = 0;
+  let writeError: unknown = null;
+  let recordingError: unknown = null;
+  let writes: Promise<void> = Promise.resolve();
+  const abortPlayback = () => {
+    video.pause();
+    if (recorder?.state !== 'inactive') recorder?.stop();
+  };
+  options.signal?.addEventListener('abort', abortPlayback, { once: true });
   try {
     await new Promise<void>((resolve, reject) => {
-      video.onloadedmetadata = () => resolve();
-      video.onerror = () => reject(new Error('No se pudo decodificar el video.'));
+      const finish = (error?: Error) => {
+        video.removeEventListener('loadedmetadata', loaded);
+        video.removeEventListener('error', failed);
+        options.signal?.removeEventListener('abort', cancelled);
+        if (error) reject(error); else resolve();
+      };
+      const loaded = () => finish();
+      const failed = () => finish(new Error('El navegador no pudo decodificar este video.'));
+      const cancelled = () => finish(new DOMException('Cancelado', 'AbortError'));
+      video.addEventListener('loadedmetadata', loaded, { once: true });
+      video.addEventListener('error', failed, { once: true });
+      options.signal?.addEventListener('abort', cancelled, { once: true });
       video.load();
     });
-    if (!Number.isFinite(video.duration) || video.duration <= 0) throw new Error('Duración no válida.');
-    const stream = (video as CapturableMedia).captureStream?.();
-    if (!stream || !stream.getVideoTracks().length) throw new Error('El navegador no pudo capturar las pistas de video.');
-    recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: options.bitsPerSecond ?? 1_200_000 });
-    const completed = new Promise<void>((resolve, reject) => {
-      recorder!.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-      recorder!.onstop = () => resolve();
-      recorder!.onerror = () => reject(new Error('Falló la compresión.'));
-    });
-    const abort = () => { video.pause(); if (recorder?.state !== 'inactive') recorder?.stop(); };
-    options.signal?.addEventListener('abort', abort, { once: true });
-    try {
-      recorder.start(1000);
-      await video.play();
-      while (!video.ended && recorder.state !== 'inactive') {
-        if (options.signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
-        if (video.error) throw new Error('Error durante la reproducción.');
-        options.onProgress?.(Math.min(0.99, video.currentTime / video.duration));
-        await new Promise(resolve => setTimeout(resolve, 400));
-      }
-      if (recorder.state !== 'inactive') recorder.stop();
-      await completed;
-    } finally {
-      options.signal?.removeEventListener('abort', abort);
+    if (!video.videoWidth || !video.videoHeight || !Number.isFinite(video.duration) || video.duration <= 0) {
+      throw new Error('Este video no tiene una pista de imagen o duración compatible.');
     }
+    videoStream = (video as CapturableMedia).captureStream?.() ?? null;
+    if (!videoStream || !videoStream.getVideoTracks().length) {
+      throw new Error('No se pudo capturar la pista de video para compresión.');
+    }
+    const requestedBitrate = options.bitsPerSecond ?? 1_200_000;
+    recorder = new MediaRecorder(videoStream, { mimeType, videoBitsPerSecond: requestedBitrate });
+    const finished = new Promise<void>(resolve => {
+      recorder!.ondataavailable = event => {
+        if (!event.data.size) return;
+        const chunk = event.data;
+        writes = writes.then(async () => {
+          if (writeError) return;
+          await options.onChunk(chunk);
+          bytes += chunk.size;
+        }).catch(error => {
+          writeError = error;
+          abortPlayback();
+        });
+      };
+      recorder!.onstop = resolve;
+      recorder!.onerror = () => {
+        recordingError = new Error('El navegador interrumpió la grabación comprimida.');
+        abortPlayback();
+      };
+    });
+    recorder.start(1000);
+    await video.play();
+    while (!video.ended && recorder.state !== 'inactive') {
+      if (options.signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
+      if (writeError) throw writeError;
+      if (recordingError) throw recordingError;
+      if (video.error) throw new Error('Falló la reproducción del video original.');
+      options.onProgress?.(Math.min(0.99, video.currentTime / video.duration));
+      await new Promise<void>(resolve => setTimeout(resolve, 400));
+    }
+    if (recorder.state !== 'inactive') recorder.stop();
+    await finished;
+    await writes;
     if (options.signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
-    const blob = new Blob(chunks, { type: mimeType });
-    if (!blob.size) throw new Error('La compresión produjo un archivo vacío.');
-    if (blob.size >= file.size) throw new Error('La versión comprimida no ahorra espacio; se conserva el original.');
+    if (writeError) throw writeError;
+    if (recordingError) throw recordingError;
+    if (!video.ended) throw new Error('La compresión terminó antes de completar el video.');
+    if (bytes <= 0) throw new Error('No se produjo un archivo de video.');
+    if (bytes >= source.originalBytes) {
+      throw new Error('El resultado no ahorra espacio; se conservará el video original.');
+    }
     options.onProgress?.(1);
-    return { blob, mimeType, originalBytes: file.size, compressedBytes: blob.size, savedPercent: Math.round((1 - blob.size / file.size) * 100) };
+    return {
+      mimeType,
+      originalBytes: source.originalBytes,
+      compressedBytes: bytes,
+      savedPercent: Math.round((1 - bytes / source.originalBytes) * 100),
+    };
   } finally {
+    options.signal?.removeEventListener('abort', abortPlayback);
     video.pause();
-    if (recorder && recorder.state !== 'inactive') recorder.stop();
-    URL.revokeObjectURL(url);
+    if (recorder?.state !== 'inactive') recorder?.stop();
+    videoStream?.getTracks().forEach(track => track.stop());
     video.removeAttribute('src');
     video.load();
     video.remove();
+  }
+}
+
+/** Compatibility entry point for manually selected local video files. */
+export async function compressVideo(file: Blob, options: CompressionOptions = {}): Promise<CompressionResult> {
+  if (!file.type.startsWith('video/')) throw new Error('El archivo no es un video.');
+  const url = URL.createObjectURL(file);
+  const chunks: BlobPart[] = [];
+  try {
+    // Blob URLs are same-origin by construction.
+    const result = await compressVideoFromUrl({
+      url, mimeType: file.type, originalBytes: file.size,
+    }, { ...options, onChunk: async chunk => { chunks.push(chunk); } });
+    return { ...result, blob: new Blob(chunks, { type: result.mimeType }) };
+  } finally {
+    URL.revokeObjectURL(url);
   }
 }
