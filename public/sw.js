@@ -103,7 +103,7 @@ self.addEventListener('fetch', event => {
       try {
         // Never show a stale PWA document while online. The verified shell below
         // remains the only offline fallback if this network navigation fails.
-        const response = await fetch(new Request(req, { cache: 'no-store' }));
+        const response = await fetch(req, { cache: 'no-store' });
         if (response.ok && url.pathname === '/') {
           // Do not delay visible navigation; prepare its offline shell in the
           // existing SW lifecycle. A failed asset fetch preserves old HTML.
