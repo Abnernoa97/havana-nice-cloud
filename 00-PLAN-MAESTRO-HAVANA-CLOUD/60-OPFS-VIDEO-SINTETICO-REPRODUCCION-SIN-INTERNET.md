@@ -1,6 +1,6 @@
 # HAVANA CLOUD — Prueba física de video sintético OPFS
 
-**Estado:** código creado en GitHub, pendiente de pasar CI y publicar solo el Worker aislado de pruebas. Producción HAVANA CLOUD 673 sin alteraciones.
+**Estado:** código probado y página de diagnóstico aislada **publicada** al 100 %. Prueba de reproducción y salto de tiempo en Samsung aún pendiente. HAVANA CLOUD de producción permanece en Worker 673.
 
 ## Implementación y propósito
 - Página existente `scripts/opfs-https-qa-worker.mjs` extendida con una tercera sección de prueba; no entra a Google Drive ni a la PWA.
@@ -23,3 +23,17 @@
 6. Vuelve a conectar internet y pulsa `Eliminar video de prueba`; verificar `deleted:true`.
 
 **Nunca borrar caché de HAVANA CLOUD ni reinstalar PWA**.
+
+## Publicación verificada · 06/11/2026
+
+- [Abrir página HTTPS OPFS del Samsung](https://havana-cloud-opfs-qa.soloaplicaciones97.workers.dev/).
+- Se actualizó **solamente** el Worker de QA `havana-cloud-opfs-qa`, versión **2**, ID `e9bb2d93-7fb8-45ea-a0e0-1dae130033e9`, deployment `844e7398-2cb8-4c2e-a93f-6bbe17f3f61b`, tráfico **100 %** confirmado en Cloudflare.
+- Binding count **0**. Subdominio workers.dev activo, sin servicios externos.
+- Código GitHub `85b85ca38d44c840ca5d95e757fe37939ad889f9`, [Actions 42156489978](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42156489978) **2/2 SUCCESS**.
+- Producción HAVANA CLOUD confirmada SIN cambios: Worker **673**, ID `40291024-a71d-481c-8bcd-fcaaa2cddd78`, deployment `80fb4f30-aaf8-457c-a80a-4acdce14fced`, 100 %.
+- El navegador de verificación externo no pudo abrir este dominio; Cloudflare sí confirma la ruta. La comprobación real de reproducción en Samsung la hará el propietario.
+- Se mantiene el avance del Plan Maestro **19/80**; ningún punto de video reproducido se marca aún como finalizado.
+
+## Resultados que hay que esperar del Samsung
+
+Tras pulsar «Crear y guardar video», verificar `video.created`, `video.stored`, `video.exact` y un formato real en `video.mimeType`. Sin cerrar la pestaña, poner el dispositivo en modo avión, pulsar «Reproducir desde OPFS» y «Adelantar a 2 segundos»; esperar `video.played`, `video.playedOffline`, `video.seeked` y `video.error:null`. Cuando se termine, pulsar «Eliminar video de prueba» y confirmar `video.deleted:true`. Si alguno falla, registrar el error en vez de tacharlo.
