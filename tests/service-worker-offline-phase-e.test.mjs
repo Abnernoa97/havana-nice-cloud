@@ -6,6 +6,11 @@ import vm from 'node:vm';
 // The actual classic service worker runs in a fake isolated browser context.
 // No user photos, phone storage, remote network, Cloudflare or Google Drive.
 const worker = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+// The release changed the public shell from v1 to v2; the test must exercise
+// the ACTIVE shell, while legacy fixtures continue validating safe upgrades.
+const SHELL = worker.match(/const SHELL = '([^']+)'/)?.[1];
+const LEGACY_SHELL = 'hn-cloud-shell-v1';
+assert.ok(SHELL?.startsWith('hn-cloud-shell-'));
 const origin = 'https://havana.test';
 const image = () => new Response('PHOTO', {headers:{'content-type':'image/jpeg'}});
 const offlineNetwork = async () => { throw new TypeError('synthetic airplane mode'); };
@@ -174,7 +179,7 @@ test('SW install/activate never clears private prepared photos even when pruning
 test('offline navigation returns the cached app shell and leaves all private photos intact',async()=>{
   const state=harness({
     photoCopies:cachePhoto(preview),
-    initialCaches:{'hn-cloud-shell-v1':{'/':new Response('SAVED-APP')}},
+    initialCaches:{[SHELL]:{'/':new Response('SAVED-APP')}},
   });
   const result=await state.request('/',{mode:'navigate'});
   assert.equal(result.status,200);
@@ -184,7 +189,7 @@ test('offline navigation returns the cached app shell and leaves all private pho
 });
 test('hashed shell assets already saved open offline without fetching again',async()=>{
   const asset='/assets/app-abc123.js';
-  const state=harness({initialCaches:{'hn-cloud-shell-v1':{[origin+asset]:new Response('APP-JS')}}});
+  const state=harness({initialCaches:{[SHELL]:{[origin+asset]:new Response('APP-JS')}}});
   const result=await state.request(asset);
   assert.equal(await result.text(),'APP-JS');
   assert.equal(state.calls.length,0);
@@ -195,7 +200,7 @@ test('failed install keeps previous offline HTML and photo bytes unchanged',asyn
   const nextRoot='<html><script src="/assets/new.js"></script><link href="/assets/new.css" rel="stylesheet"></html>';
   const state=harness({
     photoCopies:cachePhoto(preview),
-    initialCaches:{'hn-cloud-shell-v1':{'/':oldRoot,'/assets/old.js':new Response('OLD-JS')}},
+    initialCaches:{[LEGACY_SHELL]:{'/':oldRoot,'/assets/old.js':new Response('OLD-JS')}},
     network:async request=>{
       if(request==='/') return new Response(nextRoot);
       if(request==='/assets/new.js') return new Response('NEW-JS');
@@ -205,7 +210,7 @@ test('failed install keeps previous offline HTML and photo bytes unchanged',asyn
   });
   await assert.rejects(state.lifecycle('install'),/offline_shell_install_incomplete/);
   assert.equal(state.skipWaitingCalls,0,'failed install cannot replace working SW');
-  const shell=state.cacheEntries.get('hn-cloud-shell-v1');
+  const shell=state.cacheEntries.get(LEGACY_SHELL);
   assert.equal(await (await shell.get('/')).text(),'<html><script src="/assets/old.js"></script></html>');
   assert.equal(await (await shell.get('/assets/old.js')).text(),'OLD-JS');
   assert.equal(await (await state.cacheEntries.get('hn-cloud-private-photos-v1').get(origin+preview)).text(),'PHOTO');
@@ -238,7 +243,7 @@ test('successful install commits HTML only after every new JS/CSS entrypoint',as
   const latest='<html><script src="/assets/new.js"></script><link href="/assets/new.css" rel="stylesheet"></html>';
   const state=harness({
     photoCopies:cachePhoto(preview),
-    initialCaches:{'hn-cloud-shell-v1':{'/':new Response('OLD-ROOT')}},
+    initialCaches:{[LEGACY_SHELL]:{'/':new Response('OLD-ROOT')}},
     network:async request=>{
       if(request==='/')return new Response(latest);
       if(request==='/assets/new.js')return new Response('JS');
@@ -247,16 +252,16 @@ test('successful install commits HTML only after every new JS/CSS entrypoint',as
     },
   });
   await state.lifecycle('install');
-  const writes=state.touches.filter(x=>x.action==='put'&&x.name==='hn-cloud-shell-v1');
+  const writes=state.touches.filter(x=>x.action==='put'&&x.name===SHELL);
   const rootIndex=writes.findIndex(x=>x.key==='/');
   assert.ok(rootIndex>=0 && writes.findIndex(x=>x.key==='/assets/new.js')<rootIndex);
   assert.ok(writes.findIndex(x=>x.key==='/assets/new.css')<rootIndex);
-  assert.equal(await (await state.cacheEntries.get('hn-cloud-shell-v1').get('/')).text(),latest);
+  assert.equal(await (await state.cacheEntries.get(SHELL).get('/')).text(),latest);
   assert.ok(!state.touches.some(x=>x.name==='hn-cloud-private-photos-v1'));
 });
 test('online navigation returns immediately and preserves old offline page if entrypoint fails',async()=>{
   const state=harness({
-    initialCaches:{'hn-cloud-shell-v1':{'/':new Response('OLD-ROOT')}},
+    initialCaches:{[SHELL]:{'/':new Response('OLD-ROOT')}},
     network:async request=>{
       if(request.url===origin+'/')return new Response('<script src="/assets/missing.js"></script>');
       if(request==='/assets/missing.js')return new Response(null,{status:404});
@@ -265,11 +270,11 @@ test('online navigation returns immediately and preserves old offline page if en
   });
   const online=await state.request('/',{mode:'navigate'});
   assert.equal(await online.text(),'<script src="/assets/missing.js"></script>');
-  assert.equal(await (await state.cacheEntries.get('hn-cloud-shell-v1').get('/')).text(),'OLD-ROOT');
+  assert.equal(await (await state.cacheEntries.get(SHELL).get('/')).text(),'OLD-ROOT');
 });
 test('online navigation with complete entrypoint updates offline page safely',async()=>{
   const state=harness({
-    initialCaches:{'hn-cloud-shell-v1':{'/':new Response('OLD-ROOT')}},
+    initialCaches:{[SHELL]:{'/':new Response('OLD-ROOT')}},
     network:async request=>{
       if(request.url===origin+'/')return new Response('<script src="/assets/new.js"></script>');
       if(request==='/assets/new.js')return new Response('NEW-JS');
@@ -277,13 +282,13 @@ test('online navigation with complete entrypoint updates offline page safely',as
     },
   });
   assert.equal((await state.request('/',{mode:'navigate'})).status,200);
-  assert.equal(await (await state.cacheEntries.get('hn-cloud-shell-v1').get('/')).text(),
+  assert.equal(await (await state.cacheEntries.get(SHELL).get('/')).text(),
     '<script src="/assets/new.js"></script>');
-  assert.equal(await (await state.cacheEntries.get('hn-cloud-shell-v1').get('/assets/new.js')).text(),'NEW-JS');
+  assert.equal(await (await state.cacheEntries.get(SHELL).get('/assets/new.js')).text(),'NEW-JS');
 });
 test('phase E shell updates never delete cached old scripts needed by open tabs',async()=>{
   const state=harness({
-    initialCaches:{'hn-cloud-shell-v1':{'/':new Response('OLD-ROOT'),
+    initialCaches:{[SHELL]:{'/':new Response('OLD-ROOT'),
       '/assets/old.js':new Response('OLD-JS')}},
     network:async request=>{
       if(request==='/')return new Response('<script src="/assets/new.js"></script>');
@@ -292,7 +297,7 @@ test('phase E shell updates never delete cached old scripts needed by open tabs'
     },
   });
   await state.lifecycle('install');
-  assert.equal(await (await state.cacheEntries.get('hn-cloud-shell-v1').get('/assets/old.js')).text(),'OLD-JS');
+  assert.equal(await (await state.cacheEntries.get(SHELL).get('/assets/old.js')).text(),'OLD-JS');
   assert.ok(!state.touches.some(x=>x.action==='delete-entry'));
 });
 test('service worker remains independent of photo cache receipts and does not delete private cache',()=>{
