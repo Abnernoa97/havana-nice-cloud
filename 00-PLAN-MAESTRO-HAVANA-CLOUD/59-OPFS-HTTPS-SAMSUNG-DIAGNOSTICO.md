@@ -1,6 +1,6 @@
 # HAVANA CLOUD — Diagnóstico OPFS por HTTPS aislado
 
-**Estado:** preparado en main; sin alterar la PWA de producción. Pendiente verificación física del Samsung.
+**Estado:** publicado en HTTPS aislado, con pruebas 2/2 aprobadas. **Pendiente verificación física en Samsung**, por lo que el punto 12 aún NO se tacha.
 
 ## Diseño
 
@@ -20,3 +20,12 @@
 4. Copiar resultado o compartir captura.
 
 **Importante:** el punto 12 del Plan Maestro 57 sigue sin tachar hasta realizar la prueba físicamente. No se ha instalado reproductor de videos offline ni alterado el Worker 673.
+## Enlace y publicación verificados por Cloudflare
+
+- **Abrir en Samsung:** https://havana-cloud-opfs-qa.soloaplicaciones97.workers.dev/
+- Worker aislado: `havana-cloud-opfs-qa`, versión 1 `faca083e-9595-4999-b214-c286532b31f0`, deployment `2a9b7f1a-6748-49d5-b5c3-267d3e1b0dc2` con tráfico 100 %.
+- El subdominio `workers.dev` está `enabled:true`, los previews `false`, `bindings: []` (cero permisos sobre cuentas, Worker productivo o archivos).
+- Código fuente GitHub: `1383ee0c5d9dabc40eb03c98829c3683c2438e0e`; [CI 42153644201](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42153644201) 2/2 SUCCESS.
+- Producción comprobada sin cambios: Worker HAVANA CLOUD 673, versión `40291024-a71d-481c-8bcd-fcaaa2cddd78`, deployment `80fb4f30-aaf8-457c-a80a-4acdce14fced` 100 %.
+- **Limitación de QA remota:** el verificador externo de enlaces no pudo abrir este dominio ni el dominio workers.dev ya existente de HAVANA CLOUD. Las APIs de Cloudflare confirman publicación y habilitación de ruta, pero se necesita probar el acceso desde Samsung; no afirmar que una carga real en el móvil ya fue comprobada.
+- Esta prueba se aloja en un origen diferente; sus cuotas son de la página de QA y NO de HAVANA CLOUD.
