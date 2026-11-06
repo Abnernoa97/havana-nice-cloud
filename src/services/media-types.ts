@@ -21,3 +21,11 @@ export interface MediaRecord {
 }
 
 export type LocalThumbnailPermission = 'online' | 'offline' | 'pending' | null;
+
+/** Resolved playback source for the active gallery video (remote or local OPFS). */
+export interface OfflineVideoPlayback {
+  key: string;
+  url: string | null;
+  loading: boolean;
+  found: boolean;
+}
