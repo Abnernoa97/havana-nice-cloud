@@ -19,6 +19,7 @@ interface SessionReply {
   chunkSize?: number;
   nextOffset?: number;
   complete?: boolean;
+  reused?: boolean;
 }
 async function responseJson<T>(response: Response): Promise<T> {
   const data = await response.json().catch(() => ({})) as T & { error?: string };
@@ -84,8 +85,24 @@ export async function syncQueuedOpfsVideo(
     }
     if (!session.uploadKey) throw new Error('Google Drive no devolvió una sesión de subida.');
     uploadKey = session.uploadKey;
-    offset = 0;
-    await patchQueuedOpfsVideo(item.sourceKey, { uploadKey, nextOffset: 0 });
+    if (session.reused) {
+      const restored = await requestState(uploadKey);
+      if (restored?.complete && restored.record) {
+        await patchQueuedOpfsVideo(item.sourceKey, {
+          syncedAt: restored.record.storedAt, remoteId: restored.record.remoteId,
+          uploadKey: undefined, nextOffset: blob.size,
+        });
+        onProgress(1);
+        return restored.record;
+      }
+      if (!restored) {
+        throw new Error('Sesión vencida. Vuelve a sincronizar para crear una nueva.');
+      }
+      offset = restored.nextOffset ?? 0;
+    } else {
+      offset = 0;
+    }
+    await patchQueuedOpfsVideo(item.sourceKey, { uploadKey, nextOffset: offset });
   }
   // A resumable Google upload only accepts non-final chunks divisible by
   // 256 KiB. 4 MiB also fits Cloudflare's free-plan request constraints.
