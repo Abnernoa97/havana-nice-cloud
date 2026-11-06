@@ -62,3 +62,10 @@ Nuevas capturas del usuario: video sintético `video/mp4` de **4300 bytes** con 
 El último informe muestra `seeked:false`, `seekPosition:null` y `deleted:false`: **no se ha demostrado aún salto de tiempo durante esa misma sesión offline ni borrado del clip**. La captura anterior con `seeked:true`, `seekPosition:2` acredita salto en una prueba distinta, no necesariamente sin conexión. Por ello el punto 19, que exige reproducción **y** salto, permanece pendiente hasta comprobar ambos juntos. El punto 20 (iPhone) tampoco se marca. La PWA HAVANA CLOUD no se modificó.
 
 **Próximo paso:** con la misma pestaña y modo avión, pulsar «Adelantar a 2 segundos», obtener `played:true`, `playedOffline:true`, `seeked:true`, `seekPosition:2` y `error:null` en el mismo informe; después reactivar internet y eliminar el video de prueba.
+
+
+### Cierre del punto 19 · Samsung 21:39, 05/11/2026
+
+El propietario aportó tres capturas nuevas. En la primera, un mismo informe confirma `created:true`, `stored:true`, `exact:true`, `bytes:4300`, `mimeType:"video/mp4"`, **`played:true`, `playedOffline:true`, `seeked:true`, `seekPosition:2`, `error:null`**. Esto cierra la prueba conjunta de reproducción y salto offline del video sintético OPFS en Samsung. La tercera captura confirma `deleted:true`, `stored:false`, `error:null` tras eliminar el video. Las distintas huellas SHA-256 se deben a generaciones distintas del clip; en cada informe la comparación `exact:true` fue satisfactoria.
+
+**Punto 19 marcado [x], Plan Maestro 20/80.** Se mantienen pendientes iPhone, recuperación después de cerrar/abrir, archivos grandes, videos originales Google Drive y su integración en la PWA. Producción HAVANA CLOUD sin cambios.

@@ -33,7 +33,7 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 | 61–70 | Interfaz y experiencia | 0/10 | Sin publicar |
 | 71–80 | QA, costos y entrega | 0/10 | Sin publicar |
 
-**Avance total: 19/80.** Puntos 01–10 = auditoría; 11 = diagnóstico; **12 = OPFS HTTPS accesible en Samsung mediante página aislada**; **13–15 = archivo temporal OPFS real creado, leído íntegro y eliminado tanto en Chromium de CI como en Samsung físico**. Web Worker Chrome aprobado parcialmente para el punto 16; Safari y teléfonos pendientes. **Videos reales: sin descarga ni reproducción offline implementadas.**
+**Avance total: 20/80.** Puntos 01–10 = auditoría; 11 = diagnóstico; **12 = OPFS HTTPS accesible en Samsung mediante página aislada**; **13–15 = archivo temporal OPFS real creado, leído íntegro y eliminado tanto en Chromium de CI como en Samsung físico**. Web Worker Chrome aprobado parcialmente para el punto 16; Safari y teléfonos pendientes. **Videos reales: sin descarga ni reproducción offline implementadas.**
 
 ## 01 · Auditoría técnica de la base actual (COMPROBADA)
 
@@ -58,7 +58,7 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 - [ ] **16.** Verificar APIs de lectura/escritura en Web Worker dedicado y las diferencias en Safari. **Parcial:** Chromium real aprobó `createSyncAccessHandle`, escritura, `flush`, lectura y limpieza en Worker; Safari/iPhone aún no probados, por eso NO se tacha.
 - [ ] **17.** Evaluar `navigator.storage.estimate()` y cuota disponible con videos, fotos y otros datos sumados.
 - [ ] **18.** Consultar `persisted()` y solicitar `persist()` solo si corresponde; registrar su resultado real, no prometerlo.
-- [ ] **19.** Probar reproducción de un video de prueba en Samsung desde `File` + `URL.createObjectURL()` con salto de tiempo.
+- [x] **19.** Probar reproducción de un video de prueba en Samsung desde `File` + `URL.createObjectURL()` con salto de tiempo. **Comprobado físicamente 05/11/2026, 21:39:** MP4 sintético 4300 bytes guardado en OPFS, `created:true`, `stored:true`, `exact:true`, `played:true`, `playedOffline:true`, `seeked:true`, `seekPosition:2`, `error:null` en un mismo informe. Una captura adicional confirma borrado con `deleted:true`, `stored:false`, `error:null`. Solo valida el video sintético en la página aislada; no videos reales, PWA ni persistencia tras reinicio.
 - [ ] **20.** Repetir la prueba mínima en iPhone PWA instalada; decidir OPFS+Blob URL o mecanismo alternativo solo si el dispositivo lo requiere.
 
 ## 03 · Diseño de almacenamiento único y contratos (SIN EMPEZAR)
@@ -226,3 +226,6 @@ Al iniciar cada bloque de diez: verificar el estado real de `main`, inspeccionar
 
 
 **Actualización de la prueba Samsung, 21:36:** se comprobó reproducción real de MP4 sintético desde OPFS en modo avión (`played:true`, `playedOffline:true`, `exact:true`, `error:null`), con Wi-Fi apagado y confirmación visible del reproductor. El salto de tiempo offline sigue pendiente en el mismo ensayo (`seeked:false`), aunque una prueba anterior había acreditado salto a 2 segundos con conexión. El punto 19 sigue abierto hasta ambas condiciones en la misma prueba. [Registro](60-OPFS-VIDEO-SINTETICO-REPRODUCCION-SIN-INTERNET.md).
+
+
+**Cierre de punto 19, 21:39:** capturas físicas del Samsung muestran simultáneamente `played:true`, `playedOffline:true`, `seeked:true`, `seekPosition:2`, `exact:true`, `error:null`. Una tercera captura comprueba eliminación con `deleted:true` y `stored:false`. Se marca **19**; avance **20/80**. Falta probar iPhone (20), persistencia tras reinicio, videos de Google Drive y rangos. [Acta](60-OPFS-VIDEO-SINTETICO-REPRODUCCION-SIN-INTERNET.md).
