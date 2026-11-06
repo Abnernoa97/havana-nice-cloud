@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MediaRecord } from '../../services/media-types';
-import { canCompressVideo, compressVideo } from './video-compression';
+import { canCompressVideo, compressVideoFromUrl } from './video-compression';
 import {
-  isOpfsAvailable, listQueuedOpfsVideos, queueCompressedOpfsVideo,
+  isOpfsAvailable, listQueuedOpfsVideos, createCompressedOpfsWriter,
   getQueuedOpfsVideo, type QueuedOpfsVideo,
 } from './opfs-video-local';
 import { listRemoteOpfsVideos, syncQueuedOpfsVideo, type RemoteOpfsVideo } from './opfs-video-transfer';
 
 type Task = 'compress' | 'sync' | null;
-const MAX_SOURCE_BYTES = 512 * 1024 * 1024;
-
 /**
  * Independent secondary video library. One foreground batch at a time:
  * primary originals, gallery organization and Smart Offline Sync stay intact.
@@ -20,7 +18,8 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   const [queue, setQueue] = useState<QueuedOpfsVideo[]>([]);
   const [remote, setRemote] = useState<RemoteOpfsVideo[]>([]);
   const [task, setTask] = useState<Task>(null);
-  const [batchSize, setBatchSize] = useState(3);
+  const [batchSize, setBatchSize] = useState(1);
+  const [remoteReady, setRemoteReady] = useState(false);
   const [progress, setProgress] = useState(0);
   const [stage, setStage] = useState('');
   const [error, setError] = useState('');
@@ -32,16 +31,20 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   const queuedKeys = new Set(queue.map(item => item.sourceKey));
   const pending = queue.filter(item => !item.syncedAt && !remoteKeys.has(item.sourceKey));
   const nextVideos = videos.filter(item => !remoteKeys.has(item.key) && !queuedKeys.has(item.key));
-  const eligibleNext = nextVideos.filter(item => item.size > 0 && item.size <= MAX_SOURCE_BYTES);
+  const eligibleNext = nextVideos.filter(item => Number.isSafeInteger(item.size) && item.size > 0);
   const unsupportedNext = nextVideos.length - eligibleNext.length;
 
   async function refresh() {
-    const [local, secondary] = await Promise.all([
-      listQueuedOpfsVideos(),
-      listRemoteOpfsVideos(),
-    ]);
-    setQueue(local);
-    setRemote(secondary);
+    // Offline viewing must never depend on the secondary Google API being online.
+    setQueue(await listQueuedOpfsVideos());
+    try {
+      const secondary = await listRemoteOpfsVideos();
+      setRemote(secondary);
+      setRemoteReady(true);
+    } catch {
+      setRemoteReady(false);
+      if (navigator.onLine) setError('No se pudo comprobar el inventario del Drive secundario.');
+    }
   }
   useEffect(() => {
     let active = true;
@@ -61,7 +64,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   }, []);
 
   async function compressBatch() {
-    if (task || !canCompressVideo() || !isOpfsAvailable()) return;
+    if (task || !linked || !remoteReady || !canCompressVideo() || !isOpfsAvailable()) return;
     if (!eligibleNext.length) {
       setStage('No quedan videos compatibles por comprimir en este dispositivo.');
       return;
@@ -74,29 +77,33 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     try {
       for (const item of work) {
         if (abort.signal.aborted) break;
-        setStage('Descargando original: ' + item.name);
-        const response = await fetch('/api/media/' + encodeURIComponent(item.key) + '/content', {
-          credentials: 'same-origin', cache: 'no-store', signal: abort.signal,
-        });
-        if (!response.ok) throw new Error('No se pudo obtener el video original: ' + item.name);
-        const original = await response.blob();
-        if (!original.size || original.size > MAX_SOURCE_BYTES) {
-          throw new Error('Video demasiado grande para compresión segura en el navegador: ' + item.name);
+        if (!item.mimeType.startsWith('video/')) continue;
+        setStage('Leyendo video en flujo: ' + item.name);
+        const writer = await createCompressedOpfsWriter(item.key);
+        try {
+          setStage('Comprimiendo ' + (completed + 1) + ' de ' + work.length + ': ' + item.name);
+          const output = await compressVideoFromUrl({
+            url: '/api/media/' + encodeURIComponent(item.key) + '/content',
+            mimeType: item.mimeType,
+            originalBytes: item.size,
+          }, {
+            signal: abort.signal,
+            onProgress: fraction => setProgress(Math.round(fraction * 100)),
+            onChunk: chunk => writer.append(chunk),
+          });
+          if (abort.signal.aborted) throw new DOMException('Cancelado', 'AbortError');
+          await writer.commit({
+            sourceKey: item.key,
+            name: item.name.replace(/\.[^.]+$/, '') + '-OPFS.webm',
+            mimeType: output.mimeType,
+            originalSize: output.originalBytes,
+            compressedSize: output.compressedBytes,
+            savedPercent: output.savedPercent,
+          });
+        } catch (compressionError) {
+          await writer.abort();
+          throw compressionError;
         }
-        setStage('Comprimiendo ' + (completed + 1) + ' de ' + work.length + ': ' + item.name);
-        const output = await compressVideo(original, {
-          signal: abort.signal,
-          onProgress: fraction => setProgress(Math.round(fraction * 100)),
-        });
-        if (abort.signal.aborted) break;
-        await queueCompressedOpfsVideo({
-          sourceKey: item.key,
-          name: item.name.replace(/\.[^.]+$/, '') + '-OPFS.webm',
-          mimeType: output.mimeType,
-          originalSize: output.originalBytes,
-          compressedSize: output.compressedBytes,
-          savedPercent: output.savedPercent,
-        }, output.blob);
         completed++;
         setProgress(0);
         setStage('Guardados en OPFS: ' + completed + ' de ' + work.length);
@@ -171,12 +178,12 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       {!linked && <button type="button" className="secondary" onClick={() => window.location.assign('/api/opfs/google/start')}>VINCULAR GOOGLE DRIVE PARA OPFS</button>}
     </div>
     <div><small>Comprimidos en este dispositivo: {queue.length} · Sincronizados en Drive secundario: {remote.length} · Pendientes de subir: {pending.length}</small></div>
-    <div><small>Por comprimir: {nextVideos.length}{unsupportedNext ? ' · ' + unsupportedNext + ' exceden el límite seguro local de 512 MB o no tienen tamaño válido.' : ''}</small></div>
+    <div><small>Por comprimir: {nextVideos.length}{unsupportedNext ? ' · ' + unsupportedNext + ' no tienen tamaño válido.' : ''}</small></div>
     <div className="hnOfflineActions">
       <label>Videos por lote: <select disabled={task !== null} value={batchSize} onChange={event => setBatchSize(Number(event.target.value))}>
         <option value={1}>1</option><option value={3}>3</option><option value={10}>10</option>
       </select></label>
-      <button type="button" disabled={task !== null || !linked || !isOpfsAvailable() || !canCompressVideo() || !eligibleNext.length} onClick={() => { void compressBatch(); }}>
+      <button type="button" disabled={task !== null || !linked || !remoteReady || !isOpfsAvailable() || !canCompressVideo() || !eligibleNext.length} onClick={() => { void compressBatch(); }}>
         COMPRIMIR VIDEOS
       </button>
       <button type="button" disabled={task !== null || !linked || !pending.length} onClick={() => { void syncBatch(); }}>
@@ -184,6 +191,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       </button>
       {task && <button type="button" onClick={() => controller.current?.abort()}>PAUSAR</button>}
     </div>
+    {!remoteReady && <div><small>Esperando verificar el inventario del Drive secundario. Actualiza con conexión para activar compresión.</small><button type="button" disabled={task !== null} onClick={() => { void refresh(); }}>REINTENTAR CONEXIÓN</button></div>}
     {!isOpfsAvailable() && <div><small>El navegador no permite guardar videos en OPFS.</small></div>}
     {!canCompressVideo() && <div><small>Este navegador no admite el motor de compresión WebM con audio.</small></div>}
     {task && <div><small role="status">{stage} · {progress}%</small><progress max={100} value={progress} /></div>}
@@ -198,6 +206,6 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       </div>)}
     </div>}
     {previewUrl && <div><video src={previewUrl} controls playsInline preload="metadata" style={{ maxWidth: '100%', maxHeight: '320px' }} /><button type="button" onClick={() => { URL.revokeObjectURL(previewUrl); setPreviewUrl(null); }}>CERRAR</button></div>}
-    <small>Compresión en primer plano, un archivo a la vez; mantén la app abierta. Se preservan originales, galería y Smart Offline Sync. Las copias verificadas en Google Drive siguen disponibles en OPFS local.</small>
+    <small>Compresión progresiva en primer plano, un video a la vez, sin límite fijo de MB; depende del formato compatible, espacio OPFS y cuota real de Google Drive. Mantén la app abierta. La carpeta OPFS está separada y reserva 256 MiB del almacenamiento compartido para proteger Smart Offline Sync.</small>
   </section>;
 }
