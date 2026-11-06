@@ -190,6 +190,7 @@ jobs:
             tests/offline-storage-persistence.test.mjs \
             tests/offline-video-opfs-diagnostics.test.mjs \
             tests/offline-video-opfs-worker-fixture.test.mjs \
+            tests/offline-video-budget-contract.test.mjs \
             tests/service-worker-offline-phase-e.test.mjs \
             tests/native-upload-completion-baseline.test.mjs \
             tests/single-web-video-probe.test.mjs \
