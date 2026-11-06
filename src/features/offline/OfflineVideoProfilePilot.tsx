@@ -5,13 +5,14 @@ import {
   VIDEO_COMPRESSION_QUALITY, type CompressionQuality,
 } from './video-compression';
 import {
-  isOpfsAvailable, listQueuedOpfsVideos, createCompressedOpfsWriter,
-  listSkippedOpfsVideos, rememberIneffectiveOpfsCompression,
+  isOpfsAvailable, listQueuedOpfsVideos, listPlayableOpfsVideoKeys,
+  createCompressedOpfsWriter, listSkippedOpfsVideos, rememberIneffectiveOpfsCompression,
   type QueuedOpfsVideo, type SkippedOpfsVideo,
 } from './opfs-video-local';
 import { listRemoteOpfsVideos, syncQueuedOpfsVideo, type RemoteOpfsVideo } from './opfs-video-transfer';
+import { downloadRemoteOpfsVideo } from './opfs-video-download';
 
-type Task = 'compress' | 'sync' | null;
+type Task = 'compress' | 'upload' | 'download' | null;
 type SecondaryQuota = { email: string; usedBytes: number; totalBytes: number; freeBytes: number; checkedAt: string };
 type SecondaryDriveAudit = {
   scannedFiles: number;
@@ -34,6 +35,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   const [linked, setLinked] = useState(false);
   const [account, setAccount] = useState('');
   const [queue, setQueue] = useState<QueuedOpfsVideo[]>([]);
+  const [playableKeys, setPlayableKeys] = useState<Set<string>>(() => new Set());
   const [skipped, setSkipped] = useState<SkippedOpfsVideo[]>([]);
   const [remote, setRemote] = useState<RemoteOpfsVideo[]>([]);
   const [task, setTask] = useState<Task>(null);
@@ -59,6 +61,8 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   const remoteKeys = new Set(remote.map(item => item.sourceKey));
   const queuedKeys = new Set(queue.map(item => item.sourceKey));
   const pending = queue.filter(item => !item.syncedAt && !remoteKeys.has(item.sourceKey));
+  // Remote copies are global; offline copies are local to each phone.
+  const missingOffline = remote.filter(item => !playableKeys.has(item.sourceKey));
   const nextVideos = videos.filter(item => !remoteKeys.has(item.key) && !queuedKeys.has(item.key));
   const ineffective = new Set(skipped.filter(row => row.quality === compressionQuality)
     .map(row => row.sourceKey + ':' + row.originalSize));
@@ -108,9 +112,12 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
 
   async function refresh() {
     // Offline viewing must never depend on the secondary Google API being online.
-    const [local, failures] = await Promise.all([listQueuedOpfsVideos(), listSkippedOpfsVideos()]);
+    const [local, failures, onDevice] = await Promise.all([
+      listQueuedOpfsVideos(), listSkippedOpfsVideos(), listPlayableOpfsVideoKeys(),
+    ]);
     setQueue(local);
     setSkipped(failures);
+    setPlayableKeys(new Set(onDevice));
     try {
       const secondary = await listRemoteOpfsVideos();
       setRemote(secondary);
@@ -251,7 +258,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     const work = [...pending];
     const abort = new AbortController();
     controller.current = abort;
-    setTask('sync'); setProgress(0); setError('');
+    setTask('upload'); setProgress(0); setError('');
     let completed = 0;
     let attempted = 0;
     let failed = 0;
@@ -295,6 +302,72 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       controller.current = null;
       void refresh().catch(() => {});
       void refreshQuota();
+    }
+  }
+
+
+  /**
+   * Independent cloud -> device sync: no source re-encoding or upload.
+   * All already-compressed videos in the secondary Drive become available
+   * offline on this phone, one at a time with storage limits enforced.
+   */
+  async function syncOfflineDevice() {
+    if (task || controller.current || !linked || !remoteReady ||
+        !isOpfsAvailable() || !missingOffline.length) return;
+    const work = [...missingOffline];
+    const abort = new AbortController();
+    controller.current = abort;
+    setTask('download'); setProgress(0); setError('');
+    let downloaded = 0;
+    let already = 0;
+    let skipped = 0;
+    let firstFailure = '';
+    let blocked = false;
+    try {
+      for (let i = 0; i < work.length; i++) {
+        if (abort.signal.aborted) break;
+        const item = work[i];
+        setProgress(0);
+        setStage('Guardando copia offline ' + (i + 1) + ' de ' + work.length + ': ' + item.name);
+        try {
+          const result = await downloadRemoteOpfsVideo(
+            item,
+            fraction => setProgress(Math.round(fraction * 100)),
+            abort.signal,
+          );
+          if (result === 'downloaded') downloaded++;
+          else already++;
+          // Update this phone's offline inventory as each completed video lands.
+          const valid = await listPlayableOpfsVideoKeys();
+          setPlayableKeys(new Set(valid));
+          setStage('Copias offline listas en este teléfono: ' + (downloaded + already) +
+            ' de ' + work.length);
+        } catch (cause) {
+          if (abort.signal.aborted) break;
+          skipped++;
+          const reason = cause instanceof Error ? cause.message : 'No se pudo descargar.';
+          if (!firstFailure) firstFailure = item.name + ': ' + reason;
+          // Don't keep requesting large files when all are blocked by storage,
+          // connectivity or account credentials.
+          if (!navigator.onLine || /espacio|almacenamiento|storage|quota|403|401|429|fetch|network|conexi[oó]n/i.test(reason)) {
+            blocked = true;
+            break;
+          }
+        }
+      }
+    } finally {
+      setProgress(0);
+      setStage(abort.signal.aborted
+        ? 'Descarga pausada · ' + downloaded + ' copias guardadas.'
+        : blocked
+          ? 'Descarga pausada por conexión, permisos o almacenamiento disponible.'
+          : 'Sincronización de este teléfono terminada · ' + downloaded + ' nuevas copias' +
+            (already ? ' · ' + already + ' existentes' : '') +
+            (skipped ? ' · ' + skipped + ' omitidas' : '') + '.');
+      if (skipped) setError('Algunas copias no se pudieron descargar. Primera: ' + firstFailure);
+      setTask(null);
+      controller.current = null;
+      void refresh().catch(() => {});
     }
   }
 
@@ -354,7 +427,8 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
         <small>Solo lectura. No se ha borrado ni modificado ningún video.</small>
       </div>}
     </div>
-    <div><small>Comprimidos en este dispositivo: {queue.length} · Sincronizados en Drive secundario: {remote.length} · Pendientes de subir: {pending.length}</small></div>
+    <div><small>En Google Drive secundario: {remote.length} · Disponibles offline en este teléfono: {playableKeys.size} · Por descargar: {missingOffline.length}</small></div>
+    <div><small>Pendientes de subir a Drive: {pending.length} · Copias OPFS registradas localmente: {queue.length}</small></div>
     <div><small>Por comprimir: {eligibleNext.length}{skippedNow.length ? ' · ' + skippedNow.length + ' omitidos sin ahorro con esta calidad' : ''}{unsupportedNext ? ' · ' + unsupportedNext + ' sin tamaño válido' : ''}</small></div>
     <div className="hnOfflineActions">
       <label>Calidad: <select disabled={task !== null} value={compressionQuality} onChange={event => setCompressionQuality(event.target.value as CompressionQuality)}>
@@ -369,7 +443,11 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
         COMPRIMIR VIDEOS
       </button>
       <button type="button" disabled={task !== null || !linked || !pending.length} onClick={() => { void syncBatch(); }}>
-        SINCRONIZAR VIDEOS ({pending.length})
+        SUBIR COMPRIMIDOS A DRIVE ({pending.length})
+      </button>
+      <button type="button" disabled={task !== null || !linked || !remoteReady || !isOpfsAvailable() || !missingOffline.length}
+        onClick={() => { void syncOfflineDevice(); }}>
+        SINCRONIZAR OFFLINE EN ESTE TELÉFONO ({missingOffline.length})
       </button>
       {task && <button type="button" onClick={() => controller.current?.abort()}>PAUSAR</button>}
     </div>
