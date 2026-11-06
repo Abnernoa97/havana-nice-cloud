@@ -19,6 +19,8 @@ export interface QueuedOpfsVideo {
 type OpfsIndex = Record<string, QueuedOpfsVideo>;
 const DIR = 'hn-secondary-opfs-videos-v1';
 const INDEX = 'video-index.json';
+// Leave headroom for the primary offline gallery, thumbnails and browser data.
+const SHARED_ORIGIN_RESERVE_BYTES = 256 * 1024 * 1024;
 
 export function isOpfsAvailable(): boolean {
   return typeof navigator !== 'undefined' &&
@@ -82,7 +84,8 @@ export async function queueCompressedOpfsVideo(
   const index = await readIndex(root);
   if (index[record.sourceKey]?.syncedAt) throw new Error('El video ya se encuentra sincronizado.');
   const quota = await navigator.storage.estimate().catch(() => null);
-  if (quota?.quota && quota.usage && quota.quota - quota.usage < blob.size + 16 * 1024 * 1024) {
+  if (quota?.quota != null && quota.usage != null &&
+      quota.quota - quota.usage < blob.size + SHARED_ORIGIN_RESERVE_BYTES) {
     throw new Error('Espacio local insuficiente para guardar la copia comprimida.');
   }
   const handle = await root.getFileHandle(fileName(record.sourceKey), { create: true });
@@ -113,4 +116,78 @@ export async function patchQueuedOpfsVideo(
   index[sourceKey] = next;
   await writeIndex(root, index);
   return next;
+}
+
+
+/**
+ * Incremental OPFS writer: no hard maximum source-video size and no full
+ * compressed Blob in JS RAM. A failed attempt removes ONLY its own incomplete
+ * video file, never the gallery's offline files or existing queue entries.
+ */
+export interface CompressedOpfsWriter {
+  append(chunk: Blob): Promise<void>;
+  commit(record: Omit<QueuedOpfsVideo, 'createdAt' | 'uploadKey' | 'nextOffset' | 'syncedAt' | 'remoteId'>): Promise<QueuedOpfsVideo>;
+  abort(): Promise<void>;
+}
+export async function createCompressedOpfsWriter(sourceKey: string): Promise<CompressedOpfsWriter> {
+  const name = fileName(sourceKey);
+  const root = await directory();
+  const previous = await readIndex(root);
+  if (previous[sourceKey]) throw new Error('Esta copia ya está registrada en OPFS.');
+  // Ask for persistence where supported; denied requests still work as
+  // best-effort storage and never modify the primary offline engine.
+  await navigator.storage.persist?.().catch(() => false);
+  const before = await navigator.storage.estimate().catch(() => null);
+  if (before?.quota != null && before.usage != null &&
+      before.quota - before.usage < SHARED_ORIGIN_RESERVE_BYTES) {
+    throw new Error('Espacio compartido insuficiente: se protege Smart Offline Sync.');
+  }
+  const handle = await root.getFileHandle(name, { create: true });
+  const writer = await handle.createWritable();
+  let bytesWritten = 0;
+  let closed = false;
+  let committed = false;
+  return {
+    async append(chunk: Blob) {
+      if (closed) throw new Error('La escritura OPFS ya se cerró.');
+      if (!chunk.size) return;
+      // Reserve available space for pre-existing Smart Offline Sync storage.
+      const estimate = await navigator.storage.estimate().catch(() => null);
+      if (estimate?.quota != null && estimate.usage != null &&
+          estimate.quota - estimate.usage < chunk.size + SHARED_ORIGIN_RESERVE_BYTES) {
+        throw new Error('OPFS detuvo la compresión para proteger el almacenamiento compartido.');
+      }
+      await writer.write(chunk);
+      bytesWritten += chunk.size;
+    },
+    async commit(record) {
+      if (closed || record.sourceKey !== sourceKey || !bytesWritten ||
+          record.compressedSize !== bytesWritten ||
+          !record.mimeType.startsWith('video/webm') ||
+          record.originalSize <= bytesWritten) {
+        throw new Error('La copia comprimida no pasó la verificación de integridad.');
+      }
+      await writer.close();
+      closed = true;
+      const file = await handle.getFile();
+      if (file.size !== bytesWritten) throw new Error('El archivo escrito en OPFS está incompleto.');
+      const freshIndex = await readIndex(root);
+      if (freshIndex[sourceKey]) {
+        throw new Error('El video ya se guardó en otra sesión. No se reemplazará.');
+      }
+      const next: QueuedOpfsVideo = { ...record, createdAt: new Date().toISOString() };
+      freshIndex[sourceKey] = next;
+      await writeIndex(root, freshIndex);
+      committed = true;
+      return next;
+    },
+    async abort() {
+      if (committed) return;
+      if (!closed) {
+        await writer.abort().catch(() => {});
+        closed = true;
+      }
+      await root.removeEntry(name).catch(() => {});
+    },
+  };
 }
