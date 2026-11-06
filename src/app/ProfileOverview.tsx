@@ -1,5 +1,6 @@
-import type { ComponentProps } from 'react';
-import CloudflareUsage from '../features/profile/CloudflareUsage';
+import { lazy, Suspense, type ComponentProps } from 'react';
+// Read-only Cloudflare analytics is not part of the offline gallery critical path.
+const CloudflareUsage = lazy(() => import('../features/profile/CloudflareUsage'));
 import { ProfileHeader } from '../features/profile/ProfileHeader';
 import { ProfileStorageCard } from '../features/profile/ProfileStorageCard';
 import ProfileLogoutCard from '../features/profile/ProfileLogoutCard';
@@ -30,7 +31,9 @@ export default function ProfileOverview({
       <ProfileHeader onBack={onBack} />
       <ProfileStorageCard {...storage} />
       <OfflineProfileSection {...offline} />
-      <CloudflareUsage />
+      <Suspense fallback={<div className="galaxyProfileSection hnCloudSection" role="status">Cargando monitor de Cloudflare…</div>}>
+        <CloudflareUsage />
+      </Suspense>
       <ProfileAdminPanel {...admin} driveSyncEntry={<DriveSyncRow {...driveSync} />} />
       <DriveAccountsSection {...drive} />
       <ProfileLogoutCard onLogout={onLogout} />
