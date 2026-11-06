@@ -782,10 +782,21 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async getOpfsActiveUpload(sourceKey: string): Promise<UploadSessionRecord | null> {
-    const uploadKey = await this.ctx.storage.get<string>('opfs-upload-active:' + sourceKey);
-    if (!uploadKey) return null;
-    const upload = await this.getUploadSession(uploadKey);
-    return upload?.opfsSourceKey === sourceKey ? upload : null;
+    const pointer = 'opfs-upload-active:' + sourceKey;
+    const uploadKey = await this.ctx.storage.get<string>(pointer);
+    if (uploadKey) {
+      const upload = await this.getUploadSession(uploadKey);
+      if (upload?.opfsSourceKey === sourceKey) return upload;
+    }
+    // Recovery for sessions created before the active-index migration.
+    // Read-only scan of THIS secondary DO's upload records, not primary Drive.
+    const sessions = await this.ctx.storage.list<UploadSessionRecord>({ prefix: UPLOAD_PREFIX });
+    const previous = [...sessions.values()]
+      .filter(upload => upload.opfsSourceKey === sourceKey)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    if (!previous) return null;
+    await this.ctx.storage.put(pointer, previous.key);
+    return previous;
   }
 
   async deleteUploadSession(key: string): Promise<void> {
