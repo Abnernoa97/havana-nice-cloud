@@ -1337,6 +1337,36 @@ export default {
       return json({ linked: Boolean(account), email: account?.email ?? null, configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) }, { headers: { 'cache-control': 'no-store' } });
     }
 
+    // Live, read-only storage quota for the OPFS secondary Google account.
+    // Never query or mutate the primary gallery account to populate this bar.
+    if (url.pathname === '/api/opfs/google/quota' && request.method === 'GET') {
+      const accounts = await env.GOOGLE_ACCOUNTS.getByName('opfs-video-secondary').listStoredGoogleAccounts();
+      if (accounts.length !== 1) {
+        return json({ error: 'secondary_account_not_connected' }, { status: 409, headers: { 'cache-control': 'private, no-store' } });
+      }
+      try {
+        const accessToken = await refreshGoogleAccessToken(accounts[0].refreshToken, env);
+        const about = await getDriveAccount(accessToken);
+        const limit = Number(about.storageQuota?.limit);
+        const usage = Number(about.storageQuota?.usage);
+        if (!about.storageQuota?.limit || !about.storageQuota?.usage ||
+            !Number.isSafeInteger(limit) || limit <= 0 ||
+            !Number.isSafeInteger(usage) || usage < 0) {
+          return json({ error: 'secondary_quota_unavailable' }, { status: 503, headers: { 'cache-control': 'private, no-store' } });
+        }
+        return json({
+          email: accounts[0].email,
+          usedBytes: usage,
+          totalBytes: limit,
+          freeBytes: Math.max(0, limit - usage),
+          checkedAt: new Date().toISOString(),
+        }, { headers: { 'cache-control': 'private, no-store' } });
+      } catch (error) {
+        console.error('Secondary Drive quota refresh failed', error);
+        return json({ error: 'secondary_quota_refresh_failed' }, { status: 502, headers: { 'cache-control': 'private, no-store' } });
+      }
+    }
+
     if (url.pathname === '/api/opfs/google/start') {
       if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return json({ error: 'google_oauth_not_configured' }, { status: 503 });
       const state = crypto.randomUUID();
