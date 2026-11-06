@@ -1,0 +1,183 @@
+# PLAN MAESTRO · HAVANA CLOUD — VIDEO OFFLINE OPFS
+
+**Inicio:** 05/11/2026 (hora Ciudad de México). **Repositorio:** `Abnernoa97/havana-nice-cloud` · **rama:** `main`.  
+**Versión de producción al empezar:** Cloudflare Worker **673**. **No desplegado ningún cambio de video.**
+
+**Regla principal:** una casilla `[x]` significa que la evidencia del punto está verificada. No significa que un motor de videos exista ya. El primer bloque, 01–10, es **únicamente auditoría y revisión de fuentes**; no se ha escrito, descargado, migrado ni borrado ningún video.
+
+## Objetivo
+
+Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas de Google Drive al almacenamiento privado OPFS de la PWA**, conservarlos por cuenta y versión, reproducirlos offline con control de avance/retroceso y liberarlos manualmente. No deben aparecer como copias en la galería del sistema operativo, pero **sí consumen almacenamiento del teléfono**.
+
+### Restricciones no negociables
+
+- **Producción protegida:** conservar Worker 673, PWA oficial, fotos/cache offline y Google Drive hasta superar CI/QA y recibir autorización para desplegar. No tocar HAVANA NICE V2, Android nativo, otros proyectos ni respaldos.
+- **Un solo sistema coordinado:** extender Smart Offline Sync sin crear un motor duplicado para fotos ni una segunda nube. OPFS es el repositorio privado de *bytes de videos*; el único origen remoto sigue siendo Drive mediante el Worker ya autenticado. No usar R2, otro backend, nuevos planes pagados ni transcodificación.
+- **Opt-in y bajo demanda:** no descargar automáticamente todos los videos ni 240 GB de Google Drive. Comenzar con videos elegidos individualmente.
+- **Privacidad/permiso:** no guardar tokens en OPFS; ningún video privado se hace público ni se reproduce sin las reglas de autorización aplicables. Al borrar una **copia local**, no borrar originales de Drive.
+- **Datos verdaderos:** marcar `Listo offline` solo tras verificar 100 % de bytes y versión. Progreso de bytes y video listo no son lo mismo; cero estimaciones simuladas.
+- **Compatibilidad real:** Android y iPhone necesitan prueba física separada. `navigator.storage.getDirectory()` es amplio, pero escritura, reproducción y expulsión de datos varían por navegador.
+- **Espacio:** respetar el límite configurable actual y compartir presupuesto con fotos/cache y otros datos. Los límites del navegador/OS y `QuotaExceededError` prevalecen.
+- **Sin parches:** propiedad modular clara, pruebas, documentación en `main`, limpiezas sin duplicaciones. Revisiones y publicación por bloques de diez; publicación anticipada solo por instrucción explícita del propietario.
+
+## Estado de avance
+
+| Bloque | Alcance | Progreso | Publicación |
+|---|---|---:|---|
+| 01–10 | Auditoría de código y documentación | **10/10** | Sin cambios de runtime |
+| 11–20 | Prueba aislada Samsung/iPhone OPFS | 0/10 | Sin publicar |
+| 21–30 | Arquitectura de archivos y recibos | 0/10 | Sin publicar |
+| 31–40 | Descarga por fragmentos | 0/10 | Sin publicar |
+| 41–50 | Reproducción offline y portadas | 0/10 | Sin publicar |
+| 51–60 | Cuota, seguridad y limpieza | 0/10 | Sin publicar |
+| 61–70 | Interfaz y experiencia | 0/10 | Sin publicar |
+| 71–80 | QA, costos y entrega | 0/10 | Sin publicar |
+
+**Avance total: 10/80.** Puntos 01–10 corresponden solo a investigación técnica concluida. **Implementación funcional: 0/70 puntos posteriores.**
+
+## 01 · Auditoría técnica de la base actual (COMPROBADA)
+
+- [x] **01.** Confirmar repositorio `Abnernoa97/havana-nice-cloud`, rama `main`, sin alterar producción.
+- [x] **02.** Identificar el propietario único de Smart Offline Sync en `src/features/offline/engine.ts`.
+- [x] **03.** Verificar la estructura IndexedDB `hn-cloud-private-offline-v1` y los recibos de copias existentes.
+- [x] **04.** Verificar Cache Storage `hn-cloud-private-photos-v1` destinado a miniaturas y vistas optimizadas.
+- [x] **05.** Confirmar que el límite actual de 15 MB se aplica a imágenes del sincronizador, no sirve para videos grandes.
+- [x] **06.** Confirmar que `public/sw.js` excluye explícitamente los streams de video y originales de la caché existente.
+- [x] **07.** Identificar el reproductor PWA `ViewerMediaCarousel.tsx` y la URL `/api/media/{key}/content`.
+- [x] **08.** Confirmar que `worker/index.ts` reenvía `Range`, `Content-Range`, `Content-Length` y la respuesta de Google Drive.
+- [x] **09.** Contrastar disponibilidad general de OPFS y `navigator.storage.getDirectory()` en navegadores actuales (sin confundir con validación física).
+- [x] **10.** Documentar cuotas, posible expulsión de datos, diferencia entre caché privada y galería del teléfono y restricciones de Safari/iOS.
+
+## 02 · Compatibilidad real y prueba de concepto aislada (SIN EMPEZAR)
+
+- [ ] **11.** Crear diagnóstico de capacidades OPFS sin escribir datos ni alterar la aplicación de producción.
+- [ ] **12.** Probar `navigator.storage.getDirectory()` con HTTPS, fuera de navegación privada.
+- [ ] **13.** Crear un archivo temporal mínimo dentro de OPFS con identificador aislado.
+- [ ] **14.** Leer exactamente los mismos bytes mediante `FileSystemFileHandle.getFile()` y validar integridad.
+- [ ] **15.** Eliminar el archivo temporal y verificar que no queda residuo.
+- [ ] **16.** Verificar APIs de lectura/escritura en Web Worker dedicado y las diferencias en Safari.
+- [ ] **17.** Evaluar `navigator.storage.estimate()` y cuota disponible con videos, fotos y otros datos sumados.
+- [ ] **18.** Consultar `persisted()` y solicitar `persist()` solo si corresponde; registrar su resultado real, no prometerlo.
+- [ ] **19.** Probar reproducción de un video de prueba en Samsung desde `File` + `URL.createObjectURL()` con salto de tiempo.
+- [ ] **20.** Repetir la prueba mínima en iPhone PWA instalada; decidir OPFS+Blob URL o mecanismo alternativo solo si el dispositivo lo requiere.
+
+## 03 · Diseño de almacenamiento único y contratos (SIN EMPEZAR)
+
+- [ ] **21.** Crear carpeta modular `src/features/offline-video/` sin duplicar el motor de fotografías.
+- [ ] **22.** Definir interfaz común de presupuesto de espacio entre fotos Cache Storage y videos OPFS.
+- [ ] **23.** Guardar metadatos mínimos de video en el IndexedDB privado existente, sin poner blobs grandes en IDB.
+- [ ] **24.** Vincular cada archivo local a identificador de cuenta, media key y versión remota.
+- [ ] **25.** Definir nombre de archivo OPFS opaco/seguro y evitar almacenar correos, tokens o nombres reales en rutas.
+- [ ] **26.** Separar estados `pending`, `partial`, `verified`, `failed` y `evicted` con significado estricto.
+- [ ] **27.** Definir archivo temporal y confirmación final atómica solo tras verificarse todos los bytes.
+- [ ] **28.** Definir registro durable de fragmentos y puntos seguros para reanudar después de cerrar la PWA.
+- [ ] **29.** Evitar copias repetidas del mismo video y limpiar versiones antiguas solo tras confirmación de una nueva.
+- [ ] **30.** Probar recuperación tras cierre abrupto entre escritura OPFS y actualización de recibo IndexedDB.
+
+## 04 · Motor de descarga a OPFS y reanudación (SIN EMPEZAR)
+
+- [ ] **31.** Agregar acción explícita `Guardar video sin conexión`; no descargar automáticamente toda la videoteca.
+- [ ] **32.** Verificar sesión activa, origen de cuenta y permisos antes de cualquier descarga.
+- [ ] **33.** Leer tamaño, MIME y versión del archivo y bloquear valores incorrectos o desconocidos de forma segura.
+- [ ] **34.** Comprobar espacio restante y límites configurados ANTES de iniciar, con margen para otras copias.
+- [ ] **35.** Descargar por fragmentos con `Range` desde la ruta autenticada actual de Cloudflare/Drive.
+- [ ] **36.** Validar `206`, `Content-Range`, desplazamiento inicial y tamaño total para cada fragmento.
+- [ ] **37.** Tratar `200` inesperado, `416`, cambio de versión y respuestas HTML/JSON como casos especiales seguros.
+- [ ] **38.** Escribir los fragmentos incrementalmente en OPFS, sin cargar el video entero en RAM.
+- [ ] **39.** Implementar pausa, cancelación y reanudación solo desde offset físicamente confirmado.
+- [ ] **40.** Verificar longitud final, versión y hash cuando esté disponible; marcar `verified` solo después de completar y cerrar correctamente.
+
+## 05 · Reproducción offline y portadas de videos (SIN EMPEZAR)
+
+- [ ] **41.** Consultar disponibilidad OPFS antes de ofrecer fuente de video offline al visor existente.
+- [ ] **42.** Priorizar el archivo OPFS completo cuando no haya red y permitir fuente online cuando sí la haya.
+- [ ] **43.** Crear y liberar `blob:` URL correctamente sin fugas de memoria tras cerrar/cambiar de video.
+- [ ] **44.** Probar reproducción completa, avance, retroceso y recuperación después de bloquear/desbloquear pantalla en Samsung.
+- [ ] **45.** Probar los mismos controles en iPhone Safari/PWA, sin prometer comportamiento antes de QA físico.
+- [ ] **46.** Investigar `Range` local vía Service Worker solo si Blob URL falla; no tocar `sw.js` sin un caso demostrado.
+- [ ] **47.** Guardar miniaturas de videos por separado con acceso autenticado y versión correcta.
+- [ ] **48.** Mostrar portada offline real cuando exista, o un indicador neutro claramente identificado cuando falte.
+- [ ] **49.** Detectar incompatibilidad del codec/contenedor y mostrar mensaje claro sin alterar/transcodificar originales.
+- [ ] **50.** Conservar los eventos actuales de video, audio, controles, pausa, errores y los gestos del visor.
+
+## 06 · Cuotas, privacidad, limpieza y confiabilidad (SIN EMPEZAR)
+
+- [ ] **51.** Hacer que el presupuesto sea compartido con las fotografías: 512 MB / 2 GB / 5 GB / 10 GB según configuración.
+- [ ] **52.** Considerar el espacio realmente disponible en el origen completo con `navigator.storage.estimate()`.
+- [ ] **53.** Reservar margen para biblioteca de fotos, catálogo, caché UI y otras funciones del navegador.
+- [ ] **54.** Definir límite de descargas simultáneas: comenzar con una para evitar problemas de cuota y ancho de banda.
+- [ ] **55.** Evitar archivos parciales eternos: política verificable de expiración y liberación del espacio.
+- [ ] **56.** Implementar borrado manual de UNA copia offline de video sin borrar el original en Drive.
+- [ ] **57.** Implementar limpieza de videos sin afectar miniaturas ni fotos actuales.
+- [ ] **58.** Resolver revocación de acceso, eliminación remota y cambio de cuenta sin reproducir un video privado no autorizado.
+- [ ] **59.** Tratar expulsión automática de OPFS o falta de espacio como estado recuperable, nunca como descarga completada.
+- [ ] **60.** Definir y probar limpieza segura de datos privados al cerrar sesión o desactivar el acceso offline.
+
+## 07 · Interfaz premium y UX (SIN EMPEZAR)
+
+- [ ] **61.** Añadir la opción contextual `Guardar para ver sin conexión` en videos, sin más botones fijos innecesarios.
+- [ ] **62.** Mostrar `Descargando`, `Pausado`, `Listo` o `Sin espacio` con estados auténticos.
+- [ ] **63.** Mostrar progreso real por bytes y tamaños legibles, no solo archivos recorridos.
+- [ ] **64.** Añadir `Pausar` y `Continuar` con un solo flujo y sin duplicar gestos.
+- [ ] **65.** Añadir `Cancelar descarga` y confirmar qué ocurre con los fragmentos conservados.
+- [ ] **66.** Añadir `Liberar copia` y explicar que Google Drive conserva el original.
+- [ ] **67.** Evaluar `Guardar álbum sin conexión` solo tras validar los videos individuales.
+- [ ] **68.** Integrar videos/MB en Smart Offline Sync de forma compacta sin mezclar contadores de fotos y videos.
+- [ ] **69.** Adaptar las pantallas a Samsung, iPhone PWA y escritorio, incluyendo accesibilidad y movimiento reducido.
+- [ ] **70.** Revisar consistencia visual con el diseño limpio ya aprobado para Perfil y galería.
+
+## 08 · Pruebas, costos, publicación y cierre (SIN EMPEZAR)
+
+- [ ] **71.** Unit tests: versionado, manifiestos, estados, cuotas, offsets y verificación de fragmentos.
+- [ ] **72.** Integration tests: escritura OPFS, pausa, reinicio, resume, cancelación y limpieza atómica.
+- [ ] **73.** Regression tests: fotos existentes, caché, modo avión, autorización y Service Worker intactos.
+- [ ] **74.** Samsung QA con MP4 corto; validar que se reproduce realmente en modo avión.
+- [ ] **75.** Samsung QA con video medio de ~500 MB y salto adelante/atrás sin internet.
+- [ ] **76.** Samsung QA con video grande (objetivo 1 GB o más, solo si cuota/espacio y compatibilidad lo permiten).
+- [ ] **77.** iPhone PWA QA de descarga, cierre/reapertura, reproducción y seek; adaptar arquitectura si es necesario.
+- [ ] **78.** Probar cierre forzado, 401/403, cambio de red, 200/206/416, disco lleno y recuperación sin pérdida del original.
+- [ ] **79.** Auditar llamadas Cloudflare/Drive y requisitos gratuitos; rechazar cualquier dependencia nueva de pago o almacenamiento duplicado en la nube.
+- [ ] **80.** Publicar únicamente el paquete verificado, conservar versión previa para rollback y cerrar el plan con pruebas físicas aprobadas.
+
+## Arquitectura deseada (por validar en la fase 11–20)
+
+```text
+Google Drive (original intocable)
+   |
+   v
+Cloudflare Worker actual /api/media/{key}/content
+   |   (auth, Range/206, stream; sin persistir videos en Cloudflare)
+   v
+Orquestador único de Smart Offline Sync
+   |-- Fotos --> Cache Storage actual + recibos IDB (SIN CAMBIOS)
+   |
+   +-- Videos OPFS (módulo especializado)
+       |-- Descarga stream de fragmentos y verificación
+       |-- Archivo parcial / registro de avance
+       |-- Archivo final validado por versión y cuenta
+       +-- Visor actual: File → URL.createObjectURL() [si Samsung/iPhone lo validan]
+```
+
+**Decisión posterior, no anticipar:** si iOS falla en `blob:` para un video completo o el seek, se evalúa otro mecanismo de lectura parcial/Service Worker sin duplicar bytes de video. Ninguna alternativa se añade sin prueba.
+
+## Hallazgos verificados en el primer bloque
+
+| Investigación | Evidencia |
+|---|---|
+| Base y fotos offline | `src/features/offline/engine.ts` (IndexedDB `hn-cloud-private-offline-v1`, Cache Storage `hn-cloud-private-photos-v1`, `MAX_RESPONSE = 15 MB` para copias de imagen) |
+| Exclusión de videos en SW | `public/sw.js`: solo cachea `thumbnail/preview` de imágenes dentro del flujo privado actual; excluye originales y streams |
+| Fuente del reproductor | `src/features/viewer/ViewerMediaCarousel.tsx`: `/api/media/{key}/content` |
+| Servidor y fragmentos | `worker/index.ts`: conserva autenticación y hace proxy del `Range` hacia Drive, reenvía `Content-Length`, `Content-Range` y estado de respuesta |
+| Persistencia de almacenamiento | `src/features/offline/storage-persistence.ts`: soporte best effort para `persist()/persisted()` |
+| OPFS y límite real | MDN OPFS: [guía](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system) · [getDirectory](https://developer.mozilla.org/en-US/docs/Web/API/StorageManager/getDirectory) |
+| Safari | WebKit [File System/OPFS](https://webkit.org/blog/12257/the-file-system-access-api-with-origin-private-file-system/) y [políticas de cuota](https://webkit.org/blog/14403/updates-to-storage-policy/) |
+| Descarga parcial y validación | MDN [HTTP Range](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests) · [206](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/206) |
+| Presupuesto común de almacenamiento | MDN [cuotas y eliminación](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria) |
+
+## Cómo ir tachando
+
+Al iniciar cada bloque de diez: verificar el estado real de `main`, inspeccionar contratos afectados, implementar el mínimo coherente con regresiones, pasar CI y actualizar casillas con evidencia objetiva (commit/test y prueba física cuando corresponda). **No marcar en verde** un punto que solo tiene diseño conceptual. Registrar bloqueadores con nombre y no inventar soluciones.
+
+**Siguiente tarea:** **11**, prueba de capacidad OPFS, **sin descarga de videos privados y sin despliegue a producción**. La ejecución en Android/iPhone se hará con un archivo aislado de prueba y eliminación posterior. Al completarla se marca `[x]` y se documenta el resultado.
+
+**Riesgos abiertos:** codec no reproducible, APIs OPFS específicas del dispositivo, falta de cuota, expulsión del navegador, límites de Range, archivos grandes en iPhone y acceso privado al cerrar sesión. No declararlos resueltos sin QA real.
