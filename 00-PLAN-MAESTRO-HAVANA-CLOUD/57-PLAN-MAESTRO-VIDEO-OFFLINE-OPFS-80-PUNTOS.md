@@ -26,14 +26,14 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 |---|---|---:|---|
 | 01–10 | Auditoría de código y documentación | **10/10** | Sin cambios de runtime |
 | 11–20 | OPFS aislado; Safari y teléfonos pendientes | **4/10** | Pruebas reales Chromium en CI, sin publicar |
-| 21–30 | Arquitectura de archivos y recibos | 0/10 | Sin publicar |
+| 21–30 | Arquitectura de archivos y recibos | **2/10** | Contratos aislados; sin publicar |
 | 31–40 | Descarga por fragmentos | 0/10 | Sin publicar |
 | 41–50 | Reproducción offline y portadas | 0/10 | Sin publicar |
 | 51–60 | Cuota, seguridad y limpieza | 0/10 | Sin publicar |
 | 61–70 | Interfaz y experiencia | 0/10 | Sin publicar |
 | 71–80 | QA, costos y entrega | 0/10 | Sin publicar |
 
-**Avance total: 14/80.** Puntos 01–10 = auditoría; 11 = diagnóstico; **13–15 = archivo temporal OPFS real creado, leído íntegro y eliminado en Chromium de CI**. Web Worker Chrome aprobado parcialmente para el punto 16; Safari y teléfonos pendientes. **Videos reales: sin descarga ni reproducción offline implementadas.**
+**Avance total: 16/80.** Puntos 01–10 = auditoría; 11 = diagnóstico; **13–15 = archivo temporal OPFS real creado, leído íntegro y eliminado en Chromium de CI**. Web Worker Chrome aprobado parcialmente para el punto 16; Safari y teléfonos pendientes. **Videos reales: sin descarga ni reproducción offline implementadas.**
 
 ## 01 · Auditoría técnica de la base actual (COMPROBADA)
 
@@ -63,8 +63,8 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 
 ## 03 · Diseño de almacenamiento único y contratos (SIN EMPEZAR)
 
-- [ ] **21.** Crear carpeta modular `src/features/offline-video/` sin duplicar el motor de fotografías.
-- [ ] **22.** Definir interfaz común de presupuesto de espacio entre fotos Cache Storage y videos OPFS.
+- [x] **21.** Crear carpeta modular `src/features/offline-video/` sin duplicar el motor de fotografías. Carpeta existente con diagnósticos OPFS y presupuesto puro, sin importaciones desde la PWA ni el motor de fotos.
+- [x] **22.** Definir interfaz común de presupuesto de espacio entre fotos Cache Storage y videos OPFS. `video-budget.ts`: límites configurables y cuota de origen, fotos verificadas, videos completos y parciales, reserva para el navegador; `tests/offline-video-budget-contract.test.mjs`. **Contrato puro, no integración de runtime.**
 - [ ] **23.** Guardar metadatos mínimos de video en el IndexedDB privado existente, sin poner blobs grandes en IDB.
 - [ ] **24.** Vincular cada archivo local a identificador de cuenta, media key y versión remota.
 - [ ] **25.** Definir nombre de archivo OPFS opaco/seguro y evitar almacenar correos, tokens o nombres reales en rutas.
@@ -173,6 +173,14 @@ Orquestador único de Smart Offline Sync
 | Safari | WebKit [File System/OPFS](https://webkit.org/blog/12257/the-file-system-access-api-with-origin-private-file-system/) y [políticas de cuota](https://webkit.org/blog/14403/updates-to-storage-policy/) |
 | Descarga parcial y validación | MDN [HTTP Range](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests) · [206](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/206) |
 | Presupuesto común de almacenamiento | MDN [cuotas y eliminación](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria) |
+
+## Evidencia adicional — contrato compartido de almacenamiento
+
+- [CI 42150803219](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42150803219), **2/2 SUCCESS**: pruebas de cuota, OPFS en Chromium real, regresiones de Offline/Drive, TypeScript y compilación PWA/Worker.
+- `src/features/offline-video/video-budget.ts` **solo define** un contrato conservador de admisión: fotos verificadas + videos OPFS completos + descargas parciales comparten el límite de Smart Offline Sync. La cuota estimada por `navigator.storage.estimate()` ya contiene el uso global del origen, por lo que **no debe sumarse otra vez** el espacio de fotos o videos a esa cifra.
+- Un presupuesto aprobado no garantiza que la escritura vaya a tener éxito: el motor futuro seguirá debiendo detectar `QuotaExceededError` y preservar los recibos reales. Si el estimado falta o está corrupto, el contrato **rechaza** nuevas descargas, no simula almacenamiento.
+- Este contrato todavía **no se utiliza para bajar videos**. Los tests usan valores sintéticos; las cuotas/espacio reales del Samsung o iPhone aún se comprobarán en la fase física.
+- WebKit documenta la escritura sin bloquear UI mediante `FileSystemSyncAccessHandle` **dentro de Web Workers dedicados**; su disponibilidad concreta en el iPhone debe probarse. Documentación oficial: https://webkit.org/blog/12257/the-file-system-access-api-with-origin-private-file-system/
 
 ## Evidencia nueva — Chromium real y Web Worker
 
