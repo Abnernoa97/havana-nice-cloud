@@ -43,6 +43,7 @@ export interface OpfsVideoStore {
   listOpfsVideos(): Promise<OpfsVideoRecord[]>;
   putOpfsVideo(record: OpfsVideoRecord): Promise<void>;
   getUploadSession(key: string): Promise<OpfsUpload | null>;
+  getOpfsActiveUpload(sourceKey: string): Promise<OpfsUpload | null>;
   registerUploadSession(upload: OpfsUpload): Promise<void>;
   deleteUploadSession(key: string): Promise<void>;
 }
@@ -126,6 +127,16 @@ export async function handleOpfsVideoRequest(
     if (existing) return reply({ alreadySynced: true, record: existing });
     const account = await connected(store);
     if (!account) return reply({ error: 'secondary_account_not_connected' }, 409);
+    // Retry the exact resumable Google session for this source instead of
+    // creating another remote file after a lost acknowledgement or app reload.
+    const active = await store.getOpfsActiveUpload(sourceKey);
+    if (active) {
+      if (active.accountId !== account.id || active.size !== size ||
+          active.opfsOriginalSize !== originalSize || active.mimeType !== type) {
+        return reply({ error: 'conflicting_upload_for_same_source' }, 409);
+      }
+      return reply({ uploadKey: active.key, chunkSize: BLOCK_BYTES, reused: true }, 200);
+    }
 
     try {
       const token = await services.accessToken(account.refreshToken);
@@ -183,6 +194,9 @@ export async function handleOpfsVideoRequest(
         return completeUpload(store, services, account, upload, file);
       }
       if (response.status === 404 || response.status === 410) {
+        // Only remove a confirmed expired/inaccessible resumable session.
+        // Never delete a completed Google file or any original.
+        await store.deleteUploadSession(upload.key);
         return reply({ error: 'upload_session_expired' }, 410);
       }
       return reply({ error: 'google_upload_status_failed', status: response.status }, 502);
