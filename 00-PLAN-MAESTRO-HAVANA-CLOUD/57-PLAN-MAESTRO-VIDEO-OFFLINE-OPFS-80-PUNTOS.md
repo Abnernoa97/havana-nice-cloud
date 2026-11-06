@@ -25,7 +25,7 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 | Bloque | Alcance | Progreso | Publicación |
 |---|---|---:|---|
 | 01–10 | Auditoría de código y documentación | **10/10** | Sin cambios de runtime |
-| 11–20 | OPFS aislado; Samsung HTTPS confirmado, prueba sintética pendiente | **5/10** | Diagnóstico HTTPS aislado, sin publicar en HAVANA CLOUD |
+| 11–20 | Samsung HTTPS, escritura/lectura/borrado confirmados | **5/10** | Diagnóstico HTTPS aislado; HAVANA CLOUD intacta |
 | 21–30 | Arquitectura de archivos y recibos | **4/10** | Contratos OPFS aislados; sin publicar |
 | 31–40 | Descarga por fragmentos | 0/10 | Sin publicar |
 | 41–50 | Reproducción offline y portadas | 0/10 | Sin publicar |
@@ -33,7 +33,7 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 | 61–70 | Interfaz y experiencia | 0/10 | Sin publicar |
 | 71–80 | QA, costos y entrega | 0/10 | Sin publicar |
 
-**Avance total: 19/80.** Puntos 01–10 = auditoría; 11 = diagnóstico; **12 = OPFS HTTPS accesible en Samsung mediante página aislada**; **13–15 = archivo temporal OPFS real creado, leído íntegro y eliminado en Chromium de CI**. Web Worker Chrome aprobado parcialmente para el punto 16; Safari y teléfonos pendientes. **Videos reales: sin descarga ni reproducción offline implementadas.**
+**Avance total: 19/80.** Puntos 01–10 = auditoría; 11 = diagnóstico; **12 = OPFS HTTPS accesible en Samsung mediante página aislada**; **13–15 = archivo temporal OPFS real creado, leído íntegro y eliminado tanto en Chromium de CI como en Samsung físico**. Web Worker Chrome aprobado parcialmente para el punto 16; Safari y teléfonos pendientes. **Videos reales: sin descarga ni reproducción offline implementadas.**
 
 ## 01 · Auditoría técnica de la base actual (COMPROBADA)
 
@@ -51,10 +51,10 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 ## 02 · Compatibilidad real y prueba de concepto aislada (EN PROGRESO)
 
 - [x] **11.** Crear diagnóstico de capacidades OPFS sin escribir datos ni alterar la aplicación de producción. Evidencia: modulo independiente offline-video/opfs-diagnostics.ts y tests automatizados.
-- [x] **12.** Probar `navigator.storage.getDirectory()` en el Samsung sobre HTTPS, mediante la página aislada `havana-cloud-opfs-qa.soloaplicaciones97.workers.dev`, accesible desde el navegador normal del teléfono. **Evidencia física aportada por el propietario 05/11/2026 21:12 (hora local):** `secure:true`, `supported:true`, `rootAccessible:true`, `usageBytes:0`, `quotaBytes:10737418240`, `persisted:false`, `error:null`. **`probe:null`: la prueba de escribir/leer/borrar NO se ha ejecutado en Samsung**. La cuota de 10 GiB es del origen de pruebas, no de la PWA productiva, y no acredita capacidad reservada.
-- [x] **13.** Crear un archivo temporal mínimo dentro de OPFS con identificador aislado. Evidencia: Chromium real en CI, carpeta aleatoria aislada, 58 bytes sintéticos.
-- [x] **14.** Leer exactamente los mismos bytes mediante `FileSystemFileHandle.getFile()` y validar integridad. Evidencia: `exactRead:true` en Chromium real, 58/58 bytes; Web Worker 12/12 bytes.
-- [x] **15.** Eliminar el archivo temporal y verificar que no queda residuo. Evidencia: `cleaned:true` y `workerCleaned:true`, `removeEntry` + confirmación `NotFoundError`.
+- [x] **12.** Probar `navigator.storage.getDirectory()` en el Samsung sobre HTTPS, mediante la página aislada `havana-cloud-opfs-qa.soloaplicaciones97.workers.dev`, accesible desde el navegador normal del teléfono. **Evidencia física aportada por el propietario 05/11/2026 21:12 (hora local):** `secure:true`, `supported:true`, `rootAccessible:true`, `usageBytes:0`, `quotaBytes:10737418240`, `persisted:false`, `error:null`. La primera captura tenía `probe:null`; **en la segunda captura física el propietario confirmó `probe.success:true`, `written:58`, `read:58`, `exact:true`, `deleted:true`, `error:null`**. La cuota de 10 GiB es del origen de pruebas, no de la PWA productiva, y no acredita capacidad reservada.
+- [x] **13.** Crear un archivo temporal mínimo dentro de OPFS con identificador aislado. Evidencia: Chromium real en CI y Samsung físico, carpeta aleatoria aislada, 58 bytes sintéticos.
+- [x] **14.** Leer exactamente los mismos bytes mediante `FileSystemFileHandle.getFile()` y validar integridad. Evidencia: `exactRead:true` en Chromium real y `probe.exact:true` en Samsung, 58/58 bytes; Web Worker de CI 12/12 bytes.
+- [x] **15.** Eliminar el archivo temporal y verificar que no queda residuo. Evidencia: `cleaned:true` y `workerCleaned:true` en CI; `probe.deleted:true` en Samsung, `removeEntry` + confirmación `NotFoundError`.
 - [ ] **16.** Verificar APIs de lectura/escritura en Web Worker dedicado y las diferencias en Safari. **Parcial:** Chromium real aprobó `createSyncAccessHandle`, escritura, `flush`, lectura y limpieza en Worker; Safari/iPhone aún no probados, por eso NO se tacha.
 - [ ] **17.** Evaluar `navigator.storage.estimate()` y cuota disponible con videos, fotos y otros datos sumados.
 - [ ] **18.** Consultar `persisted()` y solicitar `persist()` solo si corresponde; registrar su resultado real, no prometerlo.
@@ -201,6 +201,15 @@ Orquestador único de Smart Offline Sync
 
 Al iniciar cada bloque de diez: verificar el estado real de `main`, inspeccionar contratos afectados, implementar el mínimo coherente con regresiones, pasar CI y actualizar casillas con evidencia objetiva (commit/test y prueba física cuando corresponda). **No marcar en verde** un punto que solo tiene diseño conceptual. Registrar bloqueadores con nombre y no inventar soluciones.
 
-**Punto 12 comprobado en Samsung por HTTPS el 05/11/2026:** `secure`, `supported` y `rootAccessible` resultaron `true`. El modo privado no aparece indicado en la captura; fue una sesión de navegador móvil ordinaria aparente. **Siguiente acción física:** pulsar `Escribir, leer y borrar` en esa misma página y enviar el reporte con `probe.success`, `probe.exact` y `probe.deleted`. La prueba aún no está hecha en la PWA productiva ni en iPhone. El test de CI anterior usó `http://127.0.0.1` (contexto seguro por excepción de loopback), que por sí solo no acreditaba HTTPS en el Samsung. Puntos 13–15 probados en Chromium real con 58 bytes, y Web Worker con 12 bytes; los puntos 16–20 siguen pendientes hasta ver Safari, cuota del dispositivo, persistencia y reproducción real. [Evidencia de diagnóstico previo](58-OPFS-BLOQUE-11-20-DIAGNOSTICO-AISLADO.md).
+**Punto 12 comprobado en Samsung por HTTPS el 05/11/2026:** `secure`, `supported` y `rootAccessible` resultaron `true`. El modo privado no aparece indicado en la captura; fue una sesión de navegador móvil ordinaria aparente. **Siguiente acción física completada:** en la segunda captura, Samsung reportó `probe.success:true`, `written:58`, `read:58`, `exact:true`, `deleted:true`, `error:null`. La escritura/lectura/borrado real quedaron confirmados. La prueba aún no está hecha en la PWA productiva ni en iPhone. El test de CI anterior usó `http://127.0.0.1` (contexto seguro por excepción de loopback), que por sí solo no acreditaba HTTPS en el Samsung. Puntos 13–15 probados en Chromium real con 58 bytes, y Web Worker con 12 bytes; los puntos 16–20 siguen pendientes hasta ver Safari, cuota del dispositivo, persistencia y reproducción real. [Evidencia de diagnóstico previo](58-OPFS-BLOQUE-11-20-DIAGNOSTICO-AISLADO.md).
 
 **Riesgos abiertos:** codec no reproducible, APIs OPFS específicas del dispositivo, falta de cuota, expulsión del navegador, límites de Range, archivos grandes en iPhone y acceso privado al cerrar sesión. No declararlos resueltos sin QA real.
+
+
+### Registro de QA físico adicional — Samsung · 05/11/2026 21:14 (hora de captura)
+
+- Origen HTTPS independiente; prueba opcional ejecutada por el propietario, **sin Drive ni datos privados**.
+- Resultado exacto: `{"test":"hn-opfs-https-v1","inspection":null,"probe":{"success":true,"written":58,"read":58,"exact":true,"deleted":true,"error":null}}`.
+- El resultado `inspection:null` en esta segunda ejecución es normal: se pulsó directamente el botón de prueba; la inspección del punto 12 ya se documentó con la primera captura.
+- **Sin nuevos puntos marcados:** los 13–15 ya se habían tachado por Chromium real en CI. Esta prueba amplía su evidencia al Samsung físico, sin aumentar artificialmente el progreso **19/80**.
+- **Siguiente bloque abierto:** persistencia, cuotas de origen real, Web Worker/compatibilidad iPhone y, después, reproducción con archivo de video sintético de prueba. No descargar ni modificar videos reales aún.

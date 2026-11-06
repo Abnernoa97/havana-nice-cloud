@@ -37,3 +37,29 @@
 - `inspection.persisted = false`: persistencia no concedida para ese origen; no se solicitó `navigator.storage.persist()`.
 - `probe = null`: todavía sin prueba física de creación, lectura exacta y borrado en Samsung.
 - **Próximo paso:** ejecutar el botón «Escribir, leer y borrar», pedir `success:true`, `exact:true` y `deleted:true`; no tachar compatibilidad de videos completos ni puntos 19–20 antes del test de reproducción.
+
+## Segundo resultado físico — Samsung · 05/11/2026 21:14 (hora de captura)
+
+El propietario ejecutó la prueba opcional sobre la página HTTPS aislada. Resultado confirmado por captura e informe copiado:
+
+```json
+{
+  "test": "hn-opfs-https-v1",
+  "inspection": null,
+  "probe": {
+    "success": true,
+    "written": 58,
+    "read": 58,
+    "exact": true,
+    "deleted": true,
+    "error": null
+  }
+}
+```
+
+- **Escritura real OPFS** en el navegador del Samsung: 58 bytes sintéticos.
+- **Lectura íntegra:** 58/58 bytes, igualdad exacta.
+- **Limpieza confirmada:** el archivo temporal fue eliminado y se comprobó la ausencia de la carpeta de pruebas.
+- `inspection:null` pertenece al segundo reporte y no invalida el diagnóstico anterior: ambos botones pueden ejecutarse separadamente.
+- Puntos 13–15 del Plan Maestro 57 ya estaban completados por CI; esta evidencia física de Samsung fortalece la verificación, **sin incrementar el número de casillas**. Avance conservado en **19/80**.
+- Pendientes: quota/persistencia en el origen de producción, compatibilidad en iPhone y reproducción/seek de videos offline reales. Ningún original de Drive ha sido tocado.
