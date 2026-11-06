@@ -445,7 +445,8 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       <button type="button" disabled={task !== null || !linked || !pending.length} onClick={() => { void syncBatch(); }}>
         SUBIR COMPRIMIDOS A DRIVE ({pending.length})
       </button>
-      <button type="button" disabled={task !== null || !linked || !remoteReady || !isOpfsAvailable() || !missingOffline.length}
+      <button type="button" className="hnOpfsDeviceSync"
+        disabled={task !== null || !linked || !remoteReady || !isOpfsAvailable() || !missingOffline.length}
         onClick={() => { void syncOfflineDevice(); }}>
         SINCRONIZAR OFFLINE EN ESTE TELÉFONO ({missingOffline.length})
       </button>
