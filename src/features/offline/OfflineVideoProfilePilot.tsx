@@ -1,7 +1,19 @@
+import { useEffect, useState } from 'react';
 import type { MediaRecord } from '../../services/media-types';
 
 /** Independent secondary-storage setup. No uploads or credentials until authorized. */
 export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: MediaRecord[] }) {
+  const [linked, setLinked] = useState(false);
+  const [account, setAccount] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    fetch('/api/opfs/google/status', { credentials: 'same-origin', cache: 'no-store' })
+      .then(response => { if (!response.ok) throw Error('No disponible'); return response.json(); })
+      .then((data: { linked?: boolean; email?: string }) => { if (active) { setLinked(Boolean(data.linked)); setAccount(data.email || ''); } })
+      .catch(() => { if (active) setError('La conexión independiente todavía no está disponible.'); });
+    return () => { active = false; };
+  }, []);
   const videos = mediaItems.filter(item => item.mimeType.startsWith('video/'));
   return <section className="hnOfflineVideoPilot" aria-label="Videos offline OPFS">
     <strong>Videos offline · OPFS</strong>
@@ -9,7 +21,9 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     <div className="hnOfflineVideoAccount">
       <strong>Almacenamiento de videos comprimidos</strong>
       <small>Google Drive secundario · cuenta independiente</small>
-      <small>Cuenta pendiente de vincular.</small>
+      <small>{linked ? `Cuenta OPFS vinculada: ${account}` : 'Cuenta OPFS pendiente de vincular.'}</small>
+      {!linked && <button type="button" className="secondary" onClick={() => { window.location.assign('/api/opfs/google/start'); }}>VINCULAR GOOGLE DRIVE PARA OPFS</button>}
+      {error && <small role="status">{error}</small>}
     </div>
     <div className="hnOfflineActions">
       <button type="button" disabled title="Requiere motor de compresión y Drive secundario">COMPRIMIR VIDEOS</button>

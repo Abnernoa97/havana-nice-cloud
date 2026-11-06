@@ -1311,6 +1311,65 @@ export default {
       });
     }
 
+    // OPFS secondary Google Drive: physically separate Durable Object namespace key.
+    // Never add this account to the primary gallery account list or catalog.
+    if (url.pathname === '/api/opfs/google/status') {
+      const accounts = await env.GOOGLE_ACCOUNTS.getByName('opfs-video-secondary').listGoogleAccounts();
+      const account = accounts[0];
+      return json({ linked: Boolean(account), email: account?.email ?? null, configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) }, { headers: { 'cache-control': 'no-store' } });
+    }
+
+    if (url.pathname === '/api/opfs/google/start') {
+      if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return json({ error: 'google_oauth_not_configured' }, { status: 503 });
+      const state = crypto.randomUUID();
+      const callback = `${url.origin}/api/opfs/google/callback`;
+      const authorization = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+      authorization.searchParams.set('client_id', env.GOOGLE_CLIENT_ID);
+      authorization.searchParams.set('redirect_uri', callback);
+      authorization.searchParams.set('response_type', 'code');
+      authorization.searchParams.set('scope', DRIVE_SCOPE);
+      authorization.searchParams.set('access_type', 'offline');
+      authorization.searchParams.set('prompt', 'consent select_account');
+      authorization.searchParams.set('state', state);
+      const headers = new Headers({ location: authorization.toString(), 'cache-control': 'no-store' });
+      headers.append('set-cookie', `hn_opfs_oauth_state=${encodeURIComponent(state)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`);
+      return new Response(null, { status: 302, headers });
+    }
+
+    if (url.pathname === '/api/opfs/google/callback') {
+      const expected = readCookie(request, 'hn_opfs_oauth_state');
+      const returned = url.searchParams.get('state');
+      const code = url.searchParams.get('code');
+      if (!expected || !returned || expected !== returned || !code) return json({ error: 'invalid_opfs_oauth_response' }, { status: 400 });
+      try {
+        const token = await exchangeAuthorizationCode(code, `${url.origin}/api/opfs/google/callback`, env);
+        if (!token.refresh_token) return json({ error: 'missing_google_refresh_token' }, { status: 400 });
+        const about = await getDriveAccount(token.access_token);
+        const googleUser = about.user;
+        if (!googleUser?.permissionId || !googleUser.emailAddress) return json({ error: 'missing_google_account_identity' }, { status: 502 });
+        const store = env.GOOGLE_ACCOUNTS.getByName('opfs-video-secondary');
+        const existing = await store.listGoogleAccounts();
+        if (existing.length && existing[0].id !== googleUser.permissionId) return json({ error: 'opfs_account_already_linked' }, { status: 409 });
+        await store.upsertGoogleAccount({
+          id: googleUser.permissionId, email: googleUser.emailAddress,
+          displayName: googleUser.displayName ?? googleUser.emailAddress,
+          refreshToken: token.refresh_token,
+          quotaLimit: about.storageQuota?.limit ? Number(about.storageQuota.limit) : null,
+          quotaUsage: about.storageQuota?.usage ? Number(about.storageQuota.usage) : null,
+          connectedAt: new Date().toISOString(), lastOAuthAuthorizationAt: new Date().toISOString(),
+          driveScope: token.scope || DRIVE_SCOPE, fullDriveAccess: true,
+        });
+        const headers = new Headers({ location: '/?opfs=connected', 'cache-control': 'no-store' });
+        headers.append('set-cookie', clearCookie('hn_opfs_oauth_state'));
+        return new Response(null, { status: 302, headers });
+      } catch (error) {
+        console.error('OPFS Google OAuth callback failed', error);
+        const headers = new Headers({ location: '/?opfs=error', 'cache-control': 'no-store' });
+        headers.append('set-cookie', clearCookie('hn_opfs_oauth_state'));
+        return new Response(null, { status: 302, headers });
+      }
+    }
+
     if (url.pathname === '/api/oauth/google/status') {
       return json({
         configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
