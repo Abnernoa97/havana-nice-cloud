@@ -20,8 +20,8 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     <small>{videos.length.toLocaleString('es-MX')} videos detectados en HAVANA CLOUD.</small>
     <div className="hnOfflineVideoAccount">
       <strong>Almacenamiento de videos comprimidos</strong>
-      <small>Google Drive secundario · cuenta independiente</small>
-      <small>{linked ? `Cuenta OPFS vinculada: ${account}` : 'Cuenta OPFS pendiente de vincular.'}</small>
+      <div><small>Google Drive secundario · cuenta independiente</small></div>
+      <div><small>{linked ? `Cuenta OPFS vinculada: ${account}` : 'Cuenta OPFS pendiente de vincular.'}</small></div>
       {!linked && <button type="button" className="secondary" onClick={() => { window.location.assign('/api/opfs/google/start'); }}>VINCULAR GOOGLE DRIVE PARA OPFS</button>}
       {error && <small role="status">{error}</small>}
     </div>
@@ -29,6 +29,6 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       <button type="button" disabled title="Requiere motor de compresión y Drive secundario">COMPRIMIR VIDEOS</button>
       <button type="button" disabled title="Requiere copias comprimidas y conexión OPFS">SINCRONIZAR VIDEOS</button>
     </div>
-    <small>Configuración pendiente. No se modifica Google Drive ni Smart Offline Sync.</small>
+    <small>Compresión y sincronización de videos aún no disponibles. La conexión secundaria está aislada de Google Drive principal y Smart Offline Sync.</small>
   </section>;
 }
