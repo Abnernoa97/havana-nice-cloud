@@ -36,5 +36,5 @@ test('independent personal-cloud Drive, Offline and production security remain w
   assert.match(worker,/if \(!authenticated\)/);
   assert.match(worker,/\/api\/oauth\/google\/callback/);
   assert.match(worker,/from '\.\/drive-run-cache'/);
-  assert.match(read('src/app/main.tsx'),/serviceWorker\.register\('\/sw\.js'\)/);
+  assert.match(read('src/app/main.tsx'),/serviceWorker\.register\('\/sw\.js',\s*\{\s*updateViaCache:\s*'none'/);
 });
