@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../styles/base/global.css';
 import '../styles/public/pages.css';
@@ -40,14 +40,70 @@ import '../styles/media/one-ui-viewer-feedback.css';
 import '../styles/ai/review.css';
 import App from './App';
 
+/**
+ * A new verified service-worker shell may take control of an old open tab.
+ * Never force a reload during photo sync, OPFS compression or Drive uploads:
+ * offer a user-initiated refresh that preserves all private offline storage.
+ */
+function AppShellUpdateNotice() {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    let previous = navigator.serviceWorker.controller;
+    const onChange = () => {
+      const current = navigator.serviceWorker.controller;
+      if (previous && current && previous !== current) setAvailable(true);
+      previous = current;
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', onChange);
+    return () => navigator.serviceWorker.removeEventListener('controllerchange', onChange);
+  }, []);
+  if (!available) return null;
+  return (
+    <div role="status" style={{
+      position: 'fixed', zIndex: 10000, left: 12, right: 12,
+      bottom: 'calc(14px + env(safe-area-inset-bottom))',
+      maxWidth: 640, margin: '0 auto', padding: 12, borderRadius: 12,
+      background: '#173b53', color: '#fff', fontSize: 13,
+      display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between',
+      boxShadow: '0 6px 24px rgba(0,0,0,.25)',
+    }}>
+      <span>Nueva versión de HAVANA CLOUD disponible.</span>
+      <button type="button" onClick={() => window.location.reload()} style={{
+        border: 0, borderRadius: 8, padding: '9px 12px',
+        background: '#fff', color: '#173b53', fontWeight: 700, cursor: 'pointer',
+      }}>ACTUALIZAR</button>
+      <button type="button" onClick={() => setAvailable(false)} aria-label="Actualizar más tarde" style={{
+        border: 0, background: 'transparent', color: '#fff',
+        fontSize: 21, cursor: 'pointer', padding: '2px 6px',
+      }}>×</button>
+    </div>
+  );
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
+    <AppShellUpdateNotice />
   </StrictMode>,
 );
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js');
+    void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+      .then(registration => {
+        let lastChecked = 0;
+        const update = () => {
+          if (!navigator.onLine || document.visibilityState === 'hidden') return;
+          if (Date.now() - lastChecked < 5 * 60 * 1000) return;
+          lastChecked = Date.now();
+          void registration.update().catch(() => {});
+        };
+        update();
+        window.addEventListener('focus', update);
+        document.addEventListener('visibilitychange', update);
+        window.addEventListener('online', update);
+      })
+      .catch(() => {});
   });
 }
