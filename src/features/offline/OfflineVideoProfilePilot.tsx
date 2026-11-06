@@ -103,7 +103,11 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       setStage('No quedan videos compatibles por comprimir en este dispositivo.');
       return;
     }
-    const work = eligibleNext.slice(0, batchSize);
+    // The selected 1/3/10 is a TARGET of completed videos, not a maximum
+    // number of attempts. A single incompatible source may be skipped.
+    // Bound the search to avoid an unbounded loop on a mostly invalid catalog.
+    const target = Math.min(batchSize, eligibleNext.length);
+    const work = eligibleNext.slice(0, Math.min(eligibleNext.length, batchSize * 3));
     const abort = new AbortController();
     controller.current = abort;
     setTask('compress'); setProgress(0); setError('');
@@ -113,10 +117,10 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     let firstFailure = '';
     try {
       for (const item of work) {
-        if (abort.signal.aborted) break;
+        if (abort.signal.aborted || completed >= target) break;
         attempted += 1;
         setProgress(0);
-        setStage('Comprimiendo ' + attempted + ' de ' + work.length + ': ' + item.name);
+        setStage('Comprimiendo ' + (completed + 1) + ' de ' + target + ': ' + item.name);
         let writer: Awaited<ReturnType<typeof createCompressedOpfsWriter>> | null = null;
         let saved = false;
         try {
@@ -155,7 +159,11 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
           if (!firstFailure) firstFailure = item.name + ': ' + reason;
           // A single incompatible/corrupt video cannot silently end the
           // selected 3- or 10-video batch. Continue with the NEXT video.
-          setStage('Omitido ' + attempted + ' de ' + work.length + ': ' + item.name);
+          setStage('Omitido incompatible · ' + item.name + ' · continuando con el siguiente.');
+          // A shared storage or connection failure is not an individual
+          // bad video; do not continue into more source requests.
+          if (/espacio|almacenamiento|storage|quota|sin conexión|network|401|403/i.test(reason) ||
+              !navigator.onLine) break;
         } finally {
           if (!saved && writer) await writer.abort().catch(() => {});
         }
@@ -165,7 +173,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       setProgress(0);
       setStage(paused
         ? 'Pausado · ' + completed + ' videos comprimidos de ' + attempted + ' revisados.'
-        : 'Lote terminado · ' + completed + ' de ' + work.length + ' comprimidos' +
+        : 'Lote terminado · ' + completed + ' de ' + target + ' comprimidos' +
           (failed ? ' · ' + failed + ' omitidos' : '') + '.');
       if (failed) setError('Se omitieron ' + failed + ' videos. Primer problema: ' + firstFailure);
       setTask(null);
