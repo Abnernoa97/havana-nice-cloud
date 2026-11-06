@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Script} from 'node:vm';
+import qa from '../scripts/opfs-https-qa-worker.mjs';
+test('isolated OPFS HTTPS page cannot access private application resources',async()=>{
+const response=await qa.fetch(new Request('https://qa.example/'));
+assert.equal(response.status,200);
+const html=await response.text();
+assert.match(html,/Comprobar OPFS/);
+assert.match(html,/Escribir, leer y borrar/);
+assert.match(html,/navigator\.storage\.getDirectory/);
+assert.match(html,/navigator\.storage\.estimate/);
+assert.match(html,/navigator\.storage\.persisted/);
+assert.match(html,/crypto\.getRandomValues/);
+assert.match(html,/removeEntry\(name,\{recursive:true\}\)/);
+assert.doesNotMatch(html,/https?:\/\/|googleapis|\/api\/|caches\.open|indexedDB\.open|sendBeacon|XMLHttpRequest|localStorage|sessionStorage|navigator\.storage\.persist\(/);
+assert.match(response.headers.get('content-security-policy'),/connect-src 'none'/);
+assert.match(response.headers.get('cache-control'),/no-store/);
+assert.equal(response.headers.get('set-cookie'),null);
+const inline=html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+assert.ok(inline);
+assert.doesNotThrow(()=>new Script(inline));
+});
+test('test worker rejects external paths and unwanted methods',async()=>{
+assert.equal((await qa.fetch(new Request('https://qa.example/api/media/file'))).status,404);
+assert.equal((await qa.fetch(new Request('https://qa.example/',{method:'POST'}))).status,405);
+assert.equal((await qa.fetch(new Request('https://qa.example/favicon.ico'))).status,204);
+const response=await qa.fetch(new Request('https://qa.example/',{method:'HEAD'}));
+assert.equal(response.status,200);assert.equal(await response.text(),'');
+});
