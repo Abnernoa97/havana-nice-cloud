@@ -65,7 +65,11 @@ export async function downloadRemoteOpfsVideo(
       }
       count += value.byteLength;
       if (count > remote.compressedSize) throw new Error('El archivo remoto excede el tamaño esperado.');
-      await writer.append(new Blob([value], { type: remote.mimeType }));
+      // Copy to an owned ArrayBuffer; TS DOM BlobPart rejects a
+      // SharedArrayBuffer-compatible Uint8Array<ArrayBufferLike>.
+      const ownedBytes = new Uint8Array(value.byteLength);
+      ownedBytes.set(value);
+      await writer.append(new Blob([ownedBytes.buffer], { type: remote.mimeType }));
       onProgress(Math.min(0.99, count / remote.compressedSize));
     }
     if (signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
