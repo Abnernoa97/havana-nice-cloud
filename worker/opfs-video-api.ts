@@ -209,6 +209,15 @@ export async function handleOpfsVideoRequest(
         (start + chunk.byteLength < upload.size && chunk.byteLength % (256 * 1024) !== 0)) {
       return reply({ error: 'invalid_chunk_size' }, 400);
     }
+    // WebM always starts with the EBML magic number. Prevent an image or
+    // thumbnail from being uploaded merely by declaring a video MIME type.
+    if (start === 0) {
+      const header = new Uint8Array(chunk, 0, Math.min(chunk.byteLength, 4));
+      if (header.length < 4 || header[0] !== 0x1a || header[1] !== 0x45 ||
+          header[2] !== 0xdf || header[3] !== 0xa3) {
+        return reply({ error: 'not_a_valid_webm_video' }, 415);
+      }
+    }
     try {
       const response = await fetch(upload.sessionUrl, {
         method: 'PUT', redirect: 'manual',
