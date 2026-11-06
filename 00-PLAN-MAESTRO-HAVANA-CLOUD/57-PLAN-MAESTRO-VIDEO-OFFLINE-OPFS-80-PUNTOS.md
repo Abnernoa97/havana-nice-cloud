@@ -25,7 +25,7 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 | Bloque | Alcance | Progreso | Publicación |
 |---|---|---:|---|
 | 01–10 | Auditoría de código y documentación | **10/10** | Sin cambios de runtime |
-| 11–20 | Prueba aislada Samsung/iPhone OPFS | 0/10 | Sin publicar |
+| 11–20 | Prueba aislada Samsung/iPhone OPFS | **1/10** | Sin publicar; pruebas simuladas de 13–15 preparadas |
 | 21–30 | Arquitectura de archivos y recibos | 0/10 | Sin publicar |
 | 31–40 | Descarga por fragmentos | 0/10 | Sin publicar |
 | 41–50 | Reproducción offline y portadas | 0/10 | Sin publicar |
@@ -33,7 +33,7 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 | 61–70 | Interfaz y experiencia | 0/10 | Sin publicar |
 | 71–80 | QA, costos y entrega | 0/10 | Sin publicar |
 
-**Avance total: 10/80.** Puntos 01–10 corresponden solo a investigación técnica concluida. **Implementación funcional: 0/70 puntos posteriores.**
+**Avance total: 11/80.** Puntos 01–10 = auditoría y fuentes, punto 11 = diagnóstico aislado de capacidades con tests aprobados. Los puntos 12–20 quedan pendientes de pruebas con OPFS real y los teléfonos. **Descarga/reproducción de videos: todavía no implementadas.**
 
 ## 01 · Auditoría técnica de la base actual (COMPROBADA)
 
@@ -48,9 +48,9 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 - [x] **09.** Contrastar disponibilidad general de OPFS y `navigator.storage.getDirectory()` en navegadores actuales (sin confundir con validación física).
 - [x] **10.** Documentar cuotas, posible expulsión de datos, diferencia entre caché privada y galería del teléfono y restricciones de Safari/iOS.
 
-## 02 · Compatibilidad real y prueba de concepto aislada (SIN EMPEZAR)
+## 02 · Compatibilidad real y prueba de concepto aislada (EN PROGRESO)
 
-- [ ] **11.** Crear diagnóstico de capacidades OPFS sin escribir datos ni alterar la aplicación de producción.
+- [x] **11.** Crear diagnóstico de capacidades OPFS sin escribir datos ni alterar la aplicación de producción. Evidencia: modulo independiente offline-video/opfs-diagnostics.ts y tests automatizados.
 - [ ] **12.** Probar `navigator.storage.getDirectory()` con HTTPS, fuera de navegación privada.
 - [ ] **13.** Crear un archivo temporal mínimo dentro de OPFS con identificador aislado.
 - [ ] **14.** Leer exactamente los mismos bytes mediante `FileSystemFileHandle.getFile()` y validar integridad.
@@ -178,6 +178,6 @@ Orquestador único de Smart Offline Sync
 
 Al iniciar cada bloque de diez: verificar el estado real de `main`, inspeccionar contratos afectados, implementar el mínimo coherente con regresiones, pasar CI y actualizar casillas con evidencia objetiva (commit/test y prueba física cuando corresponda). **No marcar en verde** un punto que solo tiene diseño conceptual. Registrar bloqueadores con nombre y no inventar soluciones.
 
-**Siguiente tarea:** **11**, prueba de capacidad OPFS, **sin descarga de videos privados y sin despliegue a producción**. La ejecución en Android/iPhone se hará con un archivo aislado de prueba y eliminación posterior. Al completarla se marca `[x]` y se documenta el resultado.
+**Siguiente tarea pendiente: 12.** Comprobar getDirectory() desde un navegador real en contexto HTTPS. Las funciones de crear, escribir, leer y eliminar bytes sinteticos de los puntos 13–15 estan preparadas y pasaron simulaciones, pero NO se han probado con OPFS real ni en los telefonos; por eso siguen sin tachar. El diagnostic no se importa desde la PWA y solo puede ejecutar su prueba de escritura si se invoca explicitamente. [Resultados y CI](58-OPFS-BLOQUE-11-20-DIAGNOSTICO-AISLADO.md).
 
 **Riesgos abiertos:** codec no reproducible, APIs OPFS específicas del dispositivo, falta de cuota, expulsión del navegador, límites de Range, archivos grandes en iPhone y acceso privado al cerrar sesión. No declararlos resueltos sin QA real.
