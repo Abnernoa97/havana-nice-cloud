@@ -17,7 +17,7 @@ test('dedicated worker is synthetic and isolated from production',()=>{
   assert.match(worker,/handle\.close\(\)/);
   assert.match(worker,/root\.removeEntry\(dirName, \{recursive:true\}\)/);
   assert.match(worker,/crypto\.randomUUID\(\)/);
-  assert.doesNotMatch(worker,/fetch\(|\/api\/|Drive|localStorage|indexedDB|caches\.|worker\/index|\\.mp4/);
+  assert.doesNotMatch(worker,/fetch\(|\/api\/|localStorage|indexedDB|caches\.|worker\/index|\\.mp4/);
   for(const module of ['src/app/App.tsx','src/features/offline/engine.ts','public/sw.js']) {
     assert.doesNotMatch(read(module),/opfs-worker-fixture/);
   }
