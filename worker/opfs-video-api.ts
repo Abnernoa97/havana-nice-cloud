@@ -108,6 +108,67 @@ export async function handleOpfsVideoRequest(
     return reply({ videos: await store.listOpfsVideos() });
   }
 
+  if (url.pathname === '/api/opfs/video/audit' && request.method === 'GET') {
+    // Read-only comparison against actual files in the secondary Google Drive,
+    // NOT the primary media catalog. A repeated name alone is only a SUSPECT.
+    const account = await connected(store);
+    if (!account) return reply({ error: 'secondary_account_not_connected' }, 409);
+    try {
+      const token = await services.accessToken(account.refreshToken);
+      const registered = await store.listOpfsVideos();
+      const knownIds = new Set(registered.map(item => item.remoteId));
+      type DriveEntry = { id: string; name?: string; size?: string; mimeType?: string; md5Checksum?: string };
+      const files: DriveEntry[] = [];
+      let nextPageToken: string | undefined;
+      let truncated = false;
+      // Read at most 10k account files on an explicit user request.
+      for (let page = 0; page < 10; page++) {
+        const endpoint = new URL('https://www.googleapis.com/drive/v3/files');
+        endpoint.searchParams.set('q', 'trashed = false');
+        endpoint.searchParams.set('pageSize', '1000');
+        endpoint.searchParams.set('fields', 'nextPageToken,files(id,name,size,mimeType,md5Checksum)');
+        if (nextPageToken) endpoint.searchParams.set('pageToken', nextPageToken);
+        const response = await fetch(endpoint, { headers: { authorization: 'Bearer ' + token } });
+        if (!response.ok) return reply({ error: 'secondary_drive_audit_failed' }, 502);
+        const data = await response.json() as { files?: DriveEntry[]; nextPageToken?: string };
+        files.push(...(data.files ?? []).filter(file => file.name?.toLowerCase().endsWith('-opfs.webm')));
+        nextPageToken = data.nextPageToken;
+        if (!nextPageToken) break;
+        if (page === 9) truncated = true;
+      }
+      function duplicateGroups(keyOf: (file: DriveEntry) => string | undefined) {
+        const groups = new Map<string, DriveEntry[]>();
+        for (const file of files) {
+          const key = keyOf(file);
+          if (!key) continue;
+          const group = groups.get(key) ?? [];
+          group.push(file);
+          groups.set(key, group);
+        }
+        return [...groups.values()].filter(group => group.length > 1).map(group => ({
+          name: group[0].name ?? '', copies: group.length,
+          registeredCopies: group.filter(file => knownIds.has(file.id)).length,
+        })).sort((a, b) => b.copies - a.copies).slice(0, 30);
+      }
+      const exactDuplicateGroups = duplicateGroups(file => file.md5Checksum || undefined);
+      const repeatedNameGroups = duplicateGroups(file => file.name?.toLowerCase());
+      const suspectFiles = files.filter(file => /susana|mario/i.test(file.name || '')).map(file => ({
+        name: file.name || '', size: Number(file.size || 0),
+        registered: knownIds.has(file.id), fingerprint: file.md5Checksum || null,
+      }));
+      return reply({
+        scannedFiles: files.length, registeredVideos: registered.length,
+        unregisteredCopies: files.filter(file => !knownIds.has(file.id)).length,
+        exactDuplicateGroups, repeatedNameGroups, suspectFiles: suspectFiles.slice(0, 80),
+        suspectTruncated: suspectFiles.length > 80, truncated,
+        note: 'Auditoría de solo lectura. No se modificó ni eliminó ningún archivo.',
+      });
+    } catch (error) {
+      console.error('Read-only secondary video audit failed', error);
+      return reply({ error: 'secondary_drive_audit_failed' }, 502);
+    }
+  }
+
   if (url.pathname === '/api/opfs/video/upload/session' && request.method === 'POST') {
     const body = await request.json().catch(() => null) as {
       sourceKey?: string; name?: string; size?: number; type?: string; originalSize?: number;
