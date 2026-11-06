@@ -124,7 +124,7 @@ export default function OfflineProfileSection({
                         {offlinePrefs?.enabled ? 'DESACTIVAR Y BORRAR COPIAS' : 'ACTIVAR BIBLIOTECA OFFLINE'}
                       </button>
                     </div>
-                    <OfflineVideoProfilePilot />
+                    <OfflineVideoProfilePilot mediaItems={mediaItems} />
                     {offlineNote && <p className="hnOfflineNote" role="status">{offlineNote}</p>}
                   </div>
                 </section>
