@@ -30,7 +30,10 @@ export async function compressVideo(file: Blob, options: CompressionOptions = {}
   const video = document.createElement('video');
   video.playsInline = true;
   video.preload = 'auto';
-  video.muted = false;
+  // Muted autoplay works after async downloading. CaptureStream retains audio.
+  video.muted = true;
+  video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0;';
+  document.body.appendChild(video);
   const url = URL.createObjectURL(file);
   video.src = url;
   const chunks: BlobPart[] = [];
@@ -77,5 +80,6 @@ export async function compressVideo(file: Blob, options: CompressionOptions = {}
     URL.revokeObjectURL(url);
     video.removeAttribute('src');
     video.load();
+    video.remove();
   }
 }
