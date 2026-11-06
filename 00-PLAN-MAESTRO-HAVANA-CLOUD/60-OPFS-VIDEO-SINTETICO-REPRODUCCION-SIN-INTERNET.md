@@ -53,3 +53,12 @@ Tres capturas del propietario tomadas en el navegador del Samsung:
 **Estado del punto 19:** mantener `[ ]`. El seek sí se comprobó, pero falta pulsar `Reproducir desde OPFS` realmente **con modo avión y Wi-Fi apagado**, mantener la pestaña abierta y enviar `played:true`, `playedOffline:true` y `error:null`. Posteriormente pulsar `Eliminar video de prueba` para obtener `deleted:true`. No alterar código de producción ni declarar sistema completo.
 
 **Nota de diagnóstico:** el código del botón de reproducción solo asigna `played:true` después de que `await videoEl.play()` resuelva; el botón «Adelantar» no modifica `played`. Esto explica que el salto pueda ser verdadero mientras la reproducción continúa pendiente; por sí solo no demuestra un error de la función de reproducción.
+
+
+### Evidencia Samsung — reproducción offline confirmada · 05/11/2026, 21:35–21:36
+
+Nuevas capturas del usuario: video sintético `video/mp4` de **4300 bytes** con `created:true`, `stored:true`, `exact:true`, `played:true`, `playedOffline:true`, `error:null`. La página mostró «Video OPFS reproduciéndose en modo avión» y el reproductor dibujó el clip «HN». Se observa Wi-Fi apagado en los controles rápidos del Samsung. **La reproducción sin red desde OPFS quedó confirmada físicamente.**
+
+El último informe muestra `seeked:false`, `seekPosition:null` y `deleted:false`: **no se ha demostrado aún salto de tiempo durante esa misma sesión offline ni borrado del clip**. La captura anterior con `seeked:true`, `seekPosition:2` acredita salto en una prueba distinta, no necesariamente sin conexión. Por ello el punto 19, que exige reproducción **y** salto, permanece pendiente hasta comprobar ambos juntos. El punto 20 (iPhone) tampoco se marca. La PWA HAVANA CLOUD no se modificó.
+
+**Próximo paso:** con la misma pestaña y modo avión, pulsar «Adelantar a 2 segundos», obtener `played:true`, `playedOffline:true`, `seeked:true`, `seekPosition:2` y `error:null` en el mismo informe; después reactivar internet y eliminar el video de prueba.

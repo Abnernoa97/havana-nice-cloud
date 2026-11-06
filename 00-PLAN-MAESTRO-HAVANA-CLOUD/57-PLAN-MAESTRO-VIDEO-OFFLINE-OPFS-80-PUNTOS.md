@@ -223,3 +223,6 @@ Al iniciar cada bloque de diez: verificar el estado real de `main`, inspeccionar
 - El punto **19 permanece sin marcar** hasta confirmar reproducción efectiva y salto en Samsung; tampoco marcar el 20 (iPhone) ni puntos de descargas grandes.
 - Próxima prueba física: conservar la pestaña, activar modo avión y apagar Wi-Fi; pulsar **Reproducir desde OPFS** y luego **Adelantar a 2 segundos**; enviar informe. Después eliminar la prueba.
 - [Acta y evidencia](60-OPFS-VIDEO-SINTETICO-REPRODUCCION-SIN-INTERNET.md).
+
+
+**Actualización de la prueba Samsung, 21:36:** se comprobó reproducción real de MP4 sintético desde OPFS en modo avión (`played:true`, `playedOffline:true`, `exact:true`, `error:null`), con Wi-Fi apagado y confirmación visible del reproductor. El salto de tiempo offline sigue pendiente en el mismo ensayo (`seeked:false`), aunque una prueba anterior había acreditado salto a 2 segundos con conexión. El punto 19 sigue abierto hasta ambas condiciones en la misma prueba. [Registro](60-OPFS-VIDEO-SINTETICO-REPRODUCCION-SIN-INTERNET.md).
