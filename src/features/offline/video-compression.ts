@@ -15,11 +15,13 @@ export interface CompressionOptions {
   signal?: AbortSignal;
   onProgress?: (fraction: number) => void;
 }
+type CapturableMedia = HTMLMediaElement & { captureStream?: () => MediaStream };
+
 export function canCompressVideo(): boolean {
   return typeof document !== 'undefined' &&
     typeof MediaRecorder !== 'undefined' &&
     typeof HTMLMediaElement !== 'undefined' &&
-    typeof HTMLMediaElement.prototype.captureStream === 'function' &&
+    typeof (HTMLMediaElement.prototype as CapturableMedia).captureStream === 'function' &&
     ['video/webm;codecs=vp8,opus', 'video/webm'].some(type => MediaRecorder.isTypeSupported(type));
 }
 export async function compressVideo(file: Blob, options: CompressionOptions = {}): Promise<CompressionResult> {
@@ -45,7 +47,8 @@ export async function compressVideo(file: Blob, options: CompressionOptions = {}
       video.load();
     });
     if (!Number.isFinite(video.duration) || video.duration <= 0) throw new Error('Duración no válida.');
-    const stream = video.captureStream();
+    const stream = (video as CapturableMedia).captureStream?.();
+    if (!stream || !stream.getVideoTracks().length) throw new Error('El navegador no pudo capturar las pistas de video.');
     recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: options.bitsPerSecond ?? 1_200_000 });
     const completed = new Promise<void>((resolve, reject) => {
       recorder!.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
