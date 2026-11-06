@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
 import { DriveRunSnapshotCache } from './drive-run-cache';
+import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 
 interface StoredGoogleAccount {
@@ -87,6 +88,9 @@ interface UploadSessionRecord {
   remoteSize?: number;
   remoteMimeType?: string;
   createdAt: string;
+  // Secondary OPFS uploads never enter the primary media catalog.
+  opfsSourceKey?: string;
+  opfsOriginalSize?: number;
 }
 
 interface LoginState {
@@ -772,6 +776,20 @@ export class GoogleAccountStore extends DurableObject<Env> {
     await this.ctx.storage.delete(`${UPLOAD_PREFIX}${key}`);
   }
 
+  // Stored ONLY in the secondary GoogleAccountStore Durable Object instance.
+  async getOpfsVideo(sourceKey: string): Promise<OpfsVideoRecord | null> {
+    return await this.ctx.storage.get<OpfsVideoRecord>('opfs-video:' + sourceKey) ?? null;
+  }
+
+  async putOpfsVideo(record: OpfsVideoRecord): Promise<void> {
+    await this.ctx.storage.put('opfs-video:' + record.sourceKey, record);
+  }
+
+  async listOpfsVideos(): Promise<OpfsVideoRecord[]> {
+    const records = await this.ctx.storage.list<OpfsVideoRecord>({ prefix: 'opfs-video:' });
+    return [...records.values()].sort((a, b) => b.storedAt.localeCompare(a.storedAt));
+  }
+
   async canAttemptLogin(key: string): Promise<number> {
     const state = await this.ctx.storage.get<LoginState>(`login:${key}`);
 
@@ -1368,6 +1386,25 @@ export default {
         headers.append('set-cookie', clearCookie('hn_opfs_oauth_state'));
         return new Response(null, { status: 302, headers });
       }
+    }
+
+    // Separate compressed-video uploads never touch the primary catalog.
+    if (url.pathname.startsWith('/api/opfs/video/')) {
+      const response = await handleOpfsVideoRequest(
+        request, url,
+        env.GOOGLE_ACCOUNTS.getByName('opfs-video-secondary'),
+        {
+          accessToken: (refreshToken) => refreshGoogleAccessToken(refreshToken, env),
+          initiateUpload: initiateDriveUpload,
+          quota: getDriveAccount,
+          metadata: getDriveFileMetadata,
+          sourceAllowed: async (sourceKey) => {
+            const item = await googleStore(env).getMedia(sourceKey);
+            return Boolean(item && !item.trashedAt && item.mimeType.startsWith('video/'));
+          },
+        },
+      );
+      if (response) return response;
     }
 
     if (url.pathname === '/api/oauth/google/status') {
