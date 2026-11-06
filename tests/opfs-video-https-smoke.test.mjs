@@ -8,6 +8,10 @@ test('synthetic video is generated solely from Canvas, stored in OPFS and indepe
   const html=await page.text();
   assert.match(html,/id="createVideo"/);
   assert.match(html,/id="playVideo"/);
+  assert.match(html,/id="restoreVideo"/);
+  assert.match(html,/var VIDEO_MANIFEST="sample-manifest.json"/);
+  assert.match(html,/manifest\.sha256/);
+  assert.match(html,/videoResult\.restored=true/);
   assert.match(html,/id="seekVideo"/);
   assert.match(html,/id="deleteVideo"/);
   assert.match(html,/document\.createElement\('canvas'\)/);
