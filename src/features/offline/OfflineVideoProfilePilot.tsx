@@ -96,7 +96,9 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   }, []);
 
   async function compressBatch() {
-    if (task || !linked || !remoteReady || !canCompressVideo() || !isOpfsAvailable()) return;
+    // A ref guard is immediate; state alone does not block double taps until
+    // React commits the next render. Never open two writers for one video.
+    if (task || controller.current || !linked || !remoteReady || !canCompressVideo() || !isOpfsAvailable()) return;
     if (!eligibleNext.length) {
       setStage('No quedan videos compatibles por comprimir en este dispositivo.');
       return;
@@ -106,14 +108,21 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     controller.current = abort;
     setTask('compress'); setProgress(0); setError('');
     let completed = 0;
+    let attempted = 0;
+    let failed = 0;
+    let firstFailure = '';
     try {
       for (const item of work) {
         if (abort.signal.aborted) break;
-        if (!item.mimeType.startsWith('video/')) continue;
-        setStage('Leyendo video en flujo: ' + item.name);
-        const writer = await createCompressedOpfsWriter(item.key);
+        attempted += 1;
+        setProgress(0);
+        setStage('Comprimiendo ' + attempted + ' de ' + work.length + ': ' + item.name);
+        let writer: Awaited<ReturnType<typeof createCompressedOpfsWriter>> | null = null;
+        let saved = false;
         try {
-          setStage('Comprimiendo ' + (completed + 1) + ' de ' + work.length + ': ' + item.name);
+          // Only catalogued video MIME types enter the independent OPFS folder.
+          if (!item.mimeType.startsWith('video/')) throw new Error('No es un video.');
+          writer = await createCompressedOpfsWriter(item.key);
           const output = await compressVideoFromUrl({
             url: '/api/media/' + encodeURIComponent(item.key) + '/content',
             mimeType: item.mimeType,
@@ -123,7 +132,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
             bitsPerSecond: VIDEO_COMPRESSION_QUALITY[compressionQuality].videoBitsPerSecond,
             audioBitsPerSecond: VIDEO_COMPRESSION_QUALITY[compressionQuality].audioBitsPerSecond,
             onProgress: fraction => setProgress(Math.round(fraction * 100)),
-            onChunk: chunk => writer.append(chunk),
+            onChunk: chunk => writer!.append(chunk),
           });
           if (abort.signal.aborted) throw new DOMException('Cancelado', 'AbortError');
           await writer.commit({
@@ -134,54 +143,90 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
             compressedSize: output.compressedBytes,
             savedPercent: output.savedPercent,
           });
-        } catch (compressionError) {
-          await writer.abort();
-          throw compressionError;
+          saved = true;
+          completed += 1;
+          // Reflect each successful copy immediately. A display refresh
+          // failure must never mark a successfully stored video as failed.
+          void listQueuedOpfsVideos().then(setQueue).catch(() => {});
+        } catch (cause) {
+          if (abort.signal.aborted) break;
+          failed += 1;
+          const reason = cause instanceof Error ? cause.message : 'Formato o reproducción incompatible.';
+          if (!firstFailure) firstFailure = item.name + ': ' + reason;
+          // A single incompatible/corrupt video cannot silently end the
+          // selected 3- or 10-video batch. Continue with the NEXT video.
+          setStage('Omitido ' + attempted + ' de ' + work.length + ': ' + item.name);
+        } finally {
+          if (!saved && writer) await writer.abort().catch(() => {});
         }
-        completed++;
-        setProgress(0);
-        setStage('Guardados en OPFS: ' + completed + ' de ' + work.length);
-        setQueue(await listQueuedOpfsVideos());
-      }
-    } catch (cause) {
-      if (!abort.signal.aborted) {
-        setError(cause instanceof Error ? cause.message : 'La compresión no pudo completarse.');
       }
     } finally {
-      setStage(abort.signal.aborted ? 'Proceso pausado. Las copias terminadas se conservaron.' : 'Compresión finalizada. Listo para sincronizar.');
-      setTask(null); controller.current = null;
+      const paused = abort.signal.aborted;
+      setProgress(0);
+      setStage(paused
+        ? 'Pausado · ' + completed + ' videos comprimidos de ' + attempted + ' revisados.'
+        : 'Lote terminado · ' + completed + ' de ' + work.length + ' comprimidos' +
+          (failed ? ' · ' + failed + ' omitidos' : '') + '.');
+      if (failed) setError('Se omitieron ' + failed + ' videos. Primer problema: ' + firstFailure);
+      setTask(null);
+      controller.current = null;
       void refresh().catch(() => {});
     }
   }
 
   async function syncBatch() {
-    if (task || !linked || !pending.length) return;
+    if (task || controller.current || !linked || !pending.length) return;
+    // Snapshot the complete pending queue: do not stop after the first upload
+    // or depend on asynchronous React state updates between files.
+    const work = [...pending];
     const abort = new AbortController();
     controller.current = abort;
     setTask('sync'); setProgress(0); setError('');
     let completed = 0;
+    let attempted = 0;
+    let failed = 0;
+    let firstFailure = '';
+    let blocked = false;
     try {
-      for (const item of pending) {
+      for (const item of work) {
         if (abort.signal.aborted) break;
-        setStage('Subiendo ' + (completed + 1) + ' de ' + pending.length + ': ' + item.name);
-        await syncQueuedOpfsVideo(item, fraction => setProgress(Math.round(fraction * 100)), abort.signal);
-        completed++;
+        attempted += 1;
         setProgress(0);
-        setStage('Verificados en Google Drive secundario: ' + completed);
-        setQueue(await listQueuedOpfsVideos());
-      }
-    } catch (cause) {
-      if (!abort.signal.aborted) {
-        setError(cause instanceof Error ? cause.message : 'No fue posible sincronizar.');
+        setStage('Subiendo ' + attempted + ' de ' + work.length + ': ' + item.name);
+        try {
+          await syncQueuedOpfsVideo(item, fraction => setProgress(Math.round(fraction * 100)), abort.signal);
+          completed += 1;
+          setStage('Verificados en Google Drive secundario: ' + completed + ' de ' + work.length);
+          void listQueuedOpfsVideos().then(setQueue).catch(() => {});
+        } catch (cause) {
+          if (abort.signal.aborted) break;
+          failed += 1;
+          const reason = cause instanceof Error ? cause.message : 'No se pudo subir este archivo.';
+          if (!firstFailure) firstFailure = item.name + ': ' + reason;
+          // Continue past an individual video failure, but stop on a global
+          // outage, authorization change or depleted account quota.
+          if (!navigator.onLine || /account|cuota|quota|space_insufficient|unauthorized|forbidden|401|403/i.test(reason)) {
+            blocked = true;
+            break;
+          }
+        }
       }
     } finally {
-      setStage(abort.signal.aborted ? 'Sincronización pausada. Puedes reanudarla.' : 'Sincronización terminada o pausada; revisa los contadores.');
-      setTask(null); controller.current = null;
+      const paused = abort.signal.aborted;
+      setProgress(0);
+      setStage(paused
+        ? 'Subida pausada · ' + completed + ' videos completados.'
+        : blocked
+          ? 'Subida detenida por conexión, autorización o espacio. Conservamos los pendientes.'
+          : 'Subida finalizada · ' + completed + ' de ' + work.length +
+            ' sincronizados' + (failed ? ' · ' + failed + ' fallidos' : '') + '.');
+      if (failed) setError('No se subieron ' + failed + ' videos. Primer problema: ' + firstFailure);
+      setTask(null);
+      controller.current = null;
       void refresh().catch(() => {});
       void refreshQuota();
     }
   }
-
 
   return <section className="hnOfflineVideoPilot" aria-label="Videos offline OPFS">
     <strong>Videos offline · OPFS</strong>
@@ -240,8 +285,8 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     {task && <div><small role="status">{stage} · {progress}%</small><progress max={100} value={progress} /></div>}
     {!task && stage && <div><small role="status">{stage}</small></div>}
     {error && <div><small role="alert">{error}</small></div>}
-    <small>La calidad indicada es una estimación por minuto. El motor reduce los bits por segundo, no la resolución en píxeles. Las copias ya creadas conservan sus características.</small>
 
-    <small>La reproducción offline de estos videos está disponible directamente en la galería al perder conexión. La compresión y sincronización permanecen aquí; se conservan originales y Smart Offline Sync.</small>
+
+
   </section>;
 }
