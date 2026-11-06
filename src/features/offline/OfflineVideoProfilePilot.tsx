@@ -136,6 +136,9 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     let attempted = 0;
     let failed = 0;
     let firstFailure = '';
+    let uploaded = 0;
+    let uploadFailures = 0;
+    let firstUploadFailure = '';
     try {
       for (const item of work) {
         if (abort.signal.aborted || completed >= target) break;
@@ -160,7 +163,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
             onChunk: chunk => writer!.append(chunk),
           });
           if (abort.signal.aborted) throw new DOMException('Cancelado', 'AbortError');
-          await writer.commit({
+          const newlyCompressed = await writer.commit({
             sourceKey: item.key,
             name: item.name.replace(/\.[^.]+$/, '').slice(0, 185) + '-OPFS.webm',
             mimeType: output.mimeType,
@@ -170,9 +173,33 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
           });
           saved = true;
           completed += 1;
-          // Reflect each successful copy immediately. A display refresh
-          // failure must never mark a successfully stored video as failed.
+          // This is one action: compress -> upload automatically -> verify.
+          // OPFS is the safe streaming staging area; no extra upload tap.
           void listQueuedOpfsVideos().then(setQueue).catch(() => {});
+          if (abort.signal.aborted) break;
+          setProgress(0);
+          setStage('Guardando automáticamente en Drive secundario ' +
+            completed + ' de ' + target + ': ' + item.name);
+          try {
+            const registered = await syncQueuedOpfsVideo(
+              newlyCompressed, fraction => setProgress(Math.round(fraction * 100)), abort.signal,
+            );
+            uploaded++;
+            setRemote(previous => previous.some(video => video.sourceKey === registered.sourceKey)
+              ? previous : [...previous, registered]);
+            void listQueuedOpfsVideos().then(setQueue).catch(() => {});
+          } catch (uploadIssue) {
+            if (abort.signal.aborted) break;
+            uploadFailures++;
+            const reason = uploadIssue instanceof Error ? uploadIssue.message : 'No se pudo subir la copia.';
+            if (!firstUploadFailure) firstUploadFailure = item.name + ': ' + reason;
+            // The compressed copy remains indexed locally and is retried
+            // automatically on the next online/focus or queue refresh.
+            // Do not fill the phone with more staging files if cloud upload
+            // is unavailable; resume the current batch after connectivity.
+            setStage('Envío pendiente; copia comprimida conservada en OPFS.');
+            break;
+          }
         } catch (cause) {
           if (abort.signal.aborted) break;
           failed += 1;
@@ -212,10 +239,13 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       const paused = abort.signal.aborted;
       setProgress(0);
       setStage(paused
-        ? 'Pausado · ' + completed + ' videos comprimidos de ' + attempted + ' revisados.'
-        : 'Lote terminado · ' + completed + ' de ' + target + ' comprimidos' +
+        ? 'Pausado · ' + uploaded + ' videos enviados a Drive.'
+        : 'Lote · ' + completed + ' comprimidos · ' + uploaded +
+          ' guardados en Drive' + (uploadFailures ? ' · ' + uploadFailures + ' envío pendiente' : '') +
           (failed ? ' · ' + failed + ' omitidos' : '') + '.');
-      if (failed) setError('Se omitieron ' + failed + ' videos. Primer problema: ' + firstFailure);
+      if (uploadFailures) setError('Envío automático pendiente: ' + firstUploadFailure +
+        '. La copia se conserva y se reintentará sin volver a comprimir.');
+      else if (failed) setError('Se omitieron ' + failed + ' videos. Primer problema: ' + firstFailure);
       setTask(null);
       controller.current = null;
       void refresh().catch(() => {});
