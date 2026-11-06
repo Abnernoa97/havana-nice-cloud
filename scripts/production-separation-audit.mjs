@@ -1,8 +1,9 @@
 // HAVANA CLOUD — immutable React release boundaries against approved 40/60.
 // This checks actual Git blob identity, not timestamps or file naming guesses.
 // Any intentional API/Android/SW release must update this independent baseline.
-// Approved 2026-11-04: SW install now rejects incomplete upgrades and delays
-// skipWaiting until all entrypoint assets are verified; photo cache stays untouched.
+// Approved 2026-11-06: secondary OPFS video Worker and v2 shell are
+// independent of the original Drive, Android native sources and photo cache.
+// All protected files retain exact Git blob identity until separately approved.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -40,22 +41,23 @@ const expected={
   "public/icon.svg": "880cd4dcfcae9dce2e62cc720fefe34d9f41c0c0",
   "public/manifest.webmanifest": "fc0f7b4f469b0cb0534cf176258e8a9c267bce79",
   "public/privacy.html": "ad6f32891e79708832f609029839a378d28898c6",
-  "public/sw.js": "fd8b9d6b2e4f7bc030b2a47812cf2496c5c3dff9",
+  "public/sw.js": "dd49894003af30a9e18eec176e6fe0513c8577d6",
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
+  "worker/opfs-video-api.ts": "4ba67f3e9efd1361952ef619cb918a330dd07439",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='31d0751e06ce137cfd47551f42ccb73705196115';
+const approvedWorkerBlob='c5bd2d03f40254ed0601218714ea14a397ecf679';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
   {cwd:root,encoding:'utf8'}).trim().split(/\r?\n/).filter(Boolean);
 const tracked=getTracked();
 assert.deepEqual(tracked.sort(),[...paths,'worker/index.ts'].sort(),
-  'React release must not add/remove native/backend/public production files');
+  'Only the explicitly approved production/native/secondary-OPFS files may exist');
 for(const path of paths) {
   const current=execFileSync('git',['hash-object','--',path],{cwd:root,encoding:'utf8'}).trim();
   assert.equal(current,expected[path],'Protected runtime file changed unexpectedly: ' + path);
@@ -86,7 +88,20 @@ for(const retired of ['/api/havana-nice-app/status','getHavanaNiceAppStatus',
 const calculatedBlob=execFileSync('git',['hash-object','--','worker/index.ts'],
   {cwd:root,encoding:'utf8'}).trim();
 assert.equal(calculatedBlob,approvedWorkerBlob,
-  'Protected Worker source changed beyond the approved external-integration removal');
+  'Protected Worker source changed beyond the approved secondary-OPFS integration');
+// Video-only secondary API must never substitute for the primary gallery
+// account. The SW must still bypass every API and preserve Smart Offline photos.
+const opfsApi=readFileSync(resolve(root,'worker/opfs-video-api.ts'),'utf8');
+const sw=readFileSync(resolve(root,'public/sw.js'),'utf8');
+assert.match(worker, /getByName\('opfs-video-secondary'\)/);
+assert.match(worker, /handleOpfsVideoRequest/);
+assert.match(opfsApi, /if \(!url\.pathname\.startsWith\('\/api\/opfs\/video\/'\)\) return null;/);
+assert.match(opfsApi, /getOpfsVideo\(sourceKey\)/);
+assert.match(sw, /const SHELL = 'hn-cloud-shell-v2'/);
+assert.match(sw, /const PHOTOS = 'hn-cloud-private-photos-v1'/);
+assert.match(sw, /if \(url\.pathname\.startsWith\('\/api\/'\)\) return;/);
+assert.doesNotMatch(sw, /caches\.delete\(PHOTOS\)/);
+
 console.log('PRODUCTION SEPARATION AUDIT: ' + JSON.stringify({
   baselineCommit,protectedBlobs:paths.length,
   androidProtected:paths.filter(p=>p.startsWith('android/')).length,
