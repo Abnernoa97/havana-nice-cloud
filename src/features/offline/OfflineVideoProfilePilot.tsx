@@ -23,7 +23,6 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   const [progress, setProgress] = useState(0);
   const [stage, setStage] = useState('');
   const [error, setError] = useState('');
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
 
   const videos = mediaItems.filter(item => item.mimeType.startsWith('video/') && !item.trashedAt);
@@ -147,15 +146,6 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     }
   }
 
-  async function preview(item: QueuedOpfsVideo) {
-    try {
-      const file = await getQueuedOpfsVideo(item.sourceKey);
-      setPreviewUrl(previous => { if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(file); });
-      setError('');
-    } catch {
-      setError('Esta copia ya no está disponible localmente.');
-    }
-  }
   async function download(item: QueuedOpfsVideo) {
     try {
       const file = await getQueuedOpfsVideo(item.sourceKey);
@@ -201,11 +191,9 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       <strong>Copias comprimidas de este dispositivo</strong>
       {queue.slice(-10).reverse().map(item => <div key={item.sourceKey}>
         <small>{item.name} · {item.savedPercent}% de ahorro · {remoteKeys.has(item.sourceKey) || item.syncedAt ? 'Sincronizado' : 'Pendiente'}</small>
-        <button type="button" disabled={task !== null} onClick={() => { void preview(item); }}>VER OFFLINE</button>
         <button type="button" disabled={task !== null} onClick={() => { void download(item); }}>GUARDAR COPIA</button>
       </div>)}
     </div>}
-    {previewUrl && <div><video src={previewUrl} controls playsInline preload="metadata" style={{ maxWidth: '100%', maxHeight: '320px' }} /><button type="button" onClick={() => { URL.revokeObjectURL(previewUrl); setPreviewUrl(null); }}>CERRAR</button></div>}
-    <small>Compresión progresiva en primer plano, un video a la vez, sin límite fijo de MB; depende del formato compatible, espacio OPFS y cuota real de Google Drive. Mantén la app abierta. La carpeta OPFS está separada y reserva 256 MiB del almacenamiento compartido para proteger Smart Offline Sync.</small>
+    <small>La reproducción offline de estos videos está disponible directamente en la galería al perder conexión. La compresión y sincronización permanecen aquí; se conservan originales y Smart Offline Sync.</small>
   </section>;
 }
