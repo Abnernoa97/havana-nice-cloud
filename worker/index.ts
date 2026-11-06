@@ -764,15 +764,37 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return { removedMedia, removedFolders };
   }
 
-    async registerUploadSession(record: UploadSessionRecord): Promise<void> {
-    await this.ctx.storage.put(`${UPLOAD_PREFIX}${record.key}`, record);
+  async registerUploadSession(record: UploadSessionRecord): Promise<void> {
+    if (record.opfsSourceKey) {
+      // A secondary upload's source identity survives a lost browser reply.
+      // This OPFS pointer is stored only in the separate secondary DO instance.
+      await this.ctx.storage.put({
+        [`${UPLOAD_PREFIX}${record.key}`]: record,
+        ['opfs-upload-active:' + record.opfsSourceKey]: record.key,
+      });
+    } else {
+      await this.ctx.storage.put(`${UPLOAD_PREFIX}${record.key}`, record);
+    }
   }
 
   async getUploadSession(key: string): Promise<UploadSessionRecord | null> {
     return await this.ctx.storage.get<UploadSessionRecord>(`${UPLOAD_PREFIX}${key}`) ?? null;
   }
 
+  async getOpfsActiveUpload(sourceKey: string): Promise<UploadSessionRecord | null> {
+    const uploadKey = await this.ctx.storage.get<string>('opfs-upload-active:' + sourceKey);
+    if (!uploadKey) return null;
+    const upload = await this.getUploadSession(uploadKey);
+    return upload?.opfsSourceKey === sourceKey ? upload : null;
+  }
+
   async deleteUploadSession(key: string): Promise<void> {
+    const record = await this.getUploadSession(key);
+    if (record?.opfsSourceKey) {
+      const pointer = 'opfs-upload-active:' + record.opfsSourceKey;
+      const current = await this.ctx.storage.get<string>(pointer);
+      if (current === key) await this.ctx.storage.delete(pointer);
+    }
     await this.ctx.storage.delete(`${UPLOAD_PREFIX}${key}`);
   }
 
