@@ -8,14 +8,12 @@
  * Recording requires captureStream and WebM MediaRecorder; unsupported
  * browsers and codecs fail explicitly, never silently copy the original.
  */
-export interface CompressionResult {
-  blob: Blob;
+export interface CompressionStreamResult {
   mimeType: string;
   originalBytes: number;
   compressedBytes: number;
   savedPercent: number;
 }
-export type CompressionStreamResult = Omit<CompressionResult, 'blob'>;
 export interface VideoStreamSource {
   url: string;
   mimeType: string;
@@ -156,18 +154,3 @@ export async function compressVideoFromUrl(
   }
 }
 
-/** Compatibility entry point for manually selected local video files. */
-export async function compressVideo(file: Blob, options: CompressionOptions = {}): Promise<CompressionResult> {
-  if (!file.type.startsWith('video/')) throw new Error('El archivo no es un video.');
-  const url = URL.createObjectURL(file);
-  const chunks: BlobPart[] = [];
-  try {
-    // Blob URLs are same-origin by construction.
-    const result = await compressVideoFromUrl({
-      url, mimeType: file.type, originalBytes: file.size,
-    }, { ...options, onChunk: async chunk => { chunks.push(chunk); } });
-    return { ...result, blob: new Blob(chunks, { type: result.mimeType }) };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
