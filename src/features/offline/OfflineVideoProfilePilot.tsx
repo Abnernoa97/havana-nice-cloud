@@ -222,53 +222,59 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     }
   }
 
-  async function syncBatch() {
-    if (task || controller.current || !linked || !pending.length) return;
-    // Snapshot the complete pending queue: do not stop after the first upload
-    // or depend on asynchronous React state updates between files.
-    const work = [...pending];
+  /**
+   * Recovery for copies saved in OPFS by an interrupted conversion or older
+   * app version. The same upload engine also runs immediately when each new
+   * compression finishes. There is NO manual upload button.
+   *
+   * Only foreground, while the profile is open and internet is available.
+   */
+  async function sendPendingToSecondary(work: QueuedOpfsVideo[]) {
+    if (controller.current || !linked || !remoteReady || !navigator.onLine || !work.length) return;
     const abort = new AbortController();
     controller.current = abort;
     setTask('upload'); setProgress(0); setError('');
     let completed = 0;
-    let attempted = 0;
     let failed = 0;
     let firstFailure = '';
     let blocked = false;
     try {
-      for (const item of work) {
+      for (let i = 0; i < work.length; i++) {
         if (abort.signal.aborted) break;
-        attempted += 1;
+        const item = work[i];
         setProgress(0);
-        setStage('Subiendo ' + attempted + ' de ' + work.length + ': ' + item.name);
+        setStage('Enviando automáticamente a Drive ' + (i + 1) + ' de ' + work.length + ': ' + item.name);
         try {
-          await syncQueuedOpfsVideo(item, fraction => setProgress(Math.round(fraction * 100)), abort.signal);
-          completed += 1;
-          setStage('Verificados en Google Drive secundario: ' + completed + ' de ' + work.length);
-          void listQueuedOpfsVideos().then(setQueue).catch(() => {});
+          const registered = await syncQueuedOpfsVideo(
+            item, fraction => setProgress(Math.round(fraction * 100)), abort.signal,
+          );
+          completed++;
+          setRemote(previous => previous.some(video => video.sourceKey === registered.sourceKey)
+            ? previous : [...previous, registered]);
+          setQueue(await listQueuedOpfsVideos());
         } catch (cause) {
           if (abort.signal.aborted) break;
-          failed += 1;
-          const reason = cause instanceof Error ? cause.message : 'No se pudo subir este archivo.';
+          failed++;
+          const reason = cause instanceof Error ? cause.message : 'Transferencia no disponible.';
           if (!firstFailure) firstFailure = item.name + ': ' + reason;
-          // Continue past an individual video failure, but stop on a global
-          // outage, authorization change or depleted account quota.
-          if (!navigator.onLine || /account|cuota|quota|space_insufficient|unauthorized|forbidden|401|403/i.test(reason)) {
+          // Keep the source's compressed OPFS copy for a later automatic retry.
+          if (!navigator.onLine ||
+              /quota|space_insufficient|conexi[oó]n|network|fetch|account|unauthorized|forbidden|401|403|429/i.test(reason)) {
             blocked = true;
             break;
           }
         }
       }
     } finally {
-      const paused = abort.signal.aborted;
       setProgress(0);
-      setStage(paused
-        ? 'Subida pausada · ' + completed + ' videos completados.'
+      setStage(abort.signal.aborted
+        ? 'Envío automático pausado · ' + completed + ' archivos subidos.'
         : blocked
-          ? 'Subida detenida por conexión, autorización o espacio. Conservamos los pendientes.'
-          : 'Subida finalizada · ' + completed + ' de ' + work.length +
-            ' sincronizados' + (failed ? ' · ' + failed + ' fallidos' : '') + '.');
-      if (failed) setError('No se subieron ' + failed + ' videos. Primer problema: ' + firstFailure);
+          ? 'Envío automático pendiente de conexión o espacio. Las copias quedan guardadas.'
+          : 'Envío automático · ' + completed + ' archivos verificados en Drive' +
+            (failed ? ' · ' + failed + ' pendientes' : '') + '.');
+      if (failed) setError('Se reintentará el envío de ' + failed +
+        ' archivo(s) pendiente(s). Primer problema: ' + firstFailure);
       setTask(null);
       controller.current = null;
       void refresh().catch(() => {});
@@ -276,6 +282,33 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     }
   }
 
+  // Restore uploads left in the local queue by a previous session/device
+  // interruption. React StrictMode and repeated renders cannot start two
+  // concurrent transfers; retry on a new online/focus event or new queue.
+  useEffect(() => {
+    if (!linked || !remoteReady || task !== null || controller.current ||
+        !navigator.onLine || !pending.length) return;
+    const signature = uploadRetryCycle + ':' +
+      pending.map(item => item.sourceKey).sort().join('|');
+    if (automaticUploadAttempt.current === signature) return;
+    automaticUploadAttempt.current = signature;
+    void sendPendingToSecondary([...pending]);
+  }, [linked, remoteReady, task, queue, remote, uploadRetryCycle]);
+
+  useEffect(() => {
+    const retry = () => {
+      if (navigator.onLine) {
+        setUploadRetryCycle(previous => previous + 1);
+        void refresh().catch(() => {});
+      }
+    };
+    window.addEventListener('online', retry);
+    window.addEventListener('focus', retry);
+    return () => {
+      window.removeEventListener('online', retry);
+      window.removeEventListener('focus', retry);
+    };
+  }, []);
 
   /**
    * Independent cloud -> device sync: no source re-encoding or upload.
