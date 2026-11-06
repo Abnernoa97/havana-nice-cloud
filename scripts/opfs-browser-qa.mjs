@@ -20,7 +20,14 @@ const html = '<!doctype html><html><head><meta charset="utf-8"></head><body>' +
   'try {' +
   'const capabilities=await inspectVideoOpfs();' +
   'const result=await probeVideoOpfs();' +
-  'el.textContent=JSON.stringify({capabilities,result,secure:isSecureContext,origin:location.origin});' +
+  'const worker=await new Promise((resolve,reject)=>{' +
+  'const task=new Worker("/opfs-worker-fixture.js",{type:"module"});' +
+  'const timeout=setTimeout(()=>{task.terminate();reject(Error("worker timeout"));},9000);' +
+  'task.onmessage=event=>{clearTimeout(timeout);task.terminate();resolve(event.data);};' +
+  'task.onerror=event=>{clearTimeout(timeout);task.terminate();reject(Error(event.message));};' +
+  'task.postMessage({run:true});' +
+  '});' +
+  'el.textContent=JSON.stringify({capabilities,result,worker,secure:isSecureContext,origin:location.origin});' +
   '} catch(error) {el.textContent=JSON.stringify({fatal:String(error)});}' +
   'el.dataset.ready="true";' +
   '</script></body></html>';
@@ -33,6 +40,9 @@ const server=createServer((req,res)=>{
   } else if(path==='/probe.js') {
     res.writeHead(200,{'content-type':'text/javascript; charset=utf-8','cache-control':'no-store'});
     res.end(compiled);
+  } else if(path==='/opfs-worker-fixture.js') {
+    res.writeHead(200,{'content-type':'text/javascript; charset=utf-8','cache-control':'no-store'});
+    res.end(readFileSync(resolve(import.meta.dirname,'opfs-worker-fixture.mjs'),'utf8'));
   } else if(path==='/favicon.ico') {
     // Chrome may request its conventional favicon without any app code.
     // It is not an API, video or private asset request.
@@ -67,10 +77,21 @@ try {
   assert.equal(report.result.exact,true);
   assert.equal(report.result.deleted,true);
   assert.ok(report.result.written>0 && report.result.written===report.result.read);
+  assert.equal(report.worker?.success,true,'Dedicated Web Worker OPFS write/read/delete failed: '+JSON.stringify(report.worker));
+  assert.equal(report.worker?.readbackExact,true);
+  assert.equal(report.worker?.deleted,true);
+  assert.equal(report.worker?.dedicatedWorker,true);
+  assert.ok(report.worker.bytesWritten>0 && report.worker.bytesWritten===report.worker.bytesRead);
+  assert.equal(report.worker?.syncHandleSupported,true,
+    'Headless Chromium must support createSyncAccessHandle inside a dedicated worker');
   assert.deepEqual(unexpected,[],'No additional resources or private APIs may be requested');
   console.log('OPFS REAL BROWSER QA: '+JSON.stringify({
     chrome:true,secureContext:true,temporaryBytes:report.result.written,
     exactRead:report.result.exact,cleaned:report.result.deleted,
+    workerSyncHandle:report.worker.syncHandleSupported,
+    workerBytesWritten:report.worker.bytesWritten,
+    workerReadbackExact:report.worker.readbackExact,
+    workerCleaned:report.worker.deleted,
     originUsageEstimate:report.capabilities.usageEstimateBytes,
     originQuotaEstimate:report.capabilities.quotaEstimateBytes,
     persistenceGranted:report.capabilities.persistent,
