@@ -1,3 +1,4 @@
+import OfflineVideoProfilePilot from '../offline-video/OfflineVideoProfilePilot';
 import type { MediaRecord } from '../../services/media-types';
 import type { OfflineProgress, OfflineSettings, OfflineSyncProgress } from './engine';
 import { formatFileSize } from '../../services/media-utilities';
@@ -123,6 +124,7 @@ export default function OfflineProfileSection({
                         {offlinePrefs?.enabled ? 'DESACTIVAR Y BORRAR COPIAS' : 'ACTIVAR BIBLIOTECA OFFLINE'}
                       </button>
                     </div>
+                    <OfflineVideoProfilePilot />
                     {offlineNote && <p className="hnOfflineNote" role="status">{offlineNote}</p>}
                   </div>
                 </section>

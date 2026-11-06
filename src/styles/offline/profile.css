@@ -69,3 +69,10 @@
 }
 .hnOfflineRunning > span { font-weight: 650; }
 .hnOfflineRunning > small { color: #61798a; font-size: 11px; line-height: 1.4; }
+
+/* Isolated video OPFS pilot within Smart Offline Sync; no changes to photo UI. */
+.hnOfflineVideoPilot { border-top: 1px solid #e2e9ee; padding-top: 15px; display: grid; gap: 10px; min-width: 0; }
+.hnOfflineVideoPilot > strong { color: #263747; font-size: 15px; }
+.hnOfflineVideoPilot > small { font-size: 12px; line-height: 1.45; color: #738494; }
+.hnOfflineVideoPilot input[type=file] { max-width: 100%; font-size: 12px; }
+.hnOfflineVideoPlayer { width: 100%; max-height: 280px; border-radius: 12px; background: #1c3448; }
