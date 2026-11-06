@@ -25,7 +25,7 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 | Bloque | Alcance | Progreso | Publicación |
 |---|---|---:|---|
 | 01–10 | Auditoría de código y documentación | **10/10** | Sin cambios de runtime |
-| 11–20 | OPFS aislado; Safari y teléfonos pendientes | **4/10** | Pruebas reales Chromium en CI, sin publicar |
+| 11–20 | OPFS aislado; Samsung HTTPS confirmado, prueba sintética pendiente | **5/10** | Diagnóstico HTTPS aislado, sin publicar en HAVANA CLOUD |
 | 21–30 | Arquitectura de archivos y recibos | **4/10** | Contratos OPFS aislados; sin publicar |
 | 31–40 | Descarga por fragmentos | 0/10 | Sin publicar |
 | 41–50 | Reproducción offline y portadas | 0/10 | Sin publicar |
@@ -33,7 +33,7 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 | 61–70 | Interfaz y experiencia | 0/10 | Sin publicar |
 | 71–80 | QA, costos y entrega | 0/10 | Sin publicar |
 
-**Avance total: 18/80.** Puntos 01–10 = auditoría; 11 = diagnóstico; **13–15 = archivo temporal OPFS real creado, leído íntegro y eliminado en Chromium de CI**. Web Worker Chrome aprobado parcialmente para el punto 16; Safari y teléfonos pendientes. **Videos reales: sin descarga ni reproducción offline implementadas.**
+**Avance total: 19/80.** Puntos 01–10 = auditoría; 11 = diagnóstico; **12 = OPFS HTTPS accesible en Samsung mediante página aislada**; **13–15 = archivo temporal OPFS real creado, leído íntegro y eliminado en Chromium de CI**. Web Worker Chrome aprobado parcialmente para el punto 16; Safari y teléfonos pendientes. **Videos reales: sin descarga ni reproducción offline implementadas.**
 
 ## 01 · Auditoría técnica de la base actual (COMPROBADA)
 
@@ -51,7 +51,7 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 ## 02 · Compatibilidad real y prueba de concepto aislada (EN PROGRESO)
 
 - [x] **11.** Crear diagnóstico de capacidades OPFS sin escribir datos ni alterar la aplicación de producción. Evidencia: modulo independiente offline-video/opfs-diagnostics.ts y tests automatizados.
-- [ ] **12.** Probar `navigator.storage.getDirectory()` con HTTPS, fuera de navegación privada.
+- [x] **12.** Probar `navigator.storage.getDirectory()` en el Samsung sobre HTTPS, mediante la página aislada `havana-cloud-opfs-qa.soloaplicaciones97.workers.dev`, accesible desde el navegador normal del teléfono. **Evidencia física aportada por el propietario 05/11/2026 21:12 (hora local):** `secure:true`, `supported:true`, `rootAccessible:true`, `usageBytes:0`, `quotaBytes:10737418240`, `persisted:false`, `error:null`. **`probe:null`: la prueba de escribir/leer/borrar NO se ha ejecutado en Samsung**. La cuota de 10 GiB es del origen de pruebas, no de la PWA productiva, y no acredita capacidad reservada.
 - [x] **13.** Crear un archivo temporal mínimo dentro de OPFS con identificador aislado. Evidencia: Chromium real en CI, carpeta aleatoria aislada, 58 bytes sintéticos.
 - [x] **14.** Leer exactamente los mismos bytes mediante `FileSystemFileHandle.getFile()` y validar integridad. Evidencia: `exactRead:true` en Chromium real, 58/58 bytes; Web Worker 12/12 bytes.
 - [x] **15.** Eliminar el archivo temporal y verificar que no queda residuo. Evidencia: `cleaned:true` y `workerCleaned:true`, `removeEntry` + confirmación `NotFoundError`.
@@ -201,6 +201,6 @@ Orquestador único de Smart Offline Sync
 
 Al iniciar cada bloque de diez: verificar el estado real de `main`, inspeccionar contratos afectados, implementar el mínimo coherente con regresiones, pasar CI y actualizar casillas con evidencia objetiva (commit/test y prueba física cuando corresponda). **No marcar en verde** un punto que solo tiene diseño conceptual. Registrar bloqueadores con nombre y no inventar soluciones.
 
-**Siguiente tarea pendiente: 12.** Comprobar `getDirectory()` con HTTPS en Samsung/iPhone fuera de navegación privada. El test de CI usó `http://127.0.0.1` (contexto seguro por excepción de loopback), **no acredita la prueba HTTPS ni el almacenamiento real del teléfono**. Puntos 13–15 probados en Chromium real con 58 bytes, y Web Worker con 12 bytes; los puntos 16–20 siguen pendientes hasta ver Safari, cuota del dispositivo, persistencia y reproducción real. [Evidencia de diagnóstico previo](58-OPFS-BLOQUE-11-20-DIAGNOSTICO-AISLADO.md).
+**Punto 12 comprobado en Samsung por HTTPS el 05/11/2026:** `secure`, `supported` y `rootAccessible` resultaron `true`. El modo privado no aparece indicado en la captura; fue una sesión de navegador móvil ordinaria aparente. **Siguiente acción física:** pulsar `Escribir, leer y borrar` en esa misma página y enviar el reporte con `probe.success`, `probe.exact` y `probe.deleted`. La prueba aún no está hecha en la PWA productiva ni en iPhone. El test de CI anterior usó `http://127.0.0.1` (contexto seguro por excepción de loopback), que por sí solo no acreditaba HTTPS en el Samsung. Puntos 13–15 probados en Chromium real con 58 bytes, y Web Worker con 12 bytes; los puntos 16–20 siguen pendientes hasta ver Safari, cuota del dispositivo, persistencia y reproducción real. [Evidencia de diagnóstico previo](58-OPFS-BLOQUE-11-20-DIAGNOSTICO-AISLADO.md).
 
 **Riesgos abiertos:** codec no reproducible, APIs OPFS específicas del dispositivo, falta de cuota, expulsión del navegador, límites de Range, archivos grandes en iPhone y acceso privado al cerrar sesión. No declararlos resueltos sin QA real.

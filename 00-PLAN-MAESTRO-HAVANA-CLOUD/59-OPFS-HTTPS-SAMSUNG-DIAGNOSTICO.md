@@ -1,6 +1,6 @@
 # HAVANA CLOUD — Diagnóstico OPFS por HTTPS aislado
 
-**Estado:** publicado en HTTPS aislado, con pruebas 2/2 aprobadas. **Pendiente verificación física en Samsung**, por lo que el punto 12 aún NO se tacha.
+**Estado:** publicado en HTTPS aislado, con pruebas 2/2 aprobadas. **Punto 12 verificado físicamente en Samsung** (HTTPS, soporte OPFS y raíz accesible). **Prueba de bytes sintéticos todavía no ejecutada**.
 
 ## Diseño
 
@@ -19,7 +19,7 @@
 3. Tocar **Escribir, leer y borrar** y confirmar archivo eliminado.
 4. Copiar resultado o compartir captura.
 
-**Importante:** el punto 12 del Plan Maestro 57 sigue sin tachar hasta realizar la prueba físicamente. No se ha instalado reproductor de videos offline ni alterado el Worker 673.
+**Importante:** punto 12 del Plan Maestro 57 marcado al recibir evidencia física: `secure:true`, `supported:true`, `rootAccessible:true` en Samsung. La segunda prueba no se realizó (`probe:null`); falta presionar «Escribir, leer y borrar», confirmar integridad y limpieza. No se ha instalado reproductor de videos offline ni alterado el Worker 673.
 ## Enlace y publicación verificados por Cloudflare
 
 - **Abrir en Samsung:** https://havana-cloud-opfs-qa.soloaplicaciones97.workers.dev/
@@ -29,3 +29,11 @@
 - Producción comprobada sin cambios: Worker HAVANA CLOUD 673, versión `40291024-a71d-481c-8bcd-fcaaa2cddd78`, deployment `80fb4f30-aaf8-457c-a80a-4acdce14fced` 100 %.
 - **Limitación de QA remota:** el verificador externo de enlaces no pudo abrir este dominio ni el dominio workers.dev ya existente de HAVANA CLOUD. Las APIs de Cloudflare confirman publicación y habilitación de ruta, pero se necesita probar el acceso desde Samsung; no afirmar que una carga real en el móvil ya fue comprobada.
 - Esta prueba se aloja en un origen diferente; sus cuotas son de la página de QA y NO de HAVANA CLOUD.
+
+## Resultado físico compartido por el propietario — 05/11/2026 21:12 hora local
+
+- `inspection.secure = true`; `inspection.supported = true`; `inspection.rootAccessible = true`; `inspection.error = null`.
+- `inspection.usageBytes = 0`; `inspection.quotaBytes = 10737418240` (10 GiB, **exclusivamente el origen independiente de pruebas**, no un total libre confirmado para HAVANA CLOUD).
+- `inspection.persisted = false`: persistencia no concedida para ese origen; no se solicitó `navigator.storage.persist()`.
+- `probe = null`: todavía sin prueba física de creación, lectura exacta y borrado en Samsung.
+- **Próximo paso:** ejecutar el botón «Escribir, leer y borrar», pedir `success:true`, `exact:true` y `deleted:true`; no tachar compatibilidad de videos completos ni puntos 19–20 antes del test de reproducción.
