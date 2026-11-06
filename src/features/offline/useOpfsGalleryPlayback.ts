@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { findPlayableOpfsVideo } from './opfs-video-local';
+import type { OfflineVideoPlayback } from '../../services/media-types';
 
 /**
  * Gallery playback source selector. Each active offline video gets a single
@@ -8,13 +9,6 @@ import { findPlayableOpfsVideo } from './opfs-video-local';
  *
  * The hook never downloads, transcodes, deletes or moves any media.
  */
-export interface OfflineVideoPlayback {
-  key: string;
-  url: string | null;
-  loading: boolean;
-  found: boolean;
-}
-
 export default function useOpfsGalleryPlayback(
   activeVideoKey: string | null,
   offline: boolean,
