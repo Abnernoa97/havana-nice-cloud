@@ -213,3 +213,13 @@ Al iniciar cada bloque de diez: verificar el estado real de `main`, inspeccionar
 - El resultado `inspection:null` en esta segunda ejecución es normal: se pulsó directamente el botón de prueba; la inspección del punto 12 ya se documentó con la primera captura.
 - **Sin nuevos puntos marcados:** los 13–15 ya se habían tachado por Chromium real en CI. Esta prueba amplía su evidencia al Samsung físico, sin aumentar artificialmente el progreso **19/80**.
 - **Siguiente bloque abierto:** persistencia, cuotas de origen real, Web Worker/compatibilidad iPhone y, después, reproducción con archivo de video sintético de prueba. No descargar ni modificar videos reales aún.
+
+
+### Prueba de video sintético Samsung · resultado parcial (05/11/2026, 21:32–21:34)
+
+- Video MP4 sintético de **4300 bytes** generado, almacenado en OPFS y verificado íntegramente: `created:true`, `stored:true`, `exact:true`, `error:null`.
+- Salto en el elemento de video verificado a **2 segundos**: `seeked:true`, `seekPosition:2`.
+- **Reproducción offline NO verificada:** `played:false`, `playedOffline:false`; tampoco se ejecutó borrado de esa copia (`deleted:false`). Icono Wi-Fi visible en capturas.
+- El punto **19 permanece sin marcar** hasta confirmar reproducción efectiva y salto en Samsung; tampoco marcar el 20 (iPhone) ni puntos de descargas grandes.
+- Próxima prueba física: conservar la pestaña, activar modo avión y apagar Wi-Fi; pulsar **Reproducir desde OPFS** y luego **Adelantar a 2 segundos**; enviar informe. Después eliminar la prueba.
+- [Acta y evidencia](60-OPFS-VIDEO-SINTETICO-REPRODUCCION-SIN-INTERNET.md).

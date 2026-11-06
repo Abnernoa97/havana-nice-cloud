@@ -37,3 +37,19 @@
 ## Resultados que hay que esperar del Samsung
 
 Tras pulsar «Crear y guardar video», verificar `video.created`, `video.stored`, `video.exact` y un formato real en `video.mimeType`. Sin cerrar la pestaña, poner el dispositivo en modo avión, pulsar «Reproducir desde OPFS» y «Adelantar a 2 segundos»; esperar `video.played`, `video.playedOffline`, `video.seeked` y `video.error:null`. Cuando se termine, pulsar «Eliminar video de prueba» y confirmar `video.deleted:true`. Si alguno falla, registrar el error en vez de tacharlo.
+
+
+### Evidencia parcial física Samsung · 05/11/2026, capturas 21:32–21:34 hora local
+
+Tres capturas del propietario tomadas en el navegador del Samsung:
+
+- `video.created:true`; `video.stored:true`; `video.exact:true`; `video.mimeType:"video/mp4"`; tamaño **4300 bytes** y `video.error:null`. Se trata de un MP4 sintético generado y comprobado contra OPFS.
+- En la última captura, `video.seeked:true`, `video.seekPosition:2`. El elemento de video respondió al salto y notificó la posición exacta.
+- `video.played:false` y `video.playedOffline:false` siguen en las tres capturas. **NO hay evidencia de reproducción efectiva** en modo avión. Las capturas muestran el icono de Wi-Fi, por lo que no se debe afirmar que se probó sin conexión.
+- `video.deleted:false`: el archivo de prueba permanecía almacenado cuando se tomaron las capturas, sin indicio de error.
+- Los hashes SHA-256 son distintos entre capturas porque se generó un nuevo video sintético, no porque exista evidencia de corrupción: en cada captura `exact:true` certifica igualdad entre bytes grabados y archivo reabierto.
+- `inspection:null` y `probe:null` son normales: estos campos corresponden a los otros botones independientes de la misma página.
+
+**Estado del punto 19:** mantener `[ ]`. El seek sí se comprobó, pero falta pulsar `Reproducir desde OPFS` realmente **con modo avión y Wi-Fi apagado**, mantener la pestaña abierta y enviar `played:true`, `playedOffline:true` y `error:null`. Posteriormente pulsar `Eliminar video de prueba` para obtener `deleted:true`. No alterar código de producción ni declarar sistema completo.
+
+**Nota de diagnóstico:** el código del botón de reproducción solo asigna `played:true` después de que `await videoEl.play()` resuelva; el botón «Adelantar» no modifica `played`. Esto explica que el salto pueda ser verdadero mientras la reproducción continúa pendiente; por sí solo no demuestra un error de la función de reproducción.
