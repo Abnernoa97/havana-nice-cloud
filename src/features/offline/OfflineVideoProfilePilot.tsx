@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MediaRecord } from '../../services/media-types';
-import { canCompressVideo, compressVideoFromUrl } from './video-compression';
+import {
+  canCompressVideo, compressVideoFromUrl,
+  VIDEO_COMPRESSION_QUALITY, type CompressionQuality,
+} from './video-compression';
 import {
   isOpfsAvailable, listQueuedOpfsVideos, createCompressedOpfsWriter,
-  getQueuedOpfsVideo, type QueuedOpfsVideo,
+  type QueuedOpfsVideo,
 } from './opfs-video-local';
 import { listRemoteOpfsVideos, syncQueuedOpfsVideo, type RemoteOpfsVideo } from './opfs-video-transfer';
 
@@ -19,6 +22,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   const [remote, setRemote] = useState<RemoteOpfsVideo[]>([]);
   const [task, setTask] = useState<Task>(null);
   const [batchSize, setBatchSize] = useState(1);
+  const [compressionQuality, setCompressionQuality] = useState<CompressionQuality>('balanced');
   const [remoteReady, setRemoteReady] = useState(false);
   const [progress, setProgress] = useState(0);
   const [stage, setStage] = useState('');
@@ -87,6 +91,8 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
             originalBytes: item.size,
           }, {
             signal: abort.signal,
+            bitsPerSecond: VIDEO_COMPRESSION_QUALITY[compressionQuality].videoBitsPerSecond,
+            audioBitsPerSecond: VIDEO_COMPRESSION_QUALITY[compressionQuality].audioBitsPerSecond,
             onProgress: fraction => setProgress(Math.round(fraction * 100)),
             onChunk: chunk => writer.append(chunk),
           });
@@ -146,17 +152,6 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     }
   }
 
-  async function download(item: QueuedOpfsVideo) {
-    try {
-      const file = await getQueuedOpfsVideo(item.sourceKey);
-      const url = URL.createObjectURL(file);
-      const link = document.createElement('a');
-      link.href = url; link.download = item.name; link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch {
-      setError('No fue posible abrir la copia OPFS.');
-    }
-  }
 
   return <section className="hnOfflineVideoPilot" aria-label="Videos offline OPFS">
     <strong>Videos offline · OPFS</strong>
@@ -170,6 +165,11 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     <div><small>Comprimidos en este dispositivo: {queue.length} · Sincronizados en Drive secundario: {remote.length} · Pendientes de subir: {pending.length}</small></div>
     <div><small>Por comprimir: {nextVideos.length}{unsupportedNext ? ' · ' + unsupportedNext + ' no tienen tamaño válido.' : ''}</small></div>
     <div className="hnOfflineActions">
+      <label>Calidad: <select disabled={task !== null} value={compressionQuality} onChange={event => setCompressionQuality(event.target.value as CompressionQuality)}>
+        {Object.entries(VIDEO_COMPRESSION_QUALITY).map(([key, preset]) => (
+          <option key={key} value={key}>{preset.label}</option>
+        ))}
+      </select></label>
       <label>Videos por lote: <select disabled={task !== null} value={batchSize} onChange={event => setBatchSize(Number(event.target.value))}>
         <option value={1}>1</option><option value={3}>3</option><option value={10}>10</option>
       </select></label>
@@ -187,13 +187,8 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     {task && <div><small role="status">{stage} · {progress}%</small><progress max={100} value={progress} /></div>}
     {!task && stage && <div><small role="status">{stage}</small></div>}
     {error && <div><small role="alert">{error}</small></div>}
-    {queue.length > 0 && <div>
-      <strong>Copias comprimidas de este dispositivo</strong>
-      {queue.slice(-10).reverse().map(item => <div key={item.sourceKey}>
-        <small>{item.name} · {item.savedPercent}% de ahorro · {remoteKeys.has(item.sourceKey) || item.syncedAt ? 'Sincronizado' : 'Pendiente'}</small>
-        <button type="button" disabled={task !== null} onClick={() => { void download(item); }}>GUARDAR COPIA</button>
-      </div>)}
-    </div>}
+    <small>La calidad indicada es una estimación por minuto. El motor reduce los bits por segundo, no la resolución en píxeles. Las copias ya creadas conservan sus características.</small>
+
     <small>La reproducción offline de estos videos está disponible directamente en la galería al perder conexión. La compresión y sincronización permanecen aquí; se conservan originales y Smart Offline Sync.</small>
   </section>;
 }
