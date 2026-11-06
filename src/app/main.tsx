@@ -103,6 +103,16 @@ if ('serviceWorker' in navigator) {
         window.addEventListener('focus', update);
         document.addEventListener('visibilitychange', update);
         window.addEventListener('online', update);
+        // Keep these listeners through a back-forward cache suspension, but
+        // release them if the document really unloads. No orphaned observers.
+        const onPageHide = (event: PageTransitionEvent) => {
+          if (event.persisted) return;
+          window.removeEventListener('focus', update);
+          document.removeEventListener('visibilitychange', update);
+          window.removeEventListener('online', update);
+          window.removeEventListener('pagehide', onPageHide);
+        };
+        window.addEventListener('pagehide', onPageHide);
       })
       .catch(() => {});
   });
