@@ -94,7 +94,13 @@ export default function OfflineVideoProfilePilot() {
     <div className="hnOfflineVideoPilot" aria-label="Videos offline OPFS">
       <strong>Videos offline · OPFS</strong>
       <small>Prueba inicial con un video de tu teléfono (máximo 512 MB). Se guarda una copia privada; no se sube ni modifica el original.</small>
-      <input ref={input} type="file" accept="video/mp4,video/webm" disabled={busy} aria-label="Elegir video para guardar offline" />
+      <label className="hnOfflineVideoPicker">
+        <span>{busy ? 'PROCESANDO…' : 'SELECCIONAR VIDEO'}</span>
+        <input ref={input} type="file" accept="video/*" disabled={busy} aria-label="Seleccionar video de la galería" onChange={() => {
+          const chosen = input.current?.files?.[0];
+          if (chosen) setStatus(`Seleccionado: ${chosen.name} · ${(chosen.size / 1024 ** 2).toFixed(1)} MB`);
+        }} />
+      </label>
       <div className="hnOfflineActions">
         <button type="button" disabled={busy} onClick={() => void save()}>{busy ? 'PROCESANDO…' : 'GUARDAR VIDEO OFFLINE'}</button>
         {stored && <button type="button" className="secondary" disabled={busy} onClick={() => void remove()}>BORRAR VIDEO DE PRUEBA</button>}
