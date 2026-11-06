@@ -6,7 +6,8 @@ import {
 } from './video-compression';
 import {
   isOpfsAvailable, listQueuedOpfsVideos, createCompressedOpfsWriter,
-  type QueuedOpfsVideo,
+  listSkippedOpfsVideos, rememberIneffectiveOpfsCompression,
+  type QueuedOpfsVideo, type SkippedOpfsVideo,
 } from './opfs-video-local';
 import { listRemoteOpfsVideos, syncQueuedOpfsVideo, type RemoteOpfsVideo } from './opfs-video-transfer';
 
@@ -23,6 +24,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   const [linked, setLinked] = useState(false);
   const [account, setAccount] = useState('');
   const [queue, setQueue] = useState<QueuedOpfsVideo[]>([]);
+  const [skipped, setSkipped] = useState<SkippedOpfsVideo[]>([]);
   const [remote, setRemote] = useState<RemoteOpfsVideo[]>([]);
   const [task, setTask] = useState<Task>(null);
   const [batchSize, setBatchSize] = useState(1);
@@ -36,12 +38,20 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   const [error, setError] = useState('');
   const controller = useRef<AbortController | null>(null);
 
-  const videos = mediaItems.filter(item => item.mimeType.startsWith('video/') && !item.trashedAt);
+  // Avoid processing the same sourceKey twice if the catalog transiently
+  // presents duplicate rows. Separate vertical/horizontal keys stay distinct.
+  const videos = [...new Map(mediaItems
+    .filter(item => item.mimeType.startsWith('video/') && !item.trashedAt)
+    .map(item => [item.key, item] as const)).values()];
   const remoteKeys = new Set(remote.map(item => item.sourceKey));
   const queuedKeys = new Set(queue.map(item => item.sourceKey));
   const pending = queue.filter(item => !item.syncedAt && !remoteKeys.has(item.sourceKey));
   const nextVideos = videos.filter(item => !remoteKeys.has(item.key) && !queuedKeys.has(item.key));
-  const eligibleNext = nextVideos.filter(item => Number.isSafeInteger(item.size) && item.size > 0);
+  const ineffective = new Set(skipped.filter(row => row.quality === compressionQuality)
+    .map(row => row.sourceKey + ':' + row.originalSize));
+  const eligibleNext = nextVideos.filter(item => Number.isSafeInteger(item.size) && item.size > 0 &&
+    !ineffective.has(item.key + ':' + item.size));
+  const skippedNow = nextVideos.filter(item => ineffective.has(item.key + ':' + item.size));
   const unsupportedNext = nextVideos.length - eligibleNext.length;
 
   async function refreshQuota() {
@@ -67,7 +77,9 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
 
   async function refresh() {
     // Offline viewing must never depend on the secondary Google API being online.
-    setQueue(await listQueuedOpfsVideos());
+    const [local, failures] = await Promise.all([listQueuedOpfsVideos(), listSkippedOpfsVideos()]);
+    setQueue(local);
+    setSkipped(failures);
     try {
       const secondary = await listRemoteOpfsVideos();
       setRemote(secondary);
@@ -157,6 +169,19 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
           failed += 1;
           const reason = cause instanceof Error ? cause.message : 'Formato o reproducción incompatible.';
           if (!firstFailure) firstFailure = item.name + ': ' + reason;
+          if (/^El resultado no ahorra espacio\b/i.test(reason)) {
+            // Skip this source on future batches with the SAME size/quality.
+            // Changing compression quality permits an explicit new attempt.
+            try {
+              await rememberIneffectiveOpfsCompression({
+                sourceKey: item.key, name: item.name,
+                originalSize: item.size, quality: compressionQuality,
+              });
+              setSkipped(await listSkippedOpfsVideos());
+            } catch {
+              setError('No se pudo guardar el historial de videos sin ahorro en OPFS.');
+            }
+          }
           // A single incompatible/corrupt video cannot silently end the
           // selected 3- or 10-video batch. Continue with the NEXT video.
           setStage('Omitido incompatible · ' + item.name + ' · continuando con el siguiente.');
@@ -275,7 +300,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
         ? 'No se pudo consultar el espacio. Toca Actualizar.' : 'Esperando información de almacenamiento…'}</small>}
     </div>}
     <div><small>Comprimidos en este dispositivo: {queue.length} · Sincronizados en Drive secundario: {remote.length} · Pendientes de subir: {pending.length}</small></div>
-    <div><small>Por comprimir: {nextVideos.length}{unsupportedNext ? ' · ' + unsupportedNext + ' no tienen tamaño válido.' : ''}</small></div>
+    <div><small>Por comprimir: {eligibleNext.length}{skippedNow.length ? ' · ' + skippedNow.length + ' omitidos sin ahorro con esta calidad' : ''}{unsupportedNext ? ' · ' + unsupportedNext + ' sin tamaño válido' : ''}</small></div>
     <div className="hnOfflineActions">
       <label>Calidad: <select disabled={task !== null} value={compressionQuality} onChange={event => setCompressionQuality(event.target.value as CompressionQuality)}>
         {Object.entries(VIDEO_COMPRESSION_QUALITY).map(([key, preset]) => (
