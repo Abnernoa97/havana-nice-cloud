@@ -26,14 +26,14 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 |---|---|---:|---|
 | 01–10 | Auditoría de código y documentación | **10/10** | Sin cambios de runtime |
 | 11–20 | OPFS aislado; Safari y teléfonos pendientes | **4/10** | Pruebas reales Chromium en CI, sin publicar |
-| 21–30 | Arquitectura de archivos y recibos | **2/10** | Contratos aislados; sin publicar |
+| 21–30 | Arquitectura de archivos y recibos | **4/10** | Contratos OPFS aislados; sin publicar |
 | 31–40 | Descarga por fragmentos | 0/10 | Sin publicar |
 | 41–50 | Reproducción offline y portadas | 0/10 | Sin publicar |
 | 51–60 | Cuota, seguridad y limpieza | 0/10 | Sin publicar |
 | 61–70 | Interfaz y experiencia | 0/10 | Sin publicar |
 | 71–80 | QA, costos y entrega | 0/10 | Sin publicar |
 
-**Avance total: 16/80.** Puntos 01–10 = auditoría; 11 = diagnóstico; **13–15 = archivo temporal OPFS real creado, leído íntegro y eliminado en Chromium de CI**. Web Worker Chrome aprobado parcialmente para el punto 16; Safari y teléfonos pendientes. **Videos reales: sin descarga ni reproducción offline implementadas.**
+**Avance total: 18/80.** Puntos 01–10 = auditoría; 11 = diagnóstico; **13–15 = archivo temporal OPFS real creado, leído íntegro y eliminado en Chromium de CI**. Web Worker Chrome aprobado parcialmente para el punto 16; Safari y teléfonos pendientes. **Videos reales: sin descarga ni reproducción offline implementadas.**
 
 ## 01 · Auditoría técnica de la base actual (COMPROBADA)
 
@@ -67,8 +67,8 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 - [x] **22.** Definir interfaz común de presupuesto de espacio entre fotos Cache Storage y videos OPFS. `video-budget.ts`: límites configurables y cuota de origen, fotos verificadas, videos completos y parciales, reserva para el navegador; `tests/offline-video-budget-contract.test.mjs`. **Contrato puro, no integración de runtime.**
 - [ ] **23.** Guardar metadatos mínimos de video en el IndexedDB privado existente, sin poner blobs grandes en IDB.
 - [ ] **24.** Vincular cada archivo local a identificador de cuenta, media key y versión remota.
-- [ ] **25.** Definir nombre de archivo OPFS opaco/seguro y evitar almacenar correos, tokens o nombres reales en rutas.
-- [ ] **26.** Separar estados `pending`, `partial`, `verified`, `failed` y `evicted` con significado estricto.
+- [x] **25.** Definir nombre OPFS opaco/seguro: `video-record.ts` calcula SHA-256 de tupla serializada (cuenta, media key, versión); archivos `.part` y `.ready` dentro de `hn-video-private-v1`. Tests verifican opacidad, unicidad por cuenta/versión e inexistencia de nombres/correos en la ruta. **No se ha creado todavía un archivo de video real.**
+- [x] **26.** Separar estados `pending`, `partial`, `verified`, `failed` y `evicted` mediante contrato probado en `video-record.ts`. `verified` exige tamaño físico exacto, versión correcta y `fullReadbackVerified:true`; progreso parcial no puede convertirse en completado por mostrar 100 % en UI. Pruebas automatizadas aprobadas.
 - [ ] **27.** Definir archivo temporal y confirmación final atómica solo tras verificarse todos los bytes.
 - [ ] **28.** Definir registro durable de fragmentos y puntos seguros para reanudar después de cerrar la PWA.
 - [ ] **29.** Evitar copias repetidas del mismo video y limpiar versiones antiguas solo tras confirmación de una nueva.
@@ -173,6 +173,13 @@ Orquestador único de Smart Offline Sync
 | Safari | WebKit [File System/OPFS](https://webkit.org/blog/12257/the-file-system-access-api-with-origin-private-file-system/) y [políticas de cuota](https://webkit.org/blog/14403/updates-to-storage-policy/) |
 | Descarga parcial y validación | MDN [HTTP Range](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests) · [206](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/206) |
 | Presupuesto común de almacenamiento | MDN [cuotas y eliminación](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria) |
+
+## Contratos de identidad y progreso de video — nuevos puntos 25–26
+
+- [GitHub CI 42151383749](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42151383749): **2/2 SUCCESS**, incluyendo `tests/offline-video-record.test.mjs`, TypeScript y pruebas de producción existentes.
+- La identidad de una futura copia se define por **identificador de cuenta + clave de medio + versión de Drive**. Se usa solo como entrada a un SHA-256 para crear nombres OPFS opacos; el registro del futuro IndexedDB podrá conservar las referencias internas, pero nunca tokens ni nombres originales en las rutas.
+- Los estados de la descarga están definidos con pruebas de transiciones válidas y prueba física obligatoria para `verified`. **No** hay video descargado, recibos reales persistidos ni reproductor modificado.
+- **24 permanece pendiente:** todavía no existe el vínculo durable del archivo local REAL con su registro autenticado; solo está diseñado y probado su contrato de identidad. También quedan pendientes 23 y 27–30 hasta escribir datos reales de forma segura.
 
 ## Evidencia adicional — contrato compartido de almacenamiento
 
