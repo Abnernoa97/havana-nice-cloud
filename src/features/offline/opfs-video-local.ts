@@ -119,6 +119,35 @@ export async function listQueuedOpfsVideos(): Promise<QueuedOpfsVideo[]> {
   return Object.values(index).filter(item => item && validKey(item.sourceKey))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
+/**
+ * Verify local OPFS files for the device sync counter. The remote inventory
+ * is shared; these checked keys describe only physically playable copies
+ * available on THIS phone. This function reads but never changes OPFS.
+ */
+export async function listPlayableOpfsVideoKeys(): Promise<string[]> {
+  const root = await directory();
+  const index = await readIndex(root);
+  const playable: string[] = [];
+  for (const entry of Object.values(index)) {
+    if (!entry || !validKey(entry.sourceKey) ||
+        !entry.mimeType.startsWith('video/webm') ||
+        !Number.isSafeInteger(entry.compressedSize) || entry.compressedSize <= 4) continue;
+    try {
+      const handle = await root.getFileHandle(fileName(entry.sourceKey));
+      const file = await handle.getFile();
+      if (file.size !== entry.compressedSize) continue;
+      const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+      if (head[0] === 0x1a && head[1] === 0x45 &&
+          head[2] === 0xdf && head[3] === 0xa3) {
+        playable.push(entry.sourceKey);
+      }
+    } catch {
+      // File eviction or interrupted copy: do not claim offline availability.
+    }
+  }
+  return playable;
+}
+
 export async function getQueuedOpfsVideo(sourceKey: string): Promise<File> {
   const root = await directory();
   const handle = await root.getFileHandle(fileName(sourceKey));
