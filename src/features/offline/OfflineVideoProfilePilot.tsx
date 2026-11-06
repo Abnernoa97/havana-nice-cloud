@@ -160,10 +160,16 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
           // A single incompatible/corrupt video cannot silently end the
           // selected 3- or 10-video batch. Continue with the NEXT video.
           setStage('Omitido incompatible · ' + item.name + ' · continuando con el siguiente.');
-          // A shared storage or connection failure is not an individual
-          // bad video; do not continue into more source requests.
-          if (/espacio|almacenamiento|storage|quota|sin conexión|network|401|403/i.test(reason) ||
-              !navigator.onLine) break;
+          // Only stop on a REAL shared storage, network or auth failure.
+          // "El resultado no ahorra espacio" means ineffective compression,
+          // NOT "out of storage": skip that individual video and continue.
+          const sharedFailure = /^(?:Espacio compartido insuficiente|OPFS detuvo la compresión)/i.test(reason) ||
+            /\b(?:QuotaExceededError|NetworkError|NotAllowedError|storage quota exceeded|failed to fetch|network request failed)\b/i.test(reason) ||
+            /(?:HTTP|status|error)[_ :]*(?:401|403)\b/i.test(reason);
+          if (sharedFailure || !navigator.onLine) {
+            setStage('Lote pausado por falta de conexión, permisos o almacenamiento compartido.');
+            break;
+          }
         } finally {
           if (!saved && writer) await writer.abort().catch(() => {});
         }
