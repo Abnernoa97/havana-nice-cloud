@@ -1,0 +1,280 @@
+/**
+ * Secondary video storage API. This module must never write to the primary
+ * catalog or use the primary Google account. All writes use a separate DO key.
+ */
+export interface OpfsVideoRecord {
+  sourceKey: string;
+  remoteId: string;
+  name: string;
+  mimeType: string;
+  originalSize: number;
+  compressedSize: number;
+  accountEmail: string;
+  storedAt: string;
+}
+
+export interface OpfsUpload {
+  key: string;
+  sessionUrl: string;
+  accountId: string;
+  accountEmail: string;
+  accountDisplayName: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+  opfsSourceKey?: string;
+  opfsOriginalSize?: number;
+  remoteId?: string;
+  remoteName?: string;
+  remoteSize?: number;
+  remoteMimeType?: string;
+}
+
+interface SecondaryAccount {
+  id: string;
+  email: string;
+  displayName: string;
+  refreshToken: string;
+}
+export interface OpfsVideoStore {
+  listStoredGoogleAccounts(): Promise<SecondaryAccount[]>;
+  getOpfsVideo(sourceKey: string): Promise<OpfsVideoRecord | null>;
+  listOpfsVideos(): Promise<OpfsVideoRecord[]>;
+  putOpfsVideo(record: OpfsVideoRecord): Promise<void>;
+  getUploadSession(key: string): Promise<OpfsUpload | null>;
+  registerUploadSession(upload: OpfsUpload): Promise<void>;
+  deleteUploadSession(key: string): Promise<void>;
+}
+export interface OpfsVideoServices {
+  accessToken(refreshToken: string): Promise<string>;
+  initiateUpload(token: string, name: string, mime: string, size: number): Promise<string>;
+  quota(token: string): Promise<{ storageQuota?: { usage?: string; limit?: string } }>;
+  metadata(token: string, id: string): Promise<{ size?: string; name?: string; mimeType?: string }>;
+  sourceAllowed(sourceKey: string): Promise<boolean>;
+}
+const BLOCK_BYTES = 4 * 1024 * 1024;
+const RESERVE_BYTES = 64 * 1024 * 1024;
+function reply(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' },
+  });
+}
+async function connected(store: OpfsVideoStore): Promise<SecondaryAccount | null> {
+  const accounts = await store.listStoredGoogleAccounts();
+  return accounts.length === 1 ? accounts[0] : null;
+}
+function isValidSource(key: string): boolean {
+  return /^[a-zA-Z0-9_:\-.]{1,160}$/.test(key);
+}
+async function completeUpload(
+  store: OpfsVideoStore, services: OpfsVideoServices, account: SecondaryAccount,
+  upload: OpfsUpload, googleFile: { id?: string; size?: string; name?: string; mimeType?: string },
+): Promise<Response> {
+  if (!upload.opfsSourceKey || !googleFile.id) return reply({ error: 'invalid_opfs_completion' }, 502);
+  const token = await services.accessToken(account.refreshToken);
+  const metadata = await services.metadata(token, googleFile.id);
+  if (Number(metadata.size) !== upload.size) return reply({ error: 'remote_size_mismatch' }, 502);
+  // Persist recovery information before recording final success. A retried
+  // request can finalize the same Google file without uploading it again.
+  await store.registerUploadSession({
+    ...upload, remoteId: googleFile.id, remoteName: metadata.name || upload.fileName,
+    remoteMimeType: metadata.mimeType || upload.mimeType, remoteSize: upload.size,
+  });
+  const record: OpfsVideoRecord = {
+    sourceKey: upload.opfsSourceKey,
+    remoteId: googleFile.id,
+    name: metadata.name || upload.fileName,
+    mimeType: metadata.mimeType || upload.mimeType,
+    originalSize: upload.opfsOriginalSize || 0,
+    compressedSize: upload.size,
+    accountEmail: account.email,
+    storedAt: new Date().toISOString(),
+  };
+  await store.putOpfsVideo(record);
+  await store.deleteUploadSession(upload.key);
+  return reply({ complete: true, record });
+}
+
+export async function handleOpfsVideoRequest(
+  request: Request, url: URL, store: OpfsVideoStore, services: OpfsVideoServices,
+): Promise<Response | null> {
+  if (!url.pathname.startsWith('/api/opfs/video/')) return null;
+  // Cookies authenticate each request in the parent Worker. Also reject
+  // cross-origin POSTs to protect upload state from cross-site requests.
+  if (request.method !== 'GET' && request.headers.get('origin') &&
+      request.headers.get('origin') !== url.origin) return reply({ error: 'invalid_origin' }, 403);
+
+  if (url.pathname === '/api/opfs/video/list' && request.method === 'GET') {
+    return reply({ videos: await store.listOpfsVideos() });
+  }
+
+  if (url.pathname === '/api/opfs/video/upload/session' && request.method === 'POST') {
+    const body = await request.json().catch(() => null) as {
+      sourceKey?: string; name?: string; size?: number; type?: string; originalSize?: number;
+    } | null;
+    const sourceKey = body?.sourceKey?.trim() || '';
+    const name = body?.name?.trim() || '';
+    const type = body?.type?.trim() || '';
+    const size = Number(body?.size);
+    const originalSize = Number(body?.originalSize);
+    if (!isValidSource(sourceKey) || !name || name.length > 220 ||
+        !type.startsWith('video/webm') || !Number.isSafeInteger(size) || size <= 0 ||
+        !Number.isSafeInteger(originalSize) || originalSize <= size) {
+      return reply({ error: 'invalid_compressed_video' }, 400);
+    }
+    if (!await services.sourceAllowed(sourceKey)) return reply({ error: 'source_video_not_found' }, 404);
+    const existing = await store.getOpfsVideo(sourceKey);
+    if (existing) return reply({ alreadySynced: true, record: existing });
+    const account = await connected(store);
+    if (!account) return reply({ error: 'secondary_account_not_connected' }, 409);
+
+    try {
+      const token = await services.accessToken(account.refreshToken);
+      const info = await services.quota(token);
+      const limit = Number(info.storageQuota?.limit);
+      const usage = Number(info.storageQuota?.usage);
+      if (!Number.isFinite(limit) || limit <= 0 || !Number.isFinite(usage) || usage < 0) {
+        return reply({ error: 'secondary_quota_unavailable' }, 503);
+      }
+      if (limit - usage < size + RESERVE_BYTES) {
+        return reply({ error: 'secondary_drive_space_insufficient', freeBytes: Math.max(0, limit - usage) }, 413);
+      }
+      const sessionUrl = await services.initiateUpload(token, name, type, size);
+      const upload: OpfsUpload = {
+        key: crypto.randomUUID(), sessionUrl, accountId: account.id,
+        accountEmail: account.email, accountDisplayName: account.displayName,
+        fileName: name, mimeType: type, size, opfsSourceKey: sourceKey,
+        opfsOriginalSize: originalSize, createdAt: new Date().toISOString(),
+      };
+      await store.registerUploadSession(upload);
+      return reply({ uploadKey: upload.key, chunkSize: BLOCK_BYTES, nextOffset: 0 }, 201);
+    } catch (error) {
+      console.error('OPFS secondary upload session failed', error);
+      return reply({ error: 'secondary_upload_session_failed' }, 502);
+    }
+  }
+
+  if (url.pathname === '/api/opfs/video/upload/state' && request.method === 'GET') {
+    const key = url.searchParams.get('uploadKey') || '';
+    if (!isValidSource(key)) return reply({ error: 'invalid_upload_key' }, 400);
+    const upload = await store.getUploadSession(key);
+    if (!upload?.opfsSourceKey) return reply({ error: 'upload_session_not_found' }, 404);
+    const account = await connected(store);
+    if (!account || account.id !== upload.accountId) return reply({ error: 'secondary_account_changed' }, 409);
+    if (upload.remoteId) {
+      return completeUpload(store, services, account, upload, { id: upload.remoteId });
+    }
+    try {
+      const response = await fetch(upload.sessionUrl, {
+        method: 'PUT', redirect: 'manual',
+        headers: { 'content-length': '0', 'content-range': 'bytes */' + upload.size },
+      });
+      if (response.status === 308) {
+        const range = response.headers.get('range');
+        const match = range?.match(/^bytes=0-(\d+)$/i);
+        const nextOffset = match ? Number(match[1]) + 1 : 0;
+        const nextUrl = response.headers.get('location');
+        if (nextUrl && nextUrl !== upload.sessionUrl) {
+          await store.registerUploadSession({ ...upload, sessionUrl: nextUrl });
+        }
+        return reply({ complete: false, nextOffset });
+      }
+      if (response.ok) {
+        const file = await response.json() as { id?: string; size?: string };
+        return completeUpload(store, services, account, upload, file);
+      }
+      if (response.status === 404 || response.status === 410) {
+        return reply({ error: 'upload_session_expired' }, 410);
+      }
+      return reply({ error: 'google_upload_status_failed', status: response.status }, 502);
+    } catch (error) {
+      console.error('OPFS upload resume check failed', error);
+      return reply({ error: 'secondary_upload_status_failed' }, 502);
+    }
+  }
+
+  if (url.pathname === '/api/opfs/video/upload/chunk' && request.method === 'POST') {
+    const key = request.headers.get('x-upload-key') || '';
+    const start = Number(request.headers.get('x-upload-start'));
+    if (!isValidSource(key) || !Number.isSafeInteger(start) || start < 0) {
+      return reply({ error: 'invalid_upload_chunk' }, 400);
+    }
+    const upload = await store.getUploadSession(key);
+    if (!upload?.opfsSourceKey) return reply({ error: 'upload_session_not_found' }, 404);
+    const account = await connected(store);
+    if (!account || account.id !== upload.accountId) return reply({ error: 'secondary_account_changed' }, 409);
+    if (upload.remoteId) return completeUpload(store, services, account, upload, { id: upload.remoteId });
+    if (Number(request.headers.get('content-length')) > BLOCK_BYTES) return reply({ error: 'chunk_too_large' }, 413);
+    const chunk = await request.arrayBuffer();
+    if (!chunk.byteLength || chunk.byteLength > BLOCK_BYTES || start + chunk.byteLength > upload.size ||
+        (start + chunk.byteLength < upload.size && chunk.byteLength % (256 * 1024) !== 0)) {
+      return reply({ error: 'invalid_chunk_size' }, 400);
+    }
+    try {
+      const response = await fetch(upload.sessionUrl, {
+        method: 'PUT', redirect: 'manual',
+        headers: {
+          'content-type': upload.mimeType,
+          'content-length': String(chunk.byteLength),
+          'content-range': 'bytes ' + start + '-' + (start + chunk.byteLength - 1) + '/' + upload.size,
+        },
+        body: chunk,
+      });
+      if (response.status === 308) {
+        const range = response.headers.get('range');
+        const match = range?.match(/^bytes=0-(\d+)$/i);
+        const nextOffset = match ? Number(match[1]) + 1 : 0;
+        const nextUrl = response.headers.get('location');
+        if (nextUrl && nextUrl !== upload.sessionUrl) {
+          await store.registerUploadSession({ ...upload, sessionUrl: nextUrl });
+        }
+        return reply({ complete: false, nextOffset });
+      }
+      if (response.ok) {
+        const file = await response.json() as { id?: string; size?: string; name?: string };
+        return completeUpload(store, services, account, upload, file);
+      }
+      console.error('Secondary Drive rejected upload chunk', response.status);
+      return reply({ error: 'secondary_chunk_failed', status: response.status }, 502);
+    } catch (error) {
+      console.error('Secondary Drive chunk proxy failed', error);
+      return reply({ error: 'secondary_chunk_failed' }, 502);
+    }
+  }
+
+  const downloadMatch = url.pathname.match(/^\/api\/opfs\/video\/([^/]+)\/content$/);
+  if (downloadMatch && request.method === 'GET') {
+    const sourceKey = decodeURIComponent(downloadMatch[1]);
+    if (!isValidSource(sourceKey)) return reply({ error: 'invalid_source_key' }, 400);
+    const record = await store.getOpfsVideo(sourceKey);
+    if (!record) return reply({ error: 'compressed_video_not_found' }, 404);
+    const account = await connected(store);
+    if (!account || account.email !== record.accountEmail) return reply({ error: 'secondary_account_changed' }, 409);
+    try {
+      const token = await services.accessToken(account.refreshToken);
+      const headers = new Headers({ authorization: 'Bearer ' + token });
+      const range = request.headers.get('range');
+      if (range) headers.set('range', range);
+      const response = await fetch(
+        'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(record.remoteId) + '?alt=media',
+        { headers },
+      );
+      if (!response.ok || !response.body) return reply({ error: 'secondary_video_download_failed' }, 502);
+      const out = new Headers({
+        'content-type': record.mimeType, 'cache-control': 'private, no-store',
+        'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff',
+      });
+      for (const name of ['content-range', 'content-length']) {
+        const value = response.headers.get(name);
+        if (value) out.set(name, value);
+      }
+      return new Response(response.body, { status: response.status, headers: out });
+    } catch (error) {
+      console.error('Secondary Drive video download failed', error);
+      return reply({ error: 'secondary_video_download_failed' }, 502);
+    }
+  }
+  return reply({ error: 'opfs_endpoint_not_found' }, 404);
+}
