@@ -72,6 +72,34 @@ export async function getQueuedOpfsVideo(sourceKey: string): Promise<File> {
   const handle = await root.getFileHandle(fileName(sourceKey));
   return handle.getFile();
 }
+/**
+ * Read-only lookup for the existing gallery. A cached copy is usable only if
+ * its video-only OPFS index, physical file size and WebM signature agree.
+ *
+ * This NEVER creates, deletes or updates a local file. Missing or evicted
+ * copies simply return null and leave the original gallery path untouched.
+ */
+export async function findPlayableOpfsVideo(sourceKey: string): Promise<File | null> {
+  if (!isOpfsAvailable() || !validKey(sourceKey)) return null;
+  try {
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle(DIR);
+    const index = await readIndex(folder);
+    const entry = index[sourceKey];
+    if (!entry || !entry.mimeType.startsWith('video/webm') ||
+        !Number.isSafeInteger(entry.compressedSize) || entry.compressedSize <= 4) return null;
+    const handle = await folder.getFileHandle(fileName(sourceKey));
+    const file = await handle.getFile();
+    if (file.size !== entry.compressedSize) return null;
+    const header = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    if (header[0] !== 0x1a || header[1] !== 0x45 ||
+        header[2] !== 0xdf || header[3] !== 0xa3) return null;
+    return file;
+  } catch {
+    return null;
+  }
+}
+
 export async function patchQueuedOpfsVideo(
   sourceKey: string,
   update: Partial<Omit<QueuedOpfsVideo, 'sourceKey' | 'compressedSize' | 'originalSize'>>,
