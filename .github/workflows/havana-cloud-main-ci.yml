@@ -86,6 +86,8 @@ jobs:
         run: node scripts/react-performance-budget.mjs
       - name: Chromium PWA public pages and login shell smoke (local synthetic server, NO DEPLOY)
         run: node scripts/react-pwa-browser-smoke.mjs
+      - name: Isolated real Chromium OPFS temporary-file smoke (LOCALHOST ONLY, NO DEPLOY)
+        run: node scripts/opfs-browser-qa.mjs
       - name: Chromium synthetic authorized gallery, view modes, search and viewer navigation (NO DEPLOY)
         env:
           HNC_CAPTURE_REACT_GALLERY_SCREENSHOTS: '1'
