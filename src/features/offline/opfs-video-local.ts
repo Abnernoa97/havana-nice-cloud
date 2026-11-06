@@ -72,38 +72,6 @@ export async function getQueuedOpfsVideo(sourceKey: string): Promise<File> {
   const handle = await root.getFileHandle(fileName(sourceKey));
   return handle.getFile();
 }
-export async function queueCompressedOpfsVideo(
-  record: Omit<QueuedOpfsVideo, 'createdAt' | 'uploadKey' | 'nextOffset' | 'syncedAt' | 'remoteId'>,
-  blob: Blob,
-): Promise<QueuedOpfsVideo> {
-  if (!validKey(record.sourceKey) || !blob.size || blob.size !== record.compressedSize ||
-      !record.mimeType.startsWith('video/webm') || record.originalSize <= blob.size) {
-    throw new Error('La copia comprimida no pasó las verificaciones.');
-  }
-  const root = await directory();
-  const index = await readIndex(root);
-  if (index[record.sourceKey]?.syncedAt) throw new Error('El video ya se encuentra sincronizado.');
-  const quota = await navigator.storage.estimate().catch(() => null);
-  if (quota?.quota != null && quota.usage != null &&
-      quota.quota - quota.usage < blob.size + SHARED_ORIGIN_RESERVE_BYTES) {
-    throw new Error('Espacio local insuficiente para guardar la copia comprimida.');
-  }
-  const handle = await root.getFileHandle(fileName(record.sourceKey), { create: true });
-  const writable = await handle.createWritable();
-  try {
-    await writable.write(blob);
-    await writable.close();
-  } catch (error) {
-    await writable.abort().catch(() => {});
-    throw error;
-  }
-  const next: QueuedOpfsVideo = {
-    ...record, createdAt: new Date().toISOString(),
-  };
-  index[record.sourceKey] = next;
-  await writeIndex(root, index);
-  return next;
-}
 export async function patchQueuedOpfsVideo(
   sourceKey: string,
   update: Partial<Omit<QueuedOpfsVideo, 'sourceKey' | 'compressedSize' | 'originalSize'>>,
