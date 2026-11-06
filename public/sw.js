@@ -3,7 +3,8 @@
  * Photo derivatives enter the private cache ONLY through Smart Offline Sync.
  * Never cache /api/auth, /api/bootstrap, originals or video streams.
  */
-const SHELL = 'hn-cloud-shell-v1';
+// New shell namespace revalidates the HTML and its hashed assets without touching OPFS or photos.
+const SHELL = 'hn-cloud-shell-v2';
 const PHOTOS = 'hn-cloud-private-photos-v1';
 const APP_FALLBACK = '/';
 
@@ -100,7 +101,9 @@ self.addEventListener('fetch', event => {
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
       try {
-        const response = await fetch(req);
+        // Never show a stale PWA document while online. The verified shell below
+        // remains the only offline fallback if this network navigation fails.
+        const response = await fetch(new Request(req, { cache: 'no-store' }));
         if (response.ok && url.pathname === '/') {
           // Do not delay visible navigation; prepare its offline shell in the
           // existing SW lifecycle. A failed asset fetch preserves old HTML.
