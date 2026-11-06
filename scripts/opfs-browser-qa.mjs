@@ -33,6 +33,11 @@ const server=createServer((req,res)=>{
   } else if(path==='/probe.js') {
     res.writeHead(200,{'content-type':'text/javascript; charset=utf-8','cache-control':'no-store'});
     res.end(compiled);
+  } else if(path==='/favicon.ico') {
+    // Chrome may request its conventional favicon without any app code.
+    // It is not an API, video or private asset request.
+    res.writeHead(204,{'cache-control':'no-store'});
+    res.end();
   } else {
     unexpected.push(path);
     res.writeHead(404);
