@@ -1,6 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction, UIEventHandler } from 'react';
 import type { LocalThumbnailPermission, MediaRecord } from '../../services/media-types';
 import ViewerPhotoSurface from './ViewerPhotoSurface';
+import type { OfflineVideoPlayback } from '../offline/useOpfsGalleryPlayback';
 
 interface ViewerMediaCarouselProps {
   carouselRef: RefObject<HTMLDivElement | null>;
@@ -12,6 +13,7 @@ interface ViewerMediaCarouselProps {
   windowCenter: number;
   playing: boolean;
   offlineMode: boolean;
+  offlineVideo: OfflineVideoPlayback | null;
   localMode: LocalThumbnailPermission;
   authenticatedCatalog: Map<string, MediaRecord> | null;
   probeMessage: { key: string; message: string } | null;
@@ -36,7 +38,7 @@ interface ViewerMediaCarouselProps {
  */
 export default function ViewerMediaCarousel({
   carouselRef, zoom, items, index, windowStart, windowEnd, windowCenter,
-  playing, offlineMode, localMode, authenticatedCatalog, probeMessage,
+  playing, offlineMode, offlineVideo, localMode, authenticatedCatalog, probeMessage,
   onScroll, onVideoRef, onToggleVideo, onVideoMetadata, onVideoError,
   onVideoCanPlay, onVideoTimeUpdate, onVideoPlay, onVideoPlaying,
   onVideoPause, onVideoEnded, showWebProbe, onPhotoZoomChange, onControlsVisible,
@@ -55,6 +57,10 @@ export default function ViewerMediaCarousel({
         const isVideo = item.mimeType.startsWith('video/');
         const isActive = slideIndex === index;
         const isNear = Math.abs(slideIndex - index) <= 1 || Math.abs(slideIndex - windowCenter) <= 1;
+        const localVideo = isActive && offlineVideo?.key === item.key ? offlineVideo : null;
+        const activeVideoSrc = localVideo?.loading
+          ? undefined
+          : localVideo?.url || `/api/media/${encodeURIComponent(item.key)}/content`;
         return (
           <section className="mediaViewerSlide" key={item.key} aria-label={item.name}>
             {isVideo ? isNear ? (
@@ -69,7 +75,7 @@ export default function ViewerMediaCarousel({
                   <video
                     ref={(node) => onVideoRef(item.key, node)}
                     className="viewerVideo"
-                    src={`/api/media/${encodeURIComponent(item.key)}/content`}
+                    src={activeVideoSrc}
                     poster={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
                     preload="auto"
                     playsInline
@@ -88,6 +94,14 @@ export default function ViewerMediaCarousel({
                     src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
                     alt="" aria-hidden="true" decoding="async" draggable={false} />
                 )}
+                {isActive && localVideo?.found && <small role="status" style={{
+                  position:'absolute',top:12,right:12,zIndex:5,padding:'5px 9px',
+                  borderRadius:8,background:'rgba(0,0,0,.72)',color:'#fff',fontSize:12,
+                }}>VIDEO OFFLINE · OPFS</small>}
+                {isActive && localVideo?.loading && <small role="status" style={{
+                  position:'absolute',top:12,left:12,zIndex:5,padding:'5px 9px',
+                  borderRadius:8,background:'rgba(0,0,0,.72)',color:'#fff',fontSize:12,
+                }}>Preparando copia offline…</small>}
                 {isActive && showWebProbe(item) && (
                   <small role="status" aria-live="polite" style={{position:'absolute',top:14,left:12,right:12,zIndex:5,padding:'8px 10px',borderRadius:8,background:'rgba(0,0,0,.78)',color:'#fff',fontSize:12,lineHeight:1.35}}>
                     {probeMessage?.key === item.key ? probeMessage.message : 'Prueba de reproducción web (solo este video).'}
