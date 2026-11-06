@@ -19,8 +19,16 @@ export interface VideoStreamSource {
   mimeType: string;
   originalBytes: number;
 }
+export const VIDEO_COMPRESSION_QUALITY = {
+  light: { label: 'Ligera · ~10 MB/min', videoBitsPerSecond: 1_200_000, audioBitsPerSecond: 128_000 },
+  balanced: { label: 'Equilibrada · ~18 MB/min', videoBitsPerSecond: 2_200_000, audioBitsPerSecond: 128_000 },
+  high: { label: 'Alta · ~28 MB/min', videoBitsPerSecond: 3_600_000, audioBitsPerSecond: 160_000 },
+} as const;
+export type CompressionQuality = keyof typeof VIDEO_COMPRESSION_QUALITY;
+
 export interface CompressionOptions {
   bitsPerSecond?: number;
+  audioBitsPerSecond?: number;
   signal?: AbortSignal;
   onProgress?: (fraction: number) => void;
 }
@@ -95,7 +103,11 @@ export async function compressVideoFromUrl(
       throw new Error('No se pudo capturar la pista de video para compresión.');
     }
     const requestedBitrate = options.bitsPerSecond ?? 1_200_000;
-    recorder = new MediaRecorder(videoStream, { mimeType, videoBitsPerSecond: requestedBitrate });
+    recorder = new MediaRecorder(videoStream, {
+      mimeType,
+      videoBitsPerSecond: requestedBitrate,
+      audioBitsPerSecond: options.audioBitsPerSecond ?? 128_000,
+    });
     const finished = new Promise<void>(resolve => {
       recorder!.ondataavailable = event => {
         if (!event.data.size) return;
