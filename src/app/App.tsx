@@ -94,6 +94,8 @@ import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldA
 import { saveAiVisualCache, type AiVisualFingerprint } from '../features/ai/fingerprint-cache';
 import { canStartAutomaticOfflineSync } from '../features/offline/coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from '../features/media/native-video-cache-recovery';
+import { findPlayableOpfsVideo } from '../features/offline/opfs-video-local';
+import useOpfsGalleryPlayback from '../features/offline/useOpfsGalleryPlayback';
 import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from '../features/media/video-web-probe';
 import { observeGalleryMediaResources } from '../services/gallery-resource-telemetry';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from '../services/cloud-diagnostics';
@@ -1717,6 +1719,12 @@ export default function App() {
     folderDragging: Boolean(folderDragVisual),
   });
   const viewerMedia = viewerIndex !== null ? (visibleMedia[viewerIndex] ?? null) : null;
+  // OPFS is consulted only for the active gallery video when there is no internet.
+  // The normal Google Drive source and native Android route remain unchanged online.
+  const offlineVideoPlayback = useOpfsGalleryPlayback(
+    viewerMedia?.mimeType.startsWith('video/') ? viewerMedia.key : null,
+    offlineMode || navigator.onLine === false,
+  );
   // Counts actual viewer transitions, independent of which tile opened it.
   useEffect(() => {
     if (!viewerMedia) return;
@@ -3515,7 +3523,7 @@ export default function App() {
     setCurrentFolderKey(null);
   }
 
-  function openGalleryMedia(item: MediaRecord) {
+  async function openGalleryMedia(item: MediaRecord) {
     const isVideo = item.mimeType.startsWith('video/');
 
                   if (suppressMediaClickRef.current === item.key) {
@@ -3530,8 +3538,17 @@ export default function App() {
 
                   setActionMedia(null);
 
+                  // Android Media3 cannot open a browser-owned OPFS blob URL.
+                  // Only an actually verified cached video takes the existing
+                  // web gallery viewer while offline; all other native paths
+                  // and online playback retain their existing behavior.
+                  const noConnectionForVideo = offlineMode || navigator.onLine === false;
+                  const useOpfsWebViewer = isVideo && noConnectionForVideo &&
+                    Boolean(window.HavanaNativeMedia?.isAvailable?.()) &&
+                    Boolean(await findPlayableOpfsVideo(item.key));
+
                   if (isVideo && window.HavanaNativeMedia?.isAvailable?.() &&
-                      !shouldProbeWithExistingWebViewer(item, true)) {
+                      !useOpfsWebViewer && !shouldProbeWithExistingWebViewer(item, true)) {
                     const videos = visibleMedia.filter((entry) => entry.mimeType.startsWith('video/'));
                     const nativeIndex = videos.findIndex((entry) => entry.key === item.key);
 
@@ -3983,6 +4000,7 @@ export default function App() {
             playing={viewerPlaying}
             localMode={thumbnailLocalMode}
             offlineMode={offlineMode}
+            offlineVideo={offlineVideoPlayback}
             authenticatedCatalog={onlineCatalogVerified}
             probeMessage={videoWebProbeResult}
             onScroll={handleViewerCarouselScroll}
