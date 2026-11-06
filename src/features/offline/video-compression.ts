@@ -121,7 +121,7 @@ export async function compressVideoFromUrl(
           abortPlayback();
         });
       };
-      recorder!.onstop = resolve;
+      recorder!.onstop = () => resolve();
       recorder!.onerror = () => {
         recordingError = new Error('El navegador interrumpió la grabación comprimida.');
         abortPlayback();
