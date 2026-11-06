@@ -73,15 +73,12 @@ async function completeUpload(
   upload: OpfsUpload, googleFile: { id?: string; size?: string; name?: string; mimeType?: string },
 ): Promise<Response> {
   if (!upload.opfsSourceKey || !googleFile.id) return reply({ error: 'invalid_opfs_completion' }, 502);
+  // Persist the returned file ID BEFORE any additional API call. If Google
+  // metadata is temporarily unavailable, retry completes this same file.
+  await store.registerUploadSession({ ...upload, remoteId: googleFile.id });
   const token = await services.accessToken(account.refreshToken);
   const metadata = await services.metadata(token, googleFile.id);
   if (Number(metadata.size) !== upload.size) return reply({ error: 'remote_size_mismatch' }, 502);
-  // Persist recovery information before recording final success. A retried
-  // request can finalize the same Google file without uploading it again.
-  await store.registerUploadSession({
-    ...upload, remoteId: googleFile.id, remoteName: metadata.name || upload.fileName,
-    remoteMimeType: metadata.mimeType || upload.mimeType, remoteSize: upload.size,
-  });
   const record: OpfsVideoRecord = {
     sourceKey: upload.opfsSourceKey,
     remoteId: googleFile.id,
