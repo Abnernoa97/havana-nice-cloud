@@ -828,7 +828,7 @@ test('global browser listeners are paired in the SAME source owner', () => {
       // the single bootstrap load event and a guarded one-time AI flush.
       if (owner === 'src/app/main.tsx' && event === 'window:load' &&
           counts.add === 1 && counts.remove === 0) {
-        assert.match(source, /navigator\.serviceWorker\.register\('\/sw\.js'\)/);
+        assert.match(source, /navigator\.serviceWorker\.register\('\/sw\.js',\s*\{\s*updateViaCache:\s*'none'/);
         continue;
       }
       if (owner === 'src/features/ai/fingerprint-cache.ts' && event === 'window:pagehide' &&
