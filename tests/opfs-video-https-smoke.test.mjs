@@ -44,3 +44,9 @@ test('previous small OPFS probe remains and all unknown paths are rejected',asyn
   assert.equal((await qa.fetch(new Request('https://example.test/api/media'))).status,404);
   assert.equal((await qa.fetch(new Request('https://example.test/',{method:'POST'}))).status,405);
 });
+
+// Contrato del laboratorio local de video real: selección y directorio separados.
+import { readFileSync as readQaSource } from 'node:fs';
+import { strict as qaAssert } from 'node:assert';
+const realQaSource=readQaSource(new URL('../scripts/opfs-https-qa-worker.mjs',import.meta.url),'utf8');
+for(const anchor of ['realVideoInput','saveRealVideo','restoreRealVideo','deleteRealVideo','hn-opfs-real-video-qa-v1','sha256_mismatch','REAL_MAX=30*1024*1024']) qaAssert.ok(realQaSource.includes(anchor),anchor);
