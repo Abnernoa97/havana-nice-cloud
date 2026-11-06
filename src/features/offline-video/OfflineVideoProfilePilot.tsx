@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 const FOLDER = 'hn-video-profile-pilot-v1';
-const MAX_BYTES = 30 * 1024 * 1024;
+const MAX_BYTES = 512 * 1024 * 1024;
 const FILE = 'offline-video';
 const INFO = 'video-info.json';
 type StoredVideo = { bytes: number; mime: string };
@@ -51,7 +51,7 @@ export default function OfflineVideoProfilePilot() {
     const file = input.current?.files?.[0];
     if (!file) { setStatus('Selecciona primero un video.'); return; }
     if (!validMime(file.type) || !file.size || file.size > MAX_BYTES) {
-      setStatus('Selecciona un MP4 o WebM de hasta 30 MB.'); return;
+      setStatus('Selecciona un MP4 o WebM de hasta 512 MB.'); return;
     }
     setBusy(true);
     setStatus('Guardando copia privada…');
@@ -93,7 +93,7 @@ export default function OfflineVideoProfilePilot() {
   return (
     <div className="hnOfflineVideoPilot" aria-label="Videos offline OPFS">
       <strong>Videos offline · OPFS</strong>
-      <small>Prueba inicial con un video de tu teléfono (máximo 30 MB). Se guarda una copia privada; no se sube ni modifica el original.</small>
+      <small>Prueba inicial con un video de tu teléfono (máximo 512 MB). Se guarda una copia privada; no se sube ni modifica el original.</small>
       <input ref={input} type="file" accept="video/mp4,video/webm" disabled={busy} aria-label="Elegir video para guardar offline" />
       <div className="hnOfflineActions">
         <button type="button" disabled={busy} onClick={() => void save()}>{busy ? 'PROCESANDO…' : 'GUARDAR VIDEO OFFLINE'}</button>

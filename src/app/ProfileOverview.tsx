@@ -5,6 +5,7 @@ import { ProfileStorageCard } from '../features/profile/ProfileStorageCard';
 import ProfileLogoutCard from '../features/profile/ProfileLogoutCard';
 import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
 import OfflineProfileSection from '../features/offline/OfflineProfileSection';
+import OfflineVideoProfilePilot from '../features/offline-video/OfflineVideoProfilePilot';
 import DriveAccountsSection from '../features/drive/DriveAccountsSection';
 import DriveSyncRow from '../features/drive/DriveSyncRow';
 
@@ -29,7 +30,7 @@ export default function ProfileOverview({
     <>
       <ProfileHeader onBack={onBack} />
       <ProfileStorageCard {...storage} />
-      <OfflineProfileSection {...offline} />
+      <OfflineProfileSection {...offline} videoPilot={<OfflineVideoProfilePilot />} />
       <CloudflareUsage />
       <ProfileAdminPanel {...admin} driveSyncEntry={<DriveSyncRow {...driveSync} />} />
       <DriveAccountsSection {...drive} />

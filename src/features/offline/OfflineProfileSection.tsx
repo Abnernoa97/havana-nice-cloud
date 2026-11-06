@@ -1,4 +1,4 @@
-import OfflineVideoProfilePilot from '../offline-video/OfflineVideoProfilePilot';
+import type { ReactNode } from 'react';
 import type { MediaRecord } from '../../services/media-types';
 import type { OfflineProgress, OfflineSettings, OfflineSyncProgress } from './engine';
 import { formatFileSize } from '../../services/media-utilities';
@@ -7,7 +7,7 @@ import { formatFileSize } from '../../services/media-utilities';
  * synchronization, abort, persistence and cleanup remain owned by App.
  */
 export default function OfflineProfileSection({
-  offlinePrefs, offlineStats, offlineSyncDetail, mediaItems, offlineNote,
+  offlinePrefs, offlineStats, offlineSyncDetail, mediaItems, offlineNote, videoPilot,
   onChangeMaxBytes, onChangeAutoWifi, onSync, onPause, onClearCopies, onToggleEnabled,
 }: {
   offlinePrefs: (OfflineSettings & { lastSyncedAt: string | null }) | null;
@@ -15,6 +15,7 @@ export default function OfflineProfileSection({
   offlineSyncDetail: OfflineSyncProgress | null;
   mediaItems: MediaRecord[];
   offlineNote: string;
+  videoPilot: ReactNode;
   onChangeMaxBytes: (bytes: number) => void;
   onChangeAutoWifi: (enabled: boolean) => void;
   onSync: () => void;
@@ -124,7 +125,7 @@ export default function OfflineProfileSection({
                         {offlinePrefs?.enabled ? 'DESACTIVAR Y BORRAR COPIAS' : 'ACTIVAR BIBLIOTECA OFFLINE'}
                       </button>
                     </div>
-                    <OfflineVideoProfilePilot />
+                    {videoPilot}
                     {offlineNote && <p className="hnOfflineNote" role="status">{offlineNote}</p>}
                   </div>
                 </section>
