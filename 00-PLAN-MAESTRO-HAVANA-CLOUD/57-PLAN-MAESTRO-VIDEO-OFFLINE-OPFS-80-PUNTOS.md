@@ -25,7 +25,7 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 | Bloque | Alcance | Progreso | Publicación |
 |---|---|---:|---|
 | 01–10 | Auditoría de código y documentación | **10/10** | Sin cambios de runtime |
-| 11–20 | Prueba aislada Samsung/iPhone OPFS | **1/10** | Sin publicar; pruebas simuladas de 13–15 preparadas |
+| 11–20 | OPFS aislado; Safari y teléfonos pendientes | **4/10** | Pruebas reales Chromium en CI, sin publicar |
 | 21–30 | Arquitectura de archivos y recibos | 0/10 | Sin publicar |
 | 31–40 | Descarga por fragmentos | 0/10 | Sin publicar |
 | 41–50 | Reproducción offline y portadas | 0/10 | Sin publicar |
@@ -33,7 +33,7 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 | 61–70 | Interfaz y experiencia | 0/10 | Sin publicar |
 | 71–80 | QA, costos y entrega | 0/10 | Sin publicar |
 
-**Avance total: 11/80.** Puntos 01–10 = auditoría y fuentes, punto 11 = diagnóstico aislado de capacidades con tests aprobados. Los puntos 12–20 quedan pendientes de pruebas con OPFS real y los teléfonos. **Descarga/reproducción de videos: todavía no implementadas.**
+**Avance total: 14/80.** Puntos 01–10 = auditoría; 11 = diagnóstico; **13–15 = archivo temporal OPFS real creado, leído íntegro y eliminado en Chromium de CI**. Web Worker Chrome aprobado parcialmente para el punto 16; Safari y teléfonos pendientes. **Videos reales: sin descarga ni reproducción offline implementadas.**
 
 ## 01 · Auditoría técnica de la base actual (COMPROBADA)
 
@@ -52,10 +52,10 @@ Permitir al usuario descargar **videos completos desde sus cuentas ya vinculadas
 
 - [x] **11.** Crear diagnóstico de capacidades OPFS sin escribir datos ni alterar la aplicación de producción. Evidencia: modulo independiente offline-video/opfs-diagnostics.ts y tests automatizados.
 - [ ] **12.** Probar `navigator.storage.getDirectory()` con HTTPS, fuera de navegación privada.
-- [ ] **13.** Crear un archivo temporal mínimo dentro de OPFS con identificador aislado.
-- [ ] **14.** Leer exactamente los mismos bytes mediante `FileSystemFileHandle.getFile()` y validar integridad.
-- [ ] **15.** Eliminar el archivo temporal y verificar que no queda residuo.
-- [ ] **16.** Verificar APIs de lectura/escritura en Web Worker dedicado y las diferencias en Safari.
+- [x] **13.** Crear un archivo temporal mínimo dentro de OPFS con identificador aislado. Evidencia: Chromium real en CI, carpeta aleatoria aislada, 58 bytes sintéticos.
+- [x] **14.** Leer exactamente los mismos bytes mediante `FileSystemFileHandle.getFile()` y validar integridad. Evidencia: `exactRead:true` en Chromium real, 58/58 bytes; Web Worker 12/12 bytes.
+- [x] **15.** Eliminar el archivo temporal y verificar que no queda residuo. Evidencia: `cleaned:true` y `workerCleaned:true`, `removeEntry` + confirmación `NotFoundError`.
+- [ ] **16.** Verificar APIs de lectura/escritura en Web Worker dedicado y las diferencias en Safari. **Parcial:** Chromium real aprobó `createSyncAccessHandle`, escritura, `flush`, lectura y limpieza en Worker; Safari/iPhone aún no probados, por eso NO se tacha.
 - [ ] **17.** Evaluar `navigator.storage.estimate()` y cuota disponible con videos, fotos y otros datos sumados.
 - [ ] **18.** Consultar `persisted()` y solicitar `persist()` solo si corresponde; registrar su resultado real, no prometerlo.
 - [ ] **19.** Probar reproducción de un video de prueba en Samsung desde `File` + `URL.createObjectURL()` con salto de tiempo.
@@ -174,10 +174,18 @@ Orquestador único de Smart Offline Sync
 | Descarga parcial y validación | MDN [HTTP Range](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests) · [206](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/206) |
 | Presupuesto común de almacenamiento | MDN [cuotas y eliminación](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria) |
 
+## Evidencia nueva — Chromium real y Web Worker
+
+- [CI 42150299740](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42150299740): **2/2 SUCCESS**, sin despliegue. Chrome en localhost seguro escribió, leyó y borró exactamente 58 bytes sintéticos desde OPFS.
+- `scripts/opfs-browser-qa.mjs` y `scripts/opfs-worker-fixture.mjs`: un **Web Worker dedicado** utilizó `createSyncAccessHandle()`, `write()`, `flush()`, `close()`, `getFile()` y borró el archivo temporal tras verificar los 12 bytes. Sin lectura de fotos ni contenidos privados, ni llamadas a Drive.
+- La cuota `10 GiB` del test corresponde al **origen vacío del runner de GitHub**, no al Samsung ni a un límite universal de HAVANA CLOUD. `persisted:false` en ese perfil no dice nada de la persistencia concedida en el teléfono.
+- Ninguno de los diagnósticos se importa en la PWA instalada. **No se publicó ni descargó ningún video**; la producción permanece como estaba.
+- La compatibilidad real en Safari y las pruebas HTTPS físicas son **pendientes**. El punto 16 se deja parcialmente documentado, no tachado.
+
 ## Cómo ir tachando
 
 Al iniciar cada bloque de diez: verificar el estado real de `main`, inspeccionar contratos afectados, implementar el mínimo coherente con regresiones, pasar CI y actualizar casillas con evidencia objetiva (commit/test y prueba física cuando corresponda). **No marcar en verde** un punto que solo tiene diseño conceptual. Registrar bloqueadores con nombre y no inventar soluciones.
 
-**Siguiente tarea pendiente: 12.** Comprobar getDirectory() desde un navegador real en contexto HTTPS. Las funciones de crear, escribir, leer y eliminar bytes sinteticos de los puntos 13–15 estan preparadas y pasaron simulaciones, pero NO se han probado con OPFS real ni en los telefonos; por eso siguen sin tachar. El diagnostic no se importa desde la PWA y solo puede ejecutar su prueba de escritura si se invoca explicitamente. [Resultados y CI](58-OPFS-BLOQUE-11-20-DIAGNOSTICO-AISLADO.md).
+**Siguiente tarea pendiente: 12.** Comprobar `getDirectory()` con HTTPS en Samsung/iPhone fuera de navegación privada. El test de CI usó `http://127.0.0.1` (contexto seguro por excepción de loopback), **no acredita la prueba HTTPS ni el almacenamiento real del teléfono**. Puntos 13–15 probados en Chromium real con 58 bytes, y Web Worker con 12 bytes; los puntos 16–20 siguen pendientes hasta ver Safari, cuota del dispositivo, persistencia y reproducción real. [Evidencia de diagnóstico previo](58-OPFS-BLOQUE-11-20-DIAGNOSTICO-AISLADO.md).
 
 **Riesgos abiertos:** codec no reproducible, APIs OPFS específicas del dispositivo, falta de cuota, expulsión del navegador, límites de Range, archivos grandes en iPhone y acceso privado al cerrar sesión. No declararlos resueltos sin QA real.
