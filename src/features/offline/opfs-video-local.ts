@@ -19,6 +19,58 @@ export interface QueuedOpfsVideo {
 type OpfsIndex = Record<string, QueuedOpfsVideo>;
 const DIR = 'hn-secondary-opfs-videos-v1';
 const INDEX = 'video-index.json';
+const SKIPPED_INDEX = 'video-compression-skipped-v1.json';
+/** A failed size reduction is deterministic only for this source size and quality preset. */
+export interface SkippedOpfsVideo {
+  sourceKey: string;
+  name: string;
+  originalSize: number;
+  quality: string;
+  reason: 'no_space_saved';
+  skippedAt: string;
+}
+type SkippedIndex = Record<string, SkippedOpfsVideo>;
+function skipKey(sourceKey: string, originalSize: number, quality: string): string {
+  return sourceKey + ':' + originalSize + ':' + quality;
+}
+async function readSkippedIndex(root: FileSystemDirectoryHandle): Promise<SkippedIndex> {
+  try {
+    const file = await root.getFileHandle(SKIPPED_INDEX);
+    const data: unknown = JSON.parse(await (await file.getFile()).text());
+    return data && typeof data === 'object' && !Array.isArray(data) ? data as SkippedIndex : {};
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'NotFoundError') return {};
+    throw error;
+  }
+}
+export async function listSkippedOpfsVideos(): Promise<SkippedOpfsVideo[]> {
+  const root = await directory();
+  return Object.values(await readSkippedIndex(root))
+    .filter(row => row && validKey(row.sourceKey) && row.reason === 'no_space_saved');
+}
+export async function rememberIneffectiveOpfsCompression(
+  entry: Omit<SkippedOpfsVideo, 'skippedAt' | 'reason'>,
+): Promise<void> {
+  if (!validKey(entry.sourceKey) || !Number.isSafeInteger(entry.originalSize) ||
+      entry.originalSize <= 0 || !/^(light|balanced|high)$/.test(entry.quality)) {
+    throw new Error('Identificador de compresión inválido.');
+  }
+  const root = await directory();
+  const skipped = await readSkippedIndex(root);
+  skipped[skipKey(entry.sourceKey, entry.originalSize, entry.quality)] = {
+    ...entry, reason: 'no_space_saved', skippedAt: new Date().toISOString(),
+  };
+  const file = await root.getFileHandle(SKIPPED_INDEX, { create: true });
+  const writer = await file.createWritable();
+  try {
+    await writer.write(JSON.stringify(skipped));
+    await writer.close();
+  } catch (error) {
+    await writer.abort().catch(() => {});
+    throw error;
+  }
+}
+
 // Leave headroom for the primary offline gallery, thumbnails and browser data.
 const SHARED_ORIGIN_RESERVE_BYTES = 256 * 1024 * 1024;
 
