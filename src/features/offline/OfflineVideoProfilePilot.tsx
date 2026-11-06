@@ -94,7 +94,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
           if (abort.signal.aborted) throw new DOMException('Cancelado', 'AbortError');
           await writer.commit({
             sourceKey: item.key,
-            name: item.name.replace(/\.[^.]+$/, '') + '-OPFS.webm',
+            name: item.name.replace(/\.[^.]+$/, '').slice(0, 185) + '-OPFS.webm',
             mimeType: output.mimeType,
             originalSize: output.originalBytes,
             compressedSize: output.compressedBytes,
