@@ -129,3 +129,21 @@
   cursor: pointer;
 }
 .hnOpfsStorage .hnOpfsQuotaRefresh:disabled { opacity: .55; cursor: default; }
+
+/* Read-only OPFS duplicate audit. No gallery or Smart Offline style changes. */
+.hnOpfsAudit { display: grid; gap: 8px; min-width: 0; }
+.hnOpfsAudit > button {
+  justify-self: start; max-width: 100%;
+  min-height: 36px; border: 1px solid #cddfe9; border-radius: 9px;
+  padding: 8px 11px; background: #edf4f8; color: #245e82;
+  font-size: 11px; font-weight: 700; cursor: pointer;
+}
+.hnOpfsAudit > button:disabled { opacity: .5; cursor: default; }
+.hnOpfsAudit > small { color: #9b4b44; font-size: 11px; }
+.hnOpfsAuditResult {
+  display: grid; gap: 6px; max-height: 280px; overflow: auto;
+  border: 1px solid #dae6ed; border-radius: 12px;
+  padding: 12px; background: #f8fbfd; min-width: 0;
+}
+.hnOpfsAuditResult > strong { font-size: 12px; color: #254c65; }
+.hnOpfsAuditResult > small { font-size: 11px; color: #576d7e; overflow-wrap: anywhere; }
