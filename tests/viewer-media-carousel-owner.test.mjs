@@ -7,7 +7,8 @@ test('viewer is one carousel with existing neighboring photo and streaming video
  assert.equal((app.match(/<ViewerMediaCarousel\b/g)||[]).length,1);
  assert.equal((screen.match(/<ViewerPhotoSurface\b/g)||[]).length,1);
  assert.match(screen,/prepareLocal=\{Math\.abs\(slideIndex - index\) <= 1\}/);
- assert.match(screen,/src=\{\`\/api\/media\/\$\{encodeURIComponent\(item\.key\)\}\/content\`\}/);
+ assert.match(screen,/src=\{activeVideoSrc\}/);
+ assert.match(screen,/localVideo\?\.url \|\| \`\/api\/media\/\$\{encodeURIComponent\(item\.key\)\}\/content\`/);
  assert.match(screen,/className="viewerVideo viewerVideoPoster"/);
  assert.match(app,/onScroll=\{handleViewerCarouselScroll\}/);
  assert.match(app,/viewerVideoRefs\.current\[key\] = node/);
