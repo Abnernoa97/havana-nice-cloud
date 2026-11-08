@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaRecord } from '../../services/media-types';
 import {
   canCompressVideo, compressVideoFromUrl,
@@ -13,6 +13,7 @@ import { listRemoteOpfsVideos, syncQueuedOpfsVideo, type RemoteOpfsVideo } from 
 import { downloadRemoteOpfsVideo } from './opfs-video-download';
 import { useSecondaryDriveQuota } from './useSecondaryDriveQuota';
 import SecondaryDriveQuotaPanel from './SecondaryDriveQuotaPanel';
+import { buildOpfsVideoInventory } from './opfs-video-inventory';
 
 type Task = 'compress' | 'upload' | 'download' | null;
 /**
@@ -38,23 +39,14 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   const [error, setError] = useState('');
   const controller = useRef<AbortController | null>(null);
 
-  // Avoid processing the same sourceKey twice if the catalog transiently
-  // presents duplicate rows. Separate vertical/horizontal keys stay distinct.
-  const videos = [...new Map(mediaItems
-    .filter(item => item.mimeType.startsWith('video/') && !item.trashedAt)
-    .map(item => [item.key, item] as const)).values()];
-  const remoteKeys = new Set(remote.map(item => item.sourceKey));
-  const queuedKeys = new Set(queue.map(item => item.sourceKey));
-  const pending = queue.filter(item => !item.syncedAt && !remoteKeys.has(item.sourceKey));
-  // Remote copies are global; offline copies are local to each phone.
-  const missingOffline = remote.filter(item => !playableKeys.has(item.sourceKey));
-  const nextVideos = videos.filter(item => !remoteKeys.has(item.key) && !queuedKeys.has(item.key));
-  const ineffective = new Set(skipped.filter(row => row.quality === compressionQuality)
-    .map(row => row.sourceKey + ':' + row.originalSize));
-  const eligibleNext = nextVideos.filter(item => Number.isSafeInteger(item.size) && item.size > 0 &&
-    !ineffective.has(item.key + ':' + item.size));
-  const skippedNow = nextVideos.filter(item => ineffective.has(item.key + ':' + item.size));
-  const unsupportedNext = nextVideos.length - eligibleNext.length - skippedNow.length;
+  // The catalog selector runs only when the inventory changes, never on
+  // every per-chunk progress or status render during video transfers.
+  const { videos, pending, missingOffline, eligibleNext, skippedNow, unsupportedNext } = useMemo(
+    () => buildOpfsVideoInventory({
+      mediaItems, queue, remote, skipped, compressionQuality, playableKeys,
+    }),
+    [mediaItems, queue, remote, skipped, compressionQuality, playableKeys],
+  );
 
   async function refresh() {
     // Offline viewing must never depend on the secondary Google API being online.
