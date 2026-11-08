@@ -69,15 +69,48 @@ export async function syncQueuedOpfsVideo(
     }
   }
   if (!uploadKey) {
-    const sessionResponse = await fetch('/api/opfs/video/upload/session', {
-      method: 'POST', credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        sourceKey: item.sourceKey, name: item.name,
-        type: item.mimeType, size: blob.size, originalSize: item.originalSize,
-      }),
-      signal,
-    });
+    // Another phone may be starting the same source upload. Wait briefly
+    // for that session to become available instead of creating a duplicate.
+    // Bounded retries honor pause/cancel and never lose the local OPFS copy.
+    let sessionResponse: Response | null = null;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      checkAbort();
+      const response = await fetch('/api/opfs/video/upload/session', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          sourceKey: item.sourceKey, name: item.name,
+          type: item.mimeType, size: blob.size, originalSize: item.originalSize,
+        }),
+        signal,
+      });
+      if (response.status !== 409) {
+        sessionResponse = response;
+        break;
+      }
+      const problem = await response.clone().json().catch(() => ({})) as { error?: string };
+      if (problem.error !== 'secondary_upload_initializing') {
+        sessionResponse = response;
+        break;
+      }
+      if (attempt === 9) break;
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve();
+        }, Math.min(1200, 450 + attempt * 150));
+        function onAbort() {
+          clearTimeout(timer);
+          signal?.removeEventListener('abort', onAbort);
+          reject(new DOMException('Cancelado', 'AbortError'));
+        }
+        signal?.addEventListener('abort', onAbort, { once: true });
+        if (signal?.aborted) onAbort();
+      });
+    }
+    if (!sessionResponse) {
+      throw new Error('Otro teléfono está preparando este video. Se reintentará sin duplicarlo.');
+    }
     const session = await responseJson<SessionReply>(sessionResponse);
     if (session.alreadySynced && session.record) {
       await patchQueuedOpfsVideo(item.sourceKey, { syncedAt: session.record.storedAt, remoteId: session.record.remoteId, uploadKey: undefined, nextOffset: blob.size });
