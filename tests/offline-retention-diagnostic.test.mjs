@@ -77,6 +77,9 @@ async function runLab({ cacheExists = true, keys = [thumbnail, preview],
     location: { href: base+'/', origin: base },
     matchMedia: () => ({matches:false}),
   };
+  // The real engine checks window.indexedDB as well as global indexedDB.
+  // Node's test environment needs both aliases, exactly like the browser.
+  mock.window.indexedDB = mock.indexedDB;
   try {
     for(const [key,value] of Object.entries(mock)){
       Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
