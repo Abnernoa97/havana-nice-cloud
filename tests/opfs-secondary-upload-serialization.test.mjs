@@ -1,15 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import ts from 'typescript';
+import { stripTypeScriptTypes } from 'node:module';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const workerApiSource = read('worker/opfs-video-api.ts');
-// Compile only the pure request handler. The test never connects to Google
-// Drive, Cloudflare, a local OPFS folder, or any production credentials.
-const transpiled = ts.transpileModule(workerApiSource, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+// Strip types from the pure request handler without invoking build tools.
+// The test never connects to Google Drive, Cloudflare or private OPFS data.
+const transpiled = stripTypeScriptTypes(workerApiSource, { mode: 'strip' });
 const { handleOpfsVideoRequest } = await import(
   'data:text/javascript;base64,' + Buffer.from(transpiled).toString('base64')
 );
