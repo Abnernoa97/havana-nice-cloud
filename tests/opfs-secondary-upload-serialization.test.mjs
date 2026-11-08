@@ -78,11 +78,14 @@ test('two phones racing for one source create exactly one secondary Google uploa
 
 test('gallery OPFS sync only rescans local files on refresh, not after each completed download', () => {
   const src = read('src/features/offline/OfflineVideoProfilePilot.tsx');
+  const deviceBatch = read('src/features/offline/opfs-device-sync-batch.ts');
   const op = src.slice(src.indexOf('async function syncOfflineDevice()'), src.indexOf('return <section'));
-  assert.match(op, /await downloadRemoteOpfsVideo\(/);
+  assert.match(op, /await runDeviceOfflineBatch\(/);
+  assert.match(deviceBatch, /await downloadRemoteOpfsVideo\(/);
   assert.match(op, /setPlayableKeys\(previous => \{/);
-  assert.match(op, /next\.add\(item\.sourceKey\)/);
-  assert.doesNotMatch(op, /await listPlayableOpfsVideoKeys\(\)/);
+  assert.match(op, /next\.add\(sourceKey\)/);
+  assert.match(deviceBatch, /events\.onLocalReady\(item\.sourceKey\)/);
+  assert.doesNotMatch(op + deviceBatch, /await listPlayableOpfsVideoKeys\(\)/);
   assert.match(src, /listPlayableOpfsVideoKeys\(\)/, 'a full physical scan remains available for initial state');
   const writer = read('src/features/offline/opfs-video-download.ts');
   assert.match(writer, /await writer\.commit\(localRecord\)/);
