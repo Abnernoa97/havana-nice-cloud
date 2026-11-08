@@ -799,6 +799,34 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return previous;
   }
 
+  /**
+   * Durable, per-source initialization lease. Two phones must never open
+   * different Google resumable sessions for the same original video while
+   * the first request awaits Google OAuth/quota/network APIs.
+   *
+   * Acquiring this lease is atomic in the secondary account Durable Object;
+   * unrelated source keys can continue independently. Expiry recovers a
+   * request whose Worker was terminated before its finally block.
+   */
+  async claimOpfsUploadInitialization(sourceKey: string): Promise<string | null> {
+    const key = 'opfs-upload-init:' + sourceKey;
+    return this.ctx.storage.transaction(async tx => {
+      const existing = await tx.get<{ token: string; expiresAt: number }>(key);
+      if (existing && existing.expiresAt > Date.now()) return null;
+      const token = crypto.randomUUID();
+      await tx.put(key, { token, expiresAt: Date.now() + 180_000 });
+      return token;
+    });
+  }
+
+  async releaseOpfsUploadInitialization(sourceKey: string, token: string): Promise<void> {
+    const key = 'opfs-upload-init:' + sourceKey;
+    await this.ctx.storage.transaction(async tx => {
+      const existing = await tx.get<{ token: string; expiresAt: number }>(key);
+      if (existing?.token === token) await tx.delete(key);
+    });
+  }
+
   async deleteUploadSession(key: string): Promise<void> {
     const record = await this.getUploadSession(key);
     if (record?.opfsSourceKey) {
