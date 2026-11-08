@@ -82,6 +82,50 @@ export function shouldSkipStaleHistoryEntry({ historyReady, destination, targetF
     destination.hnAi !== true && !hasVisibleHistoryLayer;
 }
 
+/**
+ * Canonical read-only projection of popstate overlays. Android WebView Back,
+ * Safari PWA Back and browser Back share the one listener retained in App.
+ * This module never touches window.history, cache or any local media.
+ */
+export function projectCloudHistoryLayers(
+  state: Record<string, unknown>,
+  selectedMediaCount: number,
+) {
+  const exitingMediaSelection = selectedMediaCount > 0 && state.hnSelection !== true;
+  const aiOpen = state.hnAi === true;
+  const rawAiModule = state.hnAiModule;
+  const aiModule = aiOpen && (
+    rawAiModule === 'duplicates' ||
+    rawAiModule === 'similar' ||
+    rawAiModule === 'quality'
+  ) ? rawAiModule : null;
+
+  return {
+    gallerySearchOpen: state.hnSearch === true,
+    galleryMenuOpen: state.hnGalleryMenu === true,
+    plusMenuOpen: state.hnPlus === true && !exitingMediaSelection,
+    clearPlusOnSelectionExit: exitingMediaSelection && state.hnPlus === true,
+    profileOpen: state.hnProfile === true,
+    trashOpen: state.hnTrash === true,
+    duplicatesOpen: state.hnDuplicates === true,
+    trashViewerKey: typeof state.hnTrashViewerKey === 'string' ? state.hnTrashViewerKey : null,
+    clearTrashSelection: state.hnTrashSelection !== true,
+    trashMenuOpen: state.hnTrashViewMenu === true,
+    clearTrashDelete: state.hnTrashDelete !== true,
+    aiOpen,
+    semanticOpen: aiOpen && state.hnSemantic === true,
+    aiModule,
+    clearAiReview: state.hnAiReview !== true,
+    createFolderOpen: state.hnCreateFolder === true,
+    installHelpOpen: state.hnInstallHelp === true,
+    moveMediaOpen: state.hnMoveMedia === true,
+    clearDeleteConfirm: state.hnDeleteConfirm !== true,
+    clearMediaSelection: state.hnSelection !== true,
+    mediaDetailsKey: typeof state.hnMediaDetailsKey === 'string' ? state.hnMediaDetailsKey : null,
+    folderActionKey: typeof state.hnFolderActionKey === 'string' ? state.hnFolderActionKey : null,
+  };
+}
+
 export function shouldNavigateBackForLayer(state: Record<string, unknown>, marker: string) {
   return Boolean(state[marker]);
 }
