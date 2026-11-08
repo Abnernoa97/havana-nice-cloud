@@ -86,7 +86,7 @@ import type { DuplicateGroup, DuplicateScanResponse } from '../services/duplicat
 import type { MediaRecord, LocalThumbnailPermission } from '../services/media-types';
 import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/gallery/drag-order';
 import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, renderFolderDragFrame, renderMediaDragFrame, pointerMovedBeyond, copyFolderCoverToGhost } from '../features/gallery/drag-runtime';
-import { FolderDragGhost, MediaDragGhost } from '../features/gallery/GalleryDragGhosts';
+import GalleryDragOverlays from '../features/gallery/GalleryDragOverlays';
 import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
 import { retainUnchangedCatalogRecords, replaceFolderByKey, getFolderDescendantKeys, getFolderStats, updateFolderSortOrder, buildOptimisticFolderMove, mergeGroupedFolderRecords } from '../features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation, formatFolderDisplayPath } from '../features/gallery/paths';
@@ -3700,32 +3700,18 @@ export default function App() {
         onCloseMenu={() => closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false))}
       />
 
-      {mediaDragVisual && (() => {
-        const item = mediaItems.find((entry) => entry.key === mediaDragVisual.key);
-        if (!item) return null;
-        return <MediaDragGhost
-          visual={mediaDragVisual}
-          item={item}
-          localMode={thumbnailLocalMode}
-          authenticatedItem={onlineCatalogVerified?.get(item.key)}
-          ghostRef={mediaDragGhostRef}
-        />;
-      })()}
-
-      {folderDragVisual && (() => {
-        const folder = folders.find((entry) => entry.key === folderDragVisual.key);
-        if (!folder) return null;
-        const covers = albumCoverIndex.directCovers.get(folder.key)
-          ?? albumCoverIndex.descendantCovers.get(folder.key) ?? [];
-        return <FolderDragGhost
-          visual={folderDragVisual}
-          folder={folder}
-          coverCount={covers.length}
-          nestedCount={albumCoverIndex.childCounts.get(folder.key) ?? 0}
-          ghostRef={folderDragGhostRef}
-          cloneCover={cloneFolderDragCover}
-        />;
-      })()}
+      <GalleryDragOverlays
+        mediaDragVisual={mediaDragVisual}
+        folderDragVisual={folderDragVisual}
+        mediaItems={mediaItems}
+        folders={folders}
+        albumCoverIndex={albumCoverIndex}
+        localMode={thumbnailLocalMode}
+        authenticatedCatalog={onlineCatalogVerified}
+        mediaGhostRef={mediaDragGhostRef}
+        folderGhostRef={folderDragGhostRef}
+        cloneFolderCover={cloneFolderDragCover}
+      />
 
       <GalleryCollection
         grid={{
