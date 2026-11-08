@@ -11,12 +11,10 @@ import {
 } from './opfs-video-local';
 import { listRemoteOpfsVideos, syncQueuedOpfsVideo, type RemoteOpfsVideo } from './opfs-video-transfer';
 import { downloadRemoteOpfsVideo } from './opfs-video-download';
+import { useSecondaryDriveQuota } from './useSecondaryDriveQuota';
+import SecondaryDriveQuotaPanel from './SecondaryDriveQuotaPanel';
 
 type Task = 'compress' | 'upload' | 'download' | null;
-type SecondaryQuota = { email: string; usedBytes: number; totalBytes: number; freeBytes: number; checkedAt: string };
-const formatDriveSize = (bytes: number) => bytes >= 1_000_000_000
-  ? `${(bytes / 1_000_000_000).toLocaleString('es-MX', {maximumFractionDigits: 2})} GB`
-  : `${(bytes / 1_000_000).toLocaleString('es-MX', {maximumFractionDigits: 1})} MB`;
 /**
  * Independent secondary video library. One foreground batch at a time:
  * primary originals, gallery organization and Smart Offline Sync stay intact.
@@ -32,9 +30,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   const [batchSize, setBatchSize] = useState(1);
   const [compressionQuality, setCompressionQuality] = useState<CompressionQuality>('balanced');
   const [remoteReady, setRemoteReady] = useState(false);
-  const [secondaryQuota, setSecondaryQuota] = useState<SecondaryQuota | null>(null);
-  const [quotaLoading, setQuotaLoading] = useState(false);
-  const [quotaError, setQuotaError] = useState(false);
+  const { secondaryQuota, quotaLoading, quotaError, refreshQuota } = useSecondaryDriveQuota();
   const automaticUploadAttempt = useRef('');
   const [uploadRetryCycle, setUploadRetryCycle] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -59,27 +55,6 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     !ineffective.has(item.key + ':' + item.size));
   const skippedNow = nextVideos.filter(item => ineffective.has(item.key + ':' + item.size));
   const unsupportedNext = nextVideos.length - eligibleNext.length - skippedNow.length;
-
-  async function refreshQuota() {
-    setQuotaLoading(true);
-    try {
-      const response = await fetch('/api/opfs/google/quota', { credentials: 'same-origin', cache: 'no-store' });
-      if (!response.ok) throw new Error('secondary_quota_unavailable');
-      const data = await response.json() as SecondaryQuota;
-      if (!Number.isSafeInteger(data.usedBytes) || data.usedBytes < 0 ||
-          !Number.isSafeInteger(data.totalBytes) || data.totalBytes <= 0 ||
-          !Number.isSafeInteger(data.freeBytes) || data.freeBytes < 0) {
-        throw new Error('secondary_quota_invalid');
-      }
-      setSecondaryQuota(data);
-      setQuotaError(false);
-    } catch {
-      setSecondaryQuota(null);
-      setQuotaError(true);
-    } finally {
-      setQuotaLoading(false);
-    }
-  }
 
   async function refresh() {
     // Offline viewing must never depend on the secondary Google API being online.
@@ -420,29 +395,13 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       <div><small>{linked ? 'Cuenta OPFS vinculada: ' + account : 'Cuenta OPFS pendiente de vincular.'}</small></div>
       {!linked && <button type="button" className="secondary" onClick={() => window.location.assign('/api/opfs/google/start')}>VINCULAR GOOGLE DRIVE PARA OPFS</button>}
     </div>
-    {linked && <div className="hnOpfsStorage" aria-label="Espacio de Google Drive secundario">
-      <div className="hnOpfsStorageHead">
-        <strong>Espacio en Drive secundario</strong>
-        <button type="button" className="hnOpfsQuotaRefresh" disabled={quotaLoading}
-          onClick={() => { void refreshQuota(); }} aria-label="Actualizar almacenamiento de Google Drive secundario">
-          {quotaLoading ? 'Consultando…' : 'Actualizar'}
-        </button>
-      </div>
-      {secondaryQuota ? <>
-        <div className="hnOpfsStorageNumbers">
-          <strong>{formatDriveSize(secondaryQuota.usedBytes)} usados</strong>
-          <span>{formatDriveSize(secondaryQuota.totalBytes)} total</span>
-        </div>
-        <div className="hnOpfsStorageTrack" role="progressbar"
-          aria-label="Espacio utilizado en Google Drive secundario"
-          aria-valuemin={0} aria-valuemax={100}
-          aria-valuenow={Math.min(100, Math.round(secondaryQuota.usedBytes / secondaryQuota.totalBytes * 100))}>
-          <span style={{ width: `${Math.min(100, secondaryQuota.usedBytes / secondaryQuota.totalBytes * 100)}%` }} />
-        </div>
-        <small>{formatDriveSize(secondaryQuota.freeBytes)} disponibles · cuota completa de esa cuenta</small>
-      </> : <small role="status">{quotaLoading ? 'Consultando almacenamiento…' : quotaError
-        ? 'No se pudo consultar el espacio. Toca Actualizar.' : 'Esperando información de almacenamiento…'}</small>}
-    </div>}
+    <SecondaryDriveQuotaPanel
+      linked={linked}
+      secondaryQuota={secondaryQuota}
+      quotaLoading={quotaLoading}
+      quotaError={quotaError}
+      onRefresh={() => { void refreshQuota(); }}
+    />
     <div><small>En Google Drive secundario: {remote.length} · Disponibles offline en este teléfono: {playableKeys.size} · Por descargar: {missingOffline.length}</small></div>
     <div><small>Envíos automáticos pendientes: {pending.length} · Copias OPFS locales: {queue.length}</small></div>
     <div><small>Por comprimir: {eligibleNext.length}{skippedNow.length ? ' · ' + skippedNow.length + ' omitidos sin ahorro con esta calidad' : ''}{unsupportedNext ? ' · ' + unsupportedNext + ' sin tamaño válido' : ''}</small></div>
