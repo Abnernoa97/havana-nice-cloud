@@ -47,10 +47,10 @@ const expected={
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
-  "worker/opfs-video-api.ts": "4ba67f3e9efd1361952ef619cb918a330dd07439",
+  "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='c5bd2d03f40254ed0601218714ea14a397ecf679';
+const approvedWorkerBlob='4d8b3c16b61b2703867ae975cb39262cdabaa222';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -97,6 +97,9 @@ assert.match(worker, /getByName\('opfs-video-secondary'\)/);
 assert.match(worker, /handleOpfsVideoRequest/);
 assert.match(opfsApi, /if \(!url\.pathname\.startsWith\('\/api\/opfs\/video\/'\)\) return null;/);
 assert.match(opfsApi, /getOpfsVideo\(sourceKey\)/);
+assert.match(opfsApi, /claimOpfsUploadInitialization\(sourceKey\)/);
+assert.match(opfsApi, /releaseOpfsUploadInitialization\(sourceKey, claim\)/);
+assert.match(worker, /this\.ctx\.storage\.transaction\(async tx =>/);
 assert.match(sw, /const SHELL = 'hn-cloud-shell-v2'/);
 assert.match(sw, /const PHOTOS = 'hn-cloud-private-photos-v1'/);
 assert.match(sw, /if \(url\.pathname\.startsWith\('\/api\/'\)\) return;/);
