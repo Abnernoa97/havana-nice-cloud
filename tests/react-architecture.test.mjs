@@ -370,6 +370,7 @@ test('trash gallery list, media viewer and irreversible confirmation have canoni
 test('both drag RAF paths and visual ghosts have one owner in features/gallery', () => {
   const runtime=read('src/features/gallery/drag-runtime.ts');
   const ghosts=read('src/features/gallery/GalleryDragGhosts.tsx');
+  const overlays=read('src/features/gallery/GalleryDragOverlays.tsx');
   for(const name of ['renderFolderDragFrame','renderMediaDragFrame']) {
     assert.match(runtime,new RegExp('export function '+name+'\\('));
     assert.match(main,new RegExp(name+'\\(\\{'));
@@ -381,9 +382,10 @@ test('both drag RAF paths and visual ghosts have one owner in features/gallery',
   assert.match(runtime,/ghost\.style\.setProperty\('--hn-media-drag-x'/);
   assert.match(main,/nextFolderDragOrder\(order, drag\.key, targetKey, clientX, clientY, rect\)/);
   assert.match(ghosts,/ref=\{cloneCover\}/);
-  assert.equal((main.match(/<FolderDragGhost\b/g)||[]).length,1);
-  assert.equal((main.match(/<MediaDragGhost\b/g)||[]).length,1);
-  assert.doesNotMatch(runtime+ghosts,/\bfetch\(|localStorage|addEventListener\(|setInterval\(/);
+  assert.equal((main.match(/<GalleryDragOverlays\b/g)||[]).length,1);
+  assert.equal((overlays.match(/<FolderDragGhost\b/g)||[]).length,1);
+  assert.equal((overlays.match(/<MediaDragGhost\b/g)||[]).length,1);
+  assert.doesNotMatch(runtime+ghosts+overlays,/\bfetch\(|localStorage|addEventListener\(|setInterval\(/);
 });
 
 test('viewer hook owns all viewer state/ref lifecycles without a second history listener', () => {
