@@ -1,3 +1,5 @@
+import { getOriginWriteCapacity } from '../../services/offline-origin-capacity';
+
 /**
  * HAVANA CLOUD 2 — opt-in offline photo library.
  * IndexedDB holds a single private catalog, settings and verified file receipts.
@@ -614,6 +616,13 @@ export async function runOfflinePhotoSync(
             outOfSpace = true;
           } else {
             if (signal.aborted) return { completed: false, errors };
+            // Cache Storage and OPFS consume the SAME browser-origin quota.
+            // Keep the separate user photo limit, but also protect the space
+            // reserved for video files, IndexedDB and browser operations.
+            const sharedCapacity = await getOriginWriteCapacity(blob.size);
+            if (sharedCapacity.reason === 'origin-quota') {
+              throw new DOMException('Espacio compartido insuficiente.', 'QuotaExceededError');
+            }
             const stable = new Response(blob, {
               headers: { 'content-type': blob.type, 'cache-control': 'private, max-age=31536000' },
             });
