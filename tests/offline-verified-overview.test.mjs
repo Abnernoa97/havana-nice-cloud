@@ -1,3 +1,4 @@
+import { strippedOfflineEngineForLab } from './helpers/load-offline-engine.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -6,7 +7,7 @@ import {stripTypeScriptTypes} from 'node:module';
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const source = read('src/features/offline/engine.ts');
 const offline = await import('data:text/javascript;base64,' +
-  Buffer.from(stripTypeScriptTypes(source, {mode:'strip'})).toString('base64'));
+  Buffer.from(strippedOfflineEngineForLab()).toString('base64'));
 const ui = read('src/features/offline/OfflineProfileSection.tsx');
 const runtime = read('src/features/offline/useOfflineRuntimeState.ts');
 const app = read('src/app/App.tsx');
