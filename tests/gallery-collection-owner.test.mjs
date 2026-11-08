@@ -14,3 +14,16 @@ test('one gallery collection owns the same grid/album/media DOM with no new engi
  assert.match(app,/onMediaOpen=\{openGalleryMedia\}/);
  assert.doesNotMatch(screen,/fetch\(|window\.|indexedDB|localStorage|setInterval|addEventListener/);
 });
+
+test('gallery selection builds indexed sets once rather than rescanning thousands of tiles', () => {
+ assert.match(screen, /useMemo\(\(\) => new Set\(selectedKeys\), \[selectedKeys\]\)/);
+ assert.match(screen, /useMemo\(\(\) => new Set\(draggingKeys\), \[draggingKeys\]\)/);
+ assert.match(screen, /selected=\{selectedKeySet\.has\(item\.key\)\}/);
+ assert.match(screen, /draggingSource=\{draggingKeySet\.has\(item\.key\)\}/);
+ assert.doesNotMatch(screen, /selectedKeys\.includes\(item\.key\)|draggingKeys\.includes\(item\.key\)/);
+ const selectedKeys = ['photo-1', 'photo-3302'];
+ const selected = new Set(selectedKeys);
+ assert.equal(selected.has('photo-1'), selectedKeys.includes('photo-1'));
+ assert.equal(selected.has('photo-2'), selectedKeys.includes('photo-2'));
+ assert.equal(selected.has('photo-3302'), selectedKeys.includes('photo-3302'));
+});
