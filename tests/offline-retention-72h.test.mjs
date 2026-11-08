@@ -1,3 +1,4 @@
+import { strippedOfflineEngineForLab } from './helpers/load-offline-engine.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -7,7 +8,7 @@ import { stripTypeScriptTypes } from 'node:module';
 // implementation, retaining the same stores across simulated restarts/days.
 // This does not prove that Android/iOS will preserve browser storage for 72 h.
 const ts=readFileSync(new URL('../src/features/offline/engine.ts',import.meta.url),'utf8');
-const engineCode=stripTypeScriptTypes(ts,{mode:'strip'});
+const engineCode=strippedOfflineEngineForLab();
 const engineUrl='data:text/javascript;base64,'+Buffer.from(engineCode).toString('base64');
 const guardCode=stripTypeScriptTypes(
   readFileSync(new URL('../src/features/offline/guard.ts',import.meta.url),'utf8'),
