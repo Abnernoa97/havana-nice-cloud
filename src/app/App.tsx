@@ -75,6 +75,7 @@ import ProfileOverview from './ProfileOverview';
 import useInstallHelp from '../features/profile/useInstallHelp';
 import useOnlineSessionVerification from '../features/profile/useOnlineSessionVerification';
 import { runLogin } from '../features/profile/runLogin';
+import PrivateAccessGate from '../features/profile/PrivateAccessGate';
 import { thumbnailReadPermission, type AuthStatus, type GoogleStatus } from '../services/auth-types';
 
 import type { GoogleAccount } from '../services/drive-types';
@@ -3645,40 +3646,15 @@ export default function App() {
 
   if (publicPage) return <PublicInfoPage page={publicPage} />;
 
-  if (!auth) {
-    return <main className="gate"><small>HAVANA NICE</small><h1>CLOUD</h1><p>Cargando nube privada…</p></main>;
-  }
-
-  if (!auth.configured) {
+  if (!auth || !auth.configured || !auth.authenticated) {
     return (
-      <main className="gate">
-        <small>HAVANA NICE</small>
-        <h1>CLOUD</h1>
-        <p>El acceso privado todavía no está configurado.</p>
-      </main>
-    );
-  }
-
-  if (!auth.authenticated) {
-    return (
-      <main className="gate">
-        <small>HAVANA NICE</small>
-        <h1>CLOUD</h1>
-        <p>Acceso privado al almacenamiento.</p>
-        <form onSubmit={login}>
-          <label htmlFor="access-password">CONTRASEÑA</label>
-          <input
-            id="access-password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
-          {loginError && <div className="loginError">{loginError}</div>}
-          <button type="submit">ENTRAR</button>
-        </form>
-      </main>
+      <PrivateAccessGate
+        state={!auth ? 'loading' : !auth.configured ? 'not-configured' : 'login'}
+        password={password}
+        loginError={loginError}
+        onPasswordChange={setPassword}
+        onLogin={login}
+      />
     );
   }
 
