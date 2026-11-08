@@ -61,7 +61,10 @@ test('runtime only changes drag rendering, not server mutation or offline policy
   assert.match(client, /method: 'POST'/);
   assert.match(s, /function cloneFolderDragCover\(node: HTMLSpanElement \| null\)/);
   const ghost = readFileSync('src/features/gallery/GalleryDragGhosts.tsx','utf8');
-  assert.match(s, /<FolderDragGhost\b/);
+  const overlays = readFileSync('src/features/gallery/GalleryDragOverlays.tsx','utf8');
+  assert.match(s, /<GalleryDragOverlays\b/);
+  assert.match(overlays, /<FolderDragGhost\b/);
+  assert.match(overlays, /cloneCover=\{cloneFolderCover\}/);
   assert.match(ghost, /ref=\{cloneCover\}/);
   assert.doesNotMatch(ghost.slice(ghost.indexOf('export function FolderDragGhost')), /<GalleryThumbnail/);
   assert.match(style, /\.folderDragGhost \{/);
