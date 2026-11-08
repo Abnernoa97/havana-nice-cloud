@@ -371,9 +371,15 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
           );
           if (result === 'downloaded') downloaded++;
           else already++;
-          // Update this phone's offline inventory as each completed video lands.
-          const valid = await listPlayableOpfsVideoKeys();
-          setPlayableKeys(new Set(valid));
+          // downloadRemoteOpfsVideo has already verified the local WebM file
+          // and its byte length. Only update this key, not all OPFS files.
+          // A full physical inventory remains available on initial refresh.
+          setPlayableKeys(previous => {
+            if (previous.has(item.sourceKey)) return previous;
+            const next = new Set(previous);
+            next.add(item.sourceKey);
+            return next;
+          });
           setStage('Copias offline listas en este teléfono: ' + (downloaded + already) +
             ' de ' + work.length);
         } catch (cause) {
