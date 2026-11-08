@@ -29,7 +29,10 @@ interface AiReviewProjectionArgs {
 export function buildAiReviewProjection({
   detail, mediaItems, fingerprints, cachedHints, protectedKey, selectedKeys,
 }: AiReviewProjectionArgs) {
-  const mediaByKey = new Map(mediaItems.map(item => [item.key, item]));
+  const mediaByKey = new Map<string, MediaRecord>();
+  for (const item of mediaItems) {
+    if (!mediaByKey.has(item.key)) mediaByKey.set(item.key, item);
+  }
   const detailItems = detail.keys
     .map(key => mediaByKey.get(key))
     .filter((item): item is MediaRecord => Boolean(item));
