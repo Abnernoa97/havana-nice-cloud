@@ -90,6 +90,7 @@ import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
 import { retainUnchangedCatalogRecords, replaceFolderByKey, getFolderDescendantKeys, getFolderStats, updateFolderSortOrder, buildOptimisticFolderMove, mergeGroupedFolderRecords } from '../features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation, formatFolderDisplayPath } from '../features/gallery/paths';
 import { buildAiQualityItems, suggestSimilarReviewPhoto, selectPendingVisualScan, wouldRemoveAllSimilarReviewItems } from '../features/ai/review-pure';
+import { buildAiReviewProjection, type AiReviewDetailState } from '../features/ai/review-projection';
 import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldAiWorkToInterface } from '../features/ai/visual-analysis';
 import { saveAiVisualCache, type AiVisualFingerprint } from '../features/ai/fingerprint-cache';
 import { canStartAutomaticOfflineSync } from '../features/offline/coordination';
@@ -135,15 +136,6 @@ declare global {
 
 
 
-
-interface AiReviewDetailState {
-  kind: 'duplicate' | 'similar' | 'quality';
-  id: string;
-  title: string;
-  keys: string[];
-  similarity?: number;
-  reasonsByKey?: Record<string, string[]>;
-}
 
 
 export default function App() {
@@ -4179,25 +4171,18 @@ export default function App() {
       )}
 
       {aiReviewDetail && (() => {
-        const detailItems = aiReviewDetail.keys
-          .map((key) => mediaItems.find((item) => item.key === key))
-          .filter((item): item is MediaRecord => Boolean(item));
-        const reviewSuggestion = aiReviewDetail.kind === 'similar'
-          ? (aiSimilarReviewHints.has(aiReviewDetail.id)
-              ? aiSimilarReviewHints.get(aiReviewDetail.id) ?? null
-              : suggestSimilarReviewPhoto(detailItems, aiFingerprints))
-          : null;
-        const maxBytes = detailItems.reduce((largest, item) => Math.max(largest, item.size), 0);
-        const protectedKey = protectedAiDuplicateKey();
-        const selectableItems = detailItems.filter((item) => item.key !== protectedKey);
-        const selectedSet = new Set(aiReviewSelectedKeys);
-        const selectedBytes = detailItems
-          .filter((item) => selectedSet.has(item.key))
-          .reduce((sum, item) => sum + item.size, 0);
-        const allSelected = selectableItems.length > 0 &&
-          selectableItems.every((item) => selectedSet.has(item.key));
-        const similarGroupFullySelected = aiReviewDetail.kind === 'similar' &&
-          detailItems.length >= 2 && detailItems.every((item) => selectedSet.has(item.key));
+        const {
+          detailItems, reviewSuggestion, maxBytes, protectedKey,
+          selectableItems, selectedSet, selectedBytes, allSelected,
+          similarGroupFullySelected,
+        } = buildAiReviewProjection({
+          detail: aiReviewDetail,
+          mediaItems,
+          fingerprints: aiFingerprints,
+          cachedHints: aiSimilarReviewHints,
+          protectedKey: protectedAiDuplicateKey(),
+          selectedKeys: aiReviewSelectedKeys,
+        });
 
         return (
           <AiReviewScreen
