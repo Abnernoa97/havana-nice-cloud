@@ -94,11 +94,12 @@ export function projectCloudHistoryLayers(
   const exitingMediaSelection = selectedMediaCount > 0 && state.hnSelection !== true;
   const aiOpen = state.hnAi === true;
   const rawAiModule = state.hnAiModule;
-  const aiModule = aiOpen && (
-    rawAiModule === 'duplicates' ||
-    rawAiModule === 'similar' ||
-    rawAiModule === 'quality'
-  ) ? rawAiModule : null;
+  const aiModule: 'duplicates' | 'similar' | 'quality' | null =
+    !aiOpen ? null
+    : rawAiModule === 'duplicates' ? 'duplicates'
+    : rawAiModule === 'similar' ? 'similar'
+    : rawAiModule === 'quality' ? 'quality'
+    : null;
 
   return {
     gallerySearchOpen: state.hnSearch === true,
