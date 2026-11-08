@@ -44,6 +44,8 @@ export interface OpfsVideoStore {
   putOpfsVideo(record: OpfsVideoRecord): Promise<void>;
   getUploadSession(key: string): Promise<OpfsUpload | null>;
   getOpfsActiveUpload(sourceKey: string): Promise<OpfsUpload | null>;
+  claimOpfsUploadInitialization(sourceKey: string): Promise<string | null>;
+  releaseOpfsUploadInitialization(sourceKey: string, token: string): Promise<void>;
   registerUploadSession(upload: OpfsUpload): Promise<void>;
   deleteUploadSession(key: string): Promise<void>;
 }
@@ -199,7 +201,23 @@ export async function handleOpfsVideoRequest(
       return reply({ uploadKey: active.key, chunkSize: BLOCK_BYTES, reused: true }, 200);
     }
 
+    // Only one phone may initialize a Google upload for this source at once.
+    // Durable storage makes the claim atomic across Worker isolates/phones.
+    const claim = await store.claimOpfsUploadInitialization(sourceKey);
+    if (!claim) return reply({ error: 'secondary_upload_initializing', retryAfterMs: 700 }, 409);
     try {
+      // The previous request may have completed while this call acquired
+      // the lease. Recheck inside the lease before any external API call.
+      const uploaded = await store.getOpfsVideo(sourceKey);
+      if (uploaded) return reply({ alreadySynced: true, record: uploaded });
+      const inProgress = await store.getOpfsActiveUpload(sourceKey);
+      if (inProgress) {
+        if (inProgress.accountId !== account.id || inProgress.size !== size ||
+            inProgress.opfsOriginalSize !== originalSize || inProgress.mimeType !== type) {
+          return reply({ error: 'conflicting_upload_for_same_source' }, 409);
+        }
+        return reply({ uploadKey: inProgress.key, chunkSize: BLOCK_BYTES, reused: true }, 200);
+      }
       const token = await services.accessToken(account.refreshToken);
       const info = await services.quota(token);
       const limit = Number(info.storageQuota?.limit);
@@ -222,6 +240,10 @@ export async function handleOpfsVideoRequest(
     } catch (error) {
       console.error('OPFS secondary upload session failed', error);
       return reply({ error: 'secondary_upload_session_failed' }, 502);
+    } finally {
+      // A failed release must not erase the successfully registered session.
+      await store.releaseOpfsUploadInitialization(sourceKey, claim)
+        .catch(error => console.error('OPFS upload lease release failed', error));
     }
   }
 
