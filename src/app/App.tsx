@@ -1,4 +1,4 @@
-import { FormEvent, PointerEvent as ReactPointerEvent, UIEvent as ReactUIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
 import useAiState from '../features/ai/useAiState';
 
@@ -46,6 +46,7 @@ import GalleryToolbar from '../features/gallery/GalleryToolbar';
 
 import ViewerMediaCarousel from '../features/viewer/ViewerMediaCarousel';
 import { ViewerTopBar } from '../features/viewer/ViewerControls';
+import { createViewerCarouselScrollHandler, projectViewerWindow } from '../features/viewer/carousel-coordination';
 import ViewerPlaybackActions from '../features/viewer/ViewerPlaybackActions';
 import ViewerScreenFrame from '../features/viewer/ViewerScreenFrame';
 import ViewerDetailsSheet from '../features/viewer/ViewerDetailsSheet';
@@ -1709,9 +1710,22 @@ export default function App() {
     if (!viewerMedia) return;
     recordDiagnosticAction(viewerMedia.mimeType.startsWith('video/') ? 'openVideoWeb' : 'openPhoto');
   }, [viewerMedia?.key]);
-  const viewerWindowCenter = viewerIndex === null ? 0 : (viewerWindowAnchor ?? viewerIndex);
-  const viewerWindowStart = Math.max(0, viewerWindowCenter - 4);
-  const viewerWindowEnd = Math.min(visibleMedia.length, viewerWindowCenter + 5);
+  const {
+    center: viewerWindowCenter,
+    start: viewerWindowStart,
+    end: viewerWindowEnd,
+  } = projectViewerWindow(viewerIndex, viewerWindowAnchor, visibleMedia.length);
+
+  // The existing carousel owns one 90ms timer and the same viewer state refs.
+  // No new effect or listener is added by delegating its scroll calculation.
+  const handleViewerCarouselScroll = createViewerCarouselScrollHandler({
+    visibleMedia, videoDurations, viewerWindowCenter,
+    viewerNeedsPositionRef, viewerScrollTimerRef, viewerSettledIndexRef,
+    viewerVideoRefs, setViewerWindowAnchor, setViewerIndex,
+    setViewerPlaying, setViewerTime, setViewerDuration,
+    setViewerControlsVisible, setViewerPhotoZoom,
+    onSwipe: () => recordDiagnosticAction('viewerSwipe'),
+  });
 
   useEffect(() => {
     if (viewerIndex === null) {
@@ -3574,59 +3588,6 @@ export default function App() {
                   setViewerDuration(videoDurations[item.key] ?? 0);
                   setViewerControlsVisible(true);
                   setViewerPhotoZoom(1);
-
-  }
-
-  function handleViewerCarouselScroll(event: ReactUIEvent<HTMLDivElement>) {
-
-              const carousel = event.currentTarget;
-              if (!carousel.clientWidth || viewerNeedsPositionRef.current) return;
-
-              // Recenter render window during a rapid multi-slide swipe, not
-              // only after the settled index changes. This prevents blank gaps.
-              const scrollIndex = Math.max(0, Math.min(
-                visibleMedia.length - 1,
-                Math.round(carousel.scrollLeft / carousel.clientWidth),
-              ));
-              if (Math.abs(scrollIndex - viewerWindowCenter) >= 2) {
-                setViewerWindowAnchor(scrollIndex);
-              }
-
-              if (viewerScrollTimerRef.current !== null) {
-                window.clearTimeout(viewerScrollTimerRef.current);
-              }
-
-              viewerScrollTimerRef.current = window.setTimeout(() => {
-                const nextIndex = Math.max(
-                  0,
-                  Math.min(
-                    visibleMedia.length - 1,
-                    Math.round(carousel.scrollLeft / carousel.clientWidth),
-                  ),
-                );
-
-                if (nextIndex === viewerSettledIndexRef.current) return;
-
-                const nextItem = visibleMedia[nextIndex];
-                viewerSettledIndexRef.current = nextIndex;
-
-                Object.entries(viewerVideoRefs.current).forEach(([key, video]) => {
-                  if (key !== nextItem?.key) {
-                    video?.pause();
-                    if (video) video.currentTime = 0;
-                  }
-                });
-
-                recordDiagnosticAction('viewerSwipe');
-                setViewerIndex(nextIndex);
-                setViewerPlaying(false);
-                setViewerTime(0);
-                setViewerDuration(
-                  nextItem ? (videoDurations[nextItem.key] ?? 0) : 0,
-                );
-                setViewerControlsVisible(true);
-                setViewerPhotoZoom(1);
-              }, 90);
 
   }
 
