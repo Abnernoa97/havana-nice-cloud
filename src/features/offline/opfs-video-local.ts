@@ -1,3 +1,5 @@
+import { getOriginWriteCapacity } from '../../services/offline-origin-capacity';
+
 /**
  * Independent OPFS queue for compressed videos only. The existing offline
  * gallery, service worker caches and Smart Offline Sync are never modified.
@@ -70,9 +72,6 @@ export async function rememberIneffectiveOpfsCompression(
     throw error;
   }
 }
-
-// Leave headroom for the primary offline gallery, thumbnails and browser data.
-const SHARED_ORIGIN_RESERVE_BYTES = 256 * 1024 * 1024;
 
 export function isOpfsAvailable(): boolean {
   return typeof navigator !== 'undefined' &&
@@ -214,9 +213,8 @@ export async function createCompressedOpfsWriter(sourceKey: string): Promise<Com
   // Ask for persistence where supported; denied requests still work as
   // best-effort storage and never modify the primary offline engine.
   await navigator.storage.persist?.().catch(() => false);
-  const before = await navigator.storage.estimate().catch(() => null);
-  if (before?.quota != null && before.usage != null &&
-      before.quota - before.usage < SHARED_ORIGIN_RESERVE_BYTES) {
+  const before = await getOriginWriteCapacity(0);
+  if (before.reason === 'origin-quota') {
     throw new Error('Espacio compartido insuficiente: se protege Smart Offline Sync.');
   }
   const handle = await root.getFileHandle(name, { create: true });
@@ -229,9 +227,10 @@ export async function createCompressedOpfsWriter(sourceKey: string): Promise<Com
       if (closed) throw new Error('La escritura OPFS ya se cerró.');
       if (!chunk.size) return;
       // Reserve available space for pre-existing Smart Offline Sync storage.
-      const estimate = await navigator.storage.estimate().catch(() => null);
-      if (estimate?.quota != null && estimate.usage != null &&
-          estimate.quota - estimate.usage < chunk.size + SHARED_ORIGIN_RESERVE_BYTES) {
+      const room = await getOriginWriteCapacity(chunk.size);
+      // If estimate() is unavailable, retain the previous browser-native
+      // QuotaExceededError fallback instead of disabling OPFS entirely.
+      if (room.reason === 'origin-quota') {
         throw new Error('OPFS detuvo la compresión para proteger el almacenamiento compartido.');
       }
       await writer.write(chunk);
