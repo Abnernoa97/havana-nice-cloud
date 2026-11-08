@@ -1,4 +1,4 @@
-import type { ComponentProps, PointerEvent as ReactPointerEvent } from 'react';
+import { useMemo, type ComponentProps, type PointerEvent as ReactPointerEvent } from 'react';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
 import GalleryGrid from './GalleryGrid';
 import GalleryAlbumList from './GalleryAlbumList';
@@ -39,6 +39,10 @@ export default function GalleryCollection({
   onMediaPointerDown, onMediaPointerMove, onMediaPointerUp,
   onMediaPointerCancel, onMediaPointerLeave, onMediaContextSelect, onMediaOpen,
 }: GalleryCollectionProps) {
+  // A large selection must not repeat linear Array.includes() for every tile.
+  // The same exact keys control the existing selected/dragging class names.
+  const selectedKeySet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
+  const draggingKeySet = useMemo(() => new Set(draggingKeys), [draggingKeys]);
   return (
     <GalleryGrid {...grid}>
       <GalleryAlbumList {...albums} onActions={onFolderActions} onOpen={onFolderOpen} />
@@ -49,8 +53,8 @@ export default function GalleryCollection({
         <GalleryMediaTile
           key={item.key}
           item={item}
-          selected={selectedKeys.includes(item.key)}
-          draggingSource={draggingKeys.includes(item.key)}
+          selected={selectedKeySet.has(item.key)}
+          draggingSource={draggingKeySet.has(item.key)}
           dropTarget={mediaDropKey === item.key}
           localMode={localMode}
           authenticatedItem={authenticatedCatalog?.get(item.key)}
