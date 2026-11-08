@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 // OPFS video compression and transfer code loads only when Profile is opened.
 // Keep the main gallery and photo-first offline engine lightweight.
 const OfflineVideoProfilePilot = lazy(() => import('./OfflineVideoProfilePilot'));
+const OfflineRetentionAuditPanel = lazy(() => import('./OfflineRetentionAuditPanel'));
 import type { MediaRecord } from '../../services/media-types';
 import type { OfflineProgress, OfflineSettings, OfflineSyncProgress } from './engine';
 import { formatFileSize } from '../../services/media-utilities';
@@ -127,6 +128,9 @@ export default function OfflineProfileSection({
                         {offlinePrefs?.enabled ? 'DESACTIVAR Y BORRAR COPIAS' : 'ACTIVAR BIBLIOTECA OFFLINE'}
                       </button>
                     </div>
+                    {offlinePrefs?.enabled && <Suspense fallback={null}>
+                      <OfflineRetentionAuditPanel mediaItems={mediaItems} />
+                    </Suspense>}
                     <Suspense fallback={<div className="hnOfflineVideoPilot" role="status">Cargando herramientas de video offline…</div>}>
                       <OfflineVideoProfilePilot mediaItems={mediaItems} />
                     </Suspense>
