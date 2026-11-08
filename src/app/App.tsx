@@ -28,7 +28,7 @@ import { runRefreshStorageQuotas } from '../features/drive/refreshStorageQuotas'
 import { clearThumbnailManifest } from '../features/offline/thumbnails';
 import useOfflineRuntimeState from '../features/offline/useOfflineRuntimeState';
 import { runPhotoSync } from '../features/offline/runPhotoSync';
-import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState } from '../components/navigation/history';
+import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState, projectCloudHistoryLayers } from '../components/navigation/history';
 
 
 import GalleryThumbnail from '../features/gallery/GalleryThumbnail';
@@ -1086,16 +1086,14 @@ export default function App() {
         }
       }
 
+      const layers = projectCloudHistoryLayers(state, selectedMediaKeys.length);
       setCurrentFolderKey(targetFolderKey);
       setGallerySearch('');
-      setShowGallerySearch(state.hnSearch === true);
-      setShowGalleryMenu(state.hnGalleryMenu === true);
+      setShowGallerySearch(layers.gallerySearchOpen);
+      setShowGalleryMenu(layers.galleryMenuOpen);
+      setShowPlusMenu(layers.plusMenuOpen);
 
-      const exitingMediaSelection = selectedMediaKeys.length > 0 && state.hnSelection !== true;
-      const shouldShowPlusMenu = state.hnPlus === true && !exitingMediaSelection;
-      setShowPlusMenu(shouldShowPlusMenu);
-
-      if (exitingMediaSelection && state.hnPlus === true) {
+      if (layers.clearPlusOnSelectionExit) {
         window.history.replaceState(
           {
             ...state,
@@ -1106,57 +1104,45 @@ export default function App() {
         );
       }
 
-      setShowStorageInfo(state.hnProfile === true);
-      setShowTrash(state.hnTrash === true);
-      setShowDuplicates(state.hnDuplicates === true);
-      setTrashViewerKey(
-        typeof state.hnTrashViewerKey === 'string' ? state.hnTrashViewerKey : null,
-      );
-      if (state.hnTrashSelection !== true) setTrashSelectedKeys([]);
-      setShowTrashViewMenu(state.hnTrashViewMenu === true);
-      if (state.hnTrashDelete !== true) setTrashDeleteKeys(null);
-      setShowAiPanel(state.hnAi === true);
-      setShowSemanticSearch(state.hnAi === true && state.hnSemantic === true);
-      setAiExpandedModule(
-        state.hnAi === true && (
-          state.hnAiModule === 'duplicates' ||
-          state.hnAiModule === 'similar' ||
-          state.hnAiModule === 'quality'
-        ) ? state.hnAiModule : null,
-      );
-      if (state.hnAiReview !== true) {
+      setShowStorageInfo(layers.profileOpen);
+      setShowTrash(layers.trashOpen);
+      setShowDuplicates(layers.duplicatesOpen);
+      setTrashViewerKey(layers.trashViewerKey);
+      if (layers.clearTrashSelection) setTrashSelectedKeys([]);
+      setShowTrashViewMenu(layers.trashMenuOpen);
+      if (layers.clearTrashDelete) setTrashDeleteKeys(null);
+      setShowAiPanel(layers.aiOpen);
+      setShowSemanticSearch(layers.semanticOpen);
+      setAiExpandedModule(layers.aiModule);
+      if (layers.clearAiReview) {
         setAiReviewDetail(null);
         setAiReviewSelectedKeys([]);
       }
-      setShowCreateFolder(state.hnCreateFolder === true);
-      setShowInstallHelp(state.hnInstallHelp === true);
-      setShowMoveMedia(state.hnMoveMedia === true);
+      setShowCreateFolder(layers.createFolderOpen);
+      setShowInstallHelp(layers.installHelpOpen);
+      setShowMoveMedia(layers.moveMediaOpen);
 
-      if (state.hnDeleteConfirm !== true) {
+      if (layers.clearDeleteConfirm) {
         setDeleteMediaKeys(null);
       }
 
-      if (state.hnSelection !== true) {
+      if (layers.clearMediaSelection) {
         setSelectedMediaKeys([]);
       }
 
-      const mediaDetailsKey =
-        typeof state.hnMediaDetailsKey === 'string' ? state.hnMediaDetailsKey : null;
       setSelectedMedia(
-        mediaDetailsKey
-          ? mediaItems.find((item) => item.key === mediaDetailsKey) ?? null
+        layers.mediaDetailsKey
+          ? mediaItems.find((item) => item.key === layers.mediaDetailsKey) ?? null
           : null,
       );
 
-      const folderActionKey =
-        typeof state.hnFolderActionKey === 'string' ? state.hnFolderActionKey : null;
       setFolderAction(
-        folderActionKey
-          ? folders.find((folder) => folder.key === folderActionKey) ?? null
+        layers.folderActionKey
+          ? folders.find((folder) => folder.key === layers.folderActionKey) ?? null
           : null,
       );
 
-      if (!folderActionKey) {
+      if (!layers.folderActionKey) {
         setFolderActionMode('details');
       }
 
