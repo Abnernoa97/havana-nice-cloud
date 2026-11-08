@@ -287,6 +287,14 @@ export interface OfflineCopyInventory {
   cachedUrls: ReadonlySet<string>;
 }
 
+/** Read-only receipts for offline retention diagnosis. Does not prune, clear or
+ * reconcile cached files. The caller checks whether the DB exists first. */
+export async function readOfflinePhotoReceiptEvidence(): Promise<readonly {
+  id: string; url: string; version: string; bytes: number; verifiedAt: string;
+}[]> {
+  return allEntries();
+}
+
 export async function readOfflineCopyInventory(): Promise<OfflineCopyInventory> {
   // Two independent local reads begin together, not one after the other.
   const [all, cachedUrls] = await Promise.all([
