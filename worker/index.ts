@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX, isAllowedMp3Upload, matchesAudioUploadRoute, type AudioRecord } from './audio-upload-policy';
+import { AUDIO_FOLDER_PREFIX, audioFolderNameIndexKey, normalizeAudioFolderName, type AudioFolderRecord } from './audio-folder-policy';
 import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
 import { projectPublicGoogleAccounts, projectSortedStoredGoogleAccounts } from './account-views';
@@ -307,6 +308,35 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const entries = await this.ctx.storage.list<AudioRecord>({ prefix: AUDIO_STORE_PREFIX });
     return Array.from(entries.values())
       .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+  }
+
+  /** AUDIO folders are metadata-only and independent of gallery folders. */
+  async listAudioFolders(): Promise<AudioFolderRecord[]> {
+    const entries = await this.ctx.storage.list<AudioFolderRecord>({ prefix: AUDIO_FOLDER_PREFIX });
+    return Array.from(entries.values())
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  }
+
+  /** Atomic name index avoids duplicate folders on slow/repeated submissions. */
+  async createAudioFolder(name: string): Promise<{ folder: AudioFolderRecord; created: boolean }> {
+    return this.ctx.storage.transaction(async (tx) => {
+      const indexKey = audioFolderNameIndexKey(name);
+      const existingKey = await tx.get<string>(indexKey);
+      if (existingKey) {
+        const existing = await tx.get<AudioFolderRecord>(`${AUDIO_FOLDER_PREFIX}${existingKey}`);
+        if (existing) return { folder: existing, created: false };
+      }
+      const folder: AudioFolderRecord = {
+        key: crypto.randomUUID(),
+        name,
+        createdAt: new Date().toISOString(),
+      };
+      await tx.put({
+        [`${AUDIO_FOLDER_PREFIX}${folder.key}`]: folder,
+        [indexKey]: folder.key,
+      });
+      return { folder, created: true };
+    });
   }
 
   /** Read only the dedicated AUDIO catalog; never look up gallery records. */
@@ -1987,6 +2017,24 @@ export default {
       }
 
       return json({ items });
+    }
+
+    // AUDIO folder metadata is its own Durable Object namespace.
+    // Neither endpoint creates or changes a Drive directory or photo album.
+    if (url.pathname === '/api/audio/folders' && request.method === 'GET') {
+      return json({ folders: await googleStore(env).listAudioFolders() }, {
+        headers: { 'cache-control': 'private, no-store' },
+      });
+    }
+    if (url.pathname === '/api/audio/folders' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as { name?: unknown } | null;
+      const name = normalizeAudioFolderName(body?.name);
+      if (!name) return json({ error: 'invalid_audio_folder_name' }, { status: 400 });
+      const result = await googleStore(env).createAudioFolder(name);
+      return json(result, {
+        status: result.created ? 201 : 200,
+        headers: { 'cache-control': 'private, no-store' },
+      });
     }
 
     // Dedicated authenticated AUDIO list; never reads or repairs the gallery.

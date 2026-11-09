@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchAudioLibrary, formatAudioBytes, uploadMp3File, type AudioItem } from './mp3-upload';
 import { audioPlaybackUrl, describeAudioPlaybackFailure } from './mp3-playback';
+import AudioFoldersSection from './AudioFoldersSection';
 /**
  * AUDIO-only library. The installed Android shell stays untouched:
  * first MP3 uploads use Chrome/PWA's standard file picker.
@@ -122,6 +123,7 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
               : 'Selecciona un MP3 desde tus archivos. Se conserva el original, sin comprimirlo.'}
           </p>
         </div>
+        <AudioFoldersSection />
         {uploading && (
           <div className="hnAudioLibraryProgress" role="progressbar"
             aria-label="Subiendo MP3" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>

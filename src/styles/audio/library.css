@@ -245,3 +245,107 @@
   font-size: 12px;
   line-height: 1.5;
 }
+
+/* Dedicated AUDIO folder UI. Never modifies gallery, video or native controls. */
+.hnAudioFolders {
+  margin-top: 24px;
+  padding: 18px 16px;
+  border: 1px solid #dfe8ee;
+  border-radius: 18px;
+  background: #fff;
+}
+.hnAudioFoldersHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.hnAudioFoldersHeading h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+}
+.hnAudioFoldersAdd {
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid #c8d9e6;
+  border-radius: 11px;
+  background: #edf4f9;
+  color: #225e85;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.hnAudioFoldersAdd:disabled { opacity: .6; cursor: default; }
+.hnAudioFolderForm {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.hnAudioFolderForm label {
+  color: #536a7a;
+  font-size: 12px;
+  font-weight: 600;
+}
+.hnAudioFolderForm input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 45px;
+  padding: 10px 12px;
+  border: 1px solid #c8d9e6;
+  border-radius: 10px;
+  background: #fff;
+  color: #1f3144;
+  font: inherit;
+  font-size: 14px;
+}
+.hnAudioFolderForm input:focus-visible {
+  outline: 2px solid #245e87;
+  outline-offset: 2px;
+}
+.hnAudioFolderFormActions { display: flex; flex-wrap: wrap; gap: 10px; }
+.hnAudioFolderFormActions button {
+  min-height: 42px;
+  padding: 8px 15px;
+  border: 1px solid #c8d9e6;
+  border-radius: 10px;
+  background: #edf4f9;
+  color: #225e85;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.hnAudioFolderFormActions button[type="submit"] {
+  border-color: #215f85;
+  background: #215f85;
+  color: #fff;
+}
+.hnAudioFolderFormActions button:disabled { opacity: .55; cursor: default; }
+.hnAudioFoldersList { list-style: none; margin: 15px 0 0; padding: 0; }
+.hnAudioFoldersList li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 48px;
+  padding: 8px 0;
+  border-bottom: 1px solid #edf1f4;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.hnAudioFoldersIcon { color: #315f81; font-size: 22px; }
+.hnAudioFoldersHint {
+  margin: 12px 0 0;
+  color: #6a7b8b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.hnAudioFolderMessage,.hnAudioFolderError {
+  margin: 12px 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.hnAudioFolderMessage { color: #25543c; }
+.hnAudioFolderError { color: #913232; }

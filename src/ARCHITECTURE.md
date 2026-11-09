@@ -238,3 +238,27 @@ pruebas puras/de contrato están en `tests/audio-playback.test.mjs`.
 La reproducción en Android WebView y Chrome requiere comprobación manual
 con el MP3 real ya guardado por el usuario; las pruebas CI no validan codecs
 o políticas de audio propias del dispositivo.
+
+## AUDIO · fase 4: crear carpetas sin mover MP3 (2026-11-09)
+
+La biblioteca AUDIO incorpora **carpetas virtuales de organización**. El
+único módulo de presentación nuevo es
+`src/features/audio/AudioFoldersSection.tsx`; la pantalla principal
+`AudioLibraryScreen.tsx` solo lo incorpora sin apropiarse de su estado.
+`src/features/audio/audio-folders.ts` contiene exclusivamente las peticiones
+GET y POST, siempre autenticadas y con respuesta privada sin caché.
+
+En el Durable Object de Google Accounts, las carpetas viven bajo claves
+`audio-folder:` y el índice de nombres `audio-folder-name:` con transacción
+atómica y creación idempotente por nombre, sin contacto con `folder:`,
+`media:`, `audio:`, Drive, OPFS, Service Worker ni historial de la galería.
+El nombre se valida, limita a 64 caracteres y rechaza rutas y controles.
+
+**Este paso solo permite crear y listar carpetas.** No mueve, renombra ni
+borra MP3; `Mambo Noa.mp3` permanece en AUDIO tal como estaba. Las carpetas
+son una clasificación interna; no se crean directorios físicos en Google
+Drive. El traslado lógico de archivos se desarrollará por separado después
+de verificar esta interfaz en Samsung y PWA.
+
+Regresión sintética: `tests/audio-folders.test.mjs` en CI principal y
+extendida. Android nativo, caché offline, SW y video OPFS permanecen intactos.
