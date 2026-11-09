@@ -50,14 +50,14 @@ const expected={
   "worker/catalog-views.ts": "7f58e8c68c72e2a76a15b7b62edab7da3eebc811",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
-  "worker/drive-sync-projections.ts": "565319a27847c67574cd91f40aa1209604e51150",
+  "worker/drive-sync-projections.ts": "341e6811438b5b0cf062762038c064e83e3cd122",
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
   "worker/folder-validation.ts": "9736424d8fbe123d983470371305a2ec91828123",
   "worker/media-selection.ts": "ed2df373a41a2214ab91ec64040a1bf1c1eb9010",
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='7d1deb07a80c4748f1887699a562bfd990052533';
+const approvedWorkerBlob='50c4e619652e9d229d7573bbbc4fcb3cc0badc87';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -89,6 +89,22 @@ for (const symbol of [
 }
 assert.match(worker, /this\.driveRunCache\.getOrLoad\(account\.id, runId/);
 assert.match(worker, /if \(wroteRoot \|\| wroteEntries\) await this\.catalogChanged\(\)/);
+// Ten pure cleanup policies for final Drive reconciliation; existing DO
+// still owns all writes, reads, deletion precedence and catalog revision.
+for (const symbol of [
+  'remoteDriveFolderIdFromKey', 'expandHiddenDriveDescendants',
+  'projectHiddenDriveSyncFlags', 'isOwnedLiveDriveMedia',
+  'shouldRemoveHiddenDriveMedia', 'shouldRemoveStaleDriveMedia',
+  'isOwnedDriveFolder', 'shouldRemoveHiddenDriveFolder',
+  'shouldRemoveStaleDriveFolder', 'projectFinishedDriveSyncAccount',
+]) assert.ok(driveSyncPolicy.includes('export function '+symbol),'missing cleanup projection '+symbol);
+for (const call of [
+  'expandHiddenDriveDescendants(', 'projectHiddenDriveSyncFlags(',
+  'shouldRemoveHiddenDriveMedia(', 'shouldRemoveStaleDriveMedia(',
+  'shouldRemoveHiddenDriveFolder(', 'shouldRemoveStaleDriveFolder(',
+  'projectFinishedDriveSyncAccount(',
+]) assert.ok(worker.includes(call),'missing store cleanup owner '+call);
+assert.match(worker, /if \(removedMedia \|\| removedFolders\) await this\.catalogChanged\(\)/);
 assert.doesNotMatch(driveSyncPolicy,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 // 2026-11-05 intentional, audited Worker change for the single legacy PDF
 // stuck in Trash: expose the actual Google Drive HTTP status on failed

@@ -190,3 +190,138 @@ export function projectNewDriveMedia(
     sha256Checksum: file.sha256Checksum ?? null,
   };
 }
+
+/** 01. Extract the same remote-folder id from a stored parent-map key. */
+export function remoteDriveFolderIdFromKey(storageKey: string, parentPrefix: string): string {
+  return storageKey.slice(parentPrefix.length);
+}
+
+/** 02. Resolve out-of-order hidden descendants to the original fixed point.
+ * A copy prevents mutating the incoming hidden-id collection; keys keep order.
+ */
+export function expandHiddenDriveDescendants(
+  initialHidden: ReadonlySet<string>,
+  remoteParentEntries: ReadonlyMap<string, unknown>,
+  parentPrefix: string,
+): Set<string> {
+  const hiddenIds = new Set(initialHidden);
+  let foundDescendants = true;
+  while (foundDescendants) {
+    foundDescendants = false;
+    for (const [key, value] of remoteParentEntries.entries()) {
+      const remoteFolderId = remoteDriveFolderIdFromKey(key, parentPrefix);
+      if (typeof value === 'string' && hiddenIds.has(value) && !hiddenIds.has(remoteFolderId)) {
+        hiddenIds.add(remoteFolderId);
+        foundDescendants = true;
+      }
+    }
+  }
+  return hiddenIds;
+}
+
+/** 03. Preserve the hidden-folder write set and its insertion order. */
+export function projectHiddenDriveSyncFlags(
+  hiddenIds: ReadonlySet<string>,
+  accountId: string,
+  prefix: string,
+): Record<string, boolean> {
+  const newHidden: Record<string, boolean> = {};
+  for (const remoteFolderId of hiddenIds) {
+    newHidden[`${prefix}${accountId}:${remoteFolderId}`] = true;
+  }
+  return newHidden;
+}
+
+export interface DriveSyncCleanupMediaRecord {
+  accountId: string;
+  source?: 'app' | 'google-drive';
+  trashedAt?: string | null;
+  driveParentId?: string | null;
+  driveSyncRunId?: string;
+  folderKey: string | null;
+}
+
+/** 04. Retain the original account/source/not-in-Trash requirements. */
+export function isOwnedLiveDriveMedia(
+  record: DriveSyncCleanupMediaRecord,
+  accountId: string,
+): boolean {
+  return record.accountId === accountId &&
+    record.source === 'google-drive' &&
+    !record.trashedAt;
+}
+
+/** 05. Delete hidden Drive media only when still in its physical folder. */
+export function shouldRemoveHiddenDriveMedia(
+  record: DriveSyncCleanupMediaRecord,
+  accountId: string,
+  rootRemoteId: string,
+  hiddenIds: ReadonlySet<string>,
+): boolean {
+  return isOwnedLiveDriveMedia(record, accountId) &&
+    Boolean(record.driveParentId && hiddenIds.has(record.driveParentId)) &&
+    record.folderKey === (
+      record.driveParentId === rootRemoteId
+        ? driveAccountFolderKey(accountId)
+        : driveFolderKey(accountId, record.driveParentId ?? '')
+    );
+}
+
+/** 06. Preserve stale Drive media removal and untouched app/user records. */
+export function shouldRemoveStaleDriveMedia(
+  record: DriveSyncCleanupMediaRecord,
+  accountId: string,
+  runId: string,
+): boolean {
+  return isOwnedLiveDriveMedia(record, accountId) &&
+    record.driveSyncRunId !== runId;
+}
+
+export interface DriveSyncCleanupFolderRecord {
+  source?: 'app' | 'google-drive';
+  sourceAccountId?: string;
+  sourceRemoteId?: string;
+  driveSyncRunId?: string;
+}
+
+/** 07. Folder cleanup is limited to imported folders of the synced account. */
+export function isOwnedDriveFolder(
+  record: DriveSyncCleanupFolderRecord,
+  accountId: string,
+): boolean {
+  return record.source === 'google-drive' && record.sourceAccountId === accountId;
+}
+
+/** 08. Hide physically imported folders when they belong to a hidden tree. */
+export function shouldRemoveHiddenDriveFolder(
+  record: DriveSyncCleanupFolderRecord,
+  accountId: string,
+  hiddenIds: ReadonlySet<string>,
+): boolean {
+  return isOwnedDriveFolder(record, accountId) &&
+    Boolean(record.sourceRemoteId && hiddenIds.has(record.sourceRemoteId));
+}
+
+/** 09. Protect the Drive account root during last-run folder reconciliation. */
+export function shouldRemoveStaleDriveFolder(
+  record: DriveSyncCleanupFolderRecord,
+  accountId: string,
+  rootRemoteId: string,
+  runId: string,
+): boolean {
+  return isOwnedDriveFolder(record, accountId) &&
+    record.sourceRemoteId !== rootRemoteId &&
+    record.driveSyncRunId !== runId;
+}
+
+/** 10. Keep existing Google-account fields while stamping completed sync. */
+export function projectFinishedDriveSyncAccount<T extends {
+  rootRemoteId?: string | null;
+  lastSyncAt?: string | null;
+}>(
+  account: T,
+  rootRemoteId: string,
+  completedAt: string,
+): T {
+  return { ...account, rootRemoteId, lastSyncAt: completedAt };
+}

@@ -129,8 +129,14 @@ test('Drive sync preserves manually organized folders, photos and authoritative 
     'this.driveRunCache.clear()',
     'this.ctx.storage.list({ prefix: MEDIA_PREFIX })',
     'this.ctx.storage.list({ prefix: FOLDER_PREFIX })',
-    'record.driveSyncRunId !== runId',
+    'shouldRemoveHiddenDriveMedia(',
+    'shouldRemoveStaleDriveMedia(',
+    'shouldRemoveHiddenDriveFolder(',
+    'shouldRemoveStaleDriveFolder(',
+    'this.ctx.storage.put(newHidden)',
   ]) assert(finish.includes(fragment), 'missing authoritative scan: ' + fragment);
+  assert(syncPolicy.includes('record.driveSyncRunId !== runId'),
+    'stale import must remain tied to the original Drive run');
   for (const mutation of [
     'registerFolder', 'updateFolder', 'updateFolders', 'deleteFolders',
     'registerMedia', 'updateMedia', 'deleteMedia', 'trashMediaFast',

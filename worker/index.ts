@@ -3,7 +3,7 @@ import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
 import { projectPublicGoogleAccounts, projectSortedStoredGoogleAccounts } from './account-views';
 import { DriveRunSnapshotCache } from './drive-run-cache';
-import { driveAccountFolderKey, driveFolderKey, allowDriveAutoImport, projectDriveAccountRootFolder, driveParentFolderKey, resolveDriveParent, projectSyncedDriveFolder, isVisualDriveMimeType, isManuallyPlacedDriveMedia, safeDriveMediaSize, projectUpdatedDriveMedia, projectNewDriveMedia } from './drive-sync-projections';
+import { driveAccountFolderKey, driveFolderKey, allowDriveAutoImport, projectDriveAccountRootFolder, driveParentFolderKey, resolveDriveParent, projectSyncedDriveFolder, isVisualDriveMimeType, isManuallyPlacedDriveMedia, safeDriveMediaSize, projectUpdatedDriveMedia, projectNewDriveMedia, expandHiddenDriveDescendants, projectHiddenDriveSyncFlags, shouldRemoveHiddenDriveMedia, shouldRemoveStaleDriveMedia, shouldRemoveHiddenDriveFolder, shouldRemoveStaleDriveFolder, projectFinishedDriveSyncAccount } from './drive-sync-projections';
 import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
@@ -566,50 +566,24 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
     // Resolve hidden subtree descendants even if Drive returned a child
     // BEFORE its parent on earlier pages. Never expose those remote files.
-    const hiddenIds = await this.getHiddenDriveFolderIds(accountId);
+    const originalHidden = await this.getHiddenDriveFolderIds(accountId);
     const parentPrefix = `${DRIVE_FOLDER_PARENT_PREFIX}${accountId}:`;
     const remoteParentEntries = await this.ctx.storage.list({ prefix: parentPrefix });
-    let foundDescendants = true;
-    while (foundDescendants) {
-      foundDescendants = false;
-      for (const [key, value] of remoteParentEntries.entries()) {
-        const remoteFolderId = key.slice(parentPrefix.length);
-        if (typeof value === 'string' && hiddenIds.has(value) && !hiddenIds.has(remoteFolderId)) {
-          hiddenIds.add(remoteFolderId);
-          foundDescendants = true;
-        }
-      }
-    }
-    const newHidden: Record<string, boolean> = {};
-    for (const remoteFolderId of hiddenIds) {
-      newHidden[`${HIDDEN_DRIVE_FOLDER_PREFIX}${accountId}:${remoteFolderId}`] = true;
-    }
+    const hiddenIds = expandHiddenDriveDescendants(
+      originalHidden, remoteParentEntries, parentPrefix,
+    );
+    const newHidden = projectHiddenDriveSyncFlags(hiddenIds, accountId, HIDDEN_DRIVE_FOLDER_PREFIX);
     if (Object.keys(newHidden).length) await this.ctx.storage.put(newHidden);
 
     const mediaEntries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
     for (const [storageKey, value] of mediaEntries.entries()) {
       const record = value as MediaRecord;
-      if (
-        record.accountId === accountId &&
-        record.source === 'google-drive' &&
-        !record.trashedAt &&
-        Boolean(record.driveParentId && hiddenIds.has(record.driveParentId)) &&
-        record.folderKey === (
-          record.driveParentId === rootRemoteId
-            ? driveAccountFolderKey(accountId)
-            : driveFolderKey(accountId, record.driveParentId ?? '')
-        )
-      ) {
+      if (shouldRemoveHiddenDriveMedia(record, accountId, rootRemoteId, hiddenIds)) {
         await this.deleteMedia(record.key);
         removedMedia += 1;
         continue;
       }
-      if (
-        record.accountId === accountId &&
-        record.source === 'google-drive' &&
-        !record.trashedAt &&
-        record.driveSyncRunId !== runId
-      ) {
+      if (shouldRemoveStaleDriveMedia(record, accountId, runId)) {
         await this.ctx.storage.delete(storageKey);
         removedMedia += 1;
       }
@@ -619,10 +593,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
     for (const [storageKey, value] of folderEntries.entries()) {
       const record = value as FolderRecord;
       if (
-        record.source === 'google-drive' &&
-        record.sourceAccountId === accountId &&
-        (Boolean(record.sourceRemoteId && hiddenIds.has(record.sourceRemoteId)) ||
-          (record.sourceRemoteId !== rootRemoteId && record.driveSyncRunId !== runId))
+        shouldRemoveHiddenDriveFolder(record, accountId, hiddenIds) ||
+        shouldRemoveStaleDriveFolder(record, accountId, rootRemoteId, runId)
       ) {
         await this.ctx.storage.delete(storageKey);
         removedFolders += 1;
@@ -631,11 +603,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
     const account = await this.getStoredGoogleAccount(accountId);
     if (account) {
-      await this.upsertGoogleAccount({
-        ...account,
-        rootRemoteId,
-        lastSyncAt: new Date().toISOString(),
-      });
+      await this.upsertGoogleAccount(
+        projectFinishedDriveSyncAccount(account, rootRemoteId, new Date().toISOString()),
+      );
     }
 
     if (removedMedia || removedFolders) await this.catalogChanged();

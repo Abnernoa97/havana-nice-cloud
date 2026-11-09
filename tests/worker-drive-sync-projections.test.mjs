@@ -10,6 +10,10 @@ const {
   projectDriveAccountRootFolder, driveParentFolderKey, resolveDriveParent,
   projectSyncedDriveFolder, isVisualDriveMimeType, isManuallyPlacedDriveMedia,
   safeDriveMediaSize, projectUpdatedDriveMedia, projectNewDriveMedia,
+  remoteDriveFolderIdFromKey, expandHiddenDriveDescendants, projectHiddenDriveSyncFlags,
+  isOwnedLiveDriveMedia, shouldRemoveHiddenDriveMedia, shouldRemoveStaleDriveMedia,
+  isOwnedDriveFolder, shouldRemoveHiddenDriveFolder, shouldRemoveStaleDriveFolder,
+  projectFinishedDriveSyncAccount,
 } = await import('data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, {mode:'strip'})).toString('base64')
 );
@@ -182,5 +186,128 @@ test('all ten extraction points still retain original Durable Object ownership',
     'this.driveRunCache.getOrLoad(account.id, runId',
     'if (wroteRoot || wroteEntries) await this.catalogChanged()',
   ]) assert.ok(sync.includes(fragment),'lost sync boundary: '+fragment);
+  assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
+});
+
+test('cleanup 01: extract original parent key suffix, even with odd delimiters',()=>{
+  assert.equal(remoteDriveFolderIdFromKey('parent:account:a:b','parent:account:'),'a:b');
+  assert.equal(remoteDriveFolderIdFromKey('prefix','prefix'),'');
+  assert.equal(remoteDriveFolderIdFromKey('xy','long-prefix'),'');
+});
+test('cleanup 02: out-of-order and cyclic hidden ancestors reach exact fixed point without mutation',()=>{
+  const original=new Set(['hidden-root']);
+  const parents=new Map([
+    ['p:grandchild','child'],
+    ['p:child','hidden-root'],
+    ['p:cycle-a','cycle-b'],
+    ['p:cycle-b','cycle-a'],
+    ['p:orphan',null],
+    ['p:other',123],
+  ]);
+  const expanded=expandHiddenDriveDescendants(original,parents,'p:');
+  assert.deepEqual([...expanded],['hidden-root','child','grandchild']);
+  assert.deepEqual([...original],['hidden-root']);
+  assert.deepEqual([...expandHiddenDriveDescendants(new Set(['cycle-a']),parents,'p:')],
+    ['cycle-a','cycle-b']);
+  assert.deepEqual([...expandHiddenDriveDescendants(new Set(),parents,'p:')],[]);
+});
+test('cleanup 03: hidden reconciliation flags preserve original exact keys and truth values',()=>{
+  const hidden=new Set(['root','sub:one','']);
+  assert.deepEqual(projectHiddenDriveSyncFlags(hidden,'account:7','hidden-drive-folder:'),{
+    'hidden-drive-folder:account:7:root':true,
+    'hidden-drive-folder:account:7:sub:one':true,
+    'hidden-drive-folder:account:7:':true,
+  });
+  assert.deepEqual([...hidden],['root','sub:one','']);
+  assert.deepEqual(projectHiddenDriveSyncFlags(new Set(),'acc','prefix:'),{});
+});
+const cleanupMedia=(overrides={})=>({
+  key:'k',accountId:'acc',source:'google-drive',trashedAt:null,
+  driveParentId:'folder-id',driveSyncRunId:'old-run',
+  folderKey:driveFolderKey('acc','folder-id'),...overrides,
+});
+test('cleanup 04: imported live media predicate excludes foreign/app/trash records',()=>{
+  assert.equal(isOwnedLiveDriveMedia(cleanupMedia(),'acc'),true);
+  assert.equal(isOwnedLiveDriveMedia(cleanupMedia({accountId:'other'}),'acc'),false);
+  assert.equal(isOwnedLiveDriveMedia(cleanupMedia({source:'app'}),'acc'),false);
+  assert.equal(isOwnedLiveDriveMedia(cleanupMedia({trashedAt:'deleted'}),'acc'),false);
+  assert.equal(isOwnedLiveDriveMedia(cleanupMedia({trashedAt:''}),'acc'),true);
+});
+test('cleanup 05: hidden physical media excludes manually relocated files and protects root',()=>{
+  const hidden=new Set(['folder-id','root']);
+  assert.equal(shouldRemoveHiddenDriveMedia(cleanupMedia(),'acc','root',hidden),true);
+  assert.equal(shouldRemoveHiddenDriveMedia(cleanupMedia({folderKey:'manual'}),'acc','root',hidden),false);
+  assert.equal(shouldRemoveHiddenDriveMedia(cleanupMedia({driveParentId:null}),'acc','root',hidden),false);
+  assert.equal(shouldRemoveHiddenDriveMedia(cleanupMedia({driveParentId:'root',folderKey:driveAccountFolderKey('acc')}),'acc','root',hidden),true);
+  assert.equal(shouldRemoveHiddenDriveMedia(cleanupMedia({trashedAt:'deleted'}),'acc','root',hidden),false);
+  assert.equal(shouldRemoveHiddenDriveMedia(cleanupMedia({source:'app'}),'acc','root',hidden),false);
+});
+test('cleanup 06: stale media still excludes other accounts, app uploads and trashed records',()=>{
+  assert.equal(shouldRemoveStaleDriveMedia(cleanupMedia(),'acc','new-run'),true);
+  assert.equal(shouldRemoveStaleDriveMedia(cleanupMedia(),'acc','old-run'),false);
+  assert.equal(shouldRemoveStaleDriveMedia(cleanupMedia({driveSyncRunId:undefined}),'acc','new-run'),true);
+  assert.equal(shouldRemoveStaleDriveMedia(cleanupMedia({accountId:'foreign'}),'acc','new-run'),false);
+  assert.equal(shouldRemoveStaleDriveMedia(cleanupMedia({source:'app'}),'acc','new-run'),false);
+  assert.equal(shouldRemoveStaleDriveMedia(cleanupMedia({trashedAt:'deleted'}),'acc','new-run'),false);
+});
+const cleanupFolder=(overrides={})=>({
+  key:'f',source:'google-drive',sourceAccountId:'acc',
+  sourceRemoteId:'nested',driveSyncRunId:'old-run',...overrides,
+});
+test('cleanup 07: imported folder ownership stays account and source scoped',()=>{
+  assert.equal(isOwnedDriveFolder(cleanupFolder(),'acc'),true);
+  assert.equal(isOwnedDriveFolder(cleanupFolder({sourceAccountId:'other'}),'acc'),false);
+  assert.equal(isOwnedDriveFolder(cleanupFolder({source:'app'}),'acc'),false);
+  assert.equal(isOwnedDriveFolder(cleanupFolder({source:undefined}),'acc'),false);
+});
+test('cleanup 08: hidden imported folders ignore empty remote ids and unrelated accounts',()=>{
+  const hidden=new Set(['nested','']);
+  assert.equal(shouldRemoveHiddenDriveFolder(cleanupFolder(),'acc',hidden),true);
+  assert.equal(shouldRemoveHiddenDriveFolder(cleanupFolder({sourceRemoteId:''}),'acc',hidden),false);
+  assert.equal(shouldRemoveHiddenDriveFolder(cleanupFolder({sourceAccountId:'other'}),'acc',hidden),false);
+  assert.equal(shouldRemoveHiddenDriveFolder(cleanupFolder({source:'app'}),'acc',hidden),false);
+});
+test('cleanup 09: the original Drive root stays exempt from stale-folder removal',()=>{
+  assert.equal(shouldRemoveStaleDriveFolder(cleanupFolder(),'acc','root','new-run'),true);
+  assert.equal(shouldRemoveStaleDriveFolder(cleanupFolder({driveSyncRunId:'new-run'}),'acc','root','new-run'),false);
+  assert.equal(shouldRemoveStaleDriveFolder(cleanupFolder({sourceRemoteId:'root'}),'acc','root','new-run'),false);
+  assert.equal(shouldRemoveStaleDriveFolder(cleanupFolder({sourceAccountId:'other'}),'acc','root','new-run'),false);
+  assert.equal(shouldRemoveStaleDriveFolder(cleanupFolder({source:'app'}),'acc','root','new-run'),false);
+  assert.equal(shouldRemoveStaleDriveFolder(cleanupFolder({sourceRemoteId:undefined}),'acc','root','new-run'),true);
+});
+test('cleanup 10: successful sync completion updates only root and time without mutating account',()=>{
+  const original={id:'acc',refreshToken:'secret',rootRemoteId:'old',lastSyncAt:'older',
+    extra:{original:true}};
+  const before=JSON.stringify(original);
+  const next=projectFinishedDriveSyncAccount(original,'new-root','2026-11-09T07:20:00Z');
+  assert.deepEqual(next,{...original,rootRemoteId:'new-root',lastSyncAt:'2026-11-09T07:20:00Z'});
+  assert.equal(JSON.stringify(original),before);
+  assert.notStrictEqual(original,next);
+  assert.strictEqual(next.extra,original.extra);
+});
+test('reconciliation cleanup keeps Durable Object authoritative storage and ordered deletion paths',()=>{
+  const backend=read('worker/index.ts');
+  const start=backend.indexOf('  async finishDriveSync(');
+  const end=backend.indexOf('  async registerUploadSession(',start);
+  assert.ok(start>0&&end>start);
+  const section=backend.slice(start,end);
+  for(const required of [
+    'this.driveRunCache.clear()',
+    'this.getHiddenDriveFolderIds(accountId)',
+    'this.ctx.storage.list({ prefix: parentPrefix })',
+    'expandHiddenDriveDescendants(',
+    'projectHiddenDriveSyncFlags(',
+    'this.ctx.storage.put(newHidden)',
+    'shouldRemoveHiddenDriveMedia(',
+    'await this.deleteMedia(record.key)',
+    'shouldRemoveStaleDriveMedia(',
+    'await this.ctx.storage.delete(storageKey)',
+    'shouldRemoveHiddenDriveFolder(',
+    'shouldRemoveStaleDriveFolder(',
+    'projectFinishedDriveSyncAccount(',
+    'await this.catalogChanged()',
+  ]) assert.ok(section.includes(required),'missing original store boundary: '+required);
+  assert.ok(section.indexOf('shouldRemoveHiddenDriveMedia(')<section.indexOf('shouldRemoveStaleDriveMedia('),
+    'hidden media must be reconciled before stale media');
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 });
