@@ -47,7 +47,7 @@ const expected={
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/account-views.ts": "dc2174cec0f5f038a6246b54e8bca442b2bceef7",
   "worker/bootstrap-catalog.ts": "dc848147967ea5f031279831c0997efab0e31a62",
-  "worker/catalog-views.ts": "dfefa9fa05a87939ceca8b6ce706b64cc522e5f2",
+  "worker/catalog-views.ts": "b058caf84b333f21ba0ea6a18a680c93de0e7091",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
@@ -56,7 +56,7 @@ const expected={
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='82e9d249b894dc6a1db52c2deff981509a6d231c';
+const approvedWorkerBlob='a422f64cb8f224d20fb3fb079527771673e9481d';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -126,6 +126,14 @@ assert.match(worker, /projectMovedMediaRecord\(record, folderKey\)/);
 assert.match(catalogViews, /export function projectMediaMutationKeys/);
 assert.match(catalogViews, /export function projectTrashedMediaRecord/);
 assert.match(catalogViews, /export function projectMovedMediaRecord/);
+// Media registration and indexed deletion key layouts are pure; persistence,
+// stale-index recovery and revision bumps stay in the original Durable Object.
+assert.match(worker, /projectMediaRegistrationWrites\(/);
+assert.match(worker, /projectMediaIndexedDeleteKeys\(/);
+assert.match(worker, /await this\.ctx\.storage\.put\(writes\)/);
+assert.match(worker, /await this\.ctx\.storage\.delete\(keys\)/);
+assert.match(catalogViews, /export function projectMediaRegistrationWrites/);
+assert.match(catalogViews, /export function projectMediaIndexedDeleteKeys/);
 assert.doesNotMatch(catalogViews, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 const bootstrapPolicy=readFileSync(resolve(root,'worker/bootstrap-catalog.ts'),'utf8');
 assert.match(worker, /classifyBootstrapStorageFailure\(error\)/);

@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const source = read('worker/catalog-views.ts');
-const { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord } = await import(
+const { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys } = await import(
   'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64')
 );
@@ -288,5 +288,63 @@ test('Durable Object still owns media trash/move reads, writes and revision upda
   assert.match(section,/projectMovedMediaRecord\(record, folderKey\)/);
   assert.equal(section.split('await this.ctx.storage.put(storageKey, updated)').length,3);
   assert.equal(section.split('await this.catalogChanged()').length,3);
+  assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
+});
+
+test('media registration write projection retains exact record and remote-id index pairing', () => {
+  const record={
+    ...media('file1',null,'2026-11-09T06:30:00Z'),
+    remoteId:'remote:123',accountId:'acc1',
+    driveSyncRunId:'sync-2',privateMetadata:{unchanged:true},
+  };
+  const original=JSON.stringify(record);
+  const writes=projectMediaRegistrationWrites(record,'media:','remote-media:acc1:remote:123');
+  assert.deepEqual(Object.keys(writes),['media:file1','remote-media:acc1:remote:123']);
+  assert.strictEqual(writes['media:file1'],record);
+  assert.equal(writes['remote-media:acc1:remote:123'],'file1');
+  assert.equal(JSON.stringify(record),original);
+  assert.deepEqual(projectMediaRegistrationWrites({key:''},'media:','remote-media:acc:'),{
+    'media:':{key:''},
+    'remote-media:acc:':'',
+  });
+});
+
+test('registration write projection keeps original computed-key overwrite semantics', () => {
+  const record={key:'collision',other:'metadata'};
+  const writes=projectMediaRegistrationWrites(record,'media:','media:collision');
+  assert.deepEqual(writes,{'media:collision':'collision'});
+  assert.equal(Object.keys(writes).length,1);
+});
+
+test('indexed delete key projection retains exact pair order and unexpected key bytes', () => {
+  const pair=projectMediaIndexedDeleteKeys('media:file1','remote-media:acc1:remote:123');
+  assert.deepEqual(pair,['media:file1','remote-media:acc1:remote:123']);
+  assert.deepEqual(projectMediaIndexedDeleteKeys('',''),['','']);
+  pair[0]='changed';
+  assert.deepEqual(projectMediaIndexedDeleteKeys('media:file1','remote-media:acc1:remote:123'),[
+    'media:file1','remote-media:acc1:remote:123',
+  ]);
+});
+
+test('Durable Object still owns media registration and deletion I/O, indexes and revisions', () => {
+  const worker=read('worker/index.ts');
+  const register=worker.slice(
+    worker.indexOf('  async registerMedia('),
+    worker.indexOf('  async getMediaByRemoteId('),
+  );
+  const remove=worker.slice(
+    worker.indexOf('  async deleteMedia('),
+    worker.indexOf('  async trashMediaFast('),
+  );
+  assert.match(register,/this\.driveRunCache\.clear\(\)/);
+  assert.match(register,/projectMediaRegistrationWrites\(/);
+  assert.match(register,/remoteMediaIndexKey\(record\.accountId, record\.remoteId\)/);
+  assert.match(register,/await this\.ctx\.storage\.put\(writes\)/);
+  assert.match(register,/await this\.catalogChanged\(\)/);
+  assert.match(remove,/const record = await this\.ctx\.storage\.get<MediaRecord>\(storageKey\)/);
+  assert.match(remove,/projectMediaIndexedDeleteKeys\(/);
+  assert.match(remove,/await this\.ctx\.storage\.delete\(keys\)/);
+  assert.match(remove,/await this\.ctx\.storage\.delete\(storageKey\)/);
+  assert.equal(remove.split('await this.catalogChanged()').length,3);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
 });

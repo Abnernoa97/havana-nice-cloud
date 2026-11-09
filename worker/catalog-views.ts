@@ -159,3 +159,31 @@ export function projectMovedMediaRecord<T extends { folderKey: string | null }>(
 ): T {
   return { ...record, folderKey };
 }
+
+/**
+ * Exact write payload for new media and its remote-id index.
+ * The Durable Object still decides when to persist and invalidate caches.
+ * Computed object keys intentionally preserve the old last-value-wins
+ * behavior if a legacy key ever overlaps another stored key.
+ */
+export function projectMediaRegistrationWrites<T extends { key: string }>(
+  record: T,
+  mediaPrefix: string,
+  remoteIndexKey: string,
+): Record<string, T | string> {
+  return {
+    [`${mediaPrefix}${record.key}`]: record,
+    [remoteIndexKey]: record.key,
+  };
+}
+
+/**
+ * Exact paired delete keys for an indexed media record. The Durable Object
+ * continues to handle missing records with the original single-key delete.
+ */
+export function projectMediaIndexedDeleteKeys(
+  storageKey: string,
+  remoteIndexKey: string,
+): string[] {
+  return [storageKey, remoteIndexKey];
+}

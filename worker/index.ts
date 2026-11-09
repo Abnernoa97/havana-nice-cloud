@@ -9,7 +9,7 @@ import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from '
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
-import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord } from './catalog-views';
+import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys } from './catalog-views';
 
 interface StoredGoogleAccount {
   id: string;
@@ -259,10 +259,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   async registerMedia(record: MediaRecord): Promise<void> {
     this.driveRunCache.clear();
-    await this.ctx.storage.put({
-      [`${MEDIA_PREFIX}${record.key}`]: record,
-      [remoteMediaIndexKey(record.accountId, record.remoteId)]: record.key,
-    });
+    const writes = projectMediaRegistrationWrites(
+      record, MEDIA_PREFIX, remoteMediaIndexKey(record.accountId, record.remoteId),
+    );
+    await this.ctx.storage.put(writes);
     await this.catalogChanged();
   }
 
@@ -354,10 +354,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const record = await this.ctx.storage.get<MediaRecord>(storageKey);
 
     if (record) {
-      await this.ctx.storage.delete([
-        storageKey,
-        remoteMediaIndexKey(record.accountId, record.remoteId),
-      ]);
+      const keys = projectMediaIndexedDeleteKeys(
+        storageKey, remoteMediaIndexKey(record.accountId, record.remoteId),
+      );
+      await this.ctx.storage.delete(keys);
       await this.catalogChanged();
       return;
     }
