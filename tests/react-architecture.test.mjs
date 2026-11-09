@@ -265,8 +265,10 @@ test('the media move and folder action sheets have unique JSX owners without dup
 });
 
 test('canonical gallery plus, creation and selection delete dialogs own all former JSX', () => {
-  const plus=read('src/features/gallery/GalleryPlusMenu.tsx');
-  const create=read('src/features/gallery/CreateFolderSheet.tsx');
+  const plus=read('src/components/common/CloudPlusMenu.tsx');
+  const create=read('src/components/common/CloudCreateFolderSheet.tsx');
+  assert.match(read('src/features/gallery/GalleryPlusMenu.tsx'),/export \{ default \} from '\.\.\/\.\.\/components\/common\/CloudPlusMenu'/);
+  assert.match(read('src/features/gallery/CreateFolderSheet.tsx'),/export \{ default \} from '\.\.\/\.\.\/components\/common\/CloudCreateFolderSheet'/);
   const deletion=read('src/features/gallery/DeleteMediaSheet.tsx');
   for(const name of ['GalleryPlusMenu','CreateFolderSheet','DeleteMediaSheet']) {
     assert.equal((main.match(new RegExp('<'+name+'\\b','g')) || []).length,1,name);

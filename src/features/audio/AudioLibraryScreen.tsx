@@ -3,8 +3,8 @@ import { fetchAudioLibrary, formatAudioBytes, uploadMp3File, type AudioItem } fr
 import { audioPlaybackUrl, describeAudioPlaybackFailure } from './mp3-playback';
 import { createAudioFolder, listAudioFolders, type AudioFolder } from './audio-folders';
 import AudioFoldersSection from './AudioFoldersSection';
-import GalleryPlusMenu from '../gallery/GalleryPlusMenu';
-import CreateFolderSheet from '../gallery/CreateFolderSheet';
+import GalleryPlusMenu from '../../components/common/CloudPlusMenu';
+import CreateFolderSheet from '../../components/common/CloudCreateFolderSheet';
 
 /**
  * AUDIO uses the existing Álbumes interaction pattern:

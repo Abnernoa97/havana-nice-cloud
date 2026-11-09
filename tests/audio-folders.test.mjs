@@ -96,8 +96,8 @@ test('Durable Object stores virtual AUDIO hierarchy atomically and validates des
 test('One + button reuses the same Gallery menu and CreateFolderSheet without redundant UI',()=>{
   const screen=read('src/features/audio/AudioLibraryScreen.tsx');
   const section=read('src/features/audio/AudioFoldersSection.tsx');
-  const menu=read('src/features/gallery/GalleryPlusMenu.tsx');
-  const create=read('src/features/gallery/CreateFolderSheet.tsx');
+  const menu=read('src/components/common/CloudPlusMenu.tsx');
+  const create=read('src/components/common/CloudCreateFolderSheet.tsx');
   const css=read('src/styles/audio/library.css');
   assert.match(screen,/GalleryPlusMenu/);
   assert.match(screen,/CreateFolderSheet/);

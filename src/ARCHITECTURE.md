@@ -241,8 +241,8 @@ o políticas de audio propias del dispositivo.
 
 ## AUDIO · carpetas y subcarpetas (fase 4, UX unificada)
 
-En AUDIO se reutilizan **GalleryPlusMenu** y **CreateFolderSheet**
-de Álbumes: un solo botón flotante `+` permite crear una carpeta en
+En AUDIO se reutilizan los componentes comunes **CloudPlusMenu** y
+**CloudCreateFolderSheet** (con entradas de compatibilidad para Álbumes): un solo botón flotante `+` permite crear una carpeta en
 la ruta actual o seleccionar un MP3 en Chrome/PWA. No quedan barras ni
 botones separados para añadir carpetas o subir audio. El reproductor
 HTML5 sigue siendo único y exclusivamente para AUDIO.
