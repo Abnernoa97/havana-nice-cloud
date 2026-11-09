@@ -7,7 +7,7 @@ import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditio
 import { buildBootstrapCatalogIntegrity, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection } from './folder-validation';
-import { normalizeMediaGroupRequest, normalizeMediaMoveRequest } from './media-selection';
+import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
 
 interface StoredGoogleAccount {
   id: string;
@@ -2063,14 +2063,11 @@ export default {
         .filter((item): item is MediaRecord => Boolean(item && !item.trashedAt));
       const target = await store.getMedia(targetKey);
 
-      if (sourceItems.length !== keys.length || !target || target.trashedAt) {
-        return json({ error: 'media_not_found' }, { status: 404 });
+      const catalogValidation = validateMediaGroupCatalog(keys, sourceItems, target);
+      if ('error' in catalogValidation) {
+        return json({ error: catalogValidation.error }, { status: catalogValidation.status });
       }
-
-      const parentKey = target.folderKey ?? null;
-      if (sourceItems.some((item) => (item.folderKey ?? null) !== parentKey)) {
-        return json({ error: 'media_must_share_parent' }, { status: 409 });
-      }
+      const { parentKey } = catalogValidation;
 
       const folders = await store.listFolders();
 
@@ -2112,7 +2109,7 @@ export default {
 
       if (folderKey) {
         const folders = await store.listFolders();
-        if (!folders.some((folder) => folder.key === folderKey)) {
+        if (!mediaMoveTargetExists(folderKey, folders)) {
           return json({ error: 'folder_not_found' }, { status: 400 });
         }
       }
