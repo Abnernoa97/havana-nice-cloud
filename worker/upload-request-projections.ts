@@ -38,7 +38,7 @@ export function normalizeDriveUploadEventName(value: string | undefined): string
 }
 
 // 06: Fast upload additionally checks request.body in the calling Worker.
-export function isValidDriveUploadInput(name: string | undefined, size: number): boolean {
+export function isValidDriveUploadInput(name: string | undefined, size: number): name is string {
   return Boolean(name && Number.isFinite(size) && size > 0);
 }
 

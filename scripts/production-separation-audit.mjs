@@ -56,7 +56,7 @@ const expected={
   "worker/media-selection.ts": "ed2df373a41a2214ab91ec64040a1bf1c1eb9010",
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "worker/opfs-session-views.ts": "7a7b40ea2319515fe1c43d0225e71144de72ba4d",
-  "worker/upload-request-projections.ts": "04237bd10ed6ef6537451457fb0e0c6f86b76df4",
+  "worker/upload-request-projections.ts": "b7a2005a227affc76d7d51e6da9f638524a38c9b",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
 const approvedWorkerBlob='8547af6f0564dfad0e859b7899e0af92238da45f';
