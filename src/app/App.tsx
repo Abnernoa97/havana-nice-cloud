@@ -16,6 +16,7 @@ import OfflineConnectionBanner from '../features/offline/OfflineConnectionBanner
 import { previewMediaMove, reconcileMediaRecords } from '../features/media/media-move';
 
 import { toggleSelectedKey } from '../services/media-utilities';
+import { normalizeAppRoutePath, resolveAppPublicPage, connectedStorageBytes, usedStorageBytes, freeStorageBytes, trashStorageBytes, selectedTrashStorageBytes, findTrashViewerMedia, galleryViewDensityClass, mediaSelectedForDownload } from './view-projections';
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
@@ -141,12 +142,8 @@ declare global {
 
 
 export default function App() {
-  const path = window.location.pathname.replace(/\/+$/, '') || '/';
-  const publicPage: PublicPage | null =
-    path === '/about' ? 'ABOUT' :
-    path === '/privacy' ? 'PRIVACY' :
-    path === '/terms' ? 'TERMS' :
-    null;
+  const path = normalizeAppRoutePath(window.location.pathname);
+  const publicPage: PublicPage | null = resolveAppPublicPage(path);
 
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [offlineMode, setOfflineMode] = useState(false);
@@ -1647,31 +1644,25 @@ export default function App() {
   }, [aiSimilarGroups, aiFingerprints]);
 
   const connectedBytes = useMemo(
-    () => googleAccounts.reduce((total, account) => total + (account.quotaLimit ?? 0), 0),
+    () => connectedStorageBytes(googleAccounts),
     [googleAccounts],
   );
 
   const usedBytes = useMemo(
-    () => googleAccounts.reduce((total, account) => total + (account.quotaUsage ?? 0), 0),
+    () => usedStorageBytes(googleAccounts),
     [googleAccounts],
   );
 
-  const availableBytes = Math.max(0, connectedBytes - usedBytes);
+  const availableBytes = freeStorageBytes(connectedBytes, usedBytes);
   const trashBytes = useMemo(
-    () => trashItems.reduce((total, item) => total + item.size, 0),
+    () => trashStorageBytes(trashItems),
     [trashItems],
   );
-  const trashDeleteBytes = useMemo(() => {
-    if (!trashDeleteKeys?.length) return 0;
-    const keys = new Set(trashDeleteKeys);
-    return trashItems.reduce(
-      (total, item) => total + (keys.has(item.key) ? item.size : 0),
-      0,
-    );
-  }, [trashItems, trashDeleteKeys]);
-  const trashViewerItem = trashViewerKey
-    ? trashItems.find((item) => item.key === trashViewerKey) ?? null
-    : null;
+  const trashDeleteBytes = useMemo(
+    () => selectedTrashStorageBytes(trashItems, trashDeleteKeys),
+    [trashItems, trashDeleteKeys],
+  );
+  const trashViewerItem = findTrashViewerMedia(trashItems, trashViewerKey);
   // Existing Smart Offline Sync opt-in controls whether the very same copies
   // can be used for faster thumbnails while online. Videos keep their path.
   const thumbnailLocalMode: LocalThumbnailPermission = thumbnailReadPermission({
@@ -1833,8 +1824,8 @@ export default function App() {
     });
   }
 
-  const viewModeClass = ['view-list', 'view-large', 'view-medium', 'view-small'][viewDensity];
-  const trashViewModeClass = ['view-list', 'view-large', 'view-medium', 'view-small'][trashViewDensity];
+  const viewModeClass = galleryViewDensityClass(viewDensity);
+  const trashViewModeClass = galleryViewDensityClass(trashViewDensity);
 
   function toggleMediaSelection(key: string) {
     setSelectedMediaKeys((current) => toggleSelectedKey(current, key));
@@ -2720,7 +2711,7 @@ export default function App() {
   }
 
   function downloadSelectedMedia() {
-    const selected = mediaItems.filter((item) => selectedMediaKeys.includes(item.key));
+    const selected = mediaSelectedForDownload(mediaItems, selectedMediaKeys);
     downloadMediaRecords(selected);
   }
 
