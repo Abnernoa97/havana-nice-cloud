@@ -20,10 +20,12 @@ test('AUDIO screen keeps isolated presentation and delegates uploads to its own 
   assert.ok(!app.includes("import '../styles/audio/library.css';"));
   assert.match(app,/lazy\(\(\) => import\('\.\.\/features\/audio\/AudioLibraryScreen'\)\)/);
   assert.match(app,/<Suspense fallback=/);
-  assert.doesNotMatch(screen,/\bfetch\(|\bXMLHttpRequest\b|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\.|\bOPFS\b|<audio\b|<video\b|\.put\(|\.delete\(/);
+  assert.doesNotMatch(screen,/\bfetch\(|\bXMLHttpRequest\b|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\.|\bOPFS\b|<video\b|\.put\(|\.delete\(/);
   assert.match(screen,/type="file"/);
   assert.match(screen,/accept="\.mp3,audio\/mpeg"/);
   assert.match(screen,/uploadMp3File\(file, setProgress\)/);
+  assert.match(screen,/<audio\s+ref=\{audioRef\}/);
+  assert.match(screen,/onClick=\{\(\) => playItem\(item\)\}/);
   assert.match(css,/\.hnAudioLibrary/);
   assert.match(css,/\.bottomDock\.hnAudioDock/);
   assert.doesNotMatch(css,/(^|\n)\s*\.(?:mediaCarousel|viewerImage|contentCollection|albumCover)\b/);

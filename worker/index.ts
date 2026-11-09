@@ -309,6 +309,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
       .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
   }
 
+  /** Read only the dedicated AUDIO catalog; never look up gallery records. */
+  async getAudio(key: string): Promise<AudioRecord | null> {
+    return await this.ctx.storage.get<AudioRecord>(`${AUDIO_STORE_PREFIX}${key}`) ?? null;
+  }
+
   /** Atomic remote-ID index prevents a resumed upload from appearing twice. */
   async registerAudioIdempotent(record: AudioRecord): Promise<AudioRecord> {
     return this.ctx.storage.transaction(async (tx) => {
@@ -1989,6 +1994,79 @@ export default {
       return json({ items: await googleStore(env).listAudio() }, {
         headers: { 'cache-control': 'private, no-store' },
       });
+    }
+
+    // Range-capable, authenticated AUDIO stream. Never falls back to /api/media,
+    // caches.default, OPFS or public Google Drive URLs.
+    const audioContentMatch = url.pathname.match(/^\/api\/audio\/([^/]+)\/content$/);
+    if (audioContentMatch && request.method === 'GET') {
+      let audioKey: string;
+      try {
+        audioKey = decodeURIComponent(audioContentMatch[1]);
+      } catch {
+        return json({ error: 'invalid_audio_key' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      let audio: AudioRecord | null;
+      let account: StoredGoogleAccount | null;
+      try {
+        audio = await store.getAudio(audioKey);
+        if (!audio) return json({ error: 'audio_not_found' }, { status: 404 });
+        account = await store.getStoredGoogleAccount(audio.accountId);
+        if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
+      } catch (error) {
+        console.error('Audio source catalog read failed', error);
+        const quota = isMediaCatalogQuotaFailure(error);
+        const retrySeconds = mediaCatalogRetryAfterSeconds(new Date(), Date.now());
+        return json(
+          { error: 'audio_catalog_unavailable', reason: quota ? 'daily_quota' : 'storage_unavailable' },
+          { status: 503, headers: { 'retry-after': String(quota ? retrySeconds : 60), 'cache-control': 'no-store' } },
+        );
+      }
+
+      const requestedRange = request.headers.get('range');
+      // Mobile HTML5 players send single byte ranges such as bytes=0-.
+      // Reject malformed and multipart ranges instead of forwarding them.
+      if (requestedRange && (requestedRange.length > 128 || !/^bytes=(?:\d+-\d*|-\d+)$/.test(requestedRange))) {
+        return json({ error: 'invalid_audio_range' }, { status: 416 });
+      }
+
+      try {
+        const token = await refreshGoogleAccessToken(account.refreshToken, env);
+        const driveHeaders = new Headers({ authorization: `Bearer ${token}` });
+        if (requestedRange) driveHeaders.set('range', requestedRange);
+        const driveResponse = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(audio.remoteId)}?alt=media`,
+          { headers: driveHeaders },
+        );
+
+        if (driveResponse.status === 416) {
+          const headers = new Headers({ 'cache-control': 'private, no-store', 'accept-ranges': 'bytes' });
+          const contentRange = driveResponse.headers.get('content-range');
+          if (contentRange) headers.set('content-range', contentRange);
+          return new Response(null, { status: 416, headers });
+        }
+        if ((driveResponse.status !== 200 && driveResponse.status !== 206) || !driveResponse.body) {
+          return json({ error: 'audio_fetch_failed' }, { status: 502 });
+        }
+
+        const headers = new Headers({
+          'content-type': 'audio/mpeg',
+          'cache-control': 'private, no-store, no-transform',
+          'accept-ranges': preferredMediaAcceptRanges(driveResponse.headers.get('accept-ranges')),
+          'x-content-type-options': 'nosniff',
+          'vary': 'Cookie',
+        });
+        for (const [name, value] of projectedDriveMediaResponseHeaders(driveResponse.headers)) {
+          headers.set(name, value);
+        }
+
+        return new Response(driveResponse.body, { status: driveResponse.status, headers });
+      } catch (error) {
+        console.error('Audio streaming proxy failed', audio.key, error);
+        return json({ error: 'audio_fetch_failed' }, { status: 502 });
+      }
     }
 
     if (url.pathname === '/api/media') {

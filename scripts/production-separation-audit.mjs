@@ -61,7 +61,7 @@ const expected={
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='eab4767f337e7090793dc58e0b1f48e1c61c3915';
+const approvedWorkerBlob='0323e981047655aee55a29b56ba6b020b5a7fd7d';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -84,6 +84,11 @@ const worker=readFileSync(resolve(root,'worker/index.ts'),'utf8');
 // APK and its image/video-only picker remain byte-identical.
 const audioPolicy=readFileSync(resolve(root,'worker/audio-upload-policy.ts'),'utf8');
 assert.match(worker,/async listAudio\(\): Promise<AudioRecord\[\]>/);
+assert.match(worker,/async getAudio\(key: string\): Promise<AudioRecord \| null>/);
+assert.match(worker,/audioContentMatch && request.method === 'GET'/);
+assert.match(worker,/await store.getAudio\(audioKey\)/);
+assert.match(worker,/driveHeaders.set\('range', requestedRange\)/);
+assert.match(worker,/'cache-control': 'private, no-store, no-transform'/);
 assert.match(worker,/async registerAudioIdempotent\(record: AudioRecord\)/);
 assert.match(worker,/matchesAudioUploadRoute\(upload\.category, audioChunk\)/);
 assert.match(worker,/audioUpload && !isAllowedMp3Upload\(name, size, type\)/);

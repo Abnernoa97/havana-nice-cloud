@@ -213,3 +213,28 @@ métodos de Durable Object, auditoría de hashes de `worker/index.ts`.
 AUDIO (`React.lazy` + `Suspense`), sin sumarlo al paquete JS inicial de
 Álbumes. Los estilos de la barra inferior siguen disponibles desde el
 arranque mediante la única importación CSS de AUDIO en `CloudBottomDock.tsx`.
+
+## AUDIO · fase 3: reproducción privada y avance de MP3 (2026-11-09)
+
+`src/features/audio/AudioLibraryScreen.tsx` utiliza **un único**
+`<audio controls>` con `preload="none"`; tocar un registro ejecuta
+`play()` dentro del gesto de usuario, al tocar de nuevo pausa, y los
+controles HTML5 originales permiten avanzar/retroceder la posición.
+Cambiar de canción pausa el sonido anterior, y VOLVER pausa el reproductor.
+
+`worker/index.ts` expone solamente bajo sesión autenticada
+`GET /api/audio/:audioKey/content`: lee la clave `audio:` del
+Durable Object, busca su cuenta Drive asociada, solicita el original
+a Google Drive con Authorization interna y reenvía el cuerpo por streaming.
+Soporta rangos de un solo segmento (`Range: bytes=...`), respuesta 206,
+`content-range`, 416 y detección de cuota de DO. Responde
+`audio/mpeg`, `private, no-store, no-transform`, `nosniff` y
+`Vary: Cookie`, sin usar `caches.default` ni OPFS.
+No expone enlaces o tokens de Drive, ni altera `/api/media`.
+
+La APK actual, selector de archivos, offline, OPFS, SW, fotos y videos siguen
+intactos. La interfaz de AUDIO permanece lazy-loaded. Las nuevas
+pruebas puras/de contrato están en `tests/audio-playback.test.mjs`.
+La reproducción en Android WebView y Chrome requiere comprobación manual
+con el MP3 real ya guardado por el usuario; las pruebas CI no validan codecs
+o políticas de audio propias del dispositivo.

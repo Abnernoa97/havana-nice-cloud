@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchAudioLibrary, formatAudioBytes, uploadMp3File, type AudioItem } from './mp3-upload';
+import { audioPlaybackUrl, describeAudioPlaybackFailure } from './mp3-playback';
 /**
  * AUDIO-only library. The installed Android shell stays untouched:
  * first MP3 uploads use Chrome/PWA's standard file picker.
@@ -7,12 +8,16 @@ import { fetchAudioLibrary, formatAudioBytes, uploadMp3File, type AudioItem } fr
 export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
+  const audioRef = useRef<HTMLAudioElement>(null);
   const [items, setItems] = useState<AudioItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [resultMessage, setResultMessage] = useState('');
   const [error, setError] = useState('');
+  const [selectedAudio, setSelectedAudio] = useState<AudioItem | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [playbackError, setPlaybackError] = useState('');
   const nativeShell = Boolean(window.HavanaNativeUploads?.isAvailable?.());
 
   useEffect(() => {
@@ -23,6 +28,30 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+
+  // One shared HTML5 <audio> element: selecting another song stops the previous
+  // source. Browser-native controls own play/pause and seeking, not React timers.
+  const playItem = (item: AudioItem) => {
+    const player = audioRef.current;
+    if (!player) return;
+    setPlaybackError('');
+    if (selectedAudio?.key === item.key) {
+      if (!player.paused) {
+        player.pause();
+        return;
+      }
+    } else {
+      player.pause();
+      player.src = audioPlaybackUrl(item.key);
+      player.load();
+      setSelectedAudio(item);
+    }
+    // Directly inside a user click, so Android WebView allows media playback.
+    void player.play().catch(() => {
+      setPlaying(false);
+      setPlaybackError('No se pudo iniciar la reproducción. Intenta pulsar Play nuevamente.');
+    });
+  };
 
   const selectedMp3 = async (file: File) => {
     if (busyRef.current) return;
@@ -55,7 +84,7 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
         <button
           type="button"
           className="hnAudioLibraryBack"
-          onClick={onBack}
+          onClick={() => { audioRef.current?.pause(); onBack(); }}
           aria-label="Volver a la galería"
         >
           <span aria-hidden="true">‹</span>
@@ -109,11 +138,22 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
             <ul>
               {items.map(item => (
                 <li key={item.key} className="hnAudioLibraryRecord">
-                  <span className="hnAudioLibraryRecordIcon" aria-hidden="true">♫</span>
-                  <span className="hnAudioLibraryRecordDetails">
-                    <strong>{item.name}</strong>
-                    <small>{formatAudioBytes(item.size)}</small>
-                  </span>
+                  <button
+                    className="hnAudioLibraryRecordButton"
+                    type="button"
+                    onClick={() => playItem(item)}
+                    aria-label={`${selectedAudio?.key === item.key && playing ? 'Pausar' : 'Reproducir'} ${item.name}`}
+                    aria-pressed={selectedAudio?.key === item.key}
+                  >
+                    <span className="hnAudioLibraryRecordIcon" aria-hidden="true">♫</span>
+                    <span className="hnAudioLibraryRecordDetails">
+                      <strong>{item.name}</strong>
+                      <small>{formatAudioBytes(item.size)}</small>
+                    </span>
+                    <span className="hnAudioLibraryRecordPlay" aria-hidden="true">
+                      {selectedAudio?.key === item.key && playing ? 'Ⅱ' : '▶'}
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -125,6 +165,29 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
             <p>Aquí aparecerán tus archivos MP3 archivados en Google Drive. Por ahora, la subida se realiza desde Chrome o la PWA.</p>
           </div>
         )}
+        <div className="hnAudioLibraryPlayer" hidden={!selectedAudio}>
+          {selectedAudio && (
+            <p className="hnAudioLibraryNowPlaying" aria-live="polite">
+              {playing ? 'REPRODUCIENDO' : 'LISTO PARA REPRODUCIR'} · {selectedAudio.name}
+            </p>
+          )}
+          <audio
+            ref={audioRef}
+            controls
+            preload="none"
+            aria-label="Reproductor de audio"
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            onEnded={() => setPlaying(false)}
+            onError={(event) => {
+              if (selectedAudio) {
+                setPlaying(false);
+                setPlaybackError(describeAudioPlaybackFailure(event.currentTarget.error?.code));
+              }
+            }}
+          />
+          {playbackError && <p className="hnAudioLibraryPlaybackError" role="alert">{playbackError}</p>}
+        </div>
       </div>
     </section>
   );
