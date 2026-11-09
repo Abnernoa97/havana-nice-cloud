@@ -67,3 +67,84 @@ export function buildFolderReorderProjection<T extends FolderHierarchyRecord>(
     sortOrder: index,
   }));
 }
+
+/**
+ * Compute the next visible sibling order for both new-folder and media-group
+ * creation. No normalization of corrupt/legacy sort orders occurs.
+ */
+export function nextFolderSiblingOrder(
+  folders: readonly (FolderHierarchyRecord & { sortOrder?: number })[],
+  parentKey: string | null,
+): number | undefined {
+  const siblingOrders = folders
+    .filter((folder) => folder.parentKey === parentKey)
+    .map((folder) => folder.sortOrder)
+    .filter((value): value is number => Number.isFinite(value));
+  return siblingOrders.length ? Math.max(...siblingOrders) + 1 : undefined;
+}
+
+/**
+ * Compute the pre-existing folder-group response and exact write payload.
+ * The Worker still verifies source/target permissions, supplies the generated
+ * UUID and timestamp, and writes the returned records through its one store.
+ * This function must never modify a catalog entry or call any persistence API.
+ */
+export function buildFolderGroupProjection<T extends FolderHierarchyRecord & {
+  sortOrder?: number;
+  manualParent?: boolean;
+}>(
+  folders: readonly T[],
+  source: T,
+  target: T,
+  orderedKeys: unknown,
+  wrapperDraft: T,
+  compareFolderOrder: (a: T, b: T) => number,
+) {
+  const parentKey = source.parentKey;
+  const siblingPool = folders.filter((folder) => folder.parentKey === parentKey);
+  const requestedOrder = Array.isArray(orderedKeys)
+    ? [...new Set(orderedKeys.filter(
+        (key): key is string => typeof key === 'string' && key.trim().length > 0,
+      ))]
+    : [];
+  const siblingKeys = new Set(siblingPool.map((folder) => folder.key));
+  const useRequestedOrder = requestedOrder.length === siblingPool.length
+    && requestedOrder.every((key) => siblingKeys.has(key));
+  const byKey = new Map(siblingPool.map((folder) => [folder.key, folder]));
+  const siblings = useRequestedOrder
+    ? requestedOrder.map((key) => byKey.get(key) as T)
+    : siblingPool.sort(compareFolderOrder);
+
+  const sourceIndex = siblings.findIndex((folder) => folder.key === source.key);
+  const targetIndex = siblings.findIndex((folder) => folder.key === target.key);
+  const insertIndex = Math.min(sourceIndex, targetIndex);
+  const wrapper: T = { ...wrapperDraft, sortOrder: insertIndex };
+
+  const topLevelOrder = siblings
+    .filter((folder) => folder.key !== source.key && folder.key !== target.key);
+  topLevelOrder.splice(insertIndex, 0, wrapper);
+
+  const normalizedTopLevel = topLevelOrder.map((folder, index) => ({
+    ...folder,
+    sortOrder: index,
+  }));
+
+  const sourceUpdated: T = {
+    ...source,
+    parentKey: wrapper.key,
+    sortOrder: 0,
+    manualParent: true,
+  };
+  const targetUpdated: T = {
+    ...target,
+    parentKey: wrapper.key,
+    sortOrder: 1,
+    manualParent: true,
+  };
+
+  return {
+    updates: [...normalizedTopLevel, sourceUpdated, targetUpdated],
+    folder: normalizedTopLevel.find((folder) => folder.key === wrapper.key) ?? wrapper,
+    children: [sourceUpdated, targetUpdated] as const,
+  };
+}
