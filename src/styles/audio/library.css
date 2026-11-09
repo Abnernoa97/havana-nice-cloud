@@ -108,3 +108,86 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 78px minmax(0, 1fr);
   }
 }
+
+/* AUDIO-only upload and catalog presentation. Do not change gallery selectors. */
+.hnAudioLibraryActions { margin-top: 24px; }
+.hnAudioLibraryUpload {
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 13px;
+  background: #215f85;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .035em;
+  cursor: pointer;
+}
+.hnAudioLibraryUpload:disabled { opacity: .56; cursor: default; }
+.hnAudioLibraryFileInput { display: none; }
+.hnAudioLibraryHint {
+  margin: 12px 0 0;
+  color: #6a7b8b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.hnAudioLibraryProgress {
+  height: 6px;
+  margin-top: 18px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #d8e4ec;
+}
+.hnAudioLibraryProgress > span {
+  display: block;
+  height: 100%;
+  background: #287c9b;
+  transition: width 150ms ease;
+}
+.hnAudioLibraryNotice,.hnAudioLibraryError {
+  padding: 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.hnAudioLibraryNotice { background: #e1f2e9; color: #25543c; }
+.hnAudioLibraryError { background: #ffeded; color: #913232; }
+.hnAudioLibraryLoading {
+  padding: 24px 0;
+  color: #6a7b8b;
+  font-size: 13px;
+}
+.hnAudioLibraryRecords { margin-top: 30px; }
+.hnAudioLibraryRecordCount {
+  color: #6a7b8b;
+  font-size: 12px;
+  letter-spacing: .04em;
+}
+.hnAudioLibraryRecords ul { list-style: none; margin: 12px 0 0; padding: 0; }
+.hnAudioLibraryRecord {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 70px;
+  padding: 11px 0;
+  border-bottom: 1px solid #e2eaf0;
+}
+.hnAudioLibraryRecordIcon {
+  display: grid;
+  flex: 0 0 42px;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: #eaf1f6;
+  color: #315f81;
+  font-size: 25px;
+}
+.hnAudioLibraryRecordDetails { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
+.hnAudioLibraryRecordDetails strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 600;
+}
+.hnAudioLibraryRecordDetails small { color: #87929e; font-size: 12px; }

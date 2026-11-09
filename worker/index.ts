@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX, isAllowedMp3Upload, matchesAudioUploadRoute, type AudioRecord } from './audio-upload-policy';
 import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
 import { projectPublicGoogleAccounts, projectSortedStoredGoogleAccounts } from './account-views';
@@ -98,6 +99,8 @@ interface UploadSessionRecord {
   remoteSize?: number;
   remoteMimeType?: string;
   createdAt: string;
+  // AUDIO sessions use their own catalog namespace; older sessions remain gallery.
+  category?: 'audio';
   // Secondary OPFS uploads never enter the primary media catalog.
   opfsSourceKey?: string;
   opfsOriginalSize?: number;
@@ -297,6 +300,30 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
     await this.registerMedia(merged);
     return merged;
+  }
+
+  /** AUDIO is strictly separate from the existing photo/video catalog and revisions. */
+  async listAudio(): Promise<AudioRecord[]> {
+    const entries = await this.ctx.storage.list<AudioRecord>({ prefix: AUDIO_STORE_PREFIX });
+    return Array.from(entries.values())
+      .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+  }
+
+  /** Atomic remote-ID index prevents a resumed upload from appearing twice. */
+  async registerAudioIdempotent(record: AudioRecord): Promise<AudioRecord> {
+    return this.ctx.storage.transaction(async (tx) => {
+      const indexKey = `${AUDIO_REMOTE_PREFIX}${record.accountId}:${record.remoteId}`;
+      const savedKey = await tx.get<string>(indexKey);
+      if (savedKey) {
+        const saved = await tx.get<AudioRecord>(`${AUDIO_STORE_PREFIX}${savedKey}`);
+        if (saved) return saved;
+      }
+      await tx.put({
+        [`${AUDIO_STORE_PREFIX}${record.key}`]: record,
+        [indexKey]: record.key,
+      });
+      return record;
+    });
   }
 
   async listMedia(): Promise<MediaRecord[]> {
@@ -1957,6 +1984,13 @@ export default {
       return json({ items });
     }
 
+    // Dedicated authenticated AUDIO list; never reads or repairs the gallery.
+    if (url.pathname === '/api/audio' && request.method === 'GET') {
+      return json({ items: await googleStore(env).listAudio() }, {
+        headers: { 'cache-control': 'private, no-store' },
+      });
+    }
+
     if (url.pathname === '/api/media') {
       return json({
         items: await googleStore(env).listMedia(),
@@ -2585,7 +2619,8 @@ export default {
       }
     }
 
-    if (url.pathname === '/api/google/upload/session' && request.method === 'POST') {
+    if ((url.pathname === '/api/google/upload/session' || url.pathname === '/api/audio/upload/session') && request.method === 'POST') {
+      const audioUpload = url.pathname === '/api/audio/upload/session';
       const body = await request.json().catch(() => null) as {
         name?: string;
         size?: number;
@@ -2597,9 +2632,12 @@ export default {
       const name = normalizeDriveUploadName(body?.name);
       const size = normalizeDriveUploadSize(body?.size);
       const type = normalizeDriveUploadMimeType(body?.type);
-      const folderKey = normalizeDriveUploadFolderKey(body?.folderKey);
-      const eventName = normalizeDriveUploadEventName(body?.eventName);
+      const folderKey = audioUpload ? null : normalizeDriveUploadFolderKey(body?.folderKey);
+      const eventName = audioUpload ? 'AUDIO' : normalizeDriveUploadEventName(body?.eventName);
 
+      if (audioUpload && !isAllowedMp3Upload(name, size, type)) {
+        return json({ error: 'only_mp3_files_allowed' }, { status: 415 });
+      }
       if (!isValidDriveUploadInput(name, size)) {
         return json({ error: 'invalid_upload_request' }, { status: 400 });
       }
@@ -2624,7 +2662,7 @@ export default {
 
       try {
         const accessToken = await refreshGoogleAccessToken(selected.refreshToken, env);
-        const sessionUrl = await initiateDriveUpload(accessToken, name, type, size);
+        const sessionUrl = await initiateDriveUpload(accessToken, name, audioUpload ? 'audio/mpeg' : type, size);
         const uploadKey = crypto.randomUUID();
 
         await store.registerUploadSession({
@@ -2634,10 +2672,11 @@ export default {
           accountEmail: selected.email,
           accountDisplayName: selected.displayName,
           fileName: name,
-          mimeType: type,
+          mimeType: audioUpload ? 'audio/mpeg' : type,
           size,
           folderKey,
           eventName,
+          ...(audioUpload ? { category: 'audio' as const } : {}),
           createdAt: new Date().toISOString(),
         });
 
@@ -2652,7 +2691,8 @@ export default {
       }
     }
 
-    if (url.pathname === '/api/google/upload/chunk' && request.method === 'POST') {
+    if ((url.pathname === '/api/google/upload/chunk' || url.pathname === '/api/audio/upload/chunk') && request.method === 'POST') {
+      const audioChunk = url.pathname === '/api/audio/upload/chunk';
       const uploadKey = request.headers.get('x-upload-key')?.trim();
       const start = Number(request.headers.get('x-upload-start') ?? NaN);
 
@@ -2666,12 +2706,17 @@ export default {
       if (!upload) {
         return json({ error: 'upload_session_not_found' }, { status: 404 });
       }
+      if (!matchesAudioUploadRoute(upload.category, audioChunk)) {
+        return json({ error: 'upload_category_mismatch' }, { status: 409 });
+      }
 
       if (upload.remoteId) {
         const record: MediaRecord = projectDriveUploadMediaRecord(
           upload, crypto.randomUUID(), new Date().toISOString(), null,
         );
-        const item = await store.registerMediaIdempotent(record);
+        const item = audioChunk
+          ? await store.registerAudioIdempotent(record)
+          : await store.registerMediaIdempotent(record);
         await store.deleteUploadSession(uploadKey);
 
         return json({
@@ -2765,7 +2810,9 @@ export default {
         const record: MediaRecord = projectDriveUploadMediaRecord(
           upload, crypto.randomUUID(), new Date().toISOString(), file,
         );
-        const item = await store.registerMediaIdempotent(record);
+        const item = audioChunk
+          ? await store.registerAudioIdempotent(record)
+          : await store.registerMediaIdempotent(record);
         await store.deleteUploadSession(uploadKey);
 
         return json({

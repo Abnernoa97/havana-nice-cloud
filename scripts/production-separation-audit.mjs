@@ -44,6 +44,7 @@ const expected={
   "public/sw.js": "dd49894003af30a9e18eec176e6fe0513c8577d6",
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
+  "worker/audio-upload-policy.ts": "bf9fe1ca153c206d53f78ef80dbc95eef08b1037",
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/account-views.ts": "dc2174cec0f5f038a6246b54e8bca442b2bceef7",
   "worker/bootstrap-catalog.ts": "dc848147967ea5f031279831c0997efab0e31a62",
@@ -60,7 +61,7 @@ const expected={
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='7fd401dd83f55683de099e9b9461cc28331e9d8d';
+const approvedWorkerBlob='eab4767f337e7090793dc58e0b1f48e1c61c3915';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -78,6 +79,17 @@ for(const path of paths) {
 // requests gained a bounded ?v revision key for fresh edge thumbnails.
 // Legacy unversioned Android and offline copies retain the same URL.
 const worker=readFileSync(resolve(root,'worker/index.ts'),'utf8');
+// AUDIO is a separate authenticated catalog: files are kept in Drive but
+// never indexed as visual media or in OPFS. The attached original Android
+// APK and its image/video-only picker remain byte-identical.
+const audioPolicy=readFileSync(resolve(root,'worker/audio-upload-policy.ts'),'utf8');
+assert.match(worker,/async listAudio\(\): Promise<AudioRecord\[\]>/);
+assert.match(worker,/async registerAudioIdempotent\(record: AudioRecord\)/);
+assert.match(worker,/matchesAudioUploadRoute\(upload\.category, audioChunk\)/);
+assert.match(worker,/audioUpload && !isAllowedMp3Upload\(name, size, type\)/);
+assert.match(audioPolicy,/export function isAllowedMp3Upload/);
+assert.match(audioPolicy,/export function matchesAudioUploadRoute/);
+assert.doesNotMatch(audioPolicy,/\bfetch\(|\blocalStorage\b|\bindexedDB\b|\.storage\.|\.put\(|\.delete\(/);
 // One approved batch of ten read-only Drive catalog sync responsibilities.
 // Durable Object retains all reads, writes, run snapshots and revisions.
 const driveSyncPolicy=readFileSync(resolve(root,'worker/drive-sync-projections.ts'),'utf8');

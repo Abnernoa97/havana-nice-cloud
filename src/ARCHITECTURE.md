@@ -184,3 +184,27 @@ Android/PWA; abrir otra carpeta lo cierra con las demás vistas transitorias.
 reproducción, borrado ni descarga de audio. No modifica Worker, Android, datos
 Drive, OPFS, Service Worker, fotografías, videos ni caché offline. Este primer
 paso verifica únicamente navegación y estructura aislada.
+
+## AUDIO · fase 2: archivo MP3 vía Chrome/PWA (2026-11-09)
+
+Primera operación real: subir **un MP3** usando el selector HTML de Chrome/PWA.
+`features/audio/mp3-upload.ts` es el único transportador de audio del navegador.
+No utiliza `runWebUploadBatch`, la galería, caché privada ni OPFS.
+
+El Worker acepta `/api/audio/upload/session` y `/api/audio/upload/chunk`,
+usando las sesiones reanudables originales de Drive y una etiqueta persistida
+`category: 'audio'`. Se rechaza el cruce de claves de sesiones entre
+`/api/google/upload/chunk` y AUDIO. La metadata MP3 se almacena en claves
+`audio:` y `remote-audio:` en el Durable Object original, con transacción
+idempotente; `GET /api/audio` lista solo esas claves. La galería
+`/api/bootstrap`, `/api/media`, el barrido Google Drive y OPFS no consumen
+estos registros. Un archivo no se transcodifica ni comprime.
+
+La APK nativa actual sigue byte a byte intacta: muestra los audios archivados
+pero para seleccionar un MP3 se debe usar Chrome/PWA. No se implementa aún
+reproductor, audio offline, edición ni eliminación; no prometer esos controles
+antes de probar el archivo del primer MP3 real con datos del usuario.
+
+Protección: GitHub CI principal y extendida, `tests/audio-pwa-upload.test.mjs`,
+`tests/worker-audio-isolation.test.mjs`, validación de 7 bindings y
+métodos de Durable Object, auditoría de hashes de `worker/index.ts`.

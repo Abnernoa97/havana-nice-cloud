@@ -7,7 +7,7 @@ import {
 } from '../src/navigation-history-test-build.mjs';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
-test('AUDIO is one isolated screen without requests, storage or playback', () => {
+test('AUDIO screen keeps isolated presentation and delegates uploads to its own feature', () => {
   const screen=read('src/features/audio/AudioLibraryScreen.tsx');
   const css=read('src/styles/audio/library.css');
   assert.match(screen,/export default function AudioLibraryScreen/);
@@ -15,7 +15,10 @@ test('AUDIO is one isolated screen without requests, storage or playback', () =>
   assert.match(screen,/aria-label="Biblioteca de audio"/);
   assert.match(screen,/aria-label="Volver a la galería"/);
   assert.ok(screen.includes("import '../../styles/audio/library.css';"));
-  assert.doesNotMatch(screen,/\bfetch\(|\bXMLHttpRequest\b|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\.|\bOPFS\b|<audio\b|<input\b|<video\b|\.put\(|\.delete\(/);
+  assert.doesNotMatch(screen,/\bfetch\(|\bXMLHttpRequest\b|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\.|\bOPFS\b|<audio\b|<video\b|\.put\(|\.delete\(/);
+  assert.match(screen,/type="file"/);
+  assert.match(screen,/accept="\.mp3,audio\/mpeg"/);
+  assert.match(screen,/uploadMp3File\(file, setProgress\)/);
   assert.match(css,/\.hnAudioLibrary/);
   assert.match(css,/\.bottomDock\.hnAudioDock/);
   assert.doesNotMatch(css,/(^|\n)\s*\.(?:mediaCarousel|viewerImage|contentCollection|albumCover)\b/);
