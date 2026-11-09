@@ -101,3 +101,27 @@ export function mergeIdempotentMediaRecord<T extends IdempotentMediaMergeRecord>
     sha256Checksum: incoming.sha256Checksum ?? existing.sha256Checksum ?? null,
   };
 }
+
+/**
+ * Pure compatibility lookup for media created before the remote-id index
+ * existed. Inspect the storage iteration order without copying or modifying
+ * the records; the original behavior is the *first* exact account/remote match
+ * (including items currently in Trash).
+ *
+ * Only the Durable Object can read or repair the stored remote-id index.
+ */
+export function findLegacyMediaByRemoteId<T extends {
+  accountId: string;
+  remoteId: string;
+}>(
+  records: Iterable<T>,
+  accountId: string,
+  remoteId: string,
+): T | null {
+  for (const record of records) {
+    if (record.accountId === accountId && record.remoteId === remoteId) {
+      return record;
+    }
+  }
+  return null;
+}

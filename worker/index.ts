@@ -8,7 +8,7 @@ import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from '
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
-import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord } from './catalog-views';
+import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId } from './catalog-views';
 
 interface StoredGoogleAccount {
   id: string;
@@ -286,13 +286,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
     }
 
     // Compatibility path for records created before the remote-id index existed.
+    // The original scan order, first match and index backfill are preserved.
     const entries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
-    for (const value of entries.values()) {
-      const record = value as MediaRecord;
-      if (record.accountId === accountId && record.remoteId === remoteId) {
-        await this.ctx.storage.put(indexKey, record.key);
-        return record;
-      }
+    const legacy = findLegacyMediaByRemoteId(
+      entries.values() as Iterable<MediaRecord>, accountId, remoteId,
+    );
+    if (legacy) {
+      await this.ctx.storage.put(indexKey, legacy.key);
+      return legacy;
     }
 
     return null;

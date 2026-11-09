@@ -46,7 +46,7 @@ const expected={
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/bootstrap-catalog.ts": "dc848147967ea5f031279831c0997efab0e31a62",
-  "worker/catalog-views.ts": "01c75d75541cac2e744ee4a4839fdc06b3aecbab",
+  "worker/catalog-views.ts": "ad266addfd574a5202b75833d0c36cf4311a6e5b",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
@@ -55,7 +55,7 @@ const expected={
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='25e2507e30ab97560f3f10d91ee536c35313ce99';
+const approvedWorkerBlob='35ffc167968b053200090e4025d84c9c00ae3d7f';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -102,6 +102,12 @@ assert.match(catalogViews, /export function projectCatalogRepairEntries/);
 assert.match(worker, /mergeIdempotentMediaRecord\(existing, record\)/);
 assert.match(worker, /await this\.registerMedia\(merged\)/);
 assert.match(catalogViews, /export function mergeIdempotentMediaRecord/);
+// Legacy indexed media recovery retains the Durable Object as the only owner
+// of stored index reads, stale-entry deletions and index backfill writes.
+assert.match(worker, /findLegacyMediaByRemoteId\(/);
+assert.match(worker, /await this\.ctx\.storage\.put\(indexKey, legacy\.key\)/);
+assert.match(worker, /await this\.ctx\.storage\.delete\(indexKey\)/);
+assert.match(catalogViews, /export function findLegacyMediaByRemoteId/);
 assert.doesNotMatch(catalogViews, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 const bootstrapPolicy=readFileSync(resolve(root,'worker/bootstrap-catalog.ts'),'utf8');
 assert.match(worker, /classifyBootstrapStorageFailure\(error\)/);

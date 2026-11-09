@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const source = read('worker/catalog-views.ts');
-const { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord } = await import(
+const { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId } = await import(
   'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64')
 );
@@ -182,5 +182,50 @@ test('Durable Object still owns idempotent remote lookup, write and revision', (
   assert.match(route,/const merged = mergeIdempotentMediaRecord\(existing, record\)/);
   assert.match(route,/await this\.registerMedia\(merged\)/);
   assert.match(route,/return merged;/);
+  assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
+});
+
+test('legacy remote-id lookup is first-match, exact and account scoped', () => {
+  const first = {...media('same','album','2026-11-01'),accountId:'A',remoteId:'id:123'};
+  const other = {...media('other','album','2026-11-02'),accountId:'B',remoteId:'id:123'};
+  const later = {...media('later',null,'2026-11-03','2026-11-04'),accountId:'A',remoteId:'id:123'};
+  const records=[other,first,later];
+  const prior=JSON.stringify(records);
+  assert.strictEqual(findLegacyMediaByRemoteId(records,'A','id:123'),first);
+  assert.strictEqual(findLegacyMediaByRemoteId(records,'B','id:123'),other);
+  assert.strictEqual(findLegacyMediaByRemoteId(records,'A','ID:123'),null);
+  assert.strictEqual(findLegacyMediaByRemoteId(records,'missing','id:123'),null);
+  assert.equal(JSON.stringify(records),prior,'index lookup does not modify the catalog');
+  assert.strictEqual(findLegacyMediaByRemoteId([],'A','id:123'),null);
+});
+
+test('legacy remote-id lookup preserves first matching trashed record and lazy iteration', () => {
+  const trashed={...media('trash',null,'2026-11-01','2026-11-02'),accountId:'acc',remoteId:'file'};
+  const live={...media('live',null,'2026-11-04'),accountId:'acc',remoteId:'file'};
+  let yielded=0;
+  function* records() {
+    yielded++;yield {...live,accountId:'different'};
+    yielded++;yield trashed;
+    yielded++;yield live;
+  }
+  assert.strictEqual(findLegacyMediaByRemoteId(records(),'acc','file'),trashed);
+  assert.equal(yielded,2,'do not scan records after the first exact match');
+});
+
+test('Durable Object still owns indexed reads, stale-key cleanup and legacy backfill', () => {
+  const worker=read('worker/index.ts');
+  const start=worker.indexOf('  async getMediaByRemoteId(');
+  const end=worker.indexOf('  async registerMediaIdempotent(',start);
+  assert.ok(start>0&&end>start);
+  const route=worker.slice(start,end);
+  assert.match(route,/const indexKey = remoteMediaIndexKey\(accountId, remoteId\)/);
+  assert.match(route,/const indexedMediaKey = await this\.ctx\.storage\.get<string>\(indexKey\)/);
+  assert.match(route,/if \(indexed\) return indexed;/);
+  assert.match(route,/await this\.ctx\.storage\.delete\(indexKey\)/);
+  assert.match(route,/this\.ctx\.storage\.list\(\{ prefix: MEDIA_PREFIX \}\)/);
+  assert.match(route,/findLegacyMediaByRemoteId\(/);
+  assert.match(route,/await this\.ctx\.storage\.put\(indexKey, legacy\.key\)/);
+  assert.match(route,/return legacy;/);
+  assert.match(route,/return null;/);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
 });
