@@ -113,11 +113,18 @@ test('Drive sync preserves manually organized folders, photos and authoritative 
   for (const fragment of [
     'this.driveRunCache.getOrLoad(account.id, runId',
     'existingByRemote.set(file.id, updated)',
-    'driveSyncRunId: runId',
-    'existingFolder?.manualParent',
+    'projectDriveAccountRootFolder(',
+    'projectSyncedDriveFolder(',
     'manuallyPlaced',
     'if (wroteRoot || wroteEntries) await this.catalogChanged()',
   ]) assert(sync.includes(fragment), 'missing sync safety: ' + fragment);
+  const syncPolicy = readFileSync('worker/drive-sync-projections.ts', 'utf8');
+  for (const fragment of [
+    'driveSyncRunId: runId',
+    'existingFolder?.manualParent',
+    'existing.folderKey !== previousDriveParentKey',
+    'folderKey: imported && !manuallyPlaced ? parentKey : existing.folderKey',
+  ]) assert(syncPolicy.includes(fragment), 'missing extracted Drive sync safety: ' + fragment);
   for (const fragment of [
     'this.driveRunCache.clear()',
     'this.ctx.storage.list({ prefix: MEDIA_PREFIX })',

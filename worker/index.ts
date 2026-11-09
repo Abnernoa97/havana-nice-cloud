@@ -3,6 +3,7 @@ import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
 import { projectPublicGoogleAccounts, projectSortedStoredGoogleAccounts } from './account-views';
 import { DriveRunSnapshotCache } from './drive-run-cache';
+import { driveAccountFolderKey, driveFolderKey, allowDriveAutoImport, projectDriveAccountRootFolder, driveParentFolderKey, resolveDriveParent, projectSyncedDriveFolder, isVisualDriveMimeType, isManuallyPlacedDriveMedia, safeDriveMediaSize, projectUpdatedDriveMedia, projectNewDriveMedia } from './drive-sync-projections';
 import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
@@ -143,14 +144,6 @@ interface DriveSyncFile {
   parents?: string[];
   md5Checksum?: string;
   sha256Checksum?: string;
-}
-
-function driveAccountFolderKey(accountId: string) {
-  return `gdrive-account:${accountId}`;
-}
-
-function driveFolderKey(accountId: string, remoteId: string) {
-  return `gdrive-folder:${accountId}:${remoteId}`;
 }
 
 function remoteMediaIndexKey(accountId: string, remoteId: string) {
@@ -421,9 +414,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       this.getHiddenDriveFolderIds(account.id),
       auto ? this.getAutoDriveSyncCutoff(account.id) : Promise.resolve(null),
     ]);
-    const allowAutoImport = (file: DriveSyncFile) => (
-      !autoCutoff || Boolean(file.createdTime && file.createdTime > autoCutoff)
-    );
+    const allowAutoImport = (file: DriveSyncFile) => allowDriveAutoImport(file.createdTime, autoCutoff);
     // Each 40-file Drive page used to read ALL folders and ALL media again.
     // Reuse an in-memory snapshot only for the same account and runId. Any
     // eviction, timeout, edit or competing sync causes a safe fresh SQL read.
@@ -449,20 +440,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const existingFoldersByKey = snapshot.foldersByKey;
     const existingByRemote = snapshot.mediaByRemoteId;
     const previousAccountFolder = existingFoldersByKey.get(accountFolderKey);
-    const accountFolder: FolderRecord = {
-      key: accountFolderKey,
-      name: `Google Drive · ${account.displayName || account.email}`,
-      parentKey: previousAccountFolder?.manualParent
-        ? previousAccountFolder.parentKey
-        : null,
-      createdAt: previousAccountFolder?.createdAt ?? account.connectedAt ?? now,
-      sortOrder: previousAccountFolder?.sortOrder,
-      manualParent: previousAccountFolder?.manualParent,
-      source: 'google-drive',
-      sourceAccountId: account.id,
-      sourceRemoteId: rootRemoteId,
-      driveSyncRunId: runId,
-    };
+    const accountFolder: FolderRecord = projectDriveAccountRootFolder(
+      account, rootRemoteId, runId, now, previousAccountFolder,
+    );
     // An imported Drive root intentionally removed in HAVANA NICE CLOUD
     // must not reappear just because background sync runs again.
     const allowAccountRoot = !hiddenFolderIds.has(rootRemoteId) &&
@@ -487,11 +467,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
     for (const file of files) {
       if (!file.id || !file.mimeType) continue;
 
-      const parentRemoteId = file.parents?.[0] ?? rootRemoteId;
-      const parentKey =
-        parentRemoteId === rootRemoteId
-          ? accountFolderKey
-          : driveFolderKey(account.id, parentRemoteId);
+      const { parentRemoteId, parentKey } = resolveDriveParent(
+        account.id, rootRemoteId, file.parents,
+      );
 
       if (file.mimeType === 'application/vnd.google-apps.folder') {
         // Preserve the actual Drive parent relationship even for a hidden
@@ -506,20 +484,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
         const existingFolder = existingFoldersByKey.get(recordKey);
         if (auto && !existingFolder && !allowAutoImport(file)) continue;
         if (auto && !existingFolder && !existingFoldersByKey.has(parentKey)) continue;
-        const record: FolderRecord = {
-          key: recordKey,
-          name: file.name?.trim() || 'Carpeta',
-          parentKey: existingFolder?.manualParent
-            ? existingFolder.parentKey
-            : parentKey,
-          createdAt: existingFolder?.createdAt ?? file.createdTime ?? file.modifiedTime ?? now,
-          sortOrder: existingFolder?.sortOrder,
-          manualParent: existingFolder?.manualParent,
-          source: 'google-drive',
-          sourceAccountId: account.id,
-          sourceRemoteId: file.id,
-          driveSyncRunId: runId,
-        };
+        const record: FolderRecord = projectSyncedDriveFolder(
+          file, account.id, parentKey, runId, now, existingFolder,
+        );
 
         pendingWrites[`${FOLDER_PREFIX}${record.key}`] = record;
         existingFoldersByKey.set(record.key, record);
@@ -527,19 +494,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
         continue;
       }
 
-      if (!file.mimeType.startsWith('image/') && !file.mimeType.startsWith('video/')) {
+      if (!isVisualDriveMimeType(file.mimeType)) {
         continue;
       }
 
       const existing = existingByRemote.get(file.id);
       const oldRemoteParentId = existing?.driveParentId ?? rootRemoteId;
-      const oldDriveFolderKey = oldRemoteParentId === rootRemoteId
-        ? accountFolderKey
-        : driveFolderKey(account.id, oldRemoteParentId);
-      const manuallyPlaced = Boolean(
-        existing && existing.source === 'google-drive' &&
-        existing.folderKey !== oldDriveFolderKey,
-      );
+      const oldDriveFolderKey = driveParentFolderKey(account.id, rootRemoteId, oldRemoteParentId);
+      const manuallyPlaced = isManuallyPlacedDriveMedia(existing, oldDriveFolderKey);
       // A photo explicitly moved to a different HAVANA NICE CLOUD album
       // stays there even if its physical Drive parent is now hidden.
       if (hiddenFolderIds.has(parentRemoteId) && !manuallyPlaced) continue;
@@ -549,26 +511,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
         // automatically imported; old discarded folders stay discarded.
         if (!allowAutoImport(file) || !existingFoldersByKey.has(parentKey)) continue;
       }
-      const size = Number(file.size ?? 0);
-      const safeSize = Number.isFinite(size) && size >= 0 ? size : 0;
+      const safeSize = safeDriveMediaSize(file.size);
 
       if (existing) {
-        const imported = existing.source === 'google-drive';
-        const updated: MediaRecord = {
-          ...existing,
-          name: file.name?.trim() || existing.name,
-          size: safeSize || existing.size,
-          mimeType: file.mimeType,
-          // A Drive move may change the physical parent, but never overwrite
-          // a folder choice the user made inside HAVANA NICE CLOUD.
-          folderKey: imported && !manuallyPlaced ? parentKey : existing.folderKey,
-          source: existing.source ?? 'app',
-          driveParentId: parentRemoteId,
-          driveModifiedAt: file.modifiedTime ?? existing.driveModifiedAt ?? null,
-          driveSyncRunId: runId,
-          md5Checksum: file.md5Checksum ?? existing.md5Checksum ?? null,
-          sha256Checksum: file.sha256Checksum ?? existing.sha256Checksum ?? null,
-        };
+        // A physical Drive move never overrides a manually selected album.
+        const updated: MediaRecord = projectUpdatedDriveMedia(
+          existing, file, file.mimeType, safeSize, parentKey,
+          parentRemoteId, runId, manuallyPlaced,
+        );
 
         pendingWrites[`${MEDIA_PREFIX}${updated.key}`] = updated;
         existingByRemote.set(file.id, updated);
@@ -576,24 +526,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
         continue;
       }
 
-      const record: MediaRecord = {
-        key: crypto.randomUUID(),
-        remoteId: file.id,
-        accountId: account.id,
-        accountEmail: account.email,
-        name: file.name?.trim() || 'Archivo',
-        size: safeSize,
-        mimeType: file.mimeType,
-        eventName: 'Google Drive',
-        folderKey: parentKey,
-        uploadedAt: file.createdTime || file.modifiedTime || now,
-        source: 'google-drive',
-        driveParentId: parentRemoteId,
-        driveModifiedAt: file.modifiedTime ?? null,
-        driveSyncRunId: runId,
-        md5Checksum: file.md5Checksum ?? null,
-        sha256Checksum: file.sha256Checksum ?? null,
-      };
+      const record: MediaRecord = projectNewDriveMedia(
+        crypto.randomUUID(), file, file.mimeType, account,
+        parentKey, parentRemoteId, runId, now, safeSize,
+      );
 
       pendingWrites[`${MEDIA_PREFIX}${record.key}`] = record;
       existingByRemote.set(file.id, record);
