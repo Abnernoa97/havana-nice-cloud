@@ -6,7 +6,7 @@ import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogIntegrity, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
-import { folderParentChangeError, buildFolderReorderProjection } from './folder-validation';
+import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection } from './folder-validation';
 
 interface StoredGoogleAccount {
   id: string;
@@ -1528,17 +1528,14 @@ export default {
           }
         }
 
-        const siblingOrders = (await store.listFolders())
-          .filter((folder) => folder.parentKey === parentKey)
-          .map((folder) => folder.sortOrder)
-          .filter((value): value is number => Number.isFinite(value));
+        const folders = await store.listFolders();
 
         const record: FolderRecord = {
           key: crypto.randomUUID(),
           name,
           parentKey,
           createdAt: new Date().toISOString(),
-          sortOrder: siblingOrders.length ? Math.max(...siblingOrders) + 1 : undefined,
+          sortOrder: nextFolderSiblingOrder(folders, parentKey),
         };
 
         await store.registerFolder(record);
@@ -1653,66 +1650,20 @@ export default {
         return json({ error: 'folders_must_share_parent' }, { status: 409 });
       }
 
-      const parentKey = source.parentKey;
-      const siblingPool = folders.filter((folder) => folder.parentKey === parentKey);
-      const requestedOrder = Array.isArray(body?.orderedKeys)
-        ? [...new Set(body.orderedKeys.filter(
-            (key): key is string => typeof key === 'string' && key.trim().length > 0,
-          ))]
-        : [];
-      const siblingKeys = new Set(siblingPool.map((folder) => folder.key));
-      const useRequestedOrder = requestedOrder.length === siblingPool.length
-        && requestedOrder.every((key) => siblingKeys.has(key));
-      const byKey = new Map(siblingPool.map((folder) => [folder.key, folder]));
-      const siblings = useRequestedOrder
-        ? requestedOrder.map((key) => byKey.get(key) as FolderRecord)
-        : siblingPool.sort(compareFolderDisplayOrder);
-
-      const sourceIndex = siblings.findIndex((folder) => folder.key === sourceKey);
-      const targetIndex = siblings.findIndex((folder) => folder.key === targetKey);
-      const insertIndex = Math.min(sourceIndex, targetIndex);
-
-      const wrapper: FolderRecord = {
+      const wrapperDraft: FolderRecord = {
         key: crypto.randomUUID(),
         name: 'Nueva carpeta',
-        parentKey,
+        parentKey: source.parentKey,
         createdAt: new Date().toISOString(),
-        sortOrder: insertIndex,
       };
+      const grouping = buildFolderGroupProjection(
+        folders, source, target, body?.orderedKeys, wrapperDraft, compareFolderDisplayOrder,
+      );
 
-      const topLevelOrder = siblings
-        .filter((folder) => folder.key !== sourceKey && folder.key !== targetKey);
-      topLevelOrder.splice(insertIndex, 0, wrapper);
-
-      const normalizedTopLevel = topLevelOrder.map((folder, index) => ({
-        ...folder,
-        sortOrder: index,
-      }));
-
-      const sourceUpdated: FolderRecord = {
-        ...source,
-        parentKey: wrapper.key,
-        sortOrder: 0,
-        manualParent: true,
-      };
-      const targetUpdated: FolderRecord = {
-        ...target,
-        parentKey: wrapper.key,
-        sortOrder: 1,
-        manualParent: true,
-      };
-
-      await store.updateFolders([
-        ...normalizedTopLevel,
-        sourceUpdated,
-        targetUpdated,
-      ]);
-
-      const storedWrapper = normalizedTopLevel.find((folder) => folder.key === wrapper.key) ?? wrapper;
-
+      await store.updateFolders(grouping.updates);
       return json({
-        folder: storedWrapper,
-        children: [sourceUpdated, targetUpdated],
+        folder: grouping.folder,
+        children: grouping.children,
       }, { status: 201 });
     }
 
@@ -2148,17 +2099,14 @@ export default {
       }
 
       const folders = await store.listFolders();
-      const siblingOrders = folders
-        .filter((folder) => folder.parentKey === parentKey)
-        .map((folder) => folder.sortOrder)
-        .filter((value): value is number => Number.isFinite(value));
+
 
       const folder: FolderRecord = {
         key: crypto.randomUUID(),
         name: 'Nueva carpeta',
         parentKey,
         createdAt: new Date().toISOString(),
-        sortOrder: siblingOrders.length ? Math.max(...siblingOrders) + 1 : undefined,
+        sortOrder: nextFolderSiblingOrder(folders, parentKey),
       };
 
       await store.registerFolder(folder);
