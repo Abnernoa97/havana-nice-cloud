@@ -45,7 +45,7 @@ const expected={
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
-  "worker/bootstrap-catalog.ts": "5ab2585ffc81dd9519652871d2ad20d24582109b",
+  "worker/bootstrap-catalog.ts": "dc848147967ea5f031279831c0997efab0e31a62",
   "worker/catalog-views.ts": "b162391e2f5d2564e8f2af7e7e8ce857141eb3ac",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
@@ -55,7 +55,7 @@ const expected={
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='6c9cee1044863759d0bb12447442a4b0251c8881';
+const approvedWorkerBlob='8caf06e01d8dd5145bf6c06e570114747ccbd169';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -98,9 +98,11 @@ assert.match(catalogViews, /export function projectTrashedCatalogMedia/);
 assert.doesNotMatch(catalogViews, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 const bootstrapPolicy=readFileSync(resolve(root,'worker/bootstrap-catalog.ts'),'utf8');
 assert.match(worker, /classifyBootstrapStorageFailure\(error\)/);
-assert.match(worker, /buildBootstrapCatalogIntegrity\(etag,/);
+assert.match(worker, /buildBootstrapCatalogResponse\(\{/);
+assert.match(bootstrapPolicy, /catalogIntegrity: buildBootstrapCatalogIntegrity\(etag,/);
 assert.match(bootstrapPolicy, /export function classifyBootstrapStorageFailure\(/);
 assert.match(bootstrapPolicy, /export function buildBootstrapCatalogIntegrity\(/);
+assert.match(bootstrapPolicy, /export function buildBootstrapCatalogResponse/);
 assert.doesNotMatch(bootstrapPolicy, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 // Approved non-mutating duplicate-group projection extraction.
  // The authorized Worker still owns every catalog read, digest enrichment,
