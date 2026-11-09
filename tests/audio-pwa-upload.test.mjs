@@ -94,3 +94,24 @@ test('separate list always requests AUDIO, never /api/media',async()=>{
   assert.equal(calls[0].opts.credentials,'same-origin');
   await assert.rejects(fetchAudioLibrary(async()=>json({error:'down'},503)),/biblioteca/);
 });
+
+test('MP3 upload accepts a target AUDIO folder without changing the default root contract',async()=>{
+  const calls=[];
+  const fileToSave=file('song.mp3','audio/mpeg','123');
+  const mock=async(path,options)=>{
+    calls.push({path,options});
+    if(path.endsWith('/session'))return json({uploadKey:'abc',chunkSize:4});
+    return json({complete:true,item:{
+      key:'song-key',name:'song.mp3',size:3,mimeType:'audio/mpeg',
+      folderKey:'folder-id',uploadedAt:'2026-11-09'
+    }});
+  };
+  const item=await uploadMp3File(fileToSave,()=>{},mock,'folder-id');
+  assert.equal(item.folderKey,'folder-id');
+  assert.deepEqual(JSON.parse(calls[0].options.body),{
+    name:'song.mp3',size:3,type:'audio/mpeg',folderKey:'folder-id'
+  });
+  const root=await uploadMp3File(fileToSave,()=>{},mock);
+  assert.equal(root.key,'song-key');
+  assert.equal('folderKey' in JSON.parse(calls[2].options.body),false);
+});

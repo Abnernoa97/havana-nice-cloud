@@ -41,7 +41,8 @@ test('Worker isolates audio storage, idempotent recovery, and separate list',()=
   assert.match(w,/url\.pathname === '\/api\/audio\/upload\/chunk'/);
   assert.match(w,/if \(!matchesAudioUploadRoute\(upload\.category, audioChunk\)\)/);
   assert.match(w,/audioUpload && !isAllowedMp3Upload\(name, size, type\)/);
-  assert.match(w,/audioUpload \? null : normalizeDriveUploadFolderKey\(body\?\.folderKey\)/);
+  assert.match(w,/audioUpload[\s\S]*?body\?\.folderKey == null/);
+  assert.match(w,/store\.getAudioFolder\(folderKey\)/);
   assert.match(w,/await store\.registerAudioIdempotent\(record\)/);
   assert.match(w,/await store\.registerMediaIdempotent\(record\)/);
   assert.doesNotMatch(policy,/\bfetch\(|\blocalStorage\b|\bwindow\.|\bindexedDB\b|\.storage\.|\.put\(|\.delete\(/);
@@ -55,9 +56,9 @@ test('the existing gallery and secondary OPFS retain their exact routing',()=>{
   assert.match(w,/if \(url\.pathname === '\/api\/google\/upload\/native-session'/);
   assert.match(w,/projectDriveUploadMediaRecord\(/);
   const app=read('src/features/audio/AudioLibraryScreen.tsx');
-  assert.match(app,/nativeShell \|\| uploading/);
+  assert.match(app,/nativeShell \? 'SUBIR AUDIO \(CHROME\)' : 'SUBIR AUDIO'/);
   assert.match(app,/inputRef\.current\?\.click\(\)/);
-  assert.match(app,/uploadMp3File\(file, setProgress\)/);
+  assert.match(app,/uploadMp3File\(file, setProgress, fetch, currentFolderKey\)/);
   assert.match(app,/fetchAudioLibrary\(\)/);
   const android=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
   assert.match(android,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);

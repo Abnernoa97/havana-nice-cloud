@@ -333,6 +333,9 @@ export default function App() {
   const [currentFolderKey, setCurrentFolderKey] = useState<string | null>(null);
   const [showPlusMenu, setShowPlusMenu] = useState(false);
   const [showAudioLibrary, setShowAudioLibrary] = useState(false);
+  const [audioFolderKey, setAudioFolderKey] = useState<string | null>(null);
+  const [audioMenuOpen, setAudioMenuOpen] = useState(false);
+  const [audioCreateOpen, setAudioCreateOpen] = useState(false);
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [creatingFolder, setCreatingFolder] = useState(false);
@@ -1110,6 +1113,9 @@ export default function App() {
 
       setShowStorageInfo(layers.profileOpen);
       setShowAudioLibrary(layers.audioOpen);
+      setAudioFolderKey(layers.audioFolderKey);
+      setAudioMenuOpen(layers.audioMenuOpen);
+      setAudioCreateOpen(layers.audioCreateOpen);
       setShowTrash(layers.trashOpen);
       setShowDuplicates(layers.duplicatesOpen);
       setTrashViewerKey(layers.trashViewerKey);
@@ -1159,7 +1165,7 @@ export default function App() {
   }, [
     folders, mediaItems, currentFolderKey, viewerIndex,
     selectedMediaKeys.length, selectedMedia?.key, actionMedia?.key,
-    folderAction?.key, showStorageInfo, showAudioLibrary, showTrash, showDuplicates,
+    folderAction?.key, showStorageInfo, showAudioLibrary, audioFolderKey, audioMenuOpen, audioCreateOpen, showTrash, showDuplicates,
     trashViewerKey, trashSelectedKeys.length, showTrashViewMenu,
     trashDeleteKeys?.length, showAiPanel, showSemanticSearch, aiExpandedModule,
     aiReviewDetail?.id, showCreateFolder, showInstallHelp,
@@ -1180,11 +1186,34 @@ export default function App() {
   useEffect(() => {
     if (!showAudioLibrary || window.history.state?.hnAudio === true) return;
     window.history.pushState(
-      { ...(window.history.state ?? {}), hnAudio: true },
+      {
+        ...(window.history.state ?? {}),
+        hnAudio: true,
+        hnAudioFolderKey: null,
+        hnAudioPlus: false,
+        hnAudioCreate: false,
+      },
       '',
       window.location.href,
     );
   }, [showAudioLibrary]);
+
+  // Nested AUDIO layers use the same sole App popstate owner as Álbumes.
+  useEffect(() => {
+    if (!showAudioLibrary || !audioMenuOpen || window.history.state?.hnAudioPlus === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnAudio: true, hnAudioPlus: true },
+      '', window.location.href,
+    );
+  }, [showAudioLibrary, audioMenuOpen]);
+
+  useEffect(() => {
+    if (!showAudioLibrary || !audioCreateOpen || window.history.state?.hnAudioCreate === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnAudio: true, hnAudioCreate: true },
+      '', window.location.href,
+    );
+  }, [showAudioLibrary, audioCreateOpen]);
 
   useEffect(() => {
     if (!showTrash || window.history.state?.hnTrash === true) return;
@@ -3829,6 +3858,10 @@ export default function App() {
         plusOpen={showPlusMenu}
         onAudio={() => {
           hidePlusMenuWithoutNavigation();
+          if (showAudioLibrary) return;
+          setAudioFolderKey(null);
+          setAudioMenuOpen(false);
+          setAudioCreateOpen(false);
           setShowAudioLibrary(true);
         }}
         onProfile={() => {
@@ -3859,7 +3892,44 @@ export default function App() {
       {showAudioLibrary && (
         <Suspense fallback={<div className="hnAudioLibrary" role="status">Cargando AUDIO…</div>}>
           <AudioLibraryScreen
-            onBack={() => closeHistoryLayer('hnAudio', () => setShowAudioLibrary(false))}
+            currentFolderKey={audioFolderKey}
+            menuOpen={audioMenuOpen}
+            createOpen={audioCreateOpen}
+            onOpenFolder={(key) => {
+              setAudioFolderKey(key);
+              window.history.pushState({
+                ...(window.history.state ?? {}),
+                hnAudio: true,
+                hnAudioFolderKey: key,
+                hnAudioPlus: false,
+                hnAudioCreate: false,
+              }, '', window.location.href);
+            }}
+            onBack={() => {
+              if (audioFolderKey) {
+                window.history.back();
+              } else {
+                closeHistoryLayer('hnAudio', () => setShowAudioLibrary(false));
+              }
+            }}
+            onToggleMenu={() => {
+              if (audioMenuOpen) {
+                closeHistoryLayer('hnAudioPlus', () => setAudioMenuOpen(false));
+              } else {
+                setAudioMenuOpen(true);
+              }
+            }}
+            onCreateRequested={() => {
+              setAudioMenuOpen(false);
+              if (window.history.state?.hnAudioPlus === true) {
+                window.history.replaceState(
+                  { ...window.history.state, hnAudioPlus: false },
+                  '', window.location.href,
+                );
+              }
+              setAudioCreateOpen(true);
+            }}
+            onCloseCreate={() => closeHistoryLayer('hnAudioCreate', () => setAudioCreateOpen(false))}
           />
         </Suspense>
       )}

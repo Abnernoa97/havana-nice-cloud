@@ -5,6 +5,7 @@ export interface AudioRecord {
   accountId: string;
   accountEmail: string;
   name: string;
+  folderKey?: string | null;
   size: number;
   mimeType: string;
   uploadedAt: string;

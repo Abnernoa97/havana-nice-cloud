@@ -239,26 +239,36 @@ La reproducción en Android WebView y Chrome requiere comprobación manual
 con el MP3 real ya guardado por el usuario; las pruebas CI no validan codecs
 o políticas de audio propias del dispositivo.
 
-## AUDIO · fase 4: crear carpetas sin mover MP3 (2026-11-09)
+## AUDIO · carpetas y subcarpetas (fase 4, UX unificada)
 
-La biblioteca AUDIO incorpora **carpetas virtuales de organización**. El
-único módulo de presentación nuevo es
-`src/features/audio/AudioFoldersSection.tsx`; la pantalla principal
-`AudioLibraryScreen.tsx` solo lo incorpora sin apropiarse de su estado.
-`src/features/audio/audio-folders.ts` contiene exclusivamente las peticiones
-GET y POST, siempre autenticadas y con respuesta privada sin caché.
+En AUDIO se reutilizan **GalleryPlusMenu** y **CreateFolderSheet**
+de Álbumes: un solo botón flotante `+` permite crear una carpeta en
+la ruta actual o seleccionar un MP3 en Chrome/PWA. No quedan barras ni
+botones separados para añadir carpetas o subir audio. El reproductor
+HTML5 sigue siendo único y exclusivamente para AUDIO.
 
-En el Durable Object de Google Accounts, las carpetas viven bajo claves
-`audio-folder:` y el índice de nombres `audio-folder-name:` con transacción
-atómica y creación idempotente por nombre, sin contacto con `folder:`,
-`media:`, `audio:`, Drive, OPFS, Service Worker ni historial de la galería.
-El nombre se valida, limita a 64 caracteres y rechaza rutas y controles.
+`AudioFoldersSection.tsx` es un visor ligero de carpetas, sin
+formularios ni peticiones propias. `AudioLibraryScreen.tsx` maneja
+solo la lista y la reproducción, delegando las acciones al menú común.
+Los cambios en `App.tsx` usan su único `popstate` para Atrás:
+`hnAudioFolderKey`, `hnAudioPlus` y `hnAudioCreate` son estados
+secundarios dentro de `hnAudio`. Abrir una carpeta y volver recupera
+la ruta anterior; el álbum principal y su estado permanecen separados.
 
-**Este paso solo permite crear y listar carpetas.** No mueve, renombra ni
-borra MP3; `Mambo Noa.mp3` permanece en AUDIO tal como estaba. Las carpetas
-son una clasificación interna; no se crean directorios físicos en Google
-Drive. El traslado lógico de archivos se desarrollará por separado después
-de verificar esta interfaz en Samsung y PWA.
+Carpetas y subcarpetas son **registros virtuales dentro de AUDIO**,
+no carpetas físicas nuevas en Drive: `parentKey` es opcional para
+mantener los registros anteriores. El índice transaccional
+`audio-folder-name:` es único por carpeta padre; las antiguas claves
+de nivel raíz continúan funcionando sin migraciones.
+La subida de audio transmite `folderKey` al crear la sesión y verifica
+que la carpeta exista en el espacio AUDIO, nunca en el catálogo de
+fotos/videos. Los MP3 anteriores, incluido `Mambo Noa.mp3`,
+permanecen en la raíz; no hay movimiento, borrado ni sincronización
+masiva. Los MP3 nuevos se archivan en la carpeta donde se suben.
 
-Regresión sintética: `tests/audio-folders.test.mjs` en CI principal y
-extendida. Android nativo, caché offline, SW y video OPFS permanecen intactos.
+La selección de audio dentro de la APK nativa **sigue pendiente de
+una actualización de Android**; la carga se realiza en Chrome/PWA.
+Las carpetas y reproducción sí se muestran en ambas interfaces.
+Se conserva intacto el Service Worker, cachés, OPFS, Android y toda
+la galería. Las pruebas de AUDIO y la auditoría del Worker son
+obligatorias antes de producción.

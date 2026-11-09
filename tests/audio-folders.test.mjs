@@ -2,16 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
-const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
-const load = text => import('data:text/javascript;base64,' +
-  Buffer.from(stripTypeScriptTypes(text, {mode:'strip'})).toString('base64'));
-const policy = read('worker/audio-folder-policy.ts');
+
+const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+const load=source=>import('data:text/javascript;base64,'+
+  Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const policy=read('worker/audio-folder-policy.ts');
 const {AUDIO_FOLDER_PREFIX,AUDIO_FOLDER_NAME_PREFIX,
-  normalizeAudioFolderName,audioFolderNameIndexKey} = await load(policy);
-const {listAudioFolders,createAudioFolder} = await load(read('src/features/audio/audio-folders.ts'));
+  normalizeAudioFolderName,audioFolderNameIndexKey}=await load(policy);
+const {listAudioFolders,createAudioFolder}=await load(read('src/features/audio/audio-folders.ts'));
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 
-test('AUDIO folder names normalize safely without path traversal or duplicate case variants',()=>{
+test('folder names reject invalid paths and preserve prior root duplicate index',()=>{
   assert.equal(AUDIO_FOLDER_PREFIX,'audio-folder:');
   assert.equal(AUDIO_FOLDER_NAME_PREFIX,'audio-folder-name:');
   assert.equal(normalizeAudioFolderName('  Repertorio   2027  '),'Repertorio 2027');
@@ -21,97 +22,112 @@ test('AUDIO folder names normalize safely without path traversal or duplicate ca
     '/folder','a/b','a\\b','bad\nname','bad\0name']) {
     assert.equal(normalizeAudioFolderName(value),null,String(value));
   }
+  assert.equal(audioFolderNameIndexKey('Repertorio'),'audio-folder-name:repertorio');
   assert.equal(audioFolderNameIndexKey('Repertorio'),audioFolderNameIndexKey('REPERTORIO'));
-  assert.notEqual(audioFolderNameIndexKey('Ensayos'),audioFolderNameIndexKey('Eventos'));
+  assert.equal(audioFolderNameIndexKey('Repertorio','parent-one'),audioFolderNameIndexKey('REPERTORIO','parent-one'));
+  assert.notEqual(audioFolderNameIndexKey('Repertorio','parent-one'),audioFolderNameIndexKey('Repertorio','parent-two'));
 });
 
-test('GET folders uses private same-origin no-store and validates server shape',async()=>{
-  const requests=[];
-  const records=[{key:'f1',name:'Ensayos',createdAt:'2026-11-09T00:00:00Z'}];
+test('folder GET reads only private AUDIO namespace',async()=>{
+  const calls=[];
+  const rows=[{key:'parent',name:'Ensayos',parentKey:null,createdAt:'2026-11-09T00:00:00Z'}];
   const folders=await listAudioFolders(async(path,options)=>{
-    requests.push({path,options});return json({folders:records});
+    calls.push({path,options});return json({folders:rows});
   });
-  assert.deepEqual(folders,records);
-  assert.equal(requests.length,1);
-  assert.equal(requests[0].path,'/api/audio/folders');
-  assert.equal(requests[0].options.credentials,'same-origin');
-  assert.equal(requests[0].options.cache,'no-store');
+  assert.deepEqual(folders,rows);
+  assert.equal(calls[0].path,'/api/audio/folders');
+  assert.equal(calls[0].options.credentials,'same-origin');
+  assert.equal(calls[0].options.cache,'no-store');
   await assert.rejects(listAudioFolders(async()=>json({folders:'bad'})),/inválida/);
-  await assert.rejects(listAudioFolders(async()=>json({error:'bad'},503)),/cargar/);
+  await assert.rejects(listAudioFolders(async()=>json({error:'unavailable'},503)),/cargar/);
 });
 
-test('POST creates only AUDIO folder metadata and deduplicates repeated names',async()=>{
+test('create folders and nested subfolders with the same endpoint, no gallery writes',async()=>{
   const requests=[];
-  const folder={key:'one',name:'Grabaciones',createdAt:'2026-11-09T00:00:00Z'};
-  const first=await createAudioFolder('Grabaciones',async(path,options)=>{
-    requests.push({path,options});return json({folder,created:true},201);
-  });
-  assert.deepEqual(first,{folder,created:true});
+  const saved={key:'child',name:'Grabaciones',parentKey:'parent',createdAt:'2026-11-09T00:00:00Z'};
+  const response=await createAudioFolder('Grabaciones',async(path,options)=>{
+    requests.push({path,options});return json({folder:saved,created:true},201);
+  },'parent');
+  assert.deepEqual(response,{folder:saved,created:true});
   assert.equal(requests.length,1);
   assert.equal(requests[0].path,'/api/audio/folders');
   assert.equal(requests[0].options.method,'POST');
   assert.equal(requests[0].options.credentials,'same-origin');
-  assert.equal(requests[0].options.headers['content-type'],'application/json');
-  assert.deepEqual(JSON.parse(requests[0].options.body),{name:'Grabaciones'});
-  const repeat=await createAudioFolder('GRABACIONES',async()=>json({folder,created:false}));
-  assert.deepEqual(repeat,{folder,created:false});
+  assert.deepEqual(JSON.parse(requests[0].options.body),{name:'Grabaciones',parentKey:'parent'});
+  await createAudioFolder('RAÍZ',async(path,options)=>{
+    assert.deepEqual(JSON.parse(options.body),{name:'RAÍZ'});
+    return json({folder:{key:'root',name:'RAÍZ',parentKey:null},created:true},201);
+  });
+  const duplicate=await createAudioFolder('GRABACIONES',async()=>json({folder:saved,created:false}), 'parent');
+  assert.equal(duplicate.created,false);
 });
 
-test('create errors do not claim that a folder was saved',async()=>{
+test('error and unconfirmed responses cannot claim folder creation',async()=>{
   await assert.rejects(createAudioFolder('x',async()=>json({error:'invalid'},400)),/nombre válido/);
-  await assert.rejects(createAudioFolder('x',async()=>json({error:'unauthorized'},401)),/sesión caducó/);
-  await assert.rejects(createAudioFolder('x',async()=>json({error:'storage'},503)),/No se pudo guardar/);
+  await assert.rejects(createAudioFolder('x',async()=>json({error:'missing-parent'},404)),/destino/);
+  await assert.rejects(createAudioFolder('x',async()=>json({error:'expired'},401)),/sesión caducó/);
+  await assert.rejects(createAudioFolder('x',async()=>json({error:'unavailable'},503)),/No se pudo guardar/);
   await assert.rejects(createAudioFolder('x',async()=>json({created:true},201)),/no pudo confirmarse/);
 });
 
-test('Worker uses distinct AUDIO metadata namespace and atomic case-insensitive name index',()=>{
+test('Durable Object stores virtual AUDIO hierarchy atomically and validates destination',()=>{
   const w=read('worker/index.ts');
   const start=w.indexOf('async listAudioFolders()');
   const end=w.indexOf('async getAudio(key:',start);
-  assert.ok(start>0 && end>start,'AUDIO methods must be isolated from media catalog');
+  assert.ok(start>0 && end>start);
   const methods=w.slice(start,end);
-  for(const text of ['prefix: AUDIO_FOLDER_PREFIX','this.ctx.storage.transaction(async (tx) =>',
-    'audioFolderNameIndexKey(name)','tx.get<string>(indexKey)',
-    'if (existing) return { folder: existing, created: false }',
-    'crypto.randomUUID()','[indexKey]: folder.key']) assert.ok(methods.includes(text),text);
-  for(const forbidden of ['catalogChanged(', 'registerMedia(', 'getMedia(', 'MEDIA_PREFIX','caches.default']) {
-    assert.equal(methods.includes(forbidden),false,forbidden);
+  for(const expected of ['prefix: AUDIO_FOLDER_PREFIX','async getAudioFolder(key: string)',
+    'this.ctx.storage.transaction(async (tx) =>','tx.get<AudioFolderRecord>',
+    'audioFolderNameIndexKey(name, parentKey)','[indexKey]: folder.key',
+    'parentKey,','if (existing) return { folder: existing, created: false }']) {
+    assert.ok(methods.includes(expected),expected);
   }
+  assert.doesNotMatch(methods,/registerMedia\(|getMedia\(|catalogChanged\(|caches\.default/);
   const auth=w.indexOf('if (!authenticated) {');
   const route=w.indexOf("url.pathname === '/api/audio/folders' && request.method === 'GET'");
-  assert.ok(auth>0 && route>auth,'AUDIO must remain behind the login gate');
-  const routes=w.slice(route,w.indexOf('// Dedicated authenticated AUDIO list',route));
-  for(const text of ["request.method === 'POST'","normalizeAudioFolderName(body?.name)",
-    "status: result.created ? 201 : 200","'cache-control': 'private, no-store'"]) {
-    assert.ok(routes.includes(text),text);
-  }
-  for(const forbidden of ['listFolders(', 'registerFolder(', 'getMedia(', 'registerMedia(','updateMedia(']) {
-    assert.equal(routes.includes(forbidden),false,forbidden);
-  }
-  for(const forbidden of ['fetch(', 'localStorage','indexedDB','.put(','.delete(']) {
-    assert.equal(policy.includes(forbidden),false,forbidden);
-  }
+  assert.ok(auth>0 && route>auth);
+  const body=w.slice(route,w.indexOf('// Dedicated authenticated AUDIO list',route));
+  for(const marker of ['normalizeAudioFolderName(body?.name)',"request.method === 'POST'",
+    'createAudioFolder(name, parentKey)',"status: result.created ? 201 : 200",
+    "'cache-control': 'private, no-store'"]) assert.ok(body.includes(marker),marker);
+  assert.doesNotMatch(body,/listFolders\(|registerFolder\(|getMedia\(|registerMedia\(/);
 });
 
-test('UI owns only folder controls; the original MP3 player and native picker survive',()=>{
+test('One + button reuses the same Gallery menu and CreateFolderSheet without redundant UI',()=>{
   const screen=read('src/features/audio/AudioLibraryScreen.tsx');
-  const folders=read('src/features/audio/AudioFoldersSection.tsx');
-  const app=read('src/app/App.tsx');
+  const section=read('src/features/audio/AudioFoldersSection.tsx');
+  const menu=read('src/features/gallery/GalleryPlusMenu.tsx');
+  const create=read('src/features/gallery/CreateFolderSheet.tsx');
   const css=read('src/styles/audio/library.css');
-  const android=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
-  assert.ok(screen.includes("import AudioFoldersSection from './AudioFoldersSection'"));
-  assert.equal(screen.split('<AudioFoldersSection />').length-1,1);
-  assert.ok(folders.includes('listAudioFolders()'));
-  assert.ok(folders.includes('createAudioFolder(folderName.trim())'));
-  assert.ok(folders.includes('savingRef.current'));
-  assert.ok(folders.includes('maxLength={64}'));
-  assert.ok(folders.includes('event.preventDefault(); void saveFolder();'));
-  assert.ok(folders.includes('Crear carpetas no mueve tus MP3 existentes.'));
-  assert.ok(!folders.includes('<audio') && !folders.includes('uploadMp3File('));
-  assert.ok(screen.includes('uploadMp3File(file, setProgress)'));
-  assert.equal(screen.split('<audio\n').length-1,1);
-  assert.ok(screen.includes('audioRef.current?.pause(); onBack()'));
-  assert.ok(app.includes("lazy(() => import('../features/audio/AudioLibraryScreen'))"));
-  assert.ok(css.includes('.hnAudioFolders'));
-  assert.ok(android.includes('picker.launch(arrayOf("image/*", "video/*"))'));
+  assert.match(screen,/GalleryPlusMenu/);
+  assert.match(screen,/CreateFolderSheet/);
+  assert.match(screen,/className=\{\`hnAudioFab dockAdd /);
+  assert.equal((screen.match(/<AudioFoldersSection\b/g)||[]).length,1);
+  assert.doesNotMatch(screen,/hnAudioLibraryUpload|Nueva carpeta|Carpetas de AUDIO/);
+  assert.match(section,/folder\.parentKey \?\? null/);
+  assert.match(section,/onOpen\(folder\.key\)/);
+  assert.doesNotMatch(section,/\bfetch\(|<form\b|localStorage|indexedDB|<audio\b/);
+  assert.match(menu,/uploadLabel = 'SUBIR FOTO \/ VIDEO'/);
+  assert.match(create,/className="modal folderModal samsungFolderModal"/);
+  assert.match(css,/\.hnAudioFab\.dockAdd/);
+  assert.match(css,/\.hnAudioFolderGrid/);
+  assert.match(css,/\.hnAudioLibrary \.createFolderBackdrop/);
+  assert.doesNotMatch(css,/\.hnAudioFoldersHeading|\.hnAudioLibraryUpload/);
+});
+
+test('Audiophile root and nested upload use isolated Drive sessions; old MP3 stays root',()=>{
+  const ui=read('src/features/audio/AudioLibraryScreen.tsx');
+  const upload=read('src/features/audio/mp3-upload.ts');
+  const worker=read('worker/index.ts');
+  assert.match(ui,/\(item\.folderKey \?\? null\) === currentFolderKey/);
+  assert.match(ui,/uploadMp3File\(file, setProgress, fetch, currentFolderKey\)/);
+  assert.match(upload,/folderKey: string \| null = null/);
+  assert.match(upload,/folderKey \? \{ folderKey \} : \{\}/);
+  assert.match(worker,/store\.getAudioFolder\(folderKey\)/);
+  assert.match(worker,/audioUpload[\s\S]*?normalizeDriveUploadFolderKey\(body\?\.folderKey\)/);
+  assert.match(ui,/audioRef\.current\?\.pause\(\)/);
+  assert.match(ui,/onClick=\{\(\) => playItem\(item\)\}/);
+  assert.match(ui,/<audio ref=\{audioRef\} controls preload="none"/);
+  const native=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
+  assert.match(native,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
 });

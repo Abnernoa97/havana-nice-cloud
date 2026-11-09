@@ -13,7 +13,7 @@ test('AUDIO screen keeps isolated presentation and delegates uploads to its own 
   assert.match(screen,/export default function AudioLibraryScreen/);
   assert.match(screen,/onBack: \(\) => void/);
   assert.match(screen,/aria-label="Biblioteca de audio"/);
-  assert.match(screen,/aria-label="Volver a la galería"/);
+  assert.match(screen,/Volver a la carpeta anterior/);
   const app=read('src/app/App.tsx');
   const dock=read('src/components/navigation/CloudBottomDock.tsx');
   assert.ok(dock.includes("import '../../styles/audio/library.css';"));
@@ -23,8 +23,12 @@ test('AUDIO screen keeps isolated presentation and delegates uploads to its own 
   assert.doesNotMatch(screen,/\bfetch\(|\bXMLHttpRequest\b|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\.|\bOPFS\b|<video\b|\.put\(|\.delete\(/);
   assert.match(screen,/type="file"/);
   assert.match(screen,/accept="\.mp3,audio\/mpeg"/);
-  assert.match(screen,/uploadMp3File\(file, setProgress\)/);
-  assert.match(screen,/<audio\s+ref=\{audioRef\}/);
+  assert.match(screen,/uploadMp3File\(file, setProgress, fetch, currentFolderKey\)/);
+  assert.match(screen,/GalleryPlusMenu/);
+  assert.match(screen,/CreateFolderSheet/);
+  assert.match(screen,/hnAudioFab dockAdd/);
+  assert.doesNotMatch(screen,/hnAudioLibraryUpload/);
+  assert.match(screen,/<audio ref=\{audioRef\}/);
   assert.match(screen,/onClick=\{\(\) => playItem\(item\)\}/);
   assert.match(css,/\.hnAudioLibrary/);
   assert.match(css,/\.bottomDock\.hnAudioDock/);
@@ -42,6 +46,9 @@ test('one dock button enters AUDIO without a new popstate listener', () => {
   assert.match(app,/setShowAudioLibrary\(true\)/);
   assert.match(app,/setShowAudioLibrary\(layers\.audioOpen\)/);
   assert.match(app,/closeHistoryLayer\('hnAudio', \(\) => setShowAudioLibrary\(false\)\)/);
+  assert.match(app,/setAudioFolderKey\(layers\.audioFolderKey\)/);
+  assert.match(app,/setAudioMenuOpen\(layers\.audioMenuOpen\)/);
+  assert.match(app,/setAudioCreateOpen\(layers\.audioCreateOpen\)/);
   assert.equal((app.match(/addEventListener\(['"]popstate['"]/g)||[]).length,1);
   assert.equal((app.match(/removeEventListener\(['"]popstate['"]/g)||[]).length,1);
   assert.match(app,/if \(!auth \|\| !auth\.configured \|\| !auth\.authenticated\)/);
@@ -54,6 +61,11 @@ test('Android/PWA Back preserves AUDIO history and folders clear it', () => {
   assert.match(app,/if \(!showAudioLibrary \|\| window\.history\.state\?\.hnAudio === true\) return/);
   assert.match(app,/hnAudio: true/);
   assert.equal(projectCloudHistoryLayers({hnAudio:true},0).audioOpen,true);
+  const nested=projectCloudHistoryLayers({hnAudio:true,hnAudioFolderKey:'child',hnAudioPlus:true,hnAudioCreate:true},0);
+  assert.equal(nested.audioFolderKey,'child');
+  assert.equal(nested.audioMenuOpen,true);
+  assert.equal(nested.audioCreateOpen,true);
+  assert.equal(projectCloudHistoryLayers({hnAudio:false,hnAudioFolderKey:'child',hnAudioPlus:true},0).audioFolderKey,null);
   assert.equal(projectCloudHistoryLayers({hnAudio:false},0).audioOpen,false);
   assert.equal(projectCloudHistoryLayers({},0).audioOpen,false);
   assert.equal(buildFolderNavigationState({hnAudio:true,custom:1},'folder').hnAudio,false);

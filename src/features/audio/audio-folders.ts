@@ -5,6 +5,7 @@
 export interface AudioFolder {
   key: string;
   name: string;
+  parentKey?: string | null;
   createdAt: string;
 }
 
@@ -22,14 +23,16 @@ export async function listAudioFolders(request: typeof fetch = fetch): Promise<A
 export async function createAudioFolder(
   name: string,
   request: typeof fetch = fetch,
+  parentKey: string | null = null,
 ): Promise<{ folder: AudioFolder; created: boolean }> {
   const response = await request('/api/audio/folders', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, ...(parentKey ? { parentKey } : {}) }),
   });
   if (response.status === 400) throw new Error('Escribe un nombre válido de hasta 64 caracteres.');
+  if (response.status === 404) throw new Error('La carpeta de destino ya no existe.');
   if (response.status === 401) throw new Error('Tu sesión caducó. Vuelve a iniciar sesión.');
   if (!response.ok) throw new Error('No se pudo guardar la carpeta. Intenta nuevamente.');
   const body = await response.json() as { folder?: AudioFolder; created?: boolean };

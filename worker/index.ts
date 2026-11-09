@@ -318,9 +318,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   /** Atomic name index avoids duplicate folders on slow/repeated submissions. */
-  async createAudioFolder(name: string): Promise<{ folder: AudioFolderRecord; created: boolean }> {
+  async getAudioFolder(key: string): Promise<AudioFolderRecord | null> {
+    return await this.ctx.storage.get<AudioFolderRecord>(`${AUDIO_FOLDER_PREFIX}${key}`) ?? null;
+  }
+
+  async createAudioFolder(name: string, parentKey: string | null = null): Promise<{ folder: AudioFolderRecord; created: boolean } | null> {
     return this.ctx.storage.transaction(async (tx) => {
-      const indexKey = audioFolderNameIndexKey(name);
+      if (parentKey) {
+        const parent = await tx.get<AudioFolderRecord>(`${AUDIO_FOLDER_PREFIX}${parentKey}`);
+        if (!parent) return null;
+      }
+      const indexKey = audioFolderNameIndexKey(name, parentKey);
       const existingKey = await tx.get<string>(indexKey);
       if (existingKey) {
         const existing = await tx.get<AudioFolderRecord>(`${AUDIO_FOLDER_PREFIX}${existingKey}`);
@@ -329,6 +337,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const folder: AudioFolderRecord = {
         key: crypto.randomUUID(),
         name,
+        parentKey,
         createdAt: new Date().toISOString(),
       };
       await tx.put({
@@ -2027,10 +2036,14 @@ export default {
       });
     }
     if (url.pathname === '/api/audio/folders' && request.method === 'POST') {
-      const body = await request.json().catch(() => null) as { name?: unknown } | null;
+      const body = await request.json().catch(() => null) as { name?: unknown; parentKey?: unknown } | null;
       const name = normalizeAudioFolderName(body?.name);
-      if (!name) return json({ error: 'invalid_audio_folder_name' }, { status: 400 });
-      const result = await googleStore(env).createAudioFolder(name);
+      const parentKey = body?.parentKey == null ? null : body.parentKey;
+      if (!name || (parentKey !== null && (typeof parentKey !== 'string' || !/^[a-f0-9-]{36}$/i.test(parentKey)))) {
+        return json({ error: 'invalid_audio_folder_name' }, { status: 400 });
+      }
+      const result = await googleStore(env).createAudioFolder(name, parentKey);
+      if (!result) return json({ error: 'audio_parent_folder_not_found' }, { status: 404 });
       return json(result, {
         status: result.created ? 201 : 200,
         headers: { 'cache-control': 'private, no-store' },
@@ -2758,7 +2771,9 @@ export default {
       const name = normalizeDriveUploadName(body?.name);
       const size = normalizeDriveUploadSize(body?.size);
       const type = normalizeDriveUploadMimeType(body?.type);
-      const folderKey = audioUpload ? null : normalizeDriveUploadFolderKey(body?.folderKey);
+      const folderKey = audioUpload
+        ? (body?.folderKey == null ? null : typeof body.folderKey === 'string' && /^[a-f0-9-]{36}$/i.test(body.folderKey) ? body.folderKey : '__invalid_audio_folder__')
+        : normalizeDriveUploadFolderKey(body?.folderKey);
       const eventName = audioUpload ? 'AUDIO' : normalizeDriveUploadEventName(body?.eventName);
 
       if (audioUpload && !isAllowedMp3Upload(name, size, type)) {
@@ -2770,7 +2785,11 @@ export default {
 
       const store = googleStore(env);
 
-      if (folderKey) {
+      if (audioUpload && folderKey) {
+        if (!await store.getAudioFolder(folderKey)) {
+          return json({ error: 'audio_folder_not_found' }, { status: 400 });
+        }
+      } else if (!audioUpload && folderKey) {
         const folders = await store.listFolders();
         if (!folders.some((folder) => folder.key === folderKey)) {
           return json({ error: 'folder_not_found' }, { status: 400 });

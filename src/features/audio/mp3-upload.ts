@@ -5,6 +5,7 @@ export interface AudioItem {
   size: number;
   mimeType: string;
   uploadedAt: string;
+  folderKey?: string | null;
 }
 export function isMp3File(file: Pick<File, 'name' | 'size' | 'type'>): boolean {
   return Boolean(/^[^\\/]+\.mp3$/i.test(file.name) && file.size > 0 &&
@@ -30,6 +31,7 @@ export async function uploadMp3File(
   file: File,
   onProgress: (percent: number) => void,
   request: typeof fetch = fetch,
+  folderKey: string | null = null,
 ): Promise<AudioItem> {
   if (!isMp3File(file)) {
     throw new Error('Selecciona un archivo MP3 válido y que no esté vacío.');
@@ -38,7 +40,7 @@ export async function uploadMp3File(
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: file.name, size: file.size, type: file.type }),
+    body: JSON.stringify({ name: file.name, size: file.size, type: file.type, ...(folderKey ? { folderKey } : {}) }),
   });
   if (!sessionResponse.ok) {
     if (sessionResponse.status === 413) throw new Error('No hay espacio suficiente en las cuentas conectadas.');

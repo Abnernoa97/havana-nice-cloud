@@ -63,41 +63,6 @@
   font-weight: 600;
   letter-spacing: -.05em;
 }
-.hnAudioLibraryEmpty {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  min-height: min(58vh, 430px);
-  margin-top: 22px;
-  padding: 24px;
-  border: 1px solid #e5ebf0;
-  border-radius: 22px;
-  background: #fff;
-  text-align: center;
-}
-.hnAudioLibrarySymbol {
-  display: grid;
-  place-items: center;
-  width: 76px;
-  height: 76px;
-  margin-bottom: 14px;
-  border-radius: 22px;
-  background: #eaf1f6;
-  color: #315f81;
-  font-size: 40px;
-}
-.hnAudioLibraryEmpty h2 {
-  margin: 0 0 8px;
-  font-size: 19px;
-  font-weight: 600;
-}
-.hnAudioLibraryEmpty p {
-  max-width: 320px;
-  margin: 0;
-  color: #697c8a;
-  font-size: 13px;
-  line-height: 1.55;
-}
 
 /* Four dock cells belong to AUDIO's isolated feature, never legacy CSS. */
 .bottomDock.hnAudioDock {
@@ -110,28 +75,7 @@
 }
 
 /* AUDIO-only upload and catalog presentation. Do not change gallery selectors. */
-.hnAudioLibraryActions { margin-top: 24px; }
-.hnAudioLibraryUpload {
-  min-height: 48px;
-  padding: 0 22px;
-  border: 0;
-  border-radius: 13px;
-  background: #215f85;
-  color: #fff;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: .035em;
-  cursor: pointer;
-}
-.hnAudioLibraryUpload:disabled { opacity: .56; cursor: default; }
 .hnAudioLibraryFileInput { display: none; }
-.hnAudioLibraryHint {
-  margin: 12px 0 0;
-  color: #6a7b8b;
-  font-size: 12px;
-  line-height: 1.5;
-}
 .hnAudioLibraryProgress {
   height: 6px;
   margin-top: 18px;
@@ -159,11 +103,6 @@
   font-size: 13px;
 }
 .hnAudioLibraryRecords { margin-top: 30px; }
-.hnAudioLibraryRecordCount {
-  color: #6a7b8b;
-  font-size: 12px;
-  letter-spacing: .04em;
-}
 .hnAudioLibraryRecords ul { list-style: none; margin: 12px 0 0; padding: 0; }
 .hnAudioLibraryRecord {
   display: flex;
@@ -246,106 +185,81 @@
   line-height: 1.5;
 }
 
-/* Dedicated AUDIO folder UI. Never modifies gallery, video or native controls. */
-.hnAudioFolders {
-  margin-top: 24px;
-  padding: 18px 16px;
-  border: 1px solid #dfe8ee;
-  border-radius: 18px;
-  background: #fff;
+/* Same Álbumes + menu and modal, scoped to the AUDIO fullscreen layer. */
+.hnAudioLibrary .fabMenuDismissLayer {
+  z-index: 19;
 }
-.hnAudioFoldersHeading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
+.hnAudioLibrary .fabMenu {
+  z-index: 21 !important;
+  bottom: calc(85px + env(safe-area-inset-bottom)) !important;
 }
-.hnAudioFoldersHeading h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 650;
+.hnAudioFab.dockAdd {
+  position: fixed;
+  left: 50%;
+  bottom: calc(11px + env(safe-area-inset-bottom));
+  z-index: 22;
+  transform: translateX(-50%);
+  background: #f5f2e9;
+  color: #080808;
 }
-.hnAudioFoldersAdd {
-  min-height: 42px;
-  padding: 8px 14px;
-  border: 1px solid #c8d9e6;
-  border-radius: 11px;
-  background: #edf4f9;
-  color: #225e85;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
+.hnAudioFab.dockAdd.open {
+  transform: translateX(-50%) rotate(45deg);
+  background: #111;
+  color: #f5f2e9;
 }
-.hnAudioFoldersAdd:disabled { opacity: .6; cursor: default; }
-.hnAudioFolderForm {
+.hnAudioLibrary .createFolderBackdrop {
+  z-index: 40;
+}
+.hnAudioLibraryContent {
+  padding-bottom: calc(125px + env(safe-area-inset-bottom));
+}
+.hnAudioFolderGrid {
   display: grid;
-  gap: 10px;
-  margin-top: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 25px;
 }
-.hnAudioFolderForm label {
-  color: #536a7a;
-  font-size: 12px;
-  font-weight: 600;
-}
-.hnAudioFolderForm input {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 45px;
-  padding: 10px 12px;
-  border: 1px solid #c8d9e6;
-  border-radius: 10px;
-  background: #fff;
-  color: #1f3144;
+.hnAudioFolderTile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #285879;
   font: inherit;
-  font-size: 14px;
-}
-.hnAudioFolderForm input:focus-visible {
-  outline: 2px solid #245e87;
-  outline-offset: 2px;
-}
-.hnAudioFolderFormActions { display: flex; flex-wrap: wrap; gap: 10px; }
-.hnAudioFolderFormActions button {
-  min-height: 42px;
-  padding: 8px 15px;
-  border: 1px solid #c8d9e6;
-  border-radius: 10px;
-  background: #edf4f9;
-  color: #225e85;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
+  text-align: left;
   cursor: pointer;
 }
-.hnAudioFolderFormActions button[type="submit"] {
-  border-color: #215f85;
-  background: #215f85;
-  color: #fff;
+.hnAudioFolderTile:focus-visible {
+  outline: 2px solid #245e87;
+  outline-offset: 3px;
+  border-radius: 14px;
 }
-.hnAudioFolderFormActions button:disabled { opacity: .55; cursor: default; }
-.hnAudioFoldersList { list-style: none; margin: 15px 0 0; padding: 0; }
-.hnAudioFoldersList li {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-height: 48px;
-  padding: 8px 0;
-  border-bottom: 1px solid #edf1f4;
-  overflow-wrap: anywhere;
-  font-size: 14px;
+.hnAudioFolderGraphic {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 23%;
+  background: #e6eff5;
+  color: #377299;
+  font-size: 38px;
 }
-.hnAudioFoldersIcon { color: #315f81; font-size: 22px; }
-.hnAudioFoldersHint {
-  margin: 12px 0 0;
-  color: #6a7b8b;
-  font-size: 12px;
-  line-height: 1.5;
+.hnAudioFolderName {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
 }
-.hnAudioFolderMessage,.hnAudioFolderError {
-  margin: 12px 0;
-  font-size: 12px;
-  line-height: 1.5;
+.hnAudioLibraryEmptyNote {
+  margin-top: 40px;
+  color: #83909b;
+  font-size: 13px;
+  text-align: center;
 }
-.hnAudioFolderMessage { color: #25543c; }
-.hnAudioFolderError { color: #913232; }

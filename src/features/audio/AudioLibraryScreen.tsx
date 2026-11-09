@@ -1,21 +1,43 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { fetchAudioLibrary, formatAudioBytes, uploadMp3File, type AudioItem } from './mp3-upload';
 import { audioPlaybackUrl, describeAudioPlaybackFailure } from './mp3-playback';
+import { createAudioFolder, listAudioFolders, type AudioFolder } from './audio-folders';
 import AudioFoldersSection from './AudioFoldersSection';
+import GalleryPlusMenu from '../gallery/GalleryPlusMenu';
+import CreateFolderSheet from '../gallery/CreateFolderSheet';
+
 /**
- * AUDIO-only library. The installed Android shell stays untouched:
- * first MP3 uploads use Chrome/PWA's standard file picker.
+ * AUDIO uses the existing Álbumes interaction pattern:
+ * folder tiles + one central + menu + the canonical create-folder sheet.
+ * Records/Drive operations remain fully isolated from the visual gallery.
  */
-export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
+export default function AudioLibraryScreen({
+  onBack, currentFolderKey, onOpenFolder, menuOpen, onToggleMenu,
+  onCreateRequested, createOpen, onCloseCreate,
+}: {
+  onBack: () => void;
+  currentFolderKey: string | null;
+  onOpenFolder: (key: string) => void;
+  menuOpen: boolean;
+  onToggleMenu: () => void;
+  onCreateRequested: () => void;
+  createOpen: boolean;
+  onCloseCreate: () => void;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
+  const folderBusyRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [items, setItems] = useState<AudioItem[]>([]);
+  const [folders, setFolders] = useState<AudioFolder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [foldersLoading, setFoldersLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [resultMessage, setResultMessage] = useState('');
   const [error, setError] = useState('');
+  const [folderName, setFolderName] = useState('');
+  const [folderSaving, setFolderSaving] = useState(false);
   const [selectedAudio, setSelectedAudio] = useState<AudioItem | null>(null);
   const [playing, setPlaying] = useState(false);
   const [playbackError, setPlaybackError] = useState('');
@@ -27,11 +49,34 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
       .then(list => { if (active) setItems(list); })
       .catch(() => { if (active) setError('No se pudo cargar la biblioteca de audio.'); })
       .finally(() => { if (active) setLoading(false); });
+    listAudioFolders()
+      .then(list => { if (active) setFolders(list); })
+      .catch(() => { if (active) setError('No se pudieron cargar las carpetas de AUDIO.'); })
+      .finally(() => { if (active) setFoldersLoading(false); });
     return () => { active = false; };
   }, []);
 
-  // One shared HTML5 <audio> element: selecting another song stops the previous
-  // source. Browser-native controls own play/pause and seeking, not React timers.
+  // Entering another folder never leaves a hidden song playing.
+  useEffect(() => {
+    audioRef.current?.pause();
+    setSelectedAudio(null);
+    setPlaying(false);
+    setPlaybackError('');
+  }, [currentFolderKey]);
+
+  const currentFolder = folders.find(folder => folder.key === currentFolderKey);
+  const visibleItems = items.filter(item => (item.folderKey ?? null) === currentFolderKey);
+  const folderPath: string[] = [];
+  const visited = new Set<string>();
+  let cursor = currentFolderKey;
+  while (cursor && !visited.has(cursor)) {
+    const folder = folders.find(entry => entry.key === cursor);
+    if (!folder) break;
+    visited.add(cursor);
+    folderPath.unshift(folder.name);
+    cursor = folder.parentKey ?? null;
+  }
+
   const playItem = (item: AudioItem) => {
     const player = audioRef.current;
     if (!player) return;
@@ -47,10 +92,9 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
       player.load();
       setSelectedAudio(item);
     }
-    // Directly inside a user click, so Android WebView allows media playback.
     void player.play().catch(() => {
       setPlaying(false);
-      setPlaybackError('No se pudo iniciar la reproducción. Intenta pulsar Play nuevamente.');
+      setPlaybackError('No se pudo iniciar la reproducción. Pulsa Play nuevamente.');
     });
   };
 
@@ -62,12 +106,11 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
     setResultMessage('');
     setError('');
     try {
-      const saved = await uploadMp3File(file, setProgress);
+      const saved = await uploadMp3File(file, setProgress, fetch, currentFolderKey);
       setItems(current => [saved, ...current.filter(item => item.key !== saved.key)]);
       setResultMessage('MP3 guardado en Google Drive.');
       try {
-        const current = await fetchAudioLibrary();
-        setItems(current);
+        setItems(await fetchAudioLibrary());
       } catch {
         setResultMessage('MP3 guardado. La lista se actualizará al volver a entrar.');
       }
@@ -79,51 +122,53 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
     }
   };
 
+  const saveFolder = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (folderBusyRef.current) return;
+    folderBusyRef.current = true;
+    setFolderSaving(true);
+    setError('');
+    try {
+      const result = await createAudioFolder(folderName.trim(), fetch, currentFolderKey);
+      setFolders(current => [...current.filter(folder => folder.key !== result.folder.key), result.folder]
+        .sort((a, b) => a.name.localeCompare(b.name, 'es')));
+      setFolderName('');
+      onCloseCreate();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'No se pudo crear la carpeta.');
+    } finally {
+      folderBusyRef.current = false;
+      setFolderSaving(false);
+    }
+  };
+
+  const requestUpload = () => {
+    onToggleMenu();
+    if (nativeShell) {
+      setError('Para subir audios, abre HAVANA CLOUD desde Chrome. La APK actual no necesita cambiar.');
+      return;
+    }
+    inputRef.current?.click();
+  };
+
   return (
     <section className="hnAudioLibrary" aria-label="Biblioteca de audio">
       <header className="hnAudioLibraryHeader">
-        <button
-          type="button"
-          className="hnAudioLibraryBack"
+        <button type="button" className="hnAudioLibraryBack"
           onClick={() => { audioRef.current?.pause(); onBack(); }}
-          aria-label="Volver a la galería"
-        >
-          <span aria-hidden="true">‹</span>
-          <span>VOLVER</span>
+          aria-label={currentFolderKey ? 'Volver a la carpeta anterior' : 'Volver a Álbumes'}>
+          <span aria-hidden="true">‹</span><span>VOLVER</span>
         </button>
         <span className="hnAudioLibraryBrand">HAVANA CLOUD</span>
       </header>
+
       <div className="hnAudioLibraryContent">
-        <p className="hnAudioLibraryEyebrow">BIBLIOTECA PRIVADA</p>
-        <h1>AUDIO</h1>
-        <div className="hnAudioLibraryActions">
-          <button
-            className="hnAudioLibraryUpload"
-            type="button"
-            disabled={nativeShell || uploading}
-            onClick={() => inputRef.current?.click()}
-          >
-            {uploading ? `SUBIENDO · ${progress}%` : '+ SUBIR MP3'}
-          </button>
-          <input
-            ref={inputRef}
-            className="hnAudioLibraryFileInput"
-            type="file"
-            accept=".mp3,audio/mpeg"
-            aria-label="Seleccionar archivo MP3"
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (file) void selectedMp3(file);
-            }}
-          />
-          <p className="hnAudioLibraryHint">
-            {nativeShell
-              ? 'Para subir MP3, abre HAVANA CLOUD en Chrome o su PWA. Aquí aparecerán los mismos audios.'
-              : 'Selecciona un MP3 desde tus archivos. Se conserva el original, sin comprimirlo.'}
-          </p>
-        </div>
-        <AudioFoldersSection />
+        <p className="hnAudioLibraryEyebrow">{folderPath.length ? ['AUDIO', ...folderPath].join(' / ') : 'BIBLIOTECA PRIVADA'}</p>
+        <h1>{currentFolder?.name ?? 'AUDIO'}</h1>
+
+        <AudioFoldersSection folders={folders} parentKey={currentFolderKey}
+          onOpen={onOpenFolder} />
+
         {uploading && (
           <div className="hnAudioLibraryProgress" role="progressbar"
             aria-label="Subiendo MP3" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
@@ -132,25 +177,20 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
         )}
         {resultMessage && <p role="status" className="hnAudioLibraryNotice">{resultMessage}</p>}
         {error && <p role="alert" className="hnAudioLibraryError">{error}</p>}
-        {loading ? (
-          <p className="hnAudioLibraryLoading" role="status">Cargando audios…</p>
-        ) : items.length ? (
-          <div className="hnAudioLibraryRecords" aria-label="Archivos MP3 guardados">
-            <p className="hnAudioLibraryRecordCount">{items.length} archivo{items.length === 1 ? '' : 's'}</p>
+        {(loading || foldersLoading) ? (
+          <p className="hnAudioLibraryLoading" role="status">Cargando AUDIO…</p>
+        ) : visibleItems.length ? (
+          <div className="hnAudioLibraryRecords" aria-label="Archivos MP3">
             <ul>
-              {items.map(item => (
+              {visibleItems.map(item => (
                 <li key={item.key} className="hnAudioLibraryRecord">
-                  <button
-                    className="hnAudioLibraryRecordButton"
-                    type="button"
+                  <button className="hnAudioLibraryRecordButton" type="button"
                     onClick={() => playItem(item)}
                     aria-label={`${selectedAudio?.key === item.key && playing ? 'Pausar' : 'Reproducir'} ${item.name}`}
-                    aria-pressed={selectedAudio?.key === item.key}
-                  >
+                    aria-pressed={selectedAudio?.key === item.key}>
                     <span className="hnAudioLibraryRecordIcon" aria-hidden="true">♫</span>
                     <span className="hnAudioLibraryRecordDetails">
-                      <strong>{item.name}</strong>
-                      <small>{formatAudioBytes(item.size)}</small>
+                      <strong>{item.name}</strong><small>{formatAudioBytes(item.size)}</small>
                     </span>
                     <span className="hnAudioLibraryRecordPlay" aria-hidden="true">
                       {selectedAudio?.key === item.key && playing ? 'Ⅱ' : '▶'}
@@ -160,37 +200,47 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
               ))}
             </ul>
           </div>
-        ) : (
-          <div className="hnAudioLibraryEmpty">
-            <span className="hnAudioLibrarySymbol" aria-hidden="true">♫</span>
-            <h2>Tu espacio para audios</h2>
-            <p>Aquí aparecerán tus archivos MP3 archivados en Google Drive. Por ahora, la subida se realiza desde Chrome o la PWA.</p>
-          </div>
-        )}
+        ) : !folders.some(folder => (folder.parentKey ?? null) === currentFolderKey) ? (
+          <p className="hnAudioLibraryEmptyNote">Esta carpeta está vacía.</p>
+        ) : null}
+
         <div className="hnAudioLibraryPlayer" hidden={!selectedAudio}>
           {selectedAudio && (
             <p className="hnAudioLibraryNowPlaying" aria-live="polite">
               {playing ? 'REPRODUCIENDO' : 'LISTO PARA REPRODUCIR'} · {selectedAudio.name}
             </p>
           )}
-          <audio
-            ref={audioRef}
-            controls
-            preload="none"
-            aria-label="Reproductor de audio"
+          <audio ref={audioRef} controls preload="none" aria-label="Reproductor de audio"
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
             onEnded={() => setPlaying(false)}
-            onError={(event) => {
+            onError={event => {
               if (selectedAudio) {
                 setPlaying(false);
                 setPlaybackError(describeAudioPlaybackFailure(event.currentTarget.error?.code));
               }
-            }}
-          />
+            }} />
           {playbackError && <p className="hnAudioLibraryPlaybackError" role="alert">{playbackError}</p>}
         </div>
       </div>
+
+      <input ref={inputRef} className="hnAudioLibraryFileInput" type="file"
+        accept=".mp3,audio/mpeg" aria-label="Seleccionar archivo MP3"
+        onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void selectedMp3(file);
+        }} />
+
+      {menuOpen && <GalleryPlusMenu uploading={uploading} uploadLabel={nativeShell ? 'SUBIR AUDIO (CHROME)' : 'SUBIR AUDIO'}
+        onClose={onToggleMenu} onCreateFolder={onCreateRequested} onUpload={requestUpload} />}
+      <button type="button" className={`hnAudioFab dockAdd ${menuOpen ? 'open' : ''}`}
+        aria-label="Crear carpeta o subir audio" aria-expanded={menuOpen}
+        onClick={onToggleMenu}>+</button>
+
+      {createOpen && <CreateFolderSheet name={folderName} creating={folderSaving}
+        onChange={setFolderName} onSubmit={saveFolder}
+        onClose={() => { if (!folderSaving) { setFolderName(''); onCloseCreate(); } }} />}
     </section>
   );
 }

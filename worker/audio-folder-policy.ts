@@ -8,6 +8,7 @@ export const AUDIO_FOLDER_NAME_PREFIX = 'audio-folder-name:';
 export interface AudioFolderRecord {
   key: string;
   name: string;
+  parentKey?: string | null;
   createdAt: string;
 }
 
@@ -22,6 +23,7 @@ export function normalizeAudioFolderName(value: unknown): string | null {
 }
 
 /** One case-insensitive index per logical name; safe for concurrent requests. */
-export function audioFolderNameIndexKey(name: string): string {
-  return AUDIO_FOLDER_NAME_PREFIX + name.toLowerCase();
+export function audioFolderNameIndexKey(name: string, parentKey: string | null = null): string {
+  // Preserve the existing root index so previously created folders are found.
+  return AUDIO_FOLDER_NAME_PREFIX + (parentKey ? parentKey + ':' : '') + name.toLowerCase();
 }
