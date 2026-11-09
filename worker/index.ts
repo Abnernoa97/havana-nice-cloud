@@ -4,6 +4,7 @@ import { googleQuotaChanged } from './account-quota';
 import { DriveRunSnapshotCache } from './drive-run-cache';
 import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
+import { buildBootstrapCatalogIntegrity, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 
 interface StoredGoogleAccount {
   id: string;
@@ -1343,21 +1344,7 @@ export default {
         console.error('bootstrap storage read failed', stage, error);
         // Do not expose storage exception messages: they can contain internal
         // details. Only return stable, allowlisted operational categories.
-        const cause = error && typeof error === 'object' && 'cause' in error
-          ? (error as { cause?: unknown }).cause : null;
-        const message = [error, cause]
-          .map(value => value instanceof Error ? value.message : String(value ?? ''))
-          .join(' ').toLowerCase();
-        const overloaded = Boolean(error && typeof error === 'object' &&
-          'overloaded' in error && (error as { overloaded?: unknown }).overloaded);
-        const reason =
-          /free tier|daily.*limit|exceeded.*limit|quota|row.read.limit|row.write.limit|too many rows/i.test(message)
-            ? 'daily_quota'
-            : overloaded || /overloaded|too much load|too many concurrent|back off/i.test(message)
-              ? 'overloaded'
-              : /sqlite_full|database or disk is full/i.test(message)
-                ? 'storage_full'
-                : 'storage_error';
+        const reason = classifyBootstrapStorageFailure(error);
         return json(
           { error: 'bootstrap_storage_read_failed', stage, reason },
           { status: 503 },
@@ -1375,13 +1362,11 @@ export default {
         items,
         // This attestation is not a replacement for authentication. It only
         // certifies that all list calls completed at a stable catalog revision.
-        catalogIntegrity: {
-          consistent: true,
-          revision: etag.slice('"hn-catalog-'.length, -1),
+        catalogIntegrity: buildBootstrapCatalogIntegrity(etag, {
           accounts: accounts.length,
           folders: folders.length,
           items: items.length,
-        },
+        }),
       }, {
         headers: {
           'cache-control': 'private, no-cache',
