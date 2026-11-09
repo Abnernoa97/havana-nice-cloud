@@ -4,7 +4,7 @@ import { googleQuotaChanged } from './account-quota';
 import { DriveRunSnapshotCache } from './drive-run-cache';
 import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
-import { buildBootstrapCatalogIntegrity, classifyBootstrapStorageFailure } from './bootstrap-catalog';
+import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, compareFolderDisplayOrder } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
@@ -1323,23 +1323,13 @@ export default {
         );
       }
 
-      return json({
-        google: {
-          configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
-          callback: `${url.origin}/api/oauth/google/callback`,
-          scope: DRIVE_SCOPE,
-        },
-        accounts,
-        folders,
-        items,
-        // This attestation is not a replacement for authentication. It only
-        // certifies that all list calls completed at a stable catalog revision.
-        catalogIntegrity: buildBootstrapCatalogIntegrity(etag, {
-          accounts: accounts.length,
-          folders: folders.length,
-          items: items.length,
-        }),
-      }, {
+      // The Worker alone owns auth and the twice-verified catalog reads.
+      // The pure response builder cannot access Drive, storage or cache.
+      return json(buildBootstrapCatalogResponse({
+        configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+        callback: `${url.origin}/api/oauth/google/callback`,
+        scope: DRIVE_SCOPE,
+      }, accounts, folders, items, etag), {
         headers: {
           'cache-control': 'private, no-cache',
           etag,
