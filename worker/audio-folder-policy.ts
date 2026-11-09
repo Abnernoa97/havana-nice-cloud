@@ -14,6 +14,8 @@ export interface AudioFolderRecord {
 /** Reject untrusted, empty, path-like and overly long folder names. */
 export function normalizeAudioFolderName(value: unknown): string | null {
   if (typeof value !== 'string') return null;
+  // Reject control characters BEFORE collapsing whitespace: never hide newlines.
+  if (/[\u0000-\u001f\u007f]/u.test(value)) return null;
   const name = value.trim().replace(/\s+/g, ' ');
   if (!name || name.length > 64 || /[\/\\\u0000-\u001f\u007f]/u.test(name)) return null;
   return name;
