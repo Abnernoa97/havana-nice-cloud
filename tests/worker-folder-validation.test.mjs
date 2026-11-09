@@ -291,7 +291,7 @@ test('canonical folder comparator preserves finite order, missing-order and name
 
 test('the Durable Object and every folder route reuse the same pure display comparator', () => {
   const worker=read('worker/index.ts');
-  assert.match(worker,/import \{[^\n]+compareFolderDisplayOrder \} from '\.\/folder-validation'/);
+  assert.match(worker,/import \{[^\n]*\bcompareFolderDisplayOrder\b[^\n]*\} from '\.\/folder-validation'/);
   assert.equal((worker.match(/function compareFolderDisplayOrder/g)||[]).length,0);
   assert.equal((worker.match(/compareFolderDisplayOrder/g)||[]).length,3);
   assert.match(worker,/return projectSortedCatalogFolders\(/);
