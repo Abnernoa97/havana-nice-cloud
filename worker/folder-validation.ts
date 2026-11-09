@@ -181,3 +181,35 @@ export function normalizeFolderGroupKeys(
   const targetKey = typeof body?.targetKey === 'string' ? body.targetKey.trim() : '';
   return { sourceKey, targetKey };
 }
+
+/** The folder move/update write set is computed once, independently of the
+ * Durable Object. No writes take place here. Existing empty-name and cycle
+ * errors remain owned by the authenticated route.
+ */
+export function buildFolderReparentProjection<T extends FolderHierarchyRecord & {
+  name: string; sortOrder?: number; manualParent?: boolean;
+}>(
+  existing: T,
+  name: string,
+  parentKey: string | null,
+  hasParentKey: boolean,
+  folders: readonly T[],
+  compareFolderOrder: (a: T, b: T) => number,
+) {
+  const parentChanged = hasParentKey && parentKey !== existing.parentKey;
+  let updated: T = {
+    ...existing,
+    name,
+    parentKey,
+    manualParent: parentChanged ? true : existing.manualParent,
+  };
+  if (parentChanged) {
+    const targetSiblings = folders
+      .filter((folder) => folder.key !== existing.key && folder.parentKey === parentKey)
+      .sort(compareFolderOrder)
+      .map((folder, index) => ({ ...folder, sortOrder: index }));
+    updated = { ...updated, sortOrder: targetSiblings.length };
+    return { updated, parentChanged, updates: [...targetSiblings, updated] };
+  }
+  return { updated, parentChanged, updates: [updated] };
+}
