@@ -48,11 +48,11 @@ const expected={
   "worker/bootstrap-catalog.ts": "5ab2585ffc81dd9519652871d2ad20d24582109b",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
-  "worker/duplicate-groups.ts": "4766bfff32a6289eed8491164a0750b8127e44b2",
+  "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='8a7a8d2785872536667336be9fb67b7ae7c313bd';
+const approvedWorkerBlob='f1a5c9d2b57566160980ce10760d22dcd96355d7';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -96,6 +96,10 @@ const duplicatePolicy=readFileSync(resolve(root,'worker/duplicate-groups.ts'),'u
 assert.match(worker, /buildExactDuplicateCatalogProjection\(items, enriched\)/);
 assert.match(worker, /await store\.updateMedia\(updated\)/);
 assert.match(duplicatePolicy, /export function buildExactDuplicateCatalogProjection\(/);
+assert.match(worker, /normalizeDuplicateUploadCheck\(body\)/);
+assert.match(worker, /buildDuplicateUploadCheckProjection\(files, existing\)/);
+assert.match(duplicatePolicy, /export function normalizeDuplicateUploadCheck\(/);
+assert.match(duplicatePolicy, /export function buildDuplicateUploadCheckProjection\(/);
 assert.doesNotMatch(duplicatePolicy, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 assert.equal(worker.split("from '../src/services/catalog-conditional-version'").length,2,
   'Catalog contract must still have one canonical shared import');
