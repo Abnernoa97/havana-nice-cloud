@@ -162,7 +162,7 @@ export function projectMovedMediaRecord<T extends { folderKey: string | null }>(
 
 /**
  * Exact write payload for new media and its remote-id index.
- * The Durable Object still decides when to persist and invalidate caches.
+ * The Durable Object still decides when to persist and invalidate the cache.
  * Computed object keys intentionally preserve the old last-value-wins
  * behavior if a legacy key ever overlaps another stored key.
  */
