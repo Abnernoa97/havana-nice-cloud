@@ -87,7 +87,10 @@ const harness=String.raw`(function(){
        check('View option '+name+' exists',Boolean(choice));
        choice.click();
        await waitFor('.contentCollection.'+klass);
-       check('View '+name+' updates gallery',!document.querySelector('[role="menu"][aria-label="Vista"]'));
+       // The menu closes through asynchronous browser history. Wait for the
+       // real state transition instead of sampling one frame too early.
+       await waitUntil(()=>!document.querySelector('[role="menu"][aria-label="Vista"]'),'view menu dismissal');
+       check('View '+name+' updates gallery',Boolean(document.querySelector('.contentCollection.'+klass)));
      }
      // Change React-controlled inputs through the native HTMLInputElement setter,
      // as real browser typing does; direct input.value assignment can miss React's tracker.
