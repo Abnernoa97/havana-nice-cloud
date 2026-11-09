@@ -6,7 +6,7 @@ import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogIntegrity, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
-import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection } from './folder-validation';
+import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, compareFolderDisplayOrder } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
 
 interface StoredGoogleAccount {
@@ -153,17 +153,6 @@ function driveFolderKey(accountId: string, remoteId: string) {
 
 function remoteMediaIndexKey(accountId: string, remoteId: string) {
   return `${REMOTE_MEDIA_PREFIX}${accountId}:${remoteId}`;
-}
-
-function compareFolderDisplayOrder(a: FolderRecord, b: FolderRecord) {
-  const aOrder = Number.isFinite(a.sortOrder) ? (a.sortOrder as number) : null;
-  const bOrder = Number.isFinite(b.sortOrder) ? (b.sortOrder as number) : null;
-
-  if (aOrder !== null && bOrder !== null && aOrder !== bOrder) return aOrder - bOrder;
-  if (aOrder !== null && bOrder === null) return -1;
-  if (aOrder === null && bOrder !== null) return 1;
-
-  return a.name.localeCompare(b.name);
 }
 
 export class GoogleAccountStore extends DurableObject<Env> {
