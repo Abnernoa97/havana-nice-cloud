@@ -213,3 +213,21 @@ export function buildFolderReparentProjection<T extends FolderHierarchyRecord & 
   }
   return { updated, parentChanged, updates: [updated] };
 }
+
+/** Single existing display-order comparator shared by Durable Object listing,
+ * folder reparenting, and grouping. Invalid/absent orders sort after finite
+ * orders; ties retain the original locale-sensitive name ordering.
+ */
+export function compareFolderDisplayOrder(
+  a: { name: string; sortOrder?: number },
+  b: { name: string; sortOrder?: number },
+) {
+  const aOrder = Number.isFinite(a.sortOrder) ? (a.sortOrder as number) : null;
+  const bOrder = Number.isFinite(b.sortOrder) ? (b.sortOrder as number) : null;
+
+  if (aOrder !== null && bOrder !== null && aOrder !== bOrder) return aOrder - bOrder;
+  if (aOrder !== null && bOrder === null) return -1;
+  if (aOrder === null && bOrder !== null) return 1;
+
+  return a.name.localeCompare(b.name);
+}
