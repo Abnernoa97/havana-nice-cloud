@@ -8,6 +8,7 @@ import { buildBootstrapCatalogIntegrity, classifyBootstrapStorageFailure } from 
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, compareFolderDisplayOrder } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
+import { projectVisibleCatalogMedia, projectTrashedCatalogMedia } from './catalog-views';
 
 interface StoredGoogleAccount {
   id: string;
@@ -333,30 +334,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
       Array.from(folderEntries.values()).map((value) => (value as FolderRecord).key),
     );
     const records = Array.from(mediaEntries.values()).map((value) => value as MediaRecord);
+    const { visible, repairRecords } = projectVisibleCatalogMedia(records, validFolderKeys);
     const repairs: Record<string, MediaRecord> = {};
-
-    const visible = records
-      .filter((item) => !item.trashedAt)
-      .map((item) => {
-        // Recover files that were already restored after their logical HAVANA NICE
-        // folder had been deleted. Imported Drive folders are excluded here because
-        // they can appear page-by-page during an active Drive sync.
-        if (
-          item.folderKey &&
-          !validFolderKeys.has(item.folderKey) &&
-          !item.folderKey.startsWith('gdrive-')
-        ) {
-          const repaired: MediaRecord = {
-            ...item,
-            folderKey: null,
-          };
-          repairs[`${MEDIA_PREFIX}${repaired.key}`] = repaired;
-          return repaired;
-        }
-
-        return item;
-      })
-      .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+    for (const repaired of repairRecords) {
+      repairs[`${MEDIA_PREFIX}${repaired.key}`] = repaired;
+    }
 
     // Durable Object bulk put accepts at most 128 entries. A large group
     // of orphaned album records must never make the entire catalog return 500.
@@ -375,10 +357,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async listTrashedMedia(): Promise<MediaRecord[]> {
     const entries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
 
-    return Array.from(entries.values())
-      .map((value) => value as MediaRecord)
-      .filter((item) => Boolean(item.trashedAt))
-      .sort((a, b) => (b.trashedAt ?? '').localeCompare(a.trashedAt ?? ''));
+    const records = Array.from(entries.values()).map((value) => value as MediaRecord);
+    return projectTrashedCatalogMedia(records);
   }
 
   async getMedia(key: string): Promise<MediaRecord | null> {
