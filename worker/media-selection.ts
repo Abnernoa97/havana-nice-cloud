@@ -41,3 +41,35 @@ export function normalizeMediaMoveRequest(
   if (!keys.length || keys.length > 500) return null;
   return { keys, folderKey };
 }
+
+/** Catalog-level validation of media grouping after the authenticated Worker
+ * has already read sources and target. Error priority is unchanged:
+ * missing/trashed records (404) before different-parent records (409).
+ */
+export function validateMediaGroupCatalog(
+  requestedKeys: readonly string[],
+  sourceItems: readonly { folderKey: string | null }[],
+  target: { folderKey: string | null; trashedAt?: string | null } | null,
+):
+  | { error: 'media_not_found'; status: 404 }
+  | { error: 'media_must_share_parent'; status: 409 }
+  | { parentKey: string | null } {
+  if (sourceItems.length !== requestedKeys.length || !target || target.trashedAt) {
+    return { error: 'media_not_found', status: 404 };
+  }
+
+  const parentKey = target.folderKey ?? null;
+  if (sourceItems.some((item) => (item.folderKey ?? null) !== parentKey)) {
+    return { error: 'media_must_share_parent', status: 409 };
+  }
+
+  return { parentKey };
+}
+
+/** Same pre-move destination membership rule as the original route. */
+export function mediaMoveTargetExists(
+  folderKey: string | null,
+  folders: readonly { key: string }[],
+): boolean {
+  return !folderKey || folders.some((folder) => folder.key === folderKey);
+}
