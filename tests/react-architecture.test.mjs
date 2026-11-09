@@ -297,7 +297,8 @@ test('canonical bottom dock and actually reused status component retain original
   assert.equal((main.match(/<CloudStatus\b/g)||[]).length,3);
   assert.equal(((main + nativeBanner + offlineBanner).match(/<CloudStatus\b/g)||[]).length,5, 'Five real status instances, owned by App and feature banners');
   assert.equal((main.match(/<nav className="bottomDock"/g)||[]).length,0);
-  assert.equal((dock.match(/<nav className="bottomDock"/g)||[]).length,1);
+  assert.equal((dock.match(/<nav className="bottomDock hnAudioDock"/g)||[]).length,1);
+  assert.ok(dock.includes('onClick={onAudio}'), 'The sole navigation owner now includes AUDIO');
   for(const x of ['dockItem','dockAdd','dockAi','onClick={onProfile}','onClick={onPlus}','onClick={onAi}']) assert.ok(dock.includes(x),x);
   assert.match(status,/className=\{\`status \$\{variant\}\`\}/);
   assert.match(main,/closeHistoryLayer\('hnProfile'/);
