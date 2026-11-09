@@ -45,12 +45,13 @@ const expected={
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
+  "worker/bootstrap-catalog.ts": "5ab2585ffc81dd9519652871d2ad20d24582109b",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='4d8b3c16b61b2703867ae975cb39262cdabaa222';
+const approvedWorkerBlob='f02635b27e48806768543b523d27b3a9e7a3597e';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -79,6 +80,14 @@ assert.match(worker, /if \(!driveResponse\.ok\)\s*\{\s*failed\.push\(\{ key, err
 // Approved change set removes only the obsolete external application reservation:
  // no remaining Worker route, Durable Object status reader or backend module.
 
+// Approved surgical extraction: only read-only bootstrap response policy,
+ // never the catalog reads, authentication, Drive, OPFS, or Durable Object writes.
+const bootstrapPolicy=readFileSync(resolve(root,'worker/bootstrap-catalog.ts'),'utf8');
+assert.match(worker, /classifyBootstrapStorageFailure\(error\)/);
+assert.match(worker, /buildBootstrapCatalogIntegrity\(etag,/);
+assert.match(bootstrapPolicy, /export function classifyBootstrapStorageFailure\(/);
+assert.match(bootstrapPolicy, /export function buildBootstrapCatalogIntegrity\(/);
+assert.doesNotMatch(bootstrapPolicy, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 assert.equal(worker.split("from '../src/services/catalog-conditional-version'").length,2,
   'Catalog contract must still have one canonical shared import');
 for(const retired of ['/api/havana-nice-app/status','getHavanaNiceAppStatus',
