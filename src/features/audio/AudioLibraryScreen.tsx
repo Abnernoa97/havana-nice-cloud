@@ -13,7 +13,7 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [notice, setNotice] = useState('');
+  const [resultMessage, setResultMessage] = useState('');
   const [error, setError] = useState('');
   const nativeShell = Boolean(window.HavanaNativeUploads?.isAvailable?.());
 
@@ -31,17 +31,17 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
     busyRef.current = true;
     setUploading(true);
     setProgress(0);
-    setNotice('');
+    setResultMessage('');
     setError('');
     try {
       const saved = await uploadMp3File(file, setProgress);
       setItems(current => [saved, ...current.filter(item => item.key !== saved.key)]);
-      setNotice('MP3 guardado en Google Drive.');
+      setResultMessage('MP3 guardado en Google Drive.');
       try {
         const current = await fetchAudioLibrary();
         setItems(current);
       } catch {
-        setNotice('MP3 guardado. La lista se actualizará al volver a entrar.');
+        setResultMessage('MP3 guardado. La lista se actualizará al volver a entrar.');
       }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'No se pudo subir el MP3.');
@@ -101,7 +101,7 @@ export default function AudioLibraryScreen({ onBack }: { onBack: () => void }) {
             <span style={{ width: `${progress}%` }} />
           </div>
         )}
-        {notice && <p role="status" className="hnAudioLibraryNotice">{notice}</p>}
+        {resultMessage && <p role="status" className="hnAudioLibraryNotice">{resultMessage}</p>}
         {error && <p role="alert" className="hnAudioLibraryError">{error}</p>}
         {loading ? (
           <p className="hnAudioLibraryLoading" role="status">Cargando audios…</p>
