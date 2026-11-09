@@ -7,7 +7,7 @@ import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
-import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder } from './folder-validation';
+import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
 import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId } from './catalog-views';
 
@@ -199,11 +199,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   // Drive IDs so subsequent imports cannot undo the user's organization.
   async markDriveFoldersHidden(folders: FolderRecord[]): Promise<void> {
     this.driveRunCache.clear();
-    const updates: Record<string, boolean> = {};
-    for (const folder of folders) {
-      if (!folder.sourceAccountId || !folder.sourceRemoteId || folder.source !== 'google-drive') continue;
-      updates[`${HIDDEN_DRIVE_FOLDER_PREFIX}${folder.sourceAccountId}:${folder.sourceRemoteId}`] = true;
-    }
+    const updates = buildHiddenDriveFolderWrites(folders, HIDDEN_DRIVE_FOLDER_PREFIX);
     if (Object.keys(updates).length) {
       await this.ctx.storage.put(updates);
       await this.catalogChanged();
@@ -213,7 +209,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async getHiddenDriveFolderIds(accountId: string): Promise<Set<string>> {
     const prefix = `${HIDDEN_DRIVE_FOLDER_PREFIX}${accountId}:`;
     const entries = await this.ctx.storage.list({ prefix });
-    return new Set([...entries.keys()].map((key) => key.slice(prefix.length)));
+    return projectHiddenDriveFolderIds(entries.keys(), prefix);
   }
 
   async getAutoDriveSyncCutoff(accountId: string): Promise<string> {

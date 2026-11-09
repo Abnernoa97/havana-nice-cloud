@@ -244,3 +244,34 @@ export function projectSortedCatalogFolders<T extends FolderHierarchyRecord & {
     return parentCompare || compareFolderDisplayOrder(a, b);
   });
 }
+
+/**
+ * Exact hidden-folder write projection. Only folders imported from Google
+ * Drive and carrying both remote identifiers qualify. The Worker retains
+ * all Durable Object writes, cache invalidation and revision changes.
+ */
+export function buildHiddenDriveFolderWrites<T extends {
+  sourceAccountId?: string;
+  sourceRemoteId?: string;
+  source?: 'app' | 'google-drive';
+}>(
+  folders: readonly T[],
+  prefix: string,
+): Record<string, boolean> {
+  const updates: Record<string, boolean> = {};
+  for (const folder of folders) {
+    if (!folder.sourceAccountId || !folder.sourceRemoteId || folder.source !== 'google-drive') continue;
+    updates[`${prefix}${folder.sourceAccountId}:${folder.sourceRemoteId}`] = true;
+  }
+  return updates;
+}
+
+/** Extract the original remote IDs from already-scoped hidden-folder keys.
+ * Prefix filtering remains the responsibility of the Durable Object read.
+ */
+export function projectHiddenDriveFolderIds(
+  keys: Iterable<string>,
+  prefix: string,
+): Set<string> {
+  return new Set([...keys].map((key) => key.slice(prefix.length)));
+}

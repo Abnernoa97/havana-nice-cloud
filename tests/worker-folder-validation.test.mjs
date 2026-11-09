@@ -13,6 +13,7 @@ const {
   normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys,
   buildFolderReparentProjection,
   compareFolderDisplayOrder, projectSortedCatalogFolders,
+  buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds,
 } = await import(
   'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64')
@@ -334,4 +335,56 @@ test('catalog folder projection preserves stable ties and original record refere
   const out=projectSortedCatalogFolders(records);
   assert.deepEqual(out.map(x=>x.key),['first','second','third']);
   for(let i=0;i<records.length;i++)assert.strictEqual(out[i],records[i]);
+});
+
+test('hidden Drive folder write projection preserves original qualifying keys and values', () => {
+  const folders=[
+    {source:'google-drive',sourceAccountId:'acc:1',sourceRemoteId:'remote:one',key:'a'},
+    {source:'app',sourceAccountId:'acc:1',sourceRemoteId:'native',key:'b'},
+    {source:'google-drive',sourceAccountId:'acc:1',sourceRemoteId:'',key:'c'},
+    {source:'google-drive',sourceAccountId:'',sourceRemoteId:'remote',key:'d'},
+    {source:'google-drive',sourceAccountId:'acc:1',sourceRemoteId:'remote:one',key:'e'},
+    {source:'google-drive',sourceAccountId:'acc:2',sourceRemoteId:'second',key:'f'},
+  ];
+  const before=JSON.stringify(folders);
+  const writes=buildHiddenDriveFolderWrites(folders,'hidden-drive-folder:');
+  assert.deepEqual(writes,{
+    'hidden-drive-folder:acc:1:remote:one':true,
+    'hidden-drive-folder:acc:2:second':true,
+  });
+  assert.equal(Object.keys(writes).length,2,'duplicate folder identifiers produce one write');
+  assert.equal(JSON.stringify(folders),before,'original records remain untouched');
+  assert.deepEqual(buildHiddenDriveFolderWrites([],'hidden-drive-folder:'),{});
+});
+
+test('hidden Drive folder key projection preserves prefix slicing, insertion order and dedupe', () => {
+  const prefix='hidden-drive-folder:account:';
+  const raw=[
+    prefix+'folder:2',
+    prefix+'folder:1',
+    prefix+'folder:2',
+    prefix+'',
+  ];
+  const output=projectHiddenDriveFolderIds(raw,prefix);
+  assert.deepEqual([...output],['folder:2','folder:1','']);
+  assert.deepEqual([...projectHiddenDriveFolderIds([],prefix)],[]);
+  assert.deepEqual(raw,[
+    prefix+'folder:2',prefix+'folder:1',prefix+'folder:2',prefix+'',
+  ]);
+});
+
+test('hidden Drive folder persistence stays exclusively with the Durable Object', () => {
+  const worker=read('worker/index.ts');
+  const start=worker.indexOf('  async markDriveFoldersHidden(');
+  const end=worker.indexOf('  async getAutoDriveSyncCutoff(',start);
+  assert.ok(start>0&&end>start);
+  const section=worker.slice(start,end);
+  assert.match(section,/this\.driveRunCache\.clear\(\)/);
+  assert.match(section,/buildHiddenDriveFolderWrites\(folders, HIDDEN_DRIVE_FOLDER_PREFIX\)/);
+  assert.match(section,/if \(Object\.keys\(updates\)\.length\)/);
+  assert.match(section,/await this\.ctx\.storage\.put\(updates\)/);
+  assert.match(section,/await this\.catalogChanged\(\)/);
+  assert.match(section,/this\.ctx\.storage\.list\(\{ prefix \}\)/);
+  assert.match(section,/projectHiddenDriveFolderIds\(entries\.keys\(\), prefix\)/);
+  assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 });
