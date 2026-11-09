@@ -1,3 +1,4 @@
+import '../../styles/audio/library.css';
 /** The only bottom navigation DOM. App stays sole owner of browser history. */
 export default function CloudBottomDock({
   plusOpen, onProfile, onAudio, onPlus, onAi,

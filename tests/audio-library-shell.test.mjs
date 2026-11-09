@@ -15,7 +15,9 @@ test('AUDIO screen keeps isolated presentation and delegates uploads to its own 
   assert.match(screen,/aria-label="Biblioteca de audio"/);
   assert.match(screen,/aria-label="Volver a la galería"/);
   const app=read('src/app/App.tsx');
-  assert.ok(app.includes("import '../styles/audio/library.css';"));
+  const dock=read('src/components/navigation/CloudBottomDock.tsx');
+  assert.ok(dock.includes("import '../../styles/audio/library.css';"));
+  assert.ok(!app.includes("import '../styles/audio/library.css';"));
   assert.match(app,/lazy\(\(\) => import\('\.\.\/features\/audio\/AudioLibraryScreen'\)\)/);
   assert.match(app,/<Suspense fallback=/);
   assert.doesNotMatch(screen,/\bfetch\(|\bXMLHttpRequest\b|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\.|\bOPFS\b|<audio\b|<video\b|\.put\(|\.delete\(/);
