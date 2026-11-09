@@ -183,7 +183,7 @@ jobs:
             tests/cloudflare-core-contracts.test.mjs \
             tests/drive-run-cache.test.mjs \
             tests/auto-drive-sync-eligibility.test.mjs \
-            tests/catalog-conditional-header-fallback.test.mjs tests/worker-bootstrap-catalog-ownership.test.mjs tests/worker-duplicate-groups.test.mjs tests/worker-duplicate-upload-check.test.mjs \
+            tests/catalog-conditional-header-fallback.test.mjs tests/worker-bootstrap-catalog-ownership.test.mjs tests/worker-duplicate-groups.test.mjs tests/worker-duplicate-upload-check.test.mjs tests/worker-folder-validation.test.mjs \
             tests/etag-response-observability.test.mjs \
             tests/local-first-phase02.test.mjs \
             tests/local-first-phase03.test.mjs \
