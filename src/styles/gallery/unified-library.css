@@ -273,7 +273,7 @@ button.contentTile {
   min-height: 72px;
   transform: translateX(-50%);
   display: grid;
-  grid-template-columns: 1fr 84px 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 84px minmax(0, 1fr);
   align-items: stretch;
   border-top: 1px solid #202020;
   background: rgb(8 8 8 / 96%);
@@ -346,7 +346,7 @@ button.contentTile {
 
 @media (max-width: 520px) {
   .bottomDock {
-    grid-template-columns: 1fr 78px 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 78px minmax(0, 1fr);
   }
 
   .dockAdd {

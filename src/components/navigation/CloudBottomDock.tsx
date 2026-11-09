@@ -1,9 +1,10 @@
 /** The only bottom navigation DOM. App stays sole owner of browser history. */
 export default function CloudBottomDock({
-  plusOpen, onProfile, onPlus, onAi,
+  plusOpen, onProfile, onAudio, onPlus, onAi,
 }: {
   plusOpen: boolean;
   onProfile: () => void;
+  onAudio: () => void;
   onPlus: () => void;
   onAi: () => void;
 }) {
@@ -12,6 +13,10 @@ export default function CloudBottomDock({
       <button className="dockItem" onClick={onProfile} aria-label="Perfil y almacenamiento">
         <span className="dockIcon" aria-hidden="true">○</span>
         <small>PERFIL</small>
+      </button>
+      <button className="dockItem dockAudio" onClick={onAudio} aria-label="Biblioteca de audio">
+        <span className="dockIcon" aria-hidden="true">♫</span>
+        <small>AUDIO</small>
       </button>
       <button
         className={`dockAdd ${plusOpen ? 'open' : ''}`}

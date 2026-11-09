@@ -68,6 +68,7 @@ import { describeTrashFailure } from '../features/trash/describeTrashFailure';
 import { runQueuedMediaTrashWrites, runTrashRestoreWrites, runConfirmedTrashDeleteWrites } from '../features/trash/runTrashMutations';
 import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
 import ProfileOverview from './ProfileOverview';
+import AudioLibraryScreen from '../features/audio/AudioLibraryScreen';
 
 
 
@@ -328,6 +329,7 @@ export default function App() {
   const [mediaItems, setMediaItems] = useState<MediaRecord[]>([]);
   const [currentFolderKey, setCurrentFolderKey] = useState<string | null>(null);
   const [showPlusMenu, setShowPlusMenu] = useState(false);
+  const [showAudioLibrary, setShowAudioLibrary] = useState(false);
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [creatingFolder, setCreatingFolder] = useState(false);
@@ -1039,6 +1041,7 @@ export default function App() {
         actionMedia ||
         folderAction ||
         showStorageInfo ||
+        showAudioLibrary ||
         showTrash ||
         showDuplicates ||
         trashViewerKey ||
@@ -1103,6 +1106,7 @@ export default function App() {
       }
 
       setShowStorageInfo(layers.profileOpen);
+      setShowAudioLibrary(layers.audioOpen);
       setShowTrash(layers.trashOpen);
       setShowDuplicates(layers.duplicatesOpen);
       setTrashViewerKey(layers.trashViewerKey);
@@ -1152,7 +1156,7 @@ export default function App() {
   }, [
     folders, mediaItems, currentFolderKey, viewerIndex,
     selectedMediaKeys.length, selectedMedia?.key, actionMedia?.key,
-    folderAction?.key, showStorageInfo, showTrash, showDuplicates,
+    folderAction?.key, showStorageInfo, showAudioLibrary, showTrash, showDuplicates,
     trashViewerKey, trashSelectedKeys.length, showTrashViewMenu,
     trashDeleteKeys?.length, showAiPanel, showSemanticSearch, aiExpandedModule,
     aiReviewDetail?.id, showCreateFolder, showInstallHelp,
@@ -1168,6 +1172,16 @@ export default function App() {
       window.location.href,
     );
   }, [showStorageInfo]);
+
+  // Reuse the sole App history owner for Android and PWA Back.
+  useEffect(() => {
+    if (!showAudioLibrary || window.history.state?.hnAudio === true) return;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), hnAudio: true },
+      '',
+      window.location.href,
+    );
+  }, [showAudioLibrary]);
 
   useEffect(() => {
     if (!showTrash || window.history.state?.hnTrash === true) return;
@@ -3810,6 +3824,10 @@ export default function App() {
 
       <CloudBottomDock
         plusOpen={showPlusMenu}
+        onAudio={() => {
+          hidePlusMenuWithoutNavigation();
+          setShowAudioLibrary(true);
+        }}
         onProfile={() => {
           hidePlusMenuWithoutNavigation();
           if (showStorageInfo) {
@@ -3834,6 +3852,12 @@ export default function App() {
           }
         }}
       />
+
+      {showAudioLibrary && (
+        <AudioLibraryScreen
+          onBack={() => closeHistoryLayer('hnAudio', () => setShowAudioLibrary(false))}
+        />
+      )}
 
       {showCreateFolder && (
         <CreateFolderSheet

@@ -26,6 +26,7 @@ export function buildFolderNavigationState(
     ...(previous ?? {}),
     hnFolder: folderKey,
     hnProfile: false,
+    hnAudio: false,
     hnTrash: false,
     hnDuplicates: false,
     hnTrashViewerKey: null,
@@ -79,7 +80,7 @@ export function shouldSkipStaleHistoryEntry({ historyReady, destination, targetF
   hasVisibleHistoryLayer: boolean;
 }) {
   return historyReady && destination.hnCloud === true && targetFolderKey === currentFolderKey &&
-    destination.hnAi !== true && !hasVisibleHistoryLayer;
+    destination.hnAi !== true && destination.hnAudio !== true && !hasVisibleHistoryLayer;
 }
 
 /**
@@ -107,6 +108,7 @@ export function projectCloudHistoryLayers(
     plusMenuOpen: state.hnPlus === true && !exitingMediaSelection,
     clearPlusOnSelectionExit: exitingMediaSelection && state.hnPlus === true,
     profileOpen: state.hnProfile === true,
+    audioOpen: state.hnAudio === true,
     trashOpen: state.hnTrash === true,
     duplicatesOpen: state.hnDuplicates === true,
     trashViewerKey: typeof state.hnTrashViewerKey === 'string' ? state.hnTrashViewerKey : null,

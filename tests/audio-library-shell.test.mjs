@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  buildFolderNavigationState, buildInitialCloudHistoryState,
+  projectCloudHistoryLayers, shouldSkipStaleHistoryEntry,
+} from '../src/navigation-history-test-build.mjs';
+const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+
+test('AUDIO is one isolated screen without requests, storage or playback', () => {
+  const screen=read('src/features/audio/AudioLibraryScreen.tsx');
+  const css=read('src/styles/audio/library.css');
+  assert.match(screen,/export default function AudioLibraryScreen/);
+  assert.match(screen,/onBack: \(\) => void/);
+  assert.match(screen,/aria-label="Biblioteca de audio"/);
+  assert.match(screen,/aria-label="Volver a la galería"/);
+  assert.match(screen,/from ['"]\.\.\/\.\.\/styles\/audio\/library\.css['"]/);
+  assert.doesNotMatch(screen,/\bfetch\(|\bXMLHttpRequest\b|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\.|\bOPFS\b|<audio\b|<input\b|<video\b|\.put\(|\.delete\(/);
+  assert.match(css,/\.hnAudioLibrary/);
+  assert.doesNotMatch(css,/(^|\n)\s*\.(?:bottomDock|mediaCarousel|viewerImage|contentCollection|albumCover)\b/);
+});
+
+test('one dock button enters AUDIO without a new popstate listener', () => {
+  const dock=read('src/components/navigation/CloudBottomDock.tsx');
+  const app=read('src/app/App.tsx');
+  assert.match(dock,/onAudio: \(\) => void/);
+  assert.equal((dock.match(/onClick=\{onAudio\}/g)||[]).length,1);
+  assert.match(dock,/aria-label="Biblioteca de audio"/);
+  assert.equal((app.match(/<AudioLibraryScreen\b/g)||[]).length,1);
+  assert.match(app,/onAudio=\{\(\) => \{/);
+  assert.match(app,/setShowAudioLibrary\(true\)/);
+  assert.match(app,/setShowAudioLibrary\(layers\.audioOpen\)/);
+  assert.match(app,/closeHistoryLayer\('hnAudio', \(\) => setShowAudioLibrary\(false\)\)/);
+  assert.equal((app.match(/addEventListener\(['"]popstate['"]/g)||[]).length,1);
+  assert.equal((app.match(/removeEventListener\(['"]popstate['"]/g)||[]).length,1);
+  assert.match(app,/if \(!auth \|\| !auth\.configured \|\| !auth\.authenticated\)/);
+  assert.ok(app.indexOf('if (!auth || !auth.configured || !auth.authenticated)') <
+    app.indexOf('<AudioLibraryScreen'), 'AUDIO must remain behind existing auth');
+});
+
+test('Android/PWA Back preserves AUDIO history and folders clear it', () => {
+  const app=read('src/app/App.tsx');
+  assert.match(app,/if \(!showAudioLibrary \|\| window\.history\.state\?\.hnAudio === true\) return/);
+  assert.match(app,/hnAudio: true/);
+  assert.equal(projectCloudHistoryLayers({hnAudio:true},0).audioOpen,true);
+  assert.equal(projectCloudHistoryLayers({hnAudio:false},0).audioOpen,false);
+  assert.equal(projectCloudHistoryLayers({},0).audioOpen,false);
+  assert.equal(buildFolderNavigationState({hnAudio:true,custom:1},'folder').hnAudio,false);
+  assert.equal(buildInitialCloudHistoryState({hnAudio:true}).hnAudio,false);
+  const same={historyReady:true,destination:{hnCloud:true,hnAudio:true},
+    targetFolderKey:'folder',currentFolderKey:'folder',hasVisibleHistoryLayer:false};
+  assert.equal(shouldSkipStaleHistoryEntry(same),false);
+  assert.equal(shouldSkipStaleHistoryEntry({...same,destination:{hnCloud:true,hnAudio:false}}),true);
+});
+
+test('AUDIO layout leaves original photo/video gallery code and CSS bootstrap intact', () => {
+  const dockCss=read('src/styles/gallery/unified-library.css');
+  assert.match(dockCss,/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 84px minmax\(0, 1fr\)/);
+  assert.match(dockCss,/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 78px minmax\(0, 1fr\)/);
+  const app=read('src/app/App.tsx');
+  assert.match(app,/from '\.\.\/features\/audio\/AudioLibraryScreen';/);
+  assert.match(app,/showAudioLibrary && \(/);
+  assert.match(app,/showAudioLibrary \|\|/);
+  const gallery=read('src/features/gallery/GalleryMediaTile.tsx');
+  assert.match(gallery,/item\.mimeType\.startsWith\('video\/'\)/);
+  const main=read('src/app/main.tsx');
+  assert.equal((main.match(/^import '\.\.\/styles\/[^']+\.css';$/gm)||[]).length,38);
+});

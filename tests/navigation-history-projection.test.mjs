@@ -7,7 +7,7 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 
 test('single history projection keeps existing state flags and does not mutate inputs', () => {
   const state = {
-    hnProfile: true, hnTrash: true, hnDuplicates: true,
+    hnProfile: true, hnAudio: true, hnTrash: true, hnDuplicates: true,
     hnTrashViewerKey: 'trash-1', hnTrashSelection: true, hnTrashViewMenu: true,
     hnTrashDelete: true, hnAi: true, hnSemantic: true, hnAiModule: 'similar',
     hnAiReview: true, hnCreateFolder: true, hnInstallHelp: true,
@@ -20,7 +20,7 @@ test('single history projection keeps existing state flags and does not mutate i
   assert.deepEqual(projectCloudHistoryLayers(state, 2), {
     gallerySearchOpen: true, galleryMenuOpen: true,
     plusMenuOpen: true, clearPlusOnSelectionExit: false,
-    profileOpen: true, trashOpen: true, duplicatesOpen: true,
+    profileOpen: true, audioOpen: true, trashOpen: true, duplicatesOpen: true,
     trashViewerKey: 'trash-1', clearTrashSelection: false,
     trashMenuOpen: true, clearTrashDelete: false,
     aiOpen: true, semanticOpen: true, aiModule: 'similar',
@@ -66,6 +66,7 @@ test('unknown AI modules and nested semantic flags never show a screen with AI c
   assert.equal(projectCloudHistoryLayers({hnAi:false,hnAiModule:'similar',hnSemantic:true},0).semanticOpen,false);
   const empty = projectCloudHistoryLayers({}, 0);
   assert.equal(empty.profileOpen,false);
+  assert.equal(empty.audioOpen,false);
   assert.equal(empty.trashViewerKey,null);
   assert.equal(empty.clearAiReview,true);
 });

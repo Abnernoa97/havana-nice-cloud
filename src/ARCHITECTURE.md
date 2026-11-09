@@ -170,3 +170,17 @@ Fuente `7c18849116c2829e00f47dd140cf80b68806a1c7`; [CI 41987220864](https://gith
 ## Final APP H · **80/80 PUBLICADO**, Worker 638
 
 Fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) **2/2 SUCCESS: 197/197 PWA + 131/131 extendidas**, cero candidatos sin uso o alcanzabilidad, auditoría de imports y ciclos superada. Worker **638** 100 % desde 2026-11-05 07:58:24 UTC; versión `a18c2e16-eb4f-4137-91ed-0ef3cddab32c`, deployment `4209c31d-d13f-405a-9d9a-e6e2411a8a2d`, rollback inmediato **623**. `App.tsx` **6,098 → 4,299 líneas**. Propietarios nuevos: `features/gallery/GalleryCollection.tsx`, `features/viewer/ViewerMediaCarousel.tsx`, `app/ProfileOverview.tsx`, `features/trash/TrashGalleryScreen.tsx`, `features/ai/AiModulesPanel.tsx` y `AiReviewScreen.tsx`, más sus cabeceras previas. Interacciones conservadas en coordinadores existentes y sin importar módulos internos de otras features. Android 1.1.13, SW, Google Drive y datos Offline privados intocados. **Pruebas en Samsung/iPhone y retención real 24/48/72 h NO realizadas**, tablero general sigue 24/30, React histórico 50/60 separado.
+
+## AUDIO · primera fase (2026-11-09)
+
+La sección AUDIO se añadió como pantalla de presentación independiente
+(`src/features/audio/AudioLibraryScreen.tsx` y
+`src/styles/audio/library.css`). El acceso aparece en la barra principal
+`CloudBottomDock` sin duplicar ese navegador y utiliza el único `popstate`
+de `App.tsx`. El indicador `hnAudio` del historial permite volver desde
+Android/PWA; abrir otra carpeta lo cierra con las demás vistas transitorias.
+
+**Importante:** todavía NO habilita subida, indexación, lectura de biblioteca,
+reproducción, borrado ni descarga de audio. No modifica Worker, Android, datos
+Drive, OPFS, Service Worker, fotografías, videos ni caché offline. Este primer
+paso verifica únicamente navegación y estructura aislada.
