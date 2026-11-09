@@ -49,11 +49,11 @@ const expected={
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
-  "worker/folder-validation.ts": "e40b42b0c417b7de6fb3407fb97e2814cd416203",
+  "worker/folder-validation.ts": "544261e53d3d321363f48b22d455fe52ddf2b6eb",
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='6a30abde2aae48f6eef89a5041dac3363b9e5f13';
+const approvedWorkerBlob='970a2a0c650e4d375958a66d41d2ca49b6862c2e';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -110,6 +110,11 @@ assert.match(worker, /folderParentChangeError\(key, parentKey, folders\)/);
 assert.match(worker, /buildFolderReorderProjection\(body, folders\)/);
 assert.match(folderPolicy, /export function folderParentChangeError\(/);
 assert.match(folderPolicy, /export function buildFolderReorderProjection/);
+assert.match(worker, /nextFolderSiblingOrder\(folders, parentKey\)/);
+assert.match(worker, /buildFolderGroupProjection\(/);
+assert.match(worker, /await store\.updateFolders\(grouping\.updates\)/);
+assert.match(folderPolicy, /export function nextFolderSiblingOrder\(/);
+assert.match(folderPolicy, /export function buildFolderGroupProjection/);
 assert.doesNotMatch(folderPolicy, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 assert.equal(worker.split("from '../src/services/catalog-conditional-version'").length,2,
   'Catalog contract must still have one canonical shared import');
