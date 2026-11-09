@@ -3,6 +3,7 @@ import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
 import { projectPublicGoogleAccounts, projectSortedStoredGoogleAccounts } from './account-views';
 import { DriveRunSnapshotCache } from './drive-run-cache';
+import { isMediaCatalogQuotaFailure, mediaCatalogRetryAfterSeconds, preferredMediaContentType, preferredMediaAcceptRanges, mediaAttachmentDisposition, projectedDriveMediaResponseHeaders, preferredDrivePreviewUrl, drivePreviewQuality, isImagePreviewContentType, privateMediaPreviewHeaders } from './media-delivery-projections';
 import { normalizeDriveUploadName, normalizeDriveUploadSize, normalizeDriveUploadMimeType, normalizeDriveUploadFolderKey, normalizeDriveUploadEventName, isValidDriveUploadInput, eligibleDriveUploadAccounts, projectDriveUploadAccountSummary, projectDriveChunkResumeOffset, projectDriveUploadMediaRecord } from './upload-request-projections';
 import { driveAccountFolderKey, driveFolderKey, allowDriveAutoImport, projectDriveAccountRootFolder, driveParentFolderKey, resolveDriveParent, projectSyncedDriveFolder, isVisualDriveMimeType, isManuallyPlacedDriveMedia, safeDriveMediaSize, projectUpdatedDriveMedia, projectNewDriveMedia, expandHiddenDriveDescendants, projectHiddenDriveSyncFlags, shouldRemoveHiddenDriveMedia, shouldRemoveStaleDriveMedia, shouldRemoveHiddenDriveFolder, shouldRemoveStaleDriveFolder, projectFinishedDriveSyncAccount } from './drive-sync-projections';
 import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
@@ -1979,12 +1980,9 @@ export default {
         if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
       } catch (error) {
         console.error('Media source Durable Object lookup failed', error);
-        const message = error instanceof Error ? error.message.toLowerCase() : '';
-        const quota = /free tier|daily.*limit|exceeded.*limit|quota|row.read.limit|row.write.limit/i.test(message);
+        const quota = isMediaCatalogQuotaFailure(error);
         const reason = quota ? 'daily_quota' : 'storage_unavailable';
-        const now = new Date();
-        const utcReset = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-        const retrySeconds = Math.max(60, Math.ceil((utcReset - Date.now()) / 1000));
+        const retrySeconds = mediaCatalogRetryAfterSeconds(new Date(), Date.now());
         return json(
           { error: 'media_catalog_unavailable', reason },
           { status: 503, headers: { 'retry-after': String(quota ? retrySeconds : 60), 'cache-control': 'no-store' } },
@@ -2011,21 +2009,16 @@ export default {
         }
 
         const headers = new Headers();
-        headers.set(
-          'content-type',
-          media.mimeType || driveResponse.headers.get('content-type') || 'application/octet-stream',
-        );
+        headers.set('content-type', preferredMediaContentType(media.mimeType, driveResponse.headers.get('content-type')));
         headers.set('cache-control', 'private, max-age=3600, no-transform');
-        headers.set('accept-ranges', driveResponse.headers.get('accept-ranges') || 'bytes');
+        headers.set('accept-ranges', preferredMediaAcceptRanges(driveResponse.headers.get('accept-ranges')));
 
         if (url.searchParams.get('download') === '1') {
-          const safeName = media.name.replace(/[\r\n"]/g, '_');
-          headers.set('content-disposition', `attachment; filename="${safeName}"`);
+          headers.set('content-disposition', mediaAttachmentDisposition(media.name));
         }
 
-        for (const name of ['content-length', 'content-range', 'etag', 'last-modified']) {
-          const value = driveResponse.headers.get(name);
-          if (value) headers.set(name, value);
+        for (const [name, value] of projectedDriveMediaResponseHeaders(driveResponse.headers)) {
+          headers.set(name, value);
         }
 
         return new Response(driveResponse.body, {
@@ -2072,31 +2065,25 @@ export default {
         // Google documents =s220 thumbnails. Larger sizes are a best-effort
         // convention, not a documented API guarantee. Never expose this URL
         // to the browser: it is short-lived and requires Google credentials.
-        const requested = metadata.thumbnailLink.replace(/=s\d+(?=$|[?&])/, '=s1600');
+        const requested = preferredDrivePreviewUrl(metadata.thumbnailLink);
         const enlarged = requested !== metadata.thumbnailLink;
         let imageResponse = await fetch(requested, { headers: authorization });
-        let resolution = enlarged ? 'requested-1600' : 'drive-default';
+        let resolution = drivePreviewQuality(enlarged, false);
 
         if ((!imageResponse.ok || !imageResponse.body) && enlarged) {
           imageResponse = await fetch(metadata.thumbnailLink, { headers: authorization });
-          resolution = 'drive-fallback';
+          resolution = drivePreviewQuality(enlarged, true);
         }
         if (!imageResponse.ok || !imageResponse.body) {
           return json({ error: 'preview_fetch_failed' }, { status: 502 });
         }
         const mimeType = imageResponse.headers.get('content-type') || 'image/jpeg';
-        if (!mimeType.toLowerCase().startsWith('image/')) {
+        if (!isImagePreviewContentType(mimeType)) {
           return json({ error: 'invalid_preview_content_type' }, { status: 502 });
         }
-        const headers = new Headers({
-          'content-type': mimeType,
-          'cache-control': 'private, max-age=86400, no-transform',
-          'x-content-type-options': 'nosniff',
-          'x-hn-preview-quality': resolution,
-          'vary': 'Cookie',
-        });
-        const length = imageResponse.headers.get('content-length');
-        if (length) headers.set('content-length', length);
+        const headers = privateMediaPreviewHeaders(
+          mimeType, resolution, imageResponse.headers.get('content-length'),
+        );
         return new Response(imageResponse.body, { status: 200, headers });
       } catch (error) {
         console.error('Display preview failed', media.key, error);

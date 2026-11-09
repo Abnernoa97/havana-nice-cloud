@@ -57,9 +57,10 @@ const expected={
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "worker/opfs-session-views.ts": "7a7b40ea2319515fe1c43d0225e71144de72ba4d",
   "worker/upload-request-projections.ts": "b7a2005a227affc76d7d51e6da9f638524a38c9b",
+  "worker/media-delivery-projections.ts": "ba03471cab572b35bcfbc7cecfdad88323260cc9",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='8547af6f0564dfad0e859b7899e0af92238da45f';
+const approvedWorkerBlob='7fd401dd83f55683de099e9b9461cc28331e9d8d';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -267,6 +268,27 @@ const opfsSessionViews=readFileSync(resolve(root,'worker/opfs-session-views.ts')
 // Share read-only upload input, account ranking and completion logic across
 // fast, native and chunked endpoints; keep Google I/O in this Worker.
 const uploadPolicy=readFileSync(resolve(root,'worker/upload-request-projections.ts'),'utf8');
+// The ten media delivery projections stay read-only. Drive fetches, streaming,
+// thumbnail shared cache and authorization remain in their original Worker route.
+const mediaDelivery=readFileSync(resolve(root,'worker/media-delivery-projections.ts'),'utf8');
+for (const symbol of [
+  'isMediaCatalogQuotaFailure', 'mediaCatalogRetryAfterSeconds',
+  'preferredMediaContentType', 'preferredMediaAcceptRanges',
+  'mediaAttachmentDisposition', 'projectedDriveMediaResponseHeaders',
+  'preferredDrivePreviewUrl', 'drivePreviewQuality',
+  'isImagePreviewContentType', 'privateMediaPreviewHeaders',
+]) assert.ok(mediaDelivery.includes('export function '+symbol),
+  'missing media delivery projection: '+symbol);
+for(const call of [
+  'isMediaCatalogQuotaFailure(error)',
+  'projectedDriveMediaResponseHeaders(driveResponse.headers)',
+  'preferredDrivePreviewUrl(metadata.thumbnailLink)',
+  'privateMediaPreviewHeaders(',
+]) assert.ok(worker.includes(call),'lost media delivery owner: '+call);
+assert.match(worker,/const thumbnailCache = caches\.default;/);
+assert.match(worker,/await thumbnailCache\.match\(thumbnailCacheKey\)/);
+assert.match(worker,/thumbnailCache\.put\(/);
+assert.doesNotMatch(mediaDelivery,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
 for (const symbol of [
   'normalizeDriveUploadName', 'normalizeDriveUploadSize',
   'normalizeDriveUploadMimeType', 'normalizeDriveUploadFolderKey',
