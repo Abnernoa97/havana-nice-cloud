@@ -84,7 +84,7 @@ for (const symbol of [
   'isVisualDriveMimeType', 'isManuallyPlacedDriveMedia', 'safeDriveMediaSize',
   'projectUpdatedDriveMedia', 'projectNewDriveMedia',
 ]) {
-  assert.match(driveSyncPolicy,new RegExp('export function '+symbol+'\\('));
+  assert.ok(driveSyncPolicy.includes('export function '+symbol),'missing Drive sync projection: '+symbol);
   assert.match(worker,new RegExp('\\b'+symbol+'\\('));
 }
 assert.match(worker, /this\.driveRunCache\.getOrLoad\(account\.id, runId/);
