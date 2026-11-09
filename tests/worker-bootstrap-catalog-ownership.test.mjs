@@ -6,7 +6,7 @@ import { stripTypeScriptTypes } from 'node:module';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const policy = read('worker/bootstrap-catalog.ts');
 const code = stripTypeScriptTypes(policy, { mode: 'strip' });
-const { classifyBootstrapStorageFailure, buildBootstrapCatalogIntegrity } = await import(
+const { classifyBootstrapStorageFailure, buildBootstrapCatalogIntegrity, buildBootstrapCatalogResponse } = await import(
   'data:text/javascript;base64,' + Buffer.from(code).toString('base64')
 );
 
@@ -63,9 +63,53 @@ test('worker retains auth, Drive and Durable Object ownership; pure policy has n
   assert.match(worker, /await store\.listFolders\(\)/);
   assert.match(worker, /await store\.listMedia\(\)/);
   assert.match(worker, /classifyBootstrapStorageFailure\(error\)/);
-  assert.match(worker, /buildBootstrapCatalogIntegrity\(etag,/);
+  assert.match(worker, /buildBootstrapCatalogResponse\(\{/);
+  assert.match(policy, /catalogIntegrity: buildBootstrapCatalogIntegrity\(etag,/);
   assert.match(worker, /clientHasCurrentCatalogVersion\(request\.headers, etag\)/);
   assert.match(sw, /const PHOTOS = 'hn-cloud-private-photos-v1'/);
   assert.doesNotMatch(policy, /fetch\(|\bindexedDB\b|\bcaches\.|getByName\(|\.storage\.|\.put\(|\.delete\(|localStorage/);
   assert.match(src, /"worker\/bootstrap-catalog\.ts":/);
+});
+
+test('bootstrap response preserves exact JSON shape, reference identity and integrity counts', () => {
+  const etag = '"hn-catalog-2026-11-revision"';
+  const google=Object.freeze({configured:true,callback:'https://example.invalid/api/oauth/google/callback',scope:'https://www.googleapis.com/auth/drive'});
+  const accounts=Object.freeze([{id:'main',email:'test@example.invalid'}]);
+  const folders=Object.freeze([{key:'folder-1',parentKey:null}]);
+  const items=Object.freeze([{key:'photo-1'},{key:'photo-2'}]);
+  const payload=buildBootstrapCatalogResponse(google,accounts,folders,items,etag);
+  assert.deepEqual(Object.keys(payload),['google','accounts','folders','items','catalogIntegrity']);
+  assert.deepEqual(payload.catalogIntegrity,{
+    consistent:true,revision:'2026-11-revision',accounts:1,folders:1,items:2,
+  });
+  assert.strictEqual(payload.google,google);
+  assert.strictEqual(payload.accounts,accounts);
+  assert.strictEqual(payload.folders,folders);
+  assert.strictEqual(payload.items,items);
+  assert.equal(Object.isFrozen(accounts),true);
+  assert.equal(Object.isFrozen(items),true);
+  const empty=buildBootstrapCatalogResponse(
+    {configured:false,callback:'https://example.invalid/api/oauth/google/callback',scope:'drive'},
+    [],[],[],'"hn-catalog-empty"',
+  );
+  assert.deepEqual(empty.catalogIntegrity,{
+    consistent:true,revision:'empty',accounts:0,folders:0,items:0,
+  });
+});
+
+test('bootstrap route retains sole auth gate, conditional 304 and unchanged no-cache response headers', () => {
+  const worker=read('worker/index.ts');
+  const start=worker.indexOf("if (url.pathname === '/api/bootstrap' && request.method === 'GET')");
+  const end=worker.indexOf("if (url.pathname === '/api/opfs/google/status')",start);
+  const flow=worker.slice(start,end);
+  assert.ok(start>0&&end>start);
+  assert.match(worker,/if \(!authenticated\) \{/);
+  assert.match(flow,/const revision = await store\.getCatalogRevision\(\)/);
+  assert.match(flow,/if \(await store\.getCatalogRevision\(\) !== revision\)/);
+  assert.match(flow,/clientHasCurrentCatalogVersion\(request\.headers, etag\)/);
+  assert.match(flow,/status: 304, headers: \{ etag, 'cache-control': 'no-store' \}/);
+  assert.match(flow,/buildBootstrapCatalogResponse\(\{/);
+  assert.match(flow,/'cache-control': 'private, no-cache'/);
+  assert.match(flow,/\}, accounts, folders, items, etag\)/);
+  assert.doesNotMatch(policy,/\bfetch\(|\bindexedDB\b|\bcaches\.|getByName\(|\.storage\.|\.put\(|\.delete\(|localStorage/);
 });
