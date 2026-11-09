@@ -6,7 +6,7 @@ import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogIntegrity, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
-import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection } from './folder-validation';
+import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys } from './folder-validation';
 
 interface StoredGoogleAccount {
   id: string;
@@ -1514,8 +1514,7 @@ export default {
           parentKey?: string | null;
         } | null;
 
-        const name = body?.name?.trim();
-        const parentKey = body?.parentKey?.trim() || null;
+        const { name, parentKey } = normalizeFolderCreateInput(body);
 
         if (!name) {
           return json({ error: 'folder_name_required' }, { status: 400 });
@@ -1563,16 +1562,10 @@ export default {
         return json({ error: 'folder_not_found' }, { status: 404 });
       }
 
-      const hasName = typeof body?.name === 'string';
-      const name = hasName ? (body?.name as string).trim() : existing.name;
+      const { name, parentKey, hasParentKey } = normalizeFolderUpdateInput(body, existing);
       if (!name) {
         return json({ error: 'folder_name_required' }, { status: 400 });
       }
-
-      const hasParentKey = body !== null && Object.prototype.hasOwnProperty.call(body, 'parentKey');
-      const parentKey = hasParentKey
-        ? (typeof body?.parentKey === 'string' ? body.parentKey.trim() || null : null)
-        : existing.parentKey;
 
       const parentError = folderParentChangeError(key, parentKey, folders);
       if (parentError) {
@@ -1630,8 +1623,7 @@ export default {
         orderedKeys?: unknown;
       } | null;
 
-      const sourceKey = typeof body?.sourceKey === 'string' ? body.sourceKey.trim() : '';
-      const targetKey = typeof body?.targetKey === 'string' ? body.targetKey.trim() : '';
+      const { sourceKey, targetKey } = normalizeFolderGroupKeys(body);
 
       if (!sourceKey || !targetKey || sourceKey === targetKey) {
         return json({ error: 'invalid_folder_group' }, { status: 400 });
