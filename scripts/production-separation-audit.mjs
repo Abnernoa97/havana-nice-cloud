@@ -46,6 +46,7 @@ const expected={
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/bootstrap-catalog.ts": "5ab2585ffc81dd9519652871d2ad20d24582109b",
+  "worker/catalog-views.ts": "b162391e2f5d2564e8f2af7e7e8ce857141eb3ac",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
@@ -54,7 +55,7 @@ const expected={
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='93910a89b44a8523b0f7037274703beecc0d485e';
+const approvedWorkerBlob='6c9cee1044863759d0bb12447442a4b0251c8881';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -85,6 +86,16 @@ assert.match(worker, /if \(!driveResponse\.ok\)\s*\{\s*failed\.push\(\{ key, err
 
 // Approved surgical extraction: only read-only bootstrap response policy,
  // never the catalog reads, authentication, Drive, OPFS, or Durable Object writes.
+// Approved read-only catalog visibility/trash projection extraction.
+ // All Durable Object reads, 100-entry orphan repair writes, media deletion,
+ // hidden folders, revision bumps and Drive indexing remain in worker/index.ts.
+const catalogViews=readFileSync(resolve(root,'worker/catalog-views.ts'),'utf8');
+assert.match(worker, /projectVisibleCatalogMedia\(records, validFolderKeys\)/);
+assert.match(worker, /projectTrashedCatalogMedia\(records\)/);
+assert.match(worker, /repairEntries\.slice\(index, index \+ 100\)/);
+assert.match(catalogViews, /export function projectVisibleCatalogMedia/);
+assert.match(catalogViews, /export function projectTrashedCatalogMedia/);
+assert.doesNotMatch(catalogViews, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 const bootstrapPolicy=readFileSync(resolve(root,'worker/bootstrap-catalog.ts'),'utf8');
 assert.match(worker, /classifyBootstrapStorageFailure\(error\)/);
 assert.match(worker, /buildBootstrapCatalogIntegrity\(etag,/);
