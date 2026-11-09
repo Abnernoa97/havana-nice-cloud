@@ -10,6 +10,8 @@ const {
   buildFolderReorderProjection,
   nextFolderSiblingOrder,
   buildFolderGroupProjection,
+  normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys,
+  buildFolderReparentProjection,
 } = await import(
   'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64')
@@ -174,5 +176,92 @@ test('grouping remains in one authenticated route, with no helper-side writes', 
   assert.match(worker,/await store\.registerFolder\(folder\)/);
   assert.match(worker,/await store\.moveMedia\(moveKeys, folder\.key\)/);
   assert.match(worker,/await store\.deleteFolders\(\[folder\.key\]\)/);
+  assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
+});
+
+
+test('folder create, update and group input normalization preserves original acceptance rules', () => {
+  assert.deepEqual(normalizeFolderCreateInput({name:'  Gallery  ',parentKey:'  parent  '}),{
+    name:'Gallery',parentKey:'parent',
+  });
+  assert.deepEqual(normalizeFolderCreateInput({name:'  ',parentKey:'  '}),{
+    name:'',parentKey:null,
+  });
+  assert.deepEqual(normalizeFolderCreateInput(null),{name:undefined,parentKey:null});
+  const prior={name:'Old',parentKey:'parent'};
+  assert.deepEqual(normalizeFolderUpdateInput(null,prior),{
+    name:'Old',hasParentKey:false,parentKey:'parent',
+  });
+  assert.deepEqual(normalizeFolderUpdateInput({name:' New '},prior),{
+    name:'New',hasParentKey:false,parentKey:'parent',
+  });
+  assert.deepEqual(normalizeFolderUpdateInput({parentKey:null},prior),{
+    name:'Old',hasParentKey:true,parentKey:null,
+  });
+  assert.deepEqual(normalizeFolderUpdateInput({parentKey:''},prior),{
+    name:'Old',hasParentKey:true,parentKey:null,
+  });
+  assert.deepEqual(normalizeFolderUpdateInput({name:42,parentKey:7},prior),{
+    name:'Old',hasParentKey:true,parentKey:null,
+  });
+  assert.deepEqual(normalizeFolderGroupKeys({sourceKey:' A ',targetKey:' B '}),{
+    sourceKey:'A',targetKey:'B',
+  });
+  assert.deepEqual(normalizeFolderGroupKeys({sourceKey:3,targetKey:null}),{
+    sourceKey:'',targetKey:'',
+  });
+  assert.deepEqual(prior,{name:'Old',parentKey:'parent'});
+});
+
+test('reparenting prepares sorted target siblings and update only, never writing storage', () => {
+  const one={...folder('one','old',4),name:'before',manualParent:false};
+  const later={...folder('later','dest',20),name:'after'};
+  const sooner={...folder('sooner','dest',5),name:'after'};
+  const other=folder('unaffected','old',8);
+  const catalog=[one,later,sooner,other];
+  const snapshot=JSON.stringify(catalog);
+  const r=buildFolderReparentProjection(one,'renamed','dest',true,catalog,
+    (a,b)=>a.sortOrder-b.sortOrder);
+  assert.equal(r.parentChanged,true);
+  assert.deepEqual(r.updated,{...one,name:'renamed',parentKey:'dest',manualParent:true,sortOrder:2});
+  assert.deepEqual(r.updates,[
+    {...sooner,sortOrder:0},
+    {...later,sortOrder:1},
+    r.updated,
+  ]);
+  assert.equal(JSON.stringify(catalog),snapshot);
+});
+
+test('rename without moving keeps original manualParent and emits one update', () => {
+  const orig={...folder('one','old',9),manualParent:false};
+  const catalog=[orig,folder('two','old',12)];
+  for (const hasParentKey of [false,true]) {
+    const r=buildFolderReparentProjection(orig,'new','old',hasParentKey,catalog,
+      (a,b)=>a.sortOrder-b.sortOrder);
+    assert.equal(r.parentChanged,false);
+    assert.deepEqual(r.updated,{...orig,name:'new',parentKey:'old'});
+    assert.deepEqual(r.updates,[r.updated]);
+  }
+  const r=buildFolderReparentProjection(orig,'new',null,true,catalog,
+    (a,b)=>a.sortOrder-b.sortOrder);
+  assert.equal(r.parentChanged,true);
+  assert.equal(r.updated.parentKey,null);
+  assert.equal(r.updated.manualParent,true);
+  assert.equal(r.updated.sortOrder,0);
+  assert.deepEqual(r.updates,[r.updated]);
+});
+
+test('authenticated worker owns both reparent mutation routes and all write operations', () => {
+  const worker=read('worker/index.ts');
+  assert.match(worker,/normalizeFolderCreateInput\(body\)/);
+  assert.match(worker,/normalizeFolderUpdateInput\(body, existing\)/);
+  assert.match(worker,/normalizeFolderGroupKeys\(body\)/);
+  assert.match(worker,/buildFolderReparentProjection\(/);
+  assert.match(worker,/if \(parentChanged\) \{\s*await store\.updateFolders\(updates\)/);
+  assert.match(worker,/else \{\s*await store\.updateFolder\(updated\)/);
+  assert.match(worker,/return json\(\{ folder: updated \}\)/);
+  assert.match(worker,/await store\.registerFolder\(record\)/);
+  assert.match(worker,/await store\.updateFolders\(grouping\.updates\)/);
+  assert.match(worker,/await store\.deleteFolders\(\[\.\.\.deleteKeys\]\)/);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
 });
