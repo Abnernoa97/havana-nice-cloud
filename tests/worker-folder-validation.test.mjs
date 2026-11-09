@@ -92,7 +92,7 @@ test('new folders and media-group folders share the same legacy sibling-order ru
     folder('first', 'parent', -4),
     folder('second', 'parent', 12),
     folder('unrelated', null, 90),
-    folder('missing', 'no-numbers', undefined),
+    { ...folder('missing', 'no-numbers'), sortOrder: undefined },
     folder('invalid', 'no-numbers', NaN),
   ];
   const before = JSON.stringify(folders);
