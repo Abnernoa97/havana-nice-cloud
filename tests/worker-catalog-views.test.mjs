@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const source = read('worker/catalog-views.ts');
-const { projectVisibleCatalogMedia, projectTrashedCatalogMedia } = await import(
+const { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries } = await import(
   'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64')
 );
@@ -40,10 +40,9 @@ test('repair proposal retains insertion-order and last-wins behavior of duplicat
     media('same','another-old-local','2026-11-08T09:00:00Z'),
   ];
   const result=projectVisibleCatalogMedia(items,new Set());
-  const repairEntries={};
-  for(const repaired of result.repairRecords)repairEntries['media:'+repaired.key]=repaired;
-  assert.deepEqual(Object.keys(repairEntries),['media:same']);
-  assert.equal(repairEntries['media:same'].uploadedAt,'2026-11-08T09:00:00Z');
+  const repairEntries=projectCatalogRepairEntries(result.repairRecords,'media:');
+  assert.deepEqual(repairEntries.map(([key])=>key),['media:same']);
+  assert.equal(repairEntries[0][1].uploadedAt,'2026-11-08T09:00:00Z');
   assert.deepEqual(result.visible.map(x=>x.uploadedAt),[
     '2026-11-08T09:00:00Z','2026-11-08T08:00:00Z',
   ]);
@@ -85,10 +84,38 @@ test('Durable Object still owns all reads, batches, catalog revision and persist
   assert.match(section,/this\.ctx\.storage\.list\(\{ prefix: MEDIA_PREFIX \}\)/);
   assert.match(section,/this\.ctx\.storage\.list\(\{ prefix: FOLDER_PREFIX \}\)/);
   assert.match(section,/projectVisibleCatalogMedia\(records, validFolderKeys\)/);
-  assert.match(section,/repairs\[\x60\$\{MEDIA_PREFIX\}\$\{repaired\.key\}\x60\] = repaired/);
+  assert.match(section,/projectCatalogRepairEntries\(repairRecords, MEDIA_PREFIX\)/);
   assert.match(section,/repairEntries\.slice\(index, index \+ 100\)/);
   assert.match(section,/await this\.catalogChanged\(\)/);
   assert.match(section,/projectTrashedCatalogMedia\(records\)/);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
   assert.match(worker,/if \(!authenticated\) \{/);
+});
+
+
+test('repair write projection preserves duplicate keys and legacy insertion order', () => {
+  const records=[
+    {key:'first',folderKey:null,uploadedAt:'2026-11-01'},
+    {key:'second',folderKey:null,uploadedAt:'2026-11-02'},
+    {key:'first',folderKey:null,uploadedAt:'2026-11-03'},
+  ];
+  const before=JSON.stringify(records);
+  const entries=projectCatalogRepairEntries(records,'media:');
+  assert.deepEqual(entries.map(([key])=>key),['media:first','media:second']);
+  assert.strictEqual(entries[0][1],records[2],'latest duplicate wins');
+  assert.strictEqual(entries[1][1],records[1],'untouched object identity');
+  assert.equal(JSON.stringify(records),before);
+  assert.deepEqual(projectCatalogRepairEntries([],'media:'),[]);
+});
+
+test('over 200 orphan repairs preserve exact 100-entry batching without lost records', () => {
+  const records=Array.from({length:205},(_,i)=>({key:'id-'+i,folderKey:null}));
+  const entries=projectCatalogRepairEntries(records,'media:');
+  const batches=[];
+  for(let index=0;index<entries.length;index+=100) {
+    batches.push(Object.fromEntries(entries.slice(index,index+100)));
+  }
+  assert.deepEqual(batches.map(b=>Object.keys(b).length),[100,100,5]);
+  assert.equal(Object.keys(Object.assign({},...batches)).length,205);
+  assert.strictEqual(batches[2]['media:id-204'],records[204]);
 });

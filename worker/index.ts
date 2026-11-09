@@ -8,7 +8,7 @@ import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from '
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
-import { projectVisibleCatalogMedia, projectTrashedCatalogMedia } from './catalog-views';
+import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries } from './catalog-views';
 
 interface StoredGoogleAccount {
   id: string;
@@ -332,14 +332,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
     );
     const records = Array.from(mediaEntries.values()).map((value) => value as MediaRecord);
     const { visible, repairRecords } = projectVisibleCatalogMedia(records, validFolderKeys);
-    const repairs: Record<string, MediaRecord> = {};
-    for (const repaired of repairRecords) {
-      repairs[`${MEDIA_PREFIX}${repaired.key}`] = repaired;
-    }
+    // Only pure write-set projection is delegated; this Durable Object remains
+    // responsible for catalog reads, writes and revision tracking.
+    const repairEntries = projectCatalogRepairEntries(repairRecords, MEDIA_PREFIX);
 
     // Durable Object bulk put accepts at most 128 entries. A large group
     // of orphaned album records must never make the entire catalog return 500.
-    const repairEntries = Object.entries(repairs);
     for (let index = 0; index < repairEntries.length; index += 100) {
       await this.ctx.storage.put(Object.fromEntries(repairEntries.slice(index, index + 100)));
     }

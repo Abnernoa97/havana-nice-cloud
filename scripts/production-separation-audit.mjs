@@ -46,7 +46,7 @@ const expected={
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/bootstrap-catalog.ts": "dc848147967ea5f031279831c0997efab0e31a62",
-  "worker/catalog-views.ts": "b162391e2f5d2564e8f2af7e7e8ce857141eb3ac",
+  "worker/catalog-views.ts": "8dedbce20fb3ac8770d172da02d8905371a8fe5f",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
@@ -55,7 +55,7 @@ const expected={
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='b45781321fb2026c167b3088716df186c8a60c0a';
+const approvedWorkerBlob='053d3ed7dcd5de9b669d6320de98c0fe7839f8a8';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -92,9 +92,11 @@ assert.match(worker, /if \(!driveResponse\.ok\)\s*\{\s*failed\.push\(\{ key, err
 const catalogViews=readFileSync(resolve(root,'worker/catalog-views.ts'),'utf8');
 assert.match(worker, /projectVisibleCatalogMedia\(records, validFolderKeys\)/);
 assert.match(worker, /projectTrashedCatalogMedia\(records\)/);
+assert.match(worker, /projectCatalogRepairEntries\(repairRecords, MEDIA_PREFIX\)/);
 assert.match(worker, /repairEntries\.slice\(index, index \+ 100\)/);
 assert.match(catalogViews, /export function projectVisibleCatalogMedia/);
 assert.match(catalogViews, /export function projectTrashedCatalogMedia/);
+assert.match(catalogViews, /export function projectCatalogRepairEntries/);
 assert.doesNotMatch(catalogViews, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 const bootstrapPolicy=readFileSync(resolve(root,'worker/bootstrap-catalog.ts'),'utf8');
 assert.match(worker, /classifyBootstrapStorageFailure\(error\)/);

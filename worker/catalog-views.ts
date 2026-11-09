@@ -49,3 +49,20 @@ export function projectTrashedCatalogMedia<T extends CatalogMediaViewRecord>(
     .filter((item) => Boolean(item.trashedAt))
     .sort((a, b) => (b.trashedAt ?? '').localeCompare(a.trashedAt ?? ''));
 }
+
+/**
+ * Prepare the original media-prefix-keyed repair write set without touching
+ * storage or mutating catalog records. Duplicate media keys retain the
+ * original last-value-wins semantics and first-key insertion order.
+ * The Durable Object alone owns 100-entry write batches and revision updates.
+ */
+export function projectCatalogRepairEntries<T extends { key: string }>(
+  repairRecords: readonly T[],
+  mediaPrefix: string,
+): Array<[string, T]> {
+  const repairs: Record<string, T> = {};
+  for (const repaired of repairRecords) {
+    repairs[`${mediaPrefix}${repaired.key}`] = repaired;
+  }
+  return Object.entries(repairs);
+}
