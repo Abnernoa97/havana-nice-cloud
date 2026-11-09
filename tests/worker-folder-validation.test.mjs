@@ -12,6 +12,7 @@ const {
   buildFolderGroupProjection,
   normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys,
   buildFolderReparentProjection,
+  compareFolderDisplayOrder,
 } = await import(
   'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64')
@@ -264,4 +265,36 @@ test('authenticated worker owns both reparent mutation routes and all write oper
   assert.match(worker,/await store\.updateFolders\(grouping\.updates\)/);
   assert.match(worker,/await store\.deleteFolders\(\[\.\.\.deleteKeys\]\)/);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
+});
+
+test('canonical folder comparator preserves finite order, missing-order and name tie rules', () => {
+  const originals = [
+    {key:'later',name:'Zeta',sortOrder:9},
+    {key:'unranked-z',name:'Zebra',sortOrder:undefined},
+    {key:'first',name:'Alpha',sortOrder:0},
+    {key:'unranked-a',name:'Alpha',sortOrder:NaN},
+    {key:'same-order-b',name:'Bravo',sortOrder:3},
+    {key:'same-order-a',name:'Alpha',sortOrder:3},
+    {key:'infinite',name:'Zero',sortOrder:Infinity},
+  ];
+  const state=JSON.stringify(originals);
+  const ordered=[...originals].sort(compareFolderDisplayOrder);
+  assert.deepEqual(ordered.map(v=>v.key),[
+    'first','same-order-a','same-order-b','later',
+    'unranked-a','unranked-z','infinite',
+  ]);
+  assert.equal(JSON.stringify(originals),state);
+  assert.equal(compareFolderDisplayOrder({name:'z',sortOrder:4},{name:'a',sortOrder:4}),
+    'z'.localeCompare('a'));
+});
+
+test('the Durable Object and every folder route reuse the same pure display comparator', () => {
+  const worker=read('worker/index.ts');
+  assert.match(worker,/import \{[^\n]+compareFolderDisplayOrder \} from '\.\/folder-validation'/);
+  assert.equal((worker.match(/function compareFolderDisplayOrder/g)||[]).length,0);
+  assert.equal((worker.match(/compareFolderDisplayOrder/g)||[]).length,4);
+  assert.match(worker,/parentCompare \|\| compareFolderDisplayOrder\(a, b\)/);
+  assert.match(worker,/buildFolderGroupProjection\([\s\S]*?wrapperDraft, compareFolderDisplayOrder/);
+  assert.match(worker,/buildFolderReparentProjection\([\s\S]*?folders, compareFolderDisplayOrder/);
+  assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 });
