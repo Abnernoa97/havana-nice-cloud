@@ -7,6 +7,7 @@ import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditio
 import { buildBootstrapCatalogIntegrity, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection } from './folder-validation';
+import { normalizeMediaGroupRequest, normalizeMediaMoveRequest } from './media-selection';
 
 interface StoredGoogleAccount {
   id: string;
@@ -2051,16 +2052,11 @@ export default {
         targetKey?: unknown;
       } | null;
 
-      const keys = Array.isArray(body?.keys)
-        ? [...new Set(body.keys.filter(
-            (key): key is string => typeof key === 'string' && key.trim().length > 0,
-          ))]
-        : [];
-      const targetKey = typeof body?.targetKey === 'string' ? body.targetKey.trim() : '';
-
-      if (!keys.length || keys.length > 500 || !targetKey || keys.includes(targetKey)) {
+      const parsed = normalizeMediaGroupRequest(body);
+      if (!parsed) {
         return json({ error: 'invalid_media_group' }, { status: 400 });
       }
+      const { keys, targetKey } = parsed;
 
       const store = googleStore(env);
       const sourceItems = (await Promise.all(keys.map((key) => store.getMedia(key))))
@@ -2106,19 +2102,11 @@ export default {
         folderKey?: unknown;
       } | null;
 
-      const keys = Array.isArray(body?.keys)
-        ? body.keys.filter((key): key is string => typeof key === 'string' && key.trim().length > 0)
-        : [];
-      const folderKey =
-        body?.folderKey === null || body?.folderKey === undefined
-          ? null
-          : typeof body.folderKey === 'string'
-            ? body.folderKey.trim() || null
-            : null;
-
-      if (!keys.length || keys.length > 500) {
+      const parsed = normalizeMediaMoveRequest(body);
+      if (!parsed) {
         return json({ error: 'invalid_media_selection' }, { status: 400 });
       }
+      const { keys, folderKey } = parsed;
 
       const store = googleStore(env);
 
