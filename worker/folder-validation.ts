@@ -231,3 +231,16 @@ export function compareFolderDisplayOrder(
 
   return a.name.localeCompare(b.name);
 }
+
+/** The catalog's original parent-first folder ordering, read-only.
+ * The Durable Object still owns SQLite reads; no folder fields are normalized.
+ * Use the same comparator as grouping/reparenting (legacy locale semantics).
+ */
+export function projectSortedCatalogFolders<T extends FolderHierarchyRecord & {
+  name: string; sortOrder?: number;
+}>(folders: readonly T[]): T[] {
+  return [...folders].sort((a, b) => {
+    const parentCompare = (a.parentKey ?? '').localeCompare(b.parentKey ?? '');
+    return parentCompare || compareFolderDisplayOrder(a, b);
+  });
+}

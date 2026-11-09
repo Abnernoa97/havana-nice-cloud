@@ -6,7 +6,7 @@ import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
-import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, compareFolderDisplayOrder } from './folder-validation';
+import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
 import { projectVisibleCatalogMedia, projectTrashedCatalogMedia } from './catalog-views';
 
@@ -261,12 +261,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async listFolders(): Promise<FolderRecord[]> {
     const entries = await this.ctx.storage.list({ prefix: FOLDER_PREFIX });
 
-    return Array.from(entries.values())
-      .map((value) => value as FolderRecord)
-      .sort((a, b) => {
-        const parentCompare = (a.parentKey ?? '').localeCompare(b.parentKey ?? '');
-        return parentCompare || compareFolderDisplayOrder(a, b);
-      });
+    return projectSortedCatalogFolders(
+      Array.from(entries.values()).map((value) => value as FolderRecord),
+    );
   }
 
   async registerMedia(record: MediaRecord): Promise<void> {

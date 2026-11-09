@@ -50,12 +50,12 @@ const expected={
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
-  "worker/folder-validation.ts": "e830db4c11dd2bd5ebac129edefc3f80f74e84c6",
+  "worker/folder-validation.ts": "8e26c6106c197e666081d0e4fb440b22a9477970",
   "worker/media-selection.ts": "ed2df373a41a2214ab91ec64040a1bf1c1eb9010",
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='8caf06e01d8dd5145bf6c06e570114747ccbd169';
+const approvedWorkerBlob='b45781321fb2026c167b3088716df186c8a60c0a';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -140,6 +140,10 @@ assert.match(folderPolicy, /export function buildFolderReparentProjection/);
 assert.match(worker, /compareFolderDisplayOrder\(a, b\)/);
 assert.doesNotMatch(worker, /function compareFolderDisplayOrder/);
 assert.match(folderPolicy, /export function compareFolderDisplayOrder\(/);
+// Approved catalog-only ordering projection. The Durable Object still owns
+// folder reads and persistence; exact parent-first/locale sort stays unchanged.
+assert.match(worker, /return projectSortedCatalogFolders\(/);
+assert.match(folderPolicy, /export function projectSortedCatalogFolders/);
 assert.doesNotMatch(folderPolicy, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 // Approved pure media selection normalization for existing group/move APIs.
  // Exact media reads, authorized writes, rollback on failed media grouping,

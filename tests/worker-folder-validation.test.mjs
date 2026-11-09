@@ -12,7 +12,7 @@ const {
   buildFolderGroupProjection,
   normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys,
   buildFolderReparentProjection,
-  compareFolderDisplayOrder,
+  compareFolderDisplayOrder, projectSortedCatalogFolders,
 } = await import(
   'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64')
@@ -292,9 +292,46 @@ test('the Durable Object and every folder route reuse the same pure display comp
   const worker=read('worker/index.ts');
   assert.match(worker,/import \{[^\n]+compareFolderDisplayOrder \} from '\.\/folder-validation'/);
   assert.equal((worker.match(/function compareFolderDisplayOrder/g)||[]).length,0);
-  assert.equal((worker.match(/compareFolderDisplayOrder/g)||[]).length,4);
-  assert.match(worker,/parentCompare \|\| compareFolderDisplayOrder\(a, b\)/);
+  assert.equal((worker.match(/compareFolderDisplayOrder/g)||[]).length,3);
+  assert.match(worker,/return projectSortedCatalogFolders\(/);
   assert.match(worker,/buildFolderGroupProjection\([\s\S]*?wrapperDraft, compareFolderDisplayOrder/);
   assert.match(worker,/buildFolderReparentProjection\([\s\S]*?folders, compareFolderDisplayOrder/);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
+});
+
+test('catalog folders retain exact parent-first and locale-sensitive legacy order', () => {
+  const catalog = [
+    {...folder('child-z','parent',3),name:'Zeta'},
+    {...folder('root-b',null,2),name:'Beta'},
+    {...folder('unranked','parent'),name:'Zulu',sortOrder:undefined},
+    {...folder('child-a','parent',3),name:'Alpha'},
+    {...folder('root-a',null,1),name:'Alpha'},
+    {...folder('other','secondary',1),name:'Other'},
+    {...folder('infinite','parent'),name:'Middle',sortOrder:Infinity},
+  ];
+  const original=JSON.stringify(catalog);
+  // This is the prior Durable Object sort, deliberately reproduced verbatim.
+  const legacy=[...catalog].sort((a,b)=>{
+    const parentCompare=(a.parentKey??'').localeCompare(b.parentKey??'');
+    return parentCompare || compareFolderDisplayOrder(a,b);
+  });
+  const ordered=projectSortedCatalogFolders(catalog);
+  assert.deepEqual(ordered,legacy);
+  assert.deepEqual(ordered.map(x=>x.key),[
+    'root-a','root-b','child-a','child-z','infinite','unranked','other',
+  ]);
+  assert.notStrictEqual(ordered,catalog,'projection returns a new array');
+  assert.equal(JSON.stringify(catalog),original,'stored records and original order are untouched');
+  assert.deepEqual(projectSortedCatalogFolders([]),[]);
+});
+
+test('catalog folder projection preserves stable ties and original record references', () => {
+  const records=[
+    {...folder('first','same',5),name:'Identical'},
+    {...folder('second','same',5),name:'Identical'},
+    {...folder('third','same',5),name:'Identical'},
+  ];
+  const out=projectSortedCatalogFolders(records);
+  assert.deepEqual(out.map(x=>x.key),['first','second','third']);
+  for(let i=0;i<records.length;i++)assert.strictEqual(out[i],records[i]);
 });
