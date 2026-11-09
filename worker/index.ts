@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
+import { projectPublicGoogleAccounts, projectSortedStoredGoogleAccounts } from './account-views';
 import { DriveRunSnapshotCache } from './drive-run-cache';
 import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
@@ -179,18 +180,15 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async listGoogleAccounts(): Promise<PublicGoogleAccount[]> {
     const entries = await this.ctx.storage.list({ prefix: ACCOUNT_PREFIX });
 
-    return Array.from(entries.values())
-      .map((value) => value as StoredGoogleAccount)
-      .map(({ refreshToken: _refreshToken, ...account }) => account)
-      .sort((a, b) => a.email.localeCompare(b.email));
+    const records = Array.from(entries.values()).map((value) => value as StoredGoogleAccount);
+    return projectPublicGoogleAccounts(records);
   }
 
   async listStoredGoogleAccounts(): Promise<StoredGoogleAccount[]> {
     const entries = await this.ctx.storage.list({ prefix: ACCOUNT_PREFIX });
 
-    return Array.from(entries.values())
-      .map((value) => value as StoredGoogleAccount)
-      .sort((a, b) => a.email.localeCompare(b.email));
+    const records = Array.from(entries.values()).map((value) => value as StoredGoogleAccount);
+    return projectSortedStoredGoogleAccounts(records);
   }
 
   async getStoredGoogleAccount(id: string): Promise<StoredGoogleAccount | null> {

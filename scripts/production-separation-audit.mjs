@@ -45,6 +45,7 @@ const expected={
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
+  "worker/account-views.ts": "dc2174cec0f5f038a6246b54e8bca442b2bceef7",
   "worker/bootstrap-catalog.ts": "dc848147967ea5f031279831c0997efab0e31a62",
   "worker/catalog-views.ts": "ad266addfd574a5202b75833d0c36cf4311a6e5b",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
@@ -55,7 +56,7 @@ const expected={
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='35ffc167968b053200090e4025d84c9c00ae3d7f';
+const approvedWorkerBlob='fb4e5930c9a47a1890700f6e89f0b1101da1abaf';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -90,6 +91,15 @@ assert.match(worker, /if \(!driveResponse\.ok\)\s*\{\s*failed\.push\(\{ key, err
  // All Durable Object reads, 100-entry orphan repair writes, media deletion,
  // hidden folders, revision bumps and Drive indexing remain in worker/index.ts.
 const catalogViews=readFileSync(resolve(root,'worker/catalog-views.ts'),'utf8');
+// Account list projection is read-only. Public responses must never include
+// Google refresh tokens; internal list retains the original records and order.
+const accountViews=readFileSync(resolve(root,'worker/account-views.ts'),'utf8');
+assert.match(worker, /return projectPublicGoogleAccounts\(records\)/);
+assert.match(worker, /return projectSortedStoredGoogleAccounts\(records\)/);
+assert.match(accountViews, /export function projectPublicGoogleAccounts/);
+assert.match(accountViews, /export function projectSortedStoredGoogleAccounts/);
+assert.match(accountViews, /\{ refreshToken: _refreshToken, \.\.\.account \}/);
+assert.doesNotMatch(accountViews, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 assert.match(worker, /projectVisibleCatalogMedia\(records, validFolderKeys\)/);
 assert.match(worker, /projectTrashedCatalogMedia\(records\)/);
 assert.match(worker, /projectCatalogRepairEntries\(repairRecords, MEDIA_PREFIX\)/);
