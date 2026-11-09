@@ -140,8 +140,10 @@ test('backend verifies revision twice and attests completed list reads', () => {
   assert.match(flow,/const revision = await store\.getCatalogRevision\(\)/);
   assert.match(flow,/await store\.getCatalogRevision\(\) !== revision/);
   assert.match(flow,/bootstrap_catalog_changed_during_read/);
-  assert.match(flow,/catalogIntegrity: \{/);
-  assert.match(flow,/consistent: true/);
+  const policy = readFileSync(new URL('../worker/bootstrap-catalog.ts',import.meta.url),'utf8');
+  assert.match(flow,/catalogIntegrity: buildBootstrapCatalogIntegrity\(etag,/);
+  assert.match(policy,/consistent: true as const/);
+  assert.match(policy,/revision: etag\.slice\('"hn-catalog-'\.length, -1\)/);
 });
 
 test('catalog refresh has one online source and no stitched legacy snapshots', () => {
