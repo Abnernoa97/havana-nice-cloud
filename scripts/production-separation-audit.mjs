@@ -50,10 +50,11 @@ const expected={
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
   "worker/folder-validation.ts": "2605a557273586b5db7ef244e70be2a5a4627f22",
+  "worker/media-selection.ts": "bdf0422609dd2df01d98f8efa0d89e10ed4045d5",
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='de90654d75f33d270ad4292e827fae883bc47c89';
+const approvedWorkerBlob='e39352453cc0ce1e8bd18ad0ac5b59fcac077400';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -124,6 +125,17 @@ assert.match(folderPolicy, /export function normalizeFolderUpdateInput\(/);
 assert.match(folderPolicy, /export function normalizeFolderGroupKeys\(/);
 assert.match(folderPolicy, /export function buildFolderReparentProjection/);
 assert.doesNotMatch(folderPolicy, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
+// Approved pure media selection normalization for existing group/move APIs.
+ // Exact media reads, authorized writes, rollback on failed media grouping,
+ // trash and all offline/cache/OPFS code remain in their current owners.
+const mediaSelection=readFileSync(resolve(root,'worker/media-selection.ts'),'utf8');
+assert.match(worker, /normalizeMediaGroupRequest\(body\)/);
+assert.match(worker, /normalizeMediaMoveRequest\(body\)/);
+assert.match(worker, /await store\.moveMedia\(keys, folderKey\)/);
+assert.match(worker, /await store\.moveMedia\(moveKeys, folder\.key\)/);
+assert.match(mediaSelection, /export function normalizeMediaGroupRequest/);
+assert.match(mediaSelection, /export function normalizeMediaMoveRequest/);
+assert.doesNotMatch(mediaSelection, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 assert.equal(worker.split("from '../src/services/catalog-conditional-version'").length,2,
   'Catalog contract must still have one canonical shared import');
 for(const retired of ['/api/havana-nice-app/status','getHavanaNiceAppStatus',
