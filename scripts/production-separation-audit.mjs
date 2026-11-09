@@ -49,12 +49,12 @@ const expected={
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
-  "worker/folder-validation.ts": "2605a557273586b5db7ef244e70be2a5a4627f22",
+  "worker/folder-validation.ts": "e830db4c11dd2bd5ebac129edefc3f80f74e84c6",
   "worker/media-selection.ts": "ed2df373a41a2214ab91ec64040a1bf1c1eb9010",
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='9a1cac83618438219ab9ffda1fc29a9f6b5e712e';
+const approvedWorkerBlob='93910a89b44a8523b0f7037274703beecc0d485e';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -124,6 +124,9 @@ assert.match(folderPolicy, /export function normalizeFolderCreateInput\(/);
 assert.match(folderPolicy, /export function normalizeFolderUpdateInput\(/);
 assert.match(folderPolicy, /export function normalizeFolderGroupKeys\(/);
 assert.match(folderPolicy, /export function buildFolderReparentProjection/);
+assert.match(worker, /compareFolderDisplayOrder\(a, b\)/);
+assert.doesNotMatch(worker, /function compareFolderDisplayOrder/);
+assert.match(folderPolicy, /export function compareFolderDisplayOrder\(/);
 assert.doesNotMatch(folderPolicy, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 // Approved pure media selection normalization for existing group/move APIs.
  // Exact media reads, authorized writes, rollback on failed media grouping,
