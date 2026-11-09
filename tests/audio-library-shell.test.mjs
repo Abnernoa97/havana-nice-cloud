@@ -14,10 +14,11 @@ test('AUDIO is one isolated screen without requests, storage or playback', () =>
   assert.match(screen,/onBack: \(\) => void/);
   assert.match(screen,/aria-label="Biblioteca de audio"/);
   assert.match(screen,/aria-label="Volver a la galería"/);
-  assert.match(screen,/from ['"]\.\.\/\.\.\/styles\/audio\/library\.css['"]/);
+  assert.ok(screen.includes("import '../../styles/audio/library.css';"));
   assert.doesNotMatch(screen,/\bfetch\(|\bXMLHttpRequest\b|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\.|\bOPFS\b|<audio\b|<input\b|<video\b|\.put\(|\.delete\(/);
   assert.match(css,/\.hnAudioLibrary/);
-  assert.doesNotMatch(css,/(^|\n)\s*\.(?:bottomDock|mediaCarousel|viewerImage|contentCollection|albumCover)\b/);
+  assert.match(css,/\.bottomDock\.hnAudioDock/);
+  assert.doesNotMatch(css,/(^|\n)\s*\.(?:mediaCarousel|viewerImage|contentCollection|albumCover)\b/);
 });
 
 test('one dock button enters AUDIO without a new popstate listener', () => {
@@ -55,8 +56,11 @@ test('Android/PWA Back preserves AUDIO history and folders clear it', () => {
 
 test('AUDIO layout leaves original photo/video gallery code and CSS bootstrap intact', () => {
   const dockCss=read('src/styles/gallery/unified-library.css');
-  assert.match(dockCss,/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 84px minmax\(0, 1fr\)/);
-  assert.match(dockCss,/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 78px minmax\(0, 1fr\)/);
+  assert.match(dockCss,/grid-template-columns: 1fr 84px 1fr;/);
+  assert.match(dockCss,/grid-template-columns: 1fr 78px 1fr;/);
+  const newCss=read('src/styles/audio/library.css');
+  assert.match(newCss,/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 84px minmax\(0, 1fr\)/);
+  assert.match(newCss,/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 78px minmax\(0, 1fr\)/);
   const app=read('src/app/App.tsx');
   assert.match(app,/from '\.\.\/features\/audio\/AudioLibraryScreen';/);
   assert.match(app,/showAudioLibrary && \(/);

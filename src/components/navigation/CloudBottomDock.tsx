@@ -9,7 +9,7 @@ export default function CloudBottomDock({
   onAi: () => void;
 }) {
   return (
-    <nav className="bottomDock" aria-label="Navegación principal">
+    <nav className="bottomDock hnAudioDock" aria-label="Navegación principal">
       <button className="dockItem" onClick={onProfile} aria-label="Perfil y almacenamiento">
         <span className="dockIcon" aria-hidden="true">○</span>
         <small>PERFIL</small>
