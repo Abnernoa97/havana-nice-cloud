@@ -148,3 +148,36 @@ export function buildFolderGroupProjection<T extends FolderHierarchyRecord & {
     children: [sourceUpdated, targetUpdated] as const,
   };
 }
+
+/** Keep request normalization consistent with the existing folder routes.
+ * Parsing is purely in-memory; the route still owns status codes and reads.
+ */
+export function normalizeFolderCreateInput(
+  body: { name?: string; parentKey?: string | null } | null,
+) {
+  return {
+    name: body?.name?.trim(),
+    parentKey: body?.parentKey?.trim() || null,
+  };
+}
+
+export function normalizeFolderUpdateInput(
+  body: { name?: unknown; parentKey?: unknown } | null,
+  existing: { name: string; parentKey: string | null },
+) {
+  const hasName = typeof body?.name === 'string';
+  const name = hasName ? (body?.name as string).trim() : existing.name;
+  const hasParentKey = body !== null && Object.prototype.hasOwnProperty.call(body, 'parentKey');
+  const parentKey = hasParentKey
+    ? (typeof body?.parentKey === 'string' ? body.parentKey.trim() || null : null)
+    : existing.parentKey;
+  return { name, hasParentKey, parentKey };
+}
+
+export function normalizeFolderGroupKeys(
+  body: { sourceKey?: unknown; targetKey?: unknown } | null,
+) {
+  const sourceKey = typeof body?.sourceKey === 'string' ? body.sourceKey.trim() : '';
+  const targetKey = typeof body?.targetKey === 'string' ? body.targetKey.trim() : '';
+  return { sourceKey, targetKey };
+}
