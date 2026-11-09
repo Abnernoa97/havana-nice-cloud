@@ -110,3 +110,105 @@ export function buildExactDuplicateCatalogProjection(
     reclaimableBytes: groups.reduce((sum, group) => sum + group.reclaimableBytes, 0),
   };
 }
+
+/**
+ * Upload preflight compares normalized name, size and MIME type to avoid
+ * uploading an apparently repeated file. This is intentionally NOT the exact
+ * Drive-checksum detector above and must never authorize deletion.
+ */
+export interface DuplicateUploadCheckFile {
+  index: number;
+  name: string;
+  size: number;
+  type: string;
+}
+
+export interface DuplicateUploadCloudCandidate {
+  key: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  folderKey: string | null;
+}
+
+/** Preserves the existing 500-file cap, original index, and 400 validation. */
+export function normalizeDuplicateUploadCheck(
+  body: { files?: unknown } | null,
+): DuplicateUploadCheckFile[] | null {
+  const files = Array.isArray(body?.files)
+    ? body.files.slice(0, 500).map((file, index) => ({
+        index,
+        name: typeof file?.name === 'string' ? file.name.trim() : '',
+        size: Number(file?.size ?? 0),
+        type: typeof file?.type === 'string' && file.type.trim()
+          ? file.type.trim()
+          : 'application/octet-stream',
+      }))
+    : [];
+
+  if (
+    !files.length ||
+    files.some((file) => !file.name || !Number.isFinite(file.size) || file.size <= 0)
+  ) {
+    return null;
+  }
+
+  return files;
+}
+
+export function buildDuplicateUploadCheckProjection(
+  files: readonly DuplicateUploadCheckFile[],
+  existing: readonly DuplicateUploadCloudCandidate[],
+) {
+  const normalizeName = (value: string) => value.trim().normalize('NFC').toLocaleLowerCase();
+  const signature = (name: string, size: number, type: string) =>
+    `${normalizeName(name)}\u0000${size}\u0000${type.toLocaleLowerCase()}`;
+
+  // The server route still owns the authorized, non-trashed catalog read.
+  // Preserve the first catalog match if legacy entries share a signature.
+  const bySignature = new Map<string, DuplicateUploadCloudCandidate>();
+  existing.forEach((item) => {
+    const key = signature(item.name, item.size, item.mimeType || 'application/octet-stream');
+    if (!bySignature.has(key)) bySignature.set(key, item);
+  });
+
+  const seenBatch = new Map<string, number>();
+  const duplicates: Array<{
+    index: number;
+    source: 'cloud' | 'batch';
+    existingKey?: string;
+    existingName?: string;
+    existingFolderKey?: string | null;
+    duplicateOfIndex?: number;
+  }> = [];
+
+  files.forEach((file) => {
+    const key = signature(file.name, file.size, file.type);
+    const existingItem = bySignature.get(key);
+
+    if (existingItem) {
+      duplicates.push({
+        index: file.index,
+        source: 'cloud',
+        existingKey: existingItem.key,
+        existingName: existingItem.name,
+        existingFolderKey: existingItem.folderKey ?? null,
+      });
+      return;
+    }
+
+    const earlierIndex = seenBatch.get(key);
+    if (earlierIndex !== undefined) {
+      duplicates.push({
+        index: file.index,
+        source: 'batch',
+        duplicateOfIndex: earlierIndex,
+      });
+      return;
+    }
+
+    seenBatch.set(key, file.index);
+  });
+
+  return { duplicates, checked: files.length };
+}
