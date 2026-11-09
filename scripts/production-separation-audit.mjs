@@ -137,7 +137,7 @@ assert.match(folderPolicy, /export function normalizeFolderCreateInput\(/);
 assert.match(folderPolicy, /export function normalizeFolderUpdateInput\(/);
 assert.match(folderPolicy, /export function normalizeFolderGroupKeys\(/);
 assert.match(folderPolicy, /export function buildFolderReparentProjection/);
-assert.match(worker, /compareFolderDisplayOrder\(a, b\)/);
+assert.match(worker, /wrapperDraft, compareFolderDisplayOrder/);
 assert.doesNotMatch(worker, /function compareFolderDisplayOrder/);
 assert.match(folderPolicy, /export function compareFolderDisplayOrder\(/);
 // Approved catalog-only ordering projection. The Durable Object still owns
