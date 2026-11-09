@@ -6,7 +6,7 @@ import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogIntegrity, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
-import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys } from './folder-validation';
+import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection } from './folder-validation';
 
 interface StoredGoogleAccount {
   id: string;
@@ -1572,26 +1572,12 @@ export default {
         return json({ error: parentError }, { status: 400 });
       }
 
-      const parentChanged = hasParentKey && parentKey !== existing.parentKey;
-      let updated: FolderRecord = {
-        ...existing,
-        name,
-        parentKey,
-        manualParent: parentChanged ? true : existing.manualParent,
-      };
+      const { updated, parentChanged, updates } = buildFolderReparentProjection(
+        existing, name, parentKey, hasParentKey, folders, compareFolderDisplayOrder,
+      );
 
       if (parentChanged) {
-        const targetSiblings = folders
-          .filter((folder) => folder.key !== key && folder.parentKey === parentKey)
-          .sort(compareFolderDisplayOrder)
-          .map((folder, index) => ({ ...folder, sortOrder: index }));
-
-        updated = {
-          ...updated,
-          sortOrder: targetSiblings.length,
-        };
-
-        await store.updateFolders([...targetSiblings, updated]);
+        await store.updateFolders(updates);
       } else {
         await store.updateFolder(updated);
       }
