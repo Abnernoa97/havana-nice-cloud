@@ -5,6 +5,7 @@ import { projectPublicGoogleAccounts, projectSortedStoredGoogleAccounts } from '
 import { DriveRunSnapshotCache } from './drive-run-cache';
 import { driveAccountFolderKey, driveFolderKey, allowDriveAutoImport, projectDriveAccountRootFolder, driveParentFolderKey, resolveDriveParent, projectSyncedDriveFolder, isVisualDriveMimeType, isManuallyPlacedDriveMedia, safeDriveMediaSize, projectUpdatedDriveMedia, projectNewDriveMedia, expandHiddenDriveDescendants, projectHiddenDriveSyncFlags, shouldRemoveHiddenDriveMedia, shouldRemoveStaleDriveMedia, shouldRemoveHiddenDriveFolder, shouldRemoveStaleDriveFolder, projectFinishedDriveSyncAccount } from './drive-sync-projections';
 import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
+import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
@@ -616,32 +617,29 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if (record.opfsSourceKey) {
       // A secondary upload's source identity survives a lost browser reply.
       // This OPFS pointer is stored only in the separate secondary DO instance.
-      await this.ctx.storage.put({
-        [`${UPLOAD_PREFIX}${record.key}`]: record,
-        ['opfs-upload-active:' + record.opfsSourceKey]: record.key,
-      });
+      await this.ctx.storage.put(
+        projectSecondaryUploadWrites(record, UPLOAD_PREFIX, record.opfsSourceKey),
+      );
     } else {
-      await this.ctx.storage.put(`${UPLOAD_PREFIX}${record.key}`, record);
+      await this.ctx.storage.put(uploadSessionStorageKey(record.key, UPLOAD_PREFIX), record);
     }
   }
 
   async getUploadSession(key: string): Promise<UploadSessionRecord | null> {
-    return await this.ctx.storage.get<UploadSessionRecord>(`${UPLOAD_PREFIX}${key}`) ?? null;
+    return await this.ctx.storage.get<UploadSessionRecord>(uploadSessionStorageKey(key, UPLOAD_PREFIX)) ?? null;
   }
 
   async getOpfsActiveUpload(sourceKey: string): Promise<UploadSessionRecord | null> {
-    const pointer = 'opfs-upload-active:' + sourceKey;
+    const pointer = opfsActiveUploadPointerKey(sourceKey);
     const uploadKey = await this.ctx.storage.get<string>(pointer);
     if (uploadKey) {
       const upload = await this.getUploadSession(uploadKey);
-      if (upload?.opfsSourceKey === sourceKey) return upload;
+      if (matchesOpfsIndexedSession(upload, sourceKey)) return upload;
     }
     // Recovery for sessions created before the active-index migration.
     // Read-only scan of THIS secondary DO's upload records, not primary Drive.
     const sessions = await this.ctx.storage.list<UploadSessionRecord>({ prefix: UPLOAD_PREFIX });
-    const previous = [...sessions.values()]
-      .filter(upload => upload.opfsSourceKey === sourceKey)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    const previous = projectLatestLegacyOpfsSession(sessions.values(), sourceKey);
     if (!previous) return null;
     await this.ctx.storage.put(pointer, previous.key);
     return previous;
@@ -657,46 +655,46 @@ export class GoogleAccountStore extends DurableObject<Env> {
    * request whose Worker was terminated before its finally block.
    */
   async claimOpfsUploadInitialization(sourceKey: string): Promise<string | null> {
-    const key = 'opfs-upload-init:' + sourceKey;
+    const key = opfsUploadInitializationLeaseKey(sourceKey);
     return this.ctx.storage.transaction(async tx => {
       const existing = await tx.get<{ token: string; expiresAt: number }>(key);
-      if (existing && existing.expiresAt > Date.now()) return null;
+      if (existing && isActiveOpfsUploadLease(existing, Date.now())) return null;
       const token = crypto.randomUUID();
-      await tx.put(key, { token, expiresAt: Date.now() + 180_000 });
+      await tx.put(key, projectOpfsUploadLease(token, Date.now()));
       return token;
     });
   }
 
   async releaseOpfsUploadInitialization(sourceKey: string, token: string): Promise<void> {
-    const key = 'opfs-upload-init:' + sourceKey;
+    const key = opfsUploadInitializationLeaseKey(sourceKey);
     await this.ctx.storage.transaction(async tx => {
       const existing = await tx.get<{ token: string; expiresAt: number }>(key);
-      if (existing?.token === token) await tx.delete(key);
+      if (isOwnedOpfsUploadLease(existing, token)) await tx.delete(key);
     });
   }
 
   async deleteUploadSession(key: string): Promise<void> {
     const record = await this.getUploadSession(key);
     if (record?.opfsSourceKey) {
-      const pointer = 'opfs-upload-active:' + record.opfsSourceKey;
+      const pointer = opfsActiveUploadPointerKey(record.opfsSourceKey);
       const current = await this.ctx.storage.get<string>(pointer);
-      if (current === key) await this.ctx.storage.delete(pointer);
+      if (shouldDeleteOpfsActivePointer(current, key)) await this.ctx.storage.delete(pointer);
     }
-    await this.ctx.storage.delete(`${UPLOAD_PREFIX}${key}`);
+    await this.ctx.storage.delete(uploadSessionStorageKey(key, UPLOAD_PREFIX));
   }
 
   // Stored ONLY in the secondary GoogleAccountStore Durable Object instance.
   async getOpfsVideo(sourceKey: string): Promise<OpfsVideoRecord | null> {
-    return await this.ctx.storage.get<OpfsVideoRecord>('opfs-video:' + sourceKey) ?? null;
+    return await this.ctx.storage.get<OpfsVideoRecord>(opfsVideoStorageKey(sourceKey)) ?? null;
   }
 
   async putOpfsVideo(record: OpfsVideoRecord): Promise<void> {
-    await this.ctx.storage.put('opfs-video:' + record.sourceKey, record);
+    await this.ctx.storage.put(opfsVideoStorageKey(record.sourceKey), record);
   }
 
   async listOpfsVideos(): Promise<OpfsVideoRecord[]> {
     const records = await this.ctx.storage.list<OpfsVideoRecord>({ prefix: 'opfs-video:' });
-    return [...records.values()].sort((a, b) => b.storedAt.localeCompare(a.storedAt));
+    return projectSortedOpfsVideoRecords(records.values());
   }
 
   async canAttemptLogin(key: string): Promise<number> {

@@ -55,9 +55,10 @@ const expected={
   "worker/folder-validation.ts": "9736424d8fbe123d983470371305a2ec91828123",
   "worker/media-selection.ts": "ed2df373a41a2214ab91ec64040a1bf1c1eb9010",
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
+  "worker/opfs-session-views.ts": "7a7b40ea2319515fe1c43d0225e71144de72ba4d",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='50c4e619652e9d229d7573bbbc4fcb3cc0badc87';
+const approvedWorkerBlob='09d63c7e9620ff404cd6fd27839375a3bce72a1d';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -259,6 +260,23 @@ assert.equal(calculatedBlob,approvedWorkerBlob,
 // Video-only secondary API must never substitute for the primary gallery
 // account. The SW must still bypass every API and preserve Smart Offline photos.
 const opfsApi=readFileSync(resolve(root,'worker/opfs-video-api.ts'),'utf8');
+// Pure secondary-OPFS session keys and views; primary and secondary storage
+// and atomic lease transactions still have their single existing DO owner.
+const opfsSessionViews=readFileSync(resolve(root,'worker/opfs-session-views.ts'),'utf8');
+for (const symbol of [
+  'uploadSessionStorageKey', 'opfsActiveUploadPointerKey',
+  'projectSecondaryUploadWrites', 'matchesOpfsIndexedSession',
+  'projectLatestLegacyOpfsSession', 'shouldDeleteOpfsActivePointer',
+  'opfsVideoStorageKey', 'projectSortedOpfsVideoRecords',
+  'opfsUploadInitializationLeaseKey', 'isActiveOpfsUploadLease',
+  'projectOpfsUploadLease', 'isOwnedOpfsUploadLease',
+]) assert.ok(opfsSessionViews.includes('export function '+symbol),
+  'missing secondary OPFS pure policy: '+symbol);
+assert.match(worker,/projectLatestLegacyOpfsSession\(sessions\.values\(\), sourceKey\)/);
+assert.match(worker,/this\.ctx\.storage\.transaction\(async tx =>/);
+assert.match(worker,/projectOpfsUploadLease\(token, Date\.now\(\)\)/);
+assert.match(worker,/await this\.ctx\.storage\.delete\(uploadSessionStorageKey\(key, UPLOAD_PREFIX\)\)/);
+assert.doesNotMatch(opfsSessionViews,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 const sw=readFileSync(resolve(root,'public/sw.js'),'utf8');
 assert.match(worker, /getByName\('opfs-video-secondary'\)/);
 assert.match(worker, /handleOpfsVideoRequest/);

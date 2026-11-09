@@ -98,7 +98,8 @@ test('only secondary Durable Object protects the atomic lease', () => {
   const worker = read('worker/index.ts');
   const api = read('worker/opfs-video-api.ts');
   assert.match(worker, /this\.ctx\.storage\.transaction\(async tx =>/);
-  assert.match(worker, /opfs-upload-init:/);
+  assert.match(read('worker/opfs-session-views.ts'), /opfs-upload-init:/);
+  assert.match(worker, /opfsUploadInitializationLeaseKey\(sourceKey\)/);
   assert.match(api, /claimOpfsUploadInitialization\(sourceKey\)/);
   assert.match(api, /releaseOpfsUploadInitialization\(sourceKey, claim\)/);
   assert.match(api, /secondary_upload_initializing/);
