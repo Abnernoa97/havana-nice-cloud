@@ -275,3 +275,29 @@ export function projectHiddenDriveFolderIds(
 ): Set<string> {
   return new Set([...keys].map((key) => key.slice(prefix.length)));
 }
+
+/**
+ * Prepare exact folder-keyed Durable Object write payloads without performing
+ * storage I/O. Duplicate folder keys keep their original last-value-wins rule
+ * and first insertion position, as in the former Worker loop.
+ */
+export function projectFolderStorageWrites<T extends { key: string }>(
+  records: readonly T[],
+  prefix: string,
+): Record<string, T> {
+  const writes: Record<string, T> = {};
+  for (const record of records) {
+    writes[`${prefix}${record.key}`] = record;
+  }
+  return writes;
+}
+
+/** Retain legacy delete key de-duplication, truthiness filter and ordering.
+ * The Durable Object still owns cache invalidation, deletes and revisions.
+ */
+export function projectFolderStorageDeleteKeys(
+  keys: readonly string[],
+  prefix: string,
+): string[] {
+  return [...new Set(keys)].filter(Boolean).map((key) => `${prefix}${key}`);
+}

@@ -51,12 +51,12 @@ const expected={
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
-  "worker/folder-validation.ts": "6f0e6539db18a948e875133cf01996c50f7a39f6",
+  "worker/folder-validation.ts": "9736424d8fbe123d983470371305a2ec91828123",
   "worker/media-selection.ts": "ed2df373a41a2214ab91ec64040a1bf1c1eb9010",
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='68f658fd1172fe62e14538318e377265d91d2195';
+const approvedWorkerBlob='bc058c4c3e928f7c8e5b8366a6c9488ca070a974';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -174,6 +174,14 @@ assert.match(worker, /projectHiddenDriveFolderIds\(entries\.keys\(\), prefix\)/)
 assert.match(worker, /await this\.ctx\.storage\.put\(updates\)/);
 assert.match(folderPolicy, /export function buildHiddenDriveFolderWrites/);
 assert.match(folderPolicy, /export function projectHiddenDriveFolderIds/);
+// Bulk folder update and delete key planning is pure; Durable Object retains
+// original persistence, cache invalidation and catalog revision ownership.
+assert.match(worker, /projectFolderStorageWrites\(records, FOLDER_PREFIX\)/);
+assert.match(worker, /projectFolderStorageDeleteKeys\(keys, FOLDER_PREFIX\)/);
+assert.match(worker, /await this\.ctx\.storage\.put\(writes\)/);
+assert.match(worker, /await this\.ctx\.storage\.delete\(storageKeys\)/);
+assert.match(folderPolicy, /export function projectFolderStorageWrites/);
+assert.match(folderPolicy, /export function projectFolderStorageDeleteKeys/);
 assert.doesNotMatch(folderPolicy, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 // Approved pure media selection normalization for existing group/move APIs.
  // Exact media reads, authorized writes, rollback on failed media grouping,

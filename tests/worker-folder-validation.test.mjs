@@ -14,6 +14,7 @@ const {
   buildFolderReparentProjection,
   compareFolderDisplayOrder, projectSortedCatalogFolders,
   buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds,
+  projectFolderStorageWrites, projectFolderStorageDeleteKeys,
 } = await import(
   'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64')
@@ -386,5 +387,47 @@ test('hidden Drive folder persistence stays exclusively with the Durable Object'
   assert.match(section,/await this\.catalogChanged\(\)/);
   assert.match(section,/this\.ctx\.storage\.list\(\{ prefix \}\)/);
   assert.match(section,/projectHiddenDriveFolderIds\(entries\.keys\(\), prefix\)/);
+  assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
+});
+
+test('bulk folder write projection preserves exact storage prefixes and last duplicate wins', () => {
+  const records=[
+    {...folder('one',null,0),name:'original'},
+    {...folder('two','one',1),name:'child'},
+    {...folder('one',null,2),name:'replacement'},
+  ];
+  const original=JSON.stringify(records);
+  const writes=projectFolderStorageWrites(records,'folder:');
+  assert.deepEqual(Object.keys(writes),['folder:one','folder:two']);
+  assert.strictEqual(writes['folder:one'],records[2]);
+  assert.strictEqual(writes['folder:two'],records[1]);
+  assert.equal(JSON.stringify(records),original);
+  assert.deepEqual(projectFolderStorageWrites([],'folder:'),{});
+});
+
+test('bulk folder delete projection preserves legacy deduplication, order, and truthy filter', () => {
+  const keys=['two','','one','two','', '  ','one','three'];
+  const before=JSON.stringify(keys);
+  const projected=projectFolderStorageDeleteKeys(keys,'folder:');
+  assert.deepEqual(projected,['folder:two','folder:one','folder:  ','folder:three']);
+  assert.equal(JSON.stringify(keys),before);
+  assert.deepEqual(projectFolderStorageDeleteKeys([],'folder:'),[]);
+  assert.deepEqual(projectFolderStorageDeleteKeys(['',''],'folder:'),[]);
+});
+
+test('Durable Object still owns all bulk folder storage writes, deletes and revisions', () => {
+  const worker=read('worker/index.ts');
+  const start=worker.indexOf('  async updateFolders(');
+  const end=worker.indexOf('  async listFolders(',start);
+  assert.ok(start>0&&end>start);
+  const section=worker.slice(start,end);
+  assert.equal((section.match(/this\.driveRunCache\.clear\(\)/g)||[]).length,2);
+  assert.match(section,/if \(!records\.length\) return;/);
+  assert.match(section,/projectFolderStorageWrites\(records, FOLDER_PREFIX\)/);
+  assert.match(section,/await this\.ctx\.storage\.put\(writes\)/);
+  assert.match(section,/projectFolderStorageDeleteKeys\(keys, FOLDER_PREFIX\)/);
+  assert.match(section,/if \(!storageKeys\.length\) return;/);
+  assert.match(section,/await this\.ctx\.storage\.delete\(storageKeys\)/);
+  assert.equal((section.match(/await this\.catalogChanged\(\)/g)||[]).length,2);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 });

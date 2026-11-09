@@ -7,7 +7,7 @@ import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
-import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds } from './folder-validation';
+import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
 import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId } from './catalog-views';
 
@@ -236,19 +236,16 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async updateFolders(records: FolderRecord[]): Promise<void> {
     this.driveRunCache.clear();
     if (!records.length) return;
-    const writes: Record<string, FolderRecord> = {};
-    for (const record of records) {
-      writes[`${FOLDER_PREFIX}${record.key}`] = record;
-    }
+    const writes = projectFolderStorageWrites(records, FOLDER_PREFIX);
     await this.ctx.storage.put(writes);
     await this.catalogChanged();
   }
 
   async deleteFolders(keys: string[]): Promise<void> {
     this.driveRunCache.clear();
-    const uniqueKeys = [...new Set(keys)].filter(Boolean);
-    if (!uniqueKeys.length) return;
-    await this.ctx.storage.delete(uniqueKeys.map((key) => `${FOLDER_PREFIX}${key}`));
+    const storageKeys = projectFolderStorageDeleteKeys(keys, FOLDER_PREFIX);
+    if (!storageKeys.length) return;
+    await this.ctx.storage.delete(storageKeys);
     await this.catalogChanged();
   }
 
