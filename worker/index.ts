@@ -9,7 +9,7 @@ import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from '
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
-import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId } from './catalog-views';
+import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord } from './catalog-views';
 
 interface StoredGoogleAccount {
   id: string;
@@ -374,17 +374,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
     this.driveRunCache.clear();
     const trashed: MediaRecord[] = [];
 
-    for (const key of [...new Set(keys)].slice(0, 500)) {
+    for (const key of projectMediaMutationKeys(keys)) {
       const storageKey = `${MEDIA_PREFIX}${key}`;
       const record = await this.ctx.storage.get<MediaRecord>(storageKey);
       if (!record) continue;
 
-      const updated: MediaRecord = {
-        ...record,
-        folderKey: clearFolderOnRestore ? null : record.folderKey,
-        trashedAt,
-        driveTrashed: false,
-      };
+      const updated = projectTrashedMediaRecord(record, trashedAt, clearFolderOnRestore);
 
       await this.ctx.storage.put(storageKey, updated);
       trashed.push(updated);
@@ -398,15 +393,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
     this.driveRunCache.clear();
     const moved: MediaRecord[] = [];
 
-    for (const key of [...new Set(keys)].slice(0, 500)) {
+    for (const key of projectMediaMutationKeys(keys)) {
       const storageKey = `${MEDIA_PREFIX}${key}`;
       const record = await this.ctx.storage.get<MediaRecord>(storageKey);
       if (!record) continue;
 
-      const updated: MediaRecord = {
-        ...record,
-        folderKey,
-      };
+      const updated = projectMovedMediaRecord(record, folderKey);
 
       await this.ctx.storage.put(storageKey, updated);
       moved.push(updated);

@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const source = read('worker/catalog-views.ts');
-const { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId } = await import(
+const { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord } = await import(
   'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64')
 );
@@ -227,5 +227,66 @@ test('Durable Object still owns indexed reads, stale-key cleanup and legacy back
   assert.match(route,/await this\.ctx\.storage\.put\(indexKey, legacy\.key\)/);
   assert.match(route,/return legacy;/);
   assert.match(route,/return null;/);
+  assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
+});
+
+test('media mutation keys keep deduplication before 500 cap without normalization', () => {
+  const keys=['a','a',' b ','','b',' b ','','c'];
+  const before=JSON.stringify(keys);
+  assert.deepEqual(projectMediaMutationKeys(keys),['a',' b ','','b','c']);
+  assert.equal(JSON.stringify(keys),before);
+  const many=Array.from({length:502},(_,i)=>'key-'+i);
+  const first500=projectMediaMutationKeys(many);
+  assert.equal(first500.length,500);
+  assert.equal(first500[499],'key-499');
+  assert.deepEqual(projectMediaMutationKeys(Array.from({length:600},()=> 'same')),['same']);
+  assert.deepEqual(projectMediaMutationKeys([]),[]);
+});
+
+test('trash projection keeps Drive metadata and exact legacy folder policy', () => {
+  const existing={
+    ...media('id','album','2026-11-01'),
+    trashedAt:null,driveTrashed:true,driveParentId:'drive-parent',
+    source:'google-drive',custom:{keep:true},
+  };
+  const before=JSON.stringify(existing);
+  const updated=projectTrashedMediaRecord(existing,'2026-11-09',false);
+  assert.deepEqual(updated,{...existing,folderKey:'album',trashedAt:'2026-11-09',driveTrashed:false});
+  assert.notStrictEqual(updated,existing);
+  assert.strictEqual(updated.custom,existing.custom);
+  const cleared=projectTrashedMediaRecord(existing,'2026-11-09',true);
+  assert.equal(cleared.folderKey,null);
+  assert.equal(cleared.driveParentId,'drive-parent');
+  assert.equal(JSON.stringify(existing),before);
+});
+
+test('media move projection changes folder only including on trashed media', () => {
+  const original={
+    ...media('id','album','2026-11-01','2026-11-02'),
+    source:'google-drive',driveTrashed:true,extraMetadata:42,
+  };
+  const before=JSON.stringify(original);
+  const moved=projectMovedMediaRecord(original,null);
+  assert.deepEqual(moved,{...original,folderKey:null});
+  assert.notStrictEqual(moved,original);
+  assert.equal(moved.trashedAt,'2026-11-02');
+  assert.equal(moved.driveTrashed,true);
+  assert.equal(moved.extraMetadata,42);
+  assert.equal(JSON.stringify(original),before);
+  assert.deepEqual(projectMovedMediaRecord(original,'new-album'),{...original,folderKey:'new-album'});
+});
+
+test('Durable Object still owns media trash/move reads, writes and revision updates', () => {
+  const worker=read('worker/index.ts');
+  const start=worker.indexOf('  async trashMediaFast(');
+  const end=worker.indexOf('  async syncDriveBatch(',start);
+  assert.ok(start>0&&end>start);
+  const section=worker.slice(start,end);
+  assert.equal(section.split('this.driveRunCache.clear()').length,3);
+  assert.equal(section.split('projectMediaMutationKeys(keys)').length,3);
+  assert.match(section,/projectTrashedMediaRecord\(record, trashedAt, clearFolderOnRestore\)/);
+  assert.match(section,/projectMovedMediaRecord\(record, folderKey\)/);
+  assert.equal(section.split('await this.ctx.storage.put(storageKey, updated)').length,3);
+  assert.equal(section.split('await this.catalogChanged()').length,3);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
 });

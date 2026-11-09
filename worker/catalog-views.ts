@@ -125,3 +125,37 @@ export function findLegacyMediaByRemoteId<T extends {
   }
   return null;
 }
+
+/**
+ * Preserve the existing Durable Object mutation cap: exact key de-duplication
+ * before taking the first 500. Do not trim or filter, including blank keys.
+ */
+export function projectMediaMutationKeys(keys: readonly string[]): string[] {
+  return [...new Set(keys)].slice(0, 500);
+}
+
+/** Pure trash update; the Durable Object still owns all storage writes. */
+export function projectTrashedMediaRecord<T extends {
+  folderKey: string | null;
+  trashedAt?: string | null;
+  driveTrashed?: boolean;
+}>(
+  record: T,
+  trashedAt: string,
+  clearFolderOnRestore: boolean,
+): T {
+  return {
+    ...record,
+    folderKey: clearFolderOnRestore ? null : record.folderKey,
+    trashedAt,
+    driveTrashed: false,
+  };
+}
+
+/** Pure folder-only media move, retaining all legacy media metadata. */
+export function projectMovedMediaRecord<T extends { folderKey: string | null }>(
+  record: T,
+  folderKey: string | null,
+): T {
+  return { ...record, folderKey };
+}
