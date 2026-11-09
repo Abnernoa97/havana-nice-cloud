@@ -136,13 +136,14 @@ test('server retains authentication, Google range proxy and edge-thumbnail cache
     'isImagePreviewContentType(mimeType)',
     'privateMediaPreviewHeaders(',
     "request.headers.get('range')",
-    "'content-range'",
     'return new Response(driveResponse.body, {',
     'const thumbnailCache = caches.default;',
     'const cachedThumbnail = await thumbnailCache.match(thumbnailCacheKey)',
     'thumbnailCache.put(',
   ];
   for(const snippet of all)assert.ok(s.includes(snippet),'lost delivery owner: '+snippet);
+  assert.ok(source.includes("['content-length', 'content-range', 'etag', 'last-modified']"),
+    'the helper must preserve all original partial-content forwarded headers');
   assert.ok(backend.indexOf('if (!authenticated)') < start);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
 });

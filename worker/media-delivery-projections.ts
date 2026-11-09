@@ -65,7 +65,7 @@ export function isImagePreviewContentType(mime: string): boolean {
   return mime.toLowerCase().startsWith('image/');
 }
 
-/** 10. Keep private preview bytes uncached by shared edge caches. */
+/** 10. Keep private preview bytes out of the shared edge cache. */
 export function privateMediaPreviewHeaders(
   mime: string,
   quality: DrivePreviewQuality,
