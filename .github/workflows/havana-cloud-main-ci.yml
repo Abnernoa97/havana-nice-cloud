@@ -39,7 +39,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install dependencies (no cloud credentials)
-        run: npm ci --no-audit --no-fund
+        run: npm ci --no-audit --no-fund --onnxruntime-node-install-cuda=skip
       - name: Verify Android release requires manual dispatch (NO DEPLOY)
         run: node --test tests/android-release-manual-gate.test.mjs
       - name: Classify same-file CSS rule repetitions (NO DEPLOY)
@@ -151,7 +151,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install test dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm ci --no-audit --no-fund --onnxruntime-node-install-cuda=skip
       - name: Build only synthetic test modules, never production artifacts
         shell: bash
         run: |
