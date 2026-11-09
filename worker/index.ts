@@ -3,6 +3,7 @@ import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
 import { projectPublicGoogleAccounts, projectSortedStoredGoogleAccounts } from './account-views';
 import { DriveRunSnapshotCache } from './drive-run-cache';
+import { normalizeDriveUploadName, normalizeDriveUploadSize, normalizeDriveUploadMimeType, normalizeDriveUploadFolderKey, normalizeDriveUploadEventName, isValidDriveUploadInput, eligibleDriveUploadAccounts, projectDriveUploadAccountSummary, projectDriveChunkResumeOffset, projectDriveUploadMediaRecord } from './upload-request-projections';
 import { driveAccountFolderKey, driveFolderKey, allowDriveAutoImport, projectDriveAccountRootFolder, driveParentFolderKey, resolveDriveParent, projectSyncedDriveFolder, isVisualDriveMimeType, isManuallyPlacedDriveMedia, safeDriveMediaSize, projectUpdatedDriveMedia, projectNewDriveMedia, expandHiddenDriveDescendants, projectHiddenDriveSyncFlags, shouldRemoveHiddenDriveMedia, shouldRemoveStaleDriveMedia, shouldRemoveHiddenDriveFolder, shouldRemoveStaleDriveFolder, projectFinishedDriveSyncAccount } from './drive-sync-projections';
 import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
@@ -2499,24 +2500,16 @@ export default {
     if (url.pathname === '/api/google/upload/fast' && request.method === 'POST') {
       const rawName = request.headers.get('x-file-name')?.trim();
       const name = rawName ? decodeURIComponent(rawName) : '';
-      const size = Number(request.headers.get('x-file-size') ?? 0);
-      const type = request.headers.get('x-file-type')?.trim() || 'application/octet-stream';
+      const size = normalizeDriveUploadSize(request.headers.get('x-file-size'));
+      const type = normalizeDriveUploadMimeType(request.headers.get('x-file-type'));
 
-      if (!request.body || !name || !Number.isFinite(size) || size <= 0) {
+      if (!request.body || !isValidDriveUploadInput(name, size)) {
         return json({ error: 'invalid_fast_upload_request' }, { status: 400 });
       }
 
       const store = googleStore(env);
       const accounts = await store.listStoredGoogleAccounts();
-      const eligible = accounts
-        .map((account) => ({
-          account,
-          freeBytes: account.quotaLimit !== null && account.quotaUsage !== null
-            ? Math.max(0, account.quotaLimit - account.quotaUsage)
-            : -1,
-        }))
-        .filter((entry) => entry.freeBytes >= size)
-        .sort((a, b) => b.freeBytes - a.freeBytes);
+      const eligible = eligibleDriveUploadAccounts(accounts, size);
 
       if (!eligible.length) {
         return json({ error: 'no_google_account_has_enough_space' }, { status: 413 });
@@ -2558,12 +2551,7 @@ export default {
 
         return json({
           file,
-          account: {
-            id: selected.id,
-            email: selected.email,
-            displayName: selected.displayName,
-            freeBytes: eligible[0].freeBytes,
-          },
+          account: projectDriveUploadAccountSummary(selected, eligible[0].freeBytes),
         });
       } catch (error) {
         console.error('Google fast upload failed', selected.email, error);
@@ -2578,25 +2566,17 @@ export default {
         type?: string;
       } | null;
 
-      const name = body?.name?.trim();
-      const size = Number(body?.size ?? 0);
-      const type = body?.type?.trim() || 'application/octet-stream';
+      const name = normalizeDriveUploadName(body?.name);
+      const size = normalizeDriveUploadSize(body?.size);
+      const type = normalizeDriveUploadMimeType(body?.type);
 
-      if (!name || !Number.isFinite(size) || size <= 0) {
+      if (!isValidDriveUploadInput(name, size)) {
         return json({ error: 'invalid_upload_request' }, { status: 400 });
       }
 
       const store = googleStore(env);
       const accounts = await store.listStoredGoogleAccounts();
-      const eligible = accounts
-        .map((account) => ({
-          account,
-          freeBytes: account.quotaLimit !== null && account.quotaUsage !== null
-            ? Math.max(0, account.quotaLimit - account.quotaUsage)
-            : -1,
-        }))
-        .filter((entry) => entry.freeBytes >= size)
-        .sort((a, b) => b.freeBytes - a.freeBytes);
+      const eligible = eligibleDriveUploadAccounts(accounts, size);
 
       if (!eligible.length) {
         return json({ error: 'no_google_account_has_enough_space' }, { status: 413 });
@@ -2610,12 +2590,7 @@ export default {
 
         return json({
           sessionUrl,
-          account: {
-            id: selected.id,
-            email: selected.email,
-            displayName: selected.displayName,
-            freeBytes: eligible[0].freeBytes,
-          },
+          account: projectDriveUploadAccountSummary(selected, eligible[0].freeBytes),
         });
       } catch (error) {
         console.error('Native upload session failed', selected.email, error);
@@ -2632,13 +2607,13 @@ export default {
         eventName?: string;
       } | null;
 
-      const name = body?.name?.trim();
-      const size = Number(body?.size ?? 0);
-      const type = body?.type?.trim() || 'application/octet-stream';
-      const folderKey = body?.folderKey?.trim() || null;
-      const eventName = body?.eventName?.trim() || 'RAÍZ';
+      const name = normalizeDriveUploadName(body?.name);
+      const size = normalizeDriveUploadSize(body?.size);
+      const type = normalizeDriveUploadMimeType(body?.type);
+      const folderKey = normalizeDriveUploadFolderKey(body?.folderKey);
+      const eventName = normalizeDriveUploadEventName(body?.eventName);
 
-      if (!name || !Number.isFinite(size) || size <= 0) {
+      if (!isValidDriveUploadInput(name, size)) {
         return json({ error: 'invalid_upload_request' }, { status: 400 });
       }
 
@@ -2652,15 +2627,7 @@ export default {
       }
 
       const accounts = await store.listStoredGoogleAccounts();
-      const eligible = accounts
-        .map((account) => ({
-          account,
-          freeBytes: account.quotaLimit !== null && account.quotaUsage !== null
-            ? Math.max(0, account.quotaLimit - account.quotaUsage)
-            : -1,
-        }))
-        .filter((entry) => entry.freeBytes >= size)
-        .sort((a, b) => b.freeBytes - a.freeBytes);
+      const eligible = eligibleDriveUploadAccounts(accounts, size);
 
       if (!eligible.length) {
         return json({ error: 'no_google_account_has_enough_space' }, { status: 413 });
@@ -2690,12 +2657,7 @@ export default {
         return json({
           uploadKey,
           chunkSize: 4 * 1024 * 1024,
-          account: {
-            id: selected.id,
-            email: selected.email,
-            displayName: selected.displayName,
-            freeBytes: eligible[0].freeBytes,
-          },
+          account: projectDriveUploadAccountSummary(selected, eligible[0].freeBytes),
         });
       } catch (error) {
         console.error('Google upload session failed', selected.email, error);
@@ -2719,19 +2681,9 @@ export default {
       }
 
       if (upload.remoteId) {
-        const record: MediaRecord = {
-          key: crypto.randomUUID(),
-          remoteId: upload.remoteId,
-          accountId: upload.accountId,
-          accountEmail: upload.accountEmail,
-          name: upload.remoteName || upload.fileName,
-          size: upload.remoteSize ?? upload.size,
-          mimeType: upload.remoteMimeType || upload.mimeType,
-          eventName: upload.eventName || 'RAÍZ',
-          folderKey: upload.folderKey ?? null,
-          uploadedAt: new Date().toISOString(),
-          source: 'app',
-        };
+        const record: MediaRecord = projectDriveUploadMediaRecord(
+          upload, crypto.randomUUID(), new Date().toISOString(), null,
+        );
         const item = await store.registerMediaIdempotent(record);
         await store.deleteUploadSession(uploadKey);
 
@@ -2775,10 +2727,8 @@ export default {
 
         if (googleResponse.status === 308) {
           const committedRange = googleResponse.headers.get('range');
-          const match = committedRange?.match(/bytes=0-(\d+)/i);
-          // Drive explicitly documents that a 308 without Range means zero bytes
-          // have been committed. Never skip a chunk just because it was sent.
-          const nextOffset = match ? Number(match[1]) + 1 : 0;
+          // A Drive 308 without Range acknowledges zero bytes.
+          const nextOffset = projectDriveChunkResumeOffset(committedRange);
           const nextSessionUrl = googleResponse.headers.get('location');
 
           if (nextSessionUrl && nextSessionUrl !== upload.sessionUrl) {
@@ -2825,21 +2775,9 @@ export default {
         // the same uploadKey can finalize later without creating another Drive file.
         await store.registerUploadSession(completedUpload);
 
-        const record: MediaRecord = {
-          key: crypto.randomUUID(),
-          remoteId: file.id,
-          accountId: upload.accountId,
-          accountEmail: upload.accountEmail,
-          name: file.name || upload.fileName,
-          size: Number(file.size ?? upload.size),
-          mimeType: file.mimeType || upload.mimeType,
-          eventName: upload.eventName || 'RAÍZ',
-          folderKey: upload.folderKey ?? null,
-          uploadedAt: new Date().toISOString(),
-          source: 'app',
-          md5Checksum: file.md5Checksum ?? null,
-          sha256Checksum: file.sha256Checksum ?? null,
-        };
+        const record: MediaRecord = projectDriveUploadMediaRecord(
+          upload, crypto.randomUUID(), new Date().toISOString(), file,
+        );
         const item = await store.registerMediaIdempotent(record);
         await store.deleteUploadSession(uploadKey);
 
