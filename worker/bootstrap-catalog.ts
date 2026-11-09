@@ -40,3 +40,28 @@ export function buildBootstrapCatalogIntegrity(
     items: counts.items,
   };
 }
+
+/**
+ * Build the exact authenticated /api/bootstrap JSON shape after the Worker has
+ * completed its double-revision check. No identity, cookies or storage calls.
+ * Preserve references; the response encoder owns serialization.
+ */
+export function buildBootstrapCatalogResponse<TAccount, TFolder, TMedia>(
+  google: { configured: boolean; callback: string; scope: string },
+  accounts: TAccount[],
+  folders: TFolder[],
+  items: TMedia[],
+  etag: string,
+) {
+  return {
+    google,
+    accounts,
+    folders,
+    items,
+    catalogIntegrity: buildBootstrapCatalogIntegrity(etag, {
+      accounts: accounts.length,
+      folders: folders.length,
+      items: items.length,
+    }),
+  };
+}
