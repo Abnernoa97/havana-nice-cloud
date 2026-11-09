@@ -6,6 +6,7 @@ import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogIntegrity, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
+import { folderParentChangeError, buildFolderReorderProjection } from './folder-validation';
 
 interface StoredGoogleAccount {
   id: string;
@@ -1576,27 +1577,9 @@ export default {
         ? (typeof body?.parentKey === 'string' ? body.parentKey.trim() || null : null)
         : existing.parentKey;
 
-      if (parentKey === key) {
-        return json({ error: 'folder_cycle_not_allowed' }, { status: 400 });
-      }
-
-      if (parentKey) {
-        let cursor = folders.find((folder) => folder.key === parentKey);
-        if (!cursor) {
-          return json({ error: 'parent_folder_not_found' }, { status: 400 });
-        }
-
-        const visited = new Set<string>();
-        while (cursor) {
-          if (cursor.key === key) {
-            return json({ error: 'folder_cycle_not_allowed' }, { status: 400 });
-          }
-          if (visited.has(cursor.key)) break;
-          visited.add(cursor.key);
-          cursor = cursor.parentKey
-            ? folders.find((folder) => folder.key === cursor?.parentKey)
-            : undefined;
-        }
+      const parentError = folderParentChangeError(key, parentKey, folders);
+      if (parentError) {
+        return json({ error: parentError }, { status: 400 });
       }
 
       const parentChanged = hasParentKey && parentKey !== existing.parentKey;
@@ -1632,31 +1615,12 @@ export default {
         orderedKeys?: unknown;
       } | null;
 
-      const parentKey = typeof body?.parentKey === 'string'
-        ? body.parentKey.trim() || null
-        : null;
-      const orderedKeys = Array.isArray(body?.orderedKeys)
-        ? body.orderedKeys.filter((key): key is string => typeof key === 'string' && key.trim().length > 0)
-        : [];
-
       const store = googleStore(env);
       const folders = await store.listFolders();
-      const siblings = folders.filter((folder) => folder.parentKey === parentKey);
-      const siblingKeys = new Set(siblings.map((folder) => folder.key));
-      const uniqueOrderedKeys = [...new Set(orderedKeys)];
-
-      if (
-        uniqueOrderedKeys.length !== siblings.length ||
-        uniqueOrderedKeys.some((key) => !siblingKeys.has(key))
-      ) {
+      const updated = buildFolderReorderProjection(body, folders);
+      if (!updated) {
         return json({ error: 'invalid_folder_order' }, { status: 400 });
       }
-
-      const byKey = new Map(siblings.map((folder) => [folder.key, folder]));
-      const updated = uniqueOrderedKeys.map((key, index) => ({
-        ...(byKey.get(key) as FolderRecord),
-        sortOrder: index,
-      }));
 
       await store.updateFolders(updated);
       return json({ folders: updated });
