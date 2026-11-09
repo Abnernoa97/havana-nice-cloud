@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const source = read('worker/catalog-views.ts');
-const { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries } = await import(
+const { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord } = await import(
   'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64')
 );
@@ -118,4 +118,69 @@ test('over 200 orphan repairs preserve exact 100-entry batching without lost rec
   assert.deepEqual(batches.map(b=>Object.keys(b).length),[100,100,5]);
   assert.equal(Object.keys(Object.assign({},...batches)).length,205);
   assert.strictEqual(batches[2]['media:id-204'],records[204]);
+});
+
+test('idempotent media registration retains existing identity and unknown metadata', () => {
+  const existing = {
+    ...media('old','existing','2026-11-01T00:00:00Z'),
+    name: 'original.jpg', eventName: 'Prior event',
+    size: 4096, md5Checksum: 'old-md5', sha256Checksum: 'old-sha',
+    source: 'google-drive', driveSyncRunId: 'run-7', manualExtra: { keep: true },
+  };
+  const incoming = {
+    ...media('new',null,'2026-11-09T00:00:00Z'),
+    name: '', size: 0, mimeType: '', eventName: '',
+    source: 'app', md5Checksum: null, sha256Checksum: 'new-sha',
+  };
+  const beforeExisting=JSON.stringify(existing);
+  const beforeIncoming=JSON.stringify(incoming);
+  const merged=mergeIdempotentMediaRecord(existing,incoming);
+  assert.deepEqual(merged,{
+    ...existing, name:'original.jpg',size:4096,mimeType:'image/jpeg',
+    eventName:'Prior event',folderKey:'existing',source:'google-drive',
+    md5Checksum:'old-md5',sha256Checksum:'new-sha',
+  });
+  assert.notStrictEqual(merged,existing,'merged registration never mutates the stored record');
+  assert.strictEqual(merged.manualExtra,existing.manualExtra,'unknown metadata is preserved');
+  assert.equal(JSON.stringify(existing),beforeExisting);
+  assert.equal(JSON.stringify(incoming),beforeIncoming);
+});
+
+test('idempotent media registration accepts nonblank metadata and explicit folder', () => {
+  const existing={
+    ...media('same',null,'2026-11-01T00:00:00Z'),
+    source:undefined,md5Checksum:undefined,sha256Checksum:undefined,
+    name:'old.jpg',size:12,mimeType:'image/jpeg',eventName:'old',
+  };
+  const incoming={
+    ...existing,name:'new.mp4',size:512,mimeType:'video/mp4',
+    eventName:'new event',folderKey:'album-2',source:undefined,
+    md5Checksum:'new-md5',sha256Checksum:undefined,
+  };
+  const merged=mergeIdempotentMediaRecord(existing,incoming);
+  assert.equal(merged.key,existing.key);
+  assert.equal(merged.remoteId,existing.remoteId);
+  assert.equal(merged.accountId,existing.accountId);
+  assert.equal(merged.name,'new.mp4');
+  assert.equal(merged.size,512);
+  assert.equal(merged.mimeType,'video/mp4');
+  assert.equal(merged.eventName,'new event');
+  assert.equal(merged.folderKey,'album-2');
+  assert.equal(merged.source,'app');
+  assert.equal(merged.md5Checksum,'new-md5');
+  assert.equal(merged.sha256Checksum,null);
+});
+
+test('Durable Object still owns idempotent remote lookup, write and revision', () => {
+  const worker=read('worker/index.ts');
+  const start=worker.indexOf('  async registerMediaIdempotent(');
+  const end=worker.indexOf('  async listMedia(',start);
+  assert.ok(start>0&&end>start);
+  const route=worker.slice(start,end);
+  assert.match(route,/await this\.getMediaByRemoteId\(record\.accountId, record\.remoteId\)/);
+  assert.match(route,/if \(!existing\) \{\s*await this\.registerMedia\(record\);\s*return record;/);
+  assert.match(route,/const merged = mergeIdempotentMediaRecord\(existing, record\)/);
+  assert.match(route,/await this\.registerMedia\(merged\)/);
+  assert.match(route,/return merged;/);
+  assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
 });

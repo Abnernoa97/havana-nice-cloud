@@ -8,7 +8,7 @@ import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from '
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
-import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries } from './catalog-views';
+import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord } from './catalog-views';
 
 interface StoredGoogleAccount {
   id: string;
@@ -305,17 +305,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       return record;
     }
 
-    const merged: MediaRecord = {
-      ...existing,
-      name: record.name || existing.name,
-      size: record.size || existing.size,
-      mimeType: record.mimeType || existing.mimeType,
-      eventName: record.eventName || existing.eventName,
-      folderKey: record.folderKey ?? existing.folderKey,
-      source: existing.source ?? record.source ?? 'app',
-      md5Checksum: record.md5Checksum ?? existing.md5Checksum ?? null,
-      sha256Checksum: record.sha256Checksum ?? existing.sha256Checksum ?? null,
-    };
+    const merged = mergeIdempotentMediaRecord(existing, record);
 
     await this.registerMedia(merged);
     return merged;

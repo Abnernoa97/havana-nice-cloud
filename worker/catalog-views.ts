@@ -66,3 +66,38 @@ export function projectCatalogRepairEntries<T extends { key: string }>(
   }
   return Object.entries(repairs);
 }
+
+/**
+ * Legacy upload registration merge, with no storage or Drive access.
+ * Preserve the original truthy fallbacks (notably size=0 and blank names),
+ * nullish folder/checksum rules, original identity and all unknown fields.
+ * The Durable Object remains the sole owner of remote-id lookup, indexing,
+ * cache invalidation, writes and catalog revision changes.
+ */
+export interface IdempotentMediaMergeRecord {
+  name: string;
+  size: number;
+  mimeType: string;
+  eventName: string;
+  folderKey: string | null;
+  source?: 'app' | 'google-drive';
+  md5Checksum?: string | null;
+  sha256Checksum?: string | null;
+}
+
+export function mergeIdempotentMediaRecord<T extends IdempotentMediaMergeRecord>(
+  existing: T,
+  incoming: T,
+): T {
+  return {
+    ...existing,
+    name: incoming.name || existing.name,
+    size: incoming.size || existing.size,
+    mimeType: incoming.mimeType || existing.mimeType,
+    eventName: incoming.eventName || existing.eventName,
+    folderKey: incoming.folderKey ?? existing.folderKey,
+    source: existing.source ?? incoming.source ?? 'app',
+    md5Checksum: incoming.md5Checksum ?? existing.md5Checksum ?? null,
+    sha256Checksum: incoming.sha256Checksum ?? existing.sha256Checksum ?? null,
+  };
+}
