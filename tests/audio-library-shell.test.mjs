@@ -14,7 +14,10 @@ test('AUDIO screen keeps isolated presentation and delegates uploads to its own 
   assert.match(screen,/onBack: \(\) => void/);
   assert.match(screen,/aria-label="Biblioteca de audio"/);
   assert.match(screen,/aria-label="Volver a la galería"/);
-  assert.ok(screen.includes("import '../../styles/audio/library.css';"));
+  const app=read('src/app/App.tsx');
+  assert.ok(app.includes("import '../styles/audio/library.css';"));
+  assert.match(app,/lazy\(\(\) => import\('\.\.\/features\/audio\/AudioLibraryScreen'\)\)/);
+  assert.match(app,/<Suspense fallback=/);
   assert.doesNotMatch(screen,/\bfetch\(|\bXMLHttpRequest\b|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\.|\bOPFS\b|<audio\b|<video\b|\.put\(|\.delete\(/);
   assert.match(screen,/type="file"/);
   assert.match(screen,/accept="\.mp3,audio\/mpeg"/);
@@ -65,7 +68,7 @@ test('AUDIO layout leaves original photo/video gallery code and CSS bootstrap in
   assert.match(newCss,/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 84px minmax\(0, 1fr\)/);
   assert.match(newCss,/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 78px minmax\(0, 1fr\)/);
   const app=read('src/app/App.tsx');
-  assert.match(app,/from '\.\.\/features\/audio\/AudioLibraryScreen';/);
+  assert.match(app,/import\('\.\.\/features\/audio\/AudioLibraryScreen'\)/);
   assert.match(app,/showAudioLibrary && \(/);
   assert.match(app,/showAudioLibrary \|\|/);
   const gallery=read('src/features/gallery/GalleryMediaTile.tsx');

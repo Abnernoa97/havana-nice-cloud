@@ -208,3 +208,8 @@ antes de probar el archivo del primer MP3 real con datos del usuario.
 Protección: GitHub CI principal y extendida, `tests/audio-pwa-upload.test.mjs`,
 `tests/worker-audio-isolation.test.mjs`, validación de 7 bindings y
 métodos de Durable Object, auditoría de hashes de `worker/index.ts`.
+
+**Rendimiento:** el código React de AUDIO se carga de forma diferida al entrar en
+AUDIO (`React.lazy` + `Suspense`), sin sumarlo al paquete JS inicial de
+Álbumes. Los estilos de la barra inferior siguen disponibles desde el
+arranque mediante la única importación CSS de AUDIO en `App.tsx`.

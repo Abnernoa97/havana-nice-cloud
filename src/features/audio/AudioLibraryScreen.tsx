@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchAudioLibrary, formatAudioBytes, uploadMp3File, type AudioItem } from './mp3-upload';
-import '../../styles/audio/library.css';
-
 /**
  * AUDIO-only library. The installed Android shell stays untouched:
  * first MP3 uploads use Chrome/PWA's standard file picker.

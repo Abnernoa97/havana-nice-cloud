@@ -1,4 +1,4 @@
-import { FormEvent, PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, PointerEvent as ReactPointerEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
 import useAiState from '../features/ai/useAiState';
 
@@ -68,7 +68,7 @@ import { describeTrashFailure } from '../features/trash/describeTrashFailure';
 import { runQueuedMediaTrashWrites, runTrashRestoreWrites, runConfirmedTrashDeleteWrites } from '../features/trash/runTrashMutations';
 import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
 import ProfileOverview from './ProfileOverview';
-import AudioLibraryScreen from '../features/audio/AudioLibraryScreen';
+import '../styles/audio/library.css';
 
 
 
@@ -141,6 +141,10 @@ declare global {
 
 
 
+
+// Load AUDIO's network and upload code only on entering its dedicated screen.
+// The bottom dock styles remain in the already-imported lightweight CSS.
+const AudioLibraryScreen = lazy(() => import('../features/audio/AudioLibraryScreen'));
 
 export default function App() {
   const path = normalizeAppRoutePath(window.location.pathname);
@@ -3854,9 +3858,11 @@ export default function App() {
       />
 
       {showAudioLibrary && (
-        <AudioLibraryScreen
-          onBack={() => closeHistoryLayer('hnAudio', () => setShowAudioLibrary(false))}
-        />
+        <Suspense fallback={<div className="hnAudioLibrary" role="status">Cargando AUDIO…</div>}>
+          <AudioLibraryScreen
+            onBack={() => closeHistoryLayer('hnAudio', () => setShowAudioLibrary(false))}
+          />
+        </Suspense>
       )}
 
       {showCreateFolder && (
