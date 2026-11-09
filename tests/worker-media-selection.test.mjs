@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const source = read('worker/media-selection.ts');
-const { normalizeMediaGroupRequest, normalizeMediaMoveRequest } = await import(
+const { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } = await import(
   'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64')
 );
@@ -82,4 +82,53 @@ test('media/move preserves invalid-selection errors before any catalog read or w
   assert.ok(move.indexOf("if (!parsed)")<move.indexOf("googleStore(env)"));
   assert.match(worker,/if \(!authenticated\) \{/);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
+});
+
+test('catalog validation preserves missing media precedence before parent mismatch', () => {
+  const keys=['a','b'];
+  const sources=[{folderKey:'folder-a'},{folderKey:'folder-b'}];
+  const target={folderKey:'folder-a',trashedAt:null};
+  assert.deepEqual(validateMediaGroupCatalog(keys,sources,target),{
+    error:'media_must_share_parent',status:409,
+  });
+  assert.deepEqual(validateMediaGroupCatalog(keys,sources.slice(0,1),target),{
+    error:'media_not_found',status:404,
+  });
+  assert.deepEqual(validateMediaGroupCatalog(keys,sources,null),{
+    error:'media_not_found',status:404,
+  });
+  assert.deepEqual(validateMediaGroupCatalog(keys,sources,{...target,trashedAt:'2026-11-01'}),{
+    error:'media_not_found',status:404,
+  });
+  assert.deepEqual(validateMediaGroupCatalog(keys,[{folderKey:'folder-a'},{folderKey:'folder-a'}],target),{
+    parentKey:'folder-a',
+  });
+  assert.deepEqual(validateMediaGroupCatalog(['a'],[{folderKey:null}],{folderKey:null}),{
+    parentKey:null,
+  });
+  assert.deepEqual(sources,[{folderKey:'folder-a'},{folderKey:'folder-b'}]);
+});
+
+test('move target membership validates exact IDs with no catalog mutations', () => {
+  const folders=[{key:'album'},{key:'other'}];
+  assert.equal(mediaMoveTargetExists(null,folders),true);
+  assert.equal(mediaMoveTargetExists('album',folders),true);
+  assert.equal(mediaMoveTargetExists(' album ',folders),false);
+  assert.equal(mediaMoveTargetExists('missing',folders),false);
+  assert.deepEqual(folders,[{key:'album'},{key:'other'}]);
+});
+
+test('catalog validation still belongs to authorized route, before any media-group writes', () => {
+  const worker=read('worker/index.ts');
+  const a=worker.indexOf("if (url.pathname === '/api/media/group' && request.method === 'POST')");
+  const b=worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')");
+  const group=worker.slice(a,b);
+  const move=worker.slice(b,worker.indexOf("if (url.pathname === '/api/media')",b));
+  assert.match(group,/validateMediaGroupCatalog\(keys, sourceItems, target\)/);
+  assert.match(group,/return json\(\{ error: catalogValidation\.error \}, \{ status: catalogValidation\.status \}\)/);
+  assert.match(move,/mediaMoveTargetExists\(folderKey, folders\)/);
+  assert.match(move,/return json\(\{ error: 'folder_not_found' \}, \{ status: 400 \}\)/);
+  assert.match(group,/await store\.registerFolder\(folder\)/);
+  assert.match(group,/await store\.moveMedia\(moveKeys, folder\.key\)/);
+  assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 });
