@@ -49,10 +49,11 @@ const expected={
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
+  "worker/folder-validation.ts": "e40b42b0c417b7de6fb3407fb97e2814cd416203",
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='f1a5c9d2b57566160980ce10760d22dcd96355d7';
+const approvedWorkerBlob='6a30abde2aae48f6eef89a5041dac3363b9e5f13';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -101,6 +102,15 @@ assert.match(worker, /buildDuplicateUploadCheckProjection\(files, existing\)/);
 assert.match(duplicatePolicy, /export function normalizeDuplicateUploadCheck\(/);
 assert.match(duplicatePolicy, /export function buildDuplicateUploadCheckProjection\(/);
 assert.doesNotMatch(duplicatePolicy, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
+// Approved non-mutating folder hierarchy and reorder policy extraction.
+ // Authenticated routes still own every catalog read, folder mutation,
+ // trash operation and response status. Never perform storage I/O in this owner.
+const folderPolicy=readFileSync(resolve(root,'worker/folder-validation.ts'),'utf8');
+assert.match(worker, /folderParentChangeError\(key, parentKey, folders\)/);
+assert.match(worker, /buildFolderReorderProjection\(body, folders\)/);
+assert.match(folderPolicy, /export function folderParentChangeError\(/);
+assert.match(folderPolicy, /export function buildFolderReorderProjection/);
+assert.doesNotMatch(folderPolicy, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 assert.equal(worker.split("from '../src/services/catalog-conditional-version'").length,2,
   'Catalog contract must still have one canonical shared import');
 for(const retired of ['/api/havana-nice-app/status','getHavanaNiceAppStatus',
