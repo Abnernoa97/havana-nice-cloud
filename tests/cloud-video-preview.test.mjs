@@ -100,7 +100,7 @@ test('Worker VIDEO preview path is authenticated, isolated, original-preserving 
 
 test('React uses the existing encoder in memory and retains original in both web and native video viewers',()=>{
   const client=read('src/features/video/cloud-video-preview.ts');
-  const encoder=read('src/features/offline/video-compression.ts');
+  const encoder=read('src/services/video-compression.ts');
   const viewer=read('src/features/viewer/ViewerMediaCarousel.tsx');
   const details=read('src/features/viewer/ViewerDetailsSheet.tsx');
   const app=read('src/app/App.tsx');
