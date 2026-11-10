@@ -4,6 +4,9 @@
 // Approved 2026-11-06: secondary OPFS video Worker and v2 shell are
 // independent of the original Drive, Android native sources and photo cache.
 // The 2026-11-10 AUDIO-only session metadata cleanup is an approved backend exception.
+// 2026-11-10 approved Android 1.1.16 exception: MP3-only SAF chooser,
+// capability handshake and version bump. All other native/OPFS/Drive files
+// must retain exact pre-existing blob identity.
 // All other protected files retain exact Git blob identity until separately approved.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -14,15 +17,15 @@ const root=resolve(import.meta.dirname,'..');
 const baselineCommit='932675875404ee4297a5059acdc75ecfc8070d41';
 const expected={
   "android/.gitignore": "09e7fa09cf9a217f2b881764557ea6839dce4704",
-  "android/app/build.gradle": "34283e6e6dc30a7b1c97d7e727bf4ecafd7d3da1",
+  "android/app/build.gradle": "f8597adfc4facdac50185e6636638d719e405b35",
   "android/app/proguard-rules.pro": "b005845ea332ca7a30ac7beac3db4f280abefbe0",
   "android/app/src/main/AndroidManifest.xml": "7040d409c9ba2dcb89ae7f588794b352e988137c",
   "android/app/src/main/java/com/havananice/cloud/AppConfig.kt": "7628f18b37986943aa475227ce78b231f5885319",
-  "android/app/src/main/java/com/havananice/cloud/MainActivity.kt": "c5cb9b6f241acfb5afd6ead93452cbb61d5eb258",
+  "android/app/src/main/java/com/havananice/cloud/MainActivity.kt": "8f8a45ba862cb85f8329e8f9a601cf391feb31dd",
   "android/app/src/main/java/com/havananice/cloud/NativeDiagnosticsBridge.kt": "b5ee130df56fde1b394500fa483e48e6dc0f21c9",
   "android/app/src/main/java/com/havananice/cloud/NativeDownloadBridge.kt": "e4bc6d5b3dea50382d5b821309e35a2467ba44d3",
   "android/app/src/main/java/com/havananice/cloud/NativeMediaBridge.kt": "7e4d369f843aa8258b383afb41c341553b9057ec",
-  "android/app/src/main/java/com/havananice/cloud/NativeUploadBridge.kt": "ce6f9126fd0e330e95a11e054ba98795e03879af",
+  "android/app/src/main/java/com/havananice/cloud/NativeUploadBridge.kt": "8f1f689f8adc70f52fd0abeb0d5fddeeb669281d",
   "android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt": "1fadf18377243d31003c056806d44d2563f19f3c",
   "android/app/src/main/java/com/havananice/cloud/QueueItem.kt": "e1957e70d7f880363f3af8237d953483ec106d67",
   "android/app/src/main/java/com/havananice/cloud/UploadNotificationGuard.kt": "de6e92d0648806a15a3fdc8122954788c18c699d",
@@ -31,7 +34,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/UploadWorker.kt": "5a2b1d929881ee2cf5bd4900deb22935d724ef0c",
   "android/app/src/main/java/com/havananice/cloud/UriChunkRequestBody.kt": "7a823ae6b74bc51c4bd41991af75fa898df48ecc",
   "android/app/src/main/java/com/havananice/cloud/VideoDiagnostics.kt": "f3b9f3a7b5d868d7ec4b92bc82e09f564149e235",
-  "android/build-media3-apk.sh": "af5797d8b9b044f7f98cd77bb4b043150785c309",
+  "android/build-media3-apk.sh": "4887b091cbbf5d3c8cdb88bbd661fbec00aab844",
   "android/build.gradle": "5e85eee0cdc5577b9e2a0455ca9fd5a10d8cec71",
   "android/gradle.properties": "e6961679fc95d6da9ab1dc56ee2e9d98ecbe6e63",
   "android/settings.gradle": "0d0bd06ca094a3d798f60acf546a3790de284420",
@@ -83,7 +86,8 @@ for(const path of paths) {
 const worker=readFileSync(resolve(root,'worker/index.ts'),'utf8');
 // AUDIO is a separate authenticated catalog: files are kept in Drive but
 // never indexed as visual media or in OPFS. The attached original Android
-// APK and its image/video-only picker remain byte-identical.
+// APK keeps its original photo/video-only picker and upload queue;
+// the approved 1.1.16 addition is an isolated HTML audio chooser.
 const audioPolicy=readFileSync(resolve(root,'worker/audio-upload-policy.ts'),'utf8');
 const audioFolderPolicy=readFileSync(resolve(root,'worker/audio-folder-policy.ts'),'utf8');
 assert.match(audioFolderPolicy,/export const AUDIO_FOLDER_PREFIX/);
