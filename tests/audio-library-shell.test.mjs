@@ -99,3 +99,20 @@ test('AUDIO layout leaves original photo/video gallery code and CSS bootstrap in
   const main=read('src/app/main.tsx');
   assert.equal((main.match(/^import '\.\.\/styles\/[^']+\.css';$/gm)||[]).length,38);
 });
+
+test('AUDIO shares one initial loading cycle and does not refetch the catalog after a confirmed upload', () => {
+  const screen = read('src/features/audio/AudioLibraryScreen.tsx');
+  assert.match(screen, /Promise\.allSettled\(\[fetchAudioLibrary\(\), listAudioFolders\(\)\]\)/);
+  assert.equal((screen.match(/fetchAudioLibrary\(\)/g) || []).length, 1);
+  assert.equal((screen.match(/listAudioFolders\(\)/g) || []).length, 1);
+  assert.equal((screen.match(/setLoading\(false\)/g) || []).length, 1);
+  assert.doesNotMatch(screen, /foldersLoading|setFoldersLoading/);
+  assert.match(screen, /const saved = await uploadMp3File\(file, setProgress, fetch, currentFolderKey\)/);
+  assert.match(screen, /setItems\(current => \[saved, \.\.\.current\.filter\(item => item\.key !== saved\.key\)\]/);
+  assert.doesNotMatch(screen, /setItems\(await fetchAudioLibrary\(\)\)/);
+  assert.doesNotMatch(screen, /La lista se actualizará al volver a entrar/);
+  // An initial GET returning late cannot erase a locally confirmed upload or folder.
+  assert.match(screen, /current\.forEach\(item => merged\.set\(item\.key, item\)\)/);
+  assert.match(screen, /current\.forEach\(folder => merged\.set\(folder\.key, folder\)\)/);
+  assert.match(screen, /if \(!active\) return/);
+});
