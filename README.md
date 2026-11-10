@@ -41,7 +41,7 @@ The Worker exchanges the authorization code server-side, reads Drive identity/qu
 
 ## GitHub Actions policy
 
-Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automático) y `android-apk.yml` (Android). Las versiones de Cloudflare se promocionan de forma controlada. **Producción actual: Worker 867 (100 %, 10-Nov-2026 06:36:35 UTC); respaldo inmediato Worker 864. Plan estructural `App.tsx` 80/80 publicado**, fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) 2/2 SUCCESS 197/197 + 131/131. **QA física Samsung/iPhone y retención Offline 24/48/72 h pendientes.** HAVANA CLOUD no comparte almacenamiento ni rutas con otras aplicaciones.
+Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automático) y `android-apk.yml` (Android). Las versiones de Cloudflare se promocionan de forma controlada. **Producción actual: Worker 868 (100 %, 10-Nov-2026 06:59:34 UTC); respaldo inmediato Worker 867. Plan estructural `App.tsx` 80/80 publicado**, fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) 2/2 SUCCESS 197/197 + 131/131. **QA física Samsung/iPhone y retención Offline 24/48/72 h pendientes.** HAVANA CLOUD no comparte almacenamiento ni rutas con otras aplicaciones.
 
 ## Publicación controlada de AUDIO · 10-Nov-2026 (UTC)
 
@@ -90,3 +90,12 @@ Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automá
 - **Límite físico independiente:** se exige al menos el tamaño del archivo disponible **dentro de una sola cuenta Google Drive**; 10 GB no se reparten entre cuentas de 15 GB. No hay garantía de subida completa si el navegador se cierra, Android suspende la sesión o la red cae por un período largo; no se añadió continuidad persistente entre reinicios.
 - **Sin actualizar APK:** la actualización funciona desde Chrome/PWA. El usuario ha decidido conservar su Android nativo instalado y acumular mejoras para otra actualización futura; no se instaló ni se modificó la APK, las cachés ni OPFS.
 - **Reversión:** Worker **864** (`64089db6-a25c-4095-8255-4fc78200b03c`) al 100 %. El cambio de versión no revierte los archivos persistentes.
+
+## VIDEO · Vista inicial ligera sin OPFS (10-Nov-2026)
+
+- **Producción:** Worker **868** (`46bf78be-53a2-4a72-b052-5f00b7a2f246`) al **100 %**, deployment `8bb4dbb1-2014-423c-8989-209388855bf4` a las **06:59:34 UTC**; `/api/health` responde **200**, `ok:true`.
+- **Fuente y QA:** commit `03d86f76b5569d8cb9245cbafe98990c225d9030`, [CI #42771920183](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42771920183) con **2/2 aprobados**; prueba permanente en `tests/viewer-media-carousel-owner.test.mjs`.
+- **Cambio:** el video HTML5 del visor web conserva el mismo `poster` miniatura cacheada en Cloudflare, pero deja de cargar bytes del original al abrir (`preload=none` en video online); inicia el stream auténtico de Drive cuando se pulsa Play. La carga OPFS offline conserva su política anterior `preload=auto` y no está implicada en la optimización online.
+- **Limitación honesta:** **no se ha generado video 720p ni compresión real de reproducción**. La reducción en peso exige transcodificación. Media Transformations admite solo fuentes de menos de **100 MB** y clips de **hasta 60 s**, por lo que no sirve como solución general. Cloudflare Stream admite HLS adaptativo para videos completos pero factura minutos almacenados/reproducidos. La API Stream de la cuenta devolvió **HTTP 403** por permisos actuales; no se activó un producto de pago ni se duplicaron videos.
+- **Preservado:** APK/Media3 nativa, Google Drive original, fotos, OPFS, cachés locales, claves/secretos, Durable Object schema y 7 bindings. Respaldo Worker **867** (`649228c4-bf8b-4466-873c-41fab4417fd7`).
+- **Pendiente para lograr el objetivo completo:** autorización de uso de Stream, permisos API adecuados y decisión explícita sobre el coste. Solo entonces implementar ingest seguro desde Drive privado a Stream, asociación por ID, token firmado, 720p/HLS preferente, fallback al original y descarga del original.
