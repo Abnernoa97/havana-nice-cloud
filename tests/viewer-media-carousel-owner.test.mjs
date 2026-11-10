@@ -15,3 +15,20 @@ test('viewer is one carousel with existing neighboring photo and streaming video
  assert.match(app,/onVideoError=\{\(item, video\) => \{/);
  assert.doesNotMatch(screen,/\bfetch\(|window\.history|localStorage|useState\(|addEventListener\(|new Worker\(/);
 });
+
+
+test('video initial open displays Cloudflare cached Drive poster without eagerly downloading original',()=>{
+  const source=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
+  const app=readFileSync('src/app/App.tsx','utf8');
+  const worker=readFileSync('worker/index.ts','utf8');
+  assert.match(source,/poster=\{\`\/api\/media\/\$\{encodeURIComponent\(item\.key\)\}\/thumbnail\`\}/);
+  assert.match(source,/preload=\{localVideo\?\.url \? 'auto' : 'none'\}/);
+  assert.doesNotMatch(source,/preload="auto"/);
+  assert.match(source,/localVideo\?\.url \|\| \`\/api\/media\/\$\{encodeURIComponent\(item\.key\)\}\/content\`/);
+  assert.match(app,/if \(video\.paused\) void video\.play\(\)\.catch\(\(\) => undefined\)/);
+  assert.match(worker,/const mediaThumbnailMatch = url\.pathname\.match/);
+  assert.match(worker,/const thumbnailCache = caches\.default;/);
+  assert.match(worker,/thumbnailCache\.match\(thumbnailCacheKey\)/);
+  assert.doesNotMatch(source,/\/cdn-cgi\/media|\/api\/opfs\/video|fetch\(/);
+  assert.match(app,/window\.HavanaNativeMedia\.openVideos\(/);
+});
