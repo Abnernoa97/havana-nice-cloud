@@ -216,3 +216,17 @@ test('AUDIO folder delete repeats bounded metadata batches and never calls Drive
   await assert.rejects(deleteAudioFolder(key,async()=>json({done:false,remaining:2},202)),/no avanzó/i);
   await assert.rejects(deleteAudioFolder(key,async()=>json({error:'missing'},404)),/no existe/);
 });
+
+
+test('legacy gallery image keys are accepted as cover references only after server catalog validation',()=>{
+  const w=read('worker/index.ts');
+  const start=w.indexOf("url.pathname === '/api/audio/folders/update'");
+  const end=w.indexOf("url.pathname === '/api/audio/folders/delete'",start);
+  const route=w.slice(start,end);
+  assert.match(route,/const isPhotoReference = \(value: unknown\)/);
+  assert.match(route,/!isPhotoReference\(body\.coverMediaKey\)/);
+  assert.match(route,/!isKey\(key\)/);
+  const store=w.slice(w.indexOf('async updateAudioFolder('),w.indexOf('async deleteAudioFolder('));
+  assert.match(store,/const image = await tx\.get<MediaRecord>\(MEDIA_PREFIX \+ coverMediaKey\)/);
+  assert.match(store,/image\.mimeType\.startsWith\('image\/'\)/);
+});

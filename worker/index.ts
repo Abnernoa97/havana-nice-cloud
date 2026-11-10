@@ -2203,6 +2203,11 @@ export default {
       const key = body?.key;
       const isKey = (value: unknown): value is string =>
         typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value);
+      // Existing gallery imports can use legacy media keys, not only UUIDs.
+      // The Durable Object checks that the reference is an actual live image.
+      const isPhotoReference = (value: unknown): value is string =>
+        typeof value === 'string' && value.length > 0 && value.length <= 256 &&
+        !/[\/\\\u0000-\u001f\u007f]/u.test(value);
       if (!isKey(key) || !body || !['name', 'parentKey', 'coverMediaKey'].some(field =>
         Object.prototype.hasOwnProperty.call(body, field))) {
         return json({ error: 'invalid_audio_folder_update' }, { status: 400 });
@@ -2220,7 +2225,7 @@ export default {
         changes.parentKey = body.parentKey as string | null;
       }
       if (Object.prototype.hasOwnProperty.call(body, 'coverMediaKey')) {
-        if (body.coverMediaKey !== null && !isKey(body.coverMediaKey)) {
+        if (body.coverMediaKey !== null && !isPhotoReference(body.coverMediaKey)) {
           return json({ error: 'invalid_audio_folder_cover' }, { status: 400 });
         }
         changes.coverMediaKey = body.coverMediaKey as string | null;
