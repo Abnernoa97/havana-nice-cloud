@@ -120,3 +120,16 @@ test('cleanup scans AUDIO metadata at most weekly, rechecks within a transaction
   assert.ok(route.indexOf('await store.registerUploadSession({') < route.indexOf('ctx.waitUntil(store.pruneAbandonedAudioUploadSessions()'));
   assert.match(route, /category: 'audio' as const/);
 });
+
+
+test('a late MP3 upload cannot become invisible after its AUDIO folder is deleted',()=>{
+  const w=read('worker/index.ts');
+  const start=w.indexOf('async registerAudioIdempotent(');
+  const end=w.indexOf('async listMedia()',start);
+  const method=w.slice(start,end);
+  assert.match(method,/if \(record\.folderKey && !await tx\.get<AudioFolderRecord>\(AUDIO_FOLDER_PREFIX \+ record\.folderKey\)\)/);
+  assert.match(method,/record = \{ \.\.\.record, folderKey: null \}/);
+  assert.match(method,/await tx\.put\(\{/);
+  assert.match(method,/\[indexKey\]: record\.key/);
+  assert.doesNotMatch(method,/deleteMedia|trashMedia|\/api\/media|googleapis|fetch\(/);
+});

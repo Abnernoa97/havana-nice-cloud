@@ -475,6 +475,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
         const saved = await tx.get<AudioRecord>(`${AUDIO_STORE_PREFIX}${savedKey}`);
         if (saved) return saved;
       }
+      // An MP3 upload can finish after its destination folder was removed.
+      // Keep the confirmed file discoverable in AUDIO root, never orphan it.
+      if (record.folderKey && !await tx.get<AudioFolderRecord>(AUDIO_FOLDER_PREFIX + record.folderKey)) {
+        record = { ...record, folderKey: null };
+      }
       await tx.put({
         [`${AUDIO_STORE_PREFIX}${record.key}`]: record,
         [indexKey]: record.key,

@@ -63,7 +63,7 @@ const expected={
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='45e7b63c77ff128619a984a511c7de844848f8ac';
+const approvedWorkerBlob='ee93bd4ef7b5917a6977641a90aa1446a33b8902';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
