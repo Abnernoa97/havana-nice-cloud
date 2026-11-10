@@ -5,13 +5,13 @@
  * Creating a preview requires a foreground browser that supports captureStream.
  */
 import type { MediaRecord } from '../../services/media-types';
-import { canCompressVideo, compressVideoFromUrl } from '../offline/video-compression';
+import { canCompressVideo, compressVideoFromUrl } from '../../services/video-compression';
 import {
   VIDEO_PREVIEW_MAX_BYTES, VIDEO_PREVIEW_CHUNK_BYTES,
-  matchesVideoPreviewSource, type VideoPreviewRecord,
+  matchesVideoPreviewSource, cloudVideoPreviewContentUrl, type VideoPreviewRecord,
 } from '../../../worker/video-preview-policy';
 
-export { matchesVideoPreviewSource };
+export { matchesVideoPreviewSource, cloudVideoPreviewContentUrl };
 export type { VideoPreviewRecord };
 
 export function canCreateCloudVideoPreview(): boolean {
@@ -35,10 +35,6 @@ export async function fetchCloudVideoPreviews(request: typeof fetch = fetch): Pr
   });
   const data = await readJson<{ previews: VideoPreviewRecord[] }>(response, 'No se pudieron consultar los videos ligeros.');
   return Array.isArray(data.previews) ? data.previews : [];
-}
-export function cloudVideoPreviewContentUrl(sourceKey: string, remoteId?: string): string {
-  return '/api/video-preview/' + encodeURIComponent(sourceKey) + '/content' +
-    (remoteId ? '?v=' + encodeURIComponent(remoteId) : '');
 }
 export async function createCloudVideoPreview(
   item: MediaRecord,
