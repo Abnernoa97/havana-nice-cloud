@@ -50,7 +50,7 @@ import { ViewerTopBar } from '../features/viewer/ViewerControls';
 import { createViewerCarouselScrollHandler, projectViewerWindow } from '../features/viewer/carousel-coordination';
 import ViewerPlaybackActions from '../features/viewer/ViewerPlaybackActions';
 import ViewerScreenFrame from '../features/viewer/ViewerScreenFrame';
-import ViewerDetailsSheet from '../features/viewer/ViewerDetailsSheet';
+
 import useViewerState from '../features/viewer/useViewerState';
 import useViewerAutoHideControls from '../features/viewer/useViewerAutoHideControls';
 import useGalleryVirtualWindow from '../features/gallery/useGalleryVirtualWindow';
@@ -151,6 +151,8 @@ declare global {
 // Load AUDIO's network and upload code only on entering its dedicated screen.
 // The bottom dock styles remain in the already-imported lightweight CSS.
 const AudioLibraryScreen = lazy(() => import('../features/audio/AudioLibraryScreen'));
+// The detailed video preview tools are not part of the initial gallery paint.
+const ViewerDetailsSheet = lazy(() => import('../features/viewer/ViewerDetailsSheet'));
 
 export default function App() {
   const path = normalizeAppRoutePath(window.location.pathname);
@@ -4166,6 +4168,7 @@ export default function App() {
       )}
 
       {selectedMedia && (
+        <Suspense fallback={null}>
         <ViewerDetailsSheet
           selectedMedia={selectedMedia}
           googleAccounts={googleAccounts}
@@ -4178,6 +4181,7 @@ export default function App() {
           onCancelPreview={() => cloudPreviewAbortRef.current?.abort()}
           onClose={() => closeHistoryLayer('hnMediaDetailsKey', () => setSelectedMedia(null))}
         />
+        </Suspense>
       )}
 
       {showAiPanel && (() => {
