@@ -80,3 +80,10 @@ test('AUDIO player CSS stays inside its namespace and does not override photo/vi
   const native=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
   assert.match(native, /picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
 });
+
+test('moving an active MP3 stops its playback instead of stranding a hidden song', () => {
+  const ui = read('src/features/audio/AudioLibraryScreen.tsx');
+  assert.match(ui, /if \(selectedAudio\?\.key === audioKey\) \{\s*audioRef\.current\?\.pause\(\);\s*setSelectedAudio\(null\);\s*setPlaying\(false\);\s*setPlaybackError\(''\);\s*\}/);
+  assert.ok(ui.indexOf('if (selectedAudio?.key === audioKey)') < ui.indexOf('await moveAudioToFolder(audioKey, destinationKey)'));
+  assert.equal((ui.match(/<audio\s/g) || []).length, 1);
+});

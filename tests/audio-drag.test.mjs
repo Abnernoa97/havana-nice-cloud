@@ -88,6 +88,7 @@ test('hold-to-drag matches gallery thresholds while taps still play and scrollin
     'if (moved && target) dropRef.current(key, target)',
   ]) assert.ok(hook.includes(str),str);
   assert.match(screen,/audioDrag\.onPointerDown\(item, event\)/);
+  assert.match(screen,/if \(!movingAudioRef\.current\) audioDrag\.onPointerDown\(item, event\)/);
   assert.match(screen,/onPointerMove=\{audioDrag\.onPointerMove\}/);
   assert.match(screen,/onPointerUp=\{audioDrag\.onPointerUp\}/);
   assert.match(screen,/onPointerCancel=\{audioDrag\.onPointerCancel\}/);
@@ -116,4 +117,17 @@ test('optimistic move only changes the target AUDIO row, confirms authoritative 
   assert.doesNotMatch(screen,/\/api\/media\/move|\.download\(|\.upload\(.*destination/);
   const native=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
   assert.match(native,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
+});
+
+test('AUDIO long-press belongs to one primary pointer and cannot be cancelled by a second finger', () => {
+  const hook = read('src/features/audio/useAudioFolderDrag.ts');
+  assert.match(hook, /if \(!event\.isPrimary \|\| waitingRef\.current \|\| dragRef\.current\) return/);
+  assert.match(hook, /if \(waitingRef\.current\?\.pointerId === event\.pointerId\) clearWaiting\(\)/);
+  assert.match(hook, /if \(!drag \|\| drag\.pointerId !== event\.pointerId\) return/);
+  assert.match(hook, /function onPointerCancel\(event: ReactPointerEvent<HTMLButtonElement>\)/);
+  assert.match(hook, /function onPointerLeave\(event: ReactPointerEvent<HTMLButtonElement>\)/);
+  assert.match(hook, /if \(waitingRef\.current\?\.pointerId === event\.pointerId && !dragRef\.current\) clearWaiting\(\)/);
+  // The canonical gesture still releases capture and cleans the document state.
+  assert.match(hook, /releaseDrag\(false\)/);
+  assert.match(hook, /document\.body\.classList\.remove\('hnAudioDragging'\)/);
 });

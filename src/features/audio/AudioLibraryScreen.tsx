@@ -100,6 +100,13 @@ export default function AudioLibraryScreen({
     setMovingAudio(true);
     setError('');
     setResultMessage('');
+    // Moving the selected track must not leave an invisible player running.
+    if (selectedAudio?.key === audioKey) {
+      audioRef.current?.pause();
+      setSelectedAudio(null);
+      setPlaying(false);
+      setPlaybackError('');
+    }
     // Just like Álbumes: update the screen immediately, then confirm or roll back.
     setItems(current => current.map(item =>
       item.key === audioKey ? { ...item, folderKey: destinationKey } : item,
@@ -241,7 +248,7 @@ export default function AudioLibraryScreen({
               {visibleItems.map(item => (
                 <li key={item.key} className={`hnAudioLibraryRecord ${audioDrag.visual?.key === item.key ? 'hnAudioDragSource' : ''}`}>
                   <button className="hnAudioLibraryRecordButton" type="button"
-                    onPointerDown={event => audioDrag.onPointerDown(item, event)}
+                    onPointerDown={event => { if (!movingAudioRef.current) audioDrag.onPointerDown(item, event); }}
                     onPointerMove={audioDrag.onPointerMove}
                     onPointerUp={audioDrag.onPointerUp}
                     onPointerCancel={audioDrag.onPointerCancel}

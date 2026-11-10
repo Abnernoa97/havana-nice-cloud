@@ -107,8 +107,8 @@ export default function useAudioFolderDrag(
 
   function onPointerDown(item: AudioItem, event: ReactPointerEvent<HTMLButtonElement>) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    if (dragRef.current) return;
-    clearWaiting();
+    // Do not let a second finger replace the first long-press gesture.
+    if (!event.isPrimary || waitingRef.current || dragRef.current) return;
     const start: PointerStart = {
       key: item.key, name: item.name, pointerId: event.pointerId,
       element: event.currentTarget, startX: event.clientX, startY: event.clientY,
@@ -154,7 +154,8 @@ export default function useAudioFolderDrag(
   }
 
   function onPointerUp(event: ReactPointerEvent<HTMLButtonElement>) {
-    clearWaiting();
+    // An unrelated pointer lifting must not cancel the primary hold.
+    if (waitingRef.current?.pointerId === event.pointerId) clearWaiting();
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     event.preventDefault();
@@ -169,15 +170,16 @@ export default function useAudioFolderDrag(
     if (moved && target) dropRef.current(key, target);
   }
 
-  function onPointerCancel() {
-    if (dragRef.current) {
-      suppressedRef.current = { key: dragRef.current.key, at: Date.now() };
-    }
+  function onPointerCancel(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (waitingRef.current?.pointerId === event.pointerId) clearWaiting();
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    suppressedRef.current = { key: drag.key, at: Date.now() };
     releaseDrag();
   }
 
-  function onPointerLeave() {
-    if (!dragRef.current) clearWaiting();
+  function onPointerLeave(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (waitingRef.current?.pointerId === event.pointerId && !dragRef.current) clearWaiting();
   }
 
   function consumeSuppressedClick(key: string): boolean {
