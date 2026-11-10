@@ -44,7 +44,7 @@ test('Worker isolates audio storage, idempotent recovery, and separate list',()=
   assert.match(w,/url\.pathname === '\/api\/audio' && request\.method === 'GET'/);
   assert.match(w,/url\.pathname === '\/api\/audio\/upload\/session'/);
   assert.match(w,/url\.pathname === '\/api\/audio\/upload\/chunk'/);
-  assert.match(w,/if \(!matchesAudioUploadRoute\(upload\.category, audioChunk\)\)/);
+  assert.match(w,/if \(!matchesAudioUploadRoute\(upload\.category, audioChunk\) \|\|/);
   assert.match(w,/audioUpload && !isAllowedMp3Upload\(name, size, type\)/);
   assert.match(w,/audioUpload[\s\S]*?body\?\.folderKey == null/);
   assert.match(w,/store\.getAudioFolder\(folderKey\)/);
@@ -114,7 +114,7 @@ test('cleanup scans AUDIO metadata at most weekly, rechecks within a transaction
   assert.match(sweep, /await tx\.delete\(storageKey\)/);
   assert.doesNotMatch(sweep, /deleteAll\(|AUDIO_STORE_PREFIX|MEDIA_PREFIX|AUDIO_FOLDER_PREFIX|registerAudioIdempotent\(/);
   const begin = worker.indexOf("if ((url.pathname === '/api/google/upload/session' || url.pathname === '/api/audio/upload/session')");
-  const endRoute = worker.indexOf("if ((url.pathname === '/api/google/upload/chunk' || url.pathname === '/api/audio/upload/chunk')", begin);
+  const endRoute = worker.indexOf("if ((url.pathname === '/api/google/upload/chunk' || url.pathname === '/api/audio/upload/chunk' || url.pathname === '/api/video-preview/upload/chunk')", begin);
   assert.ok(begin >= 0 && endRoute > begin);
   const route = worker.slice(begin, endRoute);
   assert.match(route, /if \(audioUpload\) \{\s*ctx\.waitUntil\(store\.pruneAbandonedAudioUploadSessions\(\)\.catch/);
@@ -144,7 +144,7 @@ test('server AUDIO-only policy enforces the exact 10 GB ceiling and gallery isol
   assert.equal(isAllowedMp3Upload('large.mp3',1.5,'audio/mpeg'),false);
   const worker=read('worker/index.ts');
   const start=worker.indexOf("if ((url.pathname === '/api/google/upload/session' || url.pathname === '/api/audio/upload/session')");
-  const end=worker.indexOf("if ((url.pathname === '/api/google/upload/chunk' || url.pathname === '/api/audio/upload/chunk')",start);
+  const end=worker.indexOf("if ((url.pathname === '/api/google/upload/chunk' || url.pathname === '/api/audio/upload/chunk' || url.pathname === '/api/video-preview/upload/chunk')",start);
   assert.ok(start>=0&&end>start);
   const route=worker.slice(start,end);
   assert.match(route,/audioUpload && size > MAX_AUDIO_UPLOAD_BYTES/);
