@@ -76,7 +76,11 @@ export default function ViewerMediaCarousel({
                     className="viewerVideo"
                     src={activeVideoSrc}
                     poster={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
-                    preload="auto"
+                    // Online: show Cloudflare's existing small Drive thumbnail
+                    // before any full-original video byte request. The original
+                    // range stream starts on Play, not on opening the gallery.
+                    // Preserve eager decoding of a user-authorized OFFLINE copy.
+                    preload={localVideo?.url ? 'auto' : 'none'}
                     playsInline
                     disablePictureInPicture
                     onLoadedMetadata={(event) => onVideoMetadata(item.key, isActive, event.currentTarget.duration)}
