@@ -100,17 +100,18 @@ test('Worker VIDEO preview path is authenticated, isolated, original-preserving 
 
 test('React uses the existing encoder in memory and retains original in both web and native video viewers',()=>{
   const client=read('src/features/video/cloud-video-preview.ts');
+  const upload=read('src/features/video/cloud-video-preview-upload.ts');
   const encoder=read('src/services/video-compression.ts');
   const viewer=read('src/features/viewer/ViewerMediaCarousel.tsx');
   const details=read('src/features/viewer/ViewerDetailsSheet.tsx');
   const app=read('src/app/App.tsx');
-  assert.match(client,/maxHeight: 720/);
-  assert.match(client,/bitsPerSecond: 1_100_000/);
-  assert.match(client,/onChunk: async part =>/);
-  assert.match(client,/if \(bytes > VIDEO_PREVIEW_MAX_BYTES\)/);
-  assert.match(client,/new Blob\(chunks, \{ type: output\.mimeType \}\)/);
-  assert.match(client,/\/api\/video-preview\/upload\/session/);
-  assert.match(client,/\/api\/video-preview\/upload\/chunk/);
+  assert.match(upload,/maxHeight: 720/);
+  assert.match(upload,/bitsPerSecond: 1_100_000/);
+  assert.match(upload,/onChunk: async part =>/);
+  assert.match(upload,/if \(bytes > VIDEO_PREVIEW_MAX_BYTES\)/);
+  assert.match(upload,/new Blob\(chunks, \{ type: output\.mimeType \}\)/);
+  assert.match(upload,/\/api\/video-preview\/upload\/session/);
+  assert.match(upload,/\/api\/video-preview\/upload\/chunk/);
   assert.match(encoder,/options\.maxHeight && video\.videoHeight > options\.maxHeight/);
   assert.match(encoder,/canvas\.captureStream\(24\)/);
   assert.match(encoder,/sourceStream\.getAudioTracks\(\)/);
@@ -123,7 +124,8 @@ test('React uses the existing encoder in memory and retains original in both web
   assert.match(app,/createCloudVideoPreview\(item,/);
   assert.match(app,/cloudVideoPreviewContentUrl\(video\.key, cloudVideoPreviews\[video\.key\]\.remoteId\)/);
   assert.match(app,/onDownload=\{\(\) => downloadMediaRecords\(\[viewerMedia\]\)\}/);
-  for(const file of [client,details,viewer]) {
+  assert.match(client,/await import\('\.\/cloud-video-preview-upload'\)/);
+  for(const file of [client,upload,details,viewer]) {
     assert.doesNotMatch(file,/\bindexedDB\b|\bcaches\.open\b|\/api\/opfs\/video|\/cdn-cgi\/stream/);
   }
   assert.doesNotMatch(client,/env\.R2|R2_BUCKET|fetch\(['"]\/api\/r2/);
