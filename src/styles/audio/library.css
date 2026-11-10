@@ -47,7 +47,7 @@
 .hnAudioLibraryContent {
   width: min(700px, 100%);
   margin: 0 auto;
-  padding: 30px 20px max(40px, env(safe-area-inset-bottom));
+  padding: 30px 20px calc(125px + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }
 .hnAudioLibraryEyebrow {
@@ -111,6 +111,7 @@
   min-height: 70px;
   padding: 11px 0;
   border-bottom: 1px solid #e2eaf0;
+  transition: opacity 110ms ease, transform 130ms ease;
 }
 .hnAudioLibraryRecordIcon {
   display: grid;
@@ -123,7 +124,7 @@
   color: #315f81;
   font-size: 25px;
 }
-.hnAudioLibraryRecordDetails { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
+.hnAudioLibraryRecordDetails { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 5px; }
 .hnAudioLibraryRecordDetails strong {
   overflow-wrap: anywhere;
   font-size: 14px;
@@ -145,6 +146,9 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .hnAudioLibraryRecordButton:focus-visible {
   outline: 2px solid #245e87;
@@ -154,7 +158,6 @@
 .hnAudioLibraryRecordButton[aria-pressed="true"] .hnAudioLibraryRecordDetails strong {
   color: #215f85;
 }
-.hnAudioLibraryRecordDetails { flex: 1; }
 .hnAudioLibraryRecordPlay {
   color: #215f85;
   font-size: 19px;
@@ -210,9 +213,6 @@
 .hnAudioLibrary .createFolderBackdrop {
   z-index: 40;
 }
-.hnAudioLibraryContent {
-  padding-bottom: calc(125px + env(safe-area-inset-bottom));
-}
 .hnAudioFolderGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -247,6 +247,7 @@
   background: #e6eff5;
   color: #377299;
   font-size: 38px;
+  transition: transform 150ms ease, box-shadow 150ms ease;
 }
 .hnAudioFolderName {
   display: block;
@@ -265,11 +266,6 @@
 }
 
 /* Long-press AUDIO drag follows the same timing/gesture as photo/video tiles. */
-.hnAudioLibraryRecordButton {
-  touch-action: pan-y;
-  -webkit-user-select: none;
-  user-select: none;
-}
 body.hnAudioDragging {
   -webkit-user-select: none;
   user-select: none;
@@ -279,17 +275,11 @@ body.hnAudioDragging {
   opacity: .18;
   transform: scale(.985);
 }
-.hnAudioLibraryRecord {
-  transition: opacity 110ms ease, transform 130ms ease;
-}
 .hnAudioFolderTile.hnAudioFolderDropTarget .hnAudioFolderGraphic {
   outline: 4px solid rgb(31 106 155 / 35%);
   outline-offset: 3px;
   box-shadow: 0 10px 24px rgb(23 105 162 / 18%);
   transform: scale(1.035);
-}
-.hnAudioFolderGraphic {
-  transition: transform 150ms ease, box-shadow 150ms ease;
 }
 .hnAudioDragGhost {
   position: fixed;
