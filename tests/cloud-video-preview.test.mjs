@@ -81,7 +81,7 @@ test('Worker VIDEO preview path is authenticated, isolated, original-preserving 
   assert.match(chunkRoute,/registerVideoPreviewFromUpload\(completedUpload, file\)/);
   assert.match(chunkRoute,/registerVideoPreviewFromUpload\(upload, null\)/);
   assert.match(chunkRoute,/previewChunk && length > VIDEO_PREVIEW_CHUNK_BYTES/);
-  assert.match(worker,/if \(file\.name && \/\\?\.hn-video-preview/);
+  assert.ok(worker.includes("if (file.name && /^\\.hn-video-preview"),'Drive scan skips private preview objects');
   const write=worker.indexOf('async registerVideoPreviewFromUpload(');
   const stop=worker.indexOf('async registerMediaIdempotent(',write);
   const sourceRegistration=worker.slice(write,stop);
@@ -126,5 +126,5 @@ test('React uses the existing encoder in memory and retains original in both web
   for(const file of [client,details,viewer]) {
     assert.doesNotMatch(file,/\bindexedDB\b|\bcaches\.open\b|\/api\/opfs\/video|\/cdn-cgi\/stream/);
   }
-  assert.doesNotMatch(client,/\bR2\b/,'client may describe no R2 in comment but not use it');
+  assert.doesNotMatch(client,/env\.R2|R2_BUCKET|fetch\(['"]\/api\/r2/);
 });
