@@ -54,3 +54,9 @@ export function isVideoPreviewPayload(name: string | undefined, type: string, si
 export function isVideoPreviewKey(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value);
 }
+
+/** One canonical private, version-keyed video preview URL for React and Media3. */
+export function cloudVideoPreviewContentUrl(sourceKey: string, remoteId?: string): string {
+  return '/api/video-preview/' + encodeURIComponent(sourceKey) + '/content' +
+    (remoteId ? '?v=' + encodeURIComponent(remoteId) : '');
+}
