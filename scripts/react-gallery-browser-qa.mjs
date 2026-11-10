@@ -233,23 +233,32 @@ const harness=String.raw`(function(){
      await waitUntil(()=>!document.querySelector('.hnAudioLibraryRecordButton'),'audio disappears from source folder');
      check('Source MP3 disappears immediately after successful drop',true);
      check('Ghost is removed after release',!document.querySelector('.hnAudioDragGhost'));
-     folderTile.querySelector('.hnAudioFolderOpen').click();
+     // Outside: one clean folder tile, NO three-dot button on any cover.
+     check('AUDIO root folders have no exterior three-dot controls',
+       !document.querySelector('.hnAudioFolderOptions') &&
+       !document.querySelector('.hnAudioLibraryFolderOptions') &&
+       [...document.querySelectorAll('[data-audio-folder-key]')].every(tile =>
+         tile.tagName === 'BUTTON'));
+
+     folderTile.click();
      await waitUntil(()=>Boolean(document.querySelector('.hnAudioLibraryRecordButton')),'MP3 appears in destination folder');
      check('MP3 appears in target without creating another copy',
        document.querySelectorAll('.hnAudioLibraryRecordButton').length===1 &&
        document.querySelector('.hnAudioLibraryRecordButton').textContent.includes('QA-MAMBO.mp3'));
 
-     // Exercise the new AUDIO three-dot menu using only synthetic gallery IDs.
-     document.querySelector('.hnAudioLibraryBack').click();
-     await waitUntil(()=>Boolean(document.querySelector('[data-audio-folder-key="10000000-0000-4000-8000-000000000001"]')),
-       'return to AUDIO root after opening folder');
+     // Inside: ONE subtle ⋮ above the folder, not on any cover/tile.
+     const menuButton=()=>document.querySelector('.hnAudioLibraryFolderOptions');
      const activeFolder=()=>document.querySelector('[data-audio-folder-key="10000000-0000-4000-8000-000000000001"]');
      const findButton=(selector,part)=>[...document.querySelectorAll(selector)]
        .find(button=>button.textContent?.includes(part));
-     activeFolder().querySelector('.hnAudioFolderOptions').click();
+     check('Exactly one three-dot folder menu is present inside the opened AUDIO folder',
+       document.querySelectorAll('.hnAudioLibraryFolderOptions').length===1 &&
+       menuButton().getAttribute('aria-label')==='Opciones de carpeta Repertorio' &&
+       !document.querySelector('.hnAudioFolderOptions') &&
+       !document.querySelector('[data-audio-folder-key="10000000-0000-4000-8000-000000000001"]'));
+     menuButton().click();
      await waitFor('.hnAudioFolderActionList');
-     check('Three dots open folder settings without navigating into folder',
-       Boolean(document.querySelector('.hnAudioFolderGrid')) &&
+     check('Inside folder menu provides editing and cover options',
        Boolean(findButton('.hnAudioFolderActionList button','CAMBIAR NOMBRE')) &&
        Boolean(findButton('.hnAudioFolderActionList button','MOVER A OTRA CARPETA')) &&
        Boolean(findButton('.hnAudioFolderActionList button','ELEGIR PORTADA')) &&
@@ -264,12 +273,24 @@ const harness=String.raw`(function(){
      photoButton.click();
      await waitUntil(()=>!document.querySelector('.hnAudioFolderSheet'),
        'selected existing photo saved as cover');
-     await waitUntil(()=>Boolean(activeFolder()?.querySelector('.hnAudioFolderGraphic img')),
-       'cover is drawn on AUDIO folder tile');
-     check('Chosen existing gallery photo is used as AUDIO cover without duplicate upload',
-       activeFolder().querySelector('.hnAudioFolderGraphic img').getAttribute('src').includes('/api/media/qa-photo/thumbnail'));
+     check('Choosing photo returns to same open folder without new gallery screen',
+       document.querySelector('.hnAudioLibraryContent h1')?.textContent==='Repertorio' &&
+       Boolean(menuButton()));
 
-     activeFolder().querySelector('.hnAudioFolderOptions').click();
+     // The assigned photo appears on its tile once the user goes back.
+     document.querySelector('.hnAudioLibraryBack').click();
+     await waitUntil(()=>Boolean(activeFolder()?.querySelector('.hnAudioFolderGraphic img')),
+       'chosen cover is drawn on AUDIO root tile');
+     check('Cover uses existing gallery photo without duplicate upload',
+       activeFolder().querySelector('.hnAudioFolderGraphic img').getAttribute('src')
+         .includes('/api/media/qa-photo/thumbnail'));
+     check('Exterior AUDIO folder cover remains clean with no three-dot control',
+       !document.querySelector('.hnAudioLibraryFolderOptions') &&
+       !activeFolder().querySelector('.hnAudioFolderOptions'));
+     activeFolder().click();
+     await waitUntil(()=>Boolean(menuButton()),'entered AUDIO folder again to rename');
+
+     menuButton().click();
      await waitFor('.hnAudioFolderActionList');
      findButton('.hnAudioFolderActionList button','CAMBIAR NOMBRE').click();
      const renameInput=await waitFor('#hn-audio-folder-rename');
@@ -280,36 +301,52 @@ const harness=String.raw`(function(){
      renameInput.closest('form').querySelector('button[type="submit"]').click();
      await waitUntil(()=>!document.querySelector('.hnAudioFolderSheet'),
        'rename AUDIO folder confirmed');
-     check('Renamed folder keeps its selected cover and identity',
-       activeFolder().textContent.includes('Repertorio Nuevo') &&
-       Boolean(activeFolder().querySelector('.hnAudioFolderGraphic img')));
+     check('Renaming from inside updates header, without leaving the folder',
+       document.querySelector('.hnAudioLibraryContent h1')?.textContent==='Repertorio Nuevo' &&
+       Boolean(document.querySelector('.hnAudioLibraryRecordButton')));
 
-     activeFolder().querySelector('.hnAudioFolderOptions').click();
+     menuButton().click();
      await waitFor('.hnAudioFolderActionList');
      findButton('.hnAudioFolderActionList button','MOVER A OTRA CARPETA').click();
      await waitFor('.hnAudioFolderDestinations');
      findButton('.hnAudioFolderDestinations button','Archivo').click();
-     await waitUntil(()=>!activeFolder(),
-       'moved folder leaves AUDIO root');
-     check('Folder move keeps a different existing AUDIO destination visible',
-       Boolean(document.querySelector('[data-audio-folder-key="10000000-0000-4000-8000-000000000003"]')));
-     document.querySelector('[data-audio-folder-key="10000000-0000-4000-8000-000000000003"] .hnAudioFolderOpen').click();
-     await waitUntil(()=>Boolean(activeFolder()),'moved AUDIO folder appears nested');
-     check('Folder move preserves the chosen cover',
-       Boolean(activeFolder().querySelector('.hnAudioFolderGraphic img')));
+     await waitUntil(()=>!document.querySelector('.hnAudioFolderSheet'),
+       'AUDIO folder move confirmed from inside');
+     check('Folder reparenting preserves open MP3 content until navigating',
+       document.querySelector('.hnAudioLibraryContent h1')?.textContent==='Repertorio Nuevo' &&
+       Boolean(document.querySelector('.hnAudioLibraryRecordButton')));
 
-     activeFolder().querySelector('.hnAudioFolderOptions').click();
+     document.querySelector('.hnAudioLibraryBack').click();
+     await waitUntil(()=>!activeFolder() &&
+       Boolean(document.querySelector('[data-audio-folder-key="10000000-0000-4000-8000-000000000003"]')),
+       'moved folder leaves AUDIO root');
+     document.querySelector('[data-audio-folder-key="10000000-0000-4000-8000-000000000003"]').click();
+     await waitUntil(()=>Boolean(activeFolder()),'moved AUDIO folder appears nested');
+     check('Moved folder keeps the chosen cover and no exterior three dots',
+       Boolean(activeFolder().querySelector('.hnAudioFolderGraphic img')) &&
+       !activeFolder().querySelector('.hnAudioFolderOptions'));
+     activeFolder().click();
+     await waitUntil(()=>document.querySelector('.hnAudioLibraryContent h1')?.textContent==='Repertorio Nuevo',
+       'open reparented AUDIO folder');
+     check('Moving a folder still shows its one discreet interior menu',
+       Boolean(menuButton()) && document.querySelectorAll('.hnAudioLibraryFolderOptions').length===1);
+
+     menuButton().click();
      await waitFor('.hnAudioFolderActionList');
      findButton('.hnAudioFolderActionList button','BORRAR CARPETA').click();
      await waitFor('.hnAudioFolderDelete');
-     check('Delete confirmation explicitly promises to preserve all MP3 files',
+     check('Delete confirmation explicitly preserves all MP3 files',
        document.querySelector('.hnAudioFolderDelete').textContent.includes('Ningún audio se borra de Google Drive'));
      document.querySelector('.hnAudioFolderDelete .hnAudioFolderDanger').click();
-     await waitUntil(()=>!activeFolder(),'AUDIO virtual folder removed');
+     await waitUntil(()=>
+       document.querySelector('.hnAudioLibraryContent h1')?.textContent==='Archivo' &&
+       !document.querySelector('.hnAudioFolderSheet'),
+       'deleting an open folder navigates safely to its actual parent');
      await waitUntil(()=>Boolean(document.querySelector('.hnAudioLibraryRecordButton')),
        'MP3 safely rehomed to the parent folder');
-     check('Deleting nested AUDIO folder keeps its MP3 playable in the parent',
-       document.querySelector('.hnAudioLibraryRecordButton').textContent.includes('QA-MAMBO.mp3'));
+     check('Deleting open AUDIO folder preserves the playable MP3 and parent navigation',
+       document.querySelector('.hnAudioLibraryRecordButton').textContent.includes('QA-MAMBO.mp3') &&
+       !document.querySelector('.hnAudioFolderOptions'));
    } catch(e){failure=String(e?.stack||e);}
    const result=document.createElement('pre');
    result.id='qa-gallery-browser-result';
