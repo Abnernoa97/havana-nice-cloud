@@ -60,7 +60,7 @@ test('the existing gallery and secondary OPFS retain their exact routing',()=>{
   assert.match(w,/if \(url\.pathname === '\/api\/google\/upload\/native-session'/);
   assert.match(w,/projectDriveUploadMediaRecord\(/);
   const app=read('src/features/audio/AudioLibraryScreen.tsx');
-  assert.match(app,/nativeShell \? 'SUBIR AUDIO \(CHROME\)' : 'SUBIR AUDIO'/);
+  assert.match(app,/nativeAudioPickerReady \? 'SUBIR AUDIO' : 'SUBIR AUDIO \(ACTUALIZA APP\)'/);
   assert.match(app,/inputRef\.current\?\.click\(\)/);
   assert.match(app,/uploadMp3File\(file, setProgress, fetch, currentFolderKey\)/);
   assert.match(app,/fetchAudioLibrary\(\)/);
