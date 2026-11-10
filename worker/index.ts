@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX, AUDIO_UPLOAD_CLEANUP_INTERVAL_MS, isExpiredIncompleteAudioUpload, isAllowedMp3Upload, matchesAudioUploadRoute, type AudioRecord } from './audio-upload-policy';
-import { AUDIO_FOLDER_PREFIX, audioFolderNameIndexKey, normalizeAudioFolderName, type AudioFolderRecord } from './audio-folder-policy';
+import { AUDIO_FOLDER_PREFIX, audioFolderNameIndexKey, audioFolderSubtreeKeys, normalizeAudioFolderName, type AudioFolderRecord } from './audio-folder-policy';
 import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
 import { projectPublicGoogleAccounts, projectSortedStoredGoogleAccounts } from './account-views';
@@ -346,6 +346,100 @@ export class GoogleAccountStore extends DurableObject<Env> {
         [indexKey]: folder.key,
       });
       return { folder, created: true };
+    });
+  }
+
+  /** Atomic AUDIO-only rename, reparent and cover; gallery read is validation only. */
+  async updateAudioFolder(
+    key: string,
+    changes: { name?: string; parentKey?: string | null; coverMediaKey?: string | null },
+  ): Promise<{ folder: AudioFolderRecord } | { error: 'not_found' | 'parent_missing' | 'cycle' | 'duplicate_name' | 'invalid_cover' }> {
+    return this.ctx.storage.transaction(async tx => {
+      const entries = await tx.list<AudioFolderRecord>({ prefix: AUDIO_FOLDER_PREFIX });
+      const existing = entries.get(AUDIO_FOLDER_PREFIX + key);
+      if (!existing) return { error: 'not_found' as const };
+
+      const name = changes.name ?? existing.name;
+      const parentKey = changes.parentKey === undefined ? existing.parentKey ?? null : changes.parentKey;
+      const all = Array.from(entries.values());
+      if (parentKey && !entries.has(AUDIO_FOLDER_PREFIX + parentKey)) {
+        return { error: 'parent_missing' as const };
+      }
+      if (parentKey && audioFolderSubtreeKeys(key, all).has(parentKey)) {
+        return { error: 'cycle' as const };
+      }
+
+      const oldIndex = audioFolderNameIndexKey(existing.name, existing.parentKey ?? null);
+      const nextIndex = audioFolderNameIndexKey(name, parentKey);
+      if (nextIndex !== oldIndex) {
+        const claimed = await tx.get<string>(nextIndex);
+        if (claimed && claimed !== key && entries.has(AUDIO_FOLDER_PREFIX + claimed)) {
+          return { error: 'duplicate_name' as const };
+        }
+      }
+
+      const coverMediaKey = changes.coverMediaKey === undefined
+        ? existing.coverMediaKey ?? null : changes.coverMediaKey;
+      if (coverMediaKey) {
+        const image = await tx.get<MediaRecord>(MEDIA_PREFIX + coverMediaKey);
+        if (!image || !image.mimeType.startsWith('image/') || image.trashedAt || image.driveTrashed) {
+          return { error: 'invalid_cover' as const };
+        }
+      }
+      const folder: AudioFolderRecord = { ...existing, name, parentKey, coverMediaKey };
+      await tx.put({ [AUDIO_FOLDER_PREFIX + key]: folder, [nextIndex]: key });
+      if (nextIndex !== oldIndex && await tx.get<string>(oldIndex) === key) await tx.delete(oldIndex);
+      return { folder };
+    });
+  }
+
+  /**
+   * Deleting a virtual AUDIO folder never destroys an MP3. All its nested
+   * tracks move to the deleted root's parent. Batched transactions handle
+   * large folder trees without exceeding Durable Object write limits.
+   */
+  async deleteAudioFolder(
+    key: string,
+  ): Promise<{ done: boolean; movedAudio: number; removedFolders: number; remaining: number } | null> {
+    return this.ctx.storage.transaction(async tx => {
+      const entries = await tx.list<AudioFolderRecord>({ prefix: AUDIO_FOLDER_PREFIX });
+      const root = entries.get(AUDIO_FOLDER_PREFIX + key);
+      if (!root) return null;
+      const all = Array.from(entries.values());
+      const subtree = audioFolderSubtreeKeys(key, all);
+      const audioEntries = await tx.list<AudioRecord>({ prefix: AUDIO_STORE_PREFIX });
+      const affected = Array.from(audioEntries.entries()).filter(([, audio]) =>
+        audio.folderKey != null && subtree.has(audio.folderKey),
+      );
+      if (affected.length) {
+        const batch = affected.slice(0, 80);
+        const parentKey = root.parentKey ?? null;
+        await tx.put(Object.fromEntries(batch.map(([storageKey, audio]) =>
+          [storageKey, { ...audio, folderKey: parentKey }],
+        )));
+        return { done: false, movedAudio: batch.length, removedFolders: 0,
+          remaining: affected.length - batch.length + subtree.size };
+      }
+      const descendants = all.filter(folder => subtree.has(folder.key));
+      const depth = (folder: AudioFolderRecord): number => {
+        let value = 0;
+        let parent = folder.parentKey ?? null;
+        const seen = new Set<string>();
+        while (parent && subtree.has(parent) && !seen.has(parent)) {
+          seen.add(parent);
+          value += 1;
+          parent = entries.get(AUDIO_FOLDER_PREFIX + parent)?.parentKey ?? null;
+        }
+        return value;
+      };
+      // The root is always last, so an interrupted deletion can be resumed.
+      const batch = descendants.sort((left, right) => depth(right) - depth(left)).slice(0, 40);
+      await tx.delete(batch.flatMap(folder => [
+        AUDIO_FOLDER_PREFIX + folder.key,
+        audioFolderNameIndexKey(folder.name, folder.parentKey ?? null),
+      ]));
+      return { done: batch.length === descendants.length, movedAudio: 0,
+        removedFolders: batch.length, remaining: descendants.length - batch.length };
     });
   }
 

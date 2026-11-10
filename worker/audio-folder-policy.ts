@@ -10,6 +10,8 @@ export interface AudioFolderRecord {
   name: string;
   parentKey?: string | null;
   createdAt: string;
+  /** Existing private gallery photo ID; never a copied image. */
+  coverMediaKey?: string | null;
 }
 
 /** Reject untrusted, empty, path-like and overly long folder names. */
@@ -26,4 +28,20 @@ export function normalizeAudioFolderName(value: unknown): string | null {
 export function audioFolderNameIndexKey(name: string, parentKey: string | null = null): string {
   // Preserve the existing root index so previously created folders are found.
   return AUDIO_FOLDER_NAME_PREFIX + (parentKey ? parentKey + ':' : '') + name.toLowerCase();
+}
+
+
+/** Pure descendant closure shared by cycle prevention and safe folder deletion. */
+export function audioFolderSubtreeKeys(rootKey: string, folders: readonly AudioFolderRecord[]): Set<string> {
+  const keys = new Set<string>([rootKey]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const folder of folders) {
+      if (!folder.parentKey || !keys.has(folder.parentKey) || keys.has(folder.key)) continue;
+      keys.add(folder.key);
+      changed = true;
+    }
+  }
+  return keys;
 }

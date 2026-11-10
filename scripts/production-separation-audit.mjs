@@ -45,7 +45,7 @@ const expected={
   "public/sw.js": "dd49894003af30a9e18eec176e6fe0513c8577d6",
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
-  "worker/audio-folder-policy.ts": "1cba8dfcf489d6598e0e33d889904aff93942713",
+  "worker/audio-folder-policy.ts": "589599ddb59a0a9029e348c666c398c77fe66fe1",
   "worker/audio-upload-policy.ts": "8a44fe7da40729b6893ea04da27c6f30e1221f3d",
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/account-views.ts": "dc2174cec0f5f038a6246b54e8bca442b2bceef7",
@@ -63,7 +63,7 @@ const expected={
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='d15e4c18219f44d99cc1fca9f02f39968e9a847e';
+const approvedWorkerBlob='8e0445ffd9170e467531b56274c59a354b9bfbd1';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
