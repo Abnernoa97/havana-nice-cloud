@@ -1,6 +1,8 @@
 import type { Dispatch, RefObject, SetStateAction, UIEventHandler } from 'react';
 import type { LocalThumbnailPermission, MediaRecord, OfflineVideoPlayback } from '../../services/media-types';
 import ViewerPhotoSurface from './ViewerPhotoSurface';
+import { matchesVideoPreviewSource, type VideoPreviewRecord } from '../../../worker/video-preview-policy';
+import { cloudVideoPreviewContentUrl } from '../video/cloud-video-preview';
 
 interface ViewerMediaCarouselProps {
   carouselRef: RefObject<HTMLDivElement | null>;
@@ -13,6 +15,7 @@ interface ViewerMediaCarouselProps {
   playing: boolean;
   offlineMode: boolean;
   offlineVideo: OfflineVideoPlayback | null;
+  cloudPreviews: Record<string, VideoPreviewRecord>;
   localMode: LocalThumbnailPermission;
   authenticatedCatalog: Map<string, MediaRecord> | null;
   probeMessage: { key: string; message: string } | null;
@@ -37,7 +40,7 @@ interface ViewerMediaCarouselProps {
  */
 export default function ViewerMediaCarousel({
   carouselRef, zoom, items, index, windowStart, windowEnd, windowCenter,
-  playing, offlineMode, offlineVideo, localMode, authenticatedCatalog, probeMessage,
+  playing, offlineMode, offlineVideo, cloudPreviews, localMode, authenticatedCatalog, probeMessage,
   onScroll, onVideoRef, onToggleVideo, onVideoMetadata, onVideoError,
   onVideoCanPlay, onVideoTimeUpdate, onVideoPlay, onVideoPlaying,
   onVideoPause, onVideoEnded, showWebProbe, onPhotoZoomChange, onControlsVisible,
@@ -57,9 +60,13 @@ export default function ViewerMediaCarousel({
         const isActive = slideIndex === index;
         const isNear = Math.abs(slideIndex - index) <= 1 || Math.abs(slideIndex - windowCenter) <= 1;
         const localVideo = isActive && offlineVideo?.key === item.key ? offlineVideo : null;
+        const cloudPreview = cloudPreviews[item.key];
+        const remoteVideoSrc = !offlineMode && matchesVideoPreviewSource(cloudPreview, item)
+          ? cloudVideoPreviewContentUrl(item.key, cloudPreview.remoteId)
+          : `/api/media/${encodeURIComponent(item.key)}/content`;
         const activeVideoSrc = localVideo?.loading
           ? undefined
-          : localVideo?.url || `/api/media/${encodeURIComponent(item.key)}/content`;
+          : localVideo?.url || remoteVideoSrc;
         return (
           <section className="mediaViewerSlide" key={item.key} aria-label={item.name}>
             {isVideo ? isNear ? (
@@ -97,6 +104,14 @@ export default function ViewerMediaCarousel({
                     src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
                     alt="" aria-hidden="true" decoding="async" draggable={false} />
                 )}
+                {isActive && !localVideo?.found && !offlineMode &&
+                  matchesVideoPreviewSource(cloudPreview, item) && (
+                    <small role="status" className="hnVideoPreviewStatus"
+                      style={{position:'absolute',top:12,right:12,zIndex:5,padding:'5px 9px',
+                        borderRadius:8,background:'rgba(0,0,0,.72)',color:'#fff',fontSize:12}}>
+                      VIDEO LIGERO · 720p
+                    </small>
+                  )}
                 {isActive && localVideo?.found && <small role="status" style={{
                   position:'absolute',top:12,right:12,zIndex:5,padding:'5px 9px',
                   borderRadius:8,background:'rgba(0,0,0,.72)',color:'#fff',fontSize:12,
