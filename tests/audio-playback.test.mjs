@@ -34,7 +34,7 @@ test('AUDIO owns one player, uses direct user gesture, pause, and native seeking
   assert.match(ui, /player\.pause\(\)/);
   assert.match(ui, /player\.load\(\)/);
   assert.match(ui, /void player\.play\(\)\.catch/);
-  assert.match(ui, /onClick=\{\(\) => playItem\(item\)\}/);
+  assert.match(ui, /if \(!audioDrag\.consumeSuppressedClick\(item\.key\)\) playItem\(item\)/);
   assert.match(ui, /\bcontrols\s+preload="none"/);
   assert.match(ui, /audioRef\.current\?\.pause\(\); onBack\(\)/);
   assert.match(ui, /onEnded=\{\(\) => setPlaying\(false\)\}/);

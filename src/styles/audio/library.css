@@ -263,3 +263,65 @@
   font-size: 13px;
   text-align: center;
 }
+
+/* Long-press AUDIO drag follows the same timing/gesture as photo/video tiles. */
+.hnAudioLibraryRecordButton {
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+body.hnAudioDragging {
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior: contain;
+}
+.hnAudioLibraryRecord.hnAudioDragSource {
+  opacity: .18;
+  transform: scale(.985);
+}
+.hnAudioLibraryRecord {
+  transition: opacity 110ms ease, transform 130ms ease;
+}
+.hnAudioFolderTile.hnAudioFolderDropTarget .hnAudioFolderGraphic {
+  outline: 4px solid rgb(31 106 155 / 35%);
+  outline-offset: 3px;
+  box-shadow: 0 10px 24px rgb(23 105 162 / 18%);
+  transform: scale(1.035);
+}
+.hnAudioFolderGraphic {
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+.hnAudioDragGhost {
+  position: fixed;
+  z-index: 35;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 8px 12px;
+  border: 1px solid #dae6ee;
+  border-radius: 15px;
+  background: #fff;
+  color: #1f3144;
+  box-shadow: 0 12px 22px rgb(25 48 66 / 22%);
+  pointer-events: none;
+  transform-origin: center;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+.hnAudioDragGhostName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 650;
+}
+.hnAudioLibraryMoving {
+  color: #315f81;
+  font-size: 12px;
+  font-weight: 650;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hnAudioLibraryRecord, .hnAudioFolderGraphic { transition: none; }
+}

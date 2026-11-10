@@ -29,7 +29,8 @@ test('AUDIO screen keeps isolated presentation and delegates uploads to its own 
   assert.match(screen,/hnAudioFab dockAdd/);
   assert.doesNotMatch(screen,/hnAudioLibraryUpload/);
   assert.match(screen,/<audio ref=\{audioRef\}/);
-  assert.match(screen,/onClick=\{\(\) => playItem\(item\)\}/);
+  assert.match(screen,/onPointerDown=\{event => audioDrag\.onPointerDown\(item, event\)\}/);
+  assert.match(screen,/audioDrag\.consumeSuppressedClick\(item\.key\)/);
   assert.match(css,/\.hnAudioLibrary/);
   assert.match(css,/\.bottomDock\.hnAudioDock/);
   assert.doesNotMatch(css,/(^|\n)\s*\.(?:mediaCarousel|viewerImage|contentCollection|albumCover)\b/);

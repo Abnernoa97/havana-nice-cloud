@@ -3,6 +3,8 @@ import { fetchAudioLibrary, formatAudioBytes, uploadMp3File, type AudioItem } fr
 import { audioPlaybackUrl, describeAudioPlaybackFailure } from './mp3-playback';
 import { createAudioFolder, listAudioFolders, type AudioFolder } from './audio-folders';
 import AudioFoldersSection from './AudioFoldersSection';
+import useAudioFolderDrag from './useAudioFolderDrag';
+import { moveAudioToFolder } from './audio-move';
 import GalleryPlusMenu from '../../components/common/CloudPlusMenu';
 import CreateFolderSheet from '../../components/common/CloudCreateFolderSheet';
 
@@ -27,12 +29,14 @@ export default function AudioLibraryScreen({
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
   const folderBusyRef = useRef(false);
+  const movingAudioRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [items, setItems] = useState<AudioItem[]>([]);
   const [folders, setFolders] = useState<AudioFolder[]>([]);
   const [loading, setLoading] = useState(true);
   const [foldersLoading, setFoldersLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [movingAudio, setMovingAudio] = useState(false);
   const [progress, setProgress] = useState(0);
   const [resultMessage, setResultMessage] = useState('');
   const [error, setError] = useState('');
@@ -66,6 +70,39 @@ export default function AudioLibraryScreen({
 
   const currentFolder = folders.find(folder => folder.key === currentFolderKey);
   const visibleItems = items.filter(item => (item.folderKey ?? null) === currentFolderKey);
+
+  const moveDraggedAudio = async (audioKey: string, destinationKey: string) => {
+    if (movingAudioRef.current) return;
+    const source = items.find(item => item.key === audioKey);
+    const destination = folders.find(folder => folder.key === destinationKey);
+    if (!source || !destination || (source.folderKey ?? null) === destinationKey) return;
+
+    movingAudioRef.current = true;
+    setMovingAudio(true);
+    setError('');
+    setResultMessage('');
+    // Just like Álbumes: update the screen immediately, then confirm or roll back.
+    setItems(current => current.map(item =>
+      item.key === audioKey ? { ...item, folderKey: destinationKey } : item,
+    ));
+    try {
+      const confirmed = await moveAudioToFolder(audioKey, destinationKey);
+      setItems(current => current.map(item => item.key === audioKey ? confirmed : item));
+      setResultMessage(`Audio movido a ${destination.name}.`);
+    } catch (failure) {
+      setItems(current => current.map(item =>
+        item.key === audioKey && (item.folderKey ?? null) === destinationKey ? source : item,
+      ));
+      setError(failure instanceof Error ? failure.message : 'No se pudo mover el audio.');
+    } finally {
+      movingAudioRef.current = false;
+      setMovingAudio(false);
+    }
+  };
+
+  const audioDrag = useAudioFolderDrag(currentFolderKey, (audioKey, destinationKey) => {
+    void moveDraggedAudio(audioKey, destinationKey);
+  });
   const folderPath: string[] = [];
   const visited = new Set<string>();
   let cursor = currentFolderKey;
@@ -167,6 +204,7 @@ export default function AudioLibraryScreen({
         <h1>{currentFolder?.name ?? 'AUDIO'}</h1>
 
         <AudioFoldersSection folders={folders} parentKey={currentFolderKey}
+          targetFolderKey={audioDrag.targetFolderKey}
           onOpen={onOpenFolder} />
 
         {uploading && (
@@ -175,6 +213,7 @@ export default function AudioLibraryScreen({
             <span style={{ width: `${progress}%` }} />
           </div>
         )}
+        {movingAudio && <p className="hnAudioLibraryMoving" role="status">Moviendo audio…</p>}
         {resultMessage && <p role="status" className="hnAudioLibraryNotice">{resultMessage}</p>}
         {error && <p role="alert" className="hnAudioLibraryError">{error}</p>}
         {(loading || foldersLoading) ? (
@@ -183,9 +222,15 @@ export default function AudioLibraryScreen({
           <div className="hnAudioLibraryRecords" aria-label="Archivos MP3">
             <ul>
               {visibleItems.map(item => (
-                <li key={item.key} className="hnAudioLibraryRecord">
+                <li key={item.key} className={`hnAudioLibraryRecord ${audioDrag.visual?.key === item.key ? 'hnAudioDragSource' : ''}`}>
                   <button className="hnAudioLibraryRecordButton" type="button"
-                    onClick={() => playItem(item)}
+                    onPointerDown={event => audioDrag.onPointerDown(item, event)}
+                    onPointerMove={audioDrag.onPointerMove}
+                    onPointerUp={audioDrag.onPointerUp}
+                    onPointerCancel={audioDrag.onPointerCancel}
+                    onPointerLeave={audioDrag.onPointerLeave}
+                    onContextMenu={event => event.preventDefault()}
+                    onClick={() => { if (!audioDrag.consumeSuppressedClick(item.key)) playItem(item); }}
                     aria-label={`${selectedAudio?.key === item.key && playing ? 'Pausar' : 'Reproducir'} ${item.name}`}
                     aria-pressed={selectedAudio?.key === item.key}>
                     <span className="hnAudioLibraryRecordIcon" aria-hidden="true">♫</span>
@@ -223,6 +268,14 @@ export default function AudioLibraryScreen({
           {playbackError && <p className="hnAudioLibraryPlaybackError" role="alert">{playbackError}</p>}
         </div>
       </div>
+
+      {audioDrag.visual && (
+        <div ref={audioDrag.ghostRef} className="hnAudioDragGhost" aria-hidden="true"
+          style={{ left: audioDrag.visual.left, top: audioDrag.visual.top, width: audioDrag.visual.width }}>
+          <span className="hnAudioLibraryRecordIcon">♫</span>
+          <span className="hnAudioDragGhostName">{audioDrag.visual.name}</span>
+        </div>
+      )}
 
       <input ref={inputRef} className="hnAudioLibraryFileInput" type="file"
         accept=".mp3,audio/mpeg" aria-label="Seleccionar archivo MP3"

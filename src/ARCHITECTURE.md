@@ -272,3 +272,26 @@ Las carpetas y reproducción sí se muestran en ambas interfaces.
 Se conserva intacto el Service Worker, cachés, OPFS, Android y toda
 la galería. Las pruebas de AUDIO y la auditoría del Worker son
 obligatorias antes de producción.
+
+## AUDIO · gesto de arrastre a carpetas (fase 5)
+
+La pantalla AUDIO reconoce **mantener pulsado un MP3 340 ms y
+arrastrarlo sobre una carpeta**, igual que los archivos de Álbumes.
+`src/features/audio/useAudioFolderDrag.ts` es el único dueño del gesto:
+tap corto reproduce, desplazamiento mayor a 20 px antes de sostener
+deja que el dedo haga scroll, y el arrastre real muestra un archivo
+flotante, carpeta destacada, desplazamiento de borde y limpieza
+de timers/listeners/captura al terminar o desmontarse.
+
+El cliente `audio-move.ts` solo envía `POST /api/audio/move`
+con credenciales de la sesión y `no-store`. El Worker requiere
+autenticación y confirma AUDIO y destino `audio-folder:` en una
+transacción. Solo cambia `folderKey`: no mueve ni duplica el archivo
+físico en Drive, no altera identidad ni vinculación remota, y se
+puede repetir de modo seguro. La UI aplica cambio inmediato y
+revierte en caso de fallo. Jamás utiliza `/api/media/move` ni OPFS.
+
+Android, SW, cachés, fotos y videos permanecen intactos. Este paso
+no implementa movimientos de carpetas, audio offline ni subida
+nativa. Se valida con `tests/audio-drag.test.mjs` y posteriormente
+con la prueba manual del gesto real en Samsung.

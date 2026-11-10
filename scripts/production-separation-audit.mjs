@@ -62,7 +62,7 @@ const expected={
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='771e3622f79b2a490fec82c1e826b709f797e4cb';
+const approvedWorkerBlob='7d7b5b1281561b9f8f8c1012732f81572efa983a';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -88,6 +88,9 @@ const audioFolderPolicy=readFileSync(resolve(root,'worker/audio-folder-policy.ts
 assert.match(audioFolderPolicy,/export const AUDIO_FOLDER_PREFIX/);
 assert.match(audioFolderPolicy,/export function normalizeAudioFolderName/);
 assert.match(worker,/async listAudioFolders\(\): Promise<AudioFolderRecord\[\]>/);
+assert.match(worker,/async moveAudio\(key: string, folderKey: string\)/);
+assert.match(worker,/url.pathname === '\/api\/audio\/move' && request.method === 'POST'/);
+assert.match(worker,/await googleStore\(env\).moveAudio\(key, folderKey\)/);
 assert.match(worker,/async createAudioFolder\(name: string, parentKey: string \| null = null\)/);
 assert.match(worker,/await googleStore\(env\).createAudioFolder\(name, parentKey\)/);
 assert.doesNotMatch(audioFolderPolicy,/\bfetch\(|\bcaches\.|\bindexedDB\b|\blocalStorage\b/);

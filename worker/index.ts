@@ -353,6 +353,24 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return await this.ctx.storage.get<AudioRecord>(`${AUDIO_STORE_PREFIX}${key}`) ?? null;
   }
 
+  /**
+   * Atomic AUDIO-only logical move. No Drive API, gallery catalog or media revision.
+   * Validates the destination and existing audio inside the same transaction.
+   */
+  async moveAudio(key: string, folderKey: string): Promise<AudioRecord | null> {
+    return this.ctx.storage.transaction(async (tx) => {
+      const destination = await tx.get<AudioFolderRecord>(`${AUDIO_FOLDER_PREFIX}${folderKey}`);
+      if (!destination) return null;
+      const storageKey = `${AUDIO_STORE_PREFIX}${key}`;
+      const existing = await tx.get<AudioRecord>(storageKey);
+      if (!existing) return null;
+      if ((existing.folderKey ?? null) === folderKey) return existing;
+      const updated: AudioRecord = { ...existing, folderKey };
+      await tx.put(storageKey, updated);
+      return updated;
+    });
+  }
+
   /** Atomic remote-ID index prevents a resumed upload from appearing twice. */
   async registerAudioIdempotent(record: AudioRecord): Promise<AudioRecord> {
     return this.ctx.storage.transaction(async (tx) => {
@@ -2048,6 +2066,22 @@ export default {
         status: result.created ? 201 : 200,
         headers: { 'cache-control': 'private, no-store' },
       });
+    }
+
+    // Private AUDIO-only move; do not forward to gallery /api/media/move.
+    if (url.pathname === '/api/audio/move' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as { key?: unknown; folderKey?: unknown } | null;
+      const key = body?.key;
+      const folderKey = body?.folderKey;
+      if (
+        typeof key !== 'string' || !/^[a-f0-9-]{36}$/i.test(key) ||
+        typeof folderKey !== 'string' || !/^[a-f0-9-]{36}$/i.test(folderKey)
+      ) {
+        return json({ error: 'invalid_audio_move' }, { status: 400 });
+      }
+      const item = await googleStore(env).moveAudio(key, folderKey);
+      if (!item) return json({ error: 'audio_or_folder_not_found' }, { status: 404 });
+      return json({ item }, { headers: { 'cache-control': 'private, no-store' } });
     }
 
     // Dedicated authenticated AUDIO list; never reads or repairs the gallery.
