@@ -5,7 +5,7 @@
  * Creating a preview requires a foreground browser that supports captureStream.
  */
 import type { MediaRecord } from '../../services/media-types';
-import { canCompressVideo, compressVideoFromUrl } from '../../services/video-compression';
+import { canCompressVideo } from '../../services/video-codec-capability';
 import {
   VIDEO_PREVIEW_MAX_BYTES, VIDEO_PREVIEW_CHUNK_BYTES,
   matchesVideoPreviewSource, cloudVideoPreviewContentUrl, type VideoPreviewRecord,
@@ -48,6 +48,9 @@ export async function createCloudVideoPreview(
   const chunks: Blob[] = [];
   let bytes = 0;
   onProgress('compress', 0);
+  // Encoding is loaded only after an explicit user action. The gallery and
+  // folder browsing bundles never pay the encoder cost or initialize MediaRecorder.
+  const { compressVideoFromUrl } = await import('../../services/video-compression');
   const output = await compressVideoFromUrl({
     url: '/api/media/' + encodeURIComponent(item.key) + '/content',
     mimeType: item.mimeType,
