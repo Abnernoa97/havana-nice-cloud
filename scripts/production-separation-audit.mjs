@@ -4,7 +4,12 @@
 // Approved 2026-11-06: secondary OPFS video Worker and v2 shell are
 // independent of the original Drive, Android native sources and photo cache.
 // The 2026-11-10 AUDIO-only session cleanup and 10GB MP3 admission with 8MiB
-// chunking are approved backend exceptions. Gallery/OPFS limits are unchanged.
+// chunking are approved backend exceptions.
+// 2026-11-10 VIDEO preview pilot is separately approved: optional 720p WebM
+// encoded in browser and stored in primary Google Drive, with immutable
+// photo/video originals, separate DO namespace, account-quota admission and
+// strictly authenticated preview GET. No OPFS/R2 mutation, no APK update,
+// no new Cloudflare service or binding.
 // 2026-11-10 approved Android 1.1.16 exception: MP3-only SAF chooser,
 // capability handshake and version bump. All other native/OPFS/Drive files
 // must retain exact pre-existing blob identity.
@@ -61,13 +66,14 @@ const expected={
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
   "worker/folder-validation.ts": "9736424d8fbe123d983470371305a2ec91828123",
   "worker/media-selection.ts": "ed2df373a41a2214ab91ec64040a1bf1c1eb9010",
+  "worker/video-preview-policy.ts": "4e7c11fe293eb2aca782764f48efae84f4d68edc",
   "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
   "worker/opfs-session-views.ts": "7a7b40ea2319515fe1c43d0225e71144de72ba4d",
   "worker/upload-request-projections.ts": "b7a2005a227affc76d7d51e6da9f638524a38c9b",
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='b80e90719b9a4c0b718d16b3eb43ef03ec222d94';
+const approvedWorkerBlob='927ccee6f79a688e4988edf8b95290e1ca7e8101';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
