@@ -8,6 +8,10 @@ class NativeUploadBridge(
     @JavascriptInterface
     fun isAvailable(): Boolean = true
 
+    // Old APKs do not expose this method; React checks before opening a file.
+    @JavascriptInterface
+    fun supportsAudioPicker(): Boolean = true
+
     @JavascriptInterface
     fun pickFiles(folderKey: String, folderName: String) {
         activity.runOnUiThread {
