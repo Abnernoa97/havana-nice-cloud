@@ -9,6 +9,7 @@ const code=await import('data:text/javascript;base64,'+
 const {
   AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX,
   AUDIO_UPLOAD_ABANDONED_MS, AUDIO_UPLOAD_CLEANUP_INTERVAL_MS,
+  MAX_AUDIO_UPLOAD_BYTES, AUDIO_CHUNK_BYTES,
   isAllowedMp3Upload, matchesAudioUploadRoute, isExpiredIncompleteAudioUpload,
 }=code;
 
@@ -132,4 +133,25 @@ test('a late MP3 upload cannot become invisible after its AUDIO folder is delete
   assert.match(method,/await tx\.put\(\{/);
   assert.match(method,/\[indexKey\]: record\.key/);
   assert.doesNotMatch(method,/deleteMedia|trashMedia|\/api\/media|googleapis|fetch\(/);
+});
+
+
+test('server AUDIO-only policy enforces the exact 10 GB ceiling and gallery isolation',()=>{
+  assert.equal(MAX_AUDIO_UPLOAD_BYTES,10_000_000_000);
+  assert.equal(AUDIO_CHUNK_BYTES,8*1024*1024);
+  assert.equal(isAllowedMp3Upload('large.mp3',MAX_AUDIO_UPLOAD_BYTES,'audio/mpeg'),true);
+  assert.equal(isAllowedMp3Upload('large.mp3',MAX_AUDIO_UPLOAD_BYTES+1,'audio/mpeg'),false);
+  assert.equal(isAllowedMp3Upload('large.mp3',1.5,'audio/mpeg'),false);
+  const worker=read('worker/index.ts');
+  const start=worker.indexOf("if ((url.pathname === '/api/google/upload/session' || url.pathname === '/api/audio/upload/session')");
+  const end=worker.indexOf("if ((url.pathname === '/api/google/upload/chunk' || url.pathname === '/api/audio/upload/chunk')",start);
+  assert.ok(start>=0&&end>start);
+  const route=worker.slice(start,end);
+  assert.match(route,/audioUpload && size > MAX_AUDIO_UPLOAD_BYTES/);
+  assert.match(route,/error: 'audio_file_too_large'/);
+  assert.match(route,/status: 413/);
+  assert.match(route,/eligibleDriveUploadAccounts\(accounts, size\)/);
+  assert.match(route,/chunkSize: audioUpload \? AUDIO_CHUNK_BYTES : 4 \* 1024 \* 1024/);
+  assert.ok(route.indexOf('size > MAX_AUDIO_UPLOAD_BYTES')<route.indexOf('eligibleDriveUploadAccounts'),
+    'oversize rejected before Google Drive OAuth or capacity lookup');
 });
