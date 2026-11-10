@@ -115,6 +115,7 @@ declare global {
   interface Window {
     HavanaNativeUploads?: {
       isAvailable(): boolean;
+      supportsAudioPicker?(): boolean;
       pickFiles(folderKey: string, folderName: string): void;
       getStatus(): string;
       cancelAll?(): void;
