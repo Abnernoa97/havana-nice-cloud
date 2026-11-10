@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Build
 import android.os.Bundle
 import android.webkit.CookieManager
@@ -12,6 +13,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.ValueCallback
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,6 +24,33 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var pendingFolderKey: String? = null
     private var pendingFolderName: String = "RAÍZ"
+    // AUDIO uses one WebView HTML file callback. The photo/video queue stays separate.
+    private var pendingAudioFileCallback: ValueCallback<Array<Uri>>? = null
+
+    private val audioPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val callback = pendingAudioFileCallback
+        pendingAudioFileCallback = null
+        if (callback == null) return@registerForActivityResult
+
+        // SAF results can come from third-party providers: return only
+        // content:// documents with a confirmed .mp3 display name.
+        val safeUri = uri?.takeIf { it.scheme == "content" }?.takeIf { document ->
+            runCatching {
+                contentResolver.query(
+                    document,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null, null, null,
+                )?.use { cursor ->
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    cursor.moveToFirst() && index >= 0 &&
+                        cursor.getString(index)?.endsWith(".mp3", ignoreCase = true) == true
+                } == true
+            }.getOrDefault(false)
+        }
+        callback.onReceiveValue(safeUri?.let { arrayOf(it) })
+    }
 
     private val picker = registerForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments(),
@@ -71,7 +100,38 @@ class MainActivity : ComponentActivity() {
             settings.mediaPlaybackRequiresUserGesture = true
             settings.allowFileAccess = true
             settings.allowContentAccess = true
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView,
+                    filePathCallback: ValueCallback<Array<Uri>>,
+                    fileChooserParams: FileChooserParams,
+                ): Boolean {
+                    // Only the single-MP3 file input in React AUDIO is handled.
+                    // Do not intercept photos/videos, camera, folders or save dialogs.
+                    val wantsMp3 = fileChooserParams.acceptTypes
+                        .flatMap { it.split(',') }
+                        .any { type ->
+                            type.trim().lowercase() in setOf(
+                                ".mp3", "audio/mpeg", "audio/mp3", "audio/x-mpeg",
+                            )
+                        }
+                    val currentUrl = Uri.parse(webView.url.orEmpty())
+                    val trustedHost = Uri.parse(AppConfig.BASE_URL).host
+                    if (!wantsMp3 || fileChooserParams.mode != FileChooserParams.MODE_OPEN ||
+                        fileChooserParams.isCaptureEnabled ||
+                        currentUrl.scheme != "https" || currentUrl.host != trustedHost
+                    ) return false
+
+                    pendingAudioFileCallback?.onReceiveValue(null)
+                    pendingAudioFileCallback = filePathCallback
+                    runCatching { audioPicker.launch(arrayOf("audio/*")) }
+                        .onFailure {
+                            pendingAudioFileCallback = null
+                            filePathCallback.onReceiveValue(null)
+                        }
+                    return true
+                }
+            }
             webViewClient = WebViewClient()
             addJavascriptInterface(
                 NativeUploadBridge(this@MainActivity),
@@ -130,6 +190,13 @@ class MainActivity : ComponentActivity() {
             notifyWebStatus()
             notifyDiagnostics()
         }
+    }
+
+    override fun onDestroy() {
+        // On cancel, destroy or replacement, a file chooser callback is resolved once.
+        pendingAudioFileCallback?.onReceiveValue(null)
+        pendingAudioFileCallback = null
+        super.onDestroy()
     }
 
     override fun onPause() {
