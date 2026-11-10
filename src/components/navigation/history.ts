@@ -30,6 +30,7 @@ export function buildFolderNavigationState(
     hnAudioFolderKey: null,
     hnAudioPlus: false,
     hnAudioCreate: false,
+    hnAudioFolderActionKey: null,
     hnTrash: false,
     hnDuplicates: false,
     hnTrashViewerKey: null,
@@ -116,6 +117,8 @@ export function projectCloudHistoryLayers(
       ? state.hnAudioFolderKey : null,
     audioMenuOpen: state.hnAudio === true && state.hnAudioPlus === true,
     audioCreateOpen: state.hnAudio === true && state.hnAudioCreate === true,
+    audioFolderActionKey: state.hnAudio === true && typeof state.hnAudioFolderActionKey === 'string'
+      ? state.hnAudioFolderActionKey : null,
     trashOpen: state.hnTrash === true,
     duplicatesOpen: state.hnDuplicates === true,
     trashViewerKey: typeof state.hnTrashViewerKey === 'string' ? state.hnTrashViewerKey : null,

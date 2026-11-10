@@ -2,12 +2,15 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import '../../styles/audio/library.css';
 import { fetchAudioLibrary, formatAudioBytes, uploadMp3File, type AudioItem } from './mp3-upload';
 import { audioPlaybackUrl, describeAudioPlaybackFailure } from './mp3-playback';
-import { createAudioFolder, listAudioFolders, type AudioFolder } from './audio-folders';
+import { createAudioFolder, listAudioFolders, updateAudioFolder, deleteAudioFolder, type AudioFolder, type AudioFolderChanges } from './audio-folders';
 import AudioFoldersSection from './AudioFoldersSection';
 import useAudioFolderDrag from './useAudioFolderDrag';
 import { moveAudioToFolder } from './audio-move';
 import GalleryPlusMenu from '../../components/common/CloudPlusMenu';
 import CreateFolderSheet from '../../components/common/CloudCreateFolderSheet';
+import type { FolderRecord } from '../../services/folder-types';
+import type { MediaRecord } from '../../services/media-types';
+import AudioFolderActions from './AudioFolderActions';
 
 /**
  * AUDIO uses the existing Álbumes interaction pattern:
@@ -17,6 +20,7 @@ import CreateFolderSheet from '../../components/common/CloudCreateFolderSheet';
 export default function AudioLibraryScreen({
   onBack, currentFolderKey, onOpenFolder, menuOpen, onToggleMenu,
   onCreateRequested, createOpen, onCloseCreate,
+  folderActionKey, onFolderActions, onCloseFolderActions, galleryFolders, galleryMedia,
 }: {
   onBack: () => void;
   currentFolderKey: string | null;
@@ -26,11 +30,17 @@ export default function AudioLibraryScreen({
   onCreateRequested: () => void;
   createOpen: boolean;
   onCloseCreate: () => void;
+  folderActionKey: string | null;
+  onFolderActions: (key: string) => void;
+  onCloseFolderActions: () => void;
+  galleryFolders: FolderRecord[];
+  galleryMedia: MediaRecord[];
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
   const folderBusyRef = useRef(false);
   const movingAudioRef = useRef(false);
+  const folderActionBusyRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [items, setItems] = useState<AudioItem[]>([]);
   const [folders, setFolders] = useState<AudioFolder[]>([]);
@@ -42,6 +52,8 @@ export default function AudioLibraryScreen({
   const [error, setError] = useState('');
   const [folderName, setFolderName] = useState('');
   const [folderSaving, setFolderSaving] = useState(false);
+  const [folderActionBusy, setFolderActionBusy] = useState(false);
+  const [folderActionError, setFolderActionError] = useState('');
   const [selectedAudio, setSelectedAudio] = useState<AudioItem | null>(null);
   const [playing, setPlaying] = useState(false);
   const [playbackError, setPlaybackError] = useState('');
@@ -89,6 +101,7 @@ export default function AudioLibraryScreen({
 
   const currentFolder = folders.find(folder => folder.key === currentFolderKey);
   const visibleItems = items.filter(item => (item.folderKey ?? null) === currentFolderKey);
+  const actionFolder = folderActionKey ? folders.find(folder => folder.key === folderActionKey) ?? null : null;
 
   const moveDraggedAudio = async (audioKey: string, destinationKey: string) => {
     if (movingAudioRef.current) return;
@@ -203,6 +216,67 @@ export default function AudioLibraryScreen({
     }
   };
 
+  const saveAudioFolderAction = async (changes: AudioFolderChanges) => {
+    const target = folders.find(folder => folder.key === folderActionKey);
+    if (!target || folderActionBusyRef.current) return;
+    folderActionBusyRef.current = true;
+    setFolderActionBusy(true);
+    setFolderActionError('');
+    setError('');
+    try {
+      const saved = await updateAudioFolder(target.key, changes);
+      setFolders(current => [...current.filter(folder => folder.key !== saved.key), saved]
+        .sort((a, b) => a.name.localeCompare(b.name, 'es')));
+      setResultMessage(changes.name !== undefined ? 'Nombre actualizado.'
+        : changes.parentKey !== undefined ? 'Carpeta reubicada.'
+        : changes.coverMediaKey === null ? 'Portada quitada.' : 'Portada actualizada.');
+      onCloseFolderActions();
+    } catch (failure) {
+      setFolderActionError(failure instanceof Error ? failure.message : 'No se pudo actualizar la carpeta.');
+    } finally {
+      folderActionBusyRef.current = false;
+      setFolderActionBusy(false);
+    }
+  };
+
+  const deleteAudioFolderAction = async () => {
+    const target = folders.find(folder => folder.key === folderActionKey);
+    if (!target || folderActionBusyRef.current) return;
+    folderActionBusyRef.current = true;
+    setFolderActionBusy(true);
+    setFolderActionError('');
+    setError('');
+    try {
+      await deleteAudioFolder(target.key);
+      // Reflect the server's confirmed metadata-only deletion without a
+      // second catalog read or physical Drive writes.
+      const descendants = new Set<string>([target.key]);
+      let changed = true;
+      while (changed) {
+        changed = false;
+        folders.forEach(folder => {
+          if (folder.parentKey && descendants.has(folder.parentKey) && !descendants.has(folder.key)) {
+            descendants.add(folder.key);
+            changed = true;
+          }
+        });
+      }
+      const parentKey = target.parentKey ?? null;
+      setFolders(current => current.filter(folder => !descendants.has(folder.key)));
+      setItems(current => current.map(item =>
+        item.folderKey && descendants.has(item.folderKey)
+          ? { ...item, folderKey: parentKey } : item,
+      ));
+      setResultMessage('Carpeta eliminada. Los MP3 quedaron guardados en la carpeta superior.');
+      onCloseFolderActions();
+    } catch (failure) {
+      setFolderActionError(failure instanceof Error ? failure.message : 'No se pudo borrar la carpeta.');
+    } finally {
+      folderActionBusyRef.current = false;
+      setFolderActionBusy(false);
+    }
+  };
+
   const requestUpload = () => {
     onToggleMenu();
     if (nativeShell) {
@@ -228,8 +302,8 @@ export default function AudioLibraryScreen({
         <h1>{currentFolder?.name ?? 'AUDIO'}</h1>
 
         <AudioFoldersSection folders={folders} parentKey={currentFolderKey}
-          targetFolderKey={audioDrag.targetFolderKey}
-          onOpen={onOpenFolder} />
+          targetFolderKey={audioDrag.targetFolderKey} galleryMedia={galleryMedia}
+          onOpen={onOpenFolder} onActions={onFolderActions} />
 
         {uploading && (
           <div className="hnAudioLibraryProgress" role="progressbar"
@@ -318,6 +392,16 @@ export default function AudioLibraryScreen({
       {createOpen && <CreateFolderSheet name={folderName} creating={folderSaving}
         onChange={setFolderName} onSubmit={saveFolder}
         onClose={() => { if (!folderSaving) { setFolderName(''); onCloseCreate(); } }} />}
+
+      {actionFolder && (
+        <AudioFolderActions key={actionFolder.key} folder={actionFolder}
+          folders={folders} galleryFolders={galleryFolders} galleryMedia={galleryMedia}
+          busy={folderActionBusy} error={folderActionError}
+          onSave={changes => { void saveAudioFolderAction(changes); }}
+          onDelete={() => { void deleteAudioFolderAction(); }}
+          onClearError={() => setFolderActionError('')}
+          onClose={onCloseFolderActions} />
+      )}
     </section>
   );
 }

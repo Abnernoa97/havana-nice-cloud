@@ -336,6 +336,7 @@ export default function App() {
   const [audioFolderKey, setAudioFolderKey] = useState<string | null>(null);
   const [audioMenuOpen, setAudioMenuOpen] = useState(false);
   const [audioCreateOpen, setAudioCreateOpen] = useState(false);
+  const [audioFolderActionKey, setAudioFolderActionKey] = useState<string | null>(null);
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [creatingFolder, setCreatingFolder] = useState(false);
@@ -1116,6 +1117,7 @@ export default function App() {
       setAudioFolderKey(layers.audioFolderKey);
       setAudioMenuOpen(layers.audioMenuOpen);
       setAudioCreateOpen(layers.audioCreateOpen);
+      setAudioFolderActionKey(layers.audioFolderActionKey);
       setShowTrash(layers.trashOpen);
       setShowDuplicates(layers.duplicatesOpen);
       setTrashViewerKey(layers.trashViewerKey);
@@ -1165,7 +1167,7 @@ export default function App() {
   }, [
     folders, mediaItems, currentFolderKey, viewerIndex,
     selectedMediaKeys.length, selectedMedia?.key, actionMedia?.key,
-    folderAction?.key, showStorageInfo, showAudioLibrary, audioFolderKey, audioMenuOpen, audioCreateOpen, showTrash, showDuplicates,
+    folderAction?.key, showStorageInfo, showAudioLibrary, audioFolderKey, audioMenuOpen, audioCreateOpen, audioFolderActionKey, showTrash, showDuplicates,
     trashViewerKey, trashSelectedKeys.length, showTrashViewMenu,
     trashDeleteKeys?.length, showAiPanel, showSemanticSearch, aiExpandedModule,
     aiReviewDetail?.id, showCreateFolder, showInstallHelp,
@@ -3862,6 +3864,7 @@ export default function App() {
           setAudioFolderKey(null);
           setAudioMenuOpen(false);
           setAudioCreateOpen(false);
+          setAudioFolderActionKey(null);
           setShowAudioLibrary(true);
         }}
         onProfile={() => {
@@ -3895,6 +3898,20 @@ export default function App() {
             currentFolderKey={audioFolderKey}
             menuOpen={audioMenuOpen}
             createOpen={audioCreateOpen}
+            folderActionKey={audioFolderActionKey}
+            galleryFolders={folders}
+            galleryMedia={mediaItems}
+            onFolderActions={(key) => {
+              setAudioFolderActionKey(key);
+              window.history.pushState({
+                ...(window.history.state ?? {}),
+                hnAudio: true,
+                hnAudioFolderActionKey: key,
+                hnAudioPlus: false,
+                hnAudioCreate: false,
+              }, '', window.location.href);
+            }}
+            onCloseFolderActions={() => closeHistoryLayer('hnAudioFolderActionKey', () => setAudioFolderActionKey(null))}
             onOpenFolder={(key) => {
               setAudioFolderKey(key);
               window.history.pushState({
@@ -3903,6 +3920,7 @@ export default function App() {
                 hnAudioFolderKey: key,
                 hnAudioPlus: false,
                 hnAudioCreate: false,
+                hnAudioFolderActionKey: null,
               }, '', window.location.href);
             }}
             onBack={() => {
