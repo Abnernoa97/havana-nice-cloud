@@ -1,8 +1,8 @@
 import type { Dispatch, RefObject, SetStateAction, UIEventHandler } from 'react';
 import type { LocalThumbnailPermission, MediaRecord, OfflineVideoPlayback } from '../../services/media-types';
 import ViewerPhotoSurface from './ViewerPhotoSurface';
-import { matchesVideoPreviewSource, type VideoPreviewRecord } from '../../../worker/video-preview-policy';
-import { cloudVideoPreviewContentUrl } from '../video/cloud-video-preview';
+import { matchesVideoPreviewSource, cloudVideoPreviewContentUrl, type VideoPreviewRecord } from '../../../worker/video-preview-policy';
+
 
 interface ViewerMediaCarouselProps {
   carouselRef: RefObject<HTMLDivElement | null>;
