@@ -8,7 +8,7 @@ const load=source=>import('data:text/javascript;base64,'+
   Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const policy=read('worker/audio-folder-policy.ts');
 const {AUDIO_FOLDER_PREFIX,AUDIO_FOLDER_NAME_PREFIX,
-  normalizeAudioFolderName,audioFolderNameIndexKey}=await load(policy);
+  normalizeAudioFolderName,audioFolderNameIndexKey,audioFolderSubtreeKeys}=await load(policy);
 const {listAudioFolders,createAudioFolder}=await load(read('src/features/audio/audio-folders.ts'));
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 
@@ -130,4 +130,46 @@ test('Audiophile root and nested upload use isolated Drive sessions; old MP3 sta
   assert.match(ui,/<audio ref=\{audioRef\} controls preload="none"/);
   const native=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
   assert.match(native,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
+});
+
+test('pure AUDIO folder ancestry handles descendants and cycles without gallery data', () => {
+  const parents=[{key:'a',parentKey:null},{key:'b',parentKey:'a'},
+    {key:'c',parentKey:'b'},{key:'d',parentKey:null}];
+  assert.deepEqual([...audioFolderSubtreeKeys('a',parents)].sort(),['a','b','c']);
+  assert.deepEqual([...audioFolderSubtreeKeys('d',parents)],['d']);
+  assert.deepEqual([...audioFolderSubtreeKeys('missing',parents)],['missing']);
+  assert.deepEqual([...audioFolderSubtreeKeys('a',[
+    {key:'a',parentKey:'b'},{key:'b',parentKey:'a'},
+  ])].sort(),['a','b']);
+});
+
+test('AUDIO folder update and delete are atomic, image-only and never delete MP3 originals', () => {
+  const w=read('worker/index.ts');
+  const start=w.indexOf('async updateAudioFolder(');
+  const end=w.indexOf('async getAudio(key:',start);
+  assert.ok(start>0 && end>start,'one AUDIO folder owner inside GoogleAccountStore');
+  const owner=w.slice(start,end);
+  for(const marker of [
+    'this.ctx.storage.transaction(async tx =>',
+    'audioFolderSubtreeKeys(key, all).has(parentKey)',
+    'audioFolderNameIndexKey(name, parentKey)',
+    "error: 'duplicate_name'",
+    "error: 'invalid_cover'",
+    'tx.get<MediaRecord>(MEDIA_PREFIX + coverMediaKey)',
+    "image.mimeType.startsWith('image/')",
+    'image.trashedAt || image.driveTrashed',
+    'const folder: AudioFolderRecord = { ...existing, name, parentKey, coverMediaKey }',
+    'await tx.put({ [AUDIO_FOLDER_PREFIX + key]: folder, [nextIndex]: key })',
+    'audio.folderKey != null && subtree.has(audio.folderKey)',
+    '[storageKey, { ...audio, folderKey: parentKey }]',
+    'await tx.delete(batch.flatMap(folder => [',
+  ]) assert.ok(owner.includes(marker),marker);
+  assert.doesNotMatch(owner,/fetch\(|googleapis|refreshGoogleAccessToken|registerMedia|trashMedia|deleteMedia|\.deleteAll\(/);
+  const route=w.slice(w.indexOf("url.pathname === '/api/audio/folders/update'"),
+    w.indexOf("// Dedicated authenticated AUDIO list"));
+  assert.match(route,/await googleStore\(env\)\.updateAudioFolder\(key, changes\)/);
+  assert.match(route,/await googleStore\(env\)\.deleteAudioFolder\(body\.key\)/);
+  assert.match(route,/status: result\.done \? 200 : 202/);
+  assert.match(route,/'cache-control': 'private, no-store'/);
+  assert.doesNotMatch(route,/\/api\/folders\/delete|\/api\/media\/delete|deleteMedia\(/);
 });

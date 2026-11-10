@@ -2192,6 +2192,57 @@ export default {
       });
     }
 
+    // Authenticated AUDIO folder settings. Gallery media are read only as cover IDs.
+    if (url.pathname === '/api/audio/folders/update' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+      const key = body?.key;
+      const isKey = (value: unknown): value is string =>
+        typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value);
+      if (!isKey(key) || !body || !['name', 'parentKey', 'coverMediaKey'].some(field =>
+        Object.prototype.hasOwnProperty.call(body, field))) {
+        return json({ error: 'invalid_audio_folder_update' }, { status: 400 });
+      }
+      const changes: { name?: string; parentKey?: string | null; coverMediaKey?: string | null } = {};
+      if (Object.prototype.hasOwnProperty.call(body, 'name')) {
+        const name = normalizeAudioFolderName(body.name);
+        if (!name) return json({ error: 'invalid_audio_folder_name' }, { status: 400 });
+        changes.name = name;
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'parentKey')) {
+        if (body.parentKey !== null && !isKey(body.parentKey)) {
+          return json({ error: 'invalid_audio_folder_parent' }, { status: 400 });
+        }
+        changes.parentKey = body.parentKey as string | null;
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'coverMediaKey')) {
+        if (body.coverMediaKey !== null && !isKey(body.coverMediaKey)) {
+          return json({ error: 'invalid_audio_folder_cover' }, { status: 400 });
+        }
+        changes.coverMediaKey = body.coverMediaKey as string | null;
+      }
+      const result = await googleStore(env).updateAudioFolder(key, changes);
+      if ('error' in result) {
+        const status = result.error === 'not_found' || result.error === 'parent_missing' ? 404
+          : result.error === 'invalid_cover' ? 400 : 409;
+        return json({ error: result.error }, { status, headers: { 'cache-control': 'private, no-store' } });
+      }
+      return json(result, { headers: { 'cache-control': 'private, no-store' } });
+    }
+
+    // Folder removal never deletes physical MP3s; it rehomes nested files.
+    if (url.pathname === '/api/audio/folders/delete' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as { key?: unknown } | null;
+      if (typeof body?.key !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.key)) {
+        return json({ error: 'invalid_audio_folder_key' }, { status: 400 });
+      }
+      const result = await googleStore(env).deleteAudioFolder(body.key);
+      if (!result) return json({ error: 'audio_folder_not_found' }, { status: 404 });
+      return json(result, {
+        status: result.done ? 200 : 202,
+        headers: { 'cache-control': 'private, no-store' },
+      });
+    }
+
     // Private AUDIO-only move; do not forward to gallery /api/media/move.
     if (url.pathname === '/api/audio/move' && request.method === 'POST') {
       const body = await request.json().catch(() => null) as { key?: unknown; folderKey?: unknown } | null;
