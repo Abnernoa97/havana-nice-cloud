@@ -20,7 +20,7 @@ import AudioFolderActions from './AudioFolderActions';
 export default function AudioLibraryScreen({
   onBack, currentFolderKey, onOpenFolder, menuOpen, onToggleMenu,
   onCreateRequested, createOpen, onCloseCreate,
-  folderActionKey, onFolderActions, onCloseFolderActions, galleryFolders, galleryMedia,
+  folderActionKey, onFolderActions, onCloseFolderActions, onFolderDeleted, galleryFolders, galleryMedia,
 }: {
   onBack: () => void;
   currentFolderKey: string | null;
@@ -33,6 +33,7 @@ export default function AudioLibraryScreen({
   folderActionKey: string | null;
   onFolderActions: (key: string) => void;
   onCloseFolderActions: () => void;
+  onFolderDeleted: (deletedKeys: string[], parentKey: string | null) => void;
   galleryFolders: FolderRecord[];
   galleryMedia: MediaRecord[];
 }) {
@@ -268,7 +269,9 @@ export default function AudioLibraryScreen({
           ? { ...item, folderKey: parentKey } : item,
       ));
       setResultMessage('Carpeta eliminada. Los MP3 quedaron guardados en la carpeta superior.');
-      onCloseFolderActions();
+      // Its current navigation entry no longer exists. Return to the real
+      // parent and let the ONE App history owner repair stale back entries.
+      onFolderDeleted([...descendants], parentKey);
     } catch (failure) {
       setFolderActionError(failure instanceof Error ? failure.message : 'No se pudo borrar la carpeta.');
     } finally {
@@ -294,7 +297,16 @@ export default function AudioLibraryScreen({
           aria-label={currentFolderKey ? 'Volver a la carpeta anterior' : 'Volver a Álbumes'}>
           <span aria-hidden="true">‹</span><span>VOLVER</span>
         </button>
-        <span className="hnAudioLibraryBrand">HAVANA CLOUD</span>
+        {currentFolder ? (
+          <button type="button" className="hnAudioLibraryFolderOptions"
+            onClick={() => onFolderActions(currentFolder.key)}
+            aria-label={'Opciones de carpeta ' + currentFolder.name}
+            aria-haspopup="dialog">
+            <span aria-hidden="true">⋮</span>
+          </button>
+        ) : (
+          <span className="hnAudioLibraryBrand">HAVANA CLOUD</span>
+        )}
       </header>
 
       <div className="hnAudioLibraryContent">
@@ -303,7 +315,7 @@ export default function AudioLibraryScreen({
 
         <AudioFoldersSection folders={folders} parentKey={currentFolderKey}
           targetFolderKey={audioDrag.targetFolderKey} galleryMedia={galleryMedia}
-          onOpen={onOpenFolder} onActions={onFolderActions} />
+          onOpen={onOpenFolder} />
 
         {uploading && (
           <div className="hnAudioLibraryProgress" role="progressbar"

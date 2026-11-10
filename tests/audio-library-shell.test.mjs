@@ -152,9 +152,12 @@ test('three-dot AUDIO folder actions share the App history and existing gallery 
   const actions=read('src/features/audio/AudioFolderActions.tsx');
   const picker=read('src/features/audio/AudioCoverPicker.tsx');
   const history=read('src/components/navigation/history.ts');
-  assert.match(tile,/className="hnAudioFolderOptions"/);
-  assert.match(tile,/onClick=\{\(\) => onActions\(folder\.key\)\}/);
+  assert.doesNotMatch(tile,/hnAudioFolderOptions|onActions|onFolderActions/);
   assert.match(tile,/onClick=\{\(\) => onOpen\(folder\.key\)\}/);
+  assert.match(screen,/className="hnAudioLibraryFolderOptions"/);
+  assert.match(screen,/currentFolder \? \(/);
+  assert.match(screen,/onClick=\{\(\) => onFolderActions\(currentFolder\.key\)\}/);
+  assert.match(app,/onFolderDeleted=\{\(deletedKeys, parentKey\) =>/);
   assert.match(tile,/coverKey=\{folder\.coverMediaKey\}/);
   assert.match(actions,/CAMBIAR NOMBRE/);
   assert.match(actions,/MOVER A OTRA CARPETA/);
@@ -172,4 +175,35 @@ test('three-dot AUDIO folder actions share the App history and existing gallery 
   assert.match(screen,/const saved = await updateAudioFolder\(target\.key, changes\)/);
   assert.match(screen,/await deleteAudioFolder\(target\.key\)/);
   assert.equal((app.match(/addEventListener\(['"]popstate['"]/g)||[]).length,1);
+});
+
+
+test('three dots appear only inside the opened AUDIO folder in a discreet upper-right header', () => {
+  const screen=read('src/features/audio/AudioLibraryScreen.tsx');
+  const tiles=read('src/features/audio/AudioFoldersSection.tsx');
+  const styles=read('src/styles/audio/library.css');
+  assert.equal((screen.match(/className="hnAudioLibraryFolderOptions"/g) || []).length,1);
+  assert.match(screen,/currentFolder \? \([\s\S]*?hnAudioLibraryFolderOptions/);
+  assert.match(screen,/aria-label=\{'Opciones de carpeta ' \+ currentFolder\.name\}/);
+  assert.match(screen,/onClick=\{\(\) => onFolderActions\(currentFolder\.key\)\}/);
+  assert.match(screen,/onOpen=\{onOpenFolder\} \/>/);
+  assert.doesNotMatch(tiles,/hnAudioFolderOptions|onActions|onFolderActions/);
+  assert.match(tiles,/data-audio-folder-key=\{folder\.key\}/);
+  assert.match(tiles,/onClick=\{\(\) => onOpen\(folder\.key\)\}/);
+  assert.match(styles,/\.hnAudioLibraryFolderOptions \{\s*display: grid;/);
+  assert.match(styles,/\.hnAudioLibraryFolderOptions \{[\s\S]*?background: transparent;/);
+  assert.match(styles,/\.hnAudioLibraryFolderOptions \{[\s\S]*?color: #8999a6;/);
+  assert.doesNotMatch(styles,/\.hnAudioFolderOptions\b/);
+  assert.doesNotMatch(styles,/\.hnAudioFolderOpen\b/);
+});
+
+test('deleting an opened AUDIO folder returns to its actual parent and repairs stale Back entries', () => {
+  const screen=read('src/features/audio/AudioLibraryScreen.tsx');
+  const app=read('src/app/App.tsx');
+  assert.match(screen,/onFolderDeleted\(\[\.\.\.descendants\], parentKey\)/);
+  assert.match(app,/deletedAudioFolderFallbacksRef = useRef<Map<string, string \| null>>/);
+  assert.match(app,/deletedKeys\.forEach\(key => deletedAudioFolderFallbacksRef\.current\.set\(key, parentKey\)\)/);
+  assert.match(app,/state\.hnAudio === true && typeof state\.hnAudioFolderKey === 'string'/);
+  assert.match(app,/window\.history\.replaceState\(state, '', window\.location\.href\)/);
+  assert.equal((app.match(/addEventListener\(['"]popstate['"]/g) || []).length,1);
 });

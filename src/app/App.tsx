@@ -337,6 +337,8 @@ export default function App() {
   const [audioMenuOpen, setAudioMenuOpen] = useState(false);
   const [audioCreateOpen, setAudioCreateOpen] = useState(false);
   const [audioFolderActionKey, setAudioFolderActionKey] = useState<string | null>(null);
+  // Deleting a virtual AUDIO folder must never reopen it via Android/PWA Back.
+  const deletedAudioFolderFallbacksRef = useRef<Map<string, string | null>>(new Map());
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [creatingFolder, setCreatingFolder] = useState(false);
@@ -1033,7 +1035,20 @@ export default function App() {
 
   useEffect(() => {
     const handleCloudBack = (event: PopStateEvent) => {
-      const state = (event.state ?? {}) as Record<string, unknown>;
+      let state = (event.state ?? {}) as Record<string, unknown>;
+      // Repair old history entries after AUDIO folder deletion without a new
+      // listener or redirects. Only AUDIO state is changed; gallery is untouched.
+      if (state.hnAudio === true && typeof state.hnAudioFolderKey === 'string'
+        && deletedAudioFolderFallbacksRef.current.has(state.hnAudioFolderKey)) {
+        state = {
+          ...state,
+          hnAudioFolderKey: deletedAudioFolderFallbacksRef.current.get(state.hnAudioFolderKey) ?? null,
+          hnAudioFolderActionKey: null,
+          hnAudioPlus: false,
+          hnAudioCreate: false,
+        };
+        window.history.replaceState(state, '', window.location.href);
+      }
       const targetFolderKey = typeof state.hnFolder === 'string' ? state.hnFolder : null;
 
       // Temporary screens sometimes close directly after moving, organizing or
@@ -3912,6 +3927,19 @@ export default function App() {
               }, '', window.location.href);
             }}
             onCloseFolderActions={() => closeHistoryLayer('hnAudioFolderActionKey', () => setAudioFolderActionKey(null))}
+            onFolderDeleted={(deletedKeys, parentKey) => {
+              deletedKeys.forEach(key => deletedAudioFolderFallbacksRef.current.set(key, parentKey));
+              setAudioFolderActionKey(null);
+              setAudioFolderKey(parentKey);
+              window.history.replaceState({
+                ...(window.history.state ?? {}),
+                hnAudio: true,
+                hnAudioFolderKey: parentKey,
+                hnAudioFolderActionKey: null,
+                hnAudioPlus: false,
+                hnAudioCreate: false,
+              }, '', window.location.href);
+            }}
             onOpenFolder={(key) => {
               setAudioFolderKey(key);
               window.history.pushState({
