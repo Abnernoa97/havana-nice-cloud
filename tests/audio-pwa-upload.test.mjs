@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 const text=readFileSync(new URL('../src/features/audio/mp3-upload.ts',import.meta.url),'utf8');
 const mod=await import('data:text/javascript;base64,'+
   Buffer.from(stripTypeScriptTypes(text,{mode:'strip'})).toString('base64'));
-const {isMp3File,formatAudioBytes,fetchAudioLibrary,uploadMp3File}=mod;
+const {isMp3File,formatAudioBytes,fetchAudioLibrary,uploadMp3File,MAX_AUDIO_UPLOAD_BYTES,AUDIO_CHUNK_BYTES}=mod;
 const file=(name,type,content)=>Object.assign(new Blob([content],{type}),{name});
 const json=(body,status=200)=>new Response(JSON.stringify(body),{
   status,headers:{'content-type':'application/json'},
@@ -114,4 +114,43 @@ test('MP3 upload accepts a target AUDIO folder without changing the default root
   const root=await uploadMp3File(fileToSave,()=>{},mock);
   assert.equal(root.key,'song-key');
   assert.equal('folderKey' in JSON.parse(calls[2].options.body),false);
+});
+
+
+test('AUDIO permits 10 decimal GB but not one byte more, without allocating a huge Blob',async()=>{
+  const nominal={name:'large.mp3',type:'audio/mpeg',size:MAX_AUDIO_UPLOAD_BYTES};
+  assert.equal(MAX_AUDIO_UPLOAD_BYTES,10_000_000_000);
+  assert.equal(AUDIO_CHUNK_BYTES,8*1024*1024);
+  assert.equal(isMp3File(nominal),true);
+  assert.equal(isMp3File({...nominal,size:MAX_AUDIO_UPLOAD_BYTES+1}),false);
+  assert.equal(isMp3File({...nominal,size:NaN}),false);
+  assert.equal(isMp3File({...nominal,size:Infinity}),false);
+  assert.equal(isMp3File({...nominal,size:1.5}),false);
+  assert.equal(formatAudioBytes(MAX_AUDIO_UPLOAD_BYTES),'10.00 GB');
+  assert.equal(formatAudioBytes(1_000_000_000),'1.00 GB');
+  let calls=0;
+  await assert.rejects(uploadMp3File({...nominal,size:MAX_AUDIO_UPLOAD_BYTES+1},
+    ()=>{},async()=>{calls++;throw Error('should not start');}),/límite por archivo.*10 GB/);
+  assert.equal(calls,0,'oversized MP3 rejected before creating a Drive session');
+
+  const sent=[];
+  await assert.rejects(uploadMp3File(nominal,()=>{},async(path,options)=>{
+    sent.push({path,options});
+    return json({error:'no_google_account_has_enough_space'},413);
+  }),/espacio suficiente en una sola cuenta/);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].path,'/api/audio/upload/session');
+  assert.equal(JSON.parse(sent[0].options.body).size,10_000_000_000);
+  await assert.rejects(uploadMp3File(nominal,()=>{},async()=>
+    json({error:'audio_file_too_large'},413)),/límite por archivo.*10 GB/);
+});
+
+test('large AUDIO chunks remain memory-bounded, independently of gallery settings',()=>{
+  const worker=readFileSync(new URL('../worker/index.ts',import.meta.url),'utf8');
+  assert.match(worker,/chunkSize: audioUpload \? AUDIO_CHUNK_BYTES : 4 \* 1024 \* 1024/);
+  assert.match(worker,/audioChunk && length > AUDIO_CHUNK_BYTES/);
+  assert.match(worker,/Number\.isSafeInteger\(start\)/);
+  assert.match(worker,/error: 'audio_file_too_large', maxBytes: MAX_AUDIO_UPLOAD_BYTES/);
+  assert.match(text,/file\.slice\(offset, nextEnd\)/);
+  assert.doesNotMatch(text,/file\.arrayBuffer\(\)|file\.text\(\)|readAsArrayBuffer\(|OPFS|localStorage/);
 });
