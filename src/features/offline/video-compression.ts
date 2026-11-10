@@ -29,6 +29,8 @@ export type CompressionQuality = keyof typeof VIDEO_COMPRESSION_QUALITY;
 export interface CompressionOptions {
   bitsPerSecond?: number;
   audioBitsPerSecond?: number;
+  /** Used only by cloud preview creation; existing OPFS quality stays unchanged. */
+  maxHeight?: number;
   signal?: AbortSignal;
   onProgress?: (fraction: number) => void;
 }
@@ -70,6 +72,9 @@ export async function compressVideoFromUrl(
   video.src = sourceUrl.href;
   let recorder: MediaRecorder | null = null;
   let videoStream: MediaStream | null = null;
+  let sourceStream: MediaStream | null = null;
+  let scaledStream: MediaStream | null = null;
+  let paintFrame: number | null = null;
   let bytes = 0;
   let writeError: unknown = null;
   let recordingError: unknown = null;
@@ -98,9 +103,33 @@ export async function compressVideoFromUrl(
     if (!video.videoWidth || !video.videoHeight || !Number.isFinite(video.duration) || video.duration <= 0) {
       throw new Error('Este video no tiene una pista de imagen o duración compatible.');
     }
-    videoStream = (video as CapturableMedia).captureStream?.() ?? null;
-    if (!videoStream || !videoStream.getVideoTracks().length) {
+    sourceStream = (video as CapturableMedia).captureStream?.() ?? null;
+    if (!sourceStream || !sourceStream.getVideoTracks().length) {
       throw new Error('No se pudo capturar la pista de video para compresión.');
+    }
+    videoStream = sourceStream;
+    if (options.maxHeight && video.videoHeight > options.maxHeight) {
+      // Only the new cloud preview uses the shared encoder's scaling option.
+      // Existing OPFS compression still captures the original dimensions.
+      const ratio = options.maxHeight / video.videoHeight;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(2, Math.floor(video.videoWidth * ratio / 2) * 2);
+      canvas.height = Math.max(2, Math.floor(video.videoHeight * ratio / 2) * 2);
+      const context = canvas.getContext('2d', { alpha: false });
+      if (!context || !canvas.captureStream) {
+        throw new Error('Este dispositivo no admite reducción de video en el navegador.');
+      }
+      scaledStream = canvas.captureStream(24);
+      videoStream = new MediaStream([
+        ...scaledStream.getVideoTracks(),
+        ...sourceStream.getAudioTracks(),
+      ]);
+      const draw = () => {
+        if (video.ended || !videoStream?.active) return;
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        paintFrame = window.requestAnimationFrame(draw);
+      };
+      paintFrame = window.requestAnimationFrame(draw);
     }
     const requestedBitrate = options.bitsPerSecond ?? 1_200_000;
     recorder = new MediaRecorder(videoStream, {
@@ -159,7 +188,10 @@ export async function compressVideoFromUrl(
     options.signal?.removeEventListener('abort', abortPlayback);
     video.pause();
     if (recorder?.state !== 'inactive') recorder?.stop();
+    if (paintFrame !== null) window.cancelAnimationFrame(paintFrame);
+    scaledStream?.getTracks().forEach(track => track.stop());
     videoStream?.getTracks().forEach(track => track.stop());
+    sourceStream?.getTracks().forEach(track => track.stop());
     video.removeAttribute('src');
     video.load();
     video.remove();
