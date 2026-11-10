@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX, AUDIO_UPLOAD_CLEANUP_INTERVAL_MS, isExpiredIncompleteAudioUpload, isAllowedMp3Upload, matchesAudioUploadRoute, type AudioRecord } from './audio-upload-policy';
+import { AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX, AUDIO_UPLOAD_CLEANUP_INTERVAL_MS, MAX_AUDIO_UPLOAD_BYTES, AUDIO_CHUNK_BYTES, isExpiredIncompleteAudioUpload, isAllowedMp3Upload, matchesAudioUploadRoute, type AudioRecord } from './audio-upload-policy';
 import { AUDIO_FOLDER_PREFIX, audioFolderNameIndexKey, audioFolderSubtreeKeys, normalizeAudioFolderName, type AudioFolderRecord } from './audio-folder-policy';
 import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
@@ -2995,6 +2995,9 @@ export default {
         : normalizeDriveUploadFolderKey(body?.folderKey);
       const eventName = audioUpload ? 'AUDIO' : normalizeDriveUploadEventName(body?.eventName);
 
+      if (audioUpload && size > MAX_AUDIO_UPLOAD_BYTES) {
+        return json({ error: 'audio_file_too_large', maxBytes: MAX_AUDIO_UPLOAD_BYTES }, { status: 413 });
+      }
       if (audioUpload && !isAllowedMp3Upload(name, size, type)) {
         return json({ error: 'only_mp3_files_allowed' }, { status: 415 });
       }
@@ -3054,7 +3057,7 @@ export default {
 
         return json({
           uploadKey,
-          chunkSize: 4 * 1024 * 1024,
+          chunkSize: audioUpload ? AUDIO_CHUNK_BYTES : 4 * 1024 * 1024,
           account: projectDriveUploadAccountSummary(selected, eligible[0].freeBytes),
         });
       } catch (error) {
@@ -3068,7 +3071,7 @@ export default {
       const uploadKey = request.headers.get('x-upload-key')?.trim();
       const start = Number(request.headers.get('x-upload-start') ?? NaN);
 
-      if (!uploadKey || !Number.isFinite(start) || start < 0) {
+      if (!uploadKey || !Number.isSafeInteger(start) || start < 0) {
         return json({ error: 'invalid_upload_chunk' }, { status: 400 });
       }
 
@@ -3111,7 +3114,7 @@ export default {
       const chunk = await request.arrayBuffer();
       const length = chunk.byteLength;
 
-      if (!length || start + length > upload.size) {
+      if (!length || (audioChunk && length > AUDIO_CHUNK_BYTES) || start + length > upload.size) {
         return json({ error: 'invalid_upload_chunk_size' }, { status: 400 });
       }
 
