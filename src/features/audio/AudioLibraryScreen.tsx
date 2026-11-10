@@ -59,6 +59,9 @@ export default function AudioLibraryScreen({
   const [playing, setPlaying] = useState(false);
   const [playbackError, setPlaybackError] = useState('');
   const nativeShell = Boolean(window.HavanaNativeUploads?.isAvailable?.());
+  // Existing APKs lack this bridge method, so do not show a dead upload action.
+  const nativeAudioPickerReady = !nativeShell ||
+    window.HavanaNativeUploads?.supportsAudioPicker?.() === true;
 
   useEffect(() => {
     let active = true;
@@ -282,10 +285,11 @@ export default function AudioLibraryScreen({
 
   const requestUpload = () => {
     onToggleMenu();
-    if (nativeShell) {
-      setError('Para subir audios, abre HAVANA CLOUD desde Chrome. La APK actual no necesita cambiar.');
+    if (!nativeAudioPickerReady) {
+      setError('Actualiza HAVANA CLOUD para subir MP3 desde la aplicación. Mientras tanto, puedes usar Chrome.');
       return;
     }
+    setError('');
     inputRef.current?.click();
   };
 
@@ -395,7 +399,7 @@ export default function AudioLibraryScreen({
           if (file) void selectedMp3(file);
         }} />
 
-      {menuOpen && <GalleryPlusMenu uploading={uploading} uploadLabel={nativeShell ? 'SUBIR AUDIO (CHROME)' : 'SUBIR AUDIO'}
+      {menuOpen && <GalleryPlusMenu uploading={uploading} uploadLabel={nativeAudioPickerReady ? 'SUBIR AUDIO' : 'SUBIR AUDIO (ACTUALIZA APP)'}
         onClose={onToggleMenu} onCreateFolder={onCreateRequested} onUpload={requestUpload} />}
       <button type="button" className={`hnAudioFab dockAdd ${menuOpen ? 'open' : ''}`}
         aria-label="Crear carpeta o subir audio" aria-expanded={menuOpen}
