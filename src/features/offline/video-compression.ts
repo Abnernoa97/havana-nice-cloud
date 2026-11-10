@@ -124,9 +124,15 @@ export async function compressVideoFromUrl(
         ...scaledStream.getVideoTracks(),
         ...sourceStream.getAudioTracks(),
       ]);
-      const draw = () => {
+      let lastDrawAt = -Infinity;
+      const draw = (at: number) => {
         if (video.ended || !videoStream?.active) return;
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        // A bounded 24-fps canvas is sufficient for the light preview and
+        // avoids 60 full 720p redraws per second on midrange Android phones.
+        if (at - lastDrawAt >= 1000 / 24) {
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          lastDrawAt = at;
+        }
         paintFrame = window.requestAnimationFrame(draw);
       };
       paintFrame = window.requestAnimationFrame(draw);
