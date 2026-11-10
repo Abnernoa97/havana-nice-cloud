@@ -35,7 +35,6 @@ export default function AudioLibraryScreen({
   const [items, setItems] = useState<AudioItem[]>([]);
   const [folders, setFolders] = useState<AudioFolder[]>([]);
   const [loading, setLoading] = useState(true);
-  const [foldersLoading, setFoldersLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [movingAudio, setMovingAudio] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -50,14 +49,33 @@ export default function AudioLibraryScreen({
 
   useEffect(() => {
     let active = true;
-    fetchAudioLibrary()
-      .then(list => { if (active) setItems(list); })
-      .catch(() => { if (active) setError('No se pudo cargar la biblioteca de audio.'); })
-      .finally(() => { if (active) setLoading(false); });
-    listAudioFolders()
-      .then(list => { if (active) setFolders(list); })
-      .catch(() => { if (active) setError('No se pudieron cargar las carpetas de AUDIO.'); })
-      .finally(() => { if (active) setFoldersLoading(false); });
+    // The two private AUDIO reads run concurrently, with one loading lifecycle.
+    // Merge server snapshots with locally confirmed changes if a user uploads
+    // or creates a folder before the initial requests finish.
+    void Promise.allSettled([fetchAudioLibrary(), listAudioFolders()])
+      .then(([audioResult, folderResult]) => {
+        if (!active) return;
+        if (audioResult.status === 'fulfilled') {
+          setItems(current => {
+            const merged = new Map(audioResult.value.map(item => [item.key, item]));
+            current.forEach(item => merged.set(item.key, item));
+            return [...merged.values()].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+          });
+        }
+        if (folderResult.status === 'fulfilled') {
+          setFolders(current => {
+            const merged = new Map(folderResult.value.map(folder => [folder.key, folder]));
+            current.forEach(folder => merged.set(folder.key, folder));
+            return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+          });
+        }
+        const failures = [
+          audioResult.status === 'rejected' ? 'No se pudo cargar la biblioteca de audio.' : '',
+          folderResult.status === 'rejected' ? 'No se pudieron cargar las carpetas de AUDIO.' : '',
+        ].filter(Boolean);
+        if (failures.length) setError(failures.join(' '));
+        setLoading(false);
+      });
     return () => { active = false; };
   }, []);
 
@@ -145,13 +163,11 @@ export default function AudioLibraryScreen({
     setError('');
     try {
       const saved = await uploadMp3File(file, setProgress, fetch, currentFolderKey);
-      setItems(current => [saved, ...current.filter(item => item.key !== saved.key)]);
+      // The confirmed upload response is the authoritative AUDIO record.
+      // No second catalog read and no duplicate row for resumed uploads.
+      setItems(current => [saved, ...current.filter(item => item.key !== saved.key)]
+        .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)));
       setResultMessage('MP3 guardado en Google Drive.');
-      try {
-        setItems(await fetchAudioLibrary());
-      } catch {
-        setResultMessage('MP3 guardado. La lista se actualizará al volver a entrar.');
-      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'No se pudo subir el MP3.');
     } finally {
@@ -217,7 +233,7 @@ export default function AudioLibraryScreen({
         {movingAudio && <p className="hnAudioLibraryMoving" role="status">Moviendo audio…</p>}
         {resultMessage && <p role="status" className="hnAudioLibraryNotice">{resultMessage}</p>}
         {error && <p role="alert" className="hnAudioLibraryError">{error}</p>}
-        {(loading || foldersLoading) ? (
+        {loading ? (
           <p className="hnAudioLibraryLoading" role="status">Cargando AUDIO…</p>
         ) : visibleItems.length ? (
           <div className="hnAudioLibraryRecords" aria-label="Archivos MP3">
