@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX, isAllowedMp3Upload, matchesAudioUploadRoute, type AudioRecord } from './audio-upload-policy';
+import { AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX, AUDIO_UPLOAD_CLEANUP_INTERVAL_MS, isExpiredIncompleteAudioUpload, isAllowedMp3Upload, matchesAudioUploadRoute, type AudioRecord } from './audio-upload-policy';
 import { AUDIO_FOLDER_PREFIX, audioFolderNameIndexKey, normalizeAudioFolderName, type AudioFolderRecord } from './audio-folder-policy';
 import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
@@ -134,6 +134,7 @@ const HIDDEN_DRIVE_FOLDER_PREFIX = 'hidden-drive-folder:';
 const DRIVE_FOLDER_PARENT_PREFIX = 'drive-folder-parent:';
 const AUTO_DRIVE_SYNC_CUTOFF_PREFIX = 'auto-drive-sync-cutoff:';
 const UPLOAD_PREFIX = 'upload:';
+const AUDIO_UPLOAD_CLEANUP_NEXT_AT_KEY = 'meta:audio-upload-cleanup-next-at';
 const SESSION_COOKIE = 'hn_cloud_session';
 const SESSION_SECONDS = 60 * 60 * 24 * 365;
 const DEVICE_TOKEN_SECONDS = 60 * 60 * 24 * 365 * 5;
@@ -714,6 +715,35 @@ export class GoogleAccountStore extends DurableObject<Env> {
     } else {
       await this.ctx.storage.put(uploadSessionStorageKey(record.key, UPLOAD_PREFIX), record);
     }
+  }
+
+  /**
+   * AUDIO-only maintenance, throttled to one metadata scan per week on
+   * successful MP3 session creation. No timers, cron or additional DO binding.
+   */
+  async pruneAbandonedAudioUploadSessions(now = Date.now()): Promise<number> {
+    const shouldScan = await this.ctx.storage.transaction(async tx => {
+      const nextAt = await tx.get<number>(AUDIO_UPLOAD_CLEANUP_NEXT_AT_KEY);
+      if (nextAt && nextAt > now) return false;
+      await tx.put(AUDIO_UPLOAD_CLEANUP_NEXT_AT_KEY, now + AUDIO_UPLOAD_CLEANUP_INTERVAL_MS);
+      return true;
+    });
+    if (!shouldScan) return 0;
+
+    const candidates = await this.ctx.storage.list<UploadSessionRecord>({ prefix: UPLOAD_PREFIX });
+    let removed = 0;
+    for (const [storageKey, candidate] of candidates) {
+      if (!isExpiredIncompleteAudioUpload(candidate, now)) continue;
+      // Recheck atomically: registration may just have saved a real Drive ID.
+      const deleted = await this.ctx.storage.transaction(async tx => {
+        const latest = await tx.get<UploadSessionRecord>(storageKey);
+        if (!isExpiredIncompleteAudioUpload(latest, now)) return false;
+        await tx.delete(storageKey);
+        return true;
+      });
+      if (deleted) removed += 1;
+    }
+    return removed;
   }
 
   async getUploadSession(key: string): Promise<UploadSessionRecord | null> {
@@ -2858,6 +2888,14 @@ export default {
           ...(audioUpload ? { category: 'audio' as const } : {}),
           createdAt: new Date().toISOString(),
         });
+
+        // Housekeeping touches only incomplete AUDIO session metadata and
+        // never delays this upload response or deletes Google Drive files.
+        if (audioUpload) {
+          ctx.waitUntil(store.pruneAbandonedAudioUploadSessions().catch(error => {
+            console.error('AUDIO upload metadata cleanup failed', error);
+          }));
+        }
 
         return json({
           uploadKey,

@@ -6,7 +6,11 @@ const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const policy=read('worker/audio-upload-policy.ts');
 const code=await import('data:text/javascript;base64,'+
  Buffer.from(stripTypeScriptTypes(policy,{mode:'strip'})).toString('base64'));
-const {AUDIO_STORE_PREFIX,AUDIO_REMOTE_PREFIX,isAllowedMp3Upload,matchesAudioUploadRoute}=code;
+const {
+  AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX,
+  AUDIO_UPLOAD_ABANDONED_MS, AUDIO_UPLOAD_CLEANUP_INTERVAL_MS,
+  isAllowedMp3Upload, matchesAudioUploadRoute, isExpiredIncompleteAudioUpload,
+}=code;
 
 test('audio policy accepts MP3 only, even for clients that lie about file type',()=>{
   assert.equal(AUDIO_STORE_PREFIX,'audio:');
@@ -62,4 +66,57 @@ test('the existing gallery and secondary OPFS retain their exact routing',()=>{
   assert.match(app,/fetchAudioLibrary\(\)/);
   const android=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
   assert.match(android,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
+});
+
+test('stale incomplete AUDIO metadata expires conservatively; all completed and gallery sessions survive', () => {
+  const now = Date.parse('2026-11-10T00:00:00Z');
+  const before = age => new Date(now - age).toISOString();
+  const expired = { category: 'audio', createdAt: before(AUDIO_UPLOAD_ABANDONED_MS + 1) };
+  assert.equal(AUDIO_UPLOAD_ABANDONED_MS, 30 * 24 * 60 * 60_000);
+  assert.equal(AUDIO_UPLOAD_CLEANUP_INTERVAL_MS, 7 * 24 * 60 * 60_000);
+  assert.equal(isExpiredIncompleteAudioUpload(expired, now), true);
+  assert.equal(isExpiredIncompleteAudioUpload({
+    category: 'audio', createdAt: before(AUDIO_UPLOAD_ABANDONED_MS),
+  }, now), false, 'exact deadline stays recoverable');
+  assert.equal(isExpiredIncompleteAudioUpload({
+    category: 'audio', createdAt: before(2 * 24 * 60 * 60_000),
+  }, now), false, 'active recent upload remains');
+  assert.equal(isExpiredIncompleteAudioUpload({
+    ...expired, remoteId: 'saved-drive-id',
+  }, now), false, 'completed physical upload must remain recoverable');
+  assert.equal(isExpiredIncompleteAudioUpload({
+    createdAt: expired.createdAt,
+  }, now), false, 'gallery session untouched');
+  assert.equal(isExpiredIncompleteAudioUpload({
+    createdAt: expired.createdAt, opfsSourceKey: 'secondary-video',
+  }, now), false, 'secondary OPFS session untouched');
+  assert.equal(isExpiredIncompleteAudioUpload({
+    category: 'audio', createdAt: 'invalid',
+  }, now), false, 'malformed timestamp fails closed');
+  assert.equal(isExpiredIncompleteAudioUpload({ category: 'audio' }, now), false);
+  assert.equal(isExpiredIncompleteAudioUpload(null, now), false);
+  assert.equal(isExpiredIncompleteAudioUpload(expired, NaN), false);
+});
+
+test('cleanup scans AUDIO metadata at most weekly, rechecks within a transaction, never touches files', () => {
+  const worker = read('worker/index.ts');
+  const start = worker.indexOf('async pruneAbandonedAudioUploadSessions(');
+  const end = worker.indexOf('async getUploadSession(', start);
+  assert.ok(start >= 0 && end > start, 'one cleanup method in canonical session owner');
+  const sweep = worker.slice(start, end);
+  assert.match(sweep, /tx\.get<number>\(AUDIO_UPLOAD_CLEANUP_NEXT_AT_KEY\)/);
+  assert.match(sweep, /now \+ AUDIO_UPLOAD_CLEANUP_INTERVAL_MS/);
+  assert.match(sweep, /storage\.list<UploadSessionRecord>\(\{ prefix: UPLOAD_PREFIX \}\)/);
+  assert.match(sweep, /isExpiredIncompleteAudioUpload\(candidate, now\)/);
+  assert.match(sweep, /tx\.get<UploadSessionRecord>\(storageKey\)/);
+  assert.match(sweep, /isExpiredIncompleteAudioUpload\(latest, now\)/);
+  assert.match(sweep, /await tx\.delete\(storageKey\)/);
+  assert.doesNotMatch(sweep, /deleteAll\(|AUDIO_STORE_PREFIX|MEDIA_PREFIX|AUDIO_FOLDER_PREFIX|registerAudioIdempotent\(/);
+  const begin = worker.indexOf("if ((url.pathname === '/api/google/upload/session' || url.pathname === '/api/audio/upload/session')");
+  const endRoute = worker.indexOf("if ((url.pathname === '/api/google/upload/chunk' || url.pathname === '/api/audio/upload/chunk')", begin);
+  assert.ok(begin >= 0 && endRoute > begin);
+  const route = worker.slice(begin, endRoute);
+  assert.match(route, /if \(audioUpload\) \{\s*ctx\.waitUntil\(store\.pruneAbandonedAudioUploadSessions\(\)\.catch/);
+  assert.ok(route.indexOf('await store.registerUploadSession({') < route.indexOf('ctx.waitUntil(store.pruneAbandonedAudioUploadSessions()'));
+  assert.match(route, /category: 'audio' as const/);
 });

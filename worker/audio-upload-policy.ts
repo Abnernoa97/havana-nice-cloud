@@ -15,6 +15,21 @@ export interface AudioRecord {
 export const AUDIO_STORE_PREFIX = 'audio:';
 export const AUDIO_REMOTE_PREFIX = 'remote-audio:';
 
+// A Google Drive resumable session expires after inactivity. Keep a more
+// conservative grace window for local metadata and scan only once a week.
+export const AUDIO_UPLOAD_ABANDONED_MS = 30 * 24 * 60 * 60_000;
+export const AUDIO_UPLOAD_CLEANUP_INTERVAL_MS = 7 * 24 * 60 * 60_000;
+
+/** Leave completed/recoverable uploads and all gallery/OPFS sessions untouched. */
+export function isExpiredIncompleteAudioUpload(
+  session: { category?: string; remoteId?: string; createdAt?: string } | null | undefined,
+  now: number,
+): boolean {
+  if (session?.category !== 'audio' || session.remoteId || !Number.isFinite(now)) return false;
+  const created = Date.parse(session.createdAt ?? '');
+  return Number.isFinite(created) && now - created > AUDIO_UPLOAD_ABANDONED_MS;
+}
+
 /** First milestone: MP3 only. A filename and declared MIME are not a codec scan. */
 export function isAllowedMp3Upload(name: string | undefined, size: number, mimeType: string): boolean {
   return Boolean(
