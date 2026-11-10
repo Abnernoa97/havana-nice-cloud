@@ -26,11 +26,17 @@ const largeItems=Array.from({length:syntheticLargeCount},(_,index)=>({
 // AUDIO-only synthetic records: entirely local, never Google Drive.
 const audioFolder={key:'10000000-0000-4000-8000-000000000001',
  name:'Repertorio',parentKey:null,createdAt:timestamp};
+const otherAudioFolder={key:'10000000-0000-4000-8000-000000000003',
+ name:'Archivo',parentKey:null,createdAt:timestamp};
 const audioItem={key:'20000000-0000-4000-8000-000000000002',
  remoteId:'synthetic-audio-in-drive',accountId:account.id,accountEmail:account.email,
  name:'QA-MAMBO.mp3',size:3200000,mimeType:'audio/mpeg',uploadedAt:timestamp,
  folderKey:null};
 let syntheticAudioFolderKey=null;
+let syntheticAudioFolderParent=null;
+let syntheticAudioFolderName=audioFolder.name;
+let syntheticAudioCoverKey=null;
+let syntheticAudioFolderDeleted=false;
 const items=[
  {key:'qa-photo',remoteId:'qa-photo-id',accountId:account.id,accountEmail:account.email,name:'QA-SAMPLE-PHOTO.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
  {key:'qa-video',remoteId:'qa-video-id',accountId:account.id,accountEmail:account.email,name:'QA-SAMPLE-VIDEO.mp4',size:2048,mimeType:'video/mp4',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
@@ -227,7 +233,7 @@ const harness=String.raw`(function(){
      await waitUntil(()=>!document.querySelector('.hnAudioLibraryRecordButton'),'audio disappears from source folder');
      check('Source MP3 disappears immediately after successful drop',true);
      check('Ghost is removed after release',!document.querySelector('.hnAudioDragGhost'));
-     folderTile.click();
+     folderTile.querySelector('.hnAudioFolderOpen').click();
      await waitUntil(()=>Boolean(document.querySelector('.hnAudioLibraryRecordButton')),'MP3 appears in destination folder');
      check('MP3 appears in target without creating another copy',
        document.querySelectorAll('.hnAudioLibraryRecordButton').length===1 &&
@@ -274,6 +280,46 @@ const server=createServer((req,res)=>{
       });
       return;
     }
+    if(req.method==='POST' && path==='/api/audio/folders/update'){
+      let body='';
+      req.on('data',chunk=>{body+=chunk.toString();});
+      req.on('end',()=>{
+        try{
+          const data=JSON.parse(body);
+          if(data.key!==audioFolder.key || syntheticAudioFolderDeleted){
+            res.writeHead(404,{'content-type':'application/json'});res.end('{"error":"not_found"}');return;
+          }
+          if(Object.prototype.hasOwnProperty.call(data,'name')) syntheticAudioFolderName=data.name;
+          if(Object.prototype.hasOwnProperty.call(data,'parentKey')) syntheticAudioFolderParent=data.parentKey;
+          if(Object.prototype.hasOwnProperty.call(data,'coverMediaKey')) syntheticAudioCoverKey=data.coverMediaKey;
+          res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
+          res.end(JSON.stringify({folder:{...audioFolder,name:syntheticAudioFolderName,
+            parentKey:syntheticAudioFolderParent,coverMediaKey:syntheticAudioCoverKey}}));
+        }catch{
+          res.writeHead(400);res.end('invalid audio folder update');
+        }
+      });
+      return;
+    }
+    if(req.method==='POST' && path==='/api/audio/folders/delete'){
+      let body='';
+      req.on('data',chunk=>{body+=chunk.toString();});
+      req.on('end',()=>{
+        try{
+          const data=JSON.parse(body);
+          if(data.key!==audioFolder.key || syntheticAudioFolderDeleted){
+            res.writeHead(404,{'content-type':'application/json'});res.end('{"error":"not_found"}');return;
+          }
+          syntheticAudioFolderDeleted=true;
+          syntheticAudioFolderKey=syntheticAudioFolderParent;
+          res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
+          res.end(JSON.stringify({done:true,movedAudio:1,removedFolders:1,remaining:0}));
+        }catch{
+          res.writeHead(400);res.end('invalid audio folder delete');
+        }
+      });
+      return;
+    }
     res.writeHead(403,{'content-type':'application/json'});res.end('{"error":"no-mutations-in-synthetic-test"}');return;
   }
   if(path==='/api/auth/status'){
@@ -286,7 +332,10 @@ const server=createServer((req,res)=>{
   }
   if(path==='/api/audio/folders'){
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
-    res.end(JSON.stringify({folders:[audioFolder]}));return;
+    res.end(JSON.stringify({folders:[...(syntheticAudioFolderDeleted?[]:[{
+      ...audioFolder,name:syntheticAudioFolderName,parentKey:syntheticAudioFolderParent,
+      coverMediaKey:syntheticAudioCoverKey,
+    }]),otherAudioFolder]}));return;
   }
   if(path==='/api/bootstrap'){
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store','etag':'"hn-catalog-synthetic-browser-2026"'});
@@ -324,6 +373,10 @@ try{
  const port=server.address().port;
  for(const [name,width,height] of [['mobile-sized Chrome',390,844],['desktop-sized Chrome',1280,900]]){
    syntheticAudioFolderKey=null;
+   syntheticAudioFolderParent=null;
+   syntheticAudioFolderName=audioFolder.name;
+   syntheticAudioCoverKey=null;
+   syntheticAudioFolderDeleted=false;
    const screenshotPath=process.env.HNC_CAPTURE_REACT_GALLERY_SCREENSHOTS==='1'
      ? join(root,'artifacts/react-gallery-browser-qa',width===390?'mobile-react-390.png':'desktop-react-1280.png')
      : null;
@@ -351,7 +404,8 @@ try{
  // The app may send a harmless quota-refresh POST on startup; our server
  // refuses *all* writes, so no real account or file can be mutated.
  assert.deepEqual(failures,[],'All compiled JS/CSS assets must resolve');
- assert.ok(mutationAttempts.every(x=>x.path==='/api/google/accounts/refresh'||x.path==='/api/audio/move'),
+ assert.ok(mutationAttempts.every(x=>x.path==='/api/google/accounts/refresh'||
+   ['/api/audio/move','/api/audio/folders/update','/api/audio/folders/delete'].includes(x.path)),
    'Synthetic QA must never mutate real data: '+JSON.stringify(mutationAttempts));
  assert.equal(mutationAttempts.filter(x=>x.path==='/api/audio/move').length,2,
    'Both viewport runs must perform one local synthetic AUDIO move');
