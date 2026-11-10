@@ -207,3 +207,47 @@ test('deleting an opened AUDIO folder returns to its actual parent and repairs s
   assert.match(app,/window\.history\.replaceState\(state, '', window\.location\.href\)/);
   assert.equal((app.match(/addEventListener\(['"]popstate['"]/g) || []).length,1);
 });
+
+
+test('APK 1.1.16 enables the React AUDIO MP3 input only after native capability handshake', () => {
+  const ui=read('src/features/audio/AudioLibraryScreen.tsx');
+  const app=read('src/app/App.tsx');
+  const activity=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
+  const bridge=read('android/app/src/main/java/com/havananice/cloud/NativeUploadBridge.kt');
+  assert.match(app,/supportsAudioPicker\?\(\): boolean/);
+  assert.match(bridge,/@JavascriptInterface\s+fun supportsAudioPicker\(\): Boolean = true/);
+  assert.match(ui,/const nativeAudioPickerReady = !nativeShell \|\|/);
+  assert.match(ui,/window\.HavanaNativeUploads\?\.supportsAudioPicker\?\.\(\) === true/);
+  assert.match(ui,/if \(!nativeAudioPickerReady\) \{/);
+  assert.match(ui,/inputRef\.current\?\.click\(\)/);
+  assert.match(ui,/uploadLabel=\{nativeAudioPickerReady \? 'SUBIR AUDIO' : 'SUBIR AUDIO \(ACTUALIZA APP\)'\}/);
+  assert.doesNotMatch(ui,/La APK actual no necesita cambiar|SUBIR AUDIO \(CHROME\)/);
+  assert.equal((ui.match(/uploadMp3File\(file, setProgress, fetch, currentFolderKey\)/g)||[]).length,1);
+  assert.match(activity,/override fun onShowFileChooser\(/);
+  assert.match(activity,/fileChooserParams\.mode != FileChooserParams\.MODE_OPEN/);
+  assert.match(activity,/fileChooserParams\.isCaptureEnabled/);
+  assert.match(activity,/currentUrl\.host != trustedHost/);
+  assert.match(activity,/audioPicker\.launch\(arrayOf\("audio\/\*"\)\)/);
+  assert.match(activity,/pendingAudioFileCallback = filePathCallback/);
+  assert.match(activity,/pendingAudioFileCallback\?\.onReceiveValue\(null\)/);
+  assert.match(activity,/callback\.onReceiveValue\(safeUri\?\.let \{ arrayOf\(it\) \}\)/);
+  assert.match(activity,/cursor\.getString\(index\)\?\.endsWith\("\.mp3", ignoreCase = true\)/);
+  assert.match(activity,/uri\?\.takeIf \{ it\.scheme == "content" \}/);
+  // Photo/video native queue and its background Worker have not been touched.
+  assert.match(activity,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
+  assert.match(activity,/UploadStore\.enqueueBatch\(/);
+  assert.match(activity,/UploadScheduler\.enqueue\(this\)/);
+  assert.doesNotMatch(activity,/\/api\/audio\/upload|\/api\/google\/upload\/chunk/);
+});
+
+test('updated APK remains install-compatible and release is still manually gated', () => {
+  const gradle=read('android/app/build.gradle');
+  const script=read('android/build-media3-apk.sh');
+  const workflow=read('.github/workflows/android-apk.yml');
+  assert.match(gradle,/applicationId 'com\.havananice\.cloud'/);
+  assert.match(gradle,/versionCode 18/);
+  assert.match(gradle,/versionName '1\.1\.16'/);
+  assert.match(script,/HAVANA-NICE-CLOUD-Media3-v1\.1\.16-debug\.apk/);
+  assert.match(workflow,/cp HAVANA-NICE-CLOUD-Media3-v1\.1\.16-debug\.apk HAVANA-NICE-CLOUD-latest\.apk/);
+  assert.match(workflow,/if: github\.event_name == 'workflow_dispatch'/);
+});
