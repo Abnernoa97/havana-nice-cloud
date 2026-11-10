@@ -171,6 +171,51 @@ Fuente `7c18849116c2829e00f47dd140cf80b68806a1c7`; [CI 41987220864](https://gith
 
 Fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) **2/2 SUCCESS: 197/197 PWA + 131/131 extendidas**, cero candidatos sin uso o alcanzabilidad, auditoría de imports y ciclos superada. Worker **638** 100 % desde 2026-11-05 07:58:24 UTC; versión `a18c2e16-eb4f-4137-91ed-0ef3cddab32c`, deployment `4209c31d-d13f-405a-9d9a-e6e2411a8a2d`, rollback inmediato **623**. `App.tsx` **6,098 → 4,299 líneas**. Propietarios nuevos: `features/gallery/GalleryCollection.tsx`, `features/viewer/ViewerMediaCarousel.tsx`, `app/ProfileOverview.tsx`, `features/trash/TrashGalleryScreen.tsx`, `features/ai/AiModulesPanel.tsx` y `AiReviewScreen.tsx`, más sus cabeceras previas. Interacciones conservadas en coordinadores existentes y sin importar módulos internos de otras features. Android 1.1.13, SW, Google Drive y datos Offline privados intocados. **Pruebas en Samsung/iPhone y retención real 24/48/72 h NO realizadas**, tablero general sigue 24/30, React histórico 50/60 separado.
 
+## AUDIO · estado vigente y auditoría de cierre (2026-11-10 UTC)
+
+La funcionalidad actual incluye carpetas y subcarpetas virtuales, subida MP3
+desde Chrome/PWA, reproducción privada con un único HTML5 `<audio>`,
+arrastre a carpetas visibles y confirmación transaccional del movimiento.
+Esta sección es el estado vigente; las fases inferiores conservan su
+cronología, no indican limitaciones actuales.
+
+**Responsabilidades verificadas:**
+- `App.tsx`: un solo historial `popstate`, acceso a AUDIO y estados de navegación.
+- `CloudBottomDock.tsx` + `styles/gallery/unified-library.css`: barra inferior
+  compartida y disposición de sus cuatro celdas. No importan el CSS interno de AUDIO.
+- `AudioLibraryScreen.tsx`: pantalla, estados de carga, reproducción y
+  coordinación de movimientos/subida. Carga `styles/audio/library.css`
+  únicamente al abrir el módulo diferido.
+- `AudioFoldersSection.tsx`: presentación de carpetas, sin llamadas de red.
+- `useAudioFolderDrag.ts`: único dueño de gesto largo, ghost, hit-test,
+  autoscroll y limpieza de captura/eventos. Un segundo dedo no cancela el primero.
+- `mp3-upload.ts`, `audio-folders.ts`, `audio-move.ts` y `mp3-playback.ts`:
+  transporte y rutas privados por función; ningún `fetch()` directo en la vista.
+- `worker/audio-upload-policy.ts` y `worker/audio-folder-policy.ts`: políticas
+  puras; `worker/index.ts` mantiene autenticación, rutas y toda persistencia DO.
+
+**Resultado de la revisión estática:** siete archivos de implementación
+en `src/features/audio/`, una hoja `styles/audio/library.css`,
+32 clases `hnAudio*` con uso comprobado, sin selectores idénticos repetidos
+dentro de esa hoja, un reproductor y un controlador de arrastre.
+Las dos declaraciones `!important` del menú AUDIO se conservan: prevalecen
+sobre reglas globales de Álbumes y no se deben quitar sin verificar la cascada.
+No se han encontrado módulos AUDIO duplicados para sustituir o borrar.
+
+**Sesiones de subida:** al completar un MP3, el servidor devuelve su registro
+autoritativo, sin nueva lectura completa del catálogo. El Worker puede
+revisar como máximo semanalmente metadatos de sesiones AUDIO incompletas con
+más de 30 días. No elimina archivos, registros AUDIO completados, sesiones
+recuperables con `remoteId` ni claves de galería/OPFS.
+
+**Límites de verificación:** CI ejecuta compilación, auditorías y regresiones
+sintéticas, no una prueba física completa de WebView/Chrome con MP3 reales.
+La APK sigue sin selector nativo para MP3; se suben desde Chrome/PWA.
+No se han modificado Service Worker, datos privados, cachés ni OPFS.
+Los cambios en `main` no implican despliegue de Cloudflare.
+Antes de aprobar producción: comprobar subida, reproducción, arrastre,
+subcarpetas y Atrás en Chrome/PWA y reproducción/navegación en Android.
+
 ## AUDIO · primera fase (2026-11-09)
 
 La sección AUDIO se añadió como pantalla de presentación independiente
@@ -180,10 +225,10 @@ La sección AUDIO se añadió como pantalla de presentación independiente
 de `App.tsx`. El indicador `hnAudio` del historial permite volver desde
 Android/PWA; abrir otra carpeta lo cierra con las demás vistas transitorias.
 
-**Importante:** todavía NO habilita subida, indexación, lectura de biblioteca,
-reproducción, borrado ni descarga de audio. No modifica Worker, Android, datos
-Drive, OPFS, Service Worker, fotografías, videos ni caché offline. Este primer
-paso verifica únicamente navegación y estructura aislada.
+**Nota histórica de esta primera fase:** todavía no habilitaba subida,
+indexación ni reproducción; estas funciones se añadieron en las fases
+siguientes. No modificó Worker, Android, datos Drive, OPFS, Service Worker,
+fotografías, videos ni caché offline.
 
 ## AUDIO · fase 2: archivo MP3 vía Chrome/PWA (2026-11-09)
 
@@ -201,9 +246,9 @@ idempotente; `GET /api/audio` lista solo esas claves. La galería
 estos registros. Un archivo no se transcodifica ni comprime.
 
 La APK nativa actual sigue byte a byte intacta: muestra los audios archivados
-pero para seleccionar un MP3 se debe usar Chrome/PWA. No se implementa aún
-reproductor, audio offline, edición ni eliminación; no prometer esos controles
-antes de probar el archivo del primer MP3 real con datos del usuario.
+pero para seleccionar un MP3 se debe usar Chrome/PWA. En esta segunda fase
+todavía no se había implementado el reproductor (se añadió en la tercera);
+audio offline, edición y eliminación siguen fuera del alcance.
 
 Protección: GitHub CI principal y extendida, `tests/audio-pwa-upload.test.mjs`,
 `tests/worker-audio-isolation.test.mjs`, validación de 7 bindings y
@@ -212,7 +257,9 @@ métodos de Durable Object, auditoría de hashes de `worker/index.ts`.
 **Rendimiento:** el código React de AUDIO se carga de forma diferida al entrar en
 AUDIO (`React.lazy` + `Suspense`), sin sumarlo al paquete JS inicial de
 Álbumes. Los estilos de la barra inferior siguen disponibles desde el
-arranque mediante la única importación CSS de AUDIO en `CloudBottomDock.tsx`.
+arranque en `styles/gallery/unified-library.css`. Desde la separación del
+10-Nov-2026, el CSS interno de AUDIO se importa únicamente al montar la
+pantalla diferida `AudioLibraryScreen.tsx`.
 
 ## AUDIO · fase 3: reproducción privada y avance de MP3 (2026-11-09)
 
@@ -262,9 +309,9 @@ mantener los registros anteriores. El índice transaccional
 de nivel raíz continúan funcionando sin migraciones.
 La subida de audio transmite `folderKey` al crear la sesión y verifica
 que la carpeta exista en el espacio AUDIO, nunca en el catálogo de
-fotos/videos. Los MP3 anteriores, incluido `Mambo Noa.mp3`,
-permanecen en la raíz; no hay movimiento, borrado ni sincronización
-masiva. Los MP3 nuevos se archivan en la carpeta donde se suben.
+fotos/videos. Los MP3 existentes permanecieron inicialmente en la raíz y los nuevos se
+archivan en la carpeta donde se suben. El movimiento lógico llegó después
+en la fase 5; no hay borrado ni sincronización masiva de MP3.
 
 La selección de audio dentro de la APK nativa **sigue pendiente de
 una actualización de Android**; la carga se realiza en Chrome/PWA.

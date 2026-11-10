@@ -116,3 +116,28 @@ test('AUDIO shares one initial loading cycle and does not refetch the catalog af
   assert.match(screen, /current\.forEach\(folder => merged\.set\(folder\.key, folder\)\)/);
   assert.match(screen, /if \(!active\) return/);
 });
+
+test('final AUDIO CSS ownership audit rejects orphaned selectors or duplicated navigation styles', () => {
+  const style = read('src/styles/audio/library.css');
+  const screen = read('src/features/audio/AudioLibraryScreen.tsx');
+  const folders = read('src/features/audio/AudioFoldersSection.tsx');
+  const drag = read('src/features/audio/useAudioFolderDrag.ts');
+  const owners = [screen, folders, drag].join('\n');
+  const classes = [...new Set(
+    [...style.matchAll(/\.([a-zA-Z][\w-]*)/g)]
+      .map(match => match[1]).filter(name => name.startsWith('hnAudio')),
+  )];
+  assert.ok(classes.length >= 30, 'the shipped AUDIO feature has its scoped CSS inventory');
+  for (const name of classes) {
+    assert.ok(owners.includes(name), 'orphaned AUDIO CSS class: ' + name);
+  }
+  assert.ok(read('src/components/navigation/CloudBottomDock.tsx').includes('hnAudioDock'));
+  const sharedDock = read('src/styles/gallery/unified-library.css');
+  assert.match(sharedDock, /\.bottomDock\.hnAudioDock/);
+  assert.doesNotMatch(style, /\.bottomDock\.hnAudioDock/);
+  assert.equal((screen.match(/<audio\s/g) || []).length, 1, 'one playback element');
+  assert.equal((screen.match(/useAudioFolderDrag\(/g) || []).length, 1, 'one drag owner');
+  assert.equal((screen.match(/fetchAudioLibrary\(\)/g) || []).length, 1,
+    'no duplicate catalog read after a confirmed upload');
+  assert.doesNotMatch(owners, /\/api\/media\/move|\/api\/google\/upload\/chunk/);
+});
