@@ -16,10 +16,14 @@ test('AUDIO screen keeps isolated presentation and delegates uploads to its own 
   assert.match(screen,/Volver a la carpeta anterior/);
   const app=read('src/app/App.tsx');
   const dock=read('src/components/navigation/CloudBottomDock.tsx');
-  assert.ok(dock.includes("import '../../styles/audio/library.css';"));
+  // Nav loads only dock CSS; the lazy AUDIO screen owns the full AUDIO stylesheet.
+  assert.ok(!dock.includes("styles/audio/library.css"));
+  assert.ok(screen.includes("import '../../styles/audio/library.css';"));
   assert.ok(!app.includes("import '../styles/audio/library.css';"));
+  assert.ok(!read('src/app/main.tsx').includes("styles/audio/library.css"));
   assert.match(app,/lazy\(\(\) => import\('\.\.\/features\/audio\/AudioLibraryScreen'\)\)/);
   assert.match(app,/<Suspense fallback=/);
+  assert.match(app,/role="status" style=\{\{ position: 'fixed', inset: 0, zIndex: 150/);
   assert.doesNotMatch(screen,/\bfetch\(|\bXMLHttpRequest\b|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\.|\bOPFS\b|<video\b|\.put\(|\.delete\(/);
   assert.match(screen,/type="file"/);
   assert.match(screen,/accept="\.mp3,audio\/mpeg"/);
@@ -32,7 +36,8 @@ test('AUDIO screen keeps isolated presentation and delegates uploads to its own 
   assert.match(screen,/onPointerDown=\{event => audioDrag\.onPointerDown\(item, event\)\}/);
   assert.match(screen,/audioDrag\.consumeSuppressedClick\(item\.key\)/);
   assert.match(css,/\.hnAudioLibrary/);
-  assert.match(css,/\.bottomDock\.hnAudioDock/);
+  assert.doesNotMatch(css,/\.bottomDock\.hnAudioDock/);
+  assert.match(read('src/styles/gallery/unified-library.css'),/\.bottomDock\.hnAudioDock/);
   assert.doesNotMatch(css,/(^|\n)\s*\.(?:mediaCarousel|viewerImage|contentCollection|albumCover)\b/);
 });
 
@@ -82,8 +87,9 @@ test('AUDIO layout leaves original photo/video gallery code and CSS bootstrap in
   assert.match(dockCss,/grid-template-columns: 1fr 84px 1fr;/);
   assert.match(dockCss,/grid-template-columns: 1fr 78px 1fr;/);
   const newCss=read('src/styles/audio/library.css');
-  assert.match(newCss,/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 84px minmax\(0, 1fr\)/);
-  assert.match(newCss,/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 78px minmax\(0, 1fr\)/);
+  assert.doesNotMatch(newCss,/\.bottomDock\.hnAudioDock/);
+  assert.match(dockCss,/\.bottomDock\.hnAudioDock \{\n  grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 84px minmax\(0, 1fr\)/);
+  assert.match(dockCss,/\.bottomDock\.hnAudioDock \{\n    grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 78px minmax\(0, 1fr\)/);
   const app=read('src/app/App.tsx');
   assert.match(app,/import\('\.\.\/features\/audio\/AudioLibraryScreen'\)/);
   assert.match(app,/showAudioLibrary && \(/);

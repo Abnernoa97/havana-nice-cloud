@@ -64,16 +64,6 @@
   letter-spacing: -.05em;
 }
 
-/* Four dock cells belong to AUDIO's isolated feature, never legacy CSS. */
-.bottomDock.hnAudioDock {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 84px minmax(0, 1fr);
-}
-@media (max-width: 520px) {
-  .bottomDock.hnAudioDock {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 78px minmax(0, 1fr);
-  }
-}
-
 /* AUDIO-only upload and catalog presentation. Do not change gallery selectors. */
 .hnAudioLibraryFileInput { display: none; }
 .hnAudioLibraryProgress {

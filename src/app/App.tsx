@@ -3890,7 +3890,7 @@ export default function App() {
       />
 
       {showAudioLibrary && (
-        <Suspense fallback={<div className="hnAudioLibrary" role="status">Cargando AUDIO…</div>}>
+        <Suspense fallback={<div className="hnAudioLibrary" role="status" style={{ position: 'fixed', inset: 0, zIndex: 150, background: '#f7f8fb', color: '#1f3144', padding: 'max(16px, env(safe-area-inset-top)) 20px' }}>Cargando AUDIO…</div>}>
           <AudioLibraryScreen
             currentFolderKey={audioFolderKey}
             menuOpen={audioMenuOpen}

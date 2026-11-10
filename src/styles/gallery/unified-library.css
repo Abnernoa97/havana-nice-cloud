@@ -281,6 +281,11 @@ button.contentTile {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* Four dock cells belong to the shared navigation, not the AUDIO screen. */
+.bottomDock.hnAudioDock {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 84px minmax(0, 1fr);
+}
+
 .dockItem,
 .dockAdd {
   border: 0;
@@ -347,6 +352,10 @@ button.contentTile {
 @media (max-width: 520px) {
   .bottomDock {
     grid-template-columns: 1fr 78px 1fr;
+  }
+
+  .bottomDock.hnAudioDock {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 78px minmax(0, 1fr);
   }
 
   .dockAdd {
