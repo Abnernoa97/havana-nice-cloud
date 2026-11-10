@@ -20,7 +20,7 @@ test('single history projection keeps existing state flags and does not mutate i
   assert.deepEqual(projectCloudHistoryLayers(state, 2), {
     gallerySearchOpen: true, galleryMenuOpen: true,
     plusMenuOpen: true, clearPlusOnSelectionExit: false,
-    profileOpen: true, audioOpen: true, audioFolderKey: null, audioMenuOpen: false, audioCreateOpen: false, trashOpen: true, duplicatesOpen: true,
+    profileOpen: true, audioOpen: true, audioFolderKey: null, audioMenuOpen: false, audioCreateOpen: false, audioFolderActionKey: null, trashOpen: true, duplicatesOpen: true,
     trashViewerKey: 'trash-1', clearTrashSelection: false,
     trashMenuOpen: true, clearTrashDelete: false,
     aiOpen: true, semanticOpen: true, aiModule: 'similar',
@@ -70,6 +70,9 @@ test('unknown AI modules and nested semantic flags never show a screen with AI c
   assert.equal(empty.audioFolderKey,null);
   assert.equal(empty.audioMenuOpen,false);
   assert.equal(empty.audioCreateOpen,false);
+  assert.equal(empty.audioFolderActionKey,null);
+  assert.equal(projectCloudHistoryLayers({hnAudio:true,hnAudioFolderActionKey:'folder-1'},0).audioFolderActionKey,'folder-1');
+  assert.equal(projectCloudHistoryLayers({hnAudio:false,hnAudioFolderActionKey:'folder-1'},0).audioFolderActionKey,null);
   assert.equal(empty.trashViewerKey,null);
   assert.equal(empty.clearAiReview,true);
 });

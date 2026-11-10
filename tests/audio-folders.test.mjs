@@ -9,7 +9,7 @@ const load=source=>import('data:text/javascript;base64,'+
 const policy=read('worker/audio-folder-policy.ts');
 const {AUDIO_FOLDER_PREFIX,AUDIO_FOLDER_NAME_PREFIX,
   normalizeAudioFolderName,audioFolderNameIndexKey,audioFolderSubtreeKeys}=await load(policy);
-const {listAudioFolders,createAudioFolder}=await load(read('src/features/audio/audio-folders.ts'));
+const {listAudioFolders,createAudioFolder,updateAudioFolder,deleteAudioFolder}=await load(read('src/features/audio/audio-folders.ts'));
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 
 test('folder names reject invalid paths and preserve prior root duplicate index',()=>{
@@ -172,4 +172,47 @@ test('AUDIO folder update and delete are atomic, image-only and never delete MP3
   assert.match(route,/status: result\.done \? 200 : 202/);
   assert.match(route,/'cache-control': 'private, no-store'/);
   assert.doesNotMatch(route,/\/api\/folders\/delete|\/api\/media\/delete|deleteMedia\(/);
+});
+
+
+test('AUDIO folder rename, move and cover use one confirmed authenticated request',async()=>{
+  const key='00000000-0000-4000-8000-000000000001';
+  const cover='00000000-0000-4000-8000-000000000003';
+  const parent='00000000-0000-4000-8000-000000000002';
+  const initial={key,name:'Ensayos',parentKey:null,createdAt:'2026-11-10T00:00:00Z'};
+  const requests=[];
+  const saved=await updateAudioFolder(key,{parentKey:parent,coverMediaKey:cover},async(path,options)=>{
+    requests.push({path,options});
+    return json({folder:{...initial,parentKey:parent,coverMediaKey:cover}});
+  });
+  assert.equal(saved.coverMediaKey,cover);
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].path,'/api/audio/folders/update');
+  assert.equal(requests[0].options.method,'POST');
+  assert.equal(requests[0].options.credentials,'same-origin');
+  assert.equal(requests[0].options.cache,'no-store');
+  assert.deepEqual(JSON.parse(requests[0].options.body),{key,parentKey:parent,coverMediaKey:cover});
+  await updateAudioFolder(key,{name:'Grabaciones'},async()=>json({folder:{...initial,name:'Grabaciones'}}));
+  await assert.rejects(updateAudioFolder(key,{name:'x'},async()=>json({error:'duplicate_name'},409)),/Ya existe/);
+  await assert.rejects(updateAudioFolder(key,{parentKey:key},async()=>json({error:'cycle'},409)),/dentro de sí misma/);
+  await assert.rejects(updateAudioFolder(key,{coverMediaKey:cover},async()=>json({error:'invalid_cover'},400)),/foto ya no/);
+  await assert.rejects(updateAudioFolder(key,{parentKey:parent},async()=>json({folder:initial})),/confirmar/);
+});
+
+test('AUDIO folder delete repeats bounded metadata batches and never calls Drive',async()=>{
+  const key='00000000-0000-4000-8000-000000000001';
+  const calls=[];
+  const response=async(path,options)=>{
+    calls.push({path,options});
+    return json(calls.length===1
+      ? {done:false,movedAudio:2,removedFolders:0,remaining:1}
+      : {done:true,movedAudio:0,removedFolders:1,remaining:0},calls.length===1?202:200);
+  };
+  await deleteAudioFolder(key,response);
+  assert.equal(calls.length,2);
+  assert.ok(calls.every(call=>call.path==='/api/audio/folders/delete' &&
+    call.options.method==='POST' && call.options.credentials==='same-origin' &&
+    call.options.cache==='no-store' && JSON.parse(call.options.body).key===key));
+  await assert.rejects(deleteAudioFolder(key,async()=>json({done:false,remaining:2},202)),/no avanzó/i);
+  await assert.rejects(deleteAudioFolder(key,async()=>json({error:'missing'},404)),/no existe/);
 });

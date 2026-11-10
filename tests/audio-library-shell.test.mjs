@@ -122,7 +122,9 @@ test('final AUDIO CSS ownership audit rejects orphaned selectors or duplicated n
   const screen = read('src/features/audio/AudioLibraryScreen.tsx');
   const folders = read('src/features/audio/AudioFoldersSection.tsx');
   const drag = read('src/features/audio/useAudioFolderDrag.ts');
-  const owners = [screen, folders, drag].join('\n');
+  const actions = read('src/features/audio/AudioFolderActions.tsx');
+  const coverPicker = read('src/features/audio/AudioCoverPicker.tsx');
+  const owners = [screen, folders, drag, actions, coverPicker].join('\n');
   const classes = [...new Set(
     [...style.matchAll(/\.([a-zA-Z][\w-]*)/g)]
       .map(match => match[1]).filter(name => name.startsWith('hnAudio')),
@@ -140,4 +142,34 @@ test('final AUDIO CSS ownership audit rejects orphaned selectors or duplicated n
   assert.equal((screen.match(/fetchAudioLibrary\(\)/g) || []).length, 1,
     'no duplicate catalog read after a confirmed upload');
   assert.doesNotMatch(owners, /\/api\/media\/move|\/api\/google\/upload\/chunk/);
+});
+
+
+test('three-dot AUDIO folder actions share the App history and existing gallery catalog, not a new photo copy', () => {
+  const screen=read('src/features/audio/AudioLibraryScreen.tsx');
+  const app=read('src/app/App.tsx');
+  const tile=read('src/features/audio/AudioFoldersSection.tsx');
+  const actions=read('src/features/audio/AudioFolderActions.tsx');
+  const picker=read('src/features/audio/AudioCoverPicker.tsx');
+  const history=read('src/components/navigation/history.ts');
+  assert.match(tile,/className="hnAudioFolderOptions"/);
+  assert.match(tile,/onClick=\{\(\) => onActions\(folder\.key\)\}/);
+  assert.match(tile,/onClick=\{\(\) => onOpen\(folder\.key\)\}/);
+  assert.match(tile,/coverKey=\{folder\.coverMediaKey\}/);
+  assert.match(actions,/CAMBIAR NOMBRE/);
+  assert.match(actions,/MOVER A OTRA CARPETA/);
+  assert.match(actions,/ELEGIR PORTADA/);
+  assert.match(actions,/BORRAR CARPETA/);
+  assert.match(actions,/Ningún audio se borra de Google Drive/);
+  assert.match(picker,/media\.filter\(item =>/);
+  assert.match(picker,/item\.mimeType\.startsWith\('image\/'\)/);
+  assert.match(picker,/\/thumbnail\?v=/);
+  assert.doesNotMatch(picker,/\/api\/audio\/upload|\/api\/media\/register|\bfetch\(|<input.*type="file"/);
+  assert.match(app,/galleryMedia=\{mediaItems\}/);
+  assert.match(app,/galleryFolders=\{folders\}/);
+  assert.match(app,/onCloseFolderActions=\{\(\) => closeHistoryLayer\('hnAudioFolderActionKey'/);
+  assert.match(history,/audioFolderActionKey: state\.hnAudio === true/);
+  assert.match(screen,/const saved = await updateAudioFolder\(target\.key, changes\)/);
+  assert.match(screen,/await deleteAudioFolder\(target\.key\)/);
+  assert.equal((app.match(/addEventListener\(['"]popstate['"]/g)||[]).length,1);
 });

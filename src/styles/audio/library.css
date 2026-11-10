@@ -210,6 +210,7 @@
   margin-top: 25px;
 }
 .hnAudioFolderTile {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -230,6 +231,8 @@
   border-radius: 14px;
 }
 .hnAudioFolderGraphic {
+  position: relative;
+  overflow: hidden;
   display: grid;
   place-items: center;
   width: 100%;
@@ -309,7 +312,6 @@ body.hnAudioDragging {
 
 
 /* AUDIO folder controls: the three-dot button is separate from opening a tile. */
-.hnAudioFolderTile { position: relative; }
 .hnAudioFolderOpen {
   display: flex;
   flex-direction: column;
@@ -343,7 +345,6 @@ body.hnAudioDragging {
   line-height: 1;
   cursor: pointer;
 }
-.hnAudioFolderGraphic { position: relative; overflow: hidden; }
 .hnAudioFolderGraphic img {
   position: absolute;
   inset: 0;
