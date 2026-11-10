@@ -36,8 +36,9 @@ export async function fetchCloudVideoPreviews(request: typeof fetch = fetch): Pr
   const data = await readJson<{ previews: VideoPreviewRecord[] }>(response, 'No se pudieron consultar los videos ligeros.');
   return Array.isArray(data.previews) ? data.previews : [];
 }
-export function cloudVideoPreviewContentUrl(sourceKey: string): string {
-  return '/api/video-preview/' + encodeURIComponent(sourceKey) + '/content';
+export function cloudVideoPreviewContentUrl(sourceKey: string, remoteId?: string): string {
+  return '/api/video-preview/' + encodeURIComponent(sourceKey) + '/content' +
+    (remoteId ? '?v=' + encodeURIComponent(remoteId) : '');
 }
 export async function createCloudVideoPreview(
   item: MediaRecord,
