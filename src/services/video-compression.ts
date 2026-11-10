@@ -1,3 +1,6 @@
+import { canCompressVideo, WEBM_TYPES, type CapturableMedia } from './video-codec-capability';
+export { canCompressVideo } from './video-codec-capability';
+
 /**
  * Foreground, real-time local video compression.
  *
@@ -36,16 +39,6 @@ export interface CompressionOptions {
 }
 export interface CompressionStreamOptions extends CompressionOptions {
   onChunk: (chunk: Blob) => Promise<void>;
-}
-type CapturableMedia = HTMLMediaElement & { captureStream?: () => MediaStream };
-const WEBM_TYPES = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm'];
-
-export function canCompressVideo(): boolean {
-  return typeof document !== 'undefined' &&
-    typeof MediaRecorder !== 'undefined' &&
-    typeof HTMLMediaElement !== 'undefined' &&
-    typeof (HTMLMediaElement.prototype as CapturableMedia).captureStream === 'function' &&
-    WEBM_TYPES.some(type => MediaRecorder.isTypeSupported(type));
 }
 export async function compressVideoFromUrl(
   source: VideoStreamSource,
