@@ -23,6 +23,14 @@ const largeItems=Array.from({length:syntheticLargeCount},(_,index)=>({
  size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:largeFolder.key,
  uploadedAt:timestamp,
 }));
+// AUDIO-only synthetic records: entirely local, never Google Drive.
+const audioFolder={key:'10000000-0000-4000-8000-000000000001',
+ name:'Repertorio',parentKey:null,createdAt:timestamp};
+const audioItem={key:'20000000-0000-4000-8000-000000000002',
+ remoteId:'synthetic-audio-in-drive',accountId:account.id,accountEmail:account.email,
+ name:'QA-MAMBO.mp3',size:3200000,mimeType:'audio/mpeg',uploadedAt:timestamp,
+ folderKey:null};
+let syntheticAudioFolderKey=null;
 const items=[
  {key:'qa-photo',remoteId:'qa-photo-id',accountId:account.id,accountEmail:account.email,name:'QA-SAMPLE-PHOTO.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
  {key:'qa-video',remoteId:'qa-video-id',accountId:account.id,accountEmail:account.email,name:'QA-SAMPLE-VIDEO.mp4',size:2048,mimeType:'video/mp4',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
@@ -195,6 +203,35 @@ const harness=String.raw`(function(){
      document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();
      await waitFor('[data-folder-key="qa-large"]');
      check('Large gallery back returns to root without duplicate navigation',true);
+     // Exercise real compiled AUDIO pointer handlers with synthetic catalog data.
+     const audioNav=await waitFor('button[aria-label="Biblioteca de audio"]');
+     audioNav.click();
+     const folderTile=await waitFor('[data-audio-folder-key="10000000-0000-4000-8000-000000000001"]');
+     const track=await waitFor('.hnAudioLibraryRecordButton');
+     check('AUDIO initially shows the synthetic MP3',track.textContent.includes('QA-MAMBO.mp3'));
+     const origin=track.getBoundingClientRect();
+     const dest=folderTile.getBoundingClientRect();
+     const sx=origin.left+origin.width/2,sy=origin.top+origin.height/2;
+     const dx=dest.left+dest.width/2,dy=dest.top+dest.height/2;
+     const pointer=(type,x,y)=>new PointerEvent(type,{
+       bubbles:true,cancelable:true,pointerType:'touch',isPrimary:true,
+       pointerId:99,button:0,buttons:type==='pointerup'?0:1,clientX:x,clientY:y,
+     });
+     track.dispatchEvent(pointer('pointerdown',sx,sy));
+     await sleep(410);
+     check('Long press creates AUDIO drag preview',Boolean(document.querySelector('.hnAudioDragGhost')));
+     track.dispatchEvent(pointer('pointermove',dx,dy));
+     await waitUntil(()=>Boolean(document.querySelector('.hnAudioFolderDropTarget')),'highlight AUDIO destination');
+     check('Dragging highlights only target AUDIO folder',Boolean(document.querySelector('.hnAudioFolderDropTarget')));
+     track.dispatchEvent(pointer('pointerup',dx,dy));
+     await waitUntil(()=>!document.querySelector('.hnAudioLibraryRecordButton'),'audio disappears from source folder');
+     check('Source MP3 disappears immediately after successful drop',true);
+     check('Ghost is removed after release',!document.querySelector('.hnAudioDragGhost'));
+     folderTile.click();
+     await waitUntil(()=>Boolean(document.querySelector('.hnAudioLibraryRecordButton')),'MP3 appears in destination folder');
+     check('MP3 appears in target without creating another copy',
+       document.querySelectorAll('.hnAudioLibraryRecordButton').length===1 &&
+       document.querySelector('.hnAudioLibraryRecordButton').textContent.includes('QA-MAMBO.mp3'));
    } catch(e){failure=String(e?.stack||e);}
    const result=document.createElement('pre');
    result.id='qa-gallery-browser-result';
@@ -219,11 +256,37 @@ const server=createServer((req,res)=>{
   const path=new URL(req.url||'/', 'http://127.0.0.1').pathname;
   if(req.method!=='GET' && req.method!=='HEAD'){
     mutationAttempts.push({method:req.method,path});
+    if(req.method==='POST' && path==='/api/audio/move'){
+      let body='';
+      req.on('data',chunk=>{body+=chunk.toString();});
+      req.on('end',()=>{
+        try{
+          const data=JSON.parse(body);
+          if(data.key!==audioItem.key || data.folderKey!==audioFolder.key){
+            res.writeHead(400,{'content-type':'application/json'});res.end('{"error":"invalid_audio_move"}');return;
+          }
+          syntheticAudioFolderKey=audioFolder.key;
+          res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
+          res.end(JSON.stringify({item:{...audioItem,folderKey:syntheticAudioFolderKey}}));
+        }catch{
+          res.writeHead(400);res.end('invalid audio request');
+        }
+      });
+      return;
+    }
     res.writeHead(403,{'content-type':'application/json'});res.end('{"error":"no-mutations-in-synthetic-test"}');return;
   }
   if(path==='/api/auth/status'){
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
     res.end(JSON.stringify({configured:true,authenticated:true}));return;
+  }
+  if(path==='/api/audio'){
+    res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
+    res.end(JSON.stringify({items:[{...audioItem,folderKey:syntheticAudioFolderKey}]}));return;
+  }
+  if(path==='/api/audio/folders'){
+    res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
+    res.end(JSON.stringify({folders:[audioFolder]}));return;
   }
   if(path==='/api/bootstrap'){
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store','etag':'"hn-catalog-synthetic-browser-2026"'});
@@ -260,6 +323,7 @@ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0
 try{
  const port=server.address().port;
  for(const [name,width,height] of [['mobile-sized Chrome',390,844],['desktop-sized Chrome',1280,900]]){
+   syntheticAudioFolderKey=null;
    const screenshotPath=process.env.HNC_CAPTURE_REACT_GALLERY_SCREENSHOTS==='1'
      ? join(root,'artifacts/react-gallery-browser-qa',width===390?'mobile-react-390.png':'desktop-react-1280.png')
      : null;
@@ -287,8 +351,10 @@ try{
  // The app may send a harmless quota-refresh POST on startup; our server
  // refuses *all* writes, so no real account or file can be mutated.
  assert.deepEqual(failures,[],'All compiled JS/CSS assets must resolve');
- assert.ok(mutationAttempts.every(x=>x.path==='/api/google/accounts/refresh'),
-   'No gallery QA action should trigger a destructive request: '+JSON.stringify(mutationAttempts));
+ assert.ok(mutationAttempts.every(x=>x.path==='/api/google/accounts/refresh'||x.path==='/api/audio/move'),
+   'Synthetic QA must never mutate real data: '+JSON.stringify(mutationAttempts));
+ assert.equal(mutationAttempts.filter(x=>x.path==='/api/audio/move').length,2,
+   'Both viewport runs must perform one local synthetic AUDIO move');
  console.log('PRIVATE GALLERY CHROME QA: '+JSON.stringify({screens:2,synthetic:true,
    realAccountsUsed:false,realPhotosUsed:false,productionTouched:false,deviceQA:false,
    offline24hVerified:false}));
