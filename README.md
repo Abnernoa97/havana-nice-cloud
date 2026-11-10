@@ -41,7 +41,7 @@ The Worker exchanges the authorization code server-side, reads Drive identity/qu
 
 ## GitHub Actions policy
 
-Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automático) y `android-apk.yml` (Android). Las versiones de Cloudflare se promocionan de forma controlada. **Producción actual: Worker 864 (100 %, 10-Nov-2026 04:55:45 UTC); respaldo inmediato Worker 860. Plan estructural `App.tsx` 80/80 publicado**, fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) 2/2 SUCCESS 197/197 + 131/131. **QA física Samsung/iPhone y retención Offline 24/48/72 h pendientes.** HAVANA CLOUD no comparte almacenamiento ni rutas con otras aplicaciones.
+Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automático) y `android-apk.yml` (Android). Las versiones de Cloudflare se promocionan de forma controlada. **Producción actual: Worker 867 (100 %, 10-Nov-2026 06:36:35 UTC); respaldo inmediato Worker 864. Plan estructural `App.tsx` 80/80 publicado**, fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) 2/2 SUCCESS 197/197 + 131/131. **QA física Samsung/iPhone y retención Offline 24/48/72 h pendientes.** HAVANA CLOUD no comparte almacenamiento ni rutas con otras aplicaciones.
 
 ## Publicación controlada de AUDIO · 10-Nov-2026 (UTC)
 
@@ -80,3 +80,13 @@ Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automá
 - **Compatibilidad:** la APK antigua no declara `supportsAudioPicker()`: la web muestra `SUBIR AUDIO (ACTUALIZA APP)` y ofrece Chrome; no abre un selector inoperante. Las subidas nativas de fotos/videos conservan su contrato, `UploadStore` y `UploadWorker`, sin mezclar sesiones.
 - **Entrega:** la descarga oficial mediante GitHub Release conserva el control manual `workflow_dispatch`. El workflow de Android adjunta además un artefacto APK de prueba a cada compilación de código Android, sin publicar automáticamente la Release.
 - **Pendiente:** instalar APK 1.1.16 en Samsung y comprobar picker, cancelación, selección válida e inválida, progreso, subida dentro de carpeta, reabrir y reproducir; probar Fotos/Videos y Atrás. Esta validación física no la sustituyen CI/Chromium.
+
+## AUDIO · Límite explícito por archivo de 10 GB (10-Nov-2026)
+
+- **Producción:** Worker **867** (`649228c4-bf8b-4466-873c-41fab4417fd7`) al **100 %**, despliegue `a579f58c-f20e-4cd8-94f4-d5da59b11762` a las **06:36:35 UTC**; estado `/api/health` **200**, `ok:true`.
+- **Fuente y validación:** commit `a0145943f45f14752e88d49b2fc10f96ec5fdabc`, compilación Cloudflare exitosa, [CI #42769404257](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42769404257) con **2 de 2 trabajos aprobados**.
+- **Tamaño real:** máximo **10,000,000,000 bytes por MP3** (10 GB decimales) en admisión React y Worker; se valida sin crear sesiones de Google Drive para archivos mayores. La UI muestra GB para archivos grandes.
+- **Transporte:** fragmentos AUDIO reanudables de **8 MiB** para reducir peticiones, manteniendo **4 MiB** en el protocolo visual/gallery. Fragmentos muy por debajo de límites de Cloudflare y del máximo de memoria; el archivo íntegro no se lee en memoria ni se almacena en caché local.
+- **Límite físico independiente:** se exige al menos el tamaño del archivo disponible **dentro de una sola cuenta Google Drive**; 10 GB no se reparten entre cuentas de 15 GB. No hay garantía de subida completa si el navegador se cierra, Android suspende la sesión o la red cae por un período largo; no se añadió continuidad persistente entre reinicios.
+- **Sin actualizar APK:** la actualización funciona desde Chrome/PWA. El usuario ha decidido conservar su Android nativo instalado y acumular mejoras para otra actualización futura; no se instaló ni se modificó la APK, las cachés ni OPFS.
+- **Reversión:** Worker **864** (`64089db6-a25c-4095-8255-4fc78200b03c`) al 100 %. El cambio de versión no revierte los archivos persistentes.
