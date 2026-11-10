@@ -603,6 +603,17 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     if (path === 'src/styles/gallery/library-browser.css') segment = historicMenuPriorityDefaults(historicInactivePlusMenuRules(segment));
     if (path === 'src/styles/gallery/core.css') segment = historicMediaPreviewOverflow(segment);
     if (path === 'src/styles/gallery/proportions.css') segment = reconstructApprovedGalaxyProportions();
+    // The four-cell AUDIO dock layout was moved from its lazy feature CSS
+    // to the canonical shared navigation CSS. The historical gallery digest
+    // predates that addition, so exclude only those verified new rules when
+    // reconstructing the old, frozen stylesheet (never from the live CSS).
+    if (path === 'src/styles/gallery/unified-library.css') {
+      const newDockDesktop = "\n/* Four dock cells belong to the shared navigation, not the AUDIO screen. */\n.bottomDock.hnAudioDock {\n  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 84px minmax(0, 1fr);\n}\n";
+      const newDockMobile = "  .bottomDock.hnAudioDock {\n    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 78px minmax(0, 1fr);\n  }\n\n";
+      assert.equal(segment.split(newDockDesktop).length, 2, 'One desktop AUDIO dock rule in shared navigation');
+      assert.equal(segment.split(newDockMobile).length, 2, 'One mobile AUDIO dock rule in shared navigation');
+      segment = segment.replace(newDockDesktop, '').replace(newDockMobile, '');
+    }
     // Preserve the exact pre-consolidation source for the historical approved
     // digest. The two removed blocks are duplicated by earlier declarations
     // in the SAME stylesheet; restoring them here is audit-only, not shipped.
