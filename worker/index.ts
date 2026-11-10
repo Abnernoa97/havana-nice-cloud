@@ -10,7 +10,7 @@ import { normalizeDriveUploadName, normalizeDriveUploadSize, normalizeDriveUploa
 import { driveAccountFolderKey, driveFolderKey, allowDriveAutoImport, projectDriveAccountRootFolder, driveParentFolderKey, resolveDriveParent, projectSyncedDriveFolder, isVisualDriveMimeType, isManuallyPlacedDriveMedia, safeDriveMediaSize, projectUpdatedDriveMedia, projectNewDriveMedia, expandHiddenDriveDescendants, projectHiddenDriveSyncFlags, shouldRemoveHiddenDriveMedia, shouldRemoveStaleDriveMedia, shouldRemoveHiddenDriveFolder, shouldRemoveStaleDriveFolder, projectFinishedDriveSyncAccount } from './drive-sync-projections';
 import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import {
-  VIDEO_PREVIEW_PREFIX, VIDEO_PREVIEW_MAX_BYTES, VIDEO_PREVIEW_CHUNK_BYTES,
+  VIDEO_PREVIEW_PREFIX, VIDEO_PREVIEW_CHUNK_BYTES,
   isVideoPreviewPayload, isVideoPreviewKey, matchesVideoPreviewSource,
   sourceVideoRevision, type VideoPreviewRecord,
 } from './video-preview-policy';
@@ -711,7 +711,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     for (const file of files) {
       if (!file.id || !file.mimeType) continue;
       // Preview WebM files are support assets, not second gallery entries.
-      if (file.name && /^\\.hn-video-preview-[0-9a-f-]{36}\\.webm$/i.test(file.name)) continue;
+      if (file.name && /^\.hn-video-preview-[0-9a-f-]{36}\.webm$/i.test(file.name)) continue;
 
       const { parentRemoteId, parentKey } = resolveDriveParent(
         account.id, rootRemoteId, file.parents,
@@ -2338,7 +2338,7 @@ export default {
       });
     }
 
-    const videoPreviewContentMatch = url.pathname.match(/^\\/api\\/video-preview\\/([^/]+)\\/content$/);
+    const videoPreviewContentMatch = url.pathname.match(/^\/api\/video-preview\/([^/]+)\/content$/);
     if (videoPreviewContentMatch && request.method === 'GET') {
       const sourceKey = videoPreviewContentMatch[1];
       if (!isVideoPreviewKey(sourceKey)) return json({ error: 'invalid_preview_key' }, { status: 400 });
@@ -2353,7 +2353,7 @@ export default {
       if (!account) return json({ error: 'preview_account_unavailable' }, { status: 404 });
       const requestedRange = request.headers.get('range');
       if (requestedRange && (requestedRange.length > 128 ||
-          !/^bytes=(?:\\d+-\\d*|-\\d+)$/.test(requestedRange))) {
+          !/^bytes=(?:\d+-\d*|-\d+)$/.test(requestedRange))) {
         return json({ error: 'invalid_preview_range' }, { status: 416 });
       }
       try {
