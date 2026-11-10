@@ -41,7 +41,7 @@ The Worker exchanges the authorization code server-side, reads Drive identity/qu
 
 ## GitHub Actions policy
 
-Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automático) y `android-apk.yml` (Android). Las versiones de Cloudflare se promocionan de forma controlada. **Producción actual: Worker 858 (100 %, 10-Nov-2026 04:20:27 UTC); respaldo inmediato Worker 845. Plan estructural `App.tsx` 80/80 publicado**, fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) 2/2 SUCCESS 197/197 + 131/131. **QA física Samsung/iPhone y retención Offline 24/48/72 h pendientes.** HAVANA CLOUD no comparte almacenamiento ni rutas con otras aplicaciones.
+Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automático) y `android-apk.yml` (Android). Las versiones de Cloudflare se promocionan de forma controlada. **Producción actual: Worker 860 (100 %, 10-Nov-2026 04:34:29 UTC); respaldo inmediato Worker 858. Plan estructural `App.tsx` 80/80 publicado**, fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) 2/2 SUCCESS 197/197 + 131/131. **QA física Samsung/iPhone y retención Offline 24/48/72 h pendientes.** HAVANA CLOUD no comparte almacenamiento ni rutas con otras aplicaciones.
 
 ## Publicación controlada de AUDIO · 10-Nov-2026 (UTC)
 
@@ -60,3 +60,13 @@ Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automá
 - **Confirmaciones:** nueva versión al 100 % del tráfico; `GET /api/health` respondió HTTP 200 tras el despliegue. Sin cambios de las siete vinculaciones, configuración de assets, DO, Android, OPFS ni Service Worker.
 - **Reversión segura:** desplegar Worker **845** (`9c8641ab-806e-43ee-963c-ae93a69b8442`) al 100 %; revertir una versión no revierte los datos en Durable Objects ni elimina fotos o MP3.
 - **QA física restante:** probar los tres puntos, portada, mover, renombrar, borrar y volver atrás en Chrome/PWA y Samsung con una carpeta de prueba, además de confirmar Fotos/Videos. No declarar QA física completada a partir de Chromium sintético.
+
+## AUDIO · Menú ⋮ dentro de la carpeta (10-Nov-2026)
+
+- **Producción:** Worker **860** (`fa5a40c1-f780-4fd2-bd8d-8bace79bcae4`) al **100 %**, despliegue `a8202cf8-51b9-4a81-a3b4-a267b83c8c74` a las **04:34:29 UTC**.
+- **Código y pruebas:** commit `c2b1ca000094195f4f4dcd791b7ce339857e87f7`, Cloudflare Workers Builds exitoso; [GitHub Actions #42756515320](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42756515320), **2 de 2** aprobadas, incluido Chromium con datos sintéticos.
+- **Interfaz:** las carpetas de Audio no muestran ⋮ en las carátulas. Solo cuando se entra en una carpeta aparece un botón ⋮ discreto arriba a la derecha que abre las acciones existentes: renombrar, mover, portada y borrar.
+- **Navegación:** tras borrar la carpeta abierta se vuelve a la carpeta superior real; el único listener de App corrige entradas antiguas que apunten a carpetas eliminadas. Se conservan todos los MP3.
+- **Infraestructura protegida:** siete bindings, assets/CSP, compatibilidad, Google Drive, OPFS, fotos/videos y APK sin cambios. `GET /api/health` devolvió **200**, `ok:true` tras el despliegue.
+- **Rollback:** Worker **858** (`a408c0cd-178b-4af3-ab36-20dc7bf010f5`) al 100 %. No revierte datos almacenados.
+- **Prueba física pendiente:** comprobar en Samsung/Chrome la posición y discreción del ⋮ dentro de la carpeta, así como las opciones, portada y navegación.
