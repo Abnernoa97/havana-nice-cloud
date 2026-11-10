@@ -337,7 +337,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const original = await tx.get<MediaRecord>(MEDIA_PREFIX + record.sourceKey);
       if (!matchesVideoPreviewSource(record, original)) return null;
       const old = await tx.get<VideoPreviewRecord>(VIDEO_PREVIEW_PREFIX + record.sourceKey);
-      if (matchesVideoPreviewSource(old, original)) return old;
+      if (matchesVideoPreviewSource(old, original)) return old!;
       await tx.put(VIDEO_PREVIEW_PREFIX + record.sourceKey, record);
       return record;
     });
