@@ -4,7 +4,7 @@ import {
   VIDEO_PREVIEW_MAX_BYTES, VIDEO_PREVIEW_CHUNK_BYTES,
   matchesVideoPreviewSource, type VideoPreviewRecord,
 } from '../../../worker/video-preview-policy';
-import { canCreateCloudVideoPreview, readCloudVideoPreviewJson } from './cloud-video-preview';
+import { canCreateCloudVideoPreview, readCloudVideoPreviewJson } from './cloud-video-preview-common';
 
 export async function createCloudVideoPreviewOnce(
   item: MediaRecord,
