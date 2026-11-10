@@ -14,6 +14,9 @@ export interface AudioRecord {
 }
 export const AUDIO_STORE_PREFIX = 'audio:';
 export const AUDIO_REMOTE_PREFIX = 'remote-audio:';
+/** Audio-only 10 decimal GB file ceiling. Gallery and OPFS policies are unchanged. */
+export const MAX_AUDIO_UPLOAD_BYTES = 10_000_000_000;
+export const AUDIO_CHUNK_BYTES = 8 * 1024 * 1024;
 
 // A Google Drive resumable session expires after inactivity. Keep a more
 // conservative grace window for local metadata and scan only once a week.
@@ -36,7 +39,7 @@ export function isAllowedMp3Upload(name: string | undefined, size: number, mimeT
     name &&
     /^[^\\/]+\.mp3$/i.test(name) &&
     Number.isSafeInteger(size) &&
-    size > 0 &&
+    size > 0 && size <= MAX_AUDIO_UPLOAD_BYTES &&
     ['', 'audio/mpeg', 'audio/mp3', 'audio/x-mpeg', 'application/octet-stream']
       .includes(mimeType.trim().toLowerCase()),
   );
