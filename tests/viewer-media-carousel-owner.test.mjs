@@ -8,7 +8,9 @@ test('viewer is one carousel with existing neighboring photo and streaming video
  assert.equal((screen.match(/<ViewerPhotoSurface\b/g)||[]).length,1);
  assert.match(screen,/prepareLocal=\{Math\.abs\(slideIndex - index\) <= 1\}/);
  assert.match(screen,/src=\{activeVideoSrc\}/);
- assert.match(screen,/localVideo\?\.url \|\| \`\/api\/media\/\$\{encodeURIComponent\(item\.key\)\}\/content\`/);
+ assert.match(screen,/localVideo\?\.url \|\| remoteVideoSrc/);
+ assert.match(screen,/matchesVideoPreviewSource\(cloudPreview, item\)/);
+ assert.match(screen,/cloudVideoPreviewContentUrl\(item\.key, cloudPreview\.remoteId\)/);
  assert.match(screen,/className="viewerVideo viewerVideoPoster"/);
  assert.match(app,/onScroll=\{handleViewerCarouselScroll\}/);
  assert.match(app,/viewerVideoRefs\.current\[key\] = node/);
@@ -24,7 +26,8 @@ test('video initial open displays Cloudflare cached Drive poster without eagerly
   assert.match(source,/poster=\{\`\/api\/media\/\$\{encodeURIComponent\(item\.key\)\}\/thumbnail\`\}/);
   assert.match(source,/preload=\{localVideo\?\.url \? 'auto' : 'none'\}/);
   assert.doesNotMatch(source,/preload="auto"/);
-  assert.match(source,/localVideo\?\.url \|\| \`\/api\/media\/\$\{encodeURIComponent\(item\.key\)\}\/content\`/);
+  assert.match(source,/localVideo\?\.url \|\| remoteVideoSrc/);
+  assert.match(source,/remoteVideoSrc = !offlineMode && matchesVideoPreviewSource\(cloudPreview, item\)/);
   assert.match(app,/if \(video\.paused\) void video\.play\(\)\.catch\(\(\) => undefined\)/);
   assert.match(worker,/const mediaThumbnailMatch = url\.pathname\.match/);
   assert.match(worker,/const thumbnailCache = caches\.default;/);
