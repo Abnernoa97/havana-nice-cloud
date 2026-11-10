@@ -238,6 +238,78 @@ const harness=String.raw`(function(){
      check('MP3 appears in target without creating another copy',
        document.querySelectorAll('.hnAudioLibraryRecordButton').length===1 &&
        document.querySelector('.hnAudioLibraryRecordButton').textContent.includes('QA-MAMBO.mp3'));
+
+     // Exercise the new AUDIO three-dot menu using only synthetic gallery IDs.
+     document.querySelector('.hnAudioLibraryBack').click();
+     await waitUntil(()=>Boolean(document.querySelector('[data-audio-folder-key="10000000-0000-4000-8000-000000000001"]')),
+       'return to AUDIO root after opening folder');
+     const activeFolder=()=>document.querySelector('[data-audio-folder-key="10000000-0000-4000-8000-000000000001"]');
+     const findButton=(selector,part)=>[...document.querySelectorAll(selector)]
+       .find(button=>button.textContent?.includes(part));
+     activeFolder().querySelector('.hnAudioFolderOptions').click();
+     await waitFor('.hnAudioFolderActionList');
+     check('Three dots open folder settings without navigating into folder',
+       Boolean(document.querySelector('.hnAudioFolderGrid')) &&
+       Boolean(findButton('.hnAudioFolderActionList button','CAMBIAR NOMBRE')) &&
+       Boolean(findButton('.hnAudioFolderActionList button','MOVER A OTRA CARPETA')) &&
+       Boolean(findButton('.hnAudioFolderActionList button','ELEGIR PORTADA')) &&
+       Boolean(findButton('.hnAudioFolderActionList button','BORRAR CARPETA')));
+
+     findButton('.hnAudioFolderActionList button','ELEGIR PORTADA').click();
+     await waitFor('.hnAudioCoverPicker');
+     check('Cover selector opens existing Fotos y Videos albums',
+       Boolean(findButton('.hnAudioCoverFolders button','QA Album')));
+     findButton('.hnAudioCoverFolders button','QA Album').click();
+     const photoButton=await waitFor('button[aria-label="Usar QA-SAMPLE-PHOTO.jpg como portada"]');
+     photoButton.click();
+     await waitUntil(()=>!document.querySelector('.hnAudioFolderSheet'),
+       'selected existing photo saved as cover');
+     await waitUntil(()=>Boolean(activeFolder()?.querySelector('.hnAudioFolderGraphic img')),
+       'cover is drawn on AUDIO folder tile');
+     check('Chosen existing gallery photo is used as AUDIO cover without duplicate upload',
+       activeFolder().querySelector('.hnAudioFolderGraphic img').getAttribute('src').includes('/api/media/qa-photo/thumbnail'));
+
+     activeFolder().querySelector('.hnAudioFolderOptions').click();
+     await waitFor('.hnAudioFolderActionList');
+     findButton('.hnAudioFolderActionList button','CAMBIAR NOMBRE').click();
+     const renameInput=await waitFor('#hn-audio-folder-rename');
+     const nativeSetter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+     nativeSetter.call(renameInput,'Repertorio Nuevo');
+     renameInput.dispatchEvent(new Event('input',{bubbles:true}));
+     await sleep(80);
+     renameInput.closest('form').querySelector('button[type="submit"]').click();
+     await waitUntil(()=>!document.querySelector('.hnAudioFolderSheet'),
+       'rename AUDIO folder confirmed');
+     check('Renamed folder keeps its selected cover and identity',
+       activeFolder().textContent.includes('Repertorio Nuevo') &&
+       Boolean(activeFolder().querySelector('.hnAudioFolderGraphic img')));
+
+     activeFolder().querySelector('.hnAudioFolderOptions').click();
+     await waitFor('.hnAudioFolderActionList');
+     findButton('.hnAudioFolderActionList button','MOVER A OTRA CARPETA').click();
+     await waitFor('.hnAudioFolderDestinations');
+     findButton('.hnAudioFolderDestinations button','Archivo').click();
+     await waitUntil(()=>!activeFolder(),
+       'moved folder leaves AUDIO root');
+     check('Folder move keeps a different existing AUDIO destination visible',
+       Boolean(document.querySelector('[data-audio-folder-key="10000000-0000-4000-8000-000000000003"]')));
+     document.querySelector('[data-audio-folder-key="10000000-0000-4000-8000-000000000003"] .hnAudioFolderOpen').click();
+     await waitUntil(()=>Boolean(activeFolder()),'moved AUDIO folder appears nested');
+     check('Folder move preserves the chosen cover',
+       Boolean(activeFolder().querySelector('.hnAudioFolderGraphic img')));
+
+     activeFolder().querySelector('.hnAudioFolderOptions').click();
+     await waitFor('.hnAudioFolderActionList');
+     findButton('.hnAudioFolderActionList button','BORRAR CARPETA').click();
+     await waitFor('.hnAudioFolderDelete');
+     check('Delete confirmation explicitly promises to preserve all MP3 files',
+       document.querySelector('.hnAudioFolderDelete').textContent.includes('Ningún audio se borra de Google Drive'));
+     document.querySelector('.hnAudioFolderDelete .hnAudioFolderDanger').click();
+     await waitUntil(()=>!activeFolder(),'AUDIO virtual folder removed');
+     await waitUntil(()=>Boolean(document.querySelector('.hnAudioLibraryRecordButton')),
+       'MP3 safely rehomed to the parent folder');
+     check('Deleting nested AUDIO folder keeps its MP3 playable in the parent',
+       document.querySelector('.hnAudioLibraryRecordButton').textContent.includes('QA-MAMBO.mp3'));
    } catch(e){failure=String(e?.stack||e);}
    const result=document.createElement('pre');
    result.id='qa-gallery-browser-result';
@@ -409,6 +481,10 @@ try{
    'Synthetic QA must never mutate real data: '+JSON.stringify(mutationAttempts));
  assert.equal(mutationAttempts.filter(x=>x.path==='/api/audio/move').length,2,
    'Both viewport runs must perform one local synthetic AUDIO move');
+ assert.equal(mutationAttempts.filter(x=>x.path==='/api/audio/folders/update').length,6,
+   'Both viewports must choose a cover, rename and move using AUDIO-only metadata');
+ assert.equal(mutationAttempts.filter(x=>x.path==='/api/audio/folders/delete').length,2,
+   'Both viewports must delete the virtual folder without a real media delete');
  console.log('PRIVATE GALLERY CHROME QA: '+JSON.stringify({screens:2,synthetic:true,
    realAccountsUsed:false,realPhotosUsed:false,productionTouched:false,deviceQA:false,
    offline24hVerified:false}));
