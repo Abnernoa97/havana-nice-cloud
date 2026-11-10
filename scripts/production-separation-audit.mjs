@@ -3,7 +3,8 @@
 // Any intentional API/Android/SW release must update this independent baseline.
 // Approved 2026-11-06: secondary OPFS video Worker and v2 shell are
 // independent of the original Drive, Android native sources and photo cache.
-// All protected files retain exact Git blob identity until separately approved.
+// The 2026-11-10 AUDIO-only session metadata cleanup is an approved backend exception.
+// All other protected files retain exact Git blob identity until separately approved.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -45,7 +46,7 @@ const expected={
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
   "worker/audio-folder-policy.ts": "1cba8dfcf489d6598e0e33d889904aff93942713",
-  "worker/audio-upload-policy.ts": "42160fe2bfae3d711c586b869cb344290fb1c4c8",
+  "worker/audio-upload-policy.ts": "8a44fe7da40729b6893ea04da27c6f30e1221f3d",
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/account-views.ts": "dc2174cec0f5f038a6246b54e8bca442b2bceef7",
   "worker/bootstrap-catalog.ts": "dc848147967ea5f031279831c0997efab0e31a62",
@@ -62,7 +63,7 @@ const expected={
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='7d7b5b1281561b9f8f8c1012732f81572efa983a';
+const approvedWorkerBlob='d15e4c18219f44d99cc1fca9f02f39968e9a847e';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
