@@ -41,7 +41,7 @@ The Worker exchanges the authorization code server-side, reads Drive identity/qu
 
 ## GitHub Actions policy
 
-Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automático) y `android-apk.yml` (Android). Las versiones de Cloudflare se promocionan de forma controlada. **Producción actual: Worker 860 (100 %, 10-Nov-2026 04:34:29 UTC); respaldo inmediato Worker 858. Plan estructural `App.tsx` 80/80 publicado**, fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) 2/2 SUCCESS 197/197 + 131/131. **QA física Samsung/iPhone y retención Offline 24/48/72 h pendientes.** HAVANA CLOUD no comparte almacenamiento ni rutas con otras aplicaciones.
+Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automático) y `android-apk.yml` (Android). Las versiones de Cloudflare se promocionan de forma controlada. **Producción actual: Worker 864 (100 %, 10-Nov-2026 04:55:45 UTC); respaldo inmediato Worker 860. Plan estructural `App.tsx` 80/80 publicado**, fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) 2/2 SUCCESS 197/197 + 131/131. **QA física Samsung/iPhone y retención Offline 24/48/72 h pendientes.** HAVANA CLOUD no comparte almacenamiento ni rutas con otras aplicaciones.
 
 ## Publicación controlada de AUDIO · 10-Nov-2026 (UTC)
 
@@ -70,3 +70,13 @@ Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automá
 - **Infraestructura protegida:** siete bindings, assets/CSP, compatibilidad, Google Drive, OPFS, fotos/videos y APK sin cambios. `GET /api/health` devolvió **200**, `ok:true` tras el despliegue.
 - **Rollback:** Worker **858** (`a408c0cd-178b-4af3-ab36-20dc7bf010f5`) al 100 %. No revierte datos almacenados.
 - **Prueba física pendiente:** comprobar en Samsung/Chrome la posición y discreción del ⋮ dentro de la carpeta, así como las opciones, portada y navegación.
+
+## Android 1.1.16 · MP3 desde React (10-Nov-2026)
+
+- **React publicado:** Worker **864** (`64089db6-a25c-4095-8255-4fc78200b03c`), despliegue `58dec53c-fb8a-4c04-a1c9-b503954315c9`, al 100 % a las **04:55:45 UTC**. La respuesta privada de salud `/api/health` dio HTTP 200 con `ok:true`. Respaldo: Worker **860**.
+- **Código auditado:** fuente `96b8660e6f7dd6da3aed6a777e74791ecca36337`, compilación de Cloudflare exitosa; [CI principal](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42758618601) con 2 de 2 trabajos aprobados.
+- **Android actualizado sin cambiar de aplicación:** `applicationId=com.havananice.cloud`, `versionCode=18`, `versionName=1.1.16`, compilado en [Android APK](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/42758361714) (SUCCESS). Firma de depuración estable a través de `.ci/debug.keystore.b64`, preservando la posibilidad de actualizar instalaciones con esa misma firma.
+- **MP3:** en React, `+ → SUBIR AUDIO` llama a su único `<input type=file accept=.mp3,audio/mpeg>`; Android 1.1.16 implementa únicamente `WebChromeClient.onShowFileChooser` para ese tipo, usa `OpenDocument()` del sistema y devuelve un URI `content://` con nombre `.mp3`. React conserva su protocolo original `/api/audio/upload/session` y `/api/audio/upload/chunk` con progreso y registro confirmados.
+- **Compatibilidad:** la APK antigua no declara `supportsAudioPicker()`: la web muestra `SUBIR AUDIO (ACTUALIZA APP)` y ofrece Chrome; no abre un selector inoperante. Las subidas nativas de fotos/videos conservan su contrato, `UploadStore` y `UploadWorker`, sin mezclar sesiones.
+- **Entrega:** la descarga oficial mediante GitHub Release conserva el control manual `workflow_dispatch`. El workflow de Android adjunta además un artefacto APK de prueba a cada compilación de código Android, sin publicar automáticamente la Release.
+- **Pendiente:** instalar APK 1.1.16 en Samsung y comprobar picker, cancelación, selección válida e inválida, progreso, subida dentro de carpeta, reabrir y reproducir; probar Fotos/Videos y Atrás. Esta validación física no la sustituyen CI/Chromium.
