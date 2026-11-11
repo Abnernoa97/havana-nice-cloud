@@ -38,12 +38,6 @@
   line-height: 1;
   font-weight: 300;
 }
-.hnAudioLibraryBrand {
-  color: #89949e;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: .13em;
-}
 .hnAudioLibraryContent {
   width: min(700px, 100%);
   margin: 0 auto;
