@@ -9,6 +9,8 @@ export interface AudioRecord {
   size: number;
   mimeType: string;
   uploadedAt: string;
+  /** AUDIO-only recycle bin: original Drive object remains intact until explicit permanent deletion. */
+  trashedAt?: string | null;
   md5Checksum?: string | null;
   sha256Checksum?: string | null;
 }
