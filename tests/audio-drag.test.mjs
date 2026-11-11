@@ -45,15 +45,15 @@ test('move fails closed if denied, missing, or response does not confirm exact A
 
 test('server atomically updates only audio: metadata; no Drive, photo or video writes',()=>{
   const worker=read('worker/index.ts');
-  const start=worker.indexOf('async moveAudio(key: string, folderKey: string)');
+  const start=worker.indexOf('async moveAudio(key: string, folderKey: string | null)');
   const end=worker.indexOf('async registerAudioIdempotent(',start);
   assert.ok(start>0 && end>start);
   const method=worker.slice(start,end);
   for(const term of [
     'this.ctx.storage.transaction(async (tx) =>',
-    'tx.get<AudioFolderRecord>(`${AUDIO_FOLDER_PREFIX}${folderKey}`)',
+    'tx.get<AudioFolderRecord>(AUDIO_FOLDER_PREFIX + folderKey)',
     'tx.get<AudioRecord>(storageKey)',
-    'if (!existing) return null',
+    'if (!existing || existing.trashedAt) return null',
     'if ((existing.folderKey ?? null) === folderKey) return existing',
     'const updated: AudioRecord = { ...existing, folderKey }',
     'await tx.put(storageKey, updated)',
@@ -92,7 +92,9 @@ test('hold-to-drag matches gallery thresholds while taps still play and scrollin
   assert.match(screen,/onPointerMove=\{audioDrag\.onPointerMove\}/);
   assert.match(screen,/onPointerUp=\{audioDrag\.onPointerUp\}/);
   assert.match(screen,/onPointerCancel=\{audioDrag\.onPointerCancel\}/);
-  assert.match(screen,/consumeSuppressedClick\(item\.key\)\) playItem\(item\)/);
+  assert.match(screen,/if \(audioDrag\.consumeSuppressedClick\(item\.key\)\) return/);
+  assert.match(screen,/else playItem\(item\)/);
+  assert.match(screen,/setSelectedAudioKeys\(current => current\.includes\(key\) \? current : \[\.\.\.current, key\]\)/);
   assert.match(screen,/className="hnAudioDragGhost"/);
   assert.match(folder,/data-audio-folder-key=\{folder\.key\}/);
   assert.match(folder,/hnAudioFolderDropTarget/);
