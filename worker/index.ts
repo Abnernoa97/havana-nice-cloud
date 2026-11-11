@@ -307,8 +307,53 @@ export class GoogleAccountStore extends DurableObject<Env> {
   /** AUDIO is strictly separate from the existing photo/video catalog and revisions. */
   async listAudio(): Promise<AudioRecord[]> {
     const entries = await this.ctx.storage.list<AudioRecord>({ prefix: AUDIO_STORE_PREFIX });
-    return Array.from(entries.values())
+    return Array.from(entries.values()).filter(item => !item.trashedAt)
       .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+  }
+
+  /** Same reversible-delete principle as Photos, but AUDIO stays isolated. */
+  async listTrashedAudio(): Promise<AudioRecord[]> {
+    const entries = await this.ctx.storage.list<AudioRecord>({ prefix: AUDIO_STORE_PREFIX });
+    return Array.from(entries.values()).filter(item => Boolean(item.trashedAt))
+      .sort((a, b) => (b.trashedAt ?? '').localeCompare(a.trashedAt ?? ''));
+  }
+
+  /** Atomic logical AUDIO trash. No Drive API or gallery catalog writes. */
+  async trashAudio(keys: string[]): Promise<{ trashedKeys: string[]; failedKeys: string[] }> {
+    return this.ctx.storage.transaction(async tx => {
+      const trashedKeys: string[] = [];
+      const failedKeys: string[] = [];
+      const now = new Date().toISOString();
+      for (const key of keys) {
+        const storageKey = AUDIO_STORE_PREFIX + key;
+        const record = await tx.get<AudioRecord>(storageKey);
+        if (!record) { failedKeys.push(key); continue; }
+        if (!record.trashedAt) await tx.put(storageKey, { ...record, trashedAt: now });
+        trashedKeys.push(key);
+      }
+      return { trashedKeys, failedKeys };
+    });
+  }
+
+  /** Restoration keeps recordings recoverable even after a folder is deleted. */
+  async restoreAudio(keys: string[]): Promise<{ restoredKeys: string[]; failedKeys: string[] }> {
+    return this.ctx.storage.transaction(async tx => {
+      const restoredKeys: string[] = [];
+      const failedKeys: string[] = [];
+      for (const key of keys) {
+        const storageKey = AUDIO_STORE_PREFIX + key;
+        const record = await tx.get<AudioRecord>(storageKey);
+        if (!record || !record.trashedAt) { failedKeys.push(key); continue; }
+        const folderExists = !record.folderKey ||
+          Boolean(await tx.get<AudioFolderRecord>(AUDIO_FOLDER_PREFIX + record.folderKey));
+        await tx.put(storageKey, {
+          ...record, trashedAt: null,
+          folderKey: folderExists ? record.folderKey ?? null : null,
+        });
+        restoredKeys.push(key);
+      }
+      return { restoredKeys, failedKeys };
+    });
   }
 
   /** AUDIO folders are metadata-only and independent of gallery folders. */
@@ -452,13 +497,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
    * Atomic AUDIO-only logical move. No Drive API, gallery catalog or media revision.
    * Validates the destination and existing audio inside the same transaction.
    */
-  async moveAudio(key: string, folderKey: string): Promise<AudioRecord | null> {
+  async moveAudio(key: string, folderKey: string | null): Promise<AudioRecord | null> {
     return this.ctx.storage.transaction(async (tx) => {
-      const destination = await tx.get<AudioFolderRecord>(`${AUDIO_FOLDER_PREFIX}${folderKey}`);
-      if (!destination) return null;
+      if (folderKey && !await tx.get<AudioFolderRecord>(AUDIO_FOLDER_PREFIX + folderKey)) return null;
       const storageKey = `${AUDIO_STORE_PREFIX}${key}`;
       const existing = await tx.get<AudioRecord>(storageKey);
-      if (!existing) return null;
+      if (!existing || existing.trashedAt) return null;
       if ((existing.folderKey ?? null) === folderKey) return existing;
       const updated: AudioRecord = { ...existing, folderKey };
       await tx.put(storageKey, updated);
@@ -2260,13 +2304,47 @@ export default {
       const folderKey = body?.folderKey;
       if (
         typeof key !== 'string' || !/^[a-f0-9-]{36}$/i.test(key) ||
-        typeof folderKey !== 'string' || !/^[a-f0-9-]{36}$/i.test(folderKey)
+        (folderKey !== null && (typeof folderKey !== 'string' || !/^[a-f0-9-]{36}$/i.test(folderKey))
       ) {
         return json({ error: 'invalid_audio_move' }, { status: 400 });
       }
       const item = await googleStore(env).moveAudio(key, folderKey);
       if (!item) return json({ error: 'audio_or_folder_not_found' }, { status: 404 });
       return json({ item }, { headers: { 'cache-control': 'private, no-store' } });
+    }
+
+    // AUDIO's reversible recycle bin matches Photos' first BORRAR action.
+    // No destructive Drive call, no gallery/trash cross-contamination.
+    if (url.pathname === '/api/audio/delete' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as { keys?: unknown } | null;
+      const keys = Array.isArray(body?.keys) ? [...new Set(body.keys)] : [];
+      if (!keys.length || keys.length > 30 ||
+          keys.some(key => typeof key !== 'string' || !/^[a-f0-9-]{36}$/i.test(key))) {
+        return json({ error: 'invalid_audio_selection' }, { status: 400 });
+      }
+      const result = await googleStore(env).trashAudio(keys as string[]);
+      return json({ trashedKeys: result.trashedKeys,
+        failed: result.failedKeys.map(key => ({ key, error: 'audio_not_found' })) },
+        { headers: { 'cache-control': 'private, no-store' } });
+    }
+
+    if (url.pathname === '/api/audio/trash' && request.method === 'GET') {
+      return json({ items: await googleStore(env).listTrashedAudio() }, {
+        headers: { 'cache-control': 'private, no-store' },
+      });
+    }
+
+    if (url.pathname === '/api/audio/trash/restore' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as { keys?: unknown } | null;
+      const keys = Array.isArray(body?.keys) ? [...new Set(body.keys)] : [];
+      if (!keys.length || keys.length > 30 ||
+          keys.some(key => typeof key !== 'string' || !/^[a-f0-9-]{36}$/i.test(key))) {
+        return json({ error: 'invalid_audio_selection' }, { status: 400 });
+      }
+      const result = await googleStore(env).restoreAudio(keys as string[]);
+      return json({ restoredKeys: result.restoredKeys,
+        failed: result.failedKeys.map(key => ({ key, error: 'audio_not_in_trash' })) },
+        { headers: { 'cache-control': 'private, no-store' } });
     }
 
     // Dedicated authenticated AUDIO list; never reads or repairs the gallery.
@@ -2292,7 +2370,7 @@ export default {
       let account: StoredGoogleAccount | null;
       try {
         audio = await store.getAudio(audioKey);
-        if (!audio) return json({ error: 'audio_not_found' }, { status: 404 });
+        if (!audio || audio.trashedAt) return json({ error: 'audio_not_found' }, { status: 404 });
         account = await store.getStoredGoogleAccount(audio.accountId);
         if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
       } catch (error) {
@@ -2338,6 +2416,9 @@ export default {
           'x-content-type-options': 'nosniff',
           'vary': 'Cookie',
         });
+        if (url.searchParams.get('download') === '1') {
+          headers.set('content-disposition', mediaAttachmentDisposition(audio.name));
+        }
         for (const [name, value] of projectedDriveMediaResponseHeaders(driveResponse.headers)) {
           headers.set(name, value);
         }
