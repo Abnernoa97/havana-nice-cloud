@@ -1,30 +1,31 @@
-import type { FolderRecord } from '../../services/folder-types';
-
-/** Single existing selection-move sheet. Selection, history and network writes remain in App. */
-export default function MoveMediaSheet({
+/** Shared visual-gallery/AUDIO selection-move sheet. Storage actions stay separate. */
+export default function MoveMediaSheet<TFolder extends { key: string; name: string }>({
   folders, selectedCount, currentFolderKey, movingMedia, folderDisplayPath, onMove, onClose,
+  title = 'Mover a álbum', rootLabel = 'Álbumes',
 }: {
-  folders: FolderRecord[];
+  folders: TFolder[];
   selectedCount: number;
   currentFolderKey: string | null;
   movingMedia: boolean;
-  folderDisplayPath: (folder: FolderRecord) => string;
+  folderDisplayPath: (folder: TFolder) => string;
   onMove: (folderKey: string | null) => void | Promise<void>;
   onClose: () => void;
+  title?: string;
+  rootLabel?: string;
 }) {
   return (
         <div
           className="moveSheetBackdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Mover a álbum"
+          aria-label={title}
           onClick={() => !movingMedia && onClose()}
         >
           <div className="moveSheet" onClick={(event) => event.stopPropagation()}>
             <div className="moveSheetHandle" aria-hidden="true" />
             <div className="moveSheetHeader">
               <div>
-                <strong>Mover a álbum</strong>
+                <strong>{title}</strong>
                 <small>
                   {selectedCount} seleccionado{selectedCount === 1 ? '' : 's'}
                 </small>
@@ -46,7 +47,7 @@ export default function MoveMediaSheet({
               >
                 <span className="moveFolderIcon" aria-hidden="true" />
                 <span>
-                  <b>Álbumes</b>
+                  <b>{rootLabel}</b>
                   <small>Raíz</small>
                 </span>
               </button>
