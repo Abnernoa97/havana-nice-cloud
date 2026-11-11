@@ -5,6 +5,7 @@ export interface AudioItem {
   size: number;
   mimeType: string;
   uploadedAt: string;
+  accountId?: string;
   accountEmail?: string;
   trashedAt?: string | null;
   folderKey?: string | null;
