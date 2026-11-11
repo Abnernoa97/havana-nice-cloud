@@ -431,21 +431,43 @@ export default function AudioLibraryScreen({
 
   return (
     <section className="hnAudioLibrary" aria-label="Biblioteca de audio">
-      <header className="hnAudioLibraryHeader">
-        <button type="button" className="hnAudioLibraryBack"
-          onClick={() => { audioRef.current?.pause(); onBack(); }}
-          aria-label={currentFolderKey ? 'Volver a la carpeta anterior' : 'Volver a Álbumes'}>
-          <span aria-hidden="true">‹</span><span>VOLVER</span>
-        </button>
-        {currentFolder ? (
-          <button type="button" className="hnAudioLibraryFolderOptions"
-            onClick={() => onFolderActions(currentFolder.key)}
-            aria-label={'Opciones de carpeta ' + currentFolder.name}
-            aria-haspopup="dialog">
-            <span aria-hidden="true">⋮</span>
-          </button>
+      <header className={`hnAudioLibraryHeader ${selectedAudioKeys.length ? 'hnAudioLibrarySelectionActive' : ''}`}>
+        {selectedAudioKeys.length ? (
+          <div className="hnAudioSelectionHeader" role="toolbar" aria-label="Acciones de MP3 seleccionados">
+            <button type="button" className="hnAudioSelectionClose" aria-label="Cancelar selección"
+              onClick={() => setSelectedAudioKeys([])}>×</button>
+            <strong className="hnAudioSelectionCount">{selectedAudioKeys.length}</strong>
+            <div className="hnAudioSelectionActions">
+              <button type="button" onClick={() => {
+                downloadAudioFiles(selectedRecords, setResultMessage);
+                setSelectedAudioKeys([]);
+              }}>DESCARGAR</button>
+              <button type="button" disabled={movingAudio || deletingSelected}
+                onClick={() => setMoveSelectionOpen(true)}>MOVER</button>
+              <button type="button" className="hnAudioSelectionDanger"
+                disabled={movingAudio || deletingSelected}
+                onClick={() => setConfirmDeletion(true)}>BORRAR</button>
+            </div>
+          </div>
         ) : (
-          <span className="hnAudioLibraryBrand">HAVANA CLOUD</span>
+          <>
+            <button type="button" className="hnAudioLibraryBack"
+              onClick={() => { audioRef.current?.pause(); onBack(); }}
+              aria-label={currentFolderKey ? 'Volver a la carpeta anterior' : 'Volver a Álbumes'}>
+              <span aria-hidden="true">‹</span><span>VOLVER</span>
+            </button>
+            {currentFolder ? (
+              <button type="button" className="hnAudioLibraryFolderOptions"
+                onClick={() => onFolderActions(currentFolder.key)}
+                aria-label={'Opciones de carpeta ' + currentFolder.name}
+                aria-haspopup="dialog">
+                <span aria-hidden="true">⋮</span>
+              </button>
+            ) : (
+              <button type="button" className="hnAudioTrashOpen" aria-label="Abrir Papelera de AUDIO"
+                onClick={() => { void openAudioTrash(); }}>PAPELERA</button>
+            )}
+          </>
         )}
       </header>
 
@@ -472,25 +494,43 @@ export default function AudioLibraryScreen({
           <div className="hnAudioLibraryRecords" aria-label="Archivos MP3">
             <ul>
               {visibleItems.map(item => (
-                <li key={item.key} className={`hnAudioLibraryRecord ${audioDrag.visual?.key === item.key ? 'hnAudioDragSource' : ''}`}>
+                <li key={item.key} className={`hnAudioLibraryRecord ${audioDrag.visual?.key === item.key ? 'hnAudioDragSource' : ''} ${selectedAudioKeys.includes(item.key) ? 'hnAudioRecordSelected' : ''}`}>
                   <button className="hnAudioLibraryRecordButton" type="button"
                     onPointerDown={event => { if (!movingAudioRef.current) audioDrag.onPointerDown(item, event); }}
                     onPointerMove={audioDrag.onPointerMove}
                     onPointerUp={audioDrag.onPointerUp}
                     onPointerCancel={audioDrag.onPointerCancel}
                     onPointerLeave={audioDrag.onPointerLeave}
-                    onContextMenu={event => event.preventDefault()}
-                    onClick={() => { if (!audioDrag.consumeSuppressedClick(item.key)) playItem(item); }}
-                    aria-label={`${selectedAudio?.key === item.key && playing ? 'Pausar' : 'Reproducir'} ${item.name}`}
-                    aria-pressed={selectedAudio?.key === item.key}>
-                    <span className="hnAudioLibraryRecordIcon" aria-hidden="true">♫</span>
+                    onContextMenu={event => {
+                      event.preventDefault();
+                      setSelectedAudioKeys(current => current.includes(item.key) ? current : [...current, item.key]);
+                    }}
+                    onClick={() => {
+                      if (audioDrag.consumeSuppressedClick(item.key)) return;
+                      if (selectedAudioKeys.length) {
+                        setSelectedAudioKeys(current => current.includes(item.key)
+                          ? current.filter(key => key !== item.key) : [...current, item.key]);
+                      } else playItem(item);
+                    }}
+                    aria-label={selectedAudioKeys.length
+                      ? `Seleccionar ${item.name}`
+                      : `${selectedAudio?.key === item.key && playing ? 'Pausar' : 'Reproducir'} ${item.name}`}
+                    aria-pressed={selectedAudioKeys.includes(item.key) ||
+                      (!selectedAudioKeys.length && selectedAudio?.key === item.key && playing)}>
+                    <span className="hnAudioLibraryRecordIcon" aria-hidden="true">
+                      {selectedAudioKeys.includes(item.key) ? '✓' : '♫'}
+                    </span>
                     <span className="hnAudioLibraryRecordDetails">
                       <strong>{item.name}</strong><small>{formatAudioBytes(item.size)}</small>
                     </span>
                     <span className="hnAudioLibraryRecordPlay" aria-hidden="true">
-                      {selectedAudio?.key === item.key && playing ? 'Ⅱ' : '▶'}
+                      {selectedAudioKeys.includes(item.key) ? '✓' :
+                        selectedAudio?.key === item.key && playing ? 'Ⅱ' : '▶'}
                     </span>
                   </button>
+                  <button type="button" className="hnAudioRecordInfo"
+                    aria-label={`Detalles de ${item.name}`}
+                    onClick={() => setDetailsItem(item)}>ⓘ</button>
                 </li>
               ))}
             </ul>
@@ -544,6 +584,45 @@ export default function AudioLibraryScreen({
       {createOpen && <CreateFolderSheet name={folderName} creating={folderSaving}
         onChange={setFolderName} onSubmit={saveFolder}
         onClose={() => { if (!folderSaving) { setFolderName(''); onCloseCreate(); } }} />}
+
+      {detailsItem && (
+        <AudioDetailsSheet item={detailsItem} folders={folders}
+          accountLabel={googleAccounts.find(account => account.id === detailsItem.accountId)?.displayName}
+          onClose={() => setDetailsItem(null)} />
+      )}
+
+      {moveSelectionOpen && (
+        <MoveMediaSheet folders={folders} selectedCount={selectedAudioKeys.length}
+          currentFolderKey={currentFolderKey} movingMedia={movingAudio}
+          title="Mover MP3 a carpeta" rootLabel="AUDIO · RAÍZ"
+          folderDisplayPath={folder => {
+            const parts = [folder.name];
+            let parent = folders.find(entry => entry.key === folder.parentKey);
+            const seen = new Set<string>([folder.key]);
+            while (parent && !seen.has(parent.key)) {
+              parts.unshift(parent.name);
+              seen.add(parent.key);
+              parent = folders.find(entry => entry.key === parent?.parentKey);
+            }
+            return ['AUDIO', ...parts].join(' / ');
+          }}
+          onMove={key => { void moveSelectedAudio(key); }}
+          onClose={() => { if (!movingAudio) setMoveSelectionOpen(false); }} />
+      )}
+
+      {confirmDeletion && (
+        <DeleteMediaSheet selectedCount={selectedAudioKeys.length}
+          deletingMedia={deletingSelected}
+          description="Dejarán de aparecer en AUDIO y pasarán a su Papelera. Puedes restaurarlos después."
+          onClose={() => { if (!deletingSelected) setConfirmDeletion(false); }}
+          onConfirm={() => { void deleteSelectedAudio(); }} />
+      )}
+
+      {trashOpen && (
+        <AudioTrashSheet items={trashedItems} loading={trashLoading} busy={trashBusy}
+          error={trashError} onClose={() => { if (!trashBusy) setTrashOpen(false); }}
+          onRestore={key => { void restoreTrashedAudio(key); }} />
+      )}
 
       {actionFolder && (
         <AudioFolderActions key={actionFolder.key} folder={actionFolder}
