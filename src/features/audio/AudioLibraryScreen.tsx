@@ -11,6 +11,13 @@ import CreateFolderSheet from '../../components/common/CloudCreateFolderSheet';
 import type { FolderRecord } from '../../services/folder-types';
 import type { MediaRecord } from '../../services/media-types';
 import AudioFolderActions from './AudioFolderActions';
+import AudioDetailsSheet from './AudioDetailsSheet';
+import AudioTrashSheet from './AudioTrashSheet';
+import MoveMediaSheet from '../gallery/MoveMediaSheet';
+import DeleteMediaSheet from '../gallery/DeleteMediaSheet';
+import {
+  trashAudioFiles, listTrashedAudio, restoreAudioFiles, downloadAudioFiles,
+} from './audio-file-actions';
 
 /**
  * AUDIO uses the existing Álbumes interaction pattern:
@@ -20,7 +27,8 @@ import AudioFolderActions from './AudioFolderActions';
 export default function AudioLibraryScreen({
   onBack, currentFolderKey, onOpenFolder, menuOpen, onToggleMenu,
   onCreateRequested, createOpen, onCloseCreate,
-  folderActionKey, onFolderActions, onCloseFolderActions, onFolderDeleted, galleryFolders, galleryMedia,
+  folderActionKey, onFolderActions, onCloseFolderActions, onFolderDeleted,
+  galleryFolders, galleryMedia, googleAccounts,
 }: {
   onBack: () => void;
   currentFolderKey: string | null;
@@ -36,6 +44,7 @@ export default function AudioLibraryScreen({
   onFolderDeleted: (deletedKeys: string[], parentKey: string | null) => void;
   galleryFolders: FolderRecord[];
   galleryMedia: MediaRecord[];
+  googleAccounts: Array<{ id: string; displayName: string }>;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
@@ -58,6 +67,16 @@ export default function AudioLibraryScreen({
   const [selectedAudio, setSelectedAudio] = useState<AudioItem | null>(null);
   const [playing, setPlaying] = useState(false);
   const [playbackError, setPlaybackError] = useState('');
+  const [selectedAudioKeys, setSelectedAudioKeys] = useState<string[]>([]);
+  const [detailsItem, setDetailsItem] = useState<AudioItem | null>(null);
+  const [moveSelectionOpen, setMoveSelectionOpen] = useState(false);
+  const [confirmDeletion, setConfirmDeletion] = useState(false);
+  const [deletingSelected, setDeletingSelected] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [trashLoading, setTrashLoading] = useState(false);
+  const [trashBusy, setTrashBusy] = useState(false);
+  const [trashError, setTrashError] = useState('');
+  const [trashedItems, setTrashedItems] = useState<AudioItem[]>([]);
   const nativeShell = Boolean(window.HavanaNativeUploads?.isAvailable?.());
   // Existing APKs lack this bridge method, so do not show a dead upload action.
   const nativeAudioPickerReady = !nativeShell ||
@@ -101,6 +120,10 @@ export default function AudioLibraryScreen({
     setSelectedAudio(null);
     setPlaying(false);
     setPlaybackError('');
+    setSelectedAudioKeys([]);
+    setDetailsItem(null);
+    setMoveSelectionOpen(false);
+    setConfirmDeletion(false);
   }, [currentFolderKey]);
 
   const currentFolder = folders.find(folder => folder.key === currentFolderKey);
@@ -132,6 +155,7 @@ export default function AudioLibraryScreen({
       const confirmed = await moveAudioToFolder(audioKey, destinationKey);
       setItems(current => current.map(item => item.key === audioKey ? confirmed : item));
       setResultMessage(`Audio movido a ${destination.name}.`);
+      setSelectedAudioKeys(current => current.filter(key => key !== audioKey));
     } catch (failure) {
       setItems(current => current.map(item =>
         item.key === audioKey && (item.folderKey ?? null) === destinationKey ? source : item,
@@ -145,6 +169,9 @@ export default function AudioLibraryScreen({
 
   const audioDrag = useAudioFolderDrag(currentFolderKey, (audioKey, destinationKey) => {
     void moveDraggedAudio(audioKey, destinationKey);
+  }, (key) => {
+    // Long press selects immediately. Releasing without dragging never plays.
+    setSelectedAudioKeys(current => current.includes(key) ? current : [...current, key]);
   });
   const folderPath: string[] = [];
   const visited = new Set<string>();
@@ -280,6 +307,115 @@ export default function AudioLibraryScreen({
     } finally {
       folderActionBusyRef.current = false;
       setFolderActionBusy(false);
+    }
+  };
+
+  const selectedRecords = items.filter(item => selectedAudioKeys.includes(item.key));
+
+  const moveSelectedAudio = async (folderKey: string | null) => {
+    if (movingAudioRef.current || !selectedRecords.length) return;
+    movingAudioRef.current = true;
+    setMovingAudio(true);
+    setError('');
+    const movedKeys: string[] = [];
+    const failed: string[] = [];
+    try {
+      for (const item of selectedRecords) {
+        if ((item.folderKey ?? null) === folderKey) {
+          movedKeys.push(item.key);
+          continue;
+        }
+        try {
+          const confirmed = await moveAudioToFolder(item.key, folderKey);
+          setItems(current => current.map(existing => existing.key === item.key ? confirmed : existing));
+          movedKeys.push(item.key);
+        } catch {
+          failed.push(item.name);
+        }
+      }
+      if (movedKeys.length && selectedAudio && movedKeys.includes(selectedAudio.key)) {
+        audioRef.current?.pause();
+        setSelectedAudio(null);
+        setPlaying(false);
+      }
+      setSelectedAudioKeys(current => current.filter(key => !movedKeys.includes(key)));
+      if (failed.length) setError(`No se pudieron mover ${failed.length} MP3. Conservan su ubicación anterior.`);
+      if (movedKeys.length) setResultMessage(movedKeys.length === 1 ? 'MP3 movido.' : `${movedKeys.length} MP3 movidos.`);
+    } finally {
+      movingAudioRef.current = false;
+      setMovingAudio(false);
+      setMoveSelectionOpen(false);
+    }
+  };
+
+  const deleteSelectedAudio = async () => {
+    if (deletingSelected || !selectedRecords.length) return;
+    setDeletingSelected(true);
+    setError('');
+    const done: string[] = [];
+    try {
+      for (let index = 0; index < selectedRecords.length; index += 30) {
+        const batch = selectedRecords.slice(index, index + 30).map(item => item.key);
+        const removed = await trashAudioFiles(batch);
+        done.push(...removed);
+        if (removed.length !== batch.length) {
+          setError('Algunos MP3 no pudieron moverse a la Papelera. Se mantienen seleccionados.');
+          break;
+        }
+      }
+    } catch(failure) {
+      setError(failure instanceof Error ? failure.message : 'No se pudo borrar el MP3.');
+    } finally {
+      if (done.length) {
+        const keys = new Set(done);
+        setItems(current => current.filter(item => !keys.has(item.key)));
+        setSelectedAudioKeys(current => current.filter(key => !keys.has(key)));
+        if (selectedAudio && keys.has(selectedAudio.key)) {
+          audioRef.current?.pause();
+          setSelectedAudio(null);
+          setPlaying(false);
+          setPlaybackError('');
+        }
+        setResultMessage(done.length === 1
+          ? 'MP3 movido a la Papelera de AUDIO.'
+          : `${done.length} MP3 movidos a la Papelera de AUDIO.`);
+      }
+      setDeletingSelected(false);
+      setConfirmDeletion(false);
+    }
+  };
+
+  const openAudioTrash = async () => {
+    if (trashOpen) return;
+    setTrashOpen(true);
+    setTrashLoading(true);
+    setTrashError('');
+    try {
+      const audio = await listTrashedAudio();
+      setTrashedItems(audio);
+    } catch(failure) {
+      setTrashError(failure instanceof Error ? failure.message : 'No se pudo cargar la Papelera.');
+    } finally {
+      setTrashLoading(false);
+    }
+  };
+
+  const restoreTrashedAudio = async (key: string) => {
+    if (trashBusy) return;
+    setTrashBusy(true);
+    setTrashError('');
+    try {
+      const confirmed = await restoreAudioFiles([key]);
+      if (!confirmed.includes(key)) throw new Error('No se confirmó la restauración.');
+      setTrashedItems(current => current.filter(item => item.key !== key));
+      // Refresh the authoritative folder assignment (folder might have been deleted).
+      const refreshed = await fetchAudioLibrary();
+      setItems(refreshed);
+      setResultMessage('MP3 restaurado en AUDIO.');
+    } catch(failure) {
+      setTrashError(failure instanceof Error ? failure.message : 'No se pudo restaurar el MP3.');
+    } finally {
+      setTrashBusy(false);
     }
   };
 
