@@ -41,7 +41,7 @@ The Worker exchanges the authorization code server-side, reads Drive identity/qu
 
 ## GitHub Actions policy
 
-Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automático) y `android-apk.yml` (Android). Las versiones de Cloudflare se promocionan de forma controlada. **Producción actual: Worker 868 (restaurado 100 %, 11-Nov-2026 00:38:03 UTC); respaldo Worker 867. Plan estructural `App.tsx` 80/80 publicado**, fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) 2/2 SUCCESS 197/197 + 131/131. **QA física Samsung/iPhone y retención Offline 24/48/72 h pendientes.** HAVANA CLOUD no comparte almacenamiento ni rutas con otras aplicaciones.
+Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automático) y `android-apk.yml` (Android). Las versiones de Cloudflare se promocionan de forma controlada. **Producción actual: Worker 899 (100 %, 11-Nov-2026); respaldo inmediato Worker 868. Plan estructural `App.tsx` 80/80 publicado**, fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) 2/2 SUCCESS 197/197 + 131/131. **QA física Samsung/iPhone y retención Offline 24/48/72 h pendientes.** HAVANA CLOUD no comparte almacenamiento ni rutas con otras aplicaciones.
 
 ## Publicación controlada de AUDIO · 10-Nov-2026 (UTC)
 
@@ -97,4 +97,15 @@ Los dos workflows activos son `havana-cloud-main-ci.yml` (sin despliegue automá
 - **Reproducción:** se reproduce directamente el archivo ORIGINAL alojado en Google Drive por streaming. En la galería se siguen viendo miniaturas rápidas. En el visor web no se precarga el original hasta pulsar reproducir; la reproducción nativa Media3 sigue su ruta existente.
 - **Reversión solicitada:** se eliminó del código la función experimental de conversiones WebM/720p, subida de copias ligeras, catálogo `video-preview:`, botones y rutas API asociadas. No hay generación automática ni manual de nuevas versiones reducidas.
 - **Protegido:** Google Drive original, descarga original, Audio hasta 10 GB, fotos, OPFS, caché del teléfono, Android nativo, R2 de otra app, secrets y bindings. No se solicitó borrar archivos de Google Drive.
-- **Historial:** Worker 891 quedó sin tráfico (0 %); Worker 868 es producción. La prueba de video ligero fue anulada antes de pruebas reales en dispositivo.
+- **Historial:** Worker 891 quedó sin tráfico (0 %); Worker 868 fue restaurado antes de la actualización AUDIO y permanece como respaldo. La prueba de video ligero fue anulada antes de pruebas reales en dispositivo.
+
+
+## AUDIO · Selección larga, Detalles y Papelera (11-Nov-2026)
+
+- **Producción:** Worker **899** (`d06a314f-dba7-44be-b994-a0ed69c627d5`) al 100 %, deployment `ef413ff7-3f31-4282-88f6-02194902ac62`, servidor `/api/health` 200 OK. Respaldo Worker 868.
+- **Gestos:** una pulsación prolongada selecciona MP3 y abre la barra contextual **DESCARGAR / MOVER / BORRAR**, igual que la galería. Toque normal mantiene la reproducción. Arrastrar a carpetas sigue disponible si el dedo se mueve después de seleccionar.
+- **Detalles:** panel con las mismas clases visuales que Fotos y Videos: nombre, cuenta Google Drive, ubicación, tamaño, carpeta y fecha.
+- **Borrado:** `POST /api/audio/delete` marca registros AUDIO como `trashedAt`, no llama a Google Drive DELETE; la Papelera AUDIO permite listar y restaurar. Archivos borrados dejan de aparecer en AUDIO y de reproducirse, pero los originales siguen intactos en Drive.
+- **Descarga:** usa ruta autenticada del MP3 original, header de adjunto y el mismo puente Android DownloadManager cuando está disponible.
+- **Aislamiento:** no se cambió APK Android, OPFS, R2, archivos originales ni lógica de Fotos y Videos. Únicamente las etiquetas configurables de los dos paneles visuales existentes permiten reutilizarlos desde AUDIO sin crear duplicados de UI.
+- **QA:** compilación Cloudflare completada correctamente para commit `8ac71166176b0702db6d68173672c9dc17deb06d`; verificación independiente del flujo, rutas y selectores AUDIO sin CSS huérfano. **GitHub Actions no completó su suite:** los últimos jobs fallaron antes de iniciar (cero pasos / sin logs), de modo que no debe afirmarse CI aprobado. Se requiere prueba táctil en el dispositivo para cerrar validación del usuario.
