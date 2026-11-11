@@ -406,11 +406,12 @@ export default function AudioLibraryScreen({
     setTrashError('');
     try {
       const confirmed = await restoreAudioFiles([key]);
-      if (!confirmed.includes(key)) throw new Error('No se confirmó la restauración.');
+      const saved = confirmed.find(item => item.key === key);
+      if (!saved) throw new Error('No se confirmó la restauración.');
       setTrashedItems(current => current.filter(item => item.key !== key));
-      // Refresh the authoritative folder assignment (folder might have been deleted).
-      const refreshed = await fetchAudioLibrary();
-      setItems(refreshed);
+      // The server returns the real folder assignment (or AUDIO root if it was deleted).
+      setItems(current => [saved, ...current.filter(item => item.key !== key)]
+        .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)));
       setResultMessage('MP3 restaurado en AUDIO.');
     } catch(failure) {
       setTrashError(failure instanceof Error ? failure.message : 'No se pudo restaurar el MP3.');
