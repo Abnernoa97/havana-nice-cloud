@@ -4,7 +4,9 @@
 // Approved 2026-11-06: secondary OPFS video Worker and v2 shell are
 // independent of the original Drive, Android native sources and photo cache.
 // The 2026-11-10 AUDIO-only session cleanup and 10GB MP3 admission with 8MiB
-// chunking are approved backend exceptions. Gallery/OPFS limits are unchanged.
+// chunking are approved backend exceptions. The 2026-11-11 AUDIO-only
+// recycle bin, restore, root move, and original MP3 download are approved.
+// No gallery, photo/video, OPFS, native or R2 code is allowed to change.
 // 2026-11-10 approved Android 1.1.16 exception: MP3-only SAF chooser,
 // capability handshake and version bump. All other native/OPFS/Drive files
 // must retain exact pre-existing blob identity.
@@ -50,7 +52,7 @@ const expected={
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
   "worker/audio-folder-policy.ts": "589599ddb59a0a9029e348c666c398c77fe66fe1",
-  "worker/audio-upload-policy.ts": "18fbfead27a7c08b7307ca4adec892c3ae62fdbf",
+  "worker/audio-upload-policy.ts": "70cdb3911ef262a9ff998e8b2322d9890ad25943",
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/account-views.ts": "dc2174cec0f5f038a6246b54e8bca442b2bceef7",
   "worker/bootstrap-catalog.ts": "dc848147967ea5f031279831c0997efab0e31a62",
@@ -67,7 +69,7 @@ const expected={
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='b80e90719b9a4c0b718d16b3eb43ef03ec222d94';
+const approvedWorkerBlob='8b7fdc0dcc6f5f00d8a6fc06d8149151010ecb8e';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
