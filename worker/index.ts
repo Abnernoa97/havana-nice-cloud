@@ -336,9 +336,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   /** Restoration keeps recordings recoverable even after a folder is deleted. */
-  async restoreAudio(keys: string[]): Promise<{ restoredKeys: string[]; failedKeys: string[] }> {
+  async restoreAudio(keys: string[]): Promise<{ restoredKeys: string[]; restoredItems: AudioRecord[]; failedKeys: string[] }> {
     return this.ctx.storage.transaction(async tx => {
       const restoredKeys: string[] = [];
+      const restoredItems: AudioRecord[] = [];
       const failedKeys: string[] = [];
       for (const key of keys) {
         const storageKey = AUDIO_STORE_PREFIX + key;
@@ -346,13 +347,15 @@ export class GoogleAccountStore extends DurableObject<Env> {
         if (!record || !record.trashedAt) { failedKeys.push(key); continue; }
         const folderExists = !record.folderKey ||
           Boolean(await tx.get<AudioFolderRecord>(AUDIO_FOLDER_PREFIX + record.folderKey));
-        await tx.put(storageKey, {
+        const restored: AudioRecord = {
           ...record, trashedAt: null,
           folderKey: folderExists ? record.folderKey ?? null : null,
-        });
+        };
+        await tx.put(storageKey, restored);
         restoredKeys.push(key);
+        restoredItems.push(restored);
       }
-      return { restoredKeys, failedKeys };
+      return { restoredKeys, restoredItems, failedKeys };
     });
   }
 
@@ -2342,7 +2345,7 @@ export default {
         return json({ error: 'invalid_audio_selection' }, { status: 400 });
       }
       const result = await googleStore(env).restoreAudio(keys as string[]);
-      return json({ restoredKeys: result.restoredKeys,
+      return json({ restoredKeys: result.restoredKeys, items: result.restoredItems,
         failed: result.failedKeys.map(key => ({ key, error: 'audio_not_in_trash' })) },
         { headers: { 'cache-control': 'private, no-store' } });
     }
