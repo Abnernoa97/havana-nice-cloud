@@ -3,7 +3,7 @@ import type { AudioItem } from './mp3-upload';
 /** One authenticated logical move. Never uploads a second MP3 or calls the gallery API. */
 export async function moveAudioToFolder(
   key: string,
-  folderKey: string,
+  folderKey: string | null,
   request: typeof fetch = fetch,
 ): Promise<AudioItem> {
   const response = await request('/api/audio/move', {
