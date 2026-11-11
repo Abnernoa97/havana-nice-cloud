@@ -2304,7 +2304,7 @@ export default {
       const folderKey = body?.folderKey;
       if (
         typeof key !== 'string' || !/^[a-f0-9-]{36}$/i.test(key) ||
-        (folderKey !== null && (typeof folderKey !== 'string' || !/^[a-f0-9-]{36}$/i.test(folderKey))
+        (folderKey !== null && (typeof folderKey !== 'string' || !/^[a-f0-9-]{36}$/i.test(folderKey)))
       ) {
         return json({ error: 'invalid_audio_move' }, { status: 400 });
       }
