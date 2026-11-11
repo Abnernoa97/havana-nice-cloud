@@ -3,7 +3,7 @@ import type { AudioItem } from './mp3-upload';
 /** AUDIO-only actions: keep this API off gallery and OPFS routes. */
 async function audioPost(
   path: string, keys: string[], request: typeof fetch,
-): Promise<{ trashedKeys?: string[]; restoredKeys?: string[]; failed?: Array<{ key: string; error: string }> }> {
+): Promise<{ trashedKeys?: string[]; restoredKeys?: string[]; items?: AudioItem[]; failed?: Array<{ key: string; error: string }> }> {
   if (!keys.length || keys.length > 30) throw new Error('Selecciona entre 1 y 30 archivos MP3.');
   const response = await request(path, {
     method: 'POST', cache: 'no-store', credentials: 'same-origin',
@@ -12,7 +12,7 @@ async function audioPost(
   });
   if (response.status === 401) throw new Error('Tu sesión caducó. Inicia sesión nuevamente.');
   if (!response.ok) throw new Error('No se pudo completar la acción en AUDIO.');
-  return await response.json() as { trashedKeys?: string[]; restoredKeys?: string[] };
+  return await response.json() as { trashedKeys?: string[]; restoredKeys?: string[]; items?: AudioItem[] };
 }
 
 export async function trashAudioFiles(
@@ -36,10 +36,13 @@ export async function listTrashedAudio(
 
 export async function restoreAudioFiles(
   keys: string[], request: typeof fetch = fetch,
-): Promise<string[]> {
+): Promise<AudioItem[]> {
   const result = await audioPost('/api/audio/trash/restore', keys, request);
-  if (!Array.isArray(result.restoredKeys)) throw new Error('No se confirmó la restauración en AUDIO.');
-  return result.restoredKeys.filter(key => keys.includes(key));
+  if (!Array.isArray(result.restoredKeys) || !Array.isArray(result.items)) {
+    throw new Error('No se confirmó la restauración en AUDIO.');
+  }
+  return result.items.filter(item =>
+    keys.includes(item.key) && result.restoredKeys?.includes(item.key) && !item.trashedAt);
 }
 
 /** Only the original MP3 is downloadable. Same native DownloadManager as visual files. */
