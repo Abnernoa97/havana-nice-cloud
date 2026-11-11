@@ -124,7 +124,9 @@ test('final AUDIO CSS ownership audit rejects orphaned selectors or duplicated n
   const drag = read('src/features/audio/useAudioFolderDrag.ts');
   const actions = read('src/features/audio/AudioFolderActions.tsx');
   const coverPicker = read('src/features/audio/AudioCoverPicker.tsx');
-  const owners = [screen, folders, drag, actions, coverPicker].join('\n');
+  const details = read('src/features/audio/AudioDetailsSheet.tsx');
+  const trash = read('src/features/audio/AudioTrashSheet.tsx');
+  const owners = [screen, folders, drag, actions, coverPicker, details, trash].join('\n');
   const classes = [...new Set(
     [...style.matchAll(/\.([a-zA-Z][\w-]*)/g)]
       .map(match => match[1]).filter(name => name.startsWith('hnAudio')),
