@@ -521,3 +521,69 @@ body.hnAudioDragging {
 }
 .hnAudioCoverMore { width: 100%; min-height: 42px; border: 0; border-radius: 11px; background: #eef4f8; color: #285879; cursor: pointer; }
 .hnAudioCoverEmpty { padding: 20px 0; color: #748596; font-size: 12px; text-align: center; }
+
+
+/* Gallery-matched contextual AUDIO selection. Scoped: Photo/Video untouched. */
+.hnAudioLibrarySelectionActive { border-bottom-color: transparent; }
+.hnAudioSelectionHeader { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; }
+.hnAudioSelectionClose {
+  display: grid; place-items: center; width: 42px; height: 44px; flex-shrink: 0;
+  border: 0; background: transparent; color: #225e86; font-size: 34px;
+  font-weight: 300; line-height: 1; cursor: pointer;
+}
+.hnAudioSelectionCount { font-size: 25px; font-weight: 500; color: #225e86; }
+.hnAudioSelectionActions { margin-left: auto; display: flex; align-items: center; gap: clamp(7px, 2vw, 15px); }
+.hnAudioSelectionActions button {
+  border: 0; padding: 10px 0; background: transparent; color: #235e83;
+  font: inherit; font-size: clamp(10px, 2.55vw, 12px);
+  font-weight: 500; letter-spacing: -.025em; cursor: pointer;
+}
+.hnAudioSelectionActions button.hnAudioSelectionDanger { color: #a74444; }
+.hnAudioSelectionActions button:disabled { opacity: .42; cursor: default; }
+.hnAudioRecordSelected {
+  border-radius: 10px; background: rgb(39 128 182 / 8%);
+}
+.hnAudioRecordSelected .hnAudioLibraryRecordIcon {
+  color: #fff; background: #2a83b1; font-size: 23px;
+}
+.hnAudioRecordSelected .hnAudioLibraryRecordDetails strong { color: #205b81; }
+.hnAudioRecordInfo {
+  display: grid; flex: 0 0 33px; width: 33px; height: 42px; place-items: center;
+  padding: 0; border: 0; background: transparent; color: #6b879d;
+  font: inherit; font-size: 22px; cursor: pointer;
+}
+.hnAudioRecordInfo:focus-visible, .hnAudioTrashOpen:focus-visible {
+  outline: 2px solid #225e86; outline-offset: 2px; border-radius: 8px;
+}
+.hnAudioTrashOpen {
+  min-height: 44px; border: 0; background: transparent; color: #6b879d;
+  font: inherit; font-size: 11px; letter-spacing: .07em; cursor: pointer;
+}
+.hnAudioLibrary .moveSheetBackdrop,
+.hnAudioLibrary .deleteMediaBackdrop { z-index: 110; }
+.hnAudioLibrary .hnAudioDetailsBackdrop { z-index: 130; }
+.hnAudioDetailArtwork {
+  display: grid; place-items: center; width: 100%; min-height: 190px;
+  border-radius: 5px; background: #e7edf0; color: #376884;
+}
+.hnAudioDetailArtwork span { font-size: 78px; line-height: 1; }
+.hnAudioTrashBackdrop { z-index: 125; }
+.hnAudioTrashSheet { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+.hnAudioTrashList { list-style: none; padding: 0; margin: 0; }
+.hnAudioTrashList li {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; min-height: 71px; border-bottom: 1px solid #edf1f4;
+}
+.hnAudioTrashList li div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.hnAudioTrashList li strong { font-size: 13px; overflow-wrap: anywhere; }
+.hnAudioTrashList li small { color: #83919e; font-size: 12px; }
+.hnAudioTrashList li button {
+  flex-shrink: 0; border: 0; padding: 10px 5px; background: transparent;
+  color: #285f81; font: inherit; font-size: 11px; font-weight: 650; cursor: pointer;
+}
+.hnAudioTrashList li button:disabled { opacity: .45; }
+@media (max-width: 350px) {
+  .hnAudioSelectionHeader { gap: 7px; }
+  .hnAudioSelectionActions { gap: 7px; }
+  .hnAudioSelectionActions button { font-size: 10px; }
+}
