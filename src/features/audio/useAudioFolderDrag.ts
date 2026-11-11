@@ -25,12 +25,14 @@ const DRAG_DISTANCE_PX = 6;
 
 /**
  * Gallery-matched Android pointer gesture, owned exclusively by AUDIO.
- * A normal scroll or short tap remains a scroll / Play; holding a track starts
- * a visual drag. No photo thumbnail, OPFS, gallery drag or network owner here.
+ * A normal scroll or short tap remains a scroll / Play; holding selects AUDIO.
+ * A subsequent move still starts the already-existing folder drag gesture.
+ * No photo thumbnail, OPFS, gallery drag or network owner here.
  */
 export default function useAudioFolderDrag(
   folderKey: string | null,
   onDrop: (audioKey: string, destinationKey: string) => void,
+  onHoldSelect?: (audioKey: string) => void,
 ) {
   const waitingRef = useRef<PointerStart | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -39,6 +41,8 @@ export default function useAudioFolderDrag(
   const frameRef = useRef<number | null>(null);
   const dropRef = useRef(onDrop);
   dropRef.current = onDrop;
+  const selectRef = useRef(onHoldSelect);
+  selectRef.current = onHoldSelect;
   const suppressedRef = useRef<{ key: string; at: number } | null>(null);
   const [visual, setVisual] = useState<DragVisual | null>(null);
   const [targetFolderKey, setTargetFolderKey] = useState<string | null>(null);
@@ -124,9 +128,10 @@ export default function useAudioFolderDrag(
         ...start, left: rect.left, top: rect.top, width: rect.width,
         moved: false, x: start.startX, y: start.startY, targetKey: null,
       };
-      setVisual({ key: item.key, name: item.name, left: rect.left, top: rect.top, width: rect.width });
+      // The same hold now selects (like Photos). Do not show the drag ghost
+      // until the pointer truly moves; existing folder drag remains available.
+      selectRef.current?.(item.key);
       setTargetFolderKey(null);
-      document.body.classList.add('hnAudioDragging');
       try { start.element.setPointerCapture(start.pointerId); }
       catch { /* Continue without capture; gallery has the same fallback. */ }
       if ('vibrate' in navigator) navigator.vibrate?.(18);
@@ -147,8 +152,11 @@ export default function useAudioFolderDrag(
     event.preventDefault();
     drag.x = event.clientX;
     drag.y = event.clientY;
-    if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) > DRAG_DISTANCE_PX) {
+    if (!drag.moved &&
+      Math.hypot(drag.x - drag.startX, drag.y - drag.startY) > DRAG_DISTANCE_PX) {
       drag.moved = true;
+      setVisual({ key: drag.key, name: drag.name, left: drag.left, top: drag.top, width: drag.width });
+      document.body.classList.add('hnAudioDragging');
     }
     if (frameRef.current === null) frameRef.current = window.requestAnimationFrame(renderFrame);
   }
