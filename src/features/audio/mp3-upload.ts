@@ -5,6 +5,8 @@ export interface AudioItem {
   size: number;
   mimeType: string;
   uploadedAt: string;
+  accountEmail?: string;
+  trashedAt?: string | null;
   folderKey?: string | null;
 }
 /** Explicit AUDIO-only limit: 10 decimal GB per MP3, not a shared gallery quota. */
