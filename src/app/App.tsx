@@ -3917,6 +3917,7 @@ export default function App() {
             folderActionKey={audioFolderActionKey}
             galleryFolders={folders}
             galleryMedia={mediaItems}
+            googleAccounts={googleAccounts}
             onFolderActions={(key) => {
               setAudioFolderActionKey(key);
               window.history.pushState({
