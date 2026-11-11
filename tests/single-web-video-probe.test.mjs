@@ -33,9 +33,8 @@ const nativeRoute=web.slice(start,end);
 assert(nativeRoute.includes('!shouldProbeWithExistingWebViewer(item, true)'));
 assert(nativeRoute.includes('window.HavanaNativeMedia.openVideos('),'all other videos retain existing native player');
 assert(carousel.includes('src={activeVideoSrc}') &&
-       carousel.includes('localVideo?.url || remoteVideoSrc') &&
-       carousel.includes('/api/media/${encodeURIComponent(item.key)}/content'),
-  'original stream remains the fallback and offline playback retains validated local copy only');
+       carousel.includes('localVideo?.url || `/api/media/${encodeURIComponent(item.key)}/content`'),
+  'original web stream remains default; offline playback switches to validated local OPFS copy only');
 assert(web.includes('describeWebVideoError(video.error?.code, video.networkState, video.readyState)'),
   'web probe must classify decode, network and unsupported-source failures');
 assert(carousel.includes('onPlaying={() => { if (isActive) onVideoPlaying(item); }}'),'only first frame playback success is reported');

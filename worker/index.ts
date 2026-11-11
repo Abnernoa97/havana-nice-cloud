@@ -9,11 +9,6 @@ import { isMediaCatalogQuotaFailure, mediaCatalogRetryAfterSeconds, preferredMed
 import { normalizeDriveUploadName, normalizeDriveUploadSize, normalizeDriveUploadMimeType, normalizeDriveUploadFolderKey, normalizeDriveUploadEventName, isValidDriveUploadInput, eligibleDriveUploadAccounts, projectDriveUploadAccountSummary, projectDriveChunkResumeOffset, projectDriveUploadMediaRecord } from './upload-request-projections';
 import { driveAccountFolderKey, driveFolderKey, allowDriveAutoImport, projectDriveAccountRootFolder, driveParentFolderKey, resolveDriveParent, projectSyncedDriveFolder, isVisualDriveMimeType, isManuallyPlacedDriveMedia, safeDriveMediaSize, projectUpdatedDriveMedia, projectNewDriveMedia, expandHiddenDriveDescendants, projectHiddenDriveSyncFlags, shouldRemoveHiddenDriveMedia, shouldRemoveStaleDriveMedia, shouldRemoveHiddenDriveFolder, shouldRemoveStaleDriveFolder, projectFinishedDriveSyncAccount } from './drive-sync-projections';
 import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
-import {
-  VIDEO_PREVIEW_PREFIX, VIDEO_PREVIEW_CHUNK_BYTES,
-  isVideoPreviewPayload, isVideoPreviewKey, matchesVideoPreviewSource,
-  sourceVideoRevision, type VideoPreviewRecord,
-} from './video-preview-policy';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
@@ -106,12 +101,7 @@ interface UploadSessionRecord {
   remoteMimeType?: string;
   createdAt: string;
   // AUDIO sessions use their own catalog namespace; older sessions remain gallery.
-  category?: 'audio' | 'video-preview';
-  previewSourceKey?: string;
-  previewSourceRemoteId?: string;
-  previewSourceAccountId?: string;
-  previewSourceSize?: number;
-  previewSourceModifiedAt?: string;
+  category?: 'audio';
   // Secondary OPFS uploads never enter the primary media catalog.
   opfsSourceKey?: string;
   opfsOriginalSize?: number;
@@ -299,48 +289,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
     }
 
     return null;
-  }
-
-  /** Separate preview catalog; does not touch gallery revision or OPFS. */
-  async getVideoPreview(sourceKey: string): Promise<VideoPreviewRecord | null> {
-    return await this.ctx.storage.get<VideoPreviewRecord>(VIDEO_PREVIEW_PREFIX + sourceKey) ?? null;
-  }
-
-  async listVideoPreviews(): Promise<VideoPreviewRecord[]> {
-    const data = await this.ctx.storage.list<VideoPreviewRecord>({ prefix: VIDEO_PREVIEW_PREFIX });
-    return Array.from(data.values());
-  }
-
-  /** Only the verified original's current immutable identity may own the preview. */
-  async registerVideoPreviewFromUpload(
-    upload: UploadSessionRecord,
-    file: { id?: string; name?: string; size?: string; mimeType?: string } | null,
-  ): Promise<VideoPreviewRecord | null> {
-    if (!upload.previewSourceKey || !upload.previewSourceRemoteId ||
-      !upload.previewSourceAccountId || !upload.previewSourceSize) return null;
-    const remoteId = file?.id || upload.remoteId;
-    if (!remoteId) return null;
-    const record: VideoPreviewRecord = {
-      sourceKey: upload.previewSourceKey,
-      sourceRemoteId: upload.previewSourceRemoteId,
-      sourceAccountId: upload.previewSourceAccountId,
-      sourceSize: upload.previewSourceSize,
-      sourceModifiedAt: upload.previewSourceModifiedAt ?? '',
-      accountId: upload.accountId,
-      remoteId,
-      name: file?.name || upload.remoteName || upload.fileName,
-      mimeType: 'video/webm',
-      size: Number(file?.size ?? upload.remoteSize ?? upload.size),
-      createdAt: new Date().toISOString(),
-    };
-    return this.ctx.storage.transaction(async tx => {
-      const original = await tx.get<MediaRecord>(MEDIA_PREFIX + record.sourceKey);
-      if (!matchesVideoPreviewSource(record, original)) return null;
-      const old = await tx.get<VideoPreviewRecord>(VIDEO_PREVIEW_PREFIX + record.sourceKey);
-      if (matchesVideoPreviewSource(old, original)) return old!;
-      await tx.put(VIDEO_PREVIEW_PREFIX + record.sourceKey, record);
-      return record;
-    });
   }
 
   async registerMediaIdempotent(record: MediaRecord): Promise<MediaRecord> {
@@ -710,8 +658,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
     for (const file of files) {
       if (!file.id || !file.mimeType) continue;
-      // Preview WebM files are support assets, not second gallery entries.
-      if (file.name && /^\.hn-video-preview-[0-9a-f-]{36}\.webm$/i.test(file.name)) continue;
 
       const { parentRemoteId, parentKey } = resolveDriveParent(
         account.id, rootRemoteId, file.parents,
@@ -2330,64 +2276,6 @@ export default {
       });
     }
 
-    // Cloud VIDEO previews share the primary Drive account registry but
-    // have their own catalog namespace and read-only authenticated stream.
-    if (url.pathname === '/api/video-preview/list' && request.method === 'GET') {
-      return json({ previews: await googleStore(env).listVideoPreviews() }, {
-        headers: { 'cache-control': 'private, no-store' },
-      });
-    }
-
-    const videoPreviewContentMatch = url.pathname.match(/^\/api\/video-preview\/([^/]+)\/content$/);
-    if (videoPreviewContentMatch && request.method === 'GET') {
-      const sourceKey = videoPreviewContentMatch[1];
-      if (!isVideoPreviewKey(sourceKey)) return json({ error: 'invalid_preview_key' }, { status: 400 });
-      const store = googleStore(env);
-      const [original, preview] = await Promise.all([
-        store.getMedia(sourceKey), store.getVideoPreview(sourceKey),
-      ]);
-      if (!matchesVideoPreviewSource(preview, original)) {
-        return json({ error: 'video_preview_not_ready' }, { status: 404 });
-      }
-      const account = await store.getStoredGoogleAccount(preview!.accountId);
-      if (!account) return json({ error: 'preview_account_unavailable' }, { status: 404 });
-      const requestedRange = request.headers.get('range');
-      if (requestedRange && (requestedRange.length > 128 ||
-          !/^bytes=(?:\d+-\d*|-\d+)$/.test(requestedRange))) {
-        return json({ error: 'invalid_preview_range' }, { status: 416 });
-      }
-      try {
-        const token = await refreshGoogleAccessToken(account.refreshToken, env);
-        const headers = new Headers({ authorization: `Bearer ${token}` });
-        if (requestedRange) headers.set('range', requestedRange);
-        const remote = await fetch(
-          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(preview!.remoteId)}?alt=media`,
-          { headers },
-        );
-        if (remote.status === 416) {
-          const rejection = new Headers({ 'cache-control': 'private, no-store', 'accept-ranges': 'bytes' });
-          const range = remote.headers.get('content-range');
-          if (range) rejection.set('content-range', range);
-          return new Response(null, { status: 416, headers: rejection });
-        }
-        if ((remote.status !== 200 && remote.status !== 206) || !remote.body) {
-          return json({ error: 'video_preview_fetch_failed' }, { status: 502 });
-        }
-        const out = new Headers({
-          'content-type': 'video/webm',
-          'cache-control': 'private, no-store, no-transform',
-          'accept-ranges': preferredMediaAcceptRanges(remote.headers.get('accept-ranges')),
-          'x-content-type-options': 'nosniff',
-          'vary': 'Cookie',
-        });
-        for (const [name, value] of projectedDriveMediaResponseHeaders(remote.headers)) out.set(name, value);
-        return new Response(remote.body, { status: remote.status, headers: out });
-      } catch(error) {
-        console.error('Video preview stream failed', sourceKey, error);
-        return json({ error: 'video_preview_fetch_failed' }, { status: 502 });
-      }
-    }
-
     // Range-capable, authenticated AUDIO stream. Never falls back to /api/media,
     // caches.default, OPFS or public Google Drive URLs.
     const audioContentMatch = url.pathname.match(/^\/api\/audio\/([^/]+)\/content$/);
@@ -3089,59 +2977,6 @@ export default {
       }
     }
 
-    if (url.pathname === '/api/video-preview/upload/session' && request.method === 'POST') {
-      const body = await request.json().catch(() => null) as {
-        sourceKey?: string; name?: string; type?: string; size?: number;
-      } | null;
-      const sourceKey = body?.sourceKey;
-      const name = normalizeDriveUploadName(body?.name);
-      const type = normalizeDriveUploadMimeType(body?.type);
-      const size = normalizeDriveUploadSize(body?.size);
-      if (!isVideoPreviewKey(sourceKey) || !isVideoPreviewPayload(name, type, size) ||
-        name !== '.hn-video-preview-' + sourceKey + '.webm') {
-        return json({ error: 'invalid_video_preview_upload' }, { status: 400 });
-      }
-      const store = googleStore(env);
-      const original = await store.getMedia(sourceKey);
-      if (!original || !original.mimeType.startsWith('video/') || original.trashedAt || original.driveTrashed) {
-        return json({ error: 'original_video_not_found' }, { status: 404 });
-      }
-      const existing = await store.getVideoPreview(sourceKey);
-      if (matchesVideoPreviewSource(existing, original)) {
-        return json({ ready: true, record: existing }, { headers: { 'cache-control': 'private, no-store' } });
-      }
-      // The original's account is the only storage target. Never create a
-      // second cloud-provider dependency or spend R2 quota.
-      const account = await store.getStoredGoogleAccount(original.accountId);
-      if (!account || !eligibleDriveUploadAccounts([account], size).length) {
-        return json({ error: 'no_google_account_has_enough_space' }, { status: 413 });
-      }
-      try {
-        const token = await refreshGoogleAccessToken(account.refreshToken, env);
-        const sessionUrl = await initiateDriveUpload(token, name, 'video/webm', size);
-        const uploadKey = crypto.randomUUID();
-        await store.registerUploadSession({
-          key: uploadKey, sessionUrl,
-          accountId: account.id, accountEmail: account.email,
-          accountDisplayName: account.displayName,
-          fileName: name, mimeType: 'video/webm', size,
-          createdAt: new Date().toISOString(),
-          category: 'video-preview',
-          previewSourceKey: sourceKey,
-          previewSourceRemoteId: original.remoteId,
-          previewSourceAccountId: original.accountId,
-          previewSourceSize: original.size,
-          previewSourceModifiedAt: sourceVideoRevision(original),
-        });
-        return json({ uploadKey, chunkSize: VIDEO_PREVIEW_CHUNK_BYTES }, {
-          headers: { 'cache-control': 'private, no-store' },
-        });
-      } catch(error) {
-        console.error('Video preview Drive session failed', sourceKey, error);
-        return json({ error: 'video_preview_session_failed' }, { status: 502 });
-      }
-    }
-
     if ((url.pathname === '/api/google/upload/session' || url.pathname === '/api/audio/upload/session') && request.method === 'POST') {
       const audioUpload = url.pathname === '/api/audio/upload/session';
       const body = await request.json().catch(() => null) as {
@@ -3231,9 +3066,8 @@ export default {
       }
     }
 
-    if ((url.pathname === '/api/google/upload/chunk' || url.pathname === '/api/audio/upload/chunk' || url.pathname === '/api/video-preview/upload/chunk') && request.method === 'POST') {
+    if ((url.pathname === '/api/google/upload/chunk' || url.pathname === '/api/audio/upload/chunk') && request.method === 'POST') {
       const audioChunk = url.pathname === '/api/audio/upload/chunk';
-      const previewChunk = url.pathname === '/api/video-preview/upload/chunk';
       const uploadKey = request.headers.get('x-upload-key')?.trim();
       const start = Number(request.headers.get('x-upload-start') ?? NaN);
 
@@ -3247,18 +3081,11 @@ export default {
       if (!upload) {
         return json({ error: 'upload_session_not_found' }, { status: 404 });
       }
-      if (!matchesAudioUploadRoute(upload.category, audioChunk) ||
-        (upload.category === 'video-preview') !== previewChunk) {
+      if (!matchesAudioUploadRoute(upload.category, audioChunk)) {
         return json({ error: 'upload_category_mismatch' }, { status: 409 });
       }
 
       if (upload.remoteId) {
-        if (previewChunk) {
-          const preview = await store.registerVideoPreviewFromUpload(upload, null);
-          if (!preview) return json({ error: 'video_preview_source_changed' }, { status: 409 });
-          await store.deleteUploadSession(uploadKey);
-          return json({ complete: true, record: preview });
-        }
         const record: MediaRecord = projectDriveUploadMediaRecord(
           upload, crypto.randomUUID(), new Date().toISOString(), null,
         );
@@ -3287,9 +3114,7 @@ export default {
       const chunk = await request.arrayBuffer();
       const length = chunk.byteLength;
 
-      if (!length || (audioChunk && length > AUDIO_CHUNK_BYTES) ||
-        (previewChunk && length > VIDEO_PREVIEW_CHUNK_BYTES) ||
-        start + length > upload.size) {
+      if (!length || (audioChunk && length > AUDIO_CHUNK_BYTES) || start + length > upload.size) {
         return json({ error: 'invalid_upload_chunk_size' }, { status: 400 });
       }
 
@@ -3357,12 +3182,6 @@ export default {
         // the same uploadKey can finalize later without creating another Drive file.
         await store.registerUploadSession(completedUpload);
 
-        if (previewChunk) {
-          const preview = await store.registerVideoPreviewFromUpload(completedUpload, file);
-          if (!preview) return json({ error: 'video_preview_source_changed' }, { status: 409 });
-          await store.deleteUploadSession(uploadKey);
-          return json({ complete: true, record: preview });
-        }
         const record: MediaRecord = projectDriveUploadMediaRecord(
           upload, crypto.randomUUID(), new Date().toISOString(), file,
         );

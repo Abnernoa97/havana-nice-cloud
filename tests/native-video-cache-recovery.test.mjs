@@ -61,7 +61,7 @@ assert(handler.includes('!shouldProbeWithExistingWebViewer(item, true)'), 'exist
 assert(handler.includes('offlineMode || navigator.onLine === false'),'respect existing offline mode');
 assert(handler.includes('noteNativeVideoOpenedOffline(item.key, recoveryStorage)'));
 assert(handler.includes('readPreviouslyOpenedOfflineVideos(recoveryStorage)'));
-assert(handler.includes(': nativeVideoContentUrl(video, noConnection, offlineOpenedKeys)'),'original Media3 cache-recovery URL remains fallback after cloud preview');
+assert(handler.includes('url: nativeVideoContentUrl(video, noConnection, offlineOpenedKeys)'));
 assert(handler.includes('name: video.name') && handler.includes('key: video.key'),'preserve media identity');
 assert(handler.includes('posterUrl: `/api/media/${encodeURIComponent(video.key)}/thumbnail`'),'original poster');
 assert(native.includes('File(cacheDir, "hn_video_cache")') &&

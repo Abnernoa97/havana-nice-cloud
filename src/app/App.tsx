@@ -50,7 +50,7 @@ import { ViewerTopBar } from '../features/viewer/ViewerControls';
 import { createViewerCarouselScrollHandler, projectViewerWindow } from '../features/viewer/carousel-coordination';
 import ViewerPlaybackActions from '../features/viewer/ViewerPlaybackActions';
 import ViewerScreenFrame from '../features/viewer/ViewerScreenFrame';
-
+import ViewerDetailsSheet from '../features/viewer/ViewerDetailsSheet';
 import useViewerState from '../features/viewer/useViewerState';
 import useViewerAutoHideControls from '../features/viewer/useViewerAutoHideControls';
 import useGalleryVirtualWindow from '../features/gallery/useGalleryVirtualWindow';
@@ -100,12 +100,6 @@ import { canStartAutomaticOfflineSync } from '../features/offline/coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from '../features/media/native-video-cache-recovery';
 import { findPlayableOpfsVideo } from '../features/offline/opfs-video-local';
 import useOpfsGalleryPlayback from '../features/offline/useOpfsGalleryPlayback';
-import {
-  canCreateCloudVideoPreview, cloudVideoPreviewContentUrl,
-  createCloudVideoPreview, fetchCloudVideoPreviews,
-  type VideoPreviewRecord,
-} from '../features/video/cloud-video-preview';
-import { matchesVideoPreviewSource } from '../../worker/video-preview-policy';
 import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from '../features/media/video-web-probe';
 import { observeGalleryMediaResources } from '../services/gallery-resource-telemetry';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from '../services/cloud-diagnostics';
@@ -151,8 +145,6 @@ declare global {
 // Load AUDIO's network and upload code only on entering its dedicated screen.
 // The bottom dock styles remain in the already-imported lightweight CSS.
 const AudioLibraryScreen = lazy(() => import('../features/audio/AudioLibraryScreen'));
-// The detailed video preview tools are not part of the initial gallery paint.
-const ViewerDetailsSheet = lazy(() => import('../features/viewer/ViewerDetailsSheet'));
 
 export default function App() {
   const path = normalizeAppRoutePath(window.location.pathname);
@@ -327,34 +319,12 @@ export default function App() {
   } | null>(null);
   const [folderDragOrder, setFolderDragOrder] = useState<string[] | null>(null);
   const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
-  const [cloudVideoPreviews, setCloudVideoPreviews] = useState<Record<string, VideoPreviewRecord>>({});
-  const [cloudPreviewJob, setCloudPreviewJob] = useState<{
-    sourceKey: string; stage: 'compress' | 'upload'; percent: number;
-  } | null>(null);
-  const [cloudPreviewError, setCloudPreviewError] = useState('');
-  const cloudPreviewAbortRef = useRef<AbortController | null>(null);
   // Central request/action monitor: local only; no extra backend requests.
   useEffect(() => installCloudDiagnostics(), []);
   // Passive resource timings do not trigger any gallery or backend requests.
   useEffect(() => observeGalleryMediaResources(), []);
   // One viewer-owned listener; no parallel listener in App.
   usePauseHiddenViewerVideo(viewerVideoRefs);
-  // One authenticated metadata read. No local cache, video download or OPFS read.
-  useEffect(() => {
-    if (!auth?.authenticated || offlineMode || navigator.onLine === false) {
-      if (!auth?.authenticated) {
-        cloudPreviewAbortRef.current?.abort();
-        setCloudVideoPreviews({});
-      }
-      return;
-    }
-    let live = true;
-    void fetchCloudVideoPreviews().then(previews => {
-      if (!live) return;
-      setCloudVideoPreviews(Object.fromEntries(previews.map(item => [item.sourceKey, item])));
-    }).catch(() => { /* cloud previews are optional; originals always work */ });
-    return () => { live = false; };
-  }, [auth?.authenticated, offlineMode]);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
   const [driveSyncing, setDriveSyncing] = useState(false);
@@ -2798,30 +2768,6 @@ export default function App() {
     }, 1800);
   }
 
-  async function prepareCloudVideo(item: MediaRecord) {
-    if (cloudPreviewAbortRef.current || !canCreateCloudVideoPreview()) return;
-    const controller = new AbortController();
-    cloudPreviewAbortRef.current = controller;
-    setCloudPreviewError('');
-    setCloudPreviewJob({ sourceKey: item.key, stage: 'compress', percent: 0 });
-    try {
-      const saved = await createCloudVideoPreview(item, (stage, percent) => {
-        if (!controller.signal.aborted) setCloudPreviewJob({ sourceKey: item.key, stage, percent });
-      }, controller.signal);
-      if (!controller.signal.aborted) {
-        setCloudVideoPreviews(current => ({ ...current, [item.key]: saved }));
-        flashGalleryMessage('Vista ligera 720p disponible. El original sigue intacto.');
-      }
-    } catch (issue) {
-      if (!controller.signal.aborted) {
-        setCloudPreviewError(issue instanceof Error ? issue.message : 'No se pudo crear el video ligero.');
-      }
-    } finally {
-      if (cloudPreviewAbortRef.current === controller) cloudPreviewAbortRef.current = null;
-      setCloudPreviewJob(null);
-    }
-  }
-
   function downloadMediaRecords(items: MediaRecord[]) {
     if (!items.length) return;
     setActionMedia(null);
@@ -3674,12 +3620,7 @@ export default function App() {
                         items: videos.map((video) => ({
                           key: video.key,
                           name: video.name,
-                          // Cloud preview shares the primary Drive credentials,
-                          // while original URL and Media3's offline rules remain.
-                          url: !noConnection &&
-                            matchesVideoPreviewSource(cloudVideoPreviews[video.key], video)
-                            ? cloudVideoPreviewContentUrl(video.key, cloudVideoPreviews[video.key].remoteId)
-                            : nativeVideoContentUrl(video, noConnection, offlineOpenedKeys),
+                          url: nativeVideoContentUrl(video, noConnection, offlineOpenedKeys),
                           posterUrl: `/api/media/${encodeURIComponent(video.key)}/thumbnail`,
                         })),
                       }),
@@ -4098,7 +4039,6 @@ export default function App() {
             localMode={thumbnailLocalMode}
             offlineMode={offlineMode}
             offlineVideo={offlineVideoPlayback}
-            cloudPreviews={cloudVideoPreviews}
             authenticatedCatalog={onlineCatalogVerified}
             probeMessage={videoWebProbeResult}
             onScroll={handleViewerCarouselScroll}
@@ -4168,20 +4108,12 @@ export default function App() {
       )}
 
       {selectedMedia && (
-        <Suspense fallback={null}>
         <ViewerDetailsSheet
           selectedMedia={selectedMedia}
           googleAccounts={googleAccounts}
           folders={folders}
-          cloudPreview={cloudVideoPreviews[selectedMedia.key]}
-          previewJob={cloudPreviewJob}
-          previewError={cloudPreviewError}
-          canCreatePreview={canCreateCloudVideoPreview() && navigator.onLine !== false && !offlineMode}
-          onCreatePreview={(item) => { void prepareCloudVideo(item); }}
-          onCancelPreview={() => cloudPreviewAbortRef.current?.abort()}
           onClose={() => closeHistoryLayer('hnMediaDetailsKey', () => setSelectedMedia(null))}
         />
-        </Suspense>
       )}
 
       {showAiPanel && (() => {
