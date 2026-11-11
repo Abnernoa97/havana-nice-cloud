@@ -1,9 +1,11 @@
 /** Confirm selection deletion without duplicating the delete API, history or selection state. */
 export default function DeleteMediaSheet({
-  selectedCount, deletingMedia, onClose, onConfirm,
+  selectedCount, deletingMedia, onClose, onConfirm, description,
 }: {
   selectedCount: number;
   deletingMedia: boolean;
+  /** AUDIO reuses the same confirmation UI without altering gallery copy. */
+  description?: string;
   onClose: () => void;
   onConfirm: () => void | Promise<void>;
 }) {
@@ -29,7 +31,7 @@ export default function DeleteMediaSheet({
             : `¿Mover ${selectedCount} archivos a Papelera?`}
         </h2>
         <p>
-          Dejarán de aparecer en la galería y pasarán a la Papelera. Puedes restaurarlos después.
+          {description ?? 'Dejarán de aparecer en la galería y pasarán a la Papelera. Puedes restaurarlos después.'}
         </p>
         <div className="deleteMediaActions">
           <button onClick={onClose} disabled={deletingMedia}>
