@@ -1,6 +1,7 @@
 import type { FolderRecord } from '../../services/folder-types';
 import GallerySearchBar from './GallerySearchBar';
 import GalleryViewMenu from './GalleryViewMenu';
+import CloudLibraryTabs from '../../components/common/CloudLibraryTabs';
 
 interface GalleryToolbarProps {
   selectedCount: number;
@@ -53,7 +54,7 @@ export default function GalleryToolbar({
             </button>
             <h1 key={currentFolder.key}>{currentFolder.name}</h1>
           </>
-        ) : <><h1>Álbumes</h1><button type="button" className="galleryBookTab" onClick={onBooks}>Book</button></>}
+        ) : <CloudLibraryTabs active="albums" onBooks={onBooks} />}
         <div className="galleryHeaderActions">
           <button onClick={onToggleSearch} aria-label="Buscar" title="Buscar">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
 import { MAX_BOOK_PHOTOS, type BookRecord } from '../../services/book-types';
 import GalleryThumbnail from '../gallery/GalleryThumbnail';
+import CloudLibraryTabs from '../../components/common/CloudLibraryTabs';
 import { listBooks, saveBook } from './book-api';
 import '../../styles/books/screen.css';
 
@@ -29,6 +30,8 @@ export default function BooksScreen({ route, bookId, mediaItems, localMode,
   const [search, setSearch] = useState('');
   const [visibleCount, setVisibleCount] = useState(60);
   const [page, setPage] = useState(0);
+  const [flipping, setFlipping] = useState<{ from: number; to: number; direction: -1 | 1 } | null>(null);
+  const flipLocked = useRef(false);
   const swipeX = useRef<number | null>(null);
 
   const photos = useMemo(() => mediaItems.filter(media =>
@@ -58,7 +61,7 @@ export default function BooksScreen({ route, bookId, mediaItems, localMode,
       setSearch('');
       setVisibleCount(60);
     }
-    if (route === 'reader') setPage(0);
+    if (route === 'reader') { setPage(0); setFlipping(null); flipLocked.current = false; }
     setError('');
     // Route transitions intentionally own draft resets, not background list refreshes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -103,17 +106,43 @@ export default function BooksScreen({ route, bookId, mediaItems, localMode,
     } finally { setSaving(false); }
   }
   const pages = book?.mediaKeys ?? [];
-  const currentPhoto = photosByKey.get(pages[page] ?? '');
-  function turn(direction: -1 | 1) {
-    setPage(previous => Math.max(0, Math.min(pages.length - 1, previous + direction)));
+  function photoPage(index: number) {
+    const image = photosByKey.get(pages[index] ?? '');
+    return (
+      <div className={index === 0 ? 'hnBookFace hnBookCover' : 'hnBookFace hnBookLeaf'}>
+        {image
+          ? <img loading="eager" src={`/api/media/${encodeURIComponent(image.key)}/preview`} alt={image.name} />
+          : <div className="hnBooksBlankPage">
+              {pages.length ? 'Foto no disponible' : 'Este book aún no tiene fotos'}
+            </div>}
+        <span className="hnBookSpine" aria-hidden="true" />
+      </div>
+    );
   }
+  function turn(direction: -1 | 1) {
+    if (flipLocked.current || !pages.length) return;
+    const next = page + direction;
+    if (next < 0 || next >= pages.length) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setPage(next);
+      return;
+    }
+    flipLocked.current = true;
+    setFlipping({ from: page, to: next, direction });
+  }
+  function finishTurn() {
+    if (!flipping) return;
+    setPage(flipping.to);
+    setFlipping(null);
+    flipLocked.current = false;
+  }
+  // The cover is page 1. Turning it reveals interior page 2, not a second cover.
+  const visiblePage = flipping ? (flipping.direction === 1 ? flipping.to : flipping.from) : page;
+  const turningPage = flipping ? (flipping.direction === 1 ? flipping.from : flipping.to) : -1;
 
   return <section className="hnBooksScreen" aria-label="Books">
     <header className="hnBooksHeader">
-      <nav className="hnBooksTabs" aria-label="Biblioteca de HAVANA CLOUD">
-        <button type="button" onClick={onAlbums}>Álbumes</button>
-        <span aria-current="page">Book</span>
-      </nav>
+      <CloudLibraryTabs active="books" onAlbums={onAlbums} />
       {route !== 'library' && <button className="hnBooksBack" type="button" onClick={onBack} aria-label="Volver">‹</button>}
     </header>
 
@@ -177,18 +206,22 @@ export default function BooksScreen({ route, bookId, mediaItems, localMode,
           const end = event.changedTouches[0]?.clientX;
           if (start !== null && end !== undefined && Math.abs(end - start) >= 50) turn(end < start ? 1 : -1);
         }}>
-        <div className="hnBooksPageStack"><div className="hnBooksPageBack" aria-hidden="true" />
-          <div className="hnBooksPageTurn" key={pages[page] ?? 'empty'}>
-            {currentPhoto ? <img loading="lazy" alt={currentPhoto.name}
-              src={`/api/media/${encodeURIComponent(currentPhoto.key)}/preview`} />
-              : <div className="hnBooksBlankPage">{pages.length ? 'Foto no disponible' : 'Este book aún no tiene fotos'}</div>}
-          </div>
+        <div className="hnBooksPageStack">
+          <div className="hnBooksPageBack" aria-hidden="true" />
+          <div className="hnBooksPageRest">{photoPage(visiblePage)}</div>
+          {flipping && (
+            <div className={`hnBooksFlipSheet ${flipping.direction === 1 ? 'forward' : 'backward'}`}
+              onAnimationEnd={finishTurn}>
+              {photoPage(turningPage)}
+              <div className="hnBooksFlipBack" aria-hidden="true" />
+            </div>
+          )}
         </div>
       </div>
       <div className="hnBooksPageControls">
-        <button type="button" disabled={page <= 0} onClick={() => turn(-1)} aria-label="Página anterior">‹</button>
-        <span>{pages.length ? page + 1 : 0} / {pages.length}</span>
-        <button type="button" disabled={page >= pages.length - 1} onClick={() => turn(1)} aria-label="Página siguiente">›</button>
+        <button type="button" disabled={page <= 0 || Boolean(flipping)} onClick={() => turn(-1)} aria-label="Página anterior">‹</button>
+        <span>{pages.length ? (flipping?.to ?? page) + 1 : 0} / {pages.length}</span>
+        <button type="button" disabled={page >= pages.length - 1 || Boolean(flipping)} onClick={() => turn(1)} aria-label="Página siguiente">›</button>
       </div>
       {book && <button type="button" className="hnBooksMore" onClick={() => onNavigate('editor', book.id)}>Editar fotos y orden</button>}
     </div>}
