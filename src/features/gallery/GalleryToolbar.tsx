@@ -20,6 +20,7 @@ interface GalleryToolbarProps {
   onSearchClear: () => void;
   onChangeDensity: (density: 0 | 1 | 2 | 3) => void;
   onCloseMenu: () => void;
+  onBooks: () => void;
 }
 
 /** One owner for Gallery title/selection/search/view controls.
@@ -29,7 +30,7 @@ export default function GalleryToolbar({
   selectedCount, currentFolder, searchOpen, menuOpen, search, density,
   onCancelSelection, onDownload, onMove, onDelete, onBackFolder,
   onToggleSearch, onToggleMenu, onSearchChange, onSearchClear,
-  onChangeDensity, onCloseMenu,
+  onChangeDensity, onCloseMenu, onBooks,
 }: GalleryToolbarProps) {
   return (
     <header className="galleryHeader">
@@ -52,7 +53,7 @@ export default function GalleryToolbar({
             </button>
             <h1 key={currentFolder.key}>{currentFolder.name}</h1>
           </>
-        ) : <h1>Álbumes</h1>}
+        ) : <><h1>Álbumes</h1><button type="button" className="galleryBookTab" onClick={onBooks}>Book</button></>}
         <div className="galleryHeaderActions">
           <button onClick={onToggleSearch} aria-label="Buscar" title="Buscar">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>

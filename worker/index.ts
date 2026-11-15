@@ -9,6 +9,8 @@ import { isMediaCatalogQuotaFailure, mediaCatalogRetryAfterSeconds, preferredMed
 import { normalizeDriveUploadName, normalizeDriveUploadSize, normalizeDriveUploadMimeType, normalizeDriveUploadFolderKey, normalizeDriveUploadEventName, isValidDriveUploadInput, eligibleDriveUploadAccounts, projectDriveUploadAccountSummary, projectDriveChunkResumeOffset, projectDriveUploadMediaRecord } from './upload-request-projections';
 import { driveAccountFolderKey, driveFolderKey, allowDriveAutoImport, projectDriveAccountRootFolder, driveParentFolderKey, resolveDriveParent, projectSyncedDriveFolder, isVisualDriveMimeType, isManuallyPlacedDriveMedia, safeDriveMediaSize, projectUpdatedDriveMedia, projectNewDriveMedia, expandHiddenDriveDescendants, projectHiddenDriveSyncFlags, shouldRemoveHiddenDriveMedia, shouldRemoveStaleDriveMedia, shouldRemoveHiddenDriveFolder, shouldRemoveStaleDriveFolder, projectFinishedDriveSyncAccount } from './drive-sync-projections';
 import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
+import { handleBookRequest } from './book-api';
+import type { BookRecord } from '../src/services/book-types';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
@@ -130,6 +132,7 @@ const MEDIA_PREFIX = 'media:';
 const CATALOG_REVISION_KEY = 'meta:catalog-revision';
 const REMOTE_MEDIA_PREFIX = 'remote-media:';
 const FOLDER_PREFIX = 'folder:';
+const BOOK_PREFIX = 'book:';
 const HIDDEN_DRIVE_FOLDER_PREFIX = 'hidden-drive-folder:';
 const DRIVE_FOLDER_PARENT_PREFIX = 'drive-folder-parent:';
 const AUTO_DRIVE_SYNC_CUTOFF_PREFIX = 'auto-drive-sync-cutoff:';
@@ -256,6 +259,19 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return projectSortedCatalogFolders(
       Array.from(entries.values()).map((value) => value as FolderRecord),
     );
+  }
+
+  // BOOKS metadata lives in its own Durable Object namespace prefix.
+  // No catalog revision, Drive writes, thumbnails or offline cache mutations.
+  async listBooks(): Promise<BookRecord[]> {
+    const entries = await this.ctx.storage.list<BookRecord>({ prefix: BOOK_PREFIX });
+    return [...entries.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  async getBook(id: string): Promise<BookRecord | null> {
+    return await this.ctx.storage.get<BookRecord>(BOOK_PREFIX + id) ?? null;
+  }
+  async saveBook(record: BookRecord): Promise<void> {
+    await this.ctx.storage.put(BOOK_PREFIX + record.id, record);
   }
 
   async registerMedia(record: MediaRecord): Promise<void> {
@@ -1591,6 +1607,10 @@ export default {
         callback: `${url.origin}/api/oauth/google/callback`,
         scope: DRIVE_SCOPE,
       });
+    }
+
+    if (url.pathname === '/api/books') {
+      return handleBookRequest(request, googleStore(env));
     }
 
     if (url.pathname === '/api/google/accounts') {

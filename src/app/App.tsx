@@ -142,6 +142,9 @@ declare global {
 
 
 
+// Books loads only when the user enters its separate library.
+const BooksScreen = lazy(() => import('../features/books/BooksScreen'));
+
 // Load AUDIO's network and upload code only on entering its dedicated screen.
 // The bottom dock styles remain in the already-imported lightweight CSS.
 const AudioLibraryScreen = lazy(() => import('../features/audio/AudioLibraryScreen'));
@@ -334,6 +337,9 @@ export default function App() {
   const [currentFolderKey, setCurrentFolderKey] = useState<string | null>(null);
   const [showPlusMenu, setShowPlusMenu] = useState(false);
   const [showAudioLibrary, setShowAudioLibrary] = useState(false);
+  const [showBooks, setShowBooks] = useState(false);
+  const [bookRoute, setBookRoute] = useState<'library' | 'editor' | 'reader'>('library');
+  const [bookId, setBookId] = useState<string | null>(null);
   const [audioFolderKey, setAudioFolderKey] = useState<string | null>(null);
   const [audioMenuOpen, setAudioMenuOpen] = useState(false);
   const [audioCreateOpen, setAudioCreateOpen] = useState(false);
@@ -1065,6 +1071,7 @@ export default function App() {
         folderAction ||
         showStorageInfo ||
         showAudioLibrary ||
+        showBooks ||
         showTrash ||
         showDuplicates ||
         trashViewerKey ||
@@ -1130,6 +1137,9 @@ export default function App() {
 
       setShowStorageInfo(layers.profileOpen);
       setShowAudioLibrary(layers.audioOpen);
+      setShowBooks(state.hnBooks === true);
+      setBookRoute(state.hnBooksMode === 'editor' || state.hnBooksMode === 'reader' ? state.hnBooksMode : 'library');
+      setBookId(typeof state.hnBooksId === 'string' ? state.hnBooksId : null);
       setAudioFolderKey(layers.audioFolderKey);
       setAudioMenuOpen(layers.audioMenuOpen);
       setAudioCreateOpen(layers.audioCreateOpen);
@@ -1183,7 +1193,7 @@ export default function App() {
   }, [
     folders, mediaItems, currentFolderKey, viewerIndex,
     selectedMediaKeys.length, selectedMedia?.key, actionMedia?.key,
-    folderAction?.key, showStorageInfo, showAudioLibrary, audioFolderKey, audioMenuOpen, audioCreateOpen, audioFolderActionKey, showTrash, showDuplicates,
+    folderAction?.key, showStorageInfo, showAudioLibrary, showBooks, audioFolderKey, audioMenuOpen, audioCreateOpen, audioFolderActionKey, showTrash, showDuplicates,
     trashViewerKey, trashSelectedKeys.length, showTrashViewMenu,
     trashDeleteKeys?.length, showAiPanel, showSemanticSearch, aiExpandedModule,
     aiReviewDetail?.id, showCreateFolder, showInstallHelp,
@@ -3714,6 +3724,18 @@ export default function App() {
           closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false));
         }}
         onCloseMenu={() => closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false))}
+        onBooks={() => {
+          hidePlusMenuWithoutNavigation();
+          setShowGalleryMenu(false);
+          setShowGallerySearch(false);
+          setBookRoute('library');
+          setBookId(null);
+          setShowBooks(true);
+          window.history.pushState({
+            ...(window.history.state ?? {}),
+            hnBooks: true, hnBooksMode: 'library', hnBooksId: null,
+          }, '', window.location.href);
+        }}
       />
 
       <GalleryDragOverlays
@@ -3907,6 +3929,32 @@ export default function App() {
           }
         }}
       />
+
+      {showBooks && (
+        <Suspense fallback={<div role="status" className="hnBooksScreen">Cargando Books…</div>}>
+          <BooksScreen
+            route={bookRoute}
+            bookId={bookId}
+            mediaItems={mediaItems}
+            localMode={thumbnailLocalMode}
+            authenticatedCatalog={onlineCatalogVerified}
+            onBack={() => {
+              if (window.history.state?.hnBooks === true) window.history.back();
+              else setShowBooks(false);
+            }}
+            onNavigate={(mode, id = null, replace = false) => {
+              setBookRoute(mode);
+              setBookId(id);
+              const state = {
+                ...(window.history.state ?? {}),
+                hnBooks: true, hnBooksMode: mode, hnBooksId: id,
+              };
+              if (replace) window.history.replaceState(state, '', window.location.href);
+              else window.history.pushState(state, '', window.location.href);
+            }}
+          />
+        </Suspense>
+      )}
 
       {showAudioLibrary && (
         <Suspense fallback={<div className="hnAudioLibrary" role="status" style={{ position: 'fixed', inset: 0, zIndex: 150, background: '#f7f8fb', color: '#1f3144', padding: 'max(16px, env(safe-area-inset-top)) 20px' }}>Cargando AUDIO…</div>}>

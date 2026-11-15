@@ -36,6 +36,7 @@ import '../styles/ai/review-large-media.css';
 import '../styles/drive/setup.css';
 import '../styles/offline/profile.css';
 import '../styles/gallery/one-ui.css';
+import '../styles/books/tab.css';
 import '../styles/media/one-ui-viewer-feedback.css';
 import '../styles/ai/review.css';
 import App from './App';

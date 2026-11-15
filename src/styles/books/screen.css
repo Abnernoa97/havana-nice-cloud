@@ -1,0 +1,60 @@
+/* HAVANA CLOUD / Books: independent editorial experience, no global overrides. */
+.hnBooksScreen{position:fixed;inset:0;z-index:180;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;background:#f7f8fb;color:#183b58;padding:max(22px,env(safe-area-inset-top)) max(18px,calc((100vw - 940px)/2)) calc(105px + env(safe-area-inset-bottom))}
+.hnBooksScreen button,.hnBooksScreen input{font:inherit}
+.hnBooksHeader{display:flex;align-items:center;justify-content:space-between;margin-bottom:30px}
+.hnBooksTabs{display:flex;align-items:baseline;gap:19px;font-size:clamp(26px,7vw,38px);font-weight:650;letter-spacing:-.04em}
+.hnBooksTabs button{border:0;background:transparent;padding:0;color:#7c8e9e;font:inherit;cursor:pointer}
+.hnBooksTabs span{color:#176095;border-bottom:3px solid #176095;padding-bottom:5px}
+.hnBooksBack{border:0;background:transparent;color:#176095;font-size:36px;line-height:1}
+.hnBooksBody{max-width:920px;margin:0 auto}
+.hnBooksHint{color:#758b9c;font-size:14px}
+.hnBooksWelcome{text-align:center;padding:13vh 10px 15px;color:#768797}
+.hnBooksWelcomeIcon{width:86px;height:110px;border-radius:5px 15px 15px 5px;margin:auto auto 20px;background:linear-gradient(100deg,#112b3d 0 11%,#3d6274 14%,#173b50 30%,#193447);color:#d6b88d;font:italic 40px Georgia,serif;display:grid;place-items:center;box-shadow:8px 10px 18px #203b4d3b}
+.hnBooksWelcome h2{font-size:23px;color:#235474;margin:0 0 8px}
+.hnBooksWelcome p{max-width:280px;line-height:1.45;margin:auto}
+.hnBooksGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:25px 13px}
+.hnBooksTile{display:block;text-align:left;min-width:0;border:0;padding:0;background:transparent;color:#205a81;cursor:pointer}
+.hnBooksTileCover{position:relative;display:block;aspect-ratio:.77;border-radius:5px 13px 13px 5px;overflow:hidden;background:#203f51;box-shadow:4px 7px 13px #163b552e;transform:perspective(700px) rotateY(-6deg)}
+.hnBooksTileCover img{width:100%;height:100%;object-fit:cover}
+.hnBooksTileCover i{position:absolute;inset:0 auto 0 0;width:10px;background:linear-gradient(90deg,#0823348a,#e8f5f24d,#08233422)}
+.hnBookEmptyCover{height:100%;width:100%;display:grid;place-items:center;color:#dcc8a6;font:italic 20px Georgia,serif;letter-spacing:.12em}
+.hnBooksTile strong,.hnBooksTile small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hnBooksTile strong{font-size:14px;margin-top:12px}.hnBooksTile small{color:#8796a5;font-size:12px;margin-top:4px}
+.hnBooksFab{position:fixed;bottom:calc(26px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border:0;border-radius:32px;background:#262320;color:white;padding:10px 20px 10px 13px;display:flex;align-items:center;gap:12px;white-space:nowrap;box-shadow:0 8px 22px #0003;font-size:14px}
+.hnBooksFab span{width:40px;height:40px;border:1px solid #777;border-radius:50%;display:grid;place-items:center;font-size:30px;font-weight:300}
+.hnBooksEditor h2,.hnBooksReader h2{font-size:24px;font-weight:600;margin:0 0 23px}
+.hnBooksField{display:grid;gap:8px;font-size:14px;font-weight:600}
+.hnBooksField input,.hnBooksSearch{box-sizing:border-box;width:100%;background:#fff;color:#21384e;border:1px solid #d7e0e8;border-radius:13px;padding:12px 14px;outline-color:#24648c}
+.hnBooksPickerHeading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:24px 0 12px;font-size:14px}
+.hnBooksPickerHeading span{color:#8a96a1;font-variant-numeric:tabular-nums}
+.hnBooksSearch{margin:12px 0 15px}
+.hnBooksPhotoGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.hnBooksPhotoPick{position:relative;padding:0;aspect-ratio:1;border:2px solid transparent;border-radius:11px;overflow:hidden;background:#dbe5ed}
+.hnBooksPhotoPick.chosen{border-color:#1974a8}
+.hnBooksPhotoPick img{width:100%;height:100%;object-fit:cover}
+.hnBooksCheck{position:absolute;top:5px;right:5px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#176b99;color:#fff;font-size:15px}
+.hnBooksSelected{border-radius:11px;border:1px solid #e3e9ed;background:#fff;margin:0 0 12px;max-height:166px;overflow-y:auto}
+.hnBooksChosenRow{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #edf1f3;font-size:12px}
+.hnBooksChosenRow:last-child{border-bottom:0}
+.hnBooksChosenRow>span:first-child{color:#83929e;min-width:18px}
+.hnBooksChosenName{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hnBooksChosenRow button{border:0;background:none;font-size:20px;color:#235b7e;padding:4px}
+.hnBooksChosenRow button:disabled{opacity:.25}
+.hnBooksMore{display:block;margin:17px auto;border:0;background:transparent;color:#226189;font-size:14px;font-weight:650;padding:11px}
+.hnBooksEditorActions{position:sticky;bottom:calc(0px + env(safe-area-inset-bottom));background:#f7f8fbed;padding:15px 0}
+.hnBooksSave{display:block;width:100%;border:0;border-radius:14px;background:#205d84;color:#fff;padding:14px;font-size:15px;font-weight:700}
+.hnBooksSave:disabled{opacity:.6}
+.hnBooksError{position:sticky;bottom:10px;padding:12px;color:#9a352d;background:#fff0ed;border:1px solid #edc3bd;border-radius:10px;font-size:13px}
+.hnBooksReader{text-align:center}
+.hnBooksStage{perspective:1250px;touch-action:pan-y;max-width:560px;margin:auto}
+.hnBooksPageStack{position:relative;aspect-ratio:.78;max-height:65vh;margin-right:9px;transform-style:preserve-3d}
+.hnBooksPageBack{position:absolute;inset:4px -9px -5px 8px;border-radius:3px 12px 12px 3px;background:#e8e4db;box-shadow:8px 12px 20px #18374c3b}
+.hnBooksPageTurn{position:relative;height:100%;width:100%;border-radius:3px 9px 9px 3px;background:#fffdf9;overflow:hidden;border-left:8px solid #e3ddd1;box-shadow:inset -6px 0 10px #ded8ce,5px 7px 18px #1c3b4d2d;transform-origin:left center;backface-visibility:hidden;animation:hnBooksTurn 440ms ease-out both}
+.hnBooksPageTurn img{width:100%;height:100%;object-fit:contain}
+.hnBooksBlankPage{height:100%;display:grid;place-items:center;padding:15px;color:#8594a0;font:italic 21px Georgia,serif}
+.hnBooksPageControls{display:flex;align-items:center;justify-content:center;gap:28px;margin:21px auto;color:#82919a;font-size:13px}
+.hnBooksPageControls button{width:43px;height:43px;border-radius:50%;border:1px solid #e0e6e9;background:#fff;color:#215d80;font-size:30px}
+.hnBooksPageControls button:disabled{opacity:.3}
+@keyframes hnBooksTurn{from{opacity:.65;transform:rotateY(-52deg)}to{opacity:1;transform:rotateY(0)}}
+@media(min-width:720px){.hnBooksGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:30px}.hnBooksPhotoGrid{grid-template-columns:repeat(6,minmax(0,1fr));gap:11px}}
+@media(prefers-reduced-motion:reduce){.hnBooksPageTurn{animation:none}.hnBooksTileCover{transform:none}}
