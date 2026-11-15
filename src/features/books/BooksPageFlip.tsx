@@ -85,12 +85,15 @@ export default function BooksPageFlip({ photoKeys }: { photoKeys: string[] }) {
     let engine: FlipEngine | null = null;
     try {
       engine = new PageFlip(host, {
-        width: 410, height: 650, size: 'stretch',
-        minWidth: 160, maxWidth: 540, minHeight: 254, maxHeight: 860,
+        // Exact mobile-first geometry and timing from HAVANA V2.
+        // A 220 px minimum forces one real page on narrow Android screens.
+        width: 410, height: 580, size: 'stretch',
+        minWidth: 220, maxWidth: 520, minHeight: 382, maxHeight: 735,
         drawShadow: true, maxShadowOpacity: 0.72,
-        flippingTime: 850, usePortrait: true, autoSize: false,
+        flippingTime: 650, usePortrait: true, autoSize: false,
         showCover: false, mobileScrollSupport: true, swipeDistance: 25,
-        showPageCorners: false, disableFlipByClick: true,
+        showPageCorners: window.matchMedia('(hover:hover) and (pointer:fine)').matches,
+        disableFlipByClick: true,
       }) as FlipEngine;
       engine.loadFromHTML(host.querySelectorAll<HTMLElement>('.hnBookRealLeaf'));
       engineRef.current = engine;
@@ -129,6 +132,23 @@ export default function BooksPageFlip({ photoKeys }: { photoKeys: string[] }) {
   // One engine per book structure; changing page never remounts it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
+
+  // Predecode only nearby existing previews to avoid a network/render stall
+  // at the moment a page curls. No new copies or independent caches.
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount || failed) return;
+    const images = mount.querySelectorAll<HTMLImageElement>('.hnBookRealPhoto img, .hnBookRealCover img');
+    const start = Math.max(0, page - 1);
+    const end = Math.min(images.length, page + 3);
+    for (let index = start; index < end; index += 1) {
+      const image = images.item(index);
+      if (!image) continue;
+      image.loading = 'eager';
+      image.fetchPriority = index === page ? 'high' : 'auto';
+      if (typeof image.decode === 'function') void image.decode().catch(() => {});
+    }
+  }, [page, signature, failed]);
 
   const changePage = useCallback((direction: 'next' | 'prev') => {
     const engine = engineRef.current;
@@ -234,7 +254,8 @@ export default function BooksPageFlip({ photoKeys }: { photoKeys: string[] }) {
           touchRef.current = null;
           if (touch?.dragging) engineRef.current?.userStop(relativePoint(event.clientX, event.clientY));
         }}>
-        <div className={'hnBookRealMount' + (turning ? ' isTurning' : '')} ref={mountRef} />
+        <div className={'hnBookRealMount' + (turning ? ' isTurning' : '') +
+          (page === 0 ? ' isClosed' : ' isOpen')} ref={mountRef} />
       </div>
     )}
     <div className="hnBookRealSource" ref={sourceRef} aria-hidden="true">{leaves}</div>
