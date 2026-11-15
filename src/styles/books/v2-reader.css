@@ -32,6 +32,35 @@
 .hn-book-leaf img{display:block;width:100%;height:100%;object-fit:cover;object-position:center;background:var(--book-paper);user-select:none;-webkit-user-drag:none}
 .hn-book-contain img{object-fit:contain}
 
+/* During a real StPageFlip soft-paper turn, the engine removes --simple from
+   its active leaf. Illuminate only that physical sheet, never static pages.
+   This gradient is decoration within the EXISTING clip-path, not another
+   animation, overlay element, canvas or render loop. */
+.hn-book-mount.hn-book-turning .hn-book-leaf.stf__item.--soft:not(.--simple)::after{
+ content:"";
+ position:absolute;
+ inset:0;
+ z-index:4;
+ pointer-events:none;
+ border:0;
+ border-radius:0;
+ background:linear-gradient(100deg,
+   rgba(25,24,21,.13) 0%,
+   rgba(255,255,255,.02) 11%,
+   rgba(255,252,239,.26) 24%,
+   rgba(255,251,236,.04) 40%,
+   rgba(255,250,236,.02) 65%,
+   rgba(255,250,233,.32) 83%,
+   rgba(34,30,24,.22) 100%);
+ box-shadow:inset 10px 0 21px -15px rgba(24,25,24,.2),
+            inset -14px 0 25px -17px rgba(24,22,20,.3);
+}
+/* The decorative corner belongs to the bound covers only. Keep the floating
+   corner triangle out of the active moving page, including cloned leaves. */
+.hn-book-mount.hn-book-turning .hn-book-leaf.stf__item:not(.--simple)>.hn-book-cover-corner{
+ visibility:hidden;
+}
+
 /* Editorial photo print: cream paper, a restrained photographic mat and the
    slight inward shadow of pages bound at the spine. All decoration is static,
    inside each leaf: the PageFlip engine still owns the only animation. */
