@@ -1,41 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
+const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 
-const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
-
-test('BOOK uses a single HAVANA V2 StPageFlip reader, never multiple flip engines', () => {
-  const reader = read('src/features/books/BooksPageFlip.tsx');
-  const screen = read('src/features/books/BooksScreen.tsx');
-  const bookCss = read('src/styles/books/v2-reader.css');
-  const shellCss = read('src/styles/books/screen.css');
-  assert.equal((reader.match(/new PageFlip\(/g) || []).length, 1);
-  assert.match(reader, /flip\.updateFromHtml\(next\)/);
-  assert.match(reader, /getFlipController\(\)\.flip/);
-  assert.match(reader, /flippingTime:650/);
-  assert.match(reader, /maxShadowOpacity:0\.72/);
-  assert.match(reader, /showCover:false/);
-  assert.match(reader, /data-density="soft"/);
-  assert.match(screen, /<BooksPageFlip/);
-  assert.match(screen, /lazy\(\(\) => import\('\.\/BooksPageFlip'\)\)/);
-  assert.match(screen, /<Suspense/);
-  assert.doesNotMatch(screen, /^import BooksPageFlip from/m);
-  assert.match(bookCss, /\.hn-book-photo/);
-  assert.match(bookCss, /\.hn-book-stage/);
-  assert.doesNotMatch(shellCss, /\.hnBooksStage\s*\{/);
-  assert.equal(existsSync(new URL('../src/styles/books/st-page-flip.css', import.meta.url)), false);
-  assert.equal(existsSync(new URL('../src/features/books/MagazinePageCurl.tsx', import.meta.url)), false);
-  assert.equal(existsSync(new URL('../src/styles/books/page-curl.css', import.meta.url)), false);
+test('Only the isolated HAVANA V2 reader owns the StPageFlip engine',()=>{
+ const wrapper=read('src/features/books/BooksPageFlip.tsx');
+ const v2=read('src/features/books/V2BookReader.tsx');
+ const screen=read('src/features/books/BooksScreen.tsx');
+ const css=read('src/styles/books/v2-reader.css');
+ const shellCss=read('src/styles/books/screen.css');
+ assert.equal((v2.match(/new PageFlip\(/g)||[]).length,1);
+ assert.equal((wrapper.match(/new PageFlip\(/g)||[]).length,0);
+ assert.match(wrapper,/attachShadow\(\{mode:'open'\}\)/);
+ assert.match(wrapper,/createPortal/);
+ assert.match(wrapper,/v2-reader\.css\?inline/);
+ assert.match(v2,/flip\.updateFromHtml\(next\)/);
+ assert.match(v2,/flippingTime:650/);
+ assert.match(v2,/maxShadowOpacity:0\.72/);
+ assert.match(v2,/showCover:false/);
+ assert.match(v2,/data-density="soft"/);
+ assert.match(screen,/lazy\(\(\) => import\('\.\/BooksPageFlip'\)\)/);
+ assert.match(screen,/<Suspense/);
+ assert.doesNotMatch(css,/\.hn-book-mount\.hn-book-turning .*stf__item/);
+ assert.doesNotMatch(shellCss,/\.hnBooksStage\s*\{|\.hnBooksPageControls/);
+ assert.equal(existsSync(new URL('../src/styles/books/st-page-flip.css',import.meta.url)),false);
+ assert.equal(existsSync(new URL('../src/features/books/MagazinePageCurl.tsx',import.meta.url)),false);
+ assert.equal(existsSync(new URL('../src/styles/books/page-curl.css',import.meta.url)),false);
 });
-
-test('BOOK renders references from the existing preview endpoint, not copies', () => {
-  const reader = read('src/features/books/BooksPageFlip.tsx');
-  const store = read('src/features/books/book-api.ts');
-  const types = read('src/services/book-types.ts');
-  assert.match(reader, /\/api\/media\//);
-  assert.match(reader, /encodeURIComponent\(id\)/);
-  assert.match(reader, /fit:index===0\?'cover':'contain'/);
-  assert.match(reader, /const count=pages\.length\+1/);
-  assert.match(types, /MAX_BOOK_PHOTOS = 150/);
-  assert.doesNotMatch(store, /FileReader|FormData|OPFS|Blob/);
+test('Book uses only existing media preview references',()=>{
+ const wrapper=read('src/features/books/BooksPageFlip.tsx');
+ const originalV2=read('src/features/books/V2BookReader.tsx');
+ const adapter=read('src/features/books/v2-book-media.ts');
+ const store=read('src/features/books/book-api.ts');
+ const types=read('src/services/book-types.ts');
+ assert.match(wrapper,/\/api\/media\//);
+ assert.match(wrapper,/encodeURIComponent\(id\)/);
+ assert.match(wrapper,/fit:index===0\?'cover':'contain'/);
+ assert.match(originalV2,/const count=pages\.length\+1/);
+ assert.match(adapter,/url\.origin===window\.location\.origin/);
+ assert.match(types,/MAX_BOOK_PHOTOS = 150/);
+ assert.doesNotMatch(store,/FileReader|FormData|OPFS|Blob/);
 });
