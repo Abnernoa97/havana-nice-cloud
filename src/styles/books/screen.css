@@ -1,6 +1,6 @@
 /* HAVANA CLOUD / Books: independent editorial experience, no global overrides. */
 .hnBooksScreen{position:fixed;inset:0;z-index:180;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;background:#f7f8fb;color:#183b58;padding:max(22px,env(safe-area-inset-top)) max(18px,calc((100vw - 940px)/2)) calc(105px + env(safe-area-inset-bottom))}
-.hnBooksScreen input{font:inherit}
+.hnBooksScreen input,.hnBooksScreen button:not(.hnLibraryTab){font:inherit}
 .hnBooksHeader{display:flex;align-items:center;gap:8px;min-height:62px;margin-bottom:18px}
 .hnBooksHeader .hnLibraryTabs{flex:1 1 0;max-width:260px}
 .hnBooksBack{border:0;background:transparent;color:#176095;font-size:32px;line-height:1;min-width:42px;min-height:42px;margin-left:auto;display:grid;place-items:center;cursor:pointer}
@@ -48,6 +48,10 @@
 .hnBooksSave:disabled{opacity:.6}
 .hnBooksError{position:sticky;bottom:10px;padding:12px;color:#9a352d;background:#fff0ed;border:1px solid #edc3bd;border-radius:10px;font-size:13px}
 .hnBooksReader{text-align:center}
-/* Stage/paper/reader controls owned exclusively by v2-reader.css. */
+/* StPageFlip owns the page geometry; Book owns only the stage and controls. */
+/* Book reader sizing has one owner: st-page-flip.css, matching HAVANA V2. */
+.hnBooksPageControls{display:flex;align-items:center;justify-content:center;gap:28px;margin:14px auto;color:#82919a;font-size:13px}
+.hnBooksPageControls button{width:43px;height:43px;border-radius:50%;border:1px solid #e0e6e9;background:#fff;color:#215d80;font-size:30px}
+.hnBooksPageControls button:disabled{opacity:.3}
 @media(min-width:720px){.hnBooksGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:30px}.hnBooksPhotoGrid{grid-template-columns:repeat(6,minmax(0,1fr));gap:11px}}
 @media(prefers-reduced-motion:reduce){.hnBooksTileCover{transform:none}}
