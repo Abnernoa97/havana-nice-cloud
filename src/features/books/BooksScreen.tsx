@@ -3,6 +3,7 @@ import type { MediaRecord, LocalThumbnailPermission } from '../../services/media
 import { MAX_BOOK_PHOTOS, type BookRecord } from '../../services/book-types';
 import GalleryThumbnail from '../gallery/GalleryThumbnail';
 import CloudLibraryTabs from '../../components/common/CloudLibraryTabs';
+import MagazinePageCurl from './MagazinePageCurl';
 import { listBooks, saveBook } from './book-api';
 import '../../styles/books/screen.css';
 
@@ -210,11 +211,13 @@ export default function BooksScreen({ route, bookId, mediaItems, localMode,
           <div className="hnBooksPageBack" aria-hidden="true" />
           <div className="hnBooksPageRest">{photoPage(visiblePage)}</div>
           {flipping && (
-            <div className={`hnBooksFlipSheet ${flipping.direction === 1 ? 'forward' : 'backward'}`}
-              onAnimationEnd={finishTurn}>
-              {photoPage(turningPage)}
-              <div className="hnBooksFlipBack" aria-hidden="true" />
-            </div>
+            <MagazinePageCurl
+              direction={flipping.direction}
+              isCover={turningPage === 0}
+              src={photosByKey.has(pages[turningPage] ?? '')
+                ? `/api/media/${encodeURIComponent(pages[turningPage])}/preview` : null}
+              onFinish={finishTurn}
+            />
           )}
         </div>
       </div>

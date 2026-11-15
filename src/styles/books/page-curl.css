@@ -1,0 +1,47 @@
+/* BOOK magazine page curl. This module owns only the turning sheet. */
+.hnMagazineCurl {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  transform-style: preserve-3d;
+}
+.hnMagazineStrip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.hnMagazineFront,
+.hnMagazineReverse {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+.hnMagazineFront {
+  background: #fffdf8;
+}
+.hnMagazineFront img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  object-fit: contain;
+}
+.hnMagazineFront img.hnMagazineCoverImage {
+  object-fit: cover;
+}
+.hnMagazineReverse {
+  transform: rotateY(180deg);
+  background: linear-gradient(90deg,#e8e0d1,#fffdf8 24%,#eee8dc 96%);
+}
+.hnMagazineShade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg,rgba(14,27,34,.45),rgba(45,49,48,.08) 38%,rgba(255,255,255,.35) 85%,rgba(20,24,30,.26));
+  opacity: 0;
+  pointer-events: none;
+}
