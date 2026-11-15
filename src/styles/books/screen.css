@@ -1,7 +1,7 @@
 /* HAVANA CLOUD / Books: independent editorial experience, no global overrides. */
 .hnBooksScreen{position:fixed;inset:0;z-index:180;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;background:#f7f8fb;color:#183b58;padding:max(22px,env(safe-area-inset-top)) max(18px,calc((100vw - 940px)/2)) calc(105px + env(safe-area-inset-bottom))}
 .hnBooksScreen input,.hnBooksScreen button:not(.hnLibraryTab){font:inherit}
-.hnBooksHeader{display:flex;align-items:center;gap:8px;min-height:62px;margin-bottom:30px}
+.hnBooksHeader{display:flex;align-items:center;gap:8px;min-height:62px;margin-bottom:18px}
 .hnBooksHeader .hnLibraryTabs{flex:1 1 0;max-width:260px}
 .hnBooksBack{border:0;background:transparent;color:#176095;font-size:32px;line-height:1;min-width:42px;min-height:42px;margin-left:auto;display:grid;place-items:center;cursor:pointer}
 .hnBooksBody{max-width:920px;margin:0 auto}
@@ -23,6 +23,7 @@
 .hnBooksFab{position:fixed;bottom:calc(26px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border:0;border-radius:32px;background:#262320;color:white;padding:10px 20px 10px 13px;display:flex;align-items:center;gap:12px;white-space:nowrap;box-shadow:0 8px 22px #0003;font-size:14px}
 .hnBooksFab span{width:40px;height:40px;border:1px solid #777;border-radius:50%;display:grid;place-items:center;font-size:30px;font-weight:300}
 .hnBooksEditor h2,.hnBooksReader h2{font-size:24px;font-weight:600;margin:0 0 23px}
+.hnBooksReader h2{margin-bottom:14px}
 .hnBooksField{display:grid;gap:8px;font-size:14px;font-weight:600}
 .hnBooksField input,.hnBooksSearch{box-sizing:border-box;width:100%;background:#fff;color:#21384e;border:1px solid #d7e0e8;border-radius:13px;padding:12px 14px;outline-color:#24648c}
 .hnBooksPickerHeading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:24px 0 12px;font-size:14px}
@@ -41,13 +42,16 @@
 .hnBooksChosenRow button{border:0;background:none;font-size:20px;color:#235b7e;padding:4px}
 .hnBooksChosenRow button:disabled{opacity:.25}
 .hnBooksMore{display:block;margin:17px auto;border:0;background:transparent;color:#226189;font-size:14px;font-weight:650;padding:11px}
+.hnBooksReader .hnBooksMore{margin:8px auto}
 .hnBooksEditorActions{position:sticky;bottom:calc(0px + env(safe-area-inset-bottom));background:#f7f8fbed;padding:15px 0}
 .hnBooksSave{display:block;width:100%;border:0;border-radius:14px;background:#205d84;color:#fff;padding:14px;font-size:15px;font-weight:700}
 .hnBooksSave:disabled{opacity:.6}
 .hnBooksError{position:sticky;bottom:10px;padding:12px;color:#9a352d;background:#fff0ed;border:1px solid #edc3bd;border-radius:10px;font-size:13px}
 .hnBooksReader{text-align:center}
-.hnBooksStage{perspective:1300px;touch-action:pan-y;width:min(100%,540px);margin:auto}
-.hnBooksPageStack{position:relative;aspect-ratio:.78;max-height:64vh;margin:0 auto;transform-style:preserve-3d;isolation:isolate}
+/* Keep the page proportionate to portrait photos while using more vertical room.
+   Constrain its width by viewport height, never stretch/crop the source image. */
+.hnBooksStage{perspective:1300px;touch-action:pan-y;width:min(100%,540px,calc(70dvh * .63));margin:auto}
+.hnBooksPageStack{position:relative;aspect-ratio:.63;margin:0 auto;transform-style:preserve-3d;isolation:isolate}
 .hnBooksPageBack{position:absolute;inset:4px -8px -5px 8px;border-radius:4px 14px 14px 4px;background:repeating-linear-gradient(to bottom,#f3f0e9 0 2px,#dad6cc 2px 3px);box-shadow:8px 12px 25px #18374c30}
 .hnBooksPageRest,.hnBooksFlipSheet{position:absolute;inset:0;transform-style:preserve-3d}
 .hnBooksPageRest{z-index:1}
@@ -57,14 +61,14 @@
 .hnBookCover img{object-fit:cover}
 .hnBookCover::after{content:"";position:absolute;inset:0 0 0 auto;width:10px;background:linear-gradient(90deg,transparent,#f9eed159,#c3b59d66);box-shadow:inset -2px 0 2px #fff4}
 .hnBookSpine{position:absolute;inset:0 auto 0 0;width:13px;pointer-events:none;background:linear-gradient(90deg,#001f348a,#fff7,#001b2b33)}
-.hnBookLeaf{box-sizing:border-box;border:1px solid #eee7d9;border-left:8px solid #e6e0d3;border-radius:3px 10px 10px 3px;padding:8px 12px 8px 14px;background:#fffdf8;box-shadow:inset -7px 0 13px #e6e1d780,4px 7px 17px #173c5520}
+.hnBookLeaf{box-sizing:border-box;border:1px solid #eee7d9;border-left:8px solid #e6e0d3;border-radius:3px 10px 10px 3px;padding:6px 8px 6px 10px;background:#fffdf8;box-shadow:inset -7px 0 13px #e6e1d780,4px 7px 17px #173c5520}
 .hnBookLeaf .hnBookSpine{width:8px;background:linear-gradient(90deg,#d4ccc0,#ffffff73)}
 .hnBooksFlipSheet{z-index:3;transform-origin:0 50%;will-change:transform}
 .hnBooksFlipSheet.forward{animation:hnBooksFlipForward 680ms cubic-bezier(.35,.05,.55,1) both}
 .hnBooksFlipSheet.backward{animation:hnBooksFlipBackward 680ms cubic-bezier(.35,.05,.55,1) both}
 .hnBooksFlipBack{position:absolute;inset:0;backface-visibility:hidden;transform:rotateY(180deg);background:linear-gradient(95deg,#e1dacb,#fffdf8 12%,#f9f7f0 85%,#ded8cb);border:1px solid #e9e2d7;border-radius:4px 10px 10px 4px;box-shadow:inset -16px 0 24px #d0c8b454}
 .hnBooksBlankPage{height:100%;display:grid;place-items:center;padding:15px;box-sizing:border-box;color:#8594a0;font:italic 21px Georgia,serif}
-.hnBooksPageControls{display:flex;align-items:center;justify-content:center;gap:28px;margin:21px auto;color:#82919a;font-size:13px}
+.hnBooksPageControls{display:flex;align-items:center;justify-content:center;gap:28px;margin:14px auto;color:#82919a;font-size:13px}
 .hnBooksPageControls button{width:43px;height:43px;border-radius:50%;border:1px solid #e0e6e9;background:#fff;color:#215d80;font-size:30px}
 .hnBooksPageControls button:disabled{opacity:.3}
 @keyframes hnBooksFlipForward{from{transform:rotateY(0)}to{transform:rotateY(-179deg)}}
