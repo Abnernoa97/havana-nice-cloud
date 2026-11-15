@@ -48,6 +48,10 @@
 .hnBooksSave:disabled{opacity:.6}
 .hnBooksError{position:sticky;bottom:10px;padding:12px;color:#9a352d;background:#fff0ed;border:1px solid #edc3bd;border-radius:10px;font-size:13px}
 .hnBooksReader{text-align:center}
-/* The V2 reader exclusively owns its 3D paper styles in Shadow DOM. */
+/* StPageFlip owns the page geometry; Book owns only the stage and controls. */
+/* Book reader sizing has one owner: st-page-flip.css, matching HAVANA V2. */
+.hnBooksPageControls{display:flex;align-items:center;justify-content:center;gap:28px;margin:14px auto;color:#82919a;font-size:13px}
+.hnBooksPageControls button{width:43px;height:43px;border-radius:50%;border:1px solid #e0e6e9;background:#fff;color:#215d80;font-size:30px}
+.hnBooksPageControls button:disabled{opacity:.3}
 @media(min-width:720px){.hnBooksGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:30px}.hnBooksPhotoGrid{grid-template-columns:repeat(6,minmax(0,1fr));gap:11px}}
 @media(prefers-reduced-motion:reduce){.hnBooksTileCover{transform:none}}

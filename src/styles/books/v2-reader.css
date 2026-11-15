@@ -1,4 +1,4 @@
-/* BOOK HAVANA NICE: one stable portrait/landscape viewport, never resize
+/* HAVANA CLOUD Books: original V2 stage and editorial leaf CSS, never resize
    the document while a 3D leaf turns. This is the only page-flip stylesheet. */
 .hn-book-reader{--book-paper:#f2efe8;--book-ink:#22392d;width:100%;min-width:0;color:var(--book-ink);overflow-x:clip}
 .hn-book-switch{display:flex;justify-content:center;gap:5px;margin:10px auto 16px;padding:4px;background:#e4e3dc;border-radius:999px;width:max-content}
@@ -31,6 +31,35 @@
 .hn-book-leaf{width:100%;height:100%;overflow:hidden;position:relative;background:var(--book-paper);color:var(--book-ink);border:1px solid #d7d1c3;box-shadow:inset 0 1px 0 #fff9,inset 2px 0 7px #342c201c;touch-action:pan-y}
 .hn-book-leaf img{display:block;width:100%;height:100%;object-fit:cover;object-position:center;background:var(--book-paper);user-select:none;-webkit-user-drag:none}
 .hn-book-contain img{object-fit:contain}
+
+/* During a real StPageFlip soft-paper turn, the engine removes --simple from
+   its active leaf. Illuminate only that physical sheet, never static pages.
+   This gradient is decoration within the EXISTING clip-path, not another
+   animation, overlay element, canvas or render loop. */
+.hn-book-mount.hn-book-turning .hn-book-leaf.stf__item.--soft:not(.--simple)::after{
+ content:"";
+ position:absolute;
+ inset:0;
+ z-index:4;
+ pointer-events:none;
+ border:0;
+ border-radius:0;
+ background:linear-gradient(100deg,
+   rgba(25,24,21,.13) 0%,
+   rgba(255,255,255,.02) 11%,
+   rgba(255,252,239,.26) 24%,
+   rgba(255,251,236,.04) 40%,
+   rgba(255,250,236,.02) 65%,
+   rgba(255,250,233,.32) 83%,
+   rgba(34,30,24,.22) 100%);
+ box-shadow:inset 10px 0 21px -15px rgba(24,25,24,.2),
+            inset -14px 0 25px -17px rgba(24,22,20,.3);
+}
+/* The decorative corner belongs to the bound covers only. Keep the floating
+   corner triangle out of the active moving page, including cloned leaves. */
+.hn-book-mount.hn-book-turning .hn-book-leaf.stf__item:not(.--simple)>.hn-book-cover-corner{
+ visibility:hidden;
+}
 
 /* Editorial photo print: cream paper, a restrained photographic mat and the
    slight inward shadow of pages bound at the spine. All decoration is static,
@@ -67,11 +96,6 @@
   pointer-events:none;z-index:3;background:linear-gradient(135deg,transparent 48%,#e9dec6aa 50%,#6d715d4a 76%,#172b2066 100%);
   box-shadow:-2px -2px 3px #09170f16;clip-path:polygon(100% 0,100% 100%,0 100%)}
 
-.hn-book-cover-shade{position:absolute;inset:0;z-index:-1;background:linear-gradient(165deg,#152c237a 0%,#142b2308 38%,#10261fc0 100%)}
-.hn-book-cover-heading{position:absolute;top:9%;left:9%;right:9%;display:flex;flex-direction:column;gap:13px}
-.hn-book-cover-heading small{font-size:9px;font-weight:700;letter-spacing:.22em}
-.hn-book-cover-heading strong{font:500 clamp(32px,4.5vw,59px)/.92 Georgia,serif;letter-spacing:.055em}
-.hn-book-cover-footer{position:absolute;bottom:8%;left:9%;right:9%;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:8px;letter-spacing:.14em;font-weight:700}
 .hn-book-back{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:24px;background:linear-gradient(90deg,#0e3125,#1c4634 12%,#173b2c 92%,#092b1e);color:#f5f4eb;text-align:center;
   box-shadow:inset 5px 0 10px #071b126b,inset -2px 0 7px #ede3ca23}
 .hn-book-back small,.hn-book-back span{font-size:10px;letter-spacing:.2em}
@@ -89,10 +113,5 @@
 .hn-book-scroll{display:grid;gap:18px;width:min(100%,560px);margin:auto;max-height:75vh;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y proximity;padding:5px}
 .hn-book-scroll>.hn-book-leaf{height:auto;aspect-ratio:410/580;scroll-snap-align:start;box-shadow:0 8px 28px #182b2520}
 .hn-book-empty{padding:42px 20px;text-align:center;color:#7a8279;background:#eeede5;border:1px dashed #cdd3ca;border-radius:18px;font-size:13px;line-height:1.6}
-@media(max-width:700px){
- .hn-book-stage{height:min(142vw,72svh);min-height:0}
- .hn-book-cover-heading strong{font-size:clamp(24px,7vw,43px)}
- .hn-book-controls{gap:10px}
- .hn-book-controls>button{width:42px;height:42px}
-}
+@media(max-width:700px){.hn-book-stage{height:min(142vw,72svh);min-height:0}.hn-book-controls{gap:10px}.hn-book-controls>button{width:42px;height:42px}}
 @media(prefers-reduced-motion:reduce){.hn-book-progress span{transition:none}}
