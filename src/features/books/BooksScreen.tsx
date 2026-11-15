@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
 import { MAX_BOOK_PHOTOS, type BookRecord } from '../../services/book-types';
 import GalleryThumbnail from '../gallery/GalleryThumbnail';
 import CloudLibraryTabs from '../../components/common/CloudLibraryTabs';
-import BooksPageFlip from './BooksPageFlip';
+// The 3D renderer and its page-flip dependency must never load in Álbumes or the Books library.
+const BooksPageFlip = lazy(() => import('./BooksPageFlip'));
 import { listBooks, saveBook } from './book-api';
 import '../../styles/books/screen.css';
 
@@ -160,7 +161,9 @@ export default function BooksScreen({ route, bookId, mediaItems, localMode,
 
     {route === 'reader' && <div className="hnBooksBody hnBooksReader">
       <h2>{book?.name ?? 'Book'}</h2>
-      <BooksPageFlip key={book?.id ?? 'no-book'} photoKeys={book?.mediaKeys ?? []} />
+      <Suspense fallback={<p className="hnBooksHint" role="status">Preparando revista…</p>}>
+        <BooksPageFlip key={book?.id ?? 'no-book'} photoKeys={book?.mediaKeys ?? []} />
+      </Suspense>
       {book && <button type="button" className="hnBooksMore" onClick={() => onNavigate('editor', book.id)}>Editar fotos y orden</button>}
     </div>}
     {error && <p className="hnBooksError" role="alert">{error}</p>}
