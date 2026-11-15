@@ -13,12 +13,13 @@ interface Props {
   localMode: LocalThumbnailPermission;
   authenticatedCatalog: Map<string, MediaRecord> | null;
   onBack: () => void;
+  onAlbums: () => void;
   onNavigate: (route: BookRoute, id?: string | null, replace?: boolean) => void;
 }
 
 /** Books never modify the media catalog, originals, OPFS or photo cache. */
 export default function BooksScreen({ route, bookId, mediaItems, localMode,
-  authenticatedCatalog, onBack, onNavigate }: Props) {
+  authenticatedCatalog, onBack, onAlbums, onNavigate }: Props) {
   const [books, setBooks] = useState<BookRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -110,7 +111,7 @@ export default function BooksScreen({ route, bookId, mediaItems, localMode,
   return <section className="hnBooksScreen" aria-label="Books">
     <header className="hnBooksHeader">
       <nav className="hnBooksTabs" aria-label="Biblioteca de HAVANA CLOUD">
-        <button type="button" onClick={onBack}>Álbumes</button>
+        <button type="button" onClick={onAlbums}>Álbumes</button>
         <span aria-current="page">Book</span>
       </nav>
       {route !== 'library' && <button className="hnBooksBack" type="button" onClick={onBack} aria-label="Volver">‹</button>}

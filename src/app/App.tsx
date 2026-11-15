@@ -3733,7 +3733,7 @@ export default function App() {
           setShowBooks(true);
           window.history.pushState({
             ...(window.history.state ?? {}),
-            hnBooks: true, hnBooksMode: 'library', hnBooksId: null,
+            hnBooks: true, hnBooksMode: 'library', hnBooksId: null, hnBooksDepth: 1,
           }, '', window.location.href);
         }}
       />
@@ -3942,12 +3942,23 @@ export default function App() {
               if (window.history.state?.hnBooks === true) window.history.back();
               else setShowBooks(false);
             }}
+            onAlbums={() => {
+              // One shared popstate owner restores the gallery in a single Back jump.
+              const depth = Number(window.history.state?.hnBooksDepth);
+              if (Number.isSafeInteger(depth) && depth > 0 && depth <= 20) {
+                window.history.go(-depth);
+              } else {
+                setShowBooks(false);
+                window.history.replaceState({ ...(window.history.state ?? {}), hnBooks: false }, '', window.location.href);
+              }
+            }}
             onNavigate={(mode, id = null, replace = false) => {
               setBookRoute(mode);
               setBookId(id);
               const state = {
                 ...(window.history.state ?? {}),
                 hnBooks: true, hnBooksMode: mode, hnBooksId: id,
+                hnBooksDepth: Number(window.history.state?.hnBooksDepth || 1) + (replace ? 0 : 1),
               };
               if (replace) window.history.replaceState(state, '', window.location.href);
               else window.history.pushState(state, '', window.location.href);
