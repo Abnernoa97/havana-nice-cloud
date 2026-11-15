@@ -1,0 +1,88 @@
+/* HAVANA CLOUD Books: original V2 stage and editorial leaf CSS, never resize
+   the document while a 3D leaf turns. This is the only page-flip stylesheet. */
+.hn-book-reader{--book-paper:#f2efe8;--book-ink:#22392d;width:100%;min-width:0;color:var(--book-ink);overflow-x:clip}
+.hn-book-switch{display:flex;justify-content:center;gap:5px;margin:10px auto 16px;padding:4px;background:#e4e3dc;border-radius:999px;width:max-content}
+.hn-book-switch button{font:600 12px system-ui,sans-serif;border:0;border-radius:999px;padding:10px 17px;background:transparent;color:#58685e}
+.hn-book-switch button[aria-pressed=true]{background:#fff;color:#224333;box-shadow:0 2px 8px #243a2920}
+
+/* The previous autoSize:true engine changed padding-bottom on every
+   portrait/landscape transition (141% -> 71%). Owning this space in CSS
+   completely prevents the magazine from pushing the app up or down. */
+.hn-book-stage{width:100%;max-width:1140px;min-width:0;min-height:0;
+  height:clamp(440px,min(64vw,74svh),700px);
+  margin:0 auto;position:relative;overflow:hidden;isolation:isolate;
+  overscroll-behavior:auto;touch-action:pan-y; background:radial-gradient(ellipse 52% 46% at 50% 53%,#253a2818,transparent 82%)}
+.hn-book-mount{width:100%;height:100%;min-width:0;position:relative}
+/* One static pooled-page shadow gives a recognizable bound-book silhouette.
+   No GPU filters or parallel animations follow the turning leaf. */
+.hn-book-mount::before{content:"";position:absolute;pointer-events:none;
+  left:17%;right:17%;bottom:7%;height:12%;border-radius:50%;
+  background:radial-gradient(ellipse,#2b302e4a 0%,#25332616 56%,transparent 75%)}
+.hn-book-mount.hn-book-closed::before{opacity:.8}
+.hn-book-mount.hn-book-opened::before{opacity:1}
+.hn-book-flip-host{width:100%;height:100%;position:relative;margin:0 auto;touch-action:pan-y}
+.hn-book-flip-host.stf__parent{touch-action:pan-y}
+.hn-book-flip-host .stf__wrapper{position:relative;box-sizing:border-box;
+  width:100%;height:100%;padding-bottom:0!important}
+.hn-book-flip-host .stf__block{width:100%;height:100%;touch-action:pan-y}
+.hn-book-mount.hn-book-turning .stf__block{pointer-events:none}
+.hn-book-source{display:none}
+
+.hn-book-leaf{width:100%;height:100%;overflow:hidden;position:relative;background:var(--book-paper);color:var(--book-ink);border:1px solid #d7d1c3;box-shadow:inset 0 1px 0 #fff9,inset 2px 0 7px #342c201c;touch-action:pan-y}
+.hn-book-leaf img{display:block;width:100%;height:100%;object-fit:cover;object-position:center;background:var(--book-paper);user-select:none;-webkit-user-drag:none}
+.hn-book-contain img{object-fit:contain}
+
+/* Editorial photo print: cream paper, a restrained photographic mat and the
+   slight inward shadow of pages bound at the spine. All decoration is static,
+   inside each leaf: the PageFlip engine still owns the only animation. */
+.hn-book-photo{background:linear-gradient(90deg,#e5dfd2 0%,#faf7f0 7%,#fffdfa 55%,#f5f0e7 100%)}
+.hn-book-photo>img{position:absolute;left:3.25%;top:2.2%;width:93.5%;height:92%;
+  border:1px solid #8e867432;box-shadow:0 2px 4px #2b28141e;background:#f4f1e9}
+/* Landscape images retain their full composition even when Admin chose the
+   default fill setting. Vertical portraits still fill the mounted photograph.
+   The full-image Admin choice always wins, regardless of orientation. */
+.hn-book-photo.hn-book-wide-photo>img{object-fit:contain;background:#ece8de}
+.hn-book-photo.hn-book-contain>img{object-fit:contain}
+.hn-book-photo.hn-book-wide-photo{background:linear-gradient(90deg,#e2dacb 0%,#f8f4ec 6%,#fbf8f0 94%,#e4dccd 100%)}
+.hn-book-photo::before{content:"";position:absolute;inset:0 auto 0 0;
+  width:4%;background:linear-gradient(90deg,#493e2e3b,#fff8ee36 55%,transparent);
+  z-index:2;pointer-events:none}
+.hn-book-photo::after{content:"";position:absolute;inset:1.2%;
+  border:1px solid #8d765326;box-shadow:inset 0 0 0 1px #fff7;
+  pointer-events:none;z-index:1}
+.hn-book-front{background:linear-gradient(90deg,#081c1380 0%,#143d2c 8%,#214635 100%);color:white;isolation:isolate;
+  box-shadow:inset 5px 0 8px #081d15a8,inset -2px 0 5px #fcf2dd32,inset 0 0 0 1px #e9d8a84d}
+.hn-book-front>img{position:absolute;inset:0;z-index:-2}
+
+/* Bookbinding detail: a narrow wrapped-cloth spine and a fine cover inset.
+   Unlike an animated overlay this causes no additional frame-by-frame work. */
+.hn-book-front::before,.hn-book-back::before{content:"";position:absolute;
+  inset:0 auto 0 0;width:5%;background:linear-gradient(90deg,#071810a3,#f3edc029 62%,transparent);
+  z-index:2;pointer-events:none}
+.hn-book-front::after,.hn-book-back::after{content:"";position:absolute;inset:2.2%;
+  border:1px solid #f3e7c57a;box-shadow:inset 0 0 0 3px #0b20151e;
+  pointer-events:none;z-index:2}
+/* Wrapped-cover corner: quiet 3D detail, never a second page-flip animation. */
+.hn-book-cover-corner{position:absolute;right:0;bottom:0;width:34px;height:34px;
+  pointer-events:none;z-index:3;background:linear-gradient(135deg,transparent 48%,#e9dec6aa 50%,#6d715d4a 76%,#172b2066 100%);
+  box-shadow:-2px -2px 3px #09170f16;clip-path:polygon(100% 0,100% 100%,0 100%)}
+
+.hn-book-back{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:24px;background:linear-gradient(90deg,#0e3125,#1c4634 12%,#173b2c 92%,#092b1e);color:#f5f4eb;text-align:center;
+  box-shadow:inset 5px 0 10px #071b126b,inset -2px 0 7px #ede3ca23}
+.hn-book-back small,.hn-book-back span{font-size:10px;letter-spacing:.2em}
+.hn-book-back strong{font:400 clamp(34px,5vw,65px) Georgia,serif}
+.hn-book-folio{position:absolute;right:5%;bottom:3%;font:600 9px system-ui;letter-spacing:.1em;color:#7d827a;background:#f3f0e4d9;padding:4px 7px;border-radius:99px}
+.hn-book-controls{display:flex;align-items:center;justify-content:center;gap:22px;margin:5px auto 10px}
+.hn-book-controls>button{width:48px;height:48px;border:1px solid #c9d1c5;background:#fbfaf5;color:#244632;border-radius:50%;font-size:27px;line-height:1;display:grid;place-items:center;touch-action:manipulation}
+.hn-book-controls>button:disabled{opacity:.25}
+.hn-book-counter{display:grid;justify-items:center;gap:6px;min-width:155px}
+.hn-book-counter>strong{font:400 20px Georgia,serif}
+.hn-book-counter>strong span{color:#a2aea4;margin:0 5px}
+.hn-book-counter small{font-size:10px;text-align:center;color:#6f8070;max-width:195px;line-height:1.35}
+.hn-book-progress{height:3px;width:100%;background:#cad4c6;border-radius:5px;overflow:hidden}
+.hn-book-progress span{height:100%;display:block;background:#35674b;transition:width .45s}
+.hn-book-scroll{display:grid;gap:18px;width:min(100%,560px);margin:auto;max-height:75vh;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y proximity;padding:5px}
+.hn-book-scroll>.hn-book-leaf{height:auto;aspect-ratio:410/580;scroll-snap-align:start;box-shadow:0 8px 28px #182b2520}
+.hn-book-empty{padding:42px 20px;text-align:center;color:#7a8279;background:#eeede5;border:1px dashed #cdd3ca;border-radius:18px;font-size:13px;line-height:1.6}
+@media(max-width:700px){.hn-book-stage{height:min(142vw,72svh);min-height:0}.hn-book-controls{gap:10px}.hn-book-controls>button{width:42px;height:42px}}
+@media(prefers-reduced-motion:reduce){.hn-book-progress span{transition:none}}
