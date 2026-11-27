@@ -4,7 +4,7 @@ import type { AudioItem } from './mp3-upload';
 async function audioPost(
   path: string, keys: string[], request: typeof fetch,
 ): Promise<{ trashedKeys?: string[]; restoredKeys?: string[]; items?: AudioItem[]; failed?: Array<{ key: string; error: string }> }> {
-  if (!keys.length || keys.length > 30) throw new Error('Selecciona entre 1 y 30 archivos MP3.');
+  if (!keys.length || keys.length > 30) throw new Error('Selecciona entre 1 y 30 archivos de audio.');
   const response = await request(path, {
     method: 'POST', cache: 'no-store', credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
@@ -45,7 +45,7 @@ export async function restoreAudioFiles(
     keys.includes(item.key) && result.restoredKeys?.includes(item.key) && !item.trashedAt);
 }
 
-/** Only the original MP3 is downloadable. Same native DownloadManager as visual files. */
+/** Only the original audio file is downloadable. Same native DownloadManager as visual files. */
 export function downloadAudioFiles(
   items: AudioItem[],
   onResult: (message: string) => void,
@@ -53,7 +53,7 @@ export function downloadAudioFiles(
   if (!items.length) return;
   const payload = items.map(item => ({
     key: item.key, name: item.name,
-    mimeType: 'audio/mpeg',
+    mimeType: /\.m4a$/i.test(item.name) ? 'audio/mp4' : 'audio/mpeg',
     url: '/api/audio/' + encodeURIComponent(item.key) + '/content?download=1',
   }));
   try {
@@ -63,7 +63,7 @@ export function downloadAudioFiles(
     if (bridge?.isAvailable()) {
       const queued = bridge.downloadItems(JSON.stringify({ items: payload }));
       if (queued > 0) {
-        onResult(queued === 1 ? 'Descarga de MP3 iniciada.' : `${queued} descargas de MP3 iniciadas.`);
+        onResult(queued === 1 ? 'Descarga de audio iniciada.' : `${queued} descargas de audio iniciadas.`);
         return;
       }
     }
@@ -77,5 +77,5 @@ export function downloadAudioFiles(
     anchor.click();
     anchor.remove();
   }, index * 180));
-  onResult(items.length === 1 ? 'Descarga de MP3 iniciada.' : `${items.length} descargas de MP3 iniciadas.`);
+  onResult(items.length === 1 ? 'Descarga de audio iniciada.' : `${items.length} descargas de audio iniciadas.`);
 }

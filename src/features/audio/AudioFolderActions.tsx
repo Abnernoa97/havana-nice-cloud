@@ -131,7 +131,7 @@ export default function AudioFolderActions({
         {mode === 'delete' && (
           <div className="hnAudioFolderDelete">
             <strong>¿Borrar “{folder.name}”?</strong>
-            <p>La carpeta y sus subcarpetas se eliminarán. Todos los MP3
+            <p>La carpeta y sus subcarpetas se eliminarán. Todos los audios
               quedarán guardados en la carpeta superior. Ningún audio se borra de Google Drive.</p>
             <div className="hnAudioFolderSheetButtons">
               <button type="button" disabled={busy} onClick={() => show('details')}>CANCELAR</button>

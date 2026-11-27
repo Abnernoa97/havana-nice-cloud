@@ -26,8 +26,8 @@ test('AUDIO screen keeps isolated presentation and delegates uploads to its own 
   assert.match(app,/role="status" style=\{\{ position: 'fixed', inset: 0, zIndex: 150/);
   assert.doesNotMatch(screen,/\bfetch\(|\bXMLHttpRequest\b|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\.|\bOPFS\b|<video\b|\.put\(|\.delete\(/);
   assert.match(screen,/type="file"/);
-  assert.match(screen,/accept="\.mp3,audio\/mpeg"/);
-  assert.match(screen,/uploadMp3File\(file, setProgress, fetch, currentFolderKey\)/);
+  assert.match(screen,/accept="\.mp3,\.m4a,audio\/mpeg,audio\/mp4,audio\/x-m4a,audio\/m4a,audio\/aac"/);
+  assert.match(screen,/uploadAudioFile\(file, setProgress, fetch, currentFolderKey\)/);
   assert.match(screen,/GalleryPlusMenu/);
   assert.match(screen,/CreateFolderSheet/);
   assert.match(screen,/hnAudioFab dockAdd/);
@@ -107,7 +107,7 @@ test('AUDIO shares one initial loading cycle and does not refetch the catalog af
   assert.equal((screen.match(/listAudioFolders\(\)/g) || []).length, 1);
   assert.equal((screen.match(/setLoading\(false\)/g) || []).length, 1);
   assert.doesNotMatch(screen, /foldersLoading|setFoldersLoading/);
-  assert.match(screen, /const saved = await uploadMp3File\(file, setProgress, fetch, currentFolderKey\)/);
+  assert.match(screen, /const saved = await uploadAudioFile\(file, setProgress, fetch, currentFolderKey\)/);
   assert.match(screen, /setItems\(current => \[saved, \.\.\.current\.filter\(item => item\.key !== saved\.key\)\]/);
   assert.doesNotMatch(screen, /setItems\(await fetchAudioLibrary\(\)\)/);
   assert.doesNotMatch(screen, /La lista se actualizará al volver a entrar/);
@@ -211,7 +211,7 @@ test('deleting an opened AUDIO folder returns to its actual parent and repairs s
 });
 
 
-test('APK 1.1.16 enables the React AUDIO MP3 input only after native capability handshake', () => {
+test('APK 1.1.17 enables the React AUDIO MP3/M4A input only after native capability handshake', () => {
   const ui=read('src/features/audio/AudioLibraryScreen.tsx');
   const app=read('src/app/App.tsx');
   const activity=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
@@ -224,7 +224,7 @@ test('APK 1.1.16 enables the React AUDIO MP3 input only after native capability 
   assert.match(ui,/inputRef\.current\?\.click\(\)/);
   assert.match(ui,/uploadLabel=\{nativeAudioPickerReady \? 'SUBIR AUDIO' : 'SUBIR AUDIO \(ACTUALIZA APP\)'\}/);
   assert.doesNotMatch(ui,/La APK actual no necesita cambiar|SUBIR AUDIO \(CHROME\)/);
-  assert.equal((ui.match(/uploadMp3File\(file, setProgress, fetch, currentFolderKey\)/g)||[]).length,1);
+  assert.equal((ui.match(/uploadAudioFile\(file, setProgress, fetch, currentFolderKey\)/g)||[]).length,1);
   assert.match(activity,/override fun onShowFileChooser\(/);
   assert.match(activity,/fileChooserParams\.mode != FileChooserParams\.MODE_OPEN/);
   assert.match(activity,/fileChooserParams\.isCaptureEnabled/);
@@ -233,7 +233,7 @@ test('APK 1.1.16 enables the React AUDIO MP3 input only after native capability 
   assert.match(activity,/pendingAudioFileCallback = filePathCallback/);
   assert.match(activity,/pendingAudioFileCallback\?\.onReceiveValue\(null\)/);
   assert.match(activity,/callback\.onReceiveValue\(safeUri\?\.let \{ arrayOf\(it\) \}\)/);
-  assert.match(activity,/cursor\.getString\(index\)\?\.endsWith\("\.mp3", ignoreCase = true\)/);
+  assert.match(activity,/name\.endsWith\("\.mp3", ignoreCase = true\) \|\| name\.endsWith\("\.m4a", ignoreCase = true\)/);
   assert.match(activity,/uri\?\.takeIf \{ it\.scheme == "content" \}/);
   // Photo/video native queue and its background Worker have not been touched.
   assert.match(activity,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
@@ -247,9 +247,9 @@ test('updated APK remains install-compatible and release is still manually gated
   const script=read('android/build-media3-apk.sh');
   const workflow=read('.github/workflows/android-apk.yml');
   assert.match(gradle,/applicationId 'com\.havananice\.cloud'/);
-  assert.match(gradle,/versionCode 18/);
-  assert.match(gradle,/versionName '1\.1\.16'/);
-  assert.match(script,/HAVANA-NICE-CLOUD-Media3-v1\.1\.16-debug\.apk/);
-  assert.match(workflow,/cp HAVANA-NICE-CLOUD-Media3-v1\.1\.16-debug\.apk HAVANA-NICE-CLOUD-latest\.apk/);
+  assert.match(gradle,/versionCode 19/);
+  assert.match(gradle,/versionName '1\.1\.17'/);
+  assert.match(script,/HAVANA-NICE-CLOUD-Media3-v1\.1\.17-debug\.apk/);
+  assert.match(workflow,/cp HAVANA-NICE-CLOUD-Media3-v1\.1\.17-debug\.apk HAVANA-NICE-CLOUD-latest\.apk/);
   assert.match(workflow,/if: github\.event_name == 'workflow_dispatch'/);
 });

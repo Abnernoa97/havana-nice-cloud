@@ -35,16 +35,18 @@ export function isExpiredIncompleteAudioUpload(
   return Number.isFinite(created) && now - created > AUDIO_UPLOAD_ABANDONED_MS;
 }
 
-/** First milestone: MP3 only. A filename and declared MIME are not a codec scan. */
-export function isAllowedMp3Upload(name: string | undefined, size: number, mimeType: string): boolean {
-  return Boolean(
-    name &&
-    /^[^\\/]+\.mp3$/i.test(name) &&
-    Number.isSafeInteger(size) &&
-    size > 0 && size <= MAX_AUDIO_UPLOAD_BYTES &&
-    ['', 'audio/mpeg', 'audio/mp3', 'audio/x-mpeg', 'application/octet-stream']
-      .includes(mimeType.trim().toLowerCase()),
-  );
+/** Allow MP3 and M4A only. The extension and declared MIME must agree. */
+export function audioMimeType(name: string): 'audio/mpeg' | 'audio/mp4' {
+  return /\.m4a$/i.test(name) ? 'audio/mp4' : 'audio/mpeg';
+}
+export function isAllowedAudioUpload(name: string | undefined, size: number, mimeType: string): boolean {
+  if (!name || !/^[^\\/]+\.(mp3|m4a)$/i.test(name) ||
+      !Number.isSafeInteger(size) || size <= 0 || size > MAX_AUDIO_UPLOAD_BYTES) return false;
+  const type = mimeType.trim().toLowerCase();
+  if (type === '' || type === 'application/octet-stream') return true;
+  return audioMimeType(name) === 'audio/mp4'
+    ? ['audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/aac'].includes(type)
+    : ['audio/mpeg', 'audio/mp3', 'audio/x-mpeg'].includes(type);
 }
 
 /** The audio upload and gallery upload namespaces must never cross. */

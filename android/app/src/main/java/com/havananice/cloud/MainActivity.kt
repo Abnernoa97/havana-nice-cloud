@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
         if (callback == null) return@registerForActivityResult
 
         // SAF results can come from third-party providers: return only
-        // content:// documents with a confirmed .mp3 display name.
+        // content:// documents with a confirmed .mp3 or .m4a display name.
         val safeUri = uri?.takeIf { it.scheme == "content" }?.takeIf { document ->
             runCatching {
                 contentResolver.query(
@@ -45,7 +45,9 @@ class MainActivity : ComponentActivity() {
                 )?.use { cursor ->
                     val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     cursor.moveToFirst() && index >= 0 &&
-                        cursor.getString(index)?.endsWith(".mp3", ignoreCase = true) == true
+                        cursor.getString(index)?.let { name ->
+                            name.endsWith(".mp3", ignoreCase = true) || name.endsWith(".m4a", ignoreCase = true)
+                        } == true
                 } == true
             }.getOrDefault(false)
         }
@@ -106,18 +108,19 @@ class MainActivity : ComponentActivity() {
                     filePathCallback: ValueCallback<Array<Uri>>,
                     fileChooserParams: FileChooserParams,
                 ): Boolean {
-                    // Only the single-MP3 file input in React AUDIO is handled.
+                    // Only the single-audio file input in React AUDIO is handled.
                     // Do not intercept photos/videos, camera, folders or save dialogs.
-                    val wantsMp3 = fileChooserParams.acceptTypes
+                    val wantsAudio = fileChooserParams.acceptTypes
                         .flatMap { it.split(',') }
                         .any { type ->
                             type.trim().lowercase() in setOf(
                                 ".mp3", "audio/mpeg", "audio/mp3", "audio/x-mpeg",
+                                ".m4a", "audio/mp4", "audio/x-m4a", "audio/m4a", "audio/aac",
                             )
                         }
                     val currentUrl = Uri.parse(webView.url.orEmpty())
                     val trustedHost = Uri.parse(AppConfig.BASE_URL).host
-                    if (!wantsMp3 || fileChooserParams.mode != FileChooserParams.MODE_OPEN ||
+                    if (!wantsAudio || fileChooserParams.mode != FileChooserParams.MODE_OPEN ||
                         fileChooserParams.isCaptureEnabled ||
                         currentUrl.scheme != "https" || currentUrl.host != trustedHost
                     ) return false

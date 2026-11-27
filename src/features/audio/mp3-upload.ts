@@ -10,15 +10,21 @@ export interface AudioItem {
   trashedAt?: string | null;
   folderKey?: string | null;
 }
-/** Explicit AUDIO-only limit: 3 decimal GB per MP3, not a shared gallery quota. */
+/** Explicit AUDIO-only limit: 3 decimal GB per audio file, not a shared gallery quota. */
 export const MAX_AUDIO_UPLOAD_BYTES = 3_000_000_000;
 export const AUDIO_CHUNK_BYTES = 8 * 1024 * 1024;
 
-export function isMp3File(file: Pick<File, 'name' | 'size' | 'type'>): boolean {
-  return Boolean(/^[^\\/]+\.mp3$/i.test(file.name) && Number.isSafeInteger(file.size) &&
-    file.size > 0 && file.size <= MAX_AUDIO_UPLOAD_BYTES &&
-    ['', 'audio/mpeg', 'audio/mp3', 'audio/x-mpeg', 'application/octet-stream']
-      .includes(file.type.trim().toLowerCase()));
+export function audioMimeType(name: string): 'audio/mpeg' | 'audio/mp4' {
+  return /\.m4a$/i.test(name) ? 'audio/mp4' : 'audio/mpeg';
+}
+export function isAudioFile(file: Pick<File, 'name' | 'size' | 'type'>): boolean {
+  if (!/^[^\\/]+\.(mp3|m4a)$/i.test(file.name) || !Number.isSafeInteger(file.size) ||
+      file.size <= 0 || file.size > MAX_AUDIO_UPLOAD_BYTES) return false;
+  const type = file.type.trim().toLowerCase();
+  if (type === '' || type === 'application/octet-stream') return true;
+  return audioMimeType(file.name) === 'audio/mp4'
+    ? ['audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/aac'].includes(type)
+    : ['audio/mpeg', 'audio/mp3', 'audio/x-mpeg'].includes(type);
 }
 export function formatAudioBytes(bytes: number): string {
   if (bytes < 1024) return bytes + ' B';
@@ -36,7 +42,7 @@ export async function fetchAudioLibrary(request: typeof fetch = fetch): Promise<
   if (!Array.isArray(data.items)) throw new Error('La biblioteca respondió con datos inválidos.');
   return data.items;
 }
-export async function uploadMp3File(
+export async function uploadAudioFile(
   file: File,
   onProgress: (percent: number) => void,
   request: typeof fetch = fetch,
@@ -45,8 +51,8 @@ export async function uploadMp3File(
   if (file.size > MAX_AUDIO_UPLOAD_BYTES) {
     throw new Error('El límite por archivo de AUDIO es 3 GB.');
   }
-  if (!isMp3File(file)) {
-    throw new Error('Selecciona un archivo MP3 válido y que no esté vacío.');
+  if (!isAudioFile(file)) {
+    throw new Error('Selecciona un archivo MP3 o M4A válido y que no esté vacío.');
   }
   const sessionResponse = await request('/api/audio/upload/session', {
     method: 'POST',
@@ -58,14 +64,14 @@ export async function uploadMp3File(
     if (sessionResponse.status === 413) {
       const detail = await sessionResponse.json().catch(() => null) as { error?: string } | null;
       if (detail?.error === 'audio_file_too_large') throw new Error('El límite por archivo de AUDIO es 3 GB.');
-      throw new Error('No hay espacio suficiente en una sola cuenta conectada para este MP3.');
+      throw new Error('No hay espacio suficiente en una sola cuenta conectada para este audio.');
     }
     if (sessionResponse.status === 401) throw new Error('La sesión caducó. Vuelve a entrar a HAVANA CLOUD.');
-    throw new Error('No se pudo preparar la subida del MP3.');
+    throw new Error('No se pudo preparar la subida del audio.');
   }
   const session = await sessionResponse.json() as { uploadKey?: string; chunkSize?: number };
   if (!session.uploadKey || typeof session.uploadKey !== 'string') throw new Error('Sesión de audio inválida.');
-  // Strictly bounded chunks, no copies of the full MP3 and no local cache writes.
+  // Strictly bounded chunks, no copies of the full audio file and no local cache writes.
   const chunkSize = Math.min(AUDIO_CHUNK_BYTES, Math.max(1, Number(session.chunkSize) || AUDIO_CHUNK_BYTES));
   let offset = 0;
   let noProgressCount = 0;

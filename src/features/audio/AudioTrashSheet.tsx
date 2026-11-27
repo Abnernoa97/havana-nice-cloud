@@ -19,7 +19,7 @@ export default function AudioTrashSheet({
       <div className="hnAudioFolderSheet hnAudioTrashSheet" onClick={event => event.stopPropagation()}>
         <header className="hnAudioFolderSheetHeader">
           <div><strong>Papelera de AUDIO</strong>
-            <small>Los MP3 se pueden restaurar. Los originales siguen en Google Drive.</small></div>
+            <small>Los audios se pueden restaurar. Los originales siguen en Google Drive.</small></div>
           <button type="button" aria-label="Cerrar Papelera" disabled={busy} onClick={onClose}>×</button>
         </header>
         {loading ? (

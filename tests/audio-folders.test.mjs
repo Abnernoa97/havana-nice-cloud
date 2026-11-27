@@ -120,7 +120,7 @@ test('Audiophile root and nested upload use isolated Drive sessions; old MP3 sta
   const upload=read('src/features/audio/mp3-upload.ts');
   const worker=read('worker/index.ts');
   assert.match(ui,/\(item\.folderKey \?\? null\) === currentFolderKey/);
-  assert.match(ui,/uploadMp3File\(file, setProgress, fetch, currentFolderKey\)/);
+  assert.match(ui,/uploadAudioFile\(file, setProgress, fetch, currentFolderKey\)/);
   assert.match(upload,/folderKey: string \| null = null/);
   assert.match(upload,/folderKey \? \{ folderKey \} : \{\}/);
   assert.match(worker,/store\.getAudioFolder\(folderKey\)/);

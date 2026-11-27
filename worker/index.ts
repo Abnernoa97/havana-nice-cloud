@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX, AUDIO_UPLOAD_CLEANUP_INTERVAL_MS, MAX_AUDIO_UPLOAD_BYTES, AUDIO_CHUNK_BYTES, isExpiredIncompleteAudioUpload, isAllowedMp3Upload, matchesAudioUploadRoute, type AudioRecord } from './audio-upload-policy';
+import { AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX, AUDIO_UPLOAD_CLEANUP_INTERVAL_MS, MAX_AUDIO_UPLOAD_BYTES, AUDIO_CHUNK_BYTES, isExpiredIncompleteAudioUpload, isAllowedAudioUpload, audioMimeType, matchesAudioUploadRoute, type AudioRecord } from './audio-upload-policy';
 import { AUDIO_FOLDER_PREFIX, audioFolderNameIndexKey, audioFolderSubtreeKeys, normalizeAudioFolderName, type AudioFolderRecord } from './audio-folder-policy';
 import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged } from './account-quota';
@@ -538,7 +538,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         const saved = await tx.get<AudioRecord>(`${AUDIO_STORE_PREFIX}${savedKey}`);
         if (saved) return saved;
       }
-      // An MP3 upload can finish after its destination folder was removed.
+      // An audio upload can finish after its destination folder was removed.
       // Keep the confirmed file discoverable in AUDIO root, never orphan it.
       if (record.folderKey && !await tx.get<AudioFolderRecord>(AUDIO_FOLDER_PREFIX + record.folderKey)) {
         record = { ...record, folderKey: null };
@@ -881,7 +881,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   /**
    * AUDIO-only maintenance, throttled to one metadata scan per week on
-   * successful MP3 session creation. No timers, cron or additional DO binding.
+   * successful audio session creation. No timers, cron or additional DO binding.
    */
   async pruneAbandonedAudioUploadSessions(now = Date.now()): Promise<number> {
     const shouldScan = await this.ctx.storage.transaction(async tx => {
@@ -2306,7 +2306,7 @@ export default {
       return json(result, { headers: { 'cache-control': 'private, no-store' } });
     }
 
-    // Folder removal never deletes physical MP3s; it rehomes nested files.
+    // Folder removal never deletes physical audio files; it rehomes nested files.
     if (url.pathname === '/api/audio/folders/delete' && request.method === 'POST') {
       const body = await request.json().catch(() => null) as { key?: unknown } | null;
       if (typeof body?.key !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.key)) {
@@ -2433,7 +2433,7 @@ export default {
         }
 
         const headers = new Headers({
-          'content-type': 'audio/mpeg',
+          'content-type': audioMimeType(audio.name),
           'cache-control': 'private, no-store, no-transform',
           'accept-ranges': preferredMediaAcceptRanges(driveResponse.headers.get('accept-ranges')),
           'x-content-type-options': 'nosniff',
@@ -3102,8 +3102,8 @@ export default {
       if (audioUpload && size > MAX_AUDIO_UPLOAD_BYTES) {
         return json({ error: 'audio_file_too_large', maxBytes: MAX_AUDIO_UPLOAD_BYTES }, { status: 413 });
       }
-      if (audioUpload && !isAllowedMp3Upload(name, size, type)) {
-        return json({ error: 'only_mp3_files_allowed' }, { status: 415 });
+      if (audioUpload && !isAllowedAudioUpload(name, size, type)) {
+        return json({ error: 'only_mp3_or_m4a_files_allowed' }, { status: 415 });
       }
       if (!isValidDriveUploadInput(name, size)) {
         return json({ error: 'invalid_upload_request' }, { status: 400 });
@@ -3133,7 +3133,7 @@ export default {
 
       try {
         const accessToken = await refreshGoogleAccessToken(selected.refreshToken, env);
-        const sessionUrl = await initiateDriveUpload(accessToken, name, audioUpload ? 'audio/mpeg' : type, size);
+        const sessionUrl = await initiateDriveUpload(accessToken, name, audioUpload ? audioMimeType(name) : type, size);
         const uploadKey = crypto.randomUUID();
 
         await store.registerUploadSession({
@@ -3143,7 +3143,7 @@ export default {
           accountEmail: selected.email,
           accountDisplayName: selected.displayName,
           fileName: name,
-          mimeType: audioUpload ? 'audio/mpeg' : type,
+          mimeType: audioUpload ? audioMimeType(name) : type,
           size,
           folderKey,
           eventName,

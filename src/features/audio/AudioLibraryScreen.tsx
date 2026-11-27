@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import '../../styles/audio/library.css';
-import { fetchAudioLibrary, formatAudioBytes, uploadMp3File, type AudioItem } from './mp3-upload';
+import { fetchAudioLibrary, formatAudioBytes, uploadAudioFile, type AudioItem } from './mp3-upload';
 import { audioPlaybackUrl, describeAudioPlaybackFailure } from './mp3-playback';
 import { createAudioFolder, listAudioFolders, updateAudioFolder, deleteAudioFolder, type AudioFolder, type AudioFolderChanges } from './audio-folders';
 import AudioFoldersSection from './AudioFoldersSection';
@@ -205,7 +205,7 @@ export default function AudioLibraryScreen({
     });
   };
 
-  const selectedMp3 = async (file: File) => {
+  const selectedAudioFile = async (file: File) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setUploading(true);
@@ -213,14 +213,14 @@ export default function AudioLibraryScreen({
     setResultMessage('');
     setError('');
     try {
-      const saved = await uploadMp3File(file, setProgress, fetch, currentFolderKey);
+      const saved = await uploadAudioFile(file, setProgress, fetch, currentFolderKey);
       // The confirmed upload response is the authoritative AUDIO record.
       // No second catalog read and no duplicate row for resumed uploads.
       setItems(current => [saved, ...current.filter(item => item.key !== saved.key)]
         .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)));
-      setResultMessage('MP3 guardado en Google Drive.');
+      setResultMessage('Audio guardado en Google Drive.');
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'No se pudo subir el MP3.');
+      setError(failure instanceof Error ? failure.message : 'No se pudo subir el audio.');
     } finally {
       busyRef.current = false;
       setUploading(false);
@@ -298,7 +298,7 @@ export default function AudioLibraryScreen({
         item.folderKey && descendants.has(item.folderKey)
           ? { ...item, folderKey: parentKey } : item,
       ));
-      setResultMessage('Carpeta eliminada. Los MP3 quedaron guardados en la carpeta superior.');
+      setResultMessage('Carpeta eliminada. Los audios quedaron guardados en la carpeta superior.');
       // Its current navigation entry no longer exists. Return to the real
       // parent and let the ONE App history owner repair stale back entries.
       onFolderDeleted([...descendants], parentKey);
@@ -340,7 +340,7 @@ export default function AudioLibraryScreen({
       }
       setSelectedAudioKeys(current => current.filter(key => !movedKeys.includes(key)));
       if (failed.length) setError(`No se pudieron mover ${failed.length} MP3. Conservan su ubicación anterior.`);
-      if (movedKeys.length) setResultMessage(movedKeys.length === 1 ? 'MP3 movido.' : `${movedKeys.length} MP3 movidos.`);
+      if (movedKeys.length) setResultMessage(movedKeys.length === 1 ? 'Audio movido.' : `${movedKeys.length} Audio movidos.`);
     } finally {
       movingAudioRef.current = false;
       setMovingAudio(false);
@@ -359,12 +359,12 @@ export default function AudioLibraryScreen({
         const removed = await trashAudioFiles(batch);
         done.push(...removed);
         if (removed.length !== batch.length) {
-          setError('Algunos MP3 no pudieron moverse a la Papelera. Se mantienen seleccionados.');
+          setError('Algunos audios no pudieron moverse a la Papelera. Se mantienen seleccionados.');
           break;
         }
       }
     } catch(failure) {
-      setError(failure instanceof Error ? failure.message : 'No se pudo borrar el MP3.');
+      setError(failure instanceof Error ? failure.message : 'No se pudo borrar el audio.');
     } finally {
       if (done.length) {
         const keys = new Set(done);
@@ -377,8 +377,8 @@ export default function AudioLibraryScreen({
           setPlaybackError('');
         }
         setResultMessage(done.length === 1
-          ? 'MP3 movido a la Papelera de AUDIO.'
-          : `${done.length} MP3 movidos a la Papelera de AUDIO.`);
+          ? 'Audio movido a la Papelera de AUDIO.'
+          : `${done.length} Audio movidos a la Papelera de AUDIO.`);
       }
       setDeletingSelected(false);
       setConfirmDeletion(false);
@@ -412,9 +412,9 @@ export default function AudioLibraryScreen({
       // The server returns the real folder assignment (or AUDIO root if it was deleted).
       setItems(current => [saved, ...current.filter(item => item.key !== key)]
         .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)));
-      setResultMessage('MP3 restaurado en AUDIO.');
+      setResultMessage('Audio restaurado en AUDIO.');
     } catch(failure) {
-      setTrashError(failure instanceof Error ? failure.message : 'No se pudo restaurar el MP3.');
+      setTrashError(failure instanceof Error ? failure.message : 'No se pudo restaurar el audio.');
     } finally {
       setTrashBusy(false);
     }
@@ -423,7 +423,7 @@ export default function AudioLibraryScreen({
   const requestUpload = () => {
     onToggleMenu();
     if (!nativeAudioPickerReady) {
-      setError('Actualiza HAVANA CLOUD para subir MP3 desde la aplicación. Mientras tanto, puedes usar Chrome.');
+      setError('Actualiza HAVANA CLOUD para subir audio desde la aplicación. Mientras tanto, puedes usar Chrome.');
       return;
     }
     setError('');
@@ -434,7 +434,7 @@ export default function AudioLibraryScreen({
     <section className="hnAudioLibrary" aria-label="Biblioteca de audio">
       <header className={`hnAudioLibraryHeader ${selectedAudioKeys.length ? 'hnAudioLibrarySelectionActive' : ''}`}>
         {selectedAudioKeys.length ? (
-          <div className="hnAudioSelectionHeader" role="toolbar" aria-label="Acciones de MP3 seleccionados">
+          <div className="hnAudioSelectionHeader" role="toolbar" aria-label="Acciones de audios seleccionados">
             <button type="button" className="hnAudioSelectionClose" aria-label="Cancelar selección"
               onClick={() => setSelectedAudioKeys([])}>×</button>
             <strong className="hnAudioSelectionCount">{selectedAudioKeys.length}</strong>
@@ -482,7 +482,7 @@ export default function AudioLibraryScreen({
 
         {uploading && (
           <div className="hnAudioLibraryProgress" role="progressbar"
-            aria-label="Subiendo MP3" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+            aria-label="Subiendo audio" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
             <span style={{ width: `${progress}%` }} />
           </div>
         )}
@@ -492,7 +492,7 @@ export default function AudioLibraryScreen({
         {loading ? (
           <p className="hnAudioLibraryLoading" role="status">Cargando AUDIO…</p>
         ) : visibleItems.length ? (
-          <div className="hnAudioLibraryRecords" aria-label="Archivos MP3">
+          <div className="hnAudioLibraryRecords" aria-label="Archivos de audio">
             <ul>
               {visibleItems.map(item => (
                 <li key={item.key} className={`hnAudioLibraryRecord ${audioDrag.visual?.key === item.key ? 'hnAudioDragSource' : ''} ${selectedAudioKeys.includes(item.key) ? 'hnAudioRecordSelected' : ''}`}>
@@ -569,11 +569,11 @@ export default function AudioLibraryScreen({
       )}
 
       <input ref={inputRef} className="hnAudioLibraryFileInput" type="file"
-        accept=".mp3,audio/mpeg" aria-label="Seleccionar archivo MP3"
+        accept=".mp3,.m4a,audio/mpeg,audio/mp4,audio/x-m4a,audio/m4a,audio/aac" aria-label="Seleccionar archivo de audio"
         onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
-          if (file) void selectedMp3(file);
+          if (file) void selectedAudioFile(file);
         }} />
 
       {menuOpen && <GalleryPlusMenu uploading={uploading} uploadLabel={nativeAudioPickerReady ? 'SUBIR AUDIO' : 'SUBIR AUDIO (ACTUALIZA APP)'}
@@ -595,7 +595,7 @@ export default function AudioLibraryScreen({
       {moveSelectionOpen && (
         <MoveMediaSheet folders={folders} selectedCount={selectedAudioKeys.length}
           currentFolderKey={currentFolderKey} movingMedia={movingAudio}
-          title="Mover MP3 a carpeta" rootLabel="AUDIO · RAÍZ"
+          title="Mover audio a carpeta" rootLabel="AUDIO · RAÍZ"
           folderDisplayPath={folder => {
             const parts = [folder.name];
             let parent = folders.find(entry => entry.key === folder.parentKey);

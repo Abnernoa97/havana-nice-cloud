@@ -10,20 +10,20 @@ const {
   AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX,
   AUDIO_UPLOAD_ABANDONED_MS, AUDIO_UPLOAD_CLEANUP_INTERVAL_MS,
   MAX_AUDIO_UPLOAD_BYTES, AUDIO_CHUNK_BYTES,
-  isAllowedMp3Upload, matchesAudioUploadRoute, isExpiredIncompleteAudioUpload,
+  isAllowedAudioUpload, matchesAudioUploadRoute, isExpiredIncompleteAudioUpload,
 }=code;
 
-test('audio policy accepts MP3 only, even for clients that lie about file type',()=>{
+test('audio policy accepts MP3 and M4A only, even for clients that lie about file type',()=>{
   assert.equal(AUDIO_STORE_PREFIX,'audio:');
   assert.equal(AUDIO_REMOTE_PREFIX,'remote-audio:');
-  assert.equal(isAllowedMp3Upload('a.mp3',104,'audio/mpeg'),true);
-  assert.equal(isAllowedMp3Upload('A.MP3',104,''),true);
+  assert.equal(isAllowedAudioUpload('a.mp3',104,'audio/mpeg'),true);
+  assert.equal(isAllowedAudioUpload('A.MP3',104,''),true);
   for(const [name,size,type] of [
     ['photo.jpg',20,'audio/mpeg'],['x.mp3',10,'image/jpeg'],
     ['x.mp3',10,'video/mp4'],['file.wav',10,'audio/wav'],
     ['x.mp3',0,'audio/mpeg'],['x.mp3',Infinity,'audio/mpeg'],
     ['x.mp3',-1,'audio/mpeg'],['../x.mp3',10,'audio/mpeg'],
-  ]) assert.equal(isAllowedMp3Upload(name,size,type),false);
+  ]) assert.equal(isAllowedAudioUpload(name,size,type),false);
 });
 
 test('category gate bars cross-use of gallery and audio session keys',()=>{
@@ -45,7 +45,7 @@ test('Worker isolates audio storage, idempotent recovery, and separate list',()=
   assert.match(w,/url\.pathname === '\/api\/audio\/upload\/session'/);
   assert.match(w,/url\.pathname === '\/api\/audio\/upload\/chunk'/);
   assert.match(w,/if \(!matchesAudioUploadRoute\(upload\.category, audioChunk\)\)/);
-  assert.match(w,/audioUpload && !isAllowedMp3Upload\(name, size, type\)/);
+  assert.match(w,/audioUpload && !isAllowedAudioUpload\(name, size, type\)/);
   assert.match(w,/audioUpload[\s\S]*?body\?\.folderKey == null/);
   assert.match(w,/store\.getAudioFolder\(folderKey\)/);
   assert.match(w,/await store\.registerAudioIdempotent\(record\)/);
@@ -63,7 +63,7 @@ test('the existing gallery and secondary OPFS retain their exact routing',()=>{
   const app=read('src/features/audio/AudioLibraryScreen.tsx');
   assert.match(app,/nativeAudioPickerReady \? 'SUBIR AUDIO' : 'SUBIR AUDIO \(ACTUALIZA APP\)'/);
   assert.match(app,/inputRef\.current\?\.click\(\)/);
-  assert.match(app,/uploadMp3File\(file, setProgress, fetch, currentFolderKey\)/);
+  assert.match(app,/uploadAudioFile\(file, setProgress, fetch, currentFolderKey\)/);
   assert.match(app,/fetchAudioLibrary\(\)/);
   const android=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
   assert.match(android,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
@@ -139,9 +139,9 @@ test('a late MP3 upload cannot become invisible after its AUDIO folder is delete
 test('server AUDIO-only policy enforces the exact 3 GB ceiling and gallery isolation',()=>{
   assert.equal(MAX_AUDIO_UPLOAD_BYTES,3_000_000_000);
   assert.equal(AUDIO_CHUNK_BYTES,8*1024*1024);
-  assert.equal(isAllowedMp3Upload('large.mp3',MAX_AUDIO_UPLOAD_BYTES,'audio/mpeg'),true);
-  assert.equal(isAllowedMp3Upload('large.mp3',MAX_AUDIO_UPLOAD_BYTES+1,'audio/mpeg'),false);
-  assert.equal(isAllowedMp3Upload('large.mp3',1.5,'audio/mpeg'),false);
+  assert.equal(isAllowedAudioUpload('large.mp3',MAX_AUDIO_UPLOAD_BYTES,'audio/mpeg'),true);
+  assert.equal(isAllowedAudioUpload('large.mp3',MAX_AUDIO_UPLOAD_BYTES+1,'audio/mpeg'),false);
+  assert.equal(isAllowedAudioUpload('large.mp3',1.5,'audio/mpeg'),false);
   const worker=read('worker/index.ts');
   const start=worker.indexOf("if ((url.pathname === '/api/google/upload/session' || url.pathname === '/api/audio/upload/session')");
   const end=worker.indexOf("if ((url.pathname === '/api/google/upload/chunk' || url.pathname === '/api/audio/upload/chunk')",start);
@@ -154,4 +154,17 @@ test('server AUDIO-only policy enforces the exact 3 GB ceiling and gallery isola
   assert.match(route,/chunkSize: audioUpload \? AUDIO_CHUNK_BYTES : 4 \* 1024 \* 1024/);
   assert.ok(route.indexOf('size > MAX_AUDIO_UPLOAD_BYTES')<route.indexOf('eligibleDriveUploadAccounts'),
     'oversize rejected before Google Drive OAuth or capacity lookup');
+});
+
+test('M4A server validates MIME and length; canonical MIME follows original extension',()=>{
+  for(const type of ['audio/mp4','audio/x-m4a','audio/m4a','audio/aac','','application/octet-stream'])
+    assert.equal(isAllowedAudioUpload('recording.M4A',3_000_000_000,type),true);
+  for(const type of ['video/mp4','audio/mpeg','image/jpeg'])
+    assert.equal(isAllowedAudioUpload('recording.m4a',1,type),false);
+  assert.equal(isAllowedAudioUpload('recording.m4a',3_000_000_001,'audio/mp4'),false);
+  assert.equal(code.audioMimeType('recording.M4A'),'audio/mp4');
+  assert.equal(code.audioMimeType('recording.mp3'),'audio/mpeg');
+  const worker=read('worker/index.ts');
+  assert.match(worker,/initiateDriveUpload\(accessToken, name, audioUpload \? audioMimeType\(name\) : type, size\)/);
+  assert.match(worker,/mimeType: audioUpload \? audioMimeType\(name\) : type/);
 });

@@ -21,7 +21,7 @@ export default function AudioDetailsSheet({
         <small>DETALLES</small>
         <h2>{item.name}</h2>
         <div className="mediaDetailPreview">
-          <div className="hnAudioDetailArtwork" aria-label="Archivo MP3" role="img">
+          <div className="hnAudioDetailArtwork" aria-label="Archivo de audio" role="img">
             <span aria-hidden="true">♫</span>
           </div>
         </div>

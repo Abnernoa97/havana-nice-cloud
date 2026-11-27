@@ -60,7 +60,7 @@ test('server streams authenticated MP3 by byte range, not buffered binary or gal
   assert.match(route, /driveHeaders\.set\('range', requestedRange\)/);
   assert.match(route, /driveResponse\.status !== 200 && driveResponse\.status !== 206/);
   assert.match(route, /driveResponse\.status === 416/);
-  assert.match(route, /'content-type': 'audio\/mpeg'/);
+  assert.match(route, /'content-type': audioMimeType\(audio\.name\)/);
   assert.match(route, /'cache-control': 'private, no-store, no-transform'/);
   assert.match(route, /'vary': 'Cookie'/);
   assert.match(route, /'x-content-type-options': 'nosniff'/);
