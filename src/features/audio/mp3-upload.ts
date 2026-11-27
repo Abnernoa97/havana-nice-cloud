@@ -10,8 +10,8 @@ export interface AudioItem {
   trashedAt?: string | null;
   folderKey?: string | null;
 }
-/** Explicit AUDIO-only limit: 10 decimal GB per MP3, not a shared gallery quota. */
-export const MAX_AUDIO_UPLOAD_BYTES = 10_000_000_000;
+/** Explicit AUDIO-only limit: 3 decimal GB per MP3, not a shared gallery quota. */
+export const MAX_AUDIO_UPLOAD_BYTES = 3_000_000_000;
 export const AUDIO_CHUNK_BYTES = 8 * 1024 * 1024;
 
 export function isMp3File(file: Pick<File, 'name' | 'size' | 'type'>): boolean {
@@ -43,7 +43,7 @@ export async function uploadMp3File(
   folderKey: string | null = null,
 ): Promise<AudioItem> {
   if (file.size > MAX_AUDIO_UPLOAD_BYTES) {
-    throw new Error('El límite por archivo de AUDIO es 10 GB.');
+    throw new Error('El límite por archivo de AUDIO es 3 GB.');
   }
   if (!isMp3File(file)) {
     throw new Error('Selecciona un archivo MP3 válido y que no esté vacío.');
@@ -57,7 +57,7 @@ export async function uploadMp3File(
   if (!sessionResponse.ok) {
     if (sessionResponse.status === 413) {
       const detail = await sessionResponse.json().catch(() => null) as { error?: string } | null;
-      if (detail?.error === 'audio_file_too_large') throw new Error('El límite por archivo de AUDIO es 10 GB.');
+      if (detail?.error === 'audio_file_too_large') throw new Error('El límite por archivo de AUDIO es 3 GB.');
       throw new Error('No hay espacio suficiente en una sola cuenta conectada para este MP3.');
     }
     if (sessionResponse.status === 401) throw new Error('La sesión caducó. Vuelve a entrar a HAVANA CLOUD.');

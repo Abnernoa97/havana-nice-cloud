@@ -136,8 +136,8 @@ test('a late MP3 upload cannot become invisible after its AUDIO folder is delete
 });
 
 
-test('server AUDIO-only policy enforces the exact 10 GB ceiling and gallery isolation',()=>{
-  assert.equal(MAX_AUDIO_UPLOAD_BYTES,10_000_000_000);
+test('server AUDIO-only policy enforces the exact 3 GB ceiling and gallery isolation',()=>{
+  assert.equal(MAX_AUDIO_UPLOAD_BYTES,3_000_000_000);
   assert.equal(AUDIO_CHUNK_BYTES,8*1024*1024);
   assert.equal(isAllowedMp3Upload('large.mp3',MAX_AUDIO_UPLOAD_BYTES,'audio/mpeg'),true);
   assert.equal(isAllowedMp3Upload('large.mp3',MAX_AUDIO_UPLOAD_BYTES+1,'audio/mpeg'),false);

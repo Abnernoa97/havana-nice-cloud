@@ -117,20 +117,20 @@ test('MP3 upload accepts a target AUDIO folder without changing the default root
 });
 
 
-test('AUDIO permits 10 decimal GB but not one byte more, without allocating a huge Blob',async()=>{
+test('AUDIO permits 3 decimal GB but not one byte more, without allocating a huge Blob',async()=>{
   const nominal={name:'large.mp3',type:'audio/mpeg',size:MAX_AUDIO_UPLOAD_BYTES};
-  assert.equal(MAX_AUDIO_UPLOAD_BYTES,10_000_000_000);
+  assert.equal(MAX_AUDIO_UPLOAD_BYTES,3_000_000_000);
   assert.equal(AUDIO_CHUNK_BYTES,8*1024*1024);
   assert.equal(isMp3File(nominal),true);
   assert.equal(isMp3File({...nominal,size:MAX_AUDIO_UPLOAD_BYTES+1}),false);
   assert.equal(isMp3File({...nominal,size:NaN}),false);
   assert.equal(isMp3File({...nominal,size:Infinity}),false);
   assert.equal(isMp3File({...nominal,size:1.5}),false);
-  assert.equal(formatAudioBytes(MAX_AUDIO_UPLOAD_BYTES),'10.00 GB');
+  assert.equal(formatAudioBytes(MAX_AUDIO_UPLOAD_BYTES),'3.00 GB');
   assert.equal(formatAudioBytes(1_000_000_000),'1.00 GB');
   let calls=0;
   await assert.rejects(uploadMp3File({...nominal,size:MAX_AUDIO_UPLOAD_BYTES+1},
-    ()=>{},async()=>{calls++;throw Error('should not start');}),/límite por archivo.*10 GB/);
+    ()=>{},async()=>{calls++;throw Error('should not start');}),/límite por archivo.*3 GB/);
   assert.equal(calls,0,'oversized MP3 rejected before creating a Drive session');
 
   const sent=[];
@@ -140,9 +140,9 @@ test('AUDIO permits 10 decimal GB but not one byte more, without allocating a hu
   }),/espacio suficiente en una sola cuenta/);
   assert.equal(sent.length,1);
   assert.equal(sent[0].path,'/api/audio/upload/session');
-  assert.equal(JSON.parse(sent[0].options.body).size,10_000_000_000);
+  assert.equal(JSON.parse(sent[0].options.body).size,3_000_000_000);
   await assert.rejects(uploadMp3File(nominal,()=>{},async()=>
-    json({error:'audio_file_too_large'},413)),/límite por archivo.*10 GB/);
+    json({error:'audio_file_too_large'},413)),/límite por archivo.*3 GB/);
 });
 
 test('large AUDIO chunks remain memory-bounded, independently of gallery settings',()=>{
