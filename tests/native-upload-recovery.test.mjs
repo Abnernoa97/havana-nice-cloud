@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const root='android/app/src/main/java/com/havananice/cloud/';
+test('native retry is per-file, rotates by retry count and does not discard confirmed Drive ids',()=>{
+ const worker=read(root+'UploadWorker.kt'), store=read(root+'UploadStore.kt');
+ assert.match(worker,/firstOrNull \{ it\.id !in attempted \}/);
+ assert.match(worker,/permanent && saved\.remoteId\.isNullOrBlank\(\)/);
+ assert.match(worker,/state = if \(skip\) "SKIPPED" else "QUEUED"/);
+ assert.match(store,/filter\(::isPending\)\.sortedBy \{ it\.retryCount \}/);
+ assert.match(store,/item\.state == "QUEUED" && item\.remoteId\.isNullOrBlank\(\)/);
+ assert.match(worker,/if \(isStopped\) throw CancellationException/);
+ assert.match(worker,/committed <= startOffset/);
+ assert.match(read(root+'UriChunkRequestBody.kt'),/if \(read <= 0\) throw UploadSourceUnavailable/);
+});
+test('late native registration into removed destination preserves physical file in logical trash',()=>{
+ const worker=read('worker/index.ts');
+ const start=worker.indexOf('async registerNativeMediaRecoverable(');
+ const end=worker.indexOf('/** AUDIO is strictly separate',start);
+ const method=worker.slice(start,end);
+ assert.match(method,/if \(existing\) return existing/);
+ assert.match(method,/projectTrashedMediaRecord\(record, new Date\(\).toISOString\(\), true\)/);
+ assert.doesNotMatch(method,/fetch\(|deleteMedia|deleteDrive/);
+ assert.match(worker,/const item = await store\.registerNativeMediaRecoverable\(record\)/);
+ assert.match(worker,/error: 'folder_not_found' \}, \{ status: 409 \}/);
+});

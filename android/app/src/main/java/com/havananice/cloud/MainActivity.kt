@@ -219,7 +219,8 @@ class MainActivity : ComponentActivity() {
     }
 
     fun cancelNativeUploads() {
-        WorkManager.getInstance(this).cancelUniqueWork(AppConfig.UPLOAD_WORK_NAME)
+        UploadStore.cancelQueued(this)
+        notifyWebStatus()
     }
 
     fun openNativeVideoViewer(payload: String) {

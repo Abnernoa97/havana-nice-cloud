@@ -116,6 +116,7 @@ declare global {
     HavanaNativeUploads?: {
       isAvailable(): boolean;
       supportsAudioPicker?(): boolean;
+      supportsQueueRecovery?(): boolean;
       pickFiles(folderKey: string, folderName: string): void;
       getStatus(): string;
       cancelAll?(): void;

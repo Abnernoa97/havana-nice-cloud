@@ -15,6 +15,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
@@ -49,41 +50,50 @@ class UploadWorker(
         createChannel()
         setForeground(createForegroundInfo())
 
-        try {
-            while (true) {
-                val next = UploadStore.pending(applicationContext)
-                    .firstOrNull()
-                    ?: break
-
+        val attempted = mutableSetOf<String>()
+        var consecutiveFailures = 0
+        while (!isStopped) {
+            val next = UploadStore.pending(applicationContext)
+                .firstOrNull { it.id !in attempted } ?: break
+            attempted += next.id
+            try {
                 uploadItem(next)
+                consecutiveFailures = 0
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (isStopped) return@withContext Result.retry()
+                // Read the current stored state, not the stale snapshot before upload.
+                val saved = UploadStore.pending(applicationContext).firstOrNull { it.id == next.id }
+                if (saved != null) {
+                    val permanent = generateSequence<Throwable>(error) { it.cause }
+                        .any { it is UploadSourceUnavailable || it is UploadTargetUnavailable }
+                    val skip = permanent && saved.remoteId.isNullOrBlank()
+                    UploadStore.update(applicationContext, saved.copy(
+                        state = if (skip) "SKIPPED" else "QUEUED",
+                        error = error.message ?: "La subida se interrumpió.",
+                        retryCount = (saved.retryCount + 1).coerceAtMost(1_000_000),
+                    ))
+                    consecutiveFailures = if (skip) 0 else consecutiveFailures + 1
+                }
+                notifyCurrentStatus()
+                if (error is UploadLoginRequired || consecutiveFailures >= 3) break
             }
-
-            notifyCurrentStatus(final = true)
-            Result.success()
-        } catch (error: Throwable) {
-            val next = UploadStore.pending(applicationContext).firstOrNull()
-
-            if (next != null) {
-                UploadStore.update(
-                    applicationContext,
-                    next.copy(
-                        state = "QUEUED",
-                        error = error.message ?: "La subida se interrumpió. Se reintentará.",
-                    ),
-                )
-            }
-
-            notifyCurrentStatus()
-            Result.retry()
         }
+        val drained = UploadStore.pending(applicationContext).isEmpty()
+        notifyCurrentStatus(final = drained)
+        if (drained) Result.success() else Result.retry()
     }
+
+    private class UploadTargetUnavailable : Exception("La carpeta de destino fue eliminada.")
+    private class UploadLoginRequired : Exception("Abre HAVANA NICE CLOUD e inicia sesión para continuar.")
 
     private fun uploadItem(original: QueueItem) {
         val cookie = CookieManager.getInstance().getCookie(AppConfig.BASE_URL)
-            ?: error("Abre HAVANA NICE CLOUD e inicia sesión para continuar la subida.")
+            ?: throw UploadLoginRequired()
 
         var item = original.copy(state = "UPLOADING", error = null)
-        UploadStore.update(applicationContext, item)
+        if (!UploadStore.update(applicationContext, item)) return
         notifyCurrentStatus()
 
         // If Google already confirmed the physical file in a previous attempt,
@@ -147,6 +157,7 @@ class UploadWorker(
         var uploadedFile: JSONObject? = null
 
         while (offset < item.size) {
+            if (isStopped) throw CancellationException("Subida interrumpida.")
             val length = minOf(chunkSize, item.size - offset)
             val startOffset = offset
             var lastNotification = 0L
@@ -196,6 +207,7 @@ class UploadWorker(
                     val replacementSession = response.header("Location")
                         ?.takeIf { it.isNotBlank() }
 
+                    if (committed <= startOffset) error("Google Drive no confirmó avance de la subida.")
                     offset = committed.coerceIn(0L, item.size)
                     if (replacementSession != null) {
                         sessionUrl = replacementSession
@@ -319,6 +331,7 @@ class UploadWorker(
             .put("name", item.name)
             .put("size", item.size)
             .put("type", item.mimeType)
+            .put("folderKey", item.folderKey)
 
         val request = Request.Builder()
             .url("${AppConfig.BASE_URL}/api/google/upload/native-session")
@@ -331,7 +344,10 @@ class UploadWorker(
 
         client.newCall(request).execute().use { response ->
             if (response.code == 401) {
-                error("La sesión venció. Abre HAVANA NICE CLOUD para iniciar sesión de nuevo.")
+                throw UploadLoginRequired()
+            }
+            if (response.code == 409 && response.body?.string()?.let { runCatching { JSONObject(it).optString("error") }.getOrNull() } == "folder_not_found") {
+                throw UploadTargetUnavailable()
             }
             if (!response.isSuccessful) {
                 error("No se pudo preparar la subida (HTTP ${response.code}).")
@@ -364,6 +380,7 @@ class UploadWorker(
             .build()
 
         client.newCall(request).execute().use { response ->
+            if (response.code == 401) throw UploadLoginRequired()
             if (!response.isSuccessful) {
                 error("El archivo ya está guardado; falta registrarlo en HAVANA NICE CLOUD. Se reintentará.")
             }

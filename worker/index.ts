@@ -320,6 +320,18 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return merged;
   }
 
+  /** A late native upload must not recreate a deleted album or disappear from the catalog. */
+  async registerNativeMediaRecoverable(record: MediaRecord): Promise<MediaRecord> {
+    if (record.folderKey && !await this.ctx.storage.get<FolderRecord>(FOLDER_PREFIX + record.folderKey)) {
+      const existing = await this.getMediaByRemoteId(record.accountId, record.remoteId);
+      if (existing) return existing; // Preserve a prior move, trash or restoration.
+      const recovered = projectTrashedMediaRecord(record, new Date().toISOString(), true);
+      await this.registerMedia(recovered);
+      return recovered;
+    }
+    return this.registerMediaIdempotent(record);
+  }
+
   /** AUDIO is strictly separate from the existing photo/video catalog and revisions. */
   async listAudio(): Promise<AudioRecord[]> {
     const entries = await this.ctx.storage.list<AudioRecord>({ prefix: AUDIO_STORE_PREFIX });
@@ -2752,13 +2764,6 @@ export default {
         return json({ error: 'unknown_storage_account' }, { status: 400 });
       }
 
-      if (folderKey) {
-        const folders = await store.listFolders();
-        if (!folders.some((folder) => folder.key === folderKey)) {
-          return json({ error: 'folder_not_found' }, { status: 400 });
-        }
-      }
-
       let driveMetadata: Awaited<ReturnType<typeof getDriveFileMetadata>> | null = null;
       try {
         const accessToken = await refreshGoogleAccessToken(validAccount.refreshToken, env);
@@ -2784,7 +2789,7 @@ export default {
         sha256Checksum: driveMetadata?.sha256Checksum ?? null,
       };
 
-      const item = await store.registerMediaIdempotent(record);
+      const item = await store.registerNativeMediaRecoverable(record);
       return json({ item }, { status: 201 });
     }
 
@@ -3047,6 +3052,7 @@ export default {
         name?: string;
         size?: number;
         type?: string;
+        folderKey?: string | null;
       } | null;
 
       const name = normalizeDriveUploadName(body?.name);
@@ -3058,6 +3064,10 @@ export default {
       }
 
       const store = googleStore(env);
+      const folderKey = normalizeDriveUploadFolderKey(body?.folderKey);
+      if (folderKey && !(await store.listFolders()).some(folder => folder.key === folderKey)) {
+        return json({ error: 'folder_not_found' }, { status: 409 });
+      }
       const accounts = await store.listStoredGoogleAccounts();
       const eligible = eligibleDriveUploadAccounts(accounts, size);
 

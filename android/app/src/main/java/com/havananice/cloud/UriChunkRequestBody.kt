@@ -6,6 +6,10 @@ import okhttp3.MediaType
 import okhttp3.RequestBody
 import okio.BufferedSink
 import java.io.FileInputStream
+import java.io.FileNotFoundException
+import java.io.IOException
+
+class UploadSourceUnavailable(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 class UriChunkRequestBody(
     private val context: Context,
@@ -20,7 +24,14 @@ class UriChunkRequestBody(
     override fun contentLength(): Long = length
 
     override fun writeTo(sink: BufferedSink) {
-        context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+        val descriptor = try {
+            context.contentResolver.openFileDescriptor(uri, "r")
+        } catch (error: FileNotFoundException) {
+            throw UploadSourceUnavailable("El archivo de origen ya no está disponible.", error)
+        } catch (error: SecurityException) {
+            throw UploadSourceUnavailable("Se perdió el permiso de lectura del archivo.", error)
+        } ?: throw UploadSourceUnavailable("No se pudo abrir el archivo seleccionado.")
+        descriptor.use { descriptor ->
             FileInputStream(descriptor.fileDescriptor).use { input ->
                 input.channel.position(offset)
 
@@ -35,7 +46,7 @@ class UriChunkRequestBody(
                         minOf(buffer.size.toLong(), remaining).toInt(),
                     )
 
-                    if (read <= 0) break
+                    if (read <= 0) throw UploadSourceUnavailable("El archivo de origen cambió o está incompleto.")
 
                     sink.write(buffer, 0, read)
                     sent += read
@@ -43,6 +54,6 @@ class UriChunkRequestBody(
                     onProgress(sent)
                 }
             }
-        } ?: error("No se pudo abrir el archivo seleccionado.")
+        }
     }
 }

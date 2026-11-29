@@ -26,7 +26,10 @@ class NativeUploadBridge(
     fun getStatus(): String = UploadStore.status(activity).toString()
 
     @JavascriptInterface
+    fun supportsQueueRecovery(): Boolean = true
+
+    @JavascriptInterface
     fun cancelAll() {
-        activity.cancelNativeUploads()
+        activity.runOnUiThread { activity.cancelNativeUploads() }
     }
 }

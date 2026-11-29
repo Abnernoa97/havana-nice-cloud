@@ -12,6 +12,8 @@ object UploadStore {
     private const val QUEUE = "queue"
     private const val ACTIVE_BATCH = "active_batch"
 
+    private fun isPending(item: QueueItem) = item.state == "QUEUED" || item.state == "UPLOADING"
+
     @Synchronized
     fun enqueueBatch(
         context: Context,
@@ -23,7 +25,7 @@ object UploadStore {
 
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val currentQueue = readAll(context)
-        val existing = if (currentQueue.any { it.state != "DONE" }) {
+        val existing = if (currentQueue.any(::isPending)) {
             // Keep the whole active queue, including already-finished items, so adding
             // another batch extends the same visible FIFO queue instead of resetting it.
             currentQueue.toMutableList()
@@ -72,16 +74,31 @@ object UploadStore {
 
     @Synchronized
     fun pending(context: Context): List<QueueItem> =
-        readAll(context).filter { it.state != "DONE" }
+        readAll(context).filter(::isPending).sortedBy { it.retryCount }
 
     @Synchronized
-    fun update(context: Context, updated: QueueItem) {
+    fun update(context: Context, updated: QueueItem): Boolean {
         val all = readAll(context)
         val index = all.indexOfFirst { it.id == updated.id }
-        if (index >= 0) {
-            all[index] = updated
-            writeAll(context, all)
+        if (index < 0 || !isPending(all[index])) return false
+        all[index] = updated
+        writeAll(context, all)
+        return true
+    }
+
+    @Synchronized
+    fun cancelQueued(context: Context): Int {
+        val all = readAll(context)
+        var count = 0
+        val updated = all.map { item ->
+            // Never discard a confirmed Drive file or a transfer currently in flight.
+            if (item.state == "QUEUED" && item.remoteId.isNullOrBlank()) {
+                count++
+                item.copy(state = "CANCELLED", error = "Subida pendiente cancelada.")
+            } else item
         }
+        if (count > 0) writeAll(context, updated)
+        return count
     }
 
     @Synchronized
@@ -115,28 +132,33 @@ object UploadStore {
                 .put("completed", false)
         }
 
-        val pendingIndex = queue.indexOfFirst { it.state != "DONE" }
+        val pendingIndex = queue.indexOfFirst { it.state == "UPLOADING" }.takeIf { it >= 0 }
+            ?: queue.indexOfFirst(::isPending)
         val completed = pendingIndex < 0
         val pending = if (completed) null else queue[pendingIndex]
         val totalBytes = queue.sumOf { it.size }.coerceAtLeast(1L)
         val sentBytes = queue.sumOf { it.uploadedBytes.coerceIn(0L, it.size) }
         val percent = ((sentBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
-        val current = if (completed) queue.size else pendingIndex + 1
-        val error = pending?.error
+        val done = queue.count { it.state == "DONE" }
+        val skipped = queue.count { it.state == "SKIPPED" || it.state == "CANCELLED" }
+        val current = if (completed) queue.size else (done + skipped + 1).coerceAtMost(queue.size)
+        val error = pending?.error ?: queue.lastOrNull { it.state == "SKIPPED" }?.error
 
         return JSONObject()
             .put("active", !completed)
             .put("total", queue.size)
             .put("current", current)
-            .put("percent", if (completed) 100 else percent)
-            .put("sentBytes", if (completed) totalBytes else sentBytes)
+            .put("percent", if (completed && skipped == 0) 100 else percent)
+            .put("sentBytes", sentBytes)
+            .put("skipped", skipped)
+            .put("cancelable", queue.count { it.state == "QUEUED" && it.remoteId.isNullOrBlank() })
             .put("totalBytes", totalBytes)
             .put(
                 "text",
                 if (completed) {
-                    "${queue.size} archivo${if (queue.size == 1) "" else "s"} subido${if (queue.size == 1) "" else "s"}"
+                    "$done completados${if (skipped > 0) " · $skipped omitidos o cancelados" else ""}"
                 } else {
-                    "Subiendo $current de ${queue.size} · ${percent}%"
+                    "Subiendo $current de ${queue.size} · ${percent}%${if (skipped > 0) " · $skipped omitidos o cancelados" else ""}"
                 },
             )
             .put("completed", completed)
@@ -147,7 +169,7 @@ object UploadStore {
     fun clearCompletedBatches(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val activeBatch = prefs.getString(ACTIVE_BATCH, null)
-        val kept = readAll(context).filter { it.batchId == activeBatch || it.state != "DONE" }
+        val kept = readAll(context).filter { it.batchId == activeBatch || isPending(it) }
         writeAll(context, kept)
     }
 

@@ -24,6 +24,7 @@ data class QueueItem(
     val remoteSize: Long? = null,
     val remoteMimeType: String? = null,
     val error: String? = null,
+    val retryCount: Int = 0,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -47,6 +48,7 @@ data class QueueItem(
         put("remoteSize", remoteSize)
         put("remoteMimeType", remoteMimeType)
         put("error", error)
+        put("retryCount", retryCount)
     }
 
     companion object {
@@ -72,6 +74,7 @@ data class QueueItem(
             remoteSize = if (json.has("remoteSize") && !json.isNull("remoteSize")) json.optLong("remoteSize") else null,
             remoteMimeType = json.optString("remoteMimeType").takeIf { it.isNotBlank() && it != "null" },
             error = json.optString("error").takeIf { it.isNotBlank() && it != "null" },
+            retryCount = json.optInt("retryCount", 0).coerceAtLeast(0),
         )
     }
 }
