@@ -136,7 +136,7 @@ class UploadWorker(
                     accountEmail = null,
                     accountDisplayName = null,
                     uploadedBytes = 0L,
-                    state = "QUEUED",
+                    state = "UPLOADING",
                     error = null,
                 )
                 UploadStore.update(applicationContext, item)

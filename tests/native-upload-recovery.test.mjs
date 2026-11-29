@@ -9,7 +9,8 @@ test('native retry is per-file, rotates by retry count and does not discard conf
  assert.match(worker,/permanent && saved\.remoteId\.isNullOrBlank\(\)/);
  assert.match(worker,/state = if \(skip\) "SKIPPED" else "QUEUED"/);
  assert.match(store,/filter\(::isPending\)\.sortedBy \{ it\.retryCount \}/);
- assert.match(store,/item\.state == "QUEUED" && item\.remoteId\.isNullOrBlank\(\)/);
+ assert.match(store,/item\.state == "QUEUED" && item\.remoteId\.isNullOrBlank\(\) && item\.sessionUrl\.isNullOrBlank\(\)/);
+ assert.match(worker,/uploadedBytes = 0L,\s+state = "UPLOADING",\s+error = null/);
  assert.match(worker,/if \(isStopped\) throw CancellationException/);
  assert.match(worker,/committed <= startOffset/);
  assert.match(read(root+'UriChunkRequestBody.kt'),/if \(read <= 0\) throw UploadSourceUnavailable/);

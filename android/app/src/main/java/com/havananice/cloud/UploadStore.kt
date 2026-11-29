@@ -14,6 +14,9 @@ object UploadStore {
 
     private fun isPending(item: QueueItem) = item.state == "QUEUED" || item.state == "UPLOADING"
 
+    private fun canCancelPending(item: QueueItem) =
+        item.state == "QUEUED" && item.remoteId.isNullOrBlank() && item.sessionUrl.isNullOrBlank()
+
     @Synchronized
     fun enqueueBatch(
         context: Context,
@@ -92,7 +95,7 @@ object UploadStore {
         var count = 0
         val updated = all.map { item ->
             // Never discard a confirmed Drive file or a transfer currently in flight.
-            if (item.state == "QUEUED" && item.remoteId.isNullOrBlank()) {
+            if (canCancelPending(item)) {
                 count++
                 item.copy(state = "CANCELLED", error = "Subida pendiente cancelada.")
             } else item
@@ -151,7 +154,7 @@ object UploadStore {
             .put("percent", if (completed && skipped == 0) 100 else percent)
             .put("sentBytes", sentBytes)
             .put("skipped", skipped)
-            .put("cancelable", queue.count { it.state == "QUEUED" && it.remoteId.isNullOrBlank() })
+            .put("cancelable", queue.count(::canCancelPending))
             .put("totalBytes", totalBytes)
             .put(
                 "text",
