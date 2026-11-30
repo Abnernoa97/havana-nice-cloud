@@ -11,7 +11,9 @@ import { pathToFileURL } from 'node:url';
 const root = resolve(import.meta.dirname, '..');
 const entry = readFileSync(join(root, 'src/app/main.tsx'), 'utf8');
 const paths = [...entry.matchAll(/^import '\.\.\/([^']+\.css)';$/gm)].map(m => 'src/' + m[1]);
-assert.equal(paths.length, 38, 'All CSS modules must stay in their verified order');
+assert.equal(paths.length, 39, 'Original styles plus the approved Books tab stylesheet');
+assert.equal(new Set(paths).size, paths.length, 'No duplicate bootstrap CSS');
+assert.equal(paths.indexOf('src/styles/books/tab.css'), paths.indexOf('src/styles/gallery/one-ui.css')+1, 'Books tab keeps its approved cascade slot');
 const css = paths.map(path => readFileSync(join(root, path), 'utf8')).join('\n');
 assert.doesNotMatch(css, /<\/style\s*>/i, 'Never embed closing HTML style elements in browser fixture');
 

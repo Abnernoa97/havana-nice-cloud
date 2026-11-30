@@ -85,20 +85,26 @@ jobs:
       - name: Audit canonical source folders, roots, blank files and exact duplicates
         run: node scripts/src-layout-audit.mjs
       - name: Compile PWA and Worker without deployment
+        id: compiled_pwa
         run: npm run build
       - name: Confirm Android, backend, public SW and deployment configuration unchanged since Worker 523
         run: node scripts/production-separation-audit.mjs
       - name: Enforce React 40 bundle and local-first performance budgets (NO DEPLOY)
+        if: ${{ !cancelled() && steps.compiled_pwa.outcome == 'success' }}
         run: node scripts/react-performance-budget.mjs
       - name: Chromium PWA public pages and login shell smoke (local synthetic server, NO DEPLOY)
+        if: ${{ !cancelled() && steps.compiled_pwa.outcome == 'success' }}
         run: node scripts/react-pwa-browser-smoke.mjs
       - name: Isolated real Chromium OPFS temporary-file smoke (LOCALHOST ONLY, NO DEPLOY)
+        if: ${{ !cancelled() && steps.compiled_pwa.outcome == 'success' }}
         run: node scripts/opfs-browser-qa.mjs
       - name: Chromium synthetic authorized gallery, view modes, search and viewer navigation (NO DEPLOY)
+        if: ${{ !cancelled() && steps.compiled_pwa.outcome == 'success' }}
         env:
           HNC_CAPTURE_REACT_GALLERY_SCREENSHOTS: '1'
         run: node scripts/react-gallery-browser-qa.mjs
       - name: Archive complete CSS selectors and cascade triage (NO DEPLOY)
+        if: ${{ !cancelled() && steps.compiled_pwa.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -107,6 +113,7 @@ jobs:
           node scripts/css-audit.mjs --triage-md > artifacts/css-browser-qa/css-selector-triage.md
           node -e "import('./scripts/css-audit.mjs').then(({ auditCssSources }) => { const r = auditCssSources(); console.log(JSON.stringify({ cssFiles: r.cssFileCount, sharedSelectors: r.repeatedSelectors.length, sameValueCandidates: r.repeatedSelectors.filter(x => x.sameValueProperties.length).length, differentValueCandidates: r.repeatedSelectors.filter(x => x.differingValues.length).length, sameFileOverlap: r.withinFileSelectorRepetitions.filter(x => x.repeatedProperties.length).length, exactRuleCandidates: r.exactRuleRepetitions.length, orphanClasses: r.potentialOrphans.length, missingImports: r.missingReferencedCssFiles.length, unowned: r.unownedCssFiles.length, sameValueDetails: r.repeatedSelectors.filter(x => x.sameValueProperties.length).map(x => ({ selector: x.selector, scope: x.scope, files: x.files, same: x.sameValueProperties, differing: x.differingValues })), exactRuleDetails: r.exactRuleRepetitions, sameFileOverlapDetails: r.withinFileSelectorRepetitions.filter(x => x.repeatedProperties.length).map(x => ({ file:x.file, selector:x.selector, scope:x.scope, repeated:x.repeatedProperties, different:x.differingValues })) }, null, 2)) })"
       - name: Browser-computed CSS and reduced-motion regression (synthetic data only)
+        if: ${{ !cancelled() && steps.compiled_pwa.outcome == 'success' }}
         env:
           HNC_CAPTURE_CSS_SCREENSHOTS: '1'
         run: node scripts/css-browser-qa.mjs

@@ -224,22 +224,25 @@ const harness=String.raw`(function(){
      const track=await waitFor('.hnAudioLibraryRecordButton');
      check('AUDIO initially shows the synthetic MP3',track.textContent.includes('QA-MAMBO.mp3'));
      const origin=track.getBoundingClientRect();
-     const dest=folderTile.getBoundingClientRect();
      const sx=origin.left+origin.width/2,sy=origin.top+origin.height/2;
-     const dx=dest.left+dest.width/2,dy=dest.top+dest.height/2;
      const pointer=(type,x,y)=>new PointerEvent(type,{
        bubbles:true,cancelable:true,pointerType:'touch',isPrimary:true,
        pointerId:99,button:0,buttons:type==='pointerup'?0:1,clientX:x,clientY:y,
      });
      track.dispatchEvent(pointer('pointerdown',sx,sy));
-     await sleep(410);
-     check('Long press creates AUDIO drag preview',Boolean(document.querySelector('.hnAudioDragGhost')));
+     await waitUntil(()=>track.getAttribute('aria-pressed')==='true' && document.querySelector('.hnAudioSelectionCount')?.textContent.trim()==='1','hold selects AUDIO');
+     check('Long press selects AUDIO without starting a drag',!document.querySelector('.hnAudioDragGhost'));
+     const dest=folderTile.getBoundingClientRect();
+     const dx=dest.left+dest.width/2,dy=dest.top+dest.height/2;
      track.dispatchEvent(pointer('pointermove',dx,dy));
+     await waitFor('.hnAudioDragGhost');
+     check('Moving after hold creates AUDIO drag preview',Boolean(document.querySelector('.hnAudioDragGhost')));
      await waitUntil(()=>Boolean(document.querySelector('.hnAudioFolderDropTarget')),'highlight AUDIO destination');
      check('Dragging highlights only target AUDIO folder',Boolean(document.querySelector('.hnAudioFolderDropTarget')));
      track.dispatchEvent(pointer('pointerup',dx,dy));
      await waitUntil(()=>!document.querySelector('.hnAudioLibraryRecordButton'),'audio disappears from source folder');
-     check('Source MP3 disappears immediately after successful drop',true);
+     check('Source MP3 disappears immediately after successful drop',!document.querySelector('.hnAudioLibraryRecordButton'));
+     await waitUntil(()=>!document.querySelector('.hnAudioSelectionHeader') && document.querySelector('.hnAudioLibraryNotice')?.textContent.includes('Audio movido a'),'confirmed AUDIO move clears selection');
      check('Ghost is removed after release',!document.querySelector('.hnAudioDragGhost'));
      // Outside: one clean folder tile, NO three-dot button on any cover.
      check('AUDIO root folders have no exterior three-dot controls',
@@ -501,7 +504,7 @@ try{
    const marker=dom.match(/(?:PASS|FAIL) HAVANA-CLOUD-BROWSER-GALLERY ([\s\S]*?)<\/pre>/);
    assert.ok(marker,name+': missing live test result; DOM '+dom.slice(-1600));
    const ok=marker[0].startsWith('PASS ');
-   assert.ok(ok,name+': '+marker[1].slice(0,1300));
+   assert.ok(ok,name+': '+marker[1].slice(0,6000));
    const checks=JSON.parse(marker[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&'));
    // Count every named assertion in this exact harness. Never invent a
    // larger minimum than the assertions actually executed.
