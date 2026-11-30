@@ -138,46 +138,55 @@
 
 
 
-/* Native Android background upload status */
+/* Native Android background upload status: compact, with one safe cancel action. */
 .nativeUploadBar {
   display: flex;
   align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--hn-line);
+  border-radius: 13px;
+  background: var(--hn-surface);
+  color: var(--hn-text);
+}
+.nativeUploadInfo { flex: 1; min-width: 0; }
+.nativeUploadLine {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin: 14px 0 0;
-  padding: 12px 14px;
-  border: 1px solid #2c2c2c;
-  background: #0d0d0d;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
 }
-
-.nativeUploadBar div {
-  min-width: 0;
-}
-
-.nativeUploadBar b,
-.nativeUploadBar span {
-  display: block;
-}
-
-.nativeUploadBar b {
-  font-size: 8px;
-  letter-spacing: 0.13em;
-  color: #8b8b8b;
-}
-
-.nativeUploadBar span {
+.nativeUploadLine strong { flex: none; font: inherit; font-variant-numeric: tabular-nums; }
+.nativeUploadTrack {
+  height: 3px;
   margin-top: 5px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
+  border-radius: 4px;
+  background: #dce4ea;
 }
-
-.nativeUploadBar strong {
-  flex: 0 0 auto;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 20px;
-  font-weight: 400;
+.nativeUploadTrack span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--hn-oneui-blue, #12639c);
 }
+.nativeUploadInfo small { display: block; margin-top: 4px; font-size: 10px; color: var(--hn-muted); }
+.nativeUploadCancel {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--hn-muted);
+  cursor: pointer;
+}
+.nativeUploadCancel:focus-visible { outline: 2px solid var(--hn-oneui-blue, #12639c); outline-offset: 1px; }
 
 

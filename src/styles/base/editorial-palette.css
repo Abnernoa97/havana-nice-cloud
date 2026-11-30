@@ -60,7 +60,6 @@ body,
 .mediaPreview,
 .gate input,
 .folderModal input,
-.nativeUploadBar,
 .fabMenu {
   background: var(--hn-surface) !important;
   border-color: var(--hn-line) !important;
@@ -166,9 +165,6 @@ article,
   color: var(--hn-text) !important;
 }
 
-.nativeUploadBar b {
-  color: var(--hn-muted) !important;
-}
 
 .publicBody a,
 .publicBody code,

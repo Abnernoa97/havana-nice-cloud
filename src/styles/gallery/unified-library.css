@@ -231,9 +231,7 @@ button.contentTile {
 }
 
 .minimalCloud .nativeUploadBar {
-  margin: 0 0 10px;
-  border-color: #202020;
-  background: #0a0a0a;
+  margin: 0 0 8px;
 }
 
 @media (max-width: 520px) {
