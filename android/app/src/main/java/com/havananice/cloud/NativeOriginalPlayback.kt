@@ -18,14 +18,16 @@ internal object NativeOriginalPlayback {
         val copy = inventory.playback(id,binding) ?: return null
         val connection = network.connectionIdentity()
         if (connection != null) {
-            val auth = NativeOriginalAuthorization(network,false) { network.connectionIdentity() == connection }
+            val valid = { network.connectionIdentity() == connection && network.sessionCookie() == session }
+            val auth = NativeOriginalAuthorization(network,false,valid)
+            val snapshot = inventory.reconcileRows(binding)
             try {
                 if (!auth.matchesCatalog(copy.media,binding)) {
-                    inventory.revoke(copy.media,binding)
+                    if (valid()) inventory.revokeSnapshot(snapshot.filter { it.id == id })
                     return null
                 }
             } catch (_: NativeOriginalUnauthorized) {
-                inventory.revokeAll()
+                if (valid()) inventory.revokeSnapshot(snapshot)
                 return null
             } catch (_: Exception) { return null }
         }

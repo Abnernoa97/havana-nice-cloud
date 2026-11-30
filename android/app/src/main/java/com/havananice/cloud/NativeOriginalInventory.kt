@@ -199,9 +199,22 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
     }
 
     /** Recover only the exact selection after process death, never an arbitrary lease. */
-    fun reserveOrRecover(media: NativeOriginalMedia, generation: String): Lease? = synchronized(owner) {
+    fun reserveOrRecover(media: NativeOriginalMedia, generation: String, binding: String): Lease? {
+        val observed = synchronized(owner) {
+            val db = owner.writableDatabase
+            if (generation != generation(db)) return null
+            receipt(db,media)
+        }
+        val healthy = observed?.let { saved ->
+            saved.expires > System.currentTimeMillis() &&
+                resolve(media.kind,saved.name)?.let {
+                    NativeOfflineFiles.verify(it,saved.bytes,saved.sha,media.bytes)
+                } == true
+        } == true
+        return synchronized(owner) {
         val db = owner.writableDatabase
-        if (generation != generation(db)) return@synchronized null
+        if (generation != generation(db) || receipt(db,media) != observed) return@synchronized null
+        if (healthy && observed?.binding == binding) return@synchronized null
         pruneLeases(db,System.currentTimeMillis())
         val existing = db.query("original_leases",arrayOf("ticket","deadline"),
             "id=? AND kind=? AND bytes=?",
@@ -210,20 +223,15 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
             if (it.moveToFirst()) Lease(media,it.getString(0),it.getLong(1)) else null
         }
         existing ?: reserve(media)
+        }
     }
 
-    /** Explicit catalog selection only. Caller must validate current identity.
-     * Bounded durable leases allow future workers to recover or discard work. */
-    fun reserve(media: NativeOriginalMedia): Lease? = synchronized(owner) {
+    /** Called only under the exact-receipt admission gate above.
+     * Keep the old receipt and body until an atomic verified replacement. */
+    private fun reserve(media: NativeOriginalMedia): Lease? = synchronized(owner) {
         val db = owner.writableDatabase
         val now = System.currentTimeMillis()
         pruneLeases(db, now); pruneCopies(db, now)
-        val previous = receipt(db,media)
-        // A complete existing body is never replaced merely because a second
-        // download was requested; missing/truncated bodies may be repaired.
-        if (previous != null && previous.expires > now &&
-            resolve(media.kind,previous.name)?.let { it.isFile && it.length() == previous.bytes } == true)
-            return@synchronized null
         if (android.database.DatabaseUtils.queryNumEntries(db, "original_leases") >= 8L ||
             !fits(db, media, 0)) return@synchronized null
         val lease = Lease(media, UUID.randomUUID().toString(), now + NativeOriginalPolicy.LEASE_MS)
@@ -354,16 +362,6 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
             candidate.takeIf { saved != null && saved.name == candidate.file.name && saved.binding == binding &&
                 saved.expires == candidate.expires && playbackEpoch == candidate.epoch &&
                 candidate.expires > System.currentTimeMillis() }
-        }
-    }
-
-    fun revoke(media: NativeOriginalMedia, binding: String) = synchronized(owner) {
-        val db = owner.writableDatabase
-        val saved = receipt(db,media) ?: return@synchronized
-        if (saved.binding != binding) return@synchronized
-        if (db.delete("original_copies","id=? AND session_binding=?",arrayOf(media.storageId(),binding)) == 1) {
-            playbackEpoch++
-            resolve(media.kind,saved.name)?.delete()
         }
     }
 

@@ -234,7 +234,7 @@ test('original jobs cannot be revived after cancellation and share the existing 
  assert.match(inventory,/put\("generation",UUID\.randomUUID\(\)\.toString\(\)\)/);
  assert.match(inventory,/fun cancelPending\(\)/);
  assert.match(worker,/if \(generation != store\.generation\(\)\) return@withContext Result\.failure\(\)/);
- assert.match(worker,/store\.reserveOrRecover\(media,generation\)/);
+ assert.match(worker,/store\.reserveOrRecover\(media,generation,binding\)/);
  assert.match(worker,/originals\.cancelPending\(\)/);
  assert.match(messages,/originals\.pruneExpired\(\)/);
  const port=read('src/features/offline/native-photo-port.ts'),ui=read('src/features/offline/NativeOriginalPanel.tsx'),
@@ -258,7 +258,9 @@ test('selected original playback is session-bound and never exposes a private fi
  assert.match(inventory,/put\("session_binding",binding\)/);
  assert.match(play,/inventory\.playback\(id,binding\)/);
  assert.match(play,/auth\.matchesCatalog\(copy\.media,binding\)/);
- assert.match(play,/inventory\.revoke\(copy\.media,binding\)/);
+ assert.match(play,/if \(valid\(\)\) inventory\.revokeSnapshot\(snapshot\.filter \{ it\.id == id \}\)/);
+ assert.match(play,/if \(valid\(\)\) inventory\.revokeSnapshot\(snapshot\)/);
+ assert.doesNotMatch(play,/inventory\.revokeAll\(\)/);
  assert.match(play,/pending = null/);
  assert.match(play,/copy\.expires > System\.currentTimeMillis\(\)/);
  assert.match(play,/network\.connectionIdentity\(\) == grant\.connection/);
@@ -292,4 +294,71 @@ test('original maintenance revokes only a committed snapshot after definitive ca
  assert.match(main,/originalReconnect\.stop\(\)/);
  assert.match(download,/NativeOriginalMaintenance\.ensure\(context\)/);
  assert.doesNotMatch(maintenance,/\/content|writeReserved|deleteRecursively/);
+});
+
+test('same-size corruption can be repaired without replacing a healthy current-session body',()=>{
+ const inventory=read(root+'NativeOriginalInventory.kt');
+ const body=inventory.slice(inventory.indexOf('fun reserveOrRecover'),inventory.indexOf('fun cancel(lease:'));
+ assert.match(body,/NativeOfflineFiles\.verify\(it,saved\.bytes,saved\.sha,media\.bytes\)/);
+ assert.match(body,/receipt\(db,media\) != observed/);
+ assert.match(body,/if \(healthy && observed\?\.binding == binding\) return@synchronized null/);
+ assert.doesNotMatch(body,/file\.length\(\) == previous\.bytes/);
+ assert.match(inventory,/if \(prior != null && prior\.sha != verified\.sha\) return@synchronized false/);
+});
+
+// Execute the actual embedded SQL in SQLite, not merely assert that migration
+// strings exist. Android SQLiteOpenHelper lifecycle still needs a device test.
+test('real SQLite migration preserves photo inventory and enforces original policy from versions 1 through 7',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const store=read(root+'NativePhotoStore.kt'),original=read(root+'NativeOriginalInventory.kt');
+ const section=(source,start,end)=>{
+   const a=source.indexOf(start),b=end?source.indexOf(end,a+start.length):source.length;
+   assert.ok(a>=0&&b>a,'migration section '+start);
+   return source.slice(a,b);
+ };
+ const sql=body=>[...body.matchAll(/db\.execSQL\("""([\s\S]*?)"""\.trimIndent\(\)\)|db\.execSQL\("([^"\n]*)"(?:, arrayOf\(UUID\.randomUUID\(\)\.toString\(\)\))?\)/g)]
+   .map(m=>(m[1]??m[2]).trim());
+ const stages=[
+   sql(section(store,'override fun onCreate','private fun createRepairQueue')),
+   sql(section(store,'private fun createRepairQueue','private fun createRepairPolicy')),
+   sql(section(store,'private fun createRepairPolicy','private fun addPhotoQuota')),
+   sql(section(store,'private fun addPhotoQuota','private fun createOriginalInventory')),
+   sql(section(store,'private fun createOriginalInventory','override fun onUpgrade')),
+   sql(section(original,'fun migrate(db: SQLiteDatabase)',null)),
+   [...sql(section(original,'fun migrateGuard','fun migrate(db: SQLiteDatabase)')),'DELETE FROM original_leases'],
+   sql(section(original,'fun migratePlayback','fun migrateGuard')),
+ ];
+ assert.deepEqual(stages.map(s=>s.length),[2,1,2,1,2,5,3,4]);
+ const apply=(db,stage)=>{for(const query of stage) {
+   if(query.includes('VALUES (1,?)')) db.prepare(query).run('test-generation');
+   else db.exec(query);
+ }};
+ for(let version=1;version<=7;version++){
+   const db=new DatabaseSync(':memory:');
+   try{
+     for(let i=0;i<version;i++) apply(db,stages[i]);
+     db.exec("INSERT INTO photo_copies VALUES ('p','account','key','rev','preview','image/jpeg',17,'hash','photo.file',1)");
+     if(version>=2) db.exec("INSERT INTO photo_repairs VALUES ('r','t','account','key','rev','preview',17,0,1)");
+     if(version>=3) db.exec("UPDATE photo_repair_policy SET enabled=0");
+     if(version>=4) db.exec("UPDATE photo_repair_policy SET max_photo_bytes=33554432");
+     if(version>=5) db.exec("INSERT INTO original_copies(id,kind,account_id,media_key,remote_id,revision,mime,bytes,sha256,file_name,verified_at) VALUES ('o','audio','a','k','remote','rev','audio/mpeg',10,'"+'a'.repeat(64)+"','old.audio',1)");
+     if(version>=6) {
+       db.exec("UPDATE original_copies SET expires_at=9999999999999");
+       db.exec("INSERT INTO original_leases VALUES ('lease','ticket','audio',10,9999999999999)");
+     }
+     db.exec('BEGIN');
+     for(let i=version;i<8;i++) apply(db,stages[i]);
+     db.exec('COMMIT');
+     assert.equal(db.prepare("SELECT bytes FROM photo_copies WHERE id='p'").get().bytes,17);
+     assert.equal(db.prepare('SELECT count(*) AS n FROM photo_repairs').get().n,version>=2?1:0);
+     assert.equal(db.prepare('SELECT enabled FROM photo_repair_policy').get().enabled,version>=3?0:1);
+     assert.equal(db.prepare('SELECT max_photo_bytes FROM photo_repair_policy').get().max_photo_bytes,version>=4?33554432:134217728);
+     assert.equal(db.prepare('SELECT count(*) AS n FROM original_policy').get().n,2);
+     if(version>=5) assert.equal(db.prepare("SELECT expires_at FROM original_copies WHERE id='o'").get().expires_at,0);
+     assert.throws(()=>db.exec("UPDATE original_policy SET retention_hours=96"));
+     assert.throws(()=>db.exec("UPDATE original_policy SET max_bytes=1"));
+     assert.throws(()=>db.exec("INSERT INTO original_copies(id,kind,account_id,media_key,remote_id,revision,mime,bytes,sha256,file_name,verified_at) VALUES ('invalid','audio','a','k','r','v','audio/wav',10,'"+'a'.repeat(64)+"','invalid.audio',1)"));
+     assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+   }finally{db.close();}
+ }
 });

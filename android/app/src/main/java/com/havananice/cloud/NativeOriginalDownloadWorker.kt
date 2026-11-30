@@ -80,7 +80,7 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
             if (!authorization.matchesCatalog(media,binding)) throw Changed()
             if (store.hasVerifiedCopy(media,binding)) return@withContext Result.success()
             if (isStopped || generation != store.generation()) throw Rejected()
-            val ticket = store.reserveOrRecover(media,generation) ?: throw Rejected()
+            val ticket = store.reserveOrRecover(media,generation,binding) ?: throw Rejected()
             lease = ticket
             setForeground(foreground())
             val cookie = authorization.currentSession(binding)
