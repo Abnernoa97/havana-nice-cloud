@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('native photo repair uses one durable queue, non-destructive upgrade, and bounded Wi-Fi work',()=>{
  const store=read(root+'NativePhotoStore.kt'),worker=read(root+'NativePhotoRepairWorker.kt'),network=read(root+'NativeOfflineNetwork.kt');
  assert.match(store,/if \(oldVersion == 1\) createRepairQueue\(db\)/);
- assert.match(store,/require\(oldVersion in 1\.\.5 && newVersion == 6\)/);
+ assert.match(store,/require\(oldVersion in 1\.\.6 && newVersion == 7\)/);
  assert.match(store,/createRepairPolicy\(db\)/);
  assert.doesNotMatch(store,/DROP TABLE|deleteRecursively/);
  assert.match(store,/if \(count >= 32\) return 0/);
@@ -169,7 +169,7 @@ test('native usage snapshot and capacity gate share physical and reserved counte
 
 test('original receipts extend the existing database without weakening photo rules',()=>{
  const store=read(root+'NativePhotoStore.kt'),policy=read(root+'NativeOriginalMedia.kt');
- assert.match(store,/DB_NAME, null, 6\)/);
+ assert.match(store,/DB_NAME, null, 7\)/);
  assert.match(store,/if \(oldVersion <= 3\) addPhotoQuota\(db\)/);
  const schema=store.slice(store.indexOf('private fun createOriginalInventory'),store.indexOf('override fun onUpgrade'));
  assert.match(schema,/CREATE TABLE original_copies/);
@@ -213,11 +213,34 @@ test('selected originals are authenticated using the shared Wi-Fi transport and 
  assert.match(worker,/response\.code != 200 \|\| response\.header\("Content-Range"\) != null/);
  assert.match(worker,/if \(mime != media\.mime\) throw Changed/);
  assert.match(worker,/revalidate = \{ matchesCatalog\(media,binding\) \}/);
- assert.match(worker,/workDataOf\("selection" to selection,\s*"session" to NativeOriginalSelection\.fingerprint\(session\)\)/);
+ assert.match(worker,/workDataOf\("selection" to selection,\s*"session" to NativeOriginalSelection\.fingerprint\(session\), "generation" to generation\)/);
  assert.match(worker,/any \{ !it\.state\.isFinished \}/);
  assert.match(worker,/if \(!network\.onWifi\(\)\) return@withContext Result\.retry/);
  assert.match(inventory,/fun reserveOrRecover/);
  assert.match(inventory,/NativeOfflineFiles\.verify\(file,saved\.bytes,saved\.sha,media\.bytes\)/);
  assert.match(messages,/NativeOriginalScheduler\.enqueue\(activity,selection\)/);
  assert.match(messages,/NativeOriginalScheduler\.cancel\(activity\)\s+val originalsCleared = store\.originals\.revokeAll\(\)/);
+});
+
+test('original jobs cannot be revived after cancellation and share the existing profile dispatcher',()=>{
+ const store=read(root+'NativePhotoStore.kt'),inventory=read(root+'NativeOriginalInventory.kt'),
+ worker=read(root+'NativeOriginalDownloadWorker.kt'),messages=read(root+'NativePhotoMessages.kt');
+ assert.match(store,/if \(oldVersion <= 5\) NativeOriginalInventory\.migrate\(db\)/);
+ assert.match(store,/NativeOriginalInventory\.migrateGuard\(db\)/);
+ assert.match(inventory,/CREATE TABLE original_guard/);
+ assert.match(inventory,/if \(generation != generation\(db\)\) return@synchronized null/);
+ assert.match(inventory,/put\("generation",UUID\.randomUUID\(\)\.toString\(\)\)/);
+ assert.match(inventory,/fun cancelPending\(\)/);
+ assert.match(worker,/if \(generation != store\.generation\(\)\) return@withContext Result\.failure\(\)/);
+ assert.match(worker,/store\.reserveOrRecover\(media,generation\)/);
+ assert.match(worker,/originals\.cancelPending\(\)/);
+ assert.match(messages,/originals\.pruneExpired\(\)/);
+ const port=read('src/features/offline/native-photo-port.ts'),ui=read('src/features/offline/NativeOriginalPanel.tsx'),
+ profile=read('src/features/offline/OfflineProfileSection.tsx');
+ assert.match(port,/send\(\{op:'original-download',selection\},10000\)/);
+ assert.match(port,/send\(\{op:'original-configure',kind,quota,hours\},5000\)/);
+ assert.match(ui,/if \(!supported\) return null/);
+ assert.match(ui,/setJob\(\{job:id,state:'ENQUEUED'\}\)/);
+ assert.match(profile,/offlinePrefs\?\.enabled && nativeQuota !== null/);
+ assert.doesNotMatch(ui,/localStorage|indexedDB|HavanaNativePhotos\.onmessage|new Audio\(/);
 });

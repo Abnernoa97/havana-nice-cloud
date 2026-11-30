@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 // Keep the main gallery and photo-first offline engine lightweight.
 const OfflineVideoProfilePilot = lazy(() => import('./OfflineVideoProfilePilot'));
 const OfflineRetentionAuditPanel = lazy(() => import('./OfflineRetentionAuditPanel'));
+const NativeOriginalPanel = lazy(() => import('./NativeOriginalPanel'));
 import type { NativePhotoUsage } from './native-photo-port';
 import type { MediaRecord } from '../../services/media-types';
 import type { OfflineProgress, OfflineSettings, OfflineSyncProgress } from './engine';
@@ -175,6 +176,9 @@ export default function OfflineProfileSection({
                         {offlinePrefs?.enabled ? 'DESACTIVAR Y BORRAR COPIAS' : 'ACTIVAR BIBLIOTECA OFFLINE'}
                       </button>
                     </div>
+                    {offlinePrefs?.enabled && nativeQuota !== null && <Suspense fallback={null}>
+                      <NativeOriginalPanel mediaItems={mediaItems} />
+                    </Suspense>}
                     {offlinePrefs?.enabled && <Suspense fallback={null}>
                       <OfflineRetentionAuditPanel mediaItems={mediaItems} />
                     </Suspense>}

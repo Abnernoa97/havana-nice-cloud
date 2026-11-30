@@ -8,6 +8,7 @@ export interface AudioItem {
   uploadedAt: string;
   accountId?: string;
   accountEmail?: string;
+  sha256Checksum?: string | null;
   trashedAt?: string | null;
   folderKey?: string | null;
 }

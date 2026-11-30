@@ -1,6 +1,6 @@
 import { browserLocalCachePorts, type LocalPhotoKind, type LocalPhotoRecord } from './cache';
 import { limitedImageBlob } from './engine';
-type Reply = { id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean };
+type Reply = { id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
 let active = false;
@@ -126,4 +126,48 @@ export async function setNativePhotoQuota(quota: number): Promise<NativePhotoUsa
   const usage = parseQuota(reply);
   if (!usage) throw Error('native_photo_quota_failed');
   return usage;
+}
+
+/** One message dispatcher also owns selected originals. No competing onmessage. */
+export type OriginalKind = 'video' | 'audio';
+export type OriginalSelection = {
+  kind: OriginalKind; accountId: string; key: string; remoteId: string; name: string;
+  size: number; mimeType: string; uploadedAt: string; driveModifiedAt?: string | null;
+  sha256Checksum?: string | null;
+};
+export const ORIGINAL_QUOTAS = [512 * 1024 ** 2, 2 * 1024 ** 3, 5 * 1024 ** 3];
+export const ORIGINAL_HOURS = [24, 48, 72];
+export type OriginalUsage = {quota: number; used: number; reserved: number; hours: number};
+function originalUsage(reply: Reply | null): OriginalUsage | null {
+  if (!reply?.ok || !ORIGINAL_QUOTAS.includes(reply.quota ?? 0) ||
+      !ORIGINAL_HOURS.includes(reply.hours ?? 0) ||
+      !Number.isSafeInteger(reply.used) || !Number.isSafeInteger(reply.reserved) ||
+      reply.used! < 0 || reply.reserved! < 0) return null;
+  return {quota:reply.quota!,used:reply.used!,reserved:reply.reserved!,hours:reply.hours!};
+}
+export async function readOriginalUsage(kind: OriginalKind): Promise<OriginalUsage | null> {
+  if (!bridge() || blocked) return null;
+  return originalUsage(await send({op:'original-read',kind},2500));
+}
+export async function configureOriginal(kind: OriginalKind, quota: number, hours: number): Promise<OriginalUsage> {
+  if (blocked || !ORIGINAL_QUOTAS.includes(quota) || !ORIGINAL_HOURS.includes(hours)) throw Error('original_config_invalid');
+  const usage = originalUsage(await send({op:'original-configure',kind,quota,hours},5000));
+  if (!usage || usage.quota !== quota || usage.hours !== hours) throw Error('original_config_unconfirmed');
+  return usage;
+}
+export async function queueOriginal(selection: OriginalSelection): Promise<string> {
+  if (blocked || !bridge()) throw Error('original_unavailable');
+  const reply = await send({op:'original-download',selection},10000);
+  if (!reply?.ok || !reply.job) throw Error('original_queue_unconfirmed');
+  return reply.job;
+}
+export type OriginalJob = {job: string | null; state: string};
+export async function originalStatus(job?: string): Promise<OriginalJob | null> {
+  if (blocked || !bridge()) return null;
+  const reply = await send({op:'original-status',job},5000);
+  if (!reply?.ok || !reply.state || !['IDLE','ENQUEUED','RUNNING','BLOCKED','SUCCEEDED','FAILED','CANCELLED'].includes(reply.state)) return null;
+  return {job:reply.job ?? null,state:reply.state};
+}
+export async function cancelOriginal(): Promise<void> {
+  if (!(await send({op:'original-cancel'},5000))?.ok) throw Error('original_cancel_unconfirmed');
 }

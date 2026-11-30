@@ -33,12 +33,8 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     runCatching { reply.postMessage(result.put("id", id).toString()) }
                 }
             }
-            if (op == "original-download") {
+            if (op in setOf("original-download","original-read","original-configure","original-status","original-cancel")) {
                 if (blocked || busy) {
-                    respond(JSONObject().put("ok", false)); return@addWebMessageListener
-                }
-                val selection = request.optJSONObject("selection")?.toString()
-                if (selection == null) {
                     respond(JSONObject().put("ok", false)); return@addWebMessageListener
                 }
                 busy = true
@@ -46,9 +42,35 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 executor.execute {
                     val result = runCatching {
                         check(!closed && !blocked && generation == epoch)
-                        val job = NativeOriginalScheduler.enqueue(activity,selection)
-                        if (job == null) JSONObject().put("ok",false)
-                        else JSONObject().put("ok",true).put("job",job)
+                        val originals = NativePhotoStore.get(activity).originals
+                        when (op) {
+                            "original-download" -> {
+                                val selection = request.optJSONObject("selection")?.toString()
+                                    ?: error("selection_missing")
+                                val job = NativeOriginalScheduler.enqueue(activity,selection)
+                                if (job == null) JSONObject().put("ok",false)
+                                else JSONObject().put("ok",true).put("job",job)
+                            }
+                            "original-status" -> {
+                                val job = request.optString("job").takeIf { it.isNotBlank() }
+                                val (id,state) = NativeOriginalScheduler.status(activity,job)
+                                JSONObject().put("ok",true).put("job",id ?: JSONObject.NULL).put("state",state)
+                            }
+                            "original-cancel" -> {
+                                NativeOriginalScheduler.cancel(activity)
+                                JSONObject().put("ok",true)
+                            }
+                            else -> {
+                                val kind = NativeOriginalSelection.kind(request.optString("kind"))
+                                    ?: error("kind_invalid")
+                                if (op == "original-configure") originals.configure(kind,
+                                    request.optLong("quota",-1),request.optInt("hours",-1))
+                                originals.pruneExpired()
+                                val usage = originals.usage(kind)
+                                JSONObject().put("ok",true).put("quota",usage.quota).put("used",usage.used)
+                                    .put("reserved",usage.reserved).put("hours",usage.hours)
+                            }
+                        }
                     }.getOrElse { JSONObject().put("ok",false) }
                     activity.runOnUiThread {
                         busy = false
@@ -158,7 +180,13 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
     }
 
     fun ensureRepairs() {
-        executor.execute { runCatching { NativePhotoRepairScheduler.ensureRunning(activity) } }
+        executor.execute {
+            runCatching { NativePhotoRepairScheduler.ensureRunning(activity) }
+            runCatching {
+                if (activity.getDatabasePath(NativePhotoStore.DB_NAME).exists())
+                    NativePhotoStore.get(activity).originals.pruneExpired()
+            }
+        }
     }
 
     fun invalidatePage() { generation++ }

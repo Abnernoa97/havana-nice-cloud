@@ -140,8 +140,9 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
     }
 
     /** Recover only the exact selection after process death, never an arbitrary lease. */
-    fun reserveOrRecover(media: NativeOriginalMedia): Lease? = synchronized(owner) {
+    fun reserveOrRecover(media: NativeOriginalMedia, generation: String): Lease? = synchronized(owner) {
         val db = owner.writableDatabase
+        if (generation != generation(db)) return@synchronized null
         pruneLeases(db,System.currentTimeMillis())
         val existing = db.query("original_leases",arrayOf("ticket","deadline"),
             "id=? AND kind=? AND bytes=?",
@@ -239,14 +240,39 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
             }
         }
     }
+    private fun generation(db: SQLiteDatabase): String =
+        db.query("original_guard",arrayOf("generation"),"id=1",null,null,null,null).use {
+            check(it.moveToFirst()); it.getString(0)
+        }
+
+    fun generation(): String = synchronized(owner) { generation(owner.readableDatabase) }
+
+    private fun invalidatePending(db: SQLiteDatabase) {
+        active?.cancelled = true
+        check(db.update("original_guard",ContentValues().apply {
+            put("generation",UUID.randomUUID().toString())
+        },"id=1",null) == 1)
+        db.delete("original_leases", null, null)
+    }
+
+    /** Cancel transfers without deleting saved originals. Durable generation
+     * prevents even a queued pre-reservation worker from resurrecting a job. */
+    fun cancelPending() = synchronized(owner) {
+        val db = owner.writableDatabase
+        db.beginTransaction()
+        try {
+            invalidatePending(db)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
     /** Revoke only original copies. Caller must invoke this on confirmed logout;
      * any active writer is invalidated before its receipt can be committed. */
     fun revokeAll(): Boolean = synchronized(owner) {
         val db = owner.writableDatabase
-        active?.cancelled = true
         db.beginTransaction()
         try {
-            db.delete("original_leases", null, null)
+            invalidatePending(db)
             db.delete("original_copies", null, null)
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
@@ -262,6 +288,12 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         ok
     }
     companion object {
+        fun migrateGuard(db: SQLiteDatabase) {
+            db.execSQL("CREATE TABLE original_guard(id INTEGER PRIMARY KEY CHECK(id=1),generation TEXT NOT NULL)")
+            db.execSQL("INSERT INTO original_guard(id,generation) VALUES (1,?)", arrayOf(UUID.randomUUID().toString()))
+            // v6 was an unpublished candidate: stale leases cannot authorize v7.
+            db.delete("original_leases", null, null)
+        }
         fun migrate(db: SQLiteDatabase) {
             db.execSQL("ALTER TABLE original_copies ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0")
             db.execSQL("""

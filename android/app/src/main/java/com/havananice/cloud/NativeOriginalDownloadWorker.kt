@@ -111,11 +111,14 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
             return@withContext Result.failure()
         if (!network.onWifi()) return@withContext Result.retry()
         val store = NativePhotoStore.get(applicationContext).originals
+        val generation = inputData.getString("generation").orEmpty()
+        if (generation != store.generation()) return@withContext Result.failure()
         var lease: NativeOriginalInventory.Lease? = null
         try {
             if (!matchesCatalog(media,binding)) throw Changed()
             if (store.hasVerifiedCopy(media)) return@withContext Result.success()
-            val ticket = store.reserveOrRecover(media) ?: throw Rejected()
+            if (isStopped || generation != store.generation()) throw Rejected()
+            val ticket = store.reserveOrRecover(media,generation) ?: throw Rejected()
             lease = ticket
             setForeground(foreground())
             val cookie = currentSession(binding)
@@ -180,9 +183,10 @@ internal object NativeOriginalScheduler {
         val session = network.sessionCookie() ?: return null
         val manager = WorkManager.getInstance(context)
         if (manager.getWorkInfosForUniqueWork(NAME).get(3,TimeUnit.SECONDS).any { !it.state.isFinished }) return null
+        val generation = NativePhotoStore.get(context).originals.generation()
         val work = OneTimeWorkRequestBuilder<NativeOriginalDownloadWorker>()
             .setInputData(workDataOf("selection" to selection,
-                "session" to NativeOriginalSelection.fingerprint(session)))
+                "session" to NativeOriginalSelection.fingerprint(session), "generation" to generation))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
                 .setRequiresStorageNotLow(true).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build()
@@ -190,7 +194,16 @@ internal object NativeOriginalScheduler {
         return work.id.toString()
     }
 
+    fun status(context: Context, job: String?): Pair<String?,String> {
+        val jobs = WorkManager.getInstance(context).getWorkInfosForUniqueWork(NAME).get(3,TimeUnit.SECONDS)
+        val info = if (job == null) jobs.firstOrNull { !it.state.isFinished }
+            else jobs.firstOrNull { it.id.toString() == job }
+        return info?.let { it.id.toString() to it.state.name } ?: (null to "IDLE")
+    }
+
+    @Synchronized
     fun cancel(context: Context) {
+        NativePhotoStore.get(context).originals.cancelPending()
         WorkManager.getInstance(context).cancelUniqueWork(NAME)
     }
 }
