@@ -5,7 +5,6 @@ import { canAutoSyncOnWifi, offlineSettings, readOfflineCopyInventory,
   offlineProgressFromInventory, pruneOfflineFiles, runOfflinePhotoSync } from './engine';
 import { canSkipPreparedAutoPhotoSync } from './guard';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
-import { prepareNativePhotoLibrary } from './native-photo-preparation';
 
 /** One Offline photo preparation coordinator. The existing offline engine
  * remains the only writer/pruner; no second cache, database or Drive sync.
@@ -89,8 +88,6 @@ export async function runPhotoSync(
       // Later catalog reads or edits invalidate this precise authorization.
       // A long-running download must not prune against a superseded snapshot.
       const syncCatalogVersion = privateDataReadVersionRef.current;
-      const isCurrentSyncCatalog = () =>
-        !controller.signal.aborted && privateDataReadVersionRef.current === syncCatalogVersion;
       // An automatic Drive scan may begin during the awaited authenticated
       // catalog read. Never start bulk local preparation against that moving
       // catalog. The next idle foreground attempt will try again.
@@ -111,23 +108,19 @@ export async function runPhotoSync(
           verifiedPreflight = {settings, inventory};
           if (canSkipPreparedAutoPhotoSync(offlineProgressFromInventory(liveItems, settings, inventory))) {
             recordDiagnosticAction('offlineAutoSyncSkippedReady');
-            // Browser completion is not proof that native storage is ready.
-            await prepareNativePhotoLibrary(liveItems,settings,inventory,isCurrentSyncCatalog);
             return;
           }
         } catch { verifiedPreflight = undefined; }
         if (controller.signal.aborted) return;
       }
       const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal, verifiedPreflight);
+      const isCurrentSyncCatalog = () =>
+        !controller.signal.aborted && privateDataReadVersionRef.current === syncCatalogVersion;
       // Only a fully downloaded and still-current catalog may complete the
       // existing cleanup. Its successful end writes the sync timestamp once.
       const finalized = result.completed && result.errors === 0 && isCurrentSyncCatalog()
         ? await pruneOfflineFiles(liveItems, isCurrentSyncCatalog)
         : false;
-      if (isCurrentSyncCatalog()) {
-        // Use the same verified browser receipts; no second network download.
-        await prepareNativePhotoLibrary(liveItems,undefined,undefined,isCurrentSyncCatalog);
-      }
       if (controller.signal.aborted) {
         setOfflineNote('Sincronización pausada. Se conservan las fotos preparadas.');
       } else if (result.completed && result.errors === 0 && !finalized) {

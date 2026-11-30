@@ -19,15 +19,6 @@ class NativeUploadBridge(
     fun supportsNativePhotoRepair(): Boolean = true
 
     @JavascriptInterface
-    fun supportsNativePhotoPreparation(): Boolean = activity.isTrustedNativePage()
-
-    /** Use Android's validated, unmetered Wi-Fi policy, not WebView's often
-     * absent navigator.connection.type. No IO or network request here. */
-    @JavascriptInterface
-    fun isOfflineWifiAvailable(): Boolean = activity.isTrustedNativePage() &&
-        runCatching { NativeOfflineNetwork(activity.applicationContext).onWifi() }.getOrDefault(false)
-
-    @JavascriptInterface
     fun pickAudioFiles(folderKey: String, folderName: String) {
         activity.runOnUiThread {
             activity.openNativeAudioPicker(folderKey.takeIf { it.isNotBlank() }, folderName.ifBlank { "AUDIO" })

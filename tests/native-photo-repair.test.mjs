@@ -373,26 +373,3 @@ test('optional reconnect observer never accesses Activity context during constru
  assert.match(start,/onFailure \{ VideoDiagnostics\.recordThrowable/);
  assert.match(maintenance,/runCatching \{ NativeOriginalMaintenance\.reconnect\(app\) \}/);
 });
-
-test('Smart Offline Sync uses Android Wi-Fi and prepares native photos even when the browser cache is already complete',()=>{
- const engine=read('src/features/offline/engine.ts'),bridge=read(root+'NativeUploadBridge.kt'),
- flow=read('src/features/offline/runPhotoSync.ts'),prep=read('src/features/offline/native-photo-preparation.ts'),
- port=read('src/features/offline/native-photo-port.ts'),messages=read(root+'NativePhotoMessages.kt');
- assert.match(engine,/return native\.isOfflineWifiAvailable\(\) === true/);
- assert.match(bridge,/activity\.isTrustedNativePage\(\) &&\s+runCatching \{ NativeOfflineNetwork\(activity\.applicationContext\)\.onWifi\(\)/);
- assert.match(flow,/recordDiagnosticAction\('offlineAutoSyncSkippedReady'\);\s*\/\/[^\n]*\n\s*await prepareNativePhotoLibrary/);
- assert.match(flow,/await prepareNativePhotoLibrary\(liveItems,undefined,undefined,isCurrentSyncCatalog\)/);
- assert.match(prep,/isPreparedOfflineReceipt\(item,kind,row,inventory\.cachedUrls,location\.href\)/);
- assert.match(prep,/imported<64/);
- assert.match(prep,/missingNativePhotos\(batch,current\)/);
- assert.match(prep,/browserLocalCachePorts\.matchPhoto\(row\.url\)/);
- assert.doesNotMatch(prep,/\bfetch\(|\.delete\(|indexedDB/);
- assert.match(messages,/op == "photo-sync-start"/);
- assert.match(messages,/AppConfig\.BASE_URL\+"\/api\/auth\/status"/);
- assert.match(messages,/check\(JSONObject\(data\)\.optBoolean\("authenticated"\)\)/);
- assert.match(messages,/network\.sessionCookie\(\) == cookie/);
- assert.match(messages,/if \(generation == epoch && !closed && !clearing/);
- assert.match(messages,/if \(op == "photo-sync-start" && result\.optBoolean\("ok"\)\) \{\s*blocked = false/);
- assert.match(port,/if \(version!==epoch \|\| !current\(\)\) return null/);
- assert.match(port,/if \(usage\) \{ blocked = false; repairsPaused = !autoWifi; \}/);
-});

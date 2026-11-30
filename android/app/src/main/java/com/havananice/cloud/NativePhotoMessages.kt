@@ -33,75 +33,6 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     runCatching { reply.postMessage(result.put("id", id).toString()) }
                 }
             }
-            if (op == "photo-sync-start" || op == "photo-sync-missing") {
-                // Explicit sync may reopen a completed clear barrier, but only
-                // after fresh server authorization and never while clearing.
-                if (clearing || busy || (blocked && op != "photo-sync-start")) {
-                    respond(JSONObject().put("ok",false).put("busy",busy && !clearing))
-                    return@addWebMessageListener
-                }
-                busy = true
-                val epoch = generation
-                executor.execute {
-                    val result = runCatching {
-                        check(!closed && generation == epoch)
-                        val store = NativePhotoStore.get(activity)
-                        if (op == "photo-sync-start") {
-                            val network = NativeOfflineNetwork(activity)
-                            val cookie = network.sessionCookie() ?: error("session_missing")
-                            val connection = network.connectionIdentity() ?: error("network_unavailable")
-                            network.client(15,false).newCall(network.request(AppConfig.BASE_URL+"/api/auth/status",cookie).build())
-                                .execute().use { response ->
-                                    check(response.code == 200)
-                                    val body = response.body ?: error("auth_missing")
-                                    val data = body.byteStream().use { input ->
-                                        val out = java.io.ByteArrayOutputStream()
-                                        val buffer = ByteArray(1024)
-                                        while (true) {
-                                            val n = input.read(buffer)
-                                            if (n < 0) break
-                                            check(n > 0 && out.size()+n <= 8192)
-                                            out.write(buffer,0,n)
-                                        }
-                                        out.toString("UTF-8")
-                                    }
-                                    check(JSONObject(data).optBoolean("authenticated"))
-                                }
-                            check(generation == epoch && !closed &&
-                                network.connectionIdentity() == connection && network.sessionCookie() == cookie)
-                            store.setRepairsEnabled(request.optBoolean("autoWifi",false))
-                            val usage = store.photoUsage()
-                            JSONObject().put("ok",true).put("quota",usage.quota)
-                                .put("used",usage.used).put("reserved",usage.reserved)
-                        } else {
-                            check(!blocked)
-                            val candidates = request.getJSONArray("items")
-                            check(candidates.length() in 1..32)
-                            val missing = org.json.JSONArray()
-                            for (index in 0 until candidates.length()) {
-                                val row = candidates.getJSONObject(index)
-                                val identity = NativePhotoIdentity(row.optString("accountId"),row.optString("key"),
-                                    row.optString("revision"),row.optString("kind"))
-                                val bytes = row.optLong("bytes",-1)
-                                check(identity.valid() && bytes in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES)
-                                if (store.needsRepair(identity,bytes)) missing.put(index)
-                            }
-                            JSONObject().put("ok",true).put("items",missing)
-                        }
-                    }.getOrElse { JSONObject().put("ok",false) }
-                    activity.runOnUiThread {
-                        busy = false
-                        if (generation == epoch && !closed && !clearing && activity.isTrustedNativePage()) {
-                            if (op == "photo-sync-start" && result.optBoolean("ok")) {
-                                blocked = false
-                                repairsPaused = !request.optBoolean("autoWifi",false)
-                            }
-                            respond(result)
-                        }
-                    }
-                }
-                return@addWebMessageListener
-            }
             if (op in setOf("original-download","original-read","original-configure","original-status","original-cancel","original-list","original-play")) {
                 if (blocked || busy) {
                     respond(JSONObject().put("ok", false)); return@addWebMessageListener
@@ -231,7 +162,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
             }
             if (busy || blocked || op !in setOf("read", "import", "repair") ||
                 (op == "repair" && repairsPaused)) {
-                respond(JSONObject().put("ok", false).put("busy",busy && !blocked))
+                respond(JSONObject().put("ok", false))
                 return@addWebMessageListener
             }
             val identity = NativePhotoIdentity(request.optString("accountId"), request.optString("key"),

@@ -16,11 +16,9 @@ import java.util.concurrent.TimeUnit
  * Clients never follow redirects, persist credentials, or use cellular fallback. */
 internal class NativeOfflineNetwork(context: Context) {
     private val app = context.applicationContext
-    private val base by lazy {
-        OkHttpClient.Builder()
-            .followRedirects(false).followSslRedirects(false)
-            .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
-    }
+    private val base = OkHttpClient.Builder()
+        .followRedirects(false).followSslRedirects(false)
+        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
 
     private fun validatedNetwork(): Network? {
         val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
