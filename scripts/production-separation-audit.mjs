@@ -24,11 +24,12 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-11-30 G phase 2: reviewed DNS interface fix and bounded orphan reclamation
 // (b28110fe, APK #71). Only these four native blobs change; every other
 // protected path and behavioral assertion remains identical.
+// G phase 3: persisted Wi-Fi stop barrier, non-destructive SQLite v3 migration.
 const expected={
   "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "7067733512f4a3fb777e4f3ce6a2dce1ec79bb20",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "8304e4f08073d1a8ea13a5f947c75a3813543ba3",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "508b3e967d875bff4def5777dabb120167ebe9ec",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "590694ceb924919382f10508da7eb3d25b1ba108",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "22a3418e819d3b392da78d5d04877b01aded4922",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "bd8be604c828b24633f7d38322bf646c62f8899d",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "d8c16ab357242273391d42d19f9d97aa875d3d77",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "23e8c6cbea0599ca9599025c69bf119d5cbe6277",
   "android/app/src/main/java/com/havananice/cloud/NativeUrlPolicy.kt": "d8ffacb1219da2fca706db7f50b0c55d7db72531",

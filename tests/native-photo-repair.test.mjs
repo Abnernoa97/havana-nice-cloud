@@ -5,7 +5,9 @@ const root='android/app/src/main/java/com/havananice/cloud/';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('native photo repair uses one durable queue, non-destructive upgrade, and bounded Wi-Fi work',()=>{
  const store=read(root+'NativePhotoStore.kt'),worker=read(root+'NativePhotoRepairWorker.kt');
- assert.match(store,/if \(oldVersion == 1 && newVersion == 2\) createRepairQueue\(db\)/);
+ assert.match(store,/if \(oldVersion == 1\) createRepairQueue\(db\)/);
+ assert.match(store,/require\(oldVersion in 1\.\.2 && newVersion == 3\)/);
+ assert.match(store,/createRepairPolicy\(db\)/);
  assert.doesNotMatch(store,/DROP TABLE|deleteRecursively/);
  assert.match(store,/if \(count >= 32\) return 0/);
  assert.match(store,/SQLiteDatabase\.CONFLICT_IGNORE/);
@@ -59,4 +61,17 @@ test('storage pressure reclaims only aged, unreferenced pilot files after invent
  assert.match(files,/file\.name in referenced/);
  assert.match(files,/Files\.isSymbolicLink/);
  assert.match(files,/modified > now - ORPHAN_GRACE_MS/);
+});
+
+test('Wi-Fi disable is durable and invalidates outstanding repair tickets atomically',()=>{
+ const store=read(root+'NativePhotoStore.kt'),messages=read(root+'NativePhotoMessages.kt');
+ assert.match(store,/CREATE TABLE photo_repair_policy/);
+ const setting=store.slice(store.indexOf('fun setRepairsEnabled'),store.indexOf('private data class Receipt'));
+ assert.ok(setting.indexOf('db.beginTransaction()')<setting.indexOf('db.update("photo_repair_policy"'));
+ assert.ok(setting.indexOf('db.delete("photo_repairs"')<setting.indexOf('db.setTransactionSuccessful()'));
+ assert.match(setting,/if \(!enabled\) db.delete/);
+ assert.match(store,/if \(!repairsEnabled\(db\)\) return 0/);
+ assert.match(store,/if \(!repairsEnabled\(db\)\) return emptyList\(\)/);
+ assert.match(store,/if \(!repairsEnabled\(readableDatabase\)\) return false/);
+ assert.ok(messages.indexOf('setRepairsEnabled(enabled)')<messages.indexOf('if (!enabled) NativePhotoRepairScheduler.cancel'));
 });

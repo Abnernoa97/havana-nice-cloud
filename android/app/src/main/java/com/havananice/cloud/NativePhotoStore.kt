@@ -14,7 +14,7 @@ import java.io.InputStream
  * Never reads or deletes WebView Cache Storage, IDB, or Media3.
  */
 internal class NativePhotoStore private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 2) {
+    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 3) {
     private val root = File(context.applicationContext.filesDir, "hn_native_photo_copies_v1")
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -34,6 +34,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         """.trimIndent())
         db.execSQL("CREATE INDEX photo_identity ON photo_copies(account_id,media_key,kind)")
         createRepairQueue(db)
+        createRepairPolicy(db)
     }
 
     private fun createRepairQueue(db: SQLiteDatabase) {
@@ -52,9 +53,42 @@ internal class NativePhotoStore private constructor(context: Context) :
         """.trimIndent())
     }
 
+    private fun createRepairPolicy(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE photo_repair_policy (id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))")
+        // Preserve v2 behavior; new jobs still require an authenticated web opt-in.
+        db.execSQL("INSERT INTO photo_repair_policy (id,enabled) VALUES (1,1)")
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion == 1 && newVersion == 2) createRepairQueue(db)
-        else error("Missing native photo inventory migration $oldVersion -> $newVersion")
+        require(oldVersion in 1..2 && newVersion == 3) {
+            "Missing native photo inventory migration $oldVersion -> $newVersion"
+        }
+        if (oldVersion == 1) createRepairQueue(db)
+        createRepairPolicy(db)
+    }
+
+    private fun repairsEnabled(db: SQLiteDatabase): Boolean =
+        db.query("photo_repair_policy", arrayOf("enabled"), "id=1", null,
+            null, null, null).use { it.moveToFirst() && it.getInt(0) == 1 }
+
+    /** Persist the native stop barrier before acknowledging the web setting.
+     * Disable and invalidate all tickets in one SQLite transaction.
+     * No photo receipts or source files are affected.
+     */
+    @Synchronized
+    fun setRepairsEnabled(enabled: Boolean) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val updated = db.update("photo_repair_policy",
+                ContentValues().apply { put("enabled", if (enabled) 1 else 0) },
+                "id=1", null)
+            check(updated == 1)
+            if (!enabled) db.delete("photo_repairs", null, null)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     private data class Receipt(val fileName: String, val mime: String, val bytes: Long, val sha: String)
@@ -162,6 +196,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         if (!identity.valid() || bytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES) return 0
         if (openVerified(identity)?.use { true } == true || !canFit(bytes)) return 0
         val db = writableDatabase
+        if (!repairsEnabled(db)) return 0
         val count = android.database.DatabaseUtils.queryNumEntries(db, "photo_repairs")
         if (count >= 32) return 0
         val values = ContentValues().apply {
@@ -179,13 +214,17 @@ internal class NativePhotoStore private constructor(context: Context) :
     }
 
     @Synchronized
-    fun pendingRepairs(): List<Repair> = readableDatabase.query("photo_repairs",
+    fun pendingRepairs(): List<Repair> {
+        val db = readableDatabase
+        if (!repairsEnabled(db)) return emptyList()
+        return db.query("photo_repairs",
         arrayOf("account_id","media_key","revision","kind","bytes","ticket","attempts"),
         null,null,null,null,"created_at ASC","8").use { cursor ->
         buildList {
             while (cursor.moveToNext()) add(Repair(
                 NativePhotoIdentity(cursor.getString(0),cursor.getString(1),cursor.getString(2),cursor.getString(3)),
                 cursor.getLong(4),cursor.getString(5),cursor.getInt(6)))
+        }
         }
     }
 
@@ -215,6 +254,7 @@ internal class NativePhotoStore private constructor(context: Context) :
      */
     @Synchronized
     fun completeRepair(job: Repair, mime: String, data: ByteArray): Boolean {
+        if (!repairsEnabled(readableDatabase)) return false
         if (!hasRepair(job) || data.size.toLong() != job.bytes) return false
         val ok = java.io.ByteArrayInputStream(data).use {
             importVerified(job.identity, mime, job.bytes, NativePhotoFiles.sha256(data), it)

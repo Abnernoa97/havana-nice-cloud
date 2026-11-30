@@ -38,11 +38,8 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 repairsPaused = !enabled
                 executor.execute {
                     val ok = runCatching {
-                        if (!enabled) {
-                            if (activity.getDatabasePath(NativePhotoStore.DB_NAME).exists())
-                                NativePhotoStore.get(activity).pauseRepairs()
-                            NativePhotoRepairScheduler.cancel(activity)
-                        }
+                        NativePhotoStore.get(activity).setRepairsEnabled(enabled)
+                        if (!enabled) NativePhotoRepairScheduler.cancel(activity)
                         true
                     }.getOrDefault(false)
                     activity.runOnUiThread { respond(JSONObject().put("ok",ok)) }
