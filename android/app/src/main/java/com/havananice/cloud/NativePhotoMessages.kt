@@ -33,6 +33,27 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     runCatching { reply.postMessage(result.put("id", id).toString()) }
                 }
             }
+            if (op == "quota-read" || op == "quota-set") {
+                if (blocked || busy) {
+                    respond(JSONObject().put("ok", false)); return@addWebMessageListener
+                }
+                busy = true
+                val epoch = generation
+                executor.execute {
+                    val result = runCatching {
+                        check(!closed && !blocked && generation == epoch)
+                        val store = NativePhotoStore.get(activity)
+                        val bytes = if (op == "quota-set") store.setPhotoQuota(request.optLong("quota", -1))
+                            else store.photoQuota()
+                        JSONObject().put("ok", true).put("quota", bytes)
+                    }.getOrElse { JSONObject().put("ok", false) }
+                    activity.runOnUiThread {
+                        busy = false
+                        if (epoch == generation && !blocked) respond(result)
+                    }
+                }
+                return@addWebMessageListener
+            }
             if (op == "repair-setting") {
                 val enabled = request.optBoolean("enabled", false)
                 repairsPaused = !enabled

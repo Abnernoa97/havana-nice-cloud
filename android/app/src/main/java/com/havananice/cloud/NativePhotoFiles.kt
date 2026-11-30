@@ -29,12 +29,18 @@ internal object NativePhotoFiles {
     const val MAX_BRIDGE_BYTES = 1024L * 1024
     const val PILOT_BYTES = 128L * 1024 * 1024
     const val FREE_RESERVE_BYTES = 128L * 1024 * 1024
-    /** Admission counts both physical files and reservations, without overflow. */
-    fun fitsCapacity(used: Long, free: Long, reserved: Long, incoming: Long): Boolean {
-        if (incoming !in 1..MAX_IMAGE_BYTES || used < 0 || free < 0 ||
-            reserved !in 0..PILOT_BYTES || used > PILOT_BYTES) return false
-        if (reserved > PILOT_BYTES - used) return false
-        return incoming <= PILOT_BYTES - used - reserved &&
+    private const val MIB = 1024L * 1024
+    fun validQuota(bytes: Long): Boolean = bytes in setOf(32 * MIB, 64 * MIB, PILOT_BYTES)
+
+    /** Admission counts both physical files and reservations, without overflow.
+     * User limits can restrict the pilot but cannot raise its hard ceiling.
+     */
+    fun fitsCapacity(used: Long, free: Long, reserved: Long, incoming: Long,
+                     quota: Long = PILOT_BYTES): Boolean {
+        if (!validQuota(quota) || incoming !in 1..MAX_IMAGE_BYTES || used < 0 || free < 0 ||
+            reserved !in 0..quota || used > quota) return false
+        if (reserved > quota - used) return false
+        return incoming <= quota - used - reserved &&
             free >= FREE_RESERVE_BYTES + reserved + incoming
     }
 

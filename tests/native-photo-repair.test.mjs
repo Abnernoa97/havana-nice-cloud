@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('native photo repair uses one durable queue, non-destructive upgrade, and bounded Wi-Fi work',()=>{
  const store=read(root+'NativePhotoStore.kt'),worker=read(root+'NativePhotoRepairWorker.kt');
  assert.match(store,/if \(oldVersion == 1\) createRepairQueue\(db\)/);
- assert.match(store,/require\(oldVersion in 1\.\.2 && newVersion == 3\)/);
+ assert.match(store,/require\(oldVersion in 1\.\.3 && newVersion == 4\)/);
  assert.match(store,/createRepairPolicy\(db\)/);
  assert.doesNotMatch(store,/DROP TABLE|deleteRecursively/);
  assert.match(store,/if \(count >= 32\) return 0/);
@@ -81,7 +81,7 @@ test('one store reserves capacity for pending repair tickets and credits only th
  assert.match(store,/SELECT COALESCE\(SUM\(bytes\),0\) FROM photo_repairs/);
  assert.match(store,/repair\.bytes != bytes \|\| !hasRepair\(repair\)/);
  assert.match(store,/reserved - \(repair\?\.bytes \?: 0L\)/);
- assert.match(store,/fitsCapacity\(used, root\.usableSpace, outstanding, bytes\)/);
+ assert.match(store,/fitsCapacity\(used, root\.usableSpace, outstanding, bytes, quota\)/);
  assert.match(store,/importVerified\(job\.identity, mime, job\.bytes, NativePhotoFiles\.sha256\(data\), it, repair = job\)/);
  assert.match(files,/free >= FREE_RESERVE_BYTES \+ reserved \+ incoming/);
 });
@@ -131,4 +131,24 @@ test('repair admission and worker share exact identity and integrity preflight',
  assert.match(worker,/!store\.needsRepair\(job\.identity, job\.bytes\) \|\| !store\.canFit\(job\.bytes, job\)/);
  assert.match(store,/verifiedFile\(saved\)\?\.inputStream\(\)/);
  assert.match(store,/if \(verifiedFile\(prior\) != null\)/);
+});
+
+test('native photo quota is independently persisted, bounded and never evicts verified bodies',()=>{
+ const store=read(root+'NativePhotoStore.kt'),files=read(root+'NativePhotoFiles.kt'),messages=read(root+'NativePhotoMessages.kt');
+ assert.match(store,/ALTER TABLE photo_repair_policy ADD COLUMN max_photo_bytes/);
+ assert.match(store,/if \(oldVersion <= 2\) createRepairPolicy\(db\)/);
+ assert.match(store,/addPhotoQuota\(db\)/);
+ assert.match(store,/val quota = photoQuota\(db\)/);
+ assert.match(files,/!validQuota\(quota\)/);
+ const setter=store.slice(store.indexOf('fun setPhotoQuota'),store.indexOf('private fun repairsEnabled'));
+ assert.match(setter,/if \(bytes < prior\) db.delete\("photo_repairs", null, null\)/);
+ assert.doesNotMatch(setter,/photo_copies|root\.|File\(/);
+ assert.match(messages,/op == "quota-read" \|\| op == "quota-set"/);
+ assert.match(messages,/store.setPhotoQuota\(request.optLong\("quota", -1\)\)/);
+ const port=read('src/features/offline/native-photo-port.ts'),ui=read('src/features/offline/OfflineProfileSection.tsx');
+ assert.match(port,/readNativePhotoQuota/);
+ assert.match(port,/reply\.quota !== quota/);
+ assert.match(ui,/nativeQuota !== null/);
+ assert.match(ui,/offlinePrefs\.maxBytes/);
+ assert.match(ui,/Límite adicional de fotos nativas/);
 });

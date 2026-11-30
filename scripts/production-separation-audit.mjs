@@ -31,12 +31,13 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // Candidate 1.1.26: derive build output version from Gradle, retain exact signer checks.
 // G phase 7: expire abandoned repair reservations only, not verified photo retention.
 // G phase 8: shared receipt integrity preflight and private path alias rejection.
+// G phase 9: bounded configurable photo quota, additive SQLite v4 and origin-scoped settings.
 const expected={
   "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "ef42c662dff4203644b1a805aba3c425c81d2414",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "508b3e967d875bff4def5777dabb120167ebe9ec",
-  "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "694ed301318854e85a8a6074cf34684649a46bed",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "f1625b2aa796f02870c0df368d8bfdd28bc1b181",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "3131118391f212cb65cccdb9ef386b47fad190e8",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "0211da32b469ebe6f1fd22af400b55bb6c35efe4",
+  "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "74ad95bbd6c33de2ed531830041a907e2370fa56",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "2aa381faab022c6f6ff808fbe96c352155896d65",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "a67b76035473a66429a4fe1c6485671186bd185f",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "23e8c6cbea0599ca9599025c69bf119d5cbe6277",
   "android/app/src/main/java/com/havananice/cloud/NativeUrlPolicy.kt": "d8ffacb1219da2fca706db7f50b0c55d7db72531",
   "android/app/src/test/java/com/havananice/cloud/NativeAudioPolicyTest.kt": "39140002788452d1ef056a0ff3600a3da9d93f8e",

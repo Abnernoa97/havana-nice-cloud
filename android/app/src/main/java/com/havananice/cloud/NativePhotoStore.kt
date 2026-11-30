@@ -14,7 +14,7 @@ import java.io.InputStream
  * Never reads or deletes WebView Cache Storage, IDB, or Media3.
  */
 internal class NativePhotoStore private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 3) {
+    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 4) {
     private val root = File(context.applicationContext.filesDir, "hn_native_photo_copies_v1")
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -35,6 +35,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         db.execSQL("CREATE INDEX photo_identity ON photo_copies(account_id,media_key,kind)")
         createRepairQueue(db)
         createRepairPolicy(db)
+        addPhotoQuota(db)
     }
 
     private fun createRepairQueue(db: SQLiteDatabase) {
@@ -59,12 +60,47 @@ internal class NativePhotoStore private constructor(context: Context) :
         db.execSQL("INSERT INTO photo_repair_policy (id,enabled) VALUES (1,1)")
     }
 
+    private fun addPhotoQuota(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE photo_repair_policy ADD COLUMN max_photo_bytes INTEGER NOT NULL DEFAULT 134217728 CHECK(max_photo_bytes IN (33554432,67108864,134217728))")
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        require(oldVersion in 1..2 && newVersion == 3) {
+        require(oldVersion in 1..3 && newVersion == 4) {
             "Missing native photo inventory migration $oldVersion -> $newVersion"
         }
         if (oldVersion == 1) createRepairQueue(db)
-        createRepairPolicy(db)
+        if (oldVersion <= 2) createRepairPolicy(db)
+        addPhotoQuota(db)
+    }
+
+    private fun photoQuota(db: SQLiteDatabase): Long =
+        db.query("photo_repair_policy", arrayOf("max_photo_bytes"), "id=1", null,
+            null, null, null).use {
+            check(it.moveToFirst())
+            it.getLong(0).also { bytes -> check(NativePhotoFiles.validQuota(bytes)) }
+        }
+
+    @Synchronized
+    fun photoQuota(): Long = photoQuota(readableDatabase)
+
+    /** Shrinking the budget revokes pending reservations, not stored photos.
+     * Already verified copies stay readable, even above the new limit.
+     */
+    @Synchronized
+    fun setPhotoQuota(bytes: Long): Long {
+        require(NativePhotoFiles.validQuota(bytes))
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val prior = photoQuota(db)
+            check(db.update("photo_repair_policy",
+                ContentValues().apply { put("max_photo_bytes", bytes) }, "id=1", null) == 1)
+            if (bytes < prior) db.delete("photo_repairs", null, null)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return bytes
     }
 
     private fun repairsEnabled(db: SQLiteDatabase): Boolean =
@@ -212,9 +248,10 @@ internal class NativePhotoStore private constructor(context: Context) :
             check(it.moveToFirst()); it.getLong(0)
         }
         val outstanding = reserved - (repair?.bytes ?: 0L)
+        val quota = photoQuota(db)
         fun fits(): Boolean {
             val used = root.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: return false
-            return NativePhotoFiles.fitsCapacity(used, root.usableSpace, outstanding, bytes)
+            return NativePhotoFiles.fitsCapacity(used, root.usableSpace, outstanding, bytes, quota)
         }
         if (fits()) return true
         // Only under storage pressure. A failed inventory read authorizes no deletion.

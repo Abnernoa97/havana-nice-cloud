@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 // OPFS video compression and transfer code loads only when Profile is opened.
 // Keep the main gallery and photo-first offline engine lightweight.
 const OfflineVideoProfilePilot = lazy(() => import('./OfflineVideoProfilePilot'));
@@ -26,6 +26,33 @@ export default function OfflineProfileSection({
   onClearCopies: () => void;
   onToggleEnabled: (enabled: boolean) => void;
 }) {
+  const [nativeQuota, setNativeQuota] = useState<number | null>(null);
+  const [quotaBusy, setQuotaBusy] = useState(false);
+  const [quotaNote, setQuotaNote] = useState('');
+  const enabled = offlinePrefs?.enabled === true;
+  useEffect(() => {
+    let current = true;
+    setNativeQuota(null);
+    setQuotaNote('');
+    if (enabled && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
+      void import('./native-photo-port').then(port => port.readNativePhotoQuota())
+        .then(bytes => { if (current) setNativeQuota(bytes); }).catch(() => {});
+    }
+    return () => { current = false; };
+  }, [enabled]);
+  async function changeNativeQuota(bytes: number) {
+    if (quotaBusy) return;
+    setQuotaBusy(true);
+    setQuotaNote('');
+    try {
+      const port = await import('./native-photo-port');
+      setNativeQuota(await port.setNativePhotoQuota(bytes));
+    } catch {
+      setQuotaNote('No se confirmó el límite. Vuelve a abrir Perfil para verificarlo.');
+    } finally {
+      setQuotaBusy(false);
+    }
+  }
   const photoCount = mediaItems.filter(item => item.mimeType.startsWith('image/')).length;
   // These are two distinct measurements:
   // - last physically verified copies (persisted checkpoint or fresh scan)
@@ -89,6 +116,18 @@ export default function OfflineProfileSection({
                             <option value={10 * 1024 ** 3}>10 GB</option>
                           </select>
                         </label>
+                        {nativeQuota !== null && (
+                          <>
+                            <label className="hnOfflineField">
+                              <span>Límite adicional de fotos nativas (Android)</span>
+                              <select value={nativeQuota} disabled={quotaBusy || Boolean(offlineSyncDetail)}
+                                onChange={event => void changeNativeQuota(Number(event.currentTarget.value))}>
+                                {[32, 64, 128].map(mib => <option key={mib} value={mib * 1024 ** 2}>{mib} MiB</option>)}
+                              </select>
+                            </label>
+                            {quotaNote && <p className="hnOfflineNote" role="status">{quotaNote}</p>}
+                          </>
+                        )}
                         <label className="hnOfflineToggle">
                           <input
                             type="checkbox"

@@ -83,6 +83,19 @@ class NativePhotoFilesTest {
         assertFalse(NativePhotoFiles.fitsCapacity(0,free,-1,1))
     }
 
+    @Test fun configurableQuotaCannotRaisePilotLimitOrEvictCopies() {
+        val mib = 1024L * 1024
+        val free = 1024 * mib
+        assertTrue(NativePhotoFiles.validQuota(32*mib))
+        assertTrue(NativePhotoFiles.validQuota(64*mib))
+        assertTrue(NativePhotoFiles.validQuota(128*mib))
+        assertFalse(NativePhotoFiles.validQuota(256*mib))
+        assertFalse(NativePhotoFiles.fitsCapacity(40*mib,free,0,1,32*mib))
+        assertTrue(NativePhotoFiles.fitsCapacity(30*mib,free,1*mib,1*mib,32*mib))
+        assertFalse(NativePhotoFiles.fitsCapacity(30*mib,free,1*mib,2*mib,32*mib))
+        assertFalse(NativePhotoFiles.fitsCapacity(0,free,0,1,256*mib))
+    }
+
     @Test fun restrictsCopySizeAndMime() {
         val sha = NativePhotoFiles.sha256(byteArrayOf(1))
         assertTrue(NativePhotoFiles.validMetadata("image/jpeg", NativePhotoFiles.MAX_IMAGE_BYTES, sha))
