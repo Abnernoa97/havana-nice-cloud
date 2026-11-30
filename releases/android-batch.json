@@ -2,10 +2,10 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.28",
-  "versionCode": 30,
-  "buildRun": 46466312072,
-  "qualityRun": 46466312160,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.28-debug",
-  "notes": "Startup recovery: initialize optional reconnect observer only after Activity context attachment. Build 89 and QA 913 passed; original signing certificate verified. Keep SQLite v8 and existing app data. Worker 962 unchanged. Physical startup verification pending. 1.1.26 backup retained in build 80 artifact 15357909695 until 2026-12-14; 1.1.27 had reported startup failure."
+  "version": "1.1.29",
+  "versionCode": 31,
+  "buildRun": 46489037615,
+  "qualityRun": 46489037816,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.29-debug",
+  "notes": "I-1 frozen physical review. Build 102, QA 929, identical signer and Worker 980 deployed; Worker 962 rollback. Preserve previous 1.1.28. No more development until device feedback. Video sync from TV Sony; gallery playback offline; photo preparation preserved; UI cleanup deferred."
 }
