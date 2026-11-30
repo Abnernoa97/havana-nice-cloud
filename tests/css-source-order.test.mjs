@@ -584,6 +584,37 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     if (path === 'src/styles/gallery/interactions.css') return historicProfileAccountAccess() + historicMenuButtons(historicDuplicateDockRule(historicPlusMenuMobileFont(read(path))));
     if (aiFeatureSegments.includes(path) && path !== aiFeatureSegments[0]) return '';
     let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(read).join('') : read(path);
+    // Audit-only reversal of the intentional compact upload banner redesign.
+    // Preserve the frozen historical stylesheet digest; all unrelated edits still fail.
+    const approvedUploadEdits = [
+  {
+    "path": "src/styles/gallery/library-browser.css",
+    "before": "/* Native Android background upload status */\n.nativeUploadBar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  margin: 14px 0 0;\n  padding: 12px 14px;\n  border: 1px solid #2c2c2c;\n  background: #0d0d0d;\n}\n\n.nativeUploadBar div {\n  min-width: 0;\n}\n\n.nativeUploadBar b,\n.nativeUploadBar span {\n  display: block;\n}\n\n.nativeUploadBar b {\n  font-size: 8px;\n  letter-spacing: 0.13em;\n  color: #8b8b8b;\n}\n\n.nativeUploadBar span {\n  margin-top: 5px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 12px;\n}\n\n.nativeUploadBar strong {\n  flex: 0 0 auto;\n  font-family: Georgia, 'Times New Roman', serif;\n  font-size: 20px;\n  font-weight: 400;\n",
+    "after": "/* Native Android background upload status: compact, with one safe cancel action. */\n.nativeUploadBar {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  margin: 10px 0 0;\n  padding: 8px 10px;\n  border: 1px solid var(--hn-line);\n  border-radius: 13px;\n  background: var(--hn-surface);\n  color: var(--hn-text);\n}\n.nativeUploadInfo { flex: 1; min-width: 0; }\n.nativeUploadLine {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  font-size: 12px;\n  font-weight: 500;\n}\n.nativeUploadLine strong { flex: none; font: inherit; font-variant-numeric: tabular-nums; }\n.nativeUploadTrack {\n  height: 3px;\n  margin-top: 5px;\n  overflow: hidden;\n  border-radius: 4px;\n  background: #dce4ea;\n}\n.nativeUploadTrack span {\n  display: block;\n  height: 100%;\n  border-radius: inherit;\n  background: var(--hn-oneui-blue, #12639c);\n}\n.nativeUploadInfo small { display: block; margin-top: 4px; font-size: 10px; color: var(--hn-muted); }\n.nativeUploadCancel {\n  display: grid;\n  place-items: center;\n  flex: 0 0 36px;\n  width: 36px;\n  height: 36px;\n  padding: 0;\n  border: 0;\n  border-radius: 50%;\n  background: transparent;\n  color: var(--hn-muted);\n  cursor: pointer;\n}\n.nativeUploadCancel:focus-visible { outline: 2px solid var(--hn-oneui-blue, #12639c); outline-offset: 1px; "
+  },
+  {
+    "path": "src/styles/gallery/unified-library.css",
+    "before": "  margin: 0 0 10px;\n  border-color: #202020;\n  background: #0a0a0a",
+    "after": "  margin: 0 0 8px"
+  },
+  {
+    "path": "src/styles/base/editorial-palette.css",
+    "before": "\n.nativeUploadBar,\n.fabMenu {",
+    "after": "\n.fabMenu {"
+  },
+  {
+    "path": "src/styles/base/editorial-palette.css",
+    "before": "\n.nativeUploadBar b {\n  color: var(--hn-muted) !important;\n}\n",
+    "after": "\n",
+    "anchor": "\n.publicBody a,"
+  }
+];
+    for (const edit of approvedUploadEdits.filter(item => item.path === path)) {
+      const after = edit.after + (edit.anchor ?? '');
+      const before = edit.before + (edit.anchor ?? '');
+      assert.equal(segment.split(after).length, 2, 'Exactly one approved upload CSS edit: ' + path);
+      segment = segment.replace(after, before);
+    }
     segment = restorePreTokenStyles(path, segment);
     if (path === 'src/styles/media/gallery-viewer.css') segment = historicViewerZoomSources(segment);
     if (path === 'src/styles/media/details.css') segment = historicalMediaDetailsFallbacks(segment);
@@ -1206,7 +1237,10 @@ test('Base palette has no repeated equivalent background and upload-bar rules', 
   const palette = read('src/styles/base/editorial-palette.css');
   assert.ok(palette.includes("html,\nbody,\n#root {\n  background: var(--hn-bg) !important;"));
   assert.ok(!palette.includes("\nbody {\n  background: var(--hn-bg) !important;\n}"));
-  assert.ok(palette.includes(".nativeUploadBar,\n.fabMenu {"));
+  assert.ok(!palette.includes(".nativeUploadBar")); 
+  const uploadCss = read("src/styles/gallery/library-browser.css");
+  assert.match(uploadCss, /\.nativeUploadTrack/);
+  assert.match(uploadCss, /\.nativeUploadCancel:focus-visible/);
   assert.ok(!palette.includes("\n.nativeUploadBar {\n  background: var(--hn-surface) !important;"));
 });
 

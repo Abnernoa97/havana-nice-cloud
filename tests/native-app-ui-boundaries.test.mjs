@@ -24,7 +24,11 @@ test('native status, diagnostic and offline banners stay display-only', () => {
   assert.equal((app.match(/<NativeUploadBanner\b/g) || []).length, 1);
   assert.equal((app.match(/<NativeVideoDiagnosticDialog\b/g) || []).length, 1);
   assert.equal((app.match(/<OfflineConnectionBanner\b/g) || []).length, 1);
-  assert.match(banner, /SUBIENDO EN SEGUNDO PLANO/);
+  assert.match(banner, /Finalizando subida/);
+  assert.match(banner, /role="progressbar"/);
+  assert.match(banner, /aria-label="Cancelar pendientes"/);
+  assert.match(banner, /\(status\.cancelable \?\? 0\) > 0/);
+  assert.match(banner, /window\.confirm/);
   assert.match(dialog, /Diagnóstico del reproductor/);
   assert.match(offline, /Biblioteca local/);
   for (const source of [banner, dialog, offline]) {
