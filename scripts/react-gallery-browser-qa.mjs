@@ -182,7 +182,15 @@ const harness=String.raw`(function(){
      check('Video back returns to album',document.querySelector('[data-media-key="qa-video"]')!==null);
      document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();
      await waitUntil(()=>Boolean(document.querySelector('[data-folder-key="qa-folder"]')),'gallery returns to albums');
-     check('Back returns to album root',document.querySelector('.galleryHeader h1')?.textContent==='Álbumes');
+     // Root now uses the shared accessible Álbumes / Book navigation instead of h1.
+     await waitFor('.galleryHeader .hnLibraryTabs [aria-current="page"]');
+     check('Back returns to album root',
+       document.querySelector('.galleryHeader .hnLibraryTabs [aria-current="page"]')?.textContent.trim()==='Álbumes' &&
+       Boolean(document.querySelector('[data-folder-key="qa-folder"]')) &&
+       !document.querySelector('.insideAlbumCollection') &&
+       !document.querySelector('.galleryHeader button[aria-label="Volver a la carpeta anterior"]'));
+     check('Book is available without replacing the active Albums tab',
+       [...document.querySelectorAll('.galleryHeader .hnLibraryTabs button')].some(button=>button.textContent.trim()==='Book'));
      // Large virtualized album: exercise real layout + scroll in the compiled
      // React app. All 640 photos are synthetic; no real private data is read.
      const largeAlbum=await waitFor('[data-folder-key="qa-large"]');
