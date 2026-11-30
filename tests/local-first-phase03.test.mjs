@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  readLocalThumbnailObjectUrl, clearThumbnailManifest,
+  readLocalThumbnailObjectUrl, clearThumbnailManifest, clearPhotoCopiesIncludingNative,
 } from '../src/local-first-thumbnails-test-build.mjs';
 
 // Synthetic photo; no network, no Cloudflare, no Android, no real local DB.
@@ -83,3 +83,9 @@ assert.equal(calls.remote,0);
 assert.equal(calls.put,0);
 assert.equal(calls.delete,0);
 console.log('PASS: verified local images use object URL with zero network; wrong account/version/unauthorized, corrupt/absent content use existing remote fallback; no writes.');
+
+// PWA fallback still calls its original cleanup exactly once, including failures.
+let cleared=0;
+await clearPhotoCopiesIncludingNative(async()=>{cleared++;});
+assert.equal(cleared,1);
+await assert.rejects(clearPhotoCopiesIncludingNative(async()=>{throw Error('web_clear_failed');}),/web_clear_failed/);

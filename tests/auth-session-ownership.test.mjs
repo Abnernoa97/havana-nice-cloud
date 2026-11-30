@@ -93,6 +93,12 @@ test('the session watcher and logout keep one owner and no new cache writer',()=
   assert.match(watcher,/document\.removeEventListener\('visibilitychange', verify\)/);
   assert.match(app,/if \(offlineMode\) \{[\s\S]*?Para cerrar sesión con seguridad/);
   assert.match(app,/await offlineSyncTaskRef\.current\?\.catch\(\(\)=>undefined\)/);
-  assert.match(app,/await clearAllOfflineData\(\)\.catch/);
+  assert.match(app,/await clearPhotoCopiesIncludingNative\(clearAllOfflineData\)\.catch/);
+  const cleanup=read('src/features/offline/thumbnails.ts');
+  assert.match(cleanup,/clearThumbnailManifest\(\);[\s\S]*?return clearWeb\(\)/);
+  assert.match(cleanup,/Promise\.allSettled\(\[clearWeb\(\), import\('\.\/native-photo-port'\)\.then\(port => port\.clearNativePhotoCopies\(\)\)\]\)/);
+  assert.match(cleanup,/results\.some\(result => result\.status === 'rejected'\)/);
+  const native=read('src/features/offline/native-photo-port.ts');
+  assert.match(native,/blocked = true;\s*epoch\+\+;\s*const reply = await send\(\{op:'clear'\}/);
   assert.doesNotMatch(watcher,/indexedDB|localStorage|caches\.|saveOfflineCatalog|clearAllOfflineData/);
 });
