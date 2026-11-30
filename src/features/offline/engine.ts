@@ -273,9 +273,16 @@ export function isPreparedOfflineReceipt(
 }
 function networkPolicyAllowsAuto() {
   const nav = navigator as Navigator & { connection?: { type?: string; saveData?: boolean } };
-  // Unknown connection type is NOT proof of Wi-Fi. User can always start manually.
-  // navigator.onLine can remain false in Android WebViews with live Wi-Fi.
-  return !nav.connection?.saveData && nav.connection?.type === 'wifi';
+  if (nav.connection?.saveData) return false;
+  // Native Android uses the SAME connectivity policy as its workers.
+  // A reported false is authoritative; never reinterpret cellular as Wi-Fi.
+  try {
+    const native = typeof window === 'undefined' ? undefined :
+      (window as Window & {HavanaNativeUploads?: {isOfflineWifiAvailable?: () => boolean}}).HavanaNativeUploads;
+    if (typeof native?.isOfflineWifiAvailable === 'function') return native.isOfflineWifiAvailable() === true;
+  } catch { return false; }
+  // Unknown browser connection type is NOT proof of Wi-Fi.
+  return nav.connection?.type === 'wifi';
 }
 export const canAutoSyncOnWifi = networkPolicyAllowsAuto;
 

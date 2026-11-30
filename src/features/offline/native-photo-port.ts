@@ -50,27 +50,76 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
     return new Response(data, {headers: {'content-type': reply.mime, 'content-length': String(bytes)}});
   } catch { return; } finally { active = false; }
 }
-/** Copy a verified web receipt only; never download a second body. Single-flight
- * and bounded. A busy bridge simply skips this optional migration opportunity. */
-function offerNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, response: Response, bytes: number): void {
-  if (!bridge() || blocked || active || !response.ok || bytes > limit || bytes < 1) return;
-  if (!response.headers.get('content-type')?.toLowerCase().startsWith('image/')) return;
+/** One bounded import owner for preparation and opportunistic reads. */
+async function importNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind,
+    response: Response, bytes: number, current: () => boolean = () => true): Promise<boolean> {
+  if (!bridge() || blocked || active || !current() || !response.ok || bytes > limit || bytes < 1) return false;
+  if (!response.headers.get('content-type')?.toLowerCase().startsWith('image/')) return false;
   active = true;
   const version = epoch;
-  void (async () => {
-    try {
-      const blob = await limitedImageBlob(response.clone(), bytes);
-      if (blob.size !== bytes) return;
-      const data = new Uint8Array(await blob.arrayBuffer());
-      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
-      const sha = Array.from(digest, byte => byte.toString(16).padStart(2,'0')).join('');
-      let raw = '';
-      for (let start=0; start<data.length; start+=8192) raw += String.fromCharCode(...data.subarray(start,start+8192));
-      if (blocked || version !== epoch) return;
-      await send({op:'import', ...identity(item,kind,bytes), mime:blob.type.toLowerCase(),sha,data:btoa(raw)}, 3000);
-    } catch { /* preserve the web copy */ } finally { active = false; }
-  })();
+  try {
+    const blob = await limitedImageBlob(response.clone(), bytes);
+    if (blob.size !== bytes) return false;
+    const data = new Uint8Array(await blob.arrayBuffer());
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+    const sha = Array.from(digest, byte => byte.toString(16).padStart(2,'0')).join('');
+    let raw = '';
+    for (let start=0; start<data.length; start+=8192) raw += String.fromCharCode(...data.subarray(start,start+8192));
+    if (blocked || version !== epoch || !current()) return false;
+    const request = {op:'import', ...identity(item,kind,bytes),mime:blob.type.toLowerCase(),sha,data:btoa(raw)};
+    for (let attempt=0;attempt<3 && !blocked && version===epoch && current();attempt++) {
+      const reply = await send(request,3000);
+      if (!reply?.busy) return reply?.ok === true && !blocked && version === epoch && current();
+      await new Promise<void>(resolve=>setTimeout(resolve,250));
+    }
+    return false;
+  } catch { return false; } finally { active = false; }
 }
+function offerNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, response: Response, bytes: number): void {
+  void importNativePhoto(item,kind,response,bytes);
+}
+export function supportsNativePhotoPreparation(): boolean {
+  try {
+    return Boolean(bridge()) && (window as Window & {HavanaNativeUploads?: {
+      supportsNativePhotoPreparation?: () => boolean;
+    }}).HavanaNativeUploads?.supportsNativePhotoPreparation?.() === true;
+  } catch { return false; }
+}
+export async function beginNativePhotoPreparation(autoWifi: boolean, current: () => boolean): Promise<NativePhotoUsage | null> {
+  if (!supportsNativePhotoPreparation() || !current()) return null;
+  const version = epoch;
+  // Only a new authorized sync-start acknowledgement can reopen the barrier.
+  for(let attempt=0;attempt<3 && version===epoch && current();attempt++) {
+    const reply = await send({op:'photo-sync-start',autoWifi},20000);
+    if (version!==epoch || !current()) return null;
+    if (!reply?.busy) {
+      const usage = parseQuota(reply);
+      if (usage) { blocked = false; repairsPaused = !autoWifi; }
+      return usage;
+    }
+    await new Promise<void>(resolve=>setTimeout(resolve,250));
+  }
+  return null;
+}
+export type NativePhotoCandidate = {item:LocalPhotoRecord;kind:LocalPhotoKind;bytes:number};
+export async function missingNativePhotos(candidates: NativePhotoCandidate[], current: () => boolean): Promise<number[] | null> {
+  if (blocked || !current() || candidates.length<1 || candidates.length>32) return null;
+  const version = epoch;
+  for(let attempt=0;attempt<3 && !blocked && version===epoch && current();attempt++) {
+    const reply = await send({op:'photo-sync-missing',items:candidates.map(x=>identity(x.item,x.kind,x.bytes))},10000);
+    if (blocked || version!==epoch || !current()) return null;
+    if (!reply?.busy) {
+      if (!reply?.ok || !Array.isArray(reply.items) || !reply.items.every(x=>Number.isInteger(x)&&x>=0&&x<candidates.length)) return null;
+      return [...new Set(reply.items as number[])];
+    }
+    await new Promise<void>(resolve=>setTimeout(resolve,250));
+  }
+  return null;
+}
+export async function prepareNativePhoto(candidate:NativePhotoCandidate,response:Response,current:()=>boolean):Promise<boolean> {
+  return importNativePhoto(candidate.item,candidate.kind,response,candidate.bytes,current);
+}
+
 /** Called only after the canonical account, revision, opt-in and receipt gate.
  * Native misses, disabled migration, and failures all retain the web path. */
 export async function matchNativeAwarePhoto(url: string, item?: LocalPhotoRecord, kind?: LocalPhotoKind,
