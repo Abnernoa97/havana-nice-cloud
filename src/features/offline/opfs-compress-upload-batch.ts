@@ -1,4 +1,5 @@
 import type { MediaRecord } from '../../services/media-types';
+import {videoSourceProof} from '../../services/video-source-identity';
 import { VIDEO_COMPRESSION_QUALITY, compressVideoFromUrl, type CompressionQuality } from './video-compression';
 import {
   createCompressedOpfsWriter, rememberIneffectiveOpfsCompression,
@@ -47,6 +48,8 @@ export async function runCompressUploadBatch(
     let saved = false;
     try {
       if (!item.mimeType.startsWith('video/')) throw new Error('No es un video.');
+      const sourceProof=videoSourceProof(item);
+      if (!sourceProof) throw new Error('No se pudo identificar la revisión original.');
       writer = await createCompressedOpfsWriter(item.key);
       const output = await compressVideoFromUrl({
         url: '/api/media/' + encodeURIComponent(item.key) + '/content',
@@ -61,6 +64,7 @@ export async function runCompressUploadBatch(
       if (signal.aborted) throw new DOMException('Cancelado', 'AbortError');
       const newlyCompressed: QueuedOpfsVideo = await writer.commit({
         sourceKey: item.key,
+        sourceProof,
         name: item.name.replace(/\.[^.]+$/, '').slice(0, 185) + '-OPFS.webm',
         mimeType: output.mimeType,
         originalSize: output.originalBytes,

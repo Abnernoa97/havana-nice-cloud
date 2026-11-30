@@ -109,14 +109,14 @@ const expected={
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
   "worker/folder-validation.ts": "9736424d8fbe123d983470371305a2ec91828123",
   "worker/media-selection.ts": "ed2df373a41a2214ab91ec64040a1bf1c1eb9010",
-  "worker/opfs-video-api.ts": "2366267a570b57a9e91c0ba8161e1cb30c567792",
+  "worker/opfs-video-api.ts": "fe829cb0f71eddfc5a6f21eb5adac9b4e110025c",
   "worker/opfs-session-views.ts": "7a7b40ea2319515fe1c43d0225e71144de72ba4d",
   "worker/upload-request-projections.ts": "b7a2005a227affc76d7d51e6da9f638524a38c9b",
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
 // Approved package C foundation: native AUDIO session and idempotent finalization only.
-const approvedWorkerBlob='c2f8f7b0679c29fa6c345bb1d1fb1ac7f0608190';
+const approvedWorkerBlob='db382d0d0212a4ba9bd53fe2d09cefcfa1c5cf38';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

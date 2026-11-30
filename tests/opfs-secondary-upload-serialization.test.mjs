@@ -106,3 +106,40 @@ test('only secondary Durable Object protects the atomic lease', () => {
   assert.match(worker, /getByName\('opfs-video-secondary'\)/);
   assert.doesNotMatch(api, /putMediaRecord|upsertMedia|updatePrimaryDrive/);
 });
+
+test('native compressed reuse rejects legacy, stale, and digest-less records before any Drive request',async()=>{
+ const endpoint='https://havana.example.test/api/opfs/video/videoA/content';
+ const row={sourceKey:'videoA',remoteId:'remoteA',name:'test.webm',mimeType:'video/webm',
+  originalSize:200,compressedSize:100,accountEmail:'offline@example.invalid',storedAt:'2026-11-30'};
+ let record=row, driveCalls=0;
+ const store={getOpfsVideo:async()=>record,listStoredGoogleAccounts:async()=>[]};
+ const services={sourceProof:async()=> 'current-proof',accessToken:async()=>{driveCalls++;throw Error('unexpected')}};
+ const call=()=>handleOpfsVideoRequest(new Request(endpoint,{headers:{'x-hn-native-copy':'1'}}),new URL(endpoint),store,services);
+ for(const variant of [row,{...row,sourceProof:'current-proof'},{...row,sourceProof:'old-proof',compressedSha256:'a'.repeat(64)}]){
+  record=variant;
+  const result=await call();
+  assert.equal(result.status,409);
+  assert.equal((await result.json()).error,'compressed_revision_unverified');
+ }
+ record={...row,sourceProof:'current-proof',compressedSha256:'a'.repeat(64)};
+ assert.equal((await call()).status,409,'valid proof proceeds to existing secondary account gate');
+ assert.equal(driveCalls,0);
+});
+test('source provenance includes account, remote ID, revision, size and optional digest; never promotes an old revision',async()=>{
+ const js=stripTypeScriptTypes(read('src/services/video-source-identity.ts'),{mode:'strip'});
+ const {videoSourceProof}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+ const base={key:'videoA',accountId:'primary',remoteId:'remoteA',mimeType:'video/mp4',size:100,uploadedAt:'v1'};
+ const proof=videoSourceProof(base);
+ assert.ok(proof);
+ for(const update of [{accountId:'other'},{remoteId:'new'},{driveModifiedAt:'v2'},{size:101},{sha256Checksum:'a'.repeat(64)}])
+   assert.notEqual(videoSourceProof({...base,...update}),proof);
+ assert.equal(videoSourceProof({...base,driveTrashed:true}),null);
+ assert.equal(videoSourceProof({...base,sha256Checksum:'bad'}),null);
+ const endpoint='https://havana.example.test/api/opfs/video/upload/session';
+ const store={getOpfsVideo:async()=>({sourceKey:'videoA'}),listStoredGoogleAccounts:async()=>{throw Error('unexpected')}};
+ const services={sourceAllowed:async()=>true,sourceProof:async()=>proof};
+ const call=sourceProof=>handleOpfsVideoRequest(new Request(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
+  sourceKey:'videoA',name:'a.webm',type:'video/webm',size:50,originalSize:100,sourceProof})}),new URL(endpoint),store,services);
+ assert.equal((await (await call('old')).json()).error,'source_revision_changed');
+ assert.equal((await (await call(proof)).json()).error,'existing_compressed_revision_unverified');
+});

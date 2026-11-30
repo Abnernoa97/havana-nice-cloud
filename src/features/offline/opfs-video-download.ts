@@ -78,6 +78,8 @@ export async function downloadRemoteOpfsVideo(
     }
     const localRecord = {
       sourceKey: remote.sourceKey,
+      sourceProof: remote.sourceProof,
+      compressedSha256: remote.compressedSha256,
       name: remote.name,
       mimeType: remote.mimeType,
       originalSize: remote.originalSize,

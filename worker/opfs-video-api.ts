@@ -4,6 +4,8 @@
  */
 export interface OpfsVideoRecord {
   sourceKey: string;
+  sourceProof?: string;
+  compressedSha256?: string;
   remoteId: string;
   name: string;
   mimeType: string;
@@ -25,6 +27,7 @@ export interface OpfsUpload {
   createdAt: string;
   opfsSourceKey?: string;
   opfsOriginalSize?: number;
+  opfsSourceProof?: string;
   remoteId?: string;
   remoteName?: string;
   remoteSize?: number;
@@ -53,8 +56,9 @@ export interface OpfsVideoServices {
   accessToken(refreshToken: string): Promise<string>;
   initiateUpload(token: string, name: string, mime: string, size: number): Promise<string>;
   quota(token: string): Promise<{ storageQuota?: { usage?: string; limit?: string } }>;
-  metadata(token: string, id: string): Promise<{ size?: string; name?: string; mimeType?: string }>;
+  metadata(token: string, id: string): Promise<{ size?: string; name?: string; mimeType?: string; sha256Checksum?:string }>;
   sourceAllowed(sourceKey: string): Promise<boolean>;
+  sourceProof?(sourceKey:string):Promise<string|null>;
 }
 const BLOCK_BYTES = 4 * 1024 * 1024;
 const RESERVE_BYTES = 64 * 1024 * 1024;
@@ -82,8 +86,13 @@ async function completeUpload(
   const token = await services.accessToken(account.refreshToken);
   const metadata = await services.metadata(token, googleFile.id);
   if (Number(metadata.size) !== upload.size) return reply({ error: 'remote_size_mismatch' }, 502);
+  if (upload.opfsSourceProof && await services.sourceProof?.(upload.opfsSourceKey) !== upload.opfsSourceProof)
+    return reply({error:'source_revision_changed'},409);
+  const compressedSha256=metadata.sha256Checksum?.toLowerCase();
   const record: OpfsVideoRecord = {
     sourceKey: upload.opfsSourceKey,
+    ...(upload.opfsSourceProof ? {sourceProof:upload.opfsSourceProof} : {}),
+    ...(compressedSha256 && /^[a-f0-9]{64}$/.test(compressedSha256) ? {compressedSha256} : {}),
     remoteId: googleFile.id,
     name: metadata.name || upload.fileName,
     mimeType: metadata.mimeType || upload.mimeType,
@@ -174,6 +183,7 @@ export async function handleOpfsVideoRequest(
   if (url.pathname === '/api/opfs/video/upload/session' && request.method === 'POST') {
     const body = await request.json().catch(() => null) as {
       sourceKey?: string; name?: string; size?: number; type?: string; originalSize?: number;
+      sourceProof?: string;
     } | null;
     const sourceKey = body?.sourceKey?.trim() || '';
     const name = body?.name?.trim() || '';
@@ -186,8 +196,14 @@ export async function handleOpfsVideoRequest(
       return reply({ error: 'invalid_compressed_video' }, 400);
     }
     if (!await services.sourceAllowed(sourceKey)) return reply({ error: 'source_video_not_found' }, 404);
+    const sourceProof=body?.sourceProof;
+    if (sourceProof !== undefined && (typeof sourceProof!=='string' || sourceProof.length>4096 ||
+        await services.sourceProof?.(sourceKey)!==sourceProof))
+      return reply({error:'source_revision_changed'},409);
     const existing = await store.getOpfsVideo(sourceKey);
-    if (existing) return reply({ alreadySynced: true, record: existing });
+    if (existing) return sourceProof && existing.sourceProof!==sourceProof
+      ? reply({error:'existing_compressed_revision_unverified'},409)
+      : reply({ alreadySynced: true, record: existing });
     const account = await connected(store);
     if (!account) return reply({ error: 'secondary_account_not_connected' }, 409);
     // Retry the exact resumable Google session for this source instead of
@@ -195,7 +211,8 @@ export async function handleOpfsVideoRequest(
     const active = await store.getOpfsActiveUpload(sourceKey);
     if (active) {
       if (active.accountId !== account.id || active.size !== size ||
-          active.opfsOriginalSize !== originalSize || active.mimeType !== type) {
+          active.opfsOriginalSize !== originalSize || active.mimeType !== type ||
+          active.opfsSourceProof !== sourceProof) {
         return reply({ error: 'conflicting_upload_for_same_source' }, 409);
       }
       return reply({ uploadKey: active.key, chunkSize: BLOCK_BYTES, reused: true }, 200);
@@ -209,11 +226,14 @@ export async function handleOpfsVideoRequest(
       // The previous request may have completed while this call acquired
       // the lease. Recheck inside the lease before any external API call.
       const uploaded = await store.getOpfsVideo(sourceKey);
-      if (uploaded) return reply({ alreadySynced: true, record: uploaded });
+      if (uploaded) return sourceProof && uploaded.sourceProof!==sourceProof
+        ? reply({error:'existing_compressed_revision_unverified'},409)
+        : reply({ alreadySynced: true, record: uploaded });
       const inProgress = await store.getOpfsActiveUpload(sourceKey);
       if (inProgress) {
         if (inProgress.accountId !== account.id || inProgress.size !== size ||
-            inProgress.opfsOriginalSize !== originalSize || inProgress.mimeType !== type) {
+            inProgress.opfsOriginalSize !== originalSize || inProgress.mimeType !== type ||
+            inProgress.opfsSourceProof !== sourceProof) {
           return reply({ error: 'conflicting_upload_for_same_source' }, 409);
         }
         return reply({ uploadKey: inProgress.key, chunkSize: BLOCK_BYTES, reused: true }, 200);
@@ -233,7 +253,7 @@ export async function handleOpfsVideoRequest(
         key: crypto.randomUUID(), sessionUrl, accountId: account.id,
         accountEmail: account.email, accountDisplayName: account.displayName,
         fileName: name, mimeType: type, size, opfsSourceKey: sourceKey,
-        opfsOriginalSize: originalSize, createdAt: new Date().toISOString(),
+        opfsOriginalSize: originalSize, opfsSourceProof:sourceProof, createdAt: new Date().toISOString(),
       };
       await store.registerUploadSession(upload);
       return reply({ uploadKey: upload.key, chunkSize: BLOCK_BYTES, nextOffset: 0 }, 201);
@@ -353,6 +373,13 @@ export async function handleOpfsVideoRequest(
     if (!isValidSource(sourceKey)) return reply({ error: 'invalid_source_key' }, 400);
     const record = await store.getOpfsVideo(sourceKey);
     if (!record) return reply({ error: 'compressed_video_not_found' }, 404);
+    // Native downloads opt into strict revision evidence. Existing PWA and
+    // legacy records retain their old path; no silent promotion of old copies.
+    if (request.headers.get('x-hn-native-copy') === '1' &&
+        (!record.sourceProof || !record.compressedSha256 ||
+          !/^[a-f0-9]{64}$/.test(record.compressedSha256) ||
+          await services.sourceProof?.(sourceKey)!==record.sourceProof))
+      return reply({error:'compressed_revision_unverified'},409);
     const account = await connected(store);
     if (!account || account.email !== record.accountEmail) return reply({ error: 'secondary_account_changed' }, 409);
     try {

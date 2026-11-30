@@ -9,6 +9,7 @@ import { isMediaCatalogQuotaFailure, mediaCatalogRetryAfterSeconds, preferredMed
 import { normalizeDriveUploadName, normalizeDriveUploadSize, normalizeDriveUploadMimeType, normalizeDriveUploadFolderKey, normalizeDriveUploadEventName, isValidDriveUploadInput, eligibleDriveUploadAccounts, projectDriveUploadAccountSummary, projectDriveChunkResumeOffset, projectDriveUploadMediaRecord } from './upload-request-projections';
 import { driveAccountFolderKey, driveFolderKey, allowDriveAutoImport, projectDriveAccountRootFolder, driveParentFolderKey, resolveDriveParent, projectSyncedDriveFolder, isVisualDriveMimeType, isManuallyPlacedDriveMedia, safeDriveMediaSize, projectUpdatedDriveMedia, projectNewDriveMedia, expandHiddenDriveDescendants, projectHiddenDriveSyncFlags, shouldRemoveHiddenDriveMedia, shouldRemoveStaleDriveMedia, shouldRemoveHiddenDriveFolder, shouldRemoveStaleDriveFolder, projectFinishedDriveSyncAccount } from './drive-sync-projections';
 import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
+import {videoSourceProof} from '../src/services/video-source-identity';
 import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
@@ -109,6 +110,7 @@ interface UploadSessionRecord {
   // Secondary OPFS uploads never enter the primary media catalog.
   opfsSourceKey?: string;
   opfsOriginalSize?: number;
+  opfsSourceProof?: string;
 }
 
 interface LoginState {
@@ -1622,6 +1624,10 @@ export default {
           initiateUpload: initiateDriveUpload,
           quota: getDriveAccount,
           metadata: getDriveFileMetadata,
+          sourceProof: async sourceKey => {
+            const item=await googleStore(env).getMedia(sourceKey);
+            return item ? videoSourceProof(item) : null;
+          },
           sourceAllowed: async (sourceKey) => {
             const item = await googleStore(env).getMedia(sourceKey);
             return Boolean(item && !item.trashedAt && item.mimeType.startsWith('video/'));

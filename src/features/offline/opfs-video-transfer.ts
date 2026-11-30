@@ -4,6 +4,8 @@ import {
 
 export interface RemoteOpfsVideo {
   sourceKey: string;
+  sourceProof?: string;
+  compressedSha256?: string;
   remoteId: string;
   name: string;
   mimeType: string;
@@ -81,6 +83,7 @@ export async function syncQueuedOpfsVideo(
         body: JSON.stringify({
           sourceKey: item.sourceKey, name: item.name,
           type: item.mimeType, size: blob.size, originalSize: item.originalSize,
+          sourceProof: item.sourceProof,
         }),
         signal,
       });

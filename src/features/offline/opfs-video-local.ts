@@ -6,6 +6,8 @@ import { getOriginWriteCapacity } from '../../services/offline-origin-capacity';
  */
 export interface QueuedOpfsVideo {
   sourceKey: string;
+  sourceProof?: string;
+  compressedSha256?: string;
   name: string;
   originalSize: number;
   compressedSize: number;
