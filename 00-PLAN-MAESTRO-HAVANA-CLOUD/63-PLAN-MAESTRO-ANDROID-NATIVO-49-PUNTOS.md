@@ -1,0 +1,92 @@
+# HAVANA CLOUD — Plan maestro nativo 49 puntos
+
+Fecha: 2026-11-29 (México). Rama única: main. Base: dea2bf63af52c966754f3f070c9f18a0dfc523c3. Producción web: Worker 912 (respaldo 911). Última compilación Android exitosa #55, 1.1.16, 2026-11-10; 1.1.17/1.1.18 aún no validadas. El release GitHub anterior no se sobrescribe con una compilación no verificada.
+
+## Reglas de arquitectura y publicación
+
+- Paquetes acumulativos de 5–8 puntos. Un dueño por responsabilidad. Un motor de transporte compartido con políticas y colas lógicas separadas; una fuente de verdad para inventario offline nativo. No duplicar UI ni reescribir Media3.
+- PWA/iPhone/escritorio conservan su motor actual. Android adopta módulos por capacidad versionada; sin doble escritor activo para las mismas copias. Mantener los originales de Drive, libros 3D, autenticación, cuentas, caché existente y costos de servidor. No reintroducir compresión 720p ni reactivar OPFS experimental.
+- Antes de cada paquete: diff contra base, contrato de API y migración compatibles. Al cerrar: pruebas unitarias/integración, regresiones, compilación Android firmada, comparación de certificado/applicationId, instalación encima de la versión estable y prueba física. No publicar APK defectuosa ni pasar al siguiente paquete como validado si falla una puerta. Conservar artefacto anterior; no cambiar firma, borrar datos ni crear ramas. Una versión APK anterior no siempre se puede reinstalar sobre una superior: rollback de código con versionCode creciente.
+- Publicación del servidor por separado y solo si es indispensable, después de validar compatibilidad con la APK anterior. No hacer deploy desde este documento. Versiones propuestas, no artefactos existentes.
+- Offline: archivos privados persistentes, sin originales fotográficos masivos; video/audio por selección y cuota. Migrar mediante lectura verificada y escritura temporal/rename, comprobar cuenta, clave, revisión, tamaño y hash cuando exista; mantener fuente web intacta hasta aceptación explícita. Política de logout y revocación protege datos, sin prometer revocación instantánea sin conexión. WorkManager sujeto a Doze, cuotas, force-stop y restricciones Android. No afirmar sincronización ininterrumpida.
+
+## Paquetes
+
+### A · Cola y recuperación · APK 1.1.19 (propuesta)
+
+- [ ] 1. Recuperar cola anterior sin borrar datos
+- [ ] 2. Detectar origen inexistente
+- [ ] 3. Resolver destino eliminado y conservar archivos confirmados en papelera
+- [ ] 4. Aislar fallos por archivo
+- [ ] 5. Cancelar solo pendientes seguros
+- [ ] 6. Mostrar errores reales y resumen final
+- [ ] 7. Diferenciar progreso confirmado, omitidos y cancelados
+- [ ] 8. Reanudar sesiones persistentes sin duplicar originales
+
+### B · Transferencia nativa · APK 1.1.20 (propuesta)
+
+- [ ] 9. Bloques adaptativos alineados con Drive (1–8 MiB)
+- [ ] 10. Concurrencia acotada de fotos
+- [ ] 11. Concurrencia acotada de videos
+- [ ] 12. Reintentos y tiempos de espera limitados por archivo
+- [ ] 13. Reducir escrituras de progreso y notificaciones
+- [ ] 14. Validar cierre normal, pérdida de red y reinicio
+
+### C · Audio nativo: entrada y transferencia · APK 1.1.21 (propuesta)
+
+- [ ] 15. Reutilizar motor de transferencia nativa
+- [ ] 16. MP3 y M4A con MIME correcto
+- [ ] 17. Máximo exacto 3 GB por archivo, cliente y servidor
+- [ ] 18. Selector múltiple de audio
+- [ ] 19. Transferencia de audio en segundo plano
+- [ ] 20. Pantalla apagada y restricciones Android
+- [ ] 21. Continuación al cerrar normalmente
+
+### D · Audio nativo: recuperación y control · APK 1.1.22 (propuesta)
+
+- [ ] 22. Cola lógica independiente de fotos/videos
+- [ ] 23. Reanudar sesiones de audio
+- [ ] 24. Notificaciones diferenciadas
+- [ ] 25. Cancelación segura de pendientes
+- [ ] 26. Bloques adaptativos reutilizados
+- [ ] 27. Original sin compresión ni conversión
+- [ ] 28. Reproducción y descarga de ambos formatos verificadas
+
+### E · Robustez y compatibilidad · APK 1.1.23 (propuesta)
+
+- [ ] 29. Recuperación WebView sin borrar almacenamiento
+- [ ] 30. Permisos, navegación de confianza y descargas
+- [ ] 31. Conservar cachés, cookies y datos de actualización
+- [ ] 32. Verificar applicationId y certificado frente a APK estable
+- [ ] 33. Depurar duplicaciones de cola y puentes
+- [ ] 34. Compilación y regresión completa
+
+### F · Offline nativo: cimientos y fotos · APK 1.1.24 (propuesta)
+
+- [ ] 35. Almacenamiento privado persistente con temporales atómicos
+- [ ] 36. Inventario SQLite/Room y versión de cada copia
+- [ ] 37. Miniaturas nativas local-first
+- [ ] 38. Previews fotográficas ligeras nativas
+- [ ] 39. Migración incremental verificable de copias web sin borrarlas
+
+### G · Offline nativo: sincronización · APK 1.1.25 (propuesta)
+
+- [ ] 40. WorkManager para descargar en segundo plano
+- [ ] 41. Wi-Fi configurable sin datos móviles por defecto
+- [ ] 42. Recuperación tras reinicio con límites Android
+- [ ] 43. Cuotas independientes y reserva de espacio
+- [ ] 44. Integridad y sincronización incremental
+
+### H · Offline nativo: medios y validación · APK 1.1.26 (propuesta)
+
+- [ ] 45. Videos offline originales elegidos, separados de caché Media3
+- [ ] 46. Audio offline MP3/M4A elegido, sin conversión
+- [ ] 47. Autorización y privacidad offline, revocación en reconexión/logout
+- [ ] 48. Retención real 24/48/72 h
+- [ ] 49. Pruebas finales de migración, apertura, reproducción y convivencia PWA/nativo
+
+## Registro de ejecución
+
+- A: código previo de recuperación en 1.1.18 y servidor 912; aún sin APK validada. Reintento #58 (intento 2) falló antes de ejecutar pasos. El primer paquete consolida protección de cola y progreso; pruebas físicas pendientes.
+- B–H: pendientes; no se implementan por adelantado mientras la puerta de compilación del paquete A esté bloqueada.
+- Auditoría de separación existente: la lista de hashes y algunas expresiones aún corresponden a una base anterior (MP3 exclusivo, sin Books); reconciliar por diff explícito y preservar protección de archivos no autorizados. No saltar ni desactivar pruebas para conseguir una compilación verde.

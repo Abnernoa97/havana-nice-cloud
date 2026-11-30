@@ -42,12 +42,12 @@ jobs:
         run: |
           cd android
           bash build-media3-apk.sh
-          cp HAVANA-NICE-CLOUD-Media3-v1.1.18-debug.apk HAVANA-NICE-CLOUD-latest.apk
+          cp HAVANA-NICE-CLOUD-Media3-v1.1.19-debug.apk HAVANA-NICE-CLOUD-latest.apk
 
       - name: Save installable APK for device review (NO RELEASE)
         uses: actions/upload-artifact@v4
         with:
-          name: HAVANA-NICE-CLOUD-v1.1.18-debug
+          name: HAVANA-NICE-CLOUD-v1.1.19-debug
           path: android/HAVANA-NICE-CLOUD-latest.apk
           if-no-files-found: error
           retention-days: 14

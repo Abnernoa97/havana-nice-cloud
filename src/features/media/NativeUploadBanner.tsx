@@ -19,7 +19,7 @@ export default function NativeUploadBanner({ status }: { status: NativeUploadSta
           </div>
           <div>
             <strong>{status.percent}%</strong>
-            {window.HavanaNativeUploads?.supportsQueueRecovery?.() && (
+            {window.HavanaNativeUploads?.supportsQueueRecovery?.() && (status.cancelable ?? 0) > 0 && (
               <button type="button" onClick={() => {
                 if (window.confirm('¿Cancelar las subidas en espera? El archivo en curso y los ya guardados se conservan.')) {
                   window.HavanaNativeUploads?.cancelAll?.();
@@ -28,6 +28,9 @@ export default function NativeUploadBanner({ status }: { status: NativeUploadSta
             )}
           </div>
         </div>
+      )}
+      {status?.completed && !status.active && (status.skipped ?? 0) > 0 && (
+        <CloudStatus variant="error">{status.text}</CloudStatus>
       )}
       {status?.error && (
         <CloudStatus variant="error">{status.error}</CloudStatus>

@@ -7,6 +7,10 @@ export interface NativeUploadStatus {
   current: number;
   percent: number;
   sentBytes?: number;
+  confirmedBytes?: number;
+  done?: number;
+  skipped?: number;
+  cancelable?: number;
   totalBytes?: number;
   text: string;
   completed?: boolean;

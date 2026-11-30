@@ -36,6 +36,7 @@ class UploadWorker(
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.MINUTES)
         .writeTimeout(15, TimeUnit.MINUTES)
+        .callTimeout(20, TimeUnit.MINUTES)
         .retryOnConnectionFailure(true)
         .followRedirects(false)
         .build()
@@ -58,10 +59,13 @@ class UploadWorker(
             attempted += next.id
             try {
                 uploadItem(next)
+                UploadStore.clearInFlight(next.id)
                 consecutiveFailures = 0
             } catch (error: CancellationException) {
+                UploadStore.clearInFlight(next.id)
                 throw error
             } catch (error: Exception) {
+                UploadStore.clearInFlight(next.id)
                 if (isStopped) return@withContext Result.retry()
                 // Read the current stored state, not the stale snapshot before upload.
                 val saved = UploadStore.pending(applicationContext).firstOrNull { it.id == next.id }
@@ -170,14 +174,7 @@ class UploadWorker(
                 mediaType = item.mimeType.toMediaTypeOrNull(),
             ) { bytesInsideChunk ->
                 val absolute = (startOffset + bytesInsideChunk).coerceAtMost(item.size)
-                UploadStore.update(
-                    applicationContext,
-                    item.copy(
-                        state = "UPLOADING",
-                        uploadedBytes = absolute,
-                        error = null,
-                    ),
-                )
+                UploadStore.reportInFlight(item.id, absolute)
 
                 val now = System.currentTimeMillis()
                 if (now - lastNotification > 350L) {
@@ -207,7 +204,8 @@ class UploadWorker(
                     val replacementSession = response.header("Location")
                         ?.takeIf { it.isNotBlank() }
 
-                    if (committed <= startOffset) error("Google Drive no confirmó avance de la subida.")
+                    UploadStore.clearInFlight(item.id)
+                    if (committed <= startOffset || committed > startOffset + length) error("Google Drive devolvió un avance inválido.")
                     offset = committed.coerceIn(0L, item.size)
                     if (replacementSession != null) {
                         sessionUrl = replacementSession

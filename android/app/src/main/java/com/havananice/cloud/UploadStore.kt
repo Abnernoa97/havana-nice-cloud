@@ -11,6 +11,14 @@ object UploadStore {
     private const val PREFS = "hn_cloud_native_uploads"
     private const val QUEUE = "queue"
     private const val ACTIVE_BATCH = "active_batch"
+    // Live bytes are display-only; durable progress is acknowledged by Drive.
+    private val inFlightBytes = mutableMapOf<String, Long>()
+
+    @Synchronized
+    fun reportInFlight(id: String, bytes: Long) { inFlightBytes[id] = bytes }
+
+    @Synchronized
+    fun clearInFlight(id: String) { inFlightBytes.remove(id) }
 
     private fun isPending(item: QueueItem) = item.state == "QUEUED" || item.state == "UPLOADING"
 
@@ -140,12 +148,17 @@ object UploadStore {
         val completed = pendingIndex < 0
         val pending = if (completed) null else queue[pendingIndex]
         val totalBytes = queue.sumOf { it.size }.coerceAtLeast(1L)
-        val sentBytes = queue.sumOf { it.uploadedBytes.coerceIn(0L, it.size) }
+        val confirmedBytes = queue.sumOf { it.uploadedBytes.coerceIn(0L, it.size) }
+        val sentBytes = queue.sumOf { item ->
+            val live = if (item.state == "UPLOADING") inFlightBytes[item.id] ?: 0L else 0L
+            maxOf(item.uploadedBytes, live).coerceIn(0L, item.size)
+        }
         val percent = ((sentBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
         val done = queue.count { it.state == "DONE" }
         val skipped = queue.count { it.state == "SKIPPED" || it.state == "CANCELLED" }
         val current = if (completed) queue.size else (done + skipped + 1).coerceAtMost(queue.size)
-        val error = pending?.error ?: queue.lastOrNull { it.state == "SKIPPED" }?.error
+        val error = pending?.error ?: queue.firstOrNull { isPending(it) && it.error != null }?.error
+            ?: queue.lastOrNull { it.state == "SKIPPED" }?.error
 
         return JSONObject()
             .put("active", !completed)
@@ -153,6 +166,8 @@ object UploadStore {
             .put("current", current)
             .put("percent", if (completed && skipped == 0) 100 else percent)
             .put("sentBytes", sentBytes)
+            .put("confirmedBytes", confirmedBytes)
+            .put("done", done)
             .put("skipped", skipped)
             .put("cancelable", queue.count(::canCancelPending))
             .put("totalBytes", totalBytes)

@@ -26,3 +26,15 @@ test('late native registration into removed destination preserves physical file 
  assert.match(worker,/const item = await store\.registerNativeMediaRecoverable\(record\)/);
  assert.match(worker,/error: 'folder_not_found' \}, \{ status: 409 \}/);
 });
+
+test('live progress is separate from confirmed durable bytes and cancel control is actionable',()=>{
+ const worker=read(root+'UploadWorker.kt'), store=read(root+'UploadStore.kt');
+ const banner=read('src/features/media/NativeUploadBanner.tsx');
+ assert.match(worker,/UploadStore\.reportInFlight\(item\.id, absolute\)/);
+ assert.match(worker,/committed > startOffset \+ length/);
+ assert.match(worker,/\.callTimeout\(20, TimeUnit\.MINUTES\)/);
+ assert.match(store,/private val inFlightBytes = mutableMapOf<String, Long>\(\)/);
+ assert.match(store,/\.put\("confirmedBytes", confirmedBytes\)/);
+ assert.match(banner,/\(status\.cancelable \?\? 0\) > 0/);
+ assert.match(banner,/\(status\.skipped \?\? 0\) > 0/);
+});
