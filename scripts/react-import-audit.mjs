@@ -138,7 +138,7 @@ export function auditReactGraph() {
       count(bootstrap, /navigator\.serviceWorker\.register\(/g) === 1,
     entry: entry.includes('src="/src/app/main.tsx"') &&
       !entry.includes('src="/src/main.tsx"'),
-    cssOrder: count(bootstrap, /^import '\.\.\/styles\/[^']+\.css';$/gm) === 38,
+    cssOrder: count(bootstrap, /^import '\.\.\/styles\/[^']+\.css';$/gm) === 39,
     historyCleanup: count(app, /addEventListener\(['"]popstate['"]/g) === 1 &&
       count(app, /removeEventListener\(['"]popstate['"]/g) === 1,
     aiWorkers: count(visualAnalysis, /new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) === 2 &&
@@ -196,10 +196,25 @@ export function auditReactGraph() {
   if (crossFeature.some(edge => edge.endsWith('/media/utilities.ts'))) {
     failures.push('Cross-feature components still import old internal media utility');
   }
-  // All cross-feature readers share the one authorized local-photo hook.
-  // There must be no direct feature-internal imports in any other feature.
-  for (const edge of crossFeature)
-    failures.push('Cross-feature internal dependency: ' + edge);
+  // The gallery exposes these three reusable presentation components as its
+  // explicit public surface. No other cross-feature internal import is allowed.
+  // Sheets are UI-only; the thumbnail keeps its one authorized local-photo reader.
+  const sharedPresentation = new Set([
+    'src/features/audio/AudioLibraryScreen.tsx → src/features/gallery/MoveMediaSheet.tsx',
+    'src/features/audio/AudioLibraryScreen.tsx → src/features/gallery/DeleteMediaSheet.tsx',
+    'src/features/books/BooksScreen.tsx → src/features/gallery/GalleryThumbnail.tsx',
+  ]);
+  for (const edge of crossFeature) {
+    if (!sharedPresentation.has(edge)) failures.push('Cross-feature internal dependency: ' + edge);
+  }
+  for (const edge of sharedPresentation) {
+    if (!crossFeature.includes(edge)) failures.push('Stale shared presentation contract: ' + edge);
+  }
+  for (const sheet of ['MoveMediaSheet.tsx', 'DeleteMediaSheet.tsx']) {
+    const body = readFileSync(join(src, 'features/gallery', sheet), 'utf8');
+    if (/\b(?:fetch|XMLHttpRequest|indexedDB|localStorage|sessionStorage|useEffect)\b|window\.history/.test(body))
+      failures.push('Shared presentation sheet acquired storage or lifecycle state: ' + sheet);
+  }
   const ownedLifecycleHooks = [
     'features/viewer/usePauseHiddenViewerVideo.ts',
     'features/gallery/useDragTouchGuard.ts',

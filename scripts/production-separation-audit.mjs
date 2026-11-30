@@ -17,31 +17,37 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root=resolve(import.meta.dirname,'..');
-const baselineCommit='932675875404ee4297a5059acdc75ecfc8070d41';
+const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
+// 2026-11-29: explicit baseline reconciliation for previously authorized
+// Books, MP3/M4A 3GB, native recovery and adaptive transfers (APK 1.1.20).
+// All other protected hashes remain unchanged. Preserve all behavioral assertions.
 const expected={
+  "worker/book-api.ts": "91db5f6607d02bc628154adf556ce0a6e81c48b4",
+  "android/app/src/test/java/com/havananice/cloud/UploadTransferPolicyTest.kt": "b94c676e2e3524d16ec4af02a317efc47c097ca9",
+  "android/app/src/main/java/com/havananice/cloud/UploadTransferPolicy.kt": "072cf5861ab50bed457faa542565b4027176cec0",
   "android/.gitignore": "09e7fa09cf9a217f2b881764557ea6839dce4704",
-  "android/app/build.gradle": "f8597adfc4facdac50185e6636638d719e405b35",
+  "android/app/build.gradle": "ede12361b438e54ec2f0eaadc28d51ff9fb06473",
   "android/app/proguard-rules.pro": "b005845ea332ca7a30ac7beac3db4f280abefbe0",
   "android/app/src/main/AndroidManifest.xml": "7040d409c9ba2dcb89ae7f588794b352e988137c",
   "android/app/src/main/java/com/havananice/cloud/AppConfig.kt": "7628f18b37986943aa475227ce78b231f5885319",
-  "android/app/src/main/java/com/havananice/cloud/MainActivity.kt": "8f8a45ba862cb85f8329e8f9a601cf391feb31dd",
+  "android/app/src/main/java/com/havananice/cloud/MainActivity.kt": "6b2da504f5e6359a56d9e29413fc46f0cd9298ec",
   "android/app/src/main/java/com/havananice/cloud/NativeDiagnosticsBridge.kt": "b5ee130df56fde1b394500fa483e48e6dc0f21c9",
   "android/app/src/main/java/com/havananice/cloud/NativeDownloadBridge.kt": "e4bc6d5b3dea50382d5b821309e35a2467ba44d3",
   "android/app/src/main/java/com/havananice/cloud/NativeMediaBridge.kt": "7e4d369f843aa8258b383afb41c341553b9057ec",
-  "android/app/src/main/java/com/havananice/cloud/NativeUploadBridge.kt": "8f1f689f8adc70f52fd0abeb0d5fddeeb669281d",
+  "android/app/src/main/java/com/havananice/cloud/NativeUploadBridge.kt": "dabfbfdaf9d1965ddc8fa2f0a020afc91d54f5c0",
   "android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt": "1fadf18377243d31003c056806d44d2563f19f3c",
-  "android/app/src/main/java/com/havananice/cloud/QueueItem.kt": "e1957e70d7f880363f3af8237d953483ec106d67",
+  "android/app/src/main/java/com/havananice/cloud/QueueItem.kt": "3f28bc1f1e7ab0b03d872e5fe3fcb546c22324c0",
   "android/app/src/main/java/com/havananice/cloud/UploadNotificationGuard.kt": "de6e92d0648806a15a3fdc8122954788c18c699d",
   "android/app/src/main/java/com/havananice/cloud/UploadScheduler.kt": "db07e58974b4ed044590d9d4f3ddfd19a29aead1",
-  "android/app/src/main/java/com/havananice/cloud/UploadStore.kt": "4bd8e341619059b084eb5eb99e85b3e89e6d92d8",
-  "android/app/src/main/java/com/havananice/cloud/UploadWorker.kt": "5a2b1d929881ee2cf5bd4900deb22935d724ef0c",
-  "android/app/src/main/java/com/havananice/cloud/UriChunkRequestBody.kt": "7a823ae6b74bc51c4bd41991af75fa898df48ecc",
+  "android/app/src/main/java/com/havananice/cloud/UploadStore.kt": "3b5a5e1506437f27c13a483c62e212f5985d1517",
+  "android/app/src/main/java/com/havananice/cloud/UploadWorker.kt": "f9b112773efef18fe8f97002fd473440b1d7f54f",
+  "android/app/src/main/java/com/havananice/cloud/UriChunkRequestBody.kt": "8ece1fa9130f396bc2662ed6ce6150dbc9185285",
   "android/app/src/main/java/com/havananice/cloud/VideoDiagnostics.kt": "f3b9f3a7b5d868d7ec4b92bc82e09f564149e235",
-  "android/build-media3-apk.sh": "4887b091cbbf5d3c8cdb88bbd661fbec00aab844",
+  "android/build-media3-apk.sh": "f626eb2fbdd48be34509eb07703fe4ea60616d98",
   "android/build.gradle": "5e85eee0cdc5577b9e2a0455ca9fd5a10d8cec71",
   "android/gradle.properties": "e6961679fc95d6da9ab1dc56ee2e9d98ecbe6e63",
   "android/settings.gradle": "0d0bd06ca094a3d798f60acf546a3790de284420",
-  "package.json": "7573c5fc3fa028a9d70452d26b85bded79c12ff9",
+  "package.json": "5ed1af515e9eb92c7143db36112fbbd68e86fd9a",
   "public/_headers": "3d04407cebaebf5040fbdab41d1851f1bd29f117",
   "public/about.html": "158477291ec53da7d9ef2df122f30e62ea5d5c69",
   "public/cloud-info.css": "a0821da7dc6eab5b1c69fd9e1b138600fd7c323a",
@@ -52,7 +58,7 @@ const expected={
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
   "worker/audio-folder-policy.ts": "589599ddb59a0a9029e348c666c398c77fe66fe1",
-  "worker/audio-upload-policy.ts": "70cdb3911ef262a9ff998e8b2322d9890ad25943",
+  "worker/audio-upload-policy.ts": "afabd03bb1168b126d4113389fd85570d8d493ad",
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/account-views.ts": "dc2174cec0f5f038a6246b54e8bca442b2bceef7",
   "worker/bootstrap-catalog.ts": "dc848147967ea5f031279831c0997efab0e31a62",
@@ -69,7 +75,7 @@ const expected={
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
-const approvedWorkerBlob='8b7fdc0dcc6f5f00d8a6fc06d8149151010ecb8e';
+const approvedWorkerBlob='fa1683170b1ef76998fbabb4c4c204ce8dc10541';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -96,7 +102,7 @@ const audioFolderPolicy=readFileSync(resolve(root,'worker/audio-folder-policy.ts
 assert.match(audioFolderPolicy,/export const AUDIO_FOLDER_PREFIX/);
 assert.match(audioFolderPolicy,/export function normalizeAudioFolderName/);
 assert.match(worker,/async listAudioFolders\(\): Promise<AudioFolderRecord\[\]>/);
-assert.match(worker,/async moveAudio\(key: string, folderKey: string\)/);
+assert.match(worker,/async moveAudio\(key: string, folderKey: string \| null\)/);
 assert.match(worker,/url.pathname === '\/api\/audio\/move' && request.method === 'POST'/);
 assert.match(worker,/await googleStore\(env\).moveAudio\(key, folderKey\)/);
 assert.match(worker,/async createAudioFolder\(name: string, parentKey: string \| null = null\)/);
@@ -110,8 +116,8 @@ assert.match(worker,/driveHeaders.set\('range', requestedRange\)/);
 assert.match(worker,/'cache-control': 'private, no-store, no-transform'/);
 assert.match(worker,/async registerAudioIdempotent\(record: AudioRecord\)/);
 assert.match(worker,/matchesAudioUploadRoute\(upload\.category, audioChunk\)/);
-assert.match(worker,/audioUpload && !isAllowedMp3Upload\(name, size, type\)/);
-assert.match(audioPolicy,/export function isAllowedMp3Upload/);
+assert.match(worker,/audioUpload && !isAllowedAudioUpload\(name, size, type\)/);
+assert.match(audioPolicy,/export function isAllowedAudioUpload/);
 assert.match(audioPolicy,/export function matchesAudioUploadRoute/);
 assert.doesNotMatch(audioPolicy,/\bfetch\(|\blocalStorage\b|\bindexedDB\b|\.storage\.|\.put\(|\.delete\(/);
 // One approved batch of ten read-only Drive catalog sync responsibilities.
@@ -294,7 +300,7 @@ for(const retired of ['/api/havana-nice-app/status','getHavanaNiceAppStatus',
 const calculatedBlob=execFileSync('git',['hash-object','--','worker/index.ts'],
   {cwd:root,encoding:'utf8'}).trim();
 assert.equal(calculatedBlob,approvedWorkerBlob,
-  'Protected Worker source changed beyond the approved secondary-OPFS integration');
+  'Protected Worker source changed beyond approved audio, Books and native-recovery releases');
 // Video-only secondary API must never substitute for the primary gallery
 // account. The SW must still bypass every API and preserve Smart Offline photos.
 const opfsApi=readFileSync(resolve(root,'worker/opfs-video-api.ts'),'utf8');
