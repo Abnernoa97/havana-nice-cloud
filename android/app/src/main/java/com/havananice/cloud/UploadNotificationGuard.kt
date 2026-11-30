@@ -20,55 +20,67 @@ object UploadNotificationGuard {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    fun repostIfActive(context: Context) {
-        val status = UploadStore.status(context)
-        if (!status.optBoolean("active", false)) return
+    fun createChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(
+            NotificationChannel(AppConfig.NOTIFICATION_CHANNEL_ID, "Subidas HAVANA NICE CLOUD",
+                NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Progreso de fotos, videos y AUDIO."
+                setShowBadge(false)
+            },
+        )
+    }
 
-        val manager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    AppConfig.NOTIFICATION_CHANNEL_ID,
-                    "Subidas HAVANA NICE CLOUD",
-                    NotificationManager.IMPORTANCE_LOW,
-                ).apply {
-                    description = "Progreso de fotos y videos que se están subiendo."
-                    setShowBadge(false)
-                },
-            )
+    /** One notification owner for foreground service and dismissal recovery.
+     * The channel and ID remain stable; labels distinguish the two libraries.
+     */
+    fun buildNotification(context: Context, status: org.json.JSONObject, final: Boolean = false): android.app.Notification {
+        val gallery = status.optJSONObject("gallery")
+        val audio = status.optJSONObject("audio")
+        val galleryActive = gallery?.optBoolean("active") == true
+        val audioActive = audio?.optBoolean("active") == true
+        val active = status.optBoolean("active")
+        val current = when {
+            audioActive && !galleryActive -> audio
+            galleryActive && !audioActive -> gallery
+            else -> status
+        } ?: status
+        val percent = current.optInt("percent")
+        val title = when {
+            audioActive && galleryActive -> "HAVANA CLOUD · GALERÍA + AUDIO"
+            audioActive -> "HAVANA CLOUD · AUDIO"
+            galleryActive -> "HAVANA CLOUD · GALERÍA"
+            final && (audio?.optInt("total", 0) ?: 0) > 0 -> "HAVANA CLOUD · Transferencias"
+            else -> "HAVANA NICE CLOUD"
         }
-
-        val openIntent = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val percent = status.optInt("percent", 0)
-        val text = status.optString("text").ifBlank { "Subiendo archivos…" }
-
-        val notification = NotificationCompat.Builder(
-            context,
-            AppConfig.NOTIFICATION_CHANNEL_ID,
-        )
+        val text = if (galleryActive && audioActive) {
+            "Galería ${gallery?.optInt("percent") ?: 0}% · AUDIO ${audio?.optInt("percent") ?: 0}%"
+        } else current.optString("text").ifBlank { if (final) "Subida terminada" else "Preparando subida…" }
+        val openIntent = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(context, AppConfig.NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle("HAVANA NICE CLOUD")
+            .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(openIntent)
-            .setDeleteIntent(dismissPendingIntent(context))
-            .setOngoing(true)
+            .setDeleteIntent(if (active) dismissPendingIntent(context) else null)
+            .setOngoing(active)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setProgress(100, percent, false)
+            .setProgress(100, percent, !active && !final && percent == 0)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
+    }
 
-        manager.notify(AppConfig.NOTIFICATION_ID, notification)
+    fun repostIfActive(context: Context) {
+        val status = UploadStore.status(context)
+        if (!status.optBoolean("active", false)) return
+        createChannel(context)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(AppConfig.NOTIFICATION_ID, buildNotification(context, status))
     }
 }
 

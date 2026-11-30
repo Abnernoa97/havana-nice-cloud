@@ -2,9 +2,17 @@ package com.havananice.cloud
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NativeAudioPolicyTest {
+    @Test fun expiredSessionOnlyRestartsWhenSafe() {
+        assertFalse(NativeAudioPolicy.canRestartExpiredSession("audio", true))
+        assertTrue(NativeAudioPolicy.canRestartExpiredSession("audio", false))
+        assertTrue(NativeAudioPolicy.canRestartExpiredSession("gallery", true))
+    }
+
     @Test fun exactLimitAndCanonicalMime() {
         assertEquals("audio/mp4", NativeAudioPolicy.canonicalMime("Track.M4A", 3_000_000_000L, "audio/x-m4a"))
         assertEquals("audio/mpeg", NativeAudioPolicy.canonicalMime("Track.mp3", 1L, "application/octet-stream"))

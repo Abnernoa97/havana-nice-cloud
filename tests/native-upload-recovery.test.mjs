@@ -49,3 +49,25 @@ test('adaptive native chunks reconcile ambiguous failures and throttle visual pr
  assert.match(worker,/lastProgressNotification < 500L/);
  assert.match(read(root+'UriChunkRequestBody.kt'),/override fun isOneShot\(\): Boolean = true/);
 });
+
+test('AUDIO keeps independent summary, cancellation and durable final-chunk recovery',()=>{
+ const store=read(root+'UploadStore.kt'),worker=read(root+'UploadWorker.kt'),item=read(root+'QueueItem.kt');
+ assert.match(store,/it\.category != category \|\| categoryPending/);
+ assert.match(store,/item\.category == category && canCancelPending\(item\)/);
+ assert.match(store,/prior\.finalChunkUncertain != updated\.finalChunkUncertain/);
+ assert.match(store,/check\(editor\.commit\(\)\)/);
+ assert.match(item,/put\("finalChunkUncertain", finalChunkUncertain\)/);
+ assert.match(worker,/startOffset \+ length == item\.size && !item\.finalChunkUncertain/);
+ assert.match(worker,/NativeAudioPolicy\.canRestartExpiredSession\(item\.category, item\.finalChunkUncertain\)/);
+ assert.match(worker,/remoteId = remoteId,\s+finalChunkUncertain = false/);
+ assert.match(worker,/!saved\.finalChunkUncertain/);
+});
+test('one notification builder labels AUDIO and gallery without introducing a second worker',()=>{
+ const guard=read(root+'UploadNotificationGuard.kt'),worker=read(root+'UploadWorker.kt');
+ assert.match(guard,/HAVANA CLOUD · AUDIO/);
+ assert.match(guard,/HAVANA CLOUD · GALERÍA/);
+ assert.match(guard,/HAVANA CLOUD · GALERÍA \+ AUDIO/);
+ assert.match(guard,/manager\.notify\(AppConfig\.NOTIFICATION_ID, buildNotification\(context, status\)\)/);
+ assert.match(worker,/UploadNotificationGuard\.buildNotification\(applicationContext, status/);
+ assert.doesNotMatch(worker,/NotificationCompat\.Builder/);
+});

@@ -1,17 +1,12 @@
 package com.havananice.cloud
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.webkit.CookieManager
-import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
@@ -56,7 +51,7 @@ class UploadWorker(
     )
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        createChannel()
+        UploadNotificationGuard.createChannel(applicationContext)
         setForeground(createForegroundInfo())
 
         val attempted = mutableSetOf<String>()
@@ -80,7 +75,7 @@ class UploadWorker(
                 if (saved != null) {
                     val permanent = generateSequence<Throwable>(error) { it.cause }
                         .any { it is UploadSourceUnavailable || it is UploadTargetUnavailable }
-                    val skip = permanent && saved.remoteId.isNullOrBlank()
+                    val skip = permanent && saved.remoteId.isNullOrBlank() && !saved.finalChunkUncertain
                     UploadStore.update(applicationContext, saved.copy(
                         state = if (skip) "SKIPPED" else "QUEUED",
                         error = error.message ?: "La subida se interrumpió.",
@@ -142,6 +137,9 @@ class UploadWorker(
             }
 
             if (status.expired) {
+                if (!NativeAudioPolicy.canRestartExpiredSession(item.category, item.finalChunkUncertain)) {
+                    error("AUDIO: falta confirmar el último bloque. No se repetirá el archivo automáticamente.")
+                }
                 item = item.copy(
                     sessionUrl = null,
                     nativeUploadKey = null,
@@ -155,9 +153,11 @@ class UploadWorker(
                 UploadStore.update(applicationContext, item)
                 item = attachNewSession(item, cookie)
                 sessionUrl = item.sessionUrl ?: error("Sesión de subida no disponible.")
-            } else if (status.committedBytes != item.uploadedBytes) {
+            } else if (status.committedBytes != item.uploadedBytes ||
+                (item.finalChunkUncertain && status.committedBytes < item.size)) {
                 item = item.copy(
                     uploadedBytes = status.committedBytes.coerceIn(0L, item.size),
+                    finalChunkUncertain = item.finalChunkUncertain && status.committedBytes >= item.size,
                     error = null,
                 )
                 UploadStore.update(applicationContext, item)
@@ -174,6 +174,12 @@ class UploadWorker(
             val length = UploadTransferPolicy.nextLength(chunkSize, item.size - offset)
             val startOffset = offset
             val startedAt = SystemClock.elapsedRealtime()
+            // Persist uncertainty before the final network write. An expired
+            // session after this point is not permission to create another file.
+            if (item.category == "audio" && startOffset + length == item.size && !item.finalChunkUncertain) {
+                item = item.copy(finalChunkUncertain = true)
+                check(UploadStore.update(applicationContext, item)) { "No se pudo guardar el último bloque de AUDIO." }
+            }
 
             val requestBody = UriChunkRequestBody(
                 context = applicationContext,
@@ -218,6 +224,7 @@ class UploadWorker(
                     item = item.copy(
                         sessionUrl = sessionUrl,
                         uploadedBytes = offset,
+                        finalChunkUncertain = item.finalChunkUncertain && offset >= item.size,
                         error = null,
                     )
                     UploadStore.update(applicationContext, item)
@@ -229,7 +236,8 @@ class UploadWorker(
                 }
 
                 if (!response.isSuccessful) {
-                    if (response.code == 404 || response.code == 410) {
+                    if ((response.code == 404 || response.code == 410) &&
+                        NativeAudioPolicy.canRestartExpiredSession(item.category, item.finalChunkUncertain)) {
                         item = item.copy(
                             sessionUrl = null,
                             nativeUploadKey = null,
@@ -324,6 +332,7 @@ class UploadWorker(
         val completed = item.copy(
             uploadedBytes = item.size,
             remoteId = remoteId,
+            finalChunkUncertain = false,
             remoteName = file.optString("name", item.name),
             remoteSize = file.optString("size", item.size.toString()).toLongOrNull() ?: item.size,
             remoteMimeType = file.optString("mimeType", item.mimeType),
@@ -422,24 +431,9 @@ class UploadWorker(
         }
     }
 
-    private fun createChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-
-        notificationManager.createNotificationChannel(
-            NotificationChannel(
-                AppConfig.NOTIFICATION_CHANNEL_ID,
-                "Subidas HAVANA NICE CLOUD",
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = "Progreso de fotos y videos que se están subiendo."
-                setShowBadge(false)
-            },
-        )
-    }
-
     private fun createForegroundInfo(): ForegroundInfo {
         val status = UploadStore.status(applicationContext)
-        val notification = buildNotification(status)
+        val notification = UploadNotificationGuard.buildNotification(applicationContext, status)
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(
@@ -463,50 +457,8 @@ class UploadWorker(
         val status = UploadStore.status(applicationContext)
         notificationManager.notify(
             AppConfig.NOTIFICATION_ID,
-            buildNotification(status, final),
+            UploadNotificationGuard.buildNotification(applicationContext, status, final),
         )
     }
 
-    private fun buildNotification(
-        status: JSONObject,
-        final: Boolean = false,
-    ): android.app.Notification {
-        val intent = Intent(applicationContext, MainActivity::class.java)
-        val pendingIntent = PendingIntent.getActivity(
-            applicationContext,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val percent = status.optInt("percent", 0)
-        val active = status.optBoolean("active", false)
-        val text = status.optString("text").ifBlank {
-            if (final) "Subida terminada" else "Preparando subida…"
-        }
-
-        return NotificationCompat.Builder(
-            applicationContext,
-            AppConfig.NOTIFICATION_CHANNEL_ID,
-        )
-            .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle("HAVANA NICE CLOUD")
-            .setContentText(text)
-            .setContentIntent(pendingIntent)
-            .setDeleteIntent(
-                if (active) {
-                    UploadNotificationGuard.dismissPendingIntent(applicationContext)
-                } else {
-                    null
-                },
-            )
-            .setOngoing(active)
-            .setAutoCancel(false)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setProgress(100, percent, !active && !final && percent == 0)
-            .build()
-    }
 }

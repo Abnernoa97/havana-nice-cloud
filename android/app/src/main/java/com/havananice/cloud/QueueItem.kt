@@ -27,6 +27,7 @@ data class QueueItem(
     val retryCount: Int = 0,
     val category: String = "gallery",
     val nativeUploadKey: String? = null,
+    val finalChunkUncertain: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -53,6 +54,7 @@ data class QueueItem(
         put("retryCount", retryCount)
         put("category", category)
         put("nativeUploadKey", nativeUploadKey)
+        put("finalChunkUncertain", finalChunkUncertain)
     }
 
     companion object {
@@ -81,6 +83,9 @@ data class QueueItem(
             retryCount = json.optInt("retryCount", 0).coerceAtLeast(0),
             category = if (json.optString("category") == "audio") "audio" else "gallery",
             nativeUploadKey = json.optString("nativeUploadKey").takeIf { it.isNotBlank() && it != "null" },
+            // A legacy AUDIO session may have lost its final response before upgrade.
+            finalChunkUncertain = json.optBoolean("finalChunkUncertain",
+                json.optString("category") == "audio" && json.optString("sessionUrl").let { it.isNotBlank() && it != "null" }),
         )
     }
 }

@@ -37,13 +37,10 @@ object UploadStore {
 
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val currentQueue = readAll(context)
-        val existing = if (currentQueue.any(::isPending)) {
-            // Keep the whole active queue, including already-finished items, so adding
-            // another batch extends the same visible FIFO queue instead of resetting it.
-            currentQueue.toMutableList()
-        } else {
-            mutableListOf()
-        }
+        val categoryPending = currentQueue.any { it.category == category && isPending(it) }
+        // Keep the other library untouched. Each category starts a fresh summary
+        // only after its own pending work has finished; one physical worker remains.
+        val existing = currentQueue.filter { it.category != category || categoryPending }.toMutableList()
 
         val batchId = UUID.randomUUID().toString()
         val total = uris.size
@@ -72,7 +69,7 @@ object UploadStore {
         }
 
         if (existing.none { it.batchId == batchId }) return 0
-        writeAll(context, existing)
+        writeAll(context, existing, durable = category == "audio")
         prefs.edit().putString(ACTIVE_BATCH, batchId).apply()
         return existing.count { it.batchId == batchId }
     }
@@ -99,8 +96,13 @@ object UploadStore {
         val all = readAll(context)
         val index = all.indexOfFirst { it.id == updated.id }
         if (index < 0 || !isPending(all[index])) return false
+        val prior = all[index]
         all[index] = updated
-        writeAll(context, all)
+        val durable = updated.category == "audio" && (
+            prior.sessionUrl != updated.sessionUrl || prior.nativeUploadKey != updated.nativeUploadKey ||
+            prior.remoteId != updated.remoteId || prior.finalChunkUncertain != updated.finalChunkUncertain ||
+            prior.state != updated.state)
+        writeAll(context, all, durable = durable)
         return true
     }
 
@@ -115,7 +117,7 @@ object UploadStore {
                 item.copy(state = "CANCELLED", error = "Subida pendiente cancelada.")
             } else item
         }
-        if (count > 0) writeAll(context, updated)
+        if (count > 0) writeAll(context, updated, durable = category == "audio")
         return count
     }
 
@@ -130,14 +132,17 @@ object UploadStore {
                 uploadedBytes = item.size,
                 error = null,
             )
-            writeAll(context, all)
+            writeAll(context, all, durable = item.category == "audio")
         }
     }
 
     @Synchronized
     fun status(context: Context): JSONObject {
         val queue = readAll(context)
+        val activeCategory = queue.firstOrNull { it.state == "UPLOADING" }?.category
+            ?: queue.firstOrNull(::isPending)?.category
         return statusOf(queue)
+            .put("activeCategory", activeCategory)
             .put("gallery", statusOf(queue.filter { it.category == "gallery" }))
             .put("audio", statusOf(queue.filter { it.category == "audio" }))
     }
@@ -201,17 +206,21 @@ object UploadStore {
     fun clearCompletedBatches(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val activeBatch = prefs.getString(ACTIVE_BATCH, null)
-        val kept = readAll(context).filter { it.batchId == activeBatch || isPending(it) }
+        val all = readAll(context)
+        val latestByCategory = all.groupBy { it.category }.mapValues { (_, items) -> items.last().batchId }
+        val kept = all.filter { it.batchId == activeBatch || it.batchId == latestByCategory[it.category] || isPending(it) }
         writeAll(context, kept)
     }
 
-    private fun writeAll(context: Context, items: List<QueueItem>) {
+    private fun writeAll(context: Context, items: List<QueueItem>, durable: Boolean = false) {
         val array = JSONArray()
         items.forEach { array.put(it.toJson()) }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(QUEUE, array.toString())
-            .apply()
+        if (durable) {
+            check(editor.commit()) { "No se pudo guardar el estado de la subida de AUDIO." }
+        } else editor.apply()
     }
 
     private fun metadata(context: Context, uri: Uri): Pair<String, Long> {

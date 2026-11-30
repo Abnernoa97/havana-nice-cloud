@@ -11,8 +11,8 @@ android {
         applicationId 'com.havananice.cloud'
         minSdk 26
         targetSdk 36
-        versionCode 23
-        versionName '1.1.21'
+        versionCode 24
+        versionName '1.1.22'
     }
 
     // CI supplies the exact original keystore; never rely on the runner's
