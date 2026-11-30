@@ -1,0 +1,11 @@
+{
+  "package": "com.havananice.cloud",
+  "version": "1.1.20",
+  "versionCode": 22,
+  "certificateSha256": "c6c7520a002a3a69946c812f504da8a67296d2d14e34001b86838b8b8853fc36",
+  "apkSha256": "8cb990d12885e0ecc22611f0d65e1ff06b6fa37a66570e74a986180bdc8037b2",
+  "deviceInstallationConfirmed": true,
+  "confirmedDate": "2026-11-29",
+  "legacyTag": "android-latest",
+  "stableTag": "android-current"
+}

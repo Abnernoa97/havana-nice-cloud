@@ -36,33 +36,40 @@ cert() { "$TOOLS/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 cer
 test "$(cert "$NEW")" = c6c7520a002a3a69946c812f504da8a67296d2d14e34001b86838b8b8853fc36
 "$TOOLS/aapt" dump badging "$NEW" > "$DIR/new-info"
 grep -F "package: name='com.havananice.cloud' versionCode='$CODE' versionName='$VERSION'" "$DIR/new-info"
-gh release download android-latest --repo "$GITHUB_REPOSITORY" --pattern "$LATEST" --dir "$DIR/old"
+# The device-confirmed 1.1.20 begins a new stable release lineage. Never
+# overwrite the October legacy release, which used an incompatible signer.
+TAG=android-current
+BASELINE=releases/android-signing-baseline.json
+jq -e '.deviceInstallationConfirmed == true and .package == "com.havananice.cloud" and .certificateSha256 == "c6c7520a002a3a69946c812f504da8a67296d2d14e34001b86838b8b8853fc36"' "$BASELINE" >/dev/null
+BASE_CODE=$(jq -er '.versionCode' "$BASELINE")
+BASE_HASH=$(jq -er '.apkSha256' "$BASELINE")
+new_cert="$(cert "$NEW")"
+test "$new_cert" = "$(jq -er '.certificateSha256' "$BASELINE")"
+test "$CODE" -ge "$BASE_CODE"
+# Bootstrap only the exact APK that the owner installed successfully.
+# A network failure must not be interpreted as permission to replace a tag.
+if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+  test "$CODE" -eq "$BASE_CODE"
+  test "$VERSION" = "$(jq -er '.version' "$BASELINE")"
+  echo "$BASE_HASH  $NEW" | sha256sum -c -
+  (cd "$DIR/new" && sha256sum "$LATEST" > SHA256SUMS.txt)
+  gh release create "$TAG" "$NEW" "$DIR/new/SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "HAVANA CLOUD · Android current" --notes "Device-confirmed signing baseline. All subsequent updates require the identical signer, increasing version code, verified quality checks and a preserved previous APK."
+  gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$LATEST" --pattern SHA256SUMS.txt --dir "$DIR/verify"
+  cmp "$NEW" "$DIR/verify/$LATEST"
+  (cd "$DIR/verify" && sha256sum -c SHA256SUMS.txt)
+  echo "Verified stable Android baseline $VERSION"
+  exit 0
+fi
+gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$LATEST" --dir "$DIR/old"
 OLD="$DIR/old/$LATEST"
-digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/android-latest" --jq '.assets[] | select(.name == "HAVANA-NICE-CLOUD-latest.apk") | .digest')
+digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | select(.name == "HAVANA-NICE-CLOUD-latest.apk") | .digest')
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
 echo "${digest#sha256:}  $OLD" | sha256sum -c -
 "$TOOLS/apksigner" verify "$OLD"
 old_cert="$(cert "$OLD")"
-new_cert="$(cert "$NEW")"
-echo "Prior release certificate: $old_cert"
-echo "Verified candidate certificate: $new_cert"
 if [[ "$old_cert" != "$new_cert" ]]; then
-  # Keep the incompatible legacy release untouched. Offer only a clearly labeled
-  # direct candidate, without promoting or advertising it as an in-place update.
-  TAG="android-$VERSION-candidate"
-  CANDIDATE="HAVANA-NICE-CLOUD-v$VERSION.apk"
-  mkdir -p "$DIR/candidate" "$DIR/candidate-verify"
-  cp "$NEW" "$DIR/candidate/$CANDIDATE"
-  (cd "$DIR/candidate" && sha256sum "$CANDIDATE" > SHA256SUMS.txt)
-  if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-    gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "HAVANA CLOUD $VERSION - candidate" --notes "Verified candidate. Legacy published APK has a different signer; in-place compatibility must be checked on the installed device. Do not uninstall or clear data." --prerelease
-  fi
-  gh release upload "$TAG" "$DIR/candidate/$CANDIDATE" "$DIR/candidate/SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber
-  gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$CANDIDATE" --pattern SHA256SUMS.txt --dir "$DIR/candidate-verify"
-  cmp "$DIR/candidate/$CANDIDATE" "$DIR/candidate-verify/$CANDIDATE"
-  (cd "$DIR/candidate-verify" && sha256sum -c SHA256SUMS.txt)
-  echo "::warning::Direct candidate verified; stable release not promoted because the previous signer differs."
-  exit 0
+  echo "::error::Signing certificate mismatch. No release assets changed."
+  exit 1
 fi
 "$TOOLS/aapt" dump badging "$OLD" > "$DIR/old-info"
 grep -F "package: name='com.havananice.cloud'" "$DIR/old-info"
@@ -77,11 +84,11 @@ test "$CODE" -gt "$OLD_CODE"
 cp "$OLD" "$DIR/new/$PREVIOUS"
 (cd "$DIR/new" && sha256sum "$LATEST" "$PREVIOUS" > SHA256SUMS.txt)
 # Back up the previous APK and verify it remotely before replacing latest.
-gh release upload android-latest "$DIR/new/$PREVIOUS" --repo "$GITHUB_REPOSITORY" --clobber
-gh release download android-latest --repo "$GITHUB_REPOSITORY" --pattern "$PREVIOUS" --dir "$DIR/verify"
+gh release upload "$TAG" "$DIR/new/$PREVIOUS" --repo "$GITHUB_REPOSITORY" --clobber
+gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$PREVIOUS" --dir "$DIR/verify"
 cmp "$DIR/new/$PREVIOUS" "$DIR/verify/$PREVIOUS"
-gh release upload android-latest "$NEW" "$DIR/new/SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber
-gh release download android-latest --repo "$GITHUB_REPOSITORY" --pattern "$LATEST" --pattern SHA256SUMS.txt --dir "$DIR/verify"
+gh release upload "$TAG" "$NEW" "$DIR/new/SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber
+gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$LATEST" --pattern SHA256SUMS.txt --dir "$DIR/verify"
 cmp "$NEW" "$DIR/verify/$LATEST"
 (cd "$DIR/verify" && sha256sum -c SHA256SUMS.txt)
 echo "Verified direct APK release $VERSION ($OLD_CODE -> $CODE)"

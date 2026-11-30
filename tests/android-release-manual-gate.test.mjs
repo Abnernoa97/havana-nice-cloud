@@ -10,7 +10,11 @@ test('Ordinary Android builds never publish; explicit approved batch owns releas
   assert.match(release, /releases\/android-batch\.json/);
   assert.match(release, /workflow_dispatch:/);
   assert.match(publisher, /\.approved == true/);
-  assert.match(publisher, /gh release upload android-latest/);
+  assert.match(publisher, /TAG=android-current/);
+  assert.match(publisher, /gh release upload "\$TAG"/);
+  assert.doesNotMatch(publisher, /gh release upload android-latest/);
+  assert.match(publisher, /Signing certificate mismatch\. No release assets changed/);
+  assert.match(publisher, /deviceInstallationConfirmed == true/);
   assert.match(publisher, /HAVANA-NICE-CLOUD-previous\.apk/);
   assert.match(publisher, /sha256sum -c SHA256SUMS\.txt/);
   assert.match(publisher, /test "\$CODE" -gt "\$OLD_CODE"/);
