@@ -1,6 +1,6 @@
 import { browserLocalCachePorts, type LocalPhotoKind, type LocalPhotoRecord } from './cache';
 import { limitedImageBlob } from './engine';
-type Reply = { id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string };
+type Reply = { id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
 let active = false;
@@ -170,4 +170,18 @@ export async function originalStatus(job?: string): Promise<OriginalJob | null> 
 }
 export async function cancelOriginal(): Promise<void> {
   if (!(await send({op:'original-cancel'},5000))?.ok) throw Error('original_cancel_unconfirmed');
+}
+
+export type SavedOriginal = {id: string; name: string; bytes: number; expires: number};
+export async function listSavedOriginals(kind: OriginalKind): Promise<SavedOriginal[] | null> {
+  if (!bridge() || blocked) return null;
+  const reply = await send({op:'original-list',kind},5000);
+  if (!reply?.ok || !Array.isArray(reply.items)) return null;
+  return reply.items.filter((row): row is SavedOriginal => Boolean(row && /^[a-f0-9]{64}$/.test(row.id) &&
+    typeof row.name === 'string' && Number.isSafeInteger(row.bytes) && row.bytes > 0 &&
+    Number.isSafeInteger(row.expires) && row.expires > Date.now()));
+}
+export async function playSavedOriginal(copy: string): Promise<void> {
+  if (blocked || !bridge() || !/^[a-f0-9]{64}$/.test(copy)) throw Error('original_unavailable');
+  if (!(await send({op:'original-play',copy},120000))?.ok) throw Error('original_play_unconfirmed');
 }

@@ -14,6 +14,7 @@ internal data class NativeOriginalMedia private constructor(
     val mime: String,
     val bytes: Long,
     val sourceSha: String?,
+    val displayName: String,
 ) {
     fun storageId(): String {
         val fields = listOf(kind.name, accountId, mediaKey, remoteId, revision, mime,
@@ -44,7 +45,7 @@ internal data class NativeOriginalMedia private constructor(
             val digest = sourceSha?.lowercase(Locale.ROOT)
             if (digest != null && !NativeOfflineFiles.validDigest(digest)) return null
             return NativeOriginalMedia(kind, accountId, mediaKey, remoteId, revision,
-                canonicalMime, bytes, digest)
+                canonicalMime, bytes, digest, name)
         }
     }
 }

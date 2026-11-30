@@ -68,6 +68,8 @@ class NativeVideoActivity : ComponentActivity() {
     private var playlistItems: List<NativeVideoItem> = emptyList()
     private var currentIndex = 0
     private var mediaCookie = ""
+    private var originalGrant: NativeOriginalPlayback.Grant? = null
+    private var nextOriginalCheck = 0L
     private val softwareFallbackAttemptedKeys = mutableSetOf<String>()
 
     private val hideControls = Runnable {
@@ -84,6 +86,15 @@ class NativeVideoActivity : ComponentActivity() {
 
     private val progressUpdater = object : Runnable {
         override fun run() {
+            val grant = originalGrant
+            if (grant != null && android.os.SystemClock.elapsedRealtime() >= nextOriginalCheck) {
+                nextOriginalCheck = android.os.SystemClock.elapsedRealtime() + 1000L
+                if (!NativeOriginalPlayback.allowed(this@NativeVideoActivity,grant)) {
+                    if (::player.isInitialized) player.pause()
+                    finish()
+                    return
+                }
+            }
             runCatching { updateProgress() }
             handler.postDelayed(this, 200)
         }
@@ -108,8 +119,19 @@ class NativeVideoActivity : ComponentActivity() {
                 "video:payload_received",
                 "chars=${payload.length};cookie=${if (mediaCookie.isBlank()) "missing" else "present"}",
             )
-            val playlist = parsePlaylist(payload)
-                ?: throw IllegalArgumentException("No llegó una lista de videos válida al reproductor.")
+            val token = intent.getStringExtra(EXTRA_ORIGINAL_GRANT)
+            val playlist = if (token != null) {
+                val grant = NativeOriginalPlayback.consume(token)
+                    ?: error("Copia local no autorizada. Vuelve a abrirla desde Perfil.")
+                check(NativeOriginalPlayback.allowed(this,grant))
+                originalGrant = grant
+                val copy = grant.copy
+                NativePlaylist(listOf(NativeVideoItem(copy.media.mediaKey,copy.media.displayName,
+                    android.net.Uri.fromFile(copy.file).toString(),null)),0)
+            } else {
+                check(NativeUrlPolicy.isValidVideoPlaylist(payload))
+                parsePlaylist(payload) ?: error("No llegó una lista de videos válida al reproductor.")
+            }
 
             playlistItems = playlist.items
             currentIndex = playlist.index
@@ -120,6 +142,10 @@ class NativeVideoActivity : ComponentActivity() {
                 "count=${playlistItems.size};index=$currentIndex;name=${video.name.take(120)}",
             )
 
+            if (originalGrant != null) {
+                // Direct private file source, not the temporary network cache.
+                mediaSourceFactory = DefaultMediaSourceFactory(androidx.media3.datasource.FileDataSource.Factory())
+            } else {
             val httpFactory = DefaultHttpDataSource.Factory()
                 .setUserAgent("HAVANA NICE CLOUD Android")
                 .setConnectTimeoutMs(15_000)
@@ -146,6 +172,7 @@ class NativeVideoActivity : ComponentActivity() {
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 
             mediaSourceFactory = DefaultMediaSourceFactory(cacheFactory)
+            }
 
             val loadControl = DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
@@ -1075,6 +1102,10 @@ class NativeVideoActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         VideoDiagnostics.mark(this, "video:onStart")
+        if (originalGrant?.let { !NativeOriginalPlayback.allowed(this,it) } == true) {
+            finish()
+            return
+        }
         if (resumeOnStart && ::player.isInitialized) {
             player.play()
             resumeOnStart = false
@@ -1087,6 +1118,7 @@ class NativeVideoActivity : ComponentActivity() {
             resumeOnStart = player.isPlaying
             player.pause()
         }
+        if (originalGrant != null) finish()
         super.onStop()
     }
 
@@ -1140,6 +1172,7 @@ class NativeVideoActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PAYLOAD = "hn_media_payload"
         const val EXTRA_COOKIE = "hn_media_cookie"
+        const val EXTRA_ORIGINAL_GRANT = "hn_original_grant"
 
         private const val STATE_POSITION = "hn_video_position"
         private const val STATE_PLAYING = "hn_video_playing"

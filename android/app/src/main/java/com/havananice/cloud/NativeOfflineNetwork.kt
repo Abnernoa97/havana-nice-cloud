@@ -20,6 +20,14 @@ internal class NativeOfflineNetwork(context: Context) {
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
 
+    private fun validatedNetwork(): Network? {
+        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = cm.activeNetwork ?: return null
+        return network.takeIf { cm.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true }
+    }
+
+    fun connectionIdentity(): String? = validatedNetwork()?.toString()
+
     private fun wifiNetwork(): Network? {
         val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = cm.activeNetwork ?: return null
@@ -31,8 +39,8 @@ internal class NativeOfflineNetwork(context: Context) {
 
     fun onWifi(): Boolean = wifiNetwork() != null
 
-    fun client(timeoutSeconds: Long): OkHttpClient {
-        val network = wifiNetwork() ?: throw IOException("wifi_unavailable")
+    fun client(timeoutSeconds: Long, wifiOnly: Boolean = true): OkHttpClient {
+        val network = (if (wifiOnly) wifiNetwork() else validatedNetwork()) ?: throw IOException("network_unavailable")
         return base.newBuilder().callTimeout(timeoutSeconds, TimeUnit.SECONDS)
             .proxy(java.net.Proxy.NO_PROXY).socketFactory(network.socketFactory)
             .dns(object : Dns {

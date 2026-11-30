@@ -21,7 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -61,47 +60,10 @@ internal object NativeOriginalSelection {
  * Authentication is checked independently on both sides of the stream. */
 class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val network = NativeOfflineNetwork(applicationContext)
-    private class Unauthorized : IOException()
     private class Changed : IOException()
     private class Rejected : IOException()
 
-    private fun currentSession(binding: String): String {
-        val cookie = network.sessionCookie() ?: throw Unauthorized()
-        if (NativeOriginalSelection.fingerprint(cookie) != binding) throw Unauthorized()
-        return cookie
-    }
-
-    private fun matchesCatalog(media: NativeOriginalMedia, binding: String): Boolean {
-        val endpoint = if (media.kind == NativeOfflineFiles.Kind.AUDIO) "/api/audio" else "/api/bootstrap"
-        val cookie = currentSession(binding)
-        network.client(40).newCall(network.request(AppConfig.BASE_URL + endpoint,cookie).build())
-            .execute().use { response ->
-                if (response.code in listOf(401,403)) throw Unauthorized()
-                if (response.code != 200) throw IOException("catalog_unavailable")
-                val body = response.body ?: throw IOException("catalog_missing")
-                val raw = body.byteStream().use { input ->
-                    val out = ByteArrayOutputStream()
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        if (isStopped || !network.onWifi()) throw IOException("network_changed")
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        if (read == 0 || out.size() + read > 16 * 1024 * 1024)
-                            throw IOException("catalog_too_large")
-                        out.write(buffer,0,read)
-                    }
-                    out.toString("UTF-8")
-                }
-                val items = JSONObject(raw).getJSONArray("items")
-                var count = 0
-                for (index in 0 until items.length()) {
-                    val item = items.optJSONObject(index) ?: continue
-                    if (item.optString("key") == media.mediaKey &&
-                        NativeOriginalSelection.parse(media.kind,item) == media) count++
-                }
-                return count == 1 && currentSession(binding) == cookie
-            }
-    }
+    private val authorization = NativeOriginalAuthorization(network,true) { !isStopped && network.onWifi() }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val media = NativeOriginalSelection.parseSelection(inputData.getString("selection").orEmpty())
@@ -115,20 +77,20 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
         if (generation != store.generation()) return@withContext Result.failure()
         var lease: NativeOriginalInventory.Lease? = null
         try {
-            if (!matchesCatalog(media,binding)) throw Changed()
-            if (store.hasVerifiedCopy(media)) return@withContext Result.success()
+            if (!authorization.matchesCatalog(media,binding)) throw Changed()
+            if (store.hasVerifiedCopy(media,binding)) return@withContext Result.success()
             if (isStopped || generation != store.generation()) throw Rejected()
             val ticket = store.reserveOrRecover(media,generation) ?: throw Rejected()
             lease = ticket
             setForeground(foreground())
-            val cookie = currentSession(binding)
+            val cookie = authorization.currentSession(binding)
             val category = if (media.kind == NativeOfflineFiles.Kind.AUDIO) "audio" else "media"
             val url = AppConfig.BASE_URL.toHttpUrl().newBuilder()
                 .addPathSegment("api").addPathSegment(category)
                 .addPathSegment(media.mediaKey).addPathSegment("content").build()
             val saved = network.client(20L * 60).newCall(network.request(url.toString(),cookie).build())
                 .execute().use { response ->
-                    if (response.code in listOf(401,403)) throw Unauthorized()
+                    if (response.code in listOf(401,403)) throw NativeOriginalUnauthorized()
                     if (response.code in listOf(404,410,415)) throw Changed()
                     if (response.code != 200 || response.header("Content-Range") != null)
                         throw IOException("original_unavailable")
@@ -139,14 +101,14 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
                     val body = response.body ?: throw IOException("original_missing")
                     if (body.contentLength() >= 0 && body.contentLength() != media.bytes) throw Changed()
                     body.byteStream().use { stream ->
-                        store.writeReserved(ticket,stream,
+                        store.writeReserved(ticket,stream,binding,
                             shouldContinue = { !isStopped && network.onWifi() },
-                            revalidate = { matchesCatalog(media,binding) })
+                            revalidate = { authorization.matchesCatalog(media,binding) })
                     }
                 }
             if (saved) Result.success()
             else if (runAttemptCount < 2 && !isStopped) Result.retry() else Result.failure()
-        } catch (_: Unauthorized) { Result.failure() }
+        } catch (_: NativeOriginalUnauthorized) { Result.failure() }
         catch (_: Changed) { Result.failure() }
         catch (_: Rejected) { Result.failure() }
         catch (error: CancellationException) { throw error }

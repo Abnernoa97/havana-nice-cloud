@@ -2,9 +2,9 @@ import {useEffect, useMemo, useState} from 'react';
 import type {MediaRecord} from '../../services/media-types';
 import {formatFileSize} from '../../services/media-utilities';
 import {fetchAudioLibrary, type AudioItem} from '../../services/audio-catalog';
-import {readOriginalUsage, configureOriginal, queueOriginal, originalStatus, cancelOriginal,
+import {readOriginalUsage, configureOriginal, queueOriginal, originalStatus, cancelOriginal, listSavedOriginals, playSavedOriginal,
   ORIGINAL_QUOTAS, ORIGINAL_HOURS, type OriginalKind, type OriginalSelection,
-  type OriginalUsage, type OriginalJob} from './native-photo-port';
+  type OriginalUsage, type OriginalJob, type SavedOriginal} from './native-photo-port';
 
 const running = (job: OriginalJob | null) => Boolean(job && ['ENQUEUED','RUNNING','BLOCKED'].includes(job.state));
 const labels: Record<string,string> = {IDLE:'Sin transferencia', ENQUEUED:'En cola · requiere Wi-Fi', RUNNING:'Guardando original',
@@ -28,6 +28,7 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
   const [usage,setUsage] = useState<OriginalUsage|null>(null);
   const [supported,setSupported] = useState(false);
   const [audio,setAudio] = useState<AudioItem[]>([]);
+  const [saved,setSaved] = useState<SavedOriginal[]>([]);
   const [query,setQuery] = useState('');
   const [job,setJob] = useState<OriginalJob|null>(null);
   const [busy,setBusy] = useState(false);
@@ -35,6 +36,7 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
   useEffect(() => {
     let current = true;
     setUsage(null);
+    setSaved([]);
     // The native dispatcher is single-flight. A concurrent status request
     // would be rejected while reading usage; await each response in order.
     void (async () => {
@@ -43,6 +45,9 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
       if (value) { setSupported(true); setUsage(value); }
       const status = await originalStatus();
       if (current && status) setJob(status);
+      if (!current || !value) return;
+      const copies = await listSavedOriginals(kind);
+      if (current && copies) setSaved(copies);
     })();
     return () => { current = false; };
   },[kind]);
@@ -62,6 +67,9 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
           if (!running(status)) {
             const snapshot = await readOriginalUsage(kind);
             if (current && snapshot) setUsage(snapshot);
+            if (!current) return;
+            const copies = await listSavedOriginals(kind);
+            if (current && copies) setSaved(copies);
           }
         }
       } finally { reading = false; }
@@ -114,10 +122,21 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
         setJob(status);
         const snapshot = await readOriginalUsage(kind);
         if (snapshot) setUsage(snapshot);
+        const copies = await listSavedOriginals(kind);
+        if (copies) setSaved(copies);
       })}>ACTUALIZAR ESTADO</button>
       {isRunning && <button type="button" className="secondary" disabled={busy} onClick={() => void act(cancelOriginal)}>CANCELAR</button>}
       {kind === 'audio' && <button type="button" className="secondary" disabled={busy} onClick={() => void act(async () => setAudio(await fetchAudioLibrary()))}>CARGAR AUDIOS</button>}
     </div>
+    {saved.length > 0 && <>
+      <strong>Copias guardadas</strong>
+      <div className="hnOfflineActions">
+        {saved.map(copy => <button type="button" className="secondary" key={copy.id}
+          disabled={busy || copy.expires <= Date.now()} onClick={() => void act(async () => {
+            await playSavedOriginal(copy.id);
+          })}>Reproducir {copy.name} · {formatFileSize(copy.bytes)}</button>)}
+      </div>
+    </>}
     <label className="hnOfflineField"><span>Buscar original</span>
       <input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Nombre del archivo" />
     </label>

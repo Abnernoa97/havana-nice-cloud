@@ -33,7 +33,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     runCatching { reply.postMessage(result.put("id", id).toString()) }
                 }
             }
-            if (op in setOf("original-download","original-read","original-configure","original-status","original-cancel")) {
+            if (op in setOf("original-download","original-read","original-configure","original-status","original-cancel","original-list","original-play")) {
                 if (blocked || busy) {
                     respond(JSONObject().put("ok", false)); return@addWebMessageListener
                 }
@@ -50,6 +50,22 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                 val job = NativeOriginalScheduler.enqueue(activity,selection)
                                 if (job == null) JSONObject().put("ok",false)
                                 else JSONObject().put("ok",true).put("job",job)
+                            }
+                            "original-list" -> {
+                                val kind = NativeOriginalSelection.kind(request.optString("kind")) ?: error("kind_invalid")
+                                val session = NativeOfflineNetwork(activity).sessionCookie() ?: error("session_missing")
+                                val binding = NativeOriginalSelection.fingerprint(session)
+                                val items = org.json.JSONArray()
+                                for (item in originals.saved(kind,binding)) {
+                                    items.put(JSONObject().put("id",item.id).put("name",item.name)
+                                        .put("bytes",item.bytes).put("expires",item.expires))
+                                }
+                                JSONObject().put("ok",true).put("items",items)
+                            }
+                            "original-play" -> {
+                                val token = NativeOriginalPlayback.authorize(activity,request.optString("copy"))
+                                if (token == null) JSONObject().put("ok",false)
+                                else JSONObject().put("ok",true).put("playToken",token)
                             }
                             "original-status" -> {
                                 val job = request.optString("job").takeIf { it.isNotBlank() }
@@ -74,7 +90,17 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     }.getOrElse { JSONObject().put("ok",false) }
                     activity.runOnUiThread {
                         busy = false
-                        if (epoch == generation && !blocked) respond(result)
+                        if (epoch == generation && !blocked && !closed && activity.isTrustedNativePage()) {
+                            if (op == "original-play" && result.optBoolean("ok")) {
+                                val token = result.optString("playToken")
+                                val launched = runCatching {
+                                    activity.startActivity(android.content.Intent(activity,NativeVideoActivity::class.java)
+                                        .putExtra(NativeVideoActivity.EXTRA_ORIGINAL_GRANT,token))
+                                    true
+                                }.getOrDefault(false)
+                                respond(JSONObject().put("ok",launched))
+                            } else respond(result)
+                        }
                     }
                 }
                 return@addWebMessageListener

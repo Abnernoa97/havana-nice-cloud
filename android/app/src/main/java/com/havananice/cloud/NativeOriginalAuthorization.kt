@@ -1,0 +1,54 @@
+package com.havananice.cloud
+
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import org.json.JSONObject
+
+internal class NativeOriginalUnauthorized : IOException()
+
+/** Canonical authenticated catalog matcher for download and local open.
+ * No stale cached response or client-supplied catalog can authorize playback. */
+internal class NativeOriginalAuthorization(
+    private val network: NativeOfflineNetwork,
+    private val wifiOnly: Boolean,
+    private val shouldContinue: () -> Boolean
+) {
+    fun currentSession(binding: String): String {
+        val cookie = network.sessionCookie() ?: throw NativeOriginalUnauthorized()
+        if (NativeOriginalSelection.fingerprint(cookie) != binding) throw NativeOriginalUnauthorized()
+        return cookie
+    }
+
+    fun matchesCatalog(media: NativeOriginalMedia, binding: String): Boolean {
+        val endpoint = if (media.kind == NativeOfflineFiles.Kind.AUDIO) "/api/audio" else "/api/bootstrap"
+        val cookie = currentSession(binding)
+        network.client(40,wifiOnly).newCall(network.request(AppConfig.BASE_URL + endpoint,cookie).build())
+            .execute().use { response ->
+                if (response.code in listOf(401,403)) throw NativeOriginalUnauthorized()
+                if (response.code != 200) throw IOException("catalog_unavailable")
+                val body = response.body ?: throw IOException("catalog_missing")
+                val raw = body.byteStream().use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        if (!shouldContinue()) throw IOException("network_changed")
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (read == 0 || out.size() + read > 16 * 1024 * 1024)
+                            throw IOException("catalog_too_large")
+                        out.write(buffer,0,read)
+                    }
+                    out.toString("UTF-8")
+                }
+                val items = JSONObject(raw).getJSONArray("items")
+                var count = 0
+                for (index in 0 until items.length()) {
+                    val item = items.optJSONObject(index) ?: continue
+                    if (item.optString("key") == media.mediaKey &&
+                        NativeOriginalSelection.parse(media.kind,item) == media) count++
+                }
+                return count == 1 && currentSession(binding) == cookie
+            }
+    }
+
+}

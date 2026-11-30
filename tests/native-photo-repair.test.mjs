@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('native photo repair uses one durable queue, non-destructive upgrade, and bounded Wi-Fi work',()=>{
  const store=read(root+'NativePhotoStore.kt'),worker=read(root+'NativePhotoRepairWorker.kt'),network=read(root+'NativeOfflineNetwork.kt');
  assert.match(store,/if \(oldVersion == 1\) createRepairQueue\(db\)/);
- assert.match(store,/require\(oldVersion in 1\.\.6 && newVersion == 7\)/);
+ assert.match(store,/require\(oldVersion in 1\.\.7 && newVersion == 8\)/);
  assert.match(store,/createRepairPolicy\(db\)/);
  assert.doesNotMatch(store,/DROP TABLE|deleteRecursively/);
  assert.match(store,/if \(count >= 32\) return 0/);
@@ -169,7 +169,7 @@ test('native usage snapshot and capacity gate share physical and reserved counte
 
 test('original receipts extend the existing database without weakening photo rules',()=>{
  const store=read(root+'NativePhotoStore.kt'),policy=read(root+'NativeOriginalMedia.kt');
- assert.match(store,/DB_NAME, null, 7\)/);
+ assert.match(store,/DB_NAME, null, 8\)/);
  assert.match(store,/if \(oldVersion <= 3\) addPhotoQuota\(db\)/);
  const schema=store.slice(store.indexOf('private fun createOriginalInventory'),store.indexOf('override fun onUpgrade'));
  assert.match(schema,/CREATE TABLE original_copies/);
@@ -201,18 +201,18 @@ test('original inventory shares SQLite owner, reservations and verified commit b
 });
 
 test('selected originals are authenticated using the shared Wi-Fi transport and exact catalog identity',()=>{
- const worker=read(root+'NativeOriginalDownloadWorker.kt'),network=read(root+'NativeOfflineNetwork.kt'),
+ const worker=read(root+'NativeOriginalDownloadWorker.kt'),network=read(root+'NativeOfflineNetwork.kt'),auth=read(root+'NativeOriginalAuthorization.kt'),
  messages=read(root+'NativePhotoMessages.kt'),inventory=read(root+'NativeOriginalInventory.kt');
  assert.match(network,/followRedirects\(false\)\.followSslRedirects\(false\)/);
  assert.match(network,/require\(NativeUrlPolicy\.isCloudOrigin\(url\)\)/);
- assert.match(worker,/"\/api\/audio" else "\/api\/bootstrap"/);
- assert.match(worker,/NativeOriginalSelection\.parse\(media\.kind,item\) == media/);
- assert.match(worker,/count == 1 && currentSession\(binding\) == cookie/);
- assert.match(worker,/if \(!matchesCatalog\(media,binding\)\) throw Changed/);
+ assert.match(auth,/"\/api\/audio" else "\/api\/bootstrap"/);
+ assert.match(auth,/NativeOriginalSelection\.parse\(media\.kind,item\) == media/);
+ assert.match(auth,/count == 1 && currentSession\(binding\) == cookie/);
+ assert.match(worker,/if \(!authorization\.matchesCatalog\(media,binding\)\) throw Changed/);
  assert.match(worker,/\.addPathSegment\(media\.mediaKey\)\.addPathSegment\("content"\)/);
  assert.match(worker,/response\.code != 200 \|\| response\.header\("Content-Range"\) != null/);
  assert.match(worker,/if \(mime != media\.mime\) throw Changed/);
- assert.match(worker,/revalidate = \{ matchesCatalog\(media,binding\) \}/);
+ assert.match(worker,/revalidate = \{ authorization\.matchesCatalog\(media,binding\) \}/);
  assert.match(worker,/workDataOf\("selection" to selection,\s*"session" to NativeOriginalSelection\.fingerprint\(session\), "generation" to generation\)/);
  assert.match(worker,/any \{ !it\.state\.isFinished \}/);
  assert.match(worker,/if \(!network\.onWifi\(\)\) return@withContext Result\.retry/);
@@ -243,4 +243,30 @@ test('original jobs cannot be revived after cancellation and share the existing 
  assert.match(ui,/setJob\(\{job:id,state:'ENQUEUED'\}\)/);
  assert.match(profile,/offlinePrefs\?\.enabled && nativeQuota !== null/);
  assert.doesNotMatch(ui,/localStorage|indexedDB|HavanaNativePhotos\.onmessage|new Audio\(/);
+});
+
+test('selected original playback is session-bound and never exposes a private file path to WebView',()=>{
+ const inventory=read(root+'NativeOriginalInventory.kt'),play=read(root+'NativeOriginalPlayback.kt'),
+ activity=read(root+'NativeVideoActivity.kt'),messages=read(root+'NativePhotoMessages.kt'),
+ store=read(root+'NativePhotoStore.kt'),auth=read(root+'NativeOriginalAuthorization.kt');
+ assert.match(store,/NativeOriginalInventory\.migratePlayback\(db\)/);
+ assert.match(inventory,/ALTER TABLE original_copies ADD COLUMN session_binding/);
+ assert.match(inventory,/id=\? AND session_binding=\? AND expires_at>\?/);
+ assert.match(inventory,/if \(!hasVerifiedCopy\(candidate\.media,binding\)\) return null/);
+ assert.match(inventory,/put\("session_binding",binding\)/);
+ assert.match(play,/inventory\.playback\(id,binding\)/);
+ assert.match(play,/auth\.matchesCatalog\(copy\.media,binding\)/);
+ assert.match(play,/inventory\.revoke\(copy\.media,binding\)/);
+ assert.match(play,/pending = null/);
+ assert.match(play,/copy\.expires > System\.currentTimeMillis\(\)/);
+ assert.match(play,/network\.connectionIdentity\(\) == grant\.connection/);
+ assert.match(activity,/NativeOriginalPlayback\.consume\(token\)/);
+ assert.match(activity,/FileDataSource\.Factory\(\)/);
+ assert.match(activity,/NativeOriginalPlayback\.allowed\(this@NativeVideoActivity,grant\)/);
+ assert.match(messages,/putExtra\(NativeVideoActivity\.EXTRA_ORIGINAL_GRANT,token\)/);
+ assert.match(auth,/response\.code in listOf\(401,403\)/);
+ const panel=read('src/features/offline/NativeOriginalPanel.tsx'),port=read('src/features/offline/native-photo-port.ts');
+ assert.match(panel,/playSavedOriginal\(copy\.id\)/);
+ assert.match(port,/send\(\{op:'original-play',copy\},120000\)/);
+ assert.doesNotMatch(port,/file:\/\/|file_name|session_binding/);
 });
