@@ -105,15 +105,31 @@ internal class NativePhotoStore private constructor(context: Context) :
         }
     }
 
+    private fun verifiedFile(saved: Receipt): File? {
+        if (!NativePhotoFiles.validMetadata(saved.mime, saved.bytes, saved.sha)) return null
+        val file = NativePhotoFiles.resolve(root, saved.fileName) ?: return null
+        if (!NativePhotoFiles.verify(file, saved.bytes, saved.sha)) return null
+        return file
+    }
+
     /** Missing or damaged native copy is a miss, never a reason to clear WebView. */
     @Synchronized
     fun openVerified(identity: NativePhotoIdentity): InputStream? = runCatching {
         val saved = receipt(identity) ?: return null
-        if (!NativePhotoFiles.validMetadata(saved.mime, saved.bytes, saved.sha)) return null
-        val file = NativePhotoFiles.resolve(root, saved.fileName) ?: return null
-        if (!NativePhotoFiles.verify(file, saved.bytes, saved.sha)) return null
-        file.inputStream()
+        verifiedFile(saved)?.inputStream()
     }.getOrNull()
+
+    /** Both queue admission and worker preflight use the same exact receipt.
+     * A conflicting size/invalid historical receipt cannot authorize repair.
+     * No receipt is modified or discarded by this read-only check.
+     */
+    @Synchronized
+    fun needsRepair(identity: NativePhotoIdentity, bytes: Long): Boolean {
+        if (!identity.valid() || bytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES) return false
+        val saved = receipt(identity) ?: return true
+        if (saved.bytes != bytes || !NativePhotoFiles.validMetadata(saved.mime, saved.bytes, saved.sha)) return false
+        return verifiedFile(saved) == null
+    }
 
     /** Source remains owned by caller. Exact source digest and byte count required.
      * Count all physical pilot files, including orphaned crash remnants.
@@ -133,8 +149,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         // only an exact identity/size match, never another job's reservation.
         val reservation = repair ?: matchingRepair(identity, bytes)
         if (prior != null) {
-            val old = NativePhotoFiles.resolve(root, prior.fileName)
-            if (old != null && NativePhotoFiles.verify(old, prior.bytes, prior.sha)) {
+            if (verifiedFile(prior) != null) {
                 val matches = prior.sha == sha && prior.bytes == bytes && prior.mime == mime
                 if (matches && reservation != null) discardRepair(reservation)
                 return matches
@@ -240,10 +255,9 @@ internal class NativePhotoStore private constructor(context: Context) :
      */
     @Synchronized
     fun queueRepair(identity: NativePhotoIdentity, bytes: Long): Int {
-        if (!identity.valid() || bytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES) return 0
-        if (openVerified(identity)?.use { true } == true || !canFit(bytes)) return 0
         val db = writableDatabase
         if (!repairsEnabled(db)) return 0
+        if (!needsRepair(identity, bytes) || !canFit(bytes)) return 0
         val count = android.database.DatabaseUtils.queryNumEntries(db, "photo_repairs")
         if (count >= 32) return 0
         val values = ContentValues().apply {

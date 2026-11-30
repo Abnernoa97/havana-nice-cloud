@@ -119,3 +119,16 @@ test('abandoned reservations expire independently of verified photo retention',(
  }
  assert.match(store,/if \(!hasRepair\(job\) \|\| data\.size\.toLong\(\) != job\.bytes\) return false/);
 });
+
+test('repair admission and worker share exact identity and integrity preflight',()=>{
+ const store=read(root+'NativePhotoStore.kt'),worker=read(root+'NativePhotoRepairWorker.kt');
+ const preflight=store.slice(store.indexOf('fun needsRepair'),store.indexOf('fun importVerified'));
+ assert.match(preflight,/val saved = receipt\(identity\) \?: return true/);
+ assert.match(preflight,/saved\.bytes != bytes \|\| !NativePhotoFiles\.validMetadata/);
+ assert.match(preflight,/return verifiedFile\(saved\) == null/);
+ assert.doesNotMatch(preflight,/delete\(|writeVerified/);
+ assert.match(store,/if \(!needsRepair\(identity, bytes\) \|\| !canFit\(bytes\)\) return 0/);
+ assert.match(worker,/!store\.needsRepair\(job\.identity, job\.bytes\) \|\| !store\.canFit\(job\.bytes, job\)/);
+ assert.match(store,/verifiedFile\(saved\)\?\.inputStream\(\)/);
+ assert.match(store,/if \(verifiedFile\(prior\) != null\)/);
+});

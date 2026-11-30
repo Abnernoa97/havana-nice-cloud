@@ -37,6 +37,18 @@ class NativePhotoFilesTest {
         assertNull(NativePhotoFiles.resolve(root, "../other"))
     }
 
+    @Test fun rejectsSymbolicLinksEvenInsidePrivateRoot() {
+        val root = temp.newFolder()
+        val data = byteArrayOf(1, 2, 3)
+        val file = NativePhotoFiles.writeVerified(root, ByteArrayInputStream(data), 3,
+            NativePhotoFiles.sha256(data))!!
+        val alias = java.io.File(root, java.util.UUID.randomUUID().toString() + ".photo")
+        java.nio.file.Files.createSymbolicLink(alias.toPath(), file.toPath())
+        assertNull(NativePhotoFiles.resolve(root, alias.name))
+        assertEquals(file, NativePhotoFiles.resolve(root, file.name))
+        assertArrayEquals(data, file.readBytes())
+    }
+
     @Test fun reclaimsOnlyOldUnreferencedPrivateFiles() {
         val root = temp.newFolder()
         val now = System.currentTimeMillis()

@@ -160,7 +160,7 @@ class NativePhotoRepairWorker(context: Context, params: WorkerParameters) : Coro
                 if (isStopped || !onWifi()) return@withContext Result.retry()
                 if (!store.hasRepair(job)) continue
                 if (job.identity !in initial.identities) { store.discardRepair(job); continue }
-                if (store.openVerified(job.identity)?.use { true } == true || !store.canFit(job.bytes, job)) {
+                if (!store.needsRepair(job.identity, job.bytes) || !store.canFit(job.bytes, job)) {
                     store.discardRepair(job); continue
                 }
                 try {

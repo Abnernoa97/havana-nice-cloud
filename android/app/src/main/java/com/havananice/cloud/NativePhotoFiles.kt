@@ -76,7 +76,10 @@ internal object NativePhotoFiles {
     fun resolve(root: File, name: String): File? {
         if (!filePattern.matches(name)) return null
         val file = File(root, name)
-        return file.takeIf { it.canonicalFile.parentFile == root.canonicalFile }
+        return file.takeIf {
+            !java.nio.file.Files.isSymbolicLink(it.toPath()) &&
+                it.canonicalFile.parentFile == root.canonicalFile
+        }
     }
 
     fun verify(file: File, bytes: Long, sha: String): Boolean = runCatching {
