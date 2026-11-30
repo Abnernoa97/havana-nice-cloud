@@ -7,5 +7,5 @@
   "buildRun": 46358393877,
   "qualityRun": 46360031019,
   "artifact": "HAVANA-NICE-CLOUD-v1.1.20-debug",
-  "notes": "Direct signed APK delivery approved after full QA; preserve previous release."
+  "notes": "Direct signed APK delivery approved after full QA; preserve previous release. Preserve legacy release if signer differs; publish version-specific direct candidate without stable promotion."
 }

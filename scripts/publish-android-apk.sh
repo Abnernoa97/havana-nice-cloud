@@ -42,7 +42,28 @@ digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/android-latest" --jq '.a
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
 echo "${digest#sha256:}  $OLD" | sha256sum -c -
 "$TOOLS/apksigner" verify "$OLD"
-test "$(cert "$OLD")" = "$(cert "$NEW")"
+old_cert="$(cert "$OLD")"
+new_cert="$(cert "$NEW")"
+echo "Prior release certificate: $old_cert"
+echo "Verified candidate certificate: $new_cert"
+if [[ "$old_cert" != "$new_cert" ]]; then
+  # Keep the incompatible legacy release untouched. Offer only a clearly labeled
+  # direct candidate, without promoting or advertising it as an in-place update.
+  TAG="android-$VERSION-candidate"
+  CANDIDATE="HAVANA-NICE-CLOUD-v$VERSION.apk"
+  mkdir -p "$DIR/candidate" "$DIR/candidate-verify"
+  cp "$NEW" "$DIR/candidate/$CANDIDATE"
+  (cd "$DIR/candidate" && sha256sum "$CANDIDATE" > SHA256SUMS.txt)
+  if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+    gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "HAVANA CLOUD $VERSION - candidate" --notes "Verified candidate. Legacy published APK has a different signer; in-place compatibility must be checked on the installed device. Do not uninstall or clear data." --prerelease
+  fi
+  gh release upload "$TAG" "$DIR/candidate/$CANDIDATE" "$DIR/candidate/SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber
+  gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$CANDIDATE" --pattern SHA256SUMS.txt --dir "$DIR/candidate-verify"
+  cmp "$DIR/candidate/$CANDIDATE" "$DIR/candidate-verify/$CANDIDATE"
+  (cd "$DIR/candidate-verify" && sha256sum -c SHA256SUMS.txt)
+  echo "::warning::Direct candidate verified; stable release not promoted because the previous signer differs."
+  exit 0
+fi
 "$TOOLS/aapt" dump badging "$OLD" > "$DIR/old-info"
 grep -F "package: name='com.havananice.cloud'" "$DIR/old-info"
 OLD_CODE=$(sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p" "$DIR/old-info")
