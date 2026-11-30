@@ -31,6 +31,7 @@ export interface OfflinePhotoSyncContext {
   loadPrivateData: () => Promise<MediaRecord[] | null | undefined>;
   refreshOfflineOverview: (items: MediaRecord[], forcePhysicalRead?: boolean) => Promise<void>;
   syncVideoCopies?: (signal:AbortSignal) => Promise<void>;
+  nativeVideoOnly?: boolean;
 }
 
 export async function runPhotoSync(
@@ -65,7 +66,7 @@ export async function runPhotoSync(
         offlineSyncActiveRef.current || uploading || nativeUploadActive) return;
     // Automatic downloads still require confirmed Wi-Fi. Manual downloads may
     // recover from stale Android connectivity indicators after checking the server.
-    if (automatic && (offlineMode || !canAutoSyncOnWifi())) return;
+    if (automatic && (offlineMode || (!canAutoSyncOnWifi() && !context.nativeVideoOnly))) return;
     recordDiagnosticAction('offlineSyncStart');
     offlineSyncActiveRef.current = true;
     const controller = new AbortController();
@@ -93,6 +94,13 @@ export async function runPhotoSync(
       // catalog read. Never start bulk local preparation against that moving
       // catalog. The next idle foreground attempt will try again.
       if (automatic && driveSyncInFlightRef.current) return;
+      // Native Wi-Fi detection may be available when WebView reports unknown.
+      // In that case only videos run; leave the established photo gate intact.
+      if(context.nativeVideoOnly) {
+        if(!controller.signal.aborted && privateDataReadVersionRef.current===syncCatalogVersion)
+          await context.syncVideoCopies?.(controller.signal);
+        return;
+      }
       let verifiedPreflight: {
         settings: Awaited<ReturnType<typeof offlineSettings>>;
         inventory: Awaited<ReturnType<typeof readOfflineCopyInventory>>;

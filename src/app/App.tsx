@@ -3330,7 +3330,7 @@ export default function App() {
     driveSyncing,
   ]);
 
-  async function synchronizeOfflinePhotos(automatic = false) {
+  async function synchronizeOfflinePhotos(automatic = false, nativeVideoOnly = false) {
     return runPhotoSync(automatic, {
       semanticIndexingRef, aiPanelOpenRef, driveSyncInFlightRef,
       offlineSyncActiveRef, offlineAbortRef, privateDataReadVersionRef,
@@ -3339,7 +3339,7 @@ export default function App() {
       uploading, nativeUploadActive: nativeUploadStatus?.active,
       offlineMode, mediaItems, offlineStats,
       setOfflineNote, setOfflineSyncDetail,
-      loadPrivateData, refreshOfflineOverview,
+      loadPrivateData, refreshOfflineOverview, nativeVideoOnly,
       syncVideoCopies: async signal => {
         if(!offlinePrefs?.enabled || !window.HavanaNativeMedia?.isAvailable?.() || signal.aborted) return;
         const port=await import('../features/offline/native-photo-port');
@@ -3359,8 +3359,8 @@ export default function App() {
     });
   }
 
-  function queueOfflinePhotoSync(automatic = false) {
-    const work = synchronizeOfflinePhotos(automatic);
+  function queueOfflinePhotoSync(automatic = false, nativeVideoOnly = false) {
+    const work = synchronizeOfflinePhotos(automatic,nativeVideoOnly);
     offlineSyncTaskRef.current = work;
     void work.finally(() => {
       if (offlineSyncTaskRef.current === work) offlineSyncTaskRef.current = null;
@@ -3422,12 +3422,21 @@ export default function App() {
       // A busy phone is NOT a completed attempt. Defer silently, do not
       // consume the 15-minute cooldown; keep all manual actions unchanged.
       const now = Date.now();
+      const browserWifi=canAutoSyncOnWifi();
+      const nativeWifi=(() => {
+        try {
+          const bridge=(window as Window & {HavanaNativeUploads?: {
+            isNativeVideoWifiAvailable?:()=>boolean;
+          }}).HavanaNativeUploads;
+          return bridge?.isNativeVideoWifiAvailable?.()===true;
+        } catch { return false; }
+      })();
       if (!canStartAutomaticOfflineSync({
         authenticated: auth?.authenticated === true,
         offlineMode,
         enabled: offlinePrefs?.enabled === true,
         autoWifi: offlinePrefs?.autoWifi === true,
-        confirmedWifi: canAutoSyncOnWifi(),
+        confirmedWifi: browserWifi || nativeWifi,
         visible: document.visibilityState === 'visible',
         offlineSyncBusy: offlineSyncActiveRef.current,
         driveSyncBusy: driveSyncInFlightRef.current || driveSyncing,
@@ -3438,7 +3447,7 @@ export default function App() {
         lastAttemptAt: offlineAutoLastRef.current,
       })) return;
       offlineAutoLastRef.current = now;
-      queueOfflinePhotoSync(true);
+      queueOfflinePhotoSync(true,!browserWifi && nativeWifi);
     };
     const start = window.setTimeout(attempt, 20_000);
     const repeat = window.setInterval(attempt, 15 * 60_000);

@@ -15,6 +15,10 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
     @Volatile private var closed = false
     @Volatile private var blocked = false
     private var clearing = false
+    // Clear remains a barrier for the photo pilot. Only an authenticated new
+    // video sync can reopen the original transfer/playback route.
+    @Volatile private var videoRecovered = false
+    @Volatile private var clearSucceeded = false
     @Volatile private var repairsPaused = false
 
     fun attach(view: WebView) {
@@ -34,14 +38,32 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 }
             }
             if (op in setOf("original-download","original-read","original-configure","original-status","original-cancel","original-list","original-play","original-inspect","original-sync","original-sync-pause")) {
-                if (blocked || busy) {
-                    respond(JSONObject().put("ok", false).put("busy",busy && !blocked)); return@addWebMessageListener
+                val videoOp=op=="original-sync" || op=="original-sync-pause" ||
+                    op=="original-status" || (op=="original-play" && request.optJSONObject("selection")?.optString("kind")=="video")
+                val recover=blocked && clearSucceeded && !clearing && op=="original-sync"
+                val allowed= !blocked || (videoOp && videoRecovered) || recover
+                if (!allowed || clearing || busy) {
+                    respond(JSONObject().put("ok", false).put("busy",busy && allowed && !clearing)); return@addWebMessageListener
                 }
                 busy = true
                 val epoch = generation
                 executor.execute {
                     val result = runCatching {
-                        check(!closed && !blocked && generation == epoch)
+                        check(!closed && generation == epoch && (!blocked || (videoOp && videoRecovered) || recover))
+                        if(recover) {
+                            val network=NativeOfflineNetwork(activity)
+                            val cookie=network.sessionCookie() ?: error("session_missing")
+                            val connection=network.connectionIdentity() ?: error("network_unavailable")
+                            val binding=NativeOriginalSelection.fingerprint(cookie)
+                            // Complete fresh catalog proves the current session;
+                            // a cached WebView response is never sufficient.
+                            NativeOriginalAuthorization(network,true) {
+                                !closed && generation==epoch && network.connectionIdentity()==connection &&
+                                    network.sessionCookie()==cookie
+                            }.catalog(NativeOfflineFiles.Kind.VIDEO,binding)
+                            check(!closed && generation==epoch && network.connectionIdentity()==connection &&
+                                network.sessionCookie()==cookie)
+                        }
                         val originals = NativePhotoStore.get(activity).originals
                         when (op) {
                             "original-sync" -> {
@@ -120,7 +142,9 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     }.getOrElse { JSONObject().put("ok",false) }
                     activity.runOnUiThread {
                         busy = false
-                        if (epoch == generation && !blocked && !closed && activity.isTrustedNativePage()) {
+                        if (epoch == generation && !clearing && !closed && activity.isTrustedNativePage() &&
+                            (!blocked || (videoOp && videoRecovered) || recover)) {
+                            if(recover && result.optBoolean("ok")) videoRecovered=true
                             if (op == "original-play" && result.optBoolean("ok")) {
                                 val token = result.optString("playToken")
                                 val launched = runCatching {
@@ -176,6 +200,8 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 clearing = true
                 // Barrier: prior IO finishes first, later reads/imports are denied.
                 blocked = true
+                videoRecovered=false
+                clearSucceeded=false
                 generation++
                 executor.execute {
                     val ok = runCatching {
@@ -186,7 +212,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         NativePhotoRepairScheduler.cancel(activity)
                         cleared && originalsCleared
                     }.getOrDefault(false)
-                    activity.runOnUiThread { clearing = false; respond(JSONObject().put("ok", ok)) }
+                    activity.runOnUiThread { clearing = false; clearSucceeded=ok; respond(JSONObject().put("ok", ok)) }
                 }
                 return@addWebMessageListener
             }

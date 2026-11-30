@@ -478,3 +478,19 @@ test('compressed library retains valid copies and only expires the exact failed 
  assert.match(failed,/put\("expires_at",0L\)/);
  assert.doesNotMatch(failed,/revokeAll|deleteRecursively/);
 });
+
+test('video sync recovers after confirmed clear with fresh native authorization, without reopening the photo barrier',()=>{
+ const messages=read(root+'NativePhotoMessages.kt'),port=read('src/features/offline/native-photo-port.ts'),
+ flow=read('src/features/offline/runPhotoSync.ts'),app=read('src/app/App.tsx'),bridge=read(root+'NativeUploadBridge.kt');
+ assert.match(messages,/val recover=blocked && clearSucceeded && !clearing && op=="original-sync"/);
+ assert.match(messages,/NativeOriginalAuthorization\(network,true\)[\s\S]*?\.catalog\(NativeOfflineFiles.Kind.VIDEO,binding\)/);
+ assert.match(messages,/if\(recover && result.optBoolean\("ok"\)\) videoRecovered=true/);
+ assert.match(messages,/if \(busy \|\| blocked \|\| op !in setOf\("read", "import", "repair"\)/);
+ assert.match(messages,/clearSucceeded=ok/);
+ assert.match(port,/if \(!reply\?\.ok \|\| version!==epoch\) throw Error\('native_photo_clear_failed'\)/);
+ assert.match(port,/if\(job && blocked\) videoRecovered=true/);
+ assert.match(bridge,/isNativeVideoWifiAvailable\(\): Boolean = activity.isTrustedNativePage\(\)/);
+ assert.match(app,/confirmedWifi: browserWifi \|\| nativeWifi/);
+ assert.match(app,/queueOfflinePhotoSync\(true,!browserWifi && nativeWifi\)/);
+ assert.match(flow,/if\(context.nativeVideoOnly\) \{[\s\S]*?await context.syncVideoCopies\?\.\(controller.signal\);\s+return;/);
+});

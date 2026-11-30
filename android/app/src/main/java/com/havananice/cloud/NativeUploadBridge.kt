@@ -22,6 +22,10 @@ class NativeUploadBridge(
     fun supportsNativeCompressedOffline(): Boolean = activity.isTrustedNativePage()
 
     @JavascriptInterface
+    fun isNativeVideoWifiAvailable(): Boolean = activity.isTrustedNativePage() &&
+        runCatching { NativeOfflineNetwork(activity.applicationContext).onWifi() }.getOrDefault(false)
+
+    @JavascriptInterface
     fun pickAudioFiles(folderKey: String, folderName: String) {
         activity.runOnUiThread {
             activity.openNativeAudioPicker(folderKey.takeIf { it.isNotBlank() }, folderName.ifBlank { "AUDIO" })

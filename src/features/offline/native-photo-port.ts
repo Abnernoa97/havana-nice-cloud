@@ -5,6 +5,8 @@ type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageE
 const limit = 1024 * 1024;
 let active = false;
 let blocked = false;
+let videoRecovered = false;
+let clearSucceeded = false;
 let repairsPaused = false;
 let serial = 0;
 let epoch = 0;
@@ -96,9 +98,12 @@ export async function setNativePhotoRepairEnabled(enabled: boolean): Promise<voi
 export async function clearNativePhotoCopies(): Promise<void> {
   if (!bridge()) return;
   blocked = true;
-  epoch++;
+  videoRecovered = false;
+  clearSucceeded = false;
+  const version=++epoch;
   const reply = await send({op:'clear'}, 10_000);
-  if (!reply?.ok) throw Error('native_photo_clear_failed');
+  if (!reply?.ok || version!==epoch) throw Error('native_photo_clear_failed');
+  clearSucceeded=true;
 }
 
 /** Feature detection is an acknowledged quota-read; older APKs return no quota. */
@@ -163,7 +168,7 @@ export async function queueOriginal(selection: OriginalSelection): Promise<strin
 }
 export type OriginalJob = {job: string | null; state: string; ready?:number;total?:number;skipped?:number};
 export async function originalStatus(job?: string): Promise<OriginalJob | null> {
-  if (blocked || !bridge()) return null;
+  if ((blocked && !videoRecovered) || !bridge()) return null;
   const reply = await send({op:'original-status',job},5000);
   if (!reply?.ok || !reply.state || !['IDLE','ENQUEUED','RUNNING','BLOCKED','SUCCEEDED','FAILED','CANCELLED'].includes(reply.state)) return null;
   return {job:reply.job ?? null,state:reply.state,ready:reply.ready,total:reply.total,skipped:reply.skipped};
@@ -207,16 +212,16 @@ export async function inspectOriginals(selections:OriginalSelection[]):Promise<O
  * A confirmed miss can fall back to existing OPFS. A timeout after launching
  * must not start a second player. */
 export async function openPreparedGalleryVideo(selection:OriginalSelection):Promise<'opened'|'miss'|'unconfirmed'> {
-  if (!bridge() || blocked || selection.kind!=='video') return 'miss';
+  if (!bridge() || (blocked && !videoRecovered) || selection.kind!=='video') return 'miss';
   try {
     const native=(window as Window & {HavanaNativeUploads?: {
       supportsNativeCompressedOffline?:()=>boolean;
     }}).HavanaNativeUploads;
     if(native?.supportsNativeCompressedOffline?.()!==true) return 'miss';
     const version=epoch;
-    for(let attempt=0;attempt<3 && !blocked && version===epoch;attempt++) {
+    for(let attempt=0;attempt<3 && (!blocked || videoRecovered) && version===epoch;attempt++) {
       const reply=await send({op:'original-play',selection},120000);
-      if (blocked || version!==epoch || !reply) return 'unconfirmed';
+      if ((blocked && !videoRecovered) || version!==epoch || !reply) return 'unconfirmed';
       if (!reply.busy) return reply.ok?'opened':'miss';
       await new Promise<void>(resolve=>setTimeout(resolve,150));
     }
@@ -228,7 +233,7 @@ export async function openPreparedGalleryVideo(selection:OriginalSelection):Prom
  * owner after verifying its catalogue. Older APKs/PWA remain unchanged. */
 export async function syncNativeCompressedVideos(signal:AbortSignal,onProgress:(state:OriginalJob)=>void):
     Promise<'unsupported'|'complete'|'partial'|'paused'|'pending'> {
-  if(!bridge() || blocked) return 'unsupported';
+  if(!bridge() || (blocked && !videoRecovered && !clearSucceeded)) return 'unsupported';
   const version=epoch;
   let job:string|null=null;
   try {
@@ -236,17 +241,18 @@ export async function syncNativeCompressedVideos(signal:AbortSignal,onProgress:(
       supportsNativeCompressedOffline?:()=>boolean;
     }}).HavanaNativeUploads;
     if(native?.supportsNativeCompressedOffline?.()!==true) return 'unsupported';
-    for(let attempt=0;attempt<3 && !blocked && version===epoch && !signal.aborted;attempt++) {
-      const reply=await send({op:'original-sync'},10000);
-      if(!reply?.busy) { job=reply?.ok && reply.job ? reply.job:null; break; }
+    for(let attempt=0;attempt<3 && (!blocked || videoRecovered || clearSucceeded) && version===epoch && !signal.aborted;attempt++) {
+      const reply=await send({op:'original-sync'},60000);
+      if(version!==epoch) return 'pending';
+      if(!reply?.busy) { job=reply?.ok && reply.job ? reply.job:null; if(job && blocked) videoRecovered=true; break; }
       await new Promise<void>(resolve=>setTimeout(resolve,200));
     }
     if(!job) return signal.aborted?'paused':'pending';
     let failures=0;
-    while(!blocked && version===epoch) {
+    while((!blocked || videoRecovered) && version===epoch) {
       if(signal.aborted) {
         // Exact job only. A stale cancel cannot stop a successor/audio job.
-        for(let attempt=0;attempt<5 && !blocked && version===epoch;attempt++) {
+        for(let attempt=0;attempt<5 && (!blocked || videoRecovered) && version===epoch;attempt++) {
           const reply=await send({op:'original-sync-pause',job},10000);
           if(reply?.ok) return 'paused';
           await new Promise<void>(resolve=>setTimeout(resolve,300));
