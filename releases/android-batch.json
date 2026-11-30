@@ -2,10 +2,10 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.23",
-  "versionCode": 25,
-  "buildRun": 46367488884,
-  "qualityRun": 46367488616,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.23-debug",
-  "notes": "Package E WebView recovery and native bridge robustness. Build 66 and QA 886 passed. Preserve 1.1.22; verify identical signer. Physical device tests for OAuth, downloads and renderer recovery pending; server 929 unchanged."
+  "version": "1.1.24",
+  "versionCode": 26,
+  "buildRun": 46369940095,
+  "qualityRun": 46371127086,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.24-debug",
+  "notes": "Package F bounded native photo pilot. Build 68 and QA 890 passed; exact Android tree unchanged since build. Optimized web deployment verified active. Preserve 1.1.23. Device validation remains pending."
 }
