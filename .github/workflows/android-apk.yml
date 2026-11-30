@@ -45,6 +45,7 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$HOME/.android/debug.keystore"
           echo "8b4725f37229b0239f10a85cce09e14b60a6cf275b8d93f0d6d33275ef3727d0  $HOME/.android/debug.keystore" | sha256sum -c -
           chmod 600 "$HOME/.android/debug.keystore"
+          echo "HNC_SIGNING_KEYSTORE=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
 
       - name: Build APK
         shell: bash
@@ -61,7 +62,8 @@ jobs:
           APK=android/HAVANA-NICE-CLOUD-latest.apk
           "$SDK/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$SDK/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.havananice.cloud' versionCode='22' versionName='1.1.20'"
-          keytool -exportcert -alias androiddebugkey -keystore "$HOME/.android/debug.keystore" -storepass android | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/expected-cert"
+          keytool -exportcert -alias androiddebugkey -keystore "$HNC_SIGNING_KEYSTORE" -storepass android | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/expected-cert"
+          grep -Fx c6c7520a002a3a69946c812f504da8a67296d2d14e34001b86838b8b8853fc36 "$RUNNER_TEMP/expected-cert"
           "$SDK/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]' > "$RUNNER_TEMP/apk-cert"
           diff "$RUNNER_TEMP/expected-cert" "$RUNNER_TEMP/apk-cert"
 

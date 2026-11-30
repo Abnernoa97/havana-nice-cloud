@@ -91,3 +91,5 @@ Fecha: 2026-11-29 (México). Rama única: main. Base: dea2bf63af52c966754f3f070c
 - B: candidato 1.1.20 parcial: puntos 9, 12 y 13 implementados (bloques adaptativos, límite por petición, sin reenvío ambiguo, progreso limitado). 10–11 pendientes: falta reserva de capacidad por cuenta antes de habilitar concurrencia. 14 requiere dispositivo físico. No se afirma mejora de velocidad medida ni se habilita paralelismo inseguro.
 - C–H: pendientes.
 - Auditoría de separación existente: la lista de hashes y algunas expresiones aún corresponden a una base anterior (MP3 exclusivo, sin Books); reconciliar por diff explícito y preservar protección de archivos no autorizados. No saltar ni desactivar pruebas para conseguir una compilación verde.
+
+- #61: Gradle y pruebas unitarias correctos, pero certificado generado no coincidió con el certificado original. APK no publicada ni entregada; se configura explícitamente el keystore de Secrets en Gradle, se conserva verificación estricta. El control web detectó inventario CSS histórico de 42 frente a 45 (3 hojas de Books); se actualiza el contrato sin tocar CSS ni retirar controles.

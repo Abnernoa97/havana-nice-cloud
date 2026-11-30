@@ -59,8 +59,12 @@ test('CSS: exact rule matching is a candidate, not deletion authorization', () =
 
 test('CSS: entire current style inventory is classified, never deleted by analysis', () => {
   const report = auditCssSources();
-  // AUDIO has one independently owned stylesheet; keep the full inventory strict.
-  assert.equal(report.cssFileCount, 42);
+  // AUDIO has one independently owned stylesheet; Books added three (screen, tab, v2-reader).
+  // Keep the strict inventory and all subsequent ownership/duplicate checks.
+  assert.equal(report.cssFileCount, 45);
+  for (const name of ['screen.css', 'tab.css', 'v2-reader.css']) {
+    assert.ok(report.perModule.some(row => row.file === 'src/styles/books/' + name), 'Books stylesheet: ' + name);
+  }
   assert.deepEqual(report.exactDuplicateCssGroups, []);
   assert.deepEqual(report.unownedCssFiles, []);
   assert.deepEqual(report.obsoletePatchCssFiles, []);

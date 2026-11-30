@@ -15,6 +15,19 @@ android {
         versionName '1.1.20'
     }
 
+    // CI supplies the exact original keystore; never rely on the runner's
+    // Android user-home default, which may contain a different debug signer.
+    def ciKey = System.getenv('HNC_SIGNING_KEYSTORE')
+    if (ciKey != null) {
+        def original = file(ciKey)
+        if (!original.isFile()) throw new GradleException('Original signing keystore missing')
+        signingConfigs.debug.storeFile = original
+        signingConfigs.debug.storePassword = 'android'
+        signingConfigs.debug.keyAlias = 'androiddebugkey'
+        signingConfigs.debug.keyPassword = 'android'
+        buildTypes.debug.signingConfig = signingConfigs.debug
+    }
+
     buildFeatures {
         buildConfig true
     }
