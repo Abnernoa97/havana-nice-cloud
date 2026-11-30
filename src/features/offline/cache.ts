@@ -54,12 +54,11 @@ export interface LocalCacheReadPorts {
   readSettings(): Promise<LocalPhotoSettings | undefined>;
   readSnapshot(): Promise<LocalPhotoSnapshot | undefined>;
   readReceipt(id: string): Promise<LocalPhotoReceipt | undefined>;
-  matchPhoto(url: string): Promise<Response | undefined>;
-  matchNativePhoto?(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number): Promise<Response | undefined>;
+  matchPhoto(url: string, item?: LocalPhotoRecord, kind?: LocalPhotoKind, bytes?: number, authenticated?: boolean): Promise<Response | undefined>;
 }
 
 export type LocalPhotoLookup =
-  | { status: 'hit'; response: Response; receiptBytes?: number; native?: boolean }
+  | { status: 'hit'; response: Response }
   | { status: 'unauthorized' | 'unsupported' | 'not-prepared' | 'stale' | 'missing' | 'unavailable' };
 
 // Public compatibility names for callers/tests, but all computations now
@@ -137,12 +136,7 @@ export async function readVerifiedLocalPhoto(
       return { status: 'stale' };
     }
 
-    const native = await ports.matchNativePhoto?.(item, kind, receipt.bytes).catch(() => undefined);
-    if (native?.ok && native.headers.get('content-type')?.startsWith('image/') &&
-        Number(native.headers.get('content-length')) === receipt.bytes) {
-      return { status: 'hit', response: native, receiptBytes: receipt.bytes, native: true };
-    }
-    const response = await ports.matchPhoto(receipt.url);
+    const response = await ports.matchPhoto(receipt.url, item, kind, receipt.bytes, access.mode === 'authenticated');
     if (!response) return { status: 'missing' };
     const mimeType = response.headers.get('content-type')?.toLowerCase() ?? '';
     const length = Number(response.headers.get('content-length') || 0);
@@ -150,7 +144,7 @@ export async function readVerifiedLocalPhoto(
         (length > 0 && length !== receipt.bytes)) {
       return { status: 'stale' };
     }
-    return { status: 'hit', response, receiptBytes: receipt.bytes };
+    return { status: 'hit', response };
   } catch {
     // The user still has the normal online gallery path. Never evict a valid
     // response or delete an IDB entry because one read failed.

@@ -138,17 +138,20 @@ console.log('PASS: existing cache namespace and URLs; online/offline authorizati
 
 // Native pilot still requires the exact existing opt-in, catalog and receipt;
 // a missing/corrupt/busy native copy keeps the previous browser lookup.
-let nativeReads=0, webReads=0;
+let nativeReads=0, webReads=0, nativeBusy=false;
 const nativePorts={...ports,
-  matchPhoto: async url=>{webReads++;return cache[url]?.()},
-  matchNativePhoto:async(record,kind,bytes)=>{
+  matchPhoto: async (url,record,kind,bytes,authenticated)=>{
     nativeReads++;
     assert.equal(record.accountId,image.accountId);
     assert.equal(kind,'thumbnail');assert.equal(bytes,5);
-    return new Response('IMAGE',{headers:{'content-type':'image/jpeg','content-length':'5'}});
+    assert.equal(authenticated,true);
+    assert.equal(url,urls.thumbnail);
+    if (nativeBusy) {webReads++;return cache[url]?.()}
+    return new Response('NATIVE',{headers:{'content-type':'image/jpeg','content-length':'5'}});
   }
 };
-assert.equal((await lookup(image,'thumbnail',authenticated(image),nativePorts)).native,true);
+let nativeResult=await lookup(image,'thumbnail',authenticated(image),nativePorts);
+assert.equal(nativeResult.status,'hit');assert.equal(await nativeResult.response.text(),'NATIVE');
 assert.equal(nativeReads,1);assert.equal(webReads,0);
 assert.equal((await lookup(otherAccount,'thumbnail',authenticated(otherAccount),nativePorts)).status,'unauthorized');
 assert.equal(nativeReads,1);
@@ -156,5 +159,6 @@ settings={enabled:false};
 assert.equal((await lookup(image,'thumbnail',offline,nativePorts)).status,'not-prepared');
 assert.equal(nativeReads,1);
 settings={enabled:true};
-const fallback=await lookup(image,'thumbnail',authenticated(image),{...nativePorts,matchNativePhoto:async()=>{throw Error('native_busy')}});
-assert.equal(fallback.status,'hit');assert.equal(fallback.native,undefined);assert.equal(webReads,1);
+nativeBusy=true;
+const fallback=await lookup(image,'thumbnail',authenticated(image),nativePorts);
+assert.equal(fallback.status,'hit');assert.equal(await fallback.response.text(),'IMAGE');assert.equal(webReads,1);

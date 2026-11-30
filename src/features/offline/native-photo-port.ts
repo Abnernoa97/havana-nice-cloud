@@ -1,4 +1,5 @@
-import type { LocalPhotoKind, LocalPhotoRecord } from './cache';
+import { browserLocalCachePorts, type LocalPhotoKind, type LocalPhotoRecord } from './cache';
+import { limitedImageBlob } from './engine';
 type Reply = { id: string; ok: boolean; mime?: string; data?: string };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
@@ -28,7 +29,7 @@ function send(request: Record<string, unknown>, timeout: number): Promise<Reply 
 function identity(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number) {
   return { accountId: item.accountId, key: item.key, revision: item.driveModifiedAt || item.uploadedAt || '1', kind, bytes };
 }
-export async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number): Promise<Response | undefined> {
+async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number): Promise<Response | undefined> {
   if (!bridge() || blocked || active || bytes > limit || bytes < 1) return;
   active = true;
   const version = epoch;
@@ -43,12 +44,15 @@ export async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKi
 }
 /** Copy a verified web receipt only; never download a second body. Single-flight
  * and bounded. A busy bridge simply skips this optional migration opportunity. */
-export function offerNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, blob: Blob, bytes: number): void {
-  if (!bridge() || blocked || active || bytes !== blob.size || bytes > limit || bytes < 1) return;
+function offerNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, response: Response, bytes: number): void {
+  if (!bridge() || blocked || active || !response.ok || bytes > limit || bytes < 1) return;
+  if (!response.headers.get('content-type')?.toLowerCase().startsWith('image/')) return;
   active = true;
   const version = epoch;
   void (async () => {
     try {
+      const blob = await limitedImageBlob(response.clone(), bytes);
+      if (blob.size !== bytes) return;
       const data = new Uint8Array(await blob.arrayBuffer());
       const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
       const sha = Array.from(digest, byte => byte.toString(16).padStart(2,'0')).join('');
@@ -58,6 +62,18 @@ export function offerNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, b
       await send({op:'import', ...identity(item,kind,bytes), mime:blob.type.toLowerCase(),sha,data:btoa(raw)}, 3000);
     } catch { /* preserve the web copy */ } finally { active = false; }
   })();
+}
+/** Called only after the canonical account, revision, opt-in and receipt gate.
+ * Native misses, disabled migration, and failures all retain the web path. */
+export async function matchNativeAwarePhoto(url: string, item?: LocalPhotoRecord, kind?: LocalPhotoKind,
+    bytes?: number, authenticated?: boolean): Promise<Response | undefined> {
+  if (item && kind && bytes) {
+    const native = await readNativePhoto(item,kind,bytes);
+    if (native) return native;
+  }
+  const web = await browserLocalCachePorts.matchPhoto(url);
+  if (web && authenticated && item && kind && bytes) offerNativePhoto(item,kind,web,bytes);
+  return web;
 }
 export async function clearNativePhotoCopies(): Promise<void> {
   if (!bridge()) return;

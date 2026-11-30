@@ -64,10 +64,12 @@ const normalPorts: LocalCacheReadPorts = {
   readSettings: async () => (await manifestRead()).settings,
   readSnapshot: async () => (await manifestRead()).snapshot,
   readReceipt: id => browserLocalCachePorts.readReceipt(id),
-  matchPhoto: path => browserLocalCachePorts.matchPhoto(path),
-  matchNativePhoto: async (item,kind,bytes) => {
-    if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) return undefined;
-    return (await import('./native-photo-port')).readNativePhoto(item,kind,bytes);
+  matchPhoto: async (...args) => {
+    if (typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
+      const port = await import('./native-photo-port').catch(() => null);
+      if (port) return port.matchNativeAwarePhoto(...args);
+    }
+    return browserLocalCachePorts.matchPhoto(args[0]);
   },
 };
 
@@ -90,10 +92,6 @@ export async function readLocalPhotoObjectUrl(
     if (!blob.type.startsWith('image/') || !blob.size ||
         blob.size > LOCAL_FIRST_MAX_IMAGE_BYTES) {
       return { status: 'miss', reason: 'invalid-image-blob' };
-    }
-    if (!options.ports && !result.native && access.mode === 'authenticated' &&
-        result.receiptBytes === blob.size && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
-      void import('./native-photo-port').then(port => port.offerNativePhoto(item,kind,blob,blob.size)).catch(() => undefined);
     }
     const create = options.createObjectUrl ?? (blobValue => URL.createObjectURL(blobValue));
     return { status: 'hit', url: create(blob) };
