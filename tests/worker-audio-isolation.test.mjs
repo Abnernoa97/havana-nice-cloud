@@ -168,3 +168,29 @@ test('M4A server validates MIME and length; canonical MIME follows original exte
   assert.match(worker,/initiateDriveUpload\(accessToken, name, audioUpload \? audioMimeType\(name\) : type, size\)/);
   assert.match(worker,/mimeType: audioUpload \? audioMimeType\(name\) : type/);
 });
+
+test('native direct audio uses the existing AUDIO admission policy, bound session and catalog only',()=>{
+  const worker=read('worker/index.ts');
+  const start=worker.indexOf("if ((url.pathname === '/api/google/upload/session' || url.pathname === '/api/audio/upload/session')");
+  const end=worker.indexOf("if (url.pathname === '/api/audio/upload/native-register'",start);
+  const session=worker.slice(start,end);
+  assert.ok(start>=0 && end>start);
+  assert.match(session,/const nativeAudio = audioUpload && body\?\.nativeDirect === true/);
+  assert.match(session,/audioUpload && size > MAX_AUDIO_UPLOAD_BYTES/);
+  assert.match(session,/audioUpload && !isAllowedAudioUpload\(name, size, type\)/);
+  assert.match(session,/store\.getAudioFolder\(folderKey\)/);
+  assert.match(session,/nativeAudio \? \{ nativeAudio: true as const \}/);
+  assert.match(session,/nativeAudio \? \{ sessionUrl \}/);
+  const final=worker.slice(end,worker.indexOf("if ((url.pathname === '/api/google/upload/chunk'",end));
+  assert.match(final,/upload\.category !== 'audio' \|\| upload\.nativeAudio !== true/);
+  assert.match(final,/metadata\.name !== upload\.fileName/);
+  assert.match(final,/actualSize !== upload\.size/);
+  assert.match(final,/await store\.confirmNativeAudioSession\(uploadKey, remoteId\)/);
+  assert.match(final,/await store\.registerAudioIdempotent\(record\)/);
+  assert.doesNotMatch(final,/registerMedia|listMedia|deleteUploadSession/);
+  assert.match(worker,/if \(upload\.nativeAudio === true\) \{\s*return json\(\{ error: 'native_audio_direct_session'/);
+  const bind=worker.slice(worker.indexOf('async confirmNativeAudioSession('),worker.indexOf('async registerAudioIdempotent('));
+  assert.match(bind,/this\.ctx\.storage\.transaction/);
+  assert.match(bind,/saved\.remoteId && saved\.remoteId !== remoteId/);
+  assert.match(bind,/await tx\.put\(storageKey, \{ \.\.\.saved, remoteId \}\)/);
+});

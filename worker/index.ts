@@ -104,6 +104,8 @@ interface UploadSessionRecord {
   createdAt: string;
   // AUDIO sessions use their own catalog namespace; older sessions remain gallery.
   category?: 'audio';
+  // Direct native AUDIO sessions never accept browser-proxy chunks.
+  nativeAudio?: true;
   // Secondary OPFS uploads never enter the primary media catalog.
   opfsSourceKey?: string;
   opfsOriginalSize?: number;
@@ -542,6 +544,18 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   /** Atomic remote-ID index prevents a resumed upload from appearing twice. */
+  /** Atomically bind a direct AUDIO session to one confirmed Drive file. */
+  async confirmNativeAudioSession(key: string, remoteId: string): Promise<boolean> {
+    return this.ctx.storage.transaction(async tx => {
+      const storageKey = uploadSessionStorageKey(key, UPLOAD_PREFIX);
+      const saved = await tx.get<UploadSessionRecord>(storageKey);
+      if (!saved || saved.category !== 'audio' || saved.nativeAudio !== true ||
+          (saved.remoteId && saved.remoteId !== remoteId)) return false;
+      await tx.put(storageKey, { ...saved, remoteId });
+      return true;
+    });
+  }
+
   async registerAudioIdempotent(record: AudioRecord): Promise<AudioRecord> {
     return this.ctx.storage.transaction(async (tx) => {
       const indexKey = `${AUDIO_REMOTE_PREFIX}${record.accountId}:${record.remoteId}`;
@@ -3099,7 +3113,9 @@ export default {
         type?: string;
         folderKey?: string | null;
         eventName?: string;
+        nativeDirect?: boolean;
       } | null;
+      const nativeAudio = audioUpload && body?.nativeDirect === true;
 
       const name = normalizeDriveUploadName(body?.name);
       const size = normalizeDriveUploadSize(body?.size);
@@ -3158,6 +3174,7 @@ export default {
           folderKey,
           eventName,
           ...(audioUpload ? { category: 'audio' as const } : {}),
+          ...(nativeAudio ? { nativeAudio: true as const } : {}),
           createdAt: new Date().toISOString(),
         });
 
@@ -3171,12 +3188,73 @@ export default {
 
         return json({
           uploadKey,
+          ...(nativeAudio ? { sessionUrl } : {}),
           chunkSize: audioUpload ? AUDIO_CHUNK_BYTES : 4 * 1024 * 1024,
           account: projectDriveUploadAccountSummary(selected, eligible[0].freeBytes),
         });
       } catch (error) {
         console.error('Google upload session failed', selected.email, error);
         return json({ error: 'google_upload_session_failed' }, { status: 502 });
+      }
+    }
+
+    // Native AUDIO shares the direct resumable Drive transport, but its
+    // session key and final registration belong exclusively to AUDIO.
+    if (url.pathname === '/api/audio/upload/native-register' && request.method === 'POST') {
+      const body = await request.json().catch(() => null) as {
+        uploadKey?: string; remoteId?: string;
+      } | null;
+      const uploadKey = typeof body?.uploadKey === 'string' ? body.uploadKey.trim() : '';
+      const remoteId = typeof body?.remoteId === 'string' ? body.remoteId.trim() : '';
+      if (!uploadKey || !remoteId) {
+        return json({ error: 'invalid_audio_registration' }, { status: 400 });
+      }
+
+      const store = googleStore(env);
+      const upload = await store.getUploadSession(uploadKey);
+      if (!upload || upload.category !== 'audio' || upload.nativeAudio !== true) {
+        return json({ error: 'native_audio_session_not_found' }, { status: 404 });
+      }
+      if (upload.remoteId && upload.remoteId !== remoteId) {
+        return json({ error: 'native_audio_remote_mismatch' }, { status: 409 });
+      }
+
+      // Derive all catalog identity from the saved session and Google, never
+      // from client-provided MIME, folder, account, size or name.
+      const account = (await store.listStoredGoogleAccounts()).find(candidate =>
+        candidate.id === upload.accountId && candidate.email === upload.accountEmail);
+      if (!account) return json({ error: 'unknown_storage_account' }, { status: 400 });
+
+      try {
+        const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);
+        const metadata = await getDriveFileMetadata(accessToken, remoteId);
+        const actualSize = Number(metadata.size);
+        if (metadata.id !== remoteId || metadata.name !== upload.fileName ||
+            actualSize !== upload.size ||
+            !isAllowedAudioUpload(metadata.name, actualSize, metadata.mimeType ?? '') ||
+            audioMimeType(metadata.name) !== upload.mimeType) {
+          return json({ error: 'native_audio_metadata_mismatch' }, { status: 409 });
+        }
+
+        // Store physical confirmation before idempotent catalog registration.
+        // Keep the completed session for retries; cleanup never discards
+        // completed sessions and a retry cannot upload another physical file.
+        if (!await store.confirmNativeAudioSession(uploadKey, remoteId)) {
+          return json({ error: 'native_audio_remote_mismatch' }, { status: 409 });
+        }
+        const record: AudioRecord = {
+          key: crypto.randomUUID(), remoteId,
+          accountId: upload.accountId, accountEmail: upload.accountEmail,
+          name: metadata.name, size: actualSize, mimeType: upload.mimeType,
+          folderKey: upload.folderKey ?? null, uploadedAt: new Date().toISOString(),
+          md5Checksum: metadata.md5Checksum ?? null,
+          sha256Checksum: metadata.sha256Checksum ?? null,
+        };
+        const item = await store.registerAudioIdempotent(record);
+        return json({ item }, { status: 201 });
+      } catch (error) {
+        console.error('Native AUDIO finalization failed', uploadKey, error);
+        return json({ error: 'native_audio_registration_pending' }, { status: 502 });
       }
     }
 
@@ -3197,6 +3275,9 @@ export default {
       }
       if (!matchesAudioUploadRoute(upload.category, audioChunk)) {
         return json({ error: 'upload_category_mismatch' }, { status: 409 });
+      }
+      if (upload.nativeAudio === true) {
+        return json({ error: 'native_audio_direct_session' }, { status: 409 });
       }
 
       if (upload.remoteId) {
