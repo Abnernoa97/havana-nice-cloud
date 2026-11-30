@@ -75,6 +75,17 @@ async function connected(store: OpfsVideoStore): Promise<SecondaryAccount | null
 function isValidSource(key: string): boolean {
   return /^[a-zA-Z0-9_:\-.]{1,160}$/.test(key);
 }
+/** Native consumers must prove the exact original revision and derivative bytes.
+ * Legacy PWA records remain readable only on their preexisting route. */
+async function verifiedNativeRecord(record:OpfsVideoRecord,services:OpfsVideoServices):Promise<boolean> {
+  return Boolean(record.sourceProof && record.sourceProof.length<=4096 &&
+    record.compressedSha256 && /^[a-f0-9]{64}$/.test(record.compressedSha256) &&
+    record.mimeType.split(';')[0].trim().toLowerCase()==='video/webm' &&
+    Number.isSafeInteger(record.originalSize) && Number.isSafeInteger(record.compressedSize) &&
+    record.compressedSize>4 && record.compressedSize<record.originalSize &&
+    record.remoteId && record.remoteId.length<=512 && record.storedAt &&
+    await services.sourceProof?.(record.sourceKey)===record.sourceProof);
+}
 async function completeUpload(
   store: OpfsVideoStore, services: OpfsVideoServices, account: SecondaryAccount,
   upload: OpfsUpload, googleFile: { id?: string; size?: string; name?: string; mimeType?: string },
@@ -367,6 +378,24 @@ export async function handleOpfsVideoRequest(
     }
   }
 
+  const manifestMatch = url.pathname.match(/^\/api\/opfs\/video\/([^/]+)\/manifest$/);
+  if (manifestMatch && request.method==='GET') {
+    const sourceKey=decodeURIComponent(manifestMatch[1]);
+    if (!isValidSource(sourceKey)) return reply({error:'invalid_source_key'},400);
+    const record=await store.getOpfsVideo(sourceKey);
+    if (!record) return reply({error:'compressed_video_not_found'},404);
+    if (record.sourceKey!==sourceKey || !await verifiedNativeRecord(record,services))
+      return reply({error:'compressed_revision_unverified'},409);
+    const account=await connected(store);
+    if (!account || account.email!==record.accountEmail)
+      return reply({error:'secondary_account_changed'},409);
+    // Metadata only: no Google access token, URL, account email or media body.
+    return reply({sourceKey,sourceProof:record.sourceProof,remoteId:record.remoteId,
+      mimeType:'video/webm',originalSize:record.originalSize,
+      compressedSize:record.compressedSize,compressedSha256:record.compressedSha256,
+      storedAt:record.storedAt});
+  }
+
   const downloadMatch = url.pathname.match(/^\/api\/opfs\/video\/([^/]+)\/content$/);
   if (downloadMatch && request.method === 'GET') {
     const sourceKey = decodeURIComponent(downloadMatch[1]);
@@ -375,11 +404,14 @@ export async function handleOpfsVideoRequest(
     if (!record) return reply({ error: 'compressed_video_not_found' }, 404);
     // Native downloads opt into strict revision evidence. Existing PWA and
     // legacy records retain their old path; no silent promotion of old copies.
-    if (request.headers.get('x-hn-native-copy') === '1' &&
-        (!record.sourceProof || !record.compressedSha256 ||
-          !/^[a-f0-9]{64}$/.test(record.compressedSha256) ||
-          await services.sourceProof?.(sourceKey)!==record.sourceProof))
-      return reply({error:'compressed_revision_unverified'},409);
+    if (request.headers.get('x-hn-native-copy') === '1') {
+      if (record.sourceKey!==sourceKey || !await verifiedNativeRecord(record,services))
+        return reply({error:'compressed_revision_unverified'},409);
+      // Pin the chosen derivative across manifest and stream. The body is
+      // independently hashed before the Android receipt can commit.
+      if (request.headers.get('x-hn-compressed-sha256')!==record.compressedSha256)
+        return reply({error:'compressed_manifest_changed'},409);
+    }
     const account = await connected(store);
     if (!account || account.email !== record.accountEmail) return reply({ error: 'secondary_account_changed' }, 409);
     try {

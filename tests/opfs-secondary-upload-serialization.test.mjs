@@ -114,7 +114,7 @@ test('native compressed reuse rejects legacy, stale, and digest-less records bef
  let record=row, driveCalls=0;
  const store={getOpfsVideo:async()=>record,listStoredGoogleAccounts:async()=>[]};
  const services={sourceProof:async()=> 'current-proof',accessToken:async()=>{driveCalls++;throw Error('unexpected')}};
- const call=()=>handleOpfsVideoRequest(new Request(endpoint,{headers:{'x-hn-native-copy':'1'}}),new URL(endpoint),store,services);
+ const call=()=>handleOpfsVideoRequest(new Request(endpoint,{headers:{'x-hn-native-copy':'1','x-hn-compressed-sha256':'a'.repeat(64)}}),new URL(endpoint),store,services);
  for(const variant of [row,{...row,sourceProof:'current-proof'},{...row,sourceProof:'old-proof',compressedSha256:'a'.repeat(64)}]){
   record=variant;
   const result=await call();
@@ -142,4 +142,29 @@ test('source provenance includes account, remote ID, revision, size and optional
   sourceKey:'videoA',name:'a.webm',type:'video/webm',size:50,originalSize:100,sourceProof})}),new URL(endpoint),store,services);
  assert.equal((await (await call('old')).json()).error,'source_revision_changed');
  assert.equal((await (await call(proof)).json()).error,'existing_compressed_revision_unverified');
+});
+
+test('strict manifest is metadata-only and a changed derivative is rejected before streaming',async()=>{
+ const row={sourceKey:'videoA',remoteId:'compressedA',name:'a.webm',mimeType:'video/webm;codecs=vp8,opus',
+  originalSize:1000,compressedSize:100,accountEmail:'offline@example.invalid',storedAt:'2026-11-30',
+  sourceProof:'current-proof',compressedSha256:'a'.repeat(64)};
+ let record=row, driveCalls=0;
+ const store={getOpfsVideo:async()=>record,listStoredGoogleAccounts:async()=>[{email:row.accountEmail}]};
+ const services={sourceProof:async()=> 'current-proof',accessToken:async()=>{driveCalls++;throw Error('unexpected')}};
+ const call=(suffix,headers={})=>{
+  const url=new URL('https://havana.example.test/api/opfs/video/videoA/'+suffix);
+  return handleOpfsVideoRequest(new Request(url,{headers}),url,store,services);
+ };
+ const valid=await call('manifest');
+ assert.equal(valid.status,200);
+ assert.equal(valid.headers.get('cache-control'),'private, no-store');
+ assert.deepEqual(await valid.json(),{sourceKey:'videoA',sourceProof:'current-proof',remoteId:'compressedA',
+  mimeType:'video/webm',originalSize:1000,compressedSize:100,compressedSha256:'a'.repeat(64),storedAt:'2026-11-30'});
+ const mismatch=await call('content',{'x-hn-native-copy':'1','x-hn-compressed-sha256':'b'.repeat(64)});
+ assert.equal((await mismatch.json()).error,'compressed_manifest_changed');
+ for(const update of [{sourceProof:undefined},{compressedSha256:undefined},{compressedSize:1000},{mimeType:'image/jpeg'},{sourceKey:'other'}]){
+  record={...row,...update};
+  assert.equal((await call('manifest')).status,409);
+ }
+ assert.equal(driveCalls,0);
 });

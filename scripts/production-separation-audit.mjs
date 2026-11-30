@@ -41,6 +41,8 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // H phase 6: session-bound receipt and single-use local playback grant.
 // H phase 7: bounded original maintenance and fresh-catalog reconciliation.
 const expected={
+  "android/app/src/test/java/com/havananice/cloud/NativeCompressedVideoTest.kt": "f9ca5a3747cd70bb634cb21933492163cd8343a2",
+  "android/app/src/main/java/com/havananice/cloud/NativeCompressedVideo.kt": "11fd970781b5c9e27fad72b86e67c376f29ef190",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalMaintenanceWorker.kt": "ee064ddf9cc25d7bc88485efec7b937dc7c2695b",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalAuthorization.kt": "98bbb138af6c8e43c568e701af8606ca1301d036",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalPlayback.kt": "a9f9368277de984aa550f3c5f8af3f42f2e0924f",
@@ -109,7 +111,7 @@ const expected={
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
   "worker/folder-validation.ts": "9736424d8fbe123d983470371305a2ec91828123",
   "worker/media-selection.ts": "ed2df373a41a2214ab91ec64040a1bf1c1eb9010",
-  "worker/opfs-video-api.ts": "fe829cb0f71eddfc5a6f21eb5adac9b4e110025c",
+  "worker/opfs-video-api.ts": "11a22bf024e7071c52a7eeae222f1393a8be642b",
   "worker/opfs-session-views.ts": "7a7b40ea2319515fe1c43d0225e71144de72ba4d",
   "worker/upload-request-projections.ts": "b7a2005a227affc76d7d51e6da9f638524a38c9b",
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
