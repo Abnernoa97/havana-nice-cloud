@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -euo pipefail
+MANIFEST=releases/android-batch.json
+jq -e '.approved == true and .releaseMode == "explicit-batch" and .package == "com.havananice.cloud"' "$MANIFEST" >/dev/null
+VERSION=$(jq -er '.version' "$MANIFEST")
+CODE=$(jq -er '.versionCode' "$MANIFEST")
+RUN=$(jq -er '.buildRun' "$MANIFEST")
+QA=$(jq -er '.qualityRun' "$MANIFEST")
+ARTIFACT=$(jq -er '.artifact' "$MANIFEST")
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$CODE" =~ ^[0-9]+$ && "$RUN" =~ ^[0-9]+$ && "$QA" =~ ^[0-9]+$ ]]
+grep -Fx "        versionName '$VERSION'" android/app/build.gradle
+grep -Fx "        versionCode $CODE" android/app/build.gradle
+build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN")
+quality=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QA")
+jq -e '.name == "Android APK" and .conclusion == "success" and .head_branch == "main"' <<< "$build" >/dev/null
+jq -e '.name == "HAVANA CLOUD · Main quality gate (NO DEPLOY)" and .conclusion == "success" and .head_branch == "main"' <<< "$quality" >/dev/null
+build_sha=$(jq -r .head_sha <<< "$build")
+qa_sha=$(jq -r .head_sha <<< "$quality")
+# The compiled native source must be identical to the approved current source.
+git diff --exit-code "$build_sha" HEAD -- android
+git diff --exit-code "$qa_sha" HEAD -- src worker public android package.json package-lock.json vite.config.ts wrangler.jsonc
+DIR="$RUNNER_TEMP/cloud-release"
+mkdir -p "$DIR/new" "$DIR/old" "$DIR/verify"
+LATEST=HAVANA-NICE-CLOUD-latest.apk
+PREVIOUS=HAVANA-NICE-CLOUD-previous.apk
+gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir "$DIR/new"
+NEW="$DIR/new/$LATEST"
+test -s "$NEW"
+SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+TOOLS="$SDK/build-tools/35.0.0"
+if [[ ! -x "$TOOLS/apksigner" ]]; then
+  "$SDK/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+fi
+"$TOOLS/apksigner" verify "$NEW"
+cert() { "$TOOLS/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'; }
+test "$(cert "$NEW")" = c6c7520a002a3a69946c812f504da8a67296d2d14e34001b86838b8b8853fc36
+"$TOOLS/aapt" dump badging "$NEW" > "$DIR/new-info"
+grep -F "package: name='com.havananice.cloud' versionCode='$CODE' versionName='$VERSION'" "$DIR/new-info"
+gh release download android-latest --repo "$GITHUB_REPOSITORY" --pattern "$LATEST" --dir "$DIR/old"
+OLD="$DIR/old/$LATEST"
+digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/android-latest" --jq '.assets[] | select(.name == "HAVANA-NICE-CLOUD-latest.apk") | .digest')
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+echo "${digest#sha256:}  $OLD" | sha256sum -c -
+"$TOOLS/apksigner" verify "$OLD"
+test "$(cert "$OLD")" = "$(cert "$NEW")"
+"$TOOLS/aapt" dump badging "$OLD" > "$DIR/old-info"
+grep -F "package: name='com.havananice.cloud'" "$DIR/old-info"
+OLD_CODE=$(sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p" "$DIR/old-info")
+[[ "$OLD_CODE" =~ ^[0-9]+$ ]]
+if [[ "$OLD_CODE" -eq "$CODE" ]]; then
+  cmp "$OLD" "$NEW"
+  echo 'Exact APK already published; no changes.'
+  exit 0
+fi
+test "$CODE" -gt "$OLD_CODE"
+cp "$OLD" "$DIR/new/$PREVIOUS"
+(cd "$DIR/new" && sha256sum "$LATEST" "$PREVIOUS" > SHA256SUMS.txt)
+# Back up the previous APK and verify it remotely before replacing latest.
+gh release upload android-latest "$DIR/new/$PREVIOUS" --repo "$GITHUB_REPOSITORY" --clobber
+gh release download android-latest --repo "$GITHUB_REPOSITORY" --pattern "$PREVIOUS" --dir "$DIR/verify"
+cmp "$DIR/new/$PREVIOUS" "$DIR/verify/$PREVIOUS"
+gh release upload android-latest "$NEW" "$DIR/new/SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber
+gh release download android-latest --repo "$GITHUB_REPOSITORY" --pattern "$LATEST" --pattern SHA256SUMS.txt --dir "$DIR/verify"
+cmp "$NEW" "$DIR/verify/$LATEST"
+(cd "$DIR/verify" && sha256sum -c SHA256SUMS.txt)
+echo "Verified direct APK release $VERSION ($OLD_CODE -> $CODE)"

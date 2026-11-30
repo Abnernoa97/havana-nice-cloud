@@ -1,0 +1,11 @@
+{
+  "approved": true,
+  "releaseMode": "explicit-batch",
+  "package": "com.havananice.cloud",
+  "version": "1.1.20",
+  "versionCode": 22,
+  "buildRun": 46358393877,
+  "qualityRun": 46360031019,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.20-debug",
+  "notes": "Direct signed APK delivery approved after full QA; preserve previous release."
+}

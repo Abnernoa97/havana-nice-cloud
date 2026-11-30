@@ -1,0 +1,26 @@
+name: Android direct APK release
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'releases/android-batch.json'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: havana-cloud-direct-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publish explicitly approved verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-android-apk.sh

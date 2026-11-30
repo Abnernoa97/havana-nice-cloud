@@ -251,5 +251,6 @@ test('updated APK remains install-compatible and release is still manually gated
   assert.match(gradle,/versionName '1\.1\.20'/);
   assert.match(script,/HAVANA-NICE-CLOUD-Media3-v1\.1\.20-debug\.apk/);
   assert.match(workflow,/cp HAVANA-NICE-CLOUD-Media3-v1\.1\.20-debug\.apk HAVANA-NICE-CLOUD-latest\.apk/);
-  assert.match(workflow,/if: github\.event_name == 'workflow_dispatch'/);
+  assert.doesNotMatch(workflow,/gh release upload/);
+  assert.match(read('.github/workflows/android-direct-release.yml'),/releases\/android-batch\.json/);
 });
