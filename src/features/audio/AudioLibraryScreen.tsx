@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import '../../styles/audio/library.css';
 import { fetchAudioLibrary, formatAudioBytes, uploadAudioFile, type AudioItem } from './mp3-upload';
 import { audioPlaybackUrl, describeAudioPlaybackFailure } from './mp3-playback';
@@ -28,7 +28,7 @@ export default function AudioLibraryScreen({
   onBack, currentFolderKey, onOpenFolder, menuOpen, onToggleMenu,
   onCreateRequested, createOpen, onCloseCreate,
   folderActionKey, onFolderActions, onCloseFolderActions, onFolderDeleted,
-  galleryFolders, galleryMedia, googleAccounts,
+  galleryFolders, galleryMedia, googleAccounts, nativeAudioBanner, nativeAudioRevision = "", nativeAudioRemoteIds = [],
 }: {
   onBack: () => void;
   currentFolderKey: string | null;
@@ -45,6 +45,9 @@ export default function AudioLibraryScreen({
   galleryFolders: FolderRecord[];
   galleryMedia: MediaRecord[];
   googleAccounts: Array<{ id: string; displayName: string }>;
+  nativeAudioBanner?: ReactNode;
+  nativeAudioRevision?: string;
+  nativeAudioRemoteIds?: string[];
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
@@ -77,6 +80,7 @@ export default function AudioLibraryScreen({
   const [trashBusy, setTrashBusy] = useState(false);
   const [trashError, setTrashError] = useState('');
   const [trashedItems, setTrashedItems] = useState<AudioItem[]>([]);
+  const observedNativeAudioRevision = useRef(nativeAudioRevision);
   const nativeShell = Boolean(window.HavanaNativeUploads?.isAvailable?.());
   // Existing APKs lack this bridge method, so do not show a dead upload action.
   const nativeAudioPickerReady = !nativeShell ||
@@ -113,6 +117,28 @@ export default function AudioLibraryScreen({
       });
     return () => { active = false; };
   }, []);
+
+  // Only newly confirmed native audio requires a catalog read. The PWA upload
+  // still uses its own confirmed response without a second request.
+  const completedIdsRef = useRef(nativeAudioRemoteIds);
+  completedIdsRef.current = nativeAudioRemoteIds;
+  useEffect(() => {
+    if (!nativeAudioRevision || observedNativeAudioRevision.current === nativeAudioRevision) return;
+    observedNativeAudioRevision.current = nativeAudioRevision;
+    const confirmed = new Set(completedIdsRef.current);
+    if (!confirmed.size) return;
+    let active = true;
+    void fetchAudioLibrary().then(records => {
+      if (!active) return;
+      setItems(current => {
+        const merged = new Map(current.map(item => [item.key, item]));
+        records.filter(item => item.remoteId && confirmed.has(item.remoteId) && !item.trashedAt)
+          .forEach(item => { if (!merged.has(item.key)) merged.set(item.key, item); });
+        return [...merged.values()].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+      });
+    }).catch(() => { if (active) setError("No se pudo actualizar AUDIO. Vuelve a abrir la biblioteca."); });
+    return () => { active = false; };
+  }, [nativeAudioRevision]);
 
   // Entering another folder never leaves a hidden song playing.
   useEffect(() => {
@@ -427,6 +453,10 @@ export default function AudioLibraryScreen({
       return;
     }
     setError('');
+    if (window.HavanaNativeUploads?.supportsNativeAudioUpload?.() === true && window.HavanaNativeUploads.pickAudioFiles) {
+      window.HavanaNativeUploads.pickAudioFiles(currentFolderKey ?? '', currentFolder?.name ?? 'AUDIO');
+      return;
+    }
     inputRef.current?.click();
   };
 
@@ -475,6 +505,7 @@ export default function AudioLibraryScreen({
       <div className="hnAudioLibraryContent">
         <p className="hnAudioLibraryEyebrow">{folderPath.length ? ['AUDIO', ...folderPath].join(' / ') : 'BIBLIOTECA PRIVADA'}</p>
         <h1>{currentFolder?.name ?? 'AUDIO'}</h1>
+        {nativeAudioBanner}
 
         <AudioFoldersSection folders={folders} parentKey={currentFolderKey}
           targetFolderKey={audioDrag.targetFolderKey} galleryMedia={galleryMedia}

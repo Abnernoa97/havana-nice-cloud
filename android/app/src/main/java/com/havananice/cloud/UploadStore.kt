@@ -31,6 +31,7 @@ object UploadStore {
         uris: List<Uri>,
         folderKey: String?,
         folderName: String,
+        category: String = "gallery",
     ): Int {
         if (uris.isEmpty()) return 0
 
@@ -50,6 +51,10 @@ object UploadStore {
         uris.forEachIndexed { index, uri ->
             val metadata = metadata(context, uri)
             if (metadata.second <= 0L) return@forEachIndexed
+            val providerMime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+            val mime = if (category == "audio") {
+                NativeAudioPolicy.canonicalMime(metadata.first, metadata.second, providerMime) ?: return@forEachIndexed
+            } else providerMime
 
             existing += QueueItem(
                 id = UUID.randomUUID().toString(),
@@ -59,12 +64,14 @@ object UploadStore {
                 uri = uri.toString(),
                 name = metadata.first,
                 size = metadata.second,
-                mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream",
+                mimeType = mime,
+                category = category,
                 folderKey = folderKey,
                 folderName = folderName.ifBlank { "RAÍZ" },
             )
         }
 
+        if (existing.none { it.batchId == batchId }) return 0
         writeAll(context, existing)
         prefs.edit().putString(ACTIVE_BATCH, batchId).apply()
         return existing.count { it.batchId == batchId }
@@ -98,12 +105,12 @@ object UploadStore {
     }
 
     @Synchronized
-    fun cancelQueued(context: Context): Int {
+    fun cancelQueued(context: Context, category: String = "gallery"): Int {
         val all = readAll(context)
         var count = 0
         val updated = all.map { item ->
             // Never discard a confirmed Drive file or a transfer currently in flight.
-            if (canCancelPending(item)) {
+            if (item.category == category && canCancelPending(item)) {
                 count++
                 item.copy(state = "CANCELLED", error = "Subida pendiente cancelada.")
             } else item
@@ -130,7 +137,12 @@ object UploadStore {
     @Synchronized
     fun status(context: Context): JSONObject {
         val queue = readAll(context)
+        return statusOf(queue)
+            .put("gallery", statusOf(queue.filter { it.category == "gallery" }))
+            .put("audio", statusOf(queue.filter { it.category == "audio" }))
+    }
 
+    private fun statusOf(queue: List<QueueItem>): JSONObject {
         if (queue.isEmpty()) {
             return JSONObject()
                 .put("active", false)
@@ -162,6 +174,8 @@ object UploadStore {
 
         return JSONObject()
             .put("active", !completed)
+            .put("queueId", queue.first().id)
+            .put("completedRemoteIds", JSONArray(queue.filter { it.state == "DONE" }.mapNotNull { it.remoteId }))
             .put("total", queue.size)
             .put("current", current)
             .put("percent", if (completed && skipped == 0) 100 else percent)

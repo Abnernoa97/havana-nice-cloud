@@ -25,6 +25,8 @@ data class QueueItem(
     val remoteMimeType: String? = null,
     val error: String? = null,
     val retryCount: Int = 0,
+    val category: String = "gallery",
+    val nativeUploadKey: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -49,6 +51,8 @@ data class QueueItem(
         put("remoteMimeType", remoteMimeType)
         put("error", error)
         put("retryCount", retryCount)
+        put("category", category)
+        put("nativeUploadKey", nativeUploadKey)
     }
 
     companion object {
@@ -75,6 +79,8 @@ data class QueueItem(
             remoteMimeType = json.optString("remoteMimeType").takeIf { it.isNotBlank() && it != "null" },
             error = json.optString("error").takeIf { it.isNotBlank() && it != "null" },
             retryCount = json.optInt("retryCount", 0).coerceAtLeast(0),
+            category = if (json.optString("category") == "audio") "audio" else "gallery",
+            nativeUploadKey = json.optString("nativeUploadKey").takeIf { it.isNotBlank() && it != "null" },
         )
     }
 }

@@ -116,6 +116,9 @@ declare global {
     HavanaNativeUploads?: {
       isAvailable(): boolean;
       supportsAudioPicker?(): boolean;
+      supportsNativeAudioUpload?(): boolean;
+      pickAudioFiles?(folderKey: string, folderName: string): void;
+      cancelAudioPending?(): void;
       supportsQueueRecovery?(): boolean;
       pickFiles(folderKey: string, folderName: string): void;
       getStatus(): string;
@@ -3678,7 +3681,7 @@ export default function App() {
         onCopy={() => void copyNativeVideoDiagnostic()}
         onDismiss={dismissNativeVideoDiagnostic}
       />
-      <NativeUploadBanner status={nativeUploadStatus} />
+      <NativeUploadBanner status={nativeUploadStatus?.gallery ?? nativeUploadStatus} />
       <OfflineConnectionBanner offlineMode={offlineMode} info={offlineConnectionInfo} />
 
       {oauthMessage === 'connected' && (
@@ -3971,6 +3974,9 @@ export default function App() {
       {showAudioLibrary && (
         <Suspense fallback={<div className="hnAudioLibrary" role="status" style={{ position: 'fixed', inset: 0, zIndex: 150, background: '#f7f8fb', color: '#1f3144', padding: 'max(16px, env(safe-area-inset-top)) 20px' }}>Cargando AUDIO…</div>}>
           <AudioLibraryScreen
+            nativeAudioBanner={<NativeUploadBanner status={nativeUploadStatus?.audio ?? null} audio />}
+            nativeAudioRevision={nativeUploadStatus?.audio?.done ? `${nativeUploadStatus.audio.queueId}:${nativeUploadStatus.audio.done}` : ""}
+            nativeAudioRemoteIds={nativeUploadStatus?.audio?.completedRemoteIds}
             currentFolderKey={audioFolderKey}
             menuOpen={audioMenuOpen}
             createOpen={audioCreateOpen}

@@ -21,7 +21,8 @@ test('a single Android status observer owns the original native bridge and liste
 });
 
 test('native status, diagnostic and offline banners stay display-only', () => {
-  assert.equal((app.match(/<NativeUploadBanner\b/g) || []).length, 1);
+  assert.equal((app.match(/<NativeUploadBanner\b/g) || []).length, 2);
+  assert.match(app, /nativeAudioBanner=\{<NativeUploadBanner status=\{nativeUploadStatus\?\.audio \?\? null\} audio/);
   assert.equal((app.match(/<NativeVideoDiagnosticDialog\b/g) || []).length, 1);
   assert.equal((app.match(/<OfflineConnectionBanner\b/g) || []).length, 1);
   assert.match(banner, /Finalizando subida/);

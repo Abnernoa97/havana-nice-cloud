@@ -3,7 +3,7 @@ import { formatFileSize } from '../../services/media-utilities';
 import type { NativeUploadStatus } from './useNativeUploadStatus';
 
 /** Presentation only: the native observer remains the unique status owner. */
-export default function NativeUploadBanner({ status }: { status: NativeUploadStatus | null }) {
+export default function NativeUploadBanner({ status, audio = false }: { status: NativeUploadStatus | null; audio?: boolean }) {
   return (
     <>
       {status?.active && (
@@ -27,7 +27,8 @@ export default function NativeUploadBanner({ status }: { status: NativeUploadSta
             <button className="nativeUploadCancel" type="button" aria-label="Cancelar pendientes"
               title="Cancelar pendientes" onClick={() => {
                 if (window.confirm('¿Cancelar las subidas en espera? El archivo en curso y los ya guardados se conservan.')) {
-                  window.HavanaNativeUploads?.cancelAll?.();
+                  if (audio) window.HavanaNativeUploads?.cancelAudioPending?.();
+                  else window.HavanaNativeUploads?.cancelAll?.();
                 }
               }}>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"

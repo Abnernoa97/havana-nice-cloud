@@ -15,6 +15,10 @@ export interface NativeUploadStatus {
   text: string;
   completed?: boolean;
   error?: string | null;
+  queueId?: string;
+  completedRemoteIds?: string[];
+  gallery?: NativeUploadStatus;
+  audio?: NativeUploadStatus;
 }
 
 /**
@@ -34,10 +38,11 @@ export default function useNativeUploadStatus(
       try {
         const raw = window.HavanaNativeUploads?.getStatus?.();
         if (!raw) return;
-        const status = JSON.parse(raw) as NativeUploadStatus;
+        const combined = JSON.parse(raw) as NativeUploadStatus;
+        const status = combined.gallery ?? combined;
         const previous = nativeUploadProgressRef.current;
 
-        setNativeUploadStatus(status);
+        setNativeUploadStatus(combined);
 
         // The native worker registers each file as soon as that file finishes.
         // Refresh the gallery when the worker advances to the next file so

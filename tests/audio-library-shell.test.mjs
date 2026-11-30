@@ -103,7 +103,7 @@ test('AUDIO layout leaves original photo/video gallery code and CSS bootstrap in
 test('AUDIO shares one initial loading cycle and does not refetch the catalog after a confirmed upload', () => {
   const screen = read('src/features/audio/AudioLibraryScreen.tsx');
   assert.match(screen, /Promise\.allSettled\(\[fetchAudioLibrary\(\), listAudioFolders\(\)\]\)/);
-  assert.equal((screen.match(/fetchAudioLibrary\(\)/g) || []).length, 1);
+  assert.equal((screen.match(/fetchAudioLibrary\(\)/g) || []).length, 2);
   assert.equal((screen.match(/listAudioFolders\(\)/g) || []).length, 1);
   assert.equal((screen.match(/setLoading\(false\)/g) || []).length, 1);
   assert.doesNotMatch(screen, /foldersLoading|setFoldersLoading/);
@@ -141,8 +141,8 @@ test('final AUDIO CSS ownership audit rejects orphaned selectors or duplicated n
   assert.doesNotMatch(style, /\.bottomDock\.hnAudioDock/);
   assert.equal((screen.match(/<audio\s/g) || []).length, 1, 'one playback element');
   assert.equal((screen.match(/useAudioFolderDrag\(/g) || []).length, 1, 'one drag owner');
-  assert.equal((screen.match(/fetchAudioLibrary\(\)/g) || []).length, 1,
-    'no duplicate catalog read after a confirmed upload');
+  assert.equal((screen.match(/fetchAudioLibrary\(\)/g) || []).length, 2,
+    'one initial read and one native-completion-only read');
   assert.doesNotMatch(owners, /\/api\/media\/move|\/api\/google\/upload\/chunk/);
 });
 
@@ -211,7 +211,7 @@ test('deleting an opened AUDIO folder returns to its actual parent and repairs s
 });
 
 
-test('APK 1.1.20 enables the React AUDIO MP3/M4A input only after native capability handshake', () => {
+test('APK 1.1.21 enables the React AUDIO MP3/M4A input only after native capability handshake', () => {
   const ui=read('src/features/audio/AudioLibraryScreen.tsx');
   const app=read('src/app/App.tsx');
   const activity=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
@@ -247,10 +247,10 @@ test('updated APK remains install-compatible and release is still manually gated
   const script=read('android/build-media3-apk.sh');
   const workflow=read('.github/workflows/android-apk.yml');
   assert.match(gradle,/applicationId 'com\.havananice\.cloud'/);
-  assert.match(gradle,/versionCode 22/);
-  assert.match(gradle,/versionName '1\.1\.20'/);
-  assert.match(script,/HAVANA-NICE-CLOUD-Media3-v1\.1\.20-debug\.apk/);
-  assert.match(workflow,/cp HAVANA-NICE-CLOUD-Media3-v1\.1\.20-debug\.apk HAVANA-NICE-CLOUD-latest\.apk/);
+  assert.match(gradle,/versionCode 23/);
+  assert.match(gradle,/versionName '1\.1\.21'/);
+  assert.match(script,/HAVANA-NICE-CLOUD-Media3-v1\.1\.21-debug\.apk/);
+  assert.match(workflow,/cp HAVANA-NICE-CLOUD-Media3-v1\.1\.21-debug\.apk HAVANA-NICE-CLOUD-latest\.apk/);
   assert.doesNotMatch(workflow,/gh release upload/);
   assert.match(read('.github/workflows/android-direct-release.yml'),/releases\/android-batch\.json/);
 });

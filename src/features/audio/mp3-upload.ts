@@ -1,6 +1,7 @@
 /** AUDIO-only browser upload. Shares Drive's resumable protocol but never uses gallery state. */
 export interface AudioItem {
   key: string;
+  remoteId?: string;
   name: string;
   size: number;
   mimeType: string;

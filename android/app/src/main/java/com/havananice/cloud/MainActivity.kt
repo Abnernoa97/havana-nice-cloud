@@ -14,6 +14,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.ValueCallback
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,7 +25,29 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var pendingFolderKey: String? = null
     private var pendingFolderName: String = "RAÍZ"
-    // AUDIO uses one WebView HTML file callback. The photo/video queue stays separate.
+    // Retain the legacy HTML chooser for older web deployments.
+    private var pendingNativeAudioFolderKey: String? = null
+    private var pendingNativeAudioFolderName: String = "AUDIO"
+    private val nativeAudioPicker = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        val granted = uris.distinct().filter { uri ->
+            uri.scheme == "content" && runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                true
+            }.getOrDefault(false)
+        }
+        val added = UploadStore.enqueueBatch(this, granted, pendingNativeAudioFolderKey,
+            pendingNativeAudioFolderName, category = "audio")
+        if (added > 0) {
+            UploadScheduler.enqueue(this)
+            notifyWebStatus()
+        }
+        if (added < uris.distinct().size) Toast.makeText(this,
+            "AUDIO: solo MP3 o M4A válidos de hasta 3 GB, con permiso de lectura.", Toast.LENGTH_LONG).show()
+    }
+
     private var pendingAudioFileCallback: ValueCallback<Array<Uri>>? = null
 
     private val audioPicker = registerForActivityResult(
@@ -83,6 +106,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingNativeAudioFolderKey = savedInstanceState?.getString("nativeAudioFolderKey")
+        pendingNativeAudioFolderName = savedInstanceState?.getString("nativeAudioFolderName") ?: "AUDIO"
 
         VideoDiagnostics.install(this)
         VideoDiagnostics.capturePreviousProcessExit(this)
@@ -186,6 +211,12 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("nativeAudioFolderKey", pendingNativeAudioFolderKey)
+        outState.putString("nativeAudioFolderName", pendingNativeAudioFolderName)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onResume() {
         super.onResume()
         if (::webView.isInitialized) {
@@ -216,6 +247,21 @@ class MainActivity : ComponentActivity() {
         pendingFolderKey = folderKey
         pendingFolderName = folderName
         picker.launch(arrayOf("image/*", "video/*"))
+    }
+
+    fun openNativeAudioPicker(folderKey: String?, folderName: String) {
+        val currentUrl = Uri.parse(webView.url.orEmpty())
+        if (currentUrl.scheme != "https" || currentUrl.host != Uri.parse(AppConfig.BASE_URL).host) return
+        pendingNativeAudioFolderKey = folderKey
+        pendingNativeAudioFolderName = folderName
+        runCatching { nativeAudioPicker.launch(arrayOf("audio/*")) }.onFailure {
+            Toast.makeText(this, "No se pudo abrir el selector de AUDIO.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun cancelNativeAudioUploads() {
+        UploadStore.cancelQueued(this, category = "audio")
+        notifyWebStatus()
     }
 
     fun cancelNativeUploads() {

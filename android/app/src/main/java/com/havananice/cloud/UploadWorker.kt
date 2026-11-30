@@ -144,6 +144,7 @@ class UploadWorker(
             if (status.expired) {
                 item = item.copy(
                     sessionUrl = null,
+                    nativeUploadKey = null,
                     accountId = null,
                     accountEmail = null,
                     accountDisplayName = null,
@@ -231,6 +232,7 @@ class UploadWorker(
                     if (response.code == 404 || response.code == 410) {
                         item = item.copy(
                             sessionUrl = null,
+                            nativeUploadKey = null,
                             accountId = null,
                             accountEmail = null,
                             accountDisplayName = null,
@@ -268,6 +270,7 @@ class UploadWorker(
         val session = createNativeSession(item, cookie)
         val updated = item.copy(
             sessionUrl = session.getString("sessionUrl"),
+            nativeUploadKey = if (item.category == "audio") session.getString("uploadKey") else null,
             accountId = session.getJSONObject("account").getString("id"),
             accountEmail = session.getJSONObject("account").getString("email"),
             accountDisplayName = session.getJSONObject("account").optString("displayName"),
@@ -337,9 +340,11 @@ class UploadWorker(
             .put("size", item.size)
             .put("type", item.mimeType)
             .put("folderKey", item.folderKey)
+        if (item.category == "audio") payload.put("nativeDirect", true)
+        val endpoint = if (item.category == "audio") "/api/audio/upload/session" else "/api/google/upload/native-session"
 
         val request = Request.Builder()
-            .url("${AppConfig.BASE_URL}/api/google/upload/native-session")
+            .url("${AppConfig.BASE_URL}$endpoint")
             .post(
                 payload.toString()
                     .toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull()),
@@ -354,6 +359,9 @@ class UploadWorker(
             if (response.code == 409 && response.body?.string()?.let { runCatching { JSONObject(it).optString("error") }.getOrNull() } == "folder_not_found") {
                 throw UploadTargetUnavailable()
             }
+            if (item.category == "audio" && response.code == 400 && response.body?.string()?.let { runCatching { JSONObject(it).optString("error") }.getOrNull() } == "audio_folder_not_found") {
+                throw UploadTargetUnavailable()
+            }
             if (!response.isSuccessful) {
                 error("No se pudo preparar la subida (HTTP ${response.code}).")
             }
@@ -365,7 +373,10 @@ class UploadWorker(
         val remoteId = item.remoteId
             ?: error("El archivo físico todavía no tiene identificador confirmado.")
 
-        val payload = JSONObject()
+        val payload = if (item.category == "audio") JSONObject()
+            .put("uploadKey", item.nativeUploadKey ?: error("Falta la sesión de AUDIO."))
+            .put("remoteId", remoteId)
+        else JSONObject()
             .put("remoteId", remoteId)
             .put("accountId", item.accountId)
             .put("accountEmail", item.accountEmail)
@@ -375,8 +386,9 @@ class UploadWorker(
             .put("eventName", item.folderName)
             .put("folderKey", item.folderKey)
 
+        val endpoint = if (item.category == "audio") "/api/audio/upload/native-register" else "/api/media/register"
         val request = Request.Builder()
-            .url("${AppConfig.BASE_URL}/api/media/register")
+            .url("${AppConfig.BASE_URL}$endpoint")
             .post(
                 payload.toString()
                     .toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull()),

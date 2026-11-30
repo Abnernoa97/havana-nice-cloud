@@ -13,6 +13,21 @@ class NativeUploadBridge(
     fun supportsAudioPicker(): Boolean = true
 
     @JavascriptInterface
+    fun supportsNativeAudioUpload(): Boolean = true
+
+    @JavascriptInterface
+    fun pickAudioFiles(folderKey: String, folderName: String) {
+        activity.runOnUiThread {
+            activity.openNativeAudioPicker(folderKey.takeIf { it.isNotBlank() }, folderName.ifBlank { "AUDIO" })
+        }
+    }
+
+    @JavascriptInterface
+    fun cancelAudioPending() {
+        activity.runOnUiThread { activity.cancelNativeAudioUploads() }
+    }
+
+    @JavascriptInterface
     fun pickFiles(folderKey: String, folderName: String) {
         activity.runOnUiThread {
             activity.openNativePicker(
