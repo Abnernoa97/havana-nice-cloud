@@ -254,7 +254,7 @@ test('selected original playback is session-bound and never exposes a private fi
  assert.match(store,/NativeOriginalInventory\.migratePlayback\(db\)/);
  assert.match(inventory,/ALTER TABLE original_copies ADD COLUMN session_binding/);
  assert.match(inventory,/id=\? AND session_binding=\? AND expires_at>\?/);
- assert.match(inventory,/if \(!hasVerifiedCopy\(candidate\.media,binding\)\) return null/);
+ assert.match(inventory,/if \(!hasVerifiedCopy\(candidate\.media,binding\)\) \{[\s\S]*?return null/);
  assert.match(inventory,/put\("session_binding",binding\)/);
  assert.match(play,/inventory\.playback\(id,binding\)/);
  assert.match(play,/auth\.matchesCatalog\(copy\.media,binding\)/);
@@ -466,4 +466,15 @@ test('video batch resumes from verified receipts and pause targets only the exac
  assert.match(port,/if\(status.state==='SUCCEEDED'\) return 'complete'/);
  assert.match(port,/if\(status.state==='FAILED'\) return 'partial'/);
  assert.match(app,/await port.syncNativeCompressedVideos\(signal,status=>/);
+});
+
+test('compressed library retains valid copies and only expires the exact failed playback receipt',()=>{
+ const inv=read(root+'NativeOriginalInventory.kt');
+ assert.match(inv,/put\("expires_at", if\(body.compressed\) 253402300799999L else NativeOriginalPolicy.expiresAt\(now, hours\)\)/);
+ const failed=inv.slice(inv.indexOf('if (!hasVerifiedCopy(candidate.media,binding))'),inv.indexOf('candidate.takeIf'));
+ assert.match(failed,/saved.body.compressed && saved.name==candidate.file.name/);
+ assert.match(failed,/saved.binding==binding && saved.expires==candidate.expires/);
+ assert.match(failed,/playbackEpoch==candidate.epoch/);
+ assert.match(failed,/put\("expires_at",0L\)/);
+ assert.doesNotMatch(failed,/revokeAll|deleteRecursively/);
 });

@@ -50,7 +50,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalDownloadWorker.kt": "37bac0964bfa9b7660bab3623b508d194046a49d",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalSelectionTest.kt": "98286aa6c537972eb5d869baa3b85bdbab410fa6",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalPolicy.kt": "7d74d89debf96b77d4baf37f37c758fec1c836cd",
-  "android/app/src/main/java/com/havananice/cloud/NativeOriginalInventory.kt": "b6af1b3a79f91d335246307ea853ce11ea6edd8b",
+  "android/app/src/main/java/com/havananice/cloud/NativeOriginalInventory.kt": "fb71ca0c2e1afbc47aa9be59359335870ec8eb89",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalPolicyTest.kt": "62a0039a8f801768b7c19c48d4a33a20ce5a1d07",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalMedia.kt": "c4edaf3cf03a923b14f727aa0f6a97ccd9f45c74",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalMediaTest.kt": "a8e1749660723928656c1ab113d54a72e2c380a3",

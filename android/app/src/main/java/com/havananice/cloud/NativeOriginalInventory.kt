@@ -314,7 +314,9 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
                         put("primary_sha256",media.sourceSha)
                     }
                     put("file_name", verified.file.name); put("verified_at", now)
-                    put("expires_at", NativeOriginalPolicy.expiresAt(now, hours))
+                    // Compressed library copies persist until clear or catalog revocation.
+                    // Retention of temporary original/audio downloads remains unchanged.
+                    put("expires_at", if(body.compressed) 253402300799999L else NativeOriginalPolicy.expiresAt(now, hours))
                     put("session_binding",binding); put("display_name",media.displayName)
                 }
                 // If commit outcome is uncertain, retain a quota-counted file.
@@ -429,7 +431,22 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
                 Playback(media,file,it.getLong(10),binding,playbackEpoch,it.getLong(7))
             }
         }
-        if (!hasVerifiedCopy(candidate.media,binding)) return null
+        if (!hasVerifiedCopy(candidate.media,binding)) {
+            // Make an unreadable compressed copy eligible for repair next sync.
+            // Never invalidate a replacement committed during verification.
+            if(candidate.media.kind==NativeOfflineFiles.Kind.VIDEO) synchronized(owner) {
+                val db=owner.writableDatabase
+                val saved=receipt(db,candidate.media)
+                if(saved!=null && saved.body.compressed && saved.name==candidate.file.name &&
+                    saved.binding==binding && saved.expires==candidate.expires &&
+                    saved.bytes==candidate.bodyBytes && playbackEpoch==candidate.epoch) {
+                    if(db.update("original_copies",ContentValues().apply { put("expires_at",0L) },
+                        "id=? AND file_name=? AND session_binding=? AND expires_at=?",
+                        arrayOf(id,saved.name,binding,saved.expires.toString()))==1) playbackEpoch++
+                }
+            }
+            return null
+        }
         return synchronized(owner) {
             val saved = receipt(owner.readableDatabase,candidate.media)
             candidate.takeIf { saved != null && saved.name == candidate.file.name && saved.binding == binding &&
