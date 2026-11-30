@@ -216,7 +216,7 @@ test('selected originals are authenticated using the shared Wi-Fi transport and 
  assert.match(worker,/if \(mime != bodySpec\.mime\) throw Changed/);
  assert.match(worker,/revalidate = \{[\s\S]*?if\(compressed!=null\) resolver\.resolve\(media,binding\)==compressed\s+else authorization\.matchesCatalog\(media,binding\)/);
  assert.match(worker,/workDataOf\("selection" to selection,\s*"session" to NativeOriginalSelection\.fingerprint\(session\), "generation" to generation,\s*"videoSync" to \(selection==null\)\)/);
- assert.match(worker,/any \{ !it\.state\.isFinished \}/);
+ assert.match(worker,/firstOrNull \{ !it\.state\.isFinished \}/);
  assert.match(worker,/if \(!network\.onWifi\(\)\) return@withContext Result\.retry/);
  assert.match(inventory,/fun reserveOrRecover/);
  assert.match(inventory,/NativeOfflineFiles\.verify\(file,saved\.bytes,saved\.sha,saved\.bytes\)/);
@@ -444,7 +444,26 @@ test('Smart Offline Sync uses existing serial native transfer owner, even if pho
  assert.match(resolver,/AppConfig.BASE_URL\+"\/api\/opfs\/video\/list"/);
  assert.match(resolver,/if\(legacy \|\| NativeCompressedVideo.parse\(media,row\)!=null\) result.add\(media\)/);
  assert.match(messages,/NativeOriginalScheduler.enqueueSync\(activity\)/);
- assert.match(flow,/recordDiagnosticAction\('offlineAutoSyncSkippedReady'\);[\s\S]*?await context.syncVideoCopies\?\.\(\);\s+return;/);
- assert.match(flow,/if \(isCurrentSyncCatalog\(\)\) await context.syncVideoCopies\?\.\(\)/);
- assert.match(app,/await port.syncNativeCompressedVideos\(\)/);
+ assert.match(flow,/recordDiagnosticAction\('offlineAutoSyncSkippedReady'\);[\s\S]*?await context.syncVideoCopies\?\.\(controller.signal\);\s+return;/);
+ assert.match(flow,/if \(isCurrentSyncCatalog\(\)\) await context.syncVideoCopies\?\.\(controller.signal\)/);
+ assert.match(app,/await port.syncNativeCompressedVideos\(signal,status=>/);
+});
+
+test('video batch resumes from verified receipts and pause targets only the exact existing native job',()=>{
+ const worker=read(root+'NativeOriginalDownloadWorker.kt'),messages=read(root+'NativePhotoMessages.kt'),
+ port=read('src/features/offline/native-photo-port.ts'),app=read('src/app/App.tsx');
+ assert.match(worker,/if\(active!=null\) return if\(selection==null && VIDEO_SYNC_TAG in active.tags\)/);
+ assert.match(worker,/if\(selection==null\) builder.addTag\(VIDEO_SYNC_TAG\)/);
+ const pause=worker.slice(worker.indexOf('fun pauseSync'),worker.indexOf('fun cancel(context:'));
+ assert.match(pause,/it.id.toString\(\)==job && VIDEO_SYNC_TAG in it.tags/);
+ assert.match(pause,/if\(info.state.isFinished\) return true/);
+ assert.match(pause,/originals.cancelPending\(\)/);
+ assert.match(pause,/cancelWorkById\(info.id\)/);
+ assert.doesNotMatch(pause,/cancelUniqueWork|revokeAll/);
+ assert.match(messages,/NativeOriginalScheduler.pauseSync\(activity,request.getString\("job"\)\)/);
+ assert.match(port,/if\(signal.aborted\) \{[\s\S]*?send\(\{op:'original-sync-pause',job\}/);
+ assert.match(port,/const status=await originalStatus\(job\)/);
+ assert.match(port,/if\(status.state==='SUCCEEDED'\) return 'complete'/);
+ assert.match(port,/if\(status.state==='FAILED'\) return 'partial'/);
+ assert.match(app,/await port.syncNativeCompressedVideos\(signal,status=>/);
 });

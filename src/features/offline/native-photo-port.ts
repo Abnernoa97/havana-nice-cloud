@@ -1,6 +1,6 @@
 import { browserLocalCachePorts, type LocalPhotoKind, type LocalPhotoRecord } from './cache';
 import { limitedImageBlob } from './engine';
-type Reply = { inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown };
+type Reply = { ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
 let active = false;
@@ -161,12 +161,12 @@ export async function queueOriginal(selection: OriginalSelection): Promise<strin
   if (!reply?.ok || !reply.job) throw Error('original_queue_unconfirmed');
   return reply.job;
 }
-export type OriginalJob = {job: string | null; state: string};
+export type OriginalJob = {job: string | null; state: string; ready?:number;total?:number;skipped?:number};
 export async function originalStatus(job?: string): Promise<OriginalJob | null> {
   if (blocked || !bridge()) return null;
   const reply = await send({op:'original-status',job},5000);
   if (!reply?.ok || !reply.state || !['IDLE','ENQUEUED','RUNNING','BLOCKED','SUCCEEDED','FAILED','CANCELLED'].includes(reply.state)) return null;
-  return {job:reply.job ?? null,state:reply.state};
+  return {job:reply.job ?? null,state:reply.state,ready:reply.ready,total:reply.total,skipped:reply.skipped};
 }
 export async function cancelOriginal(): Promise<void> {
   if (!(await send({op:'original-cancel'},5000))?.ok) throw Error('original_cancel_unconfirmed');
@@ -226,18 +226,43 @@ export async function openPreparedGalleryVideo(selection:OriginalSelection):Prom
 
 /** Existing Smart Offline Sync requests the same persistent Android transfer
  * owner after verifying its catalogue. Older APKs/PWA remain unchanged. */
-export async function syncNativeCompressedVideos():Promise<boolean> {
-  if(!bridge() || blocked) return false;
+export async function syncNativeCompressedVideos(signal:AbortSignal,onProgress:(state:OriginalJob)=>void):
+    Promise<'unsupported'|'complete'|'partial'|'paused'|'pending'> {
+  if(!bridge() || blocked) return 'unsupported';
+  const version=epoch;
+  let job:string|null=null;
   try {
     const native=(window as Window & {HavanaNativeUploads?: {
       supportsNativeCompressedOffline?:()=>boolean;
     }}).HavanaNativeUploads;
-    if(native?.supportsNativeCompressedOffline?.()!==true) return false;
-    for(let attempt=0;attempt<3 && !blocked;attempt++) {
+    if(native?.supportsNativeCompressedOffline?.()!==true) return 'unsupported';
+    for(let attempt=0;attempt<3 && !blocked && version===epoch && !signal.aborted;attempt++) {
       const reply=await send({op:'original-sync'},10000);
-      if(!reply?.busy) return reply?.ok===true;
+      if(!reply?.busy) { job=reply?.ok && reply.job ? reply.job:null; break; }
       await new Promise<void>(resolve=>setTimeout(resolve,200));
     }
-    return false;
-  } catch { return false; }
+    if(!job) return signal.aborted?'paused':'pending';
+    let failures=0;
+    while(!blocked && version===epoch) {
+      if(signal.aborted) {
+        // Exact job only. A stale cancel cannot stop a successor/audio job.
+        for(let attempt=0;attempt<5 && !blocked && version===epoch;attempt++) {
+          const reply=await send({op:'original-sync-pause',job},10000);
+          if(reply?.ok) return 'paused';
+          await new Promise<void>(resolve=>setTimeout(resolve,300));
+        }
+        return 'pending';
+      }
+      const status=await originalStatus(job);
+      if(status?.job===job) {
+        failures=0;
+        onProgress(status);
+        if(status.state==='SUCCEEDED') return 'complete';
+        if(status.state==='FAILED') return 'partial';
+        if(status.state==='CANCELLED') return 'paused';
+      } else if(++failures>=5) return 'pending';
+      await new Promise<void>(resolve=>setTimeout(resolve,2000));
+    }
+    return 'pending';
+  } catch { return 'pending'; }
 }

@@ -30,7 +30,7 @@ export interface OfflinePhotoSyncContext {
   setOfflineSyncDetail: Dispatch<SetStateAction<OfflineSyncProgress | null>>;
   loadPrivateData: () => Promise<MediaRecord[] | null | undefined>;
   refreshOfflineOverview: (items: MediaRecord[], forcePhysicalRead?: boolean) => Promise<void>;
-  syncVideoCopies?: () => Promise<void>;
+  syncVideoCopies?: (signal:AbortSignal) => Promise<void>;
 }
 
 export async function runPhotoSync(
@@ -110,7 +110,7 @@ export async function runPhotoSync(
           if (canSkipPreparedAutoPhotoSync(offlineProgressFromInventory(liveItems, settings, inventory))) {
             recordDiagnosticAction('offlineAutoSyncSkippedReady');
             if(!controller.signal.aborted && privateDataReadVersionRef.current===syncCatalogVersion)
-              await context.syncVideoCopies?.();
+              await context.syncVideoCopies?.(controller.signal);
             return;
           }
         } catch { verifiedPreflight = undefined; }
@@ -135,7 +135,7 @@ export async function runPhotoSync(
             ? 'Biblioteca local actualizada.'
             : 'Sincronización parcial. Puedes continuar más tarde.');
       }
-      if (isCurrentSyncCatalog()) await context.syncVideoCopies?.();
+      if (isCurrentSyncCatalog()) await context.syncVideoCopies?.(controller.signal);
     } catch (error) {
       setOfflineNote(error instanceof Error ? error.message : 'No se pudo sincronizar.');
     } finally {

@@ -86,10 +86,12 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
      * A bounded pass can resume on the next existing Smart Offline Sync. */
     private suspend fun syncVideos(store:NativeOriginalInventory,generation:String,binding:String):Result {
         return try {
+            setForeground(foreground())
             val current={ !isStopped && network.onWifi() && generation==store.generation() }
             val resolver=NativeCompressedVideoResolver(network,true,current)
             val primary=authorization.catalogMedia(NativeOfflineFiles.Kind.VIDEO,binding)
             val candidates=resolver.candidates(primary,binding)
+            setProgress(workDataOf("ready" to 0,"total" to candidates.size,"skipped" to 0))
             var ready=0
             var skipped=0
             val started=android.os.SystemClock.elapsedRealtime()
@@ -140,7 +142,7 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
                 ?: NativeOriginalInventory.Body.original(media)
             val ticket = store.reserveOrRecover(media,generation,binding,bodySpec) ?: throw Rejected()
             lease = ticket
-            setForeground(foreground())
+            if (!primaryValidated) setForeground(foreground())
             val cookie = authorization.currentSession(binding)
             val category = if (media.kind == NativeOfflineFiles.Kind.AUDIO) "audio" else "media"
             val url = AppConfig.BASE_URL.toHttpUrl().newBuilder()
@@ -203,6 +205,7 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
  * reject a second request rather than falsely report that KEEP queued it. */
 internal object NativeOriginalScheduler {
     private const val NAME = "hn_native_selected_original"
+    private const val VIDEO_SYNC_TAG = "hn_native_video_sync"
     @Synchronized
     fun enqueue(context: Context, selection: String): String? {
         if (selection.toByteArray(Charsets.UTF_8).size > 4096 ||
@@ -217,11 +220,14 @@ internal object NativeOriginalScheduler {
         val network = NativeOfflineNetwork(context)
         val session = network.sessionCookie() ?: return null
         val manager = WorkManager.getInstance(context)
-        if (manager.getWorkInfosForUniqueWork(NAME).get(3,TimeUnit.SECONDS).any { !it.state.isFinished }) return null
+        val active=manager.getWorkInfosForUniqueWork(NAME).get(3,TimeUnit.SECONDS).firstOrNull { !it.state.isFinished }
+        if(active!=null) return if(selection==null && VIDEO_SYNC_TAG in active.tags)
+            active.id.toString() else null
         val generation = NativePhotoStore.get(context).originals.generation()
         NativeOriginalMaintenance.ensure(context)
-        val work = OneTimeWorkRequestBuilder<NativeOriginalDownloadWorker>()
-            .setInputData(workDataOf("selection" to selection,
+        val builder = OneTimeWorkRequestBuilder<NativeOriginalDownloadWorker>()
+        if(selection==null) builder.addTag(VIDEO_SYNC_TAG)
+        val work = builder.setInputData(workDataOf("selection" to selection,
                 "session" to NativeOriginalSelection.fingerprint(session), "generation" to generation,
                 "videoSync" to (selection==null)))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
@@ -231,11 +237,28 @@ internal object NativeOriginalScheduler {
         return work.id.toString()
     }
 
-    fun status(context: Context, job: String?): Pair<String?,String> {
+    data class Status(val id:String?,val state:String,val ready:Int=0,val total:Int=0,val skipped:Int=0)
+    fun status(context: Context, job: String?): Status {
         val jobs = WorkManager.getInstance(context).getWorkInfosForUniqueWork(NAME).get(3,TimeUnit.SECONDS)
         val info = if (job == null) jobs.firstOrNull { !it.state.isFinished }
             else jobs.firstOrNull { it.id.toString() == job }
-        return info?.let { it.id.toString() to it.state.name } ?: (null to "IDLE")
+        return info?.let {
+            val data=if(it.state.isFinished) it.outputData else it.progress
+            Status(it.id.toString(),it.state.name,data.getInt("ready",0),data.getInt("total",0),data.getInt("skipped",0))
+        } ?: Status(null,"IDLE")
+    }
+
+    /** Pause only the exact running video batch; never cancel an unrelated
+     * audio transfer or invalidate a successor from a stale browser reply. */
+    @Synchronized
+    fun pauseSync(context:Context,job:String):Boolean {
+        val manager=WorkManager.getInstance(context)
+        val info=manager.getWorkInfosForUniqueWork(NAME).get(3,TimeUnit.SECONDS)
+            .firstOrNull { it.id.toString()==job && VIDEO_SYNC_TAG in it.tags } ?: return false
+        if(info.state.isFinished) return true
+        NativePhotoStore.get(context).originals.cancelPending()
+        manager.cancelWorkById(info.id).result.get(5,TimeUnit.SECONDS)
+        return true
     }
 
     @Synchronized

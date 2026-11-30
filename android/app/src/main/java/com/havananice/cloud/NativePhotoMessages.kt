@@ -33,7 +33,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     runCatching { reply.postMessage(result.put("id", id).toString()) }
                 }
             }
-            if (op in setOf("original-download","original-read","original-configure","original-status","original-cancel","original-list","original-play","original-inspect","original-sync")) {
+            if (op in setOf("original-download","original-read","original-configure","original-status","original-cancel","original-list","original-play","original-inspect","original-sync","original-sync-pause")) {
                 if (blocked || busy) {
                     respond(JSONObject().put("ok", false).put("busy",busy && !blocked)); return@addWebMessageListener
                 }
@@ -95,8 +95,12 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                             }
                             "original-status" -> {
                                 val job = request.optString("job").takeIf { it.isNotBlank() }
-                                val (id,state) = NativeOriginalScheduler.status(activity,job)
-                                JSONObject().put("ok",true).put("job",id ?: JSONObject.NULL).put("state",state)
+                                val status = NativeOriginalScheduler.status(activity,job)
+                                JSONObject().put("ok",true).put("job",status.id ?: JSONObject.NULL).put("state",status.state)
+                                    .put("ready",status.ready).put("total",status.total).put("skipped",status.skipped)
+                            }
+                            "original-sync-pause" -> {
+                                JSONObject().put("ok",NativeOriginalScheduler.pauseSync(activity,request.getString("job")))
                             }
                             "original-cancel" -> {
                                 NativeOriginalScheduler.cancel(activity)
