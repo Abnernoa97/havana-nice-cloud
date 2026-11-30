@@ -2,10 +2,10 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.24",
-  "versionCode": 26,
-  "buildRun": 46369940095,
-  "qualityRun": 46371127086,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.24-debug",
-  "notes": "Package F bounded native photo pilot. Build 68 and QA 890 passed; exact Android tree unchanged since build. Optimized web deployment verified active. Preserve 1.1.23. Device validation remains pending."
+  "version": "1.1.25",
+  "versionCode": 27,
+  "buildRun": 46376376141,
+  "qualityRun": 46376376161,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.25-debug",
+  "notes": "Package G cumulative bounded photo repair pilot. Build 74 and QA 896 passed, signer verified. Worker 945 compatible, rollback 937. Preserve 1.1.24. Device validation, configurable per-library quota and full native inventory reconciliation remain pending."
 }
