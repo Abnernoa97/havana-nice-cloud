@@ -71,7 +71,7 @@ function sampleHTML() {
   <div class="hnOfflineCard"><div class="hnOfflineNumbers"><div><b>128</b><small>Photos</small></div></div></div>
   <div class="aiCenterScreen" style="position:static"><div class="aiOverviewCard">AI</div><div class="aiModuleActions" id="qa-ai-actions"><button class="aiModuleAnalyze" type="button">Analyze</button></div></div>
   <div class="gallerySearchBar"><svg id="qa-search-icon"></svg></div>
-  <footer class="publicFooter" id="qa-public-footer">Footer</footer>
+  <footer class="publicFooter" id="qa-public-footer"><a href="#qa-footer-first">Privacy</a><a href="#qa-footer-second">Terms</a></footer>
 </div>
 <div class="mediaViewerScreen" id="qa-hidden-viewer" aria-hidden="true">
   <button type="button" class="viewerClose">Close</button>
@@ -216,6 +216,21 @@ function sampleHTML() {
     folderPreviewOverflow: cssValue('#qa-folder-preview', 'overflow'),
     gallerySearchIconWidth: cssValue('#qa-search-icon', 'width'),
     publicFooterJustify: cssValue('#qa-public-footer', 'justifyContent'),
+    publicFooterDisplay: cssValue('#qa-public-footer', 'display'),
+    publicFooterStartGap: (() => {
+      const footer = query('#qa-public-footer');
+      const style = getComputedStyle(footer);
+      const first = footer.firstElementChild.getBoundingClientRect();
+      return first.left - footer.getBoundingClientRect().left -
+        parseFloat(style.borderLeftWidth) - parseFloat(style.paddingLeft);
+    })(),
+    publicFooterRemainingSpace: (() => {
+      const footer = query('#qa-public-footer');
+      const style = getComputedStyle(footer);
+      return footer.getBoundingClientRect().right -
+        footer.lastElementChild.getBoundingClientRect().right -
+        parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+    })(),
     galleryListItemDisplay: cssValue('#qa-list-item', 'display'),
     trashInfoDisplay: cssValue('.trashGalleryInfo', 'display'),
     trashReclaimRadius: cssValue('.trashReclaimAmount', 'borderTopLeftRadius'),
@@ -241,6 +256,17 @@ function sampleHTML() {
 </body></html>`;
 }
 
+const visualFailures = [];
+// Preserve every assertion, but report independent computed-style differences
+// together across every viewport instead of failing on the first property.
+const verify = {
+  equal(...args) {
+    try { assert.equal(...args); } catch (error) { visualFailures.push(String(error.message)); }
+  },
+  ok(...args) {
+    try { assert.ok(...args); } catch (error) { visualFailures.push(String(error.message)); }
+  },
+};
 function runChrome({ name, width, height, reduced }) {
   const htmlFile = join(tmp, name + '.html');
   writeFileSync(htmlFile, sampleHTML(), 'utf8');
@@ -275,96 +301,102 @@ function runChrome({ name, width, height, reduced }) {
   assert.ok(match, name + ': computed CSS marker absent after one Chrome retry. DOM tail: ' +
     (command.stdout || '').slice(-2200) + ' stderr: ' + (command.stderr || '').slice(-500));
   const actual = JSON.parse(match[1]);
-  assert.ok(actual.cssRuleCount > 120, name + ': real CSS rules were not parsed');
-  assert.ok(Math.abs(actual.viewportWidth - width) < 60, name + ': unexpected viewport ' + actual.viewportWidth);
-  assert.equal(actual.narrow, width <= 520, name + ': mobile breakpoint');
-  assert.equal(actual.desktopTrash, width >= 601, name + ': trash breakpoint');
-  assert.equal(actual.prefersReducedMotion, reduced, name + ': accessibility motion override');
-  assert.equal(actual.menuWidth, width <= 520 ? '168px' : '174px', name + ': Galaxy menu responsive width');
-  assert.equal(actual.menuBackground, 'rgb(255, 255, 255)', name + ': Galaxy menu background');
-  assert.equal(actual.galleryMenuButtonWeight, '500', name + ': gallery view button font weight');
-  assert.equal(actual.plusMenuButtonWeight, '500', name + ': plus menu button font weight');
-  assert.equal(actual.plusMenuButtonFontSize, '15px', name + ': plus menu button font-size remains 15px at every breakpoint');
-  assert.equal(actual.plusMenuZIndex, '29', name + ': plus menu keeps its existing stack layer');
-  assert.equal(actual.plusMenuPadding, '8px', name + ': plus menu preserves One UI padding');
-  assert.equal(actual.galleryMenuBorderWidth, '0px', name + ': gallery view button border');
-  assert.equal(actual.plusMenuBorderWidth, '0px', name + ': plus menu button border');
-  assert.equal(actual.galleryMenuButtonBackground, 'rgba(0, 0, 0, 0)', name + ': gallery view menu transparent button');
-  assert.equal(actual.plusMenuButtonBackground, 'rgba(0, 0, 0, 0)', name + ': plus menu transparent button');
-  assert.equal(actual.viewerBackground, 'rgb(0, 0, 0)', name + ': fullscreen viewer background');
-  assert.equal(actual.viewerAnimation, reduced ? 'none' : 'hnViewerIn', name + ': viewer animation must honor reduced motion');
-  assert.equal(actual.carouselSnap, 'x mandatory', name + ': native photo swipe snapping preserved');
-  assert.equal(actual.carouselScrollBehavior, 'auto', name + ': original active smooth-scroll override remains auto');
-  assert.equal(actual.zoomedCarouselSnap, 'none', name + ': scroll snapping disabled while zoomed');
-  assert.equal(actual.carouselTouchAction, 'pan-x', name + ': horizontal swipe gesture preserved');
-  assert.equal(actual.photoCursor, 'zoom-in', name + ': photo initial zoom cue');
-  assert.equal(actual.zoomedPhotoCursor, 'zoom-out', name + ': zoom-out cue');
-  assert.equal(actual.photoTouchAction, 'pan-x', name + ': unzoomed photo pans horizontally');
-  assert.equal(actual.zoomedPhotoTouchAction, 'none', name + ': zoomed photo takes gestures');
-  assert.equal(actual.viewerImageFit, 'contain', name + ': full image remains contained');
-  assert.equal(actual.viewerOverlayPosition, 'fixed', name + ': viewer overlay remains fixed');
-  assert.equal(actual.viewerOverlayZIndex, '144', name + ': viewer overlay remains above media');
-  assert.equal(actual.viewerTopBarMinHeight, width <= 520 ? '58px' : '64px', name + ': Galaxy top bar responsive min-height');
-  assert.equal(actual.viewerCloseWidth, width <= 520 ? '40px' : '42px', name + ': Galaxy close button width');
-  assert.equal(actual.viewerCloseHeight, width <= 520 ? '40px' : '42px', name + ': Galaxy close button height');
-  assert.equal(actual.viewerTimelineBottom, width <= 520 ? '71px' : '74px', name + ': video timeline safe bottom position');
-  assert.equal(actual.viewerTimelineWidth, width <= 520 ? `${width - 20}px` : '620px', name + ': video timeline horizontal safe width');
-  assert.equal(actual.videoObjectFit, 'contain', name + ': native-like web video fits without cropping');
-  assert.equal(actual.videoDisplay, 'block', name + ': web video remains visible');
-  assert.equal(actual.videoBackface, 'hidden', name + ': video compositor setting preserved');
-  assert.equal(actual.videoPosterTransform, 'none', name + ': video poster does not create an extra texture layer');
-  assert.equal(actual.viewerBackPosition, 'fixed', name + ': viewer return bar stays fixed');
-  assert.equal(actual.viewerTimelinePosition, 'fixed', name + ': video timeline stays fixed');
-  assert.equal(actual.videoDiagnosticPosition, 'fixed', name + ': video diagnostic overlay stays fixed');
-  assert.equal(actual.videoDiagnosticRadius, width <= 600 ? '26px' : '28px', name + ': video diagnostic safe mobile radius');
-  assert.equal(actual.mediaDetailsOverflowY, 'auto', name + ': media details retain scrolling');
-  assert.equal(actual.mediaDetailsRadius, '18px', name + ': centered details sheet keeps radius');
-  assert.equal(actual.mediaDetailsPaddingTop, '24px', name + ': file details still have visible top padding');
-  assert.equal(actual.mediaDetailsBackdropDisplay, 'grid', name + ': details backdrop remains a modal grid');
-  assert.equal(actual.viewerFocusOutlineDeclared, true, name + ': viewer keyboard focus style is present');
-  assert.equal(actual.galleryFocusOutlineDeclared, true, name + ': gallery keyboard focus style is present');
-  assert.ok(actual.profileForeground.startsWith('rgb('), name + ': foreground color is calculated');
-  assert.equal(actual.profileBackground, 'rgb(245, 246, 248)', name + ': profile background');
-  assert.ok(actual.profileTextContrast >= 7, name + ': profile base text maintains strong synthetic contrast');
-  assert.ok(actual.viewerCloseContrastOnBlack >= 7, name + ': close icon remains legible on black viewer');
-  assert.ok(Number.parseFloat(actual.profilePaddingTop) >= 14, name + ': top safe-area fallback');
-  assert.equal(actual.canonicalOneUiPage, '#f5f6f8', name + ': One UI page color token');
-  assert.equal(actual.canonicalOneUiBlue, '#12639c', name + ': Profile and AI blue');
-  assert.equal(actual.canonicalGalleryBlue, '#174f83', name + ': distinct Gallery headline blue');
-  assert.equal(actual.dockZIndex, '40', name + ': original dock stacking layer is preserved');
-  assert.equal(actual.contentPreviewOverflow, 'hidden', name + ': gallery thumbnails keep their clipped media surface');
-  assert.equal(actual.folderPreviewOverflow, 'hidden', name + ': album folder covers keep their clipped surface');
-  assert.equal(actual.galleryListItemDisplay, 'grid', name + ': gallery list layout');
-  assert.equal(actual.gallerySearchIconWidth, '22px', name + ': search icon final canonical width');
-  assert.equal(actual.publicFooterJustify, 'flex-start', name + ': footer final canonical alignment');
-  assert.equal(actual.trashInfoDisplay, 'grid', name + ': trash info layout');
-  assert.equal(actual.trashReclaimRadius, '16px', name + ': separated trash storage clarity');
-  assert.equal(actual.galaxyAccountAccessDisplay, 'flex', name + ': account status container remains flex');
-  assert.equal(actual.galaxyAccountStatusColor, 'rgb(44, 122, 75)', name + ': connected account badge stays green');
-  assert.equal(actual.galaxyRenewAccessDisplay, 'block', name + ': renewal action stays visible');
-  assert.equal(actual.trashPermanentPosition, 'fixed', name + ': permanent-delete confirmation remains a fixed overlay');
-  assert.equal(actual.trashPermanentZIndex, '151', name + ': permanent-delete dialog remains above the Trash viewer');
-  assert.equal(actual.trashPermanentRadius, '28px', name + ': permanent-delete dialog keeps the Galaxy radius');
-  assert.equal(actual.offlineCardDisplay, 'grid', name + ': Smart Offline Sync card');
-  assert.equal(actual.offlineCardRadius, '20px', name + ': offline card shape');
-  assert.equal(actual.aiCardRadius, width <= 520 ? '24px' : '26px', name + ': AI responsive card shape');
-  assert.equal(actual.aiModuleActionColumns.split(' ').length, 1, name + ': AI module uses one single effective 1fr track');
-  assert.equal(actual.aiCardBackground, 'rgb(255, 255, 255)', name + ': AI card surface');
-  assert.ok(Number.isFinite(actual.syntheticStyleAndLayoutMs) && actual.syntheticStyleAndLayoutMs >= 0,
+  verify.ok(actual.cssRuleCount > 120, name + ': real CSS rules were not parsed');
+  verify.ok(Math.abs(actual.viewportWidth - width) < 60, name + ': unexpected viewport ' + actual.viewportWidth);
+  verify.equal(actual.narrow, width <= 520, name + ': mobile breakpoint');
+  verify.equal(actual.desktopTrash, width >= 601, name + ': trash breakpoint');
+  verify.equal(actual.prefersReducedMotion, reduced, name + ': accessibility motion override');
+  verify.equal(actual.menuWidth, width <= 520 ? '168px' : '174px', name + ': Galaxy menu responsive width');
+  verify.equal(actual.menuBackground, 'rgb(255, 255, 255)', name + ': Galaxy menu background');
+  verify.equal(actual.galleryMenuButtonWeight, '500', name + ': gallery view button font weight');
+  verify.equal(actual.plusMenuButtonWeight, '500', name + ': plus menu button font weight');
+  verify.equal(actual.plusMenuButtonFontSize, '15px', name + ': plus menu button font-size remains 15px at every breakpoint');
+  verify.equal(actual.plusMenuZIndex, '29', name + ': plus menu keeps its existing stack layer');
+  verify.equal(actual.plusMenuPadding, '8px', name + ': plus menu preserves One UI padding');
+  verify.equal(actual.galleryMenuBorderWidth, '0px', name + ': gallery view button border');
+  verify.equal(actual.plusMenuBorderWidth, '0px', name + ': plus menu button border');
+  verify.equal(actual.galleryMenuButtonBackground, 'rgba(0, 0, 0, 0)', name + ': gallery view menu transparent button');
+  verify.equal(actual.plusMenuButtonBackground, 'rgba(0, 0, 0, 0)', name + ': plus menu transparent button');
+  verify.equal(actual.viewerBackground, 'rgb(0, 0, 0)', name + ': fullscreen viewer background');
+  verify.equal(actual.viewerAnimation, reduced ? 'none' : 'hnViewerIn', name + ': viewer animation must honor reduced motion');
+  verify.equal(actual.carouselSnap, 'x mandatory', name + ': native photo swipe snapping preserved');
+  verify.equal(actual.carouselScrollBehavior, 'auto', name + ': original active smooth-scroll override remains auto');
+  verify.equal(actual.zoomedCarouselSnap, 'none', name + ': scroll snapping disabled while zoomed');
+  verify.equal(actual.carouselTouchAction, 'pan-x', name + ': horizontal swipe gesture preserved');
+  verify.equal(actual.photoCursor, 'zoom-in', name + ': photo initial zoom cue');
+  verify.equal(actual.zoomedPhotoCursor, 'zoom-out', name + ': zoom-out cue');
+  verify.equal(actual.photoTouchAction, 'pan-x', name + ': unzoomed photo pans horizontally');
+  verify.equal(actual.zoomedPhotoTouchAction, 'none', name + ': zoomed photo takes gestures');
+  verify.equal(actual.viewerImageFit, 'contain', name + ': full image remains contained');
+  verify.equal(actual.viewerOverlayPosition, 'fixed', name + ': viewer overlay remains fixed');
+  verify.equal(actual.viewerOverlayZIndex, '144', name + ': viewer overlay remains above media');
+  verify.equal(actual.viewerTopBarMinHeight, width <= 520 ? '58px' : '64px', name + ': Galaxy top bar responsive min-height');
+  verify.equal(actual.viewerCloseWidth, width <= 520 ? '40px' : '42px', name + ': Galaxy close button width');
+  verify.equal(actual.viewerCloseHeight, width <= 520 ? '40px' : '42px', name + ': Galaxy close button height');
+  verify.equal(actual.viewerTimelineBottom, width <= 520 ? '71px' : '74px', name + ': video timeline safe bottom position');
+  verify.equal(actual.viewerTimelineWidth, width <= 520 ? `${width - 20}px` : '620px', name + ': video timeline horizontal safe width');
+  verify.equal(actual.videoObjectFit, 'contain', name + ': native-like web video fits without cropping');
+  verify.equal(actual.videoDisplay, 'block', name + ': web video remains visible');
+  verify.equal(actual.videoBackface, 'hidden', name + ': video compositor setting preserved');
+  verify.equal(actual.videoPosterTransform, 'none', name + ': video poster does not create an extra texture layer');
+  verify.equal(actual.viewerBackPosition, 'fixed', name + ': viewer return bar stays fixed');
+  verify.equal(actual.viewerTimelinePosition, 'fixed', name + ': video timeline stays fixed');
+  verify.equal(actual.videoDiagnosticPosition, 'fixed', name + ': video diagnostic overlay stays fixed');
+  verify.equal(actual.videoDiagnosticRadius, width <= 600 ? '26px' : '28px', name + ': video diagnostic safe mobile radius');
+  verify.equal(actual.mediaDetailsOverflowY, 'auto', name + ': media details retain scrolling');
+  verify.equal(actual.mediaDetailsRadius, '18px', name + ': centered details sheet keeps radius');
+  verify.equal(actual.mediaDetailsPaddingTop, '24px', name + ': file details still have visible top padding');
+  verify.equal(actual.mediaDetailsBackdropDisplay, 'grid', name + ': details backdrop remains a modal grid');
+  verify.equal(actual.viewerFocusOutlineDeclared, true, name + ': viewer keyboard focus style is present');
+  verify.equal(actual.galleryFocusOutlineDeclared, true, name + ': gallery keyboard focus style is present');
+  verify.ok(actual.profileForeground.startsWith('rgb('), name + ': foreground color is calculated');
+  verify.equal(actual.profileBackground, 'rgb(245, 246, 248)', name + ': profile background');
+  verify.ok(actual.profileTextContrast >= 7, name + ': profile base text maintains strong synthetic contrast');
+  verify.ok(actual.viewerCloseContrastOnBlack >= 7, name + ': close icon remains legible on black viewer');
+  verify.ok(Number.parseFloat(actual.profilePaddingTop) >= 14, name + ': top safe-area fallback');
+  verify.equal(actual.canonicalOneUiPage, '#f5f6f8', name + ': One UI page color token');
+  verify.equal(actual.canonicalOneUiBlue, '#12639c', name + ': Profile and AI blue');
+  verify.equal(actual.canonicalGalleryBlue, '#174f83', name + ': distinct Gallery headline blue');
+  verify.equal(actual.dockZIndex, '40', name + ': original dock stacking layer is preserved');
+  verify.equal(actual.contentPreviewOverflow, 'hidden', name + ': gallery thumbnails keep their clipped media surface');
+  verify.equal(actual.folderPreviewOverflow, 'hidden', name + ': album folder covers keep their clipped surface');
+  verify.equal(actual.galleryListItemDisplay, 'grid', name + ': gallery list layout');
+  verify.equal(actual.gallerySearchIconWidth, '22px', name + ': search icon final canonical width');
+  // CSSOM serialization can differ by Chromium version. Check both the
+  // start-alignment keyword and actual geometry with spare space available.
+  verify.ok(['flex-start', 'flow-start', 'start'].includes(actual.publicFooterJustify),
+    name + ': footer must align at the start, got ' + actual.publicFooterJustify);
+  verify.equal(actual.publicFooterDisplay, 'flex', name + ': footer remains flex');
+  verify.ok(Math.abs(actual.publicFooterStartGap) <= 1 && actual.publicFooterRemainingSpace > 10,
+    name + ': footer links actually align at the left content edge with spare space');
+  verify.equal(actual.trashInfoDisplay, 'grid', name + ': trash info layout');
+  verify.equal(actual.trashReclaimRadius, '16px', name + ': separated trash storage clarity');
+  verify.equal(actual.galaxyAccountAccessDisplay, 'flex', name + ': account status container remains flex');
+  verify.equal(actual.galaxyAccountStatusColor, 'rgb(44, 122, 75)', name + ': connected account badge stays green');
+  verify.equal(actual.galaxyRenewAccessDisplay, 'block', name + ': renewal action stays visible');
+  verify.equal(actual.trashPermanentPosition, 'fixed', name + ': permanent-delete confirmation remains a fixed overlay');
+  verify.equal(actual.trashPermanentZIndex, '151', name + ': permanent-delete dialog remains above the Trash viewer');
+  verify.equal(actual.trashPermanentRadius, '28px', name + ': permanent-delete dialog keeps the Galaxy radius');
+  verify.equal(actual.offlineCardDisplay, 'grid', name + ': Smart Offline Sync card');
+  verify.equal(actual.offlineCardRadius, '20px', name + ': offline card shape');
+  verify.equal(actual.aiCardRadius, width <= 520 ? '24px' : '26px', name + ': AI responsive card shape');
+  verify.equal(actual.aiModuleActionColumns.split(' ').length, 1, name + ': AI module uses one single effective 1fr track');
+  verify.equal(actual.aiCardBackground, 'rgb(255, 255, 255)', name + ': AI card surface');
+  verify.ok(Number.isFinite(actual.syntheticStyleAndLayoutMs) && actual.syntheticStyleAndLayoutMs >= 0,
     name + ': measurable style/layout diagnostic with no performance claim');
-  assert.equal(actual.responsiveMatrix.length, 11, name + ': all mobile and landscape breakpoints tested');
+  verify.equal(actual.responsiveMatrix.length, 11, name + ': all mobile and landscape breakpoints tested');
   for (const sample of actual.responsiveMatrix) {
-    assert.ok([360,390,414,500,520,521,600,601,820,1280,850].includes(sample.width), name + ': exact iframe viewport');
+    verify.ok([360,390,414,500,520,521,600,601,820,1280,850].includes(sample.width), name + ': exact iframe viewport');
     const mobile = sample.width <= 600;
-    assert.equal(sample.titleSize, mobile ? '34px' : '36px', name + ': gallery headline at ' + sample.width);
-    assert.equal(sample.albumCoverRadius, mobile ? '22px' : '21px', name + ': album cover at ' + sample.width);
-    assert.equal(sample.searchMargin, mobile ? '14px' : '13px', name + ': search margin at ' + sample.width);
-    assert.equal(sample.insideMediumGap, mobile ? '1.5px' : '2px', name + ': album interior gap at ' + sample.width);
-    assert.equal(sample.insidePadding, mobile ? '2px' : '8px', name + ': interior padding at ' + sample.width);
-    assert.equal(sample.galleryHeaderPadding, mobile ? '13px' : '14px', name + ': header safe-area fallback at ' + sample.width);
-    if (sample.width === 850 && sample.height === 390) assert.ok(sample.landscape, name + ': landscape must be real');
+    verify.equal(sample.titleSize, mobile ? '34px' : '36px', name + ': gallery headline at ' + sample.width);
+    verify.equal(sample.albumCoverRadius, mobile ? '22px' : '21px', name + ': album cover at ' + sample.width);
+    verify.equal(sample.searchMargin, mobile ? '14px' : '13px', name + ': search margin at ' + sample.width);
+    verify.equal(sample.insideMediumGap, mobile ? '1.5px' : '2px', name + ': album interior gap at ' + sample.width);
+    verify.equal(sample.insidePadding, mobile ? '2px' : '8px', name + ': interior padding at ' + sample.width);
+    verify.equal(sample.galleryHeaderPadding, mobile ? '13px' : '14px', name + ': header safe-area fallback at ' + sample.width);
+    if (sample.width === 850 && sample.height === 390) verify.ok(sample.landscape, name + ': landscape must be real');
   }
-  if (reduced) assert.equal(actual.menuAnimation, 'none', name + ': menus must stop animating');
+  if (reduced) verify.equal(actual.menuAnimation, 'none', name + ': menus must stop animating');
   console.log('# CSS BROWSER QA ' + name + ' ' + JSON.stringify(actual));
 
   if (process.env.HNC_CAPTURE_CSS_SCREENSHOTS === '1') {
@@ -385,10 +417,16 @@ function runChrome({ name, width, height, reduced }) {
 }
 
 try {
-  runChrome({ name: 'mobile-500', width: 500, height: 860, reduced: false });
-  runChrome({ name: 'tablet-820', width: 820, height: 920, reduced: false });
-  runChrome({ name: 'desktop-1280', width: 1280, height: 920, reduced: false });
-  runChrome({ name: 'reduced-motion-500', width: 500, height: 860, reduced: true });
+  for (const viewport of [
+    { name: 'mobile-500', width: 500, height: 860, reduced: false },
+    { name: 'tablet-820', width: 820, height: 920, reduced: false },
+    { name: 'desktop-1280', width: 1280, height: 920, reduced: false },
+    { name: 'reduced-motion-500', width: 500, height: 860, reduced: true },
+  ]) {
+    try { runChrome(viewport); }
+    catch (error) { visualFailures.push(viewport.name + ': ' + String(error.message)); }
+  }
+  assert.deepEqual(visualFailures, [], 'Every visual assertion must pass in every viewport');
   console.log('# PASS: synthetic computed-CSS verification across 360/390/414/500/520/521/600/601/820/1280px, landscape, and reduced motion. No private content accessed.');
 } finally {
   rmSync(tmp, { recursive: true, force: true });
