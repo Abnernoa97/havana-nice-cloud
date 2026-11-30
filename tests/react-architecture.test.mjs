@@ -42,7 +42,7 @@ test('Gallery and Media pure helpers have unique owners and no old copies', () =
   }
 });
 
-test('one real separated App and bootstrap retain 38 CSS imports, one root and one SW', () => {
+test('one real separated App and bootstrap retain 39 CSS imports, one root and one SW', () => {
   assert.match(index, /src="\/src\/app\/main\.tsx"/);
   assert.equal(existsSync(resolve(root, 'src/main.tsx')), false, 'Original combined entry must be deleted');
   assert.equal(existsSync(resolve(root, 'src/app/main.tsx')), true);
@@ -53,7 +53,7 @@ test('one real separated App and bootstrap retain 38 CSS imports, one root and o
   assert.equal((main.match(/\bcreateRoot\(/g) || []).length, 0, 'The feature composition must not bootstrap again');
   assert.equal((bootstrap.match(/navigator\.serviceWorker\.register\(/g) || []).length, 1);
   assert.equal((main.match(/navigator\.serviceWorker\.register\(/g) || []).length, 0);
-  assert.equal((bootstrap.match(/^import '\.\.\/styles\/[^']+\.css';$/gm) || []).length, 38, 'Preserve source CSS cascade');
+  assert.equal((bootstrap.match(/^import '\.\.\/styles\/[^']+\.css';$/gm) || []).length, 39, 'Preserve source CSS cascade');
   assert.equal((main.match(/^import .*\.css';$/gm) || []).length, 0, 'No second CSS imports in App');
   assert.equal((main.match(/addEventListener\(['"]popstate['"]/g) || []).length, 1);
   assert.equal((main.match(/removeEventListener\(['"]popstate['"]/g) || []).length, 1);
@@ -297,7 +297,7 @@ test('canonical bottom dock and actually reused status component retain original
   const nativeBanner = read('src/features/media/NativeUploadBanner.tsx');
   const offlineBanner = read('src/features/offline/OfflineConnectionBanner.tsx');
   assert.equal((main.match(/<CloudStatus\b/g)||[]).length,3);
-  assert.equal(((main + nativeBanner + offlineBanner).match(/<CloudStatus\b/g)||[]).length,5, 'Five real status instances, owned by App and feature banners');
+  assert.equal(((main + nativeBanner + offlineBanner).match(/<CloudStatus\b/g)||[]).length,6, 'Six real status instances, including native incomplete-batch summary');
   assert.equal((main.match(/<nav className="bottomDock"/g)||[]).length,0);
   assert.equal((dock.match(/<nav className="bottomDock hnAudioDock"/g)||[]).length,1);
   assert.ok(dock.includes('onClick={onAudio}'), 'The sole navigation owner now includes AUDIO');

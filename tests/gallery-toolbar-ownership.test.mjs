@@ -8,7 +8,11 @@ test('Gallery toolbar is a pure visual feature and state transitions stay in App
   assert.equal((toolbar.match(/<header className="galleryHeader"/g)||[]).length,1);
   assert.match(toolbar,/GallerySearchBar/);
   assert.match(toolbar,/GalleryViewMenu/);
-  for(const label of ['DESCARGAR','MOVER','BORRAR','Álbumes']) assert.ok(toolbar.includes(label));
+  for(const label of ['DESCARGAR','MOVER','BORRAR']) assert.ok(toolbar.includes(label));
+  const tabs=readFileSync('src/components/common/CloudLibraryTabs.tsx','utf8');
+  assert.match(toolbar, /<CloudLibraryTabs active="albums" onBooks=\{onBooks\}/);
+  assert.ok(tabs.includes("label: 'Álbumes'") && tabs.includes("label: 'Book'"));
+  assert.doesNotMatch(tabs,/fetch\(|window\.history|indexedDB|localStorage/);
   assert.match(app,/onDelete=\{\(\) => requestDeleteMedia\(selectedMediaKeys\)\}/);
   assert.match(app,/onChangeDensity=\{\(density\) => \{/);
   assert.doesNotMatch(toolbar,/fetch\(|window\.history|indexedDB|localStorage|setSelectedMediaKeys/);
