@@ -85,3 +85,11 @@ test('one store reserves capacity for pending repair tickets and credits only th
  assert.match(store,/importVerified\(job\.identity, mime, job\.bytes, NativePhotoFiles\.sha256\(data\), it, repair = job\)/);
  assert.match(files,/free >= FREE_RESERVE_BYTES \+ reserved \+ incoming/);
 });
+
+test('network repair preserves the previous verified digest and identity even when its body is lost',()=>{
+ const store=read(root+'NativePhotoStore.kt');
+ assert.match(store,/repair\.identity != identity \|\| repair\.bytes != bytes \|\| !hasRepair\(repair\)/);
+ const guard='if (prior != null && (prior.sha != sha || prior.bytes != bytes || prior.mime != mime)) return false';
+ assert.ok(store.includes(guard));
+ assert.ok(store.indexOf(guard)<store.indexOf('NativePhotoFiles.writeVerified(root, source, bytes, sha)'));
+});

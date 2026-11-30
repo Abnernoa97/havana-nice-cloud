@@ -123,6 +123,12 @@ internal class NativePhotoStore private constructor(context: Context) :
                        source: InputStream, repair: Repair? = null): Boolean {
         if (!identity.valid() || !NativePhotoFiles.validMetadata(mime, bytes, sha)) return false
         val prior = runCatching { receipt(identity) }.getOrElse { return false }
+        if (repair != null) {
+            // A background repair cannot silently redefine an already verified
+            // revision, even if the previous body is missing or corrupted.
+            if (repair.identity != identity || repair.bytes != bytes || !hasRepair(repair)) return false
+            if (prior != null && (prior.sha != sha || prior.bytes != bytes || prior.mime != mime)) return false
+        }
         if (prior != null) {
             val old = NativePhotoFiles.resolve(root, prior.fileName)
             if (old != null && NativePhotoFiles.verify(old, prior.bytes, prior.sha)) {
