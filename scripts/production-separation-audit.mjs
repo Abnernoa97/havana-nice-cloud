@@ -33,12 +33,14 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // G phase 8: shared receipt integrity preflight and private path alias rejection.
 // G phase 9: bounded configurable photo quota, additive SQLite v4 and origin-scoped settings.
 // G phase 10: common physical/reservation counters for quota and profile.
+// H phase 1: shared verified byte writer; existing photo inventory remains owner.
 const expected={
+  "android/app/src/main/java/com/havananice/cloud/NativeOfflineFiles.kt": "52528b995f0e909cb623359d0e2529d02a5cbc87",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "ef42c662dff4203644b1a805aba3c425c81d2414",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "0331b62887f7cf6201a6fd483b2ab093b7b57716",
-  "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "74ad95bbd6c33de2ed531830041a907e2370fa56",
+  "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "fa7dd5cbff19065e54bfbf5da3170a98bca7eb0f",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "ff810a7a23cf91de7695ba3fc868094b5605adb2",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "a67b76035473a66429a4fe1c6485671186bd185f",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "2729dc689c2705c03bfee320e860c7d894acd83f",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "23e8c6cbea0599ca9599025c69bf119d5cbe6277",
   "android/app/src/main/java/com/havananice/cloud/NativeUrlPolicy.kt": "d8ffacb1219da2fca706db7f50b0c55d7db72531",
   "android/app/src/test/java/com/havananice/cloud/NativeAudioPolicyTest.kt": "39140002788452d1ef056a0ff3600a3da9d93f8e",
@@ -47,7 +49,7 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/UploadTransferPolicyTest.kt": "b94c676e2e3524d16ec4af02a317efc47c097ca9",
   "android/app/src/main/java/com/havananice/cloud/UploadTransferPolicy.kt": "072cf5861ab50bed457faa542565b4027176cec0",
   "android/.gitignore": "09e7fa09cf9a217f2b881764557ea6839dce4704",
-  "android/app/build.gradle": "03fb8f41b2da58c1e7bf43200eeb4c54859b1a22",
+  "android/app/build.gradle": "5c76447657b8b122dcab7c28075e0400c5eab346",
   "android/app/proguard-rules.pro": "b005845ea332ca7a30ac7beac3db4f280abefbe0",
   "android/app/src/main/AndroidManifest.xml": "7040d409c9ba2dcb89ae7f588794b352e988137c",
   "android/app/src/main/java/com/havananice/cloud/AppConfig.kt": "7628f18b37986943aa475227ce78b231f5885319",

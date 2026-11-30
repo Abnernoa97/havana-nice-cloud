@@ -96,6 +96,26 @@ class NativePhotoFilesTest {
         assertFalse(NativePhotoFiles.fitsCapacity(0,free,0,1,256*mib))
     }
 
+    @Test fun sharedWriterPreservesOriginalBytesAndHandlesCancellation() {
+        val root = temp.newFolder()
+        val data = ByteArray(140_000) { (it % 251).toByte() }
+        val sha = NativeOfflineFiles.sha256(data)
+        val video = NativeOfflineFiles.writeVerified(root, ByteArrayInputStream(data),
+            data.size.toLong(), null, 200_000L, NativeOfflineFiles.Kind.VIDEO)!!
+        assertEquals(sha, video.sha)
+        assertTrue(video.file.name.endsWith(".video"))
+        assertArrayEquals(data, video.file.readBytes())
+        assertTrue(NativeOfflineFiles.verify(video.file, data.size.toLong(), sha, 200_000L))
+        assertNull(NativeOfflineFiles.writeVerified(root, ByteArrayInputStream(data),
+            data.size.toLong(), sha, 100L, NativeOfflineFiles.Kind.AUDIO))
+        assertNull(NativeOfflineFiles.writeVerified(root, ByteArrayInputStream(data),
+            data.size.toLong() - 1, null, 200_000L, NativeOfflineFiles.Kind.AUDIO))
+        var checks = 0
+        assertNull(NativeOfflineFiles.writeVerified(root, ByteArrayInputStream(data),
+            data.size.toLong(), sha, 200_000L, NativeOfflineFiles.Kind.AUDIO) { ++checks < 3 })
+        assertEquals(listOf(video.file.name), root.list()!!.toList())
+    }
+
     @Test fun restrictsCopySizeAndMime() {
         val sha = NativePhotoFiles.sha256(byteArrayOf(1))
         assertTrue(NativePhotoFiles.validMetadata("image/jpeg", NativePhotoFiles.MAX_IMAGE_BYTES, sha))

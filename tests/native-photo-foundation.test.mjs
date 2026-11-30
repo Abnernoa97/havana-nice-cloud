@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const root='android/app/src/main/java/com/havananice/cloud/';
 const read=p=>readFileSync(new URL('../'+root+p,import.meta.url),'utf8');
 test('native photo foundation has one private inventory and verified file commit boundary',()=>{
- const store=read('NativePhotoStore.kt'),files=read('NativePhotoFiles.kt');
+ const store=read('NativePhotoStore.kt'),files=read('NativePhotoFiles.kt'),common=read('NativeOfflineFiles.kt');
  assert.match(store,/SQLiteOpenHelper/);
  assert.match(store,/context\.applicationContext\.filesDir/);
  assert.match(store,/id=\? AND account_id=\? AND media_key=\? AND revision=\? AND kind=\?/);
@@ -13,8 +13,13 @@ test('native photo foundation has one private inventory and verified file commit
  assert.match(store,/NativePhotoFiles\.fitsCapacity\(used, root\.usableSpace, outstanding, bytes, quota\)/);
  assert.match(files,/incoming <= quota - used - reserved/);
  assert.match(files,/free >= FREE_RESERVE_BYTES \+ reserved \+ incoming/);
- assert.ok(files.indexOf('output.fd.sync()')<files.indexOf('check(verify(temp, bytes, sha))'));
- assert.ok(files.indexOf('check(verify(temp, bytes, sha))')<files.indexOf('temp.renameTo(final)'));
+ assert.match(files,/NativeOfflineFiles\.writeVerified\(root, source, bytes, sha, MAX_IMAGE_BYTES,/);
+ assert.match(files,/NativeOfflineFiles\.Kind\.PHOTO/);
+ assert.ok(common.indexOf('output.fd.sync()')<common.indexOf('check(verify(temp, bytes, sha, maxBytes, shouldContinue))'));
+ assert.ok(common.indexOf('check(verify(temp, bytes, sha, maxBytes, shouldContinue))')<common.indexOf('temp.renameTo(final)'));
+ assert.match(common,/check\(expectedSha == null \|\| expectedSha == sha\)/);
+ assert.match(common,/check\(read > 0 && read\.toLong\(\) <= remaining\)/);
+ assert.match(common,/check\(shouldContinue\(\) && !final\.exists\(\) && temp\.renameTo\(final\)\)/);
  assert.doesNotMatch(store,/DROP TABLE|deleteRecursively|clearCache\(|clearHistory\(/);
  assert.doesNotMatch(read('MainActivity.kt'),/NativePhotoStore|NativePhotoFiles/);
  assert.match(read('NativePhotoMessages.kt'),/WebViewCompat\.addWebMessageListener/);
