@@ -5,3 +5,6 @@ dist
 !.env.example
 .wrangler
 .dev.vars*
+
+# Android signing material must never be committed.
+/.ci/debug.keystore.b64
