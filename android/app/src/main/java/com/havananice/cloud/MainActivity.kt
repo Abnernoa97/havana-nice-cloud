@@ -26,6 +26,7 @@ import androidx.core.app.ActivityCompat
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
+    private var photoMessages: NativePhotoMessages? = null
     @Volatile private var trustedPage = false
     private var rendererAvailable = false
     private var lastRendererRecovery = -60_001L
@@ -148,6 +149,7 @@ class MainActivity : ComponentActivity() {
     private fun createCloudWebView() {
         trustedPage = false
         rendererAvailable = false
+        photoMessages = NativePhotoMessages(this)
         webView = WebView(this).apply {
             setBackgroundColor(Color.rgb(8, 8, 8))
             settings.javaScriptEnabled = true
@@ -209,7 +211,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                    if (view === webView) trustedPage = NativeUrlPolicy.isCloudOrigin(url.orEmpty())
+                    if (view === webView) {
+                        photoMessages?.invalidatePage()
+                        trustedPage = NativeUrlPolicy.isCloudOrigin(url.orEmpty())
+                    }
                     super.onPageStarted(view, url, favicon)
                 }
 
@@ -222,6 +227,7 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
             }
+            photoMessages?.attach(this)
             addJavascriptInterface(
                 NativeUploadBridge(this@MainActivity),
                 "HavanaNativeUploads",
@@ -246,6 +252,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun disposeWebView(view: WebView) {
+        photoMessages?.close()
+        photoMessages = null
         trustedPage = false
         rendererAvailable = false
         pendingAudioFileCallback?.onReceiveValue(null)

@@ -135,3 +135,26 @@ assert(sameLocalPhotoVersion({...image},image));
 assert(!sameLocalPhotoVersion(otherAccount,image));
 assert(!sameLocalPhotoVersion(changed,image));
 console.log('PASS: existing cache namespace and URLs; online/offline authorization; account/version/receipt match; missing/bad cache fallback; no video/original; read-only local access; confirmed mutation handled by canonical offline motor.');
+
+// Native pilot still requires the exact existing opt-in, catalog and receipt;
+// a missing/corrupt/busy native copy keeps the previous browser lookup.
+let nativeReads=0, webReads=0;
+const nativePorts={...ports,
+  matchPhoto: async url=>{webReads++;return cache[url]?.()},
+  matchNativePhoto:async(record,kind,bytes)=>{
+    nativeReads++;
+    assert.equal(record.accountId,image.accountId);
+    assert.equal(kind,'thumbnail');assert.equal(bytes,5);
+    return new Response('IMAGE',{headers:{'content-type':'image/jpeg','content-length':'5'}});
+  }
+};
+assert.equal((await lookup(image,'thumbnail',authenticated(image),nativePorts)).native,true);
+assert.equal(nativeReads,1);assert.equal(webReads,0);
+assert.equal((await lookup(otherAccount,'thumbnail',authenticated(otherAccount),nativePorts)).status,'unauthorized');
+assert.equal(nativeReads,1);
+settings={enabled:false};
+assert.equal((await lookup(image,'thumbnail',offline,nativePorts)).status,'not-prepared');
+assert.equal(nativeReads,1);
+settings={enabled:true};
+const fallback=await lookup(image,'thumbnail',authenticated(image),{...nativePorts,matchNativePhoto:async()=>{throw Error('native_busy')}});
+assert.equal(fallback.status,'hit');assert.equal(fallback.native,undefined);assert.equal(webReads,1);

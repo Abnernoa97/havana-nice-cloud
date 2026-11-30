@@ -22,8 +22,9 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // Books, MP3/M4A 3GB, native recovery and adaptive transfers (APK 1.1.20).
 // All other protected hashes remain unchanged. Preserve all behavioral assertions.
 const expected={
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "1b87e99ee7a20de7be5d74cf712b21e5a2a8fc17",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "7358d7ace81f8f6216ddde913adceebccf5c0013",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "f3058706738389de547fd43bab88efef32cad93d",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "467e73173787f3f58c4977cbc65d78baa76055d4",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "3b829a1fae612a7db8c29292e80872cb54d7dd46",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "23e8c6cbea0599ca9599025c69bf119d5cbe6277",
   "android/app/src/main/java/com/havananice/cloud/NativeUrlPolicy.kt": "d8ffacb1219da2fca706db7f50b0c55d7db72531",
@@ -33,11 +34,11 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/UploadTransferPolicyTest.kt": "b94c676e2e3524d16ec4af02a317efc47c097ca9",
   "android/app/src/main/java/com/havananice/cloud/UploadTransferPolicy.kt": "072cf5861ab50bed457faa542565b4027176cec0",
   "android/.gitignore": "09e7fa09cf9a217f2b881764557ea6839dce4704",
-  "android/app/build.gradle": "2e2bf2f8eff298a9a6c35169a1015213142f7f90",
+  "android/app/build.gradle": "fcd1043ffb7080e6ce06694fdb53f6b8e489a162",
   "android/app/proguard-rules.pro": "b005845ea332ca7a30ac7beac3db4f280abefbe0",
   "android/app/src/main/AndroidManifest.xml": "7040d409c9ba2dcb89ae7f588794b352e988137c",
   "android/app/src/main/java/com/havananice/cloud/AppConfig.kt": "7628f18b37986943aa475227ce78b231f5885319",
-  "android/app/src/main/java/com/havananice/cloud/MainActivity.kt": "ef03995738b9755c1f772e85a3108a52417cb822",
+  "android/app/src/main/java/com/havananice/cloud/MainActivity.kt": "7cc2bb64ccbee1e3e5f8ff8928a738039dd193d2",
   "android/app/src/main/java/com/havananice/cloud/NativeDiagnosticsBridge.kt": "f5a0bc1fa90b7c6ea93bbca8568c3edc59d98c58",
   "android/app/src/main/java/com/havananice/cloud/NativeDownloadBridge.kt": "03c5f477716df721a678323abc1bc2d47719e310",
   "android/app/src/main/java/com/havananice/cloud/NativeMediaBridge.kt": "ddfa0dc710e571731d24d07599b3c28378cf4827",

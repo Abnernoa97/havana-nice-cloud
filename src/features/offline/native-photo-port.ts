@@ -1,0 +1,68 @@
+import type { LocalPhotoKind, LocalPhotoRecord } from './cache';
+type Reply = { id: string; ok: boolean; mime?: string; data?: string };
+type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
+const limit = 1024 * 1024;
+let active = false;
+let blocked = false;
+let serial = 0;
+let epoch = 0;
+const pending = new Map<string, (reply: Reply | null) => void>();
+function bridge(): Bridge | undefined {
+  return typeof window === 'undefined' ? undefined :
+    (window as Window & { HavanaNativePhotos?: Bridge }).HavanaNativePhotos;
+}
+function send(request: Record<string, unknown>, timeout: number): Promise<Reply | null> {
+  const target = bridge();
+  if (!target) return Promise.resolve(null);
+  return new Promise(resolve => {
+    const id = 'photo-' + (++serial);
+    const finish = (reply: Reply | null) => { clearTimeout(timer); pending.delete(id); resolve(reply); };
+    const timer = setTimeout(() => finish(null), timeout);
+    pending.set(id, finish);
+    target.onmessage = event => {
+      try { const reply = JSON.parse(event.data) as Reply; pending.get(reply.id)?.(reply); } catch { /* miss */ }
+    };
+    try { target.postMessage(JSON.stringify({ ...request, id })); } catch { finish(null); }
+  });
+}
+function identity(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number) {
+  return { accountId: item.accountId, key: item.key, revision: item.driveModifiedAt || item.uploadedAt || '1', kind, bytes };
+}
+export async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number): Promise<Response | undefined> {
+  if (!bridge() || blocked || active || bytes > limit || bytes < 1) return;
+  active = true;
+  const version = epoch;
+  try {
+    const reply = await send({op: 'read', ...identity(item, kind, bytes)}, 300);
+    if (blocked || version !== epoch || !reply?.ok || !reply.data || reply.data.length > 1_400_000 || !reply.mime?.startsWith('image/')) return;
+    const raw = atob(reply.data);
+    if (raw.length !== bytes) return;
+    const data = Uint8Array.from(raw, char => char.charCodeAt(0));
+    return new Response(data, {headers: {'content-type': reply.mime, 'content-length': String(bytes)}});
+  } catch { return; } finally { active = false; }
+}
+/** Copy a verified web receipt only; never download a second body. Single-flight
+ * and bounded. A busy bridge simply skips this optional migration opportunity. */
+export function offerNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, blob: Blob, bytes: number): void {
+  if (!bridge() || blocked || active || bytes !== blob.size || bytes > limit || bytes < 1) return;
+  active = true;
+  const version = epoch;
+  void (async () => {
+    try {
+      const data = new Uint8Array(await blob.arrayBuffer());
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+      const sha = Array.from(digest, byte => byte.toString(16).padStart(2,'0')).join('');
+      let raw = '';
+      for (let start=0; start<data.length; start+=8192) raw += String.fromCharCode(...data.subarray(start,start+8192));
+      if (blocked || version !== epoch) return;
+      await send({op:'import', ...identity(item,kind,bytes), mime:blob.type.toLowerCase(),sha,data:btoa(raw)}, 3000);
+    } catch { /* preserve the web copy */ } finally { active = false; }
+  })();
+}
+export async function clearNativePhotoCopies(): Promise<void> {
+  if (!bridge()) return;
+  blocked = true;
+  epoch++;
+  const reply = await send({op:'clear'}, 10_000);
+  if (!reply?.ok) throw Error('native_photo_clear_failed');
+}

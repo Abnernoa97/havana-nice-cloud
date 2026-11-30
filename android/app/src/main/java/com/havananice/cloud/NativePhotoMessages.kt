@@ -1,0 +1,99 @@
+package com.havananice.cloud
+
+import android.util.Base64
+import android.webkit.WebView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.util.concurrent.Executors
+
+/** Origin- and main-frame-scoped, asynchronous pilot. No arbitrary file or URL access. */
+internal class NativePhotoMessages(private val activity: MainActivity) {
+    private var busy = false
+    @Volatile private var generation = 0L
+    @Volatile private var closed = false
+    @Volatile private var blocked = false
+    private var clearing = false
+
+    fun attach(view: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        WebViewCompat.addWebMessageListener(view, "HavanaNativePhotos", setOf(AppConfig.BASE_URL)) {
+            _, message, sourceOrigin, isMainFrame, reply ->
+            if (closed || !isMainFrame || !NativeUrlPolicy.isCloudOrigin(sourceOrigin.toString()) ||
+                !activity.isTrustedNativePage()) return@addWebMessageListener
+            val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
+            if (raw.length > MAX_WIRE) return@addWebMessageListener
+            val request = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
+            val id = request.optString("id").takeIf { it.length in 1..80 } ?: return@addWebMessageListener
+            val op = request.optString("op")
+            fun respond(result: JSONObject) {
+                if (!closed && activity.isTrustedNativePage()) {
+                    runCatching { reply.postMessage(result.put("id", id).toString()) }
+                }
+            }
+            if (op == "clear") {
+                if (clearing) { respond(JSONObject().put("ok", false)); return@addWebMessageListener }
+                clearing = true
+                // Barrier: prior IO finishes first, later reads/imports are denied.
+                blocked = true
+                generation++
+                executor.execute {
+                    val ok = runCatching { NativePhotoStore.get(activity).clearPilot() }.getOrDefault(false)
+                    activity.runOnUiThread { clearing = false; respond(JSONObject().put("ok", ok)) }
+                }
+                return@addWebMessageListener
+            }
+            if (busy || blocked || op !in setOf("read", "import")) {
+                respond(JSONObject().put("ok", false))
+                return@addWebMessageListener
+            }
+            val identity = NativePhotoIdentity(request.optString("accountId"), request.optString("key"),
+                request.optString("revision"), request.optString("kind"))
+            val bytes = request.optLong("bytes", -1)
+            if (!identity.valid() || bytes !in 1..MAX_BRIDGE_BYTES) {
+                respond(JSONObject().put("ok", false))
+                return@addWebMessageListener
+            }
+            busy = true
+            val epoch = generation
+            executor.execute {
+                val result = runCatching {
+                    check(!closed && !blocked && generation == epoch)
+                    val store = NativePhotoStore.get(activity)
+                    if (op == "read") {
+                        val copy = store.readPilot(identity, bytes)
+                        if (copy == null) JSONObject().put("ok", false)
+                        else JSONObject().put("ok", true).put("mime", copy.first)
+                            .put("data", Base64.encodeToString(copy.second, Base64.NO_WRAP))
+                    } else {
+                        val mime = request.optString("mime")
+                        val sha = request.optString("sha")
+                        val data = Base64.decode(request.optString("data"), Base64.NO_WRAP)
+                        val ok = data.size.toLong() == bytes &&
+                            ByteArrayInputStream(data).use { store.importVerified(identity, mime, bytes, sha, it) }
+                        JSONObject().put("ok", ok)
+                    }
+                }.getOrElse { JSONObject().put("ok", false) }
+                activity.runOnUiThread {
+                    busy = false
+                    if (epoch == generation && !blocked) respond(result)
+                }
+            }
+        }
+    }
+
+    fun invalidatePage() { generation++ }
+    fun close() {
+        closed = true
+        generation++
+    }
+
+    companion object {
+        // Serialize old and replacement WebViews so clear cannot race old IO.
+        private val executor = Executors.newSingleThreadExecutor()
+        // Keep each bridge message bounded to avoid large base64 copies in WebView.
+        private const val MAX_BRIDGE_BYTES = 1024L * 1024
+        private const val MAX_WIRE = 1_400_000
+    }
+}

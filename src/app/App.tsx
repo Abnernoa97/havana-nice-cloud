@@ -26,7 +26,7 @@ import useDriveInteractionActivity from '../features/drive/useDriveInteractionAc
 import useDriveSetupState from '../features/drive/useDriveSetupState';
 import { runDriveSync } from '../features/drive/runDriveSync';
 import { runRefreshStorageQuotas } from '../features/drive/refreshStorageQuotas';
-import { clearThumbnailManifest } from '../features/offline/thumbnails';
+import { clearThumbnailManifest, clearPhotoCopiesIncludingNative } from '../features/offline/thumbnails';
 import useOfflineRuntimeState from '../features/offline/useOfflineRuntimeState';
 import { runPhotoSync } from '../features/offline/runPhotoSync';
 import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState, projectCloudHistoryLayers } from '../components/navigation/history';
@@ -3358,7 +3358,7 @@ export default function App() {
       try {
         await offlineSyncTaskRef.current?.catch(()=>undefined);
         await offlineCatalogSaveRef.current.catch(()=>undefined);
-        await clearAllOfflineData();
+        await clearPhotoCopiesIncludingNative(clearAllOfflineData);
         invalidateOfflineOverview();
         setOfflinePrefs(await offlineSettings());
         setOfflineStats(null);
@@ -3561,7 +3561,7 @@ export default function App() {
     await offlineSyncTaskRef.current?.catch(()=>undefined);
     await offlineCatalogSaveRef.current.catch(()=>undefined);
     // No private offline images or catalog remain after explicit logout.
-    await clearAllOfflineData().catch(() => {
+    await clearPhotoCopiesIncludingNative(clearAllOfflineData).catch(() => {
       setOfflineNote('No se pudieron borrar las copias offline locales. Revisa el almacenamiento del dispositivo.');
     });
     invalidateOfflineOverview();
@@ -4359,7 +4359,7 @@ export default function App() {
                   onPause: () => offlineAbortRef.current?.abort(),
                   onClearCopies: () => {
                     if (!window.confirm('¿Liberar copias offline del teléfono? Los originales en Google Drive no se modificarán.')) return;
-                    void clearOfflinePhotoCopies()
+                    void clearPhotoCopiesIncludingNative(clearOfflinePhotoCopies)
                       .then(() => refreshOfflineOverview(mediaItems, true))
                       .catch(() => setOfflineNote('No se pudieron limpiar las copias locales.'));
                   },

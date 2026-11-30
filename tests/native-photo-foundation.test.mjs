@@ -16,4 +16,7 @@ test('native photo foundation has one private inventory and verified file commit
  assert.ok(files.indexOf('check(verify(temp, bytes, sha))')<files.indexOf('temp.renameTo(final)'));
  assert.doesNotMatch(store,/DROP TABLE|deleteRecursively|clearCache\(|clearHistory\(/);
  assert.doesNotMatch(read('MainActivity.kt'),/NativePhotoStore|NativePhotoFiles/);
+ assert.match(read('NativePhotoMessages.kt'),/WebViewCompat\.addWebMessageListener/);
+ assert.match(read('NativePhotoMessages.kt'),/!isMainFrame/);
+ assert.match(read('NativePhotoMessages.kt'),/MAX_BRIDGE_BYTES = 1024L \* 1024/);
 });

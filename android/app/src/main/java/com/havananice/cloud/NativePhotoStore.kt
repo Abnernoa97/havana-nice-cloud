@@ -9,7 +9,7 @@ import java.io.InputStream
 
 /**
  * Single inventory owner for future native offline photo copies.
- * No WebView/JavaScript access is exposed in this foundation.
+ * Access through the origin-scoped pilot message owner only.
  * Caller must establish existing catalog/opt-in authorization.
  * Never reads or deletes WebView Cache Storage, IDB, or Media3.
  */
@@ -103,6 +103,28 @@ internal class NativePhotoStore private constructor(context: Context) :
         }
         prior?.let { NativePhotoFiles.resolve(root, it.fileName)?.delete() }
         return true
+    }
+
+    @Synchronized
+    fun readPilot(identity: NativePhotoIdentity, expectedBytes: Long): Pair<String, ByteArray>? {
+        val saved = receipt(identity) ?: return null
+        if (saved.bytes != expectedBytes || expectedBytes !in 1L..(1024L * 1024)) return null
+        return openVerified(identity)?.use { stream -> saved.mime to stream.readBytes() }
+            ?.takeIf { it.second.size.toLong() == expectedBytes }
+    }
+
+    /** Only explicit local-copy clear, opt-out or logout may call this. */
+    @Synchronized
+    fun clearPilot(): Boolean {
+        // Remove authorization receipts before physical files. Never touch any
+        // directory other than the dedicated private pilot.
+        writableDatabase.delete("photo_copies", null, null)
+        val files = root.listFiles() ?: return !root.exists()
+        var success = true
+        for (file in files) {
+            if (!file.isFile || file.canonicalFile.parentFile != root.canonicalFile || !file.delete()) success = false
+        }
+        return success
     }
 
     companion object {
