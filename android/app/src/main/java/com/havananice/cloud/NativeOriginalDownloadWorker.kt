@@ -83,7 +83,16 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
             if (store.recoverAuthorizedCopy(media,generation,binding) {
                     !isStopped && generation == store.generation() && authorization.matchesCatalog(media,binding)
                 }) return@withContext Result.success()
-            val ticket = store.reserveOrRecover(media,generation,binding) ?: throw Rejected()
+            // Only eligible compressed video is synchronized; no heavy
+            // fallback. Audio keeps the existing original body.
+            val resolver=NativeCompressedVideoResolver(network,true) {
+                !isStopped && network.onWifi() && generation==store.generation()
+            }
+            val compressed=if(media.kind==NativeOfflineFiles.Kind.VIDEO)
+                resolver.resolve(media,binding) ?: throw Rejected() else null
+            val bodySpec=compressed?.let { NativeOriginalInventory.Body.compressed(it) }
+                ?: NativeOriginalInventory.Body.original(media)
+            val ticket = store.reserveOrRecover(media,generation,binding,bodySpec) ?: throw Rejected()
             lease = ticket
             setForeground(foreground())
             val cookie = authorization.currentSession(binding)
@@ -91,7 +100,9 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
             val url = AppConfig.BASE_URL.toHttpUrl().newBuilder()
                 .addPathSegment("api").addPathSegment(category)
                 .addPathSegment(media.mediaKey).addPathSegment("content").build()
-            val saved = network.client(20L * 60).newCall(network.request(url.toString(),cookie).build())
+            val request=if(compressed!=null) resolver.request(compressed,binding)
+                else network.request(url.toString(),cookie).build()
+            val saved = network.client(20L * 60).newCall(request)
                 .execute().use { response ->
                     if (response.code in listOf(401,403)) throw NativeOriginalUnauthorized()
                     if (response.code in listOf(404,410,415)) throw Changed()
@@ -100,13 +111,14 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
                     val encoding = response.header("Content-Encoding")
                     if (encoding != null && !encoding.equals("identity",true)) throw Changed()
                     val mime = response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
-                    if (mime != media.mime) throw Changed()
+                    if (mime != bodySpec.mime) throw Changed()
                     val body = response.body ?: throw IOException("original_missing")
-                    if (body.contentLength() >= 0 && body.contentLength() != media.bytes) throw Changed()
+                    if (body.contentLength() >= 0 && body.contentLength() != bodySpec.bytes) throw Changed()
                     body.byteStream().use { stream ->
                         store.writeReserved(ticket,stream,binding,
                             shouldContinue = { !isStopped && network.onWifi() },
-                            revalidate = { authorization.matchesCatalog(media,binding) })
+                            revalidate = { authorization.matchesCatalog(media,binding) &&
+                                (compressed==null || resolver.resolve(media,binding)==compressed) })
                     }
                 }
             if (saved) Result.success()
@@ -127,7 +139,7 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
         val notification = Notification.Builder(applicationContext,channel)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("HAVANA CLOUD")
-            .setContentText("Guardando original para ver sin conexión")
+            .setContentText("Sincronizando archivo para ver sin conexión")
             .setProgress(0,0,true).setOngoing(true)
             .addAction(Notification.Action.Builder(null,"Cancelar",cancel).build()).build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)

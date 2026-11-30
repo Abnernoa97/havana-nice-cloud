@@ -14,7 +14,7 @@ import java.io.InputStream
  * Never reads or deletes WebView Cache Storage, IDB, or Media3.
  */
 internal class NativePhotoStore private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 8) {
+    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 9) {
     private val root = File(context.applicationContext.filesDir, "hn_native_photo_copies_v1")
     val originals = NativeOriginalInventory(this, context.applicationContext.filesDir)
 
@@ -41,6 +41,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         NativeOriginalInventory.migrate(db)
         NativeOriginalInventory.migrateGuard(db)
         NativeOriginalInventory.migratePlayback(db)
+        NativeOriginalInventory.migrateCompressed(db)
     }
 
     private fun createRepairQueue(db: SQLiteDatabase) {
@@ -96,7 +97,7 @@ internal class NativePhotoStore private constructor(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        require(oldVersion in 1..7 && newVersion == 8) {
+        require(oldVersion in 1..8 && newVersion == 9) {
             "Missing native offline inventory migration $oldVersion -> $newVersion"
         }
         if (oldVersion == 1) createRepairQueue(db)
@@ -105,7 +106,8 @@ internal class NativePhotoStore private constructor(context: Context) :
         if (oldVersion <= 4) createOriginalInventory(db)
         if (oldVersion <= 5) NativeOriginalInventory.migrate(db)
         if (oldVersion <= 6) NativeOriginalInventory.migrateGuard(db)
-        NativeOriginalInventory.migratePlayback(db)
+        if (oldVersion <= 7) NativeOriginalInventory.migratePlayback(db)
+        NativeOriginalInventory.migrateCompressed(db)
     }
 
     private fun photoQuota(db: SQLiteDatabase): Long =

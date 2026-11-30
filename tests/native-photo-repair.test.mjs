@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('native photo repair uses one durable queue, non-destructive upgrade, and bounded Wi-Fi work',()=>{
  const store=read(root+'NativePhotoStore.kt'),worker=read(root+'NativePhotoRepairWorker.kt'),network=read(root+'NativeOfflineNetwork.kt');
  assert.match(store,/if \(oldVersion == 1\) createRepairQueue\(db\)/);
- assert.match(store,/require\(oldVersion in 1\.\.7 && newVersion == 8\)/);
+ assert.match(store,/require\(oldVersion in 1\.\.8 && newVersion == 9\)/);
  assert.match(store,/createRepairPolicy\(db\)/);
  assert.doesNotMatch(store,/DROP TABLE|deleteRecursively/);
  assert.match(store,/if \(count >= 32\) return 0/);
@@ -213,13 +213,13 @@ test('selected originals are authenticated using the shared Wi-Fi transport and 
  assert.match(worker,/if \(!authorization\.matchesCatalog\(media,binding\)\) throw Changed/);
  assert.match(worker,/\.addPathSegment\(media\.mediaKey\)\.addPathSegment\("content"\)/);
  assert.match(worker,/response\.code != 200 \|\| response\.header\("Content-Range"\) != null/);
- assert.match(worker,/if \(mime != media\.mime\) throw Changed/);
- assert.match(worker,/revalidate = \{ authorization\.matchesCatalog\(media,binding\) \}/);
+ assert.match(worker,/if \(mime != bodySpec\.mime\) throw Changed/);
+ assert.match(worker,/revalidate = \{ authorization\.matchesCatalog\(media,binding\) &&/);
  assert.match(worker,/workDataOf\("selection" to selection,\s*"session" to NativeOriginalSelection\.fingerprint\(session\), "generation" to generation\)/);
  assert.match(worker,/any \{ !it\.state\.isFinished \}/);
  assert.match(worker,/if \(!network\.onWifi\(\)\) return@withContext Result\.retry/);
  assert.match(inventory,/fun reserveOrRecover/);
- assert.match(inventory,/NativeOfflineFiles\.verify\(file,saved\.bytes,saved\.sha,media\.bytes\)/);
+ assert.match(inventory,/NativeOfflineFiles\.verify\(file,saved\.bytes,saved\.sha,saved\.bytes\)/);
  assert.match(messages,/NativeOriginalScheduler\.enqueue\(activity,selection\)/);
  assert.match(messages,/NativeOriginalScheduler\.cancel\(activity\)\s+val originalsCleared = store\.originals\.revokeAll\(\)/);
 });
@@ -234,7 +234,7 @@ test('original jobs cannot be revived after cancellation and share the existing 
  assert.match(inventory,/put\("generation",UUID\.randomUUID\(\)\.toString\(\)\)/);
  assert.match(inventory,/fun cancelPending\(\)/);
  assert.match(worker,/if \(generation != store\.generation\(\)\) return@withContext Result\.failure\(\)/);
- assert.match(worker,/store\.reserveOrRecover\(media,generation,binding\)/);
+ assert.match(worker,/store\.reserveOrRecover\(media,generation,binding,bodySpec\)/);
  assert.match(worker,/originals\.cancelPending\(\)/);
  assert.match(messages,/originals\.pruneExpired\(\)/);
  const port=read('src/features/offline/native-photo-port.ts'),ui=read('src/features/offline/NativeOriginalPanel.tsx'),
@@ -299,16 +299,16 @@ test('original maintenance revokes only a committed snapshot after definitive ca
 test('same-size corruption can be repaired without replacing a healthy current-session body',()=>{
  const inventory=read(root+'NativeOriginalInventory.kt');
  const body=inventory.slice(inventory.indexOf('fun reserveOrRecover'),inventory.indexOf('fun cancel(lease:'));
- assert.match(body,/NativeOfflineFiles\.verify\(it,saved\.bytes,saved\.sha,media\.bytes\)/);
+ assert.match(body,/NativeOfflineFiles\.verify\(it,saved\.bytes,saved\.sha,saved\.bytes\)/);
  assert.match(body,/receipt\(db,media\) != observed/);
  assert.match(body,/if \(healthy && observed\?\.binding == binding\) return@synchronized null/);
  assert.doesNotMatch(body,/file\.length\(\) == previous\.bytes/);
- assert.match(inventory,/if \(prior != null && prior\.sha != verified\.sha\) return@synchronized false/);
+ assert.match(inventory,/if \(prior != null && prior\.body == body && prior\.sha != verified\.sha\) return@synchronized false/);
 });
 
 // Execute the actual embedded SQL in SQLite, not merely assert that migration
 // strings exist. Android SQLiteOpenHelper lifecycle still needs a device test.
-test('real SQLite migration preserves photo inventory and enforces original policy from versions 1 through 7',async()=>{
+test('real SQLite migration preserves photo inventory and enforces original policy from versions 1 through 8',async()=>{
  const {DatabaseSync}=await import('node:sqlite');
  const store=read(root+'NativePhotoStore.kt'),original=read(root+'NativeOriginalInventory.kt');
  const section=(source,start,end)=>{
@@ -327,13 +327,14 @@ test('real SQLite migration preserves photo inventory and enforces original poli
    sql(section(original,'fun migrate(db: SQLiteDatabase)',null)),
    [...sql(section(original,'fun migrateGuard','fun migrate(db: SQLiteDatabase)')),'DELETE FROM original_leases'],
    sql(section(original,'fun migratePlayback','fun migrateGuard')),
+   sql(section(original,'fun migrateCompressed','fun migratePlayback')),
  ];
- assert.deepEqual(stages.map(s=>s.length),[2,1,2,1,2,5,3,4]);
+ assert.deepEqual(stages.map(s=>s.length),[2,1,2,1,2,5,3,4,3]);
  const apply=(db,stage)=>{for(const query of stage) {
    if(query.includes('VALUES (1,?)')) db.prepare(query).run('test-generation');
    else db.exec(query);
  }};
- for(let version=1;version<=7;version++){
+ for(let version=1;version<=8;version++){
    const db=new DatabaseSync(':memory:');
    try{
      for(let i=0;i<version;i++) apply(db,stages[i]);
@@ -346,15 +347,22 @@ test('real SQLite migration preserves photo inventory and enforces original poli
        db.exec("UPDATE original_copies SET expires_at=9999999999999");
        db.exec("INSERT INTO original_leases VALUES ('lease','ticket','audio',10,9999999999999)");
      }
+     if(version>=8) db.exec("UPDATE original_copies SET session_binding='bound',display_name='existing audio'");
      db.exec('BEGIN');
-     for(let i=version;i<8;i++) apply(db,stages[i]);
+     for(let i=version;i<9;i++) apply(db,stages[i]);
      db.exec('COMMIT');
      assert.equal(db.prepare("SELECT bytes FROM photo_copies WHERE id='p'").get().bytes,17);
      assert.equal(db.prepare('SELECT count(*) AS n FROM photo_repairs').get().n,version>=2?1:0);
      assert.equal(db.prepare('SELECT enabled FROM photo_repair_policy').get().enabled,version>=3?0:1);
      assert.equal(db.prepare('SELECT max_photo_bytes FROM photo_repair_policy').get().max_photo_bytes,version>=4?33554432:134217728);
      assert.equal(db.prepare('SELECT count(*) AS n FROM original_policy').get().n,2);
-     if(version>=5) assert.equal(db.prepare("SELECT expires_at FROM original_copies WHERE id='o'").get().expires_at,0);
+     if(version>=5) {
+       const row=db.prepare("SELECT expires_at,primary_mime,primary_bytes,primary_sha256 FROM original_copies WHERE id='o'").get();
+       assert.equal(row.expires_at,version>=8?9999999999999:0);
+       assert.equal(row.primary_mime,null);
+       assert.equal(row.primary_bytes,null);
+       assert.equal(row.primary_sha256,null);
+     }
      assert.throws(()=>db.exec("UPDATE original_policy SET retention_hours=96"));
      assert.throws(()=>db.exec("UPDATE original_policy SET max_bytes=1"));
      assert.throws(()=>db.exec("INSERT INTO original_copies(id,kind,account_id,media_key,remote_id,revision,mime,bytes,sha256,file_name,verified_at) VALUES ('invalid','audio','a','k','r','v','audio/wav',10,'"+'a'.repeat(64)+"','invalid.audio',1)"));
@@ -381,7 +389,7 @@ test('original catalog uses native identity and recovers authorized intact local
  assert.match(inventory,/fun inspect\(media: NativeOriginalMedia, binding: String\)/);
  assert.match(inventory,/if \(saved.binding == binding\) "saved" else "recoverable"/);
  const recovery=inventory.slice(inventory.indexOf('fun recoverAuthorizedCopy'),inventory.indexOf('fun saved('));
- assert.match(recovery,/NativeOfflineFiles\.verify\(file,saved.bytes,saved.sha,media.bytes\) \|\| !revalidate\(\)/);
+ assert.match(recovery,/NativeOfflineFiles\.verify\(file,saved.bytes,saved.sha,saved.bytes\) \|\| !revalidate\(\)/);
  assert.match(recovery,/receipt\(db,media\) != saved/);
  assert.doesNotMatch(recovery,/put\("expires_at"|writeVerified|\.delete\(/);
  assert.ok(worker.indexOf('store.recoverAuthorizedCopy')<worker.indexOf('store.reserveOrRecover'));
@@ -392,4 +400,19 @@ test('original catalog uses native identity and recovers authorized intact local
  assert.doesNotMatch(panel,/slice\(0,50\)/);
  assert.match(panel,/ready\?'Reproducir':copy\?\.state==='recoverable'\?'Recuperar copia'/);
  assert.match(panel,/usage\?\.inventoryVersion!==2/);
+});
+
+test('single primary receipt reserves and verifies actual compressed body bytes',()=>{
+ const inv=read(root+'NativeOriginalInventory.kt'),worker=read(root+'NativeOriginalDownloadWorker.kt'),
+ play=read(root+'NativeOriginalPlayback.kt');
+ assert.match(inv,/put\("id", media.storageId\(\)\)/);
+ assert.match(inv,/put\("mime", body.mime\); put\("bytes", body.bytes\)/);
+ assert.match(inv,/put\("primary_mime",media.mime\); put\("primary_bytes",media.bytes\)/);
+ assert.match(inv,/body.bytes, quota, dir.usableSpace/);
+ assert.match(inv,/NativeOfflineFiles.writeVerified\(directory\(media.kind\), source, body.bytes,\s*body.sha, body.bytes/);
+ assert.match(inv,/if \(media.storageId\(\) != id\) return null/);
+ assert.match(worker,/resolver.resolve\(media,binding\) \?: throw Rejected\(\)/);
+ assert.match(worker,/resolver.request\(compressed,binding\)/);
+ assert.match(worker,/resolver.resolve\(media,binding\)==compressed/);
+ assert.match(play,/copy.file.length\(\) == copy.bodyBytes/);
 });

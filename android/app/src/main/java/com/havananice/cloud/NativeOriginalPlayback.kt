@@ -58,6 +58,6 @@ internal object NativeOriginalPlayback {
             NativeOriginalSelection.fingerprint(cookie) == copy.binding &&
             NativePhotoStore.get(context).originals.playbackEpoch == copy.epoch &&
             network.connectionIdentity() == grant.connection &&
-            copy.file.isFile && copy.file.length() == copy.media.bytes
+            copy.file.isFile && copy.file.length() == copy.bodyBytes
     }
 }
