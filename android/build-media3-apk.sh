@@ -6,7 +6,14 @@ cd "$ROOT_DIR"
 
 GRADLE_VERSION="8.11.1"
 CMDLINE_TOOLS_VERSION="15859902"
-OUT_NAME="HAVANA-NICE-CLOUD-Media3-v1.1.25-debug.apk"
+# Gradle is the sole source of APK version identity.
+VERSION_NAME="$(sed -nE "s/^[[:space:]]*versionName '([0-9]+\.[0-9]+\.[0-9]+)'[[:space:]]*$/\1/p" app/build.gradle)"
+VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+)[[:space:]]*$/\1/p' app/build.gradle)"
+[[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || {
+  echo "ERROR: Gradle version identity missing or ambiguous." >&2
+  exit 2
+}
+OUT_NAME="HAVANA-NICE-CLOUD-Media3-v${VERSION_NAME}-debug.apk"
 LOCAL_SDK="$ROOT_DIR/.android-sdk"
 
 if [[ -z "${ANDROID_SDK_ROOT:-}" && -n "${ANDROID_HOME:-}" ]]; then
@@ -121,6 +128,9 @@ if [[ ! -f "$APK" ]]; then
 fi
 
 cp "$APK" "$ROOT_DIR/$OUT_NAME"
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+  printf 'version=%s\ncode=%s\n' "$VERSION_NAME" "$VERSION_CODE" >> "$GITHUB_OUTPUT"
+fi
 echo
 echo "SUCCESS:"
 echo "$ROOT_DIR/$OUT_NAME"

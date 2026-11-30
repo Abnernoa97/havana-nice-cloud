@@ -28,6 +28,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // G phase 4: shared physical/reserved capacity gate and ticket credit, four reviewed native blobs.
 // G phase 5: preserve previous verified native digest on network repair.
 // G phase 6: receipt/ticket atomic reconciliation and new candidate version 1.1.26.
+// Candidate 1.1.26: derive build output version from Gradle, retain exact signer checks.
 const expected={
   "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "08f83c301b19fb9006f52a90124082955c68afbd",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "508b3e967d875bff4def5777dabb120167ebe9ec",
@@ -59,7 +60,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/UploadWorker.kt": "3a2afdcefe70b4a3876254a7660891880b603aee",
   "android/app/src/main/java/com/havananice/cloud/UriChunkRequestBody.kt": "8ece1fa9130f396bc2662ed6ce6150dbc9185285",
   "android/app/src/main/java/com/havananice/cloud/VideoDiagnostics.kt": "f3b9f3a7b5d868d7ec4b92bc82e09f564149e235",
-  "android/build-media3-apk.sh": "110817eacfd8e11317f805416f8888e38c3a30da",
+  "android/build-media3-apk.sh": "5e5729372509503b466727d9040e3a9a80cf8899",
   "android/build.gradle": "5e85eee0cdc5577b9e2a0455ca9fd5a10d8cec71",
   "android/gradle.properties": "e6961679fc95d6da9ab1dc56ee2e9d98ecbe6e63",
   "android/settings.gradle": "0d0bd06ca094a3d798f60acf546a3790de284420",
