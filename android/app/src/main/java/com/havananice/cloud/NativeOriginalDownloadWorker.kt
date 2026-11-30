@@ -80,6 +80,9 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
             if (!authorization.matchesCatalog(media,binding)) throw Changed()
             if (store.hasVerifiedCopy(media,binding)) return@withContext Result.success()
             if (isStopped || generation != store.generation()) throw Rejected()
+            if (store.recoverAuthorizedCopy(media,generation,binding) {
+                    !isStopped && generation == store.generation() && authorization.matchesCatalog(media,binding)
+                }) return@withContext Result.success()
             val ticket = store.reserveOrRecover(media,generation,binding) ?: throw Rejected()
             lease = ticket
             setForeground(foreground())

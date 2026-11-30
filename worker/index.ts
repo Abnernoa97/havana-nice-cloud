@@ -1364,10 +1364,14 @@ export default {
     if (url.pathname === '/api/auth/status') {
       const headers = new Headers();
 
-      // If this device is already authenticated, silently renew the trusted
-      // session for one year so the installed Android app opens directly.
+      // Ordinary status checks must not rotate the exact session token
+      // bound to native offline receipts. Renew only near expiry.
       if (authenticated && accessPassword) {
-        headers.append('set-cookie', await createSessionCookie(accessPassword));
+        const token = readCookie(request, SESSION_COOKIE);
+        const expires = Number(token?.split('.')[1]);
+        if (Number.isFinite(expires) && expires - Math.floor(Date.now() / 1000) <= 7 * 86400) {
+          headers.append('set-cookie', await createSessionCookie(accessPassword));
+        }
       }
 
       return json(

@@ -45,16 +45,16 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalAuthorization.kt": "98bbb138af6c8e43c568e701af8606ca1301d036",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalPlayback.kt": "a9f9368277de984aa550f3c5f8af3f42f2e0924f",
   "android/app/src/main/java/com/havananice/cloud/NativeOfflineNetwork.kt": "879ca102a21b7d7c7bc18da6affcab14d134df23",
-  "android/app/src/main/java/com/havananice/cloud/NativeOriginalDownloadWorker.kt": "abaf456d5e1f1d2437beda7435fc52d0c024a805",
+  "android/app/src/main/java/com/havananice/cloud/NativeOriginalDownloadWorker.kt": "b82328d1559f81daaa933617f92717f05236e66f",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalSelectionTest.kt": "98286aa6c537972eb5d869baa3b85bdbab410fa6",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalPolicy.kt": "7d74d89debf96b77d4baf37f37c758fec1c836cd",
-  "android/app/src/main/java/com/havananice/cloud/NativeOriginalInventory.kt": "4bcb2db3590c93c48f5c8ed47f9c985023498eeb",
+  "android/app/src/main/java/com/havananice/cloud/NativeOriginalInventory.kt": "7de961000d47103663c1bf877c499a60a1790c9e",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalPolicyTest.kt": "62a0039a8f801768b7c19c48d4a33a20ce5a1d07",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalMedia.kt": "c4edaf3cf03a923b14f727aa0f6a97ccd9f45c74",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalMediaTest.kt": "a8e1749660723928656c1ab113d54a72e2c380a3",
   "android/app/src/main/java/com/havananice/cloud/NativeOfflineFiles.kt": "52528b995f0e909cb623359d0e2529d02a5cbc87",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "91d5c8acd848a0cb55a997fc047a971a477f434b",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "31164ef620f6a65bdf3d2be2df4cbfaf2f473c3c",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "45bd6ce46fe5a2edf58171b40e646582592d933f",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "fa7dd5cbff19065e54bfbf5da3170a98bca7eb0f",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "df9809774fa435d7805d214126ea67e9d7945050",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "2729dc689c2705c03bfee320e860c7d894acd83f",
@@ -116,7 +116,7 @@ const expected={
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
 // Approved package C foundation: native AUDIO session and idempotent finalization only.
-const approvedWorkerBlob='302389d4eda08f2fb1fa600cee1e28d25eb55432';
+const approvedWorkerBlob='c2f8f7b0679c29fa6c345bb1d1fb1ac7f0608190';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

@@ -309,6 +309,45 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
             }
         }
     }
+    /** Exact catalog identity, never filename matching. Playback separately
+     * verifies full integrity and authorization. */
+    fun inspect(media: NativeOriginalMedia, binding: String): String = synchronized(owner) {
+        if (!NativeOfflineFiles.validDigest(binding)) return@synchronized "unknown"
+        val saved = receipt(owner.readableDatabase,media) ?: return@synchronized "missing"
+        if (saved.expires <= System.currentTimeMillis() || saved.bytes != media.bytes)
+            return@synchronized "missing"
+        val file = resolve(media.kind,saved.name)
+        if (file?.isFile != true || file.length() != saved.bytes) return@synchronized "missing"
+        if (saved.binding == binding) "saved" else "recoverable"
+    }
+
+    /** Explicit selection of an authenticated source can restore an intact
+     * prior-session body after full digest and catalog verification. */
+    fun recoverAuthorizedCopy(media: NativeOriginalMedia, generation: String, binding: String,
+                              revalidate: () -> Boolean): Boolean {
+        if (!NativeOfflineFiles.validDigest(binding)) return false
+        val saved = synchronized(owner) {
+            val db = owner.readableDatabase
+            if (generation != generation(db)) return false
+            receipt(db,media)
+        } ?: return false
+        if (saved.binding == binding || saved.expires <= System.currentTimeMillis() ||
+            saved.bytes != media.bytes || (media.sourceSha != null && saved.sha != media.sourceSha)) return false
+        val file = resolve(media.kind,saved.name) ?: return false
+        if (!NativeOfflineFiles.verify(file,saved.bytes,saved.sha,media.bytes) || !revalidate()) return false
+        return synchronized(owner) {
+            val db = owner.writableDatabase
+            if (generation != generation(db) || receipt(db,media) != saved ||
+                saved.expires <= System.currentTimeMillis()) return@synchronized false
+            val changed = db.update("original_copies", ContentValues().apply {
+                put("session_binding",binding)
+            }, "id=? AND session_binding=? AND file_name=? AND expires_at=?",
+                arrayOf(media.storageId(),saved.binding,saved.name,saved.expires.toString())) == 1
+            if (changed) playbackEpoch++
+            changed
+        }
+    }
+
     /** List only current-session receipts. A listed receipt is not yet a
      * verified playback grant; full integrity and authorization are checked on open. */
     fun saved(kind: NativeOfflineFiles.Kind, binding: String): List<Saved> = synchronized(owner) {

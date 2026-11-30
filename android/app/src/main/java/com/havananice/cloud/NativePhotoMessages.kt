@@ -33,9 +33,9 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     runCatching { reply.postMessage(result.put("id", id).toString()) }
                 }
             }
-            if (op in setOf("original-download","original-read","original-configure","original-status","original-cancel","original-list","original-play")) {
+            if (op in setOf("original-download","original-read","original-configure","original-status","original-cancel","original-list","original-play","original-inspect")) {
                 if (blocked || busy) {
-                    respond(JSONObject().put("ok", false)); return@addWebMessageListener
+                    respond(JSONObject().put("ok", false).put("busy",busy && !blocked)); return@addWebMessageListener
                 }
                 busy = true
                 val epoch = generation
@@ -50,6 +50,21 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                 val job = NativeOriginalScheduler.enqueue(activity,selection)
                                 if (job == null) JSONObject().put("ok",false)
                                 else JSONObject().put("ok",true).put("job",job)
+                            }
+                            "original-inspect" -> {
+                                val session = NativeOfflineNetwork(activity).sessionCookie() ?: error("session_missing")
+                                val binding = NativeOriginalSelection.fingerprint(session)
+                                val rows = request.getJSONArray("selections")
+                                check(rows.length() in 1..20)
+                                val items = org.json.JSONArray()
+                                for (index in 0 until rows.length()) {
+                                    val media = NativeOriginalSelection.parseSelection(rows.getJSONObject(index).toString())
+                                        ?: error("selection_invalid")
+                                    items.put(JSONObject().put("id",media.storageId())
+                                        .put("state",originals.inspect(media,binding)))
+                                }
+                                check(NativeOfflineNetwork(activity).sessionCookie() == session)
+                                JSONObject().put("ok",true).put("items",items)
                             }
                             "original-list" -> {
                                 val kind = NativeOriginalSelection.kind(request.optString("kind")) ?: error("kind_invalid")
@@ -84,7 +99,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                 originals.pruneExpired()
                                 val usage = originals.usage(kind)
                                 JSONObject().put("ok",true).put("quota",usage.quota).put("used",usage.used)
-                                    .put("reserved",usage.reserved).put("hours",usage.hours)
+                                    .put("reserved",usage.reserved).put("hours",usage.hours).put("inventoryVersion",2)
                             }
                         }
                     }.getOrElse { JSONObject().put("ok",false) }
