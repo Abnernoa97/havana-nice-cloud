@@ -63,7 +63,7 @@ test('CSS: entire current style inventory is classified, never deleted by analys
   // Keep the strict inventory and all subsequent ownership/duplicate checks.
   assert.equal(report.cssFileCount, 45);
   for (const name of ['screen.css', 'tab.css', 'v2-reader.css']) {
-    assert.ok(report.perModule.some(row => row.file === 'src/styles/books/' + name), 'Books stylesheet: ' + name);
+    assert.ok(report.modules.some(row => row.file === 'src/styles/books/' + name), 'Books stylesheet: ' + name);
   }
   assert.deepEqual(report.exactDuplicateCssGroups, []);
   assert.deepEqual(report.unownedCssFiles, []);
