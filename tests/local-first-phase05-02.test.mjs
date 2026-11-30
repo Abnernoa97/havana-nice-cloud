@@ -67,7 +67,10 @@ const effect=source.slice(source.indexOf('const attempt = () => {\n      // A bu
 assert(effect.includes('if (!canStartAutomaticOfflineSync({'));
 assert(effect.indexOf('offlineAutoLastRef.current = now;')>effect.indexOf('if (!canStartAutomaticOfflineSync({'),
   'cooldown must not be consumed by deferred work');
-assert(effect.includes('queueOfflinePhotoSync(true);'));
+assert(effect.includes('if (browserWifi) queueOfflinePhotoSync(true);'), 'browser Wi-Fi keeps original photo path');
+assert(effect.includes('else if (nativeWifi) queueOfflinePhotoSync(true,true);'), 'native-only Wi-Fi cannot start photo preparation');
+assert(effect.includes('confirmedWifi: browserWifi || nativeWifi,'));
+assert(effect.indexOf('else if (nativeWifi)')>effect.indexOf('offlineAutoLastRef.current = now;'),'video-only attempt obeys same cooldown and mutual exclusion');
 const offlineView=readFileSync('src/features/offline/OfflineProfileSection.tsx','utf8');
 const overview=readFileSync('src/app/ProfileOverview.tsx','utf8');
 assert(source.includes('onSync: () => queueOfflinePhotoSync()') && overview.includes('<OfflineProfileSection {...offline} />') && offlineView.includes('onClick={onSync}'),

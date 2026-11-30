@@ -33,8 +33,8 @@ for (const [label, update, expected] of cases) {
 
 // Keep the safety-critical ordering visible in the integration point.
 const main=readFileSync('src/app/App.tsx','utf8');
-const entry=main.indexOf('async function synchronizeOfflinePhotos(automatic = false)');
-const exit=main.indexOf('function queueOfflinePhotoSync(automatic = false)',entry);
+const entry=main.indexOf('async function synchronizeOfflinePhotos(automatic = false, nativeVideoOnly = false)');
+const exit=main.indexOf('function queueOfflinePhotoSync(automatic = false, nativeVideoOnly = false)',entry);
 assert(entry!==-1 && exit>entry,'the original Smart Offline Sync entrypoint must remain');
 const flow=readFileSync('src/features/offline/runPhotoSync.ts','utf8');
 assert(main.slice(entry,exit).includes('runPhotoSync(automatic, {'), 'original App entry delegates to Offline owner');
@@ -43,6 +43,11 @@ assert(flow.indexOf('const liveItems = await loadPrivateData();') <
   flow.indexOf('offlineProgressFromInventory(liveItems, settings, inventory)'),
   'no local cache shortcut before server validation');
 assert(flow.includes('if (automatic) {'), 'manual sync must NEVER be skipped');
+assert(main.includes('function queueOfflinePhotoSync(automatic = false, nativeVideoOnly = false)'), 'ordinary/manual caller defaults to established photo preparation');
+const videoOnly=flow.slice(flow.indexOf('if(context.nativeVideoOnly) {'),flow.indexOf('let verifiedPreflight'));
+assert.match(videoOnly,/if\(!controller.signal.aborted && privateDataReadVersionRef.current===syncCatalogVersion\)\s*await context.syncVideoCopies\?\.\(controller.signal\);\s*return;/);
+assert.doesNotMatch(videoOnly,/runOfflinePhotoSync|pruneOfflineFiles|readOfflineCopyInventory/);
+assert(flow.indexOf('const liveItems = await loadPrivateData();')<flow.indexOf('if(context.nativeVideoOnly) {'),'native-only pass still requires authenticated catalog');
 assert(flow.includes('catch { verifiedPreflight = undefined; }'),
   'unreadable preflight must fall back to an independent physical writer scan');
 assert(flow.includes('readOfflineCopyInventory()'),

@@ -3447,7 +3447,8 @@ export default function App() {
         lastAttemptAt: offlineAutoLastRef.current,
       })) return;
       offlineAutoLastRef.current = now;
-      queueOfflinePhotoSync(true,!browserWifi && nativeWifi);
+      if (browserWifi) queueOfflinePhotoSync(true);
+      else if (nativeWifi) queueOfflinePhotoSync(true,true);
     };
     const start = window.setTimeout(attempt, 20_000);
     const repeat = window.setInterval(attempt, 15 * 60_000);

@@ -491,6 +491,6 @@ test('video sync recovers after confirmed clear with fresh native authorization,
  assert.match(port,/if\(job && blocked\) videoRecovered=true/);
  assert.match(bridge,/isNativeVideoWifiAvailable\(\): Boolean = activity.isTrustedNativePage\(\)/);
  assert.match(app,/confirmedWifi: browserWifi \|\| nativeWifi/);
- assert.match(app,/queueOfflinePhotoSync\(true,!browserWifi && nativeWifi\)/);
+ assert.match(app,/if \(browserWifi\) queueOfflinePhotoSync\(true\);\s*else if \(nativeWifi\) queueOfflinePhotoSync\(true,true\);/);
  assert.match(flow,/if\(context.nativeVideoOnly\) \{[\s\S]*?await context.syncVideoCopies\?\.\(controller.signal\);\s+return;/);
 });

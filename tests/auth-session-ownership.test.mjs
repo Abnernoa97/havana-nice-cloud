@@ -99,7 +99,13 @@ test('the session watcher and logout keep one owner and no new cache writer',()=
   assert.match(cleanup,/Promise\.allSettled\(\[clearWeb\(\), import\('\.\/native-photo-port'\)\.then\(port => port\.clearNativePhotoCopies\(\)\)\]\)/);
   assert.match(cleanup,/results\.some\(result => result\.status === 'rejected'\)/);
   const native=read('src/features/offline/native-photo-port.ts');
-  assert.match(native,/blocked = true;\s*epoch\+\+;\s*const reply = await send\(\{op:'clear'\}/);
+  assert.match(native,/blocked = true;\s*videoRecovered = false;\s*clearSucceeded = false;\s*const version=\+\+epoch;\s*const reply = await send\(\{op:'clear'\}/);
+  assert.match(native,/if \(!reply\?\.ok \|\| version!==epoch\) throw Error\('native_photo_clear_failed'\);\s*clearSucceeded=true;/);
+  const nativeMessages=read('android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt');
+  assert.match(nativeMessages,/blocked = true\s*videoRecovered=false\s*clearSucceeded=false\s*generation\+\+/);
+  assert.match(nativeMessages,/val recover=blocked && clearSucceeded && !clearing && op=="original-sync"/);
+  assert.match(nativeMessages,/NativeOriginalAuthorization\(network,true\)[\s\S]*?\.catalog\(NativeOfflineFiles.Kind.VIDEO,binding\)/);
+  assert.match(nativeMessages,/if \(busy \|\| blocked \|\| op !in setOf\("read", "import", "repair"\)/);
   assert.doesNotMatch(watcher,/indexedDB|localStorage|caches\.|saveOfflineCatalog|clearAllOfflineData/);
 });
 
