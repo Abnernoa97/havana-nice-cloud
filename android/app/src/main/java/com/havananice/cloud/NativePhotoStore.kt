@@ -129,13 +129,18 @@ internal class NativePhotoStore private constructor(context: Context) :
             if (repair.identity != identity || repair.bytes != bytes || !hasRepair(repair)) return false
             if (prior != null && (prior.sha != sha || prior.bytes != bytes || prior.mime != mime)) return false
         }
+        // A verified web import can satisfy its own queued repair. Credit
+        // only an exact identity/size match, never another job's reservation.
+        val reservation = repair ?: matchingRepair(identity, bytes)
         if (prior != null) {
             val old = NativePhotoFiles.resolve(root, prior.fileName)
             if (old != null && NativePhotoFiles.verify(old, prior.bytes, prior.sha)) {
-                return prior.sha == sha && prior.bytes == bytes && prior.mime == mime
+                val matches = prior.sha == sha && prior.bytes == bytes && prior.mime == mime
+                if (matches && reservation != null) discardRepair(reservation)
+                return matches
             }
         }
-        if (!canFit(bytes, repair)) return false
+        if (!canFit(bytes, reservation)) return false
         val file = NativePhotoFiles.writeVerified(root, source, bytes, sha) ?: return false
         val values = ContentValues().apply {
             put("id", identity.storageId())
@@ -150,8 +155,19 @@ internal class NativePhotoStore private constructor(context: Context) :
             put("verified_at", System.currentTimeMillis())
         }
         try {
-            writableDatabase.insertWithOnConflict("photo_copies", null, values,
-                SQLiteDatabase.CONFLICT_REPLACE).also { check(it != -1L) }
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                writableDatabase.insertWithOnConflict("photo_copies", null, values,
+                    SQLiteDatabase.CONFLICT_REPLACE).also { check(it != -1L) }
+                if (reservation != null) {
+                    check(db.delete("photo_repairs", "id=? AND ticket=?",
+                        arrayOf(identity.storageId(), reservation.ticket)) == 1)
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
         } catch (_: Exception) {
             // Uncertain SQLite result: retain verified file, quota-counted.
             return false
@@ -197,6 +213,14 @@ internal class NativePhotoStore private constructor(context: Context) :
 
     data class Repair(val identity: NativePhotoIdentity, val bytes: Long, val ticket: String,
                       val attempts: Int)
+
+    private fun matchingRepair(identity: NativePhotoIdentity, bytes: Long): Repair? =
+        readableDatabase.query("photo_repairs", arrayOf("ticket", "attempts"),
+            "id=? AND account_id=? AND media_key=? AND revision=? AND kind=? AND bytes=?",
+            arrayOf(identity.storageId(), identity.accountId, identity.mediaKey,
+                identity.revision, identity.kind, bytes.toString()), null, null, null).use {
+            if (it.moveToFirst()) Repair(identity, bytes, it.getString(0), it.getInt(1)) else null
+        }
 
     /** A persisted request describes a missing, previously authorized receipt.
      * It carries no credential, arbitrary URL or media bytes.
@@ -266,11 +290,9 @@ internal class NativePhotoStore private constructor(context: Context) :
     fun completeRepair(job: Repair, mime: String, data: ByteArray): Boolean {
         if (!repairsEnabled(readableDatabase)) return false
         if (!hasRepair(job) || data.size.toLong() != job.bytes) return false
-        val ok = java.io.ByteArrayInputStream(data).use {
+        return java.io.ByteArrayInputStream(data).use {
             importVerified(job.identity, mime, job.bytes, NativePhotoFiles.sha256(data), it, repair = job)
         }
-        if (ok) discardRepair(job)
-        return ok
     }
 
     /** Only explicit local-copy clear, opt-out or logout may call this. */

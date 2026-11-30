@@ -27,11 +27,12 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // G phase 3: persisted Wi-Fi stop barrier, non-destructive SQLite v3 migration.
 // G phase 4: shared physical/reserved capacity gate and ticket credit, four reviewed native blobs.
 // G phase 5: preserve previous verified native digest on network repair.
+// G phase 6: receipt/ticket atomic reconciliation and new candidate version 1.1.26.
 const expected={
   "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "08f83c301b19fb9006f52a90124082955c68afbd",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "508b3e967d875bff4def5777dabb120167ebe9ec",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "9865d0ba3a580e662a5266c46f2d333405e01a0d",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "9f00f791d96cfacd7157deb8fa1aa677a43e04e6",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "95e8bd1417bda513112df2f10660a66257cf53c5",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "154eaa18e22ad417a32a3e1b12ec2729c572512a",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "23e8c6cbea0599ca9599025c69bf119d5cbe6277",
   "android/app/src/main/java/com/havananice/cloud/NativeUrlPolicy.kt": "d8ffacb1219da2fca706db7f50b0c55d7db72531",
@@ -41,7 +42,7 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/UploadTransferPolicyTest.kt": "b94c676e2e3524d16ec4af02a317efc47c097ca9",
   "android/app/src/main/java/com/havananice/cloud/UploadTransferPolicy.kt": "072cf5861ab50bed457faa542565b4027176cec0",
   "android/.gitignore": "09e7fa09cf9a217f2b881764557ea6839dce4704",
-  "android/app/build.gradle": "77743ce65d9b77abf935d0d5c7c57c5d2dd60551",
+  "android/app/build.gradle": "03fb8f41b2da58c1e7bf43200eeb4c54859b1a22",
   "android/app/proguard-rules.pro": "b005845ea332ca7a30ac7beac3db4f280abefbe0",
   "android/app/src/main/AndroidManifest.xml": "7040d409c9ba2dcb89ae7f588794b352e988137c",
   "android/app/src/main/java/com/havananice/cloud/AppConfig.kt": "7628f18b37986943aa475227ce78b231f5885319",

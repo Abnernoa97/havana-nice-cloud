@@ -93,3 +93,16 @@ test('network repair preserves the previous verified digest and identity even wh
  assert.ok(store.includes(guard));
  assert.ok(store.indexOf(guard)<store.indexOf('NativePhotoFiles.writeVerified(root, source, bytes, sha)'));
 });
+
+test('verified web import satisfies only its own repair reservation in the receipt transaction',()=>{
+ const store=read(root+'NativePhotoStore.kt');
+ assert.match(store,/val reservation = repair \?: matchingRepair\(identity, bytes\)/);
+ assert.match(store,/if \(matches && reservation != null\) discardRepair\(reservation\)/);
+ assert.match(store,/if \(!canFit\(bytes, reservation\)\) return false/);
+ assert.match(store,/id=\? AND account_id=\? AND media_key=\? AND revision=\? AND kind=\? AND bytes=\?/);
+ const body=store.slice(store.indexOf('val file = NativePhotoFiles.writeVerified'),store.indexOf('fun readPilot'));
+ assert.ok(body.indexOf('db.beginTransaction()')<body.indexOf('writableDatabase.insertWithOnConflict'));
+ assert.ok(body.indexOf('writableDatabase.insertWithOnConflict')<body.indexOf('db.delete("photo_repairs"'));
+ assert.ok(body.indexOf('db.delete("photo_repairs"')<body.indexOf('db.setTransactionSuccessful()'));
+ assert.ok(body.indexOf('db.endTransaction()')<body.indexOf('prior?.let'));
+});
