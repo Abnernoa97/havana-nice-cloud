@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 
 GRADLE_VERSION="8.11.1"
 CMDLINE_TOOLS_VERSION="15859902"
-OUT_NAME="HAVANA-NICE-CLOUD-Media3-v1.1.19-debug.apk"
+OUT_NAME="HAVANA-NICE-CLOUD-Media3-v1.1.20-debug.apk"
 LOCAL_SDK="$ROOT_DIR/.android-sdk"
 
 if [[ -z "${ANDROID_SDK_ROOT:-}" && -n "${ANDROID_HOME:-}" ]]; then
@@ -103,7 +103,7 @@ printf 'sdk.dir=%s\n' "$SDK_ESCAPED" > "$ROOT_DIR/local.properties"
 echo
 echo "Compilando HAVANA NICE CLOUD Android + Media3..."
 set +e
-run_gradle --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee "$ROOT_DIR/media3-build.log"
+run_gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee "$ROOT_DIR/media3-build.log"
 BUILD_STATUS=${PIPESTATUS[0]}
 set -e
 

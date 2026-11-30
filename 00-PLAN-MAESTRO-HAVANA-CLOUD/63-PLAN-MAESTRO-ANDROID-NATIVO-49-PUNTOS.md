@@ -87,6 +87,7 @@ Fecha: 2026-11-29 (México). Rama única: main. Base: dea2bf63af52c966754f3f070c
 
 ## Registro de ejecución
 
-- A: código previo de recuperación en 1.1.18 y servidor 912; aún sin APK validada. Reintento #58 (intento 2) falló antes de ejecutar pasos. El primer paquete consolida protección de cola y progreso; pruebas físicas pendientes.
-- B–H: pendientes; no se implementan por adelantado mientras la puerta de compilación del paquete A esté bloqueada.
+- A: APK 1.1.19 compilada con éxito en #60 (intento 2), clave original verificada por hash; artefacto disponible, instalación y regresión física pendientes. Servidor 912 intacto.
+- B: candidato 1.1.20 parcial: puntos 9, 12 y 13 implementados (bloques adaptativos, límite por petición, sin reenvío ambiguo, progreso limitado). 10–11 pendientes: falta reserva de capacidad por cuenta antes de habilitar concurrencia. 14 requiere dispositivo físico. No se afirma mejora de velocidad medida ni se habilita paralelismo inseguro.
+- C–H: pendientes.
 - Auditoría de separación existente: la lista de hashes y algunas expresiones aún corresponden a una base anterior (MP3 exclusivo, sin Books); reconciliar por diff explícito y preservar protección de archivos no autorizados. No saltar ni desactivar pruebas para conseguir una compilación verde.

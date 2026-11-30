@@ -38,3 +38,14 @@ test('live progress is separate from confirmed durable bytes and cancel control 
  assert.match(banner,/\(status\.cancelable \?\? 0\) > 0/);
  assert.match(banner,/\(status\.skipped \?\? 0\) > 0/);
 });
+
+test('adaptive native chunks reconcile ambiguous failures and throttle visual progress',()=>{
+ const worker=read(root+'UploadWorker.kt');
+ assert.match(worker,/UploadTransferPolicy\.initialChunkSize\(item\.retryCount\)/);
+ assert.match(worker,/UploadTransferPolicy\.nextLength/);
+ assert.match(worker,/UploadTransferPolicy\.afterAcknowledgement/);
+ assert.match(worker,/\.callTimeout\(3, TimeUnit\.MINUTES\)/);
+ assert.match(worker,/\.retryOnConnectionFailure\(false\)/);
+ assert.match(worker,/lastProgressNotification < 500L/);
+ assert.match(read(root+'UriChunkRequestBody.kt'),/override fun isOneShot\(\): Boolean = true/);
+});

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.webkit.CookieManager
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
@@ -40,6 +41,13 @@ class UploadWorker(
         .retryOnConnectionFailure(true)
         .followRedirects(false)
         .build()
+
+    private val chunkClient = client.newBuilder()
+        .callTimeout(3, TimeUnit.MINUTES)
+        .retryOnConnectionFailure(false)
+        .build()
+
+    private var lastProgressNotification = 0L
 
     private data class ResumeStatus(
         val completedFile: JSONObject? = null,
@@ -156,15 +164,15 @@ class UploadWorker(
         }
 
         val uri = Uri.parse(item.uri)
-        val chunkSize = 8L * 1024L * 1024L
+        var chunkSize = UploadTransferPolicy.initialChunkSize(item.retryCount)
         var offset = item.uploadedBytes.coerceIn(0L, item.size)
         var uploadedFile: JSONObject? = null
 
         while (offset < item.size) {
             if (isStopped) throw CancellationException("Subida interrumpida.")
-            val length = minOf(chunkSize, item.size - offset)
+            val length = UploadTransferPolicy.nextLength(chunkSize, item.size - offset)
             val startOffset = offset
-            var lastNotification = 0L
+            val startedAt = SystemClock.elapsedRealtime()
 
             val requestBody = UriChunkRequestBody(
                 context = applicationContext,
@@ -176,11 +184,7 @@ class UploadWorker(
                 val absolute = (startOffset + bytesInsideChunk).coerceAtMost(item.size)
                 UploadStore.reportInFlight(item.id, absolute)
 
-                val now = System.currentTimeMillis()
-                if (now - lastNotification > 350L) {
-                    lastNotification = now
-                    notifyCurrentStatus()
-                }
+                notifyProgress()
             }
 
             val request = Request.Builder()
@@ -193,7 +197,7 @@ class UploadWorker(
                 )
                 .build()
 
-            client.newCall(request).execute().use { response ->
+            chunkClient.newCall(request).execute().use { response ->
                 if (response.code == 308) {
                     val range = response.header("Range")
                     val committed = range
@@ -216,7 +220,10 @@ class UploadWorker(
                         error = null,
                     )
                     UploadStore.update(applicationContext, item)
-                    notifyCurrentStatus()
+                    chunkSize = UploadTransferPolicy.afterAcknowledgement(
+                        chunkSize, SystemClock.elapsedRealtime() - startedAt, committed - startOffset, length,
+                    )
+                    notifyProgress()
                     return@use
                 }
 
@@ -431,6 +438,13 @@ class UploadWorker(
         } else {
             ForegroundInfo(AppConfig.NOTIFICATION_ID, notification)
         }
+    }
+
+    private fun notifyProgress() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastProgressNotification < 500L) return
+        lastProgressNotification = now
+        notifyCurrentStatus()
     }
 
     private fun notifyCurrentStatus(final: Boolean = false) {

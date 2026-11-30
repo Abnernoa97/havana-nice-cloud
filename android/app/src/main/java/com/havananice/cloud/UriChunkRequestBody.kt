@@ -23,6 +23,9 @@ class UriChunkRequestBody(
 
     override fun contentLength(): Long = length
 
+    // Ambiguous network failures must be reconciled with Drive before sending again.
+    override fun isOneShot(): Boolean = true
+
     override fun writeTo(sink: BufferedSink) {
         val descriptor = try {
             context.contentResolver.openFileDescriptor(uri, "r")
