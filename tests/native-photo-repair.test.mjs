@@ -416,3 +416,17 @@ test('single primary receipt reserves and verifies actual compressed body bytes'
  assert.match(worker,/resolver.resolve\(media,binding\)==compressed/);
  assert.match(play,/copy.file.length\(\) == copy.bodyBytes/);
 });
+
+test('gallery opens exact native offline receipt before legacy OPFS fallback, never a second player after uncertain launch',()=>{
+ const app=read('src/app/App.tsx'),port=read('src/features/offline/native-photo-port.ts'),
+ messages=read(root+'NativePhotoMessages.kt'),bridge=read(root+'NativeUploadBridge.kt');
+ assert.match(bridge,/supportsNativeCompressedOffline\(\): Boolean = activity.isTrustedNativePage\(\)/);
+ const gallery=app.slice(app.indexOf('async function openGalleryMedia'),app.indexOf('if (publicPage)'));
+ assert.match(gallery,/isVideo && noConnectionForVideo && offlinePrefs\?\.enabled/);
+ assert.ok(gallery.indexOf('port.openPreparedGalleryVideo')<gallery.indexOf('findPlayableOpfsVideo'));
+ assert.match(gallery,/if\(result==='opened'\) return;/);
+ assert.match(gallery,/if\(result==='unconfirmed'\) \{[\s\S]*?return;/);
+ assert.match(port,/send\(\{op:'original-play',selection\},120000\)/);
+ assert.match(messages,/check\(media\?\.kind==NativeOfflineFiles.Kind.VIDEO\)/);
+ assert.match(messages,/checkNotNull\(media\).storageId\(\)/);
+});

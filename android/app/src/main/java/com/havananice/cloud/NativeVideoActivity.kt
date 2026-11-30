@@ -122,7 +122,7 @@ class NativeVideoActivity : ComponentActivity() {
             val token = intent.getStringExtra(EXTRA_ORIGINAL_GRANT)
             val playlist = if (token != null) {
                 val grant = NativeOriginalPlayback.consume(token)
-                    ?: error("Copia local no autorizada. Vuelve a abrirla desde Perfil.")
+                    ?: error("Copia local no autorizada. Vuelve a abrir el video.")
                 check(NativeOriginalPlayback.allowed(this,grant))
                 originalGrant = grant
                 val copy = grant.copy

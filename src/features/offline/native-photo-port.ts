@@ -202,3 +202,24 @@ export async function inspectOriginals(selections:OriginalSelection[]):Promise<O
   }
   return null;
 }
+
+/** Gallery-only local-first open. Old APKs and PWA retain the previous route.
+ * A confirmed miss can fall back to existing OPFS. A timeout after launching
+ * must not start a second player. */
+export async function openPreparedGalleryVideo(selection:OriginalSelection):Promise<'opened'|'miss'|'unconfirmed'> {
+  if (!bridge() || blocked || selection.kind!=='video') return 'miss';
+  try {
+    const native=(window as Window & {HavanaNativeUploads?: {
+      supportsNativeCompressedOffline?:()=>boolean;
+    }}).HavanaNativeUploads;
+    if(native?.supportsNativeCompressedOffline?.()!==true) return 'miss';
+    const version=epoch;
+    for(let attempt=0;attempt<3 && !blocked && version===epoch;attempt++) {
+      const reply=await send({op:'original-play',selection},120000);
+      if (blocked || version!==epoch || !reply) return 'unconfirmed';
+      if (!reply.busy) return reply.ok?'opened':'miss';
+      await new Promise<void>(resolve=>setTimeout(resolve,150));
+    }
+    return 'miss';
+  } catch { return 'unconfirmed'; }
+}

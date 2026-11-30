@@ -3605,6 +3605,21 @@ export default function App() {
                   // web gallery viewer while offline; all other native paths
                   // and online playback retain their existing behavior.
                   const noConnectionForVideo = offlineMode || navigator.onLine === false;
+                  if (isVideo && noConnectionForVideo && offlinePrefs?.enabled &&
+                      window.HavanaNativeMedia?.isAvailable?.() && item.accountId && item.remoteId &&
+                      item.uploadedAt && !item.trashedAt && !item.driveTrashed) {
+                    const port=await import('../features/offline/native-photo-port');
+                    const result=await port.openPreparedGalleryVideo({
+                      kind:'video',accountId:item.accountId,key:item.key,remoteId:item.remoteId,
+                      name:item.name,size:item.size,mimeType:item.mimeType,uploadedAt:item.uploadedAt,
+                      driveModifiedAt:item.driveModifiedAt,sha256Checksum:item.sha256Checksum,
+                    });
+                    if(result==='opened') return;
+                    if(result==='unconfirmed') {
+                      setNativeVideoDiagnostic('No se confirmó la apertura del video sin conexión. Vuelve a tocarlo.');
+                      return;
+                    }
+                  }
                   const useOpfsWebViewer = isVideo && noConnectionForVideo &&
                     Boolean(window.HavanaNativeMedia?.isAvailable?.()) &&
                     Boolean(await findPlayableOpfsVideo(item.key));

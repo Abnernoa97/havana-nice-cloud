@@ -78,7 +78,13 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                 JSONObject().put("ok",true).put("items",items)
                             }
                             "original-play" -> {
-                                val token = NativeOriginalPlayback.authorize(activity,request.optString("copy"))
+                                val selection=request.optJSONObject("selection")
+                                val copyId=if(selection!=null) {
+                                    val media=NativeOriginalSelection.parseSelection(selection.toString())
+                                    check(media?.kind==NativeOfflineFiles.Kind.VIDEO)
+                                    checkNotNull(media).storageId()
+                                } else request.optString("copy")
+                                val token = NativeOriginalPlayback.authorize(activity,copyId)
                                 if (token == null) JSONObject().put("ok",false)
                                 else JSONObject().put("ok",true).put("playToken",token)
                             }
