@@ -16,12 +16,14 @@ import androidx.work.BackoffPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
 /** Bounded native repair of missing derived photos only.
@@ -52,7 +54,9 @@ class NativePhotoRepairWorker(context: Context, params: WorkerParameters) : Coro
     private fun wifiClient(): OkHttpClient {
         val network = wifiNetwork() ?: throw IOException("wifi_unavailable")
         return client.newBuilder().proxy(java.net.Proxy.NO_PROXY).socketFactory(network.socketFactory)
-            .dns { host -> network.getAllByName(host).toList() }.build()
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> = network.getAllByName(hostname).toList()
+            }).build()
     }
 
     private fun cookie(): String = CookieManager.getInstance().getCookie(AppConfig.BASE_URL)
