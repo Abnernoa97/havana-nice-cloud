@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 const text=readFileSync(new URL('../src/features/audio/mp3-upload.ts',import.meta.url),'utf8');
-const mod=await import('data:text/javascript;base64,'+
-  Buffer.from(stripTypeScriptTypes(text,{mode:'strip'})).toString('base64'));
+const catalog=readFileSync(new URL('../src/services/audio-catalog.ts',import.meta.url),'utf8');
+const moduleUrl=source=>'data:text/javascript;base64,'+
+  Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64');
+const mod=await import(moduleUrl(text.replaceAll("'../../services/audio-catalog'",JSON.stringify(moduleUrl(catalog)))));
 const {isAudioFile,formatAudioBytes,fetchAudioLibrary,uploadAudioFile,MAX_AUDIO_UPLOAD_BYTES,AUDIO_CHUNK_BYTES}=mod;
 const file=(name,type,content)=>Object.assign(new Blob([content],{type}),{name});
 const json=(body,status=200)=>new Response(JSON.stringify(body),{
@@ -170,4 +172,12 @@ test('M4A accepts native and browser MIME aliases, keeps 3 GB limit and uploads 
   assert.equal(item.mimeType,'audio/mp4');
   assert.equal(JSON.parse(calls[0].opts.body).name,'recording.m4a');
   assert.equal(await calls[1].opts.body.text(),'123');
+});
+
+test('upload compatibility export and offline consumers reuse the shared catalog reader',async()=>{
+  const shared=await import(moduleUrl(catalog));
+  assert.equal(fetchAudioLibrary,shared.fetchAudioLibrary);
+  const profile=readFileSync(new URL('../src/features/offline/NativeOriginalPanel.tsx',import.meta.url),'utf8');
+  assert.match(profile,/from '\.\.\/\.\.\/services\/audio-catalog'/);
+  assert.doesNotMatch(profile,/from '\.\.\/audio\//);
 });

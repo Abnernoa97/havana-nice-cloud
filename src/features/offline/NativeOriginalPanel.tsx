@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useState} from 'react';
 import type {MediaRecord} from '../../services/media-types';
 import {formatFileSize} from '../../services/media-utilities';
-import {fetchAudioLibrary, type AudioItem} from '../audio/mp3-upload';
+import {fetchAudioLibrary, type AudioItem} from '../../services/audio-catalog';
 import {readOriginalUsage, configureOriginal, queueOriginal, originalStatus, cancelOriginal,
   ORIGINAL_QUOTAS, ORIGINAL_HOURS, type OriginalKind, type OriginalSelection,
   type OriginalUsage, type OriginalJob} from './native-photo-port';
@@ -35,10 +35,15 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
   useEffect(() => {
     let current = true;
     setUsage(null);
-    void readOriginalUsage(kind).then(value => {
-      if (current && value) { setSupported(true); setUsage(value); }
-    });
-    void originalStatus().then(value => { if (current && value) setJob(value); });
+    // The native dispatcher is single-flight. A concurrent status request
+    // would be rejected while reading usage; await each response in order.
+    void (async () => {
+      const value = await readOriginalUsage(kind);
+      if (!current) return;
+      if (value) { setSupported(true); setUsage(value); }
+      const status = await originalStatus();
+      if (current && status) setJob(status);
+    })();
     return () => { current = false; };
   },[kind]);
   const jobId = job?.job;

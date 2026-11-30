@@ -1,17 +1,7 @@
 /** AUDIO-only browser upload. Shares Drive's resumable protocol but never uses gallery state. */
-export interface AudioItem {
-  key: string;
-  remoteId?: string;
-  name: string;
-  size: number;
-  mimeType: string;
-  uploadedAt: string;
-  accountId?: string;
-  accountEmail?: string;
-  sha256Checksum?: string | null;
-  trashedAt?: string | null;
-  folderKey?: string | null;
-}
+import type { AudioItem } from '../../services/audio-catalog';
+export type { AudioItem } from '../../services/audio-catalog';
+export { fetchAudioLibrary } from '../../services/audio-catalog';
 /** Explicit AUDIO-only limit: 3 decimal GB per audio file, not a shared gallery quota. */
 export const MAX_AUDIO_UPLOAD_BYTES = 3_000_000_000;
 export const AUDIO_CHUNK_BYTES = 8 * 1024 * 1024;
@@ -33,16 +23,6 @@ export function formatAudioBytes(bytes: number): string {
   if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
   if (bytes < 1_000_000_000) return (bytes / 1048576).toFixed(1) + ' MB';
   return (bytes / 1_000_000_000).toFixed(2) + ' GB';
-}
-export async function fetchAudioLibrary(request: typeof fetch = fetch): Promise<AudioItem[]> {
-  const response = await request('/api/audio', {
-    credentials: 'same-origin',
-    cache: 'no-store',
-  });
-  if (!response.ok) throw new Error('No se pudo cargar la biblioteca de audio.');
-  const data = await response.json() as { items?: AudioItem[] };
-  if (!Array.isArray(data.items)) throw new Error('La biblioteca respondió con datos inválidos.');
-  return data.items;
 }
 export async function uploadAudioFile(
   file: File,
