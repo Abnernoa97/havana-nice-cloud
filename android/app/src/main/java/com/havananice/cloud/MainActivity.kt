@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
     @Volatile private var trustedPage = false
     private var rendererAvailable = false
     private var lastRendererRecovery = -60_001L
-    private val originalReconnect = NativeOriginalReconnect(this)
+    private var originalReconnect: NativeOriginalReconnect? = null
 
     fun isTrustedNativePage(): Boolean = trustedPage
     private var pendingFolderKey: String? = null
@@ -293,7 +293,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        originalReconnect.start()
+        // Activity base context is attached only AFTER construction. Optional
+        // offline maintenance must never prevent the primary UI from opening.
+        runCatching {
+            val reconnect = originalReconnect ?: NativeOriginalReconnect(applicationContext).also {
+                originalReconnect = it
+            }
+            reconnect.start()
+        }.onFailure { VideoDiagnostics.recordThrowable(this, "original_reconnect_start_failure", it) }
     }
 
     override fun onResume() {
@@ -318,7 +325,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        originalReconnect.stop()
+        originalReconnect?.stop()
         CookieManager.getInstance().flush()
         super.onStop()
     }

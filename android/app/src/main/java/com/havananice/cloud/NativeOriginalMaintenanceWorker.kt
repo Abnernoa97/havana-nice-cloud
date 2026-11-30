@@ -87,7 +87,7 @@ internal class NativeOriginalReconnect(context: Context) {
                 }
                 if (last == network) return
                 last = network
-                NativeOriginalMaintenance.reconnect(app)
+                runCatching { NativeOriginalMaintenance.reconnect(app) }
             }
         }
         override fun onLost(network: Network) {

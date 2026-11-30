@@ -290,8 +290,8 @@ test('original maintenance revokes only a committed snapshot after definitive ca
  assert.match(maintenance,/PeriodicWorkRequestBuilder<NativeOriginalMaintenanceWorker>\(1,TimeUnit\.HOURS\)/);
  assert.match(maintenance,/registerDefaultNetworkCallback\(callback\)/);
  assert.match(maintenance,/unregisterNetworkCallback\(callback\)/);
- assert.match(main,/originalReconnect\.start\(\)/);
- assert.match(main,/originalReconnect\.stop\(\)/);
+ assert.match(main,/reconnect\.start\(\)/);
+ assert.match(main,/originalReconnect\?\.stop\(\)/);
  assert.match(download,/NativeOriginalMaintenance\.ensure\(context\)/);
  assert.doesNotMatch(maintenance,/\/content|writeReserved|deleteRecursively/);
 });
@@ -361,4 +361,15 @@ test('real SQLite migration preserves photo inventory and enforces original poli
      assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
    }finally{db.close();}
  }
+});
+
+test('optional reconnect observer never accesses Activity context during construction',()=>{
+ const main=read(root+'MainActivity.kt'),maintenance=read(root+'NativeOriginalMaintenanceWorker.kt');
+ const before=main.slice(0,main.indexOf('override fun onCreate('));
+ assert.match(before,/private var originalReconnect: NativeOriginalReconnect\? = null/);
+ assert.doesNotMatch(before,/NativeOriginalReconnect\s*\(/);
+ const start=main.slice(main.indexOf('override fun onStart()'),main.indexOf('override fun onResume()'));
+ assert.match(start,/super\.onStart\(\)[\s\S]*runCatching \{[\s\S]*NativeOriginalReconnect\(applicationContext\)/);
+ assert.match(start,/onFailure \{ VideoDiagnostics\.recordThrowable/);
+ assert.match(maintenance,/runCatching \{ NativeOriginalMaintenance\.reconnect\(app\) \}/);
 });

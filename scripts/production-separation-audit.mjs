@@ -41,7 +41,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // H phase 6: session-bound receipt and single-use local playback grant.
 // H phase 7: bounded original maintenance and fresh-catalog reconciliation.
 const expected={
-  "android/app/src/main/java/com/havananice/cloud/NativeOriginalMaintenanceWorker.kt": "d5397f8ec0f397d6405aa283ee7c902344793ee0",
+  "android/app/src/main/java/com/havananice/cloud/NativeOriginalMaintenanceWorker.kt": "ee064ddf9cc25d7bc88485efec7b937dc7c2695b",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalAuthorization.kt": "98bbb138af6c8e43c568e701af8606ca1301d036",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalPlayback.kt": "a9f9368277de984aa550f3c5f8af3f42f2e0924f",
   "android/app/src/main/java/com/havananice/cloud/NativeOfflineNetwork.kt": "879ca102a21b7d7c7bc18da6affcab14d134df23",
@@ -66,11 +66,11 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/UploadTransferPolicyTest.kt": "b94c676e2e3524d16ec4af02a317efc47c097ca9",
   "android/app/src/main/java/com/havananice/cloud/UploadTransferPolicy.kt": "072cf5861ab50bed457faa542565b4027176cec0",
   "android/.gitignore": "09e7fa09cf9a217f2b881764557ea6839dce4704",
-  "android/app/build.gradle": "5c76447657b8b122dcab7c28075e0400c5eab346",
+  "android/app/build.gradle": "05232f8fa2486578a7ecf96e2cbf33822b3c3ca9",
   "android/app/proguard-rules.pro": "b005845ea332ca7a30ac7beac3db4f280abefbe0",
   "android/app/src/main/AndroidManifest.xml": "7040d409c9ba2dcb89ae7f588794b352e988137c",
   "android/app/src/main/java/com/havananice/cloud/AppConfig.kt": "7628f18b37986943aa475227ce78b231f5885319",
-  "android/app/src/main/java/com/havananice/cloud/MainActivity.kt": "5554e666457e8f61dc6aca06aaca11457e7d02fa",
+  "android/app/src/main/java/com/havananice/cloud/MainActivity.kt": "565c7156e0e05c337726ff1d4717c586347b30f8",
   "android/app/src/main/java/com/havananice/cloud/NativeDiagnosticsBridge.kt": "f5a0bc1fa90b7c6ea93bbca8568c3edc59d98c58",
   "android/app/src/main/java/com/havananice/cloud/NativeDownloadBridge.kt": "03c5f477716df721a678323abc1bc2d47719e310",
   "android/app/src/main/java/com/havananice/cloud/NativeMediaBridge.kt": "ddfa0dc710e571731d24d07599b3c28378cf4827",
