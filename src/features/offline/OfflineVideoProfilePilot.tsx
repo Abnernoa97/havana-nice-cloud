@@ -19,7 +19,9 @@ type Task = 'compress' | 'upload' | 'download' | null;
  * Independent secondary video library. One foreground batch at a time:
  * primary originals, gallery organization and Smart Offline Sync stay intact.
  */
-export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: MediaRecord[] }) {
+export default function OfflineVideoProfilePilot({ mediaItems, unifiedVideo=false, syncBusy=false }: {
+  mediaItems: MediaRecord[]; unifiedVideo?:boolean; syncBusy?:boolean;
+}) {
   const [linked, setLinked] = useState(false);
   const [account, setAccount] = useState('');
   const [queue, setQueue] = useState<QueuedOpfsVideo[]>([]);
@@ -84,7 +86,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
 
   async function compressBatch() {
     // The device can only run one foreground video task at a time.
-    if (task || controller.current || !linked || !remoteReady ||
+    if (syncBusy || task || controller.current || !linked || !remoteReady ||
         !canCompressVideo() || !isOpfsAvailable()) return;
     if (!eligibleNext.length) {
       setStage('No quedan videos compatibles por comprimir en este dispositivo.');
@@ -136,7 +138,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
    * Only foreground, while the profile is open and internet is available.
    */
   async function sendPendingToSecondary(work: QueuedOpfsVideo[]) {
-    if (controller.current || !linked || !remoteReady || !navigator.onLine || !work.length) return;
+    if (syncBusy || controller.current || !linked || !remoteReady || !navigator.onLine || !work.length) return;
     const abort = new AbortController();
     controller.current = abort;
     setTask('upload'); setProgress(0); setError('');
@@ -172,14 +174,14 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
   // interruption. React StrictMode and repeated renders cannot start two
   // concurrent transfers; retry on a new online/focus event or new queue.
   useEffect(() => {
-    if (!linked || !remoteReady || task !== null || controller.current ||
+    if (syncBusy || !linked || !remoteReady || task !== null || controller.current ||
         !navigator.onLine || !pending.length) return;
     const signature = uploadRetryCycle + ':' +
       pending.map(item => item.sourceKey).sort().join('|');
     if (automaticUploadAttempt.current === signature) return;
     automaticUploadAttempt.current = signature;
     void sendPendingToSecondary([...pending]);
-  }, [linked, remoteReady, task, queue, remote, uploadRetryCycle]);
+  }, [linked, remoteReady, task, queue, remote, uploadRetryCycle, syncBusy]);
 
   useEffect(() => {
     const retry = () => {
@@ -202,7 +204,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
    * offline on this phone, one at a time with storage limits enforced.
    */
   async function syncOfflineDevice() {
-    if (task || controller.current || !linked || !remoteReady ||
+    if (unifiedVideo || syncBusy || task || controller.current || !linked || !remoteReady ||
         !isOpfsAvailable() || !missingOffline.length) return;
     const work = [...missingOffline];
     const abort = new AbortController();
@@ -237,13 +239,13 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     }
   }
 
-  return <section className="hnOfflineVideoPilot" aria-label="Videos offline OPFS">
-    <strong>Videos offline · OPFS</strong>
+  const content=<section className="hnOfflineVideoPilot" aria-label={unifiedVideo?'Preparación de videos comprimidos':'Videos offline OPFS'}>
+    <strong>{unifiedVideo?'Compresión para TV Sony':'Videos offline · OPFS'}</strong>
     <div><small>{videos.length.toLocaleString('es-MX')} videos de HAVANA CLOUD</small></div>
     <div className="hnOfflineVideoAccount">
       <strong>Almacenamiento de videos comprimidos</strong>
       <div><small>Google Drive secundario · cuenta independiente</small></div>
-      <div><small>{linked ? 'Cuenta OPFS vinculada: ' + account : 'Cuenta OPFS pendiente de vincular.'}</small></div>
+      <div><small>{linked ? 'Cuenta vinculada: ' + account : 'Cuenta secundaria pendiente de vincular.'}</small></div>
       {!linked && <button type="button" className="secondary" onClick={() => window.location.assign('/api/opfs/google/start')}>VINCULAR GOOGLE DRIVE PARA OPFS</button>}
     </div>
     <SecondaryDriveQuotaPanel
@@ -253,7 +255,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       quotaError={quotaError}
       onRefresh={() => { void refreshQuota(); }}
     />
-    <div><small>En Google Drive secundario: {remote.length} · Disponibles offline en este teléfono: {playableKeys.size} · Por descargar: {missingOffline.length}</small></div>
+    <div><small>En Google Drive secundario: {remote.length}{!unifiedVideo && (' · Disponibles offline en este teléfono: '+playableKeys.size+' · Por descargar: '+missingOffline.length)}</small></div>
     <div><small>Envíos automáticos pendientes: {pending.length} · Copias OPFS locales: {queue.length}</small></div>
     <div><small>Por comprimir: {eligibleNext.length}{skippedNow.length ? ' · ' + skippedNow.length + ' omitidos sin ahorro con esta calidad' : ''}{unsupportedNext ? ' · ' + unsupportedNext + ' sin tamaño válido' : ''}</small></div>
     <div className="hnOfflineActions">
@@ -265,14 +267,14 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
       <label>Videos por lote: <select disabled={task !== null} value={batchSize} onChange={event => setBatchSize(Number(event.target.value))}>
         <option value={1}>1</option><option value={3}>3</option><option value={10}>10</option>
       </select></label>
-      <button type="button" disabled={task !== null || !linked || !remoteReady || !isOpfsAvailable() || !canCompressVideo() || !eligibleNext.length} onClick={() => { void compressBatch(); }}>
+      <button type="button" disabled={syncBusy || task !== null || !linked || !remoteReady || !isOpfsAvailable() || !canCompressVideo() || !eligibleNext.length} onClick={() => { void compressBatch(); }}>
         COMPRIMIR VIDEOS
       </button>
-      <button type="button" className="hnOpfsDeviceSync"
+      {!unifiedVideo && <button type="button" className="hnOpfsDeviceSync"
         disabled={task !== null || !linked || !remoteReady || !isOpfsAvailable() || !missingOffline.length}
         onClick={() => { void syncOfflineDevice(); }}>
         SINCRONIZAR OFFLINE EN ESTE TELÉFONO ({missingOffline.length})
-      </button>
+      </button>}
       {task && <button type="button" onClick={() => controller.current?.abort()}>PAUSAR</button>}
     </div>
     {!remoteReady && <div><small>Esperando verificar el inventario del Drive secundario. Actualiza con conexión para activar compresión.</small><button type="button" disabled={task !== null} onClick={() => { void refresh(); }}>REINTENTAR CONEXIÓN</button></div>}
@@ -283,4 +285,7 @@ export default function OfflineVideoProfilePilot({ mediaItems }: { mediaItems: M
     {error && <div><small role="alert">{error}</small></div>}
 
   </section>;
+  return unifiedVideo
+    ? <details className="hnOfflineVideoPilot"><summary>Preparación de videos comprimidos</summary>{content}</details>
+    : content;
 }

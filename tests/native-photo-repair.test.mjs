@@ -494,3 +494,20 @@ test('video sync recovers after confirmed clear with fresh native authorization,
  assert.match(app,/if \(browserWifi\) queueOfflinePhotoSync\(true\);\s*else if \(nativeWifi\) queueOfflinePhotoSync\(true,true\);/);
  assert.match(flow,/if\(context.nativeVideoOnly\) \{[\s\S]*?await context.syncVideoCopies\?\.\(controller.signal\);\s+return;/);
 });
+
+test('Android unified video profile shows one general sync and no per-video selection or parallel OPFS download',()=>{
+ const profile=read('src/features/offline/OfflineProfileSection.tsx'),panel=read('src/features/offline/NativeOriginalPanel.tsx'),
+ opfs=read('src/features/offline/OfflineVideoProfilePilot.tsx');
+ assert.match(profile,/supportsNativeCompressedOffline\?\.\(\)===true/);
+ assert.match(profile,/onClick=\{onSync\}[\s\S]*?SINCRONIZAR FOTOS Y VIDEOS/);
+ assert.match(profile,/unifiedVideo && <Suspense fallback=\{null\}>/);
+ assert.match(profile,/nativeQuota !== null && !unifiedVideo/);
+ assert.match(panel,/const compactVideo=unifiedVideo && kind==='video'/);
+ assert.match(panel,/compactVideo \? \[\] : kind === 'video' \? mediaItems : audio/);
+ assert.match(panel,/if\(compactVideo\) return; \/\/ No catalog\/list polling/);
+ assert.match(panel,/\{compactVideo \? <small>[\s\S]*? : <>[\s\S]*?visible.map/);
+ assert.match(opfs,/if \(unifiedVideo \|\| syncBusy \|\| task/);
+ assert.match(opfs,/\{!unifiedVideo && <button type="button" className="hnOpfsDeviceSync"/);
+ assert.match(opfs,/await runCompressUploadBatch\(/);
+ assert.match(opfs,/await runPendingAutoUploadBatch\(/);
+});

@@ -33,6 +33,16 @@ export default function OfflineProfileSection({
   const [quotaBusy, setQuotaBusy] = useState(false);
   const [quotaNote, setQuotaNote] = useState('');
   const enabled = offlinePrefs?.enabled === true;
+  // Match the native motor's own feature gate. Older APKs and PWA keep
+  // their previous controls, without silently losing a working download path.
+  const unifiedVideo = (() => {
+    try {
+      const bridge=(window as Window & {HavanaNativeUploads?: {
+        supportsNativeCompressedOffline?:()=>boolean;
+      }}).HavanaNativeUploads;
+      return bridge?.supportsNativeCompressedOffline?.()===true;
+    } catch { return false; }
+  })();
   useEffect(() => {
     let current = true;
     setNativeUsage(null);
@@ -77,7 +87,7 @@ export default function OfflineProfileSection({
                     <div className="hnOfflineHeading">
                       <div>
                         <strong>Smart Offline Sync</strong>
-                        <small>Prepara miniaturas y fotos optimizadas para verlas sin internet.</small>
+                        <small>{unifiedVideo?'Prepara miniaturas, fotos y videos comprimidos para verlos sin internet.':'Prepara miniaturas y fotos optimizadas para verlas sin internet.'}</small>
                       </div>
                       <span className="hnOfflinePill">{offlinePrefs?.enabled ? 'ACTIVO' : 'DESACTIVADO'}</span>
                     </div>
@@ -145,6 +155,9 @@ export default function OfflineProfileSection({
                           />
                           <span>Sincronizar automáticamente cuando se detecte Wi-Fi y la aplicación esté abierta</span>
                         </label>
+                        {unifiedVideo && <Suspense fallback={null}>
+                          <NativeOriginalPanel mediaItems={mediaItems} unifiedVideo syncBusy={Boolean(offlineSyncDetail)} />
+                        </Suspense>}
                         {offlineSyncDetail && (
                           <div className="hnOfflineRunning" role="status">
                             <span>{offlineSyncDetail.kind}</span>
@@ -160,7 +173,7 @@ export default function OfflineProfileSection({
                             disabled={Boolean(offlineSyncDetail)}
                             onClick={onSync}
                           >
-                            {offlineSyncDetail ? 'SINCRONIZANDO…' : 'SINCRONIZAR AHORA'}
+                            {offlineSyncDetail ? 'SINCRONIZANDO…' : unifiedVideo ? 'SINCRONIZAR FOTOS Y VIDEOS' : 'SINCRONIZAR AHORA'}
                           </button>
                           {offlineSyncDetail && (
                             <button type="button" className="secondary" onClick={onPause}>PAUSAR</button>
@@ -176,14 +189,14 @@ export default function OfflineProfileSection({
                         {offlinePrefs?.enabled ? 'DESACTIVAR Y BORRAR COPIAS' : 'ACTIVAR BIBLIOTECA OFFLINE'}
                       </button>
                     </div>
-                    {offlinePrefs?.enabled && nativeQuota !== null && <Suspense fallback={null}>
+                    {offlinePrefs?.enabled && nativeQuota !== null && !unifiedVideo && <Suspense fallback={null}>
                       <NativeOriginalPanel mediaItems={mediaItems} />
                     </Suspense>}
                     {offlinePrefs?.enabled && <Suspense fallback={null}>
                       <OfflineRetentionAuditPanel mediaItems={mediaItems} />
                     </Suspense>}
                     <Suspense fallback={<div className="hnOfflineVideoPilot" role="status">Cargando herramientas de video offline…</div>}>
-                      <OfflineVideoProfilePilot mediaItems={mediaItems} />
+                      <OfflineVideoProfilePilot mediaItems={mediaItems} unifiedVideo={unifiedVideo} syncBusy={Boolean(offlineSyncDetail)} />
                     </Suspense>
                     {offlineNote && <p className="hnOfflineNote" role="status">{offlineNote}</p>}
                   </div>

@@ -23,7 +23,9 @@ function selection(kind: OriginalKind, item: MediaRecord | AudioItem): OriginalS
 
 /** Android capability-gated controls within the existing offline profile.
  * No new cache/credentials, no bulk download, no changes to online playback. */
-export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaRecord[]}) {
+export default function NativeOriginalPanel({mediaItems, unifiedVideo=false, syncBusy=false}: {
+  mediaItems: MediaRecord[]; unifiedVideo?:boolean; syncBusy?:boolean;
+}) {
   const [kind,setKind] = useState<OriginalKind>('video');
   const [usage,setUsage] = useState<OriginalUsage|null>(null);
   const [supported,setSupported] = useState(false);
@@ -35,7 +37,9 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
   const [job,setJob] = useState<OriginalJob|null>(null);
   const [busy,setBusy] = useState(false);
   const [note,setNote] = useState('');
+  const compactVideo=unifiedVideo && kind==='video';
   useEffect(() => {
+    if(syncBusy) return;
     let current = true;
     setUsage(null);
     setSaved([]);
@@ -45,6 +49,7 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
       const value = await readOriginalUsage(kind);
       if (!current) return;
       if (value) { setSupported(true); setUsage(value); }
+      if(compactVideo) return; // No catalog/list polling in the video summary.
       const status = await originalStatus();
       if (current && status) setJob(status);
       if (!current || !value) return;
@@ -52,11 +57,11 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
       if (current && copies) setSaved(copies);
     })();
     return () => { current = false; };
-  },[kind]);
+  },[kind,compactVideo,syncBusy]);
   const jobId = job?.job;
   const isRunning = running(job);
   useEffect(() => {
-    if (!isRunning || !jobId) return;
+    if (compactVideo || syncBusy || !isRunning || !jobId) return;
     let current = true;
     let reading = false;
     const timer = setInterval(async () => {
@@ -77,17 +82,17 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
       } finally { reading = false; }
     },3000);
     return () => { current = false; clearInterval(timer); };
-  },[jobId,isRunning,kind]);
-  const choices = useMemo(() => (kind === 'video' ? mediaItems : audio)
+  },[jobId,isRunning,kind,compactVideo,syncBusy]);
+  const choices = useMemo(() => (compactVideo ? [] : kind === 'video' ? mediaItems : audio)
     .map(item => selection(kind,item)).filter((item): item is OriginalSelection => item !== null)
-    .filter(item => item.name.toLowerCase().includes(query.trim().toLowerCase())),[kind,mediaItems,audio,query]);
+    .filter(item => item.name.toLowerCase().includes(query.trim().toLowerCase())),[kind,mediaItems,audio,query,compactVideo]);
   const pageCount=Math.max(1,Math.ceil(choices.length/20));
   const currentPage=Math.min(page,pageCount-1);
   const visible=useMemo(()=>choices.slice(currentPage*20,currentPage*20+20),[choices,currentPage]);
   useEffect(()=>{
     let current=true;
     setInspection(null);
-    if (busy || isRunning || !visible.length || usage?.inventoryVersion!==2) return;
+    if (compactVideo || syncBusy || busy || isRunning || !visible.length || usage?.inventoryVersion!==2) return;
     let timer:ReturnType<typeof setTimeout>;
     let attempts=0;
     const refresh=async()=>{
@@ -98,7 +103,7 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
     };
     timer=setTimeout(refresh,350);
     return ()=>{current=false;clearTimeout(timer);};
-  },[visible,busy,isRunning,saved,job?.state,usage?.inventoryVersion]);
+  },[visible,busy,isRunning,saved,job?.state,usage?.inventoryVersion,compactVideo,syncBusy]);
   const inspected=inspection?.choices===visible?inspection.rows:null;
   async function act(task: () => Promise<void>) {
     if (busy) return;
@@ -108,32 +113,33 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
     finally { setBusy(false); }
   }
   function chooseKind(next: OriginalKind) {
-    if (busy || next === kind) return;
+    if (busy || syncBusy || next === kind) return;
     setKind(next); setQuery(''); setPage(0); setInspection(null); setNote('');
     if (next === 'audio') void act(async () => { setAudio(await fetchAudioLibrary()); });
   }
   if (!supported) return null;
   return <section className="hnOfflineVideoPilot" aria-label="Originales offline Android">
-    <strong>Originales offline · Android</strong>
+    <strong>{unifiedVideo?'Multimedia sin conexión':'Originales offline · Android'}</strong>
     <div className="hnOfflineActions">
-      <button type="button" className="secondary" aria-pressed={kind === 'video'} disabled={busy} onClick={() => chooseKind('video')}>VIDEO</button>
-      <button type="button" className="secondary" aria-pressed={kind === 'audio'} disabled={busy} onClick={() => chooseKind('audio')}>AUDIO</button>
+      <button type="button" className="secondary" aria-pressed={kind === 'video'} disabled={busy || syncBusy} onClick={() => chooseKind('video')}>VIDEO</button>
+      <button type="button" className="secondary" aria-pressed={kind === 'audio'} disabled={busy || syncBusy} onClick={() => chooseKind('audio')}>AUDIO</button>
     </div>
     {usage && <>
       <label className="hnOfflineField"><span>Límite de almacenamiento</span>
-        <select value={usage.quota} disabled={busy || isRunning} onChange={event => {
+        <select value={usage.quota} disabled={busy || syncBusy || (!compactVideo && isRunning)} onChange={event => {
           const quota = Number(event.currentTarget.value);
           void act(async () => setUsage(await configureOriginal(kind,quota,usage.hours)));
         }}>{ORIGINAL_QUOTAS.map(bytes => <option key={bytes} value={bytes}>{formatFileSize(bytes)}</option>)}</select>
       </label>
-      <label className="hnOfflineField"><span>Retención de nuevas copias</span>
+      {!compactVideo && <label className="hnOfflineField"><span>Retención de nuevas copias</span>
         <select value={usage.hours} disabled={busy || isRunning} onChange={event => {
           const hours = Number(event.currentTarget.value);
           void act(async () => setUsage(await configureOriginal(kind,usage.quota,hours)));
         }}>{ORIGINAL_HOURS.map(hours => <option key={hours} value={hours}>{hours} horas</option>)}</select>
-      </label>
+      </label>}
       <small>Espacio físico: {formatFileSize(usage.used)} · {formatFileSize(usage.reserved)} reservados</small>
     </>}
+    {compactVideo ? <small>{mediaItems.filter(item=>item.mimeType.startsWith('video/') && !item.trashedAt && !item.driveTrashed).length.toLocaleString('es-MX')} videos en la biblioteca · sincronización de copias comprimidas desde el botón general.</small> : <>
     {job && <p className="hnOfflineNote" role="status">{labels[job.state] || 'Estado no confirmado'}</p>}
     <div className="hnOfflineActions">
       <button type="button" className="secondary" disabled={busy} onClick={() => void act(async () => {
@@ -183,6 +189,7 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
       <button type="button" className="secondary" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>ANTERIOR</button>
       <button type="button" className="secondary" disabled={currentPage+1===pageCount} onClick={()=>setPage(currentPage+1)}>SIGUIENTE</button>
     </div>}
+    </>}
     {note && <p className="hnOfflineNote" role="status">{note}</p>}
   </section>;
 }
