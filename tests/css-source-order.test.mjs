@@ -594,8 +594,8 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
   },
   {
     "path": "src/styles/gallery/unified-library.css",
-    "before": "  margin: 0 0 10px;\n  border-color: #202020;\n  background: #0a0a0a",
-    "after": "  margin: 0 0 8px"
+    "before": ".minimalCloud .nativeUploadBar {\n  margin: 0 0 10px;\n  border-color: #202020;\n  background: #0a0a0a;\n}",
+    "after": ".minimalCloud .nativeUploadBar {\n  margin: 0 0 8px;\n}"
   },
   {
     "path": "src/styles/base/editorial-palette.css",
