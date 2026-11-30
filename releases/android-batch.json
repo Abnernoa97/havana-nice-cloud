@@ -2,10 +2,10 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.27",
-  "versionCode": 29,
-  "buildRun": 46464564728,
-  "qualityRun": 46464564732,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.27-debug",
-  "notes": "Cumulative H candidate: selected original video and MP3/M4A offline, independent quotas, verified private copies, session-bound playback, revocable transfers, retention 24/48/72 h and reconnect maintenance. Build 88 and QA 912 passed exact commit 116bae4; original signer verified. Worker 962 active with identical bindings/runtime; rollback 952. Preserve 1.1.26. Device tests and remaining B/G validation pending."
+  "version": "1.1.28",
+  "versionCode": 30,
+  "buildRun": 46466312072,
+  "qualityRun": 46466312160,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.28-debug",
+  "notes": "Startup recovery: initialize optional reconnect observer only after Activity context attachment. Build 89 and QA 913 passed; original signing certificate verified. Keep SQLite v8 and existing app data. Worker 962 unchanged. Physical startup verification pending. 1.1.26 backup retained in build 80 artifact 15357909695 until 2026-12-14; 1.1.27 had reported startup failure."
 }
