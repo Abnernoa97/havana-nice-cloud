@@ -182,7 +182,7 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
     {pageCount>1 && <div className="hnOfflineActions">
       <button type="button" className="secondary" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>ANTERIOR</button>
       <button type="button" className="secondary" disabled={currentPage+1===pageCount} onClick={()=>setPage(currentPage+1)}>SIGUIENTE</button>
-    </div>
+    </div>}
     {note && <p className="hnOfflineNote" role="status">{note}</p>}
   </section>;
 }
