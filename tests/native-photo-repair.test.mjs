@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('native photo repair uses one durable queue, non-destructive upgrade, and bounded Wi-Fi work',()=>{
  const store=read(root+'NativePhotoStore.kt'),worker=read(root+'NativePhotoRepairWorker.kt');
  assert.match(store,/if \(oldVersion == 1\) createRepairQueue\(db\)/);
- assert.match(store,/require\(oldVersion in 1\.\.3 && newVersion == 4\)/);
+ assert.match(store,/require\(oldVersion in 1\.\.4 && newVersion == 5\)/);
  assert.match(store,/createRepairPolicy\(db\)/);
  assert.doesNotMatch(store,/DROP TABLE|deleteRecursively/);
  assert.match(store,/if \(count >= 32\) return 0/);
@@ -165,4 +165,20 @@ test('native usage snapshot and capacity gate share physical and reserved counte
  assert.match(port,/attempt < 3 && !blocked/);
  assert.match(ui,/nativeUsage\.used > nativeUsage\.quota/);
  assert.match(ui,/formatFileSize\(nativeUsage\.reserved\)/);
+});
+
+test('original receipts extend the existing database without weakening photo rules',()=>{
+ const store=read(root+'NativePhotoStore.kt'),policy=read(root+'NativeOriginalMedia.kt');
+ assert.match(store,/DB_NAME, null, 5\)/);
+ assert.match(store,/if \(oldVersion <= 3\) addPhotoQuota\(db\)/);
+ const schema=store.slice(store.indexOf('private fun createOriginalInventory'),store.indexOf('override fun onUpgrade'));
+ assert.match(schema,/CREATE TABLE original_copies/);
+ assert.match(schema,/CHECK\(kind IN \('video','audio'\)\)/);
+ assert.match(schema,/CHECK\(source_sha256 IS NULL OR source_sha256=sha256\)/);
+ assert.match(schema,/bytes<=3000000000/);
+ assert.doesNotMatch(schema,/DROP TABLE|DELETE FROM|ALTER TABLE photo_copies/);
+ assert.match(policy,/NativeAudioPolicy\.canonicalMime\(name, bytes, mime\)/);
+ assert.match(policy,/NativeOfflineFiles\.Kind\.PHOTO -> return null/);
+ assert.match(policy,/kind\.name, accountId, mediaKey, remoteId, revision, mime/);
+ assert.doesNotMatch(policy,/CookieManager|https?:\/\/|File\(/);
 });

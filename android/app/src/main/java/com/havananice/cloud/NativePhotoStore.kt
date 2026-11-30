@@ -14,7 +14,7 @@ import java.io.InputStream
  * Never reads or deletes WebView Cache Storage, IDB, or Media3.
  */
 internal class NativePhotoStore private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 4) {
+    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 5) {
     private val root = File(context.applicationContext.filesDir, "hn_native_photo_copies_v1")
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -36,6 +36,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         createRepairQueue(db)
         createRepairPolicy(db)
         addPhotoQuota(db)
+        createOriginalInventory(db)
     }
 
     private fun createRepairQueue(db: SQLiteDatabase) {
@@ -64,13 +65,40 @@ internal class NativePhotoStore private constructor(context: Context) :
         db.execSQL("ALTER TABLE photo_repair_policy ADD COLUMN max_photo_bytes INTEGER NOT NULL DEFAULT 134217728 CHECK(max_photo_bytes IN (33554432,67108864,134217728))")
     }
 
+    /** Additive receipt schema for selected originals, in the existing DB.
+     * Separate table permits large original sizes without loosening photo rules.
+     * No original files are admitted until authorization/reservation is wired. */
+    private fun createOriginalInventory(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE original_copies (
+                id TEXT PRIMARY KEY NOT NULL,
+                kind TEXT NOT NULL CHECK(kind IN ('video','audio')),
+                account_id TEXT NOT NULL,
+                media_key TEXT NOT NULL,
+                remote_id TEXT NOT NULL,
+                revision TEXT NOT NULL,
+                mime TEXT NOT NULL,
+                bytes INTEGER NOT NULL CHECK(bytes > 0),
+                source_sha256 TEXT,
+                sha256 TEXT NOT NULL CHECK(length(sha256)=64),
+                file_name TEXT NOT NULL UNIQUE,
+                verified_at INTEGER NOT NULL,
+                CHECK(source_sha256 IS NULL OR source_sha256=sha256),
+                CHECK((kind='video' AND mime LIKE 'video/%') OR
+                    (kind='audio' AND mime IN ('audio/mpeg','audio/mp4') AND bytes<=3000000000))
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX original_identity ON original_copies(kind,account_id,media_key,revision)")
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        require(oldVersion in 1..3 && newVersion == 4) {
-            "Missing native photo inventory migration $oldVersion -> $newVersion"
+        require(oldVersion in 1..4 && newVersion == 5) {
+            "Missing native offline inventory migration $oldVersion -> $newVersion"
         }
         if (oldVersion == 1) createRepairQueue(db)
         if (oldVersion <= 2) createRepairPolicy(db)
-        addPhotoQuota(db)
+        if (oldVersion <= 3) addPhotoQuota(db)
+        createOriginalInventory(db)
     }
 
     private fun photoQuota(db: SQLiteDatabase): Long =
