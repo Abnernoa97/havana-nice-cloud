@@ -133,10 +133,22 @@ internal class NativePhotoStore private constructor(context: Context) :
     fun canFit(bytes: Long): Boolean {
         if (bytes !in 1L..NativePhotoFiles.MAX_IMAGE_BYTES) return false
         if (!root.isDirectory && !root.mkdirs()) return false
-        val used = root.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: return false
-        if (used > NativePhotoFiles.PILOT_BYTES - bytes ||
-            root.usableSpace < bytes + NativePhotoFiles.FREE_RESERVE_BYTES) return false
-        return true
+        fun fits(): Boolean {
+            val used = root.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: return false
+            if (used > NativePhotoFiles.PILOT_BYTES - bytes ||
+                root.usableSpace < bytes + NativePhotoFiles.FREE_RESERVE_BYTES) return false
+            return true
+        }
+        if (fits()) return true
+        // Only under storage pressure. A failed inventory read authorizes no deletion.
+        runCatching {
+            val referenced = readableDatabase.query("photo_copies", arrayOf("file_name"),
+                null, null, null, null, null).use { cursor ->
+                buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) }
+            }
+            NativePhotoFiles.reclaimOrphans(root, referenced, System.currentTimeMillis())
+        }
+        return fits()
     }
 
     data class Repair(val identity: NativePhotoIdentity, val bytes: Long, val ticket: String,

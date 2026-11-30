@@ -19,7 +19,8 @@ test('native photo repair uses one durable queue, non-destructive upgrade, and b
  assert.match(worker,/NET_CAPABILITY_NOT_METERED/);
  assert.match(worker,/NET_CAPABILITY_VALIDATED/);
  assert.match(worker,/socketFactory\(network\.socketFactory\)/);
- assert.match(worker,/network\.getAllByName\(host\)/);
+ assert.match(worker,/\.dns\(object : Dns \{/);
+ assert.match(worker,/network\.getAllByName\(hostname\)/);
  assert.match(worker,/setRequiresStorageNotLow\(true\)/);
  assert.match(worker,/if \(runAttemptCount >= 5\) return@withContext Result\.failure/);
  assert.match(worker,/!store\.canFit\(job\.bytes\)/);
@@ -48,4 +49,14 @@ test('web calls repair only for opted-in authenticated missing existing body; ol
  assert.match(messages,/NativePhotoRepairScheduler\.cancel\(activity\)/);
  assert.match(activity,/photoMessages\?\.ensureRepairs\(\)/);
  assert.match(read('src/app/App.tsx'),/autoWifi \? Promise\.resolve\(\) : setPhotoRepairWifi\(false\)/);
+});
+
+test('storage pressure reclaims only aged, unreferenced pilot files after inventory read',()=>{
+ const store=read(root+'NativePhotoStore.kt'),files=read(root+'NativePhotoFiles.kt');
+ assert.match(store,/if \(fits\(\)\) return true/);
+ assert.match(store,/readableDatabase\.query\("photo_copies", arrayOf\("file_name"\)/);
+ assert.match(store,/NativePhotoFiles\.reclaimOrphans\(root, referenced, System\.currentTimeMillis\(\)\)/);
+ assert.match(files,/file\.name in referenced/);
+ assert.match(files,/Files\.isSymbolicLink/);
+ assert.match(files,/modified > now - ORPHAN_GRACE_MS/);
 });

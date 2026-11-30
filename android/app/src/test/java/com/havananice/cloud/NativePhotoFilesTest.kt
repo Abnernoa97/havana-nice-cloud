@@ -37,6 +37,28 @@ class NativePhotoFilesTest {
         assertNull(NativePhotoFiles.resolve(root, "../other"))
     }
 
+    @Test fun reclaimsOnlyOldUnreferencedPrivateFiles() {
+        val root = temp.newFolder()
+        val now = System.currentTimeMillis()
+        val old = now - 48L * 60 * 60 * 1000
+        fun file(suffix: String, time: Long): java.io.File =
+            java.io.File(root, java.util.UUID.randomUUID().toString() + suffix).apply {
+                writeBytes(byteArrayOf(1))
+                assertTrue(setLastModified(time))
+            }
+        val referenced = file(".photo", old)
+        val orphan = file(".photo", old)
+        val partial = file(".tmp", old)
+        val fresh = file(".tmp", now)
+        val unknown = file(".other", old)
+        assertEquals(2, NativePhotoFiles.reclaimOrphans(root, setOf(referenced.name), now))
+        assertTrue(referenced.exists())
+        assertTrue(fresh.exists())
+        assertTrue(unknown.exists())
+        assertFalse(orphan.exists())
+        assertFalse(partial.exists())
+    }
+
     @Test fun restrictsCopySizeAndMime() {
         val sha = NativePhotoFiles.sha256(byteArrayOf(1))
         assertTrue(NativePhotoFiles.validMetadata("image/jpeg", NativePhotoFiles.MAX_IMAGE_BYTES, sha))

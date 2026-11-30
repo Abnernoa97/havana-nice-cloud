@@ -31,6 +31,28 @@ internal object NativePhotoFiles {
     const val FREE_RESERVE_BYTES = 128L * 1024 * 1024
     private val digestPattern = Regex("[a-f0-9]{64}")
     private val filePattern = Regex("[a-f0-9-]{36}\\.photo")
+    private val tempPattern = Regex("[a-f0-9-]{36}\\.tmp")
+    private const val ORPHAN_GRACE_MS = 24L * 60 * 60 * 1000
+
+    /** Only known private files, unreferenced by a successfully read inventory.
+     * Keep fresh crash remnants for a day and never follow symbolic links.
+     * Caller serializes this with imports and receipt writes.
+     */
+    fun reclaimOrphans(root: File, referenced: Set<String>, now: Long): Int {
+        var removed = 0
+        for (file in root.listFiles() ?: return 0) {
+            if (removed >= 32) break
+            if (file.name in referenced ||
+                (!filePattern.matches(file.name) && !tempPattern.matches(file.name))) continue
+            if (!file.isFile || java.nio.file.Files.isSymbolicLink(file.toPath()) ||
+                file.canonicalFile.parentFile != root.canonicalFile) continue
+            val modified = file.lastModified()
+            if (modified <= 0 || modified > now - ORPHAN_GRACE_MS) continue
+            if (file.delete()) removed++
+        }
+        return removed
+    }
+
     private val photoMimeTypes = setOf("image/jpeg", "image/png", "image/webp", "image/gif",
         "image/heic", "image/heif", "image/avif", "image/bmp")
 
