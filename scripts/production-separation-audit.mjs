@@ -21,12 +21,15 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-11-29: explicit baseline reconciliation for previously authorized
 // Books, MP3/M4A 3GB, native recovery and adaptive transfers (APK 1.1.20).
 // All other protected hashes remain unchanged. Preserve all behavioral assertions.
+// 2026-11-30 G phase 2: reviewed DNS interface fix and bounded orphan reclamation
+// (b28110fe, APK #71). Only these four native blobs change; every other
+// protected path and behavioral assertion remains identical.
 const expected={
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "206786d5c5f9da89a4a1cbccad0f913080bc3ee0",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "7067733512f4a3fb777e4f3ce6a2dce1ec79bb20",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "8304e4f08073d1a8ea13a5f947c75a3813543ba3",
-  "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "7358d7ace81f8f6216ddde913adceebccf5c0013",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "74b4bdff0a595a2b3073c2117e512a06be6526ee",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "6d6b710a7c276497d9bdbe72ade17960af552c0f",
+  "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "590694ceb924919382f10508da7eb3d25b1ba108",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "22a3418e819d3b392da78d5d04877b01aded4922",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "d8c16ab357242273391d42d19f9d97aa875d3d77",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "23e8c6cbea0599ca9599025c69bf119d5cbe6277",
   "android/app/src/main/java/com/havananice/cloud/NativeUrlPolicy.kt": "d8ffacb1219da2fca706db7f50b0c55d7db72531",
   "android/app/src/test/java/com/havananice/cloud/NativeAudioPolicyTest.kt": "39140002788452d1ef056a0ff3600a3da9d93f8e",
