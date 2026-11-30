@@ -29,7 +29,14 @@ test('Android Media3 APK build contract is consistent with production workflow',
   assert(Number.isInteger(versionCode) && versionCode >= 17, 'do not roll back Android versionCode');
   const output = buildScript.match(/OUT_NAME="([^"]+\.apk)"/)?.[1];
   assert(output?.startsWith('HAVANA-NICE-CLOUD-Media3-'), 'expected Media3 APK build output');
-  assert(apkWorkflow.includes(output), 'Android APK workflow must reference the actual build name');
+  // The versioned local export and the CI artifact both originate from
+  // the exact Gradle output. CI no longer repeats the versioned filename.
+  assert.equal(output, 'HAVANA-NICE-CLOUD-Media3-v' + '$' + '{VERSION_NAME}-debug.apk');
+  assert(buildScript.includes('APK="$ROOT_DIR/app/build/outputs/apk/debug/app-debug.apk"'));
+  assert(buildScript.includes('cp "$APK" "$ROOT_DIR/$OUT_NAME"'));
+  assert(apkWorkflow.includes('cp app/build/outputs/apk/debug/app-debug.apk HAVANA-NICE-CLOUD-latest.apk'));
+  assert(apkWorkflow.includes("versionCode='$EXPECTED_CODE' versionName='$EXPECTED_VERSION'"));
+  assert(apkWorkflow.includes('HAVANA-NICE-CLOUD-v' + '$' + '{{ steps.apk.outputs.version }}-debug'));
   assert(android.includes('androidx.media3:media3-exoplayer:'), 'Media3 ExoPlayer dependency missing');
   assert(android.includes('androidx.media3:media3-ui:'), 'Media3 UI dependency missing');
   assert(apkWorkflow.includes('bash build-media3-apk.sh'), 'Android build job must remain connected');
