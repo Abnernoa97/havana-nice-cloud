@@ -2,10 +2,10 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.20",
-  "versionCode": 22,
-  "buildRun": 46358393877,
-  "qualityRun": 46361259960,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.20-debug",
-  "notes": "Owner confirmed successful installation of the exact 1.1.20 candidate. Establish permanent stable Android release lineage without modifying the incompatible October release."
+  "version": "1.1.21",
+  "versionCode": 23,
+  "buildRun": 46364679472,
+  "qualityRun": 46364679394,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.21-debug",
+  "notes": "Approved native AUDIO package for device validation. Build 64 and QA 884 passed; server version 929 deployed; preserve 1.1.20 and verify identical signer before promotion."
 }
