@@ -206,8 +206,10 @@ test('selected originals are authenticated using the shared Wi-Fi transport and 
  assert.match(network,/followRedirects\(false\)\.followSslRedirects\(false\)/);
  assert.match(network,/require\(NativeUrlPolicy\.isCloudOrigin\(url\)\)/);
  assert.match(auth,/"\/api\/audio" else "\/api\/bootstrap"/);
- assert.match(auth,/NativeOriginalSelection\.parse\(media\.kind,item\) == media/);
- assert.match(auth,/count == 1 && currentSession\(binding\) == cookie/);
+ assert.match(auth,/NativeOriginalSelection\.parse\(kind,item\)\?\.storageId\(\)/);
+ assert.match(auth,/catalog\(media\.kind,binding\)\[media\.mediaKey\] == media\.storageId\(\)/);
+ assert.match(auth,/if \(catalog\.containsKey\(key\)\) throw IOException\("catalog_duplicate_key"\)/);
+ assert.match(auth,/currentSession\(binding\) != cookie/);
  assert.match(worker,/if \(!authorization\.matchesCatalog\(media,binding\)\) throw Changed/);
  assert.match(worker,/\.addPathSegment\(media\.mediaKey\)\.addPathSegment\("content"\)/);
  assert.match(worker,/response\.code != 200 \|\| response\.header\("Content-Range"\) != null/);
@@ -269,4 +271,25 @@ test('selected original playback is session-bound and never exposes a private fi
  assert.match(panel,/playSavedOriginal\(copy\.id\)/);
  assert.match(port,/send\(\{op:'original-play',copy\},120000\)/);
  assert.doesNotMatch(port,/file:\/\/|file_name|session_binding/);
+});
+
+test('original maintenance revokes only a committed snapshot after definitive catalog evidence',()=>{
+ const inventory=read(root+'NativeOriginalInventory.kt'),maintenance=read(root+'NativeOriginalMaintenanceWorker.kt'),
+ auth=read(root+'NativeOriginalAuthorization.kt'),policy=read(root+'NativeOriginalPolicy.kt'),
+ main=read(root+'MainActivity.kt'),download=read(root+'NativeOriginalDownloadWorker.kt');
+ assert.match(inventory,/if \(active == null\) reclaimOriginalOrphans\(db,now\)/);
+ assert.match(inventory,/id=\? AND session_binding=\? AND file_name=\? AND verified_at=\?/);
+ assert.match(inventory,/NativeOriginalPolicy\.reclaimable/);
+ assert.match(policy,/!catalog\.containsKey\(key\) \|\| catalog\[key\]\?\.let \{ it != id \} == true/);
+ assert.match(maintenance,/inventory\.pruneExpired\(\)/);
+ assert.match(maintenance,/rows\.groupBy \{ it\.kind \}/);
+ assert.match(maintenance,/if \(!valid\(\)\) return@withContext Result\.retry\(\)/);
+ assert.match(maintenance,/if \(valid\(\)\) inventory\.revokeSnapshot\(rows\)/);
+ assert.match(maintenance,/PeriodicWorkRequestBuilder<NativeOriginalMaintenanceWorker>\(1,TimeUnit\.HOURS\)/);
+ assert.match(maintenance,/registerDefaultNetworkCallback\(callback\)/);
+ assert.match(maintenance,/unregisterNetworkCallback\(callback\)/);
+ assert.match(main,/originalReconnect\.start\(\)/);
+ assert.match(main,/originalReconnect\.stop\(\)/);
+ assert.match(download,/NativeOriginalMaintenance\.ensure\(context\)/);
+ assert.doesNotMatch(maintenance,/\/content|writeReserved|deleteRecursively/);
 });

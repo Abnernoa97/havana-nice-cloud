@@ -146,6 +146,7 @@ internal object NativeOriginalScheduler {
         val manager = WorkManager.getInstance(context)
         if (manager.getWorkInfosForUniqueWork(NAME).get(3,TimeUnit.SECONDS).any { !it.state.isFinished }) return null
         val generation = NativePhotoStore.get(context).originals.generation()
+        NativeOriginalMaintenance.ensure(context)
         val work = OneTimeWorkRequestBuilder<NativeOriginalDownloadWorker>()
             .setInputData(workDataOf("selection" to selection,
                 "session" to NativeOriginalSelection.fingerprint(session), "generation" to generation))

@@ -27,4 +27,24 @@ class NativeOriginalPolicyTest {
         assertFalse(NativeOriginalPolicy.validHours(0))
         assertFalse(NativeOriginalPolicy.validHours(96))
     }
+    @Test fun reconciliationRequiresPositiveEvidenceAndPreservesAmbiguousRows() {
+        val id = "a".repeat(64)
+        assertFalse(NativeOriginalPolicy.revoked(id,"key",mapOf("key" to id)))
+        assertFalse(NativeOriginalPolicy.revoked(id,"key",mapOf("key" to null)))
+        assertTrue(NativeOriginalPolicy.revoked(id,"key",mapOf("key" to "b".repeat(64))))
+        assertTrue(NativeOriginalPolicy.revoked(id,"key",emptyMap()))
+    }
+    @Test fun orphanCleanupNeverRemovesKnownRecentOrForeignFiles() {
+        val name = "a".repeat(36)+".video"
+        val now = 1700000000000L
+        val old = now-NativeOriginalPolicy.LEASE_MS
+        val kind = NativeOfflineFiles.Kind.VIDEO
+        assertTrue(NativeOriginalPolicy.reclaimable(name,kind,emptySet(),old,now))
+        assertTrue(NativeOriginalPolicy.reclaimable("b".repeat(36)+".tmp",kind,emptySet(),old,now))
+        assertFalse(NativeOriginalPolicy.reclaimable(name,kind,setOf(name),old,now))
+        assertFalse(NativeOriginalPolicy.reclaimable(name,kind,emptySet(),old+1,now))
+        assertFalse(NativeOriginalPolicy.reclaimable(name,kind,emptySet(),0,now))
+        assertFalse(NativeOriginalPolicy.reclaimable(name,NativeOfflineFiles.Kind.AUDIO,emptySet(),old,now))
+        assertFalse(NativeOriginalPolicy.reclaimable("../"+name,kind,emptySet(),old,now))
+    }
 }

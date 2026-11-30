@@ -9,6 +9,18 @@ internal object NativeOriginalPolicy {
     const val LEASE_MS = 24L * 60 * 60 * 1000
     fun validQuota(bytes: Long): Boolean = bytes in setOf(512L * MIB, DEFAULT_QUOTA, 5L * GIB)
     fun validHours(hours: Int): Boolean = hours in setOf(24, 48, 72)
+
+    /** Only recognized private, aged, unreferenced original/temp names. */
+    fun reclaimable(name: String, kind: NativeOfflineFiles.Kind, referenced: Set<String>,
+                    modified: Long, now: Long): Boolean {
+        if (kind == NativeOfflineFiles.Kind.PHOTO || name in referenced ||
+            modified <= 0 || now < LEASE_MS || modified > now - LEASE_MS) return false
+        return name.matches(Regex("[a-f0-9-]{36}\\.(?:tmp|" + kind.extension + ")"))
+    }
+
+    /** Unparseable matching rows are inconclusive, not proof of revocation. */
+    fun revoked(id: String, key: String, catalog: Map<String,String?>): Boolean =
+        !catalog.containsKey(key) || catalog[key]?.let { it != id } == true
     fun expiresAt(now: Long, hours: Int): Long {
         require(validHours(hours) && now >= 0 && now <= Long.MAX_VALUE - 72L * 3600000)
         return now + hours * 3600000L

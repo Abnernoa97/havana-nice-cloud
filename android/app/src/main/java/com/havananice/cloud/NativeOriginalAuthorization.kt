@@ -19,8 +19,13 @@ internal class NativeOriginalAuthorization(
         return cookie
     }
 
-    fun matchesCatalog(media: NativeOriginalMedia, binding: String): Boolean {
-        val endpoint = if (media.kind == NativeOfflineFiles.Kind.AUDIO) "/api/audio" else "/api/bootstrap"
+    fun matchesCatalog(media: NativeOriginalMedia, binding: String): Boolean =
+        catalog(media.kind,binding)[media.mediaKey] == media.storageId()
+
+    /** Only a complete, fresh catalog is evidence of absence. A malformed
+     * item or duplicate key makes the snapshot inconclusive, never empty. */
+    fun catalog(kind: NativeOfflineFiles.Kind, binding: String): Map<String,String?> {
+        val endpoint = if (kind == NativeOfflineFiles.Kind.AUDIO) "/api/audio" else "/api/bootstrap"
         val cookie = currentSession(binding)
         network.client(40,wifiOnly).newCall(network.request(AppConfig.BASE_URL + endpoint,cookie).build())
             .execute().use { response ->
@@ -41,13 +46,16 @@ internal class NativeOriginalAuthorization(
                     out.toString("UTF-8")
                 }
                 val items = JSONObject(raw).getJSONArray("items")
-                var count = 0
+                val catalog = linkedMapOf<String,String?>()
                 for (index in 0 until items.length()) {
-                    val item = items.optJSONObject(index) ?: continue
-                    if (item.optString("key") == media.mediaKey &&
-                        NativeOriginalSelection.parse(media.kind,item) == media) count++
+                    val item = items.optJSONObject(index) ?: throw IOException("catalog_invalid")
+                    val key = item.optString("key").takeIf { it.isNotBlank() && it != "null" }
+                        ?: throw IOException("catalog_key_invalid")
+                    if (catalog.containsKey(key)) throw IOException("catalog_duplicate_key")
+                    catalog[key] = NativeOriginalSelection.parse(kind,item)?.storageId()
                 }
-                return count == 1 && currentSession(binding) == cookie
+                if (!shouldContinue() || currentSession(binding) != cookie) throw IOException("catalog_session_changed")
+                return catalog
             }
     }
 

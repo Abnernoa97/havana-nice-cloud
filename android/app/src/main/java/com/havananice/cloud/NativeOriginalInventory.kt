@@ -117,6 +117,61 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         val db = owner.writableDatabase
         pruneLeases(db, now)
         pruneCopies(db, now)
+        // A streaming writer may own a temp or a just-renamed body without a
+        // receipt. Never sweep while it is active, even if its lease expired.
+        if (active == null) reclaimOriginalOrphans(db,now)
+    }
+
+    private fun reclaimOriginalOrphans(db: SQLiteDatabase, now: Long) {
+        val referenced = db.query("original_copies",arrayOf("file_name"),null,null,null,null,null).use {
+            buildSet { while (it.moveToNext()) add(it.getString(0)) }
+        }
+        var removed = 0
+        for (kind in listOf(NativeOfflineFiles.Kind.VIDEO,NativeOfflineFiles.Kind.AUDIO)) {
+            val dir = directory(kind)
+            for (file in dir.listFiles().orEmpty()) {
+                if (removed >= 32) return
+                if (!NativeOriginalPolicy.reclaimable(file.name,kind,referenced,file.lastModified(),now)) continue
+                if (!file.isFile || java.nio.file.Files.isSymbolicLink(file.toPath()) ||
+                    file.canonicalFile.parentFile != dir.canonicalFile) continue
+                if (file.delete()) removed++
+            }
+        }
+    }
+
+    /** Snapshot only committed receipts; a later download with a new body
+     * must survive an older catalog response. No digest scan under the lock. */
+    data class ReconcileRow(val id: String, val key: String, val kind: NativeOfflineFiles.Kind,
+                            val fileName: String, val binding: String, val verifiedAt: Long)
+    fun reconcileRows(binding: String): List<ReconcileRow> = synchronized(owner) {
+        if (!NativeOfflineFiles.validDigest(binding)) return@synchronized emptyList()
+        val db = owner.writableDatabase
+        db.query("original_copies",arrayOf("id","media_key","kind","file_name","session_binding","verified_at"),
+            "session_binding=? AND expires_at>?",arrayOf(binding,System.currentTimeMillis().toString()),
+            null,null,null).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val kind = when (cursor.getString(2)) {
+                        "audio" -> NativeOfflineFiles.Kind.AUDIO
+                        "video" -> NativeOfflineFiles.Kind.VIDEO
+                        else -> continue
+                    }
+                    add(ReconcileRow(cursor.getString(0),cursor.getString(1),kind,
+                        cursor.getString(3),cursor.getString(4),cursor.getLong(5)))
+                }
+            }
+        }
+    }
+
+    fun revokeSnapshot(rows: List<ReconcileRow>) = synchronized(owner) {
+        val db = owner.writableDatabase
+        for (row in rows) {
+            if (db.delete("original_copies","id=? AND session_binding=? AND file_name=? AND verified_at=?",
+                    arrayOf(row.id,row.binding,row.fileName,row.verifiedAt.toString())) == 1) {
+                playbackEpoch++
+                runCatching { resolve(row.kind,row.fileName)?.delete() }
+            }
+        }
     }
     private fun fits(db: SQLiteDatabase, media: NativeOriginalMedia, credit: Long): Boolean {
         val dir = directory(media.kind)

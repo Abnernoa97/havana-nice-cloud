@@ -211,6 +211,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
             runCatching {
                 if (activity.getDatabasePath(NativePhotoStore.DB_NAME).exists())
                     NativePhotoStore.get(activity).originals.pruneExpired()
+                NativeOriginalMaintenance.ensure(activity)
             }
         }
     }

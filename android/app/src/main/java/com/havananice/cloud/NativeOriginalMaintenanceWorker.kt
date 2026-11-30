@@ -1,0 +1,108 @@
+package com.havananice.cloud
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
+
+/** Expiry works without internet. Catalog revalidation only uses bounded
+ * metadata, never downloads media. Network failures preserve local receipts;
+ * online opening independently requires fresh authorization. */
+class NativeOriginalMaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context,params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if (!applicationContext.getDatabasePath(NativePhotoStore.DB_NAME).exists()) return@withContext Result.success()
+        val inventory = NativePhotoStore.get(applicationContext).originals
+        try {
+            inventory.pruneExpired()
+            val network = NativeOfflineNetwork(applicationContext)
+            val connection = network.connectionIdentity() ?: return@withContext Result.success()
+            val cookie = network.sessionCookie() ?: return@withContext Result.success()
+            val binding = NativeOriginalSelection.fingerprint(cookie)
+            val rows = inventory.reconcileRows(binding)
+            if (rows.isEmpty()) return@withContext Result.success()
+            val valid = { !isStopped && network.connectionIdentity() == connection && network.sessionCookie() == cookie }
+            val auth = NativeOriginalAuthorization(network,false,valid)
+            for ((kind,copies) in rows.groupBy { it.kind }) {
+                if (!valid()) return@withContext Result.retry()
+                try {
+                    val catalog = auth.catalog(kind,binding)
+                    if (!valid()) return@withContext Result.retry()
+                    inventory.revokeSnapshot(copies.filter { NativeOriginalPolicy.revoked(it.id,it.key,catalog) })
+                } catch (_: NativeOriginalUnauthorized) {
+                    // Never revoke a newer session's copies from an old request.
+                    if (valid()) inventory.revokeSnapshot(rows)
+                    return@withContext Result.success()
+                }
+            }
+            Result.success()
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (_: Exception) { if (runAttemptCount < 2) Result.retry() else Result.failure() }
+    }
+}
+
+internal object NativeOriginalMaintenance {
+    private const val PERIODIC = "hn_original_maintenance"
+    private const val RECONNECT = "hn_original_reconnect"
+    fun ensure(context: Context) {
+        if (!context.getDatabasePath(NativePhotoStore.DB_NAME).exists()) return
+        val manager = WorkManager.getInstance(context.applicationContext)
+        manager.enqueueUniquePeriodicWork(PERIODIC,ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<NativeOriginalMaintenanceWorker>(1,TimeUnit.HOURS).build())
+    }
+    fun reconnect(context: Context) {
+        if (!context.getDatabasePath(NativePhotoStore.DB_NAME).exists()) return
+        val manager = WorkManager.getInstance(context.applicationContext)
+        manager.enqueueUniqueWork(RECONNECT,ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<NativeOriginalMaintenanceWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
+    }
+}
+
+/** Foreground connection observation only. The periodic job handles closed
+ * app maintenance; no permanent service or always-on polling. */
+internal class NativeOriginalReconnect(context: Context) {
+    private val app = context.applicationContext
+    private val manager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    private var registered = false
+    private var last: Network? = null
+    private val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+            synchronized(this@NativeOriginalReconnect) {
+                if (!registered || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    if (last == network) last = null
+                    return
+                }
+                if (last == network) return
+                last = network
+                NativeOriginalMaintenance.reconnect(app)
+            }
+        }
+        override fun onLost(network: Network) {
+            synchronized(this@NativeOriginalReconnect) { if (last == network) last = null }
+        }
+    }
+    @Synchronized fun start() {
+        if (registered) return
+        registered = true
+        if (runCatching { manager.registerDefaultNetworkCallback(callback) }.isFailure) registered = false
+    }
+    @Synchronized fun stop() {
+        if (!registered) return
+        registered = false
+        last = null
+        runCatching { manager.unregisterNetworkCallback(callback) }
+    }
+}

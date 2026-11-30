@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
     @Volatile private var trustedPage = false
     private var rendererAvailable = false
     private var lastRendererRecovery = -60_001L
+    private val originalReconnect = NativeOriginalReconnect(this)
 
     fun isTrustedNativePage(): Boolean = trustedPage
     private var pendingFolderKey: String? = null
@@ -290,6 +291,11 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun onStart() {
+        super.onStart()
+        originalReconnect.start()
+    }
+
     override fun onResume() {
         super.onResume()
         if (rendererAvailable) {
@@ -312,6 +318,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        originalReconnect.stop()
         CookieManager.getInstance().flush()
         super.onStop()
     }

@@ -39,20 +39,22 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // H phase 4: authenticated selected-original worker, shared network transport and explicit cancellation.
 // H phase 5: durable cancellation generation and original profile controls.
 // H phase 6: session-bound receipt and single-use local playback grant.
+// H phase 7: bounded original maintenance and fresh-catalog reconciliation.
 const expected={
-  "android/app/src/main/java/com/havananice/cloud/NativeOriginalAuthorization.kt": "9cab67bbb07935e94461012146cac03c2ffb7983",
+  "android/app/src/main/java/com/havananice/cloud/NativeOriginalMaintenanceWorker.kt": "d5397f8ec0f397d6405aa283ee7c902344793ee0",
+  "android/app/src/main/java/com/havananice/cloud/NativeOriginalAuthorization.kt": "98bbb138af6c8e43c568e701af8606ca1301d036",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalPlayback.kt": "a26ff7fa15b1f5bde8008e3e52f7d6c89dd327a8",
   "android/app/src/main/java/com/havananice/cloud/NativeOfflineNetwork.kt": "879ca102a21b7d7c7bc18da6affcab14d134df23",
-  "android/app/src/main/java/com/havananice/cloud/NativeOriginalDownloadWorker.kt": "360c376fa246281b9ce7832187072f3477f703bd",
+  "android/app/src/main/java/com/havananice/cloud/NativeOriginalDownloadWorker.kt": "afaccc520b7c2066cb1647d6196402a14f73f54e",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalSelectionTest.kt": "98286aa6c537972eb5d869baa3b85bdbab410fa6",
-  "android/app/src/main/java/com/havananice/cloud/NativeOriginalPolicy.kt": "7cee2720a866d8c2607f9ef04759c1a301e73fbd",
-  "android/app/src/main/java/com/havananice/cloud/NativeOriginalInventory.kt": "ae8593cdabe9e610c49ba0bf788185489ccf12ae",
-  "android/app/src/test/java/com/havananice/cloud/NativeOriginalPolicyTest.kt": "39cb6886d703db41955bb843d34b2ef78c8ce08a",
+  "android/app/src/main/java/com/havananice/cloud/NativeOriginalPolicy.kt": "7d74d89debf96b77d4baf37f37c758fec1c836cd",
+  "android/app/src/main/java/com/havananice/cloud/NativeOriginalInventory.kt": "a80e57fe82d0ccb51525ada7b1d30c74ee2f1c7f",
+  "android/app/src/test/java/com/havananice/cloud/NativeOriginalPolicyTest.kt": "62a0039a8f801768b7c19c48d4a33a20ce5a1d07",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalMedia.kt": "c4edaf3cf03a923b14f727aa0f6a97ccd9f45c74",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalMediaTest.kt": "a8e1749660723928656c1ab113d54a72e2c380a3",
   "android/app/src/main/java/com/havananice/cloud/NativeOfflineFiles.kt": "52528b995f0e909cb623359d0e2529d02a5cbc87",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "91d5c8acd848a0cb55a997fc047a971a477f434b",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "9f97eba6bce37824a5c0206b48f501ba09c18f1b",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "31164ef620f6a65bdf3d2be2df4cbfaf2f473c3c",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "fa7dd5cbff19065e54bfbf5da3170a98bca7eb0f",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "df9809774fa435d7805d214126ea67e9d7945050",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "2729dc689c2705c03bfee320e860c7d894acd83f",
@@ -68,7 +70,7 @@ const expected={
   "android/app/proguard-rules.pro": "b005845ea332ca7a30ac7beac3db4f280abefbe0",
   "android/app/src/main/AndroidManifest.xml": "7040d409c9ba2dcb89ae7f588794b352e988137c",
   "android/app/src/main/java/com/havananice/cloud/AppConfig.kt": "7628f18b37986943aa475227ce78b231f5885319",
-  "android/app/src/main/java/com/havananice/cloud/MainActivity.kt": "017c2fa9ae6c1b88ca5dcffead4af1f65b92e9a3",
+  "android/app/src/main/java/com/havananice/cloud/MainActivity.kt": "5554e666457e8f61dc6aca06aaca11457e7d02fa",
   "android/app/src/main/java/com/havananice/cloud/NativeDiagnosticsBridge.kt": "f5a0bc1fa90b7c6ea93bbca8568c3edc59d98c58",
   "android/app/src/main/java/com/havananice/cloud/NativeDownloadBridge.kt": "03c5f477716df721a678323abc1bc2d47719e310",
   "android/app/src/main/java/com/havananice/cloud/NativeMediaBridge.kt": "ddfa0dc710e571731d24d07599b3c28378cf4827",
