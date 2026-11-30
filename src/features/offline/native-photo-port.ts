@@ -223,3 +223,21 @@ export async function openPreparedGalleryVideo(selection:OriginalSelection):Prom
     return 'miss';
   } catch { return 'unconfirmed'; }
 }
+
+/** Existing Smart Offline Sync requests the same persistent Android transfer
+ * owner after verifying its catalogue. Older APKs/PWA remain unchanged. */
+export async function syncNativeCompressedVideos():Promise<boolean> {
+  if(!bridge() || blocked) return false;
+  try {
+    const native=(window as Window & {HavanaNativeUploads?: {
+      supportsNativeCompressedOffline?:()=>boolean;
+    }}).HavanaNativeUploads;
+    if(native?.supportsNativeCompressedOffline?.()!==true) return false;
+    for(let attempt=0;attempt<3 && !blocked;attempt++) {
+      const reply=await send({op:'original-sync'},10000);
+      if(!reply?.busy) return reply?.ok===true;
+      await new Promise<void>(resolve=>setTimeout(resolve,200));
+    }
+    return false;
+  } catch { return false; }
+}

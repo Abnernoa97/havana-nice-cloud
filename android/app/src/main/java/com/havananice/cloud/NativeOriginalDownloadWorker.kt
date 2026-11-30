@@ -56,8 +56,8 @@ internal object NativeOriginalSelection {
     fun fingerprint(session: String): String = NativeOfflineFiles.sha256(session.toByteArray(Charsets.UTF_8))
 }
 
-/** A single selected original, no bulk download or Media3 cache writes.
- * Authentication is checked independently on both sides of the stream. */
+/** One serial transfer owner for selected audio and compressed video sync.
+ * Authentication is checked independently on both sides of each stream. */
 class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val network = NativeOfflineNetwork(applicationContext)
     private class Changed : IOException()
@@ -66,8 +66,6 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
     private val authorization = NativeOriginalAuthorization(network,true) { !isStopped && network.onWifi() }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val media = NativeOriginalSelection.parseSelection(inputData.getString("selection").orEmpty())
-            ?: return@withContext Result.failure()
         val binding = inputData.getString("session").orEmpty()
         if (!NativeOfflineFiles.validDigest(binding) || runAttemptCount >= 3)
             return@withContext Result.failure()
@@ -75,14 +73,62 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
         val store = NativePhotoStore.get(applicationContext).originals
         val generation = inputData.getString("generation").orEmpty()
         if (generation != store.generation()) return@withContext Result.failure()
+        if (inputData.getBoolean("videoSync",false)) {
+            return@withContext syncVideos(store,generation,binding)
+        }
+        val media = NativeOriginalSelection.parseSelection(inputData.getString("selection").orEmpty())
+            ?: return@withContext Result.failure()
+        syncOne(media,store,generation,binding)
+    }
+
+    /** Fresh primary + secondary inventories once per pass. Only one body is
+     * reserved/written at a time; completed receipts are the durable checkpoint.
+     * A bounded pass can resume on the next existing Smart Offline Sync. */
+    private suspend fun syncVideos(store:NativeOriginalInventory,generation:String,binding:String):Result {
+        return try {
+            val current={ !isStopped && network.onWifi() && generation==store.generation() }
+            val resolver=NativeCompressedVideoResolver(network,true,current)
+            val primary=authorization.catalogMedia(NativeOfflineFiles.Kind.VIDEO,binding)
+            val candidates=resolver.candidates(primary,binding)
+            var ready=0
+            var skipped=0
+            val started=android.os.SystemClock.elapsedRealtime()
+            for(media in candidates) {
+                if(!current()) return Result.retry()
+                if(android.os.SystemClock.elapsedRealtime()-started>=45*60_000L)
+                    return Result.retry()
+                // Fast physical preflight only; full hash is checked when opened.
+                if(store.inspect(media,binding)=="saved") { ready++; continue }
+                when(syncOne(media,store,generation,binding,primaryValidated=true)) {
+                    Result.success() -> ready++
+                    Result.retry() -> return Result.retry()
+                    else -> {
+                        // A vanished derivative or a full quota must not be
+                        // represented as an actual saved file.
+                        authorization.currentSession(binding)
+                        skipped++
+                    }
+                }
+                setProgress(workDataOf("ready" to ready,"total" to candidates.size,"skipped" to skipped))
+            }
+            val output=workDataOf("ready" to ready,"total" to candidates.size,"skipped" to skipped,
+                "eligible" to candidates.size)
+            if(skipped==0) Result.success(output) else Result.failure(output)
+        } catch(_:NativeOriginalUnauthorized) { Result.failure() }
+        catch(error:CancellationException) { throw error }
+        catch(_:Exception) { if(runAttemptCount<2 && !isStopped) Result.retry() else Result.failure() }
+    }
+
+    private suspend fun syncOne(media:NativeOriginalMedia,store:NativeOriginalInventory,
+                                generation:String,binding:String,primaryValidated:Boolean=false):Result {
         var lease: NativeOriginalInventory.Lease? = null
         try {
-            if (!authorization.matchesCatalog(media,binding)) throw Changed()
-            if (store.hasVerifiedCopy(media,binding)) return@withContext Result.success()
+            if (!primaryValidated && !authorization.matchesCatalog(media,binding)) throw Changed()
             if (isStopped || generation != store.generation()) throw Rejected()
+            if (store.hasVerifiedCopy(media,binding)) return Result.success()
             if (store.recoverAuthorizedCopy(media,generation,binding) {
                     !isStopped && generation == store.generation() && authorization.matchesCatalog(media,binding)
-                }) return@withContext Result.success()
+                }) return Result.success()
             // Only eligible compressed video is synchronized; no heavy
             // fallback. Audio keeps the existing original body.
             val resolver=NativeCompressedVideoResolver(network,true) {
@@ -116,18 +162,23 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
                     if (body.contentLength() >= 0 && body.contentLength() != bodySpec.bytes) throw Changed()
                     body.byteStream().use { stream ->
                         store.writeReserved(ticket,stream,binding,
-                            shouldContinue = { !isStopped && network.onWifi() },
-                            revalidate = { authorization.matchesCatalog(media,binding) &&
-                                (compressed==null || resolver.resolve(media,binding)==compressed) })
+                            shouldContinue = { !isStopped && network.onWifi() &&
+                                runCatching { authorization.currentSession(binding)==cookie }.getOrDefault(false) },
+                            revalidate = {
+                                // Strict manifest checks current primary revision and
+                                // pinned derivative, avoiding a full catalog per video.
+                                if(compressed!=null) resolver.resolve(media,binding)==compressed
+                                else authorization.matchesCatalog(media,binding)
+                            })
                     }
                 }
-            if (saved) Result.success()
+            return if (saved) Result.success()
             else if (runAttemptCount < 2 && !isStopped) Result.retry() else Result.failure()
-        } catch (_: NativeOriginalUnauthorized) { Result.failure() }
-        catch (_: Changed) { Result.failure() }
-        catch (_: Rejected) { Result.failure() }
+        } catch (error: NativeOriginalUnauthorized) { if(primaryValidated) throw error else return Result.failure() }
+        catch (_: Changed) { return Result.failure() }
+        catch (_: Rejected) { return Result.failure() }
         catch (error: CancellationException) { throw error }
-        catch (_: Exception) { if (runAttemptCount < 2 && !isStopped) Result.retry() else Result.failure() }
+        catch (_: Exception) { return if (runAttemptCount < 2 && !isStopped) Result.retry() else Result.failure() }
         finally { lease?.let { store.cancel(it) } }
     }
 
@@ -156,6 +207,13 @@ internal object NativeOriginalScheduler {
     fun enqueue(context: Context, selection: String): String? {
         if (selection.toByteArray(Charsets.UTF_8).size > 4096 ||
             NativeOriginalSelection.parseSelection(selection) == null) return null
+        return enqueueWork(context,selection)
+    }
+
+    @Synchronized
+    fun enqueueSync(context:Context):String? = enqueueWork(context,null)
+
+    private fun enqueueWork(context:Context,selection:String?):String? {
         val network = NativeOfflineNetwork(context)
         val session = network.sessionCookie() ?: return null
         val manager = WorkManager.getInstance(context)
@@ -164,7 +222,8 @@ internal object NativeOriginalScheduler {
         NativeOriginalMaintenance.ensure(context)
         val work = OneTimeWorkRequestBuilder<NativeOriginalDownloadWorker>()
             .setInputData(workDataOf("selection" to selection,
-                "session" to NativeOriginalSelection.fingerprint(session), "generation" to generation))
+                "session" to NativeOriginalSelection.fingerprint(session), "generation" to generation,
+                "videoSync" to (selection==null)))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
                 .setRequiresStorageNotLow(true).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build()

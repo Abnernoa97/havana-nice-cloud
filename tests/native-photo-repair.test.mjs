@@ -206,16 +206,16 @@ test('selected originals are authenticated using the shared Wi-Fi transport and 
  assert.match(network,/followRedirects\(false\)\.followSslRedirects\(false\)/);
  assert.match(network,/require\(NativeUrlPolicy\.isCloudOrigin\(url\)\)/);
  assert.match(auth,/"\/api\/audio" else "\/api\/bootstrap"/);
- assert.match(auth,/NativeOriginalSelection\.parse\(kind,item\)\?\.storageId\(\)/);
+ assert.match(auth,/catalog\[key\] = NativeOriginalSelection\.parse\(kind,item\)/);
  assert.match(auth,/catalog\(media\.kind,binding\)\[media\.mediaKey\] == media\.storageId\(\)/);
  assert.match(auth,/if \(catalog\.containsKey\(key\)\) throw IOException\("catalog_duplicate_key"\)/);
  assert.match(auth,/currentSession\(binding\) != cookie/);
- assert.match(worker,/if \(!authorization\.matchesCatalog\(media,binding\)\) throw Changed/);
+ assert.match(worker,/if \(!primaryValidated && !authorization\.matchesCatalog\(media,binding\)\) throw Changed/);
  assert.match(worker,/\.addPathSegment\(media\.mediaKey\)\.addPathSegment\("content"\)/);
  assert.match(worker,/response\.code != 200 \|\| response\.header\("Content-Range"\) != null/);
  assert.match(worker,/if \(mime != bodySpec\.mime\) throw Changed/);
- assert.match(worker,/revalidate = \{ authorization\.matchesCatalog\(media,binding\) &&/);
- assert.match(worker,/workDataOf\("selection" to selection,\s*"session" to NativeOriginalSelection\.fingerprint\(session\), "generation" to generation\)/);
+ assert.match(worker,/revalidate = \{[\s\S]*?if\(compressed!=null\) resolver\.resolve\(media,binding\)==compressed\s+else authorization\.matchesCatalog\(media,binding\)/);
+ assert.match(worker,/workDataOf\("selection" to selection,\s*"session" to NativeOriginalSelection\.fingerprint\(session\), "generation" to generation,\s*"videoSync" to \(selection==null\)\)/);
  assert.match(worker,/any \{ !it\.state\.isFinished \}/);
  assert.match(worker,/if \(!network\.onWifi\(\)\) return@withContext Result\.retry/);
  assert.match(inventory,/fun reserveOrRecover/);
@@ -429,4 +429,22 @@ test('gallery opens exact native offline receipt before legacy OPFS fallback, ne
  assert.match(port,/send\(\{op:'original-play',selection\},120000\)/);
  assert.match(messages,/check\(media\?\.kind==NativeOfflineFiles.Kind.VIDEO\)/);
  assert.match(messages,/checkNotNull\(media\).storageId\(\)/);
+});
+
+test('Smart Offline Sync uses existing serial native transfer owner, even if photos were already prepared',()=>{
+ const worker=read(root+'NativeOriginalDownloadWorker.kt'),auth=read(root+'NativeOriginalAuthorization.kt'),
+ resolver=read(root+'NativeCompressedVideo.kt'),flow=read('src/features/offline/runPhotoSync.ts'),
+ app=read('src/app/App.tsx'),messages=read(root+'NativePhotoMessages.kt');
+ assert.match(auth,/catalogMedia\(kind,binding\).mapValues \{ it.value\?\.storageId\(\) \}/);
+ assert.match(worker,/inputData.getBoolean\("videoSync",false\)/);
+ assert.match(worker,/resolver.candidates\(primary,binding\)/);
+ assert.match(worker,/if\(store.inspect\(media,binding\)=="saved"\) \{ ready\+\+; continue \}/);
+ assert.match(worker,/syncOne\(media,store,generation,binding,primaryValidated=true\)/);
+ assert.match(worker,/if\(skipped==0\) Result.success\(output\) else Result.failure\(output\)/);
+ assert.match(resolver,/AppConfig.BASE_URL\+"\/api\/opfs\/video\/list"/);
+ assert.match(resolver,/NativeCompressedVideo.parse\(media,row\)!=null/);
+ assert.match(messages,/NativeOriginalScheduler.enqueueSync\(activity\)/);
+ assert.match(flow,/recordDiagnosticAction\('offlineAutoSyncSkippedReady'\);[\s\S]*?await context.syncVideoCopies\?\.\(\);\s+return;/);
+ assert.match(flow,/if \(isCurrentSyncCatalog\(\)\) await context.syncVideoCopies\?\.\(\)/);
+ assert.match(app,/await port.syncNativeCompressedVideos\(\)/);
 });

@@ -24,7 +24,10 @@ internal class NativeOriginalAuthorization(
 
     /** Only a complete, fresh catalog is evidence of absence. A malformed
      * item or duplicate key makes the snapshot inconclusive, never empty. */
-    fun catalog(kind: NativeOfflineFiles.Kind, binding: String): Map<String,String?> {
+    fun catalog(kind: NativeOfflineFiles.Kind, binding: String): Map<String,String?> =
+        catalogMedia(kind,binding).mapValues { it.value?.storageId() }
+
+    fun catalogMedia(kind: NativeOfflineFiles.Kind, binding: String): Map<String,NativeOriginalMedia?> {
         val endpoint = if (kind == NativeOfflineFiles.Kind.AUDIO) "/api/audio" else "/api/bootstrap"
         val cookie = currentSession(binding)
         network.client(40,wifiOnly).newCall(network.request(AppConfig.BASE_URL + endpoint,cookie).build())
@@ -46,13 +49,13 @@ internal class NativeOriginalAuthorization(
                     out.toString("UTF-8")
                 }
                 val items = JSONObject(raw).getJSONArray("items")
-                val catalog = linkedMapOf<String,String?>()
+                val catalog = linkedMapOf<String,NativeOriginalMedia?>()
                 for (index in 0 until items.length()) {
                     val item = items.optJSONObject(index) ?: throw IOException("catalog_invalid")
                     val key = item.optString("key").takeIf { it.isNotBlank() && it != "null" }
                         ?: throw IOException("catalog_key_invalid")
                     if (catalog.containsKey(key)) throw IOException("catalog_duplicate_key")
-                    catalog[key] = NativeOriginalSelection.parse(kind,item)?.storageId()
+                    catalog[key] = NativeOriginalSelection.parse(kind,item)
                 }
                 if (!shouldContinue() || currentSession(binding) != cookie) throw IOException("catalog_session_changed")
                 return catalog

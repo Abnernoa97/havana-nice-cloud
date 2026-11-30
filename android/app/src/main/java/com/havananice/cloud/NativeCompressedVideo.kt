@@ -87,6 +87,47 @@ internal class NativeCompressedVideoResolver(
                 NativeCompressedVideo.parse(primary,JSONObject(data)) ?: throw IOException("compressed_manifest_invalid")
             }
     }
+    /** Use the already registered secondary catalogue, then prove every
+     * candidate against primary identity. The per-file manifest remains the
+     * final gate before a transfer; legacy records are not promoted here. */
+    fun candidates(primary:Map<String,NativeOriginalMedia?>,binding:String):List<NativeOriginalMedia> {
+        val auth=NativeOriginalAuthorization(network,wifiOnly,shouldContinue)
+        val cookie=auth.currentSession(binding)
+        val url=AppConfig.BASE_URL+"/api/opfs/video/list"
+        return network.client(40,wifiOnly).newCall(network.request(url,cookie).build())
+            .execute().use { response ->
+                if(response.code in listOf(401,403)) throw NativeOriginalUnauthorized()
+                if(response.code!=200) throw IOException("compressed_catalog_unavailable")
+                val body=response.body ?: throw IOException("compressed_catalog_missing")
+                val data=body.byteStream().use { input ->
+                    val out=ByteArrayOutputStream()
+                    val buffer=ByteArray(64*1024)
+                    while(true) {
+                        if(!shouldContinue()) throw IOException("network_changed")
+                        val count=input.read(buffer)
+                        if(count<0) break
+                        if(count==0 || out.size()+count>16*1024*1024) throw IOException("compressed_catalog_too_large")
+                        out.write(buffer,0,count)
+                    }
+                    out.toString("UTF-8")
+                }
+                val rows=JSONObject(data).getJSONArray("videos")
+                val seen=mutableSetOf<String>()
+                val result=mutableListOf<NativeOriginalMedia>()
+                for(index in 0 until rows.length()) {
+                    val row=rows.getJSONObject(index)
+                    val key=row.getString("sourceKey")
+                    if(!seen.add(key)) throw IOException("compressed_catalog_duplicate")
+                    val media=primary[key] ?: continue
+                    if(row.optString("mimeType").substringBefore(';').trim().lowercase()!="video/webm") continue
+                    row.put("mimeType","video/webm")
+                    if(NativeCompressedVideo.parse(media,row)!=null) result.add(media)
+                }
+                if(!shouldContinue() || auth.currentSession(binding)!=cookie) throw IOException("session_changed")
+                result
+            }
+    }
+
     fun request(copy:NativeCompressedVideo,binding:String):okhttp3.Request {
         val auth=NativeOriginalAuthorization(network,wifiOnly,shouldContinue)
         return network.request(endpoint(copy.primary.mediaKey,"content"),auth.currentSession(binding))

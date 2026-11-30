@@ -3340,6 +3340,11 @@ export default function App() {
       offlineMode, mediaItems, offlineStats,
       setOfflineNote, setOfflineSyncDetail,
       loadPrivateData, refreshOfflineOverview,
+      syncVideoCopies: async () => {
+        if(!offlinePrefs?.enabled || !window.HavanaNativeMedia?.isAvailable?.()) return;
+        const port=await import('../features/offline/native-photo-port');
+        if(!offlineAbortRef.current?.signal.aborted) await port.syncNativeCompressedVideos();
+      },
     });
   }
 

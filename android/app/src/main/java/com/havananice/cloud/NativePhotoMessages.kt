@@ -33,7 +33,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     runCatching { reply.postMessage(result.put("id", id).toString()) }
                 }
             }
-            if (op in setOf("original-download","original-read","original-configure","original-status","original-cancel","original-list","original-play","original-inspect")) {
+            if (op in setOf("original-download","original-read","original-configure","original-status","original-cancel","original-list","original-play","original-inspect","original-sync")) {
                 if (blocked || busy) {
                     respond(JSONObject().put("ok", false).put("busy",busy && !blocked)); return@addWebMessageListener
                 }
@@ -44,6 +44,11 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         check(!closed && !blocked && generation == epoch)
                         val originals = NativePhotoStore.get(activity).originals
                         when (op) {
+                            "original-sync" -> {
+                                val job=NativeOriginalScheduler.enqueueSync(activity)
+                                if(job==null) JSONObject().put("ok",false)
+                                else JSONObject().put("ok",true).put("job",job)
+                            }
                             "original-download" -> {
                                 val selection = request.optJSONObject("selection")?.toString()
                                     ?: error("selection_missing")
