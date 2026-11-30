@@ -2,10 +2,10 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.25",
-  "versionCode": 27,
-  "buildRun": 46376376141,
-  "qualityRun": 46376376161,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.25-debug",
-  "notes": "Package G cumulative bounded photo repair pilot. Build 74 and QA 896 passed, signer verified. Worker 945 compatible, rollback 937. Preserve 1.1.24. Device validation, configurable per-library quota and full native inventory reconciliation remain pending."
+  "version": "1.1.26",
+  "versionCode": 28,
+  "buildRun": 46381151748,
+  "qualityRun": 46381151829,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.26-debug",
+  "notes": "Cumulative package G: configurable native photo quota, canonical usage counters, atomic receipt/reservation reconciliation, stale ticket expiry, unified integrity checks. Build 80 and QA 903 passed; signer verified. Worker 952 active, rollback 945. Preserve 1.1.25. Physical testing, full reconciliation and media quotas pending."
 }
