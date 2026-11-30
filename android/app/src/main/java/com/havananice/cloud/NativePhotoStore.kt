@@ -80,8 +80,24 @@ internal class NativePhotoStore private constructor(context: Context) :
             it.getLong(0).also { bytes -> check(NativePhotoFiles.validQuota(bytes)) }
         }
 
+    data class PhotoUsage(val quota: Long, val used: Long, val reserved: Long)
+
+    // Both the UI snapshot and admission gate count the same physical files,
+    // including crash remnants. A failed directory listing is not zero usage.
+    private fun physicalBytes(): Long? =
+        if (!root.exists()) 0L else root.listFiles()?.filter { it.isFile }?.sumOf { it.length() }
+
+    private fun reservedBytes(): Long = readableDatabase.rawQuery(
+        "SELECT COALESCE(SUM(bytes),0) FROM photo_repairs", null).use {
+        check(it.moveToFirst()); it.getLong(0)
+    }
+
     @Synchronized
-    fun photoQuota(): Long = photoQuota(readableDatabase)
+    fun photoUsage(): PhotoUsage {
+        val db = writableDatabase
+        pruneExpiredRepairs(db)
+        return PhotoUsage(photoQuota(db), checkNotNull(physicalBytes()), reservedBytes())
+    }
 
     /** Shrinking the budget revokes pending reservations, not stored photos.
      * Already verified copies stay readable, even above the new limit.
@@ -243,14 +259,11 @@ internal class NativePhotoStore private constructor(context: Context) :
         val db = writableDatabase
         pruneExpiredRepairs(db)
         if (repair != null && (repair.bytes != bytes || !hasRepair(repair))) return false
-        val reserved = readableDatabase.rawQuery(
-            "SELECT COALESCE(SUM(bytes),0) FROM photo_repairs", null).use {
-            check(it.moveToFirst()); it.getLong(0)
-        }
+        val reserved = reservedBytes()
         val outstanding = reserved - (repair?.bytes ?: 0L)
         val quota = photoQuota(db)
         fun fits(): Boolean {
-            val used = root.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: return false
+            val used = physicalBytes() ?: return false
             return NativePhotoFiles.fitsCapacity(used, root.usableSpace, outstanding, bytes, quota)
         }
         if (fits()) return true

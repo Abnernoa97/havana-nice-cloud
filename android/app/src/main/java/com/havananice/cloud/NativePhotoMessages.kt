@@ -35,7 +35,8 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
             }
             if (op == "quota-read" || op == "quota-set") {
                 if (blocked || busy) {
-                    respond(JSONObject().put("ok", false)); return@addWebMessageListener
+                    respond(JSONObject().put("ok", false).put("busy", busy && !blocked))
+                    return@addWebMessageListener
                 }
                 busy = true
                 val epoch = generation
@@ -43,9 +44,10 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     val result = runCatching {
                         check(!closed && !blocked && generation == epoch)
                         val store = NativePhotoStore.get(activity)
-                        val bytes = if (op == "quota-set") store.setPhotoQuota(request.optLong("quota", -1))
-                            else store.photoQuota()
-                        JSONObject().put("ok", true).put("quota", bytes)
+                        if (op == "quota-set") store.setPhotoQuota(request.optLong("quota", -1))
+                        val usage = store.photoUsage()
+                        JSONObject().put("ok", true).put("quota", usage.quota)
+                            .put("used", usage.used).put("reserved", usage.reserved)
                     }.getOrElse { JSONObject().put("ok", false) }
                     activity.runOnUiThread {
                         busy = false

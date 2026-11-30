@@ -152,3 +152,17 @@ test('native photo quota is independently persisted, bounded and never evicts ve
  assert.match(ui,/offlinePrefs\.maxBytes/);
  assert.match(ui,/Límite adicional de fotos nativas/);
 });
+
+test('native usage snapshot and capacity gate share physical and reserved counters',()=>{
+ const store=read(root+'NativePhotoStore.kt'),messages=read(root+'NativePhotoMessages.kt');
+ assert.match(store,/fun physicalBytes\(\): Long\?/);
+ assert.match(store,/return PhotoUsage\(photoQuota\(db\), checkNotNull\(physicalBytes\(\)\), reservedBytes\(\)\)/);
+ assert.match(store,/val reserved = reservedBytes\(\)/);
+ assert.match(store,/val used = physicalBytes\(\) \?: return false/);
+ assert.match(messages,/\.put\("used", usage\.used\)\.put\("reserved", usage\.reserved\)/);
+ const port=read('src/features/offline/native-photo-port.ts'),ui=read('src/features/offline/OfflineProfileSection.tsx');
+ assert.match(port,/Number\.isSafeInteger\(n\) && n >= 0/);
+ assert.match(port,/attempt < 3 && !blocked/);
+ assert.match(ui,/nativeUsage\.used > nativeUsage\.quota/);
+ assert.match(ui,/formatFileSize\(nativeUsage\.reserved\)/);
+});

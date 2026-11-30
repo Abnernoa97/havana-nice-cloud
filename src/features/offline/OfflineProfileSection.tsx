@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 // Keep the main gallery and photo-first offline engine lightweight.
 const OfflineVideoProfilePilot = lazy(() => import('./OfflineVideoProfilePilot'));
 const OfflineRetentionAuditPanel = lazy(() => import('./OfflineRetentionAuditPanel'));
+import type { NativePhotoUsage } from './native-photo-port';
 import type { MediaRecord } from '../../services/media-types';
 import type { OfflineProgress, OfflineSettings, OfflineSyncProgress } from './engine';
 import { formatFileSize } from '../../services/media-utilities';
@@ -26,17 +27,18 @@ export default function OfflineProfileSection({
   onClearCopies: () => void;
   onToggleEnabled: (enabled: boolean) => void;
 }) {
-  const [nativeQuota, setNativeQuota] = useState<number | null>(null);
+  const [nativeUsage, setNativeUsage] = useState<NativePhotoUsage | null>(null);
+  const nativeQuota = nativeUsage?.quota ?? null;
   const [quotaBusy, setQuotaBusy] = useState(false);
   const [quotaNote, setQuotaNote] = useState('');
   const enabled = offlinePrefs?.enabled === true;
   useEffect(() => {
     let current = true;
-    setNativeQuota(null);
+    setNativeUsage(null);
     setQuotaNote('');
     if (enabled && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
       void import('./native-photo-port').then(port => port.readNativePhotoQuota())
-        .then(bytes => { if (current) setNativeQuota(bytes); }).catch(() => {});
+        .then(usage => { if (current) setNativeUsage(usage); }).catch(() => {});
     }
     return () => { current = false; };
   }, [enabled]);
@@ -46,7 +48,7 @@ export default function OfflineProfileSection({
     setQuotaNote('');
     try {
       const port = await import('./native-photo-port');
-      setNativeQuota(await port.setNativePhotoQuota(bytes));
+      setNativeUsage(await port.setNativePhotoQuota(bytes));
     } catch {
       setQuotaNote('No se confirmó el límite. Vuelve a abrir Perfil para verificarlo.');
     } finally {
@@ -125,6 +127,12 @@ export default function OfflineProfileSection({
                                 {[32, 64, 128].map(mib => <option key={mib} value={mib * 1024 ** 2}>{mib} MiB</option>)}
                               </select>
                             </label>
+                            {nativeUsage?.used != null && nativeUsage.reserved != null && (
+                              <div className="hnOfflineMeta">
+                                <span>{formatFileSize(nativeUsage.used)} ocupados · {formatFileSize(nativeUsage.reserved)} reservados</span>
+                                {nativeUsage.used > nativeUsage.quota && <span>Límite alcanzado · se conservan las copias existentes</span>}
+                              </div>
+                            )}
                             {quotaNote && <p className="hnOfflineNote" role="status">{quotaNote}</p>}
                           </>
                         )}

@@ -1,6 +1,6 @@
 import { browserLocalCachePorts, type LocalPhotoKind, type LocalPhotoRecord } from './cache';
 import { limitedImageBlob } from './engine';
-type Reply = { id: string; ok: boolean; mime?: string; data?: string; quota?: number };
+type Reply = { id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
 let active = false;
@@ -103,14 +103,27 @@ export async function clearNativePhotoCopies(): Promise<void> {
 
 /** Feature detection is an acknowledged quota-read; older APKs return no quota. */
 export const NATIVE_PHOTO_QUOTAS = [32, 64, 128].map(mib => mib * 1024 * 1024);
-export async function readNativePhotoQuota(): Promise<number | null> {
-  if (!bridge() || !supportsRepair() || blocked) return null;
-  const reply = await send({op:'quota-read'}, 1500);
-  return reply?.ok && NATIVE_PHOTO_QUOTAS.includes(reply.quota ?? 0) ? reply.quota! : null;
+export type NativePhotoUsage = { quota: number; used: number | null; reserved: number | null };
+function parseQuota(reply: Reply | null): NativePhotoUsage | null {
+  if (!reply?.ok || !NATIVE_PHOTO_QUOTAS.includes(reply.quota ?? 0)) return null;
+  const nonnegative = (n?: number) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null;
+  return {quota: reply.quota!, used: nonnegative(reply.used), reserved: nonnegative(reply.reserved)};
 }
-export async function setNativePhotoQuota(quota: number): Promise<number> {
+export async function readNativePhotoQuota(): Promise<NativePhotoUsage | null> {
+  if (!bridge() || !supportsRepair() || blocked) return null;
+  // Retry only an explicit transient busy response, never an unknown old bridge.
+  for (let attempt = 0; attempt < 3 && !blocked; attempt++) {
+    const reply = await send({op:'quota-read'}, 1500);
+    if (!reply?.busy) return parseQuota(reply);
+    if (attempt < 2) await new Promise<void>(resolve => setTimeout(resolve, 250));
+  }
+  return null;
+}
+export async function setNativePhotoQuota(quota: number): Promise<NativePhotoUsage> {
   if (!bridge() || blocked || !NATIVE_PHOTO_QUOTAS.includes(quota)) throw Error('native_photo_quota_invalid');
   const reply = await send({op:'quota-set', quota}, 5000);
   if (!reply?.ok || reply.quota !== quota) throw Error('native_photo_quota_failed');
-  return quota;
+  const usage = parseQuota(reply);
+  if (!usage) throw Error('native_photo_quota_failed');
+  return usage;
 }
