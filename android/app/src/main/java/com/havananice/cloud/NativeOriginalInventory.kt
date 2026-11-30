@@ -1,0 +1,254 @@
+package com.havananice.cloud
+
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import java.io.File
+import java.io.InputStream
+import java.util.UUID
+
+/** Original-file responsibilities within the SAME SQLite owner and monitor.
+ * No network, WebView, public paths or new database. All entry points require
+ * a trusted native caller; a lease is capacity, not authentication.
+ */
+internal class NativeOriginalInventory(private val owner: NativePhotoStore, filesDir: File) {
+    private val root = File(filesDir, "hn_native_original_copies_v1")
+    private data class Active(val lease: Lease) { @Volatile var cancelled = false }
+    private var active: Active? = null
+    data class Lease(val media: NativeOriginalMedia, val ticket: String, val deadline: Long)
+    data class Usage(val quota: Long, val used: Long, val reserved: Long, val hours: Int)
+    private data class Receipt(val name: String, val sha: String, val bytes: Long, val expires: Long)
+    private fun kindName(kind: NativeOfflineFiles.Kind): String {
+        require(kind != NativeOfflineFiles.Kind.PHOTO)
+        return kind.extension
+    }
+    private fun directory(kind: NativeOfflineFiles.Kind) = File(root, kindName(kind))
+    private fun resolve(kind: NativeOfflineFiles.Kind, name: String): File? {
+        if (!name.matches(Regex("[a-f0-9-]{36}\\." + kindName(kind)))) return null
+        val dir = directory(kind)
+        val file = File(dir, name)
+        return file.takeIf { !java.nio.file.Files.isSymbolicLink(it.toPath()) &&
+            it.canonicalFile.parentFile == dir.canonicalFile }
+    }
+    private fun policy(db: SQLiteDatabase, kind: NativeOfflineFiles.Kind): Pair<Long, Int> =
+        db.query("original_policy", arrayOf("max_bytes","retention_hours"), "kind=?",
+            arrayOf(kindName(kind)), null, null, null).use {
+            check(it.moveToFirst())
+            val bytes = it.getLong(0); val hours = it.getInt(1)
+            check(NativeOriginalPolicy.validQuota(bytes) && NativeOriginalPolicy.validHours(hours))
+            bytes to hours
+        }
+    private fun used(kind: NativeOfflineFiles.Kind): Long? {
+        val dir = directory(kind)
+        if (!dir.exists()) return 0L
+        return dir.listFiles()?.filter { it.isFile }?.sumOf { it.length() }
+    }
+    private fun pruneLeases(db: SQLiteDatabase, now: Long) {
+        active?.let { if (now >= it.lease.deadline) it.cancelled = true }
+        db.delete("original_leases", "deadline<=?", arrayOf(now.toString()))
+    }
+    private fun live(db: SQLiteDatabase, lease: Lease): Boolean =
+        db.query("original_leases", arrayOf("id"), "id=? AND ticket=? AND kind=? AND bytes=? AND deadline=?",
+            arrayOf(lease.media.storageId(), lease.ticket, kindName(lease.media.kind),
+                lease.media.bytes.toString(), lease.deadline.toString()), null, null, null).use { it.moveToFirst() }
+    private fun reserved(db: SQLiteDatabase, kind: NativeOfflineFiles.Kind? = null): Long {
+        val result = db.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM original_leases" +
+            if (kind == null) "" else " WHERE kind=?", kind?.let { arrayOf(kindName(it)) }).use {
+            check(it.moveToFirst()); it.getLong(0)
+        }
+        // A revoked in-flight writer remains capacity-counted until its IO ends.
+        val a = active?.lease
+        return result + if (a != null && (kind == null || a.media.kind == kind) && !live(db, a))
+            a.media.bytes else 0L
+    }
+    fun allReservations(): Long = synchronized(owner) {
+        val db = owner.writableDatabase
+        pruneLeases(db, System.currentTimeMillis())
+        reserved(db)
+    }
+    fun usage(kind: NativeOfflineFiles.Kind): Usage = synchronized(owner) {
+        val db = owner.writableDatabase
+        pruneLeases(db, System.currentTimeMillis())
+        val (quota, hours) = policy(db, kind)
+        Usage(quota, checkNotNull(used(kind)), reserved(db, kind), hours)
+    }
+    fun configure(kind: NativeOfflineFiles.Kind, quota: Long, hours: Int) = synchronized(owner) {
+        require(NativeOriginalPolicy.validQuota(quota) && NativeOriginalPolicy.validHours(hours))
+        val db = owner.writableDatabase
+        val prior = policy(db, kind)
+        db.beginTransaction()
+        try {
+            check(db.update("original_policy", ContentValues().apply {
+                put("max_bytes", quota); put("retention_hours", hours)
+            }, "kind=?", arrayOf(kindName(kind))) == 1)
+            if (quota < prior.first) {
+                active?.takeIf { it.lease.media.kind == kind }?.cancelled = true
+                db.delete("original_leases", "kind=?", arrayOf(kindName(kind)))
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+    private fun receipt(db: SQLiteDatabase, media: NativeOriginalMedia): Receipt? =
+        db.query("original_copies", arrayOf("file_name","sha256","bytes","expires_at"),
+            "id=? AND kind=? AND account_id=? AND media_key=? AND remote_id=? AND revision=?",
+            arrayOf(media.storageId(), kindName(media.kind), media.accountId, media.mediaKey,
+                media.remoteId, media.revision), null, null, null).use {
+            if (it.moveToFirst()) Receipt(it.getString(0), it.getString(1), it.getLong(2), it.getLong(3)) else null
+        }
+    /** Remove receipts first; expired/failed-to-delete bytes are never playable.
+     * Only exact known private filenames are deleted, not Drive or Media3. */
+    private fun pruneCopies(db: SQLiteDatabase, now: Long) {
+        val expired = db.query("original_copies", arrayOf("id","kind","file_name"),
+            "expires_at<=?", arrayOf(now.toString()), null, null, null, "64").use { cursor ->
+            buildList { while (cursor.moveToNext()) add(Triple(cursor.getString(0),cursor.getString(1),cursor.getString(2))) }
+        }
+        for ((id, kind, name) in expired) {
+            if (db.delete("original_copies","id=? AND expires_at<=?",arrayOf(id,now.toString())) == 1) {
+                val type = if (kind == "video") NativeOfflineFiles.Kind.VIDEO else NativeOfflineFiles.Kind.AUDIO
+                runCatching { resolve(type,name)?.delete() }
+            }
+        }
+    }
+    fun pruneExpired() = synchronized(owner) {
+        val now = System.currentTimeMillis()
+        val db = owner.writableDatabase
+        pruneLeases(db, now)
+        pruneCopies(db, now)
+    }
+    private fun fits(db: SQLiteDatabase, media: NativeOriginalMedia, credit: Long): Boolean {
+        val dir = directory(media.kind)
+        if (!dir.isDirectory && !dir.mkdirs()) return false
+        val own = reserved(db, media.kind)
+        val all = reserved(db)
+        if (credit > own || own > all) return false
+        val (quota, _) = policy(db, media.kind)
+        return NativeOriginalPolicy.fits(used(media.kind) ?: return false, own - credit,
+            media.bytes, quota, dir.usableSpace, all - own + owner.photoReservedForOriginals())
+    }
+    /** Explicit catalog selection only. Caller must validate current identity.
+     * Bounded durable leases allow future workers to recover or discard work. */
+    fun reserve(media: NativeOriginalMedia): Lease? = synchronized(owner) {
+        val db = owner.writableDatabase
+        val now = System.currentTimeMillis()
+        pruneLeases(db, now); pruneCopies(db, now)
+        if (receipt(db, media)?.expires?.let { it > now } == true) return@synchronized null
+        if (android.database.DatabaseUtils.queryNumEntries(db, "original_leases") >= 8L ||
+            !fits(db, media, 0)) return@synchronized null
+        val lease = Lease(media, UUID.randomUUID().toString(), now + NativeOriginalPolicy.LEASE_MS)
+        val values = ContentValues().apply {
+            put("id", media.storageId()); put("ticket", lease.ticket)
+            put("kind", kindName(media.kind)); put("bytes", media.bytes); put("deadline", lease.deadline)
+        }
+        if (db.insertWithOnConflict("original_leases", null, values, SQLiteDatabase.CONFLICT_IGNORE) == -1L)
+            null else lease
+    }
+    fun cancel(lease: Lease) = synchronized(owner) {
+        active?.takeIf { it.lease == lease }?.cancelled = true
+        owner.writableDatabase.delete("original_leases", "id=? AND ticket=?",
+            arrayOf(lease.media.storageId(), lease.ticket))
+        Unit
+    }
+    /** Long streaming and network revalidation happen OUTSIDE the shared
+     * monitor. Only admission/receipt commit are serialized with photo IO.
+     * Caller must authenticate source and use fresh authorization after IO. */
+    fun writeReserved(lease: Lease, source: InputStream,
+                      shouldContinue: () -> Boolean, revalidate: () -> Boolean): Boolean {
+        val media = lease.media
+        val a = synchronized(owner) {
+            val db = owner.writableDatabase
+            pruneLeases(db, System.currentTimeMillis())
+            if (active != null || !live(db, lease) || !fits(db, media, media.bytes)) return false
+            Active(lease).also { active = it }
+        }
+        fun valid() = !a.cancelled && System.currentTimeMillis() < lease.deadline && shouldContinue()
+        var copy: NativeOfflineFiles.VerifiedCopy? = null
+        var retain = false
+        try {
+            if (!valid()) return false
+            val verified = NativeOfflineFiles.writeVerified(directory(media.kind), source, media.bytes,
+                media.sourceSha, media.bytes, media.kind, ::valid) ?: return false
+            copy = verified
+            if (!valid() || !revalidate()) return false
+            return synchronized(owner) {
+                val db = owner.writableDatabase
+                if (!valid() || !live(db, lease)) return@synchronized false
+                val prior = receipt(db, media)
+                if (prior != null && prior.sha != verified.sha) return@synchronized false
+                val now = System.currentTimeMillis()
+                val (_, hours) = policy(db, media.kind)
+                val values = ContentValues().apply {
+                    put("id", media.storageId()); put("kind", kindName(media.kind))
+                    put("account_id", media.accountId); put("media_key", media.mediaKey)
+                    put("remote_id", media.remoteId); put("revision", media.revision)
+                    put("mime", media.mime); put("bytes", media.bytes)
+                    put("source_sha256", media.sourceSha); put("sha256", verified.sha)
+                    put("file_name", verified.file.name); put("verified_at", now)
+                    put("expires_at", NativeOriginalPolicy.expiresAt(now, hours))
+                }
+                // If commit outcome is uncertain, retain a quota-counted file.
+                retain = true
+                db.beginTransaction()
+                try {
+                    check(db.insertWithOnConflict("original_copies", null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+                    check(db.delete("original_leases","id=? AND ticket=?",
+                        arrayOf(media.storageId(),lease.ticket)) == 1)
+                    db.setTransactionSuccessful()
+                } finally { db.endTransaction() }
+                prior?.let { resolve(media.kind,it.name)?.delete() }
+                true
+            }
+        } catch (_: Exception) { return false }
+        finally {
+            synchronized(owner) {
+                if (!retain) copy?.file?.delete()
+                if (active === a) active = null
+                owner.writableDatabase.delete("original_leases", "id=? AND ticket=?",
+                    arrayOf(media.storageId(), lease.ticket))
+            }
+        }
+    }
+    /** Revoke only original copies. Caller must invoke this on confirmed logout;
+     * any active writer is invalidated before its receipt can be committed. */
+    fun revokeAll(): Boolean = synchronized(owner) {
+        val db = owner.writableDatabase
+        active?.cancelled = true
+        db.beginTransaction()
+        try {
+            db.delete("original_leases", null, null)
+            db.delete("original_copies", null, null)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        var ok = true
+        for (kind in listOf(NativeOfflineFiles.Kind.VIDEO,NativeOfflineFiles.Kind.AUDIO)) {
+            val dir = directory(kind)
+            val files = dir.listFiles() ?: if (!dir.exists()) continue else { ok = false; continue }
+            for (file in files) {
+                val valid = resolve(kind,file.name) ?: continue
+                if (!valid.delete()) ok = false
+            }
+        }
+        ok
+    }
+    companion object {
+        fun migrate(db: SQLiteDatabase) {
+            db.execSQL("ALTER TABLE original_copies ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("""
+                CREATE TABLE original_policy(
+                    kind TEXT PRIMARY KEY CHECK(kind IN ('video','audio')),
+                    max_bytes INTEGER NOT NULL CHECK(max_bytes IN (536870912,2147483648,5368709120)),
+                    retention_hours INTEGER NOT NULL CHECK(retention_hours IN (24,48,72))
+                )
+            """.trimIndent())
+            db.execSQL("INSERT INTO original_policy VALUES ('video',2147483648,48),('audio',2147483648,48)")
+            db.execSQL("""
+                CREATE TABLE original_leases(
+                    id TEXT PRIMARY KEY NOT NULL,
+                    ticket TEXT NOT NULL UNIQUE,
+                    kind TEXT NOT NULL CHECK(kind IN ('video','audio')),
+                    bytes INTEGER NOT NULL CHECK(bytes>0),
+                    deadline INTEGER NOT NULL
+                )
+            """.trimIndent())
+            db.execSQL("CREATE INDEX original_expiry ON original_copies(expires_at)")
+        }
+    }
+}

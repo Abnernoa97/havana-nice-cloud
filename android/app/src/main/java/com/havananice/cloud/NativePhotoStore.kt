@@ -14,8 +14,9 @@ import java.io.InputStream
  * Never reads or deletes WebView Cache Storage, IDB, or Media3.
  */
 internal class NativePhotoStore private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 5) {
+    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 6) {
     private val root = File(context.applicationContext.filesDir, "hn_native_photo_copies_v1")
+    val originals = NativeOriginalInventory(this, context.applicationContext.filesDir)
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
@@ -37,6 +38,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         createRepairPolicy(db)
         addPhotoQuota(db)
         createOriginalInventory(db)
+        NativeOriginalInventory.migrate(db)
     }
 
     private fun createRepairQueue(db: SQLiteDatabase) {
@@ -92,13 +94,14 @@ internal class NativePhotoStore private constructor(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        require(oldVersion in 1..4 && newVersion == 5) {
+        require(oldVersion in 1..5 && newVersion == 6) {
             "Missing native offline inventory migration $oldVersion -> $newVersion"
         }
         if (oldVersion == 1) createRepairQueue(db)
         if (oldVersion <= 2) createRepairPolicy(db)
         if (oldVersion <= 3) addPhotoQuota(db)
-        createOriginalInventory(db)
+        if (oldVersion <= 4) createOriginalInventory(db)
+        NativeOriginalInventory.migrate(db)
     }
 
     private fun photoQuota(db: SQLiteDatabase): Long =
@@ -118,6 +121,12 @@ internal class NativePhotoStore private constructor(context: Context) :
     private fun reservedBytes(): Long = readableDatabase.rawQuery(
         "SELECT COALESCE(SUM(bytes),0) FROM photo_repairs", null).use {
         check(it.moveToFirst()); it.getLong(0)
+    }
+
+    @Synchronized
+    fun photoReservedForOriginals(): Long {
+        pruneExpiredRepairs(writableDatabase)
+        return reservedBytes()
     }
 
     @Synchronized
@@ -292,7 +301,8 @@ internal class NativePhotoStore private constructor(context: Context) :
         val quota = photoQuota(db)
         fun fits(): Boolean {
             val used = physicalBytes() ?: return false
-            return NativePhotoFiles.fitsCapacity(used, root.usableSpace, outstanding, bytes, quota)
+            val freeAfterOriginalReservations = root.usableSpace - originals.allReservations()
+            return NativePhotoFiles.fitsCapacity(used, freeAfterOriginalReservations, outstanding, bytes, quota)
         }
         if (fits()) return true
         // Only under storage pressure. A failed inventory read authorizes no deletion.

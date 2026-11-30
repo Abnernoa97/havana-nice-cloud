@@ -10,7 +10,7 @@ test('native photo foundation has one private inventory and verified file commit
  assert.match(store,/id=\? AND account_id=\? AND media_key=\? AND revision=\? AND kind=\?/);
  assert.match(store,/NativePhotoFiles\.verify\(file, saved\.bytes, saved\.sha\)/);
  assert.ok(store.indexOf('NativePhotoFiles.writeVerified(root, source, bytes, sha)')<store.indexOf('writableDatabase.insertWithOnConflict'));
- assert.match(store,/NativePhotoFiles\.fitsCapacity\(used, root\.usableSpace, outstanding, bytes, quota\)/);
+ assert.match(store,/NativePhotoFiles\.fitsCapacity\(used, freeAfterOriginalReservations, outstanding, bytes, quota\)/);
  assert.match(files,/incoming <= quota - used - reserved/);
  assert.match(files,/free >= FREE_RESERVE_BYTES \+ reserved \+ incoming/);
  assert.match(files,/NativeOfflineFiles\.writeVerified\(root, source, bytes, sha, MAX_IMAGE_BYTES,/);

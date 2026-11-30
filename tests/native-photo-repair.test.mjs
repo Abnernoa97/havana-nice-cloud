@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('native photo repair uses one durable queue, non-destructive upgrade, and bounded Wi-Fi work',()=>{
  const store=read(root+'NativePhotoStore.kt'),worker=read(root+'NativePhotoRepairWorker.kt');
  assert.match(store,/if \(oldVersion == 1\) createRepairQueue\(db\)/);
- assert.match(store,/require\(oldVersion in 1\.\.4 && newVersion == 5\)/);
+ assert.match(store,/require\(oldVersion in 1\.\.5 && newVersion == 6\)/);
  assert.match(store,/createRepairPolicy\(db\)/);
  assert.doesNotMatch(store,/DROP TABLE|deleteRecursively/);
  assert.match(store,/if \(count >= 32\) return 0/);
@@ -81,7 +81,7 @@ test('one store reserves capacity for pending repair tickets and credits only th
  assert.match(store,/SELECT COALESCE\(SUM\(bytes\),0\) FROM photo_repairs/);
  assert.match(store,/repair\.bytes != bytes \|\| !hasRepair\(repair\)/);
  assert.match(store,/reserved - \(repair\?\.bytes \?: 0L\)/);
- assert.match(store,/fitsCapacity\(used, root\.usableSpace, outstanding, bytes, quota\)/);
+ assert.match(store,/fitsCapacity\(used, freeAfterOriginalReservations, outstanding, bytes, quota\)/);
  assert.match(store,/importVerified\(job\.identity, mime, job\.bytes, NativePhotoFiles\.sha256\(data\), it, repair = job\)/);
  assert.match(files,/free >= FREE_RESERVE_BYTES \+ reserved \+ incoming/);
 });
@@ -169,7 +169,7 @@ test('native usage snapshot and capacity gate share physical and reserved counte
 
 test('original receipts extend the existing database without weakening photo rules',()=>{
  const store=read(root+'NativePhotoStore.kt'),policy=read(root+'NativeOriginalMedia.kt');
- assert.match(store,/DB_NAME, null, 5\)/);
+ assert.match(store,/DB_NAME, null, 6\)/);
  assert.match(store,/if \(oldVersion <= 3\) addPhotoQuota\(db\)/);
  const schema=store.slice(store.indexOf('private fun createOriginalInventory'),store.indexOf('override fun onUpgrade'));
  assert.match(schema,/CREATE TABLE original_copies/);
@@ -181,4 +181,21 @@ test('original receipts extend the existing database without weakening photo rul
  assert.match(policy,/NativeOfflineFiles\.Kind\.PHOTO -> return null/);
  assert.match(policy,/kind\.name, accountId, mediaKey, remoteId, revision, mime/);
  assert.doesNotMatch(policy,/CookieManager|https?:\/\/|File\(/);
+});
+
+test('original inventory shares SQLite owner, reservations and verified commit boundary',()=>{
+ const store=read(root+'NativePhotoStore.kt'),original=read(root+'NativeOriginalInventory.kt');
+ assert.match(store,/val originals = NativeOriginalInventory\(this,/);
+ assert.match(store,/NativeOriginalInventory\.migrate\(db\)/);
+ assert.match(store,/if \(oldVersion <= 4\) createOriginalInventory\(db\)/);
+ assert.match(store,/root\.usableSpace - originals\.allReservations\(\)/);
+ assert.match(original,/all - own \+ owner\.photoReservedForOriginals\(\)/);
+ assert.match(original,/ALTER TABLE original_copies ADD COLUMN expires_at/);
+ assert.match(original,/CREATE TABLE original_leases/);
+ assert.match(original,/if \(!valid\(\) \|\| !revalidate\(\)\) return false/);
+ assert.match(original,/if \(!valid\(\) \|\| !live\(db, lease\)\)/);
+ assert.match(original,/NativeOfflineFiles\.writeVerified/);
+ assert.match(original,/expiresAt\(now, hours\)/);
+ assert.match(original,/active\?\.cancelled = true/);
+ assert.doesNotMatch(original,/SQLiteOpenHelper|CookieManager|cacheDir|deleteRecursively/);
 });

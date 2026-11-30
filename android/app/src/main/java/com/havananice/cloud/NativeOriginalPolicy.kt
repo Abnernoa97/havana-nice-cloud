@@ -1,0 +1,26 @@
+package com.havananice.cloud
+
+/** Pure shared-volume admission math; subtraction avoids overflow. */
+internal object NativeOriginalPolicy {
+    const val MIB = 1024L * 1024
+    const val GIB = 1024L * MIB
+    const val DEFAULT_QUOTA = 2L * GIB
+    const val DEFAULT_HOURS = 48
+    const val LEASE_MS = 24L * 60 * 60 * 1000
+    fun validQuota(bytes: Long): Boolean = bytes in setOf(512L * MIB, DEFAULT_QUOTA, 5L * GIB)
+    fun validHours(hours: Int): Boolean = hours in setOf(24, 48, 72)
+    fun expiresAt(now: Long, hours: Int): Long {
+        require(validHours(hours) && now >= 0 && now <= Long.MAX_VALUE - 72L * 3600000)
+        return now + hours * 3600000L
+    }
+    fun fits(used: Long, reserved: Long, incoming: Long, quota: Long,
+             free: Long, otherReservations: Long): Boolean {
+        if (!validQuota(quota) || used < 0 || reserved < 0 || incoming <= 0 ||
+            otherReservations < 0 || free < NativePhotoFiles.FREE_RESERVE_BYTES ||
+            used > quota || reserved > quota - used) return false
+        if (incoming > quota - used - reserved) return false
+        val available = free - NativePhotoFiles.FREE_RESERVE_BYTES
+        if (otherReservations > available || reserved > available - otherReservations) return false
+        return incoming <= available - otherReservations - reserved
+    }
+}
