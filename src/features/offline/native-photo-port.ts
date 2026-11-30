@@ -5,12 +5,20 @@ type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageE
 const limit = 1024 * 1024;
 let active = false;
 let blocked = false;
+let repairsPaused = false;
 let serial = 0;
 let epoch = 0;
 const pending = new Map<string, (reply: Reply | null) => void>();
 function bridge(): Bridge | undefined {
   return typeof window === 'undefined' ? undefined :
     (window as Window & { HavanaNativePhotos?: Bridge }).HavanaNativePhotos;
+}
+function supportsRepair(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return (window as Window & { HavanaNativeUploads?: { supportsNativePhotoRepair?: () => boolean } })
+      .HavanaNativeUploads?.supportsNativePhotoRepair?.() === true;
+  } catch { return false; }
 }
 function send(request: Record<string, unknown>, timeout: number): Promise<Reply | null> {
   const target = bridge();
@@ -66,14 +74,24 @@ function offerNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, response
 /** Called only after the canonical account, revision, opt-in and receipt gate.
  * Native misses, disabled migration, and failures all retain the web path. */
 export async function matchNativeAwarePhoto(url: string, item?: LocalPhotoRecord, kind?: LocalPhotoKind,
-    bytes?: number, authenticated?: boolean): Promise<Response | undefined> {
+    bytes?: number, authenticated?: boolean, autoWifi?: boolean): Promise<Response | undefined> {
   if (item && kind && bytes) {
     const native = await readNativePhoto(item,kind,bytes);
     if (native) return native;
   }
   const web = await browserLocalCachePorts.matchPhoto(url);
   if (web && authenticated && item && kind && bytes) offerNativePhoto(item,kind,web,bytes);
+  if (!web && authenticated && autoWifi && supportsRepair() && !blocked && !repairsPaused && !active && item && kind && bytes && bytes <= limit) {
+    active = true;
+    try { await send({op:'repair', ...identity(item,kind,bytes)}, 300); } finally { active = false; }
+  }
   return web;
+}
+export async function setNativePhotoRepairEnabled(enabled: boolean): Promise<void> {
+  if (!bridge() || !supportsRepair()) return;
+  repairsPaused = !enabled;
+  const reply = await send({op:'repair-setting', enabled}, 5000);
+  if (!reply?.ok) throw Error('native_photo_repair_setting_failed');
 }
 export async function clearNativePhotoCopies(): Promise<void> {
   if (!bridge()) return;

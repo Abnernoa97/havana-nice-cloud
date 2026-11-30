@@ -52,7 +52,7 @@ jobs:
         run: |
           cd android
           bash build-media3-apk.sh
-          cp HAVANA-NICE-CLOUD-Media3-v1.1.24-debug.apk HAVANA-NICE-CLOUD-latest.apk
+          cp HAVANA-NICE-CLOUD-Media3-v1.1.25-debug.apk HAVANA-NICE-CLOUD-latest.apk
 
       - name: Verify APK identity and signing certificate
         shell: bash
@@ -61,7 +61,7 @@ jobs:
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$PWD/android/.android-sdk}}"
           APK=android/HAVANA-NICE-CLOUD-latest.apk
           "$SDK/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
-          "$SDK/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.havananice.cloud' versionCode='26' versionName='1.1.24'"
+          "$SDK/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.havananice.cloud' versionCode='27' versionName='1.1.25'"
           keytool -exportcert -alias androiddebugkey -keystore "$HNC_SIGNING_KEYSTORE" -storepass android | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/expected-cert"
           grep -Fx c6c7520a002a3a69946c812f504da8a67296d2d14e34001b86838b8b8853fc36 "$RUNNER_TEMP/expected-cert"
           "$SDK/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]' > "$RUNNER_TEMP/apk-cert"
@@ -70,7 +70,7 @@ jobs:
       - name: Save installable APK for device review (NO RELEASE)
         uses: actions/upload-artifact@v4
         with:
-          name: HAVANA-NICE-CLOUD-v1.1.24-debug
+          name: HAVANA-NICE-CLOUD-v1.1.25-debug
           path: android/HAVANA-NICE-CLOUD-latest.apk
           if-no-files-found: error
           retention-days: 14

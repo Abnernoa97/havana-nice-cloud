@@ -60,6 +60,12 @@ export async function clearPhotoCopiesIncludingNative(clearWeb: () => Promise<vo
   if (results.some(result => result.status === 'rejected')) throw Error('offline_clear_failed');
 }
 
+export async function setPhotoRepairWifi(enabled: boolean): Promise<void> {
+  clearThumbnailManifest();
+  if (typeof window !== 'undefined' && 'HavanaNativePhotos' in window)
+    await (await import('./native-photo-port')).setNativePhotoRepairEnabled(enabled);
+}
+
 const normalPorts: LocalCacheReadPorts = {
   readSettings: async () => (await manifestRead()).settings,
   readSnapshot: async () => (await manifestRead()).snapshot,

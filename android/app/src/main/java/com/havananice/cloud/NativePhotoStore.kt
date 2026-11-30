@@ -14,7 +14,7 @@ import java.io.InputStream
  * Never reads or deletes WebView Cache Storage, IDB, or Media3.
  */
 internal class NativePhotoStore private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "hn_native_photo_inventory_v1.db", null, 1) {
+    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 2) {
     private val root = File(context.applicationContext.filesDir, "hn_native_photo_copies_v1")
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -33,10 +33,28 @@ internal class NativePhotoStore private constructor(context: Context) :
             )
         """.trimIndent())
         db.execSQL("CREATE INDEX photo_identity ON photo_copies(account_id,media_key,kind)")
+        createRepairQueue(db)
+    }
+
+    private fun createRepairQueue(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE photo_repairs (
+                id TEXT PRIMARY KEY NOT NULL,
+                ticket TEXT NOT NULL,
+                account_id TEXT NOT NULL,
+                media_key TEXT NOT NULL,
+                revision TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK(kind IN ('thumbnail','preview')),
+                bytes INTEGER NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            )
+        """.trimIndent())
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        error("Missing native photo inventory migration $oldVersion -> $newVersion")
+        if (oldVersion == 1 && newVersion == 2) createRepairQueue(db)
+        else error("Missing native photo inventory migration $oldVersion -> $newVersion")
     }
 
     private data class Receipt(val fileName: String, val mime: String, val bytes: Long, val sha: String)
@@ -77,10 +95,7 @@ internal class NativePhotoStore private constructor(context: Context) :
                 return prior.sha == sha && prior.bytes == bytes && prior.mime == mime
             }
         }
-        if (!root.isDirectory && !root.mkdirs()) return false
-        val used = root.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: return false
-        if (used > NativePhotoFiles.PILOT_BYTES - bytes ||
-            root.usableSpace < bytes + NativePhotoFiles.FREE_RESERVE_BYTES) return false
+        if (!canFit(bytes)) return false
         val file = NativePhotoFiles.writeVerified(root, source, bytes, sha) ?: return false
         val values = ContentValues().apply {
             put("id", identity.storageId())
@@ -108,9 +123,92 @@ internal class NativePhotoStore private constructor(context: Context) :
     @Synchronized
     fun readPilot(identity: NativePhotoIdentity, expectedBytes: Long): Pair<String, ByteArray>? {
         val saved = receipt(identity) ?: return null
-        if (saved.bytes != expectedBytes || expectedBytes !in 1L..(1024L * 1024)) return null
+        if (saved.bytes != expectedBytes || expectedBytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES) return null
         return openVerified(identity)?.use { stream -> saved.mime to stream.readBytes() }
             ?.takeIf { it.second.size.toLong() == expectedBytes }
+    }
+
+    /** Same physical capacity gate for imports and network repair preflight. */
+    @Synchronized
+    fun canFit(bytes: Long): Boolean {
+        if (bytes !in 1L..NativePhotoFiles.MAX_IMAGE_BYTES) return false
+        if (!root.isDirectory && !root.mkdirs()) return false
+        val used = root.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: return false
+        if (used > NativePhotoFiles.PILOT_BYTES - bytes ||
+            root.usableSpace < bytes + NativePhotoFiles.FREE_RESERVE_BYTES) return false
+        return true
+    }
+
+    data class Repair(val identity: NativePhotoIdentity, val bytes: Long, val ticket: String,
+                      val attempts: Int)
+
+    /** A persisted request describes a missing, previously authorized receipt.
+     * It carries no credential, arbitrary URL or media bytes.
+     */
+    @Synchronized
+    fun queueRepair(identity: NativePhotoIdentity, bytes: Long): Int {
+        if (!identity.valid() || bytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES) return 0
+        if (openVerified(identity)?.use { true } == true || !canFit(bytes)) return 0
+        val db = writableDatabase
+        val count = android.database.DatabaseUtils.queryNumEntries(db, "photo_repairs")
+        if (count >= 32) return 0
+        val values = ContentValues().apply {
+            put("id", identity.storageId())
+            put("ticket", java.util.UUID.randomUUID().toString())
+            put("account_id", identity.accountId)
+            put("media_key", identity.mediaKey)
+            put("revision", identity.revision)
+            put("kind", identity.kind)
+            put("bytes", bytes)
+            put("created_at", System.currentTimeMillis())
+        }
+        if (db.insertWithOnConflict("photo_repairs", null, values, SQLiteDatabase.CONFLICT_IGNORE) == -1L) return 0
+        return if (count == 0L) 2 else 1
+    }
+
+    @Synchronized
+    fun pendingRepairs(): List<Repair> = readableDatabase.query("photo_repairs",
+        arrayOf("account_id","media_key","revision","kind","bytes","ticket","attempts"),
+        null,null,null,null,"created_at ASC","8").use { cursor ->
+        buildList {
+            while (cursor.moveToNext()) add(Repair(
+                NativePhotoIdentity(cursor.getString(0),cursor.getString(1),cursor.getString(2),cursor.getString(3)),
+                cursor.getLong(4),cursor.getString(5),cursor.getInt(6)))
+        }
+    }
+
+    @Synchronized
+    fun hasRepair(job: Repair): Boolean = readableDatabase.query("photo_repairs", arrayOf("id"),
+        "id=? AND ticket=?", arrayOf(job.identity.storageId(),job.ticket), null,null,null).use { it.moveToFirst() }
+
+    @Synchronized
+    fun discardRepair(job: Repair) {
+        writableDatabase.delete("photo_repairs","id=? AND ticket=?",arrayOf(job.identity.storageId(),job.ticket))
+    }
+
+    @Synchronized
+    fun retryRepair(job: Repair) {
+        if (job.attempts >= 2) discardRepair(job)
+        else writableDatabase.update("photo_repairs", ContentValues().apply { put("attempts",job.attempts+1) },
+            "id=? AND ticket=?",arrayOf(job.identity.storageId(),job.ticket))
+    }
+
+    @Synchronized
+    fun pauseRepairs() {
+        writableDatabase.delete("photo_repairs",null,null)
+    }
+
+    /** Recheck the durable ticket under the same lock as clear/opt-out.
+     * An old worker cannot resurrect data after a queue cancellation.
+     */
+    @Synchronized
+    fun completeRepair(job: Repair, mime: String, data: ByteArray): Boolean {
+        if (!hasRepair(job) || data.size.toLong() != job.bytes) return false
+        val ok = java.io.ByteArrayInputStream(data).use {
+            importVerified(job.identity, mime, job.bytes, NativePhotoFiles.sha256(data), it)
+        }
+        if (ok) discardRepair(job)
+        return ok
     }
 
     /** Only explicit local-copy clear, opt-out or logout may call this. */
@@ -118,6 +216,7 @@ internal class NativePhotoStore private constructor(context: Context) :
     fun clearPilot(): Boolean {
         // Remove authorization receipts before physical files. Never touch any
         // directory other than the dedicated private pilot.
+        pauseRepairs()
         writableDatabase.delete("photo_copies", null, null)
         val files = root.listFiles() ?: return !root.exists()
         var success = true
@@ -128,6 +227,7 @@ internal class NativePhotoStore private constructor(context: Context) :
     }
 
     companion object {
+        const val DB_NAME = "hn_native_photo_inventory_v1.db"
         @Volatile private var instance: NativePhotoStore? = null
         fun get(context: Context): NativePhotoStore = instance ?: synchronized(this) {
             instance ?: NativePhotoStore(context.applicationContext).also { instance = it }

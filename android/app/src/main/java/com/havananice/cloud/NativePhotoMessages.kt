@@ -15,6 +15,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
     @Volatile private var closed = false
     @Volatile private var blocked = false
     private var clearing = false
+    @Volatile private var repairsPaused = false
 
     fun attach(view: WebView) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
@@ -32,6 +33,22 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     runCatching { reply.postMessage(result.put("id", id).toString()) }
                 }
             }
+            if (op == "repair-setting") {
+                val enabled = request.optBoolean("enabled", false)
+                repairsPaused = !enabled
+                executor.execute {
+                    val ok = runCatching {
+                        if (!enabled) {
+                            if (activity.getDatabasePath(NativePhotoStore.DB_NAME).exists())
+                                NativePhotoStore.get(activity).pauseRepairs()
+                            NativePhotoRepairScheduler.cancel(activity)
+                        }
+                        true
+                    }.getOrDefault(false)
+                    activity.runOnUiThread { respond(JSONObject().put("ok",ok)) }
+                }
+                return@addWebMessageListener
+            }
             if (op == "clear") {
                 if (clearing) { respond(JSONObject().put("ok", false)); return@addWebMessageListener }
                 clearing = true
@@ -39,19 +56,24 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 blocked = true
                 generation++
                 executor.execute {
-                    val ok = runCatching { NativePhotoStore.get(activity).clearPilot() }.getOrDefault(false)
+                    val ok = runCatching {
+                        val cleared = NativePhotoStore.get(activity).clearPilot()
+                        NativePhotoRepairScheduler.cancel(activity)
+                        cleared
+                    }.getOrDefault(false)
                     activity.runOnUiThread { clearing = false; respond(JSONObject().put("ok", ok)) }
                 }
                 return@addWebMessageListener
             }
-            if (busy || blocked || op !in setOf("read", "import")) {
+            if (busy || blocked || op !in setOf("read", "import", "repair") ||
+                (op == "repair" && repairsPaused)) {
                 respond(JSONObject().put("ok", false))
                 return@addWebMessageListener
             }
             val identity = NativePhotoIdentity(request.optString("accountId"), request.optString("key"),
                 request.optString("revision"), request.optString("kind"))
             val bytes = request.optLong("bytes", -1)
-            if (!identity.valid() || bytes !in 1..MAX_BRIDGE_BYTES) {
+            if (!identity.valid() || bytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES) {
                 respond(JSONObject().put("ok", false))
                 return@addWebMessageListener
             }
@@ -66,6 +88,11 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         if (copy == null) JSONObject().put("ok", false)
                         else JSONObject().put("ok", true).put("mime", copy.first)
                             .put("data", Base64.encodeToString(copy.second, Base64.NO_WRAP))
+                    } else if (op == "repair") {
+                        check(!repairsPaused)
+                        val queued = store.queueRepair(identity,bytes)
+                        if (queued > 0) NativePhotoRepairScheduler.enqueue(activity,first = queued == 2)
+                        JSONObject().put("ok",queued > 0)
                     } else {
                         val mime = request.optString("mime")
                         val sha = request.optString("sha")
@@ -83,6 +110,10 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
         }
     }
 
+    fun ensureRepairs() {
+        executor.execute { runCatching { NativePhotoRepairScheduler.ensureRunning(activity) } }
+    }
+
     fun invalidatePage() { generation++ }
     fun close() {
         closed = true
@@ -93,7 +124,6 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
         // Serialize old and replacement WebViews so clear cannot race old IO.
         private val executor = Executors.newSingleThreadExecutor()
         // Keep each bridge message bounded to avoid large base64 copies in WebView.
-        private const val MAX_BRIDGE_BYTES = 1024L * 1024
         private const val MAX_WIRE = 1_400_000
     }
 }

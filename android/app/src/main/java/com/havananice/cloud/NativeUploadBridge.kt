@@ -16,6 +16,9 @@ class NativeUploadBridge(
     fun supportsNativeAudioUpload(): Boolean = true
 
     @JavascriptInterface
+    fun supportsNativePhotoRepair(): Boolean = true
+
+    @JavascriptInterface
     fun pickAudioFiles(folderKey: String, folderName: String) {
         activity.runOnUiThread {
             activity.openNativeAudioPicker(folderKey.takeIf { it.isNotBlank() }, folderName.ifBlank { "AUDIO" })

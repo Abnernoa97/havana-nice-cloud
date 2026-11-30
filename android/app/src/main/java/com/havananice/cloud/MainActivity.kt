@@ -294,6 +294,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (rendererAvailable) {
             UploadScheduler.ensureRunning(this)
+            photoMessages?.ensureRepairs()
             notifyWebStatus()
             notifyDiagnostics()
         }

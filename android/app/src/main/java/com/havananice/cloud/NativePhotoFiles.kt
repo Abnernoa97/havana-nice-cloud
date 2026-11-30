@@ -26,6 +26,7 @@ internal data class NativePhotoIdentity(
 
 internal object NativePhotoFiles {
     const val MAX_IMAGE_BYTES = 15L * 1024 * 1024
+    const val MAX_BRIDGE_BYTES = 1024L * 1024
     const val PILOT_BYTES = 128L * 1024 * 1024
     const val FREE_RESERVE_BYTES = 128L * 1024 * 1024
     private val digestPattern = Regex("[a-f0-9]{64}")

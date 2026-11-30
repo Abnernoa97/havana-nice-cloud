@@ -43,6 +43,7 @@ export interface LocalPhotoReceipt {
 
 export interface LocalPhotoSettings {
   enabled: boolean;
+  autoWifi?: boolean;
 }
 
 export interface LocalPhotoSnapshot {
@@ -54,7 +55,7 @@ export interface LocalCacheReadPorts {
   readSettings(): Promise<LocalPhotoSettings | undefined>;
   readSnapshot(): Promise<LocalPhotoSnapshot | undefined>;
   readReceipt(id: string): Promise<LocalPhotoReceipt | undefined>;
-  matchPhoto(url: string, item?: LocalPhotoRecord, kind?: LocalPhotoKind, bytes?: number, authenticated?: boolean): Promise<Response | undefined>;
+  matchPhoto(url: string, item?: LocalPhotoRecord, kind?: LocalPhotoKind, bytes?: number, authenticated?: boolean, autoWifi?: boolean): Promise<Response | undefined>;
 }
 
 export type LocalPhotoLookup =
@@ -136,7 +137,7 @@ export async function readVerifiedLocalPhoto(
       return { status: 'stale' };
     }
 
-    const response = await ports.matchPhoto(receipt.url, item, kind, receipt.bytes, access.mode === 'authenticated');
+    const response = await ports.matchPhoto(receipt.url, item, kind, receipt.bytes, access.mode === 'authenticated', settings.autoWifi === true);
     if (!response) return { status: 'missing' };
     const mimeType = response.headers.get('content-type')?.toLowerCase() ?? '';
     const length = Number(response.headers.get('content-length') || 0);

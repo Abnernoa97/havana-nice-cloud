@@ -26,7 +26,7 @@ import useDriveInteractionActivity from '../features/drive/useDriveInteractionAc
 import useDriveSetupState from '../features/drive/useDriveSetupState';
 import { runDriveSync } from '../features/drive/runDriveSync';
 import { runRefreshStorageQuotas } from '../features/drive/refreshStorageQuotas';
-import { clearThumbnailManifest, clearPhotoCopiesIncludingNative } from '../features/offline/thumbnails';
+import { clearThumbnailManifest, clearPhotoCopiesIncludingNative, setPhotoRepairWifi } from '../features/offline/thumbnails';
 import useOfflineRuntimeState from '../features/offline/useOfflineRuntimeState';
 import { runPhotoSync } from '../features/offline/runPhotoSync';
 import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState, projectCloudHistoryLayers } from '../components/navigation/history';
@@ -4352,8 +4352,14 @@ export default function App() {
                       .catch(() => setOfflineNote('No se pudo actualizar el límite.'));
                   },
                   onChangeAutoWifi: (autoWifi) => {
-                    void changeOfflineSettings({autoWifi})
-                      .then(() => setOfflinePrefs(current => current ? {...current, autoWifi} : current));
+                    // Stop native repair before disabling Wi-Fi auto sync.
+                    void (autoWifi ? Promise.resolve() : setPhotoRepairWifi(false))
+                      .then(() => changeOfflineSettings({autoWifi}))
+                      .then(async () => {
+                        setOfflinePrefs(current => current ? {...current, autoWifi} : current);
+                        if (autoWifi) await setPhotoRepairWifi(true);
+                      })
+                      .catch(() => setOfflineNote('No se pudo actualizar la sincronización Wi-Fi.'));
                   },
                   onSync: () => queueOfflinePhotoSync(),
                   onPause: () => offlineAbortRef.current?.abort(),
