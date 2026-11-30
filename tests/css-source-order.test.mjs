@@ -599,8 +599,8 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
   },
   {
     "path": "src/styles/base/editorial-palette.css",
-    "before": "\n.nativeUploadBar,\n.fabMenu {",
-    "after": "\n.fabMenu {"
+    "before": ".folderModal input,\n.nativeUploadBar,\n.fabMenu {",
+    "after": ".folderModal input,\n.fabMenu {"
   },
   {
     "path": "src/styles/base/editorial-palette.css",
