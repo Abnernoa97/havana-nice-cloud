@@ -120,7 +120,7 @@ internal class NativePhotoStore private constructor(context: Context) :
      */
     @Synchronized
     fun importVerified(identity: NativePhotoIdentity, mime: String, bytes: Long, sha: String,
-                       source: InputStream): Boolean {
+                       source: InputStream, repair: Repair? = null): Boolean {
         if (!identity.valid() || !NativePhotoFiles.validMetadata(mime, bytes, sha)) return false
         val prior = runCatching { receipt(identity) }.getOrElse { return false }
         if (prior != null) {
@@ -129,7 +129,7 @@ internal class NativePhotoStore private constructor(context: Context) :
                 return prior.sha == sha && prior.bytes == bytes && prior.mime == mime
             }
         }
-        if (!canFit(bytes)) return false
+        if (!canFit(bytes, repair)) return false
         val file = NativePhotoFiles.writeVerified(root, source, bytes, sha) ?: return false
         val values = ContentValues().apply {
             put("id", identity.storageId())
@@ -164,14 +164,18 @@ internal class NativePhotoStore private constructor(context: Context) :
 
     /** Same physical capacity gate for imports and network repair preflight. */
     @Synchronized
-    fun canFit(bytes: Long): Boolean {
+    fun canFit(bytes: Long, repair: Repair? = null): Boolean {
         if (bytes !in 1L..NativePhotoFiles.MAX_IMAGE_BYTES) return false
         if (!root.isDirectory && !root.mkdirs()) return false
+        if (repair != null && (repair.bytes != bytes || !hasRepair(repair))) return false
+        val reserved = readableDatabase.rawQuery(
+            "SELECT COALESCE(SUM(bytes),0) FROM photo_repairs", null).use {
+            check(it.moveToFirst()); it.getLong(0)
+        }
+        val outstanding = reserved - (repair?.bytes ?: 0L)
         fun fits(): Boolean {
             val used = root.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: return false
-            if (used > NativePhotoFiles.PILOT_BYTES - bytes ||
-                root.usableSpace < bytes + NativePhotoFiles.FREE_RESERVE_BYTES) return false
-            return true
+            return NativePhotoFiles.fitsCapacity(used, root.usableSpace, outstanding, bytes)
         }
         if (fits()) return true
         // Only under storage pressure. A failed inventory read authorizes no deletion.
@@ -257,7 +261,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         if (!repairsEnabled(readableDatabase)) return false
         if (!hasRepair(job) || data.size.toLong() != job.bytes) return false
         val ok = java.io.ByteArrayInputStream(data).use {
-            importVerified(job.identity, mime, job.bytes, NativePhotoFiles.sha256(data), it)
+            importVerified(job.identity, mime, job.bytes, NativePhotoFiles.sha256(data), it, repair = job)
         }
         if (ok) discardRepair(job)
         return ok

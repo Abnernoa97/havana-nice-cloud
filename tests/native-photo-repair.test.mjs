@@ -25,7 +25,7 @@ test('native photo repair uses one durable queue, non-destructive upgrade, and b
  assert.match(worker,/network\.getAllByName\(hostname\)/);
  assert.match(worker,/setRequiresStorageNotLow\(true\)/);
  assert.match(worker,/if \(runAttemptCount >= 5\) return@withContext Result\.failure/);
- assert.match(worker,/!store\.canFit\(job\.bytes\)/);
+ assert.match(worker,/!store\.canFit\(job\.bytes, job\)/);
  assert.match(worker,/ExistingWorkPolicy\.APPEND_OR_REPLACE else ExistingWorkPolicy\.KEEP/);
 });
 test('download revalidates authorized catalog and revision before a bounded native commit',()=>{
@@ -74,4 +74,14 @@ test('Wi-Fi disable is durable and invalidates outstanding repair tickets atomic
  assert.match(store,/if \(!repairsEnabled\(db\)\) return emptyList\(\)/);
  assert.match(store,/if \(!repairsEnabled\(readableDatabase\)\) return false/);
  assert.ok(messages.indexOf('setRepairsEnabled(enabled)')<messages.indexOf('if (!enabled) NativePhotoRepairScheduler.cancel'));
+});
+
+test('one store reserves capacity for pending repair tickets and credits only the active ticket',()=>{
+ const store=read(root+'NativePhotoStore.kt'),files=read(root+'NativePhotoFiles.kt');
+ assert.match(store,/SELECT COALESCE\(SUM\(bytes\),0\) FROM photo_repairs/);
+ assert.match(store,/repair\.bytes != bytes \|\| !hasRepair\(repair\)/);
+ assert.match(store,/reserved - \(repair\?\.bytes \?: 0L\)/);
+ assert.match(store,/fitsCapacity\(used, root\.usableSpace, outstanding, bytes\)/);
+ assert.match(store,/importVerified\(job\.identity, mime, job\.bytes, NativePhotoFiles\.sha256\(data\), it, repair = job\)/);
+ assert.match(files,/free >= FREE_RESERVE_BYTES \+ reserved \+ incoming/);
 });

@@ -29,6 +29,15 @@ internal object NativePhotoFiles {
     const val MAX_BRIDGE_BYTES = 1024L * 1024
     const val PILOT_BYTES = 128L * 1024 * 1024
     const val FREE_RESERVE_BYTES = 128L * 1024 * 1024
+    /** Admission counts both physical files and reservations, without overflow. */
+    fun fitsCapacity(used: Long, free: Long, reserved: Long, incoming: Long): Boolean {
+        if (incoming !in 1..MAX_IMAGE_BYTES || used < 0 || free < 0 ||
+            reserved !in 0..PILOT_BYTES || used > PILOT_BYTES) return false
+        if (reserved > PILOT_BYTES - used) return false
+        return incoming <= PILOT_BYTES - used - reserved &&
+            free >= FREE_RESERVE_BYTES + reserved + incoming
+    }
+
     private val digestPattern = Regex("[a-f0-9]{64}")
     private val filePattern = Regex("[a-f0-9-]{36}\\.photo")
     private val tempPattern = Regex("[a-f0-9-]{36}\\.tmp")

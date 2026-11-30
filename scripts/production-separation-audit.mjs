@@ -25,12 +25,13 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // (b28110fe, APK #71). Only these four native blobs change; every other
 // protected path and behavioral assertion remains identical.
 // G phase 3: persisted Wi-Fi stop barrier, non-destructive SQLite v3 migration.
+// G phase 4: shared physical/reserved capacity gate and ticket credit, four reviewed native blobs.
 const expected={
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "7067733512f4a3fb777e4f3ce6a2dce1ec79bb20",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "08f83c301b19fb9006f52a90124082955c68afbd",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "508b3e967d875bff4def5777dabb120167ebe9ec",
-  "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "590694ceb924919382f10508da7eb3d25b1ba108",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "bd8be604c828b24633f7d38322bf646c62f8899d",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "d8c16ab357242273391d42d19f9d97aa875d3d77",
+  "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "9865d0ba3a580e662a5266c46f2d333405e01a0d",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "0acb33cc57e8c6e5ba57857b6ce51c9c2f85659f",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "154eaa18e22ad417a32a3e1b12ec2729c572512a",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "23e8c6cbea0599ca9599025c69bf119d5cbe6277",
   "android/app/src/main/java/com/havananice/cloud/NativeUrlPolicy.kt": "d8ffacb1219da2fca706db7f50b0c55d7db72531",
   "android/app/src/test/java/com/havananice/cloud/NativeAudioPolicyTest.kt": "39140002788452d1ef056a0ff3600a3da9d93f8e",
