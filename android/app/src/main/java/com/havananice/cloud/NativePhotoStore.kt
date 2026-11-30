@@ -189,6 +189,8 @@ internal class NativePhotoStore private constructor(context: Context) :
     fun canFit(bytes: Long, repair: Repair? = null): Boolean {
         if (bytes !in 1L..NativePhotoFiles.MAX_IMAGE_BYTES) return false
         if (!root.isDirectory && !root.mkdirs()) return false
+        val db = writableDatabase
+        pruneExpiredRepairs(db)
         if (repair != null && (repair.bytes != bytes || !hasRepair(repair))) return false
         val reserved = readableDatabase.rawQuery(
             "SELECT COALESCE(SUM(bytes),0) FROM photo_repairs", null).use {
@@ -214,13 +216,24 @@ internal class NativePhotoStore private constructor(context: Context) :
     data class Repair(val identity: NativePhotoIdentity, val bytes: Long, val ticket: String,
                       val attempts: Int)
 
-    private fun matchingRepair(identity: NativePhotoIdentity, bytes: Long): Repair? =
-        readableDatabase.query("photo_repairs", arrayOf("ticket", "attempts"),
+    /** Expire only abandoned requests, not verified receipts or physical files.
+     * Caller holds the store monitor. A new authorized view can request a fresh
+     * ticket; a delayed worker cannot commit using the expired ticket.
+     */
+    private fun pruneExpiredRepairs(db: SQLiteDatabase, now: Long = System.currentTimeMillis()) {
+        db.delete("photo_repairs", "created_at <= ?", arrayOf((now - REPAIR_TICKET_MAX_AGE_MS).toString()))
+    }
+
+    private fun matchingRepair(identity: NativePhotoIdentity, bytes: Long): Repair? {
+        val db = writableDatabase
+        pruneExpiredRepairs(db)
+        return db.query("photo_repairs", arrayOf("ticket", "attempts"),
             "id=? AND account_id=? AND media_key=? AND revision=? AND kind=? AND bytes=?",
             arrayOf(identity.storageId(), identity.accountId, identity.mediaKey,
                 identity.revision, identity.kind, bytes.toString()), null, null, null).use {
             if (it.moveToFirst()) Repair(identity, bytes, it.getString(0), it.getInt(1)) else null
         }
+    }
 
     /** A persisted request describes a missing, previously authorized receipt.
      * It carries no credential, arbitrary URL or media bytes.
@@ -249,7 +262,8 @@ internal class NativePhotoStore private constructor(context: Context) :
 
     @Synchronized
     fun pendingRepairs(): List<Repair> {
-        val db = readableDatabase
+        val db = writableDatabase
+        pruneExpiredRepairs(db)
         if (!repairsEnabled(db)) return emptyList()
         return db.query("photo_repairs",
         arrayOf("account_id","media_key","revision","kind","bytes","ticket","attempts"),
@@ -263,8 +277,12 @@ internal class NativePhotoStore private constructor(context: Context) :
     }
 
     @Synchronized
-    fun hasRepair(job: Repair): Boolean = readableDatabase.query("photo_repairs", arrayOf("id"),
-        "id=? AND ticket=?", arrayOf(job.identity.storageId(),job.ticket), null,null,null).use { it.moveToFirst() }
+    fun hasRepair(job: Repair): Boolean {
+        val db = writableDatabase
+        pruneExpiredRepairs(db)
+        return db.query("photo_repairs", arrayOf("id"),
+            "id=? AND ticket=?", arrayOf(job.identity.storageId(),job.ticket), null,null,null).use { it.moveToFirst() }
+    }
 
     @Synchronized
     fun discardRepair(job: Repair) {
@@ -312,6 +330,7 @@ internal class NativePhotoStore private constructor(context: Context) :
 
     companion object {
         const val DB_NAME = "hn_native_photo_inventory_v1.db"
+        private const val REPAIR_TICKET_MAX_AGE_MS = 24L * 60 * 60 * 1000
         @Volatile private var instance: NativePhotoStore? = null
         fun get(context: Context): NativePhotoStore = instance ?: synchronized(this) {
             instance ?: NativePhotoStore(context.applicationContext).also { instance = it }

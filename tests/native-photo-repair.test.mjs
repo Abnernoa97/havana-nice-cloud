@@ -106,3 +106,16 @@ test('verified web import satisfies only its own repair reservation in the recei
  assert.ok(body.indexOf('db.delete("photo_repairs"')<body.indexOf('db.setTransactionSuccessful()'));
  assert.ok(body.indexOf('db.endTransaction()')<body.indexOf('prior?.let'));
 });
+
+test('abandoned reservations expire independently of verified photo retention',()=>{
+ const store=read(root+'NativePhotoStore.kt');
+ assert.match(store,/REPAIR_TICKET_MAX_AGE_MS = 24L \* 60 \* 60 \* 1000/);
+ const prune=store.slice(store.indexOf('private fun pruneExpiredRepairs'),store.indexOf('private fun matchingRepair'));
+ assert.match(prune,/db\.delete\("photo_repairs", "created_at <= \?", arrayOf\(\(now - REPAIR_TICKET_MAX_AGE_MS\)\.toString\(\)\)\)/);
+ assert.doesNotMatch(prune,/photo_copies|root\.|File\(/);
+ for(const [start,end] of [['fun canFit','data class Repair'],['fun matchingRepair','fun queueRepair'],['fun pendingRepairs','fun hasRepair'],['fun hasRepair','fun discardRepair']]){
+   const body=store.slice(store.indexOf(start),store.indexOf(end));
+   assert.match(body,/pruneExpiredRepairs\(db\)/);
+ }
+ assert.match(store,/if \(!hasRepair\(job\) \|\| data\.size\.toLong\(\) != job\.bytes\) return false/);
+});
