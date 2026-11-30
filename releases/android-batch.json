@@ -2,10 +2,10 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.22",
-  "versionCode": 24,
-  "buildRun": 46366068990,
-  "qualityRun": 46366069046,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.22-debug",
-  "notes": "Native AUDIO recovery package for device validation. Build 65 and QA 885 passed. Preserve 1.1.21 and verify identical signer before promotion. Physical device validation remains pending; existing server 929 unchanged."
+  "version": "1.1.23",
+  "versionCode": 25,
+  "buildRun": 46367488884,
+  "qualityRun": 46367488616,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.23-debug",
+  "notes": "Package E WebView recovery and native bridge robustness. Build 66 and QA 886 passed. Preserve 1.1.22; verify identical signer. Physical device tests for OAuth, downloads and renderer recovery pending; server 929 unchanged."
 }
