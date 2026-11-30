@@ -168,3 +168,28 @@ test('strict manifest is metadata-only and a changed derivative is rejected befo
  }
  assert.equal(driveCalls,0);
 });
+
+test('legacy registered copy may be reused without rewriting it only with current source size and verified Drive chronology',async()=>{
+ const proof=JSON.stringify(['videoA','primary','originalA','2026-11-01T00:00:00Z','video/mp4',1000,null]);
+ const row={sourceKey:'videoA',remoteId:'compressedA',name:'a.webm',mimeType:'video/webm',
+  originalSize:1000,compressedSize:100,accountEmail:'offline@example.invalid',storedAt:'2026-11-03T00:00:00Z'};
+ let metadata={id:'compressedA',size:'100',mimeType:'video/webm',trashed:false,sha256Checksum:'a'.repeat(64),
+  createdTime:'2026-11-02T00:00:00Z',modifiedTime:'2026-11-02T01:00:00Z'};
+ let source=proof,writes=0;
+ const store={getOpfsVideo:async()=>row,listStoredGoogleAccounts:async()=>[{email:row.accountEmail,refreshToken:'fake'}],
+  putOpfsVideo:async()=>{writes++;throw Error('unexpected')}};
+ const services={sourceProof:async()=>source,accessToken:async()=> 'fake',metadata:async()=>metadata};
+ const url=new URL('https://havana.example.test/api/opfs/video/videoA/manifest');
+ const call=()=>handleOpfsVideoRequest(new Request(url),url,store,services);
+ const ok=await call();assert.equal(ok.status,200);
+ const manifest=await ok.json();assert.equal(manifest.provenance,'legacy-registered');
+ assert.equal(manifest.compressedSha256,'a'.repeat(64));assert.equal(manifest.sourceProof,proof);
+ assert.equal(row.sourceProof,undefined);
+ const initial=metadata;
+ for(const update of [{id:'different'},{size:'101'},{trashed:true},{sha256Checksum:undefined},
+  {createdTime:'2026-10-01T00:00:00Z'},{modifiedTime:'2026-11-04T00:00:00Z'}]){
+  metadata={...initial,...update};assert.equal((await call()).status,409);
+ }
+ metadata=initial;source=JSON.stringify(['videoA','primary','originalA','2026-11-04T00:00:00Z','video/mp4',1000,null]);
+ assert.equal((await call()).status,409);assert.equal(writes,0);
+});

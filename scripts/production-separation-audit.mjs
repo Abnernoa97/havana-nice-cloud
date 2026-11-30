@@ -42,7 +42,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // H phase 7: bounded original maintenance and fresh-catalog reconciliation.
 const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeCompressedVideoTest.kt": "f9ca5a3747cd70bb634cb21933492163cd8343a2",
-  "android/app/src/main/java/com/havananice/cloud/NativeCompressedVideo.kt": "d143b59fe3ac6256d2af56adaac86bfbbdf0d1cf",
+  "android/app/src/main/java/com/havananice/cloud/NativeCompressedVideo.kt": "620c506e300782c604b9440b601f25050f058ed9",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalMaintenanceWorker.kt": "ee064ddf9cc25d7bc88485efec7b937dc7c2695b",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalAuthorization.kt": "2ec6f9452e57138898ed4be0bc3f11d627706566",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalPlayback.kt": "1bbefbdc6ee9df0047d6a186a149ecdde42ab73e",
@@ -111,14 +111,14 @@ const expected={
   "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
   "worker/folder-validation.ts": "9736424d8fbe123d983470371305a2ec91828123",
   "worker/media-selection.ts": "ed2df373a41a2214ab91ec64040a1bf1c1eb9010",
-  "worker/opfs-video-api.ts": "11a22bf024e7071c52a7eeae222f1393a8be642b",
+  "worker/opfs-video-api.ts": "c5045b6ce7861ac475f4e4938732cd5dbdb2b5f8",
   "worker/opfs-session-views.ts": "7a7b40ea2319515fe1c43d0225e71144de72ba4d",
   "worker/upload-request-projections.ts": "b7a2005a227affc76d7d51e6da9f638524a38c9b",
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
 // Approved package C foundation: native AUDIO session and idempotent finalization only.
-const approvedWorkerBlob='db382d0d0212a4ba9bd53fe2d09cefcfa1c5cf38';
+const approvedWorkerBlob='293676d042e022a829cd5d4b344261535d30e277';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

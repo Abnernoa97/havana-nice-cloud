@@ -442,7 +442,7 @@ test('Smart Offline Sync uses existing serial native transfer owner, even if pho
  assert.match(worker,/syncOne\(media,store,generation,binding,primaryValidated=true\)/);
  assert.match(worker,/if\(skipped==0\) Result.success\(output\) else Result.failure\(output\)/);
  assert.match(resolver,/AppConfig.BASE_URL\+"\/api\/opfs\/video\/list"/);
- assert.match(resolver,/NativeCompressedVideo.parse\(media,row\)!=null/);
+ assert.match(resolver,/if\(legacy \|\| NativeCompressedVideo.parse\(media,row\)!=null\) result.add\(media\)/);
  assert.match(messages,/NativeOriginalScheduler.enqueueSync\(activity\)/);
  assert.match(flow,/recordDiagnosticAction\('offlineAutoSyncSkippedReady'\);[\s\S]*?await context.syncVideoCopies\?\.\(\);\s+return;/);
  assert.match(flow,/if \(isCurrentSyncCatalog\(\)\) await context.syncVideoCopies\?\.\(\)/);

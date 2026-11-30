@@ -1329,7 +1329,7 @@ async function getDriveAccount(accessToken: string) {
 
 async function getDriveFileMetadata(accessToken: string, remoteId: string) {
   const response = await fetch(
-    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(remoteId)}?fields=id,name,size,mimeType,modifiedTime,md5Checksum,sha256Checksum&supportsAllDrives=true`,
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(remoteId)}?fields=id,name,size,mimeType,createdTime,modifiedTime,trashed,md5Checksum,sha256Checksum&supportsAllDrives=true`,
     {
       headers: {
         authorization: `Bearer ${accessToken}`,
@@ -1346,7 +1346,9 @@ async function getDriveFileMetadata(accessToken: string, remoteId: string) {
     name?: string;
     size?: string;
     mimeType?: string;
+    createdTime?: string;
     modifiedTime?: string;
+    trashed?: boolean;
     md5Checksum?: string;
     sha256Checksum?: string;
   }>;

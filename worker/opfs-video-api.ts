@@ -56,7 +56,7 @@ export interface OpfsVideoServices {
   accessToken(refreshToken: string): Promise<string>;
   initiateUpload(token: string, name: string, mime: string, size: number): Promise<string>;
   quota(token: string): Promise<{ storageQuota?: { usage?: string; limit?: string } }>;
-  metadata(token: string, id: string): Promise<{ size?: string; name?: string; mimeType?: string; sha256Checksum?:string }>;
+  metadata(token: string, id: string): Promise<{ size?: string; name?: string; mimeType?: string; sha256Checksum?:string; id?:string; createdTime?:string; modifiedTime?:string; trashed?:boolean }>;
   sourceAllowed(sourceKey: string): Promise<boolean>;
   sourceProof?(sourceKey:string):Promise<string|null>;
 }
@@ -85,6 +85,49 @@ async function verifiedNativeRecord(record:OpfsVideoRecord,services:OpfsVideoSer
     record.compressedSize>4 && record.compressedSize<record.originalSize &&
     record.remoteId && record.remoteId.length<=512 && record.storedAt &&
     await services.sourceProof?.(record.sourceKey)===record.sourceProof);
+}
+/** Historical records were registered against sourceKey, not an exact source
+ * revision. Accept them only with current source size, chronology and fresh
+ * secondary Drive metadata. This is compatibility evidence, not proof of the
+ * original compression-time digest. Never rewrite or upgrade a legacy row. */
+function legacySourceEligible(record:OpfsVideoRecord,proof:string):boolean {
+  try {
+    const fields=JSON.parse(proof);
+    const revision=Date.parse(fields[3]);
+    const stored=Date.parse(record.storedAt);
+    return !record.sourceProof && Array.isArray(fields) && fields.length===7 &&
+      fields[0]===record.sourceKey && fields[5]===record.originalSize &&
+      Number.isFinite(revision) && Number.isFinite(stored) && revision<=stored &&
+      record.mimeType.split(';')[0].trim().toLowerCase()==='video/webm' &&
+      Number.isSafeInteger(record.originalSize) && Number.isSafeInteger(record.compressedSize) &&
+      record.compressedSize>4 && record.compressedSize<record.originalSize &&
+      Boolean(record.remoteId && record.remoteId.length<=512);
+  } catch { return false; }
+}
+async function nativeRecord(record:OpfsVideoRecord,services:OpfsVideoServices,
+    account:SecondaryAccount,token:()=>Promise<string>):Promise<{
+      record:OpfsVideoRecord; legacy:boolean
+    }|null> {
+  if (await verifiedNativeRecord(record,services)) return {record,legacy:false};
+  // Never downgrade a versioned record whose proof is stale or invalid.
+  if (record.sourceProof) return null;
+  const proof=await services.sourceProof?.(record.sourceKey);
+  if (!proof || !legacySourceEligible(record,proof) || account.email!==record.accountEmail) return null;
+  const metadata=await services.metadata(await token(),record.remoteId);
+  const sha=metadata.sha256Checksum?.toLowerCase();
+  const created=Date.parse(metadata.createdTime||'');
+  const modified=Date.parse(metadata.modifiedTime||'');
+  const stored=Date.parse(record.storedAt);
+  const revision=Date.parse(JSON.parse(proof)[3]);
+  if (metadata.id!==record.remoteId || metadata.trashed!==false ||
+      Number(metadata.size)!==record.compressedSize ||
+      metadata.mimeType?.split(';')[0].trim().toLowerCase()!=='video/webm' ||
+      !sha || !/^[a-f0-9]{64}$/.test(sha) ||
+      (record.compressedSha256 && record.compressedSha256!==sha) ||
+      !Number.isFinite(created) || !Number.isFinite(modified) ||
+      revision>created || created>stored || modified>stored ||
+      await services.sourceProof?.(record.sourceKey)!==proof) return null;
+  return {record:{...record,sourceProof:proof,compressedSha256:sha},legacy:true};
 }
 async function completeUpload(
   store: OpfsVideoStore, services: OpfsVideoServices, account: SecondaryAccount,
@@ -384,16 +427,24 @@ export async function handleOpfsVideoRequest(
     if (!isValidSource(sourceKey)) return reply({error:'invalid_source_key'},400);
     const record=await store.getOpfsVideo(sourceKey);
     if (!record) return reply({error:'compressed_video_not_found'},404);
-    if (record.sourceKey!==sourceKey || !await verifiedNativeRecord(record,services))
+    if (record.sourceKey!==sourceKey || (record.sourceProof && !await verifiedNativeRecord(record,services)))
+      return reply({error:'compressed_revision_unverified'},409);
+    // Reject impossible legacy mappings before requesting secondary credentials.
+    if (!record.sourceProof && !legacySourceEligible(record,await services.sourceProof?.(sourceKey)||''))
       return reply({error:'compressed_revision_unverified'},409);
     const account=await connected(store);
     if (!account || account.email!==record.accountEmail)
       return reply({error:'secondary_account_changed'},409);
-    // Metadata only: no Google access token, URL, account email or media body.
-    return reply({sourceKey,sourceProof:record.sourceProof,remoteId:record.remoteId,
-      mimeType:'video/webm',originalSize:record.originalSize,
-      compressedSize:record.compressedSize,compressedSha256:record.compressedSha256,
-      storedAt:record.storedAt});
+    try {
+      const valid=await nativeRecord(record,services,account,()=>services.accessToken(account.refreshToken));
+      if(!valid) return reply({error:'compressed_revision_unverified'},409);
+      const copy=valid.record;
+      // Metadata only: no Google access token, URL, account email or media body.
+      return reply({sourceKey,sourceProof:copy.sourceProof,remoteId:copy.remoteId,
+        mimeType:'video/webm',originalSize:copy.originalSize,
+        compressedSize:copy.compressedSize,compressedSha256:copy.compressedSha256,
+        storedAt:copy.storedAt,...(valid.legacy?{provenance:'legacy-registered'}:{})});
+    } catch { return reply({error:'secondary_video_metadata_unavailable'},502); }
   }
 
   const downloadMatch = url.pathname.match(/^\/api\/opfs\/video\/([^/]+)\/content$/);
@@ -402,20 +453,25 @@ export async function handleOpfsVideoRequest(
     if (!isValidSource(sourceKey)) return reply({ error: 'invalid_source_key' }, 400);
     const record = await store.getOpfsVideo(sourceKey);
     if (!record) return reply({ error: 'compressed_video_not_found' }, 404);
-    // Native downloads opt into strict revision evidence. Existing PWA and
-    // legacy records retain their old path; no silent promotion of old copies.
-    if (request.headers.get('x-hn-native-copy') === '1') {
-      if (record.sourceKey!==sourceKey || !await verifiedNativeRecord(record,services))
-        return reply({error:'compressed_revision_unverified'},409);
-      // Pin the chosen derivative across manifest and stream. The body is
-      // independently hashed before the Android receipt can commit.
-      if (request.headers.get('x-hn-compressed-sha256')!==record.compressedSha256)
-        return reply({error:'compressed_manifest_changed'},409);
-    }
+    const native=request.headers.get('x-hn-native-copy') === '1';
+    if(native && (record.sourceKey!==sourceKey ||
+       (record.sourceProof ? !await verifiedNativeRecord(record,services) :
+         !legacySourceEligible(record,await services.sourceProof?.(sourceKey)||''))))
+      return reply({error:'compressed_revision_unverified'},409);
+    if(native && record.sourceProof && request.headers.get('x-hn-compressed-sha256')!==record.compressedSha256)
+      return reply({error:'compressed_manifest_changed'},409);
     const account = await connected(store);
     if (!account || account.email !== record.accountEmail) return reply({ error: 'secondary_account_changed' }, 409);
     try {
-      const token = await services.accessToken(account.refreshToken);
+      let tokenPromise:Promise<string>|undefined;
+      const getToken=()=>tokenPromise ??= services.accessToken(account.refreshToken);
+      if(native && !record.sourceProof) {
+        const valid=await nativeRecord(record,services,account,getToken);
+        if(!valid) return reply({error:'compressed_revision_unverified'},409);
+        if(request.headers.get('x-hn-compressed-sha256')!==valid.record.compressedSha256)
+          return reply({error:'compressed_manifest_changed'},409);
+      }
+      const token = await getToken();
       const headers = new Headers({ authorization: 'Bearer ' + token });
       const range = request.headers.get('range');
       if (range) headers.set('range', range);

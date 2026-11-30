@@ -14,7 +14,8 @@ internal data class NativeCompressedVideo private constructor(
     val remoteId: String,
     val bytes: Long,
     val sha256: String,
-    val storedAt: String
+    val storedAt: String,
+    val legacyRegistered:Boolean=false
 ) {
     companion object {
         fun fromProof(primary: NativeOriginalMedia, sourceKey: String, sourceAccount: String,
@@ -46,7 +47,11 @@ internal data class NativeCompressedVideo private constructor(
                 proof.getString(3),proof.getString(4),exactLong(proof.get(5)),
                 if(proof.isNull(6)) null else proof.getString(6),
                 row.getString("remoteId"),row.getString("mimeType"),exactLong(row.get("originalSize")),
-                exactLong(row.get("compressedSize")),row.getString("compressedSha256"),row.getString("storedAt"))
+                exactLong(row.get("compressedSize")),row.getString("compressedSha256"),row.getString("storedAt"))?.let {
+                val provenance=row.optString("provenance")
+                if(provenance.isNotEmpty() && provenance!="legacy-registered") null
+                else it.copy(legacyRegistered=provenance=="legacy-registered")
+            }
         }.getOrNull()
     }
 }
@@ -121,7 +126,11 @@ internal class NativeCompressedVideoResolver(
                     val media=primary[key] ?: continue
                     if(row.optString("mimeType").substringBefore(';').trim().lowercase()!="video/webm") continue
                     row.put("mimeType","video/webm")
-                    if(NativeCompressedVideo.parse(media,row)!=null) result.add(media)
+                    // Legacy mappings are only candidates; server manifest
+                    // checks actual Drive timestamps, size and digest.
+                    val legacy=!row.has("sourceProof") && row.optLong("originalSize",-1)==media.bytes &&
+                        row.optLong("compressedSize",-1) in 5 until media.bytes
+                    if(legacy || NativeCompressedVideo.parse(media,row)!=null) result.add(media)
                 }
                 if(!shouldContinue() || auth.currentSession(binding)!=cookie) throw IOException("session_changed")
                 result
