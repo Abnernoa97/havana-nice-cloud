@@ -47,8 +47,13 @@ const photoEngine=readFileSync(join(root,'src/features/offline/engine.ts'),'utf8
 const readHook=readFileSync(join(root,'src/hooks/useLocalPhotoReadAccess.ts'),'utf8');
 const sw=readFileSync(join(root,'public/sw.js'),'utf8');
 const viewer=readFileSync(join(root,'src/features/viewer/ViewerPhotoSurface.tsx'),'utf8');
-assert.equal((bootstrap.match(/^import '\.\.\/styles\/[^']+\.css';$/gm)||[]).length,38,
-  'React bootstrap CSS load order must not grow or split');
+const bootstrapStyles = [...bootstrap.matchAll(/^import '(\.\.\/styles\/[^']+\.css)';$/gm)].map(match => match[1]);
+assert.equal(bootstrapStyles.length,39,'Original 38 bootstrap sheets plus the approved Books tab sheet');
+assert.equal(new Set(bootstrapStyles).size,39,'No duplicate bootstrap styles');
+assert.equal(bootstrapStyles.indexOf('../styles/books/tab.css'),
+  bootstrapStyles.indexOf('../styles/gallery/one-ui.css')+1,'Books tab belongs immediately after gallery One UI');
+assert.equal(bootstrapStyles.indexOf('../styles/media/one-ui-viewer-feedback.css'),
+  bootstrapStyles.indexOf('../styles/books/tab.css')+1,'Existing viewer feedback retains its cascade position');
 assert.equal((bootstrap.match(/navigator\.serviceWorker\.register\(/g)||[]).length,1,
   'Only one Service Worker registration is permitted');
 assert.match(photoEngine,/hn-cloud-private-photos-v1/);
