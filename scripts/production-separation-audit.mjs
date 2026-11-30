@@ -22,6 +22,9 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // Books, MP3/M4A 3GB, native recovery and adaptive transfers (APK 1.1.20).
 // All other protected hashes remain unchanged. Preserve all behavioral assertions.
 const expected={
+  "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "7358d7ace81f8f6216ddde913adceebccf5c0013",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "f3058706738389de547fd43bab88efef32cad93d",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "3b829a1fae612a7db8c29292e80872cb54d7dd46",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "23e8c6cbea0599ca9599025c69bf119d5cbe6277",
   "android/app/src/main/java/com/havananice/cloud/NativeUrlPolicy.kt": "d8ffacb1219da2fca706db7f50b0c55d7db72531",
   "android/app/src/test/java/com/havananice/cloud/NativeAudioPolicyTest.kt": "39140002788452d1ef056a0ff3600a3da9d93f8e",
@@ -30,7 +33,7 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/UploadTransferPolicyTest.kt": "b94c676e2e3524d16ec4af02a317efc47c097ca9",
   "android/app/src/main/java/com/havananice/cloud/UploadTransferPolicy.kt": "072cf5861ab50bed457faa542565b4027176cec0",
   "android/.gitignore": "09e7fa09cf9a217f2b881764557ea6839dce4704",
-  "android/app/build.gradle": "f7ef8a5805690742e55e8b40092468563f98df11",
+  "android/app/build.gradle": "2e2bf2f8eff298a9a6c35169a1015213142f7f90",
   "android/app/proguard-rules.pro": "b005845ea332ca7a30ac7beac3db4f280abefbe0",
   "android/app/src/main/AndroidManifest.xml": "7040d409c9ba2dcb89ae7f588794b352e988137c",
   "android/app/src/main/java/com/havananice/cloud/AppConfig.kt": "7628f18b37986943aa475227ce78b231f5885319",
@@ -47,7 +50,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/UploadWorker.kt": "3a2afdcefe70b4a3876254a7660891880b603aee",
   "android/app/src/main/java/com/havananice/cloud/UriChunkRequestBody.kt": "8ece1fa9130f396bc2662ed6ce6150dbc9185285",
   "android/app/src/main/java/com/havananice/cloud/VideoDiagnostics.kt": "f3b9f3a7b5d868d7ec4b92bc82e09f564149e235",
-  "android/build-media3-apk.sh": "7d6d7e1a00bc3a854b06cb9c42ae74d1f582078e",
+  "android/build-media3-apk.sh": "96f5de96264185192e05979684d419a3d575cc64",
   "android/build.gradle": "5e85eee0cdc5577b9e2a0455ca9fd5a10d8cec71",
   "android/gradle.properties": "e6961679fc95d6da9ab1dc56ee2e9d98ecbe6e63",
   "android/settings.gradle": "0d0bd06ca094a3d798f60acf546a3790de284420",
