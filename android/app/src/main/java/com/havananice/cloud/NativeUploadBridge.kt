@@ -6,7 +6,7 @@ class NativeUploadBridge(
     private val activity: MainActivity,
 ) {
     @JavascriptInterface
-    fun isAvailable(): Boolean = true
+    fun isAvailable(): Boolean = activity.isTrustedNativePage()
 
     // Old APKs do not expose this method; React checks before opening a file.
     @JavascriptInterface
@@ -38,7 +38,7 @@ class NativeUploadBridge(
     }
 
     @JavascriptInterface
-    fun getStatus(): String = UploadStore.status(activity).toString()
+    fun getStatus(): String = if (activity.isTrustedNativePage()) UploadStore.status(activity).toString() else "{}"
 
     @JavascriptInterface
     fun supportsQueueRecovery(): Boolean = true

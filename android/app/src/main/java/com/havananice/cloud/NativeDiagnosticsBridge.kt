@@ -6,21 +6,22 @@ import android.content.Context
 import android.webkit.JavascriptInterface
 
 class NativeDiagnosticsBridge(
-    private val context: Context,
+    private val context: MainActivity,
 ) {
     @JavascriptInterface
-    fun isAvailable(): Boolean = true
+    fun isAvailable(): Boolean = context.isTrustedNativePage()
 
     @JavascriptInterface
-    fun getReport(): String = VideoDiagnostics.getReport(context)
+    fun getReport(): String = if (context.isTrustedNativePage()) VideoDiagnostics.getReport(context) else ""
 
     @JavascriptInterface
     fun clearReport() {
-        VideoDiagnostics.clearReport(context)
+        if (context.isTrustedNativePage()) VideoDiagnostics.clearReport(context)
     }
 
     @JavascriptInterface
     fun copyReport(): Boolean {
+        if (!context.isTrustedNativePage()) return false
         val report = VideoDiagnostics.getReport(context)
         if (report.isBlank()) return false
 

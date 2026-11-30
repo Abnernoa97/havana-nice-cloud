@@ -8,21 +8,29 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
+import android.webkit.RenderProcessGoneDetail
+import android.widget.Button
 import android.webkit.ValueCallback
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
-import androidx.work.WorkManager
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
+    @Volatile private var trustedPage = false
+    private var rendererAvailable = false
+    private var lastRendererRecovery = -60_001L
+
+    fun isTrustedNativePage(): Boolean = trustedPage
     private var pendingFolderKey: String? = null
     private var pendingFolderName: String = "RAÍZ"
     // Retain the legacy HTML chooser for older web deployments.
@@ -106,6 +114,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingFolderKey = savedInstanceState?.getString("galleryFolderKey")
+        pendingFolderName = savedInstanceState?.getString("galleryFolderName") ?: "RAÍZ"
         pendingNativeAudioFolderKey = savedInstanceState?.getString("nativeAudioFolderKey")
         pendingNativeAudioFolderName = savedInstanceState?.getString("nativeAudioFolderName") ?: "AUDIO"
 
@@ -118,6 +128,26 @@ class MainActivity : ComponentActivity() {
             flush()
         }
 
+        createCloudWebView()
+        UploadScheduler.ensureRunning(this)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !getPreferences(MODE_PRIVATE).getBoolean("notificationPrompted", false)
+        ) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notificationPrompted", true).apply()
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 9701)
+        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (rendererAvailable && webView.canGoBack()) webView.goBack() else finish()
+            }
+        })
+    }
+
+    private fun createCloudWebView() {
+        trustedPage = false
+        rendererAvailable = false
         webView = WebView(this).apply {
             setBackgroundColor(Color.rgb(8, 8, 8))
             settings.javaScriptEnabled = true
@@ -125,7 +155,8 @@ class MainActivity : ComponentActivity() {
             settings.databaseEnabled = true
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             settings.mediaPlaybackRequiresUserGesture = true
-            settings.allowFileAccess = true
+            settings.allowFileAccess = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.allowContentAccess = true
             webChromeClient = object : WebChromeClient() {
                 override fun onShowFileChooser(
@@ -160,7 +191,37 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
             }
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val url = request.url.toString()
+                    if (!request.isForMainFrame) return false
+                    if (NativeUrlPolicy.isCloudOrigin(url)) return false
+                    // Keep Google's existing account authorization flow and its cookies.
+                    // Privileged bridge calls are disabled while outside the Cloud origin.
+                    if (NativeUrlPolicy.isGoogleAuthorization(url)) {
+                        trustedPage = false
+                        return false
+                    }
+                    if (request.hasGesture() && NativeUrlPolicy.isExternalHttps(url)) {
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                    }
+                    return true
+                }
+
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                    if (view === webView) trustedPage = NativeUrlPolicy.isCloudOrigin(url.orEmpty())
+                    super.onPageStarted(view, url, favicon)
+                }
+
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    if (view !== webView) {
+                        view.destroy()
+                        return true
+                    }
+                    recoverRenderer(view)
+                    return true
+                }
+            }
             addJavascriptInterface(
                 NativeUploadBridge(this@MainActivity),
                 "HavanaNativeUploads",
@@ -179,39 +240,43 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+        rendererAvailable = true
         setContentView(webView)
         webView.loadUrl(AppConfig.BASE_URL)
-        UploadScheduler.ensureRunning(this)
+    }
 
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ActivityCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                9701,
-            )
-        }
+    private fun disposeWebView(view: WebView) {
+        trustedPage = false
+        rendererAvailable = false
+        pendingAudioFileCallback?.onReceiveValue(null)
+        pendingAudioFileCallback = null
+        (view.parent as? android.view.ViewGroup)?.removeView(view)
+        view.destroy()
+    }
 
-        onBackPressedDispatcher.addCallback(
-            this,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    if (webView.canGoBack()) {
-                        webView.goBack()
-                    } else {
-                        finish()
-                    }
+    private fun recoverRenderer(view: WebView) {
+        disposeWebView(view)
+        val now = SystemClock.elapsedRealtime()
+        VideoDiagnostics.mark(this, "app:webview_renderer_gone")
+        if (isFinishing || isDestroyed) return
+        if (now - lastRendererRecovery >= 60_000L) {
+            lastRendererRecovery = now
+            createCloudWebView()
+        } else {
+            // Stop repeated renderer-crash loops without deleting any app data.
+            setContentView(Button(this).apply {
+                text = "Reabrir HAVANA CLOUD"
+                setOnClickListener {
+                    lastRendererRecovery = SystemClock.elapsedRealtime()
+                    createCloudWebView()
                 }
-            },
-        )
+            })
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("galleryFolderKey", pendingFolderKey)
+        outState.putString("galleryFolderName", pendingFolderName)
         outState.putString("nativeAudioFolderKey", pendingNativeAudioFolderKey)
         outState.putString("nativeAudioFolderName", pendingNativeAudioFolderName)
         super.onSaveInstanceState(outState)
@@ -219,7 +284,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::webView.isInitialized) {
+        if (rendererAvailable) {
             UploadScheduler.ensureRunning(this)
             notifyWebStatus()
             notifyDiagnostics()
@@ -227,9 +292,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        // On cancel, destroy or replacement, a file chooser callback is resolved once.
-        pendingAudioFileCallback?.onReceiveValue(null)
-        pendingAudioFileCallback = null
+        if (rendererAvailable) disposeWebView(webView)
+        CookieManager.getInstance().flush()
         super.onDestroy()
     }
 
@@ -244,14 +308,16 @@ class MainActivity : ComponentActivity() {
     }
 
     fun openNativePicker(folderKey: String?, folderName: String) {
+        if (!isTrustedNativePage()) return
         pendingFolderKey = folderKey
         pendingFolderName = folderName
-        picker.launch(arrayOf("image/*", "video/*"))
+        runCatching { picker.launch(arrayOf("image/*", "video/*")) }.onFailure {
+            Toast.makeText(this, "No se pudo abrir el selector de galería.", Toast.LENGTH_LONG).show()
+        }
     }
 
     fun openNativeAudioPicker(folderKey: String?, folderName: String) {
-        val currentUrl = Uri.parse(webView.url.orEmpty())
-        if (currentUrl.scheme != "https" || currentUrl.host != Uri.parse(AppConfig.BASE_URL).host) return
+        if (!isTrustedNativePage()) return
         pendingNativeAudioFolderKey = folderKey
         pendingNativeAudioFolderName = folderName
         runCatching { nativeAudioPicker.launch(arrayOf("audio/*")) }.onFailure {
@@ -260,16 +326,19 @@ class MainActivity : ComponentActivity() {
     }
 
     fun cancelNativeAudioUploads() {
+        if (!isTrustedNativePage()) return
         UploadStore.cancelQueued(this, category = "audio")
         notifyWebStatus()
     }
 
     fun cancelNativeUploads() {
+        if (!isTrustedNativePage()) return
         UploadStore.cancelQueued(this)
         notifyWebStatus()
     }
 
     fun openNativeVideoViewer(payload: String) {
+        if (!isTrustedNativePage() || !NativeUrlPolicy.isValidVideoPlaylist(payload)) return
         val cookie = CookieManager.getInstance().getCookie(AppConfig.BASE_URL).orEmpty()
         VideoDiagnostics.mark(
             this,
@@ -291,7 +360,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun notifyWebStatus() {
-        if (!::webView.isInitialized) return
+        if (!rendererAvailable || !trustedPage) return
         webView.evaluateJavascript(
             "window.dispatchEvent(new Event('hn-native-upload-status'));",
             null,
@@ -299,7 +368,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun notifyDiagnostics() {
-        if (!::webView.isInitialized) return
+        if (!rendererAvailable || !trustedPage) return
         webView.evaluateJavascript(
             "window.dispatchEvent(new Event('hn-native-diagnostics'));",
             null,

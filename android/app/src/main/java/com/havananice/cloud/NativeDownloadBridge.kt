@@ -9,13 +9,14 @@ import android.webkit.JavascriptInterface
 import org.json.JSONObject
 
 class NativeDownloadBridge(
-    private val context: Context,
+    private val context: MainActivity,
 ) {
     @JavascriptInterface
-    fun isAvailable(): Boolean = true
+    fun isAvailable(): Boolean = context.isTrustedNativePage()
 
     @JavascriptInterface
     fun downloadItems(payload: String): Int {
+        if (!context.isTrustedNativePage()) return 0
         val root = runCatching { JSONObject(payload) }.getOrNull() ?: return 0
         val items = root.optJSONArray("items") ?: return 0
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -29,14 +30,10 @@ class NativeDownloadBridge(
 
             if (rawUrl.isBlank() || rawName.isBlank()) continue
 
-            val url = if (rawUrl.startsWith("/")) {
-                AppConfig.BASE_URL.trimEnd('/') + rawUrl
-            } else {
-                rawUrl
-            }
+            val url = NativeUrlPolicy.mediaUrl(rawUrl, allowAudio = true, downloadOnly = true) ?: continue
 
             val safeName = sanitizeFileName(rawName)
-            val request = DownloadManager.Request(Uri.parse(url))
+            val request = runCatching { DownloadManager.Request(Uri.parse(url))
                 .setTitle(safeName)
                 .setDescription("HAVANA NICE CLOUD")
                 .setNotificationVisibility(
@@ -47,7 +44,7 @@ class NativeDownloadBridge(
                 .setDestinationInExternalPublicDir(
                     Environment.DIRECTORY_DOWNLOADS,
                     safeName,
-                )
+                ) }.getOrNull() ?: continue
 
             if (mimeType.isNotBlank()) {
                 request.setMimeType(mimeType)
@@ -75,6 +72,6 @@ class NativeDownloadBridge(
             .trim()
             .take(180)
 
-        return cleaned.ifBlank { "HAVANA-NICE-CLOUD" }
+        return cleaned.takeUnless { it.isBlank() || it == "." || it == ".." } ?: "HAVANA-NICE-CLOUD"
     }
 }

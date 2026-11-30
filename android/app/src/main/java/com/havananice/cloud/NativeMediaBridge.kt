@@ -6,7 +6,7 @@ class NativeMediaBridge(
     private val activity: MainActivity,
 ) {
     @JavascriptInterface
-    fun isAvailable(): Boolean = true
+    fun isAvailable(): Boolean = activity.isTrustedNativePage()
 
     @JavascriptInterface
     fun openVideos(payload: String) {

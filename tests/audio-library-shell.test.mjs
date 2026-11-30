@@ -211,7 +211,7 @@ test('deleting an opened AUDIO folder returns to its actual parent and repairs s
 });
 
 
-test('APK 1.1.22 enables the React AUDIO MP3/M4A input only after native capability handshake', () => {
+test('APK 1.1.23 enables the React AUDIO MP3/M4A input only after native capability handshake', () => {
   const ui=read('src/features/audio/AudioLibraryScreen.tsx');
   const app=read('src/app/App.tsx');
   const activity=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
@@ -247,10 +247,10 @@ test('updated APK remains install-compatible and release is still manually gated
   const script=read('android/build-media3-apk.sh');
   const workflow=read('.github/workflows/android-apk.yml');
   assert.match(gradle,/applicationId 'com\.havananice\.cloud'/);
-  assert.match(gradle,/versionCode 24/);
-  assert.match(gradle,/versionName '1\.1\.22'/);
-  assert.match(script,/HAVANA-NICE-CLOUD-Media3-v1\.1\.22-debug\.apk/);
-  assert.match(workflow,/cp HAVANA-NICE-CLOUD-Media3-v1\.1\.22-debug\.apk HAVANA-NICE-CLOUD-latest\.apk/);
+  assert.match(gradle,/versionCode 25/);
+  assert.match(gradle,/versionName '1\.1\.23'/);
+  assert.match(script,/HAVANA-NICE-CLOUD-Media3-v1\.1\.23-debug\.apk/);
+  assert.match(workflow,/cp HAVANA-NICE-CLOUD-Media3-v1\.1\.23-debug\.apk HAVANA-NICE-CLOUD-latest\.apk/);
   assert.doesNotMatch(workflow,/gh release upload/);
   assert.match(read('.github/workflows/android-direct-release.yml'),/releases\/android-batch\.json/);
 });
