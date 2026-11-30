@@ -33,6 +33,30 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     runCatching { reply.postMessage(result.put("id", id).toString()) }
                 }
             }
+            if (op == "original-download") {
+                if (blocked || busy) {
+                    respond(JSONObject().put("ok", false)); return@addWebMessageListener
+                }
+                val selection = request.optJSONObject("selection")?.toString()
+                if (selection == null) {
+                    respond(JSONObject().put("ok", false)); return@addWebMessageListener
+                }
+                busy = true
+                val epoch = generation
+                executor.execute {
+                    val result = runCatching {
+                        check(!closed && !blocked && generation == epoch)
+                        val job = NativeOriginalScheduler.enqueue(activity,selection)
+                        if (job == null) JSONObject().put("ok",false)
+                        else JSONObject().put("ok",true).put("job",job)
+                    }.getOrElse { JSONObject().put("ok",false) }
+                    activity.runOnUiThread {
+                        busy = false
+                        if (epoch == generation && !blocked) respond(result)
+                    }
+                }
+                return@addWebMessageListener
+            }
             if (op == "quota-read" || op == "quota-set") {
                 if (blocked || busy) {
                     respond(JSONObject().put("ok", false).put("busy", busy && !blocked))
@@ -77,9 +101,12 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 generation++
                 executor.execute {
                     val ok = runCatching {
-                        val cleared = NativePhotoStore.get(activity).clearPilot()
+                        val store = NativePhotoStore.get(activity)
+                        NativeOriginalScheduler.cancel(activity)
+                        val originalsCleared = store.originals.revokeAll()
+                        val cleared = store.clearPilot()
                         NativePhotoRepairScheduler.cancel(activity)
-                        cleared
+                        cleared && originalsCleared
                     }.getOrDefault(false)
                     activity.runOnUiThread { clearing = false; respond(JSONObject().put("ok", ok)) }
                 }

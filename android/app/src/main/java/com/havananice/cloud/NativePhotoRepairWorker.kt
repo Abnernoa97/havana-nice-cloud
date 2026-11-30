@@ -1,10 +1,6 @@
 package com.havananice.cloud
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import android.net.Network
-import android.webkit.CookieManager
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.Constraints
@@ -16,14 +12,10 @@ import androidx.work.BackoffPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
-import okhttp3.Dns
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
 /** Bounded native repair of missing derived photos only.
@@ -31,40 +23,15 @@ import java.util.concurrent.TimeUnit
  * No Google credential, original media or cookie is persisted in WorkManager.
  */
 class NativePhotoRepairWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    private val client = OkHttpClient.Builder()
-        .followRedirects(false).followSslRedirects(false)
-        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS)
-        .callTimeout(40, TimeUnit.SECONDS).build()
+    private val network = NativeOfflineNetwork(applicationContext)
 
     private class Unauthorized : IOException()
     private class Stale : IOException()
 
-    private fun wifiNetwork(): Network? {
-        val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network = cm.activeNetwork ?: return null
-        val caps = cm.getNetworkCapabilities(network) ?: return null
-        return network.takeIf { caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) }
-    }
-
-    private fun onWifi(): Boolean = wifiNetwork() != null
-
-    // Bind sockets AND DNS to this Wi-Fi network, not a later cellular default.
-    private fun wifiClient(): OkHttpClient {
-        val network = wifiNetwork() ?: throw IOException("wifi_unavailable")
-        return client.newBuilder().proxy(java.net.Proxy.NO_PROXY).socketFactory(network.socketFactory)
-            .dns(object : Dns {
-                override fun lookup(hostname: String): List<InetAddress> = network.getAllByName(hostname).toList()
-            }).build()
-    }
-
-    private fun cookie(): String = CookieManager.getInstance().getCookie(AppConfig.BASE_URL)
-        ?.takeIf { it.isNotBlank() } ?: throw Unauthorized()
-
-    private fun request(url: String, cookie: String): Request.Builder =
-        Request.Builder().url(url).header("Cookie", cookie)
-            .header("Cache-Control", "no-cache").header("Accept-Encoding", "identity")
+    private fun onWifi(): Boolean = network.onWifi()
+    private fun wifiClient() = network.client(40)
+    private fun cookie(): String = network.cookie() ?: throw Unauthorized()
+    private fun request(url: String, cookie: String) = network.request(url,cookie)
 
     /** Reuse the authenticated ETag catalog, not client claims or Drive links. */
     private data class Catalog(val etag: String, val identities: Set<NativePhotoIdentity>)

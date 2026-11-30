@@ -36,15 +36,19 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // H phase 1: shared verified byte writer; existing photo inventory remains owner.
 // H phase 2: additive original receipt inventory and canonical media identity.
 // H phase 3: shared volume admission and original lease/receipt owner delegation.
+// H phase 4: authenticated selected-original worker, shared network transport and explicit cancellation.
 const expected={
+  "android/app/src/main/java/com/havananice/cloud/NativeOfflineNetwork.kt": "87577c30ef037a4de8def5d52e77901fc8be8066",
+  "android/app/src/main/java/com/havananice/cloud/NativeOriginalDownloadWorker.kt": "f2d18c5d11fb74af661bbed3ccc2481aec0394b7",
+  "android/app/src/test/java/com/havananice/cloud/NativeOriginalSelectionTest.kt": "98286aa6c537972eb5d869baa3b85bdbab410fa6",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalPolicy.kt": "7cee2720a866d8c2607f9ef04759c1a301e73fbd",
-  "android/app/src/main/java/com/havananice/cloud/NativeOriginalInventory.kt": "93785c71ed086c0da95af4eca77979b96212e1cc",
+  "android/app/src/main/java/com/havananice/cloud/NativeOriginalInventory.kt": "8154767f31e3791bdd2a953a7f9b6e874c08d666",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalPolicyTest.kt": "39cb6886d703db41955bb843d34b2ef78c8ce08a",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalMedia.kt": "408f30c864b9d8ec19fd6b8b98adb5214b354bae",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalMediaTest.kt": "a8e1749660723928656c1ab113d54a72e2c380a3",
   "android/app/src/main/java/com/havananice/cloud/NativeOfflineFiles.kt": "52528b995f0e909cb623359d0e2529d02a5cbc87",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "ef42c662dff4203644b1a805aba3c425c81d2414",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "0331b62887f7cf6201a6fd483b2ab093b7b57716",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "91d5c8acd848a0cb55a997fc047a971a477f434b",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "f243a168926f8cfe71b8995fa77a7e9f68cd817e",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "fa7dd5cbff19065e54bfbf5da3170a98bca7eb0f",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "9c381cb82419d49b9e1f4b26be2fc7c7865436e1",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "2729dc689c2705c03bfee320e860c7d894acd83f",

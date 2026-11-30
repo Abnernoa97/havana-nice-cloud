@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const root='android/app/src/main/java/com/havananice/cloud/';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('native photo repair uses one durable queue, non-destructive upgrade, and bounded Wi-Fi work',()=>{
- const store=read(root+'NativePhotoStore.kt'),worker=read(root+'NativePhotoRepairWorker.kt');
+ const store=read(root+'NativePhotoStore.kt'),worker=read(root+'NativePhotoRepairWorker.kt'),network=read(root+'NativeOfflineNetwork.kt');
  assert.match(store,/if \(oldVersion == 1\) createRepairQueue\(db\)/);
  assert.match(store,/require\(oldVersion in 1\.\.5 && newVersion == 6\)/);
  assert.match(store,/createRepairPolicy\(db\)/);
@@ -17,12 +17,12 @@ test('native photo repair uses one durable queue, non-destructive upgrade, and b
  assert.match(store,/if \(job\.attempts >= 2\) discardRepair/);
  assert.match(worker,/CoroutineWorker/);
  assert.match(worker,/NetworkType\.UNMETERED/);
- assert.match(worker,/TRANSPORT_WIFI/);
- assert.match(worker,/NET_CAPABILITY_NOT_METERED/);
- assert.match(worker,/NET_CAPABILITY_VALIDATED/);
- assert.match(worker,/socketFactory\(network\.socketFactory\)/);
- assert.match(worker,/\.dns\(object : Dns \{/);
- assert.match(worker,/network\.getAllByName\(hostname\)/);
+ assert.match(network,/TRANSPORT_WIFI/);
+ assert.match(network,/NET_CAPABILITY_NOT_METERED/);
+ assert.match(network,/NET_CAPABILITY_VALIDATED/);
+ assert.match(network,/socketFactory\(network\.socketFactory\)/);
+ assert.match(network,/\.dns\(object : Dns \{/);
+ assert.match(network,/network\.getAllByName\(hostname\)/);
  assert.match(worker,/setRequiresStorageNotLow\(true\)/);
  assert.match(worker,/if \(runAttemptCount >= 5\) return@withContext Result\.failure/);
  assert.match(worker,/!store\.canFit\(job\.bytes, job\)/);
@@ -198,4 +198,26 @@ test('original inventory shares SQLite owner, reservations and verified commit b
  assert.match(original,/expiresAt\(now, hours\)/);
  assert.match(original,/active\?\.cancelled = true/);
  assert.doesNotMatch(original,/SQLiteOpenHelper|CookieManager|cacheDir|deleteRecursively/);
+});
+
+test('selected originals are authenticated using the shared Wi-Fi transport and exact catalog identity',()=>{
+ const worker=read(root+'NativeOriginalDownloadWorker.kt'),network=read(root+'NativeOfflineNetwork.kt'),
+ messages=read(root+'NativePhotoMessages.kt'),inventory=read(root+'NativeOriginalInventory.kt');
+ assert.match(network,/followRedirects\(false\)\.followSslRedirects\(false\)/);
+ assert.match(network,/require\(NativeUrlPolicy\.isCloudOrigin\(url\)\)/);
+ assert.match(worker,/"\/api\/audio" else "\/api\/bootstrap"/);
+ assert.match(worker,/NativeOriginalSelection\.parse\(media\.kind,item\) == media/);
+ assert.match(worker,/count == 1 && currentSession\(binding\) == cookie/);
+ assert.match(worker,/if \(!matchesCatalog\(media,binding\)\) throw Changed/);
+ assert.match(worker,/\.addPathSegment\(media\.mediaKey\)\.addPathSegment\("content"\)/);
+ assert.match(worker,/response\.code != 200 \|\| response\.header\("Content-Range"\) != null/);
+ assert.match(worker,/if \(mime != media\.mime\) throw Changed/);
+ assert.match(worker,/revalidate = \{ matchesCatalog\(media,binding\) \}/);
+ assert.match(worker,/workDataOf\("selection" to selection,\s*"session" to NativeOriginalSelection\.fingerprint\(session\)\)/);
+ assert.match(worker,/any \{ !it\.state\.isFinished \}/);
+ assert.match(worker,/if \(!network\.onWifi\(\)\) return@withContext Result\.retry/);
+ assert.match(inventory,/fun reserveOrRecover/);
+ assert.match(inventory,/NativeOfflineFiles\.verify\(file,saved\.bytes,saved\.sha,media\.bytes\)/);
+ assert.match(messages,/NativeOriginalScheduler\.enqueue\(activity,selection\)/);
+ assert.match(messages,/NativeOriginalScheduler\.cancel\(activity\)\s+val originalsCleared = store\.originals\.revokeAll\(\)/);
 });

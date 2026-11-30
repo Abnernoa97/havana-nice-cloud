@@ -124,13 +124,46 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         return NativeOriginalPolicy.fits(used(media.kind) ?: return false, own - credit,
             media.bytes, quota, dir.usableSpace, all - own + owner.photoReservedForOriginals())
     }
+    /** Verify a saved body outside the owner monitor, then recheck receipt. */
+    fun hasVerifiedCopy(media: NativeOriginalMedia): Boolean {
+        val saved = synchronized(owner) {
+            val db = owner.writableDatabase
+            pruneCopies(db,System.currentTimeMillis())
+            receipt(db,media)
+        } ?: return false
+        if (saved.expires <= System.currentTimeMillis() || saved.bytes != media.bytes) return false
+        val file = resolve(media.kind,saved.name) ?: return false
+        if (!NativeOfflineFiles.verify(file,saved.bytes,saved.sha,media.bytes)) return false
+        return synchronized(owner) {
+            saved.expires > System.currentTimeMillis() && receipt(owner.readableDatabase,media) == saved
+        }
+    }
+
+    /** Recover only the exact selection after process death, never an arbitrary lease. */
+    fun reserveOrRecover(media: NativeOriginalMedia): Lease? = synchronized(owner) {
+        val db = owner.writableDatabase
+        pruneLeases(db,System.currentTimeMillis())
+        val existing = db.query("original_leases",arrayOf("ticket","deadline"),
+            "id=? AND kind=? AND bytes=?",
+            arrayOf(media.storageId(),kindName(media.kind),media.bytes.toString()),
+            null,null,null).use {
+            if (it.moveToFirst()) Lease(media,it.getString(0),it.getLong(1)) else null
+        }
+        existing ?: reserve(media)
+    }
+
     /** Explicit catalog selection only. Caller must validate current identity.
      * Bounded durable leases allow future workers to recover or discard work. */
     fun reserve(media: NativeOriginalMedia): Lease? = synchronized(owner) {
         val db = owner.writableDatabase
         val now = System.currentTimeMillis()
         pruneLeases(db, now); pruneCopies(db, now)
-        if (receipt(db, media)?.expires?.let { it > now } == true) return@synchronized null
+        val previous = receipt(db,media)
+        // A complete existing body is never replaced merely because a second
+        // download was requested; missing/truncated bodies may be repaired.
+        if (previous != null && previous.expires > now &&
+            resolve(media.kind,previous.name)?.let { it.isFile && it.length() == previous.bytes } == true)
+            return@synchronized null
         if (android.database.DatabaseUtils.queryNumEntries(db, "original_leases") >= 8L ||
             !fits(db, media, 0)) return@synchronized null
         val lease = Lease(media, UUID.randomUUID().toString(), now + NativeOriginalPolicy.LEASE_MS)
