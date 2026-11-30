@@ -54,7 +54,7 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalMediaTest.kt": "a8e1749660723928656c1ab113d54a72e2c380a3",
   "android/app/src/main/java/com/havananice/cloud/NativeOfflineFiles.kt": "52528b995f0e909cb623359d0e2529d02a5cbc87",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "91d5c8acd848a0cb55a997fc047a971a477f434b",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "45bd6ce46fe5a2edf58171b40e646582592d933f",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "9f480b6552abae57e45fab061d98fc1a9385964f",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "fa7dd5cbff19065e54bfbf5da3170a98bca7eb0f",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "df9809774fa435d7805d214126ea67e9d7945050",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "2729dc689c2705c03bfee320e860c7d894acd83f",

@@ -1,6 +1,6 @@
 import { browserLocalCachePorts, type LocalPhotoKind, type LocalPhotoRecord } from './cache';
 import { limitedImageBlob } from './engine';
-type Reply = { id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown };
+type Reply = { inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
 let active = false;
@@ -137,13 +137,13 @@ export type OriginalSelection = {
 };
 export const ORIGINAL_QUOTAS = [512 * 1024 ** 2, 2 * 1024 ** 3, 5 * 1024 ** 3];
 export const ORIGINAL_HOURS = [24, 48, 72];
-export type OriginalUsage = {quota: number; used: number; reserved: number; hours: number};
+export type OriginalUsage = {quota: number; used: number; reserved: number; hours: number; inventoryVersion?:number};
 function originalUsage(reply: Reply | null): OriginalUsage | null {
   if (!reply?.ok || !ORIGINAL_QUOTAS.includes(reply.quota ?? 0) ||
       !ORIGINAL_HOURS.includes(reply.hours ?? 0) ||
       !Number.isSafeInteger(reply.used) || !Number.isSafeInteger(reply.reserved) ||
       reply.used! < 0 || reply.reserved! < 0) return null;
-  return {quota:reply.quota!,used:reply.used!,reserved:reply.reserved!,hours:reply.hours!};
+  return {quota:reply.quota!,used:reply.used!,reserved:reply.reserved!,hours:reply.hours!,inventoryVersion:reply.inventoryVersion};
 }
 export async function readOriginalUsage(kind: OriginalKind): Promise<OriginalUsage | null> {
   if (!bridge() || blocked) return null;
@@ -184,4 +184,21 @@ export async function listSavedOriginals(kind: OriginalKind): Promise<SavedOrigi
 export async function playSavedOriginal(copy: string): Promise<void> {
   if (blocked || !bridge() || !/^[a-f0-9]{64}$/.test(copy)) throw Error('original_unavailable');
   if (!(await send({op:'original-play',copy},120000))?.ok) throw Error('original_play_unconfirmed');
+}
+
+export type OriginalInspection = {id:string;state:'saved'|'recoverable'|'missing'|'unsupported'};
+/** Exact native receipt match for a visible catalog page. */
+export async function inspectOriginals(selections:OriginalSelection[]):Promise<OriginalInspection[]|null> {
+  if (!bridge() || blocked || selections.length<1 || selections.length>20) return null;
+  for (let attempt=0;attempt<3 && !blocked;attempt++) {
+    const reply=await send({op:'original-inspect',selections},5000);
+    if (!reply?.busy) {
+      if (!reply?.ok || !Array.isArray(reply.items) || reply.items.length!==selections.length ||
+          !reply.items.every(row=>row && (row.state==='unsupported' && row.id==='' ||
+            /^[a-f0-9]{64}$/.test(row.id) && ['saved','recoverable','missing'].includes(row.state)))) return null;
+      return reply.items as OriginalInspection[];
+    }
+    await new Promise<void>(resolve=>setTimeout(resolve,200));
+  }
+  return null;
 }

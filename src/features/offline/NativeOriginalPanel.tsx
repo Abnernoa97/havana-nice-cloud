@@ -2,9 +2,9 @@ import {useEffect, useMemo, useState} from 'react';
 import type {MediaRecord} from '../../services/media-types';
 import {formatFileSize} from '../../services/media-utilities';
 import {fetchAudioLibrary, type AudioItem} from '../../services/audio-catalog';
-import {readOriginalUsage, configureOriginal, queueOriginal, originalStatus, cancelOriginal, listSavedOriginals, playSavedOriginal,
+import {readOriginalUsage, configureOriginal, queueOriginal, originalStatus, cancelOriginal, listSavedOriginals, playSavedOriginal, inspectOriginals,
   ORIGINAL_QUOTAS, ORIGINAL_HOURS, type OriginalKind, type OriginalSelection,
-  type OriginalUsage, type OriginalJob, type SavedOriginal} from './native-photo-port';
+  type OriginalUsage, type OriginalJob, type SavedOriginal, type OriginalInspection} from './native-photo-port';
 
 const running = (job: OriginalJob | null) => Boolean(job && ['ENQUEUED','RUNNING','BLOCKED'].includes(job.state));
 const labels: Record<string,string> = {IDLE:'Sin transferencia', ENQUEUED:'En cola · requiere Wi-Fi', RUNNING:'Guardando original',
@@ -30,6 +30,8 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
   const [audio,setAudio] = useState<AudioItem[]>([]);
   const [saved,setSaved] = useState<SavedOriginal[]>([]);
   const [query,setQuery] = useState('');
+  const [page,setPage] = useState(0);
+  const [inspection,setInspection] = useState<{choices:OriginalSelection[];rows:OriginalInspection[]}|null>(null);
   const [job,setJob] = useState<OriginalJob|null>(null);
   const [busy,setBusy] = useState(false);
   const [note,setNote] = useState('');
@@ -78,8 +80,26 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
   },[jobId,isRunning,kind]);
   const choices = useMemo(() => (kind === 'video' ? mediaItems : audio)
     .map(item => selection(kind,item)).filter((item): item is OriginalSelection => item !== null)
-    .filter(item => item.name.toLowerCase().includes(query.trim().toLowerCase()))
-    .slice(0,50),[kind,mediaItems,audio,query]);
+    .filter(item => item.name.toLowerCase().includes(query.trim().toLowerCase())),[kind,mediaItems,audio,query]);
+  const pageCount=Math.max(1,Math.ceil(choices.length/20));
+  const currentPage=Math.min(page,pageCount-1);
+  const visible=useMemo(()=>choices.slice(currentPage*20,currentPage*20+20),[choices,currentPage]);
+  useEffect(()=>{
+    let current=true;
+    setInspection(null);
+    if (busy || isRunning || !visible.length || usage?.inventoryVersion!==2) return;
+    let timer:ReturnType<typeof setTimeout>;
+    let attempts=0;
+    const refresh=async()=>{
+      const rows=await inspectOriginals(visible);
+      if (!current) return;
+      if (rows) setInspection({choices:visible,rows});
+      else if (++attempts<3) timer=setTimeout(refresh,1500);
+    };
+    timer=setTimeout(refresh,350);
+    return ()=>{current=false;clearTimeout(timer);};
+  },[visible,busy,isRunning,saved,job?.state,usage?.inventoryVersion]);
+  const inspected=inspection?.choices===visible?inspection.rows:null;
   async function act(task: () => Promise<void>) {
     if (busy) return;
     setBusy(true); setNote('');
@@ -89,7 +109,7 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
   }
   function chooseKind(next: OriginalKind) {
     if (busy || next === kind) return;
-    setKind(next); setQuery(''); setNote('');
+    setKind(next); setQuery(''); setPage(0); setInspection(null); setNote('');
     if (next === 'audio') void act(async () => { setAudio(await fetchAudioLibrary()); });
   }
   if (!supported) return null;
@@ -112,7 +132,7 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
           void act(async () => setUsage(await configureOriginal(kind,usage.quota,hours)));
         }}>{ORIGINAL_HOURS.map(hours => <option key={hours} value={hours}>{hours} horas</option>)}</select>
       </label>
-      <small>{formatFileSize(usage.used)} ocupados · {formatFileSize(usage.reserved)} reservados</small>
+      <small>Espacio físico: {formatFileSize(usage.used)} · {formatFileSize(usage.reserved)} reservados</small>
     </>}
     {job && <p className="hnOfflineNote" role="status">{labels[job.state] || 'Estado no confirmado'}</p>}
     <div className="hnOfflineActions">
@@ -128,7 +148,7 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
       {isRunning && <button type="button" className="secondary" disabled={busy} onClick={() => void act(cancelOriginal)}>CANCELAR</button>}
       {kind === 'audio' && <button type="button" className="secondary" disabled={busy} onClick={() => void act(async () => setAudio(await fetchAudioLibrary()))}>CARGAR AUDIOS</button>}
     </div>
-    {saved.length > 0 && <>
+    {(!mediaItems.length || kind==='audio' && !audio.length || usage?.inventoryVersion!==2) && saved.length > 0 && <>
       <strong>Copias guardadas</strong>
       <div className="hnOfflineActions">
         {saved.map(copy => <button type="button" className="secondary" key={copy.id}
@@ -138,15 +158,30 @@ export default function NativeOriginalPanel({mediaItems}: {mediaItems: MediaReco
       </div>
     </>}
     <label className="hnOfflineField"><span>Buscar original</span>
-      <input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Nombre del archivo" />
+      <input type="search" value={query} onChange={event => {setQuery(event.currentTarget.value);setPage(0);}} placeholder="Nombre del archivo" />
     </label>
+    {usage && usage.inventoryVersion!==2 && <small>Actualiza Android para comprobar el estado de cada archivo antes de guardarlo.</small>}
+    <small>{choices.length.toLocaleString('es-MX')} archivos · Página {currentPage+1} de {pageCount}</small>
     <div className="hnOfflineActions">
-      {choices.map(item => <button type="button" className="secondary" key={item.accountId+':'+item.key}
-        disabled={busy || isRunning || !usage || item.size > usage.quota}
-        onClick={() => void act(async () => {
-          const id = await queueOriginal(item);
-          setJob({job:id,state:'ENQUEUED'});
-        })}>Guardar {item.name} · {formatFileSize(item.size)}</button>)}
+      {visible.map((item,index) => {
+        const copy=inspected?.[index];
+        const ready=copy?.state==='saved';
+        return <button type="button" className="secondary" key={item.accountId+':'+item.key}
+          disabled={busy || isRunning || !usage || !copy || copy.state==='unsupported' || (!ready && copy.state==='missing' && item.size>usage.quota)}
+          onClick={()=>void act(async()=>{
+            if (!copy || copy.state==='unsupported') return;
+            if (ready) await playSavedOriginal(copy.id);
+            else {
+              setInspection(null);
+              const id = await queueOriginal(item);
+              setJob({job:id,state:'ENQUEUED'});
+            }
+          })}>{ready?'Reproducir':copy?.state==='recoverable'?'Recuperar copia':copy?.state==='unsupported'?'No compatible':copy?'Guardar':'Comprobando'} {item.name} · {formatFileSize(item.size)}</button>;
+      })}
+    </div>
+    {pageCount>1 && <div className="hnOfflineActions">
+      <button type="button" className="secondary" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>ANTERIOR</button>
+      <button type="button" className="secondary" disabled={currentPage+1===pageCount} onClick={()=>setPage(currentPage+1)}>SIGUIENTE</button>
     </div>
     {note && <p className="hnOfflineNote" role="status">{note}</p>}
   </section>;

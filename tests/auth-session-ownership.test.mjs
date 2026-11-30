@@ -102,3 +102,11 @@ test('the session watcher and logout keep one owner and no new cache writer',()=
   assert.match(native,/blocked = true;\s*epoch\+\+;\s*const reply = await send\(\{op:'clear'\}/);
   assert.doesNotMatch(watcher,/indexedDB|localStorage|caches\.|saveOfflineCatalog|clearAllOfflineData/);
 });
+
+test('ordinary status checks preserve offline receipt session binding; renew only near expiry',()=>{
+ const worker=read('worker/index.ts');
+ const status=worker.slice(worker.indexOf("url.pathname === '/api/auth/status'"),worker.indexOf("url.pathname === '/api/auth/device'"));
+ assert.match(status,/if \(authenticated && accessPassword\)/);
+ assert.match(status,/expires - Math.floor\(Date.now\(\) \/ 1000\) <= 7 \* 86400/);
+ assert.ok(status.indexOf('if (Number.isFinite(expires)')<status.indexOf("headers.append('set-cookie'"));
+});

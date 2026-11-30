@@ -373,3 +373,23 @@ test('optional reconnect observer never accesses Activity context during constru
  assert.match(start,/onFailure \{ VideoDiagnostics\.recordThrowable/);
  assert.match(maintenance,/runCatching \{ NativeOriginalMaintenance\.reconnect\(app\) \}/);
 });
+
+test('original catalog uses native identity and recovers authorized intact local bytes without redownload',()=>{
+ const inventory=read(root+'NativeOriginalInventory.kt'),worker=read(root+'NativeOriginalDownloadWorker.kt'),
+ messages=read(root+'NativePhotoMessages.kt'),panel=read('src/features/offline/NativeOriginalPanel.tsx'),
+ port=read('src/features/offline/native-photo-port.ts');
+ assert.match(inventory,/fun inspect\(media: NativeOriginalMedia, binding: String\)/);
+ assert.match(inventory,/if \(saved.binding == binding\) "saved" else "recoverable"/);
+ const recovery=inventory.slice(inventory.indexOf('fun recoverAuthorizedCopy'),inventory.indexOf('fun saved('));
+ assert.match(recovery,/NativeOfflineFiles\.verify\(file,saved.bytes,saved.sha,media.bytes\) \|\| !revalidate\(\)/);
+ assert.match(recovery,/receipt\(db,media\) != saved/);
+ assert.doesNotMatch(recovery,/put\("expires_at"|writeVerified|\.delete\(/);
+ assert.ok(worker.indexOf('store.recoverAuthorizedCopy')<worker.indexOf('store.reserveOrRecover'));
+ assert.match(messages,/rows.length\(\) in 1\.\.20/);
+ assert.match(messages,/put\("id",media.storageId\(\)\)/);
+ assert.match(port,/send\(\{op:'original-inspect',selections\},5000\)/);
+ assert.match(panel,/choices.slice\(currentPage\*20,currentPage\*20\+20\)/);
+ assert.doesNotMatch(panel,/slice\(0,50\)/);
+ assert.match(panel,/ready\?'Reproducir':copy\?\.state==='recoverable'\?'Recuperar copia'/);
+ assert.match(panel,/usage\?\.inventoryVersion!==2/);
+});

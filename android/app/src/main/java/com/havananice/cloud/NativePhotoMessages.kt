@@ -59,8 +59,8 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                 val items = org.json.JSONArray()
                                 for (index in 0 until rows.length()) {
                                     val media = NativeOriginalSelection.parseSelection(rows.getJSONObject(index).toString())
-                                        ?: error("selection_invalid")
-                                    items.put(JSONObject().put("id",media.storageId())
+                                    if (media == null) items.put(JSONObject().put("id","").put("state","unsupported"))
+                                    else items.put(JSONObject().put("id",media.storageId())
                                         .put("state",originals.inspect(media,binding)))
                                 }
                                 check(NativeOfflineNetwork(activity).sessionCookie() == session)
