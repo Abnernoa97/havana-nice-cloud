@@ -52,11 +52,17 @@ test('quota, explicit cancellation and download use fixed official authenticated
  assert.deepEqual(await transport.quota(),{connected:true,usedBytes:100,availableBytes:200});
  const s=await transport.begin(file);await transport.abort(s);await transport.download('abc','bytes=0-100');
  assert.match(calls[2].url,/multipart\/abort$/);assert.equal(calls[3].headers.Range,'bytes=0-100');
- assert.ok(calls.every(c=>c.url.startsWith('https://app.drime.cloud/api/v1/')&&c.redirect==='error'));
+ assert.ok(calls.every(c=>c.url.startsWith('https://app.drime.cloud/api/v1/')&&c.redirect==='manual'));
 });
 test('invalid downloaded hash, corrupted part size and rejected provider responses fail closed',async()=>{
  const {transport,calls}=mock([{key,uploadId:'u1',acl:'private'},{parts:[{PartNumber:1,ETag:'"one"',Size:1}]},{http:503}]);
  const s=await transport.begin(file);await assert.rejects(transport.uploadedParts(s),/invalid_uploaded_part/);
  await assert.rejects(transport.download('abc,def'),/invalid_file_hash/);
  await assert.rejects(transport.quota(),/provider_http_503/);assert.equal(calls.length,3);
+});
+
+test('redirect responses fail closed without forwarding authorization',async()=>{
+ const {transport,calls}=mock([{http:302}]);
+ await assert.rejects(transport.quota(),/provider_http_302/);
+ assert.equal(calls.length,1);assert.equal(calls[0].redirect,'manual');
 });

@@ -40,7 +40,7 @@ export class DrimeTransport {
       method:payload === undefined ? 'GET' : 'POST',
       headers:{Authorization:'Bearer '+this.token,Accept:'application/json',...(payload===undefined?{}:{'Content-Type':'application/json'})},
       ...(payload===undefined?{}:{body:JSON.stringify(payload)}),
-      redirect:'error',signal:AbortSignal.timeout(12000),
+      redirect:'manual',signal:AbortSignal.timeout(12000),
     });
     requireValue(r.ok, 'provider_http_'+r.status);
     const data=await r.json();
@@ -107,7 +107,7 @@ export class DrimeTransport {
     requireValue(typeof this.token==='string'&&this.token.length>0,'not_configured');
     requireValue(typeof hash==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(hash),'invalid_file_hash');
     requireValue(range===undefined||typeof range==='string'&&/^bytes=(?:\d+-\d*|-\d+)$/.test(range),'invalid_range');
-    const r=await this.fetcher(API+'/file-entries/download/'+encodeURIComponent(hash),{headers:{Authorization:'Bearer '+this.token,...(range?{Range:range}:{})},redirect:'error'});
+    const r=await this.fetcher(API+'/file-entries/download/'+encodeURIComponent(hash),{headers:{Authorization:'Bearer '+this.token,...(range?{Range:range}:{})},redirect:'manual'});
     requireValue(r.ok,'provider_http_'+r.status);
     return r;
   }

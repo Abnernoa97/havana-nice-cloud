@@ -15,7 +15,7 @@ test('Drime is private, independent of Google storage and existing authenticatio
   assert.doesNotMatch(route,/googleStore\(|DRIME_API_TOKEN/);
   assert.match(remote,/fetch\(\) \{ return new Response\('Not found', \{ status: 404 \}\); \}/);
   assert.doesNotMatch(remote,/scheduled\(|BRIDGE_API_KEY/);
-  assert.match(remote,/redirect: 'error'/);
+  assert.match(remote,/redirect: 'manual'/);
 });
 test('quota is visible inside profile but not counted as upload-ready capacity',()=>{
   const overview=read('src/app/ProfileOverview.tsx');
@@ -43,6 +43,10 @@ test('quota diagnostics classify actual provider failures without exposing respo
     },{info:(...args)=>logs.push(args)});
     return {result:await new Cls({DRIME_API_TOKEN:token}).getQuota(),calls};
   }
+  const redirected=await run({ok:false,status:302});
+  assert.deepEqual(redirected.result,{connected:false,error:'provider_http_error'});
+  assert.equal(redirected.calls.length,1);
+  assert.equal(redirected.calls[0].opts.redirect,'manual');
   const http=await run({ok:false,status:401});
   assert.deepEqual(http.result,{connected:false,error:'provider_http_error'});
   assert.deepEqual((await run({ok:true,status:200,json:async()=>{throw Error('private body');}})).result,{connected:false,error:'invalid_json'});

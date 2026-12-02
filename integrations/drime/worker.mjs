@@ -22,7 +22,7 @@ export default class DrimeStorage extends WorkerEntrypoint {
     try {
       response = await fetch('https://app.drime.cloud/api/v1/user/space-usage?workspaceId=0', {
         headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
-        redirect: 'error', signal: AbortSignal.timeout(12000),
+        redirect: 'manual', signal: AbortSignal.timeout(12000),
       });
     } catch (error) {
       return diagnostic(error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'timeout' : 'network_error');

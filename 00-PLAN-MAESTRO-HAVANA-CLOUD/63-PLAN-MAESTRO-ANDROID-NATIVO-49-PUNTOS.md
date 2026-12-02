@@ -253,3 +253,7 @@ Worker 986 (7fc93ed5-5952-4f7b-8632-4542e5a2bb5b), QA 934, activado al 100%, rol
 
 ### Drime · diagnóstico de conexión (2-dic)
 Captura física confirma fila dentro del acordeón, «Conexión pendiente». QA 935 del transporte sintético exitosa. Telemetría de havana-drime confirma invocaciones JS RPC con outcome ok, pero la respuesta de cuota sigue sin confirmar. Diagnóstico acotado DRIME_QUOTA_RESULT con categorías y código HTTP únicamente; normaliza enteros decimales seguros y espacios externos de token. No cambia la ruta, permisos, catálogo ni transportes de producción; no expone respuestas ni secretos. Se requiere nueva apertura del perfil para observar resultado real. No declarar conexión hasta respuesta exitosa.
+
+
+### Drime · compatibilidad de red (2-dic)
+Tres consultas reales devolvieron network_error. El Worker tiene fecha de compatibilidad 2026-12-02 sin fetch_redirect_error, por lo que redirect:error puede lanzar TypeError antes de enviar la solicitud. Se cambia a redirect:manual y se rechaza cualquier HTTP no exitoso sin seguir redirecciones ni reenviar credenciales. Pruebas de HTTP 302 incluidas. No cambia autenticación, catálogo ni Google Drive. Validación de respuesta real aún pendiente.
