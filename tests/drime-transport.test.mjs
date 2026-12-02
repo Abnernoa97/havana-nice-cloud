@@ -163,3 +163,20 @@ test('multipart authorization probe aborts its own session even when ACL is miss
  const a=mock([{key,uploadId:'own-session',acl:'private'},{http:503}]);
  assert.deepEqual(await a.transport.probeMultipart(file),{ready:false,aborted:false,acl:'private'});
 });
+
+test('experimental multipart fixture cannot be used for arbitrary files and keeps the normal ACL guard',async()=>{
+ const t=mock([{key,uploadId:'own-session',acl:'other'}]);
+ const name='HAVANA-DRIME-TEST-1e4cbca8-165f-4780-9cb7-fc4d8f2e4834-multipart.mp4';
+ await assert.rejects(t.transport.beginSyntheticMultipart({name:'personal.mp4',size:PART_BYTES+64,mime:'video/mp4'}),/invalid_test_fixture/);
+ const s=await t.transport.beginSyntheticMultipart({name,size:PART_BYTES+64,mime:'video/mp4'});
+ assert.equal(s.acl,'other');assert.equal(t.calls[0].body.relativePath,name);assert.equal(t.calls[0].body.parentId,0);
+ const a=mock([{key,uploadId:'own-session',acl:'other'}]);await assert.rejects(a.transport.begin({name,size:PART_BYTES+64,mime:'video/mp4'}),/non_private_upload/);
+});
+test('synthetic part PUT and unsigned privacy check do not forward the API token',async()=>{
+ const calls=[];const name='HAVANA-DRIME-TEST-1e4cbca8-165f-4780-9cb7-fc4d8f2e4834-multipart.mp4';
+ const s={file:{filename:name,size:PART_BYTES+64},key,uploadId:'own-session'};
+ const t=new DrimeTransport('secret',async(u,o)=>{calls.push({u,o});return o.method==='PUT'?new Response(null,{status:200,headers:{ETag:'"tag"'}}):new Response(null,{status:403});});
+ assert.deepEqual(await t.putSyntheticPart(s,{url,partNumber:2},new Uint8Array(64)),{PartNumber:2,ETag:'"tag"'});
+ assert.deepEqual(await t.checkUnsignedSyntheticObject(s,{url}),{blocked:true,status:403});
+ assert.ok(calls.every(x=>!x.o.headers.Authorization));assert.equal(new URL(calls[1].u).search,'');
+});

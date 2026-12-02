@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { DrimeTransport } from './transport.mjs';
+import { DrimeTransport, PART_BYTES } from './transport.mjs';
 
 function diagnostic(reason, httpStatus) {
   // Fixed categories and status only: no body, URL, account identifiers or credentials.
@@ -10,6 +10,80 @@ function diagnostic(reason, httpStatus) {
 function quotaBytes(value) {
   if (typeof value === 'string' && /^\d{1,16}$/.test(value)) value = Number(value);
   return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+// Only generated non-sensitive bytes may use the experimental multipart path.
+async function testSyntheticMultipart(transport, smallVideo, name, digest) {
+  const bytes=new Uint8Array(PART_BYTES+64);
+  bytes.set(smallVideo);
+  const box=new DataView(bytes.buffer,smallVideo.length,8);
+  box.setUint32(0,bytes.length-smallVideo.length);
+  bytes.set([102,114,101,101],smallVideo.length+4); // valid MP4 free box
+  const result={ok:false,stage:'create',cleaned:false,acl:'unknown',privateEntry:false,unsignedBlocked:false,rangeVerified:false};
+  let session=null,entry=null,completed=false,completionAttempted=false;
+  try {
+    session=await transport.beginSyntheticMultipart({name,size:bytes.length,mime:'video/mp4'});
+    result.acl=session.acl;
+    result.stage='sign';
+    const signed=(await transport.signParts(session,[1,2])).sort((x,y)=>x.partNumber-y.partNumber);
+    result.stage='parts';
+    const parts=[];
+    for(const p of signed)parts.push(await transport.putSyntheticPart(session,p,bytes.subarray((p.partNumber-1)*PART_BYTES,p.partNumber*PART_BYTES)));
+    result.stage='complete';
+    completionAttempted=true;
+    await transport.complete(session,parts);
+    completed=true;
+    result.stage='register';
+    entry=await transport.registerSyntheticMultipart(session);
+    result.privateEntry=entry.privateEntry;
+    result.stage='privacy';
+    const unsigned=await transport.checkUnsignedSyntheticObject(session,signed[0]);
+    result.unsignedBlocked=unsigned.blocked;
+    result.unsignedStatus=unsigned.status;
+    if(!result.privateEntry||!result.unsignedBlocked)throw Error('privacy_not_verified');
+    result.stage='download';
+    const response=await transport.download(entry.remoteHash);
+    const reader=response.body?.getReader();
+    if(!reader)throw Error('empty_download');
+    const downloaded=new Uint8Array(bytes.length);
+    let offset=0;
+    try {
+      for(;;){
+        const {done,value}=await reader.read();
+        if(done)break;
+        if(offset+value.length>downloaded.length)throw Error('oversized_download');
+        downloaded.set(value,offset);offset+=value.length;
+      }
+    } finally {await reader.cancel().catch(()=>{});}
+    if(offset!==bytes.length||await digest(downloaded)!==await digest(bytes))throw Error('integrity_failed');
+    result.stage='range';
+    const start=PART_BYTES;
+    const partial=await transport.download(entry.remoteHash,'bytes='+start+'-'+(bytes.length-1));
+    if(partial.status!==206||partial.headers.get('Content-Range')!=='bytes '+start+'-'+(bytes.length-1)+'/'+bytes.length){
+      if(partial.body)await partial.body.cancel().catch(()=>{});
+      throw Error('range_not_supported');
+    }
+    const rr=partial.body?.getReader();
+    if(!rr)throw Error('empty_download');
+    const tail=new Uint8Array(64);let off=0;
+    try{for(;;){const {done,value}=await rr.read();if(done)break;if(off+value.length>64)throw Error('oversized_download');tail.set(value,off);off+=value.length;}}
+    finally{await rr.cancel().catch(()=>{});}
+    if(off!==64||await digest(tail)!==await digest(bytes.subarray(start)))throw Error('integrity_failed');
+    result.rangeVerified=true;result.ok=true;result.stage='verified';
+  }catch(error){
+    const code=error?.message;
+    result.failureCode=typeof code==='string'&&/^(provider_http_[1-5][0-9]{2}|provider_invalid_response|invalid_key|invalid_signed_url|invalid_upload_id|invalid_signed_parts|unexpected_part|invalid_part_etag|invalid_registered_entry|invalid_test_fixture|privacy_not_verified|integrity_failed|range_not_supported|empty_download|oversized_download|download_redirect_[a-z]+)$/.test(code)?code:'runtime_or_network';
+  }finally{
+    if(entry&&entry.name===name&&/^[1-9][0-9]*$/.test(entry.remoteId)&&Number.isSafeInteger(Number(entry.remoteId))){
+      try{await transport.request('/file-entries/delete',{entryIds:[Number(entry.remoteId)],deleteForever:true});result.cleaned=true;}catch{}
+    }else if(session&&!completionAttempted){
+      try{await transport.abort(session);result.cleaned=true;}catch{}
+    }
+    // Completed/ambiguous unregistered object: never delete an unknown ID or retry completion.
+    result.completed=completed;
+  }
+  console.info('DRIME_MULTIPART_TEST',JSON.stringify(result));
+  return result;
 }
 
 // Internal RPC only. No public request can access the provider or its token.
@@ -87,14 +161,12 @@ export default class DrimeStorage extends WorkerEntrypoint {
       }
     }
     const result = { ok, stage, cleaned };
-    // Check large-file session permissions without sending any bytes; abort only our own new session.
-    let multipart;
-    try {
-      multipart = await transport.probeMultipart({ name: name.replace('.mp4', '-multipart.mp4'), size: 5 * 1024 * 1024 + 1, mime: 'video/mp4', parentId: null });
-    } catch { multipart = { ready: false, aborted: false, acl: 'unknown' }; }
+    // The small-file workflow stays independent; attempt multipart only after its cleanup.
+    const multipart=ok&&cleaned?await testSyntheticMultipart(transport,bytes,name.replace('.mp4','-multipart.mp4'),digest):null;
     console.info('DRIME_VIDEO_TEST', JSON.stringify({ ...result, rangeVerified, ...(failureCode ? { failureCode } : {}), multipart }));
-    console.info('DRIME_STORAGE_TEST', JSON.stringify({ ...result, ...(failureCode ? { failureCode } : {}) }));
-    return result;
+    const overall=multipart?{ok:multipart.ok&&multipart.cleaned,stage:multipart.ok&&multipart.cleaned?'verified':'transfer',cleaned:multipart.cleaned}:result;
+    console.info('DRIME_STORAGE_TEST', JSON.stringify({ ...overall, ...(failureCode ? { failureCode } : {}) }));
+    return overall;
   }
 
   async getQuota() {

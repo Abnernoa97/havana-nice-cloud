@@ -33,7 +33,7 @@ test('quota is visible inside profile but not counted as upload-ready capacity',
 
 test('quota diagnostics classify actual provider failures without exposing response bodies or credentials',async()=>{
   const logs=[];
-  const code=remote.replace("import { WorkerEntrypoint } from 'cloudflare:workers';","").replace("import { DrimeTransport } from './transport.mjs';","").replace('export default class','return class');
+  const code=remote.replace("import { WorkerEntrypoint } from 'cloudflare:workers';","").replace("import { DrimeTransport, PART_BYTES } from './transport.mjs';","").replace('export default class','return class');
   class Base { constructor(env){ this.env=env; } }
   async function run(reply, token='test-token') {
     const calls=[];
@@ -92,4 +92,11 @@ test('video probe requires a valid byte range before reporting success',()=>{
  assert.match(remote,/await digest\(tail\) !== await digest\(bytes\.slice\(start\)\)/);
  assert.match(remote,/rangeVerified = true;\s*ok = true;/);
  assert.match(remote,/DRIME_VIDEO_TEST/);
+});
+
+test('multipart verification requires private metadata and blocked unsigned access before success',()=>{
+ assert.match(remote,/!result.privateEntry\|\|!result.unsignedBlocked/);
+ assert.match(remote,/multipart.ok&&multipart.cleaned/);
+ assert.match(remote,/DRIME_MULTIPART_TEST/);
+ assert.match(remote,/!completionAttempted/);
 });

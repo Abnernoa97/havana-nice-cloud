@@ -90,6 +90,42 @@ export class DrimeTransport {
     } catch {}
     return {ready:acl==='private'&&aborted,aborted,acl};
   }
+  // Isolated synthetic fixture only; the real upload admission guard remains unchanged.
+  async beginSyntheticMultipart(file) {
+    const m=metadata(file);
+    requireValue(/^HAVANA-DRIME-TEST-[a-f0-9-]{36}-multipart\.mp4$/i.test(m.filename)&&m.size===PART_BYTES+64&&m.mime==='video/mp4'&&m.parentId===undefined,'invalid_test_fixture');
+    const d=await this.request('/s3/multipart/create',{...m,parentId:0,relativePath:m.filename});
+    const ids=session(d,true);
+    const acl=['private','public','public-read','public-read-write','authenticated-read','bucket-owner-full-control'].includes(d.acl)?d.acl:d.acl===undefined?'missing':d.acl===null?'null':d.acl===''?'empty':'other';
+    return {kind:'multipart',...ids,partBytes:PART_BYTES,file:m,acl};
+  }
+  async putSyntheticPart(s, signed, bytes) {
+    requireValue(/^HAVANA-DRIME-TEST-[a-f0-9-]{36}-multipart\.mp4$/i.test(s.file?.filename||'')&&s.file.size===PART_BYTES+64,'invalid_test_fixture');
+    const n=signed.partNumber;
+    requireValue((n===1||n===2)&&bytes instanceof Uint8Array&&bytes.length===(n===1?PART_BYTES:64),'invalid_test_fixture');
+    const r=await this.fetcher(signedUrl(signed.url),{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:bytes,redirect:'manual',signal:AbortSignal.timeout(25000)});
+    requireValue(r.ok,'provider_http_'+r.status);
+    const tag=r.headers.get('ETag');
+    if(r.body) await r.body.cancel().catch(()=>{});
+    requireValue(etag(tag),'invalid_part_etag');
+    return {PartNumber:n,ETag:tag};
+  }
+  async registerSyntheticMultipart(s) {
+    const {key}=session(s,true),m=s.file;
+    requireValue(/^HAVANA-DRIME-TEST-[a-f0-9-]{36}-multipart\.mp4$/i.test(m?.filename||'')&&m.size===PART_BYTES+64,'invalid_test_fixture');
+    const d=await this.request('/s3/entries',{filename:key.split('/').pop(),size:m.size,clientName:m.filename,clientMime:m.mime,clientExtension:m.extension,workspaceId:0,parentId:0,relativePath:m.filename});
+    const e=d.fileEntry;
+    requireValue(integer(e?.id)&&e.name===m.filename&&typeof e.hash==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(e.hash)&&Number(e.file_size)===m.size,'invalid_registered_entry');
+    return {remoteId:String(e.id),remoteHash:e.hash,name:e.name,privateEntry:e.public===false||e.public===0};
+  }
+  async checkUnsignedSyntheticObject(s, signed) {
+    requireValue(/^HAVANA-DRIME-TEST-[a-f0-9-]{36}-multipart\.mp4$/i.test(s.file?.filename||'')&&s.file.size===PART_BYTES+64,'invalid_test_fixture');
+    const u=new URL(signedUrl(signed.url));
+    u.search='';
+    const r=await this.fetcher(u.href,{method:'GET',headers:{Range:'bytes=0-0'},redirect:'manual',signal:AbortSignal.timeout(12000)});
+    if(r.body) await r.body.cancel().catch(()=>{});
+    return {blocked:r.status===401||r.status===403||r.status===404,status:r.status};
+  }
   async begin(file) {
     const m=metadata(file);
     if(m.size<PART_BYTES) {
