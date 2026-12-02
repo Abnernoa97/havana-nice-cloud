@@ -4,21 +4,27 @@ import type { NativeUploadStatus } from './useNativeUploadStatus';
 
 /** Presentation only: the native observer remains the unique status owner. */
 export default function NativeUploadBanner({ status, audio = false }: { status: NativeUploadStatus | null; audio?: boolean }) {
+  // APK 1.1.29 reports pending work as active even when no bytes are moving.
+  // Only the existing native registration error proves a saved remote file.
+  const registrationPending = Boolean(status?.active && status.error === 'El archivo ya está guardado; falta registrarlo en HAVANA NICE CLOUD. Se reintentará.');
+  const onlyRegistrationPending = Boolean(registrationPending && status && typeof status.done === 'number' && status.done + (status.skipped ?? 0) === status.total - 1);
   return (
     <>
       {status?.active && (
         <div className="nativeUploadBar">
           <div className="nativeUploadInfo" role="status" aria-live="polite">
             <div className="nativeUploadLine">
-              <span>{status.percent >= 100 ? 'Finalizando subida' : 'Subiendo'} · {status.current}/{status.total}</span>
-              <strong>{status.percent}%</strong>
+              <span>{registrationPending ? 'Registro pendiente' : status.percent >= 100 ? 'Finalizando subida' : 'Subiendo'} · {onlyRegistrationPending ? `${status.done ?? 0} registrados` : `${status.current}/${status.total}`}</span>
+              {!onlyRegistrationPending && <strong>{status.percent}%</strong>}
             </div>
-            <div className="nativeUploadTrack" role="progressbar" aria-label="Progreso de subida"
-              aria-valuemin={0} aria-valuemax={100} aria-valuenow={status.percent}>
-              <span style={{ width: `${status.percent}%` }} />
-            </div>
+            {!onlyRegistrationPending && (
+              <div className="nativeUploadTrack" role="progressbar" aria-label="Progreso de subida"
+                aria-valuemin={0} aria-valuemax={100} aria-valuenow={status.percent}>
+                <span style={{ width: `${status.percent}%` }} />
+              </div>
+            )}
             {status.totalBytes ? (
-              <small>{formatFileSize(status.sentBytes ?? 0)} / {formatFileSize(status.totalBytes)}
+              <small>{formatFileSize(onlyRegistrationPending ? (status.confirmedBytes ?? status.sentBytes ?? 0) : (status.sentBytes ?? 0))} / {formatFileSize(status.totalBytes)}{onlyRegistrationPending ? ' · 1 por registrar' : ''}
                 {(status.skipped ?? 0) > 0 ? ` · ${status.skipped} omitidos o cancelados` : ''}
               </small>
             ) : null}

@@ -38,3 +38,19 @@ test('native status, diagnostic and offline banners stay display-only', () => {
   assert.equal((app.match(/window\.HavanaNativeDiagnostics\?\.clearReport/g) || []).length, 1);
   assert.match(app, /nativeVideoContentUrl\(/);
 });
+
+
+test('native registration-only wait is not presented as a running byte transfer', () => {
+  const start = banner.indexOf('  const registrationPending =');
+  const end = banner.indexOf('  return (', start);
+  assert.ok(start >= 0 && end > start);
+  const classify = new Function('status', banner.slice(start,end) + 'return {registrationPending,onlyRegistrationPending};');
+  const status = {active:true,total:89,current:89,done:81,skipped:7,percent:63,error:'El archivo ya está guardado; falta registrarlo en HAVANA NICE CLOUD. Se reintentará.'};
+  assert.deepEqual(classify(status),{registrationPending:true,onlyRegistrationPending:true});
+  assert.deepEqual(classify({...status,done:80}),{registrationPending:true,onlyRegistrationPending:false});
+  assert.deepEqual(classify({...status,error:'Software caused connection abort'}),{registrationPending:false,onlyRegistrationPending:false});
+  assert.equal(classify({...status,active:false}).registrationPending,false);
+  assert.equal(classify({...status,done:undefined}).onlyRegistrationPending,false);
+  assert.equal(classify(null).registrationPending,false);
+  assert.match(banner,/!onlyRegistrationPending && \(\s*<div className="nativeUploadTrack"/);
+});
