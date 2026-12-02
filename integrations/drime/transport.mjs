@@ -123,8 +123,38 @@ export class DrimeTransport {
     const u=new URL(signedUrl(signed.url));
     u.search='';
     const r=await this.fetcher(u.href,{method:'GET',headers:{Range:'bytes=0-0'},redirect:'manual',signal:AbortSignal.timeout(12000)});
-    if(r.body) await r.body.cancel().catch(()=>{});
-    return {blocked:r.status===401||r.status===403||r.status===404,status:r.status};
+    // An arbitrary HTTP 400 is not evidence of denied authorization.
+    let authError=false, errorKind='none';
+    if(r.status===400 && r.body){
+      const reader=r.body.getReader();
+      let length=0, xml='';
+      const decoder=new TextDecoder();
+      try{
+        for(;;){
+          const {done,value}=await reader.read();
+          if(done){xml+=decoder.decode();break;}
+          length+=value.length;
+          if(length>8192){xml='';break;}
+          xml+=decoder.decode(value,{stream:true});
+        }
+      }finally{await reader.cancel().catch(()=>{});}
+      const code=xml.match(/<Code>([A-Za-z0-9]+)<\/Code>/)?.[1];
+      const message=xml.match(/<Message>([^<]{0,1000})<\/Message>/)?.[1]||'';
+      authError=['Unauthorized','AccessDenied','MissingAuthenticationToken','MissingAuthorizationCredential','MissingSecurityHeader','SignatureDoesNotMatch','AuthorizationHeaderMalformed','NotAllV4QueryParametersProvided'].includes(code)||
+        (code==='InvalidArgument'&&/^(?:authorization (?:header )?(?:is )?(?:missing|required)|missing (?:authorization|authentication)(?: header| credentials)?|(?:authorization|authentication) (?:is )?required|(?:the )?(?:request|specified request) (?:must|requires?) (?:be )?(?:authenticated|authentication|authorization)|(?:the )?authorization header (?:must be|was not) (?:provided|specified|present))[.!]?$/i.test(message.trim()));
+      errorKind=authError?'authentication_required':'unclassified_400';
+    }else if(r.body) await r.body.cancel().catch(()=>{});
+    return {blocked:r.status===401||r.status===403||r.status===404||authError,status:r.status,errorKind};
+  }
+  async checkAnonymousSyntheticEntry(entry,name) {
+    requireValue(/^HAVANA-DRIME-TEST-[a-f0-9-]{36}-multipart\.mp4$/i.test(name)&&entry.name===name&&/^[A-Za-z0-9_-]{1,512}$/.test(entry.remoteHash),'invalid_test_fixture');
+    const r=await this.fetcher(API+'/file-entries/download/'+encodeURIComponent(entry.remoteHash),{method:'GET',headers:{Accept:'application/json',Range:'bytes=0-0'},redirect:'manual',signal:AbortSignal.timeout(12000)});
+    if(r.body)await r.body.cancel().catch(()=>{});
+    let login=false;
+    if([301,302,303,307,308].includes(r.status)){
+      try{const u=new URL(r.headers.get('Location'),API);login=u.origin==='https://app.drime.cloud'&&['/login','/auth/login'].includes(u.pathname);}catch{}
+    }
+    return {blocked:[401,403,404].includes(r.status)||login,status:r.status};
   }
   async begin(file) {
     const m=metadata(file);

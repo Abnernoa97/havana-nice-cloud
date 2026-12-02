@@ -40,7 +40,11 @@ async function testSyntheticMultipart(transport, smallVideo, name, digest) {
     const unsigned=await transport.checkUnsignedSyntheticObject(session,signed[0]);
     result.unsignedBlocked=unsigned.blocked;
     result.unsignedStatus=unsigned.status;
-    if(!result.privateEntry||!result.unsignedBlocked)throw Error('privacy_not_verified');
+    result.unsignedErrorKind=unsigned.errorKind;
+    const anonymous=await transport.checkAnonymousSyntheticEntry(entry,name);
+    result.anonymousBlocked=anonymous.blocked;
+    result.anonymousStatus=anonymous.status;
+    // Verify integrity independently of the privacy result. Never return personal data.
     result.stage='download';
     const response=await transport.download(entry.remoteHash);
     const reader=response.body?.getReader();
@@ -69,7 +73,10 @@ async function testSyntheticMultipart(transport, smallVideo, name, digest) {
     try{for(;;){const {done,value}=await rr.read();if(done)break;if(off+value.length>64)throw Error('oversized_download');tail.set(value,off);off+=value.length;}}
     finally{await rr.cancel().catch(()=>{});}
     if(off!==64||await digest(tail)!==await digest(bytes.subarray(start)))throw Error('integrity_failed');
-    result.rangeVerified=true;result.ok=true;result.stage='verified';
+    result.rangeVerified=true;
+    result.stage='privacy';
+    if(!result.privateEntry||!result.unsignedBlocked||!result.anonymousBlocked)throw Error('privacy_not_verified');
+    result.ok=true;result.stage='verified';
   }catch(error){
     const code=error?.message;
     result.failureCode=typeof code==='string'&&/^(provider_http_[1-5][0-9]{2}|provider_invalid_response|invalid_key|invalid_signed_url|invalid_upload_id|invalid_signed_parts|unexpected_part|invalid_part_etag|invalid_registered_entry|invalid_test_fixture|privacy_not_verified|integrity_failed|range_not_supported|empty_download|oversized_download|download_redirect_[a-z]+)$/.test(code)?code:'runtime_or_network';

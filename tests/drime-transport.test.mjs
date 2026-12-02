@@ -177,6 +177,21 @@ test('synthetic part PUT and unsigned privacy check do not forward the API token
  const s={file:{filename:name,size:PART_BYTES+64},key,uploadId:'own-session'};
  const t=new DrimeTransport('secret',async(u,o)=>{calls.push({u,o});return o.method==='PUT'?new Response(null,{status:200,headers:{ETag:'"tag"'}}):new Response(null,{status:403});});
  assert.deepEqual(await t.putSyntheticPart(s,{url,partNumber:2},new Uint8Array(64)),{PartNumber:2,ETag:'"tag"'});
- assert.deepEqual(await t.checkUnsignedSyntheticObject(s,{url}),{blocked:true,status:403});
+ assert.deepEqual(await t.checkUnsignedSyntheticObject(s,{url}),{blocked:true,status:403,errorKind:'none'});
  assert.ok(calls.every(x=>!x.o.headers.Authorization));assert.equal(new URL(calls[1].u).search,'');
+});
+
+test('unsigned probe distinguishes authentication-required 400 from generic 400',async()=>{
+ const name='HAVANA-DRIME-TEST-1e4cbca8-165f-4780-9cb7-fc4d8f2e4834-multipart.mp4';const s={file:{filename:name,size:PART_BYTES+64},key,uploadId:'own-session'};
+ for(const [xml,blocked] of [['<Error><Code>MissingAuthorizationCredential</Code></Error>',true],['<Error><Code>InvalidArgument</Code><Message>Authorization header is required.</Message></Error>',true],['<Error><Code>InvalidArgument</Code><Message>Invalid bucket</Message></Error>',false],['<Error><Code>InvalidBucketName</Code></Error>',false]]){
+  const t=new DrimeTransport('secret',async()=>new Response(xml,{status:400}));
+  assert.deepEqual(await t.checkUnsignedSyntheticObject(s,{url}),{blocked,status:400,errorKind:blocked?'authentication_required':'unclassified_400'});
+ }
+});
+test('anonymous entry probe never sends credentials or follows a signed redirect',async()=>{
+ const name='HAVANA-DRIME-TEST-1e4cbca8-165f-4780-9cb7-fc4d8f2e4834-multipart.mp4';const e={name,remoteHash:'abc'};
+ for(const [status,location,blocked] of [[401,null,true],[302,'/login',true],[302,url,false],[200,null,false]]){
+  let calls=0;const t=new DrimeTransport('secret',async(u,o)=>{calls++;assert.equal(o.headers.Authorization,undefined);assert.equal(o.redirect,'manual');return new Response(null,{status,headers:location?{Location:location}:{}})});
+  assert.deepEqual(await t.checkAnonymousSyntheticEntry(e,name),{status,blocked});assert.equal(calls,1);
+ }
 });

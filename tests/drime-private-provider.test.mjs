@@ -95,7 +95,7 @@ test('video probe requires a valid byte range before reporting success',()=>{
 });
 
 test('multipart verification requires private metadata and blocked unsigned access before success',()=>{
- assert.match(remote,/!result.privateEntry\|\|!result.unsignedBlocked/);
+ assert.match(remote,/!result.privateEntry\|\|!result.unsignedBlocked\|\|!result.anonymousBlocked/);
  assert.match(remote,/multipart.ok&&multipart.cleaned/);
  assert.match(remote,/DRIME_MULTIPART_TEST/);
  assert.match(remote,/!completionAttempted/);
