@@ -141,8 +141,8 @@ export class DrimeTransport {
       const code=xml.match(/<Code>([A-Za-z0-9]+)<\/Code>/)?.[1];
       const message=xml.match(/<Message>([^<]{0,1000})<\/Message>/)?.[1]||'';
       authError=['Unauthorized','AccessDenied','MissingAuthenticationToken','MissingAuthorizationCredential','MissingSecurityHeader','SignatureDoesNotMatch','AuthorizationHeaderMalformed','NotAllV4QueryParametersProvided'].includes(code)||
-        (code==='InvalidArgument'&&/^(?:authorization (?:header )?(?:is )?(?:missing|required)|missing (?:authorization|authentication)(?: header| credentials)?|(?:authorization|authentication) (?:is )?required|(?:the )?(?:request|specified request) (?:must|requires?) (?:be )?(?:authenticated|authentication|authorization)|(?:the )?authorization header (?:must be|was not) (?:provided|specified|present))[.!]?$/i.test(message.trim()));
-      errorKind=authError?'authentication_required':'unclassified_400';
+        (code==='InvalidArgument'&&/^(?:invalid argument:\s*authorization|authorization (?:header )?(?:is )?(?:missing|required)|missing (?:authorization|authentication)(?: header| credentials)?|(?:authorization|authentication) (?:is )?required|(?:the )?(?:request|specified request) (?:must|requires?) (?:be )?(?:authenticated|authentication|authorization)|(?:the )?authorization header (?:must be|was not) (?:provided|specified|present))[.!]?$/i.test(message.trim()));
+      errorKind=authError?'authentication_required':code==='InvalidArgument'?'invalid_argument_other':code?'other_xml_error':'unclassified_400';
     }else if(r.body) await r.body.cancel().catch(()=>{});
     return {blocked:r.status===401||r.status===403||r.status===404||authError,status:r.status,errorKind};
   }

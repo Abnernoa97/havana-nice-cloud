@@ -289,3 +289,7 @@ Dos pruebas reales 23:31 UTC: video pequeño, hash, rango 206 y limpieza correct
 
 ### Drime · multipart real completado, verificación de privacidad (2-dic 23:37 UTC)
 DRIME_MULTIPART_TEST: completed=true, privateEntry=true, ACL null, unsignedStatus=400, cleaned=true, stage=privacy. Subida de 5 MiB+64 bytes y registro confirmados; descarga grande no ejecutada por el guard anterior. QA 944 aprobada. Nueva prueba separa integridad/rango de privacidad, verifica acceso anónimo a la API y distingue XML de autenticación específica de HTTP 400 genérico con lectura acotada 8 KiB. No registra cuerpos, URL ni secretos; no considera 400 genérico suficiente ni habilita archivos reales. Se conserva guard normal y Worker principal. Pendiente comprobar respuesta real, catálogo multiproveedor y reanudación real.
+
+
+### Drime · prueba completa 23:42 UTC (2-dic)
+Registro real: completed=true, privateEntry=true, rangeVerified=true (descarga íntegra y parcial verificadas), anonymousBlocked=true HTTP 403, cleaned=true. Solo queda clasificar rechazo unsigned HTTP 400. R2 reporta en casos conocidos XML InvalidArgument con mensaje exacto Invalid Argument: Authorization al faltar autenticación; se añade reconocimiento exacto sin aceptar 400 genérico, ni registrar mensaje original o URL. Clasificación diferenciada de otros XML. QA 945 exitosa. Requiere prueba real para confirmar el motivo; ningún cambio en la política normal de subidas, Android, catálogo ni Google.

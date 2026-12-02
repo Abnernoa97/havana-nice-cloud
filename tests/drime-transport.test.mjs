@@ -183,9 +183,9 @@ test('synthetic part PUT and unsigned privacy check do not forward the API token
 
 test('unsigned probe distinguishes authentication-required 400 from generic 400',async()=>{
  const name='HAVANA-DRIME-TEST-1e4cbca8-165f-4780-9cb7-fc4d8f2e4834-multipart.mp4';const s={file:{filename:name,size:PART_BYTES+64},key,uploadId:'own-session'};
- for(const [xml,blocked] of [['<Error><Code>MissingAuthorizationCredential</Code></Error>',true],['<Error><Code>InvalidArgument</Code><Message>Authorization header is required.</Message></Error>',true],['<Error><Code>InvalidArgument</Code><Message>Invalid bucket</Message></Error>',false],['<Error><Code>InvalidBucketName</Code></Error>',false]]){
+ for(const [xml,blocked] of [['<Error><Code>MissingAuthorizationCredential</Code></Error>',true],['<Error><Code>InvalidArgument</Code><Message>Authorization header is required.</Message></Error>',true],['<Error><Code>InvalidArgument</Code><Message>Invalid Argument: Authorization</Message></Error>',true],['<Error><Code>InvalidArgument</Code><Message>Invalid bucket</Message></Error>',false],['<Error><Code>InvalidBucketName</Code></Error>',false],['not xml',false]]){
   const t=new DrimeTransport('secret',async()=>new Response(xml,{status:400}));
-  assert.deepEqual(await t.checkUnsignedSyntheticObject(s,{url}),{blocked,status:400,errorKind:blocked?'authentication_required':'unclassified_400'});
+  assert.deepEqual(await t.checkUnsignedSyntheticObject(s,{url}),{blocked,status:400,errorKind:blocked?'authentication_required':xml.includes('<Code>InvalidArgument</Code>')?'invalid_argument_other':xml.includes('<Code>')?'other_xml_error':'unclassified_400'});
  }
 });
 test('anonymous entry probe never sends credentials or follows a signed redirect',async()=>{
