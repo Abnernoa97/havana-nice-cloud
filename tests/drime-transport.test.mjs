@@ -74,3 +74,19 @@ test('root presign omits optional parentId; real folder retains integer ID',asyn
  await a.transport.begin({...file,size:82,parentId:42});
  assert.equal(a.calls[1].body.parentId,42);
 });
+
+
+test('transport default fetch preserves the runtime global receiver',async()=>{
+ const original=globalThis.fetch;
+ try {
+  let count=0;
+  globalThis.fetch=function(url,opts){
+   assert.equal(this,globalThis);
+   count++;
+   return Promise.resolve({ok:true,json:async()=>({status:'success',used:0,available:20})});
+  };
+  const t=new DrimeTransport('synthetic');
+  assert.deepEqual(await t.quota(),{connected:true,usedBytes:0,availableBytes:20});
+  assert.equal(count,1);
+ } finally { globalThis.fetch=original; }
+});

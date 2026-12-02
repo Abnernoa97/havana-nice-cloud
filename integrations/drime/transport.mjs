@@ -33,7 +33,10 @@ function partsFor(size) {
 }
 function etag(v) { return typeof v === 'string' && /^"[^"\r\n]{1,128}"$/.test(v); }
 export class DrimeTransport {
-  constructor(token, fetcher = fetch) { this.token = token; this.fetcher = fetcher; }
+  constructor(token, fetcher = (input, init) => globalThis.fetch(input, init)) {
+    this.token = token;
+    this.fetcher = (input, init) => fetcher(input, init);
+  }
   async request(path, payload) {
     requireValue(typeof this.token === 'string' && this.token.length > 0, 'not_configured');
     const r = await this.fetcher(API+path, {

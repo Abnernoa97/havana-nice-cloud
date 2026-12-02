@@ -265,3 +265,7 @@ Captura física confirma 20.00 GB libres y telemetría DRIME_QUOTA_RESULT connec
 
 ### Drime · prueba real de subida, revisión de presign (2-dic)
 Worker principal 991 activo. Primera prueba física 06:45 UTC: DRIME_STORAGE_TEST ok=false, stage=presign, cleaned=false. No se ejecutó PUT ni registro. Se ajusta la petición al esquema documentado: parentId opcional entero, omitido en raíz, preservado en carpetas. Se añade diagnóstico acotado de errores HTTP y validaciones internas, sin datos sensibles. Esta discrepancia es hipótesis, no causa confirmada hasta repetir. Sin cambios a catálogo, APK, credenciales ni proveedor Google. Mantener acceso RPC privado y no habilitar almacenamiento general hasta prueba real exitosa.
+
+
+### Drime · receptor de fetch (2-dic)
+Segunda prueba física 06:48 UTC: presign, network_or_runtime_error. La cuota sigue HTTP 200. Se detectó defecto de compatibilidad: DrimeTransport guardaba el fetch global y lo invocaba con this de la clase. Se usa un wrapper que conserva globalThis, con regresión de receptor estricto y categoría diagnóstica invalid_fetch_receiver. Hipótesis de causa del fallo físico, pendiente confirmación. No cambia protocolo, permisos ni datos; prueba sintética permanece manual.
