@@ -18,8 +18,14 @@ test('Drime is private, independent of Google storage and existing authenticatio
   assert.match(remote,/redirect: 'error'/);
 });
 test('quota is visible inside profile but not counted as upload-ready capacity',()=>{
-  assert.match(read('src/app/ProfileOverview.tsx'),/<DrimeAccountRow \/>/);
+  const overview=read('src/app/ProfileOverview.tsx');
+  const section=read('src/features/drive/DriveAccountsSection.tsx');
+  assert.doesNotMatch(overview,/<DrimeAccountRow\b/);
+  assert.equal((section.match(/<DrimeAccountRow\s*\/>/g)||[]).length,1);
+  assert.match(section,/<div className="galaxyAccountsCard">\s*<DrimeAccountRow\s*\/>\s*\{googleAccounts\.map/);
   const card=read('src/features/drive/DrimeAccountRow.tsx');
   assert.match(card,/solo consulta/);
+  assert.match(card,/<article className="galaxyAccountRow"/);
+  assert.doesNotMatch(card,/galaxyProfileSection|galaxyAccountsCard/);
   assert.doesNotMatch(card,/setInterval|setTimeout|localStorage|sessionStorage/);
 });

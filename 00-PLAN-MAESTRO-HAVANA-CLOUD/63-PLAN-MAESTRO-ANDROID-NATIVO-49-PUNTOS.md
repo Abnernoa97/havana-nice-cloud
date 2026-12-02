@@ -241,3 +241,7 @@ El propietario canceló pendientes. Captura: 89/89, 63%, 415.3/659.2 MB, 7 omiti
 
 ### Drime · vinculación privada directa (2-dic)
 El propietario solicitó integrar la cuenta directamente en HAVANA CLOUD, sin otro login ni aplicación pública. Worker havana-drime: workers.dev y previews deshabilitados; cron eliminado. La arquitectura aprobada utiliza RPC de servicio interno DRIME_STORAGE y el secreto DRIME_API_TOKEN que ya existe, sin usar la clave del puente publicada en el chat. Este corte conecta la cuenta para consultar la cuota desde el perfil autenticado, sin consumir lecturas del catálogo Google ni modificar datos/Android. No se contabiliza Drime como capacidad de subida utilizable hasta incorporar asignación, registro, lectura, borrado, movimientos, caché y reintentos multi-proveedor. No hay aún confirmación de la respuesta real del proveedor. No se declara integrada la galería ni se publica sin QA y comprobación del binding. Código del servicio privado versionado en integrations/drime/worker.mjs.
+
+
+### Drime · ubicación en perfil (2-dic)
+El propietario indicó integrar Drime dentro del acordeón existente «Almacenamiento por cuenta». Se trasladó su fila al inicio de galaxyAccountsCard para verla junto con las 16 cuentas Google Drive, sin sección adicional, sin modificar el recuento de autorizaciones Google ni el total de capacidad de subida. Conserva la consulta privada y el estado pendiente hasta respuesta real. Sin cambios nativos ni del backend en este ajuste visual. QA 933 del corte anterior exitosa; nueva QA requerida antes de publicar.

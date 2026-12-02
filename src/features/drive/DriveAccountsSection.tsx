@@ -1,5 +1,6 @@
 import { formatStorage } from '../../services/media-utilities';
 import type { GoogleAccount } from '../../services/drive-types';
+import DrimeAccountRow from './DrimeAccountRow';
 
 /** Real Google Drive account and OAuth setup UI; auth, local/session storage
  * and navigation remain exclusively owned by App via stable callbacks.
@@ -32,10 +33,11 @@ export default function DriveAccountsSection({
                         {googleAccounts.filter((account) => account.fullDriveAccess).length}
                         {' autorizaciones registradas'}
                       </strong>
-                      <small>Ver cuentas conectadas, almacenamiento y autorizaciones.</small>
+                      <small>Google Drive y Drime Cloud · almacenamiento y autorizaciones.</small>
                       <span className="galaxyAccountsAccordionChevron" aria-hidden="true">⌄</span>
                     </summary>
                     <div className="galaxyAccountsCard">
+                    <DrimeAccountRow />
                     {googleAccounts.map((account) => {
                       const total = account.quotaLimit ?? 0;
                       const used = account.quotaUsage ?? 0;

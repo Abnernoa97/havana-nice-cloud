@@ -22,20 +22,20 @@ export default function DrimeAccountRow() {
     return () => controller.abort();
   }, []);
   return (
-    <section className="galaxyProfileSection" aria-label="Almacenamiento Drime">
-      <h2>Drime Cloud</h2>
-      <div className="galaxyAccountsCard">
-        <article className="galaxyAccountRow">
+    <article className="galaxyAccountRow" aria-label="Almacenamiento Drime">
           <div className="galaxyAccountAvatar">D</div>
           <div className="galaxyAccountBody" role="status">
             <div className="galaxyAccountTitle">
-              <div><b>Drime</b><small>{quota === null ? 'Comprobando conexión…' : quota.connected ? 'Cuenta conectada · solo consulta' : 'Conexión pendiente'}</small></div>
+              <div><b>Drime Cloud</b><small>{quota === null ? 'Comprobando conexión…' : quota.connected ? 'Cuenta conectada · solo consulta' : 'Conexión pendiente'}</small></div>
             {quota?.connected && <span>{formatStorage(quota.availableBytes)} disponibles</span>}
             </div>
-            {quota?.connected && <small>{formatStorage(quota.usedBytes)} usados según Drime</small>}
+            {quota?.connected && (
+              <>
+                <div className="galaxyAccountTrack"><span style={{ width: `${quota.usedBytes + quota.availableBytes > 0 ? Math.min(100, quota.usedBytes / (quota.usedBytes + quota.availableBytes) * 100) : 0}%` }} /></div>
+                <small>{formatStorage(quota.usedBytes)} de {formatStorage(quota.usedBytes + quota.availableBytes)} usados</small>
+              </>
+            )}
           </div>
-        </article>
-      </div>
-    </section>
+    </article>
   );
 }

@@ -8,7 +8,6 @@ import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
 import OfflineProfileSection from '../features/offline/OfflineProfileSection';
 import DriveAccountsSection from '../features/drive/DriveAccountsSection';
 import DriveSyncRow from '../features/drive/DriveSyncRow';
-import DrimeAccountRow from '../features/drive/DrimeAccountRow';
 
 interface ProfileOverviewProps {
   onBack: () => void;
@@ -37,7 +36,6 @@ export default function ProfileOverview({
       </Suspense>
       <ProfileAdminPanel {...admin} driveSyncEntry={<DriveSyncRow {...driveSync} />} />
       <DriveAccountsSection {...drive} />
-      <DrimeAccountRow />
       <ProfileLogoutCard onLogout={onLogout} />
     </>
   );
