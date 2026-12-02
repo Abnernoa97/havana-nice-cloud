@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DrimeTransport, PART_BYTES } from '../integrations/drime/transport.mjs';
+const key='uploads/1e4cbca8-165f-4780-9cb7-fc4d8f2e4834/1e4cbca8-165f-4780-9cb7-fc4d8f2e4834';
+const url='https://drimestorage.example.r2.cloudflarestorage.com/uploads/test?X-Amz-Signature=synthetic';
+const file={name:'test.mp4',size:PART_BYTES+17,mime:'video/mp4',parentId:null};
+const hash='a'.repeat(64);
+function mock(replies) {
+ const calls=[];
+ const transport=new DrimeTransport('synthetic-token',async (url,opts)=>{
+  calls.push({url,method:opts.method,body:opts.body?JSON.parse(opts.body):null,headers:opts.headers,redirect:opts.redirect});
+  const next=replies.shift();
+  if(next instanceof Error)throw next;
+  return {ok:!next?.http,status:next?.http??200,json:async()=>({status:'success',...next})};
+ });
+ return {transport,calls};
+}
+test('simple upload signs a private direct URL and registers only on explicit call',async()=>{
+ const {transport,calls}=mock([{key,url,acl:'private'},{fileEntry:{id:9,hash:'abc',file_size:19}}]);
+ const s=await transport.begin({name:'test.jpg',size:19,mime:'image/jpeg'});
+ assert.equal(s.kind,'simple');assert.equal(calls.length,1);assert.equal(s.url,url);
+ assert.deepEqual(await transport.register(s,hash),{provider:'drime',remoteId:'9',remoteHash:'abc',name:'test.jpg',size:19,mimeType:'image/jpeg'});
+ assert.equal(calls[1].body.filename,key.split('/').pop());assert.equal(calls[1].body.fileHash,hash);
+});
+test('multipart recovery uses existing parts, signs missing ones and completes sorted ETags',async()=>{
+ const {transport,calls}=mock([{key,uploadId:'u1',acl:'private'},{parts:[{PartNumber:1,ETag:'"one"',Size:PART_BYTES}]},{urls:[{partNumber:2,url}]},{}]);
+ const s=await transport.begin(file);
+ assert.equal(s.kind,'multipart');
+ assert.deepEqual(await transport.uploadedParts(s),[{PartNumber:1,ETag:'"one"',Size:PART_BYTES}]);
+ assert.deepEqual(await transport.signParts(s,[2]),[{partNumber:2,url}]);
+ await transport.complete(s,[{PartNumber:2,ETag:'"two"'},{PartNumber:1,ETag:'"one"'}]);
+ assert.deepEqual(calls[3].body.parts,[{PartNumber:1,ETag:'"one"'},{PartNumber:2,ETag:'"two"'}]);
+ assert.equal(calls.length,4);
+});
+test('ambiguous completion or registration is never automatically retried',async()=>{
+ const {transport,calls}=mock([{key,uploadId:'u1',acl:'private'},new Error('network'),new Error('network')]);
+ const s=await transport.begin(file);
+ await assert.rejects(transport.complete(s,[{PartNumber:1,ETag:'"one"'},{PartNumber:2,ETag:'"two"'}]),/network/);
+ await assert.rejects(transport.register(s,hash),/network/);
+ assert.equal(calls.length,3);
+});
+test('reject public uploads, foreign signed URLs and unsafe part data',async()=>{
+ const a=mock([{key,url,acl:'public'}]);await assert.rejects(a.transport.begin({...file,size:1}),/non_private/);
+ const b=mock([{key,url:'https://evil.example/?X-Amz-Signature=x',acl:'private'}]);await assert.rejects(b.transport.begin({...file,size:1}),/invalid_signed_url/);
+ const c=mock([{key,uploadId:'u1',acl:'private'}]);const s=await c.transport.begin(file);
+ await assert.rejects(c.transport.signParts(s,[1,1]),/invalid_part_numbers/);
+ await assert.rejects(c.transport.complete(s,[{PartNumber:1,ETag:'"one"'}]),/incomplete_upload/);
+ assert.equal(c.calls.length,1);
+});
+test('quota, explicit cancellation and download use fixed official authenticated paths',async()=>{
+ const {transport,calls}=mock([{used:100,available:200},{key,uploadId:'u1',acl:'private'},{},{}]);
+ assert.deepEqual(await transport.quota(),{connected:true,usedBytes:100,availableBytes:200});
+ const s=await transport.begin(file);await transport.abort(s);await transport.download('abc','bytes=0-100');
+ assert.match(calls[2].url,/multipart\/abort$/);assert.equal(calls[3].headers.Range,'bytes=0-100');
+ assert.ok(calls.every(c=>c.url.startsWith('https://app.drime.cloud/api/v1/')&&c.redirect==='error'));
+});
+test('invalid downloaded hash, corrupted part size and rejected provider responses fail closed',async()=>{
+ const {transport,calls}=mock([{key,uploadId:'u1',acl:'private'},{parts:[{PartNumber:1,ETag:'"one"',Size:1}]},{http:503}]);
+ const s=await transport.begin(file);await assert.rejects(transport.uploadedParts(s),/invalid_uploaded_part/);
+ await assert.rejects(transport.download('abc,def'),/invalid_file_hash/);
+ await assert.rejects(transport.quota(),/provider_http_503/);assert.equal(calls.length,3);
+});

@@ -1,0 +1,114 @@
+// Drime API transport. No automatic retries of mutating operations.
+// A future catalog/queue coordinator must persist session and finalization state.
+export const PART_BYTES = 5 * 1024 * 1024;
+const API = 'https://app.drime.cloud/api/v1';
+const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+const KEY = new RegExp('^uploads/' + UUID + '/' + UUID + '$', 'i');
+const integer = n => Number.isSafeInteger(n) && n > 0;
+function requireValue(ok, code) { if (!ok) throw new Error(code); }
+function metadata(file) {
+  requireValue(typeof file?.name === 'string' && file.name.length > 0 && file.name.length <= 255 && !/[\\/\x00-\x1f]/.test(file.name), 'invalid_name');
+  requireValue(integer(file.size), 'invalid_size');
+  requireValue(typeof file.mime === 'string' && /^[\w.+-]+\/[\w.+-]+$/.test(file.mime), 'invalid_mime');
+  const extension = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '';
+  requireValue(/^[a-z0-9]{1,16}$/.test(extension), 'invalid_extension');
+  requireValue(file.parentId == null || integer(file.parentId), 'invalid_parent');
+  return { filename:file.name, size:file.size, mime:file.mime, extension, workspaceId:0, parentId:file.parentId ?? null };
+}
+function session(s, multipart = false) {
+  requireValue(typeof s?.key === 'string' && KEY.test(s.key), 'invalid_key');
+  if (multipart) requireValue(typeof s.uploadId === 'string' && s.uploadId.length > 0 && s.uploadId.length <= 2048, 'invalid_upload_id');
+  return multipart ? {key:s.key,uploadId:s.uploadId} : {key:s.key};
+}
+function signedUrl(value) {
+  const u = new URL(value);
+  requireValue(u.protocol === 'https:' && !u.username && !u.password && !u.port &&
+    u.hostname.endsWith('.r2.cloudflarestorage.com') && u.searchParams.has('X-Amz-Signature'), 'invalid_signed_url');
+  return value;
+}
+function partsFor(size) {
+  const count = Math.ceil(size / PART_BYTES);
+  requireValue(integer(size) && count <= 10000, 'invalid_part_count');
+  return count;
+}
+function etag(v) { return typeof v === 'string' && /^"[^"\r\n]{1,128}"$/.test(v); }
+export class DrimeTransport {
+  constructor(token, fetcher = fetch) { this.token = token; this.fetcher = fetcher; }
+  async request(path, payload) {
+    requireValue(typeof this.token === 'string' && this.token.length > 0, 'not_configured');
+    const r = await this.fetcher(API+path, {
+      method:payload === undefined ? 'GET' : 'POST',
+      headers:{Authorization:'Bearer '+this.token,Accept:'application/json',...(payload===undefined?{}:{'Content-Type':'application/json'})},
+      ...(payload===undefined?{}:{body:JSON.stringify(payload)}),
+      redirect:'error',signal:AbortSignal.timeout(12000),
+    });
+    requireValue(r.ok, 'provider_http_'+r.status);
+    const data=await r.json();
+    requireValue(data?.status === 'success', 'provider_invalid_response');
+    return data;
+  }
+  async quota() {
+    const d=await this.request('/user/space-usage?workspaceId=0');
+    requireValue(Number.isSafeInteger(d.used)&&Number.isSafeInteger(d.available)&&d.used>=0&&d.available>=0,'invalid_quota');
+    return {connected:true,usedBytes:d.used,availableBytes:d.available};
+  }
+  async begin(file) {
+    const m=metadata(file);
+    if(m.size<PART_BYTES) {
+      const d=await this.request('/s3/simple/presign',m);
+      requireValue(d.acl==='private','non_private_upload');
+      return {kind:'simple',...session(d),url:signedUrl(d.url),file:m};
+    }
+    partsFor(m.size);
+    const d=await this.request('/s3/multipart/create',m);
+    requireValue(d.acl==='private','non_private_upload');
+    return {kind:'multipart',...session(d,true),partBytes:PART_BYTES,file:m};
+  }
+  async signParts(s, numbers) {
+    const ids=session(s,true), count=partsFor(s.file?.size);
+    requireValue(Array.isArray(numbers)&&numbers.length>=1&&numbers.length<=8&&new Set(numbers).size===numbers.length&&numbers.every(n=>integer(n)&&n<=count),'invalid_part_numbers');
+    const d=await this.request('/s3/multipart/batch-sign-part-urls',{...ids,partNumbers:numbers});
+    requireValue(Array.isArray(d.urls)&&d.urls.length===numbers.length&&new Set(d.urls.map(x=>x.partNumber)).size===numbers.length,'invalid_signed_parts');
+    return d.urls.map(x=>{requireValue(numbers.includes(x.partNumber),'unexpected_part');return {partNumber:x.partNumber,url:signedUrl(x.url)};});
+  }
+  async uploadedParts(s) {
+    const ids=session(s,true),count=partsFor(s.file?.size);
+    const d=await this.request('/s3/multipart/get-uploaded-parts',ids);
+    requireValue(Array.isArray(d.parts)&&d.parts.length<=count&&new Set(d.parts.map(x=>x.PartNumber)).size===d.parts.length,'invalid_uploaded_parts');
+    return d.parts.map(p=>{
+      requireValue(integer(p.PartNumber)&&p.PartNumber<=count&&etag(p.ETag)&&p.Size===Math.min(PART_BYTES,s.file.size-(p.PartNumber-1)*PART_BYTES),'invalid_uploaded_part');
+      return {PartNumber:p.PartNumber,ETag:p.ETag,Size:p.Size};
+    }).sort((a,b)=>a.PartNumber-b.PartNumber);
+  }
+  async complete(s,parts) {
+    const ids=session(s,true),count=partsFor(s.file?.size);
+    requireValue(Array.isArray(parts)&&parts.length===count,'incomplete_upload');
+    const sorted=[...parts].sort((a,b)=>a.PartNumber-b.PartNumber);
+    requireValue(sorted.every((p,i)=>p.PartNumber===i+1&&etag(p.ETag)),'invalid_completion_parts');
+    await this.request('/s3/multipart/complete',{...ids,parts:sorted.map(({PartNumber,ETag})=>({PartNumber,ETag}))});
+    return {bytesComplete:true};
+  }
+  async register(s, fileHash) {
+    const {key}=session(s);
+    const m=s.file;
+    requireValue(m?.workspaceId===0,'invalid_workspace');
+    metadata({name:m.filename,size:m.size,mime:m.mime,parentId:m.parentId});
+    requireValue(typeof fileHash==='string'&&/^[a-f0-9]{64}$/.test(fileHash),'invalid_file_hash');
+    const d=await this.request('/s3/entries',{filename:key.split('/').pop(),size:m.size,clientName:m.filename,clientMime:m.mime,clientExtension:m.extension,workspaceId:0,parentId:m.parentId,fileHash});
+    const e=d.fileEntry;
+    requireValue(integer(e?.id)&&typeof e.hash==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(e.hash)&&e.file_size===m.size,'invalid_registered_entry');
+    return {provider:'drime',remoteId:String(e.id),remoteHash:e.hash,name:m.filename,size:m.size,mimeType:m.mime};
+  }
+  async abort(s) {
+    await this.request('/s3/multipart/abort',session(s,true));
+    return {aborted:true};
+  }
+  async download(hash,range) {
+    requireValue(typeof this.token==='string'&&this.token.length>0,'not_configured');
+    requireValue(typeof hash==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(hash),'invalid_file_hash');
+    requireValue(range===undefined||typeof range==='string'&&/^bytes=(?:\d+-\d*|-\d+)$/.test(range),'invalid_range');
+    const r=await this.fetcher(API+'/file-entries/download/'+encodeURIComponent(hash),{headers:{Authorization:'Bearer '+this.token,...(range?{Range:range}:{})},redirect:'error'});
+    requireValue(r.ok,'provider_http_'+r.status);
+    return r;
+  }
+}
