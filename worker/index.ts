@@ -128,6 +128,7 @@ interface Env {
   CF_ANALYTICS_ACCOUNT_ID?: string;
   CF_ANALYTICS_NAMESPACE_ID?: string;
   GOOGLE_ACCOUNTS: DurableObjectNamespace<GoogleAccountStore>;
+  DRIME_STORAGE?: { getQuota(): Promise<unknown> };
 }
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
@@ -1469,6 +1470,23 @@ export default {
 
     if (!authenticated) {
       return json({ error: 'authentication_required' }, { status: 401 });
+    }
+
+    // Existing private session; no Google catalog read, token exposure or polling.
+    if (url.pathname === '/api/storage/drime' && request.method === 'GET') {
+      const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
+      try {
+        if (!env.DRIME_STORAGE) return json({ connected: false, error: 'not_configured' }, { status: 503, headers });
+        const quota = await env.DRIME_STORAGE.getQuota() as { connected?: boolean; usedBytes?: number; availableBytes?: number } | null;
+        if (!quota?.connected || typeof quota.usedBytes !== 'number' || typeof quota.availableBytes !== 'number' ||
+            !Number.isSafeInteger(quota.usedBytes) || !Number.isSafeInteger(quota.availableBytes) ||
+            quota.usedBytes < 0 || quota.availableBytes < 0) {
+          return json({ connected: false, error: 'provider_unavailable' }, { status: 502, headers });
+        }
+        return json({ connected: true, usedBytes: quota.usedBytes, availableBytes: quota.availableBytes }, { headers });
+      } catch {
+        return json({ connected: false, error: 'provider_unavailable' }, { status: 502, headers });
+      }
     }
 
     if (url.pathname === '/api/admin/cloudflare-usage' && request.method === 'GET') {

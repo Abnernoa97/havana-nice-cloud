@@ -7,6 +7,7 @@
   "secrets": {
     "required": ["GOOGLE_CLIENT_SECRET"]
   },
+  "services": [{ "binding": "DRIME_STORAGE", "service": "havana-drime" }],
   "durable_objects": {
     "bindings": [
       {

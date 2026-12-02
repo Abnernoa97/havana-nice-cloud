@@ -115,11 +115,12 @@ const expected={
   "worker/opfs-session-views.ts": "7a7b40ea2319515fe1c43d0225e71144de72ba4d",
   "worker/upload-request-projections.ts": "b7a2005a227affc76d7d51e6da9f638524a38c9b",
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
-  "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
+  "wrangler.jsonc": "a9bc8f9ac759c8203a39a440e415293498ff517a"
 };
 // Approved package C foundation: native AUDIO session and idempotent finalization only.
 // 2026-12-01 P0 quota: only direct folder/account reads on upload admission/registration.
-const approvedWorkerBlob='4ed9706f1b197824ec070648b6d430a714439aa2';
+// 2026-12-02 Drime: optional private RPC quota endpoint, existing auth, no Google mutation.
+const approvedWorkerBlob='6b84b788bf4f41e998352d1417e7d60b3aadd29f';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
