@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatStorage } from '../../services/media-utilities';
 
 type Quota = { connected: true; usedBytes: number; availableBytes: number } | { connected: false };
@@ -6,6 +6,19 @@ type Quota = { connected: true; usedBytes: number; availableBytes: number } | { 
 /** Independent account status, loaded only when opening Profile; no polling. */
 export default function DrimeAccountRow() {
   const [quota, setQuota] = useState<Quota | null>(null);
+  const testBusy = useRef(false);
+  const [testResult, setTestResult] = useState<'running' | 'success' | 'failure' | 'cleanup' | null>(null);
+  const runTest = async () => {
+    if (testBusy.current || testResult !== null) return;
+    testBusy.current = true;
+    setTestResult('running');
+    try {
+      const response = await fetch('/api/storage/drime/test', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const data = await response.json() as {ok?:boolean;cleaned?:boolean};
+      setTestResult(response.ok && data.ok ? data.cleaned ? 'success' : 'cleanup' : 'failure');
+    } catch { setTestResult('failure'); }
+    finally { testBusy.current = false; }
+  };
   useEffect(() => {
     const controller = new AbortController();
     void (async () => {
@@ -33,6 +46,9 @@ export default function DrimeAccountRow() {
               <>
                 <div className="galaxyAccountTrack"><span style={{ width: `${quota.usedBytes + quota.availableBytes > 0 ? Math.min(100, quota.usedBytes / (quota.usedBytes + quota.availableBytes) * 100) : 0}%` }} /></div>
                 <small>{formatStorage(quota.usedBytes)} de {formatStorage(quota.usedBytes + quota.availableBytes)} usados</small>
+                <button type="button" className="galaxyAccountRenewAccess" disabled={testResult !== null} onClick={() => void runTest()}>
+                  {testResult === 'running' ? 'PROBANDO…' : testResult === 'success' ? 'PRUEBA CORRECTA' : testResult === 'cleanup' ? 'PRUEBA CORRECTA · LIMPIEZA PENDIENTE' : testResult === 'failure' ? 'PRUEBA PENDIENTE DE REVISIÓN' : 'PROBAR ALMACENAMIENTO'}
+                </button>
               </>
             )}
           </div>

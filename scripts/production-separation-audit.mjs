@@ -120,7 +120,7 @@ const expected={
 // Approved package C foundation: native AUDIO session and idempotent finalization only.
 // 2026-12-01 P0 quota: only direct folder/account reads on upload admission/registration.
 // 2026-12-02 Drime: optional private RPC quota endpoint, existing auth, no Google mutation.
-const approvedWorkerBlob='6b84b788bf4f41e998352d1417e7d60b3aadd29f';
+const approvedWorkerBlob='48053597e17203440afa38e9634ba89fed4c3d0e';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

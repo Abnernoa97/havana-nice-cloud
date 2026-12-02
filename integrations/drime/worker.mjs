@@ -1,4 +1,5 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import { DrimeTransport } from './transport.mjs';
 
 function diagnostic(reason, httpStatus) {
   // Fixed categories and status only: no body, URL, account identifiers or credentials.
@@ -14,6 +15,58 @@ function quotaBytes(value) {
 // Internal RPC only. No public request can access the provider or its token.
 export default class DrimeStorage extends WorkerEntrypoint {
   fetch() { return new Response('Not found', { status: 404 }); }
+
+  // Explicit, private smoke test: never takes caller-supplied bytes or entry IDs.
+  async testStorage() {
+    const token = this.env.DRIME_API_TOKEN?.trim();
+    if (!token) return { ok: false, stage: 'configuration', cleaned: false };
+    const transport = new DrimeTransport(token);
+    const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2nEAAAAASUVORK5CYII='), c => c.charCodeAt(0));
+    const digest = async data => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), b => b.toString(16).padStart(2,'0')).join('');
+    const name = 'HAVANA-DRIME-TEST-' + crypto.randomUUID() + '.png';
+    let stage = 'presign', entry = null, cleaned = false, ok = false;
+    try {
+      const hash = await digest(bytes);
+      const session = await transport.begin({ name, size: bytes.length, mime: 'image/png', parentId: null });
+      stage = 'transfer';
+      const uploaded = await fetch(session.url, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: bytes, redirect: 'manual', signal: AbortSignal.timeout(12000) });
+      if (!uploaded.ok) throw Error('transfer_failed');
+      stage = 'register';
+      entry = await transport.register(session, hash);
+      stage = 'download';
+      const response = await transport.download(entry.remoteHash);
+      // Read a bounded amount; a malformed response cannot consume unbounded memory.
+      const reader = response.body?.getReader();
+      if (!reader) throw Error('empty_download');
+      let offset = 0;
+      const downloaded = new Uint8Array(bytes.length);
+      try {
+        for (;;) {
+          const {done,value} = await reader.read();
+          if (done) break;
+          if (offset + value.length > bytes.length) throw Error('oversized_download');
+          downloaded.set(value, offset); offset += value.length;
+        }
+      } finally { await reader.cancel().catch(() => {}); }
+      stage = 'integrity';
+      if (offset !== bytes.length || await digest(downloaded) !== hash) throw Error('integrity_failed');
+      ok = true;
+      stage = 'verified';
+    } catch {
+      // No automatic repeat of presign, upload or registration after ambiguous failure.
+    } finally {
+      // Only the ID returned by registering this invocation's own synthetic file.
+      if (entry && entry.name === name && /^[1-9][0-9]*$/.test(entry.remoteId) && Number.isSafeInteger(Number(entry.remoteId))) {
+        try {
+          await transport.request('/file-entries/delete', { entryIds: [Number(entry.remoteId)], deleteForever: true });
+          cleaned = true;
+        } catch {}
+      }
+    }
+    const result = { ok, stage, cleaned };
+    console.info('DRIME_STORAGE_TEST', JSON.stringify(result));
+    return result;
+  }
 
   async getQuota() {
     const token = typeof this.env.DRIME_API_TOKEN === 'string' ? this.env.DRIME_API_TOKEN.trim() : '';

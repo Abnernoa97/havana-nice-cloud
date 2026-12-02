@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { DrimeTransport } from '../integrations/drime/transport.mjs';
 const read = p => readFileSync(p,'utf8');
 const main=read('worker/index.ts');
 const remote=read('integrations/drime/worker.mjs');
@@ -32,15 +33,15 @@ test('quota is visible inside profile but not counted as upload-ready capacity',
 
 test('quota diagnostics classify actual provider failures without exposing response bodies or credentials',async()=>{
   const logs=[];
-  const code=remote.replace("import { WorkerEntrypoint } from 'cloudflare:workers';","").replace('export default class','return class');
+  const code=remote.replace("import { WorkerEntrypoint } from 'cloudflare:workers';","").replace("import { DrimeTransport } from './transport.mjs';","").replace('export default class','return class');
   class Base { constructor(env){ this.env=env; } }
   async function run(reply, token='test-token') {
     const calls=[];
-    const Cls=new Function('WorkerEntrypoint','fetch','console',code)(Base,async(url,opts)=>{
+    const Cls=new Function('WorkerEntrypoint','fetch','console','DrimeTransport',code)(Base,async(url,opts)=>{
       calls.push({url,opts});
       if(reply instanceof Error)throw reply;
       return reply;
-    },{info:(...args)=>logs.push(args)});
+    },{info:(...args)=>logs.push(args)},DrimeTransport);
     return {result:await new Cls({DRIME_API_TOKEN:token}).getQuota(),calls};
   }
   const redirected=await run({ok:false,status:302});
@@ -56,4 +57,18 @@ test('quota diagnostics classify actual provider failures without exposing respo
   assert.deepEqual((await run(Error('secret details'))).result,{connected:false,error:'network_error'});
   const missing=await run(null,' ');assert.equal(missing.calls.length,0);
   assert.doesNotMatch(JSON.stringify(logs),/test-token|private body|secret details/);
+});
+
+test('synthetic storage test is POST-only, uses existing auth, and cannot take external IDs',()=>{
+  const start=main.indexOf("if (url.pathname === '/api/storage/drime/test'");
+  assert.ok(start>main.indexOf('if (!authenticated) {'));
+  const route=main.slice(start,main.indexOf("if (url.pathname === '/api/admin/cloudflare-usage'",start));
+  assert.match(route,/request.method === 'POST'/);
+  assert.match(route,/request.headers.get\('origin'\) !== url.origin/);
+  assert.match(route,/env\.DRIME_STORAGE\.testStorage\(\)/);
+  assert.doesNotMatch(route,/request.json\(|googleStore\(/);
+  assert.match(remote,/async testStorage\(\)/);
+  assert.match(remote,/entryIds: \[Number\(entry.remoteId\)\], deleteForever: true/);
+  assert.match(remote,/await digest\(downloaded\) !== hash/);
+  assert.match(remote,/DRIME_STORAGE_TEST/);
 });

@@ -257,3 +257,7 @@ Captura física confirma fila dentro del acordeón, «Conexión pendiente». QA 
 
 ### Drime · compatibilidad de red (2-dic)
 Tres consultas reales devolvieron network_error. El Worker tiene fecha de compatibilidad 2026-12-02 sin fetch_redirect_error, por lo que redirect:error puede lanzar TypeError antes de enviar la solicitud. Se cambia a redirect:manual y se rechaza cualquier HTTP no exitoso sin seguir redirecciones ni reenviar credenciales. Pruebas de HTTP 302 incluidas. No cambia autenticación, catálogo ni Google Drive. Validación de respuesta real aún pendiente.
+
+
+### Drime · validación real de cuota y prueba de almacenamiento (2-dic)
+Captura física confirma 20.00 GB libres y telemetría DRIME_QUOTA_RESULT connected HTTP 200. Se prepara prueba explícita de almacenamiento en el perfil autenticado: PNG sintético mínimo, presign privado, PUT, registro, descarga con comparación SHA-256 y limpieza únicamente del ID creado por esa ejecución. Sin reintentos ambiguos, sin escrituras al catálogo Google, sin ejecución por GET. No habilita almacenamiento general; requiere QA, publicación y toque explícito en «Probar almacenamiento». La prueba de video y la asignación multiproveedor permanecen pendientes.

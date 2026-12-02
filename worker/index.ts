@@ -128,7 +128,7 @@ interface Env {
   CF_ANALYTICS_ACCOUNT_ID?: string;
   CF_ANALYTICS_NAMESPACE_ID?: string;
   GOOGLE_ACCOUNTS: DurableObjectNamespace<GoogleAccountStore>;
-  DRIME_STORAGE?: { getQuota(): Promise<unknown> };
+  DRIME_STORAGE?: { getQuota(): Promise<unknown>; testStorage(): Promise<unknown> };
 }
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
@@ -1486,6 +1486,24 @@ export default {
         return json({ connected: true, usedBytes: quota.usedBytes, availableBytes: quota.availableBytes }, { headers });
       } catch {
         return json({ connected: false, error: 'provider_unavailable' }, { status: 502, headers });
+      }
+    }
+
+    // Explicit authenticated synthetic test, never invoked by profile GET.
+    if (url.pathname === '/api/storage/drime/test' && request.method === 'POST') {
+      const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
+      if (request.headers.get('origin') !== url.origin ||
+          !request.headers.get('content-type')?.startsWith('application/json')) {
+        return json({ error: 'invalid_origin' }, { status: 403, headers });
+      }
+      try {
+        if (!env.DRIME_STORAGE) return json({ ok: false, stage: 'configuration', cleaned: false }, { status: 503, headers });
+        const result = await env.DRIME_STORAGE.testStorage() as { ok?: boolean; stage?: string; cleaned?: boolean } | null;
+        const allowed = ['configuration', 'presign', 'transfer', 'register', 'download', 'integrity', 'verified'];
+        const stage = result?.stage && allowed.includes(result.stage) ? result.stage : 'service';
+        return json({ ok: result?.ok === true && stage === 'verified', stage, cleaned: result?.cleaned === true }, { headers });
+      } catch {
+        return json({ ok: false, stage: 'service', cleaned: false }, { status: 502, headers });
       }
     }
 
