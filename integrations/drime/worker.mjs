@@ -21,7 +21,7 @@ export default class DrimeStorage extends WorkerEntrypoint {
     const token = this.env.DRIME_API_TOKEN?.trim();
     if (!token) return { ok: false, stage: 'configuration', cleaned: false };
     const transport = new DrimeTransport(token);
-    const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2nEAAAAASUVORK5CYII='), c => c.charCodeAt(0));
+    const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGNsaGhgIAUwkaR6VMOohiGlAQDJTAGgLgFHggAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
     const digest = async data => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), b => b.toString(16).padStart(2,'0')).join('');
     const name = 'HAVANA-DRIME-TEST-' + crypto.randomUUID() + '.png';
     let stage = 'presign', entry = null, cleaned = false, ok = false;
