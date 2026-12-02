@@ -100,3 +100,10 @@ test('multipart verification requires private metadata and blocked unsigned acce
  assert.match(remote,/DRIME_MULTIPART_TEST/);
  assert.match(remote,/!completionAttempted/);
 });
+
+test('privacy verification uses the successful download location, not a part-upload address',()=>{
+ assert.match(remote,/transport\.download\(entry.remoteHash,undefined,url=>\{downloadTarget=url;\}\)/);
+ assert.match(remote,/checkUnsignedSyntheticObject\(session,\{url:downloadTarget\}\)/);
+ assert.doesNotMatch(remote,/checkUnsignedSyntheticObject\(session,signed\[0\]\)/);
+ assert.match(remote,/no_signed_r2_download_observed/);
+});

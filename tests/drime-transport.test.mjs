@@ -195,3 +195,16 @@ test('anonymous entry probe never sends credentials or follows a signed redirect
   assert.deepEqual(await t.checkAnonymousSyntheticEntry(e,name),{status,blocked});assert.equal(calls,1);
  }
 });
+
+test('privacy probe observes only the actual successful signed GET target',async()=>{
+ const calls=[]; const signed='https://example.r2.cloudflarestorage.com/bucket/probe?X-Amz-Signature=synthetic';
+ const t=new DrimeTransport('synthetic',async(u,o)=>{calls.push({u,o});return calls.length===1?new Response(null,{status:302,headers:{Location:signed}}):new Response('data',{status:200});});
+ let observed;const r=await t.download('abc',undefined,u=>{observed=u;});assert.equal(await r.text(),'data');assert.equal(observed,signed);assert.equal(calls[1].o.headers.Authorization,undefined);
+ const direct=new DrimeTransport('synthetic',async()=>new Response('data',{status:200}));let invoked=false;await direct.download('abc',undefined,()=>{invoked=true;});assert.equal(invoked,false);
+});
+test('unsigned GET does not accept a multipart PUT URL or generic 400',async()=>{
+ const name='HAVANA-DRIME-TEST-1e4cbca8-165f-4780-9cb7-fc4d8f2e4834-multipart.mp4';const s={file:{filename:name,size:PART_BYTES+64}};
+ let calls=0;const t=new DrimeTransport('secret',async()=>{calls++;return new Response('<Error><Code>InvalidArgument</Code><ArgumentName>X-Amz-Credential</ArgumentName></Error>',{status:400});});
+ await assert.rejects(t.checkUnsignedSyntheticObject(s,{url:url+'&uploadId=probe&partNumber=1'}),/invalid_signed_url/);assert.equal(calls,0);
+ assert.deepEqual(await t.checkUnsignedSyntheticObject(s,{url}),{blocked:true,status:400,errorKind:'authentication_required'});
+});

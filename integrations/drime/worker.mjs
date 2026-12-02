@@ -37,16 +37,13 @@ async function testSyntheticMultipart(transport, smallVideo, name, digest) {
     entry=await transport.registerSyntheticMultipart(session);
     result.privateEntry=entry.privateEntry;
     result.stage='privacy';
-    const unsigned=await transport.checkUnsignedSyntheticObject(session,signed[0]);
-    result.unsignedBlocked=unsigned.blocked;
-    result.unsignedStatus=unsigned.status;
-    result.unsignedErrorKind=unsigned.errorKind;
     const anonymous=await transport.checkAnonymousSyntheticEntry(entry,name);
     result.anonymousBlocked=anonymous.blocked;
     result.anonymousStatus=anonymous.status;
     // Verify integrity independently of the privacy result. Never return personal data.
     result.stage='download';
-    const response=await transport.download(entry.remoteHash);
+    let downloadTarget;
+    const response=await transport.download(entry.remoteHash,undefined,url=>{downloadTarget=url;});
     const reader=response.body?.getReader();
     if(!reader)throw Error('empty_download');
     const downloaded=new Uint8Array(bytes.length);
@@ -75,6 +72,14 @@ async function testSyntheticMultipart(transport, smallVideo, name, digest) {
     if(off!==64||await digest(tail)!==await digest(bytes.subarray(start)))throw Error('integrity_failed');
     result.rangeVerified=true;
     result.stage='privacy';
+    // Compare against the exact R2 GET target that just returned verified bytes.
+    // No signed URL leaves this local invocation.
+    if(downloadTarget){
+      const unsigned=await transport.checkUnsignedSyntheticObject(session,{url:downloadTarget});
+      result.unsignedBlocked=unsigned.blocked;
+      result.unsignedStatus=unsigned.status;
+      result.unsignedErrorKind=unsigned.errorKind;
+    }else result.unsignedErrorKind='no_signed_r2_download_observed';
     if(!result.privateEntry||!result.unsignedBlocked||!result.anonymousBlocked)throw Error('privacy_not_verified');
     result.ok=true;result.stage='verified';
   }catch(error){

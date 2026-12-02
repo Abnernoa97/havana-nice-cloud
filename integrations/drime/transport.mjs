@@ -121,6 +121,8 @@ export class DrimeTransport {
   async checkUnsignedSyntheticObject(s, signed) {
     requireValue(/^HAVANA-DRIME-TEST-[a-f0-9-]{36}-multipart\.mp4$/i.test(s.file?.filename||'')&&s.file.size===PART_BYTES+64,'invalid_test_fixture');
     const u=new URL(signedUrl(signed.url));
+    // The input must be a GET object URL, never a multipart UploadPart URL.
+    requireValue(!u.searchParams.has('uploadId')&&!u.searchParams.has('partNumber'),'invalid_signed_url');
     u.search='';
     const r=await this.fetcher(u.href,{method:'GET',headers:{Range:'bytes=0-0'},redirect:'manual',signal:AbortSignal.timeout(12000)});
     // An arbitrary HTTP 400 is not evidence of denied authorization.
@@ -142,6 +144,10 @@ export class DrimeTransport {
       const message=xml.match(/<Message>([^<]{0,1000})<\/Message>/)?.[1]||'';
       authError=['Unauthorized','AccessDenied','MissingAuthenticationToken','MissingAuthorizationCredential','MissingSecurityHeader','SignatureDoesNotMatch','AuthorizationHeaderMalformed','NotAllV4QueryParametersProvided'].includes(code)||
         (code==='InvalidArgument'&&/^(?:invalid argument:\s*authorization|authorization (?:header )?(?:is )?(?:missing|required)|missing (?:authorization|authentication)(?: header| credentials)?|(?:authorization|authentication) (?:is )?required|(?:the )?(?:request|specified request) (?:must|requires?) (?:be )?(?:authenticated|authentication|authorization)|(?:the )?authorization header (?:must be|was not) (?:provided|specified|present))[.!]?$/i.test(message.trim()));
+      // Only known field names are retained; never log XML or values.
+      const argument=xml.match(/<ArgumentName>([A-Za-z0-9-]{1,64})<\/ArgumentName>/)?.[1];
+      const authArgument=['Authorization','authorization','X-Amz-Algorithm','X-Amz-Credential','X-Amz-Signature','X-Amz-Date','X-Amz-SignedHeaders'].includes(argument);
+      if(code==='InvalidArgument'&&authArgument)authError=true;
       errorKind=authError?'authentication_required':code==='InvalidArgument'?'invalid_argument_other':code?'other_xml_error':'unclassified_400';
     }else if(r.body) await r.body.cancel().catch(()=>{});
     return {blocked:r.status===401||r.status===403||r.status===404||authError,status:r.status,errorKind};
@@ -207,7 +213,7 @@ export class DrimeTransport {
     await this.request('/s3/multipart/abort',session(s,true));
     return {aborted:true};
   }
-  async download(hash,range) {
+  async download(hash,range,onSignedDownload) {
     requireValue(typeof this.token==='string'&&this.token.length>0,'not_configured');
     requireValue(typeof hash==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(hash),'invalid_file_hash');
     requireValue(range===undefined||typeof range==='string'&&/^bytes=(?:\d+-\d*|-\d+)$/.test(range),'invalid_range');
@@ -218,6 +224,10 @@ export class DrimeTransport {
       const r=await this.fetcher(target,{method:'GET',headers,redirect:'manual',signal:AbortSignal.timeout(12000)});
       if(![301,302,303,307,308].includes(r.status)){
         requireValue(r.ok,'provider_http_'+r.status);
+        if(typeof onSignedDownload==='function'&&hop>0){
+          const u=new URL(target);
+          if(u.hostname.endsWith('.r2.cloudflarestorage.com')&&u.searchParams.has('X-Amz-Signature')&&!u.searchParams.has('uploadId')&&!u.searchParams.has('partNumber'))onSignedDownload(target);
+        }
         return r;
       }
       const location=r.headers?.get('Location');
