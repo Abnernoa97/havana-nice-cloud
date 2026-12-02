@@ -1,24 +1,43 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 
+function diagnostic(reason, httpStatus) {
+  // Fixed categories and status only: no body, URL, account identifiers or credentials.
+  console.info('DRIME_QUOTA_RESULT', JSON.stringify({ reason, ...(Number.isInteger(httpStatus) ? { httpStatus } : {}) }));
+  return { connected: false, error: reason };
+}
+
+function quotaBytes(value) {
+  if (typeof value === 'string' && /^\d{1,16}$/.test(value)) value = Number(value);
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
 // Internal RPC only. No public request can access the provider or its token.
 export default class DrimeStorage extends WorkerEntrypoint {
   fetch() { return new Response('Not found', { status: 404 }); }
 
   async getQuota() {
-    if (!this.env.DRIME_API_TOKEN) return { connected: false, error: 'not_configured' };
+    const token = typeof this.env.DRIME_API_TOKEN === 'string' ? this.env.DRIME_API_TOKEN.trim() : '';
+    if (!token) return diagnostic('not_configured');
+    let response;
     try {
-      const response = await fetch('https://app.drime.cloud/api/v1/user/space-usage?workspaceId=0', {
-        headers: { Authorization: 'Bearer ' + this.env.DRIME_API_TOKEN, Accept: 'application/json' },
+      response = await fetch('https://app.drime.cloud/api/v1/user/space-usage?workspaceId=0', {
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
         redirect: 'error', signal: AbortSignal.timeout(12000),
       });
-      if (!response.ok) return { connected: false, error: 'provider_unavailable' };
-      const data = await response.json();
-      if (data.status !== 'success' || !Number.isSafeInteger(data.used) || !Number.isSafeInteger(data.available) || data.used < 0 || data.available < 0) {
-        return { connected: false, error: 'invalid_response' };
-      }
-      return { connected: true, usedBytes: data.used, availableBytes: data.available };
-    } catch {
-      return { connected: false, error: 'provider_unavailable' };
+    } catch (error) {
+      return diagnostic(error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'timeout' : 'network_error');
     }
+    if (!response.ok) return diagnostic('provider_http_error', response.status);
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      return diagnostic('invalid_json', response.status);
+    }
+    if (data?.status !== 'success') return diagnostic('unexpected_api_status', response.status);
+    const usedBytes = quotaBytes(data.used), availableBytes = quotaBytes(data.available);
+    if (usedBytes === null || availableBytes === null) return diagnostic('invalid_quota', response.status);
+    console.info('DRIME_QUOTA_RESULT', JSON.stringify({ reason: 'connected', httpStatus: response.status }));
+    return { connected: true, usedBytes, availableBytes };
   }
 }

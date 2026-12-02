@@ -29,3 +29,27 @@ test('quota is visible inside profile but not counted as upload-ready capacity',
   assert.doesNotMatch(card,/galaxyProfileSection|galaxyAccountsCard/);
   assert.doesNotMatch(card,/setInterval|setTimeout|localStorage|sessionStorage/);
 });
+
+test('quota diagnostics classify actual provider failures without exposing response bodies or credentials',async()=>{
+  const logs=[];
+  const code=remote.replace("import { WorkerEntrypoint } from 'cloudflare:workers';","").replace('export default class','return class');
+  class Base { constructor(env){ this.env=env; } }
+  async function run(reply, token='test-token') {
+    const calls=[];
+    const Cls=new Function('WorkerEntrypoint','fetch','console',code)(Base,async(url,opts)=>{
+      calls.push({url,opts});
+      if(reply instanceof Error)throw reply;
+      return reply;
+    },{info:(...args)=>logs.push(args)});
+    return {result:await new Cls({DRIME_API_TOKEN:token}).getQuota(),calls};
+  }
+  const http=await run({ok:false,status:401});
+  assert.deepEqual(http.result,{connected:false,error:'provider_http_error'});
+  assert.deepEqual((await run({ok:true,status:200,json:async()=>{throw Error('private body');}})).result,{connected:false,error:'invalid_json'});
+  assert.deepEqual((await run({ok:true,status:200,json:async()=>({status:'error'})})).result,{connected:false,error:'unexpected_api_status'});
+  assert.deepEqual((await run({ok:true,status:200,json:async()=>({status:'success',used:'1',available:'20'})},' test-token ')).result,{connected:true,usedBytes:1,availableBytes:20});
+  assert.deepEqual((await run({ok:true,status:200,json:async()=>({status:'success',used:null,available:20})})).result,{connected:false,error:'invalid_quota'});
+  assert.deepEqual((await run(Error('secret details'))).result,{connected:false,error:'network_error'});
+  const missing=await run(null,' ');assert.equal(missing.calls.length,0);
+  assert.doesNotMatch(JSON.stringify(logs),/test-token|private body|secret details/);
+});
