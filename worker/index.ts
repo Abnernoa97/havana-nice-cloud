@@ -257,6 +257,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
     await this.catalogChanged();
   }
 
+  // Upload admission needs one folder, not the complete catalog.
+  async getFolder(key: string): Promise<FolderRecord | null> {
+    const record = await this.ctx.storage.get<FolderRecord>(FOLDER_PREFIX + key);
+    return record?.key === key ? record : null;
+  }
+
   async listFolders(): Promise<FolderRecord[]> {
     const entries = await this.ctx.storage.list({ prefix: FOLDER_PREFIX });
 
@@ -2781,12 +2787,9 @@ export default {
       }
 
       const store = googleStore(env);
-      const accounts = await store.listStoredGoogleAccounts();
-      const validAccount = accounts.find(
-        (account) => account.id === accountId && account.email === accountEmail,
-      );
+      const validAccount = await store.getStoredGoogleAccount(accountId);
 
-      if (!validAccount) {
+      if (!validAccount || validAccount.id !== accountId || validAccount.email !== accountEmail) {
         return json({ error: 'unknown_storage_account' }, { status: 400 });
       }
 
@@ -3091,7 +3094,7 @@ export default {
 
       const store = googleStore(env);
       const folderKey = normalizeDriveUploadFolderKey(body?.folderKey);
-      if (folderKey && !(await store.listFolders()).some(folder => folder.key === folderKey)) {
+      if (folderKey && !await store.getFolder(folderKey)) {
         return json({ error: 'folder_not_found' }, { status: 409 });
       }
       const accounts = await store.listStoredGoogleAccounts();
@@ -3154,8 +3157,7 @@ export default {
           return json({ error: 'audio_folder_not_found' }, { status: 400 });
         }
       } else if (!audioUpload && folderKey) {
-        const folders = await store.listFolders();
-        if (!folders.some((folder) => folder.key === folderKey)) {
+        if (!await store.getFolder(folderKey)) {
           return json({ error: 'folder_not_found' }, { status: 400 });
         }
       }

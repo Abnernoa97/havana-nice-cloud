@@ -1,4 +1,4 @@
-import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { recordDiagnosticAction, recordDiagnosticIssue } from '../../services/cloud-diagnostics';
 
 export interface NativeUploadStatus {
@@ -24,13 +24,16 @@ export interface NativeUploadStatus {
 /**
  * Single native bridge status observer, used by the existing App coordinator.
  * Keeps its original 1s polling, event handlers, first-poll baseline and
- * per-completed-file catalog refresh. No Android or API changes.
+ * catalog refresh during upload, coalesced to avoid scanning the entire
+ * catalog for every completed file. Completion still refreshes immediately.
  */
 export default function useNativeUploadStatus(
   setNativeUploadStatus: Dispatch<SetStateAction<NativeUploadStatus | null>>,
   nativeUploadProgressRef: RefObject<{ current: number; completed: boolean } | null>,
   loadPrivateData: () => Promise<unknown>,
 ): void {
+  // Persist across effect re-subscription so a pending refresh is not lost.
+  const catalogRefresh = useRef({ pending: false, lastAt: 0 });
   useEffect(() => {
     if (!window.HavanaNativeUploads?.isAvailable?.()) return;
 
@@ -45,8 +48,8 @@ export default function useNativeUploadStatus(
         setNativeUploadStatus(combined);
 
         // The native worker registers each file as soon as that file finishes.
-        // Refresh the gallery when the worker advances to the next file so
-        // completed photos/videos appear without leaving the current folder.
+        // Keep the gallery live, but combine successive file registrations
+        // into at most one catalog refresh per 15 seconds during a batch.
         const advancedToNextFile = status.active
           && status.current > 1
           && (previous === null || status.current > previous.current);
@@ -65,7 +68,13 @@ export default function useNativeUploadStatus(
           completed: Boolean(status.completed),
         };
 
-        if (advancedToNextFile || batchJustCompleted) {
+        const refresh = catalogRefresh.current;
+        if (advancedToNextFile) refresh.pending = true;
+        const now = Date.now();
+        const shouldRefresh = batchJustCompleted || (refresh.pending && (!status.active || now - refresh.lastAt >= 15_000));
+        if (shouldRefresh) {
+          refresh.pending = false;
+          refresh.lastAt = now;
           void loadPrivateData();
         }
       } catch {

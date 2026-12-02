@@ -118,7 +118,8 @@ const expected={
   "wrangler.jsonc": "5f91ef575300be6c9e2f5cef1ef1b93154441e56"
 };
 // Approved package C foundation: native AUDIO session and idempotent finalization only.
-const approvedWorkerBlob='293676d042e022a829cd5d4b344261535d30e277';
+// 2026-12-01 P0 quota: only direct folder/account reads on upload admission/registration.
+const approvedWorkerBlob='4ed9706f1b197824ec070648b6d430a714439aa2';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
