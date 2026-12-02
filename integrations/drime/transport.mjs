@@ -130,8 +130,27 @@ export class DrimeTransport {
     requireValue(typeof this.token==='string'&&this.token.length>0,'not_configured');
     requireValue(typeof hash==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(hash),'invalid_file_hash');
     requireValue(range===undefined||typeof range==='string'&&/^bytes=(?:\d+-\d*|-\d+)$/.test(range),'invalid_range');
-    const r=await this.fetcher(API+'/file-entries/download/'+encodeURIComponent(hash),{headers:{Authorization:'Bearer '+this.token,...(range?{Range:range}:{})},redirect:'manual'});
-    requireValue(r.ok,'provider_http_'+r.status);
-    return r;
+    let target=API+'/file-entries/download/'+encodeURIComponent(hash);
+    for(let hop=0;hop<=3;hop++){
+      // Only the original authenticated API request receives the long-lived token.
+      const headers={...(hop===0?{Authorization:'Bearer '+this.token}:{}),...(range?{Range:range}:{})};
+      const r=await this.fetcher(target,{method:'GET',headers,redirect:'manual',signal:AbortSignal.timeout(12000)});
+      if(![301,302,303,307,308].includes(r.status)){
+        requireValue(r.ok,'provider_http_'+r.status);
+        return r;
+      }
+      const location=r.headers?.get('Location');
+      if(r.body) await r.body.cancel().catch(()=>{});
+      requireValue(hop<3,'download_redirect_limit');
+      requireValue(typeof location==='string'&&location.length>0&&location.length<=16384,'download_redirect_missing');
+      let next;
+      try{next=new URL(location,target);}catch{throw Error('download_redirect_invalid');}
+      const host=next.hostname;
+      const drime=host==='drime.cloud'||host.endsWith('.drime.cloud');
+      const r2=host.endsWith('.r2.cloudflarestorage.com')&&next.searchParams.has('X-Amz-Signature');
+      requireValue(next.protocol==='https:'&&!next.username&&!next.password&&!next.port&&!next.hash&&(drime||r2),'download_redirect_untrusted');
+      target=next.href;
+    }
+    throw Error('download_redirect_limit');
   }
 }

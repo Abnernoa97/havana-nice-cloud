@@ -273,3 +273,7 @@ Segunda prueba física 06:48 UTC: presign, network_or_runtime_error. La cuota si
 
 ### Drime · prueba de subida directa (2-dic, tarde)
 Dos pruebas físicas a las 23:18 UTC devuelven presign/non_private_upload; el fetch ya alcanza la API. No se ejecutó transferencia ni registro. Documentación de presign declara ACL private pero respuesta real no coincide (valor exacto no observado). Se conserva el rechazo estricto en presign y multipart. La prueba sintética cambia al endpoint oficial POST /uploads multipart/form-data con workspaceId 0 y parentId vacío, verifica nombre e ID de la respuesta y conserva descarga/hash/limpieza del archivo propio. No hay fallback automático, ni cambios en la galería ni datos personales. Todavía no es prueba de privacidad de archivos reales ni de transferencia multipart. Validar antes de habilitar.
+
+
+### Drime · descarga redirigida (2-dic, tarde)
+Dos pruebas reales 23:22 UTC alcanzaron download con HTTP 302 y cleaned=true: subida pequeña y registro correctos, eliminación de las dos imágenes sintéticas confirmada por API. Corrige exclusivamente descarga GET: máximo tres saltos manuales HTTPS a dominios Drime o R2 con firma, sin reenviar el token tras el primer request, conservando Range y rechazando destinos no confiables. Sin relajar ACL de presign ni activar archivos personales. Pruebas de seguridad y regresión añadidas. Integridad real y multipart pendientes.

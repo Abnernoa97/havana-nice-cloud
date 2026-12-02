@@ -53,7 +53,7 @@ export default class DrimeStorage extends WorkerEntrypoint {
     } catch (error) {
       // Only fixed internal categories or HTTP status, never a provider message or URL.
       const code = error?.message;
-      failureCode = error?.name === 'TypeError' && /illegal invocation|incorrect .this. reference/i.test(code || '') ? 'invalid_fetch_receiver' : typeof code === 'string' && /^(provider_http_[1-5][0-9]{2}|provider_invalid_response|not_configured|invalid_name|invalid_size|invalid_mime|invalid_extension|invalid_parent|invalid_key|non_private_upload|invalid_signed_url|invalid_workspace|invalid_file_hash|invalid_registered_entry|empty_download|oversized_download|integrity_failed)$/.test(code) ? code : error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'timeout' : 'network_or_runtime_error';
+      failureCode = error?.name === 'TypeError' && /illegal invocation|incorrect .this. reference/i.test(code || '') ? 'invalid_fetch_receiver' : typeof code === 'string' && /^(provider_http_[1-5][0-9]{2}|provider_invalid_response|not_configured|invalid_name|invalid_size|invalid_mime|invalid_extension|invalid_parent|invalid_key|non_private_upload|invalid_signed_url|invalid_workspace|invalid_file_hash|invalid_registered_entry|download_redirect_limit|download_redirect_missing|download_redirect_invalid|download_redirect_untrusted|empty_download|oversized_download|integrity_failed)$/.test(code) ? code : error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'timeout' : 'network_or_runtime_error';
       // No automatic repeat of presign, upload or registration after ambiguous failure.
     } finally {
       // Only the ID returned by registering this invocation's own synthetic file.

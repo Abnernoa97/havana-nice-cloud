@@ -122,3 +122,31 @@ test('missing or public presign ACL still fails closed',async()=>{
   assert.equal(a.calls.length,1);
  }
 });
+
+test('download follows bounded HTTPS provider redirects without forwarding API credentials',async()=>{
+ const calls=[];
+ const urls=['https://app.drime.cloud/api/v1/file-entries/download/abc','https://storage.drime.cloud/download/probe','https://drimestorage.example.r2.cloudflarestorage.com/files/probe?X-Amz-Signature=synthetic'];
+ const t=new DrimeTransport('synthetic-secret',async(url,opts)=>{
+  calls.push({url,opts});
+  const i=calls.length-1;
+  return i<2?new Response(null,{status:302,headers:{Location:urls[i+1]}}):new Response('probe',{status:206});
+ });
+ const r=await t.download('abc','bytes=0-4');
+ assert.equal(await r.text(),'probe');
+ assert.deepEqual(calls.map(c=>c.url),urls);
+ assert.equal(calls[0].opts.headers.Authorization,'Bearer synthetic-secret');
+ for(const c of calls.slice(1))assert.equal(c.opts.headers.Authorization,undefined);
+ assert.ok(calls.every(c=>c.opts.redirect==='manual'&&c.opts.headers.Range==='bytes=0-4'));
+});
+test('download rejects unsafe destinations and limits redirect chains',async()=>{
+ for(const location of ['http://storage.drime.cloud/probe','https://drime.cloud.evil.example/probe','https://user:pass@storage.drime.cloud/probe','https://storage.drime.cloud:8443/probe','https://example.r2.cloudflarestorage.com/unsigned','https://evil.example/probe']){
+  let count=0;
+  const t=new DrimeTransport('secret',async()=>{count++;return new Response(null,{status:302,headers:{Location:location}})});
+  await assert.rejects(t.download('abc'),/download_redirect_untrusted/);
+  assert.equal(count,1);
+ }
+ let count=0;
+ const t=new DrimeTransport('secret',async()=>{count++;return new Response(null,{status:302,headers:{Location:'https://app.drime.cloud/loop'}})});
+ await assert.rejects(t.download('abc'),/download_redirect_limit/);
+ assert.equal(count,4);
+});
