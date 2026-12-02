@@ -4,6 +4,10 @@ export interface MediaRecord {
   remoteId: string;
   accountId: string;
   accountEmail: string;
+  /** Absent on existing records: Google Drive. Source still means import origin. */
+  storageProvider?: 'google-drive' | 'drime';
+  /** Drime entry locator (not a token or a signed URL). */
+  remoteHash?: string;
   name: string;
   size: number;
   mimeType: string;

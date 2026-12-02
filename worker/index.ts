@@ -12,13 +12,14 @@ import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import {videoSourceProof} from '../src/services/video-source-identity';
 import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
+import type { MediaRecord } from '../src/services/media-types';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
-import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys } from './catalog-views';
+import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity } from './catalog-views';
 
 interface StoredGoogleAccount {
   id: string;
@@ -64,27 +65,6 @@ interface FolderRecord {
   sourceAccountId?: string;
   sourceRemoteId?: string;
   driveSyncRunId?: string;
-}
-
-interface MediaRecord {
-  key: string;
-  remoteId: string;
-  accountId: string;
-  accountEmail: string;
-  name: string;
-  size: number;
-  mimeType: string;
-  eventName: string;
-  folderKey: string | null;
-  uploadedAt: string;
-  trashedAt?: string | null;
-  driveTrashed?: boolean;
-  source?: 'app' | 'google-drive';
-  driveParentId?: string | null;
-  driveModifiedAt?: string | null;
-  driveSyncRunId?: string;
-  md5Checksum?: string | null;
-  sha256Checksum?: string | null;
 }
 
 interface UploadSessionRecord {
@@ -163,7 +143,7 @@ interface DriveSyncFile {
 }
 
 function remoteMediaIndexKey(accountId: string, remoteId: string) {
-  return `${REMOTE_MEDIA_PREFIX}${accountId}:${remoteId}`;
+  return projectProviderRemoteIndexKey(accountId, remoteId, REMOTE_MEDIA_PREFIX);
 }
 
 export class GoogleAccountStore extends DurableObject<Env> {
@@ -286,6 +266,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async registerMedia(record: MediaRecord): Promise<void> {
+    if (!validMediaProviderIdentity(record)) throw new Error('invalid_media_provider_identity');
     this.driveRunCache.clear();
     const writes = projectMediaRegistrationWrites(
       record, MEDIA_PREFIX, remoteMediaIndexKey(record.accountId, record.remoteId),
@@ -300,9 +281,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
     if (indexedMediaKey) {
       const indexed = await this.ctx.storage.get<MediaRecord>(`${MEDIA_PREFIX}${indexedMediaKey}`);
-      if (indexed) return indexed;
+      if (indexed && indexed.accountId === accountId && indexed.remoteId === remoteId && validMediaProviderIdentity(indexed)) return indexed;
       await this.ctx.storage.delete(indexKey);
     }
+
+    // Drime has no legacy records. A new remote ID never scans Google's entire catalog.
+    if (isDrimeCatalogAccount(accountId)) return null;
 
     // Compatibility path for records created before the remote-id index existed.
     // The original scan order, first match and index backfill are preserved.
@@ -319,6 +303,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async registerMediaIdempotent(record: MediaRecord): Promise<MediaRecord> {
+    if (!validMediaProviderIdentity(record)) throw new Error('invalid_media_provider_identity');
     const existing = await this.getMediaByRemoteId(record.accountId, record.remoteId);
     if (!existing) {
       await this.registerMedia(record);

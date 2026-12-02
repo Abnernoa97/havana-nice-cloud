@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const source = read('worker/catalog-views.ts');
-const { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys } = await import(
+const { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity } = await import(
   'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64')
 );
@@ -220,7 +220,7 @@ test('Durable Object still owns indexed reads, stale-key cleanup and legacy back
   const route=worker.slice(start,end);
   assert.match(route,/const indexKey = remoteMediaIndexKey\(accountId, remoteId\)/);
   assert.match(route,/const indexedMediaKey = await this\.ctx\.storage\.get<string>\(indexKey\)/);
-  assert.match(route,/if \(indexed\) return indexed;/);
+  assert.match(route,/if \(indexed && indexed\.accountId === accountId && indexed\.remoteId === remoteId && validMediaProviderIdentity\(indexed\)\) return indexed;/);
   assert.match(route,/await this\.ctx\.storage\.delete\(indexKey\)/);
   assert.match(route,/this\.ctx\.storage\.list\(\{ prefix: MEDIA_PREFIX \}\)/);
   assert.match(route,/findLegacyMediaByRemoteId\(/);
@@ -347,4 +347,21 @@ test('Durable Object still owns media registration and deletion I/O, indexes and
   assert.match(remove,/await this\.ctx\.storage\.delete\(storageKey\)/);
   assert.equal(remove.split('await this.catalogChanged()').length,3);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
+});
+
+test('provider identities preserve Google indexes and isolate Drime accounts without legacy scans',()=>{
+  assert.equal(projectProviderRemoteIndexKey('123','same','remote-media:'),'remote-media:123:same');
+  assert.equal(projectProviderRemoteIndexKey('drime:primary','123','remote-media:'),'drime-remote-media:drime%3Aprimary:123');
+  assert.notEqual(projectProviderRemoteIndexKey('drime:primary','123','remote-media:'),projectProviderRemoteIndexKey('drime:secondary','123','remote-media:'));
+  const old={accountId:'123',remoteId:'abc'};
+  assert.equal(validMediaProviderIdentity(old),true);
+  const d={accountId:'drime:primary',remoteId:'123',storageProvider:'drime',remoteHash:'Abc_123'};
+  assert.equal(validMediaProviderIdentity(d),true);
+  for(const r of [{...d,storageProvider:undefined},{...d,accountId:'123'},{...d,remoteHash:'https://example.invalid'},{...d,remoteId:'9007199254740992'},{...d,remoteHash:undefined},{...d,storageProvider:'unknown'}])assert.equal(validMediaProviderIdentity(r),false);
+  assert.equal(isDrimeCatalogAccount('drime:primary'),true);
+  assert.equal(isDrimeCatalogAccount('drime:'),false);
+  const worker=read('worker/index.ts');
+  const route=worker.slice(worker.indexOf('  async getMediaByRemoteId('),worker.indexOf('  async registerMediaIdempotent('));
+  assert.ok(route.indexOf('if (isDrimeCatalogAccount(accountId)) return null;')>=0);
+  assert.ok(route.indexOf('if (isDrimeCatalogAccount(accountId)) return null;')<route.indexOf('this.ctx.storage.list('));
 });

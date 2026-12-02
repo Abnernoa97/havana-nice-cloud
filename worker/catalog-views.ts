@@ -187,3 +187,23 @@ export function projectMediaIndexedDeleteKeys(
 ): string[] {
   return [storageKey, remoteIndexKey];
 }
+
+/** Provider namespaces are independent. Existing Google account/index keys are unchanged.
+ * Drime account keys are assigned by the server, not supplied by a browser.
+ * No storage access, migrations or network calls in these projections.
+ */
+export function isDrimeCatalogAccount(accountId: string): boolean {
+  return /^drime:[a-z0-9][a-z0-9_-]{0,63}$/.test(accountId);
+}
+export function projectProviderRemoteIndexKey(accountId: string, remoteId: string, legacyPrefix: string): string {
+  return isDrimeCatalogAccount(accountId)
+    ? 'drime-remote-media:' + encodeURIComponent(accountId) + ':' + encodeURIComponent(remoteId)
+    : legacyPrefix + accountId + ':' + remoteId;
+}
+export function validMediaProviderIdentity(record: {accountId: string; remoteId: string; storageProvider?: string; remoteHash?: string}): boolean {
+  if (record.storageProvider === 'drime') {
+    return isDrimeCatalogAccount(record.accountId) && /^[1-9][0-9]*$/.test(record.remoteId) &&
+      Number.isSafeInteger(Number(record.remoteId)) && typeof record.remoteHash === 'string' && /^[A-Za-z0-9_-]{1,512}$/.test(record.remoteHash);
+  }
+  return (record.storageProvider === undefined || record.storageProvider === 'google-drive') && !record.accountId.startsWith('drime:');
+}

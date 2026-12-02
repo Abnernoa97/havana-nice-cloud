@@ -104,7 +104,7 @@ const expected={
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/account-views.ts": "dc2174cec0f5f038a6246b54e8bca442b2bceef7",
   "worker/bootstrap-catalog.ts": "dc848147967ea5f031279831c0997efab0e31a62",
-  "worker/catalog-views.ts": "7f58e8c68c72e2a76a15b7b62edab7da3eebc811",
+  "worker/catalog-views.ts": "8dd877a0d430cb85b1b982a0e5aff9dd38981978",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/drive-sync-projections.ts": "341e6811438b5b0cf062762038c064e83e3cd122",
@@ -120,7 +120,8 @@ const expected={
 // Approved package C foundation: native AUDIO session and idempotent finalization only.
 // 2026-12-01 P0 quota: only direct folder/account reads on upload admission/registration.
 // 2026-12-02 Drime: optional private RPC quota endpoint, existing auth, no Google mutation.
-const approvedWorkerBlob='48053597e17203440afa38e9634ba89fed4c3d0e';
+// Drime provider identity: canonical media type, distinct index; no uploads activated.
+const approvedWorkerBlob='f040660e561ed32653f39b50527177e962bac88a';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
