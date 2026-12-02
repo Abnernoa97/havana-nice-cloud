@@ -24,13 +24,13 @@ export default class DrimeStorage extends WorkerEntrypoint {
     const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGNsaGhgIAUwkaR6VMOohiGlAQDJTAGgLgFHggAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
     const digest = async data => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), b => b.toString(16).padStart(2,'0')).join('');
     const name = 'HAVANA-DRIME-TEST-' + crypto.randomUUID() + '.png';
-    let stage = 'presign', entry = null, cleaned = false, ok = false;
+    let stage = 'presign', entry = null, cleaned = false, ok = false, failureCode = null;
     try {
       const hash = await digest(bytes);
       const session = await transport.begin({ name, size: bytes.length, mime: 'image/png', parentId: null });
       stage = 'transfer';
       const uploaded = await fetch(session.url, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: bytes, redirect: 'manual', signal: AbortSignal.timeout(12000) });
-      if (!uploaded.ok) throw Error('transfer_failed');
+      if (!uploaded.ok) throw Error('provider_http_' + uploaded.status);
       stage = 'register';
       entry = await transport.register(session, hash);
       stage = 'download';
@@ -52,7 +52,10 @@ export default class DrimeStorage extends WorkerEntrypoint {
       if (offset !== bytes.length || await digest(downloaded) !== hash) throw Error('integrity_failed');
       ok = true;
       stage = 'verified';
-    } catch {
+    } catch (error) {
+      // Only fixed internal categories or HTTP status, never a provider message or URL.
+      const code = error?.message;
+      failureCode = typeof code === 'string' && /^(provider_http_[1-5][0-9]{2}|provider_invalid_response|not_configured|invalid_name|invalid_size|invalid_mime|invalid_extension|invalid_parent|invalid_key|non_private_upload|invalid_signed_url|invalid_workspace|invalid_file_hash|invalid_registered_entry|empty_download|oversized_download|integrity_failed)$/.test(code) ? code : error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'timeout' : 'network_or_runtime_error';
       // No automatic repeat of presign, upload or registration after ambiguous failure.
     } finally {
       // Only the ID returned by registering this invocation's own synthetic file.
@@ -64,7 +67,7 @@ export default class DrimeStorage extends WorkerEntrypoint {
       }
     }
     const result = { ok, stage, cleaned };
-    console.info('DRIME_STORAGE_TEST', JSON.stringify(result));
+    console.info('DRIME_STORAGE_TEST', JSON.stringify({ ...result, ...(failureCode ? { failureCode } : {}) }));
     return result;
   }
 

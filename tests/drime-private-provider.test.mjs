@@ -72,3 +72,10 @@ test('synthetic storage test is POST-only, uses existing auth, and cannot take e
   assert.match(remote,/await digest\(downloaded\) !== hash/);
   assert.match(remote,/DRIME_STORAGE_TEST/);
 });
+
+test('smoke failure logs only allowlisted categories and never raw provider messages',()=>{
+ assert.match(remote,/failureCode/);
+ assert.match(remote,/provider_http_\[1-5\]/);
+ assert.match(remote,/network_or_runtime_error/);
+ assert.doesNotMatch(remote,/console\.(?:info|log|error)\([^\n]*error\.message/);
+});

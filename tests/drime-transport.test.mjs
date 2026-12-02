@@ -66,3 +66,11 @@ test('redirect responses fail closed without forwarding authorization',async()=>
  await assert.rejects(transport.quota(),/provider_http_302/);
  assert.equal(calls.length,1);assert.equal(calls[0].redirect,'manual');
 });
+
+test('root presign omits optional parentId; real folder retains integer ID',async()=>{
+ const a=mock([{key,url,acl:'private'},{key,url,acl:'private'}]);
+ await a.transport.begin({...file,size:82});
+ assert.deepEqual(a.calls[0].body,{filename:'test.mp4',size:82,mime:'video/mp4',extension:'mp4',workspaceId:0});
+ await a.transport.begin({...file,size:82,parentId:42});
+ assert.equal(a.calls[1].body.parentId,42);
+});

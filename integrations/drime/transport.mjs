@@ -13,7 +13,7 @@ function metadata(file) {
   const extension = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '';
   requireValue(/^[a-z0-9]{1,16}$/.test(extension), 'invalid_extension');
   requireValue(file.parentId == null || integer(file.parentId), 'invalid_parent');
-  return { filename:file.name, size:file.size, mime:file.mime, extension, workspaceId:0, parentId:file.parentId ?? null };
+  return { filename:file.name, size:file.size, mime:file.mime, extension, workspaceId:0, ...(file.parentId == null ? {} : {parentId:file.parentId}) };
 }
 function session(s, multipart = false) {
   requireValue(typeof s?.key === 'string' && KEY.test(s.key), 'invalid_key');

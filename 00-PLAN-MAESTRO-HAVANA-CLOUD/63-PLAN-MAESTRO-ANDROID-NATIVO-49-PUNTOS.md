@@ -261,3 +261,7 @@ Tres consultas reales devolvieron network_error. El Worker tiene fecha de compat
 
 ### Drime · validación real de cuota y prueba de almacenamiento (2-dic)
 Captura física confirma 20.00 GB libres y telemetría DRIME_QUOTA_RESULT connected HTTP 200. Se prepara prueba explícita de almacenamiento en el perfil autenticado: PNG sintético mínimo, presign privado, PUT, registro, descarga con comparación SHA-256 y limpieza únicamente del ID creado por esa ejecución. Sin reintentos ambiguos, sin escrituras al catálogo Google, sin ejecución por GET. No habilita almacenamiento general; requiere QA, publicación y toque explícito en «Probar almacenamiento». La prueba de video y la asignación multiproveedor permanecen pendientes.
+
+
+### Drime · prueba real de subida, revisión de presign (2-dic)
+Worker principal 991 activo. Primera prueba física 06:45 UTC: DRIME_STORAGE_TEST ok=false, stage=presign, cleaned=false. No se ejecutó PUT ni registro. Se ajusta la petición al esquema documentado: parentId opcional entero, omitido en raíz, preservado en carpetas. Se añade diagnóstico acotado de errores HTTP y validaciones internas, sin datos sensibles. Esta discrepancia es hipótesis, no causa confirmada hasta repetir. Sin cambios a catálogo, APK, credenciales ni proveedor Google. Mantener acceso RPC privado y no habilitar almacenamiento general hasta prueba real exitosa.
