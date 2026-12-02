@@ -90,3 +90,35 @@ test('transport default fetch preserves the runtime global receiver',async()=>{
   assert.equal(count,1);
  } finally { globalThis.fetch=original; }
 });
+
+
+test('direct small upload uses authenticated multipart form and verifies the registered name',async()=>{
+ const calls=[];
+ const bytes=new Uint8Array([1,2,3]);
+ const tr=new DrimeTransport('synthetic',async(url,opts)=>{
+  calls.push({url,opts});
+  return {ok:true,status:201,json:async()=>({status:'success',fileEntry:{id:9,name:'probe.png',hash:'abc',file_size:3}})};
+ });
+ assert.deepEqual(await tr.uploadSmall({name:'probe.png',size:3,mime:'image/png'},bytes),{provider:'drime',remoteId:'9',remoteHash:'abc',name:'probe.png',size:3,mimeType:'image/png'});
+ assert.equal(calls.length,1);
+ const {url,opts}=calls[0];
+ assert.equal(url,'https://app.drime.cloud/api/v1/uploads');
+ assert.equal(opts.redirect,'manual');
+ assert.equal(opts.headers.Authorization,'Bearer synthetic');
+ assert.equal(opts.headers['Content-Type'],undefined);
+ assert.equal(opts.body.get('workspaceId'),'0');
+ assert.equal(opts.body.get('parentId'),'');
+ assert.equal(opts.body.get('file').name,'probe.png');
+ assert.deepEqual(new Uint8Array(await opts.body.get('file').arrayBuffer()),bytes);
+ await assert.rejects(tr.uploadSmall({name:'other.png',size:3,mime:'image/png'},bytes),/invalid_registered_entry/);
+ assert.equal(calls.length,2);
+ await assert.rejects(tr.uploadSmall({name:'probe.png',size:4,mime:'image/png'},bytes),/invalid_size/);
+ assert.equal(calls.length,2);
+});
+test('missing or public presign ACL still fails closed',async()=>{
+ for(const acl of [undefined,null,'public','public-read']) {
+  const a=mock([{key,url,acl}]);
+  await assert.rejects(a.transport.begin({...file,size:82}),/non_private_upload/);
+  assert.equal(a.calls.length,1);
+ }
+});

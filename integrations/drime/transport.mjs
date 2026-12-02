@@ -55,6 +55,26 @@ export class DrimeTransport {
     requireValue(Number.isSafeInteger(d.used)&&Number.isSafeInteger(d.available)&&d.used>=0&&d.available>=0,'invalid_quota');
     return {connected:true,usedBytes:d.used,availableBytes:d.available};
   }
+  // Official direct upload for small files. Never falls back or retries a mutation.
+  async uploadSmall(file, bytes) {
+    const m=metadata(file);
+    requireValue(m.size<PART_BYTES && bytes instanceof Uint8Array && bytes.byteLength===m.size,'invalid_size');
+    requireValue(typeof this.token==='string' && this.token.length>0,'not_configured');
+    const form=new FormData();
+    form.append('file',new Blob([bytes],{type:m.mime}),m.filename);
+    form.append('workspaceId','0');
+    form.append('parentId',m.parentId==null?'':String(m.parentId));
+    const r=await this.fetcher(API+'/uploads',{
+      method:'POST',headers:{Authorization:'Bearer '+this.token,Accept:'application/json'},
+      body:form,redirect:'manual',signal:AbortSignal.timeout(12000),
+    });
+    requireValue(r.ok,'provider_http_'+r.status);
+    const d=await r.json();
+    requireValue(d?.status==='success','provider_invalid_response');
+    const e=d.fileEntry;
+    requireValue(integer(e?.id)&&e.name===m.filename&&typeof e.hash==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(e.hash)&&Number(e.file_size)===m.size,'invalid_registered_entry');
+    return {provider:'drime',remoteId:String(e.id),remoteHash:e.hash,name:m.filename,size:m.size,mimeType:m.mime};
+  }
   async begin(file) {
     const m=metadata(file);
     if(m.size<PART_BYTES) {

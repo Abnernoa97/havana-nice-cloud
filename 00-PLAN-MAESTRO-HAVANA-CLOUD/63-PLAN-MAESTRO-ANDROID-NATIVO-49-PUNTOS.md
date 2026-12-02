@@ -269,3 +269,7 @@ Worker principal 991 activo. Primera prueba física 06:45 UTC: DRIME_STORAGE_TES
 
 ### Drime · receptor de fetch (2-dic)
 Segunda prueba física 06:48 UTC: presign, network_or_runtime_error. La cuota sigue HTTP 200. Se detectó defecto de compatibilidad: DrimeTransport guardaba el fetch global y lo invocaba con this de la clase. Se usa un wrapper que conserva globalThis, con regresión de receptor estricto y categoría diagnóstica invalid_fetch_receiver. Hipótesis de causa del fallo físico, pendiente confirmación. No cambia protocolo, permisos ni datos; prueba sintética permanece manual.
+
+
+### Drime · prueba de subida directa (2-dic, tarde)
+Dos pruebas físicas a las 23:18 UTC devuelven presign/non_private_upload; el fetch ya alcanza la API. No se ejecutó transferencia ni registro. Documentación de presign declara ACL private pero respuesta real no coincide (valor exacto no observado). Se conserva el rechazo estricto en presign y multipart. La prueba sintética cambia al endpoint oficial POST /uploads multipart/form-data con workspaceId 0 y parentId vacío, verifica nombre e ID de la respuesta y conserva descarga/hash/limpieza del archivo propio. No hay fallback automático, ni cambios en la galería ni datos personales. Todavía no es prueba de privacidad de archivos reales ni de transferencia multipart. Validar antes de habilitar.

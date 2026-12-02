@@ -79,3 +79,9 @@ test('smoke failure logs only allowlisted categories and never raw provider mess
  assert.match(remote,/network_or_runtime_error/);
  assert.doesNotMatch(remote,/console\.(?:info|log|error)\([^\n]*error\.message/);
 });
+
+test('only the synthetic smoke test uses the independent small-file upload path',()=>{
+ assert.match(remote,/transport\.uploadSmall\(\{ name, size: bytes.length, mime: 'image\/png', parentId: null \}, bytes\)/);
+ assert.doesNotMatch(remote,/transport\.begin\(/);
+ assert.match(read('integrations/drime/transport.mjs'),/d\.acl==='private'/);
+});

@@ -27,12 +27,10 @@ export default class DrimeStorage extends WorkerEntrypoint {
     let stage = 'presign', entry = null, cleaned = false, ok = false, failureCode = null;
     try {
       const hash = await digest(bytes);
-      const session = await transport.begin({ name, size: bytes.length, mime: 'image/png', parentId: null });
+      // The presign response failed the private-ACL requirement. Keep that guard.
+      // Test the independently documented small-file endpoint with synthetic bytes only.
       stage = 'transfer';
-      const uploaded = await fetch(session.url, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: bytes, redirect: 'manual', signal: AbortSignal.timeout(12000) });
-      if (!uploaded.ok) throw Error('provider_http_' + uploaded.status);
-      stage = 'register';
-      entry = await transport.register(session, hash);
+      entry = await transport.uploadSmall({ name, size: bytes.length, mime: 'image/png', parentId: null }, bytes);
       stage = 'download';
       const response = await transport.download(entry.remoteHash);
       // Read a bounded amount; a malformed response cannot consume unbounded memory.
