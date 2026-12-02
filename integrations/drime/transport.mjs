@@ -75,6 +75,21 @@ export class DrimeTransport {
     requireValue(integer(e?.id)&&e.name===m.filename&&typeof e.hash==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(e.hash)&&Number(e.file_size)===m.size,'invalid_registered_entry');
     return {provider:'drime',remoteId:String(e.id),remoteHash:e.hash,name:m.filename,size:m.size,mimeType:m.mime};
   }
+  // Authorization probe only: no parts uploaded, no file registered.
+  async probeMultipart(file) {
+    const m=metadata(file);
+    requireValue(m.size>=PART_BYTES,'invalid_size');
+    partsFor(m.size);
+    const d=await this.request('/s3/multipart/create',m);
+    const ids=session(d,true);
+    const acl=d.acl==='private'?'private':d.acl===undefined?'missing':'other';
+    let aborted=false;
+    try {
+      await this.abort(ids);
+      aborted=true;
+    } catch {}
+    return {ready:acl==='private'&&aborted,aborted,acl};
+  }
   async begin(file) {
     const m=metadata(file);
     if(m.size<PART_BYTES) {

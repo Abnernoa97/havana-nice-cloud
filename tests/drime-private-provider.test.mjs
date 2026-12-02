@@ -81,7 +81,15 @@ test('smoke failure logs only allowlisted categories and never raw provider mess
 });
 
 test('only the synthetic smoke test uses the independent small-file upload path',()=>{
- assert.match(remote,/transport\.uploadSmall\(\{ name, size: bytes.length, mime: 'image\/png', parentId: null \}, bytes\)/);
+ assert.match(remote,/transport\.uploadSmall\(\{ name, size: bytes.length, mime: 'video\/mp4', parentId: null \}, bytes\)/);
  assert.doesNotMatch(remote,/transport\.begin\(/);
  assert.match(read('integrations/drime/transport.mjs'),/d\.acl==='private'/);
+});
+
+test('video probe requires a valid byte range before reporting success',()=>{
+ assert.match(remote,/partial\.status !== 206/);
+ assert.match(remote,/partial\.headers\.get\('Content-Range'\)/);
+ assert.match(remote,/await digest\(tail\) !== await digest\(bytes\.slice\(start\)\)/);
+ assert.match(remote,/rangeVerified = true;\s*ok = true;/);
+ assert.match(remote,/DRIME_VIDEO_TEST/);
 });
