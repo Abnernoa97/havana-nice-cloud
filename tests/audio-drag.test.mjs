@@ -117,7 +117,7 @@ test('optimistic move only changes the target AUDIO row, confirms authoritative 
   assert.match(screen,/audioRef\.current\?\.pause\(\)/);
   assert.match(screen,/<audio ref=\{audioRef\} controls preload="none"/);
   assert.doesNotMatch(screen,/\/api\/media\/move|\.download\(|\.upload\(.*destination/);
-  const native=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
+  const native=read('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt');
   assert.match(native,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
 });
 

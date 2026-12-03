@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState } from '../src/navigation-history-test-build.mjs';
 
 const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
-const android = readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/MainActivity.kt', import.meta.url), 'utf8');
+const android = readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt', import.meta.url), 'utf8');
 
 test('One browser popstate owner handles fullscreen viewer without parallel listeners', () => {
   assert.match(app, /from '\.\.\/components\/navigation\/history';/);

@@ -86,7 +86,7 @@ test('one home composition delegates isolated effect/state lifecycles to actual 
 
 test('backend and native Android remain outside the React-only change', () => {
   assert.ok(existsSync(resolve(root, 'worker/index.ts')));
-  assert.ok(existsSync(resolve(root, 'android/app/src/main/java/com/havananice/cloud/MainActivity.kt')));
+  assert.ok(existsSync(resolve(root, 'android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt')));
 });
 
 test('service owners keep a single diagnostics, counters and resource observer implementation', () => {

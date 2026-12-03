@@ -214,8 +214,8 @@ test('deleting an opened AUDIO folder returns to its actual parent and repairs s
 test('APK 1.1.25 enables the React AUDIO MP3/M4A input only after native capability handshake', () => {
   const ui=read('src/features/audio/AudioLibraryScreen.tsx');
   const app=read('src/app/App.tsx');
-  const activity=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
-  const bridge=read('android/app/src/main/java/com/havananice/cloud/NativeUploadBridge.kt');
+  const activity=read('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt');
+  const bridge=read('android/app/src/main/java/com/havananice/cloud/bridges/NativeUploadBridge.kt');
   assert.match(app,/supportsAudioPicker\?\(\): boolean/);
   assert.match(bridge,/@JavascriptInterface\s+fun supportsAudioPicker\(\): Boolean = true/);
   assert.match(ui,/const nativeAudioPickerReady = !nativeShell \|\|/);

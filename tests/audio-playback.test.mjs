@@ -78,7 +78,7 @@ test('AUDIO player CSS stays inside its namespace and does not override photo/vi
   assert.match(css, /\.hnAudioLibraryRecordButton/);
   assert.match(css, /\.hnAudioLibraryRecordButton:focus-visible/);
   assert.doesNotMatch(css, /(^|\n)\s*\.(?:viewer|mediaCarousel|galleryAlbumsRoot|cloudBrowser|videoPlayer)\b/);
-  const native=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
+  const native=read('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt');
   assert.match(native, /picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
 });
 

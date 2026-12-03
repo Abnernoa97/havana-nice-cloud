@@ -129,7 +129,7 @@ test('Audiophile root and nested upload use isolated Drive sessions; old MP3 sta
   assert.match(ui,/if \(audioDrag\.consumeSuppressedClick\(item\.key\)\) return/);
   assert.match(ui,/else playItem\(item\)/);
   assert.match(ui,/<audio ref=\{audioRef\} controls preload="none"/);
-  const native=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
+  const native=read('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt');
   assert.match(native,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
 });
 
