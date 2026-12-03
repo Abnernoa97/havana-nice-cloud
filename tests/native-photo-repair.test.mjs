@@ -255,7 +255,7 @@ test('selected original playback is session-bound and never exposes a private fi
  store=read(root+'photos/NativePhotoStore.kt'),auth=read(root+'offline/NativeOriginalAuthorization.kt');
  assert.match(photoSchema,/NativeOriginalSchema\.migratePlayback\(db\)/);
  assert.match(originalSchema,/ALTER TABLE original_copies ADD COLUMN session_binding/);
- assert.match(inventory,/id=\? AND session_binding=\? AND expires_at>\?/);
+ assert.match(read(root+'offline/NativeOriginalQueries.kt'),/id=\? AND session_binding=\? AND expires_at>\?/);
  assert.match(inventory,/if \(!hasVerifiedCopy\(candidate\.media,binding\)\) \{[\s\S]*?return null/);
  assert.match(inventory,/put\("session_binding",binding\)/);
  assert.match(play,/inventory\.playback\(id,binding\)/);
@@ -407,12 +407,12 @@ test('original catalog uses native identity and recovers authorized intact local
 test('single primary receipt reserves and verifies actual compressed body bytes',()=>{
  const inv=read(root+'offline/NativeOriginalInventory.kt'),worker=read(root+'offline/NativeOriginalDownloadWorker.kt'),
  play=read(root+'offline/NativeOriginalPlayback.kt');
- assert.match(inv,/put\("id", media.storageId\(\)\)/);
- assert.match(inv,/put\("mime", body.mime\); put\("bytes", body.bytes\)/);
- assert.match(inv,/put\("primary_mime",media.mime\); put\("primary_bytes",media.bytes\)/);
+ assert.match(read(root+'offline/NativeOriginalRecordValues.kt'),/put\("id", media.storageId\(\)\)/);
+ assert.match(read(root+'offline/NativeOriginalRecordValues.kt'),/put\("mime", body.mime\); put\("bytes", body.bytes\)/);
+ assert.match(read(root+'offline/NativeOriginalRecordValues.kt'),/put\("primary_mime",media.mime\); put\("primary_bytes",media.bytes\)/);
  assert.match(inv,/body.bytes, quota, dir.usableSpace/);
  assert.match(inv,/NativeOfflineFiles.writeVerified\(directory\(media.kind\), source, body.bytes,\s*body.sha, body.bytes/);
- assert.match(inv,/if \(media.storageId\(\) != id\) return null/);
+ assert.match(read(root+'offline/NativeOriginalQueries.kt'),/if \(media.storageId\(\) != id\) return null/);
  assert.match(worker,/resolver.resolve\(media,binding\) \?: throw Rejected\(\)/);
  assert.match(worker,/resolver.request\(compressed,binding\)/);
  assert.match(worker,/resolver.resolve\(media,binding\)==compressed/);
@@ -472,7 +472,7 @@ test('video batch resumes from verified receipts and pause targets only the exac
 
 test('compressed library retains valid copies and only expires the exact failed playback receipt',()=>{
  const inv=read(root+'offline/NativeOriginalInventory.kt');
- assert.match(inv,/put\("expires_at", if\(body.compressed\) 253402300799999L else NativeOriginalPolicy.expiresAt\(now, hours\)\)/);
+ assert.match(read(root+'offline/NativeOriginalRecordValues.kt'),/put\("expires_at", if\(body.compressed\) 253402300799999L else NativeOriginalPolicy.expiresAt\(now, hours\)\)/);
  const failed=inv.slice(inv.indexOf('if (!hasVerifiedCopy(candidate.media,binding))'),inv.indexOf('candidate.takeIf'));
  assert.match(failed,/saved.body.compressed && saved.name==candidate.file.name/);
  assert.match(failed,/saved.binding==binding && saved.expires==candidate.expires/);

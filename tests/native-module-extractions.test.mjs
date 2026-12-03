@@ -32,3 +32,24 @@ test('audio chooser keeps MIME, origin, capture and mode restrictions',()=>{
  assert.match(p,/"audio\/mp4"/);
  assert.doesNotMatch(p,/launch\(|onReceiveValue|addJavascriptInterface/);
 });
+
+
+test('original inventory delegates SQL projections and values without surrendering locks or transactions',()=>{
+ const inv=read('offline/NativeOriginalInventory.kt'),q=read('offline/NativeOriginalQueries.kt'),v=read('offline/NativeOriginalRecordValues.kt');
+ assert.match(inv,/queries.live\(db, lease\)/);
+ assert.match(inv,/queries.reservedBytes\(db, kind\)/);
+ assert.match(inv,/queries.playbackCandidate\(db, id, binding, now, playbackEpoch\) \?: return null/);
+ assert.match(q,/id=\? AND session_binding=\? AND expires_at>\?/);
+ assert.match(q,/if \(media.storageId\(\) != id\) return null/);
+ assert.match(q,/"verified_at DESC","200"/);
+ assert.match(q,/id=\? AND ticket=\? AND kind=\? AND bytes=\? AND deadline=\?/);
+ assert.doesNotMatch(q,/db\.delete\(|db\.update\(|db\.insert|beginTransaction|SQLiteOpenHelper/);
+ assert.doesNotMatch(v,/SQLiteDatabase|beginTransaction|\.delete\(|\.insert/);
+ assert.match(v,/put\("primary_mime",media.mime\); put\("primary_bytes",media.bytes\)/);
+ assert.match(inv,/recordValues.receipt\(media, body, verified, now, hours, binding\)/);
+ assert.match(inv,/recordValues.lease\(lease\)/);
+ assert.match(inv,/if \(!valid\(\) \|\| !live\(db, lease\)\) return@synchronized false/);
+ assert.ok(inv.indexOf('db.insertWithOnConflict("original_copies"')<inv.indexOf('prior?.let { originalPaths.resolve'));
+ assert.match(inv,/active === a/);
+ assert.match(inv,/!live\(db, a\)/);
+});
