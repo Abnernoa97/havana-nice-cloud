@@ -178,7 +178,7 @@ test('synthetic part PUT and unsigned privacy check do not forward the API token
  const t=new DrimeTransport('secret',async(u,o)=>{calls.push({u,o});return o.method==='PUT'?new Response(null,{status:200,headers:{ETag:'"tag"'}}):new Response(null,{status:403});});
  assert.deepEqual(await t.putSyntheticPart(s,{url,partNumber:2},new Uint8Array(64)),{PartNumber:2,ETag:'"tag"'});
  assert.deepEqual(await t.checkUnsignedSyntheticObject(s,{url}),{blocked:true,status:403,errorKind:'none'});
- assert.ok(calls.every(x=>!x.o.headers.Authorization));assert.equal(new URL(calls[1].u).search,'');
+ assert.ok(calls.every(x=>!x.o.headers?.Authorization));assert.equal(new URL(calls[1].u).search,'');
 });
 
 test('unsigned probe distinguishes authentication-required 400 from generic 400',async()=>{
