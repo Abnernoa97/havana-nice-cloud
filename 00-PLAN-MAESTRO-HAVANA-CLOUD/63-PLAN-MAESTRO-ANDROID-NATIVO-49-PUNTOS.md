@@ -361,3 +361,6 @@ QA 965 segundo intento success, sin cambios tras timeout de Chromium. Se integra
 
 ### Drime · QA 967 / referencia de protección
 Las 48 pruebas Drime y las 318 generales aprobaron; compilación PWA/Worker aprobada. Falló la referencia exacta del blob worker/index.ts. Se inspeccionó el diff íntegro de 5308fd78: cambios exclusivamente en importación del coordinador Drime, deleteDrimeMedia, finishDrimeUpload y ruta Drime finish. Se actualiza únicamente la huella aprobada de ese archivo (55f9cf08), sin retirar la protección ni cambiar otros hashes o comportamientos. Cloudflare: servicios independientes; escritura aún desactivada; versión principal activa db42ae7c, Drime activo ee2d45cd. Nueva CI pendiente.
+
+### Drime · resultado real del 2-dic 20:29 México
+QA 968 success. Worker independiente desplegado versión 3fc5f550 (rollback ee2d45cd); principal db42ae7c sin cambios. Telemetría real: foto, privacidad, integridad y limpieza correctas; miniatura proveedor 404; sidecar attempted=true, verified=false, cleaned=true; ACL null, multipart abortado. Se admite respuesta binaria genérica exclusivamente para JPEG derivado con tamaño y digest exactos, sin aceptar binario en miniaturas proveedor. Es hipótesis de interoperabilidad, no causa confirmada. Diagnóstico por etapa y código permitido para siguiente prueba. Sin activar escritura personal. CI pendiente.

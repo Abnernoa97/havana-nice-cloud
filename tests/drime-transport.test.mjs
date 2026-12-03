@@ -305,23 +305,23 @@ test('self-generated Drime thumbnail is an independent verified private object, 
  const thumb={remoteId:'10',remoteHash:'thumb',size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
  const parent={id:9,hash:'original',file_size:original.size,workspace_id:0,type:'video',public:false};
  const entry={id:10,hash:'thumb',file_size:thumb.size,workspace_id:0,type:'image',public:false,name:'HAVANA-DRIME-THUMB-9.jpg',mime:'image/jpeg'};
- for(const scenario of ['ok','public_parent','public_thumb','foreign_name','foreign_hash','wrong_mime','bad_bytes','bad_checksum','same_object','oversize']){
+ for(const scenario of ['ok','binary_jpeg','binary_bad_hash','binary_bad_bytes','public_parent','public_thumb','foreign_name','foreign_hash','wrong_mime','bad_bytes','bad_checksum','same_object','oversize']){
   const calls=[];
   const t=new DrimeTransport('secret',async(u,o)=>{
    calls.push(u);
    if(calls.length===1)return Response.json({status:'success',fileEntry:{...parent,public:scenario==='public_parent'}});
    if(calls.length===2)return Response.json({status:'success',fileEntry:{...entry,...(scenario==='public_thumb'?{public:true}:scenario==='foreign_name'?{name:'HAVANA-DRIME-THUMB-8.jpg'}:scenario==='foreign_hash'?{hash:'other'}:scenario==='wrong_mime'?{mime:'image/png'}:{})}});
    assert.match(u,/file-entries\/download\/thumb$/);
-   return new Response(scenario==='bad_bytes'?new Uint8Array([1,2,3,4,5,6]):bytes,{headers:{'content-type':'image/jpeg','set-cookie':'secret'}});
+   return new Response(['bad_bytes','binary_bad_bytes'].includes(scenario)?new Uint8Array([1,2,3,4,5,6]):bytes,{headers:{'content-type':scenario.startsWith('binary_')?'application/octet-stream':'image/jpeg','set-cookie':'secret'}});
   });
-  const target=scenario==='same_object'?{...thumb,remoteId:original.remoteId}:scenario==='oversize'?{...thumb,size:128*1024+1}:scenario==='bad_checksum'?{...thumb,sha256:'a'.repeat(64)}:thumb;
+  const target=scenario==='same_object'?{...thumb,remoteId:original.remoteId}:scenario==='oversize'?{...thumb,size:128*1024+1}:['bad_checksum','binary_bad_hash'].includes(scenario)?{...thumb,sha256:'a'.repeat(64)}:thumb;
   if(['public_parent','public_thumb','foreign_name','foreign_hash','wrong_mime','same_object','oversize'].includes(scenario)){
    await assert.rejects(t.readStoredThumbnail(original,target));
    assert.ok(calls.length<=2);continue;
   }
   const result=await t.readStoredThumbnail(original,target);
-  assert.equal(result.status,scenario==='ok'?200:502);
-  if(scenario==='ok'){assert.deepEqual(new Uint8Array(await result.arrayBuffer()),bytes);assert.equal(result.headers.get('set-cookie'),null);}
+  assert.equal(result.status,['ok','binary_jpeg'].includes(scenario)?200:502);
+  if(['ok','binary_jpeg'].includes(scenario)){assert.equal(result.headers.get('content-type'),'image/jpeg');assert.deepEqual(new Uint8Array(await result.arrayBuffer()),bytes);assert.equal(result.headers.get('set-cookie'),null);}
   assert.equal(calls.length,3);
  }
 });
@@ -346,3 +346,6 @@ test('synthetic independent thumbnail probe verifies and cleans only its own ent
   assert.equal(uploads,scenario==='public_parent'?0:1);
  }
 });
+
+
+test('unverified binary vendor thumbnail remains rejected',async()=>{const transport=new DrimeTransport('secret');const r=await transport.readBoundedThumbnailResponse(new Response(Uint8Array.from([255,216,1,2,255,217]),{headers:{'content-type':'application/octet-stream'}}),128*1024);assert.equal(r.status,502);});

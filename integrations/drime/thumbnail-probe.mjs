@@ -4,6 +4,7 @@ export async function probeStoredThumbnail(transport,original,jpeg) {
   const result={attempted:false,verified:false,cleaned:true};
   let thumb=null;
   let name='';
+  let stage='parent';
   try {
     if(!/^HAVANA-DRIME-TEST-[a-f0-9-]{36}\.jpg$/i.test(original?.name||'')||
        !/^[1-9][0-9]*$/.test(original.remoteId)||!(jpeg instanceof Uint8Array)||
@@ -19,12 +20,18 @@ export async function probeStoredThumbnail(transport,original,jpeg) {
     const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
     name='HAVANA-DRIME-THUMB-'+original.remoteId+'.jpg';
     result.attempted=true;result.cleaned=false;
+    stage='upload';
     thumb=await transport.uploadSmall({name,size:bytes.length,mime:'image/jpeg'},bytes);
-    if(thumb.remoteId===original.remoteId||thumb.remoteHash===original.remoteHash||thumb.name!==name)return result;
+    stage='identity';
+    if(thumb.remoteId===original.remoteId||thumb.remoteHash===original.remoteHash||thumb.name!==name){result.failure='receipt_identity';return result;}
+    stage='download';
     const response=await transport.readStoredThumbnail(original,{...thumb,sha256});
-    try{result.verified=response.status===200&&Number(response.headers.get('content-length'))===bytes.length;}
+    try{result.verified=response.status===200&&Number(response.headers.get('content-length'))===bytes.length;if(!result.verified)result.failure=response.status===404?'download_404':'download_unverified';}
     finally{if(response.body)await response.body.cancel().catch(()=>{});}
-  }catch{}finally{
+  }catch(e){
+    const allowed=/^(provider_http_[1-5][0-9]{2}|invalid_catalog_identity|catalog_identity_mismatch|private_entry_unverified|thumbnail_identity_mismatch|invalid_thumbnail_identity|invalid_registered_entry|download_redirect_untrusted|download_redirect_missing|download_redirect_limit)$/;
+    result.failure=stage+':'+(allowed.test(e?.message||'')?e.message:'runtime_or_network');
+  }finally{
     // Never retry an ambiguous write or delete the parent, foreign ID or
     // unverified receipt. An uncertain cleanup must be visible in the result.
     if(thumb&&name&&thumb.name===name&&thumb.remoteId!==original.remoteId&&thumb.remoteHash!==original.remoteHash){

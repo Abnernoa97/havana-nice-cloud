@@ -87,7 +87,10 @@ export class DrimeTransport {
   async readBoundedThumbnailResponse(r,limit,expectedSize,expectedHash) {
     const mime=(r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
     const length=r.headers.get('content-length');
-    if(r.status!==200||!r.body||!/^image\/(?:jpeg|png|webp|avif|gif)$/.test(mime)||
+    // A verified sidecar may be served as a binary attachment. Accept only
+    // with exact expected size, JPEG markers and digest; never for vendor thumbnails.
+    const binaryJpeg=expectedHash!==undefined&&expectedSize!==undefined&&mime==='application/octet-stream';
+    if(r.status!==200||!r.body||(!binaryJpeg&&!/^image\/(?:jpeg|png|webp|avif|gif)$/.test(mime))||
       (length!==null&&(!/^\d+$/.test(length)||Number(length)>limit||Number(length)===0))){
       if(r.body)await r.body.cancel().catch(()=>{});
       return new Response(null,{status:r.status===404?404:502});
@@ -107,11 +110,11 @@ export class DrimeTransport {
     const bytes=new Uint8Array(total);let offset=0;
     for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
     if(expectedHash!==undefined){
-      if(mime!=='image/jpeg'||bytes.length<4||bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)return new Response(null,{status:502});
+      if((mime!=='image/jpeg'&&!binaryJpeg)||bytes.length<4||bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)return new Response(null,{status:502});
       const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
       if(digest!==expectedHash)return new Response(null,{status:502});
     }
-    return new Response(bytes,{headers:{'content-type':mime,'content-length':String(total)}});
+    return new Response(bytes,{headers:{'content-type':binaryJpeg?'image/jpeg':mime,'content-length':String(total)}});
   }
   // A self-generated JPEG thumbnail may be stored as a distinct private Drime
   // entry, linked by the original's immutable remote ID. This is read-only;
