@@ -152,10 +152,10 @@ test('download rejects unsafe destinations and limits redirect chains',async()=>
 });
 
 test('multipart authorization probe aborts its own session even when ACL is missing or non-private',async()=>{
- for(const acl of ['private',undefined,'public-read']){
+ for(const acl of ['private',undefined,null,'public-read','public','unrecognized']){
   const {transport,calls}=mock([{key,uploadId:'own-session',acl},{}]);
   const result=await transport.probeMultipart(file);
-  assert.deepEqual(result,{ready:acl==='private',aborted:true,acl:acl==='private'?'private':acl===undefined?'missing':'other'});
+  assert.deepEqual(result,{ready:acl==='private',aborted:true,acl:['private','public-read','public'].includes(acl)?acl:acl===undefined?'missing':acl===null?'null':'other'});
   assert.equal(calls.length,2);
   assert.match(calls[1].url,/multipart\/abort$/);
   assert.deepEqual(calls[1].body,{key,uploadId:'own-session'});
