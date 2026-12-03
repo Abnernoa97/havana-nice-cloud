@@ -113,3 +113,20 @@ test('bootstrap route retains sole auth gate, conditional 304 and unchanged no-c
   assert.match(flow,/\}, accounts, folders, items, etag\)/);
   assert.doesNotMatch(policy,/\bfetch\(|\bindexedDB\b|\bcaches\.|getByName\(|\.storage\.|\.put\(|\.delete\(|localStorage/);
 });
+
+
+test('shared catalog push is authenticated, same-origin, read-only and after persisted revisions',()=>{
+ const worker=read('worker/index.ts'),app=read('src/app/App.tsx');
+ assert.match(worker,/ctx\.acceptWebSocket\(pair\[1\],\['catalog'\]\)/);
+ assert.match(worker,/await isAuthenticated\(request,this.env\)/);
+ assert.match(worker,/await this\.ctx\.storage\.put\(CATALOG_REVISION_KEY, crypto\.randomUUID\(\)\);\s+this\.notifyCatalogChanged\(\)/);
+ assert.match(worker,/ws.send\('catalog-changed'\)/);
+ assert.match(worker,/ws.close\(1008,'Read-only channel'\)/);
+ assert.match(worker,/if\(done\)\{this\.driveRunCache\.clear\(\);this\.notifyCatalogChanged\(\);\}/);
+ const route=worker.indexOf("if(url.pathname==='/api/catalog/events'");
+ assert.ok(route>worker.indexOf('if (!authenticated) {'));
+ assert.match(app,/event.data==='catalog-changed'\)queueRefresh\(\)/);
+ assert.match(app,/showStorageInfo&&showTrash&&!trashBusy&&before!==liveCatalogRef.current\?\.etag\)void loadTrashItems\(\)/);
+ assert.match(app,/window.clearInterval\(fallback\)/);
+ assert.match(app,/window.removeEventListener\('offline',disconnect\)/);
+});

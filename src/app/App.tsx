@@ -3468,36 +3468,72 @@ export default function App() {
     };
   }, [auth?.authenticated, offlineMode, offlinePrefs?.enabled, offlinePrefs?.autoWifi, mediaItems.length, uploading, nativeUploadStatus?.active, driveSyncing, aiScanning, duplicateBusy]);
 
-  // Other phones change the same canonical catalog. A conditional bootstrap
-  // reads only the revision when unchanged; it is not a Drive scan or cache purge.
+  // Same canonical catalog, pushed invalidations with a conditional fallback.
+  // No media transfer, Drive scans, new storage, or cache clearing here.
   useEffect(() => {
     if (!auth?.authenticated || awaitingOnlineSession || offlineMode) return;
-    let disposed = false;
-    let busy = false;
-    let lastAttempt = 0;
-    const refreshSharedCatalog = () => {
-      if (disposed || busy || document.visibilityState === 'hidden' || !navigator.onLine ||
-          Date.now() < cloudQuotaUntilRef.current || mediaTrashPendingRef.current.size ||
-          driveSyncInFlightRef.current || offlineSyncActiveRef.current) return;
-      if (Date.now() - lastAttempt < 10_000) return;
-      lastAttempt = Date.now();
-      busy = true;
-      void loadPrivateData().finally(() => { busy = false; });
+    let disposed=false, busy=false, pending=false, lastAttempt=0, failures=0;
+    let socket:WebSocket|null=null;
+    let refreshTimer:number|null=null, reconnectTimer:number|null=null;
+    const visible=()=>!disposed&&document.visibilityState==='visible'&&navigator.onLine;
+    const blocked=()=>Date.now()<cloudQuotaUntilRef.current||mediaTrashPendingRef.current.size>0||
+      driveSyncInFlightRef.current||offlineSyncActiveRef.current;
+    const refresh=()=>{
+      refreshTimer=null;
+      if(!visible()||busy||!pending)return;
+      if(blocked()){refreshTimer=window.setTimeout(refresh,3000);return;}
+      pending=false;busy=true;lastAttempt=Date.now();
+      const before=liveCatalogRef.current?.etag;
+      void loadPrivateData().then(items=>{
+        if(disposed||items===null)return;
+        if(showStorageInfo&&showTrash&&!trashBusy&&before!==liveCatalogRef.current?.etag)void loadTrashItems();
+      }).finally(()=>{busy=false;if(pending)queueRefresh();});
     };
-    const timer = window.setInterval(refreshSharedCatalog, 60_000);
-    window.addEventListener('focus', refreshSharedCatalog);
-    window.addEventListener('pageshow', refreshSharedCatalog);
-    window.addEventListener('online', refreshSharedCatalog);
-    document.addEventListener('visibilitychange', refreshSharedCatalog);
-    return () => {
-      disposed = true;
-      window.clearInterval(timer);
-      window.removeEventListener('focus', refreshSharedCatalog);
-      window.removeEventListener('pageshow', refreshSharedCatalog);
-      window.removeEventListener('online', refreshSharedCatalog);
-      document.removeEventListener('visibilitychange', refreshSharedCatalog);
+    const queueRefresh=()=>{
+      if(!visible())return;
+      pending=true;
+      if(!busy&&refreshTimer===null)refreshTimer=window.setTimeout(refresh,Math.max(300,2500-(Date.now()-lastAttempt)));
     };
-  }, [auth?.authenticated, awaitingOnlineSession, offlineMode, loadPrivateData]);
+    const disconnect=()=>{
+      if(reconnectTimer!==null){window.clearTimeout(reconnectTimer);reconnectTimer=null;}
+      const previous=socket;socket=null;previous?.close();
+    };
+    const connect=()=>{
+      if(!visible()||socket||reconnectTimer!==null)return;
+      try{
+        const url=new URL('/api/catalog/events',window.location.href);
+        url.protocol=url.protocol==='https:'?'wss:':'ws:';
+        const ws=new WebSocket(url);socket=ws;
+        ws.onopen=()=>{if(socket===ws){failures=0;queueRefresh();}};
+        ws.onmessage=event=>{if(socket===ws&&event.data==='catalog-changed')queueRefresh();};
+        ws.onerror=()=>{if(socket===ws)ws.close();};
+        ws.onclose=()=>{
+          if(socket!==ws)return;
+          socket=null;
+          if(!visible())return;
+          failures+=1;
+          reconnectTimer=window.setTimeout(()=>{reconnectTimer=null;connect();},Math.min(60000,2000*2**Math.min(failures,5)));
+        };
+      }catch{failures+=1;}
+    };
+    const onVisible=()=>{if(visible()){connect();queueRefresh();}else disconnect();};
+    const fallback=window.setInterval(()=>{if(visible()){connect();queueRefresh();}},60_000);
+    connect();
+    window.addEventListener('focus',onVisible);
+    window.addEventListener('pageshow',onVisible);
+    window.addEventListener('online',onVisible);
+    window.addEventListener('offline',disconnect);
+    document.addEventListener('visibilitychange',onVisible);
+    return()=>{
+      disposed=true;disconnect();window.clearInterval(fallback);
+      if(refreshTimer!==null)window.clearTimeout(refreshTimer);
+      window.removeEventListener('focus',onVisible);
+      window.removeEventListener('pageshow',onVisible);
+      window.removeEventListener('online',onVisible);
+      window.removeEventListener('offline',disconnect);
+      document.removeEventListener('visibilitychange',onVisible);
+    };
+  },[auth?.authenticated,awaitingOnlineSession,offlineMode,loadPrivateData,showStorageInfo,showTrash,trashBusy,loadTrashItems]);
 
   useEffect(() => {
     if (!auth?.authenticated || !offlineMode) return;

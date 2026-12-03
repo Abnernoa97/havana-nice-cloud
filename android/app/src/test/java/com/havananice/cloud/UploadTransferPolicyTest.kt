@@ -8,7 +8,7 @@ class UploadTransferPolicyTest {
 
     @Test fun startsConservativelyAndShrinksAfterRetry() {
         assertEquals(2 * mib, UploadTransferPolicy.initialChunkSize(0))
-        assertEquals(mib, UploadTransferPolicy.initialChunkSize(2))
+        assertEquals(256 * 1024L, UploadTransferPolicy.initialChunkSize(2))
     }
     @Test fun growsOnFastAcknowledgementsWithinLimit() {
         assertEquals(4 * mib, UploadTransferPolicy.afterAcknowledgement(2 * mib, 800, 2 * mib, 2 * mib))

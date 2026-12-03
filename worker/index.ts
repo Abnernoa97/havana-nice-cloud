@@ -161,8 +161,45 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async getCatalogRevision(): Promise<string> {
     return await this.ctx.storage.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
   }
+  // Notify only after a committed catalog revision. No file metadata or
+  // credentials travel on this socket; every data read still uses HTTP auth.
+  private notifyCatalogChanged(): void {
+    for(const ws of this.ctx.getWebSockets('catalog')){
+      try{
+        const expires=ws.deserializeAttachment() as number;
+        if(!Number.isFinite(expires)||expires<=Date.now()){ws.close(1008,'Session expired');continue;}
+        ws.send('catalog-changed');
+      }catch{try{ws.close(1011,'Reconnect');}catch{}}
+    }
+  }
+  async fetch(request:Request):Promise<Response>{
+    const url=new URL(request.url);
+    if(url.pathname!=='/api/catalog/events'||request.method!=='GET'||
+      request.headers.get('upgrade')?.toLowerCase()!=='websocket'||
+      request.headers.get('origin')!==url.origin||!await isAuthenticated(request,this.env)){
+      return new Response(null,{status:403});
+    }
+    if(this.ctx.getWebSockets('catalog').length>=32)return new Response(null,{status:429});
+    const expires=Number(readCookie(request,SESSION_COOKIE)?.split('.')[1])*1000;
+    if(!Number.isFinite(expires)||expires<=Date.now())return new Response(null,{status:401});
+    const pair=new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1],['catalog']);
+    pair[1].serializeAttachment(expires);
+    return new Response(null,{status:101,webSocket:pair[0]});
+  }
+  async webSocketMessage(ws:WebSocket,_message:string|ArrayBuffer):Promise<void>{
+    // This channel is server-to-client only.
+    ws.close(1008,'Read-only channel');
+  }
+  async webSocketClose(ws:WebSocket):Promise<void>{
+    try{ws.close();}catch{}
+  }
+  async webSocketError(ws:WebSocket):Promise<void>{
+    try{ws.close(1011,'Reconnect');}catch{}
+  }
   private async catalogChanged(): Promise<void> {
     await this.ctx.storage.put(CATALOG_REVISION_KEY, crypto.randomUUID());
+    this.notifyCatalogChanged();
   }
 
   async upsertGoogleAccount(account: StoredGoogleAccount): Promise<void> {
@@ -622,7 +659,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       await tx.put(CATALOG_REVISION_KEY,crypto.randomUUID());
       return restored;
     });
-    if(item)this.driveRunCache.clear();
+    if(item){this.driveRunCache.clear();this.notifyCatalogChanged();}
     return item;
   }
 
@@ -668,7 +705,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         await tx.put(CATALOG_REVISION_KEY,crypto.randomUUID());
         return true;
       });
-      if(done)this.driveRunCache.clear();
+      if(done){this.driveRunCache.clear();this.notifyCatalogChanged();}
       return done?{deleted:true}:{deleted:false,error:'drime_delete_catalog_pending'};
     }catch{return {deleted:false,error:'drime_delete_unconfirmed'};}
   }
@@ -907,6 +944,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       });
       if(!item)return {error:'drime_catalog_registration_pending'};
       this.driveRunCache.clear();
+      this.notifyCatalogChanged();
       return {journal:publicDrimeJournal(item)};
     }catch{return {error:'drime_upload_reconciliation_required'};}
   }
@@ -1804,6 +1842,13 @@ export default {
 
     if (!authenticated) {
       return json({ error: 'authentication_required' }, { status: 401 });
+    }
+
+    if(url.pathname==='/api/catalog/events'&&request.method==='GET'){
+      if(request.headers.get('origin')!==url.origin||request.headers.get('upgrade')?.toLowerCase()!=='websocket'){
+        return new Response(null,{status:403});
+      }
+      return googleStore(env).fetch(request);
     }
 
     // Existing private session; no Google catalog read, token exposure or polling.

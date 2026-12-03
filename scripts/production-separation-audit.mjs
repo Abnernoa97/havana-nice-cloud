@@ -65,7 +65,7 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeAudioPolicyTest.kt": "dba42068964531528f9876254c3e01226a389348",
   "android/app/src/main/java/com/havananice/cloud/NativeAudioPolicy.kt": "cbb4f665703290f24f243ae1f6b4d653345a7e71",
   "worker/book-api.ts": "91db5f6607d02bc628154adf556ce0a6e81c48b4",
-  "android/app/src/test/java/com/havananice/cloud/UploadTransferPolicyTest.kt": "ff35c6ed82230f0940ab1498671f4540bfe29dad",
+  "android/app/src/test/java/com/havananice/cloud/UploadTransferPolicyTest.kt": "700faa21114b80cb9661ccac19ff7f171259725d",
   "android/app/src/main/java/com/havananice/cloud/UploadTransferPolicy.kt": "41f6b22731dda24bb014c74520540f4b37e14aef",
   "android/.gitignore": "09e7fa09cf9a217f2b881764557ea6839dce4704",
   "android/app/build.gradle": "e38e8cc3e554c3038f3a2148c2223fade8462bbc",
@@ -129,7 +129,8 @@ const expected={
 // Drime quota normalization only; no legacy Drive route changes.
 // Drime internal read-only transfer audit; no legacy upload mutation.
 // Durable Drime multipart receipts and bounded read-only legacy probe.
-const approvedWorkerBlob='718f1153ecd206cb5f34effa5979769844ed1edf';
+// Catalog revision push only; existing provider storage remains canonical.
+const approvedWorkerBlob='7a64644c97ee8d2823dc3eb4c22bd93133c226b1';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
