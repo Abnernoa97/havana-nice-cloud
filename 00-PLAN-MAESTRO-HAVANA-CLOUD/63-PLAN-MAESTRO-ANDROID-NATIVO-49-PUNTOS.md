@@ -364,3 +364,6 @@ Las 48 pruebas Drime y las 318 generales aprobaron; compilación PWA/Worker apro
 
 ### Drime · resultado real del 2-dic 20:29 México
 QA 968 success. Worker independiente desplegado versión 3fc5f550 (rollback ee2d45cd); principal db42ae7c sin cambios. Telemetría real: foto, privacidad, integridad y limpieza correctas; miniatura proveedor 404; sidecar attempted=true, verified=false, cleaned=true; ACL null, multipart abortado. Se admite respuesta binaria genérica exclusivamente para JPEG derivado con tamaño y digest exactos, sin aceptar binario en miniaturas proveedor. Es hipótesis de interoperabilidad, no causa confirmada. Diagnóstico por etapa y código permitido para siguiente prueba. Sin activar escritura personal. CI pendiente.
+
+### Drime · acceso alternativo GitHub (2-dic 21:28 México)
+QA 969 aprobada; servidor Drime independiente 88e3fa13 publicado; servidor principal db42ae7c intacto. El conector solicita scopes no permitidos al consultar ciertos recursos. Se añade workflow exclusivo de diagnóstico GitHub Actions, sin despliegue, sin mostrar valores de secretos, solo GET deployments del Worker havana-drime en la cuenta verificada. Si no hay secreto válido, no se puede afirmar acceso alternativo. No se reutilizan credenciales de Havana Nice V2 ni se cambia la CI principal. Escritura personal sigue desactivada.
