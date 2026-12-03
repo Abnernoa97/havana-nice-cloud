@@ -355,3 +355,6 @@ QA 964 falló exclusivamente en el arnés de cuota Drime: new Function recibió 
 
 ### Drime · bloque funcional de miniaturas privadas (2-dic noche)
 QA 965 segundo intento success, sin cambios tras timeout de Chromium. Se integra generación JPEG acotada a 128 KiB en el cliente solo cuando se selecciona Drime, reserva independiente, intención durable previa a subida derivada, recibo remoto y verificación antes de catálogo, lectura privada por identidad, eliminación de derivado antes del original y revisión de catálogo. No hay nueva galería ni importación Google. No se reintenta una mutación ambigua; el original y el derivado quedan sujetos a reconciliación. Se mantiene la compuerta de escritura global y no se afirma prueba real ni despliegue. Archivos no decodificables pueden carecer de miniatura propia; Android nativo pendiente de prueba. CI pendiente.
+
+### Drime · QA 966
+47/48 pruebas Drime aprobadas. Una aserción textual del contrato de eliminación todavía esperaba claim.first para el original; ahora se exige primero borrado confirmado del derivado, persistencia del intento de original y comprobación de ausencia ante reintento ambiguo. La prueba extendida de Drive/caché/offline/cuotas aprobó. Se actualiza exclusivamente el contrato de prueba y este registro; sin cambios funcionales, sin desplegar. CI siguiente pendiente.

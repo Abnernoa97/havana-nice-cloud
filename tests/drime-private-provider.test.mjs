@@ -161,7 +161,15 @@ test('Drime local restore stays independent and irreversible deletion remains ga
  assert.ok(deletion.indexOf('store.deleteDrimeMedia(key)')>=0&&deletion.indexOf('store.deleteDrimeMedia(key)')<deletion.indexOf('getStoredGoogleAccount(media.accountId)'));
  assert.doesNotMatch(main,/\.deleteVerifiedEntry\(/);
  assert.match(remote,/transport\.deleteVerifiedEntry\(identity\)/);
- assert.match(main,/claim\.first\?await service\.deleteCatalogEntry\(claim\.intent\.identity\):await service\.confirmCatalogAbsence\(claim\.intent\.identity\)/);
+ const deleteMethod=main.slice(main.indexOf('async deleteDrimeMedia('),main.indexOf('async beginDrimeUpload('));
+ assert.match(deleteMethod,/let firstOriginal=claim\.first/);
+ assert.match(deleteMethod,/claim\.first\?await service\.deleteCatalogEntry\(thumb\):await service\.confirmCatalogAbsence\(thumb\)/);
+ assert.match(deleteMethod,/if\(!removed\.deleted\)return/);
+ assert.match(deleteMethod,/if\(!current\|\|current\.originalStarted/);
+ assert.match(deleteMethod,/await tx\.put\(DRIME_DELETE_PREFIX\+key,\{\.\.\.current,originalStarted:true\}\)/);
+ assert.match(deleteMethod,/firstOriginal\?await service\.deleteCatalogEntry\(claim\.intent\.identity\):await service\.confirmCatalogAbsence\(claim\.intent\.identity\)/);
+ assert.ok(deleteMethod.indexOf('await service.deleteCatalogEntry(thumb)')<deleteMethod.indexOf('await service.deleteCatalogEntry(claim.intent.identity)'));
+ assert.ok(deleteMethod.indexOf('if(!result.deleted)return')<deleteMethod.indexOf('await tx.delete([MEDIA_PREFIX+key'));
  assert.match(main,/this\.env\.DRIME_WRITE_ENABLED!==\x271\x27/);
 });
 
