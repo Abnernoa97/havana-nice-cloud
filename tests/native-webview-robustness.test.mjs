@@ -10,7 +10,8 @@ test('renderer recovery is bounded and never clears persistent storage',()=>{
  assert.match(activity,/view\.destroy\(\)/);
  assert.match(activity,/Reabrir HAVANA CLOUD/);
  assert.match(activity,/outState\.putString\("galleryFolderKey", pendingFolderKey\)/);
- assert.match(activity,/settings\.allowFileAccess = false/);
+ assert.match(activity,/NativeWebViewSettings\.configure\(this\)/);
+ assert.match(read('app/NativeWebViewSettings.kt'),/settings\.allowFileAccess = false/);
  assert.doesNotMatch(activity,/clearCache\(|clearHistory\(|removeAllCookies|deleteAllData|clearApplicationUserData/);
 });
 test('privileged bridges check the top-level origin and use bounded native media routes',()=>{
@@ -22,4 +23,14 @@ test('privileged bridges check the top-level origin and use bounded native media
  assert.match(read('bridges/NativeDownloadBridge.kt'),/NativeUrlPolicy\.mediaUrl\(rawUrl, allowAudio = true, downloadOnly = true\)/);
  assert.match(read('bridges/NativeUploadBridge.kt'),/if \(activity\.isTrustedNativePage\(\)\) UploadStore\.status/);
  assert.match(read('bridges/NativeDiagnosticsBridge.kt'),/if \(!context\.isTrustedNativePage\(\)\) return false/);
+});
+
+
+test('WebView configuration keeps cache and security rules without owning navigation',()=>{
+ const settings=read('app/NativeWebViewSettings.kt');
+ assert.match(settings,/settings\.cacheMode = WebSettings.LOAD_DEFAULT/);
+ assert.match(settings,/settings\.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW/);
+ assert.match(settings,/settings\.allowFileAccess = false/);
+ assert.match(settings,/settings\.domStorageEnabled = true/);
+ assert.doesNotMatch(settings,/loadUrl\(|clearCache\(|addJavascriptInterface|CookieManager/);
 });

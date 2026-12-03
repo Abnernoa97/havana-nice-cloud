@@ -3,7 +3,6 @@ package com.havananice.cloud
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.os.Build
@@ -11,7 +10,6 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
-import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
@@ -152,15 +150,7 @@ class MainActivity : ComponentActivity() {
         rendererAvailable = false
         photoMessages = NativePhotoMessages(this)
         webView = WebView(this).apply {
-            setBackgroundColor(Color.rgb(8, 8, 8))
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.databaseEnabled = true
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
-            settings.mediaPlaybackRequiresUserGesture = true
-            settings.allowFileAccess = false
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            settings.allowContentAccess = true
+            NativeWebViewSettings.configure(this)
             webChromeClient = object : WebChromeClient() {
                 override fun onShowFileChooser(
                     webView: WebView,

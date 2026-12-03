@@ -12,6 +12,7 @@ import java.util.UUID
  */
 internal class NativeOriginalInventory(private val owner: NativePhotoStore, filesDir: File) {
     private val originalPaths = NativeOriginalFilePaths(filesDir)
+    private val cleanup = NativeOriginalCleanup(originalPaths)
     private data class Active(val lease: Lease) { @Volatile var cancelled = false }
     private var active: Active? = null
     @Volatile var playbackEpoch = 0L
@@ -102,20 +103,8 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
                 if(it.isNull(7)) null else it.getString(7),if(it.isNull(8)) null else it.getLong(8),
                 if(it.isNull(9)) null else it.getString(9)) else null
         }
-    /** Remove receipts first; expired/failed-to-delete bytes are never playable.
-     * Only exact known private filenames are deleted, not Drive or Media3. */
-    private fun pruneCopies(db: SQLiteDatabase, now: Long) {
-        val expired = db.query("original_copies", arrayOf("id","kind","file_name"),
-            "expires_at<=?", arrayOf(now.toString()), null, null, null, "64").use { cursor ->
-            buildList { while (cursor.moveToNext()) add(Triple(cursor.getString(0),cursor.getString(1),cursor.getString(2))) }
-        }
-        for ((id, kind, name) in expired) {
-            if (db.delete("original_copies","id=? AND expires_at<=?",arrayOf(id,now.toString())) == 1) {
-                val type = if (kind == "video") NativeOfflineFiles.Kind.VIDEO else NativeOfflineFiles.Kind.AUDIO
-                runCatching { originalPaths.resolve(type,name)?.delete() }
-            }
-        }
-    }
+    private fun pruneCopies(db: SQLiteDatabase, now: Long) = cleanup.pruneCopies(db, now)
+
     fun pruneExpired() = synchronized(owner) {
         val now = System.currentTimeMillis()
         val db = owner.writableDatabase
@@ -126,22 +115,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         if (active == null) reclaimOriginalOrphans(db,now)
     }
 
-    private fun reclaimOriginalOrphans(db: SQLiteDatabase, now: Long) {
-        val referenced = db.query("original_copies",arrayOf("file_name"),null,null,null,null,null).use {
-            buildSet { while (it.moveToNext()) add(it.getString(0)) }
-        }
-        var removed = 0
-        for (kind in listOf(NativeOfflineFiles.Kind.VIDEO,NativeOfflineFiles.Kind.AUDIO)) {
-            val dir = originalPaths.directory(kind)
-            for (file in dir.listFiles().orEmpty()) {
-                if (removed >= 32) return
-                if (!NativeOriginalPolicy.reclaimable(file.name,kind,referenced,file.lastModified(),now)) continue
-                if (!file.isFile || java.nio.file.Files.isSymbolicLink(file.toPath()) ||
-                    file.canonicalFile.parentFile != dir.canonicalFile) continue
-                if (file.delete()) removed++
-            }
-        }
-    }
+    private fun reclaimOriginalOrphans(db: SQLiteDatabase, now: Long) = cleanup.reclaimOriginalOrphans(db, now)
 
     /** Snapshot only committed receipts; a later download with a new body
      * must survive an older catalog response. No digest scan under the lock. */

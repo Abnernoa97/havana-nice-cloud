@@ -7,9 +7,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -644,72 +641,9 @@ class NativeVideoActivity : ComponentActivity() {
         )
     }
 
-    private fun showFatalError(error: Throwable) {
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-        }
+    private fun showFatalError(error: Throwable) = NativeVideoPresentation.showFatalError(this, error, ::dp)
 
-        val message = TextView(this).apply {
-            text = buildString {
-                append("NO SE PUDO ABRIR EL VIDEO\n\n")
-                append(error.javaClass.simpleName)
-                error.message?.takeIf { it.isNotBlank() }?.let {
-                    append("\n")
-                    append(it.take(700))
-                }
-            }
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(dp(28), dp(28), dp(28), dp(28))
-        }
-
-        val close = TextView(this).apply {
-            text = "VOLVER"
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.argb(90, 255, 255, 255))
-            setOnClickListener { finish() }
-        }
-
-        root.addView(
-            message,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
-        )
-
-        root.addView(
-            close,
-            FrameLayout.LayoutParams(dp(110), dp(44), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = dp(28)
-            },
-        )
-
-        setContentView(root)
-    }
-
-    private fun enterImmersiveMode() {
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
-
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            window.insetsController?.apply {
-                hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                systemBarsBehavior =
-                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                )
-        }
-    }
+    private fun enterImmersiveMode() = NativeVideoPresentation.enterImmersiveMode(window)
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)

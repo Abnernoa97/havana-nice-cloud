@@ -52,3 +52,15 @@ test('video helpers preserve Activity lifecycle and keep decoder policy separate
  assert(!factory.includes('player.release()'));
  assert(!factory.includes('CookieManager'));
 });
+
+
+test('fatal error and immersive mode are presentation-only native modules',()=>{
+ const activity=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt',import.meta.url),'utf8');
+ const presentation=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/video/NativeVideoPresentation.kt',import.meta.url),'utf8');
+ assert.match(activity,/NativeVideoPresentation.showFatalError\(this, error, ::dp\)/);
+ assert.match(activity,/NativeVideoPresentation.enterImmersiveMode\(window\)/);
+ assert.match(presentation,/activity.finish\(\)/);
+ assert.match(presentation,/BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE/);
+ assert.match(presentation,/SYSTEM_UI_FLAG_IMMERSIVE_STICKY/);
+ assert.doesNotMatch(presentation,/ExoPlayer|CookieManager|CacheDataSource|\.release\(/);
+});

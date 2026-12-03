@@ -524,3 +524,16 @@ test('schema extraction keeps one SQLite owner and identical lifecycle order',()
  assert.doesNotMatch(photoSchema,/SQLiteOpenHelper\(|DROP TABLE|deleteRecursively/);
  assert.match(photoSchema,/createRepairQueue\(db\)\s+createRepairPolicy\(db\)\s+addPhotoQuota\(db\)\s+createOriginalInventory\(db\)\s+NativeOriginalSchema.migrate\(db\)\s+NativeOriginalSchema.migrateGuard\(db\)\s+NativeOriginalSchema.migratePlayback\(db\)\s+NativeOriginalSchema.migrateCompressed\(db\)/);
 });
+
+
+test('offline maintenance keeps original monitor and active writer barrier',()=>{
+ const inv=read(root+'offline/NativeOriginalInventory.kt'),cleanup=read(root+'offline/NativeOriginalCleanup.kt');
+ assert.match(inv,/fun pruneExpired\(\) = synchronized\(owner\)/);
+ assert.match(inv,/if \(active == null\) reclaimOriginalOrphans\(db,now\)/);
+ assert.match(inv,/cleanup.pruneCopies\(db, now\)/);
+ assert.match(inv,/cleanup.reclaimOriginalOrphans\(db, now\)/);
+ assert.match(cleanup,/if \(removed >= 32\) return/);
+ assert.match(cleanup,/file\.canonicalFile\.parentFile != dir\.canonicalFile/);
+ assert.ok(cleanup.indexOf('db.delete("original_copies"')<cleanup.indexOf('originalPaths.resolve(type,name)?.delete()'));
+ assert.doesNotMatch(cleanup,/SQLiteOpenHelper|WorkManager|CookieManager|deleteRecursively/);
+});
