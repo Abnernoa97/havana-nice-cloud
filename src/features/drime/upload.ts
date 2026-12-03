@@ -38,7 +38,7 @@ function validJournal(j:Journal|null|undefined,id:string):j is Journal{
 function pendingError(){return Error('Drime: subida pendiente. Vuelve a elegir el mismo archivo para continuar, sin duplicarlo.');}
 
 /** Optional provider injected by the App composition; no Google transport.
- * This namespace stores only a recovery ID, never media bytes or credentials.
+ * This namespace stores a recovery ID and checksum, never media bytes or credentials.
  */
 export function createDrimeBatchUploader(folderKey:string|null,eventName:string){
   let capability:Promise<boolean>|undefined;
@@ -52,22 +52,35 @@ export function createDrimeBatchUploader(folderKey:string|null,eventName:string)
   })();
   return async(file:File,onProgress:(bytes:number,retrying?:boolean)=>void):Promise<MediaRecord|null>=>{
     if(!/^(image|video)\//.test(file.type)||!/\.[a-z0-9]{1,16}$/i.test(file.name)||file.size<1||file.size>20_000_000_000)return null;
-    if(!await enabled())return null;
-    let sha256:string;
-    try{sha256=await hashFile(file);}catch{return null;}
-    const proof=await digest(new TextEncoder().encode(JSON.stringify([sha256,file.name,file.size,file.type,folderKey,eventName])).buffer);
+    // Locate pending work before checking capability or hashing the file. A
+    // temporarily unavailable provider must not silently duplicate it in Google.
+    const proof=await digest(new TextEncoder().encode(JSON.stringify([file.name,file.size,file.type,folderKey,eventName])).buffer);
+    const localKey=PREFIX+proof;
     const existingJob=jobs.get(proof);
     if(existingJob)return existingJob;
     const work=(async()=>{
-      const localKey=PREFIX+proof;
-      let id:string,hadPending:boolean;
+      let existing:string|null;
+      try{existing=window.localStorage.getItem(localKey);}catch{throw pendingError();}
+      if(!await enabled()){
+        if(existing!==null)throw pendingError();
+        return null;
+      }
+      let sha256:string;
+      try{sha256=await hashFile(file);}catch{if(existing!==null)throw pendingError();return null;}
+      let id:string,hadPending:boolean,receipt:string;
       try{
-        const existing=window.localStorage.getItem(localKey);
-        hadPending=Boolean(existing&&UUID.test(existing));
-        id=hadPending?existing!:crypto.randomUUID();
-        window.localStorage.setItem(localKey,id);
-      }catch{return null;} // Cannot guarantee recovery; do not begin.
-      const release=()=>{try{if(window.localStorage.getItem(localKey)===id)window.localStorage.removeItem(localKey);}catch{}};
+        const latest=window.localStorage.getItem(localKey);
+        hadPending=latest!==null;
+        if(hadPending){
+          const saved=JSON.parse(latest!) as {id?:string;sha256?:string};
+          if(!saved.id||!UUID.test(saved.id)||saved.sha256!==sha256)throw pendingError();
+          id=saved.id;
+        }else{id=crypto.randomUUID();}
+        receipt=JSON.stringify({id,sha256});
+        window.localStorage.setItem(localKey,receipt);
+        if(window.localStorage.getItem(localKey)!==receipt)throw pendingError();
+      }catch{throw pendingError();}
+      const release=()=>{try{if(window.localStorage.getItem(localKey)===receipt)window.localStorage.removeItem(localKey);}catch{}};
       let j:Journal;
       try{
         const begin=await request('begin',{id,name:file.name,size:file.size,mime:file.type,sha256,folderKey,eventName});

@@ -170,3 +170,19 @@ test('exhausted registration leaves remote file recoverable without claiming suc
  assert.ok(state.messages.at(-1).includes('ya está guardado; HAVANA NICE CLOUD conservará la sesión'));
  assert.equal(calls.filter(x=>x==='/api/google/accounts/refresh').length,0);
 });
+
+
+test('selected or ambiguous alternative never calls Google upload endpoints',async()=>{
+ const calls=[];const {state,context:ctx}=context(calls);
+ const item={key:'drime:example',storageProvider:'drime'};
+ ctx.tryAlternativeUpload=async()=>item;
+ await withNetwork(async(url)=>{calls.push(url);throw Error('unexpected Google call');},async()=>runWebUploadBatch([makeFile('private.jpg',300)],ctx));
+ assert.deepEqual(calls.filter(x=>typeof x==='string'),[]);
+ assert.equal(state.records[0].key,item.key);
+ const other=[];const second=context(other);
+ second.context.tryAlternativeUpload=async()=>{throw Error('Drime: subida pendiente');};
+ await withNetwork(async(url)=>{other.push(url);throw Error('unexpected Google call');},async()=>runWebUploadBatch([makeFile('private.jpg',300)],second.context));
+ assert.deepEqual(other.filter(x=>typeof x==='string'),[]);
+ assert.equal(second.state.records.length,0);
+ assert.match(second.state.messages.at(-1),/subida pendiente/);
+});

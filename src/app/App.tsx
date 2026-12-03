@@ -1894,9 +1894,11 @@ export default function App() {
   async function uploadFiles(files: File[]) {
     if (denyOfflineWrite()) return;
     if (!files.length || uploading) return;
-    if (!googleAccounts.length && !(drimeQuota?.connected && drimeQuota.writeReady)) {
-      setShowStorageInfo(true);
-      return;
+    if (!googleAccounts.length) {
+      if (!(drimeQuota?.connected && drimeQuota.writeReady)) {
+        setShowStorageInfo(true);
+        return;
+      }
     }
     await runWebUploadBatch(files, {
       currentFolderKey, folderName: currentFolder?.name,

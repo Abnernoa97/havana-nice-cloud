@@ -258,3 +258,28 @@ test('Drime streaming SHA-256 agrees with Node across block and large-file bound
  assert.match(overview,/drimeQuota\?\.connected&&drimeQuota.writeReady/);
  assert.match(read('src/features/drime/DrimeAccountRow.tsx'),/!quota.writeReady && <button/);
 });
+
+
+test('pending Drime file never falls back when provider is disabled or its receipt conflicts',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {createHash}=await import('node:crypto');
+ const source=stripTypeScriptTypes(read('src/features/drime/upload.ts'),{mode:'strip'});
+ const {createDrimeBatchUploader}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const file={name:'private.jpg',size:12,type:'image/jpeg'};
+ const key='hn-drime-upload:v1:'+createHash('sha256').update(JSON.stringify([file.name,file.size,file.type,null,'RAÍZ'])).digest('hex');
+ const data=new Map();
+ const previousWindow=globalThis.window,previousFetch=globalThis.fetch;
+ let calls=[];
+ try{
+  globalThis.window={localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}};
+  globalThis.fetch=async(url)=>{calls.push(url);return Response.json({enabled:false});};
+  assert.equal(await createDrimeBatchUploader(null,'RAÍZ')(file,()=>{}),null);
+  data.set(key,JSON.stringify({id:'1e4cbca8-165f-4780-9cb7-fc4d8f2e4834',sha256:'a'.repeat(64)}));
+  await assert.rejects(createDrimeBatchUploader(null,'RAÍZ')(file,()=>{}),/subida pendiente/);
+  assert.equal(data.has(key),true);
+  globalThis.fetch=async(url)=>{calls.push(url);throw Error('network');};
+  await assert.rejects(createDrimeBatchUploader(null,'RAÍZ')(file,()=>{}),/subida pendiente/);
+  assert.equal(data.has(key),true);
+  assert.ok(calls.every(url=>url==='/api/drime/upload/capability'));
+ }finally{globalThis.window=previousWindow;globalThis.fetch=previousFetch;}
+});
