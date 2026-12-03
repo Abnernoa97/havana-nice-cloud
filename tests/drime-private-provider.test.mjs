@@ -219,7 +219,7 @@ test('Drime upload journal fixes provider identity, reserves capacity, resumes i
  assert.match(main,/stage:'completing'/);
  assert.match(main,/stage:'registering'/);
  assert.match(main,/await tx\.put\(remoteIndex,record\.key\)/);
- assert.match(main,/await tx\.put\(DRIME_RESERVATION_KEY,reserved-record\.size\)/);
+ assert.match(main,/await tx\.put\(DRIME_RESERVATION_KEY,reserved-record\.size-thumbnailSize\)/);
  const route=main.slice(main.indexOf("if (url.pathname === '/api/drime/upload/capability'"),main.indexOf("if (url.pathname === '/api/media/register'"));
  assert.match(route,/env\.DRIME_WRITE_ENABLED!==\x271\x27/);
  assert.doesNotMatch(route,/refreshGoogleAccessToken|initiateDriveUpload|registerUploadSession/);
@@ -326,4 +326,30 @@ test('synthetic thumbnail fallback remains diagnostic and cannot relax personal 
  assert.match(probe,/await probeStoredThumbnail\(transport,entry,bytes\)/);
  assert.match(probe,/result\.ok=.*result\.thumbnail&&result\.cleaned&&result\.acl==='private'/);
  assert.match(remote,/result\.storedThumbnail\?\.cleaned!==false/);
+});
+
+test('Drime sidecars remain bound to a verified original and cannot become gallery items',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const spec={id:'1e4cbca8-165f-4780-9cb7-fc4d8f2e4834',name:'original.jpg',size:123,mime:'image/jpeg',sha256:'a'.repeat(64),folderKey:null,eventName:'Test'};
+ const remote={remoteId:'9',remoteHash:'original',name:spec.name,mimeType:spec.mime,size:spec.size,privateEntry:true};
+ const thumb={remoteId:'10',remoteHash:'thumb',name:'HAVANA-DRIME-THUMB-9.jpg',size:6,mimeType:'image/jpeg'};
+ const j={...c.newDrimeJournal(spec,0),stage:'verified',remote,thumbnail:{stage:'verified',size:6,sha256:'b'.repeat(64),remote:thumb}};
+ assert.equal(c.validDrimeThumbnailBytes(Uint8Array.from([255,216,1,2,255,217])),true);
+ assert.equal(c.validDrimeThumbnailBytes(new Uint8Array(128*1024+1)),false);
+ assert.equal(c.safeDrimeThumbnail(j,thumb),true);
+ assert.equal(c.safeDrimeThumbnail(j,{...thumb,remoteId:'9'}),false);
+ assert.equal(c.safeDrimeThumbnail(j,{...thumb,name:'HAVANA-DRIME-THUMB-8.jpg'}),false);
+ const item=c.projectDrimeMedia(j,true,'2026-12-02');
+ assert.deepEqual(c.catalogDrimeThumbnail(item),{remoteId:'10',remoteHash:'thumb',size:6,sha256:'b'.repeat(64)});
+ assert.equal(c.catalogDrimeThumbnail({...item,storageProvider:'google-drive'}),null);
+ assert.equal(c.catalogDrimeThumbnail({...item,drimeThumbnail:{...item.drimeThumbnail,remoteHash:'original'}}),null);
+ const delivery=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/delivery.ts'),{mode:'strip'})).toString('base64'));
+ const response=await delivery.deliverDrimeThumbnail({async readThumbnail(){throw Error('wrong route');},async readStoredThumbnail(original,thumbnail){assert.equal(original.remoteId,'9');assert.equal(thumbnail.remoteId,'10');return new Response('abc',{headers:{'content-type':'image/jpeg','content-length':'3'}});}},item);
+ assert.equal(response.status,200);
+ assert.match(main,/stage:'creating',size:bytes.length,sha256/);
+ assert.match(main,/drime_thumbnail_reconciliation_required/);
+ assert.match(main,/service\.confirmCatalogAbsence\(thumb\)/);
+ assert.match(main,/originalStarted:true/);
+ assert.match(main,/reserved-record\.size-thumbnailSize/);
 });

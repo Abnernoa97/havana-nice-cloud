@@ -8,6 +8,8 @@ export interface MediaRecord {
   storageProvider?: 'google-drive' | 'drime';
   /** Drime entry locator (not a token or a signed URL). */
   remoteHash?: string;
+  /** Verified private Drime derivative; never a separate gallery record. */
+  drimeThumbnail?: {remoteId:string;remoteHash:string;size:number;sha256:string};
   name: string;
   size: number;
   mimeType: string;

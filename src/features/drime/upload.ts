@@ -117,7 +117,8 @@ export function createDrimeBatchUploader(folderKey:string|null,eventName:string)
         }
         if(j.stage!=='catalogued'){
           if(!['parts','remote_saved','verified','bytes_complete'].includes(j.stage))throw pendingError();
-          const final=await request('finish',{id}).catch(()=>request('status',{id},12000).catch(()=>null));
+          const thumbnail=await import('./thumbnail').then(m=>m.createDrimeThumbnail(file)).catch(()=>undefined);
+          const final=await request('finish',{id,thumbnail}).catch(()=>request('status',{id},12000).catch(()=>null));
           if(!validJournal(final?.journal,id))throw pendingError();
           j=final.journal;
         }

@@ -352,3 +352,6 @@ Se añade un ensayo sintético aislado de la miniatura independiente al diagnós
 
 ### Drime · corrección QA 964
 QA 964 falló exclusivamente en el arnés de cuota Drime: new Function recibió la nueva importación ESM de thumbnail-probe sin resolver. Las regresiones extendidas de offline/caché/Drive/cuotas aprobaron. Se corrige la inyección explícita de dependencias en el arnés y se añade una prueba que conserva el bloqueo de admisión aunque la miniatura sintética funcione. No se cambia código productivo en este corte. QA nueva pendiente.
+
+### Drime · bloque funcional de miniaturas privadas (2-dic noche)
+QA 965 segundo intento success, sin cambios tras timeout de Chromium. Se integra generación JPEG acotada a 128 KiB en el cliente solo cuando se selecciona Drime, reserva independiente, intención durable previa a subida derivada, recibo remoto y verificación antes de catálogo, lectura privada por identidad, eliminación de derivado antes del original y revisión de catálogo. No hay nueva galería ni importación Google. No se reintenta una mutación ambigua; el original y el derivado quedan sujetos a reconciliación. Se mantiene la compuerta de escritura global y no se afirma prueba real ni despliegue. Archivos no decodificables pueden carecer de miniatura propia; Android nativo pendiente de prueba. CI pendiente.

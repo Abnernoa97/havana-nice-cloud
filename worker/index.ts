@@ -14,7 +14,7 @@ import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
 import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
-import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
+import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
@@ -635,7 +635,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if(!record?.trashedAt||!identity||record.driveTrashed===true)return null;
       const old=await tx.get<DrimeDeleteIntent>(DRIME_DELETE_PREFIX+key);
       if(old)return sameIdentity(old.identity,identity)?{intent:old,first:false}:null;
-      const intent:DrimeDeleteIntent={identity,key,startedAt:Date.now()};
+      const thumbnail=catalogDrimeThumbnail(record);
+      if(record.drimeThumbnail&&!thumbnail)return null;
+      const intent:DrimeDeleteIntent={identity,key,startedAt:Date.now(),...(thumbnail?{thumbnail,originalStarted:false}:{})};
       await tx.put(DRIME_DELETE_PREFIX+key,intent);
       return {intent,first:true};
     });
@@ -643,7 +645,18 @@ export class GoogleAccountStore extends DurableObject<Env> {
     try{
       // Never retry an ambiguous permanent mutation. A subsequent request may
       // only check absence, even after a Durable Object restart.
-      const result=claim.first?await service.deleteCatalogEntry(claim.intent.identity):await service.confirmCatalogAbsence(claim.intent.identity);
+      let firstOriginal=claim.first;
+      if(claim.intent.thumbnail&&!claim.intent.originalStarted){
+        const thumb=claim.intent.thumbnail;
+        const removed=claim.first?await service.deleteCatalogEntry(thumb):await service.confirmCatalogAbsence(thumb);
+        if(!removed.deleted)return {deleted:false,error:'drime_thumbnail_delete_unconfirmed'};
+        firstOriginal=await this.ctx.storage.transaction(async tx=>{
+          const current=await tx.get<DrimeDeleteIntent>(DRIME_DELETE_PREFIX+key);
+          if(!current||current.originalStarted||!sameIdentity(current.identity,claim.intent.identity)||!sameIdentity(current.thumbnail,thumb))return false;
+          await tx.put(DRIME_DELETE_PREFIX+key,{...current,originalStarted:true});return true;
+        });
+      }
+      const result=firstOriginal?await service.deleteCatalogEntry(claim.intent.identity):await service.confirmCatalogAbsence(claim.intent.identity);
       if(!result.deleted)return {deleted:false,error:'drime_delete_unconfirmed'};
       const done=await this.ctx.storage.transaction(async tx=>{
         const current=await tx.get<MediaRecord>(MEDIA_PREFIX+key);
@@ -749,7 +762,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     }catch{return {error:'drime_transfer_unconfirmed'};}
   }
 
-  async finishDrimeUpload(id:string):Promise<{journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
+  async finishDrimeUpload(id:string,thumbnailBase64?:string):Promise<{journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||!service||!/^[a-f0-9-]{36}$/i.test(id))return {error:'drime_upload_unavailable'};
     const key=DRIME_UPLOAD_PREFIX+id;
@@ -799,10 +812,55 @@ export class GoogleAccountStore extends DurableObject<Env> {
       }
       if(j.stage==='catalogued')return {journal:publicDrimeJournal(j)};
       if(j.stage!=='verified')return {error:'drime_upload_reconciliation_required'};
+      // Persist the derivative intent before any mutation. A lost receipt is
+      // intentionally not retried and cannot create a second remote object.
+      if(!j.thumbnail&&thumbnailBase64!==undefined){
+        if(typeof thumbnailBase64!=='string'||thumbnailBase64.length>Math.ceil(DRIME_THUMB_MAX/3)*4||!/^[-+A-Za-z0-9/]*={0,2}$/.test(thumbnailBase64))return {error:'drime_thumbnail_invalid'};
+        const bytes=Uint8Array.from(atob(thumbnailBase64),v=>v.charCodeAt(0));
+        if(!validDrimeThumbnailBytes(bytes))return {error:'drime_thumbnail_invalid'};
+        const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+        const quota=await service.getQuota().catch(()=>null) as {connected?:boolean;availableBytes?:number}|null;
+        const claim=await this.ctx.storage.transaction(async tx=>{
+          const current=await tx.get<DrimeUploadJournal>(key);
+          if(!current||current.stage!=='verified'||!current.remote)return null;
+          if(current.thumbnail)return {journal:current,first:false};
+          const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
+          if(!quota?.connected||!Number.isSafeInteger(quota.availableBytes)||quota.availableBytes!-reserved<bytes.length)return null;
+          const next:DrimeUploadJournal={...current,thumbnail:{stage:'creating',size:bytes.length,sha256},updatedAt:Date.now()};
+          await tx.put(key,next);await tx.put(DRIME_RESERVATION_KEY,reserved+bytes.length);
+          return {journal:next,first:true};
+        });
+        if(!claim)return {error:'drime_thumbnail_capacity_pending'};
+        j=claim.journal;
+        if(claim.first){
+          const thumb=await service.storeSmall({name:'HAVANA-DRIME-THUMB-'+j.remote!.remoteId+'.jpg',size:bytes.length,mime:'image/jpeg'},bytes.buffer);
+          if(!safeDrimeThumbnail(j,thumb))return {error:'drime_thumbnail_identity_unverified'};
+          j={...j,thumbnail:{...j.thumbnail!,stage:'saved',remote:thumb},updatedAt:Date.now()};
+          await this.ctx.storage.put(key,j);
+        }
+      }
+      if(j.thumbnail?.stage==='creating')return {error:'drime_thumbnail_reconciliation_required'};
+      if(j.thumbnail?.stage==='saved'){
+        const thumb=j.thumbnail.remote;
+        if(!thumb||!safeDrimeThumbnail(j,thumb)||!service.readStoredThumbnail)return {error:'drime_thumbnail_identity_unverified'};
+        const response=await service.readStoredThumbnail(j.remote!,{remoteId:thumb.remoteId,remoteHash:thumb.remoteHash,size:thumb.size,sha256:j.thumbnail.sha256});
+        const verified=response.status===200&&Number(response.headers.get('content-length'))===thumb.size;
+        if(response.body)await response.body.cancel().catch(()=>{});
+        if(!verified)return {error:'drime_thumbnail_integrity_unconfirmed'};
+        const next=await this.ctx.storage.transaction(async tx=>{
+          const current=await tx.get<DrimeUploadJournal>(key);
+          if(!current||current.stage!=='verified'||current.thumbnail?.stage!=='saved'||!sameIdentity(current.thumbnail.remote,thumb))return current??null;
+          const updated:DrimeUploadJournal={...current,thumbnail:{...current.thumbnail,stage:'verified'},updatedAt:Date.now()};
+          await tx.put(key,updated);return updated;
+        });
+        if(!next)return {error:'drime_thumbnail_reconciliation_required'};
+        j=next;
+      }
+      if(j.stage==='catalogued')return {journal:publicDrimeJournal(j)};
       const item=await this.ctx.storage.transaction(async tx=>{
         const current=await tx.get<DrimeUploadJournal>(key);
         if(current?.stage==='catalogued')return current;
-        if(current?.stage!=='verified')return null;
+        if(current?.stage!=='verified'||(current.thumbnail&&current.thumbnail.stage!=='verified'))return null;
         const folderExists=!current.spec.folderKey||Boolean(await tx.get(FOLDER_PREFIX+current.spec.folderKey));
         const record=projectDrimeMedia(current,folderExists,new Date().toISOString());
         const remoteIndex=remoteMediaIndexKey(record.accountId,record.remoteId);
@@ -810,12 +868,13 @@ export class GoogleAccountStore extends DurableObject<Env> {
         const existing=await tx.get<MediaRecord>(MEDIA_PREFIX+record.key);
         if(existingKey||existing)return null; // Never adopt or overwrite an unrelated entry.
         const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
-        if(reserved<record.size)return null;
+        const thumbnailSize=current.thumbnail?.size??0;
+        if(reserved<record.size+thumbnailSize)return null;
         const next:DrimeUploadJournal={...current,stage:'catalogued',item:record,updatedAt:Date.now()};
         await tx.put(MEDIA_PREFIX+record.key,record);
         await tx.put(remoteIndex,record.key);
         await tx.put(key,next);
-        await tx.put(DRIME_RESERVATION_KEY,reserved-record.size);
+        await tx.put(DRIME_RESERVATION_KEY,reserved-record.size-thumbnailSize);
         await tx.put(CATALOG_REVISION_KEY,crypto.randomUUID());
         return next;
       });
@@ -3107,11 +3166,11 @@ export default {
         const result=await store.putDrimeUploadPart(id,part,bytes.buffer,hash);
         return json(result,{status:result.error?409:200,headers});
       }
-      const body=await request.json().catch(()=>null) as {id?:string}|null;
+      const body=await request.json().catch(()=>null) as {id?:string;thumbnail?:string}|null;
       const id=typeof body?.id==='string'?body.id:'';
       if(path==='/api/drime/upload/status')return json({journal:await store.getDrimeUpload(id)},{headers});
       if(path==='/api/drime/upload/finish'){
-        const result=await store.finishDrimeUpload(id);
+        const result=await store.finishDrimeUpload(id,body?.thumbnail);
         return json(result,{status:result.error?409:200,headers});
       }
       if(path==='/api/drime/upload/abort')return json(await store.abortDrimeUpload(id),{headers});

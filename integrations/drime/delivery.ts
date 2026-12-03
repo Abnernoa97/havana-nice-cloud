@@ -3,6 +3,7 @@ import type { MediaRecord } from '../../src/services/media-types';
 export interface DrimeReadService {
   readMedia(remoteHash: string, range?: string): Promise<Response>;
   readThumbnail(identity: {remoteId:string;remoteHash:string;size:number}): Promise<Response>;
+  readStoredThumbnail?(original:{remoteId:string;remoteHash:string;size:number},thumbnail:NonNullable<MediaRecord['drimeThumbnail']>):Promise<Response>;
 }
 
 const safeInline = /^(?:image\/(?:jpeg|png|gif|webp|avif|heic|heif|bmp|tiff)|video\/(?:mp4|webm|quicktime|mpeg|3gpp|x-matroska|x-msvideo)|audio\/(?:mpeg|mp4|aac|wav|ogg|webm|flac))$/i;
@@ -79,7 +80,10 @@ export async function deliverDrimeThumbnail(service: DrimeReadService | undefine
       !Number.isSafeInteger(record.size) || record.size <= 0) return failure('invalid_drime_record',502);
   if (!service) return failure('drime_unavailable',503);
   try {
-    const r=await service.readThumbnail({remoteId:record.remoteId,remoteHash:record.remoteHash,size:record.size});
+    const identity={remoteId:record.remoteId,remoteHash:record.remoteHash,size:record.size};
+    const r=record.drimeThumbnail
+      ? (service.readStoredThumbnail?await service.readStoredThumbnail(identity,record.drimeThumbnail):new Response(null,{status:503}))
+      : await service.readThumbnail(identity);
     const mime=r.headers.get('content-type')||'';
     const length=r.headers.get('content-length')||'';
     if(r.status!==200||!r.body||!/^image\/(?:jpeg|png|webp|avif|gif)$/.test(mime)||

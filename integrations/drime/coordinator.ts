@@ -22,7 +22,9 @@ export interface DrimeMutationService {
   verifyStored(identity:DrimeRemoteEntry,sha256:string):Promise<{verified:boolean}>;
   abortMultipart(session:DrimeMultipart):Promise<{aborted:boolean}>;
 }
-export type DrimeDeleteIntent = {identity:DrimeIdentity;key:string;startedAt:number};
+export type DrimeThumbnail = NonNullable<MediaRecord['drimeThumbnail']>;
+export type DrimeThumbnailJournal = {stage:'creating'|'saved'|'verified';size:number;sha256:string;remote?:DrimeRemoteEntry};
+export type DrimeDeleteIntent = {identity:DrimeIdentity;key:string;startedAt:number;thumbnail?:DrimeThumbnail;originalStarted?:boolean};
 export type DrimeUploadSpec = {id:string;name:string;size:number;mime:string;sha256:string;folderKey:string|null;eventName:string};
 export type DrimeUploadStage = 'creating'|'parts'|'small'|'small_pending'|'completing'|'bytes_complete'|'registering'|'remote_saved'|'verified'|'catalogued'|'aborting'|'aborted';
 export interface DrimeUploadJournal {
@@ -33,6 +35,7 @@ export interface DrimeUploadJournal {
   pending?:{part:number;sha256:string;attempt:string;until:number};
   lastPart?:{part:number;sha256:string;etag:string};
   remote?:DrimeRemoteEntry;
+  thumbnail?:DrimeThumbnailJournal;
   updatedAt:number;
   item?:MediaRecord;
 }
@@ -93,6 +96,7 @@ export function projectDrimeMedia(j:DrimeUploadJournal,folderExists:boolean,now:
   return {key:'drime:'+j.spec.id,storageProvider:'drime',accountId:'drime:primary',accountEmail:'Drime Cloud',
     remoteId:j.remote.remoteId,remoteHash:j.remote.remoteHash,name:j.spec.name,size:j.spec.size,mimeType:j.spec.mime,
     folderKey:folderMissing?null:j.spec.folderKey,eventName:j.spec.eventName,uploadedAt:now,source:'app',sha256Checksum:j.spec.sha256,
+    ...(j.thumbnail?.stage==='verified'?{drimeThumbnail:verifiedDrimeThumbnail(j)}:{}),
     ...(folderMissing?{trashedAt:now,driveTrashed:false}:{})};
 }
 /** No reservation, mutation or provider selection if the capability has not
@@ -104,4 +108,26 @@ export function chooseDrimeForUpload(enabled:boolean,size:number,available:numbe
 export function publicDrimeJournal(j:DrimeUploadJournal){
   return {id:j.spec.id,stage:j.stage,nextPart:j.nextPart,chunkSize:DRIME_PART_BYTES,
     ...(j.stage==='catalogued'&&j.item?{item:j.item}:{})};
+}
+
+export const DRIME_THUMB_MAX=128*1024;
+export function validDrimeThumbnailBytes(bytes:Uint8Array):boolean{
+ return bytes.length>=4&&bytes.length<=DRIME_THUMB_MAX&&bytes[0]===255&&bytes[1]===216&&bytes[bytes.length-2]===255&&bytes[bytes.length-1]===217;
+}
+export function safeDrimeThumbnail(j:DrimeUploadJournal,e:DrimeRemoteEntry):boolean{
+ return Boolean(j.remote&&j.thumbnail&&e&&e.remoteId!==j.remote.remoteId&&e.remoteHash!==j.remote.remoteHash&&
+ /^[1-9][0-9]*$/.test(e.remoteId)&&Number.isSafeInteger(Number(e.remoteId))&&/^[A-Za-z0-9_-]{1,512}$/.test(e.remoteHash)&&
+ e.name==='HAVANA-DRIME-THUMB-'+j.remote.remoteId+'.jpg'&&e.mimeType==='image/jpeg'&&e.size===j.thumbnail.size&&
+ Number.isSafeInteger(e.size)&&e.size>=4&&e.size<=DRIME_THUMB_MAX&&HASH.test(j.thumbnail.sha256));
+}
+export function verifiedDrimeThumbnail(j:DrimeUploadJournal):DrimeThumbnail{
+ const e=j.thumbnail?.remote;
+ if(j.thumbnail?.stage!=='verified'||!e||!safeDrimeThumbnail(j,e))throw Error('drime_thumbnail_not_verified');
+ return {remoteId:e.remoteId,remoteHash:e.remoteHash,size:e.size,sha256:j.thumbnail.sha256};
+}
+export function catalogDrimeThumbnail(record:MediaRecord):DrimeThumbnail|null{
+ const original=catalogDrimeIdentity(record),t=record.drimeThumbnail;
+ return original&&t&&t.remoteId!==original.remoteId&&t.remoteHash!==original.remoteHash&&
+ /^[1-9][0-9]*$/.test(t.remoteId)&&Number.isSafeInteger(Number(t.remoteId))&&/^[A-Za-z0-9_-]{1,512}$/.test(t.remoteHash)&&
+ Number.isSafeInteger(t.size)&&t.size>=4&&t.size<=DRIME_THUMB_MAX&&HASH.test(t.sha256)?t:null;
 }
