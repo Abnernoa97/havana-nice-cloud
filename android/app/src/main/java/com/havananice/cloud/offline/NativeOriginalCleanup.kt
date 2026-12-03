@@ -35,4 +35,18 @@ internal class NativeOriginalCleanup(private val originalPaths: NativeOriginalFi
             }
         }
     }
+
+    /** Called only after durable revocation, under the existing owner monitor. */
+    fun deleteRevokedBodies(): Boolean {
+        var ok = true
+        for (kind in listOf(NativeOfflineFiles.Kind.VIDEO,NativeOfflineFiles.Kind.AUDIO)) {
+            val dir = originalPaths.directory(kind)
+            val files = dir.listFiles() ?: if (!dir.exists()) continue else { ok = false; continue }
+            for (file in files) {
+                val valid = originalPaths.resolve(kind,file.name) ?: continue
+                if (!valid.delete()) ok = false
+            }
+        }
+        return ok
+    }
 }

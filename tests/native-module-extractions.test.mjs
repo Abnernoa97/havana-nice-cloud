@@ -53,3 +53,19 @@ test('original inventory delegates SQL projections and values without surrenderi
  assert.match(inv,/active === a/);
  assert.match(inv,/!live\(db, a\)/);
 });
+
+
+test('original revocation commits database state before deleting only private bodies',()=>{
+ const inv=read('offline/NativeOriginalInventory.kt'),c=read('offline/NativeOriginalCleanup.kt');
+ const revoke=inv.slice(inv.indexOf('fun revokeAll()'));
+ assert.match(revoke,/synchronized\(owner\)/);
+ assert.ok(revoke.indexOf('invalidatePending(db)')<revoke.indexOf('db.delete("original_copies"'));
+ assert.ok(revoke.indexOf('db.endTransaction()')<revoke.indexOf('cleanup.deleteRevokedBodies()'));
+ assert.match(revoke,/playbackEpoch\+\+/);
+ const body=c.slice(c.indexOf('fun deleteRevokedBodies()'));
+ assert.match(body,/NativeOfflineFiles.Kind.VIDEO,NativeOfflineFiles.Kind.AUDIO/);
+ assert.match(body,/originalPaths.resolve\(kind,file.name\) \?: continue/);
+ assert.match(body,/if \(!valid.delete\(\)\) ok = false/);
+ assert.match(body,/return ok/);
+ assert.doesNotMatch(body,/deleteRecursively|SQLiteDatabase|original_copies|original_leases/);
+});

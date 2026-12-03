@@ -47,6 +47,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-03: video-only architecture, source/cache factory, presentation and single load control.
 // 2026-12-03: native video Media3 event adapter and shared media item construction.
 // 2026-12-03: original inventory read-only queries and record values under same owner.
+// 2026-12-03: final original inventory cleanup ownership and formatting only.
 const expected={
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalRecordValues.kt": "3787ee633793cba15400c9b8b937787c7083168d",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoEvents.kt": "ada46bb0825594a3b00f33e85b721007e2103b5f",
@@ -56,7 +57,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalQueries.kt": "b1fa0571ab74f223de7d0729cb01b8b8fc6a393e",
   "android/app/src/main/java/com/havananice/cloud/app/NativeWebViewSettings.kt": "2c2a21430ca0fcca3376c91a51d728d43625f8e9",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoPresentation.kt": "24995b700b66f80b900510ab2eca9ab7875f46a7",
-  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalCleanup.kt": "b25e6cf934a81dd70677e7099613461198dcd1a3",
+  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalCleanup.kt": "8f4f66a89366dbfdb8618aaa7d6e284ee03923b5",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadWorkerNotifications.kt": "d8079eff24824480eb424ed392b418b4e97d4b88",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePolicyTest.kt": "eca9a2dc01863001c4aac493d8cfb2f2398e9a96",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoLayout.kt": "4721813d4da3d5e43d363f6660e17f668f79dae0",
@@ -82,7 +83,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalDownloadWorker.kt": "37bac0964bfa9b7660bab3623b508d194046a49d",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalSelectionTest.kt": "98286aa6c537972eb5d869baa3b85bdbab410fa6",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalPolicy.kt": "7d74d89debf96b77d4baf37f37c758fec1c836cd",
-  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalInventory.kt": "e31698bebebe0f6b7a6f523aaeddcb8003d1adfd",
+  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalInventory.kt": "9119bd3aca3cfe0ee3edaa6dc2e03e16e453dccc",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalPolicyTest.kt": "62a0039a8f801768b7c19c48d4a33a20ce5a1d07",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalMedia.kt": "c4edaf3cf03a923b14f727aa0f6a97ccd9f45c74",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalMediaTest.kt": "a8e1749660723928656c1ab113d54a72e2c380a3",

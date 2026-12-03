@@ -152,12 +152,12 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
                 } == true
         } == true
         return synchronized(owner) {
-        val db = owner.writableDatabase
-        if (generation != generation(db) || receipt(db,media) != observed) return@synchronized null
-        if (healthy && observed?.binding == binding) return@synchronized null
-        pruneLeases(db,System.currentTimeMillis())
-        val existing = queries.existingLease(db, media, body)
-        existing ?: reserve(media,body)
+            val db = owner.writableDatabase
+            if (generation != generation(db) || receipt(db,media) != observed) return@synchronized null
+            if (healthy && observed?.binding == binding) return@synchronized null
+            pruneLeases(db,System.currentTimeMillis())
+            val existing = queries.existingLease(db, media, body)
+            existing ?: reserve(media,body)
         }
     }
 
@@ -351,15 +351,6 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
             db.delete("original_copies", null, null)
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
-        var ok = true
-        for (kind in listOf(NativeOfflineFiles.Kind.VIDEO,NativeOfflineFiles.Kind.AUDIO)) {
-            val dir = originalPaths.directory(kind)
-            val files = dir.listFiles() ?: if (!dir.exists()) continue else { ok = false; continue }
-            for (file in files) {
-                val valid = originalPaths.resolve(kind,file.name) ?: continue
-                if (!valid.delete()) ok = false
-            }
-        }
-        ok
+        cleanup.deleteRevokedBodies()
     }
 }
