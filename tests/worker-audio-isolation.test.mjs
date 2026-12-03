@@ -66,7 +66,9 @@ test('the existing gallery and secondary OPFS retain their exact routing',()=>{
   assert.match(app,/uploadAudioFile\(file, setProgress, fetch, currentFolderKey\)/);
   assert.match(app,/fetchAudioLibrary\(\)/);
   const android=read('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt');
-  assert.match(android,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
+  const pickers=read('android/app/src/main/java/com/havananice/cloud/app/NativeDocumentPickers.kt');
+  assert.match(android,/if \(!isTrustedNativePage\(\)\) return\s+documentPickers.openNativePicker\(folderKey, folderName\)/);
+  assert.match(pickers,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
 });
 
 test('stale incomplete AUDIO metadata expires conservatively; all completed and gallery sessions survive', () => {

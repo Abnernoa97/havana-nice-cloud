@@ -118,7 +118,9 @@ test('optimistic move only changes the target AUDIO row, confirms authoritative 
   assert.match(screen,/<audio ref=\{audioRef\} controls preload="none"/);
   assert.doesNotMatch(screen,/\/api\/media\/move|\.download\(|\.upload\(.*destination/);
   const native=read('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt');
-  assert.match(native,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
+  const pickers=read('android/app/src/main/java/com/havananice/cloud/app/NativeDocumentPickers.kt');
+  assert.match(native,/if \(!isTrustedNativePage\(\)\) return\s+documentPickers.openNativePicker\(folderKey, folderName\)/);
+  assert.match(pickers,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
 });
 
 test('AUDIO long-press belongs to one primary pointer and cannot be cancelled by a second finger', () => {

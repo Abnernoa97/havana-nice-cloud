@@ -476,3 +476,7 @@ QA #997 aprobada. Se centralizan contaje físico, verificación del cuerpo y rec
 
 ### MainActivity · selectores de documentos (3-dic)
 NativePhotoStore cerrado con QA #998 y APK #118 aprobadas. NativeDocumentPickers conserva los tres registros ActivityResult en su orden original, estado de carpeta, restauración, permisos URI, validación de audio heredado y cancelación de callback. MainActivity conserva guardas de origen, WebView, ciclo de vida, y llamadas de puente. Sin cambios de proveedor, SQLite, datos o publicación. Auditoría y compilación pendientes.
+
+
+### MainActivity · cierre estructural y actualización de contratos (3-dic)
+QA #999 falló en cuatro suites históricas (audio-drag, audio-folders, audio-playback, worker-audio-isolation) por buscar picker.launch en MainActivity tras trasladarlo a NativeDocumentPickers. Se conservan las expresiones exactas de MIME y se agrega en cada suite la delegación con guarda de origen. Solo se modifican pruebas y este plan; código Android del candidato e63a13c intacto. MainActivity queda en 278 líneas, conserva ciclo de vida, recuperación WebView, origen privilegiado, registro de puentes y coordinación. No fragmentar más por número de líneas; requiere QA final, APK verificada y prueba física. Sin publicación.

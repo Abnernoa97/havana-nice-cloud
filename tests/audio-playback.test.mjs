@@ -79,7 +79,9 @@ test('AUDIO player CSS stays inside its namespace and does not override photo/vi
   assert.match(css, /\.hnAudioLibraryRecordButton:focus-visible/);
   assert.doesNotMatch(css, /(^|\n)\s*\.(?:viewer|mediaCarousel|galleryAlbumsRoot|cloudBrowser|videoPlayer)\b/);
   const native=read('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt');
-  assert.match(native, /picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
+  const pickers=read('android/app/src/main/java/com/havananice/cloud/app/NativeDocumentPickers.kt');
+  assert.match(native,/if \(!isTrustedNativePage\(\)\) return\s+documentPickers.openNativePicker\(folderKey, folderName\)/);
+  assert.match(pickers, /picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
 });
 
 test('moving an active MP3 stops its playback instead of stranding a hidden song', () => {

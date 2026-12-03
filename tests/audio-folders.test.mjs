@@ -130,7 +130,9 @@ test('Audiophile root and nested upload use isolated Drive sessions; old MP3 sta
   assert.match(ui,/else playItem\(item\)/);
   assert.match(ui,/<audio ref=\{audioRef\} controls preload="none"/);
   const native=read('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt');
-  assert.match(native,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
+  const pickers=read('android/app/src/main/java/com/havananice/cloud/app/NativeDocumentPickers.kt');
+  assert.match(native,/if \(!isTrustedNativePage\(\)\) return\s+documentPickers.openNativePicker\(folderKey, folderName\)/);
+  assert.match(pickers,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
 });
 
 test('pure AUDIO folder ancestry handles descendants and cycles without gallery data', () => {
