@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 const root='android/app/src/main/java/com/havananice/cloud/';
 const read=p=>readFileSync(new URL('../'+root+p,import.meta.url),'utf8');
 test('offline query extraction retains exact identity and read-only owner delegation',()=>{
@@ -144,4 +144,25 @@ test('document selection preserves Activity registration order, folder state and
  assert.match(p,/pendingAudioFileCallback\?\.onReceiveValue\(null\)/);
  assert.doesNotMatch(p,/addJavascriptInterface|evaluateJavascript|CookieManager|NativeUrlPolicy/);
  assert.doesNotMatch(a,/registerForActivityResult\(|OpenableColumns|takePersistableUriPermission/);
+});
+
+
+test('native inventory has no identical Kotlin files and retains explicit storage owners',()=>{
+ const files=readdirSync(new URL('../'+root,import.meta.url),{recursive:true}).filter(p=>typeof p==='string'&&p.endsWith('.kt'));
+ const contents=files.map(p=>[p,read(p)]);
+ assert.equal(new Set(contents.map(([,source])=>source)).size,contents.length,'identical Kotlin files');
+ assert.deepEqual(contents.filter(([,source])=>/:\s*SQLiteOpenHelper\(/.test(source)).map(([p])=>p),['photos/NativePhotoStore.kt']);
+ assert.deepEqual(contents.filter(([,source])=>/\bSimpleCache\(/.test(source)).map(([p])=>p),['video/NativeVideoSources.kt']);
+ assert.deepEqual(contents.filter(([,source])=>/\baddJavascriptInterface\(/.test(source)).map(([p])=>p),['app/MainActivity.kt']);
+ assert.doesNotMatch(contents.map(([,source])=>source).join('\n'),/androidx\.viewpager2|\bViewPager2\b|\bPagerAdapter\b/);
+ const gradle=readFileSync(new URL('../android/app/build.gradle',import.meta.url),'utf8');
+ assert.doesNotMatch(gradle,/androidx\.viewpager2:viewpager2/);
+ assert.match(gradle,/applicationId 'com\.havananice\.cloud'/);
+ assert.match(gradle,/androidx\.media3:media3-exoplayer/);
+ const photos=read('photos/NativePhotoMessages.kt');
+ assert.match(photos,/addWebMessageListener\(view, "HavanaNativePhotos", setOf\(AppConfig.BASE_URL\)\)/);
+ assert.match(photos,/!isMainFrame \|\| !NativeUrlPolicy.isCloudOrigin\(sourceOrigin.toString\(\)\)/);
+ const manifest=readFileSync(new URL('../android/app/src/main/AndroidManifest.xml',import.meta.url),'utf8');
+ assert.match(manifest,/android:usesCleartextTraffic="false"/);
+ assert.match(manifest,/android:allowBackup="false"/);
 });
