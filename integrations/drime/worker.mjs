@@ -21,7 +21,7 @@ async function testSyntheticMultipart(transport, smallVideo, name, digest) {
   box.setUint32(0,bytes.length-smallVideo.length);
   bytes.set([102,114,101,101],smallVideo.length+4); // valid MP4 free box
   const result={ok:false,stage:'create',cleaned:false,acl:'unknown',privateEntry:false,unsignedBlocked:false,rangeVerified:false};
-  let session=null,entry=null,completed=false,completionAttempted=false;
+  let session=null,entry=null,completed=false,completionAttempted=false,privateScope=null;
   try {
     session=await transport.beginSyntheticMultipart({name,size:bytes.length,mime:'video/mp4'});
     result.acl=session.acl;
@@ -92,18 +92,29 @@ async function testSyntheticMultipart(transport, smallVideo, name, digest) {
     const directAccessDenied=result.unsignedBlocked||(result.unsignedStatus===400&&result.invalidSignatureBlocked===true);
     if(!result.privateEntry||!directAccessDenied||!result.anonymousBlocked)throw Error('privacy_not_verified');
     result.ok=true;result.stage='verified';
+    // A successful synthetic transfer may certify only the exact R2 endpoint
+    // used for both signed upload parts and the hash-verified download.
+    if(session.acl==='null'&&downloadTarget){
+      try{
+        const model=await transport.verifyCatalogEntry({...entry,size:bytes.length});
+        const scopes=await Promise.all(signed.map(p=>transport.r2PartScope(session,p)));
+        const downloadScope=await transport.r2DownloadScope(session,downloadTarget);
+        if((model.public===false||model.public===0)&&model.name===name&&model.mime==='video/mp4'&&scopes.every(v=>v===downloadScope))privateScope=downloadScope;
+      }catch{}
+    }
   }catch(error){
     const code=error?.message;
     result.failureCode=typeof code==='string'&&/^(provider_http_[1-5][0-9]{2}|provider_invalid_response|invalid_key|invalid_signed_url|invalid_upload_id|invalid_signed_parts|unexpected_part|invalid_part_etag|invalid_registered_entry|invalid_test_fixture|privacy_not_verified|integrity_failed|range_not_supported|empty_download|oversized_download|download_redirect_[a-z]+)$/.test(code)?code:'runtime_or_network';
   }finally{
     if(entry&&entry.name===name&&/^[1-9][0-9]*$/.test(entry.remoteId)&&Number.isSafeInteger(Number(entry.remoteId))){
-      try{await transport.request('/file-entries/delete',{entryIds:[Number(entry.remoteId)],deleteForever:true});result.cleaned=true;}catch{}
+      try{result.cleaned=(await transport.deleteVerifiedEntry({...entry,size:bytes.length})).deleted===true;}catch{}
     }else if(session&&!completionAttempted){
       try{await transport.abort(session);result.cleaned=true;}catch{}
     }
     // Completed/ambiguous unregistered object: never delete an unknown ID or retry completion.
     result.completed=completed;
   }
+  if(result.ok&&result.cleaned&&privateScope)result.privateScope=privateScope;
   console.info('DRIME_MULTIPART_TEST',JSON.stringify(result));
   return result;
 }
@@ -152,12 +163,12 @@ export default class DrimeStorage extends WorkerEntrypoint {
   }
   async startMultipart(file) {
     const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
-    try{return await transport.beginPrivateMultipart(file);}
+    try{return await transport.beginPrivateMultipart(file,this.env.DRIME_R2_PRIVATE_SCOPE);}
     catch(error){if(error?.message==='non_private_upload_aborted')return {rejected:true};throw error;}
   }
   async sendPart(session,part,buffer) {
     const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
-    return transport.putPrivatePart(session,part,new Uint8Array(buffer));
+    return transport.putPrivatePart(session,part,new Uint8Array(buffer),this.env.DRIME_R2_PRIVATE_SCOPE);
   }
   async getParts(session) {
     return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).uploadedParts(session);
@@ -218,11 +229,13 @@ export default class DrimeStorage extends WorkerEntrypoint {
     }
     // Check the documented ACL without transferring any bytes to the new session.
     try{
-      const probe=await transport.probeMultipart({name:'HAVANA-DRIME-TEST-'+crypto.randomUUID()+'.mp4',size:PART_BYTES+64,mime:'video/mp4'});
+      const probe=await transport.probeMultipart({name:'HAVANA-DRIME-TEST-'+crypto.randomUUID()+'.mp4',size:PART_BYTES+64,mime:'video/mp4'},this.env.DRIME_R2_PRIVATE_SCOPE);
       result.acl=probe.acl;
+      result.multipartPolicyReady=probe.ready===true;
       result.multipartAborted=probe.aborted;
     }catch(e){result.reason='multipart_probe_failed';result.multipartError=failure(e);}
-    result.ok=result.photoUploaded&&result.identity&&result.privateEntry&&result.mimeMatches&&result.integrity&&result.thumbnail&&result.cleaned&&result.acl==='private'&&result.multipartAborted;
+    result.thumbnailReady=result.thumbnail===true||(result.storedThumbnail?.verified===true&&result.storedThumbnail.cleaned===true);
+    result.ok=result.photoUploaded&&result.identity&&result.privateEntry&&result.mimeMatches&&result.integrity&&result.thumbnailReady&&result.cleaned&&result.multipartPolicyReady===true&&result.multipartAborted;
     console.info('DRIME_READINESS_TEST',JSON.stringify(result));
     return result;
   }
@@ -311,7 +324,7 @@ export default class DrimeStorage extends WorkerEntrypoint {
     // The small-file workflow stays independent; attempt multipart only after its cleanup.
     const multipart=ok&&cleaned?await testSyntheticMultipart(transport,bytes,name.replace('.mp4','-multipart.mp4'),digest):null;
     console.info('DRIME_VIDEO_TEST', JSON.stringify({ ...result, rangeVerified, ...(failureCode ? { failureCode } : {}), multipart }));
-    const overall=multipart?{ok:multipart.ok&&multipart.cleaned,stage:multipart.ok&&multipart.cleaned?'verified':'transfer',cleaned:multipart.cleaned}:result;
+    const overall=multipart?{ok:multipart.ok&&multipart.cleaned,stage:multipart.ok&&multipart.cleaned?'verified':'transfer',cleaned:multipart.cleaned,...(multipart.privateScope?{privateScope:multipart.privateScope}:{})}:result;
     console.info('DRIME_STORAGE_TEST', JSON.stringify({ ...overall, ...(failureCode ? { failureCode } : {}) }));
     return overall;
   }

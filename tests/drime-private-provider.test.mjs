@@ -311,7 +311,8 @@ test('real readiness probe accepts no caller bytes and cleans only its synthetic
  assert.match(probe,/await transport\.readThumbnail\(entry\)/);
  assert.match(probe,/entry\?\.name===name/);
  assert.match(probe,/await transport\.deleteVerifiedEntry\(entry\)/);
- assert.match(probe,/result\.acl==='private'/);
+ assert.match(probe,/this\.env\.DRIME_R2_PRIVATE_SCOPE/);
+ assert.match(probe,/result\.multipartPolicyReady=probe\.ready===true/);
  assert.doesNotMatch(probe,/request\.json|request\.body|console\.log\(entry/);
 });
 
@@ -332,7 +333,8 @@ test('synthetic thumbnail fallback remains diagnostic and cannot relax personal 
  const probe=remote.slice(start,remote.indexOf('async testStorage()',start));
  assert.match(probe,/if\(!result\.thumbnail&&result\.privateEntry&&result\.integrity\)/);
  assert.match(probe,/await probeStoredThumbnail\(transport,entry,bytes\)/);
- assert.match(probe,/result\.ok=.*result\.thumbnail&&result\.cleaned&&result\.acl==='private'/);
+ assert.match(probe,/result\.thumbnailReady=result\.thumbnail===true\|\|\(result\.storedThumbnail\?\.verified===true&&result\.storedThumbnail\.cleaned===true\)/);
+ assert.match(probe,/result\.ok=.*result\.thumbnailReady&&result\.cleaned&&result\.multipartPolicyReady===true/);
  assert.match(remote,/result\.storedThumbnail\?\.cleaned!==false/);
 });
 
@@ -360,4 +362,16 @@ test('Drime sidecars remain bound to a verified original and cannot become galle
  assert.match(main,/service\.confirmCatalogAbsence\(thumb\)/);
  assert.match(main,/originalStarted:true/);
  assert.match(main,/reserved-record\.size-thumbnailSize/);
+});
+
+
+test('null ACL R2 policy is tied to a verified storage scope and can be revoked',()=>{
+ const transport=read('integrations/drime/transport.mjs');
+ assert.match(transport,/d\.acl===null&&typeof verifiedR2Scope/);
+ assert.match(transport,/await this\.r2PartScope\(upload,signed\)===verifiedR2Scope/);
+ assert.match(transport,/s\.r2Scope===verifiedR2Scope/);
+ assert.match(remote,/scopes\.every\(v=>v===downloadScope\)/);
+ assert.match(remote,/if\(result\.ok&&result\.cleaned&&privateScope\)result\.privateScope=privateScope/);
+ assert.match(remote,/beginPrivateMultipart\(file,this\.env\.DRIME_R2_PRIVATE_SCOPE\)/);
+ assert.match(main,/DRIME_WRITE_ENABLED/);
 });

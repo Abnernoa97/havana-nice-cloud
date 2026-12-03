@@ -26,6 +26,27 @@ function signedUrl(value) {
     u.hostname.endsWith('.r2.cloudflarestorage.com') && u.searchParams.has('X-Amz-Signature'), 'invalid_signed_url');
   return value;
 }
+// A non-secret fingerprint of the exact R2 bucket endpoint, not of a signed URL.
+// Require the actual object key and reject alternate authorization parameters.
+async function r2Scope(raw,key,part,uploadId) {
+  requireValue(KEY.test(key),'invalid_key');
+  const u=new URL(signedUrl(raw));
+  const q=u.searchParams;
+  const single=(k)=>q.getAll(k).length===1;
+  requireValue(!u.hash&&single('X-Amz-Algorithm')&&q.get('X-Amz-Algorithm')==='AWS4-HMAC-SHA256'&&
+    single('X-Amz-Signature')&&/^[a-f0-9]{64}$/i.test(q.get('X-Amz-Signature')||'')&&
+    ![...q.keys()].some(k=>k.toLowerCase()==='x-amz-acl')&&
+    !(q.get('X-Amz-SignedHeaders')||'').split(';').includes('x-amz-acl'),'invalid_r2_scope');
+  if(part!==undefined){
+    requireValue(single('partNumber')&&q.get('partNumber')===String(part)&&single('uploadId')&&q.get('uploadId')===uploadId,'invalid_r2_scope');
+  }else requireValue(!q.has('partNumber')&&!q.has('uploadId'),'invalid_r2_scope');
+  const path=decodeURIComponent(u.pathname),suffix='/'+key;
+  requireValue(path.endsWith(suffix),'invalid_r2_scope');
+  const prefix=path.slice(0,-suffix.length);
+  requireValue(prefix===''||/^\/[a-z0-9][a-z0-9.-]{1,62}$/.test(prefix),'invalid_r2_scope');
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(u.origin+prefix));
+  return Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+}
 function partsFor(size) {
   const count = Math.ceil(size / PART_BYTES);
   requireValue(integer(size) && count <= 10000, 'invalid_part_count');
@@ -144,23 +165,37 @@ export class DrimeTransport {
     const d=await this.request('/file-entries/'+identity.remoteId+'/verify-integrity',{sha256},120000);
     return {verified:d.verified===true&&typeof d.serverHash==='string'&&d.serverHash.toLowerCase()===sha256};
   }
-  // A documented private ACL is mandatory for personal multipart bytes.
-  // A null ACL was accepted only in the non-sensitive synthetic test.
-  async beginPrivateMultipart(file) {
+  async r2PartScope(s,signed) {
+    return r2Scope(signed.url,session(s,true).key,signed.partNumber,s.uploadId);
+  }
+  async r2DownloadScope(s,url) {
+    return r2Scope(url,session(s,true).key);
+  }
+  // R2 has no object ACL. Accept explicit null ONLY for a separately verified
+  // bucket scope and a signed first part bound to this exact session/key.
+  // Missing, public and other ACLs remain rejected; no personal bytes are sent here.
+  async beginPrivateMultipart(file,verifiedR2Scope) {
     const m=metadata(file);
     requireValue(m.size>=PART_BYTES,'invalid_size');partsFor(m.size);
     const d=await this.request('/s3/multipart/create',{...m,parentId:m.parentId??0,relativePath:m.filename});
     const ids=session(d,true);
-    if(d.acl!=='private'){
-      try{await this.abort(ids);}catch{throw Error('non_private_upload');}
-      throw Error('non_private_upload_aborted');
+    const upload={kind:'multipart',...ids,partBytes:PART_BYTES,file:m};
+    if(d.acl==='private')return upload;
+    if(d.acl===null&&typeof verifiedR2Scope==='string'&&/^[a-f0-9]{64}$/.test(verifiedR2Scope)){
+      try{
+        const [signed]=await this.signParts(upload,[1]);
+        if(await this.r2PartScope(upload,signed)===verifiedR2Scope)return {...upload,r2Scope:verifiedR2Scope};
+      }catch{}
     }
-    return {kind:'multipart',...ids,partBytes:PART_BYTES,file:m};
+    try{await this.abort(ids);}catch{throw Error('non_private_upload');}
+    throw Error('non_private_upload_aborted');
   }
-  async putPrivatePart(s,part,bytes) {
+  async putPrivatePart(s,part,bytes,verifiedR2Scope) {
     const count=partsFor(s.file?.size);
     requireValue(integer(part)&&part<=count&&bytes instanceof Uint8Array&&bytes.length===Math.min(PART_BYTES,s.file.size-(part-1)*PART_BYTES),'invalid_part_size');
+    if(s.r2Scope!==undefined)requireValue(typeof verifiedR2Scope==='string'&&s.r2Scope===verifiedR2Scope&&/^[a-f0-9]{64}$/.test(verifiedR2Scope),'private_r2_policy_changed');
     const [signed]=await this.signParts(s,[part]);
+    if(s.r2Scope!==undefined)requireValue(await this.r2PartScope(s,signed)===s.r2Scope,'private_r2_scope_changed');
     const r=await this.fetcher(signed.url,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:bytes,redirect:'manual',signal:AbortSignal.timeout(25000)});
     requireValue(r.ok,'provider_http_'+r.status);
     const tag=r.headers.get('ETag');if(r.body)await r.body.cancel().catch(()=>{});
@@ -193,19 +228,27 @@ export class DrimeTransport {
     return {provider:'drime',remoteId:String(e.id),remoteHash:e.hash,name:m.filename,size:m.size,mimeType:m.mime};
   }
   // Authorization probe only: no parts uploaded, no file registered.
-  async probeMultipart(file) {
+  async probeMultipart(file,verifiedR2Scope) {
     const m=metadata(file);
     requireValue(m.size>=PART_BYTES,'invalid_size');
     partsFor(m.size);
     const d=await this.request('/s3/multipart/create',{...m,parentId:m.parentId??0,relativePath:m.filename});
     const ids=session(d,true);
     const acl=['private','public','public-read','public-read-write','authenticated-read','bucket-owner-full-control'].includes(d.acl)?d.acl:d.acl===undefined?'missing':d.acl===null?'null':d.acl===''?'empty':'other';
+    let policyReady=acl==='private';
+    if(acl==='null'&&typeof verifiedR2Scope==='string'&&/^[a-f0-9]{64}$/.test(verifiedR2Scope)){
+      try{
+        const upload={kind:'multipart',...ids,partBytes:PART_BYTES,file:m};
+        const [signed]=await this.signParts(upload,[1]);
+        policyReady=await this.r2PartScope(upload,signed)===verifiedR2Scope;
+      }catch{policyReady=false;}
+    }
     let aborted=false;
     try {
       await this.abort(ids);
       aborted=true;
     } catch {}
-    return {ready:acl==='private'&&aborted,aborted,acl};
+    return {ready:policyReady&&aborted,aborted,acl};
   }
   // Isolated synthetic fixture only; the real upload admission guard remains unchanged.
   async beginSyntheticMultipart(file) {

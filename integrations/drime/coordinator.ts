@@ -8,7 +8,7 @@ const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const HASH = /^[a-f0-9]{64}$/;
 export type DrimeIdentity = {remoteId:string;remoteHash:string;size:number};
 export type DrimeRemoteEntry = DrimeIdentity & {name:string;mimeType:string;privateEntry?:boolean};
-export type DrimeMultipart = {key:string;uploadId:string;kind:'multipart';partBytes:number;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0;parentId?:number}};
+export type DrimeMultipart = {key:string;uploadId:string;kind:'multipart';partBytes:number;r2Scope?:string;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0;parentId?:number}};
 export type DrimePart = {PartNumber:number;ETag:string;Size:number};
 export interface DrimeMutationService {
   deleteCatalogEntry(identity:DrimeIdentity):Promise<{deleted:boolean}>;

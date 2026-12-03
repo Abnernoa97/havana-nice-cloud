@@ -349,3 +349,47 @@ test('synthetic independent thumbnail probe verifies and cleans only its own ent
 
 
 test('unverified binary vendor thumbnail remains rejected',async()=>{const transport=new DrimeTransport('secret');const r=await transport.readBoundedThumbnailResponse(new Response(Uint8Array.from([255,216,1,2,255,217]),{headers:{'content-type':'application/octet-stream'}}),128*1024);assert.equal(r.status,502);});
+
+
+test('R2 null ACL requires a previously verified exact bucket, key and multipart binding',async()=>{
+ const {createHash}=await import('node:crypto');
+ const host='https://account.r2.cloudflarestorage.com';
+ const scope=createHash('sha256').update(host+'/bucket').digest('hex');
+ const signature='a'.repeat(64);
+ const partUrl=(n=1,bucket='bucket',object=key,id='own-session')=>host+'/'+bucket+'/'+object+'?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature='+signature+'&uploadId='+id+'&partNumber='+n;
+ const make=(acl,firstUrl=partUrl(),nextUrl=partUrl(2))=>{
+  const calls=[];let signs=0;
+  const transport=new DrimeTransport('secret',async(u,o)=>{
+   calls.push({u,o});
+   if(u.endsWith('/create'))return Response.json({status:'success',key,uploadId:'own-session',acl});
+   if(u.endsWith('/batch-sign-part-urls')){const numbers=JSON.parse(o.body).partNumbers;return Response.json({status:'success',urls:[{partNumber:numbers[0],url:signs++===0?firstUrl:nextUrl}]});}
+   if(u.endsWith('/abort'))return Response.json({status:'success'});
+   if(o.method==='PUT')return new Response(null,{status:200,headers:{ETag:'"ok"'}});
+   throw Error('unexpected_request');
+  });
+  return {transport,calls};
+ };
+ const spec={name:'movie.mp4',size:PART_BYTES+64,mime:'video/mp4'};
+ const good=make(null);
+ const s=await good.transport.beginPrivateMultipart(spec,scope);
+ assert.equal(s.r2Scope,scope);
+ assert.ok(good.calls.every(x=>x.o.method!=='PUT'));
+ assert.deepEqual(await good.transport.putPrivatePart(s,2,new Uint8Array(64),scope),{PartNumber:2,ETag:'"ok"'});
+ assert.equal(good.calls.filter(x=>x.o.method==='PUT').length,1);
+ assert.ok(good.calls.filter(x=>x.o.method==='PUT').every(x=>!x.o.headers.Authorization));
+ await assert.rejects(good.transport.putPrivatePart(s,2,new Uint8Array(64),undefined),/private_r2_policy_changed/);
+ for(const [acl,proof,first] of [[null,undefined,partUrl()],[undefined,scope,partUrl()],['public-read',scope,partUrl()],[null,'b'.repeat(64),partUrl()],[null,scope,partUrl(1,'wrong-bucket')],[null,scope,partUrl(2)],[null,scope,partUrl(1,'bucket',key,'wrong-session')],[null,scope,partUrl()+'&partNumber=1'],[null,scope,partUrl()+'&x-amz-acl=public-read']]){
+  const bad=make(acl,first);await assert.rejects(bad.transport.beginPrivateMultipart(spec,proof),/non_private_upload_aborted/);
+  assert.ok(bad.calls.at(-1).u.endsWith('/abort'));assert.ok(bad.calls.every(x=>x.o.method!=='PUT'));
+ }
+ const changed=make(null,partUrl(),partUrl(2,'wrong-bucket'));
+ const session=await changed.transport.beginPrivateMultipart(spec,scope);
+ await assert.rejects(changed.transport.putPrivatePart(session,2,new Uint8Array(64),scope),/private_r2_scope_changed/);
+ assert.ok(changed.calls.every(x=>x.o.method!=='PUT'));
+ const probe=make(null);
+ assert.deepEqual(await probe.transport.probeMultipart(spec,scope),{ready:true,aborted:true,acl:'null'});
+ assert.ok(probe.calls.at(-1).u.endsWith('/abort'));
+ const download=host+'/bucket/'+key+'?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature='+signature;
+ assert.equal(await good.transport.r2DownloadScope(s,download),scope);
+ await assert.rejects(good.transport.r2DownloadScope(s,partUrl()),/invalid_r2_scope/);
+});
