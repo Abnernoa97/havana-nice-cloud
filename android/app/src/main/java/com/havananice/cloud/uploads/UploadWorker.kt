@@ -1,14 +1,10 @@
 package com.havananice.cloud
 
-import android.app.NotificationManager
 import android.content.Context
-import android.content.pm.ServiceInfo
 import android.net.Uri
-import android.os.Build
 import android.os.SystemClock
 import android.webkit.CookieManager
 import androidx.work.CoroutineWorker
-import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -27,8 +23,7 @@ class UploadWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
 
-    private val notificationManager =
-        appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    private val notifications = UploadWorkerNotifications(appContext)
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -52,11 +47,9 @@ class UploadWorker(
     private val google = GoogleDriveUploadApi(client, statusClient)
     private val drime = NativeDrimeUpload(applicationContext, client)
 
-    private var lastProgressNotification = 0L
-
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         UploadNotificationGuard.createChannel(applicationContext)
-        setForeground(createForegroundInfo())
+        setForeground(notifications.createForegroundInfo())
 
         val attempted = mutableSetOf<String>()
         var consecutiveFailures = 0
@@ -359,34 +352,7 @@ class UploadWorker(
         return completed
     }
 
-    private fun createForegroundInfo(): ForegroundInfo {
-        val status = UploadStore.status(applicationContext)
-        val notification = UploadNotificationGuard.buildNotification(applicationContext, status)
+    private fun notifyProgress() = notifications.notifyProgress()
 
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(
-                AppConfig.NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-            )
-        } else {
-            ForegroundInfo(AppConfig.NOTIFICATION_ID, notification)
-        }
-    }
-
-    private fun notifyProgress() {
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastProgressNotification < 500L) return
-        lastProgressNotification = now
-        notifyCurrentStatus()
-    }
-
-    private fun notifyCurrentStatus(final: Boolean = false) {
-        val status = UploadStore.status(applicationContext)
-        notificationManager.notify(
-            AppConfig.NOTIFICATION_ID,
-            UploadNotificationGuard.buildNotification(applicationContext, status, final),
-        )
-    }
-
+    private fun notifyCurrentStatus(final: Boolean = false) = notifications.notifyCurrentStatus(final)
 }

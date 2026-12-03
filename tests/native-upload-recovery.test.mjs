@@ -46,7 +46,7 @@ test('adaptive native chunks reconcile ambiguous failures and throttle visual pr
  assert.match(worker,/UploadTransferPolicy\.afterAcknowledgement/);
  assert.match(worker,/\.callTimeout\(3, TimeUnit\.MINUTES\)/);
  assert.match(worker,/\.retryOnConnectionFailure\(false\)/);
- assert.match(worker,/lastProgressNotification < 500L/);
+ assert.match(read(root+'uploads/UploadWorkerNotifications.kt'),/lastProgressNotification < 500L/);
  assert.match(read(root+'uploads/UriChunkRequestBody.kt'),/override fun isOneShot\(\): Boolean = true/);
 });
 
@@ -68,7 +68,7 @@ test('one notification builder labels AUDIO and gallery without introducing a se
  assert.match(guard,/HAVANA CLOUD · GALERÍA/);
  assert.match(guard,/HAVANA CLOUD · GALERÍA \+ AUDIO/);
  assert.match(guard,/manager\.notify\(AppConfig\.NOTIFICATION_ID, buildNotification\(context, status\)\)/);
- assert.match(worker,/UploadNotificationGuard\.buildNotification\(applicationContext, status/);
+ assert.match(read(root+'uploads/UploadWorkerNotifications.kt'),/UploadNotificationGuard\.buildNotification\(applicationContext, status/);
  assert.doesNotMatch(worker,/NotificationCompat\.Builder/);
 });
 
@@ -85,4 +85,16 @@ test('gallery timeout recovery confirms server offset before replay and retains 
  assert.match(store,/writeAll\(context, existing, durable = true\)/);
  assert.match(store,/if \(pending\?\.state == "UPLOADING"\) pending\.error/);
  assert.match(read(root+'uploads/UploadScheduler.kt'),/BackoffPolicy\.LINEAR, 10L/);
+});
+
+
+test('worker delegates only notification duties, keeping the same per-worker throttle and foreground type',()=>{
+ const worker=read(root+'uploads/UploadWorker.kt'),notifications=read(root+'uploads/UploadWorkerNotifications.kt');
+ assert.match(worker,/private val notifications = UploadWorkerNotifications\(appContext\)/);
+ assert.match(worker,/setForeground\(notifications\.createForegroundInfo\(\)\)/);
+ assert.match(worker,/notifications\.notifyProgress\(\)/);
+ assert.match(worker,/notifications\.notifyCurrentStatus\(final\)/);
+ assert.match(notifications,/ServiceInfo\.FOREGROUND_SERVICE_TYPE_DATA_SYNC/);
+ assert.match(notifications,/lastProgressNotification < 500L/);
+ assert.doesNotMatch(notifications,/UploadStore\.update|UploadScheduler|OkHttpClient|CookieManager/);
 });
