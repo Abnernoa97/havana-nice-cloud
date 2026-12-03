@@ -172,6 +172,47 @@ export default class DrimeStorage extends WorkerEntrypoint {
     return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).abort(session);
   }
 
+  // No caller bytes, remote IDs, or URLs. Separate from personal file admission.
+  async testReadiness() {
+    const token=this.env.DRIME_API_TOKEN?.trim();
+    if(!token)return {ok:false,reason:'not_configured'};
+    const transport=new DrimeTransport(token);
+    const name='HAVANA-DRIME-TEST-'+crypto.randomUUID()+'.jpg';
+    const bytes=Uint8Array.from(atob('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCACAAIADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAT/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwC4ArSgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/Z'),c=>c.charCodeAt(0));
+    const result={ok:false,photoUploaded:false,identity:false,privateEntry:false,integrity:false,thumbnail:false,cleaned:false,acl:'unverified',multipartAborted:false};
+    let entry=null;
+    try {
+      entry=await transport.uploadSmall({name,size:bytes.length,mime:'image/jpeg'},bytes);
+      result.photoUploaded=true;
+      const model=await transport.verifyCatalogEntry(entry);
+      result.identity=true;
+      result.privateEntry=model.public===false||model.public===0;
+      result.mimeMatches=model.mime==='image/jpeg';
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+      try{result.integrity=(await transport.verifyContent(entry,hash)).verified===true;}catch{result.integrity=false;}
+      try{
+        const thumbnail=await transport.readThumbnail(entry);
+        result.thumbnailStatus=thumbnail.status;
+        result.thumbnail=thumbnail.status===200&&Number(thumbnail.headers.get('content-length'))>0;
+        if(thumbnail.body)await thumbnail.body.cancel().catch(()=>{});
+      }catch{result.thumbnail=false;}
+    }catch{result.reason='photo_verification_failed';}
+    finally{
+      if(entry?.name===name){
+        try{result.cleaned=(await transport.deleteVerifiedEntry(entry)).deleted===true;}catch{result.cleaned=false;}
+      }
+    }
+    // Check the documented ACL without transferring any bytes to the new session.
+    try{
+      const probe=await transport.probeMultipart({name:'HAVANA-DRIME-TEST-'+crypto.randomUUID()+'.mp4',size:PART_BYTES+64,mime:'video/mp4'});
+      result.acl=probe.acl;
+      result.multipartAborted=probe.aborted;
+    }catch{result.reason='multipart_probe_failed';}
+    result.ok=result.photoUploaded&&result.identity&&result.privateEntry&&result.mimeMatches&&result.integrity&&result.thumbnail&&result.cleaned&&result.acl==='private'&&result.multipartAborted;
+    console.info('DRIME_READINESS_TEST',JSON.stringify(result));
+    return result;
+  }
+
   // Explicit, private smoke test: never takes caller-supplied bytes or entry IDs.
   async testStorage() {
     const token = this.env.DRIME_API_TOKEN?.trim();

@@ -333,3 +333,7 @@ QA 955 exitosa. Se persiste el recibo remoto antes de consultar metadatos y reca
 
 ### Drime · control de rendimiento (2-dic 19:40 México)
 QA 958: tipos, pruebas de Drime, regresión funcional y auditorías de arquitectura aprobadas; falló exclusivamente límite de gzip del bundle inicial React. Se difiere módulo de subida Drime mediante import() al comenzar un lote y se quita import de tipo no utilizado DrimePart. No se amplía presupuesto ni se altera caché/SW/Android. Continúa bloqueo de escritura hasta validar proveedor. No despliegue.
+
+
+### Drime · prueba de preparación real aislada (2-dic 19:42 México)
+QA 959 aprobó 318 pruebas generales, 42 de Drime y control de arranque (JS gzip 140873/141435). Se añade RPC privado testReadiness de entrada vacía, JPEG sintético 128×128, verificación identidad/privacidad/hash/miniatura y limpieza por identidad con ausencia posterior. Prueba de ACL multipart sin transferir bytes y abort confirmada. Nunca toca datos personales. La API documenta ACL private, R2 no soporta ACL de objetos; no asumir equivalencia de null y private sin confirmación. Mantener bandera de escritura desactivada. Próximo paso: ejecución real aislada y revisar resultados. No cambiar despliegue principal.

@@ -291,3 +291,17 @@ test('Drime uploader loads only for an upload, outside the startup bundle',()=>{
  assert.ok(app.indexOf("import('../features/drime/upload')",start)>start);
  assert.match(app,/tryAlternativeUpload:async \(file,progress\)=>\(await alternative\)\(file,progress\)/);
 });
+
+test('real readiness probe accepts no caller bytes and cleans only its synthetic identity',()=>{
+ const start=remote.indexOf('async testReadiness()');
+ const probe=remote.slice(start,remote.indexOf('async testStorage()',start));
+ assert.ok(start>=0);
+ assert.match(probe,/HAVANA-DRIME-TEST-/);
+ assert.match(probe,/await transport\.verifyCatalogEntry\(entry\)/);
+ assert.match(probe,/await transport\.verifyContent\(entry,hash\)/);
+ assert.match(probe,/await transport\.readThumbnail\(entry\)/);
+ assert.match(probe,/entry\?\.name===name/);
+ assert.match(probe,/await transport\.deleteVerifiedEntry\(entry\)/);
+ assert.match(probe,/result\.acl==='private'/);
+ assert.doesNotMatch(probe,/request\.json|request\.body|console\.log\(entry/);
+});
