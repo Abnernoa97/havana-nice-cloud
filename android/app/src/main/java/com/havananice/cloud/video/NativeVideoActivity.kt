@@ -268,7 +268,7 @@ class NativeVideoActivity : ComponentActivity() {
         ))
     }
     private fun buildPlayerUi() {
-        layout = NativeVideoLayout(this, player,
+        layout = NativeVideoLayout(this,
             onClose = { finish() },
             onTogglePlayback = { togglePlayback() },
             onTap = {
@@ -292,7 +292,7 @@ class NativeVideoActivity : ComponentActivity() {
                 }
             },
         )
-        val root = layout.build()
+        val root = layout.build(player)
         posterView = layout.posterView
         playerView = layout.playerView
         buffering = layout.buffering

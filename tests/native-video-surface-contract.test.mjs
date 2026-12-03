@@ -97,3 +97,13 @@ test('Media3 events preserve UI and diagnostics while recovery decisions remain 
  assert.equal((video.match(/NativeVideoPlayerFactory.mediaItems\(playlistItems\)/g)||[]).length,2);
  assert.match(factory,/\.setMediaId\(item.key\)\s+\.setUri\(item.url\)/);
 });
+
+
+test('video layout never retains the released initial player outside PlayerView',()=>{
+ assert.doesNotMatch(layout,/private val player:\s*ExoPlayer/);
+ assert.match(layout,/fun build\(initialPlayer: ExoPlayer\): FrameLayout/);
+ assert.match(layout,/player = initialPlayer/);
+ assert.match(video,/val root = layout.build\(player\)/);
+ assert.ok(video.indexOf('playerView.player = null')<video.indexOf('oldPlayer.release()'));
+ assert.ok(video.indexOf('oldPlayer.release()')<video.indexOf('playerView.player = player'));
+});

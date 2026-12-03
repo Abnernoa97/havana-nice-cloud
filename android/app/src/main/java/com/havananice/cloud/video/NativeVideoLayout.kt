@@ -22,7 +22,6 @@ import androidx.media3.ui.PlayerView
 @UnstableApi
 internal class NativeVideoLayout(
     private val context: Context,
-    private val player: ExoPlayer,
     private val onClose: () -> Unit,
     private val onTogglePlayback: () -> Unit,
     private val onTap: () -> Unit,
@@ -98,7 +97,7 @@ internal class NativeVideoLayout(
         }
     }
 
-    fun build(): FrameLayout {
+    fun build(initialPlayer: ExoPlayer): FrameLayout {
         val root = FrameLayout(context).apply {
             setBackgroundColor(Color.BLACK)
         }
@@ -122,7 +121,7 @@ internal class NativeVideoLayout(
             setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
             setShutterBackgroundColor(Color.TRANSPARENT)
             setBackgroundColor(Color.TRANSPARENT)
-            player = this@NativeVideoLayout.player
+            player = initialPlayer
             keepScreenOn = true
         }
 
