@@ -13,6 +13,7 @@ import {videoSourceProof} from '../src/services/video-source-identity';
 import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
+import { deliverDrimeMedia, type DrimeReadService } from '../integrations/drime/delivery';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
@@ -108,7 +109,7 @@ interface Env {
   CF_ANALYTICS_ACCOUNT_ID?: string;
   CF_ANALYTICS_NAMESPACE_ID?: string;
   GOOGLE_ACCOUNTS: DurableObjectNamespace<GoogleAccountStore>;
-  DRIME_STORAGE?: { getQuota(): Promise<unknown>; testStorage(): Promise<unknown> };
+  DRIME_STORAGE?: DrimeReadService & { getQuota(): Promise<unknown>; testStorage(): Promise<unknown> };
 }
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
@@ -2537,6 +2538,9 @@ export default {
       try {
         media = await store.getMedia(mediaKey);
         if (!media) return json({ error: 'media_not_found' }, { status: 404 });
+        if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
+          return await deliverDrimeMedia(env.DRIME_STORAGE, media, request.headers.get('range'), url.searchParams.get('download') === '1');
+        }
         account = await store.getStoredGoogleAccount(media.accountId);
         if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
       } catch (error) {
@@ -2604,6 +2608,9 @@ export default {
       if (!media) return json({ error: 'media_not_found' }, { status: 404 });
       if (!media.mimeType.startsWith('image/')) {
         return json({ error: 'preview_only_for_images' }, { status: 415 });
+      }
+      if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
+        return json({ error: 'drime_preview_not_ready' }, { status: 404, headers: { 'cache-control': 'no-store' } });
       }
       const account = await store.getStoredGoogleAccount(media.accountId);
       if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
@@ -2686,6 +2693,9 @@ export default {
         return json({ error: 'media_not_found' }, { status: 404 });
       }
 
+      if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
+        return json({ error: 'drime_thumbnail_not_ready' }, { status: 404, headers: { 'cache-control': 'no-store' } });
+      }
       const account = await store.getStoredGoogleAccount(media.accountId);
       if (!account) {
         return json({ error: 'storage_account_not_found' }, { status: 404 });

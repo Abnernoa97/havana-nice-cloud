@@ -1,0 +1,70 @@
+import type { MediaRecord } from '../../src/services/media-types';
+
+export interface DrimeReadService {
+  readMedia(remoteHash: string, range?: string): Promise<Response>;
+}
+
+const safeInline = /^(?:image\/(?:jpeg|png|gif|webp|avif|heic|heif|bmp|tiff)|video\/(?:mp4|webm|quicktime|mpeg|3gpp|x-matroska|x-msvideo)|audio\/(?:mpeg|mp4|aac|wav|ogg|webm|flac))$/i;
+
+function failure(error: string, status: number, extra: Record<string,string> = {}): Response {
+  return new Response(JSON.stringify({ error }), {
+    status, headers: {'content-type':'application/json','cache-control':'private, no-store','x-content-type-options':'nosniff',...extra},
+  });
+}
+
+/** Single byte range only. Never relay malformed or multi-range requests. */
+function resolveRange(value: string, size: number): {start:number;end:number} | null {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(value);
+  if (!match || (!match[1] && !match[2]) || size <= 0) return null;
+  const left = match[1] ? Number(match[1]) : null;
+  const right = match[2] ? Number(match[2]) : null;
+  if ((left !== null && !Number.isSafeInteger(left)) || (right !== null && !Number.isSafeInteger(right))) return null;
+  if (left === null) {
+    if (!right) return null;
+    return {start:Math.max(0,size-right),end:size-1};
+  }
+  if (left >= size || (right !== null && right < left)) return null;
+  return {start:left,end:Math.min(right ?? size-1,size-1)};
+}
+
+/** Authenticated parent Worker calls this only for a trusted catalog record.
+ * Keep provider tokens, signed URLs and response cookies off the client.
+ * No writes, full-body buffering, shared edge cache or Google fallback.
+ */
+export async function deliverDrimeMedia(
+  service: DrimeReadService | undefined, record: MediaRecord, requestedRange: string | null, attachment: boolean,
+): Promise<Response> {
+  if (record.storageProvider !== 'drime' || record.accountId !== 'drime:primary' ||
+      !/^[1-9][0-9]*$/.test(record.remoteId) || !Number.isSafeInteger(Number(record.remoteId)) ||
+      typeof record.remoteHash !== 'string' || !/^[A-Za-z0-9_-]{1,512}$/.test(record.remoteHash) ||
+      !Number.isSafeInteger(record.size) || record.size <= 0) return failure('invalid_drime_record',502);
+  if (!service) return failure('drime_unavailable',503);
+  const range = requestedRange === null ? null : resolveRange(requestedRange,record.size);
+  if (requestedRange !== null && !range) return failure('invalid_range',416,{'content-range':'bytes */'+record.size});
+  try {
+    const upstream = await service.readMedia(record.remoteHash,range ? 'bytes='+range.start+'-'+range.end : undefined);
+    const expectedLength = range ? range.end-range.start+1 : record.size;
+    const expectedContentRange = range ? 'bytes '+range.start+'-'+range.end+'/'+record.size : null;
+    const length = upstream.headers.get('content-length');
+    if (upstream.status !== (range ? 206 : 200) || !upstream.body ||
+        upstream.headers.get('content-range') !== expectedContentRange ||
+        (length !== null && (!/^\d+$/.test(length) || Number(length) !== expectedLength))) {
+      if (upstream.body) await upstream.body.cancel().catch(()=>{});
+      return failure('drime_media_response_invalid',502);
+    }
+    const mime = safeInline.test(record.mimeType) ? record.mimeType : 'application/octet-stream';
+    const headers = new Headers({
+      'content-type':mime,'cache-control':'private, no-store, no-transform','accept-ranges':'bytes',
+      'x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox",
+    });
+    if (length !== null) headers.set('content-length',length);
+    if (expectedContentRange) headers.set('content-range',expectedContentRange);
+    if (attachment || mime === 'application/octet-stream') {
+      const name = record.name.replace(/[^\x20-\x7e]|[\\"]/g,'_');
+      headers.set('content-disposition','attachment; filename="'+name+'"');
+    }
+    return new Response(upstream.body,{status:upstream.status,headers});
+  } catch {
+    return failure('drime_media_fetch_failed',502);
+  }
+}

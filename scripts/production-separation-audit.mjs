@@ -121,7 +121,8 @@ const expected={
 // 2026-12-01 P0 quota: only direct folder/account reads on upload admission/registration.
 // 2026-12-02 Drime: optional private RPC quota endpoint, existing auth, no Google mutation.
 // Drime provider identity: canonical media type, distinct index; no uploads activated.
-const approvedWorkerBlob='f040660e561ed32653f39b50527177e962bac88a';
+// Drime read-only streaming dispatch before Google account lookup; no admission.
+const approvedWorkerBlob='d034077e6b728bb80a630ae364de805479a4af30';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

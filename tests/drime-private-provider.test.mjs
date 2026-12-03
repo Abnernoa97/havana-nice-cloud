@@ -119,3 +119,29 @@ test('provider implementations remain in separate directories and use separate c
  assert.doesNotMatch(read('integrations/drime/transport.mjs'),/googleapis\.com|GOOGLE_CLIENT|GOOGLE_ACCOUNTS/);
  assert.doesNotMatch(main,/DRIME_API_TOKEN/);
 });
+
+
+test('production Drime read route is private, streaming and isolated from Google',async()=>{
+  const source=read('integrations/drime/delivery.ts');
+  const {stripTypeScriptTypes}=await import('node:module');
+  const {deliverDrimeMedia}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+  const record={storageProvider:'drime',accountId:'drime:primary',remoteId:'9',remoteHash:'abc',size:4,mimeType:'video/mp4',name:'probe.mp4'};
+  let calls=0;
+  const service={async readMedia(hash,range){calls++;assert.equal(hash,'abc');assert.equal(range,'bytes=1-3');return new Response('bcd',{status:206,headers:{'content-range':'bytes 1-3/4','content-length':'3','set-cookie':'secret','location':'https://example.invalid/private'}});}};
+  const result=await deliverDrimeMedia(service,record,'bytes=-3',false);
+  assert.equal(result.status,206);assert.equal(await result.text(),'bcd');assert.equal(result.headers.get('content-range'),'bytes 1-3/4');assert.equal(result.headers.get('cache-control'),'private, no-store, no-transform');assert.equal(result.headers.get('set-cookie'),null);assert.equal(result.headers.get('location'),null);
+  for(const range of ['bytes=4-','bytes=0-1,2-3','bytes=-0','bytes=3-2'])assert.equal((await deliverDrimeMedia(service,record,range,false)).status,416);
+  assert.equal((await deliverDrimeMedia(service,{...record,accountId:'drime:secondary'},null,false)).status,502);
+  assert.equal((await deliverDrimeMedia(service,{...record,storageProvider:undefined},null,false)).status,502);
+  assert.equal(calls,1);
+  const full={async readMedia(h,r){return new Response('abcd',{headers:{'content-length':'4'}});}};
+  const attachment=await deliverDrimeMedia(full,{...record,mimeType:'text/html',name:'bad.html'},null,false);
+  assert.equal(attachment.headers.get('content-type'),'application/octet-stream');assert.match(attachment.headers.get('content-disposition'),/^attachment/);
+  assert.equal(await attachment.text(),'abcd');
+  assert.equal((await deliverDrimeMedia(full,record,'bytes=0-1',false)).status,502);
+  assert.equal((await deliverDrimeMedia(undefined,record,null,false)).status,503);
+  const start=main.indexOf('const mediaContentMatch');const branch=main.indexOf('return await deliverDrimeMedia(',start);
+  assert.ok(branch>start&&branch<main.indexOf('account = await store.getStoredGoogleAccount(media.accountId);',start));
+  assert.ok(main.indexOf('if (!authenticated) {')<start);
+  assert.match(remote,/async readMedia\(remoteHash, range\)/);assert.match(main,/drime_preview_not_ready/);assert.match(main,/drime_thumbnail_not_ready/);
+});
