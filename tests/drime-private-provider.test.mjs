@@ -305,3 +305,14 @@ test('real readiness probe accepts no caller bytes and cleans only its synthetic
  assert.match(probe,/result\.acl==='private'/);
  assert.doesNotMatch(probe,/request\.json|request\.body|console\.log\(entry/);
 });
+
+test('authenticated existing smoke button invokes readiness without repeating a large transfer',()=>{
+ const start=remote.indexOf('async testStorage()');
+ const wrapper=remote.slice(start,remote.indexOf('async testTransfer()',start));
+ assert.match(wrapper,/await this\.testReadiness\(\)/);
+ assert.doesNotMatch(wrapper,/uploadSmall|testSyntheticMultipart|testTransfer\(/);
+ assert.match(wrapper,/result\.cleaned===true&&result\.multipartAborted===true/);
+ const jpeg=remote.match(/const bytes=Uint8Array\.from\(atob\('(\/9j\/[^']+)'\),c=>c\.charCodeAt\(0\)\);/);
+ assert.ok(jpeg);const bytes=Buffer.from(jpeg[1],'base64');
+ assert.equal(bytes.length,383);assert.equal(bytes.readUInt16BE(0),0xffd8);assert.equal(bytes.readUInt16BE(bytes.length-2),0xffd9);
+});

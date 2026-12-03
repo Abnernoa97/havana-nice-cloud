@@ -337,3 +337,7 @@ QA 958: tipos, pruebas de Drime, regresión funcional y auditorías de arquitect
 
 ### Drime · prueba de preparación real aislada (2-dic 19:42 México)
 QA 959 aprobó 318 pruebas generales, 42 de Drime y control de arranque (JS gzip 140873/141435). Se añade RPC privado testReadiness de entrada vacía, JPEG sintético 128×128, verificación identidad/privacidad/hash/miniatura y limpieza por identidad con ausencia posterior. Prueba de ACL multipart sin transferir bytes y abort confirmada. Nunca toca datos personales. La API documenta ACL private, R2 no soporta ACL de objetos; no asumir equivalencia de null y private sin confirmación. Mantener bandera de escritura desactivada. Próximo paso: ejecución real aislada y revisar resultados. No cambiar despliegue principal.
+
+
+### Drime · activación de la prueba autenticada (2-dic noche)
+QA 960 aprobada. No se recibió DRIME_READINESS_TEST hasta 01:50 UTC. Se conecta la prueba final al botón existente /api/storage/drime/test sin modificar Worker principal. JPEG válido generado y decodificado localmente (128×128, 383 bytes), errores acotados por etapa; probe ACL usa los mismos campos de creación que el circuito real y distingue null/missing/public. El ensayo anterior de 5 MiB permanece como RPC de regresión, no se repite al pulsar el botón. Sin abrir endpoints públicos ni habilitar escritura. Requiere una invocación autenticada desde la app para obtener telemetría real; la conexión y la prueba de transferencia ya habían pasado. No asumir que ACL null equivale a private.

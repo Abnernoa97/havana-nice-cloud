@@ -175,9 +175,9 @@ export class DrimeTransport {
     const m=metadata(file);
     requireValue(m.size>=PART_BYTES,'invalid_size');
     partsFor(m.size);
-    const d=await this.request('/s3/multipart/create',m);
+    const d=await this.request('/s3/multipart/create',{...m,parentId:m.parentId??0,relativePath:m.filename});
     const ids=session(d,true);
-    const acl=d.acl==='private'?'private':d.acl===undefined?'missing':'other';
+    const acl=['private','public','public-read','public-read-write','authenticated-read','bucket-owner-full-control'].includes(d.acl)?d.acl:d.acl===undefined?'missing':d.acl===null?'null':d.acl===''?'empty':'other';
     let aborted=false;
     try {
       await this.abort(ids);
