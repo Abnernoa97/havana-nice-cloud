@@ -325,3 +325,24 @@ test('self-generated Drime thumbnail is an independent verified private object, 
   assert.equal(calls.length,3);
  }
 });
+
+test('synthetic independent thumbnail probe verifies and cleans only its own entry',async()=>{
+ const {probeStoredThumbnail}=await import('../integrations/drime/thumbnail-probe.mjs');
+ const original={remoteId:'9',remoteHash:'original',name:'HAVANA-DRIME-TEST-12345678-1234-1234-1234-123456789abc.jpg',size:6};
+ const bytes=Uint8Array.from([255,216,1,2,255,217]);
+ for(const scenario of ['ok','unreadable','public_parent','same_id','foreign_name','cleanup_failed','ambiguous_upload']){
+  const deleted=[];let uploads=0;
+  const t={
+   async verifyCatalogEntry(e){return {name:e.name,public:scenario==='public_parent'};},
+   async uploadSmall(file,body){uploads++;assert.equal(file.name,'HAVANA-DRIME-THUMB-9.jpg');assert.deepEqual([...body],[255,216,255,254,0,4,72,78,1,2,255,217]);if(scenario==='ambiguous_upload')throw Error('network');return {remoteId:scenario==='same_id'?'9':'10',remoteHash:'thumb',name:scenario==='foreign_name'?'foreign.jpg':file.name,size:body.length};},
+   async readStoredThumbnail(parent,thumb){assert.equal(parent.remoteId,'9');assert.match(thumb.sha256,/^[a-f0-9]{64}$/);return scenario==='unreadable'?new Response(null,{status:502}):new Response(new Uint8Array(12),{headers:{'content-length':'12'}});},
+   async deleteVerifiedEntry(e){deleted.push(e.remoteId);return {deleted:scenario!=='cleanup_failed'};}
+  };
+  const r=await probeStoredThumbnail(t,original,bytes);
+  assert.equal(r.attempted,scenario!=='public_parent');
+  assert.equal(r.verified,['ok','cleanup_failed'].includes(scenario));
+  assert.equal(r.cleaned,['ok','unreadable','public_parent'].includes(scenario));
+  assert.deepEqual(deleted,['ok','unreadable','cleanup_failed'].includes(scenario)?['10']:[]);
+  assert.equal(uploads,scenario==='public_parent'?0:1);
+ }
+});

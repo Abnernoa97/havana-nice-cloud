@@ -1,5 +1,6 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { DrimeTransport, PART_BYTES } from './transport.mjs';
+import { probeStoredThumbnail } from './thumbnail-probe.mjs';
 
 function diagnostic(reason, httpStatus) {
   // Fixed categories and status only: no body, URL, account identifiers or credentials.
@@ -206,6 +207,9 @@ export default class DrimeStorage extends WorkerEntrypoint {
         result.thumbnail=thumbnail.status===200&&Number(thumbnail.headers.get('content-length'))>0;
         if(thumbnail.body)await thumbnail.body.cancel().catch(()=>{});
       }catch(e){result.thumbnail=false;result.thumbnailError=failure(e);}
+      if(!result.thumbnail&&result.privateEntry&&result.integrity){
+        result.storedThumbnail=await probeStoredThumbnail(transport,entry,bytes);
+      }
     }catch(e){result.reason='photo_verification_failed';result.photoError=failure(e);}
     finally{
       if(entry?.name===name){
@@ -228,7 +232,7 @@ export default class DrimeStorage extends WorkerEntrypoint {
     // Existing authenticated app button now runs the final readiness check.
     // Do not repeat the already-approved 5 MiB transfer on every tap.
     const result=await this.testReadiness();
-    const outcome={ok:result.ok===true,stage:result.ok?'verified':result.reason==='not_configured'?'configuration':result.integrity?'transfer':'integrity',cleaned:result.cleaned===true&&result.multipartAborted===true};
+    const outcome={ok:result.ok===true,stage:result.ok?'verified':result.reason==='not_configured'?'configuration':result.integrity?'transfer':'integrity',cleaned:result.cleaned===true&&result.multipartAborted===true&&result.storedThumbnail?.cleaned!==false};
     console.info('DRIME_STORAGE_TEST',JSON.stringify(outcome));
     return outcome;
   }
