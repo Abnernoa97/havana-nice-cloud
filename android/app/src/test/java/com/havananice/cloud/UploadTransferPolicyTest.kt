@@ -17,7 +17,17 @@ class UploadTransferPolicyTest {
     @Test fun slowOrPartialAcknowledgementsShrink() {
         assertEquals(4 * mib, UploadTransferPolicy.afterAcknowledgement(8 * mib, 12_000, 8 * mib, 8 * mib))
         assertEquals(mib, UploadTransferPolicy.afterAcknowledgement(2 * mib, 500, mib, 2 * mib))
-        assertEquals(mib, UploadTransferPolicy.afterAcknowledgement(mib, 60_000, mib, mib))
+        assertEquals(mib / 2, UploadTransferPolicy.afterAcknowledgement(mib, 60_000, mib, mib))
+    }
+    @Test fun repeatedFailuresStayOnDriveAlignmentAndNeverGoBelow256KiB() {
+        var size = 8 * mib
+        repeat(10) { size = UploadTransferPolicy.afterFailure(size) }
+        assertEquals(256 * 1024L, size)
+        assertEquals(mib, UploadTransferPolicy.afterFailure(2 * mib))
+        assertEquals(true, UploadTransferPolicy.retryableHttp(503))
+        assertEquals(true, UploadTransferPolicy.retryableHttp(429))
+        assertEquals(false, UploadTransferPolicy.retryableHttp(401))
+        assertEquals(false, UploadTransferPolicy.retryableHttp(404))
     }
     @Test fun lastChunkMayBeUnalignedAndLargeFilesUseLong() {
         assertEquals(17L, UploadTransferPolicy.nextLength(8 * mib, 17L))

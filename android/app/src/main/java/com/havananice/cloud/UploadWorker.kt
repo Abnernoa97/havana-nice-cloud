@@ -19,6 +19,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.io.IOException
+import java.io.InterruptedIOException
 
 class UploadWorker(
     appContext: Context,
@@ -39,6 +41,11 @@ class UploadWorker(
 
     private val chunkClient = client.newBuilder()
         .callTimeout(3, TimeUnit.MINUTES)
+        .retryOnConnectionFailure(false)
+        .build()
+
+    private val statusClient = client.newBuilder()
+        .callTimeout(45, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false)
         .build()
 
@@ -78,7 +85,9 @@ class UploadWorker(
                     val skip = permanent && saved.remoteId.isNullOrBlank() && !saved.finalChunkUncertain
                     UploadStore.update(applicationContext, saved.copy(
                         state = if (skip) "SKIPPED" else "QUEUED",
-                        error = error.message ?: "La subida se interrumpió.",
+                        error = if (generateSequence<Throwable>(error) { it.cause }.any { it is InterruptedIOException }) {
+                            "Conexión lenta. La subida se reanudará automáticamente."
+                        } else error.message ?: "La subida se interrumpió.",
                         retryCount = (saved.retryCount + 1).coerceAtMost(1_000_000),
                     ))
                     consecutiveFailures = if (skip) 0 else consecutiveFailures + 1
@@ -138,7 +147,7 @@ class UploadWorker(
 
             if (status.expired) {
                 if (!NativeAudioPolicy.canRestartExpiredSession(item.category, item.finalChunkUncertain)) {
-                    error("AUDIO: falta confirmar el último bloque. No se repetirá el archivo automáticamente.")
+                    error("Falta confirmar el último bloque en Google Drive. No se repetirá el archivo automáticamente.")
                 }
                 item = item.copy(
                     sessionUrl = null,
@@ -168,6 +177,7 @@ class UploadWorker(
         var chunkSize = UploadTransferPolicy.initialChunkSize(item.retryCount)
         var offset = item.uploadedBytes.coerceIn(0L, item.size)
         var uploadedFile: JSONObject? = null
+        var consecutiveChunkFailures = 0
 
         while (offset < item.size) {
             if (isStopped) throw CancellationException("Subida interrumpida.")
@@ -176,9 +186,9 @@ class UploadWorker(
             val startedAt = SystemClock.elapsedRealtime()
             // Persist uncertainty before the final network write. An expired
             // session after this point is not permission to create another file.
-            if (item.category == "audio" && startOffset + length == item.size && !item.finalChunkUncertain) {
+            if (startOffset + length == item.size && !item.finalChunkUncertain) {
                 item = item.copy(finalChunkUncertain = true)
-                check(UploadStore.update(applicationContext, item)) { "No se pudo guardar el último bloque de AUDIO." }
+                check(UploadStore.update(applicationContext, item)) { "No se pudo guardar el estado del último bloque." }
             }
 
             val requestBody = UriChunkRequestBody(
@@ -204,7 +214,8 @@ class UploadWorker(
                 )
                 .build()
 
-            chunkClient.newCall(request).execute().use { response ->
+            try {
+                chunkClient.newCall(request).execute().use { response ->
                 if (response.code == 308) {
                     val range = response.header("Range")
                     val committed = range
@@ -216,7 +227,7 @@ class UploadWorker(
                         ?.takeIf { it.isNotBlank() }
 
                     UploadStore.clearInFlight(item.id)
-                    if (committed <= startOffset || committed > startOffset + length) error("Google Drive devolvió un avance inválido.")
+                    if (committed <= startOffset || committed > startOffset + length) throw IOException("Google Drive no confirmó el avance esperado.")
                     offset = committed.coerceIn(0L, item.size)
                     if (replacementSession != null) {
                         sessionUrl = replacementSession
@@ -227,7 +238,8 @@ class UploadWorker(
                         finalChunkUncertain = item.finalChunkUncertain && offset >= item.size,
                         error = null,
                     )
-                    UploadStore.update(applicationContext, item)
+                    check(UploadStore.update(applicationContext, item)) { "No se pudo guardar el avance confirmado." }
+                    consecutiveChunkFailures = 0
                     chunkSize = UploadTransferPolicy.afterAcknowledgement(
                         chunkSize, SystemClock.elapsedRealtime() - startedAt, committed - startOffset, length,
                     )
@@ -236,6 +248,7 @@ class UploadWorker(
                 }
 
                 if (!response.isSuccessful) {
+                    if (UploadTransferPolicy.retryableHttp(response.code)) throw IOException("Google Drive respondió HTTP ${response.code}.")
                     if ((response.code == 404 || response.code == 410) &&
                         NativeAudioPolicy.canRestartExpiredSession(item.category, item.finalChunkUncertain)) {
                         item = item.copy(
@@ -255,6 +268,36 @@ class UploadWorker(
 
                 uploadedFile = JSONObject(response.body?.string().orEmpty())
                 offset = item.size
+                }
+            } catch (error: IOException) {
+                UploadStore.clearInFlight(item.id)
+                if (isStopped) throw CancellationException("Subida interrumpida.")
+                if (generateSequence<Throwable>(error) { it.cause }.any { it is UploadSourceUnavailable }) throw error
+                consecutiveChunkFailures += 1
+                if (consecutiveChunkFailures > 3) throw error
+                // Never replay uncertain bytes. Ask Drive for its committed offset first.
+                // If the probe itself fails, the unchanged durable session is requeued.
+                item = item.copy(error = "Reconectando con Google Drive…")
+                check(UploadStore.update(applicationContext, item))
+                notifyCurrentStatus()
+                val status = queryResumeStatus(item, sessionUrl)
+                if (status.expired) throw IOException("Sesión pendiente de recuperar.", error)
+                if (status.completedFile != null) {
+                    uploadedFile = status.completedFile
+                    offset = item.size
+                    break
+                }
+                if (status.committedBytes < startOffset || status.committedBytes > startOffset + length) {
+                    throw IOException("Google Drive devolvió un avance incompatible.", error)
+                }
+                offset = status.committedBytes
+                item = item.copy(uploadedBytes = offset,
+                    finalChunkUncertain = item.finalChunkUncertain && offset >= item.size, error = null)
+                check(UploadStore.update(applicationContext, item))
+                if (offset > startOffset) consecutiveChunkFailures = 0
+                chunkSize = UploadTransferPolicy.afterFailure(chunkSize)
+                notifyCurrentStatus()
+                if (offset == startOffset) SystemClock.sleep(1000L * consecutiveChunkFailures)
             }
         }
 
@@ -285,7 +328,7 @@ class UploadWorker(
             uploadedBytes = 0L,
             error = null,
         )
-        UploadStore.update(applicationContext, updated)
+        check(UploadStore.update(applicationContext, updated)) { "No se pudo guardar la sesión de subida." }
         return updated
     }
 
@@ -297,7 +340,7 @@ class UploadWorker(
             .header("Content-Range", "bytes */${item.size}")
             .build()
 
-        client.newCall(request).execute().use { response ->
+        statusClient.newCall(request).execute().use { response ->
             if (response.code == 404 || response.code == 410) {
                 return ResumeStatus(expired = true)
             }
@@ -339,7 +382,7 @@ class UploadWorker(
             error = null,
         )
 
-        UploadStore.update(applicationContext, completed)
+        check(UploadStore.update(applicationContext, completed)) { "No se pudo guardar el archivo confirmado." }
         return completed
     }
 

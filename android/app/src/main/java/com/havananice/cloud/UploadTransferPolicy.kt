@@ -5,11 +5,15 @@ package com.havananice.cloud
  */
 internal object UploadTransferPolicy {
     private const val MIB = 1024L * 1024L
-    private const val MIN_CHUNK = MIB
+    private const val MIN_CHUNK = 256L * 1024L
     private const val MAX_CHUNK = 8L * MIB
 
     fun initialChunkSize(retryCount: Int): Long =
         if (retryCount > 0) MIN_CHUNK else 2L * MIB
+
+    fun afterFailure(chunkSize: Long): Long = maxOf(MIN_CHUNK, chunkSize / 2L)
+
+    fun retryableHttp(code: Int): Boolean = code == 408 || code == 429 || code in 500..599
 
     fun nextLength(chunkSize: Long, remaining: Long): Long {
         require(remaining > 0L)

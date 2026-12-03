@@ -10,7 +10,8 @@ class NativeAudioPolicyTest {
     @Test fun expiredSessionOnlyRestartsWhenSafe() {
         assertFalse(NativeAudioPolicy.canRestartExpiredSession("audio", true))
         assertTrue(NativeAudioPolicy.canRestartExpiredSession("audio", false))
-        assertTrue(NativeAudioPolicy.canRestartExpiredSession("gallery", true))
+        assertFalse(NativeAudioPolicy.canRestartExpiredSession("gallery", true))
+        assertTrue(NativeAudioPolicy.canRestartExpiredSession("gallery", false))
     }
 
     @Test fun exactLimitAndCanonicalMime() {

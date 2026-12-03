@@ -1,7 +1,9 @@
 package com.havananice.cloud
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
+import java.util.concurrent.TimeUnit
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -14,6 +16,7 @@ object UploadScheduler {
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build(),
         )
+        .setBackoffCriteria(BackoffPolicy.LINEAR, 10L, TimeUnit.SECONDS)
         .build()
 
     fun enqueue(context: Context) {

@@ -69,7 +69,7 @@ object UploadStore {
         }
 
         if (existing.none { it.batchId == batchId }) return 0
-        writeAll(context, existing, durable = category == "audio")
+        writeAll(context, existing, durable = true)
         prefs.edit().putString(ACTIVE_BATCH, batchId).apply()
         return existing.count { it.batchId == batchId }
     }
@@ -98,10 +98,10 @@ object UploadStore {
         if (index < 0 || !isPending(all[index])) return false
         val prior = all[index]
         all[index] = updated
-        val durable = updated.category == "audio" && (
+        val durable = (
             prior.sessionUrl != updated.sessionUrl || prior.nativeUploadKey != updated.nativeUploadKey ||
             prior.remoteId != updated.remoteId || prior.finalChunkUncertain != updated.finalChunkUncertain ||
-            prior.state != updated.state)
+            prior.state != updated.state || prior.uploadedBytes != updated.uploadedBytes)
         writeAll(context, all, durable = durable)
         return true
     }
@@ -132,7 +132,7 @@ object UploadStore {
                 uploadedBytes = item.size,
                 error = null,
             )
-            writeAll(context, all, durable = item.category == "audio")
+            writeAll(context, all, durable = true)
         }
     }
 
@@ -174,8 +174,9 @@ object UploadStore {
         val done = queue.count { it.state == "DONE" }
         val skipped = queue.count { it.state == "SKIPPED" || it.state == "CANCELLED" }
         val current = if (completed) queue.size else (done + skipped + 1).coerceAtMost(queue.size)
-        val error = pending?.error ?: queue.firstOrNull { isPending(it) && it.error != null }?.error
-            ?: queue.lastOrNull { it.state == "SKIPPED" }?.error
+        val error = if (pending?.state == "UPLOADING") pending.error else
+            pending?.error ?: queue.firstOrNull { isPending(it) && it.error != null }?.error
+                ?: queue.lastOrNull { it.state == "SKIPPED" }?.error
 
         return JSONObject()
             .put("active", !completed)
@@ -219,7 +220,7 @@ object UploadStore {
             .edit()
             .putString(QUEUE, array.toString())
         if (durable) {
-            check(editor.commit()) { "No se pudo guardar el estado de la subida de AUDIO." }
+            check(editor.commit()) { "No se pudo guardar el estado de la subida." }
         } else editor.apply()
     }
 

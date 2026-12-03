@@ -5,9 +5,10 @@ import java.util.Locale
 /** Same exact admission policy as browser and Worker; no transcoding. */
 object NativeAudioPolicy {
     const val MAX_BYTES = 3_000_000_000L
-    // Never repeat an audio after its last write became ambiguous.
+    // Both libraries must preserve an ambiguous final write; never blindly duplicate it.
+    @Suppress("UNUSED_PARAMETER")
     fun canRestartExpiredSession(category: String, finalChunkUncertain: Boolean): Boolean =
-        category != "audio" || !finalChunkUncertain
+        !finalChunkUncertain
     fun canonicalMime(name: String, size: Long, mime: String): String? {
         if (size <= 0L || size > MAX_BYTES || name.contains('/') || name.contains('\\')) return null
         val lower = name.lowercase(Locale.ROOT)

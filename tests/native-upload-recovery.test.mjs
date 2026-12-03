@@ -71,3 +71,18 @@ test('one notification builder labels AUDIO and gallery without introducing a se
  assert.match(worker,/UploadNotificationGuard\.buildNotification\(applicationContext, status/);
  assert.doesNotMatch(worker,/NotificationCompat\.Builder/);
 });
+
+
+test('gallery timeout recovery confirms server offset before replay and retains queue receipts across updates',()=>{
+ const worker=read(root+'UploadWorker.kt'),store=read(root+'UploadStore.kt');
+ const recovery=worker.slice(worker.indexOf('} catch (error: IOException)'),worker.indexOf('val file = uploadedFile'));
+ assert.match(recovery,/queryResumeStatus\(item, sessionUrl\)/);
+ assert.match(recovery,/offset = status\.committedBytes/);
+ assert.match(recovery,/UploadTransferPolicy\.afterFailure/);
+ assert.match(recovery,/consecutiveChunkFailures > 3/);
+ assert.match(worker,/if \(startOffset \+ length == item\.size && !item\.finalChunkUncertain\)/);
+ assert.match(store,/prior\.uploadedBytes != updated\.uploadedBytes/);
+ assert.match(store,/writeAll\(context, existing, durable = true\)/);
+ assert.match(store,/if \(pending\?\.state == "UPLOADING"\) pending\.error/);
+ assert.match(read(root+'UploadScheduler.kt'),/BackoffPolicy\.LINEAR, 10L/);
+});

@@ -3468,6 +3468,37 @@ export default function App() {
     };
   }, [auth?.authenticated, offlineMode, offlinePrefs?.enabled, offlinePrefs?.autoWifi, mediaItems.length, uploading, nativeUploadStatus?.active, driveSyncing, aiScanning, duplicateBusy]);
 
+  // Other phones change the same canonical catalog. A conditional bootstrap
+  // reads only the revision when unchanged; it is not a Drive scan or cache purge.
+  useEffect(() => {
+    if (!auth?.authenticated || awaitingOnlineSession || offlineMode) return;
+    let disposed = false;
+    let busy = false;
+    let lastAttempt = 0;
+    const refreshSharedCatalog = () => {
+      if (disposed || busy || document.visibilityState === 'hidden' || !navigator.onLine ||
+          Date.now() < cloudQuotaUntilRef.current || mediaTrashPendingRef.current.size ||
+          driveSyncInFlightRef.current || offlineSyncActiveRef.current) return;
+      if (Date.now() - lastAttempt < 10_000) return;
+      lastAttempt = Date.now();
+      busy = true;
+      void loadPrivateData().finally(() => { busy = false; });
+    };
+    const timer = window.setInterval(refreshSharedCatalog, 60_000);
+    window.addEventListener('focus', refreshSharedCatalog);
+    window.addEventListener('pageshow', refreshSharedCatalog);
+    window.addEventListener('online', refreshSharedCatalog);
+    document.addEventListener('visibilitychange', refreshSharedCatalog);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshSharedCatalog);
+      window.removeEventListener('pageshow', refreshSharedCatalog);
+      window.removeEventListener('online', refreshSharedCatalog);
+      document.removeEventListener('visibilitychange', refreshSharedCatalog);
+    };
+  }, [auth?.authenticated, awaitingOnlineSession, offlineMode, loadPrivateData]);
+
   useEffect(() => {
     if (!auth?.authenticated || !offlineMode) return;
     let disposed = false;
