@@ -124,7 +124,7 @@ export class DrimeTransport {
     // The input must be a GET object URL, never a multipart UploadPart URL.
     requireValue(!u.searchParams.has('uploadId')&&!u.searchParams.has('partNumber'),'invalid_signed_url');
     u.search='';
-    const r=await this.fetcher(u.href,{method:'GET',headers:{Range:'bytes=0-0'},redirect:'manual',signal:AbortSignal.timeout(12000)});
+    const r=await this.fetcher(u.href,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(12000)});
     // An arbitrary HTTP 400 is not evidence of denied authorization.
     let authError=false, errorKind='none';
     if(r.status===400 && r.body){
@@ -151,6 +151,21 @@ export class DrimeTransport {
       errorKind=authError?'authentication_required':code==='InvalidArgument'?'invalid_argument_other':code?'other_xml_error':'unclassified_400';
     }else if(r.body) await r.body.cancel().catch(()=>{});
     return {blocked:r.status===401||r.status===403||r.status===404||authError,status:r.status,errorKind};
+  }
+  // Negative control: preserve all signed GET parameters except a single
+  // hex digit of the signature. No provider token, redirect or object data is logged.
+  async checkInvalidSyntheticSignature(s, signed) {
+    requireValue(/^HAVANA-DRIME-TEST-[a-f0-9-]{36}-multipart\.mp4$/i.test(s.file?.filename||'')&&s.file.size===PART_BYTES+64,'invalid_test_fixture');
+    const u=new URL(signedUrl(signed.url));
+    requireValue(!u.searchParams.has('uploadId')&&!u.searchParams.has('partNumber'),'invalid_signed_url');
+    const sig=u.searchParams.get('X-Amz-Signature');
+    requireValue(typeof sig==='string'&&/^[0-9a-f]{64}$/i.test(sig),'invalid_signed_url');
+    // Keep the rest of the URL byte-for-byte, including encoded query values.
+    const target=u.href.replace(/([?&]X-Amz-Signature=)([0-9a-f]{64})(?=&|$)/i,(_,prefix,value)=>prefix+(value[0]==='0'?'1':'0')+value.slice(1));
+    requireValue(target!==u.href,'invalid_signed_url');
+    const r=await this.fetcher(target,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(12000)});
+    if(r.body)await r.body.cancel().catch(()=>{});
+    return {blocked:r.status===401||r.status===403,status:r.status};
   }
   async checkAnonymousSyntheticEntry(entry,name) {
     requireValue(/^HAVANA-DRIME-TEST-[a-f0-9-]{36}-multipart\.mp4$/i.test(name)&&entry.name===name&&/^[A-Za-z0-9_-]{1,512}$/.test(entry.remoteHash),'invalid_test_fixture');

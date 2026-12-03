@@ -7,6 +7,7 @@ import ProfileLogoutCard from '../features/profile/ProfileLogoutCard';
 import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
 import OfflineProfileSection from '../features/offline/OfflineProfileSection';
 import DriveAccountsSection from '../features/drive/DriveAccountsSection';
+import DrimeAccountRow from '../features/drime/DrimeAccountRow';
 import DriveSyncRow from '../features/drive/DriveSyncRow';
 
 interface ProfileOverviewProps {
@@ -35,7 +36,7 @@ export default function ProfileOverview({
         <CloudflareUsage />
       </Suspense>
       <ProfileAdminPanel {...admin} driveSyncEntry={<DriveSyncRow {...driveSync} />} />
-      <DriveAccountsSection {...drive} />
+      <DriveAccountsSection {...drive} additionalAccounts={<DrimeAccountRow />} />
       <ProfileLogoutCard onLogout={onLogout} />
     </>
   );

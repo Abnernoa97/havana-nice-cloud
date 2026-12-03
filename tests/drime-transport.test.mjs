@@ -208,3 +208,12 @@ test('unsigned GET does not accept a multipart PUT URL or generic 400',async()=>
  await assert.rejects(t.checkUnsignedSyntheticObject(s,{url:url+'&uploadId=probe&partNumber=1'}),/invalid_signed_url/);assert.equal(calls,0);
  assert.deepEqual(await t.checkUnsignedSyntheticObject(s,{url}),{blocked:true,status:400,errorKind:'authentication_required'});
 });
+
+test('invalid-signature negative control changes only signature and rejects only authentication HTTP statuses',async()=>{
+ const name='HAVANA-DRIME-TEST-1e4cbca8-165f-4780-9cb7-fc4d8f2e4834-multipart.mp4';const s={file:{filename:name,size:PART_BYTES+64}};
+ const signed='https://example.r2.cloudflarestorage.com/bucket/probe?X-Amz-Credential=a%2Fb&X-Amz-Signature='+'a'.repeat(64)+'&response-content-type=video%2Fmp4';
+ for(const status of [403,401,400,404,200,206,302]){
+  const t=new DrimeTransport('secret',async(u,o)=>{assert.equal(u,signed.replace('a'.repeat(64),'0'+'a'.repeat(63)));assert.equal(o.headers,undefined);assert.equal(o.redirect,'manual');assert.equal(o.method,'GET');return new Response(null,{status});});
+  assert.deepEqual(await t.checkInvalidSyntheticSignature(s,{url:signed}),{blocked:status===401||status===403,status});
+ }
+});

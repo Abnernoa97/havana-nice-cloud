@@ -21,9 +21,9 @@ test('Drime is private, independent of Google storage and existing authenticatio
 test('quota is visible inside profile but not counted as upload-ready capacity',()=>{
   const overview=read('src/app/ProfileOverview.tsx');
   const section=read('src/features/drive/DriveAccountsSection.tsx');
-  assert.doesNotMatch(overview,/<DrimeAccountRow\b/);
-  assert.equal((section.match(/<DrimeAccountRow\s*\/>/g)||[]).length,1);
-  assert.match(section,/<div className="galaxyAccountsCard">\s*<DrimeAccountRow\s*\/>\s*\{googleAccounts\.map/);
+  assert.match(overview,/<DriveAccountsSection \{\.\.\.drive\} additionalAccounts=\{<DrimeAccountRow \/>} \/>/);
+  assert.doesNotMatch(section,/DrimeAccountRow/);
+  assert.match(section,/<div className="galaxyAccountsCard">\s*\{additionalAccounts\}\s*\{googleAccounts\.map/);
   const card=read('src/features/drime/DrimeAccountRow.tsx');
   assert.match(card,/solo consulta/);
   assert.match(card,/<article className="galaxyAccountRow"/);
@@ -95,7 +95,8 @@ test('video probe requires a valid byte range before reporting success',()=>{
 });
 
 test('multipart verification requires private metadata and blocked unsigned access before success',()=>{
- assert.match(remote,/!result.privateEntry\|\|!result.unsignedBlocked\|\|!result.anonymousBlocked/);
+ assert.match(remote,/!result.privateEntry\|\|!directAccessDenied\|\|!result.anonymousBlocked/);
+ assert.match(remote,/result.unsignedStatus===400&&result.invalidSignatureBlocked===true/);
  assert.match(remote,/multipart.ok&&multipart.cleaned/);
  assert.match(remote,/DRIME_MULTIPART_TEST/);
  assert.match(remote,/!completionAttempted/);
@@ -112,7 +113,7 @@ test('privacy verification uses the successful download location, not a part-upl
 test('provider implementations remain in separate directories and use separate credentials',()=>{
  const row=read('src/features/drime/DrimeAccountRow.tsx');
  const section=read('src/features/drive/DriveAccountsSection.tsx');
- assert.match(section,/from '\.\.\/drime\/DrimeAccountRow'/);
+ assert.doesNotMatch(section,/from ['"][^'"]*drime\//);
  assert.doesNotMatch(row,/\/api\/google\/|GOOGLE_CLIENT|from ['"][^'"]*drive\//);
  assert.doesNotMatch(remote,/googleapis\.com|GOOGLE_CLIENT|GOOGLE_ACCOUNTS/);
  assert.doesNotMatch(read('integrations/drime/transport.mjs'),/googleapis\.com|GOOGLE_CLIENT|GOOGLE_ACCOUNTS/);

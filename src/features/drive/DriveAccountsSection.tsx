@@ -1,6 +1,6 @@
 import { formatStorage } from '../../services/media-utilities';
 import type { GoogleAccount } from '../../services/drive-types';
-import DrimeAccountRow from '../drime/DrimeAccountRow';
+import type { ReactNode } from 'react';
 
 /** Real Google Drive account and OAuth setup UI; auth, local/session storage
  * and navigation remain exclusively owned by App via stable callbacks.
@@ -8,8 +8,9 @@ import DrimeAccountRow from '../drime/DrimeAccountRow';
 export default function DriveAccountsSection({
   googleAccounts, driveSyncing, configured, showAddDriveSetup,
   driveLinkConfirmed, oauthError, linkInProgress, onAuthorize,
-  onToggleSetup, onStartOAuth, onFinishSetup,
+  onToggleSetup, onStartOAuth, onFinishSetup, additionalAccounts,
 }: {
+  additionalAccounts?: ReactNode;
   googleAccounts: GoogleAccount[];
   driveSyncing: boolean;
   configured: boolean;
@@ -37,7 +38,7 @@ export default function DriveAccountsSection({
                       <span className="galaxyAccountsAccordionChevron" aria-hidden="true">⌄</span>
                     </summary>
                     <div className="galaxyAccountsCard">
-                    <DrimeAccountRow />
+                    {additionalAccounts}
                     {googleAccounts.map((account) => {
                       const total = account.quotaLimit ?? 0;
                       const used = account.quotaUsage ?? 0;

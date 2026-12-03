@@ -79,8 +79,17 @@ async function testSyntheticMultipart(transport, smallVideo, name, digest) {
       result.unsignedBlocked=unsigned.blocked;
       result.unsignedStatus=unsigned.status;
       result.unsignedErrorKind=unsigned.errorKind;
+      // A generic 400 is not a stand-alone authentication proof. A rejected
+      // altered signature supplies an independent negative control against
+      // the very same GET that returned hash-verified content.
+      if(!unsigned.blocked&&unsigned.status===400){
+        const invalid=await transport.checkInvalidSyntheticSignature(session,{url:downloadTarget});
+        result.invalidSignatureBlocked=invalid.blocked;
+        result.invalidSignatureStatus=invalid.status;
+      }
     }else result.unsignedErrorKind='no_signed_r2_download_observed';
-    if(!result.privateEntry||!result.unsignedBlocked||!result.anonymousBlocked)throw Error('privacy_not_verified');
+    const directAccessDenied=result.unsignedBlocked||(result.unsignedStatus===400&&result.invalidSignatureBlocked===true);
+    if(!result.privateEntry||!directAccessDenied||!result.anonymousBlocked)throw Error('privacy_not_verified');
     result.ok=true;result.stage='verified';
   }catch(error){
     const code=error?.message;
