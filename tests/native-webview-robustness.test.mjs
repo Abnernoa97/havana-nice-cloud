@@ -9,7 +9,8 @@ test('renderer recovery is bounded and never clears persistent storage',()=>{
  assert.match(activity,/now - lastRendererRecovery >= 60_000L/);
  assert.match(activity,/view\.destroy\(\)/);
  assert.match(activity,/Reabrir HAVANA CLOUD/);
- assert.match(activity,/outState\.putString\("galleryFolderKey", pendingFolderKey\)/);
+ assert.match(activity,/documentPickers.save\(outState\)/);
+ assert.match(read('app/NativeDocumentPickers.kt'),/outState\.putString\("galleryFolderKey", pendingFolderKey\)/);
  assert.match(activity,/NativeWebViewSettings\.configure\(this\)/);
  assert.match(read('app/NativeWebViewSettings.kt'),/settings\.allowFileAccess = false/);
  assert.doesNotMatch(activity,/clearCache\(|clearHistory\(|removeAllCookies|deleteAllData|clearApplicationUserData/);

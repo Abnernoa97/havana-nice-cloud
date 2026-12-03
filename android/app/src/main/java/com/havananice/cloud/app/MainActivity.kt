@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -16,10 +15,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.RenderProcessGoneDetail
 import android.widget.Button
 import android.webkit.ValueCallback
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 
 class MainActivity : ComponentActivity() {
@@ -31,93 +28,11 @@ class MainActivity : ComponentActivity() {
     private var originalReconnect: NativeOriginalReconnect? = null
 
     fun isTrustedNativePage(): Boolean = trustedPage
-    private var pendingFolderKey: String? = null
-    private var pendingFolderName: String = "RAÍZ"
-    // Retain the legacy HTML chooser for older web deployments.
-    private var pendingNativeAudioFolderKey: String? = null
-    private var pendingNativeAudioFolderName: String = "AUDIO"
-    private val nativeAudioPicker = registerForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        if (uris.isEmpty()) return@registerForActivityResult
-        val granted = uris.distinct().filter { uri ->
-            uri.scheme == "content" && runCatching {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                true
-            }.getOrDefault(false)
-        }
-        val added = UploadStore.enqueueBatch(this, granted, pendingNativeAudioFolderKey,
-            pendingNativeAudioFolderName, category = "audio")
-        if (added > 0) {
-            UploadScheduler.enqueue(this)
-            notifyWebStatus()
-        }
-        if (added < uris.distinct().size) Toast.makeText(this,
-            "AUDIO: solo MP3 o M4A válidos de hasta 3 GB, con permiso de lectura.", Toast.LENGTH_LONG).show()
-    }
-
-    private var pendingAudioFileCallback: ValueCallback<Array<Uri>>? = null
-
-    private val audioPicker = registerForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        val callback = pendingAudioFileCallback
-        pendingAudioFileCallback = null
-        if (callback == null) return@registerForActivityResult
-
-        // SAF results can come from third-party providers: return only
-        // content:// documents with a confirmed .mp3 or .m4a display name.
-        val safeUri = uri?.takeIf { it.scheme == "content" }?.takeIf { document ->
-            runCatching {
-                contentResolver.query(
-                    document,
-                    arrayOf(OpenableColumns.DISPLAY_NAME),
-                    null, null, null,
-                )?.use { cursor ->
-                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    cursor.moveToFirst() && index >= 0 &&
-                        cursor.getString(index)?.let { name ->
-                            name.endsWith(".mp3", ignoreCase = true) || name.endsWith(".m4a", ignoreCase = true)
-                        } == true
-                } == true
-            }.getOrDefault(false)
-        }
-        callback.onReceiveValue(safeUri?.let { arrayOf(it) })
-    }
-
-    private val picker = registerForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        if (uris.isEmpty()) return@registerForActivityResult
-
-        uris.forEach { uri ->
-            runCatching {
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
-        }
-
-        val added = UploadStore.enqueueBatch(
-            this,
-            uris,
-            pendingFolderKey,
-            pendingFolderName,
-        )
-
-        if (added > 0) {
-            UploadScheduler.enqueue(this)
-            notifyWebStatus()
-        }
-    }
+    private val documentPickers = NativeDocumentPickers(this, ::notifyWebStatus)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pendingFolderKey = savedInstanceState?.getString("galleryFolderKey")
-        pendingFolderName = savedInstanceState?.getString("galleryFolderName") ?: "RAÍZ"
-        pendingNativeAudioFolderKey = savedInstanceState?.getString("nativeAudioFolderKey")
-        pendingNativeAudioFolderName = savedInstanceState?.getString("nativeAudioFolderName") ?: "AUDIO"
+        documentPickers.restore(savedInstanceState)
 
         VideoDiagnostics.install(this)
         VideoDiagnostics.capturePreviousProcessExit(this)
@@ -159,13 +74,7 @@ class MainActivity : ComponentActivity() {
                 ): Boolean {
                     if (!NativeAudioChooserPolicy.accepts(webView.url, fileChooserParams)) return false
 
-                    pendingAudioFileCallback?.onReceiveValue(null)
-                    pendingAudioFileCallback = filePathCallback
-                    runCatching { audioPicker.launch(arrayOf("audio/*")) }
-                        .onFailure {
-                            pendingAudioFileCallback = null
-                            filePathCallback.onReceiveValue(null)
-                        }
+                    documentPickers.chooseLegacyAudio(filePathCallback)
                     return true
                 }
             }
@@ -232,8 +141,7 @@ class MainActivity : ComponentActivity() {
         photoMessages = null
         trustedPage = false
         rendererAvailable = false
-        pendingAudioFileCallback?.onReceiveValue(null)
-        pendingAudioFileCallback = null
+        documentPickers.cancelLegacyAudioCallback()
         (view.parent as? android.view.ViewGroup)?.removeView(view)
         view.destroy()
     }
@@ -259,10 +167,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString("galleryFolderKey", pendingFolderKey)
-        outState.putString("galleryFolderName", pendingFolderName)
-        outState.putString("nativeAudioFolderKey", pendingNativeAudioFolderKey)
-        outState.putString("nativeAudioFolderName", pendingNativeAudioFolderName)
+        documentPickers.save(outState)
         super.onSaveInstanceState(outState)
     }
 
@@ -313,20 +218,12 @@ class MainActivity : ComponentActivity() {
 
     fun openNativePicker(folderKey: String?, folderName: String) {
         if (!isTrustedNativePage()) return
-        pendingFolderKey = folderKey
-        pendingFolderName = folderName
-        runCatching { picker.launch(arrayOf("image/*", "video/*")) }.onFailure {
-            Toast.makeText(this, "No se pudo abrir el selector de galería.", Toast.LENGTH_LONG).show()
-        }
+        documentPickers.openNativePicker(folderKey, folderName)
     }
 
     fun openNativeAudioPicker(folderKey: String?, folderName: String) {
         if (!isTrustedNativePage()) return
-        pendingNativeAudioFolderKey = folderKey
-        pendingNativeAudioFolderName = folderName
-        runCatching { nativeAudioPicker.launch(arrayOf("audio/*")) }.onFailure {
-            Toast.makeText(this, "No se pudo abrir el selector de AUDIO.", Toast.LENGTH_LONG).show()
-        }
+        documentPickers.openNativeAudioPicker(folderKey, folderName)
     }
 
     fun cancelNativeAudioUploads() {

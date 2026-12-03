@@ -227,20 +227,21 @@ test('APK 1.1.25 enables the React AUDIO MP3/M4A input only after native capabil
   assert.equal((ui.match(/uploadAudioFile\(file, setProgress, fetch, currentFolderKey\)/g)||[]).length,1);
   assert.match(activity,/override fun onShowFileChooser\(/);
   const chooser=read('android/app/src/main/java/com/havananice/cloud/app/NativeAudioChooserPolicy.kt');
+  const pickers=read('android/app/src/main/java/com/havananice/cloud/app/NativeDocumentPickers.kt');
   assert.match(activity,/NativeAudioChooserPolicy.accepts\(webView.url, fileChooserParams\)/);
   assert.match(chooser,/fileChooserParams\.mode != WebChromeClient\.FileChooserParams\.MODE_OPEN/);
   assert.match(chooser,/fileChooserParams\.isCaptureEnabled/);
   assert.match(chooser,/currentUrl\.host != trustedHost/);
-  assert.match(activity,/audioPicker\.launch\(arrayOf\("audio\/\*"\)\)/);
-  assert.match(activity,/pendingAudioFileCallback = filePathCallback/);
-  assert.match(activity,/pendingAudioFileCallback\?\.onReceiveValue\(null\)/);
-  assert.match(activity,/callback\.onReceiveValue\(safeUri\?\.let \{ arrayOf\(it\) \}\)/);
-  assert.match(activity,/name\.endsWith\("\.mp3", ignoreCase = true\) \|\| name\.endsWith\("\.m4a", ignoreCase = true\)/);
-  assert.match(activity,/uri\?\.takeIf \{ it\.scheme == "content" \}/);
+  assert.match(pickers,/audioPicker\.launch\(arrayOf\("audio\/\*"\)\)/);
+  assert.match(pickers,/pendingAudioFileCallback = filePathCallback/);
+  assert.match(pickers,/pendingAudioFileCallback\?\.onReceiveValue\(null\)/);
+  assert.match(pickers,/callback\.onReceiveValue\(safeUri\?\.let \{ arrayOf\(it\) \}\)/);
+  assert.match(pickers,/name\.endsWith\("\.mp3", ignoreCase = true\) \|\| name\.endsWith\("\.m4a", ignoreCase = true\)/);
+  assert.match(pickers,/uri\?\.takeIf \{ it\.scheme == "content" \}/);
   // Photo/video native queue and its background Worker have not been touched.
-  assert.match(activity,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
-  assert.match(activity,/UploadStore\.enqueueBatch\(/);
-  assert.match(activity,/UploadScheduler\.enqueue\(this\)/);
+  assert.match(pickers,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
+  assert.match(pickers,/UploadStore\.enqueueBatch\(/);
+  assert.match(pickers,/UploadScheduler\.enqueue\(activity\)/);
   assert.doesNotMatch(activity,/\/api\/audio\/upload|\/api\/google\/upload\/chunk/);
 });
 

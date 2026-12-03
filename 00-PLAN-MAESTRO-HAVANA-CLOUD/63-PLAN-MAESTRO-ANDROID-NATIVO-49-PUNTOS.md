@@ -472,3 +472,7 @@ UploadWorker cerrado con QA #996 y APK #116 aprobadas. NativePhotoQueries reúne
 
 ### NativePhotoStore · cierre estructural (3-dic)
 QA #997 aprobada. Se centralizan contaje físico, verificación del cuerpo y recorrido de borrado privado en NativePhotoFiles existente, sin cambiar condiciones, rutas, orden ni resultados. NativePhotoStore conserva propietario único SQLite v9, monitor, comprobación de recibos y cuotas, admisión, transacciones y revocación previa al borrado. 303→291 líneas. Se añade contrato de propiedad y orden. No conviene fragmentar más las operaciones sincronizadas. Pendiente QA, APK y prueba física. Sin cambios de datos o publicación.
+
+
+### MainActivity · selectores de documentos (3-dic)
+NativePhotoStore cerrado con QA #998 y APK #118 aprobadas. NativeDocumentPickers conserva los tres registros ActivityResult en su orden original, estado de carpeta, restauración, permisos URI, validación de audio heredado y cancelación de callback. MainActivity conserva guardas de origen, WebView, ciclo de vida, y llamadas de puente. Sin cambios de proveedor, SQLite, datos o publicación. Auditoría y compilación pendientes.

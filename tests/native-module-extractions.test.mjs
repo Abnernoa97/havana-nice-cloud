@@ -124,3 +124,24 @@ test('photo body helpers remain file-only while store owns clear authorization a
  assert.match(f,/file.canonicalFile.parentFile != root.canonicalFile \|\| !file.delete\(\)/);
  assert.doesNotMatch(f,/SQLiteDatabase|SQLiteOpenHelper|CookieManager|deleteRecursively/);
 });
+
+
+test('document selection preserves Activity registration order, folder state and origin-gated delegation',()=>{
+ const a=read('app/MainActivity.kt'),p=read('app/NativeDocumentPickers.kt');
+ assert.match(a,/NativeDocumentPickers\(this, ::notifyWebStatus\)/);
+ assert.match(a,/documentPickers.restore\(savedInstanceState\)/);
+ assert.match(a,/documentPickers.save\(outState\)/);
+ assert.match(a,/documentPickers.cancelLegacyAudioCallback\(\)/);
+ assert.match(a,/if \(!isTrustedNativePage\(\)\) return\s+documentPickers.openNativePicker\(/);
+ assert.match(a,/if \(!isTrustedNativePage\(\)\) return\s+documentPickers.openNativeAudioPicker\(/);
+ assert.ok(a.indexOf('if (!NativeAudioChooserPolicy.accepts(webView.url, fileChooserParams)) return false')<a.indexOf('documentPickers.chooseLegacyAudio(filePathCallback)'));
+ assert.equal((p.match(/activity.registerForActivityResult\(/g)||[]).length,3);
+ assert.ok(p.indexOf('private val nativeAudioPicker')<p.indexOf('private val audioPicker'));
+ assert.ok(p.indexOf('private val audioPicker')<p.indexOf('private val picker'));
+ assert.match(p,/category = "audio"/);
+ assert.match(p,/uri.scheme == "content"/);
+ assert.match(p,/activity.contentResolver.takePersistableUriPermission/);
+ assert.match(p,/pendingAudioFileCallback\?\.onReceiveValue\(null\)/);
+ assert.doesNotMatch(p,/addJavascriptInterface|evaluateJavascript|CookieManager|NativeUrlPolicy/);
+ assert.doesNotMatch(a,/registerForActivityResult\(|OpenableColumns|takePersistableUriPermission/);
+});

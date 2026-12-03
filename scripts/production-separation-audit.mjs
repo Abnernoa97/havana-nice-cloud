@@ -49,6 +49,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-03: original inventory read-only queries and record values under same owner.
 // 2026-12-03: final original inventory cleanup ownership and formatting only.
 const expected={
+  "android/app/src/main/java/com/havananice/cloud/app/NativeDocumentPickers.kt": "e64aea65eab15bfd2c841eb3bf1b29faa652c265",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRecordValues.kt": "972182572615dbf4fc4f66517bd606708d9d9d37",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueries.kt": "631e252fd6ba4df5cec1e4ce89289b42fe75622f",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleUpload.kt": "9ebadd5dbba44c4664717d89e0fd05d0c186b33d",
@@ -109,7 +110,7 @@ const expected={
   "android/app/proguard-rules.pro": "b005845ea332ca7a30ac7beac3db4f280abefbe0",
   "android/app/src/main/AndroidManifest.xml": "7040d409c9ba2dcb89ae7f588794b352e988137c",
   "android/app/src/main/java/com/havananice/cloud/app/AppConfig.kt": "7628f18b37986943aa475227ce78b231f5885319",
-  "android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt": "742aa9141d41c41c880667b9e61b774d81a38c77",
+  "android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt": "977719cb87c3ad8d09240ec86d000e42fec6fbcc",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeDiagnosticsBridge.kt": "f5a0bc1fa90b7c6ea93bbca8568c3edc59d98c58",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeDownloadBridge.kt": "03c5f477716df721a678323abc1bc2d47719e310",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeMediaBridge.kt": "ddfa0dc710e571731d24d07599b3c28378cf4827",
