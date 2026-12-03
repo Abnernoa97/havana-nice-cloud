@@ -53,7 +53,7 @@ assert.doesNotThrow(()=>noteNativeVideoOpenedOffline('x',broken));
 assert.deepEqual([...readPreviouslyOpenedOfflineVideos({getItem:()=>'{not-json'})],[]);
 
 const main=readFileSync('src/app/App.tsx','utf8');
-const native=readFileSync('android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt','utf8');
+const native=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt','utf8');
 const worker=readFileSync('worker/index.ts','utf8');
 const handler=main.slice(main.indexOf('if (isVideo && window.HavanaNativeMedia?.isAvailable?.()'),
  main.indexOf('const index = visibleMedia.findIndex',main.indexOf('if (isVideo && window.HavanaNativeMedia?.isAvailable?.()')));

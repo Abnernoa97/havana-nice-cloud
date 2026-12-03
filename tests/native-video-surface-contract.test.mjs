@@ -5,8 +5,9 @@ import test from 'node:test';
 // Preserved from the retired Vivo Media3 experimental workflow.
 // Synthetic source contracts: no APK publish, Worker deploy, phone or cloud access.
 const android = readFileSync('android/app/build.gradle', 'utf8');
-const video = readFileSync('android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt', 'utf8');
+const video = readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt', 'utf8');
 const factory = readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoPlayerFactory.kt', 'utf8');
+const layout = readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoLayout.kt', 'utf8');
 const buildScript = readFileSync('android/build-media3-apk.sh', 'utf8');
 const apkWorkflow = readFileSync('.github/workflows/android-apk.yml', 'utf8');
 
@@ -21,7 +22,7 @@ test('Vivo V2333 codec recovery is scoped, bounded and releases its surface', ()
     'player.release()',
     'MediaCodecSelector.PREFER_SOFTWARE',
   ]) {
-    assert((video + factory).includes(guard), 'Vivo Media3 guard missing: ' + guard);
+    assert((video + factory + layout).includes(guard), 'Vivo Media3 guard missing: ' + guard);
   }
 });
 

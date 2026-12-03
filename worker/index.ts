@@ -113,6 +113,8 @@ interface Env {
   DRIME_STORAGE?: DrimeReadService & DrimeMutationService & { getQuota(): Promise<unknown>; testStorage(): Promise<unknown> };
   // Explicit server-side rollout gate. Unset in production until live validation.
   DRIME_WRITE_ENABLED?: string;
+  // Independent, explicit admission gate for newly enqueued Android uploads.
+  DRIME_NATIVE_WRITE_ENABLED?: string;
 }
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
@@ -3208,7 +3210,8 @@ export default {
     }
 
     if (url.pathname === '/api/drime/upload/capability' && request.method === 'GET') {
-      return json({enabled:env.DRIME_WRITE_ENABLED==='1'&&Boolean(env.DRIME_STORAGE)},{headers:{'cache-control':'private, no-store'}});
+      const enabled=env.DRIME_WRITE_ENABLED==='1'&&Boolean(env.DRIME_STORAGE);
+      return json({enabled,nativeEnabled:enabled&&env.DRIME_NATIVE_WRITE_ENABLED==='1'},{headers:{'cache-control':'private, no-store'}});
     }
     if (url.pathname.startsWith('/api/drime/upload/') && request.method === 'POST') {
       const headers={'cache-control':'private, no-store'};
@@ -3219,6 +3222,8 @@ export default {
       if(path==='/api/drime/upload/begin'){
         const spec=await request.json().catch(()=>null) as DrimeUploadSpec|null;
         if(!spec||!validDrimeSpec(spec))return json({error:'invalid_drime_upload'},{status:400,headers});
+        // Native rollout is independent of PWA. Existing journal IDs remain recoverable.
+        if(request.headers.get('x-havana-native-drime')==='1'&&env.DRIME_NATIVE_WRITE_ENABLED!=='1'&&!await store.getDrimeUpload(spec.id))return json({selected:false},{headers});
         const accounts=await store.listStoredGoogleAccounts();
         const best=eligibleDriveUploadAccounts(accounts,spec.size)[0]?.freeBytes??-1;
         const result=await store.beginDrimeUpload(spec,best);

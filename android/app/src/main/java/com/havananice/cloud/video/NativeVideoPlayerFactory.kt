@@ -17,7 +17,7 @@ internal object NativeVideoPlayerFactory {
             android.os.Build.MODEL.equals("V2333", ignoreCase = true) &&
             android.os.Build.VERSION.SDK_INT >= 36
 
-    private fun hasReleasedCodecSurfaceError(error: Throwable): Boolean {
+    fun hasReleasedCodecSurfaceError(error: Throwable): Boolean {
         var cause: Throwable? = error
         var depth = 0
         while (cause != null && depth < 10) {

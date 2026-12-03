@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const root='android/app/src/main/java/com/havananice/cloud/';
 test('native retry is per-file, rotates by retry count and does not discard confirmed Drive ids',()=>{
- const worker=read(root+'UploadWorker.kt'), store=read(root+'UploadStore.kt');
+ const worker=read(root+'uploads/UploadWorker.kt'), store=read(root+'uploads/UploadStore.kt');
  assert.match(worker,/firstOrNull \{ it\.id !in attempted \}/);
  assert.match(worker,/permanent && saved\.remoteId\.isNullOrBlank\(\)/);
  assert.match(worker,/state = if \(skip\) "SKIPPED" else "QUEUED"/);
@@ -13,7 +13,7 @@ test('native retry is per-file, rotates by retry count and does not discard conf
  assert.match(worker,/uploadedBytes = 0L,\s+state = "UPLOADING",\s+error = null/);
  assert.match(worker,/if \(isStopped\) throw CancellationException/);
  assert.match(worker,/committed <= startOffset/);
- assert.match(read(root+'UriChunkRequestBody.kt'),/if \(read <= 0\) throw UploadSourceUnavailable/);
+ assert.match(read(root+'uploads/UriChunkRequestBody.kt'),/if \(read <= 0\) throw UploadSourceUnavailable/);
 });
 test('late native registration into removed destination preserves physical file in logical trash',()=>{
  const worker=read('worker/index.ts');
@@ -28,7 +28,7 @@ test('late native registration into removed destination preserves physical file 
 });
 
 test('live progress is separate from confirmed durable bytes and cancel control is actionable',()=>{
- const worker=read(root+'UploadWorker.kt'), store=read(root+'UploadStore.kt');
+ const worker=read(root+'uploads/UploadWorker.kt'), store=read(root+'uploads/UploadStore.kt');
  const banner=read('src/features/media/NativeUploadBanner.tsx');
  assert.match(worker,/UploadStore\.reportInFlight\(item\.id, absolute\)/);
  assert.match(worker,/committed > startOffset \+ length/);
@@ -40,18 +40,18 @@ test('live progress is separate from confirmed durable bytes and cancel control 
 });
 
 test('adaptive native chunks reconcile ambiguous failures and throttle visual progress',()=>{
- const worker=read(root+'UploadWorker.kt');
+ const worker=read(root+'uploads/UploadWorker.kt');
  assert.match(worker,/UploadTransferPolicy\.initialChunkSize\(item\.retryCount\)/);
  assert.match(worker,/UploadTransferPolicy\.nextLength/);
  assert.match(worker,/UploadTransferPolicy\.afterAcknowledgement/);
  assert.match(worker,/\.callTimeout\(3, TimeUnit\.MINUTES\)/);
  assert.match(worker,/\.retryOnConnectionFailure\(false\)/);
  assert.match(worker,/lastProgressNotification < 500L/);
- assert.match(read(root+'UriChunkRequestBody.kt'),/override fun isOneShot\(\): Boolean = true/);
+ assert.match(read(root+'uploads/UriChunkRequestBody.kt'),/override fun isOneShot\(\): Boolean = true/);
 });
 
 test('AUDIO keeps independent summary, cancellation and durable final-chunk recovery',()=>{
- const store=read(root+'UploadStore.kt'),worker=read(root+'UploadWorker.kt'),item=read(root+'QueueItem.kt');
+ const store=read(root+'uploads/UploadStore.kt'),worker=read(root+'uploads/UploadWorker.kt'),item=read(root+'uploads/QueueItem.kt');
  assert.match(store,/it\.category != category \|\| categoryPending/);
  assert.match(store,/item\.category == category && canCancelPending\(item\)/);
  assert.match(store,/prior\.finalChunkUncertain != updated\.finalChunkUncertain/);
@@ -63,7 +63,7 @@ test('AUDIO keeps independent summary, cancellation and durable final-chunk reco
  assert.match(worker,/!saved\.finalChunkUncertain/);
 });
 test('one notification builder labels AUDIO and gallery without introducing a second worker',()=>{
- const guard=read(root+'UploadNotificationGuard.kt'),worker=read(root+'UploadWorker.kt');
+ const guard=read(root+'uploads/UploadNotificationGuard.kt'),worker=read(root+'uploads/UploadWorker.kt');
  assert.match(guard,/HAVANA CLOUD · AUDIO/);
  assert.match(guard,/HAVANA CLOUD · GALERÍA/);
  assert.match(guard,/HAVANA CLOUD · GALERÍA \+ AUDIO/);
@@ -74,7 +74,7 @@ test('one notification builder labels AUDIO and gallery without introducing a se
 
 
 test('gallery timeout recovery confirms server offset before replay and retains queue receipts across updates',()=>{
- const worker=read(root+'UploadWorker.kt'),store=read(root+'UploadStore.kt');
+ const worker=read(root+'uploads/UploadWorker.kt'),store=read(root+'uploads/UploadStore.kt');
  const recovery=worker.slice(worker.indexOf('} catch (error: IOException)'),worker.indexOf('val file = uploadedFile'));
  assert.match(recovery,/queryResumeStatus\(item, sessionUrl\)/);
  assert.match(recovery,/offset = status\.committedBytes/);
@@ -84,5 +84,5 @@ test('gallery timeout recovery confirms server offset before replay and retains 
  assert.match(store,/prior\.uploadedBytes != updated\.uploadedBytes/);
  assert.match(store,/writeAll\(context, existing, durable = true\)/);
  assert.match(store,/if \(pending\?\.state == "UPLOADING"\) pending\.error/);
- assert.match(read(root+'UploadScheduler.kt'),/BackoffPolicy\.LINEAR, 10L/);
+ assert.match(read(root+'uploads/UploadScheduler.kt'),/BackoffPolicy\.LINEAR, 10L/);
 });

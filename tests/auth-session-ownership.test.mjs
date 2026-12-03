@@ -101,7 +101,7 @@ test('the session watcher and logout keep one owner and no new cache writer',()=
   const native=read('src/features/offline/native-photo-port.ts');
   assert.match(native,/blocked = true;\s*videoRecovered = false;\s*clearSucceeded = false;\s*const version=\+\+epoch;\s*const reply = await send\(\{op:'clear'\}/);
   assert.match(native,/if \(!reply\?\.ok \|\| version!==epoch\) throw Error\('native_photo_clear_failed'\);\s*clearSucceeded=true;/);
-  const nativeMessages=read('android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt');
+  const nativeMessages=read('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt');
   assert.match(nativeMessages,/blocked = true\s*videoRecovered=false\s*clearSucceeded=false\s*generation\+\+/);
   assert.match(nativeMessages,/val recover=blocked && clearSucceeded && !clearing && op=="original-sync"/);
   assert.match(nativeMessages,/NativeOriginalAuthorization\(network,true\)[\s\S]*?\.catalog\(NativeOfflineFiles.Kind.VIDEO,binding\)/);

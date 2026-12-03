@@ -23,7 +23,7 @@ object UploadStore {
     private fun isPending(item: QueueItem) = item.state == "QUEUED" || item.state == "UPLOADING"
 
     private fun canCancelPending(item: QueueItem) =
-        item.state == "QUEUED" && item.remoteId.isNullOrBlank() && item.sessionUrl.isNullOrBlank()
+        item.state == "QUEUED" && item.remoteId.isNullOrBlank() && item.sessionUrl.isNullOrBlank() && item.storageProvider != "drime"
 
     @Synchronized
     fun enqueueBatch(
@@ -63,6 +63,7 @@ object UploadStore {
                 size = metadata.second,
                 mimeType = mime,
                 category = category,
+                storageProvider = if (category == "gallery") "auto" else "google",
                 folderKey = folderKey,
                 folderName = folderName.ifBlank { "RAÍZ" },
             )
@@ -101,7 +102,8 @@ object UploadStore {
         val durable = (
             prior.sessionUrl != updated.sessionUrl || prior.nativeUploadKey != updated.nativeUploadKey ||
             prior.remoteId != updated.remoteId || prior.finalChunkUncertain != updated.finalChunkUncertain ||
-            prior.state != updated.state || prior.uploadedBytes != updated.uploadedBytes)
+            prior.state != updated.state || prior.uploadedBytes != updated.uploadedBytes ||
+            prior.storageProvider != updated.storageProvider || prior.drimeSha256 != updated.drimeSha256)
         writeAll(context, all, durable = durable)
         return true
     }

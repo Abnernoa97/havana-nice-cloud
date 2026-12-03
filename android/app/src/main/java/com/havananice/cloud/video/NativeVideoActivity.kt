@@ -5,9 +5,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.GestureDetector
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -33,7 +31,6 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import java.io.File
 import java.net.HttpURLConnection
@@ -263,7 +260,7 @@ class NativeVideoActivity : ComponentActivity() {
         }
 
         softwareFallbackAttemptedKeys.add(item.key)
-        val surfaceReleased = hasReleasedCodecSurfaceError(error)
+        val surfaceReleased = NativeVideoPlayerFactory.hasReleasedCodecSurfaceError(error)
 
         val retryIndex = player.currentMediaItemIndex
             .takeIf { it in playlistItems.indices }
@@ -409,261 +406,43 @@ class NativeVideoActivity : ComponentActivity() {
         )
     }
     private fun buildPlayerUi() {
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-        }
-
-        posterView = ImageView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }
-
-        root.addView(
-            posterView,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
-        )
-
-        playerView = PlayerView(this).apply {
-            useController = false
-            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-            setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-            setShutterBackgroundColor(Color.TRANSPARENT)
-            setBackgroundColor(Color.TRANSPARENT)
-            player = this@NativeVideoActivity.player
-            keepScreenOn = true
-        }
-
-        root.addView(
-            playerView,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
-        )
-
-        buffering = ProgressBar(this).apply {
-            isIndeterminate = true
-            visibility = View.VISIBLE
-        }
-
-        root.addView(
-            buffering,
-            FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER),
-        )
-
-        seekFeedback = TextView(this).apply {
-            visibility = View.GONE
-            gravity = Gravity.CENTER
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.argb(135, 0, 0, 0))
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-        }
-
-        root.addView(
-            seekFeedback,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER,
-            ),
-        )
-
-        val gestureDetector = GestureDetector(
-            this,
-            object : GestureDetector.SimpleOnGestureListener() {
-                override fun onDown(e: MotionEvent): Boolean = true
-
-                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                    if (controlsVisible) {
-                        setControlsVisible(false)
-                    } else {
-                        showControls(autoHide = player.isPlaying)
-                    }
-                    return true
+        val layout = NativeVideoLayout(this, player,
+            onClose = { finish() },
+            onTogglePlayback = { togglePlayback() },
+            onTap = {
+                if (controlsVisible) setControlsVisible(false)
+                else showControls(autoHide = player.isPlaying)
+            },
+            onSeekBy = { seekBy(it) },
+            onSwipe = { changeVideo(it) },
+            onScrub = { progress ->
+                if (::player.isInitialized && player.duration > 0) {
+                    currentTime.text = formatTime(player.duration * progress / 1000L)
                 }
-
-                override fun onDoubleTap(e: MotionEvent): Boolean {
-                    val width = playerView.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-                    val delta = if (e.x < width / 2f) -10_000L else 10_000L
-                    seekBy(delta)
-                    return true
-                }
-
-                override fun onFling(
-                    e1: MotionEvent?,
-                    e2: MotionEvent,
-                    velocityX: Float,
-                    velocityY: Float,
-                ): Boolean {
-                    if (e1 == null) return false
-
-                    val deltaX = e2.x - e1.x
-                    val deltaY = e2.y - e1.y
-
-                    if (
-                        kotlin.math.abs(deltaX) < dp(70) ||
-                        kotlin.math.abs(deltaX) < kotlin.math.abs(deltaY) * 1.2f ||
-                        kotlin.math.abs(velocityX) < 350f
-                    ) {
-                        return false
-                    }
-
-                    return if (deltaX < 0) {
-                        changeVideo(1)
-                    } else {
-                        changeVideo(-1)
-                    }
+            },
+            onScrubStart = { userSeeking = true; handler.removeCallbacks(hideControls) },
+            onScrubStop = { progress ->
+                if (::player.isInitialized) {
+                    val duration = player.duration
+                    if (duration > 0 && progress != null) player.seekTo(duration * progress / 1000L)
+                    userSeeking = false
+                    if (player.isPlaying) scheduleControlsHide()
                 }
             },
         )
-
-        playerView.setOnTouchListener { _, event ->
-            gestureDetector.onTouchEvent(event)
-            true
-        }
-
-        topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            setBackgroundColor(Color.argb(92, 0, 0, 0))
-        }
-
-        val close = TextView(this).apply {
-            text = "×"
-            textSize = 30f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setOnClickListener { finish() }
-        }
-
-        titleView = TextView(this).apply {
-            text = "VIDEO"
-            maxLines = 1
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-        }
-
-        counterView = TextView(this).apply {
-            textSize = 9f
-            setTextColor(Color.argb(190, 255, 255, 255))
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-        }
-
-        topBar.addView(close, LinearLayout.LayoutParams(dp(44), dp(44)))
-        topBar.addView(
-            titleView,
-            LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-                marginStart = dp(4)
-                marginEnd = dp(4)
-            },
-        )
-        topBar.addView(counterView, LinearLayout.LayoutParams(dp(52), dp(44)))
-
-        root.addView(
-            topBar,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(60),
-                Gravity.TOP,
-            ),
-        )
-
-        playIndicator = TextView(this).apply {
-            text = "Ⅱ"
-            textSize = 27f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(25, 21, 17))
-            setBackgroundColor(Color.argb(216, 246, 240, 232))
-            alpha = 0.96f
-            setOnClickListener { togglePlayback() }
-        }
-
-        root.addView(
-            playIndicator,
-            FrameLayout.LayoutParams(dp(62), dp(62), Gravity.CENTER),
-        )
-
-        timeline = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundColor(Color.argb(110, 0, 0, 0))
-        }
-
-        currentTime = timeText()
-        durationTime = timeText()
-
-        seekBar = SeekBar(this).apply {
-            max = 1000
-            progress = 0
-            secondaryProgress = 0
-            setPadding(0, 0, 0, 0)
-
-            setOnSeekBarChangeListener(
-                object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(
-                        seekBar: SeekBar?,
-                        progress: Int,
-                        fromUser: Boolean,
-                    ) {
-                        if (!fromUser || !::player.isInitialized) return
-                        val duration = player.duration
-                        if (duration > 0) {
-                            currentTime.text = formatTime(duration * progress / 1000L)
-                        }
-                    }
-
-                    override fun onStartTrackingTouch(seekBar: SeekBar?) {
-                        userSeeking = true
-                        handler.removeCallbacks(hideControls)
-                    }
-
-                    override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                        if (!::player.isInitialized) return
-
-                        val duration = player.duration
-                        if (duration > 0 && seekBar != null) {
-                            player.seekTo(duration * seekBar.progress / 1000L)
-                        }
-
-                        userSeeking = false
-                        if (player.isPlaying) scheduleControlsHide()
-                    }
-                },
-            )
-        }
-
-        timeline.addView(currentTime, LinearLayout.LayoutParams(dp(46), dp(32)))
-        timeline.addView(
-            seekBar,
-            LinearLayout.LayoutParams(0, dp(38), 1f).apply {
-                marginStart = dp(6)
-                marginEnd = dp(6)
-            },
-        )
-        timeline.addView(durationTime, LinearLayout.LayoutParams(dp(46), dp(32)))
-
-        root.addView(
-            timeline,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(58),
-                Gravity.BOTTOM,
-            ).apply {
-                leftMargin = dp(8)
-                rightMargin = dp(8)
-                bottomMargin = dp(10)
-            },
-        )
-
+        val root = layout.build()
+        posterView = layout.posterView
+        playerView = layout.playerView
+        buffering = layout.buffering
+        seekFeedback = layout.seekFeedback
+        topBar = layout.topBar
+        titleView = layout.titleView
+        counterView = layout.counterView
+        playIndicator = layout.playIndicator
+        timeline = layout.timeline
+        currentTime = layout.currentTime
+        durationTime = layout.durationTime
+        seekBar = layout.seekBar
         setContentView(root)
     }
 
@@ -910,13 +689,6 @@ class NativeVideoActivity : ComponentActivity() {
         )
 
         setContentView(root)
-    }
-
-    private fun timeText() = TextView(this).apply {
-        textSize = 10f
-        setTextColor(Color.WHITE)
-        gravity = Gravity.CENTER
-        includeFontPadding = false
     }
 
     private fun enterImmersiveMode() {

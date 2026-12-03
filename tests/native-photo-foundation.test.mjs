@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const root='android/app/src/main/java/com/havananice/cloud/';
 const read=p=>readFileSync(new URL('../'+root+p,import.meta.url),'utf8');
 test('native photo foundation has one private inventory and verified file commit boundary',()=>{
- const store=read('NativePhotoStore.kt'),files=read('NativePhotoFiles.kt'),common=read('NativeOfflineFiles.kt');
+ const store=read('photos/NativePhotoStore.kt'),files=read('photos/NativePhotoFiles.kt'),common=read('offline/NativeOfflineFiles.kt');
  assert.match(store,/SQLiteOpenHelper/);
  assert.match(store,/context\.applicationContext\.filesDir/);
  assert.match(store,/id=\? AND account_id=\? AND media_key=\? AND revision=\? AND kind=\?/);
@@ -21,9 +21,9 @@ test('native photo foundation has one private inventory and verified file commit
  assert.match(common,/check\(read > 0 && read\.toLong\(\) <= remaining\)/);
  assert.match(common,/check\(shouldContinue\(\) && !final\.exists\(\) && temp\.renameTo\(final\)\)/);
  assert.doesNotMatch(store,/DROP TABLE|deleteRecursively|clearCache\(|clearHistory\(/);
- assert.doesNotMatch(read('MainActivity.kt'),/NativePhotoStore|NativePhotoFiles/);
- assert.match(read('NativePhotoMessages.kt'),/WebViewCompat\.addWebMessageListener/);
- assert.match(read('NativePhotoMessages.kt'),/!isMainFrame/);
+ assert.doesNotMatch(read('app/MainActivity.kt'),/NativePhotoStore|NativePhotoFiles/);
+ assert.match(read('photos/NativePhotoMessages.kt'),/WebViewCompat\.addWebMessageListener/);
+ assert.match(read('photos/NativePhotoMessages.kt'),/!isMainFrame/);
  assert.match(files,/MAX_BRIDGE_BYTES = 1024L \* 1024/);
- assert.match(read('NativePhotoMessages.kt'),/NativePhotoFiles\.MAX_BRIDGE_BYTES/);
+ assert.match(read('photos/NativePhotoMessages.kt'),/NativePhotoFiles\.MAX_BRIDGE_BYTES/);
 });

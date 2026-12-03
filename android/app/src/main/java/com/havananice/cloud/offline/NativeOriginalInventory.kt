@@ -11,7 +11,7 @@ import java.util.UUID
  * a trusted native caller; a lease is capacity, not authentication.
  */
 internal class NativeOriginalInventory(private val owner: NativePhotoStore, filesDir: File) {
-    private val root = File(filesDir, "hn_native_original_copies_v1")
+    private val originalPaths = NativeOriginalFilePaths(filesDir)
     private data class Active(val lease: Lease) { @Volatile var cancelled = false }
     private var active: Active? = null
     @Volatile var playbackEpoch = 0L
@@ -38,42 +38,25 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
     }
     data class Saved(val id: String, val name: String, val bytes: Long, val expires: Long)
     data class Playback(val media: NativeOriginalMedia, val file: File, val expires: Long, val binding: String, val epoch: Long, val bodyBytes:Long)
-    private fun kindName(kind: NativeOfflineFiles.Kind): String {
-        require(kind != NativeOfflineFiles.Kind.PHOTO)
-        return kind.extension
-    }
-    private fun directory(kind: NativeOfflineFiles.Kind) = File(root, kindName(kind))
-    private fun resolve(kind: NativeOfflineFiles.Kind, name: String): File? {
-        if (!name.matches(Regex("[a-f0-9-]{36}\\." + kindName(kind)))) return null
-        val dir = directory(kind)
-        val file = File(dir, name)
-        return file.takeIf { !java.nio.file.Files.isSymbolicLink(it.toPath()) &&
-            it.canonicalFile.parentFile == dir.canonicalFile }
-    }
     private fun policy(db: SQLiteDatabase, kind: NativeOfflineFiles.Kind): Pair<Long, Int> =
         db.query("original_policy", arrayOf("max_bytes","retention_hours"), "kind=?",
-            arrayOf(kindName(kind)), null, null, null).use {
+            arrayOf(originalPaths.kindName(kind)), null, null, null).use {
             check(it.moveToFirst())
             val bytes = it.getLong(0); val hours = it.getInt(1)
             check(NativeOriginalPolicy.validQuota(bytes) && NativeOriginalPolicy.validHours(hours))
             bytes to hours
         }
-    private fun used(kind: NativeOfflineFiles.Kind): Long? {
-        val dir = directory(kind)
-        if (!dir.exists()) return 0L
-        return dir.listFiles()?.filter { it.isFile }?.sumOf { it.length() }
-    }
     private fun pruneLeases(db: SQLiteDatabase, now: Long) {
         active?.let { if (now >= it.lease.deadline) it.cancelled = true }
         db.delete("original_leases", "deadline<=?", arrayOf(now.toString()))
     }
     private fun live(db: SQLiteDatabase, lease: Lease): Boolean =
         db.query("original_leases", arrayOf("id"), "id=? AND ticket=? AND kind=? AND bytes=? AND deadline=?",
-            arrayOf(lease.media.storageId(), lease.ticket, kindName(lease.media.kind),
+            arrayOf(lease.media.storageId(), lease.ticket, originalPaths.kindName(lease.media.kind),
                 lease.body.bytes.toString(), lease.deadline.toString()), null, null, null).use { it.moveToFirst() }
     private fun reserved(db: SQLiteDatabase, kind: NativeOfflineFiles.Kind? = null): Long {
         val result = db.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM original_leases" +
-            if (kind == null) "" else " WHERE kind=?", kind?.let { arrayOf(kindName(it)) }).use {
+            if (kind == null) "" else " WHERE kind=?", kind?.let { arrayOf(originalPaths.kindName(it)) }).use {
             check(it.moveToFirst()); it.getLong(0)
         }
         // A revoked in-flight writer remains capacity-counted until its IO ends.
@@ -90,7 +73,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         val db = owner.writableDatabase
         pruneLeases(db, System.currentTimeMillis())
         val (quota, hours) = policy(db, kind)
-        Usage(quota, checkNotNull(used(kind)), reserved(db, kind), hours)
+        Usage(quota, checkNotNull(originalPaths.used(kind)), reserved(db, kind), hours)
     }
     fun configure(kind: NativeOfflineFiles.Kind, quota: Long, hours: Int) = synchronized(owner) {
         require(NativeOriginalPolicy.validQuota(quota) && NativeOriginalPolicy.validHours(hours))
@@ -100,10 +83,10 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         try {
             check(db.update("original_policy", ContentValues().apply {
                 put("max_bytes", quota); put("retention_hours", hours)
-            }, "kind=?", arrayOf(kindName(kind))) == 1)
+            }, "kind=?", arrayOf(originalPaths.kindName(kind))) == 1)
             if (quota < prior.first) {
                 active?.takeIf { it.lease.media.kind == kind }?.cancelled = true
-                db.delete("original_leases", "kind=?", arrayOf(kindName(kind)))
+                db.delete("original_leases", "kind=?", arrayOf(originalPaths.kindName(kind)))
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
@@ -112,7 +95,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         db.query("original_copies", arrayOf("file_name","sha256","bytes","expires_at","session_binding","mime","source_sha256",
                 "primary_mime","primary_bytes","primary_sha256"),
             "id=? AND kind=? AND account_id=? AND media_key=? AND remote_id=? AND revision=?",
-            arrayOf(media.storageId(), kindName(media.kind), media.accountId, media.mediaKey,
+            arrayOf(media.storageId(), originalPaths.kindName(media.kind), media.accountId, media.mediaKey,
                 media.remoteId, media.revision), null, null, null).use {
             if (it.moveToFirst()) Receipt(it.getString(0),it.getString(1),it.getLong(2),it.getLong(3),it.getString(4),
                 Body(it.getString(5),it.getLong(2),if(it.isNull(6)) null else it.getString(6),!it.isNull(7)),
@@ -129,7 +112,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         for ((id, kind, name) in expired) {
             if (db.delete("original_copies","id=? AND expires_at<=?",arrayOf(id,now.toString())) == 1) {
                 val type = if (kind == "video") NativeOfflineFiles.Kind.VIDEO else NativeOfflineFiles.Kind.AUDIO
-                runCatching { resolve(type,name)?.delete() }
+                runCatching { originalPaths.resolve(type,name)?.delete() }
             }
         }
     }
@@ -149,7 +132,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         }
         var removed = 0
         for (kind in listOf(NativeOfflineFiles.Kind.VIDEO,NativeOfflineFiles.Kind.AUDIO)) {
-            val dir = directory(kind)
+            val dir = originalPaths.directory(kind)
             for (file in dir.listFiles().orEmpty()) {
                 if (removed >= 32) return
                 if (!NativeOriginalPolicy.reclaimable(file.name,kind,referenced,file.lastModified(),now)) continue
@@ -190,19 +173,19 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
             if (db.delete("original_copies","id=? AND session_binding=? AND file_name=? AND verified_at=?",
                     arrayOf(row.id,row.binding,row.fileName,row.verifiedAt.toString())) == 1) {
                 playbackEpoch++
-                runCatching { resolve(row.kind,row.fileName)?.delete() }
+                runCatching { originalPaths.resolve(row.kind,row.fileName)?.delete() }
             }
         }
     }
     private fun fits(db: SQLiteDatabase, media: NativeOriginalMedia, credit: Long,body:Body=Body.original(media)): Boolean {
         if (!body.validFor(media)) return false
-        val dir = directory(media.kind)
+        val dir = originalPaths.directory(media.kind)
         if (!dir.isDirectory && !dir.mkdirs()) return false
         val own = reserved(db, media.kind)
         val all = reserved(db)
         if (credit > own || own > all) return false
         val (quota, _) = policy(db, media.kind)
-        return NativeOriginalPolicy.fits(used(media.kind) ?: return false, own - credit,
+        return NativeOriginalPolicy.fits(originalPaths.used(media.kind) ?: return false, own - credit,
             body.bytes, quota, dir.usableSpace, all - own + owner.photoReservedForOriginals())
     }
     /** Verify a saved body outside the owner monitor, then recheck receipt. */
@@ -213,7 +196,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
             receipt(db,media)
         } ?: return false
         if (saved.binding != binding || saved.expires <= System.currentTimeMillis() || !saved.matches(media)) return false
-        val file = resolve(media.kind,saved.name) ?: return false
+        val file = originalPaths.resolve(media.kind,saved.name) ?: return false
         if (!NativeOfflineFiles.verify(file,saved.bytes,saved.sha,saved.bytes)) return false
         return synchronized(owner) {
             saved.expires > System.currentTimeMillis() && receipt(owner.readableDatabase,media) == saved
@@ -231,7 +214,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         }
         val healthy = observed?.let { saved ->
             saved.expires > System.currentTimeMillis() && saved.matches(media) &&
-                resolve(media.kind,saved.name)?.let {
+                originalPaths.resolve(media.kind,saved.name)?.let {
                     NativeOfflineFiles.verify(it,saved.bytes,saved.sha,saved.bytes)
                 } == true
         } == true
@@ -242,7 +225,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         pruneLeases(db,System.currentTimeMillis())
         val existing = db.query("original_leases",arrayOf("ticket","deadline"),
             "id=? AND kind=? AND bytes=?",
-            arrayOf(media.storageId(),kindName(media.kind),body.bytes.toString()),
+            arrayOf(media.storageId(),originalPaths.kindName(media.kind),body.bytes.toString()),
             null,null,null).use {
             if (it.moveToFirst()) Lease(media,it.getString(0),it.getLong(1),body) else null
         }
@@ -261,7 +244,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         val lease = Lease(media, UUID.randomUUID().toString(), now + NativeOriginalPolicy.LEASE_MS,body)
         val values = ContentValues().apply {
             put("id", media.storageId()); put("ticket", lease.ticket)
-            put("kind", kindName(media.kind)); put("bytes", body.bytes); put("deadline", lease.deadline)
+            put("kind", originalPaths.kindName(media.kind)); put("bytes", body.bytes); put("deadline", lease.deadline)
         }
         if (db.insertWithOnConflict("original_leases", null, values, SQLiteDatabase.CONFLICT_IGNORE) == -1L)
             null else lease
@@ -292,7 +275,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         var retain = false
         try {
             if (!valid()) return false
-            val verified = NativeOfflineFiles.writeVerified(directory(media.kind), source, body.bytes,
+            val verified = NativeOfflineFiles.writeVerified(originalPaths.directory(media.kind), source, body.bytes,
                 body.sha, body.bytes, media.kind, ::valid) ?: return false
             copy = verified
             if (!valid() || !revalidate()) return false
@@ -304,7 +287,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
                 val now = System.currentTimeMillis()
                 val (_, hours) = policy(db, media.kind)
                 val values = ContentValues().apply {
-                    put("id", media.storageId()); put("kind", kindName(media.kind))
+                    put("id", media.storageId()); put("kind", originalPaths.kindName(media.kind))
                     put("account_id", media.accountId); put("media_key", media.mediaKey)
                     put("remote_id", media.remoteId); put("revision", media.revision)
                     put("mime", body.mime); put("bytes", body.bytes)
@@ -328,7 +311,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
                         arrayOf(media.storageId(),lease.ticket)) == 1)
                     db.setTransactionSuccessful()
                 } finally { db.endTransaction() }
-                prior?.let { resolve(media.kind,it.name)?.delete() }
+                prior?.let { originalPaths.resolve(media.kind,it.name)?.delete() }
                 true
             }
         } catch (_: Exception) { return false }
@@ -348,7 +331,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         val saved = receipt(owner.readableDatabase,media) ?: return@synchronized "missing"
         if (saved.expires <= System.currentTimeMillis() || !saved.matches(media))
             return@synchronized "missing"
-        val file = resolve(media.kind,saved.name)
+        val file = originalPaths.resolve(media.kind,saved.name)
         if (file?.isFile != true || file.length() != saved.bytes) return@synchronized "missing"
         if (saved.binding == binding) "saved" else "recoverable"
     }
@@ -365,7 +348,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         } ?: return false
         if (saved.binding == binding || saved.expires <= System.currentTimeMillis() ||
             !saved.matches(media) || (saved.body.sha != null && saved.sha != saved.body.sha)) return false
-        val file = resolve(media.kind,saved.name) ?: return false
+        val file = originalPaths.resolve(media.kind,saved.name) ?: return false
         if (!NativeOfflineFiles.verify(file,saved.bytes,saved.sha,saved.bytes) || !revalidate()) return false
         return synchronized(owner) {
             val db = owner.writableDatabase
@@ -388,12 +371,12 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         val now = System.currentTimeMillis()
         pruneCopies(db,now)
         db.query("original_copies",arrayOf("id","display_name","bytes","expires_at","file_name"),
-            "kind=? AND session_binding=? AND expires_at>?",arrayOf(kindName(kind),binding,now.toString()),
+            "kind=? AND session_binding=? AND expires_at>?",arrayOf(originalPaths.kindName(kind),binding,now.toString()),
             null,null,"verified_at DESC","200").use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
                     val bytes = cursor.getLong(2)
-                    val file = resolve(kind,cursor.getString(4))
+                    val file = originalPaths.resolve(kind,cursor.getString(4))
                     if (file?.isFile == true && file.length() == bytes)
                         add(Saved(cursor.getString(0),cursor.getString(1),bytes,cursor.getLong(3)))
                 }
@@ -427,7 +410,7 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
                     if(compressed) { if(it.isNull(13)) null else it.getString(13) }
                     else if (it.isNull(8)) null else it.getString(8),false) ?: return null
                 if (media.storageId() != id) return null
-                val file = resolve(kind,it.getString(9)) ?: return null
+                val file = originalPaths.resolve(kind,it.getString(9)) ?: return null
                 Playback(media,file,it.getLong(10),binding,playbackEpoch,it.getLong(7))
             }
         }
@@ -494,10 +477,10 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         } finally { db.endTransaction() }
         var ok = true
         for (kind in listOf(NativeOfflineFiles.Kind.VIDEO,NativeOfflineFiles.Kind.AUDIO)) {
-            val dir = directory(kind)
+            val dir = originalPaths.directory(kind)
             val files = dir.listFiles() ?: if (!dir.exists()) continue else { ok = false; continue }
             for (file in files) {
-                val valid = resolve(kind,file.name) ?: continue
+                val valid = originalPaths.resolve(kind,file.name) ?: continue
                 if (!valid.delete()) ok = false
             }
         }

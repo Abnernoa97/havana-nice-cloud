@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const root='android/app/src/main/java/com/havananice/cloud/';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('native photo repair uses one durable queue, non-destructive upgrade, and bounded Wi-Fi work',()=>{
- const store=read(root+'NativePhotoStore.kt'),worker=read(root+'NativePhotoRepairWorker.kt'),network=read(root+'NativeOfflineNetwork.kt');
+ const store=read(root+'photos/NativePhotoStore.kt'),worker=read(root+'photos/NativePhotoRepairWorker.kt'),network=read(root+'offline/NativeOfflineNetwork.kt');
  assert.match(store,/if \(oldVersion == 1\) createRepairQueue\(db\)/);
  assert.match(store,/require\(oldVersion in 1\.\.8 && newVersion == 9\)/);
  assert.match(store,/createRepairPolicy\(db\)/);
@@ -29,7 +29,7 @@ test('native photo repair uses one durable queue, non-destructive upgrade, and b
  assert.match(worker,/ExistingWorkPolicy\.APPEND_OR_REPLACE else ExistingWorkPolicy\.KEEP/);
 });
 test('download revalidates authorized catalog and revision before a bounded native commit',()=>{
- const worker=read(root+'NativePhotoRepairWorker.kt');
+ const worker=read(root+'photos/NativePhotoRepairWorker.kt');
  assert.match(worker,/AppConfig\.BASE_URL\+"\/api\/bootstrap"/);
  assert.match(worker,/header\("If-None-Match",catalog\.etag\)/);
  assert.match(worker,/job\.identity !in initial\.identities/);
@@ -42,7 +42,7 @@ test('download revalidates authorized catalog and revision before a bounded nati
  assert.doesNotMatch(worker,/\/content|\/api\/audio|drive\.google|SharedPreferences/);
 });
 test('web calls repair only for opted-in authenticated missing existing body; old APKs are unaffected',()=>{
- const cache=read('src/features/offline/cache.ts'),port=read('src/features/offline/native-photo-port.ts'),activity=read(root+'MainActivity.kt'),messages=read(root+'NativePhotoMessages.kt');
+ const cache=read('src/features/offline/cache.ts'),port=read('src/features/offline/native-photo-port.ts'),activity=read(root+'app/MainActivity.kt'),messages=read(root+'photos/NativePhotoMessages.kt');
  assert.match(cache,/receipt\.bytes, access\.mode === 'authenticated', settings\.autoWifi === true/);
  assert.match(port,/supportsNativePhotoRepair\?\.\(\) === true/);
  assert.match(port,/!web && authenticated && autoWifi && supportsRepair\(\) && !blocked/);
@@ -54,7 +54,7 @@ test('web calls repair only for opted-in authenticated missing existing body; ol
 });
 
 test('storage pressure reclaims only aged, unreferenced pilot files after inventory read',()=>{
- const store=read(root+'NativePhotoStore.kt'),files=read(root+'NativePhotoFiles.kt');
+ const store=read(root+'photos/NativePhotoStore.kt'),files=read(root+'photos/NativePhotoFiles.kt');
  assert.match(store,/if \(fits\(\)\) return true/);
  assert.match(store,/readableDatabase\.query\("photo_copies", arrayOf\("file_name"\)/);
  assert.match(store,/NativePhotoFiles\.reclaimOrphans\(root, referenced, System\.currentTimeMillis\(\)\)/);
@@ -64,7 +64,7 @@ test('storage pressure reclaims only aged, unreferenced pilot files after invent
 });
 
 test('Wi-Fi disable is durable and invalidates outstanding repair tickets atomically',()=>{
- const store=read(root+'NativePhotoStore.kt'),messages=read(root+'NativePhotoMessages.kt');
+ const store=read(root+'photos/NativePhotoStore.kt'),messages=read(root+'photos/NativePhotoMessages.kt');
  assert.match(store,/CREATE TABLE photo_repair_policy/);
  const setting=store.slice(store.indexOf('fun setRepairsEnabled'),store.indexOf('private data class Receipt'));
  assert.ok(setting.indexOf('db.beginTransaction()')<setting.indexOf('db.update("photo_repair_policy"'));
@@ -77,7 +77,7 @@ test('Wi-Fi disable is durable and invalidates outstanding repair tickets atomic
 });
 
 test('one store reserves capacity for pending repair tickets and credits only the active ticket',()=>{
- const store=read(root+'NativePhotoStore.kt'),files=read(root+'NativePhotoFiles.kt');
+ const store=read(root+'photos/NativePhotoStore.kt'),files=read(root+'photos/NativePhotoFiles.kt');
  assert.match(store,/SELECT COALESCE\(SUM\(bytes\),0\) FROM photo_repairs/);
  assert.match(store,/repair\.bytes != bytes \|\| !hasRepair\(repair\)/);
  assert.match(store,/reserved - \(repair\?\.bytes \?: 0L\)/);
@@ -87,7 +87,7 @@ test('one store reserves capacity for pending repair tickets and credits only th
 });
 
 test('network repair preserves the previous verified digest and identity even when its body is lost',()=>{
- const store=read(root+'NativePhotoStore.kt');
+ const store=read(root+'photos/NativePhotoStore.kt');
  assert.match(store,/repair\.identity != identity \|\| repair\.bytes != bytes \|\| !hasRepair\(repair\)/);
  const guard='if (prior != null && (prior.sha != sha || prior.bytes != bytes || prior.mime != mime)) return false';
  assert.ok(store.includes(guard));
@@ -95,7 +95,7 @@ test('network repair preserves the previous verified digest and identity even wh
 });
 
 test('verified web import satisfies only its own repair reservation in the receipt transaction',()=>{
- const store=read(root+'NativePhotoStore.kt');
+ const store=read(root+'photos/NativePhotoStore.kt');
  assert.match(store,/val reservation = repair \?: matchingRepair\(identity, bytes\)/);
  assert.match(store,/if \(matches && reservation != null\) discardRepair\(reservation\)/);
  assert.match(store,/if \(!canFit\(bytes, reservation\)\) return false/);
@@ -108,7 +108,7 @@ test('verified web import satisfies only its own repair reservation in the recei
 });
 
 test('abandoned reservations expire independently of verified photo retention',()=>{
- const store=read(root+'NativePhotoStore.kt');
+ const store=read(root+'photos/NativePhotoStore.kt');
  assert.match(store,/REPAIR_TICKET_MAX_AGE_MS = 24L \* 60 \* 60 \* 1000/);
  const prune=store.slice(store.indexOf('private fun pruneExpiredRepairs'),store.indexOf('private fun matchingRepair'));
  assert.match(prune,/db\.delete\("photo_repairs", "created_at <= \?", arrayOf\(\(now - REPAIR_TICKET_MAX_AGE_MS\)\.toString\(\)\)\)/);
@@ -121,7 +121,7 @@ test('abandoned reservations expire independently of verified photo retention',(
 });
 
 test('repair admission and worker share exact identity and integrity preflight',()=>{
- const store=read(root+'NativePhotoStore.kt'),worker=read(root+'NativePhotoRepairWorker.kt');
+ const store=read(root+'photos/NativePhotoStore.kt'),worker=read(root+'photos/NativePhotoRepairWorker.kt');
  const preflight=store.slice(store.indexOf('fun needsRepair'),store.indexOf('fun importVerified'));
  assert.match(preflight,/val saved = receipt\(identity\) \?: return true/);
  assert.match(preflight,/saved\.bytes != bytes \|\| !NativePhotoFiles\.validMetadata/);
@@ -134,7 +134,7 @@ test('repair admission and worker share exact identity and integrity preflight',
 });
 
 test('native photo quota is independently persisted, bounded and never evicts verified bodies',()=>{
- const store=read(root+'NativePhotoStore.kt'),files=read(root+'NativePhotoFiles.kt'),messages=read(root+'NativePhotoMessages.kt');
+ const store=read(root+'photos/NativePhotoStore.kt'),files=read(root+'photos/NativePhotoFiles.kt'),messages=read(root+'photos/NativePhotoMessages.kt');
  assert.match(store,/ALTER TABLE photo_repair_policy ADD COLUMN max_photo_bytes/);
  assert.match(store,/if \(oldVersion <= 2\) createRepairPolicy\(db\)/);
  assert.match(store,/addPhotoQuota\(db\)/);
@@ -154,7 +154,7 @@ test('native photo quota is independently persisted, bounded and never evicts ve
 });
 
 test('native usage snapshot and capacity gate share physical and reserved counters',()=>{
- const store=read(root+'NativePhotoStore.kt'),messages=read(root+'NativePhotoMessages.kt');
+ const store=read(root+'photos/NativePhotoStore.kt'),messages=read(root+'photos/NativePhotoMessages.kt');
  assert.match(store,/fun physicalBytes\(\): Long\?/);
  assert.match(store,/return PhotoUsage\(photoQuota\(db\), checkNotNull\(physicalBytes\(\)\), reservedBytes\(\)\)/);
  assert.match(store,/val reserved = reservedBytes\(\)/);
@@ -168,7 +168,7 @@ test('native usage snapshot and capacity gate share physical and reserved counte
 });
 
 test('original receipts extend the existing database without weakening photo rules',()=>{
- const store=read(root+'NativePhotoStore.kt'),policy=read(root+'NativeOriginalMedia.kt');
+ const store=read(root+'photos/NativePhotoStore.kt'),policy=read(root+'offline/NativeOriginalMedia.kt');
  assert.match(store,/DB_NAME, null, 8\)/);
  assert.match(store,/if \(oldVersion <= 3\) addPhotoQuota\(db\)/);
  const schema=store.slice(store.indexOf('private fun createOriginalInventory'),store.indexOf('override fun onUpgrade'));
@@ -184,7 +184,7 @@ test('original receipts extend the existing database without weakening photo rul
 });
 
 test('original inventory shares SQLite owner, reservations and verified commit boundary',()=>{
- const store=read(root+'NativePhotoStore.kt'),original=read(root+'NativeOriginalInventory.kt');
+ const store=read(root+'photos/NativePhotoStore.kt'),original=read(root+'offline/NativeOriginalInventory.kt');
  assert.match(store,/val originals = NativeOriginalInventory\(this,/);
  assert.match(store,/NativeOriginalInventory\.migrate\(db\)/);
  assert.match(store,/if \(oldVersion <= 4\) createOriginalInventory\(db\)/);
@@ -201,8 +201,8 @@ test('original inventory shares SQLite owner, reservations and verified commit b
 });
 
 test('selected originals are authenticated using the shared Wi-Fi transport and exact catalog identity',()=>{
- const worker=read(root+'NativeOriginalDownloadWorker.kt'),network=read(root+'NativeOfflineNetwork.kt'),auth=read(root+'NativeOriginalAuthorization.kt'),
- messages=read(root+'NativePhotoMessages.kt'),inventory=read(root+'NativeOriginalInventory.kt');
+ const worker=read(root+'offline/NativeOriginalDownloadWorker.kt'),network=read(root+'offline/NativeOfflineNetwork.kt'),auth=read(root+'offline/NativeOriginalAuthorization.kt'),
+ messages=read(root+'photos/NativePhotoMessages.kt'),inventory=read(root+'offline/NativeOriginalInventory.kt');
  assert.match(network,/followRedirects\(false\)\.followSslRedirects\(false\)/);
  assert.match(network,/require\(NativeUrlPolicy\.isCloudOrigin\(url\)\)/);
  assert.match(auth,/"\/api\/audio" else "\/api\/bootstrap"/);
@@ -225,8 +225,8 @@ test('selected originals are authenticated using the shared Wi-Fi transport and 
 });
 
 test('original jobs cannot be revived after cancellation and share the existing profile dispatcher',()=>{
- const store=read(root+'NativePhotoStore.kt'),inventory=read(root+'NativeOriginalInventory.kt'),
- worker=read(root+'NativeOriginalDownloadWorker.kt'),messages=read(root+'NativePhotoMessages.kt');
+ const store=read(root+'photos/NativePhotoStore.kt'),inventory=read(root+'offline/NativeOriginalInventory.kt'),
+ worker=read(root+'offline/NativeOriginalDownloadWorker.kt'),messages=read(root+'photos/NativePhotoMessages.kt');
  assert.match(store,/if \(oldVersion <= 5\) NativeOriginalInventory\.migrate\(db\)/);
  assert.match(store,/NativeOriginalInventory\.migrateGuard\(db\)/);
  assert.match(inventory,/CREATE TABLE original_guard/);
@@ -248,9 +248,9 @@ test('original jobs cannot be revived after cancellation and share the existing 
 });
 
 test('selected original playback is session-bound and never exposes a private file path to WebView',()=>{
- const inventory=read(root+'NativeOriginalInventory.kt'),play=read(root+'NativeOriginalPlayback.kt'),
- activity=read(root+'NativeVideoActivity.kt'),messages=read(root+'NativePhotoMessages.kt'),
- store=read(root+'NativePhotoStore.kt'),auth=read(root+'NativeOriginalAuthorization.kt');
+ const inventory=read(root+'offline/NativeOriginalInventory.kt'),play=read(root+'offline/NativeOriginalPlayback.kt'),
+ activity=read(root+'video/NativeVideoActivity.kt'),messages=read(root+'photos/NativePhotoMessages.kt'),
+ store=read(root+'photos/NativePhotoStore.kt'),auth=read(root+'offline/NativeOriginalAuthorization.kt');
  assert.match(store,/NativeOriginalInventory\.migratePlayback\(db\)/);
  assert.match(inventory,/ALTER TABLE original_copies ADD COLUMN session_binding/);
  assert.match(inventory,/id=\? AND session_binding=\? AND expires_at>\?/);
@@ -276,9 +276,9 @@ test('selected original playback is session-bound and never exposes a private fi
 });
 
 test('original maintenance revokes only a committed snapshot after definitive catalog evidence',()=>{
- const inventory=read(root+'NativeOriginalInventory.kt'),maintenance=read(root+'NativeOriginalMaintenanceWorker.kt'),
- auth=read(root+'NativeOriginalAuthorization.kt'),policy=read(root+'NativeOriginalPolicy.kt'),
- main=read(root+'MainActivity.kt'),download=read(root+'NativeOriginalDownloadWorker.kt');
+ const inventory=read(root+'offline/NativeOriginalInventory.kt'),maintenance=read(root+'offline/NativeOriginalMaintenanceWorker.kt'),
+ auth=read(root+'offline/NativeOriginalAuthorization.kt'),policy=read(root+'offline/NativeOriginalPolicy.kt'),
+ main=read(root+'app/MainActivity.kt'),download=read(root+'offline/NativeOriginalDownloadWorker.kt');
  assert.match(inventory,/if \(active == null\) reclaimOriginalOrphans\(db,now\)/);
  assert.match(inventory,/id=\? AND session_binding=\? AND file_name=\? AND verified_at=\?/);
  assert.match(inventory,/NativeOriginalPolicy\.reclaimable/);
@@ -297,7 +297,7 @@ test('original maintenance revokes only a committed snapshot after definitive ca
 });
 
 test('same-size corruption can be repaired without replacing a healthy current-session body',()=>{
- const inventory=read(root+'NativeOriginalInventory.kt');
+ const inventory=read(root+'offline/NativeOriginalInventory.kt');
  const body=inventory.slice(inventory.indexOf('fun reserveOrRecover'),inventory.indexOf('fun cancel(lease:'));
  assert.match(body,/NativeOfflineFiles\.verify\(it,saved\.bytes,saved\.sha,saved\.bytes\)/);
  assert.match(body,/receipt\(db,media\) != observed/);
@@ -310,7 +310,7 @@ test('same-size corruption can be repaired without replacing a healthy current-s
 // strings exist. Android SQLiteOpenHelper lifecycle still needs a device test.
 test('real SQLite migration preserves photo inventory and enforces original policy from versions 1 through 8',async()=>{
  const {DatabaseSync}=await import('node:sqlite');
- const store=read(root+'NativePhotoStore.kt'),original=read(root+'NativeOriginalInventory.kt');
+ const store=read(root+'photos/NativePhotoStore.kt'),original=read(root+'offline/NativeOriginalInventory.kt');
  const section=(source,start,end)=>{
    const a=source.indexOf(start),b=end?source.indexOf(end,a+start.length):source.length;
    assert.ok(a>=0&&b>a,'migration section '+start);
@@ -372,7 +372,7 @@ test('real SQLite migration preserves photo inventory and enforces original poli
 });
 
 test('optional reconnect observer never accesses Activity context during construction',()=>{
- const main=read(root+'MainActivity.kt'),maintenance=read(root+'NativeOriginalMaintenanceWorker.kt');
+ const main=read(root+'app/MainActivity.kt'),maintenance=read(root+'offline/NativeOriginalMaintenanceWorker.kt');
  const before=main.slice(0,main.indexOf('override fun onCreate('));
  assert.match(before,/private var originalReconnect: NativeOriginalReconnect\? = null/);
  assert.doesNotMatch(before,/NativeOriginalReconnect\s*\(/);
@@ -383,8 +383,8 @@ test('optional reconnect observer never accesses Activity context during constru
 });
 
 test('original catalog uses native identity and recovers authorized intact local bytes without redownload',()=>{
- const inventory=read(root+'NativeOriginalInventory.kt'),worker=read(root+'NativeOriginalDownloadWorker.kt'),
- messages=read(root+'NativePhotoMessages.kt'),panel=read('src/features/offline/NativeOriginalPanel.tsx'),
+ const inventory=read(root+'offline/NativeOriginalInventory.kt'),worker=read(root+'offline/NativeOriginalDownloadWorker.kt'),
+ messages=read(root+'photos/NativePhotoMessages.kt'),panel=read('src/features/offline/NativeOriginalPanel.tsx'),
  port=read('src/features/offline/native-photo-port.ts');
  assert.match(inventory,/fun inspect\(media: NativeOriginalMedia, binding: String\)/);
  assert.match(inventory,/if \(saved.binding == binding\) "saved" else "recoverable"/);
@@ -403,8 +403,8 @@ test('original catalog uses native identity and recovers authorized intact local
 });
 
 test('single primary receipt reserves and verifies actual compressed body bytes',()=>{
- const inv=read(root+'NativeOriginalInventory.kt'),worker=read(root+'NativeOriginalDownloadWorker.kt'),
- play=read(root+'NativeOriginalPlayback.kt');
+ const inv=read(root+'offline/NativeOriginalInventory.kt'),worker=read(root+'offline/NativeOriginalDownloadWorker.kt'),
+ play=read(root+'offline/NativeOriginalPlayback.kt');
  assert.match(inv,/put\("id", media.storageId\(\)\)/);
  assert.match(inv,/put\("mime", body.mime\); put\("bytes", body.bytes\)/);
  assert.match(inv,/put\("primary_mime",media.mime\); put\("primary_bytes",media.bytes\)/);
@@ -419,7 +419,7 @@ test('single primary receipt reserves and verifies actual compressed body bytes'
 
 test('gallery opens exact native offline receipt before legacy OPFS fallback, never a second player after uncertain launch',()=>{
  const app=read('src/app/App.tsx'),port=read('src/features/offline/native-photo-port.ts'),
- messages=read(root+'NativePhotoMessages.kt'),bridge=read(root+'NativeUploadBridge.kt');
+ messages=read(root+'photos/NativePhotoMessages.kt'),bridge=read(root+'bridges/NativeUploadBridge.kt');
  assert.match(bridge,/supportsNativeCompressedOffline\(\): Boolean = activity.isTrustedNativePage\(\)/);
  const gallery=app.slice(app.indexOf('async function openGalleryMedia'),app.indexOf('if (publicPage)'));
  assert.match(gallery,/isVideo && noConnectionForVideo && offlinePrefs\?\.enabled/);
@@ -432,9 +432,9 @@ test('gallery opens exact native offline receipt before legacy OPFS fallback, ne
 });
 
 test('Smart Offline Sync uses existing serial native transfer owner, even if photos were already prepared',()=>{
- const worker=read(root+'NativeOriginalDownloadWorker.kt'),auth=read(root+'NativeOriginalAuthorization.kt'),
- resolver=read(root+'NativeCompressedVideo.kt'),flow=read('src/features/offline/runPhotoSync.ts'),
- app=read('src/app/App.tsx'),messages=read(root+'NativePhotoMessages.kt');
+ const worker=read(root+'offline/NativeOriginalDownloadWorker.kt'),auth=read(root+'offline/NativeOriginalAuthorization.kt'),
+ resolver=read(root+'offline/NativeCompressedVideo.kt'),flow=read('src/features/offline/runPhotoSync.ts'),
+ app=read('src/app/App.tsx'),messages=read(root+'photos/NativePhotoMessages.kt');
  assert.match(auth,/catalogMedia\(kind,binding\).mapValues \{ it.value\?\.storageId\(\) \}/);
  assert.match(worker,/inputData.getBoolean\("videoSync",false\)/);
  assert.match(worker,/resolver.candidates\(primary,binding\)/);
@@ -450,7 +450,7 @@ test('Smart Offline Sync uses existing serial native transfer owner, even if pho
 });
 
 test('video batch resumes from verified receipts and pause targets only the exact existing native job',()=>{
- const worker=read(root+'NativeOriginalDownloadWorker.kt'),messages=read(root+'NativePhotoMessages.kt'),
+ const worker=read(root+'offline/NativeOriginalDownloadWorker.kt'),messages=read(root+'photos/NativePhotoMessages.kt'),
  port=read('src/features/offline/native-photo-port.ts'),app=read('src/app/App.tsx');
  assert.match(worker,/if\(active!=null\) return if\(selection==null && VIDEO_SYNC_TAG in active.tags\)/);
  assert.match(worker,/if\(selection==null\) builder.addTag\(VIDEO_SYNC_TAG\)/);
@@ -469,7 +469,7 @@ test('video batch resumes from verified receipts and pause targets only the exac
 });
 
 test('compressed library retains valid copies and only expires the exact failed playback receipt',()=>{
- const inv=read(root+'NativeOriginalInventory.kt');
+ const inv=read(root+'offline/NativeOriginalInventory.kt');
  assert.match(inv,/put\("expires_at", if\(body.compressed\) 253402300799999L else NativeOriginalPolicy.expiresAt\(now, hours\)\)/);
  const failed=inv.slice(inv.indexOf('if (!hasVerifiedCopy(candidate.media,binding))'),inv.indexOf('candidate.takeIf'));
  assert.match(failed,/saved.body.compressed && saved.name==candidate.file.name/);
@@ -480,8 +480,8 @@ test('compressed library retains valid copies and only expires the exact failed 
 });
 
 test('video sync recovers after confirmed clear with fresh native authorization, without reopening the photo barrier',()=>{
- const messages=read(root+'NativePhotoMessages.kt'),port=read('src/features/offline/native-photo-port.ts'),
- flow=read('src/features/offline/runPhotoSync.ts'),app=read('src/app/App.tsx'),bridge=read(root+'NativeUploadBridge.kt');
+ const messages=read(root+'photos/NativePhotoMessages.kt'),port=read('src/features/offline/native-photo-port.ts'),
+ flow=read('src/features/offline/runPhotoSync.ts'),app=read('src/app/App.tsx'),bridge=read(root+'bridges/NativeUploadBridge.kt');
  assert.match(messages,/val recover=blocked && clearSucceeded && !clearing && op=="original-sync"/);
  assert.match(messages,/NativeOriginalAuthorization\(network,true\)[\s\S]*?\.catalog\(NativeOfflineFiles.Kind.VIDEO,binding\)/);
  assert.match(messages,/if\(recover && result.optBoolean\("ok"\)\) videoRecovered=true/);

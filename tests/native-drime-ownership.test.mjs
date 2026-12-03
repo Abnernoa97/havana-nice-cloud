@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+const root='android/app/src/main/java/com/havananice/cloud/';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+test('native modules have physical homes and original JVM component identities',()=>{
+ const dirs=readdirSync(new URL('../'+root,import.meta.url),{withFileTypes:true});
+ assert.equal(dirs.filter(x=>x.isFile()&&x.name.endsWith('.kt')).length,0);
+ for(const dir of ['app','video','offline','photos','uploads','bridges','security','diagnostics','providers'])assert.ok(dirs.some(x=>x.isDirectory()&&x.name===dir));
+ const files=readdirSync(new URL('../'+root,import.meta.url),{recursive:true}).filter(x=>typeof x==='string'&&x.endsWith('.kt'));
+ assert.equal(new Set(files.map(x=>x.split('/').at(-1))).size,files.length);
+ for(const file of files)assert.match(read(root+file),/^package com\.havananice\.cloud\s/m);
+});
+test('Drime native is isolated, gated and uses the same durable journal protocol',()=>{
+ const worker=read('worker/index.ts'),queue=read(root+'uploads/QueueItem.kt'),store=read(root+'uploads/UploadStore.kt'),native=read(root+'uploads/UploadWorker.kt'),provider=read(root+'providers/drime/NativeDrimeUpload.kt'),api=read(root+'providers/drime/NativeDrimeApi.kt'),source=read(root+'providers/drime/NativeDrimeSource.kt');
+ assert.match(worker,/nativeEnabled:enabled&&env\.DRIME_NATIVE_WRITE_ENABLED==='1'/);
+ assert.match(worker,/request\.headers\.get\('x-havana-native-drime'\)==='1'&&env\.DRIME_NATIVE_WRITE_ENABLED!=='1'&&!await store\.getDrimeUpload\(spec\.id\)/);
+ assert.match(queue,/json\.optString\("storageProvider", "google"\)/);
+ assert.match(store,/prior\.storageProvider != updated\.storageProvider \|\| prior\.drimeSha256 != updated\.drimeSha256/);
+ assert.match(store,/item\.storageProvider != "drime"/);
+ assert.ok(native.indexOf('drime.upload(item, cookie')<native.indexOf('google.registerMedia(item, cookie)'));
+ assert.ok(provider.indexOf('persist(item)')<provider.indexOf('api.post("begin"'));
+ assert.match(provider,/api\.post\("status", key\)/);
+ assert.match(provider,/NativeDrimePolicy\.validReceipt/);
+ assert.match(api,/override fun isOneShot\(\) = true/);
+ assert.match(api,/header\("x-havana-native-drime", "1"\)/);
+ assert.match(source,/MessageDigest\.getInstance\("SHA-256"\)/);
+ assert.doesNotMatch(api,/DRIME_API_TOKEN|googleapis\.com/);
+ assert.doesNotMatch(read(root+'providers/google/GoogleDriveUploadApi.kt'),/\/api\/drime\//);
+});

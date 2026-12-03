@@ -22,7 +22,7 @@ assert.match(describeWebVideoError(null,0,0),/no identificado/);
 
 const web=readFileSync('src/app/App.tsx','utf8');
 const carousel=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
-const native=readFileSync('android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt','utf8');
+const native=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt','utf8');
 const serviceWorker=readFileSync('public/sw.js','utf8');
 const worker=readFileSync('worker/index.ts','utf8');
 
@@ -41,6 +41,6 @@ assert(carousel.includes('onPlaying={() => { if (isActive) onVideoPlaying(item);
 assert(web.includes("isIncidentVideo(item) && window.HavanaNativeMedia?.isAvailable?.()"),'only diagnosed video shows probe');
 assert(worker.includes('const mediaContentMatch = url.pathname.match(/^\\/api\\/media\\/([^/]+)\\/content$/);'),
   'existing Google Drive original content endpoint is unchanged');
-assert(native.includes('private fun buildPlayer('),'Android Media3 untouched');
+assert(native.includes('NativeVideoPlayerFactory.buildPlayer(this, mediaSourceFactory,'),'Android Media3 remains native');
 assert(serviceWorker.includes('Never cache /api/auth, /api/bootstrap, originals or video streams.'));
 console.log('PASS: isolated original-video web playback diagnostic, no native APK replacement, no Drive original changes.');

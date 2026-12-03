@@ -28,6 +28,9 @@ data class QueueItem(
     val category: String = "gallery",
     val nativeUploadKey: String? = null,
     val finalChunkUncertain: Boolean = false,
+    // Legacy queue items always remain Google; only newly enqueued gallery items are auto.
+    val storageProvider: String = "google",
+    val drimeSha256: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -55,6 +58,8 @@ data class QueueItem(
         put("category", category)
         put("nativeUploadKey", nativeUploadKey)
         put("finalChunkUncertain", finalChunkUncertain)
+        put("storageProvider", storageProvider)
+        put("drimeSha256", drimeSha256)
     }
 
     companion object {
@@ -83,6 +88,15 @@ data class QueueItem(
             retryCount = json.optInt("retryCount", 0).coerceAtLeast(0),
             category = if (json.optString("category") == "audio") "audio" else "gallery",
             nativeUploadKey = json.optString("nativeUploadKey").takeIf { it.isNotBlank() && it != "null" },
+            storageProvider = when (json.optString("storageProvider", "google")) {
+                "drime" -> "drime"
+                "auto" -> if (json.optString("category") != "audio" &&
+                    json.optString("sessionUrl").let { it.isBlank() || it == "null" } &&
+                    json.optString("accountId").let { it.isBlank() || it == "null" } &&
+                    json.optString("remoteId").let { it.isBlank() || it == "null" }) "auto" else "google"
+                else -> "google"
+            },
+            drimeSha256 = json.optString("drimeSha256").takeIf { it.matches(Regex("[a-f0-9]{64}")) },
             // A legacy AUDIO session may have lost its final response before upgrade.
             finalChunkUncertain = json.optBoolean("finalChunkUncertain",
                 json.optString("category") == "audio" && json.optString("sessionUrl").let { it.isNotBlank() && it != "null" }),

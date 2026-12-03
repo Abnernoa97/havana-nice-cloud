@@ -65,7 +65,7 @@ test('the existing gallery and secondary OPFS retain their exact routing',()=>{
   assert.match(app,/inputRef\.current\?\.click\(\)/);
   assert.match(app,/uploadAudioFile\(file, setProgress, fetch, currentFolderKey\)/);
   assert.match(app,/fetchAudioLibrary\(\)/);
-  const android=read('android/app/src/main/java/com/havananice/cloud/MainActivity.kt');
+  const android=read('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt');
   assert.match(android,/picker\.launch\(arrayOf\("image\/\*", "video\/\*"\)\)/);
 });
 
