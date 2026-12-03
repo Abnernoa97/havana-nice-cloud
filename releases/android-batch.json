@@ -2,10 +2,10 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.31",
-  "versionCode": 33,
-  "buildRun": 47198308995,
-  "qualityRun": 47200444078,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.31-debug",
-  "notes": "Approved native organization and Drime candidate. Build #106, QA #984; identical native sources; Worker 856b9522 active, all 9 bindings preserved. Drime native admission still gated off pending release verification and controlled device test. Preserve 1.1.30. No reset or reinstall."
+  "version": "1.1.32",
+  "versionCode": 34,
+  "buildRun": 47227320593,
+  "qualityRun": 47227320624,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.32-debug",
+  "notes": "Native maintenance batch: build #126 and QA #1007 successful at identical commit 3f913cd; original signer verified. Preserve 1.1.31. No reset, uninstall or storage migration. No Worker or PWA deployment; Drime native admission unchanged. Physical tests pending."
 }
