@@ -10,7 +10,7 @@ class NativeMediaBridge(
 
     @JavascriptInterface
     fun openVideos(payload: String) {
-        activity.runOnUiThread {
+        activity.runForTrustedNativePage {
             activity.openNativeVideoViewer(payload)
         }
     }

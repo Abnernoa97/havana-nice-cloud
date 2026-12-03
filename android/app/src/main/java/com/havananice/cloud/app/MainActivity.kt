@@ -23,11 +23,26 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var photoMessages: NativePhotoMessages? = null
     @Volatile private var trustedPage = false
+    @Volatile private var nativePageGeneration = 0L
     private var rendererAvailable = false
     private var lastRendererRecovery = -60_001L
     private var originalReconnect: NativeOriginalReconnect? = null
 
     fun isTrustedNativePage(): Boolean = trustedPage
+
+    /** Capture trust before crossing threads and reject work from a previous page. */
+    internal fun runForTrustedNativePage(action: () -> Unit) {
+        val generation = nativePageGeneration
+        if (!isTrustedNativePage()) return
+        runOnUiThread {
+            if (isTrustedNativePage() && nativePageGeneration == generation) action()
+        }
+    }
+
+    private fun invalidateNativePage() {
+        trustedPage = false
+        nativePageGeneration++
+    }
     private val documentPickers = NativeDocumentPickers(this, ::notifyWebStatus)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,7 +76,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun createCloudWebView() {
-        trustedPage = false
+        invalidateNativePage()
         rendererAvailable = false
         photoMessages = NativePhotoMessages(this)
         webView = WebView(this).apply {
@@ -86,7 +101,7 @@ class MainActivity : ComponentActivity() {
                     // Keep Google's existing account authorization flow and its cookies.
                     // Privileged bridge calls are disabled while outside the Cloud origin.
                     if (NativeUrlPolicy.isGoogleAuthorization(url)) {
-                        trustedPage = false
+                        invalidateNativePage()
                         return false
                     }
                     if (request.hasGesture() && NativeUrlPolicy.isExternalHttps(url)) {
@@ -97,6 +112,7 @@ class MainActivity : ComponentActivity() {
 
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     if (view === webView) {
+                        invalidateNativePage()
                         photoMessages?.invalidatePage()
                         trustedPage = NativeUrlPolicy.isCloudOrigin(url.orEmpty())
                     }
@@ -137,9 +153,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun disposeWebView(view: WebView) {
+        invalidateNativePage()
         photoMessages?.close()
         photoMessages = null
-        trustedPage = false
         rendererAvailable = false
         documentPickers.cancelLegacyAudioCallback()
         (view.parent as? android.view.ViewGroup)?.removeView(view)

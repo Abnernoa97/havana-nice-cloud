@@ -49,3 +49,19 @@ test('legacy audio chooser and authenticated poster use canonical origin and pos
  assert.match(p,/connectTimeout = 10_000/);
  assert.match(p,/readTimeout = 15_000/);
 });
+
+
+test('legacy queued native actions cannot cross a WebView navigation or renderer replacement',()=>{
+ const a=read('app/MainActivity.kt'),u=read('bridges/NativeUploadBridge.kt'),m=read('bridges/NativeMediaBridge.kt');
+ assert.match(a,/@Volatile private var nativePageGeneration = 0L/);
+ assert.match(a,/val generation = nativePageGeneration\s+if \(!isTrustedNativePage\(\)\) return\s+runOnUiThread \{\s+if \(isTrustedNativePage\(\) && nativePageGeneration == generation\) action\(\)/);
+ assert.match(a,/private fun invalidateNativePage\(\) \{\s+trustedPage = false\s+nativePageGeneration\+\+/);
+ assert.match(a,/private fun createCloudWebView\(\) \{\s+invalidateNativePage\(\)/);
+ assert.match(a,/if \(NativeUrlPolicy.isGoogleAuthorization\(url\)\) \{\s+invalidateNativePage\(\)/);
+ assert.match(a,/if \(view === webView\) \{\s+invalidateNativePage\(\)\s+photoMessages\?\.invalidatePage\(\)/);
+ assert.match(a,/private fun disposeWebView\(view: WebView\) \{\s+invalidateNativePage\(\)/);
+ assert.equal((u.match(/activity.runForTrustedNativePage \{/g)||[]).length,4);
+ assert.equal((m.match(/activity.runForTrustedNativePage \{/g)||[]).length,1);
+ assert.doesNotMatch(u+m,/activity.runOnUiThread/);
+ assert.match(a,/if \(!isTrustedNativePage\(\) \|\| !NativeUrlPolicy.isValidVideoPlaylist\(payload\)\) return/);
+});

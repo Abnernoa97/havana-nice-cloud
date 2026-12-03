@@ -27,19 +27,19 @@ class NativeUploadBridge(
 
     @JavascriptInterface
     fun pickAudioFiles(folderKey: String, folderName: String) {
-        activity.runOnUiThread {
+        activity.runForTrustedNativePage {
             activity.openNativeAudioPicker(folderKey.takeIf { it.isNotBlank() }, folderName.ifBlank { "AUDIO" })
         }
     }
 
     @JavascriptInterface
     fun cancelAudioPending() {
-        activity.runOnUiThread { activity.cancelNativeAudioUploads() }
+        activity.runForTrustedNativePage { activity.cancelNativeAudioUploads() }
     }
 
     @JavascriptInterface
     fun pickFiles(folderKey: String, folderName: String) {
-        activity.runOnUiThread {
+        activity.runForTrustedNativePage {
             activity.openNativePicker(
                 folderKey.takeIf { it.isNotBlank() },
                 folderName.ifBlank { "RAÍZ" },
@@ -55,6 +55,6 @@ class NativeUploadBridge(
 
     @JavascriptInterface
     fun cancelAll() {
-        activity.runOnUiThread { activity.cancelNativeUploads() }
+        activity.runForTrustedNativePage { activity.cancelNativeUploads() }
     }
 }
