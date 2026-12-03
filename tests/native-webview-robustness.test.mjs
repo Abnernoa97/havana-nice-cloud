@@ -23,7 +23,7 @@ test('privileged bridges check the top-level origin and use bounded native media
  assert.match(policy,/uri\.rawUserInfo == null/);
  assert.match(read('bridges/NativeDownloadBridge.kt'),/NativeUrlPolicy\.mediaUrl\(rawUrl, allowAudio = true, downloadOnly = true\)/);
  assert.match(read('bridges/NativeUploadBridge.kt'),/if \(activity\.isTrustedNativePage\(\)\) UploadStore\.status/);
- assert.match(read('bridges/NativeDiagnosticsBridge.kt'),/if \(!context\.isTrustedNativePage\(\)\) return false/);
+ assert.match(read('bridges/NativeDiagnosticsBridge.kt'),/val generation = context.trustedNativePageGeneration\(\) \?: return false/);
 });
 
 
@@ -64,4 +64,20 @@ test('legacy queued native actions cannot cross a WebView navigation or renderer
  assert.equal((m.match(/activity.runForTrustedNativePage \{/g)||[]).length,1);
  assert.doesNotMatch(u+m,/activity.runOnUiThread/);
  assert.match(a,/if \(!isTrustedNativePage\(\) \|\| !NativeUrlPolicy.isValidVideoPlaylist\(payload\)\) return/);
+});
+
+
+test('synchronous download and diagnostics bridges revalidate the same trusted navigation generation',()=>{
+ const a=read('app/MainActivity.kt'),d=read('bridges/NativeDownloadBridge.kt'),v=read('bridges/NativeDiagnosticsBridge.kt');
+ assert.match(a,/internal fun trustedNativePageGeneration\(\): Long\? \{\s+val generation = nativePageGeneration\s+return generation.takeIf \{ isCurrentNativePage\(it\) \}/);
+ assert.match(a,/internal fun isCurrentNativePage\(generation: Long\): Boolean =\s+isTrustedNativePage\(\) && nativePageGeneration == generation/);
+ assert.match(d,/val generation = context.trustedNativePageGeneration\(\) \?: return 0/);
+ assert.match(d,/for \(index in 0 until items.length\(\)\) \{\s+if \(!context.isCurrentNativePage\(generation\)\) break/);
+ assert.match(d,/if \(!context.isCurrentNativePage\(generation\)\) break\s+runCatching \{\s+manager.enqueue\(request\)/);
+ assert.match(d,/return queued/);
+ assert.match(v,/fun getReport\(\): String \{\s+val generation = context.trustedNativePageGeneration\(\) \?: return ""/);
+ assert.match(v,/return report.takeIf \{ context.isCurrentNativePage\(generation\) \}.orEmpty\(\)/);
+ assert.match(v,/if \(context.isCurrentNativePage\(generation\)\) VideoDiagnostics.clearReport\(context\)/);
+ assert.match(v,/if \(!context.isCurrentNativePage\(generation\)\) return false\s+clipboard.setPrimaryClip/);
+ assert.doesNotMatch(d+v,/runOnUiThread|CountDownLatch|\.await\(/);
 });

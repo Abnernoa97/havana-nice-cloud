@@ -30,6 +30,15 @@ class MainActivity : ComponentActivity() {
 
     fun isTrustedNativePage(): Boolean = trustedPage
 
+    /** Snapshot for synchronous legacy bridges without blocking the WebView thread. */
+    internal fun trustedNativePageGeneration(): Long? {
+        val generation = nativePageGeneration
+        return generation.takeIf { isCurrentNativePage(it) }
+    }
+
+    internal fun isCurrentNativePage(generation: Long): Boolean =
+        isTrustedNativePage() && nativePageGeneration == generation
+
     /** Capture trust before crossing threads and reject work from a previous page. */
     internal fun runForTrustedNativePage(action: () -> Unit) {
         val generation = nativePageGeneration

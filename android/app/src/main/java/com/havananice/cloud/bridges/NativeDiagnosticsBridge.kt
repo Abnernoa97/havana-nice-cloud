@@ -12,21 +12,27 @@ class NativeDiagnosticsBridge(
     fun isAvailable(): Boolean = context.isTrustedNativePage()
 
     @JavascriptInterface
-    fun getReport(): String = if (context.isTrustedNativePage()) VideoDiagnostics.getReport(context) else ""
+    fun getReport(): String {
+        val generation = context.trustedNativePageGeneration() ?: return ""
+        val report = VideoDiagnostics.getReport(context)
+        return report.takeIf { context.isCurrentNativePage(generation) }.orEmpty()
+    }
 
     @JavascriptInterface
     fun clearReport() {
-        if (context.isTrustedNativePage()) VideoDiagnostics.clearReport(context)
+        val generation = context.trustedNativePageGeneration() ?: return
+        if (context.isCurrentNativePage(generation)) VideoDiagnostics.clearReport(context)
     }
 
     @JavascriptInterface
     fun copyReport(): Boolean {
-        if (!context.isTrustedNativePage()) return false
+        val generation = context.trustedNativePageGeneration() ?: return false
         val report = VideoDiagnostics.getReport(context)
         if (report.isBlank()) return false
 
         return runCatching {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            if (!context.isCurrentNativePage(generation)) return false
             clipboard.setPrimaryClip(
                 ClipData.newPlainText("HAVANA NICE CLOUD video diagnostic", report),
             )

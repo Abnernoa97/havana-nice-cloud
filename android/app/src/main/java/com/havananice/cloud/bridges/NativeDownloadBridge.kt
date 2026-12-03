@@ -16,13 +16,14 @@ class NativeDownloadBridge(
 
     @JavascriptInterface
     fun downloadItems(payload: String): Int {
-        if (!context.isTrustedNativePage()) return 0
+        val generation = context.trustedNativePageGeneration() ?: return 0
         val root = runCatching { JSONObject(payload) }.getOrNull() ?: return 0
         val items = root.optJSONArray("items") ?: return 0
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         var queued = 0
 
         for (index in 0 until items.length()) {
+            if (!context.isCurrentNativePage(generation)) break
             val item = items.optJSONObject(index) ?: continue
             val rawUrl = item.optString("url").trim()
             val rawName = item.optString("name").trim()
@@ -56,6 +57,8 @@ class NativeDownloadBridge(
             }
             request.addRequestHeader("User-Agent", "HAVANA NICE CLOUD Android")
 
+            // Do not enqueue additional files after navigation invalidates this batch.
+            if (!context.isCurrentNativePage(generation)) break
             runCatching {
                 manager.enqueue(request)
             }.onSuccess {
