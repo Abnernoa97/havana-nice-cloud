@@ -409,3 +409,6 @@ APK #104 1.1.30 aprobada (sin publicar). QA #979 falló únicamente en gzip JS i
 
 ### Perfil compacto · QA #980
 Única regresión reportada: test de arquitectura esperaba la expresión de toggle anterior; los botones ahora llaman explícitamente true/false. Se actualiza la prueba para exigir ambas acciones, desactivación solo en Más opciones, bloqueo durante sincronización y confirmación destructiva en App. No se toca la implementación, ni el límite gzip, ni se omite la auditoría. Nueva QA pendiente.
+
+### Distribución Android 1.1.30 (3-dic, 14:15 México)
+QA #981 aprobada. Producción PWA 0420fa62 desplegada y verificada al 100%, anterior d1dee31d conservada como rollback, nueve bindings sin drift. APK #104 firmada y validada, mismo código Android que main actual. Autorización del propietario para distribución; manifiesto explícito 1.1.30 (32) apunta a build #104 y QA #981. Publicador debe verificar paquete, certificado, versión y checksum; conservar APK previa 1.1.29. Pendiente confirmación del flujo de release, prueba física del lote importante y sincronización entre dos teléfonos. No migración a Drime nativo.

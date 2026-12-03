@@ -2,10 +2,10 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.29",
-  "versionCode": 31,
-  "buildRun": 46489037615,
-  "qualityRun": 46489037816,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.29-debug",
-  "notes": "I-1 frozen physical review. Build 102, QA 929, identical signer and Worker 980 deployed; Worker 962 rollback. Preserve previous 1.1.28. No more development until device feedback. Video sync from TV Sony; gallery playback offline; photo preparation preserved; UI cleanup deferred."
+  "version": "1.1.30",
+  "versionCode": 32,
+  "buildRun": 47189776202,
+  "qualityRun": 47192869819,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.30-debug",
+  "notes": "Owner authorized Android distribution on 3 Dec. Build #104 verified original signer; QA #981 success; native source unchanged since build; PWA version 0420fa62 active with nine original bindings preserved. Preserve 1.1.29 as previous; do not uninstall or clear data. Physical verification of active upload recovery and cross-device catalog pending."
 }
