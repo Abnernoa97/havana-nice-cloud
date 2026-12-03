@@ -82,8 +82,10 @@ export class DrimeTransport {
     const target=new URL(url);
     requireValue(!target.searchParams.has('uploadId')&&!target.searchParams.has('partNumber'),'invalid_signed_url');
     const r=await this.fetcher(url,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(12000)});
+    return this.readBoundedThumbnailResponse(r,1024*1024);
+  }
+  async readBoundedThumbnailResponse(r,limit,expectedSize,expectedHash) {
     const mime=(r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
-    const limit=1024*1024;
     const length=r.headers.get('content-length');
     if(r.status!==200||!r.body||!/^image\/(?:jpeg|png|webp|avif|gif)$/.test(mime)||
       (length!==null&&(!/^\d+$/.test(length)||Number(length)>limit||Number(length)===0))){
@@ -101,10 +103,27 @@ export class DrimeTransport {
         chunks.push(value);
       }
     }finally{await reader.cancel().catch(()=>{});}
-    if(!total||(length!==null&&Number(length)!==total))return new Response(null,{status:502});
+    if(!total||(length!==null&&Number(length)!==total)||(expectedSize!==undefined&&expectedSize!==total))return new Response(null,{status:502});
     const bytes=new Uint8Array(total);let offset=0;
     for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+    if(expectedHash!==undefined){
+      if(mime!=='image/jpeg'||bytes.length<4||bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)return new Response(null,{status:502});
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+      if(digest!==expectedHash)return new Response(null,{status:502});
+    }
     return new Response(bytes,{headers:{'content-type':mime,'content-length':String(total)}});
+  }
+  // A self-generated JPEG thumbnail may be stored as a distinct private Drime
+  // entry, linked by the original's immutable remote ID. This is read-only;
+  // admission and deletion must be coordinated durably before enabling writes.
+  async readStoredThumbnail(original,thumbnail) {
+    requireValue(original&&typeof original.remoteId==='string'&&/^[1-9][0-9]*$/.test(original.remoteId)&&Number.isSafeInteger(Number(original.remoteId)),'invalid_catalog_identity');
+    requireValue(thumbnail&&thumbnail.remoteId!==original.remoteId&&thumbnail.remoteHash!==original.remoteHash&&integer(thumbnail.size)&&thumbnail.size<=128*1024&&typeof thumbnail.sha256==='string'&&/^[a-f0-9]{64}$/.test(thumbnail.sha256),'invalid_thumbnail_identity');
+    const parent=await this.verifyCatalogEntry(original);
+    requireValue(parent.public===false||parent.public===0,'private_entry_unverified');
+    const entry=await this.verifyCatalogEntry(thumbnail);
+    requireValue((entry.public===false||entry.public===0)&&entry.name==='HAVANA-DRIME-THUMB-'+original.remoteId+'.jpg'&&entry.mime==='image/jpeg'&&entry.type==='image','thumbnail_identity_mismatch');
+    return this.readBoundedThumbnailResponse(await this.download(thumbnail.remoteHash),128*1024,thumbnail.size,thumbnail.sha256);
   }
   async confirmEntryAbsent(identity) {
     try{await this.verifyCatalogEntry(identity);return {deleted:false};}

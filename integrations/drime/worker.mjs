@@ -132,6 +132,15 @@ export default class DrimeStorage extends WorkerEntrypoint {
     }
   }
 
+  // Internal read capability, not routed from the public app until the
+  // durable sidecar lifecycle is implemented.
+  async readStoredThumbnail(original,thumbnail) {
+    const token=this.env.DRIME_API_TOKEN?.trim();
+    if(!token)return new Response(null,{status:503});
+    try{return await new DrimeTransport(token).readStoredThumbnail(original,thumbnail);}
+    catch{return new Response(null,{status:502});}
+  }
+
   async deleteCatalogEntry(identity) {
     const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
     return transport.deleteVerifiedEntry(identity);
