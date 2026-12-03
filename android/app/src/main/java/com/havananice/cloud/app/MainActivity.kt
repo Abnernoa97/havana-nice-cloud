@@ -157,22 +157,7 @@ class MainActivity : ComponentActivity() {
                     filePathCallback: ValueCallback<Array<Uri>>,
                     fileChooserParams: FileChooserParams,
                 ): Boolean {
-                    // Only the single-audio file input in React AUDIO is handled.
-                    // Do not intercept photos/videos, camera, folders or save dialogs.
-                    val wantsAudio = fileChooserParams.acceptTypes
-                        .flatMap { it.split(',') }
-                        .any { type ->
-                            type.trim().lowercase() in setOf(
-                                ".mp3", "audio/mpeg", "audio/mp3", "audio/x-mpeg",
-                                ".m4a", "audio/mp4", "audio/x-m4a", "audio/m4a", "audio/aac",
-                            )
-                        }
-                    val currentUrl = Uri.parse(webView.url.orEmpty())
-                    val trustedHost = Uri.parse(AppConfig.BASE_URL).host
-                    if (!wantsAudio || fileChooserParams.mode != FileChooserParams.MODE_OPEN ||
-                        fileChooserParams.isCaptureEnabled ||
-                        currentUrl.scheme != "https" || currentUrl.host != trustedHost
-                    ) return false
+                    if (!NativeAudioChooserPolicy.accepts(webView.url, fileChooserParams)) return false
 
                     pendingAudioFileCallback?.onReceiveValue(null)
                     pendingAudioFileCallback = filePathCallback

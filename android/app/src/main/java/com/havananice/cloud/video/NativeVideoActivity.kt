@@ -1,6 +1,5 @@
 package com.havananice.cloud
 
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
@@ -30,8 +29,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 
 @UnstableApi
 class NativeVideoActivity : ComponentActivity() {
@@ -474,15 +471,7 @@ class NativeVideoActivity : ComponentActivity() {
 
         Thread {
             runCatching {
-                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10_000
-                    readTimeout = 15_000
-                    setRequestProperty("User-Agent", "HAVANA NICE CLOUD Android")
-                    setRequestProperty("Accept-Encoding", "identity")
-                    if (mediaCookie.isNotBlank()) setRequestProperty("Cookie", mediaCookie)
-                }
-
-                connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                NativeVideoPoster.read(url, mediaCookie)
             }.getOrNull()?.let { bitmap ->
                 runOnUiThread {
                     val activeKey = playlistItems.getOrNull(currentIndex)?.key
