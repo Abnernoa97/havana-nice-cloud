@@ -349,3 +349,6 @@ QA 962 success. Telemetría DRIME_READINESS_TEST: photoUploaded=true, identity=t
 
 ### Drime · prueba de miniatura propia (2-dic noche, siguiente corte)
 Se añade un ensayo sintético aislado de la miniatura independiente al diagnóstico existente cuando la miniatura del proveedor no existe y el original de prueba ya pasó privacidad e integridad. JPEG derivado distinto, lectura comprobada con SHA-256, borrado exclusivo de la entrada sintética identificada y resultado de limpieza explícito. La prueba no habilita la admisión personal, no reemplaza el requisito ACL private, no incorpora sidecars al catálogo y no altera Google Drive, Android, caché ni Worker principal. CI y prueba real pendientes de comprobación en este corte.
+
+### Drime · corrección QA 964
+QA 964 falló exclusivamente en el arnés de cuota Drime: new Function recibió la nueva importación ESM de thumbnail-probe sin resolver. Las regresiones extendidas de offline/caché/Drive/cuotas aprobaron. Se corrige la inyección explícita de dependencias en el arnés y se añade una prueba que conserva el bloqueo de admisión aunque la miniatura sintética funcione. No se cambia código productivo en este corte. QA nueva pendiente.

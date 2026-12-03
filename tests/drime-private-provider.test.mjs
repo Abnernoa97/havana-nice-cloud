@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DrimeTransport } from '../integrations/drime/transport.mjs';
+import { DrimeTransport, PART_BYTES } from '../integrations/drime/transport.mjs';
+import { probeStoredThumbnail } from '../integrations/drime/thumbnail-probe.mjs';
 const read = p => readFileSync(p,'utf8');
 const main=read('worker/index.ts');
 const remote=read('integrations/drime/worker.mjs');
@@ -33,15 +34,15 @@ test('quota is visible inside profile but not counted as upload-ready capacity',
 
 test('quota diagnostics classify actual provider failures without exposing response bodies or credentials',async()=>{
   const logs=[];
-  const code=remote.replace("import { WorkerEntrypoint } from 'cloudflare:workers';","").replace("import { DrimeTransport, PART_BYTES } from './transport.mjs';","").replace('export default class','return class');
+  const code=remote.replace("import { WorkerEntrypoint } from 'cloudflare:workers';","").replace("import { DrimeTransport, PART_BYTES } from './transport.mjs';","").replace("import { probeStoredThumbnail } from './thumbnail-probe.mjs';","").replace('export default class','return class');
   class Base { constructor(env){ this.env=env; } }
   async function run(reply, token='test-token') {
     const calls=[];
-    const Cls=new Function('WorkerEntrypoint','fetch','console','DrimeTransport',code)(Base,async(url,opts)=>{
+    const Cls=new Function('WorkerEntrypoint','fetch','console','DrimeTransport','PART_BYTES','probeStoredThumbnail',code)(Base,async(url,opts)=>{
       calls.push({url,opts});
       if(reply instanceof Error)throw reply;
       return reply;
-    },{info:(...args)=>logs.push(args)},DrimeTransport);
+    },{info:(...args)=>logs.push(args)},DrimeTransport,PART_BYTES,probeStoredThumbnail);
     return {result:await new Cls({DRIME_API_TOKEN:token}).getQuota(),calls};
   }
   const redirected=await run({ok:false,status:302});
@@ -315,4 +316,14 @@ test('authenticated existing smoke button invokes readiness without repeating a 
  const jpeg=remote.match(/const bytes=Uint8Array\.from\(atob\('(\/9j\/[^']+)'\),c=>c\.charCodeAt\(0\)\);/);
  assert.ok(jpeg);const bytes=Buffer.from(jpeg[1],'base64');
  assert.equal(bytes.length,383);assert.equal(bytes.readUInt16BE(0),0xffd8);assert.equal(bytes.readUInt16BE(bytes.length-2),0xffd9);
+});
+
+
+test('synthetic thumbnail fallback remains diagnostic and cannot relax personal upload admission',()=>{
+ const start=remote.indexOf('async testReadiness()');
+ const probe=remote.slice(start,remote.indexOf('async testStorage()',start));
+ assert.match(probe,/if\(!result\.thumbnail&&result\.privateEntry&&result\.integrity\)/);
+ assert.match(probe,/await probeStoredThumbnail\(transport,entry,bytes\)/);
+ assert.match(probe,/result\.ok=.*result\.thumbnail&&result\.cleaned&&result\.acl==='private'/);
+ assert.match(remote,/result\.storedThumbnail\?\.cleaned!==false/);
 });
