@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatStorage } from '../../services/media-utilities';
 
-export type DrimeQuota = { connected: true; usedBytes: number; totalBytes: number; availableBytes: number; writeReady?: boolean } | { connected: false };
+import type { DrimeQuota } from '../../services/drime-types';
 
 /** Independent account status, refreshed on Profile mount and foreground; no polling. */
 export default function DrimeAccountRow({quota,onQuota}:{quota:DrimeQuota|null;onQuota:(quota:DrimeQuota|null)=>void}) {

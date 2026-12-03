@@ -1,4 +1,4 @@
-import type { DrimeQuota } from '../drime/DrimeAccountRow';
+import type { DrimeQuota } from '../../services/drime-types';
 
 export type StorageTotals={usedBytes:number;connectedBytes:number;availableBytes:number};
 

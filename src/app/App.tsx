@@ -8,7 +8,7 @@ import AiModulesPanel from '../features/ai/AiModulesPanel';
 import AiReviewScreen from '../features/ai/AiReviewScreen';
 
 import { runWebUploadBatch } from '../features/media/runWebUploadBatch';
-import type { DrimeQuota } from '../features/drime/DrimeAccountRow';
+import type { DrimeQuota } from '../services/drime-types';
 import { runMediaDownloads } from '../features/media/runMediaDownloads';
 import useNativeUploadStatus, { type NativeUploadStatus } from '../features/media/useNativeUploadStatus';
 import NativeUploadBanner from '../features/media/NativeUploadBanner';

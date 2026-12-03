@@ -382,3 +382,6 @@ Telemetía confirma GET de cuota Drime HTTP 200 y gate activo. Rclone oficial ba
 
 ### PWA · resumen unificado real (2-dic, 23:11 México)
 #971 superada; activas versiones Drime 432ed000 y principal 86c16686 con bindings y runtime preservados. El usuario reporta que desglose existe pero total sigue mostrando Google. Eliminada dependencia de writeReady para sumar cuotas conectadas; función pura unifiedStorage usa una única instantánea validada en bytes, con total parcial explícito si falta Drime. Pruebas numéricas: 260+20=280 GB, 260+2000=2260 GB, utilizado/disponible sumados por separado y casos sin autorización, cuota excedida, datos inválidos. Android intacto. No afirmar valor real hasta consultar el proveedor.
+
+### PWA · corrección auditoría #972
+Las 318 pruebas funcionales pasaron; auditoría de imports React rechazó dependencia de tipo entre features Profile y Drime. Se mueve el único contrato DrimeQuota a src/services/drime-types.ts (capa compartida), se actualizan los cuatro consumidores. No se relaja la auditoría ni cambia el cálculo o comportamiento de producción. #972 no publicado; requiere nueva QA completa y build.
