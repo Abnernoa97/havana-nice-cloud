@@ -8,7 +8,6 @@ import AiModulesPanel from '../features/ai/AiModulesPanel';
 import AiReviewScreen from '../features/ai/AiReviewScreen';
 
 import { runWebUploadBatch } from '../features/media/runWebUploadBatch';
-import { createDrimeBatchUploader } from '../features/drime/upload';
 import type { DrimeQuota } from '../features/drime/DrimeAccountRow';
 import { runMediaDownloads } from '../features/media/runMediaDownloads';
 import useNativeUploadStatus, { type NativeUploadStatus } from '../features/media/useNativeUploadStatus';
@@ -1900,11 +1899,12 @@ export default function App() {
         return;
       }
     }
+    const alternative = import('../features/drime/upload').then(({createDrimeBatchUploader}) => createDrimeBatchUploader(currentFolderKey,currentFolder?.name||'RAÍZ'));
     await runWebUploadBatch(files, {
       currentFolderKey, folderName: currentFolder?.name,
       setUploading, setUploadMessage, setMediaItems, setGoogleAccounts,
       hidePlusMenuWithoutNavigation, loadPrivateData,
-      tryAlternativeUpload:createDrimeBatchUploader(currentFolderKey,currentFolder?.name||'RAÍZ'),
+      tryAlternativeUpload:async (file,progress)=>(await alternative)(file,progress),
     });
   }
 

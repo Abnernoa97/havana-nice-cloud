@@ -126,7 +126,7 @@ const expected={
 // Independent Drime thumbnail dispatch; no provider admission.
 // Drime gated durable operation coordinator; keep all legacy Drive routes.
 // Drime receipt-first verification and explicit capacity flag.
-const approvedWorkerBlob='6704fd01f697511d484b521572c278853796301a';
+const approvedWorkerBlob='f3447422db449504e3390d7adc914d17934dac97';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

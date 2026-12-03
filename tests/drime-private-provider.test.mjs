@@ -283,3 +283,11 @@ test('pending Drime file never falls back when provider is disabled or its recei
   assert.ok(calls.every(url=>url==='/api/drime/upload/capability'));
  }finally{globalThis.window=previousWindow;globalThis.fetch=previousFetch;}
 });
+
+test('Drime uploader loads only for an upload, outside the startup bundle',()=>{
+ const app=read('src/app/App.tsx');
+ assert.doesNotMatch(app,/from ['"]\.\.\/features\/drime\/upload['"]/);
+ const start=app.indexOf('async function uploadFiles(');
+ assert.ok(app.indexOf("import('../features/drime/upload')",start)>start);
+ assert.match(app,/tryAlternativeUpload:async \(file,progress\)=>\(await alternative\)\(file,progress\)/);
+});
