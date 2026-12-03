@@ -126,7 +126,7 @@ const expected={
 // Independent Drime thumbnail dispatch; no provider admission.
 // Drime gated durable operation coordinator; keep all legacy Drive routes.
 // Drime receipt-first verification and explicit capacity flag.
-const approvedWorkerBlob='f3447422db449504e3390d7adc914d17934dac97';
+const approvedWorkerBlob='55f9cf083be38b168cef46576df5e1afb98a59bc';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -351,7 +351,7 @@ for(const retired of ['/api/havana-nice-app/status','getHavanaNiceAppStatus',
 const calculatedBlob=execFileSync('git',['hash-object','--','worker/index.ts'],
   {cwd:root,encoding:'utf8'}).trim();
 assert.equal(calculatedBlob,approvedWorkerBlob,
-  'Protected Worker source changed beyond approved audio, Books and native-recovery releases');
+  'Protected Worker source changed beyond approved audio, Books, native recovery and isolated Drime lifecycle releases');
 // Video-only secondary API must never substitute for the primary gallery
 // account. The SW must still bypass every API and preserve Smart Offline photos.
 const opfsApi=readFileSync(resolve(root,'worker/opfs-video-api.ts'),'utf8');

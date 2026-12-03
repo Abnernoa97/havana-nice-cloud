@@ -358,3 +358,6 @@ QA 965 segundo intento success, sin cambios tras timeout de Chromium. Se integra
 
 ### Drime · QA 966
 47/48 pruebas Drime aprobadas. Una aserción textual del contrato de eliminación todavía esperaba claim.first para el original; ahora se exige primero borrado confirmado del derivado, persistencia del intento de original y comprobación de ausencia ante reintento ambiguo. La prueba extendida de Drive/caché/offline/cuotas aprobó. Se actualiza exclusivamente el contrato de prueba y este registro; sin cambios funcionales, sin desplegar. CI siguiente pendiente.
+
+### Drime · QA 967 / referencia de protección
+Las 48 pruebas Drime y las 318 generales aprobaron; compilación PWA/Worker aprobada. Falló la referencia exacta del blob worker/index.ts. Se inspeccionó el diff íntegro de 5308fd78: cambios exclusivamente en importación del coordinador Drime, deleteDrimeMedia, finishDrimeUpload y ruta Drime finish. Se actualiza únicamente la huella aprobada de ese archivo (55f9cf08), sin retirar la protección ni cambiar otros hashes o comportamientos. Cloudflare: servicios independientes; escritura aún desactivada; versión principal activa db42ae7c, Drime activo ee2d45cd. Nueva CI pendiente.
