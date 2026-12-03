@@ -436,7 +436,12 @@ test('offline profile settings have one visual owner with unchanged sync/abort/c
   assert.match(source,/offlinePrefs\.autoWifi/);
   assert.match(source,/onChangeMaxBytes\(Number\(event\.currentTarget\.value\)\)/);
   assert.match(source,/onChangeAutoWifi\(event\.currentTarget\.checked\)/);
-  assert.match(source,/onToggleEnabled\(!offlinePrefs\?\.enabled\)/);
+  // The compact UI has separate, explicit activation and destructive actions.
+  assert.match(source,/disabled=\{!offlinePrefs\} onClick=\{\(\) => onToggleEnabled\(true\)\}>ACTIVAR BIBLIOTECA OFFLINE/);
+  const maintenance=source.slice(source.indexOf('<details className="hnOfflineTools">'),source.indexOf('</details>'));
+  assert.match(maintenance,/disabled=\{Boolean\(offlineSyncDetail\)\} onClick=\{\(\) => onToggleEnabled\(false\)\}>DESACTIVAR Y BORRAR COPIAS/);
+  assert.equal((source.match(/onToggleEnabled\((?:true|false)\)/g)||[]).length,2);
+  assert.match(main,/window\.confirm\('¿Desactivar la biblioteca offline y borrar sus copias locales\?/);
   assert.match(source,/onClearCopies/);
   assert.doesNotMatch(source, /hnOfflineDisclaimer|Solo se guardan copias optimizadas/);
   assert.match(source,/onPause/);
