@@ -6,6 +6,7 @@ import test from 'node:test';
 // Synthetic source contracts: no APK publish, Worker deploy, phone or cloud access.
 const android = readFileSync('android/app/build.gradle', 'utf8');
 const video = readFileSync('android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt', 'utf8');
+const factory = readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoPlayerFactory.kt', 'utf8');
 const buildScript = readFileSync('android/build-media3-apk.sh', 'utf8');
 const apkWorkflow = readFileSync('.github/workflows/android-apk.yml', 'utf8');
 
@@ -20,7 +21,7 @@ test('Vivo V2333 codec recovery is scoped, bounded and releases its surface', ()
     'player.release()',
     'MediaCodecSelector.PREFER_SOFTWARE',
   ]) {
-    assert(video.includes(guard), 'Vivo Media3 guard missing: ' + guard);
+    assert((video + factory).includes(guard), 'Vivo Media3 guard missing: ' + guard);
   }
 });
 
@@ -40,4 +41,13 @@ test('Android Media3 APK build contract is consistent with production workflow',
   assert(android.includes('androidx.media3:media3-exoplayer:'), 'Media3 ExoPlayer dependency missing');
   assert(android.includes('androidx.media3:media3-ui:'), 'Media3 UI dependency missing');
   assert(apkWorkflow.includes('bash build-media3-apk.sh'), 'Android build job must remain connected');
+});
+
+
+test('video helpers preserve Activity lifecycle and keep decoder policy separate',()=>{
+ assert(video.includes('NativeVideoPlayerFactory.buildPlayer(this, mediaSourceFactory,'));
+ assert(video.includes('NativeVideoPlayerFactory.shouldTrySoftwareDecoderFallback(error, playlistItems.getOrNull(currentIndex), softwareFallbackAttemptedKeys)'));
+ assert(!video.includes('private fun parsePlaylist('));
+ assert(!factory.includes('player.release()'));
+ assert(!factory.includes('CookieManager'));
 });

@@ -41,6 +41,11 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // H phase 6: session-bound receipt and single-use local playback grant.
 // H phase 7: bounded original maintenance and fresh-catalog reconciliation.
 const expected={
+  "android/app/src/main/java/com/havananice/cloud/video/NativeVideoPlaylist.kt": "80d9cf05219c9e172699c67f0d76ac97f276a512",
+  "android/app/src/main/java/com/havananice/cloud/video/NativeVideoTime.kt": "b7245b80c8c9294a6e811ea637cd7c3748746b9c",
+  "android/app/src/main/java/com/havananice/cloud/video/NativeVideoPlayerFactory.kt": "9525747875d13d008bbf20bc9b8659264e1da40e",
+  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalSchema.kt": "436e282ec9273b00fae66759c8c66660ddd6b34d",
+  "android/app/src/test/java/com/havananice/cloud/NativeVideoPresentationTest.kt": "6b16b8dab938a5d71d7bd4e59b2a884ad779e1ab",
   "android/app/src/test/java/com/havananice/cloud/NativeCompressedVideoTest.kt": "f9ca5a3747cd70bb634cb21933492163cd8343a2",
   "android/app/src/main/java/com/havananice/cloud/NativeCompressedVideo.kt": "620c506e300782c604b9440b601f25050f058ed9",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalMaintenanceWorker.kt": "ee064ddf9cc25d7bc88485efec7b937dc7c2695b",
@@ -50,7 +55,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalDownloadWorker.kt": "37bac0964bfa9b7660bab3623b508d194046a49d",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalSelectionTest.kt": "98286aa6c537972eb5d869baa3b85bdbab410fa6",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalPolicy.kt": "7d74d89debf96b77d4baf37f37c758fec1c836cd",
-  "android/app/src/main/java/com/havananice/cloud/NativeOriginalInventory.kt": "fb71ca0c2e1afbc47aa9be59359335870ec8eb89",
+  "android/app/src/main/java/com/havananice/cloud/NativeOriginalInventory.kt": "f2c76b9f8a6fbc0fc7cf99a7f98d44c14bd80ddb",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalPolicyTest.kt": "62a0039a8f801768b7c19c48d4a33a20ce5a1d07",
   "android/app/src/main/java/com/havananice/cloud/NativeOriginalMedia.kt": "c4edaf3cf03a923b14f727aa0f6a97ccd9f45c74",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalMediaTest.kt": "a8e1749660723928656c1ab113d54a72e2c380a3",
@@ -58,7 +63,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/NativePhotoRepairWorker.kt": "91d5c8acd848a0cb55a997fc047a971a477f434b",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoMessages.kt": "8af5b20b2c2f016ebe8248edfbbe593757137d1a",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "fa7dd5cbff19065e54bfbf5da3170a98bca7eb0f",
-  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "669d70e501bcd51104bac7c07f9146e5dc8ca434",
+  "android/app/src/main/java/com/havananice/cloud/NativePhotoStore.kt": "1801ba337790b608751c5c4bfa694e8ab3245aef",
   "android/app/src/main/java/com/havananice/cloud/NativePhotoFiles.kt": "2729dc689c2705c03bfee320e860c7d894acd83f",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "23e8c6cbea0599ca9599025c69bf119d5cbe6277",
   "android/app/src/main/java/com/havananice/cloud/NativeUrlPolicy.kt": "d8ffacb1219da2fca706db7f50b0c55d7db72531",
@@ -77,7 +82,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/NativeDownloadBridge.kt": "03c5f477716df721a678323abc1bc2d47719e310",
   "android/app/src/main/java/com/havananice/cloud/NativeMediaBridge.kt": "ddfa0dc710e571731d24d07599b3c28378cf4827",
   "android/app/src/main/java/com/havananice/cloud/NativeUploadBridge.kt": "98b38eaf4be218a51f734e99788daa043aec7c2f",
-  "android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt": "214af69b89311d4f989e6b359dcb08d0494a04a7",
+  "android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt": "0c9161a37f42b20be5c1f3939d1774f2c3554376",
   "android/app/src/main/java/com/havananice/cloud/QueueItem.kt": "60a1e50a8e2a37a8b0e2ea5a5c735c73cebc3f88",
   "android/app/src/main/java/com/havananice/cloud/UploadNotificationGuard.kt": "a801202edd71a74fb44e755b645463a72e7b2c59",
   "android/app/src/main/java/com/havananice/cloud/UploadScheduler.kt": "b33c147e6c47c8b455d9ec71204ad12dc16c736b",

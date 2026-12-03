@@ -31,13 +31,10 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -185,7 +182,7 @@ class NativeVideoActivity : ComponentActivity() {
                 .build()
 
             VideoDiagnostics.mark(this, "video:player_building")
-            player = buildPlayer(
+            player = NativeVideoPlayerFactory.buildPlayer(this, mediaSourceFactory,
                 loadControl = loadControl,
                 preferSoftwareDecoder = false,
             )
@@ -259,91 +256,6 @@ class NativeVideoActivity : ComponentActivity() {
     // race against a codec already in the Released state. Restrict the
     // synchronous-codec workaround to this observed device, so all other
     // phones keep their existing playback performance.
-    private fun needsSynchronousCodecWorkaround(): Boolean =
-        android.os.Build.MANUFACTURER.equals("vivo", ignoreCase = true) &&
-            android.os.Build.MODEL.equals("V2333", ignoreCase = true) &&
-            android.os.Build.VERSION.SDK_INT >= 36
-
-    private fun hasReleasedCodecSurfaceError(error: Throwable): Boolean {
-        var cause: Throwable? = error
-        var depth = 0
-        while (cause != null && depth < 10) {
-            val detail = cause.message.orEmpty()
-            if (cause is IllegalStateException &&
-                detail.contains("Released state", ignoreCase = true) &&
-                (detail.contains("surface", ignoreCase = true) ||
-                    detail.contains("setOutputSurface", ignoreCase = true))) {
-                return true
-            }
-            cause = cause.cause
-            depth += 1
-        }
-        return false
-    }
-
-    private fun buildPlayer(
-        loadControl: DefaultLoadControl,
-        preferSoftwareDecoder: Boolean,
-    ): ExoPlayer {
-        val renderersFactory = DefaultRenderersFactory(this)
-            .setEnableDecoderFallback(true)
-            .apply {
-                if (needsSynchronousCodecWorkaround()) {
-                    // Prevent asynchronous MediaCodec surface operations from
-                    // racing with codec release on this affected vivo model.
-                    forceDisableMediaCodecAsynchronousQueueing()
-                }
-                if (preferSoftwareDecoder) {
-                    setMediaCodecSelector(MediaCodecSelector.PREFER_SOFTWARE)
-                }
-            }
-
-        return ExoPlayer.Builder(this, renderersFactory)
-            .setLoadControl(loadControl)
-            .setMediaSourceFactory(mediaSourceFactory)
-            .setSeekBackIncrementMs(10_000)
-            .setSeekForwardIncrementMs(10_000)
-            .build()
-            .apply {
-                setHandleAudioBecomingNoisy(true)
-                setWakeMode(C.WAKE_MODE_NETWORK)
-            }
-    }
-
-    private fun shouldTrySoftwareDecoderFallback(error: PlaybackException): Boolean {
-        val item = playlistItems.getOrNull(currentIndex) ?: return false
-        if (softwareFallbackAttemptedKeys.contains(item.key)) return false
-
-        val decoderError = error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
-            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
-            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
-            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
-
-        // This surfaces as "Unexpected runtime error", not a decoder error.
-        // On the reported vivo, retry only once with a fresh synchronous
-        // player and software decoder. Do not loop on other phones or errors.
-        if (needsSynchronousCodecWorkaround() && hasReleasedCodecSurfaceError(error)) return true
-        if (!decoderError) return false
-
-        val message = buildString {
-            append(error.message.orEmpty())
-            var cause = error.cause
-            var depth = 0
-            while (cause != null && depth < 8) {
-                append(' ')
-                append(cause.javaClass.name)
-                append(' ')
-                append(cause.message.orEmpty())
-                cause = cause.cause
-                depth += 1
-            }
-        }
-
-        return message.contains("MediaCodecVideo", ignoreCase = true) ||
-            message.contains("video/", ignoreCase = true) ||
-            message.contains("decoder", ignoreCase = true)
-    }
-
     private fun retryWithSoftwareDecoder(error: PlaybackException) {
         val item = playlistItems.getOrNull(currentIndex) ?: run {
             showPlaybackError(error)
@@ -362,7 +274,7 @@ class NativeVideoActivity : ComponentActivity() {
         VideoDiagnostics.mark(
             this,
             if (surfaceReleased) "video:released_surface_recovery" else "video:software_decoder_fallback",
-            "index=${retryIndex};position=${retryPosition};errorCode=${error.errorCode};syncCodec=${needsSynchronousCodecWorkaround()}",
+            "index=${retryIndex};position=${retryPosition};errorCode=${error.errorCode};syncCodec=${NativeVideoPlayerFactory.needsSynchronousCodecWorkaround()}",
         )
 
         android.widget.Toast.makeText(
@@ -386,7 +298,7 @@ class NativeVideoActivity : ComponentActivity() {
                 .setBackBuffer(15_000, true)
                 .build()
 
-            player = buildPlayer(
+            player = NativeVideoPlayerFactory.buildPlayer(this, mediaSourceFactory,
                 loadControl = loadControl,
                 preferSoftwareDecoder = true,
             )
@@ -410,7 +322,7 @@ class NativeVideoActivity : ComponentActivity() {
             VideoDiagnostics.mark(
                 this,
                 "video:decoder_recovery_prepared",
-                "syncCodec=${needsSynchronousCodecWorkaround()};software=true",
+                "syncCodec=${NativeVideoPlayerFactory.needsSynchronousCodecWorkaround()};software=true",
             )
         }.onFailure { fallbackError ->
             VideoDiagnostics.recordThrowable(
@@ -486,7 +398,7 @@ class NativeVideoActivity : ComponentActivity() {
                 override fun onPlayerError(error: PlaybackException) {
                     VideoDiagnostics.recordPlayerError(this@NativeVideoActivity, error)
 
-                    if (shouldTrySoftwareDecoderFallback(error)) {
+                    if (NativeVideoPlayerFactory.shouldTrySoftwareDecoderFallback(error, playlistItems.getOrNull(currentIndex), softwareFallbackAttemptedKeys)) {
                         retryWithSoftwareDecoder(error)
                         return
                     }
@@ -911,41 +823,6 @@ class NativeVideoActivity : ComponentActivity() {
         }
     }
 
-    private fun parsePlaylist(payload: String): NativePlaylist? {
-        return runCatching {
-            val root = JSONObject(payload)
-            val itemsJson = root.optJSONArray("items") ?: return@runCatching null
-
-            val items = buildList {
-                for (index in 0 until itemsJson.length()) {
-                    val item = itemsJson.optJSONObject(index) ?: continue
-                    val key = item.optString("key")
-                    val rawUrl = item.optString("url")
-                    val rawPoster = item.optString("posterUrl")
-                    val name = item.optString("name", "VIDEO")
-
-                    if (key.isBlank() || rawUrl.isBlank()) continue
-
-                    add(
-                        NativeVideoItem(
-                            key = key,
-                            name = name,
-                            url = if (rawUrl.startsWith("/")) AppConfig.BASE_URL + rawUrl else rawUrl,
-                            posterUrl = rawPoster.takeIf { it.isNotBlank() },
-                        ),
-                    )
-                }
-            }
-
-            if (items.isEmpty()) return@runCatching null
-
-            NativePlaylist(
-                items = items,
-                index = root.optInt("index", 0).coerceIn(0, items.lastIndex),
-            )
-        }.getOrNull()
-    }
-
     private fun showPlaybackError(error: Throwable) {
         val activeKey = playlistItems.getOrNull(currentIndex)?.key
         val compatibilityAttempted =
@@ -1040,19 +917,6 @@ class NativeVideoActivity : ComponentActivity() {
         setTextColor(Color.WHITE)
         gravity = Gravity.CENTER
         includeFontPadding = false
-    }
-
-    private fun formatTime(milliseconds: Long): String {
-        val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
-        val hours = totalSeconds / 3600L
-        val minutes = (totalSeconds % 3600L) / 60L
-        val seconds = totalSeconds % 60L
-
-        return if (hours > 0) {
-            "${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
-        } else {
-            "${minutes}:${seconds.toString().padStart(2, '0')}"
-        }
     }
 
     private fun enterImmersiveMode() {
@@ -1156,18 +1020,6 @@ class NativeVideoActivity : ComponentActivity() {
 
         super.onDestroy()
     }
-
-    private data class NativeVideoItem(
-        val key: String,
-        val name: String,
-        val url: String,
-        val posterUrl: String?,
-    )
-
-    private data class NativePlaylist(
-        val items: List<NativeVideoItem>,
-        val index: Int,
-    )
 
     companion object {
         const val EXTRA_PAYLOAD = "hn_media_payload"

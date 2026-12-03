@@ -38,10 +38,10 @@ internal class NativePhotoStore private constructor(context: Context) :
         createRepairPolicy(db)
         addPhotoQuota(db)
         createOriginalInventory(db)
-        NativeOriginalInventory.migrate(db)
-        NativeOriginalInventory.migrateGuard(db)
-        NativeOriginalInventory.migratePlayback(db)
-        NativeOriginalInventory.migrateCompressed(db)
+        NativeOriginalSchema.migrate(db)
+        NativeOriginalSchema.migrateGuard(db)
+        NativeOriginalSchema.migratePlayback(db)
+        NativeOriginalSchema.migrateCompressed(db)
     }
 
     private fun createRepairQueue(db: SQLiteDatabase) {
@@ -104,10 +104,10 @@ internal class NativePhotoStore private constructor(context: Context) :
         if (oldVersion <= 2) createRepairPolicy(db)
         if (oldVersion <= 3) addPhotoQuota(db)
         if (oldVersion <= 4) createOriginalInventory(db)
-        if (oldVersion <= 5) NativeOriginalInventory.migrate(db)
-        if (oldVersion <= 6) NativeOriginalInventory.migrateGuard(db)
-        if (oldVersion <= 7) NativeOriginalInventory.migratePlayback(db)
-        NativeOriginalInventory.migrateCompressed(db)
+        if (oldVersion <= 5) NativeOriginalSchema.migrate(db)
+        if (oldVersion <= 6) NativeOriginalSchema.migrateGuard(db)
+        if (oldVersion <= 7) NativeOriginalSchema.migratePlayback(db)
+        NativeOriginalSchema.migrateCompressed(db)
     }
 
     private fun photoQuota(db: SQLiteDatabase): Long =
