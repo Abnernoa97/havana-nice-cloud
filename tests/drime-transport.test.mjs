@@ -401,3 +401,14 @@ test('quota ceiling is not free bytes, including over-quota and string API value
  assert.equal(normalizeDrimeQuota({used:null,available:20}),null);
  assert.equal(normalizeDrimeQuota({used:1,available:-1}),null);
 });
+
+
+test('legacy provider completion receipts can omit size; reject explicit mismatches and duplicate part numbers',async()=>{
+ const md5='a'.repeat(32);
+ const a=mock([{key,uploadId:'u1',acl:'private'},{parts:[{PartNumber:'1',ETag:md5},{PartNumber:2,ETag:'"two"',Size:'64'}]}]);
+ const session=await a.transport.begin({name:'movie.mp4',size:PART_BYTES+64,mime:'video/mp4'});
+ assert.deepEqual(await a.transport.uploadedParts(session),[{PartNumber:1,ETag:'"'+md5+'"',Size:PART_BYTES},{PartNumber:2,ETag:'"two"',Size:64}]);
+ for(const parts of [[{PartNumber:1,ETag:'"one"',Size:1}],[{PartNumber:1,ETag:'"one"',Size:null}],[{PartNumber:1,ETag:'bad tag'}],[{PartNumber:1,ETag:'"one"'},{PartNumber:'1',ETag:'"two"'}],[{PartNumber:3,ETag:'"three"'}]]){
+ const b=mock([{key,uploadId:'u1',acl:'private'},{parts}]);const ss=await b.transport.begin({name:'movie.mp4',size:PART_BYTES+64,mime:'video/mp4'});await assert.rejects(b.transport.uploadedParts(ss),/invalid_uploaded_part/);
+ }
+});

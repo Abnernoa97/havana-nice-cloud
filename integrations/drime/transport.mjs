@@ -370,11 +370,24 @@ export class DrimeTransport {
   async uploadedParts(s) {
     const ids=session(s,true),count=partsFor(s.file?.size);
     const d=await this.request('/s3/multipart/get-uploaded-parts',ids);
-    requireValue(Array.isArray(d.parts)&&d.parts.length<=count&&new Set(d.parts.map(x=>x.PartNumber)).size===d.parts.length,'invalid_uploaded_parts');
-    return d.parts.map(p=>{
-      requireValue(integer(p.PartNumber)&&p.PartNumber<=count&&etag(p.ETag)&&p.Size===Math.min(PART_BYTES,s.file.size-(p.PartNumber-1)*PART_BYTES),'invalid_uploaded_part');
-      return {PartNumber:p.PartNumber,ETag:p.ETag,Size:p.Size};
+    requireValue(Array.isArray(d.parts)&&d.parts.length<=count,'invalid_uploaded_parts');
+    // The provider can list completion receipts without a Size field. The
+    // expected size is derived from the session geometry, NOT claimed as a
+    // measured remote size. The coordinator still requires every locally
+    // acknowledged part, exact last ETag and final SHA-256 verification.
+    const number=v=>typeof v==='string'&&/^[1-9][0-9]{0,15}$/.test(v)?Number(v):v;
+    const result=d.parts.map(p=>{
+      const part=number(p?.PartNumber);
+      const tag=etag(p?.ETag)?p.ETag:typeof p?.ETag==='string'&&/^[a-f0-9]{32}$/i.test(p.ETag)?'"'+p.ETag+'"':null;
+      const size=integer(part)&&part<=count?Math.min(PART_BYTES,s.file.size-(part-1)*PART_BYTES):0;
+      const suppliedSize=p?.Size===undefined?undefined:number(p.Size);
+      const valid=size>0&&tag!==null&&(suppliedSize===undefined||suppliedSize===size);
+      if(!valid)console.info('DRIME_PART_LIST_SHAPE',JSON.stringify({partValid:size>0,tagValid:tag!==null,sizeField:p?.Size===undefined?'missing':typeof p.Size,sizeMatches:suppliedSize===size}));
+      requireValue(valid,'invalid_uploaded_part');
+      return {PartNumber:part,ETag:tag,Size:size};
     }).sort((a,b)=>a.PartNumber-b.PartNumber);
+    requireValue(new Set(result.map(x=>x.PartNumber)).size===result.length,'invalid_uploaded_parts');
+    return result;
   }
   async complete(s,parts) {
     const ids=session(s,true),count=partsFor(s.file?.size);
