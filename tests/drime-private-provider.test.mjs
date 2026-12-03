@@ -207,7 +207,8 @@ test('Drime upload journal fixes provider identity, reserves capacity, resumes i
  assert.equal(c.completeDrimeParts(j,parts),true);assert.equal(c.completeDrimeParts(j,parts.slice(0,1)),false);
  assert.equal(c.completeDrimeParts({...j,stage:'completing'},parts),false);
  const remote={remoteId:'99',remoteHash:'abc',name:spec.name,mimeType:spec.mime,size:spec.size,privateEntry:true};
- assert.equal(c.safeDrimeRemote(j,remote),true);assert.equal(c.safeDrimeRemote(j,{...remote,privateEntry:false}),false);
+ assert.equal(c.safeDrimeRemote(j,remote),true);assert.equal(c.safeDrimeRemote(j,{...remote,name:'foreign'}),false);
+ assert.throws(()=>c.projectDrimeMedia({...j,stage:'verified',remote:{...remote,privateEntry:false}},true,'2026-12-02'),/drime_not_verified/);
  assert.throws(()=>c.projectDrimeMedia({...j,stage:'remote_saved',remote},true,'2026-12-02'),/drime_not_verified/);
  const item=c.projectDrimeMedia({...j,stage:'verified',remote},false,'2026-12-02');
  assert.equal(item.key,'drime:'+spec.id);assert.equal(item.accountId,'drime:primary');assert.equal(item.trashedAt,'2026-12-02');assert.equal(item.folderKey,null);assert.equal(item.sha256Checksum,spec.sha256);
@@ -221,4 +222,14 @@ test('Drime upload journal fixes provider identity, reserves capacity, resumes i
  const route=main.slice(main.indexOf("if (url.pathname === '/api/drime/upload/capability'"),main.indexOf("if (url.pathname === '/api/media/register'"));
  assert.match(route,/env\.DRIME_WRITE_ENABLED!==\x271\x27/);
  assert.doesNotMatch(route,/refreshGoogleAccessToken|initiateDriveUpload|registerUploadSession/);
+});
+
+test('remote receipts are saved before verification and a definite aborted ACL rejection releases reservation',()=>{
+ assert.match(remote,/return transport\.register\(session,sha256\)/);
+ assert.match(remote,/return transport\.uploadSmall\(file,new Uint8Array\(buffer\)\)/);
+ assert.match(remote,/await transport\.verifyPrivateEntry\(identity\)/);
+ assert.match(main,/stage:'remote_saved',remote/);
+ assert.match(main,/stage:'verified',remote:\{\.\.\.current.remote!,privateEntry:true\}/);
+ assert.match(main,/drime_private_acl_unconfirmed/);
+ assert.match(main,/reserved-current\.spec\.size/);
 });

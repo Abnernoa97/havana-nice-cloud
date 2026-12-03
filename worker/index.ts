@@ -685,6 +685,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if(!claim.first||claim.journal.stage==='small')return {selected:true,journal:publicDrimeJournal(claim.journal)};
     try{
       const session=await service.startMultipart({name:spec.name,size:spec.size,mime:spec.mime});
+      if('rejected' in session){
+        await this.ctx.storage.transaction(async tx=>{
+          const current=await tx.get<DrimeUploadJournal>(key);
+          const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
+          if(current?.stage==='creating'&&reserved>=current.spec.size){
+            await tx.put(key,{...current,stage:'aborted',updatedAt:Date.now()});
+            await tx.put(DRIME_RESERVATION_KEY,reserved-current.spec.size);
+          }
+        });
+        return {selected:true,error:'drime_private_acl_unconfirmed'};
+      }
       const updated:DrimeUploadJournal={...claim.journal,session,stage:'parts',updatedAt:Date.now()};
       await this.ctx.storage.put(key,updated);
       return {selected:true,journal:publicDrimeJournal(updated)};
@@ -780,7 +791,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         const verified=await this.ctx.storage.transaction(async tx=>{
           const current=await tx.get<DrimeUploadJournal>(key);
           if(!current||current.stage!=='remote_saved'||!sameIdentity(current.remote,j!.remote))return current??null;
-          const next:DrimeUploadJournal={...current,stage:'verified',updatedAt:Date.now()};
+          const next:DrimeUploadJournal={...current,stage:'verified',remote:{...current.remote!,privateEntry:true},updatedAt:Date.now()};
           await tx.put(key,next);return next;
         });
         if(!verified)return {error:'drime_upload_not_found'};
@@ -1720,7 +1731,7 @@ export default {
             quota.usedBytes < 0 || quota.availableBytes < 0) {
           return json({ connected: false, error: 'provider_unavailable' }, { status: 502, headers });
         }
-        return json({ connected: true, usedBytes: quota.usedBytes, availableBytes: quota.availableBytes }, { headers });
+        return json({ connected: true, usedBytes: quota.usedBytes, availableBytes: quota.availableBytes, writeReady: env.DRIME_WRITE_ENABLED==='1' }, { headers });
       } catch {
         return json({ connected: false, error: 'provider_unavailable' }, { status: 502, headers });
       }

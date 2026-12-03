@@ -125,7 +125,8 @@ const expected={
 // Drime local-only restore and fail-closed permanent deletion until durable coordination.
 // Independent Drime thumbnail dispatch; no provider admission.
 // Drime gated durable operation coordinator; keep all legacy Drive routes.
-const approvedWorkerBlob='4239a4808760110d794c09c3a65ef649ce34c300';
+// Drime receipt-first verification and explicit capacity flag.
+const approvedWorkerBlob='6704fd01f697511d484b521572c278853796301a';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

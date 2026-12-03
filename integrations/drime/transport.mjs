@@ -37,13 +37,13 @@ export class DrimeTransport {
     this.token = token;
     this.fetcher = (input, init) => fetcher(input, init);
   }
-  async request(path, payload) {
+  async request(path, payload, timeoutMs = 12000) {
     requireValue(typeof this.token === 'string' && this.token.length > 0, 'not_configured');
     const r = await this.fetcher(API+path, {
       method:payload === undefined ? 'GET' : 'POST',
       headers:{Authorization:'Bearer '+this.token,Accept:'application/json',...(payload===undefined?{}:{'Content-Type':'application/json'})},
       ...(payload===undefined?{}:{body:JSON.stringify(payload)}),
-      redirect:'manual',signal:AbortSignal.timeout(12000),
+      redirect:'manual',signal:AbortSignal.timeout(timeoutMs),
     });
     requireValue(r.ok, 'provider_http_'+r.status);
     const data=await r.json();
@@ -119,7 +119,7 @@ export class DrimeTransport {
     requireValue(typeof sha256==='string'&&/^[a-f0-9]{64}$/.test(sha256),'invalid_file_hash');
     const entry=await this.verifyCatalogEntry(identity);
     requireValue(entry.public===false||entry.public===0,'private_entry_unverified');
-    const d=await this.request('/file-entries/'+identity.remoteId+'/verify-integrity',{sha256});
+    const d=await this.request('/file-entries/'+identity.remoteId+'/verify-integrity',{sha256},120000);
     return {verified:d.verified===true&&typeof d.serverHash==='string'&&d.serverHash.toLowerCase()===sha256};
   }
   // A documented private ACL is mandatory for personal multipart bytes.
@@ -130,8 +130,8 @@ export class DrimeTransport {
     const d=await this.request('/s3/multipart/create',{...m,parentId:m.parentId??0,relativePath:m.filename});
     const ids=session(d,true);
     if(d.acl!=='private'){
-      try{await this.abort(ids);}catch{}
-      throw Error('non_private_upload');
+      try{await this.abort(ids);}catch{throw Error('non_private_upload');}
+      throw Error('non_private_upload_aborted');
     }
     return {kind:'multipart',...ids,partBytes:PART_BYTES,file:m};
   }

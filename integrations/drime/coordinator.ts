@@ -7,19 +7,19 @@ export const DRIME_RESERVATION_KEY = 'drime-meta:reserved-bytes';
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const HASH = /^[a-f0-9]{64}$/;
 export type DrimeIdentity = {remoteId:string;remoteHash:string;size:number};
-export type DrimeRemoteEntry = DrimeIdentity & {name:string;mimeType:string;privateEntry:true};
+export type DrimeRemoteEntry = DrimeIdentity & {name:string;mimeType:string;privateEntry?:boolean};
 export type DrimeMultipart = {key:string;uploadId:string;kind:'multipart';partBytes:number;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0;parentId?:number}};
 export type DrimePart = {PartNumber:number;ETag:string;Size:number};
 export interface DrimeMutationService {
   deleteCatalogEntry(identity:DrimeIdentity):Promise<{deleted:boolean}>;
   confirmCatalogAbsence(identity:DrimeIdentity):Promise<{deleted:boolean}>;
-  startMultipart(file:{name:string;size:number;mime:string}):Promise<DrimeMultipart>;
+  startMultipart(file:{name:string;size:number;mime:string}):Promise<DrimeMultipart|{rejected:true}>;
   sendPart(session:DrimeMultipart,part:number,bytes:ArrayBuffer):Promise<{PartNumber:number;ETag:string}>;
   getParts(session:DrimeMultipart):Promise<DrimePart[]>;
   finishMultipart(session:DrimeMultipart,parts:DrimePart[]):Promise<{bytesComplete:boolean}>;
   registerMultipart(session:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;
   storeSmall(file:{name:string;size:number;mime:string},bytes:ArrayBuffer):Promise<DrimeRemoteEntry>;
-  verifyStored(identity:DrimeIdentity,sha256:string):Promise<{verified:boolean}>;
+  verifyStored(identity:DrimeRemoteEntry,sha256:string):Promise<{verified:boolean}>;
   abortMultipart(session:DrimeMultipart):Promise<{aborted:boolean}>;
 }
 export type DrimeDeleteIntent = {identity:DrimeIdentity;key:string;startedAt:number};
@@ -84,11 +84,11 @@ export function completeDrimeParts(j:DrimeUploadJournal,parts:DrimePart[]):boole
     [...parts].sort((a,b)=>a.PartNumber-b.PartNumber).every((p,i)=>p.PartNumber===i+1&&p.Size===expectedDrimePartSize(j,i+1)&&/^"[^"\r\n]{1,128}"$/.test(p.ETag));
 }
 export function safeDrimeRemote(j:DrimeUploadJournal,e:DrimeRemoteEntry):boolean{
-  return Boolean(e&&e.privateEntry===true&&e.name===j.spec.name&&e.mimeType===j.spec.mime&&e.size===j.spec.size&&
+  return Boolean(e&&e.name===j.spec.name&&e.mimeType===j.spec.mime&&e.size===j.spec.size&&
     /^[1-9][0-9]*$/.test(e.remoteId)&&Number.isSafeInteger(Number(e.remoteId))&&/^[A-Za-z0-9_-]{1,512}$/.test(e.remoteHash));
 }
 export function projectDrimeMedia(j:DrimeUploadJournal,folderExists:boolean,now:string):MediaRecord{
-  if(j.stage!=='verified'||!j.remote||!safeDrimeRemote(j,j.remote))throw Error('drime_not_verified');
+  if(j.stage!=='verified'||!j.remote||j.remote.privateEntry!==true||!safeDrimeRemote(j,j.remote))throw Error('drime_not_verified');
   const folderMissing=Boolean(j.spec.folderKey&&!folderExists);
   return {key:'drime:'+j.spec.id,storageProvider:'drime',accountId:'drime:primary',accountEmail:'Drime Cloud',
     remoteId:j.remote.remoteId,remoteHash:j.remote.remoteHash,name:j.spec.name,size:j.spec.size,mimeType:j.spec.mime,

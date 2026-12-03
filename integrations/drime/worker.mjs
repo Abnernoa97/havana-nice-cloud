@@ -142,7 +142,8 @@ export default class DrimeStorage extends WorkerEntrypoint {
   }
   async startMultipart(file) {
     const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
-    return transport.beginPrivateMultipart(file);
+    try{return await transport.beginPrivateMultipart(file);}
+    catch(error){if(error?.message==='non_private_upload_aborted')return {rejected:true};throw error;}
   }
   async sendPart(session,part,buffer) {
     const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
@@ -156,16 +157,16 @@ export default class DrimeStorage extends WorkerEntrypoint {
   }
   async registerMultipart(session,sha256) {
     const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
-    const remote=await transport.register(session,sha256);
-    return transport.verifyPrivateEntry(remote);
+    return transport.register(session,sha256);
   }
   async storeSmall(file,buffer) {
     const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
-    const remote=await transport.uploadSmall(file,new Uint8Array(buffer));
-    return transport.verifyPrivateEntry(remote);
+    return transport.uploadSmall(file,new Uint8Array(buffer));
   }
   async verifyStored(identity,sha256) {
-    return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).verifyContent(identity,sha256);
+    const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
+    await transport.verifyPrivateEntry(identity);
+    return transport.verifyContent(identity,sha256);
   }
   async abortMultipart(session) {
     return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).abort(session);
