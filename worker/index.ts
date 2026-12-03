@@ -14,7 +14,7 @@ import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
 import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
-import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
+import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
@@ -715,6 +715,19 @@ export class GoogleAccountStore extends DurableObject<Env> {
       await this.ctx.storage.put(key,updated);
       return {selected:true,journal:publicDrimeJournal(updated)};
     }catch{return {selected:true,error:'drime_initialization_unconfirmed'};}
+  }
+
+  // Private account-level RPC for a bounded transfer audit; no public HTTP route.
+  // Read-only: do not reconcile, release reservations, retry, or delete here.
+  async inspectDrimeUploads(){
+    const [journals,reserved]=await Promise.all([
+      this.ctx.storage.list<DrimeUploadJournal>({prefix:DRIME_UPLOAD_PREFIX}),
+      this.ctx.storage.get<number>(DRIME_RESERVATION_KEY),
+    ]);
+    const rows=Array.from(journals.values(),inspectDrimeJournal).sort((a,b)=>b.updatedAt-a.updatedAt);
+    return {total:rows.length,reservedBytes:reserved??0,
+      stages:rows.reduce<Record<string,number>>((counts,row)=>{counts[row.stage]=(counts[row.stage]??0)+1;return counts;},{}),
+      recent:rows.slice(0,50)};
   }
 
   async getDrimeUpload(id:string){

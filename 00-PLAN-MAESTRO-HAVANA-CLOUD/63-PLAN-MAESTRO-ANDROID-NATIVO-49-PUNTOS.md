@@ -385,3 +385,6 @@ Telemetía confirma GET de cuota Drime HTTP 200 y gate activo. Rclone oficial ba
 
 ### PWA · corrección auditoría #972
 Las 318 pruebas funcionales pasaron; auditoría de imports React rechazó dependencia de tipo entre features Profile y Drime. Se mueve el único contrato DrimeQuota a src/services/drime-types.ts (capa compartida), se actualizan los cuatro consumidores. No se relaja la auditoría ni cambia el cálculo o comportamiento de producción. #972 no publicado; requiere nueva QA completa y build.
+
+### PWA · diagnóstico de subidas reales (2-dic, 23:27–23:30 México)
+#973 superada y publicada fd475569 (anterior 86c16686; nueve bindings y runtime sin cambio). Usuario reporta mensaje Drime subida pendiente. Telemetría Drime muestra RPCs entre 23:24 y 23:27; la principal no ofrece trazas de la operación. Diagnóstico privado puntual mediante RPC de catálogo: cero archivos Drime registrados y cero altas nuevas desde 23:10; cuota Drime 20 GiB, usado reportado 0. No prueba ausencia de fragmentos sin finalizar. Cola y Worker temporal eliminados. No borrar ni reiniciar sesiones, ni asumir éxito. Añadido inspectDrimeUploads como RPC interno de solo lectura, agregado por etapa, partes confirmadas y reservas; sin ruta HTTP ni identificadores/archivos/hash/tokens. Pendiente QA y consulta de diarios reales; no cambia flujo de subida ni Android.

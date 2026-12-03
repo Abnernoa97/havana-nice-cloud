@@ -404,3 +404,19 @@ test('unified total includes every confirmed connected quota regardless of write
  assert.equal(unifiedStorage(google,over).totals.availableBytes,google.availableBytes);
  assert.match(read('src/features/profile/ProfileStorageCard.tsx'),/TOTAL PARCIAL/);
 });
+
+
+test('private diagnostic reports confirmed parts and uncertain stages without identifying files or mutating storage',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const spec={id:'1e4cbca8-165f-4780-9cb7-fc4d8f2e4834',name:'private.mp4',size:2*c.DRIME_PART_BYTES+12,mime:'video/mp4',sha256:'a'.repeat(64),folderKey:null,eventName:'private folder'};
+ const j={...c.newDrimeJournal(spec,10),stage:'parts',nextPart:3,pending:{part:3,sha256:'b'.repeat(64),attempt:'secret attempt',until:99}};
+ const row=c.inspectDrimeJournal(j);
+ assert.deepEqual(row,{stage:'parts',size:spec.size,type:'video',updatedAt:10,totalParts:3,confirmedParts:2,confirmedBytes:2*c.DRIME_PART_BYTES,pendingPart:3,receipt:false,thumbnailStage:null,catalogued:false});
+ assert.doesNotMatch(JSON.stringify(row),/private|secret|1e4cbca8|aaaa|bbbb/);
+ assert.equal(c.inspectDrimeJournal({...j,stage:'remote_saved',remote:{remoteId:'private'}}).confirmedBytes,spec.size);
+ const method=main.slice(main.indexOf('async inspectDrimeUploads(){'),main.indexOf('async getDrimeUpload(id:string)'));
+ assert.match(method,/storage\.list<DrimeUploadJournal>/);
+ assert.doesNotMatch(method,/\.put\(|\.delete\(|\.transaction\(|\.abortMultipart\(/);
+ assert.equal((main.match(/inspectDrimeUploads\(/g)||[]).length,1);
+});

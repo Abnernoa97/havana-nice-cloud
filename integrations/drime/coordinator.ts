@@ -131,3 +131,15 @@ export function catalogDrimeThumbnail(record:MediaRecord):DrimeThumbnail|null{
  /^[1-9][0-9]*$/.test(t.remoteId)&&Number.isSafeInteger(Number(t.remoteId))&&/^[A-Za-z0-9_-]{1,512}$/.test(t.remoteHash)&&
  Number.isSafeInteger(t.size)&&t.size>=4&&t.size<=DRIME_THUMB_MAX&&HASH.test(t.sha256)?t:null;
 }
+
+/** Internal read-only diagnostic. Never expose file names, IDs, keys, hashes,
+ * signed URLs or bytes. A receipt is not the same as a verified catalog entry. */
+export function inspectDrimeJournal(j:DrimeUploadJournal){
+  const totalParts=Math.ceil(j.spec.size/DRIME_PART_BYTES);
+  const allBytes=['bytes_complete','registering','remote_saved','verified','catalogued'].includes(j.stage);
+  const confirmedParts=allBytes?totalParts:Math.max(0,Math.min(totalParts,j.nextPart-1));
+  return {stage:j.stage,size:j.spec.size,type:j.spec.mime.split('/')[0],updatedAt:j.updatedAt,
+    totalParts,confirmedParts,confirmedBytes:Math.min(j.spec.size,confirmedParts*DRIME_PART_BYTES),
+    pendingPart:j.pending?.part??null,receipt:Boolean(j.remote),thumbnailStage:j.thumbnail?.stage??null,
+    catalogued:j.stage==='catalogued'&&Boolean(j.item)};
+}
