@@ -125,7 +125,8 @@ assert(galleryView.includes('const visibleMedia = useMemo('),'media navigation m
 assert(sw.includes('const fresh = await fetch(req);'),'retain network-first global SW security');
 assert(offlineCode.includes("const CACHE = 'hn-cloud-private-photos-v1'"),'single existing private cache');
 assert(backend.includes("url.pathname === '/api/trash/delete'"),'permanent deletion remains separate');
-assert(native.includes('LeastRecentlyUsedCacheEvictor'),'native video logic remains present');
+const videoSources=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoSources.kt','utf8');
+assert(native.includes('NativeVideoSources.network(this, mediaCookie)') && videoSources.includes('LeastRecentlyUsedCacheEvictor'),'native video logic remains present');
 assert.equal(events.download,0);
 assert.equal(events.write,0);
 console.log('PASS: preview cache-first online/offline, consent, account/version, missed/old copies, no original prefetch, unchanged folder/backend/SW/Android.');

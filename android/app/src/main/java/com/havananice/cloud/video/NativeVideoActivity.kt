@@ -9,8 +9,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -142,12 +140,7 @@ class NativeVideoActivity : ComponentActivity() {
             val shouldPlay = savedInstanceState?.getBoolean(STATE_PLAYING, true) ?: true
 
             player.setMediaItems(
-                playlistItems.map { item ->
-                    MediaItem.Builder()
-                        .setMediaId(item.key)
-                        .setUri(item.url)
-                        .build()
-                },
+                NativeVideoPlayerFactory.mediaItems(playlistItems),
                 currentIndex,
                 startPosition,
             )
@@ -225,12 +218,7 @@ class NativeVideoActivity : ComponentActivity() {
             attachPlayerListener()
 
             player.setMediaItems(
-                playlistItems.map { video ->
-                    MediaItem.Builder()
-                        .setMediaId(video.key)
-                        .setUri(video.url)
-                        .build()
-                },
+                NativeVideoPlayerFactory.mediaItems(playlistItems),
                 retryIndex,
                 retryPosition,
             )
@@ -254,78 +242,30 @@ class NativeVideoActivity : ComponentActivity() {
     }
 
     private fun attachPlayerListener() {
-        player.addListener(
-            object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    runCatching {
-                        playIndicator.text = if (isPlaying) "Ⅱ" else "▶"
-                        if (isPlaying) {
-                            scheduleControlsHide()
-                        } else {
-                            showControls(autoHide = false)
-                        }
-                    }
-                }
-
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    runCatching {
-                        val stateName = when (playbackState) {
-                            Player.STATE_IDLE -> "idle"
-                            Player.STATE_BUFFERING -> "buffering"
-                            Player.STATE_READY -> "ready"
-                            Player.STATE_ENDED -> "ended"
-                            else -> "unknown"
-                        }
-                        VideoDiagnostics.mark(
-                            this@NativeVideoActivity,
-                            "video:playback_$stateName",
-                        )
-
-                        buffering.visibility =
-                            if (playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
-
-                        if (playbackState == Player.STATE_READY) {
-                            updateProgress()
-                        }
-
-                        if (playbackState == Player.STATE_ENDED) {
-                            playIndicator.text = "↻"
-                            showControls(autoHide = false)
-                        }
-                    }
-                }
-
-                override fun onRenderedFirstFrame() {
-                    VideoDiagnostics.mark(this@NativeVideoActivity, "video:first_frame")
-                    firstFrameRendered = true
-                    posterView.visibility = View.GONE
-                }
-
-                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    VideoDiagnostics.mark(
-                        this@NativeVideoActivity,
-                        "video:item_transition",
-                        "mediaId=${mediaItem?.mediaId.orEmpty()};reason=$reason",
-                    )
-                    currentIndex = player.currentMediaItemIndex.coerceIn(
-                        0,
-                        (playlistItems.size - 1).coerceAtLeast(0),
-                    )
-                    refreshVideoChrome()
-                }
-
-                override fun onPlayerError(error: PlaybackException) {
-                    VideoDiagnostics.recordPlayerError(this@NativeVideoActivity, error)
-
-                    if (NativeVideoPlayerFactory.shouldTrySoftwareDecoderFallback(error, playlistItems.getOrNull(currentIndex), softwareFallbackAttemptedKeys)) {
-                        retryWithSoftwareDecoder(error)
-                        return
-                    }
-
+        player.addListener(NativeVideoEvents(
+            context = this,
+            playIndicator = playIndicator,
+            buffering = buffering,
+            posterView = posterView,
+            scheduleControlsHide = ::scheduleControlsHide,
+            showControls = ::showControls,
+            updateProgress = ::updateProgress,
+            markFirstFrame = { firstFrameRendered = true },
+            itemTransition = {
+                currentIndex = player.currentMediaItemIndex.coerceIn(
+                    0,
+                    (playlistItems.size - 1).coerceAtLeast(0),
+                )
+                refreshVideoChrome()
+            },
+            playerError = { error ->
+                if (NativeVideoPlayerFactory.shouldTrySoftwareDecoderFallback(error, playlistItems.getOrNull(currentIndex), softwareFallbackAttemptedKeys)) {
+                    retryWithSoftwareDecoder(error)
+                } else {
                     showPlaybackError(error)
                 }
             },
-        )
+        ))
     }
     private fun buildPlayerUi() {
         layout = NativeVideoLayout(this, player,

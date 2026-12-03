@@ -45,7 +45,9 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-03: isolated offline cleanup, video presentation and WebView configuration.
 // 2026-12-03: native read-only queries, poster decoder and AUDIO chooser classification.
 // 2026-12-03: video-only architecture, source/cache factory, presentation and single load control.
+// 2026-12-03: native video Media3 event adapter and shared media item construction.
 const expected={
+  "android/app/src/main/java/com/havananice/cloud/video/NativeVideoEvents.kt": "ada46bb0825594a3b00f33e85b721007e2103b5f",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoSources.kt": "e07fad46c9b4fd72baefde3b2ea9f10bc286c725",
   "android/app/src/main/java/com/havananice/cloud/app/NativeAudioChooserPolicy.kt": "29f3a0a4b1411adce6382b07979039e3af8d7621",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoPoster.kt": "133295fa97af2363cb450aebec666f9b2b75f81a",
@@ -66,7 +68,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalFilePaths.kt": "94def84c4c327d3a58e8810bda05e53a681429a4",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoPlaylist.kt": "80d9cf05219c9e172699c67f0d76ac97f276a512",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoTime.kt": "b7245b80c8c9294a6e811ea637cd7c3748746b9c",
-  "android/app/src/main/java/com/havananice/cloud/video/NativeVideoPlayerFactory.kt": "08e52f06d901c47a5fab0e46dbb59f59b3a73173",
+  "android/app/src/main/java/com/havananice/cloud/video/NativeVideoPlayerFactory.kt": "4b91bef6d50c9e4d6610ada830dd75a92e6838ba",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalSchema.kt": "436e282ec9273b00fae66759c8c66660ddd6b34d",
   "android/app/src/test/java/com/havananice/cloud/NativeVideoPresentationTest.kt": "6b16b8dab938a5d71d7bd4e59b2a884ad779e1ab",
   "android/app/src/test/java/com/havananice/cloud/NativeCompressedVideoTest.kt": "f9ca5a3747cd70bb634cb21933492163cd8343a2",
@@ -106,7 +108,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeDownloadBridge.kt": "03c5f477716df721a678323abc1bc2d47719e310",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeMediaBridge.kt": "ddfa0dc710e571731d24d07599b3c28378cf4827",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeUploadBridge.kt": "98b38eaf4be218a51f734e99788daa043aec7c2f",
-  "android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt": "a9ff63360ab1f7f48b4c8b44545f64cf38b40d3a",
+  "android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt": "3265c6f1e0dc5427816730fa0dd2a51e5bf37c50",
   "android/app/src/main/java/com/havananice/cloud/uploads/QueueItem.kt": "42dbf0d4a26cd3731c5d02e62b727134ffba9655",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadNotificationGuard.kt": "a801202edd71a74fb44e755b645463a72e7b2c59",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadScheduler.kt": "b33c147e6c47c8b455d9ec71204ad12dc16c736b",

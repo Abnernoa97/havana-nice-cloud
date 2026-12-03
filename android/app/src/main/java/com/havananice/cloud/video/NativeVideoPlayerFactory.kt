@@ -1,6 +1,7 @@
 package com.havananice.cloud
 
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -32,6 +33,13 @@ internal object NativeVideoPlayerFactory {
             depth += 1
         }
         return false
+    }
+
+    fun mediaItems(items: List<NativeVideoItem>): List<MediaItem> = items.map { item ->
+        MediaItem.Builder()
+            .setMediaId(item.key)
+            .setUri(item.url)
+            .build()
     }
 
     fun createLoadControl(): DefaultLoadControl = DefaultLoadControl.Builder()

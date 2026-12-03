@@ -6,6 +6,7 @@ import test from 'node:test';
 // Synthetic source contracts: no APK publish, Worker deploy, phone or cloud access.
 const android = readFileSync('android/app/build.gradle', 'utf8');
 const video = readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt', 'utf8');
+const events = readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoEvents.kt', 'utf8');
 const factory = readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoPlayerFactory.kt', 'utf8');
 const layout = readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoLayout.kt', 'utf8');
 const buildScript = readFileSync('android/build-media3-apk.sh', 'utf8');
@@ -22,7 +23,7 @@ test('Vivo V2333 codec recovery is scoped, bounded and releases its surface', ()
     'player.release()',
     'MediaCodecSelector.PREFER_SOFTWARE',
   ]) {
-    assert((video + factory + layout).includes(guard), 'Vivo Media3 guard missing: ' + guard);
+    assert((video + factory + layout + events).includes(guard), 'Vivo Media3 guard missing: ' + guard);
   }
 });
 
@@ -81,4 +82,18 @@ test('video Activity retains player/cache lifecycle while layout owns rendering 
  assert.match(video,/layout.renderProgress\(duration, position, buffered\)/);
  assert.match(layout,/seekBar.secondaryProgress = \(\(buffered \* 1000L\) \/ duration\)/);
  assert.match(video,/if \(!::player.isInitialized \|\| userSeeking\) return/);
+});
+
+
+test('Media3 events preserve UI and diagnostics while recovery decisions remain in Activity',()=>{
+ assert.match(video,/player.addListener\(NativeVideoEvents\(/);
+ assert.match(events,/override fun onPlayerError\(error: PlaybackException\)/);
+ assert.ok(events.indexOf('VideoDiagnostics.recordPlayerError(context, error)')<events.indexOf('playerError(error)'));
+ assert.match(events,/markFirstFrame\(\)\s+posterView.visibility = View.GONE/);
+ assert.match(video,/markFirstFrame = \{ firstFrameRendered = true \}/);
+ assert.match(events,/itemTransition\(\)/);
+ assert.match(video,/currentIndex = player.currentMediaItemIndex.coerceIn/);
+ assert.doesNotMatch(events,/ExoPlayer|\.release\(|NativeOriginalPlayback|retryWithSoftwareDecoder/);
+ assert.equal((video.match(/NativeVideoPlayerFactory.mediaItems\(playlistItems\)/g)||[]).length,2);
+ assert.match(factory,/\.setMediaId\(item.key\)\s+\.setUri\(item.url\)/);
 });
