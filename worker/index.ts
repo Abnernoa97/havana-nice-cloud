@@ -1984,6 +1984,23 @@ export default {
           continue;
         }
 
+        // Drime uses HAVANA CLOUD's logical trash only, never Google's restore API.
+        if (media.storageProvider === 'drime' || media.accountId.startsWith('drime:')) {
+          if (media.storageProvider !== 'drime' || !validMediaProviderIdentity(media) || media.driveTrashed === true) {
+            failed.push({ key, error: 'drime_restore_identity_unverified' });
+            continue;
+          }
+          const updated: MediaRecord = {
+            ...media,
+            folderKey: restoreFolderKey(media),
+            trashedAt: null,
+            driveTrashed: false,
+          };
+          if (media.trashedAt || updated.folderKey !== media.folderKey) await store.updateMedia(updated);
+          restored.push(updated);
+          continue;
+        }
+
         if (!media.trashedAt) {
           const targetFolderKey = restoreFolderKey(media);
           if (targetFolderKey !== media.folderKey) {
@@ -2084,6 +2101,13 @@ export default {
 
         if (!media.trashedAt) {
           failed.push({ key, error: 'media_not_in_trash' });
+          continue;
+        }
+
+        // Do not route a Drime identity to Google. Remote deletion remains
+        // disabled until a durable per-entry mutation coordinator is ready.
+        if (media.storageProvider === 'drime' || media.accountId.startsWith('drime:')) {
+          failed.push({ key, error: 'drime_permanent_delete_not_ready' });
           continue;
         }
 

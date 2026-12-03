@@ -217,3 +217,37 @@ test('invalid-signature negative control changes only signature and rejects only
   assert.deepEqual(await t.checkInvalidSyntheticSignature(s,{url:signed}),{blocked:status===401||status===403,status});
  }
 });
+
+
+test('Drime permanent delete verifies exact catalog identity and confirms remote absence',async()=>{
+ const identity={remoteId:'9',remoteHash:'abc',size:82};
+ const entry={id:9,hash:'abc',file_size:82,workspace_id:0,type:'image'};
+ let calls=[];
+ const transport=new DrimeTransport('secret',async(url,opts)=>{
+   calls.push({url,method:opts.method,body:opts.body});
+   if(calls.length===1)return new Response(JSON.stringify({status:'success',fileEntry:entry}));
+   if(calls.length===2)return new Response(JSON.stringify({status:'success'}));
+   return new Response(null,{status:404});
+ });
+ assert.deepEqual(await transport.deleteVerifiedEntry(identity),{deleted:true});
+ assert.equal(calls.length,3);
+ assert.match(calls[0].url,/\/file-entries\/9\/model\?workspaceId=0$/);
+ assert.equal(calls[0].method,'GET');
+ assert.equal(calls[1].method,'POST');
+ assert.deepEqual(JSON.parse(calls[1].body),{entryIds:[9],deleteForever:true});
+ assert.equal(calls[2].url,calls[0].url);
+ for(const altered of [{...entry,hash:'foreign'},{...entry,id:8},{...entry,workspace_id:1},{...entry,type:'folder'},{...entry,file_size:83}]){
+   calls=[];
+   const t=new DrimeTransport('secret',async(url,opts)=>{calls.push(opts.method);return new Response(JSON.stringify({status:'success',fileEntry:altered}));});
+   await assert.rejects(t.deleteVerifiedEntry(identity),/catalog_identity_mismatch/);
+   assert.deepEqual(calls,['GET']);
+ }
+ const invalid=new DrimeTransport('secret',async()=>{throw Error('unexpected network');});
+ await assert.rejects(invalid.deleteVerifiedEntry({...identity,remoteId:'9/other'}),/invalid_catalog_identity/);
+ for(const status of [200,403,500]){
+   let n=0;
+   const t=new DrimeTransport('secret',async()=>{n++;return n===1?new Response(JSON.stringify({status:'success',fileEntry:entry})):n===2?new Response(JSON.stringify({status:'success'})):new Response(status===200?JSON.stringify({status:'success',fileEntry:entry}):null,{status});});
+   await assert.rejects(t.deleteVerifiedEntry(identity),/drime_delete_unconfirmed/);
+   assert.equal(n,3);
+ }
+});

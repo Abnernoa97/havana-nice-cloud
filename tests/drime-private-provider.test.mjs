@@ -145,3 +145,18 @@ test('production Drime read route is private, streaming and isolated from Google
   assert.ok(main.indexOf('if (!authenticated) {')<start);
   assert.match(remote,/async readMedia\(remoteHash, range\)/);assert.match(main,/drime_preview_not_ready/);assert.match(main,/drime_thumbnail_not_ready/);
 });
+
+
+test('Drime local restore stays independent and irreversible deletion remains gated',()=>{
+ const start=main.indexOf("if (url.pathname === '/api/trash/restore'");
+ const end=main.indexOf("if (url.pathname === '/api/trash/delete'",start);
+ const restore=main.slice(start,end);
+ const branch=restore.indexOf("if (media.storageProvider === 'drime'");
+ assert.ok(branch>=0&&branch<restore.indexOf('getStoredGoogleAccount(media.accountId)'));
+ assert.match(restore.slice(branch,restore.indexOf('if (!media.trashedAt)',branch)),/drime_restore_identity_unverified/);
+ assert.match(restore.slice(branch,restore.indexOf('if (!media.trashedAt)',branch)),/trashedAt: null/);
+ const deletion=main.slice(end,main.indexOf("if (url.pathname === '/api/media/duplicates'",end));
+ assert.ok(deletion.indexOf('drime_permanent_delete_not_ready')>=0&&deletion.indexOf('drime_permanent_delete_not_ready')<deletion.indexOf('getStoredGoogleAccount(media.accountId)'));
+ assert.doesNotMatch(main,/\.deleteVerifiedEntry\(/);
+ assert.doesNotMatch(remote,/\.deleteVerifiedEntry\(/);
+});

@@ -122,7 +122,8 @@ const expected={
 // 2026-12-02 Drime: optional private RPC quota endpoint, existing auth, no Google mutation.
 // Drime provider identity: canonical media type, distinct index; no uploads activated.
 // Drime read-only streaming dispatch before Google account lookup; no admission.
-const approvedWorkerBlob='d034077e6b728bb80a630ae364de805479a4af30';
+// Drime local-only restore and fail-closed permanent deletion until durable coordination.
+const approvedWorkerBlob='6faf42349280b570950f17d0963891cb9aa8d0f7';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

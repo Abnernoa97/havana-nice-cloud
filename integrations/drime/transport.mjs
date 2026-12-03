@@ -50,6 +50,29 @@ export class DrimeTransport {
     requireValue(data?.status === 'success', 'provider_invalid_response');
     return data;
   }
+  // The locator hash is an entry identity, not a content checksum.
+  // Never perform a destructive operation using only a caller-supplied numeric ID.
+  async verifyCatalogEntry(identity) {
+    const {remoteId,remoteHash,size}=identity || {};
+    requireValue(typeof remoteId==='string'&&/^[1-9][0-9]*$/.test(remoteId)&&integer(Number(remoteId))&&typeof remoteHash==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(remoteHash)&&integer(size),'invalid_catalog_identity');
+    const d=await this.request('/file-entries/'+remoteId+'/model?workspaceId=0');
+    const e=d.fileEntry;
+    requireValue(e&&e.id===Number(remoteId)&&e.hash===remoteHash&&e.file_size===size&&e.workspace_id===0&&['image','video','audio','file'].includes(e.type),'catalog_identity_mismatch');
+    return e;
+  }
+  // Prepared for the future durable deletion coordinator. Not exposed via RPC.
+  // A failure after mutation is ambiguous: no automatic repeat or catalog removal.
+  async deleteVerifiedEntry(identity) {
+    await this.verifyCatalogEntry(identity);
+    await this.request('/file-entries/delete',{entryIds:[Number(identity.remoteId)],deleteForever:true});
+    try {
+      await this.request('/file-entries/'+identity.remoteId+'/model?workspaceId=0');
+    } catch(error) {
+      if(error?.message==='provider_http_404') return {deleted:true};
+      throw Error('drime_delete_unconfirmed');
+    }
+    throw Error('drime_delete_unconfirmed');
+  }
   async quota() {
     const d=await this.request('/user/space-usage?workspaceId=0');
     requireValue(Number.isSafeInteger(d.used)&&Number.isSafeInteger(d.available)&&d.used>=0&&d.available>=0,'invalid_quota');
