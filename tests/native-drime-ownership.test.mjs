@@ -18,7 +18,11 @@ test('Drime native is isolated, gated and uses the same durable journal protocol
  assert.match(queue,/json\.optString\("storageProvider", "google"\)/);
  assert.match(store,/prior\.storageProvider != updated\.storageProvider \|\| prior\.drimeSha256 != updated\.drimeSha256/);
  assert.match(store,/item\.storageProvider != "drime"/);
- assert.ok(native.indexOf('drime.upload(item, cookie')<native.indexOf('google.registerMedia(item, cookie)'));
+ const googleUpload=read(root+'providers/google/NativeGoogleUpload.kt');
+ assert.ok(native.indexOf('drime.upload(item, cookie')<native.indexOf('googleUpload.upload(item, cookie'));
+ assert.match(native,/item = item.copy\(storageProvider = "google", drimeSha256 = null\)/);
+ assert.match(googleUpload,/google.registerMedia\(item, cookie\)/);
+ assert.doesNotMatch(googleUpload,/NativeDrimeUpload|\/api\/drime\//);
  assert.ok(provider.indexOf('persist(item)')<provider.indexOf('api.post("begin"'));
  assert.match(provider,/api\.post\("status", key\)/);
  assert.match(provider,/NativeDrimePolicy\.validReceipt/);

@@ -69,3 +69,18 @@ test('original revocation commits database state before deleting only private bo
  assert.match(body,/return ok/);
  assert.doesNotMatch(body,/deleteRecursively|SQLiteDatabase|original_copies|original_leases/);
 });
+
+
+test('single upload worker delegates Google transfer without changing durable admission or progress',()=>{
+ const w=read('uploads/UploadWorker.kt'),g=read('providers/google/NativeGoogleUpload.kt');
+ assert.match(w,/NativeGoogleUpload\(applicationContext, GoogleDriveUploadApi\(client, statusClient\), chunkClient\)/);
+ assert.match(w,/googleUpload.upload\(item, cookie, \{ notifyProgress\(\) \}, \{ notifyCurrentStatus\(\) \}, \{ isStopped \}\)/);
+ assert.match(w,/firstOrNull \{ it.id !in attempted \}/);
+ assert.match(w,/CookieManager.getInstance\(\).getCookie/);
+ assert.doesNotMatch(w,/UriChunkRequestBody|queryResumeStatus\(|persistCompletedFile\(/);
+ assert.doesNotMatch(g,/CoroutineWorker|CookieManager|NativeDrimeUpload|setForeground|UploadScheduler/);
+ assert.match(g,/if \(isStopped\(\)\) throw CancellationException/);
+ assert.ok(g.indexOf('item = item.copy(finalChunkUncertain = true)')<g.indexOf('chunkClient.newCall(request)'));
+ assert.ok(g.lastIndexOf('item = persistCompletedFile(item, file)')<g.lastIndexOf('google.registerMedia(item, cookie)'));
+ assert.match(g,/check\(UploadStore.update\(applicationContext, completed\)\)/);
+});

@@ -460,3 +460,7 @@ NativeVideoActivity cerrado con QA #993 y APK #113 aprobadas. Fase exclusivament
 
 ### NativeOriginalInventory · cierre estructural (3-dic)
 QA #994 aprobada. Trasladado únicamente el recorrido de eliminación de archivos revocados a NativeOriginalCleanup, después del commit durable y bajo el mismo synchronized(owner). Se conserva revocación, incremento de epoch, invalidación de generación y reservas, orden de operaciones, filtrado de rutas y resultado booleano. Ajuste de indentación de reserveOrRecover sin cambiar lógica. Se añade contrato explícito de commit antes de borrado. NativeOriginalInventory conserva coordinación de reservas, verificación fuera del monitor, commit atómico y autorización/revocación; no conviene fragmentar más estos límites por conteo de líneas. Pendiente QA y compilación del cierre, más validación física. Video intacto. Sin despliegue ni publicación APK.
+
+
+### UploadWorker · aislamiento Google nativo (3-dic)
+NativeOriginalInventory cerrado con QA #995 y APK #115 aprobadas. NativeGoogleUpload (providers/google) recibe flujo existente desde archivo ya confirmado, registro, sesión, bloques adaptativos, recuperación, persistencia y registro final; mismos clientes y timeouts creados por Worker, mismos callbacks de notificación/cancelación, mismo UploadStore. Worker conserva admisión, selección de proveedor, cookie, WorkManager y tratamiento de errores. Drime intacto. No nuevos workers ni motores. Pruebas de propiedad revisadas; hashes exactos. Pendiente QA y APK. Sin despliegue.

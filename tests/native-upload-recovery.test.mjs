@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const root='android/app/src/main/java/com/havananice/cloud/';
+const googleUpload=read(root+'providers/google/NativeGoogleUpload.kt');
 test('native retry is per-file, rotates by retry count and does not discard confirmed Drive ids',()=>{
  const worker=read(root+'uploads/UploadWorker.kt'), store=read(root+'uploads/UploadStore.kt');
  assert.match(worker,/firstOrNull \{ it\.id !in attempted \}/);
@@ -10,9 +11,9 @@ test('native retry is per-file, rotates by retry count and does not discard conf
  assert.match(worker,/state = if \(skip\) "SKIPPED" else "QUEUED"/);
  assert.match(store,/filter\(::isPending\)\.sortedBy \{ it\.retryCount \}/);
  assert.match(store,/item\.state == "QUEUED" && item\.remoteId\.isNullOrBlank\(\) && item\.sessionUrl\.isNullOrBlank\(\)/);
- assert.match(worker,/uploadedBytes = 0L,\s+state = "UPLOADING",\s+error = null/);
- assert.match(worker,/if \(isStopped\) throw CancellationException/);
- assert.match(worker,/committed <= startOffset/);
+ assert.match(googleUpload,/uploadedBytes = 0L,\s+state = "UPLOADING",\s+error = null/);
+ assert.match(googleUpload,/if \(isStopped\(\)\) throw CancellationException/);
+ assert.match(googleUpload,/committed <= startOffset/);
  assert.match(read(root+'uploads/UriChunkRequestBody.kt'),/if \(read <= 0\) throw UploadSourceUnavailable/);
 });
 test('late native registration into removed destination preserves physical file in logical trash',()=>{
@@ -30,8 +31,8 @@ test('late native registration into removed destination preserves physical file 
 test('live progress is separate from confirmed durable bytes and cancel control is actionable',()=>{
  const worker=read(root+'uploads/UploadWorker.kt'), store=read(root+'uploads/UploadStore.kt');
  const banner=read('src/features/media/NativeUploadBanner.tsx');
- assert.match(worker,/UploadStore\.reportInFlight\(item\.id, absolute\)/);
- assert.match(worker,/committed > startOffset \+ length/);
+ assert.match(googleUpload,/UploadStore\.reportInFlight\(item\.id, absolute\)/);
+ assert.match(googleUpload,/committed > startOffset \+ length/);
  assert.match(worker,/\.callTimeout\(20, TimeUnit\.MINUTES\)/);
  assert.match(store,/private val inFlightBytes = mutableMapOf<String, Long>\(\)/);
  assert.match(store,/\.put\("confirmedBytes", confirmedBytes\)/);
@@ -41,9 +42,9 @@ test('live progress is separate from confirmed durable bytes and cancel control 
 
 test('adaptive native chunks reconcile ambiguous failures and throttle visual progress',()=>{
  const worker=read(root+'uploads/UploadWorker.kt');
- assert.match(worker,/UploadTransferPolicy\.initialChunkSize\(item\.retryCount\)/);
- assert.match(worker,/UploadTransferPolicy\.nextLength/);
- assert.match(worker,/UploadTransferPolicy\.afterAcknowledgement/);
+ assert.match(googleUpload,/UploadTransferPolicy\.initialChunkSize\(item\.retryCount\)/);
+ assert.match(googleUpload,/UploadTransferPolicy\.nextLength/);
+ assert.match(googleUpload,/UploadTransferPolicy\.afterAcknowledgement/);
  assert.match(worker,/\.callTimeout\(3, TimeUnit\.MINUTES\)/);
  assert.match(worker,/\.retryOnConnectionFailure\(false\)/);
  assert.match(read(root+'uploads/UploadWorkerNotifications.kt'),/lastProgressNotification < 500L/);
@@ -57,9 +58,9 @@ test('AUDIO keeps independent summary, cancellation and durable final-chunk reco
  assert.match(store,/prior\.finalChunkUncertain != updated\.finalChunkUncertain/);
  assert.match(store,/check\(editor\.commit\(\)\)/);
  assert.match(item,/put\("finalChunkUncertain", finalChunkUncertain\)/);
- assert.match(worker,/startOffset \+ length == item\.size && !item\.finalChunkUncertain/);
- assert.match(worker,/NativeAudioPolicy\.canRestartExpiredSession\(item\.category, item\.finalChunkUncertain\)/);
- assert.match(worker,/remoteId = remoteId,\s+finalChunkUncertain = false/);
+ assert.match(googleUpload,/startOffset \+ length == item\.size && !item\.finalChunkUncertain/);
+ assert.match(googleUpload,/NativeAudioPolicy\.canRestartExpiredSession\(item\.category, item\.finalChunkUncertain\)/);
+ assert.match(googleUpload,/remoteId = remoteId,\s+finalChunkUncertain = false/);
  assert.match(worker,/!saved\.finalChunkUncertain/);
 });
 test('one notification builder labels AUDIO and gallery without introducing a second worker',()=>{
@@ -75,12 +76,12 @@ test('one notification builder labels AUDIO and gallery without introducing a se
 
 test('gallery timeout recovery confirms server offset before replay and retains queue receipts across updates',()=>{
  const worker=read(root+'uploads/UploadWorker.kt'),store=read(root+'uploads/UploadStore.kt');
- const recovery=worker.slice(worker.indexOf('} catch (error: IOException)'),worker.indexOf('val file = uploadedFile'));
+ const recovery=googleUpload.slice(googleUpload.indexOf('} catch (error: IOException)'),googleUpload.indexOf('val file = uploadedFile'));
  assert.match(recovery,/queryResumeStatus\(item, sessionUrl\)/);
  assert.match(recovery,/offset = status\.committedBytes/);
  assert.match(recovery,/UploadTransferPolicy\.afterFailure/);
  assert.match(recovery,/consecutiveChunkFailures > 3/);
- assert.match(worker,/if \(startOffset \+ length == item\.size && !item\.finalChunkUncertain\)/);
+ assert.match(googleUpload,/if \(startOffset \+ length == item\.size && !item\.finalChunkUncertain\)/);
  assert.match(store,/prior\.uploadedBytes != updated\.uploadedBytes/);
  assert.match(store,/writeAll\(context, existing, durable = true\)/);
  assert.match(store,/if \(pending\?\.state == "UPLOADING"\) pending\.error/);
@@ -88,7 +89,7 @@ test('gallery timeout recovery confirms server offset before replay and retains 
 });
 
 
-test('worker delegates only notification duties, keeping the same per-worker throttle and foreground type',()=>{
+test('worker delegates notification duties, keeping the same per-worker throttle and foreground type',()=>{
  const worker=read(root+'uploads/UploadWorker.kt'),notifications=read(root+'uploads/UploadWorkerNotifications.kt');
  assert.match(worker,/private val notifications = UploadWorkerNotifications\(appContext\)/);
  assert.match(worker,/setForeground\(notifications\.createForegroundInfo\(\)\)/);

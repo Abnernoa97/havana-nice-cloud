@@ -49,6 +49,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-03: original inventory read-only queries and record values under same owner.
 // 2026-12-03: final original inventory cleanup ownership and formatting only.
 const expected={
+  "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleUpload.kt": "9ebadd5dbba44c4664717d89e0fd05d0c186b33d",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalRecordValues.kt": "3787ee633793cba15400c9b8b937787c7083168d",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoEvents.kt": "ada46bb0825594a3b00f33e85b721007e2103b5f",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoSources.kt": "e07fad46c9b4fd72baefde3b2ea9f10bc286c725",
@@ -116,7 +117,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadNotificationGuard.kt": "a801202edd71a74fb44e755b645463a72e7b2c59",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadScheduler.kt": "b33c147e6c47c8b455d9ec71204ad12dc16c736b",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadStore.kt": "c7bfff11e53a9a8b003ce61ce19f2ae9cea5d122",
-  "android/app/src/main/java/com/havananice/cloud/uploads/UploadWorker.kt": "84365b02f00585de67a8624d0ee749d933906a32",
+  "android/app/src/main/java/com/havananice/cloud/uploads/UploadWorker.kt": "b0a8f77375b64b08be383d3ae3a169adb3631654",
   "android/app/src/main/java/com/havananice/cloud/uploads/UriChunkRequestBody.kt": "8ece1fa9130f396bc2662ed6ce6150dbc9185285",
   "android/app/src/main/java/com/havananice/cloud/diagnostics/VideoDiagnostics.kt": "f3b9f3a7b5d868d7ec4b92bc82e09f564149e235",
   "android/build-media3-apk.sh": "5e5729372509503b466727d9040e3a9a80cf8899",
