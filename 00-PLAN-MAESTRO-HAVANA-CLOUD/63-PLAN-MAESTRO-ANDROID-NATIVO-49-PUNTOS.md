@@ -468,3 +468,7 @@ NativeOriginalInventory cerrado con QA #995 y APK #115 aprobadas. NativeGoogleUp
 
 ### NativePhotoStore · consultas y valores (3-dic)
 UploadWorker cerrado con QA #996 y APK #116 aprobadas. NativePhotoQueries reúne ocho consultas de solo lectura (cuota, reservas, habilitación, recibo, referencias, reparación exacta, pendientes y ticket). NativePhotoRecordValues construye los mismos ContentValues de recibo y reparación. NativePhotoStore conserva SQLiteOpenHelper único (v9), todos los @Synchronized, capacidad cruzada, verificación de digest, admisión, transacciones y borrado autorizado. Se actualizan contratos de propiedad y hashes de archivos precisos. Video, inventario original, Google y Drime intactos. Sin despliegue. Pendiente QA/APK.
+
+
+### NativePhotoStore · cierre estructural (3-dic)
+QA #997 aprobada. Se centralizan contaje físico, verificación del cuerpo y recorrido de borrado privado en NativePhotoFiles existente, sin cambiar condiciones, rutas, orden ni resultados. NativePhotoStore conserva propietario único SQLite v9, monitor, comprobación de recibos y cuotas, admisión, transacciones y revocación previa al borrado. 303→291 líneas. Se añade contrato de propiedad y orden. No conviene fragmentar más las operaciones sincronizadas. Pendiente QA, APK y prueba física. Sin cambios de datos o publicación.

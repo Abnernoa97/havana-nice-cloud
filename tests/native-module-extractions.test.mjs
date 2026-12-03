@@ -107,3 +107,20 @@ test('photo store retains sole database, synchronized admission and durable comm
  assert.ok(body.indexOf('writableDatabase.insertWithOnConflict')<body.indexOf('db.delete("photo_repairs"'));
  assert.ok(body.indexOf('db.endTransaction()')<body.indexOf('prior?.let'));
 });
+
+
+test('photo body helpers remain file-only while store owns clear authorization and shared capacity',()=>{
+ const s=read('photos/NativePhotoStore.kt'),f=read('photos/NativePhotoFiles.kt');
+ assert.match(s,/private fun physicalBytes\(\): Long\? = NativePhotoFiles.physicalBytes\(root\)/);
+ assert.match(f,/if \(!root.exists\(\)\) 0L else root.listFiles\(\)\?\.filter \{ it.isFile \}\?\.sumOf \{ it.length\(\) \}/);
+ assert.match(s,/NativePhotoFiles.verifiedFile\(root, saved.fileName, saved.mime, saved.bytes, saved.sha\)/);
+ assert.match(f,/if \(!validMetadata\(mime, bytes, sha\)\) return null/);
+ assert.match(f,/val file = resolve\(root, fileName\) \?: return null/);
+ assert.match(f,/if \(!verify\(file, bytes, sha\)\) return null/);
+ const clear=s.slice(s.indexOf('fun clearPilot()'),s.indexOf('companion object'));
+ assert.match(s,/@Synchronized\s+fun clearPilot/);
+ assert.ok(clear.indexOf('pauseRepairs()')<clear.indexOf('writableDatabase.delete("photo_copies"'));
+ assert.ok(clear.indexOf('writableDatabase.delete("photo_copies"')<clear.indexOf('NativePhotoFiles.clearPrivateBodies(root)'));
+ assert.match(f,/file.canonicalFile.parentFile != root.canonicalFile \|\| !file.delete\(\)/);
+ assert.doesNotMatch(f,/SQLiteDatabase|SQLiteOpenHelper|CookieManager|deleteRecursively/);
+});

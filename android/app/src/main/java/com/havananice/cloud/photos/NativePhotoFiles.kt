@@ -63,6 +63,21 @@ internal object NativePhotoFiles {
         return removed
     }
 
+    // Both the UI snapshot and admission gate count the same physical files,
+    // including crash remnants. A failed directory listing is not zero usage.
+    fun physicalBytes(root: File): Long? =
+        if (!root.exists()) 0L else root.listFiles()?.filter { it.isFile }?.sumOf { it.length() }
+
+    /** Only the inventory may call this, after removing its authorization receipts. */
+    fun clearPrivateBodies(root: File): Boolean {
+        val files = root.listFiles() ?: return !root.exists()
+        var success = true
+        for (file in files) {
+            if (!file.isFile || file.canonicalFile.parentFile != root.canonicalFile || !file.delete()) success = false
+        }
+        return success
+    }
+
     private val photoMimeTypes = setOf("image/jpeg", "image/png", "image/webp", "image/gif",
         "image/heic", "image/heif", "image/avif", "image/bmp")
 
@@ -82,6 +97,13 @@ internal object NativePhotoFiles {
 
     fun verify(file: File, bytes: Long, sha: String): Boolean =
         NativeOfflineFiles.verify(file, bytes, sha, MAX_IMAGE_BYTES)
+
+    fun verifiedFile(root: File, fileName: String, mime: String, bytes: Long, sha: String): File? {
+        if (!validMetadata(mime, bytes, sha)) return null
+        val file = resolve(root, fileName) ?: return null
+        if (!verify(file, bytes, sha)) return null
+        return file
+    }
 
     /** Retain exact photo format, limit, and mandatory source digest. */
     fun writeVerified(root: File, source: InputStream, bytes: Long, sha: String): File? =

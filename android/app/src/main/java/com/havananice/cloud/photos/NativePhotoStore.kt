@@ -28,10 +28,7 @@ internal class NativePhotoStore private constructor(context: Context) :
 
     data class PhotoUsage(val quota: Long, val used: Long, val reserved: Long)
 
-    // Both the UI snapshot and admission gate count the same physical files,
-    // including crash remnants. A failed directory listing is not zero usage.
-    private fun physicalBytes(): Long? =
-        if (!root.exists()) 0L else root.listFiles()?.filter { it.isFile }?.sumOf { it.length() }
+    private fun physicalBytes(): Long? = NativePhotoFiles.physicalBytes(root)
 
     private fun reservedBytes(): Long = queries.reservedBytes(readableDatabase)
 
@@ -93,12 +90,8 @@ internal class NativePhotoStore private constructor(context: Context) :
     private fun receipt(identity: NativePhotoIdentity): NativePhotoQueries.Receipt? =
         queries.receipt(readableDatabase, identity)
 
-    private fun verifiedFile(saved: NativePhotoQueries.Receipt): File? {
-        if (!NativePhotoFiles.validMetadata(saved.mime, saved.bytes, saved.sha)) return null
-        val file = NativePhotoFiles.resolve(root, saved.fileName) ?: return null
-        if (!NativePhotoFiles.verify(file, saved.bytes, saved.sha)) return null
-        return file
-    }
+    private fun verifiedFile(saved: NativePhotoQueries.Receipt): File? =
+        NativePhotoFiles.verifiedFile(root, saved.fileName, saved.mime, saved.bytes, saved.sha)
 
     /** Missing or damaged native copy is a miss, never a reason to clear WebView. */
     @Synchronized
@@ -284,12 +277,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         // directory other than the dedicated private pilot.
         pauseRepairs()
         writableDatabase.delete("photo_copies", null, null)
-        val files = root.listFiles() ?: return !root.exists()
-        var success = true
-        for (file in files) {
-            if (!file.isFile || file.canonicalFile.parentFile != root.canonicalFile || !file.delete()) success = false
-        }
-        return success
+        return NativePhotoFiles.clearPrivateBodies(root)
     }
 
     companion object {
