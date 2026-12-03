@@ -14,7 +14,7 @@ import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
 import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
-import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
+import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
@@ -724,8 +724,20 @@ export class GoogleAccountStore extends DurableObject<Env> {
       this.ctx.storage.list<DrimeUploadJournal>({prefix:DRIME_UPLOAD_PREFIX}),
       this.ctx.storage.get<number>(DRIME_RESERVATION_KEY),
     ]);
-    const rows=Array.from(journals.values(),inspectDrimeJournal).sort((a,b)=>b.updatedAt-a.updatedAt);
-    return {total:rows.length,reservedBytes:reserved??0,
+    const sorted=Array.from(journals.values()).sort((a,b)=>b.updatedAt-a.updatedAt);
+    const rows=sorted.map(inspectDrimeJournal);
+    const remoteChecks=[];
+    // Bounded read-only probe of fully acknowledged legacy sessions. Never
+    // reveal multipart credentials or ETags; do not complete an upload here.
+    for(const j of sorted.filter(j=>j.stage==='parts'&&j.session&&!j.pending&&j.nextPart===Math.ceil(j.spec.size/(5*1024*1024))+1).slice(0,5)){
+      const local=confirmedDrimeParts(j);
+      if(local){remoteChecks.push({size:j.spec.size,ledger:true,parts:local.length,valid:true});continue;}
+      try{
+        const parts=await this.env.DRIME_STORAGE?.getParts(j.session!);
+        remoteChecks.push({size:j.spec.size,ledger:false,parts:Array.isArray(parts)?parts.length:0,valid:Array.isArray(parts)&&completeDrimeParts(j,parts)});
+      }catch{remoteChecks.push({size:j.spec.size,ledger:false,valid:false,reason:'provider_list_failed'});}
+    }
+    return {total:rows.length,reservedBytes:reserved??0,remoteChecks,
       stages:rows.reduce<Record<string,number>>((counts,row)=>{counts[row.stage]=(counts[row.stage]??0)+1;return counts;},{}),
       recent:rows.slice(0,50)};
   }
@@ -786,7 +798,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if(j.stage==='catalogued')return {journal:publicDrimeJournal(j)};
     try{
       if(j.stage==='parts'&&j.session){
-        const parts=await service.getParts(j.session);
+        const parts=confirmedDrimeParts(j)??await service.getParts(j.session);
         const claimed=await this.ctx.storage.transaction(async tx=>{
           const current=await tx.get<DrimeUploadJournal>(key);
           if(!current||!completeDrimeParts(current,parts))return null;

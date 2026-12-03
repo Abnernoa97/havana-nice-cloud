@@ -166,7 +166,13 @@ export default class DrimeStorage extends WorkerEntrypoint {
     return transport.putPrivatePart(session,part,new Uint8Array(buffer),this.env.DRIME_R2_PRIVATE_SCOPE);
   }
   async getParts(session) {
-    return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).uploadedParts(session);
+    try{return await new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).uploadedParts(session);}
+    catch(error){
+      const message=error?.message;
+      const reason=typeof message==='string'&&/^(provider_http_[1-5][0-9]{2}|provider_invalid_response|invalid_uploaded_parts|invalid_uploaded_part|invalid_key|invalid_upload_id|invalid_size)$/.test(message)?message:'runtime_or_network';
+      console.info('DRIME_PART_LIST_RESULT',JSON.stringify({ok:false,reason}));
+      throw Error(reason);
+    }
   }
   async finishMultipart(session,parts) {
     return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).complete(session,parts);

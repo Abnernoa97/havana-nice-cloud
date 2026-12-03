@@ -34,6 +34,7 @@ export interface DrimeUploadJournal {
   nextPart:number;
   pending?:{part:number;sha256:string;attempt:string;until:number};
   lastPart?:{part:number;sha256:string;etag:string};
+  acknowledgedParts?:DrimePart[];
   remote?:DrimeRemoteEntry;
   thumbnail?:DrimeThumbnailJournal;
   updatedAt:number;
@@ -61,7 +62,7 @@ export function sameDrimeSpec(a:DrimeUploadSpec,b:DrimeUploadSpec):boolean{
 }
 export function newDrimeJournal(spec:DrimeUploadSpec,now:number):DrimeUploadJournal{
   if(!validDrimeSpec(spec))throw Error('invalid_drime_upload');
-  return {spec,stage:spec.size<DRIME_PART_BYTES?'small':'creating',nextPart:1,updatedAt:now};
+  return {spec,stage:spec.size<DRIME_PART_BYTES?'small':'creating',nextPart:1,acknowledgedParts:[],updatedAt:now};
 }
 export function expectedDrimePartSize(j:DrimeUploadJournal,part:number):number{
   return Number.isSafeInteger(part)&&part>=1&&part<=Math.ceil(j.spec.size/DRIME_PART_BYTES)?Math.min(DRIME_PART_BYTES,j.spec.size-(part-1)*DRIME_PART_BYTES):0;
@@ -79,12 +80,24 @@ export function claimDrimePart(j:DrimeUploadJournal,part:number,size:number,sha2
 export function ackDrimePart(j:DrimeUploadJournal,attempt:string,part:number,etag:string,now:number):DrimeUploadJournal|null{
   if(j.stage!=='parts'||!j.pending||j.pending.attempt!==attempt||j.pending.part!==part||
     typeof etag!=='string'||!/^"[^"\r\n]{1,128}"$/.test(etag))return null;
-  return {...j,nextPart:part+1,lastPart:{part,sha256:j.pending.sha256,etag},pending:undefined,updatedAt:now};
+  // Only a complete ledger beginning with part 1 can be used to finish.
+  // Legacy sessions lacking earlier ETags remain on remote-list reconciliation.
+  const ledger=j.acknowledgedParts??(part===1?[]:undefined);
+  if(ledger&&ledger.length!==part-1)return null;
+  return {...j,nextPart:part+1,lastPart:{part,sha256:j.pending.sha256,etag},
+    ...(ledger?{acknowledgedParts:[...ledger,{PartNumber:part,ETag:etag,Size:expectedDrimePartSize(j,part)}]}:{}),
+    pending:undefined,updatedAt:now};
 }
 export function completeDrimeParts(j:DrimeUploadJournal,parts:DrimePart[]):boolean{
   const count=Math.ceil(j.spec.size/DRIME_PART_BYTES);
   return j.stage==='parts'&&!j.pending&&j.nextPart===count+1&&Array.isArray(parts)&&parts.length===count&&
-    [...parts].sort((a,b)=>a.PartNumber-b.PartNumber).every((p,i)=>p.PartNumber===i+1&&p.Size===expectedDrimePartSize(j,i+1)&&/^"[^"\r\n]{1,128}"$/.test(p.ETag));
+    [...parts].sort((a,b)=>a.PartNumber-b.PartNumber).every((p,i)=>p.PartNumber===i+1&&p.Size===expectedDrimePartSize(j,i+1)&&/^"[^"\r\n]{1,128}"$/.test(p.ETag)&&
+      (p.PartNumber!==j.lastPart?.part||p.ETag===j.lastPart.etag));
+}
+/** Exactly the ETags returned by successful R2 PUTs, never guessed or derived. */
+export function confirmedDrimeParts(j:DrimeUploadJournal):DrimePart[]|null{
+  const parts=j.acknowledgedParts;
+  return parts&&completeDrimeParts(j,parts)?parts:null;
 }
 export function safeDrimeRemote(j:DrimeUploadJournal,e:DrimeRemoteEntry):boolean{
   return Boolean(e&&e.name===j.spec.name&&e.mimeType===j.spec.mime&&e.size===j.spec.size&&

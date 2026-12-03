@@ -128,7 +128,8 @@ const expected={
 // Drime receipt-first verification and explicit capacity flag.
 // Drime quota normalization only; no legacy Drive route changes.
 // Drime internal read-only transfer audit; no legacy upload mutation.
-const approvedWorkerBlob='a156da06e1df5e9c2aec54ce780141c8a57f32bf';
+// Durable Drime multipart receipts and bounded read-only legacy probe.
+const approvedWorkerBlob='718f1153ecd206cb5f34effa5979769844ed1edf';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

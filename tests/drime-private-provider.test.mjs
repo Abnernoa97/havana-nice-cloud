@@ -214,6 +214,10 @@ test('Drime upload journal fixes provider identity, reserves capacity, resumes i
  claim=c.claimDrimePart(j,2,64,hash,attempt,100002);j=c.ackDrimePart(claim.journal,attempt,2,'"two"',100003);
  const parts=[{PartNumber:1,Size:c.DRIME_PART_BYTES,ETag:'"one"'},{PartNumber:2,Size:64,ETag:'"two"'}];
  assert.equal(c.completeDrimeParts(j,parts),true);assert.equal(c.completeDrimeParts(j,parts.slice(0,1)),false);
+ assert.deepEqual(c.confirmedDrimeParts(j),parts);
+ assert.equal(c.confirmedDrimeParts({...j,acknowledgedParts:undefined}),null);
+ assert.equal(c.confirmedDrimeParts({...j,acknowledgedParts:parts.slice(1)}),null);
+ assert.equal(c.completeDrimeParts(j,[parts[0],{...parts[1],ETag:'"wrong"'}]),false);
  assert.equal(c.completeDrimeParts({...j,stage:'completing'},parts),false);
  const remote={remoteId:'99',remoteHash:'abc',name:spec.name,mimeType:spec.mime,size:spec.size,privateEntry:true};
  assert.equal(c.safeDrimeRemote(j,remote),true);assert.equal(c.safeDrimeRemote(j,{...remote,name:'foreign'}),false);
@@ -419,4 +423,12 @@ test('private diagnostic reports confirmed parts and uncertain stages without id
  assert.match(method,/storage\.list<DrimeUploadJournal>/);
  assert.doesNotMatch(method,/\.put\(|\.delete\(|\.transaction\(|\.abortMultipart\(/);
  assert.equal((main.match(/inspectDrimeUploads\(/g)||[]).length,1);
+});
+
+
+test('complete multipart journal can close using durable PUT receipts, legacy listing remains read-only and fail closed',()=>{
+ assert.match(main,/const parts=confirmedDrimeParts\(j\)\?\?await service\.getParts\(j\.session\)/);
+ assert.match(main,/if\(!current\|\|!completeDrimeParts\(current,parts\)\)return null/);
+ assert.match(remote,/DRIME_PART_LIST_RESULT/);
+ assert.match(remote,/invalid_uploaded_parts\|invalid_uploaded_part/);
 });
