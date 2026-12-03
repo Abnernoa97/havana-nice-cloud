@@ -421,3 +421,6 @@ Base estable distribuida 1.1.30 código 32 (#104, publicación #13); mantener re
 
 ### QA integral #983 (3-dic, 14:50 México)
 APK #106 compilada correctamente, 44 archivos Kotlin de producción agrupados; auditoría #983 falló por rutas antiguas en siete pruebas históricas. Se actualizan exclusivamente sus referencias a app/MainActivity, bridges/NativeUploadBridge y video/NativeVideoActivity, sin cambiar condiciones verificadas ni código de producción. Pendiente repetir QA completa y prueba real de Drime nativo antes de distribuir. APK estable permanece 1.1.30.
+
+### Distribución 1.1.31 · 3-dic
+QA #984 aprobada en main 3a64db6; Android #106 firma original aprobada, sin cambios nativos entre ambos commits. Worker 856b9522 desplegado al 100%, nueve bindings originales y runtime sin diferencias; rollback 0420fa62. DRIME_NATIVE_WRITE_ENABLED ausente: nuevas admisiones nativas desactivadas, PWA continúa habilitada. Se autoriza publicar APK 1.1.31 código 33 preservando 1.1.30. Pendiente confirmación de publicación y prueba real Android. No se migran sesiones antiguas.

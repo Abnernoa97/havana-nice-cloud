@@ -2,10 +2,10 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.30",
-  "versionCode": 32,
-  "buildRun": 47189776202,
-  "qualityRun": 47192869819,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.30-debug",
-  "notes": "Owner authorized Android distribution on 3 Dec. Build #104 verified original signer; QA #981 success; native source unchanged since build; PWA version 0420fa62 active with nine original bindings preserved. Preserve 1.1.29 as previous; do not uninstall or clear data. Physical verification of active upload recovery and cross-device catalog pending."
+  "version": "1.1.31",
+  "versionCode": 33,
+  "buildRun": 47198308995,
+  "qualityRun": 47200444078,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.31-debug",
+  "notes": "Approved native organization and Drime candidate. Build #106, QA #984; identical native sources; Worker 856b9522 active, all 9 bindings preserved. Drime native admission still gated off pending release verification and controlled device test. Preserve 1.1.30. No reset or reinstall."
 }
