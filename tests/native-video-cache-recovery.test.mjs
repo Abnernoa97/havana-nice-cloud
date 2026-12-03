@@ -64,9 +64,11 @@ assert(handler.includes('readPreviouslyOpenedOfflineVideos(recoveryStorage)'));
 assert(handler.includes('url: nativeVideoContentUrl(video, noConnection, offlineOpenedKeys)'));
 assert(handler.includes('name: video.name') && handler.includes('key: video.key'),'preserve media identity');
 assert(handler.includes('posterUrl: `/api/media/${encodeURIComponent(video.key)}/thumbnail`'),'original poster');
-assert(native.includes('File(cacheDir, "hn_video_cache")') &&
-  native.includes('LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L)') &&
-  native.includes('.setCache(simpleCache)'),'native cache still present and unchanged');
+const sources=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoSources.kt','utf8');
+assert(native.includes('NativeVideoSources.network(this, mediaCookie) { simpleCache = it }') &&
+  sources.includes('File(context.cacheDir, "hn_video_cache")') &&
+  sources.includes('LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L)') &&
+  sources.includes('.setCache(simpleCache)'),'native cache still present and unchanged');
 assert(worker.includes('url.pathname.match(/^\\/api\\/media\\/([^/]+)\\/content$/)'),
   'Worker path must ignore recovery query and serve the original');
 assert(worker.includes('media.remoteId'));

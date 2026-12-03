@@ -34,6 +34,16 @@ internal object NativeVideoPlayerFactory {
         return false
     }
 
+    fun createLoadControl(): DefaultLoadControl = DefaultLoadControl.Builder()
+        .setBufferDurationsMs(
+            15_000,
+            50_000,
+            750,
+            1_500,
+        )
+        .setBackBuffer(15_000, true)
+        .build()
+
     fun buildPlayer(
         context: android.content.Context,
         mediaSourceFactory: DefaultMediaSourceFactory,

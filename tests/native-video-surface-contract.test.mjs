@@ -64,3 +64,21 @@ test('fatal error and immersive mode are presentation-only native modules',()=>{
  assert.match(presentation,/SYSTEM_UI_FLAG_IMMERSIVE_STICKY/);
  assert.doesNotMatch(presentation,/ExoPlayer|CookieManager|CacheDataSource|\.release\(/);
 });
+
+
+test('video Activity retains player/cache lifecycle while layout owns rendering and factory owns load control',()=>{
+ const source=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoSources.kt','utf8');
+ assert.match(video,/NativeVideoSources.network\(this, mediaCookie\) \{ simpleCache = it \}/);
+ assert.ok(source.indexOf('onCacheOpened(simpleCache)')<source.indexOf('CacheDataSource.Factory()'));
+ assert.match(video,/runCatching \{ simpleCache.release\(\) \}/);
+ assert.match(video,/FileDataSource.Factory\(\)/);
+ assert.equal((video.match(/NativeVideoPlayerFactory.createLoadControl\(\)/g)||[]).length,2);
+ assert.equal((factory.match(/setBufferDurationsMs\(/g)||[]).length,1);
+ assert.match(factory,/15_000,\s+50_000,\s+750,\s+1_500,/);
+ assert.match(factory,/setBackBuffer\(15_000, true\)/);
+ assert.match(video,/layout.resetChrome\(item, currentIndex, playlistItems.size\)/);
+ assert.match(video,/layout.renderControls\(visible\)/);
+ assert.match(video,/layout.renderProgress\(duration, position, buffered\)/);
+ assert.match(layout,/seekBar.secondaryProgress = \(\(buffered \* 1000L\) \/ duration\)/);
+ assert.match(video,/if \(!::player.isInitialized \|\| userSeeking\) return/);
+});

@@ -226,9 +226,11 @@ test('APK 1.1.25 enables the React AUDIO MP3/M4A input only after native capabil
   assert.doesNotMatch(ui,/La APK actual no necesita cambiar|SUBIR AUDIO \(CHROME\)/);
   assert.equal((ui.match(/uploadAudioFile\(file, setProgress, fetch, currentFolderKey\)/g)||[]).length,1);
   assert.match(activity,/override fun onShowFileChooser\(/);
-  assert.match(activity,/fileChooserParams\.mode != FileChooserParams\.MODE_OPEN/);
-  assert.match(activity,/fileChooserParams\.isCaptureEnabled/);
-  assert.match(activity,/currentUrl\.host != trustedHost/);
+  const chooser=read('android/app/src/main/java/com/havananice/cloud/app/NativeAudioChooserPolicy.kt');
+  assert.match(activity,/NativeAudioChooserPolicy.accepts\(webView.url, fileChooserParams\)/);
+  assert.match(chooser,/fileChooserParams\.mode != WebChromeClient\.FileChooserParams\.MODE_OPEN/);
+  assert.match(chooser,/fileChooserParams\.isCaptureEnabled/);
+  assert.match(chooser,/currentUrl\.host != trustedHost/);
   assert.match(activity,/audioPicker\.launch\(arrayOf\("audio\/\*"\)\)/);
   assert.match(activity,/pendingAudioFileCallback = filePathCallback/);
   assert.match(activity,/pendingAudioFileCallback\?\.onReceiveValue\(null\)/);

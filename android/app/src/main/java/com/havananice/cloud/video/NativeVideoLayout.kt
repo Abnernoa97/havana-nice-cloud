@@ -56,6 +56,48 @@ internal class NativeVideoLayout(
         private set
     lateinit var seekBar: SeekBar
         private set
+    fun resetChrome(item: NativeVideoItem, currentIndex: Int, count: Int) {
+        posterView.visibility = View.VISIBLE
+        posterView.setImageDrawable(null)
+        buffering.visibility = View.VISIBLE
+        seekBar.progress = 0
+        seekBar.secondaryProgress = 0
+        currentTime.text = "0:00"
+        durationTime.text = "0:00"
+        titleView.text = item.name.ifBlank { "VIDEO" }
+        counterView.text = if (count > 1) {
+            "${currentIndex + 1} / ${count}"
+        } else {
+            ""
+        }
+    }
+
+    fun renderControls(visible: Boolean) {
+        val visibility = if (visible) View.VISIBLE else View.GONE
+
+        topBar.visibility = visibility
+        timeline.visibility = visibility
+        playIndicator.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    fun renderProgress(duration: Long, position: Long, buffered: Long) {
+        currentTime.text = formatTime(position)
+        durationTime.text = if (duration > 0) formatTime(duration) else "0:00"
+
+        if (duration > 0) {
+            seekBar.progress = ((position * 1000L) / duration)
+                .toInt()
+                .coerceIn(0, 1000)
+
+            seekBar.secondaryProgress = ((buffered * 1000L) / duration)
+                .toInt()
+                .coerceIn(0, 1000)
+        } else {
+            seekBar.progress = 0
+            seekBar.secondaryProgress = 0
+        }
+    }
+
     fun build(): FrameLayout {
         val root = FrameLayout(context).apply {
             setBackgroundColor(Color.BLACK)

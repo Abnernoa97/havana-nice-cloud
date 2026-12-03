@@ -10,9 +10,27 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.widget.ProgressBar
 
 /** Error surface and system-bar presentation only. Playback and lifecycle stay in NativeVideoActivity. */
 internal object NativeVideoPresentation {
+    fun showLoadingUi(activity: Activity, dp: (Int) -> Int) {
+        val root = FrameLayout(activity).apply {
+            setBackgroundColor(Color.BLACK)
+        }
+
+        val loading = ProgressBar(activity).apply {
+            isIndeterminate = true
+        }
+
+        root.addView(
+            loading,
+            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER),
+        )
+
+        activity.setContentView(root)
+    }
+
     fun showFatalError(activity: Activity, error: Throwable, dp: (Int) -> Int) {
         val root = FrameLayout(activity).apply {
             setBackgroundColor(Color.BLACK)

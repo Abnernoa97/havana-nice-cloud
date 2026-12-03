@@ -1,16 +1,11 @@
 package com.havananice.cloud
 
-import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
 import android.view.View
-import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -19,32 +14,21 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.database.StandaloneDatabaseProvider
-import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.cache.CacheDataSource
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
-import java.io.File
 
 @UnstableApi
 class NativeVideoActivity : ComponentActivity() {
     private lateinit var player: ExoPlayer
+    private lateinit var layout: NativeVideoLayout
     private lateinit var playerView: PlayerView
     private lateinit var posterView: ImageView
     private lateinit var buffering: ProgressBar
     private lateinit var playIndicator: TextView
     private lateinit var seekFeedback: TextView
-    private lateinit var topBar: LinearLayout
-    private lateinit var timeline: LinearLayout
     private lateinit var currentTime: TextView
-    private lateinit var durationTime: TextView
-    private lateinit var seekBar: SeekBar
-    private lateinit var titleView: TextView
-    private lateinit var counterView: TextView
     private lateinit var simpleCache: SimpleCache
     private lateinit var mediaSourceFactory: DefaultMediaSourceFactory
 
@@ -134,43 +118,10 @@ class NativeVideoActivity : ComponentActivity() {
                 // Direct private file source, not the temporary network cache.
                 mediaSourceFactory = DefaultMediaSourceFactory(androidx.media3.datasource.FileDataSource.Factory())
             } else {
-            val httpFactory = DefaultHttpDataSource.Factory()
-                .setUserAgent("HAVANA NICE CLOUD Android")
-                .setConnectTimeoutMs(15_000)
-                .setReadTimeoutMs(45_000)
-                .setAllowCrossProtocolRedirects(true)
-                .setDefaultRequestProperties(
-                    buildMap {
-                        if (mediaCookie.isNotBlank()) put("Cookie", mediaCookie)
-                        put("Accept-Encoding", "identity")
-                    },
-                )
-
-            VideoDiagnostics.mark(this, "video:cache_opening")
-            simpleCache = SimpleCache(
-                File(cacheDir, "hn_video_cache"),
-                LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
-                StandaloneDatabaseProvider(this),
-            )
-            VideoDiagnostics.mark(this, "video:cache_ready")
-
-            val cacheFactory = CacheDataSource.Factory()
-                .setCache(simpleCache)
-                .setUpstreamDataSourceFactory(httpFactory)
-                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-
-            mediaSourceFactory = DefaultMediaSourceFactory(cacheFactory)
+                mediaSourceFactory = NativeVideoSources.network(this, mediaCookie) { simpleCache = it }
             }
 
-            val loadControl = DefaultLoadControl.Builder()
-                .setBufferDurationsMs(
-                    15_000,
-                    50_000,
-                    750,
-                    1_500,
-                )
-                .setBackBuffer(15_000, true)
-                .build()
+            val loadControl = NativeVideoPlayerFactory.createLoadControl()
 
             VideoDiagnostics.mark(this, "video:player_building")
             player = NativeVideoPlayerFactory.buildPlayer(this, mediaSourceFactory,
@@ -226,22 +177,7 @@ class NativeVideoActivity : ComponentActivity() {
         )
     }
 
-    private fun showLoadingUi() {
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-        }
-
-        val loading = ProgressBar(this).apply {
-            isIndeterminate = true
-        }
-
-        root.addView(
-            loading,
-            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER),
-        )
-
-        setContentView(root)
-    }
+    private fun showLoadingUi() = NativeVideoPresentation.showLoadingUi(this, ::dp)
 
     // Android 16 on vivo V2333 has reported a MediaCodec.setOutputSurface
     // race against a codec already in the Released state. Restrict the
@@ -279,15 +215,7 @@ class NativeVideoActivity : ComponentActivity() {
             playerView.player = null
             oldPlayer.release()
 
-            val loadControl = DefaultLoadControl.Builder()
-                .setBufferDurationsMs(
-                    15_000,
-                    50_000,
-                    750,
-                    1_500,
-                )
-                .setBackBuffer(15_000, true)
-                .build()
+            val loadControl = NativeVideoPlayerFactory.createLoadControl()
 
             player = NativeVideoPlayerFactory.buildPlayer(this, mediaSourceFactory,
                 loadControl = loadControl,
@@ -400,7 +328,7 @@ class NativeVideoActivity : ComponentActivity() {
         )
     }
     private fun buildPlayerUi() {
-        val layout = NativeVideoLayout(this, player,
+        layout = NativeVideoLayout(this, player,
             onClose = { finish() },
             onTogglePlayback = { togglePlayback() },
             onTap = {
@@ -429,14 +357,8 @@ class NativeVideoActivity : ComponentActivity() {
         playerView = layout.playerView
         buffering = layout.buffering
         seekFeedback = layout.seekFeedback
-        topBar = layout.topBar
-        titleView = layout.titleView
-        counterView = layout.counterView
         playIndicator = layout.playIndicator
-        timeline = layout.timeline
         currentTime = layout.currentTime
-        durationTime = layout.durationTime
-        seekBar = layout.seekBar
         setContentView(root)
     }
 
@@ -444,19 +366,7 @@ class NativeVideoActivity : ComponentActivity() {
         val item = playlistItems.getOrNull(currentIndex) ?: return
 
         firstFrameRendered = false
-        posterView.visibility = View.VISIBLE
-        posterView.setImageDrawable(null)
-        buffering.visibility = View.VISIBLE
-        seekBar.progress = 0
-        seekBar.secondaryProgress = 0
-        currentTime.text = "0:00"
-        durationTime.text = "0:00"
-        titleView.text = item.name.ifBlank { "VIDEO" }
-        counterView.text = if (playlistItems.size > 1) {
-            "${currentIndex + 1} / ${playlistItems.size}"
-        } else {
-            ""
-        }
+        layout.resetChrome(item, currentIndex, playlistItems.size)
 
         loadPoster(item)
         showControls(autoHide = true)
@@ -557,11 +467,7 @@ class NativeVideoActivity : ComponentActivity() {
 
     private fun setControlsVisible(visible: Boolean) {
         controlsVisible = visible
-        val visibility = if (visible) View.VISIBLE else View.GONE
-
-        topBar.visibility = visibility
-        timeline.visibility = visibility
-        playIndicator.visibility = if (visible) View.VISIBLE else View.GONE
+        layout.renderControls(visible)
     }
 
     private fun updateProgress() {
@@ -570,22 +476,7 @@ class NativeVideoActivity : ComponentActivity() {
         val duration = player.duration
         val position = player.currentPosition.coerceAtLeast(0L)
         val buffered = player.bufferedPosition.coerceAtLeast(position)
-
-        currentTime.text = formatTime(position)
-        durationTime.text = if (duration > 0) formatTime(duration) else "0:00"
-
-        if (duration > 0) {
-            seekBar.progress = ((position * 1000L) / duration)
-                .toInt()
-                .coerceIn(0, 1000)
-
-            seekBar.secondaryProgress = ((buffered * 1000L) / duration)
-                .toInt()
-                .coerceIn(0, 1000)
-        } else {
-            seekBar.progress = 0
-            seekBar.secondaryProgress = 0
-        }
+        layout.renderProgress(duration, position, buffered)
     }
 
     private fun showPlaybackError(error: Throwable) {
