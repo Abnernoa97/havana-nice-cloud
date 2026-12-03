@@ -680,8 +680,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const key=DRIME_UPLOAD_PREFIX+spec.id;
     const previous=await this.ctx.storage.get<DrimeUploadJournal>(key);
     if(previous)return sameDrimeSpec(previous.spec,spec)?{selected:true,journal:publicDrimeJournal(previous)}:{selected:true,error:'drime_upload_identity_mismatch'};
-    const quota=await service.getQuota().catch(()=>null) as {connected?:boolean;availableBytes?:number}|null;
-    if(!quota?.connected||typeof quota.availableBytes!=='number')return {selected:false};
+    const quota=await service.getQuota().catch(()=>null) as {connected?:boolean;usedBytes?:number;totalBytes?:number;availableBytes?:number}|null;
+    if(!quota?.connected||typeof quota.usedBytes!=='number'||typeof quota.totalBytes!=='number'||typeof quota.availableBytes!=='number'||
+      !Number.isSafeInteger(quota.usedBytes)||!Number.isSafeInteger(quota.totalBytes)||quota.usedBytes<0||quota.totalBytes<0||
+      quota.availableBytes!==Math.max(0,quota.totalBytes-quota.usedBytes))return {selected:false};
     const claim=await this.ctx.storage.transaction(async tx=>{
       const existing=await tx.get<DrimeUploadJournal>(key);
       if(existing)return {journal:existing,first:false};
@@ -1784,13 +1786,13 @@ export default {
       const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
       try {
         if (!env.DRIME_STORAGE) return json({ connected: false, error: 'not_configured' }, { status: 503, headers });
-        const quota = await env.DRIME_STORAGE.getQuota() as { connected?: boolean; usedBytes?: number; availableBytes?: number } | null;
-        if (!quota?.connected || typeof quota.usedBytes !== 'number' || typeof quota.availableBytes !== 'number' ||
-            !Number.isSafeInteger(quota.usedBytes) || !Number.isSafeInteger(quota.availableBytes) ||
-            quota.usedBytes < 0 || quota.availableBytes < 0) {
+        const quota = await env.DRIME_STORAGE.getQuota() as { connected?: boolean; usedBytes?: number; totalBytes?: number; availableBytes?: number } | null;
+        if (!quota?.connected || typeof quota.usedBytes !== 'number' || typeof quota.totalBytes !== 'number' || typeof quota.availableBytes !== 'number' ||
+            !Number.isSafeInteger(quota.usedBytes) || !Number.isSafeInteger(quota.totalBytes) || !Number.isSafeInteger(quota.availableBytes) ||
+            quota.usedBytes < 0 || quota.totalBytes < 0 || quota.availableBytes !== Math.max(0,quota.totalBytes-quota.usedBytes)) {
           return json({ connected: false, error: 'provider_unavailable' }, { status: 502, headers });
         }
-        return json({ connected: true, usedBytes: quota.usedBytes, availableBytes: quota.availableBytes, writeReady: env.DRIME_WRITE_ENABLED==='1' }, { headers });
+        return json({ connected: true, usedBytes: quota.usedBytes, totalBytes:quota.totalBytes, availableBytes: quota.availableBytes, writeReady: env.DRIME_WRITE_ENABLED==='1' }, { headers });
       } catch {
         return json({ connected: false, error: 'provider_unavailable' }, { status: 502, headers });
       }

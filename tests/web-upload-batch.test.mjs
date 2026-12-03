@@ -75,7 +75,7 @@ test('whole photo upload keeps session/chunk/remote record/quota/verified catalo
  assert.equal(state.records.length,1);assert.deepEqual(state.records[0],item);
  assert.equal(state.catalogLoads,1);
  assert.ok(state.messages.some(m=>m.includes('Subiendo 1 de 1')));
- assert.equal(state.messages.at(-1),'1 archivo subido.');
+ assert.equal(state.messages.at(-1),'1 archivo subido a Google Drive.');
 });
 
 test('registration retries once, safely avoids double insertion and retains the original fallback',async()=>{
@@ -90,7 +90,7 @@ test('registration retries once, safely avoids double insertion and retains the 
  },async()=>{await runWebUploadBatch([makeFile('rec.jpg',34)],ctx);await Promise.resolve();});
  assert.equal(registers,2);assert.equal(state.records.length,1);assert.equal(state.records[0].key,'registered');
  assert.equal(state.catalogLoads,1);assert.ok(state.messages.some(m=>m.startsWith('Reintentando ·')));
- assert.equal(state.messages.at(-1),'1 archivo subido.');
+ assert.equal(state.messages.at(-1),'1 archivo subido a Google Drive.');
 });
 
 test('HTTP 413 prevents registration and catalog refresh and always releases uploading state',async()=>{
@@ -151,7 +151,7 @@ test('failed chunk retries the same offset, then resumes from confirmed nextOffs
  assert.equal(state.records.length,1);
  assert.equal(state.catalogLoads,1);
  assert.ok(state.messages.some(m=>m.startsWith('Reintentando ·')));
- assert.equal(state.messages.at(-1),'1 archivo subido.');
+ assert.equal(state.messages.at(-1),'1 archivo subido a Google Drive.');
 });
 
 test('exhausted registration leaves remote file recoverable without claiming success',async()=>{
@@ -179,6 +179,7 @@ test('selected or ambiguous alternative never calls Google upload endpoints',asy
  await withNetwork(async(url)=>{calls.push(url);throw Error('unexpected Google call');},async()=>runWebUploadBatch([makeFile('private.jpg',300)],ctx));
  assert.deepEqual(calls.filter(x=>typeof x==='string'),[]);
  assert.equal(state.records[0].key,item.key);
+ assert.equal(state.messages.at(-1),'1 archivo subido a Drime Cloud.');
  const other=[];const second=context(other);
  second.context.tryAlternativeUpload=async()=>{throw Error('Drime: subida pendiente');};
  await withNetwork(async(url)=>{other.push(url);throw Error('unexpected Google call');},async()=>runWebUploadBatch([makeFile('private.jpg',300)],second.context));

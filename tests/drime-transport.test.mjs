@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DrimeTransport, PART_BYTES } from '../integrations/drime/transport.mjs';
+import { DrimeTransport, PART_BYTES, normalizeDrimeQuota } from '../integrations/drime/transport.mjs';
 const key='uploads/1e4cbca8-165f-4780-9cb7-fc4d8f2e4834/1e4cbca8-165f-4780-9cb7-fc4d8f2e4834';
 const url='https://drimestorage.example.r2.cloudflarestorage.com/uploads/test?X-Amz-Signature=synthetic';
 const file={name:'test.mp4',size:PART_BYTES+17,mime:'video/mp4',parentId:null};
@@ -49,7 +49,7 @@ test('reject public uploads, foreign signed URLs and unsafe part data',async()=>
 });
 test('quota, explicit cancellation and download use fixed official authenticated paths',async()=>{
  const {transport,calls}=mock([{used:100,available:200},{key,uploadId:'u1',acl:'private'},{},{}]);
- assert.deepEqual(await transport.quota(),{connected:true,usedBytes:100,availableBytes:200});
+ assert.deepEqual(await transport.quota(),{connected:true,usedBytes:100,totalBytes:200,availableBytes:100});
  const s=await transport.begin(file);await transport.abort(s);await transport.download('abc','bytes=0-100');
  assert.match(calls[2].url,/multipart\/abort$/);assert.equal(calls[3].headers.Range,'bytes=0-100');
  assert.ok(calls.every(c=>c.url.startsWith('https://app.drime.cloud/api/v1/')&&c.redirect==='manual'));
@@ -86,7 +86,7 @@ test('transport default fetch preserves the runtime global receiver',async()=>{
    return Promise.resolve({ok:true,json:async()=>({status:'success',used:0,available:20})});
   };
   const t=new DrimeTransport('synthetic');
-  assert.deepEqual(await t.quota(),{connected:true,usedBytes:0,availableBytes:20});
+  assert.deepEqual(await t.quota(),{connected:true,usedBytes:0,totalBytes:20,availableBytes:20});
   assert.equal(count,1);
  } finally { globalThis.fetch=original; }
 });
@@ -392,4 +392,12 @@ test('R2 null ACL requires a previously verified exact bucket, key and multipart
  const download=host+'/bucket/'+key+'?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature='+signature;
  assert.equal(await good.transport.r2DownloadScope(s,download),scope);
  await assert.rejects(good.transport.r2DownloadScope(s,partUrl()),/invalid_r2_scope/);
+});
+
+
+test('quota ceiling is not free bytes, including over-quota and string API values',()=>{
+ assert.deepEqual(normalizeDrimeQuota({used:'5',available:'20'}),{connected:true,usedBytes:5,totalBytes:20,availableBytes:15});
+ assert.deepEqual(normalizeDrimeQuota({used:25,available:20}),{connected:true,usedBytes:25,totalBytes:20,availableBytes:0});
+ assert.equal(normalizeDrimeQuota({used:null,available:20}),null);
+ assert.equal(normalizeDrimeQuota({used:1,available:-1}),null);
 });

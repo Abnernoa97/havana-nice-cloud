@@ -34,6 +34,7 @@ export async function runWebUploadBatch(files: File[], {
     const progress = new Map<number, number>();
     const totalUploadBytes = files.reduce((sum, file) => sum + file.size, 0);
     let completed = 0;
+    let drimeCompleted = 0;
 
     const updateOverallProgress = (index: number, uploadedBytes: number, retrying = false) => {
       const safeBytes = Math.max(0, Math.min(files[index]?.size ?? 0, uploadedBytes));
@@ -55,6 +56,7 @@ export async function runWebUploadBatch(files: File[], {
       if(alternate){
         setMediaItems(current=>[alternate,...current.filter(item=>item.key!==alternate.key)]);
         completed+=1;
+        if(alternate.storageProvider==='drime')drimeCompleted+=1;
         updateOverallProgress(index,file.size);
         return;
       }
@@ -268,7 +270,7 @@ export async function runWebUploadBatch(files: File[], {
       );
 
       setUploadMessage(
-        `${files.length} archivo${files.length === 1 ? '' : 's'} subido${files.length === 1 ? '' : 's'}.`,
+        `${files.length} archivo${files.length === 1 ? '' : 's'} subido${files.length === 1 ? '' : 's'}${drimeCompleted===files.length?' a Drime Cloud':drimeCompleted===0?' a Google Drive':` · Drime: ${drimeCompleted} · Google Drive: ${files.length-drimeCompleted}`}.`,
       );
       recordDiagnosticAction('uploadWebDone');
       void loadPrivateData();

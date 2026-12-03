@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DrimeTransport, PART_BYTES } from '../integrations/drime/transport.mjs';
+import { DrimeTransport, PART_BYTES, normalizeDrimeQuota } from '../integrations/drime/transport.mjs';
 import { probeStoredThumbnail } from '../integrations/drime/thumbnail-probe.mjs';
 const read = p => readFileSync(p,'utf8');
 const main=read('worker/index.ts');
@@ -34,15 +34,15 @@ test('quota is visible inside profile but not counted as upload-ready capacity',
 
 test('quota diagnostics classify actual provider failures without exposing response bodies or credentials',async()=>{
   const logs=[];
-  const code=remote.replace("import { WorkerEntrypoint } from 'cloudflare:workers';","").replace("import { DrimeTransport, PART_BYTES } from './transport.mjs';","").replace("import { probeStoredThumbnail } from './thumbnail-probe.mjs';","").replace('export default class','return class');
+  const code=remote.replace("import { WorkerEntrypoint } from 'cloudflare:workers';","").replace("import { DrimeTransport, PART_BYTES, normalizeDrimeQuota } from './transport.mjs';","").replace("import { probeStoredThumbnail } from './thumbnail-probe.mjs';","").replace('export default class','return class');
   class Base { constructor(env){ this.env=env; } }
   async function run(reply, token='test-token') {
     const calls=[];
-    const Cls=new Function('WorkerEntrypoint','fetch','console','DrimeTransport','PART_BYTES','probeStoredThumbnail',code)(Base,async(url,opts)=>{
+    const Cls=new Function('WorkerEntrypoint','fetch','console','DrimeTransport','PART_BYTES','probeStoredThumbnail','normalizeDrimeQuota',code)(Base,async(url,opts)=>{
       calls.push({url,opts});
       if(reply instanceof Error)throw reply;
       return reply;
-    },{info:(...args)=>logs.push(args)},DrimeTransport,PART_BYTES,probeStoredThumbnail);
+    },{info:(...args)=>logs.push(args)},DrimeTransport,PART_BYTES,probeStoredThumbnail,normalizeDrimeQuota);
     return {result:await new Cls({DRIME_API_TOKEN:token}).getQuota(),calls};
   }
   const redirected=await run({ok:false,status:302});
@@ -53,7 +53,7 @@ test('quota diagnostics classify actual provider failures without exposing respo
   assert.deepEqual(http.result,{connected:false,error:'provider_http_error'});
   assert.deepEqual((await run({ok:true,status:200,json:async()=>{throw Error('private body');}})).result,{connected:false,error:'invalid_json'});
   assert.deepEqual((await run({ok:true,status:200,json:async()=>({status:'error'})})).result,{connected:false,error:'unexpected_api_status'});
-  assert.deepEqual((await run({ok:true,status:200,json:async()=>({status:'success',used:'1',available:'20'})},' test-token ')).result,{connected:true,usedBytes:1,availableBytes:20});
+  assert.deepEqual((await run({ok:true,status:200,json:async()=>({status:'success',used:'1',available:'20'})},' test-token ')).result,{connected:true,usedBytes:1,totalBytes:20,availableBytes:19});
   assert.deepEqual((await run({ok:true,status:200,json:async()=>({status:'success',used:null,available:20})})).result,{connected:false,error:'invalid_quota'});
   assert.deepEqual((await run(Error('secret details'))).result,{connected:false,error:'network_error'});
   const missing=await run(null,' ');assert.equal(missing.calls.length,0);
@@ -374,4 +374,13 @@ test('null ACL R2 policy is tied to a verified storage scope and can be revoked'
  assert.match(remote,/if\(result\.ok&&result\.cleaned&&privateScope\)result\.privateScope=privateScope/);
  assert.match(remote,/beginPrivateMultipart\(file,this\.env\.DRIME_R2_PRIVATE_SCOPE\)/);
  assert.match(main,/DRIME_WRITE_ENABLED/);
+});
+
+
+test('profile exposes confirmed independent quota totals without counting used bytes twice',()=>{
+ const overview=read('src/app/ProfileOverview.tsx');
+ assert.match(overview,/connectedBytes:storage\.connectedBytes\+ready\.totalBytes/);
+ assert.match(overview,/providerSummary=/);
+ assert.match(main,/quota\.availableBytes!==Math\.max\(0,quota\.totalBytes-quota\.usedBytes\)/);
+ assert.match(read('src/features/drime/DrimeAccountRow.tsx'),/formatStorage\(quota\.totalBytes\)/);
 });

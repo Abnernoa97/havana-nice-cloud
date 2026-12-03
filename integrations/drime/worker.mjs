@@ -1,16 +1,11 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { DrimeTransport, PART_BYTES } from './transport.mjs';
+import { DrimeTransport, PART_BYTES, normalizeDrimeQuota } from './transport.mjs';
 import { probeStoredThumbnail } from './thumbnail-probe.mjs';
 
 function diagnostic(reason, httpStatus) {
   // Fixed categories and status only: no body, URL, account identifiers or credentials.
   console.info('DRIME_QUOTA_RESULT', JSON.stringify({ reason, ...(Number.isInteger(httpStatus) ? { httpStatus } : {}) }));
   return { connected: false, error: reason };
-}
-
-function quotaBytes(value) {
-  if (typeof value === 'string' && /^\d{1,16}$/.test(value)) value = Number(value);
-  return Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 // Only generated non-sensitive bytes may use the experimental multipart path.
@@ -349,9 +344,9 @@ export default class DrimeStorage extends WorkerEntrypoint {
       return diagnostic('invalid_json', response.status);
     }
     if (data?.status !== 'success') return diagnostic('unexpected_api_status', response.status);
-    const usedBytes = quotaBytes(data.used), availableBytes = quotaBytes(data.available);
-    if (usedBytes === null || availableBytes === null) return diagnostic('invalid_quota', response.status);
+    const quota=normalizeDrimeQuota(data);
+    if (!quota) return diagnostic('invalid_quota', response.status);
     console.info('DRIME_QUOTA_RESULT', JSON.stringify({ reason: 'connected', httpStatus: response.status }));
-    return { connected: true, usedBytes, availableBytes };
+    return quota;
   }
 }

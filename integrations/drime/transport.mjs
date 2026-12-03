@@ -5,6 +5,16 @@ const API = 'https://app.drime.cloud/api/v1';
 const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const KEY = new RegExp('^uploads/' + UUID + '/' + UUID + '$', 'i');
 const integer = n => Number.isSafeInteger(n) && n > 0;
+// Drime's space-usage "available" field is the quota ceiling, not remaining
+// bytes (Rclone About uses Available - Used). Over-quota accounts have zero free.
+export function normalizeDrimeQuota(data) {
+  const bytes=value=>{
+    if(typeof value==='string'&&/^\d{1,16}$/.test(value))value=Number(value);
+    return Number.isSafeInteger(value)&&value>=0?value:null;
+  };
+  const usedBytes=bytes(data?.used),totalBytes=bytes(data?.available);
+  return usedBytes===null||totalBytes===null?null:{connected:true,usedBytes,totalBytes,availableBytes:Math.max(0,totalBytes-usedBytes)};
+}
 function requireValue(ok, code) { if (!ok) throw new Error(code); }
 function metadata(file) {
   requireValue(typeof file?.name === 'string' && file.name.length > 0 && file.name.length <= 255 && !/[\\/\x00-\x1f]/.test(file.name), 'invalid_name');
@@ -204,8 +214,9 @@ export class DrimeTransport {
   }
   async quota() {
     const d=await this.request('/user/space-usage?workspaceId=0');
-    requireValue(Number.isSafeInteger(d.used)&&Number.isSafeInteger(d.available)&&d.used>=0&&d.available>=0,'invalid_quota');
-    return {connected:true,usedBytes:d.used,availableBytes:d.available};
+    const quota=normalizeDrimeQuota(d);
+    requireValue(quota!==null,'invalid_quota');
+    return quota;
   }
   // Official direct upload for small files. Never falls back or retries a mutation.
   async uploadSmall(file, bytes) {

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatStorage } from '../../services/media-utilities';
 
-export type DrimeQuota = { connected: true; usedBytes: number; availableBytes: number; writeReady?: boolean } | { connected: false };
+export type DrimeQuota = { connected: true; usedBytes: number; totalBytes: number; availableBytes: number; writeReady?: boolean } | { connected: false };
 
-/** Independent account status, loaded only when opening Profile; no polling. */
+/** Independent account status, refreshed on Profile mount and foreground; no polling. */
 export default function DrimeAccountRow({quota,onQuota}:{quota:DrimeQuota|null;onQuota:(quota:DrimeQuota|null)=>void}) {
   const testBusy = useRef(false);
   const [testResult, setTestResult] = useState<'running' | 'success' | 'failure' | 'cleanup' | null>(null);
@@ -19,19 +19,27 @@ export default function DrimeAccountRow({quota,onQuota}:{quota:DrimeQuota|null;o
     finally { testBusy.current = false; }
   };
   useEffect(() => {
-    const controller = new AbortController();
-    void (async () => {
+    let controller: AbortController | undefined;
+    const refresh = () => {
+      controller?.abort();
+      const request = new AbortController();
+      controller=request;
+      void (async () => {
       try {
         const response = await fetch('/api/storage/drime', {
-          credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+          credentials: 'same-origin', cache: 'no-store', signal: request.signal,
         });
         const result = response.ok ? await response.json() as DrimeQuota : { connected: false } as const;
-        if (!controller.signal.aborted) onQuota(result);
+        if (!request.signal.aborted) onQuota(result);
       } catch {
-        if (!controller.signal.aborted) onQuota({ connected: false });
+        if (!request.signal.aborted) onQuota({ connected: false });
       }
     })();
-    return () => controller.abort();
+    };
+    const onVisible=()=>{if(document.visibilityState==='visible')refresh();};
+    refresh();
+    document.addEventListener('visibilitychange',onVisible);
+    return () => {controller?.abort();document.removeEventListener('visibilitychange',onVisible);};
   }, [onQuota]);
   return (
     <article className="galaxyAccountRow" aria-label="Almacenamiento Drime">
@@ -43,8 +51,8 @@ export default function DrimeAccountRow({quota,onQuota}:{quota:DrimeQuota|null;o
             </div>
             {quota?.connected && (
               <>
-                <div className="galaxyAccountTrack"><span style={{ width: `${quota.usedBytes + quota.availableBytes > 0 ? Math.min(100, quota.usedBytes / (quota.usedBytes + quota.availableBytes) * 100) : 0}%` }} /></div>
-                <small>{formatStorage(quota.usedBytes)} de {formatStorage(quota.usedBytes + quota.availableBytes)} usados</small>
+                <div className="galaxyAccountTrack"><span style={{ width: `${quota.totalBytes > 0 ? Math.min(100, quota.usedBytes / quota.totalBytes * 100) : 0}%` }} /></div>
+                <small>{formatStorage(quota.usedBytes)} de {formatStorage(quota.totalBytes)} usados</small>
                 {!quota.writeReady && <button type="button" className="galaxyAccountRenewAccess" disabled={testResult !== null} onClick={() => void runTest()}>
                   {testResult === 'running' ? 'PROBANDO…' : testResult === 'success' ? 'PRUEBA CORRECTA' : testResult === 'cleanup' ? 'PRUEBA CORRECTA · LIMPIEZA PENDIENTE' : testResult === 'failure' ? 'PRUEBA PENDIENTE DE REVISIÓN' : 'PROBAR ALMACENAMIENTO'}
                 </button>}
