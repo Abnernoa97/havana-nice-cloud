@@ -310,6 +310,12 @@ class MainActivity : ComponentActivity() {
             photoMessages?.ensureRepairs()
             notifyWebStatus()
             notifyDiagnostics()
+            // Wake only the authenticated-origin catalog lifecycle. No reload,
+            // cache clearing or new native storage operation is required.
+            if (trustedPage) webView.evaluateJavascript(
+                "window.dispatchEvent(new Event('hn-native-catalog-resume'));",
+                null,
+            )
         }
     }
 

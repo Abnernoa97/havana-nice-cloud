@@ -849,7 +849,7 @@ export default function App() {
       quotaRefreshInFlightRef, quotaLastRefreshRef, setGoogleAccounts,
     }), []);
 
-  const loadPrivateData = useCallback(async () => {
+  const loadPrivateData = useCallback(async (recoverNativeView = false) => {
     const readVersion = ++privateDataReadVersionRef.current;
     const isLatestRead = () => readVersion === privateDataReadVersionRef.current;
     const visibleRecords = (records: MediaRecord[]) =>
@@ -921,12 +921,19 @@ export default function App() {
       clearThumbnailManifest();
       setOfflineConnectionInfo('');
       setOfflineMode(false);
-      // Already loaded in memory? Avoid resetting list/scroll/selection.
-      // These setters only run when recovering a previously offline screen.
       setGoogleStatus(verifiedLocalCatalog.data.google);
       setGoogleAccounts(verifiedLocalCatalog.data.accounts);
-      setFolders((current) => current.length ? current : verifiedLocalCatalog.data.folders);
-      setMediaItems((current) => current.length ? current : visibleRecords(verifiedLocalCatalog.data.items));
+      // A native offline screen may hold nonempty, stale lists. The verified
+      // snapshot, including an empty folder list, is authoritative on recovery.
+      // Normal online 304s retain optimistic UI while mutations are in flight.
+      if (recoverNativeView) {
+        liveCatalogRef.current = verifiedLocalCatalog;
+        setFolders(current => retainUnchangedCatalogRecords(current, verifiedLocalCatalog.data.folders));
+        setMediaItems(current => retainUnchangedCatalogRecords(current, visibleRecords(verifiedLocalCatalog.data.items)));
+      } else {
+        setFolders((current) => current.length ? current : verifiedLocalCatalog.data.folders);
+        setMediaItems((current) => current.length ? current : visibleRecords(verifiedLocalCatalog.data.items));
+      }
       return verifiedLocalCatalog.data.items;
     }
     if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403) {
@@ -3518,10 +3525,13 @@ export default function App() {
       }catch{failures+=1;}
     };
     const onVisible=()=>{if(visible()){connect();queueRefresh();}else disconnect();};
+    // Android can resume a suspended WebView with a stale socket object.
+    const onNativeResume=()=>{disconnect();onVisible();};
     const fallback=window.setInterval(()=>{if(visible()){connect();queueRefresh();}},60_000);
     connect();
     window.addEventListener('focus',onVisible);
     window.addEventListener('pageshow',onVisible);
+    window.addEventListener('hn-native-catalog-resume',onNativeResume);
     window.addEventListener('online',onVisible);
     window.addEventListener('offline',disconnect);
     document.addEventListener('visibilitychange',onVisible);
@@ -3530,6 +3540,7 @@ export default function App() {
       if(refreshTimer!==null)window.clearTimeout(refreshTimer);
       window.removeEventListener('focus',onVisible);
       window.removeEventListener('pageshow',onVisible);
+      window.removeEventListener('hn-native-catalog-resume',onNativeResume);
       window.removeEventListener('online',onVisible);
       window.removeEventListener('offline',disconnect);
       document.removeEventListener('visibilitychange',onVisible);
@@ -3584,7 +3595,8 @@ export default function App() {
         setOfflineConnectionInfo('Sesión confirmada · consultando catálogo…');
         // Only a verified 200/304 can reopen online mutations. Images remain
         // usable from their existing local cache during an interrupted probe.
-        const items = await loadPrivateData();
+        const items = window.HavanaNativeUploads?.isAvailable?.()
+          ? await loadPrivateData(true) : await loadPrivateData();
         resolved = items !== null;
       }).catch((error: unknown) => {
         if (disposed) return;
@@ -3620,6 +3632,7 @@ export default function App() {
     window.addEventListener('online', reconnect);
     window.addEventListener('focus', reconnect);
     window.addEventListener('pageshow', reconnect);
+    window.addEventListener('hn-native-catalog-resume', reconnect);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       disposed = true;
@@ -3631,6 +3644,7 @@ export default function App() {
       window.removeEventListener('online', reconnect);
       window.removeEventListener('focus', reconnect);
       window.removeEventListener('pageshow', reconnect);
+      window.removeEventListener('hn-native-catalog-resume', reconnect);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [auth?.authenticated, offlineMode, loadPrivateData]);

@@ -300,3 +300,32 @@ test('Android offline reconnection has bounded retry even without another online
   assert.ok(recovery.includes("document.addEventListener('visibilitychange', onVisible)"));
   assert.ok(recovery.includes('if (retryTimer !== null) window.clearTimeout(retryTimer)'), 'cleanup cancels outstanding retries');
 });
+
+
+test('native recovery reconciles nonempty stale gallery on verified 304 and keeps normal optimistic path', () => {
+  const app=readFileSync(new URL('../src/app/App.tsx', import.meta.url),'utf8');
+  const start=app.indexOf('if (bootstrapResponse?.status === 304 && verifiedLocalCatalog) {');
+  const end=app.indexOf('if (bootstrapResponse?.status === 401',start);
+  const branch=app.slice(start,end);
+  assert.ok(branch.indexOf('if (!isLatestRead()) return null;') < branch.indexOf('if (recoverNativeView)'));
+  assert.ok(branch.includes('liveCatalogRef.current = verifiedLocalCatalog;'));
+  assert.ok(branch.includes('retainUnchangedCatalogRecords(current, verifiedLocalCatalog.data.folders)'));
+  assert.ok(branch.includes('retainUnchangedCatalogRecords(current, visibleRecords(verifiedLocalCatalog.data.items))'));
+  assert.ok(branch.includes('} else {'));
+  assert.ok(app.includes('? await loadPrivateData(true) : await loadPrivateData();'));
+});
+
+test('native activity resume wakes both catalog lifecycles without reloading WebView', () => {
+  const app=readFileSync(new URL('../src/app/App.tsx', import.meta.url),'utf8');
+  const native=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt',import.meta.url),'utf8');
+  const resume=native.slice(native.indexOf('override fun onResume()'),native.indexOf('override fun onDestroy()'));
+  assert.ok(resume.includes("if (trustedPage) webView.evaluateJavascript("));
+  assert.ok(resume.includes("hn-native-catalog-resume"));
+  assert.ok(!resume.includes('reload('));
+  assert.ok(!resume.includes('clearCache('));
+  assert.ok(app.includes('const onNativeResume=()=>{disconnect();onVisible();};'));
+  assert.ok(app.includes("addEventListener('hn-native-catalog-resume',onNativeResume)"));
+  assert.ok(app.includes("removeEventListener('hn-native-catalog-resume',onNativeResume)"));
+  assert.ok(app.includes("addEventListener('hn-native-catalog-resume', reconnect)"));
+  assert.ok(app.includes("removeEventListener('hn-native-catalog-resume', reconnect)"));
+});
