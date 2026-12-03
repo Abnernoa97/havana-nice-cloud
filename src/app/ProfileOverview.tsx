@@ -7,7 +7,7 @@ import ProfileLogoutCard from '../features/profile/ProfileLogoutCard';
 import ProfileAdminPanel from '../features/profile/ProfileAdminPanel';
 import OfflineProfileSection from '../features/offline/OfflineProfileSection';
 import DriveAccountsSection from '../features/drive/DriveAccountsSection';
-import DrimeAccountRow from '../features/drime/DrimeAccountRow';
+import DrimeAccountRow, { type DrimeQuota } from '../features/drime/DrimeAccountRow';
 import DriveSyncRow from '../features/drive/DriveSyncRow';
 
 interface ProfileOverviewProps {
@@ -18,6 +18,8 @@ interface ProfileOverviewProps {
   driveSync: ComponentProps<typeof DriveSyncRow>;
   drive: ComponentProps<typeof DriveAccountsSection>;
   onLogout: () => void;
+  drimeQuota: DrimeQuota|null;
+  onDrimeQuota: (quota:DrimeQuota|null)=>void;
 }
 
 /** Pure profile layout. Auth, Google OAuth, Offline, Drive and
@@ -25,18 +27,20 @@ interface ProfileOverviewProps {
  * This component has no effects, listeners, storage calls or API requests.
  */
 export default function ProfileOverview({
-  onBack, storage, offline, admin, driveSync, drive, onLogout,
+  onBack, storage, offline, admin, driveSync, drive, onLogout, drimeQuota, onDrimeQuota,
 }: ProfileOverviewProps) {
+  const ready=drimeQuota?.connected&&drimeQuota.writeReady?drimeQuota:null;
+  const totals=ready?{usedBytes:storage.usedBytes+ready.usedBytes,connectedBytes:storage.connectedBytes+ready.usedBytes+ready.availableBytes,availableBytes:storage.availableBytes+ready.availableBytes}:storage;
   return (
     <>
       <ProfileHeader onBack={onBack} />
-      <ProfileStorageCard {...storage} />
+      <ProfileStorageCard {...totals} />
       <OfflineProfileSection {...offline} />
       <Suspense fallback={<div className="galaxyProfileSection hnCloudSection" role="status">Cargando monitor de Cloudflare…</div>}>
         <CloudflareUsage />
       </Suspense>
-      <ProfileAdminPanel {...admin} driveSyncEntry={<DriveSyncRow {...driveSync} />} />
-      <DriveAccountsSection {...drive} additionalAccounts={<DrimeAccountRow />} />
+      <ProfileAdminPanel {...admin} drimeConnected={drimeQuota?.connected===true} driveSyncEntry={<DriveSyncRow {...driveSync} />} />
+      <DriveAccountsSection {...drive} additionalAccounts={<DrimeAccountRow quota={drimeQuota} onQuota={onDrimeQuota} />} />
       <ProfileLogoutCard onLogout={onLogout} />
     </>
   );

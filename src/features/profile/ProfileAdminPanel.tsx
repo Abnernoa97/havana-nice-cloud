@@ -7,13 +7,14 @@ import { formatFileSize, formatReclaimableSpace } from '../../services/media-uti
 /** One real profile administration panel; delegated Drive, Trash and Duplicates actions. */
 export default function ProfileAdminPanel({
   duplicateBusy, duplicateScan, duplicateGroups, trashItems,
-  googleAccounts, onDuplicates, onTrash, driveSyncEntry,
+  googleAccounts, onDuplicates, onTrash, driveSyncEntry, drimeConnected,
 }: {
   duplicateBusy: boolean;
   duplicateScan: DuplicateScanResponse | null;
   duplicateGroups: DuplicateGroup[];
   trashItems: MediaRecord[];
   googleAccounts: GoogleAccount[];
+  drimeConnected?: boolean;
   driveSyncEntry: ReactNode;
   onDuplicates: () => void;
   onTrash: () => void;
@@ -62,7 +63,7 @@ export default function ProfileAdminPanel({
                       <span className="galaxySettingsIcon cloud">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 8.9 4.5 4.5 0 0 0 7 18Z" /></svg>
                       </span>
-                      <span className="galaxySettingsText"><b>Cuentas conectadas</b><small>{googleAccounts.length} Google Drive</small></span>
+                      <span className="galaxySettingsText"><b>Cuentas conectadas</b><small>{googleAccounts.length} Google Drive{drimeConnected?' · 1 Drime':''}</small></span>
                     </div>
                   </div>
                 </section>

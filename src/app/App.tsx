@@ -8,6 +8,8 @@ import AiModulesPanel from '../features/ai/AiModulesPanel';
 import AiReviewScreen from '../features/ai/AiReviewScreen';
 
 import { runWebUploadBatch } from '../features/media/runWebUploadBatch';
+import { createDrimeBatchUploader } from '../features/drime/upload';
+import type { DrimeQuota } from '../features/drime/DrimeAccountRow';
 import { runMediaDownloads } from '../features/media/runMediaDownloads';
 import useNativeUploadStatus, { type NativeUploadStatus } from '../features/media/useNativeUploadStatus';
 import NativeUploadBanner from '../features/media/NativeUploadBanner';
@@ -334,6 +336,7 @@ export default function App() {
   usePauseHiddenViewerVideo(viewerVideoRefs);
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
   const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
+  const [drimeQuota, setDrimeQuota] = useState<DrimeQuota|null>(null);
   const [driveSyncing, setDriveSyncing] = useState(false);
   const [driveSyncText, setDriveSyncText] = useState('');
   const [folders, setFolders] = useState<FolderRecord[]>([]);
@@ -1891,7 +1894,7 @@ export default function App() {
   async function uploadFiles(files: File[]) {
     if (denyOfflineWrite()) return;
     if (!files.length || uploading) return;
-    if (!googleAccounts.length) {
+    if (!googleAccounts.length && !(drimeQuota?.connected && drimeQuota.writeReady)) {
       setShowStorageInfo(true);
       return;
     }
@@ -1899,6 +1902,7 @@ export default function App() {
       currentFolderKey, folderName: currentFolder?.name,
       setUploading, setUploadMessage, setMediaItems, setGoogleAccounts,
       hidePlusMenuWithoutNavigation, loadPrivateData,
+      tryAlternativeUpload:createDrimeBatchUploader(currentFolderKey,currentFolder?.name||'RAÍZ'),
     });
   }
 
@@ -4385,6 +4389,8 @@ export default function App() {
               <ProfileOverview
                 onBack={() => closeHistoryLayer('hnProfile', () => setShowStorageInfo(false))}
                 storage={{ usedBytes, connectedBytes, availableBytes }}
+                drimeQuota={drimeQuota}
+                onDrimeQuota={setDrimeQuota}
                 offline={{
                   offlinePrefs, offlineStats, offlineSyncDetail, mediaItems, offlineNote,
                   onChangeMaxBytes: (maxBytes) => {

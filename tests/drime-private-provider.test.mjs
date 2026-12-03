@@ -21,7 +21,7 @@ test('Drime is private, independent of Google storage and existing authenticatio
 test('quota is visible inside profile but not counted as upload-ready capacity',()=>{
   const overview=read('src/app/ProfileOverview.tsx');
   const section=read('src/features/drive/DriveAccountsSection.tsx');
-  assert.match(overview,/<DriveAccountsSection \{\.\.\.drive\} additionalAccounts=\{<DrimeAccountRow \/>} \/>/);
+  assert.match(overview,/<DriveAccountsSection \{\.\.\.drive\} additionalAccounts=\{<DrimeAccountRow quota=\{drimeQuota\} onQuota=\{onDrimeQuota\} \/>} \/>/);
   assert.doesNotMatch(section,/DrimeAccountRow/);
   assert.match(section,/<div className="galaxyAccountsCard">\s*\{additionalAccounts\}\s*\{googleAccounts\.map/);
   const card=read('src/features/drime/DrimeAccountRow.tsx');
@@ -232,4 +232,29 @@ test('remote receipts are saved before verification and a definite aborted ACL r
  assert.match(main,/stage:'verified',remote:\{\.\.\.current.remote!,privateEntry:true\}/);
  assert.match(main,/drime_private_acl_unconfirmed/);
  assert.match(main,/reserved-current\.spec\.size/);
+});
+
+
+test('Drime streaming SHA-256 agrees with Node across block and large-file boundaries',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {createHash}=await import('node:crypto');
+ const {IncrementalSha256}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('src/features/drime/sha256.ts'),{mode:'strip'})).toString('base64'));
+ for(const size of [0,1,55,56,63,64,65,127,128,1025,1024*1024+3]){
+  const bytes=Buffer.alloc(size);for(let i=0;i<size;i++)bytes[i]=(i*31+7)%251;
+  const hash=new IncrementalSha256();
+  for(let i=0;i<size;i+=37)hash.update(bytes.subarray(i,i+37));
+  assert.equal(hash.digest(),createHash('sha256').update(bytes).digest('hex'),'size '+size);
+  assert.throws(()=>hash.update(bytes),/sha256_finished/);
+ }
+ const ui=read('src/features/drime/upload.ts');
+ assert.match(ui,/hn-drime-upload:v1:/);
+ assert.match(ui,/new Worker\(new URL\('\.\/sha256.worker.ts'/);
+ assert.match(ui,/if\(begin.selected===false&&!hadPending\)\{release\(\);return null;}/);
+ assert.doesNotMatch(ui,/\/api\/google\//);
+ assert.match(ui,/j.item.sha256Checksum!==sha256/);
+ const batch=read('src/features/media/runWebUploadBatch.ts');
+ assert.ok(batch.indexOf('if(alternate)')<batch.indexOf("fetch('/api/google/upload/session'"));
+ const overview=read('src/app/ProfileOverview.tsx');
+ assert.match(overview,/drimeQuota\?\.connected&&drimeQuota.writeReady/);
+ assert.match(read('src/features/drime/DrimeAccountRow.tsx'),/!quota.writeReady && <button/);
 });

@@ -15,6 +15,7 @@ export interface WebUploadContext {
   setGoogleAccounts: Dispatch<SetStateAction<GoogleAccount[]>>;
   hidePlusMenuWithoutNavigation: () => void;
   loadPrivateData: () => Promise<unknown>;
+  tryAlternativeUpload?: (file:File,onProgress:(bytes:number,retrying?:boolean)=>void)=>Promise<MediaRecord|null>;
 }
 
 /** The ONE existing browser upload pipeline: session → bounded chunks →
@@ -23,7 +24,7 @@ export interface WebUploadContext {
  */
 export async function runWebUploadBatch(files: File[], {
   currentFolderKey, folderName, setUploading, setUploadMessage, setMediaItems,
-  setGoogleAccounts, hidePlusMenuWithoutNavigation, loadPrivateData,
+  setGoogleAccounts, hidePlusMenuWithoutNavigation, loadPrivateData, tryAlternativeUpload,
 }: WebUploadContext): Promise<void> {
     recordDiagnosticAction('uploadWebStart');
     setUploading(true);
@@ -50,6 +51,13 @@ export async function runWebUploadBatch(files: File[], {
 
     const uploadOne = async (file: File, index: number) => {
       updateOverallProgress(index, 0);
+      const alternate=tryAlternativeUpload?await tryAlternativeUpload(file,(bytes,retrying)=>updateOverallProgress(index,bytes,retrying)):null;
+      if(alternate){
+        setMediaItems(current=>[alternate,...current.filter(item=>item.key!==alternate.key)]);
+        completed+=1;
+        updateOverallProgress(index,file.size);
+        return;
+      }
 
       const sessionResponse = await fetch('/api/google/upload/session', {
         method: 'POST',
