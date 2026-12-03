@@ -1,6 +1,5 @@
 package com.havananice.cloud
 
-import android.net.Uri
 import android.webkit.WebChromeClient
 
 /** Only classifies the existing AUDIO chooser; no launcher, callback or trust state. */
@@ -16,11 +15,9 @@ internal object NativeAudioChooserPolicy {
                     ".m4a", "audio/mp4", "audio/x-m4a", "audio/m4a", "audio/aac",
                 )
             }
-        val currentUrl = Uri.parse(pageUrl.orEmpty())
-        val trustedHost = Uri.parse(AppConfig.BASE_URL).host
         if (!wantsAudio || fileChooserParams.mode != WebChromeClient.FileChooserParams.MODE_OPEN ||
             fileChooserParams.isCaptureEnabled ||
-            currentUrl.scheme != "https" || currentUrl.host != trustedHost
+            !NativeUrlPolicy.isCloudOrigin(pageUrl.orEmpty())
         ) return false
         return true
     }

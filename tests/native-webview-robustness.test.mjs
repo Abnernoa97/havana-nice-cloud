@@ -35,3 +35,17 @@ test('WebView configuration keeps cache and security rules without owning naviga
  assert.match(settings,/settings\.domStorageEnabled = true/);
  assert.doesNotMatch(settings,/loadUrl\(|clearCache\(|addJavascriptInterface|CookieManager/);
 });
+
+
+test('legacy audio chooser and authenticated poster use canonical origin and poster never follows redirects',()=>{
+ const p=read('video/NativeVideoPoster.kt'),a=read('app/NativeAudioChooserPolicy.kt');
+ assert.match(a,/!NativeUrlPolicy\.isCloudOrigin\(pageUrl\.orEmpty\(\)\)/);
+ assert.match(p,/NativeUrlPolicy\.mediaUrl\(url, thumbnail = true\) \?: return null/);
+ assert.ok(p.indexOf('NativeUrlPolicy.mediaUrl')<p.indexOf('URL(safeUrl).openConnection()'));
+ assert.match(p,/instanceFollowRedirects = false/);
+ assert.ok(p.indexOf('instanceFollowRedirects = false')<p.indexOf('setRequestProperty("Cookie"'));
+ assert.match(p,/if \(connection.responseCode !in 200\.\.299\) null/);
+ assert.match(p,/finally \{\s+connection.disconnect\(\)/);
+ assert.match(p,/connectTimeout = 10_000/);
+ assert.match(p,/readTimeout = 15_000/);
+});

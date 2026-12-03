@@ -27,7 +27,7 @@ test('audio chooser keeps MIME, origin, capture and mode restrictions',()=>{
  assert.match(a,/if \(!NativeAudioChooserPolicy.accepts\(webView.url, fileChooserParams\)\) return false/);
  assert.match(p,/fileChooserParams.mode != WebChromeClient.FileChooserParams.MODE_OPEN/);
  assert.match(p,/fileChooserParams.isCaptureEnabled/);
- assert.match(p,/currentUrl.scheme != "https" \|\| currentUrl.host != trustedHost/);
+ assert.match(p,/!NativeUrlPolicy\.isCloudOrigin\(pageUrl\.orEmpty\(\)\)/);
  assert.match(p,/"audio\/mpeg"/);
  assert.match(p,/"audio\/mp4"/);
  assert.doesNotMatch(p,/launch\(|onReceiveValue|addJavascriptInterface/);

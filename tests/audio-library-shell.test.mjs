@@ -231,7 +231,7 @@ test('APK 1.1.25 enables the React AUDIO MP3/M4A input only after native capabil
   assert.match(activity,/NativeAudioChooserPolicy.accepts\(webView.url, fileChooserParams\)/);
   assert.match(chooser,/fileChooserParams\.mode != WebChromeClient\.FileChooserParams\.MODE_OPEN/);
   assert.match(chooser,/fileChooserParams\.isCaptureEnabled/);
-  assert.match(chooser,/currentUrl\.host != trustedHost/);
+  assert.match(chooser,/!NativeUrlPolicy\.isCloudOrigin\(pageUrl\.orEmpty\(\)\)/);
   assert.match(pickers,/audioPicker\.launch\(arrayOf\("audio\/\*"\)\)/);
   assert.match(pickers,/pendingAudioFileCallback = filePathCallback/);
   assert.match(pickers,/pendingAudioFileCallback\?\.onReceiveValue\(null\)/);
