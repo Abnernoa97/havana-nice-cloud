@@ -149,7 +149,7 @@ test('backend verifies revision twice and attests completed list reads', () => {
 
 test('catalog refresh has one online source and no stitched legacy snapshots', () => {
   const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
-  const begin=main.indexOf('const loadPrivateData = useCallback(async () => {');
+  const begin=main.indexOf('const loadPrivateData = useCallback(async (recoverNativeView = false) => {');
   const end=main.indexOf('}, []);',begin);
   const flow=main.slice(begin,end);
   assert.ok(begin>=0 && end>begin);
@@ -175,8 +175,8 @@ test('read-only offline recovery never saves an unverified response as catalog',
 
 test('401 or 403 is fail-closed before any cached recovery',()=>{
   const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
-  const flow=main.slice(main.indexOf('const loadPrivateData = useCallback(async () => {'),
-    main.indexOf('}, []);',main.indexOf('const loadPrivateData = useCallback(async () => {')));
+  const flow=main.slice(main.indexOf('const loadPrivateData = useCallback(async (recoverNativeView = false) => {'),
+    main.indexOf('}, []);',main.indexOf('const loadPrivateData = useCallback(async (recoverNativeView = false) => {')));
   const auth=flow.indexOf('if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403) {');
   const recovery=flow.indexOf('// The only failure path is read-only recovery from the existing opted-in');
   assert.ok(auth>0 && recovery>auth);
@@ -190,8 +190,8 @@ test('401 or 403 is fail-closed before any cached recovery',()=>{
 
 test('304 without a verified local snapshot never becomes an online success',()=>{
   const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
-  const flow=main.slice(main.indexOf('const loadPrivateData = useCallback(async () => {'),
-    main.indexOf('}, []);',main.indexOf('const loadPrivateData = useCallback(async () => {')));
+  const flow=main.slice(main.indexOf('const loadPrivateData = useCallback(async (recoverNativeView = false) => {'),
+    main.indexOf('}, []);',main.indexOf('const loadPrivateData = useCallback(async (recoverNativeView = false) => {')));
   assert.match(flow,/if \(bootstrapResponse\?\.status === 304 && verifiedLocalCatalog\)/);
   assert.match(flow,/if \(bootstrapResponse\?\.status === 304 && !verifiedLocalCatalog\)/);
   assert.match(flow,/headers: catalogVersionRequestHeaders\(verifiedLocalCatalog\?\.etag\)/);
@@ -200,7 +200,7 @@ test('304 without a verified local snapshot never becomes an online success',()=
 
 test('superseded 304 and 200 responses cannot supply stale media to offline sync',()=>{
   const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
-  const begin=main.indexOf('const loadPrivateData = useCallback(async () => {');
+  const begin=main.indexOf('const loadPrivateData = useCallback(async (recoverNativeView = false) => {');
   const end=main.indexOf('}, []);',begin);
   const read=main.slice(begin,end);
   assert.ok(begin>=0 && end>begin);
