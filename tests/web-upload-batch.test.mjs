@@ -187,3 +187,22 @@ test('selected or ambiguous alternative never calls Google upload endpoints',asy
  assert.equal(second.state.records.length,0);
  assert.match(second.state.messages.at(-1),/subida pendiente/);
 });
+
+
+test('seven-file batch keeps lock until every worker settles and isolates a pending legacy Drime file',async()=>{
+ const calls=[];const {state,context:ctx}=context(calls);let active=0,peak=0;const attempted=[];
+ ctx.tryAlternativeUpload=async file=>{
+  attempted.push(file.name);active++;peak=Math.max(peak,active);
+  try{
+   if(file.name==='old.mp4')throw Error('Drime: subida pendiente');
+   await new Promise(resolve=>setTimeout(resolve,2));
+   assert.equal(state.uploading.at(-1),true);
+   return {key:'drime:'+file.name,storageProvider:'drime'};
+  }finally{active--;}
+ };
+ const files=['old.mp4','one.mp4','two.mp4','three.mp4','four.mp4','five.mp4','six.mp4'].map(name=>makeFile(name,100,'video/mp4'));
+ await withNetwork(async(url)=>{throw Error('unexpected Google call '+url);},async()=>runWebUploadBatch(files,ctx));
+ assert.equal(attempted.length,7);assert.equal(peak,2);assert.equal(active,0);
+ assert.equal(state.records.length,6);assert.deepEqual(state.uploading,[true,false]);assert.equal(state.catalogLoads,1);
+ assert.match(state.messages.at(-1),/6 de 7 archivos subidos · 1 sin confirmar · Drime: 6 · Google Drive: 0/);
+});

@@ -35,6 +35,7 @@ export async function runWebUploadBatch(files: File[], {
     const totalUploadBytes = files.reduce((sum, file) => sum + file.size, 0);
     let completed = 0;
     let drimeCompleted = 0;
+    const failures = new Map<number,string>();
 
     const updateOverallProgress = (index: number, uploadedBytes: number, retrying = false) => {
       const safeBytes = Math.max(0, Math.min(files[index]?.size ?? 0, uploadedBytes));
@@ -46,7 +47,7 @@ export async function runWebUploadBatch(files: File[], {
       setUploadMessage(
         retrying
           ? `Reintentando · ${bytesText} · ${totalPercent}%`
-          : `Subiendo ${Math.min(files.length, completed + 1)} de ${files.length} · ${bytesText} · ${totalPercent}%`,
+          : `Subiendo ${Math.min(files.length, completed + failures.size + 1)} de ${files.length} · ${bytesText} · ${totalPercent}%`,
       );
     };
 
@@ -261,7 +262,13 @@ export async function runWebUploadBatch(files: File[], {
         while (nextIndex < files.length) {
           const index = nextIndex;
           nextIndex += 1;
-          await uploadOne(files[index], index);
+          try {
+            await uploadOne(files[index], index);
+          } catch (error) {
+            // A failed file must not release the batch lock while other
+            // transfers are active, nor suppress unrelated queued files.
+            failures.set(index,error instanceof Error?error.message:'La subida falló.');
+          }
         }
       };
 
@@ -269,11 +276,17 @@ export async function runWebUploadBatch(files: File[], {
         Array.from({ length: concurrency }, () => worker()),
       );
 
-      setUploadMessage(
-        `${files.length} archivo${files.length === 1 ? '' : 's'} subido${files.length === 1 ? '' : 's'}${drimeCompleted===files.length?' a Drime Cloud':drimeCompleted===0?' a Google Drive':` · Drime: ${drimeCompleted} · Google Drive: ${files.length-drimeCompleted}`}.`,
-      );
-      recordDiagnosticAction('uploadWebDone');
-      void loadPrivateData();
+      if(failures.size){
+        recordDiagnosticAction('uploadWebError');
+        const first=failures.get(Math.min(...failures.keys()))!;
+        setUploadMessage(files.length===1?first:`${completed} de ${files.length} archivos subidos · ${failures.size} sin confirmar · Drime: ${drimeCompleted} · Google Drive: ${completed-drimeCompleted}. ${first}`);
+      }else{
+        setUploadMessage(
+          `${files.length} archivo${files.length === 1 ? '' : 's'} subido${files.length === 1 ? '' : 's'}${drimeCompleted===files.length?' a Drime Cloud':drimeCompleted===0?' a Google Drive':` · Drime: ${drimeCompleted} · Google Drive: ${files.length-drimeCompleted}`}.`,
+        );
+        recordDiagnosticAction('uploadWebDone');
+      }
+      if(completed>0)void loadPrivateData();
     } catch (error) {
       recordDiagnosticAction('uploadWebError');
       setUploadMessage(error instanceof Error ? error.message : 'La subida falló.');
