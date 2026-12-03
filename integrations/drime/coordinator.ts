@@ -1,0 +1,107 @@
+import type { MediaRecord } from '../../src/services/media-types';
+
+export const DRIME_PART_BYTES = 5 * 1024 * 1024;
+export const DRIME_DELETE_PREFIX = 'drime-delete:';
+export const DRIME_UPLOAD_PREFIX = 'drime-upload:';
+export const DRIME_RESERVATION_KEY = 'drime-meta:reserved-bytes';
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const HASH = /^[a-f0-9]{64}$/;
+export type DrimeIdentity = {remoteId:string;remoteHash:string;size:number};
+export type DrimeRemoteEntry = DrimeIdentity & {name:string;mimeType:string;privateEntry:true};
+export type DrimeMultipart = {key:string;uploadId:string;kind:'multipart';partBytes:number;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0;parentId?:number}};
+export type DrimePart = {PartNumber:number;ETag:string;Size:number};
+export interface DrimeMutationService {
+  deleteCatalogEntry(identity:DrimeIdentity):Promise<{deleted:boolean}>;
+  confirmCatalogAbsence(identity:DrimeIdentity):Promise<{deleted:boolean}>;
+  startMultipart(file:{name:string;size:number;mime:string}):Promise<DrimeMultipart>;
+  sendPart(session:DrimeMultipart,part:number,bytes:ArrayBuffer):Promise<{PartNumber:number;ETag:string}>;
+  getParts(session:DrimeMultipart):Promise<DrimePart[]>;
+  finishMultipart(session:DrimeMultipart,parts:DrimePart[]):Promise<{bytesComplete:boolean}>;
+  registerMultipart(session:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;
+  storeSmall(file:{name:string;size:number;mime:string},bytes:ArrayBuffer):Promise<DrimeRemoteEntry>;
+  verifyStored(identity:DrimeIdentity,sha256:string):Promise<{verified:boolean}>;
+  abortMultipart(session:DrimeMultipart):Promise<{aborted:boolean}>;
+}
+export type DrimeDeleteIntent = {identity:DrimeIdentity;key:string;startedAt:number};
+export type DrimeUploadSpec = {id:string;name:string;size:number;mime:string;sha256:string;folderKey:string|null;eventName:string};
+export type DrimeUploadStage = 'creating'|'parts'|'small'|'small_pending'|'completing'|'bytes_complete'|'registering'|'remote_saved'|'verified'|'catalogued'|'aborting'|'aborted';
+export interface DrimeUploadJournal {
+  spec:DrimeUploadSpec;
+  stage:DrimeUploadStage;
+  session?:DrimeMultipart;
+  nextPart:number;
+  pending?:{part:number;sha256:string;attempt:string;until:number};
+  lastPart?:{part:number;sha256:string;etag:string};
+  remote?:DrimeRemoteEntry;
+  updatedAt:number;
+  item?:MediaRecord;
+}
+export function catalogDrimeIdentity(record:MediaRecord):DrimeIdentity|null {
+  if(record.storageProvider!=='drime'||record.accountId!=='drime:primary'||!record.key.startsWith('drime:')||
+    !/^[1-9][0-9]*$/.test(record.remoteId)||!Number.isSafeInteger(Number(record.remoteId))||
+    typeof record.remoteHash!=='string'||!/^[A-Za-z0-9_-]{1,512}$/.test(record.remoteHash)||
+    !Number.isSafeInteger(record.size)||record.size<=0)return null;
+  return {remoteId:record.remoteId,remoteHash:record.remoteHash,size:record.size};
+}
+export function sameIdentity(a:DrimeIdentity|null|undefined,b:DrimeIdentity|null|undefined):boolean{
+  return Boolean(a&&b&&a.remoteId===b.remoteId&&a.remoteHash===b.remoteHash&&a.size===b.size);
+}
+export function validDrimeSpec(s:DrimeUploadSpec):boolean{
+  return Boolean(s&&UUID.test(s.id)&&typeof s.name==='string'&&s.name.length<=255&&s.name.length>0&&!/[\\/\x00-\x1f]/.test(s.name)&&
+    /\.[a-z0-9]{1,16}$/i.test(s.name)&&Number.isSafeInteger(s.size)&&s.size>0&&s.size<=20_000_000_000&&
+    typeof s.mime==='string'&&/^(image|video)\/[\w.+-]+$/.test(s.mime)&&HASH.test(s.sha256)&&
+    (s.folderKey===null||typeof s.folderKey==='string'&&s.folderKey.length<=256)&&
+    typeof s.eventName==='string'&&s.eventName.length>0&&s.eventName.length<=256);
+}
+export function sameDrimeSpec(a:DrimeUploadSpec,b:DrimeUploadSpec):boolean{
+  return a.id===b.id&&a.name===b.name&&a.size===b.size&&a.mime===b.mime&&a.sha256===b.sha256&&a.folderKey===b.folderKey&&a.eventName===b.eventName;
+}
+export function newDrimeJournal(spec:DrimeUploadSpec,now:number):DrimeUploadJournal{
+  if(!validDrimeSpec(spec))throw Error('invalid_drime_upload');
+  return {spec,stage:spec.size<DRIME_PART_BYTES?'small':'creating',nextPart:1,updatedAt:now};
+}
+export function expectedDrimePartSize(j:DrimeUploadJournal,part:number):number{
+  return Number.isSafeInteger(part)&&part>=1&&part<=Math.ceil(j.spec.size/DRIME_PART_BYTES)?Math.min(DRIME_PART_BYTES,j.spec.size-(part-1)*DRIME_PART_BYTES):0;
+}
+export function claimDrimePart(j:DrimeUploadJournal,part:number,size:number,sha256:string,attempt:string,now:number):{kind:'send'|'already'|'busy'|'reject';journal:DrimeUploadJournal}{
+  if(j.stage!=='parts'||!j.session||!HASH.test(sha256)||size!==expectedDrimePartSize(j,part)||!size||!UUID.test(attempt))return {kind:'reject',journal:j};
+  if(part===j.nextPart-1&&j.lastPart?.part===part&&j.lastPart.sha256===sha256)return {kind:'already',journal:j};
+  if(part!==j.nextPart)return {kind:'reject',journal:j};
+  if(j.pending){
+    if(j.pending.part!==part||j.pending.sha256!==sha256)return {kind:'reject',journal:j};
+    if(j.pending.until>now)return {kind:'busy',journal:j};
+  }
+  return {kind:'send',journal:{...j,pending:{part,sha256,attempt,until:now+90_000},updatedAt:now}};
+}
+export function ackDrimePart(j:DrimeUploadJournal,attempt:string,part:number,etag:string,now:number):DrimeUploadJournal|null{
+  if(j.stage!=='parts'||!j.pending||j.pending.attempt!==attempt||j.pending.part!==part||
+    typeof etag!=='string'||!/^"[^"\r\n]{1,128}"$/.test(etag))return null;
+  return {...j,nextPart:part+1,lastPart:{part,sha256:j.pending.sha256,etag},pending:undefined,updatedAt:now};
+}
+export function completeDrimeParts(j:DrimeUploadJournal,parts:DrimePart[]):boolean{
+  const count=Math.ceil(j.spec.size/DRIME_PART_BYTES);
+  return j.stage==='parts'&&!j.pending&&j.nextPart===count+1&&Array.isArray(parts)&&parts.length===count&&
+    [...parts].sort((a,b)=>a.PartNumber-b.PartNumber).every((p,i)=>p.PartNumber===i+1&&p.Size===expectedDrimePartSize(j,i+1)&&/^"[^"\r\n]{1,128}"$/.test(p.ETag));
+}
+export function safeDrimeRemote(j:DrimeUploadJournal,e:DrimeRemoteEntry):boolean{
+  return Boolean(e&&e.privateEntry===true&&e.name===j.spec.name&&e.mimeType===j.spec.mime&&e.size===j.spec.size&&
+    /^[1-9][0-9]*$/.test(e.remoteId)&&Number.isSafeInteger(Number(e.remoteId))&&/^[A-Za-z0-9_-]{1,512}$/.test(e.remoteHash));
+}
+export function projectDrimeMedia(j:DrimeUploadJournal,folderExists:boolean,now:string):MediaRecord{
+  if(j.stage!=='verified'||!j.remote||!safeDrimeRemote(j,j.remote))throw Error('drime_not_verified');
+  const folderMissing=Boolean(j.spec.folderKey&&!folderExists);
+  return {key:'drime:'+j.spec.id,storageProvider:'drime',accountId:'drime:primary',accountEmail:'Drime Cloud',
+    remoteId:j.remote.remoteId,remoteHash:j.remote.remoteHash,name:j.spec.name,size:j.spec.size,mimeType:j.spec.mime,
+    folderKey:folderMissing?null:j.spec.folderKey,eventName:j.spec.eventName,uploadedAt:now,source:'app',sha256Checksum:j.spec.sha256,
+    ...(folderMissing?{trashedAt:now,driveTrashed:false}:{})};
+}
+/** No reservation, mutation or provider selection if the capability has not
+ * been explicitly enabled. Existing Google ranking stays untouched. */
+export function chooseDrimeForUpload(enabled:boolean,size:number,available:number,reserved:number,bestGoogleFree:number):boolean{
+  return enabled&&Number.isSafeInteger(size)&&size>0&&Number.isSafeInteger(available)&&available>=0&&
+    Number.isSafeInteger(reserved)&&reserved>=0&&available-reserved>=size&&available-reserved>bestGoogleFree;
+}
+export function publicDrimeJournal(j:DrimeUploadJournal){
+  return {id:j.spec.id,stage:j.stage,nextPart:j.nextPart,chunkSize:DRIME_PART_BYTES,
+    ...(j.stage==='catalogued'&&j.item?{item:j.item}:{})};
+}

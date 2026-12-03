@@ -132,6 +132,45 @@ export default class DrimeStorage extends WorkerEntrypoint {
     }
   }
 
+  async deleteCatalogEntry(identity) {
+    const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
+    return transport.deleteVerifiedEntry(identity);
+  }
+  async confirmCatalogAbsence(identity) {
+    const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
+    return transport.confirmEntryAbsent(identity);
+  }
+  async startMultipart(file) {
+    const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
+    return transport.beginPrivateMultipart(file);
+  }
+  async sendPart(session,part,buffer) {
+    const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
+    return transport.putPrivatePart(session,part,new Uint8Array(buffer));
+  }
+  async getParts(session) {
+    return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).uploadedParts(session);
+  }
+  async finishMultipart(session,parts) {
+    return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).complete(session,parts);
+  }
+  async registerMultipart(session,sha256) {
+    const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
+    const remote=await transport.register(session,sha256);
+    return transport.verifyPrivateEntry(remote);
+  }
+  async storeSmall(file,buffer) {
+    const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
+    const remote=await transport.uploadSmall(file,new Uint8Array(buffer));
+    return transport.verifyPrivateEntry(remote);
+  }
+  async verifyStored(identity,sha256) {
+    return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).verifyContent(identity,sha256);
+  }
+  async abortMultipart(session) {
+    return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).abort(session);
+  }
+
   // Explicit, private smoke test: never takes caller-supplied bytes or entry IDs.
   async testStorage() {
     const token = this.env.DRIME_API_TOKEN?.trim();

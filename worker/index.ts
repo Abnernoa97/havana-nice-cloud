@@ -14,6 +14,7 @@ import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
 import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
+import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService, type DrimePart } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
@@ -109,7 +110,9 @@ interface Env {
   CF_ANALYTICS_ACCOUNT_ID?: string;
   CF_ANALYTICS_NAMESPACE_ID?: string;
   GOOGLE_ACCOUNTS: DurableObjectNamespace<GoogleAccountStore>;
-  DRIME_STORAGE?: DrimeReadService & { getQuota(): Promise<unknown>; testStorage(): Promise<unknown> };
+  DRIME_STORAGE?: DrimeReadService & DrimeMutationService & { getQuota(): Promise<unknown>; testStorage(): Promise<unknown> };
+  // Explicit server-side rollout gate. Unset in production until live validation.
+  DRIME_WRITE_ENABLED?: string;
 }
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
@@ -607,6 +610,234 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return projectTrashedCatalogMedia(records);
   }
 
+
+  // Drime-specific transactional journal. No Google account lookup or token.
+  async restoreDrimeMedia(key:string):Promise<MediaRecord|null>{
+    const item=await this.ctx.storage.transaction(async tx=>{
+      const record=await tx.get<MediaRecord>(MEDIA_PREFIX+key);
+      if(!record||!catalogDrimeIdentity(record)||record.driveTrashed===true||await tx.get(DRIME_DELETE_PREFIX+key))return null;
+      const folderExists=!record.folderKey||Boolean(await tx.get(FOLDER_PREFIX+record.folderKey));
+      const restored:MediaRecord={...record,folderKey:folderExists?record.folderKey:null,trashedAt:null,driveTrashed:false};
+      await tx.put(MEDIA_PREFIX+key,restored);
+      await tx.put(CATALOG_REVISION_KEY,crypto.randomUUID());
+      return restored;
+    });
+    if(item)this.driveRunCache.clear();
+    return item;
+  }
+
+  async deleteDrimeMedia(key:string):Promise<{deleted:boolean;error?:string}>{
+    const service=this.env.DRIME_STORAGE;
+    if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {deleted:false,error:'drime_permanent_delete_not_ready'};
+    const claim=await this.ctx.storage.transaction(async tx=>{
+      const record=await tx.get<MediaRecord>(MEDIA_PREFIX+key);
+      const identity=record?catalogDrimeIdentity(record):null;
+      if(!record?.trashedAt||!identity||record.driveTrashed===true)return null;
+      const old=await tx.get<DrimeDeleteIntent>(DRIME_DELETE_PREFIX+key);
+      if(old)return sameIdentity(old.identity,identity)?{intent:old,first:false}:null;
+      const intent:DrimeDeleteIntent={identity,key,startedAt:Date.now()};
+      await tx.put(DRIME_DELETE_PREFIX+key,intent);
+      return {intent,first:true};
+    });
+    if(!claim)return {deleted:false,error:'drime_delete_identity_unverified'};
+    try{
+      // Never retry an ambiguous permanent mutation. A subsequent request may
+      // only check absence, even after a Durable Object restart.
+      const result=claim.first?await service.deleteCatalogEntry(claim.intent.identity):await service.confirmCatalogAbsence(claim.intent.identity);
+      if(!result.deleted)return {deleted:false,error:'drime_delete_unconfirmed'};
+      const done=await this.ctx.storage.transaction(async tx=>{
+        const current=await tx.get<MediaRecord>(MEDIA_PREFIX+key);
+        const pending=await tx.get<DrimeDeleteIntent>(DRIME_DELETE_PREFIX+key);
+        if(!current?.trashedAt||!pending||!sameIdentity(pending.identity,claim.intent.identity)||!sameIdentity(catalogDrimeIdentity(current),pending.identity))return false;
+        const index=remoteMediaIndexKey(current.accountId,current.remoteId);
+        if(await tx.get<string>(index)!==key)return false;
+        await tx.delete([MEDIA_PREFIX+key,index,DRIME_DELETE_PREFIX+key]);
+        await tx.put(CATALOG_REVISION_KEY,crypto.randomUUID());
+        return true;
+      });
+      if(done)this.driveRunCache.clear();
+      return done?{deleted:true}:{deleted:false,error:'drime_delete_catalog_pending'};
+    }catch{return {deleted:false,error:'drime_delete_unconfirmed'};}
+  }
+
+  async beginDrimeUpload(spec:DrimeUploadSpec,bestGoogleFree:number):Promise<{selected:boolean;journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
+    const service=this.env.DRIME_STORAGE;
+    if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {selected:false};
+    if(!validDrimeSpec(spec))return {selected:false,error:'invalid_drime_upload'};
+    const key=DRIME_UPLOAD_PREFIX+spec.id;
+    const previous=await this.ctx.storage.get<DrimeUploadJournal>(key);
+    if(previous)return sameDrimeSpec(previous.spec,spec)?{selected:true,journal:publicDrimeJournal(previous)}:{selected:true,error:'drime_upload_identity_mismatch'};
+    const quota=await service.getQuota().catch(()=>null) as {connected?:boolean;availableBytes?:number}|null;
+    if(!quota?.connected||typeof quota.availableBytes!=='number')return {selected:false};
+    const claim=await this.ctx.storage.transaction(async tx=>{
+      const existing=await tx.get<DrimeUploadJournal>(key);
+      if(existing)return {journal:existing,first:false};
+      if(spec.folderKey&&!await tx.get(FOLDER_PREFIX+spec.folderKey))return null;
+      const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
+      if(!chooseDrimeForUpload(true,spec.size,quota.availableBytes!,reserved,bestGoogleFree))return null;
+      const journal=newDrimeJournal(spec,Date.now());
+      await tx.put(key,journal);
+      await tx.put(DRIME_RESERVATION_KEY,reserved+spec.size);
+      return {journal,first:true};
+    });
+    if(!claim)return {selected:false};
+    if(!sameDrimeSpec(claim.journal.spec,spec))return {selected:true,error:'drime_upload_identity_mismatch'};
+    if(!claim.first||claim.journal.stage==='small')return {selected:true,journal:publicDrimeJournal(claim.journal)};
+    try{
+      const session=await service.startMultipart({name:spec.name,size:spec.size,mime:spec.mime});
+      const updated:DrimeUploadJournal={...claim.journal,session,stage:'parts',updatedAt:Date.now()};
+      await this.ctx.storage.put(key,updated);
+      return {selected:true,journal:publicDrimeJournal(updated)};
+    }catch{return {selected:true,error:'drime_initialization_unconfirmed'};}
+  }
+
+  async getDrimeUpload(id:string){
+    if(!/^[a-f0-9-]{36}$/i.test(id))return null;
+    const j=await this.ctx.storage.get<DrimeUploadJournal>(DRIME_UPLOAD_PREFIX+id);
+    return j?publicDrimeJournal(j):null;
+  }
+
+  async putDrimeUploadPart(id:string,part:number,bytes:ArrayBuffer,sha256:string):Promise<{journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
+    const service=this.env.DRIME_STORAGE;
+    if(this.env.DRIME_WRITE_ENABLED!=='1'||!service||!/^[a-f0-9-]{36}$/i.test(id)||bytes.byteLength>5*1024*1024||bytes.byteLength<1)return {error:'drime_upload_unavailable'};
+    const computed=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(v=>v.toString(16).padStart(2,'0')).join('');
+    if(computed!==sha256)return {error:'drime_part_checksum_mismatch'};
+    const key=DRIME_UPLOAD_PREFIX+id, attempt=crypto.randomUUID();
+    const claim=await this.ctx.storage.transaction(async tx=>{
+      const j=await tx.get<DrimeUploadJournal>(key);
+      if(!j)return null;
+      if(j.stage==='small'){
+        if(part!==1||bytes.byteLength!==j.spec.size||computed!==j.spec.sha256)return {kind:'reject' as const,journal:j};
+        const updated:DrimeUploadJournal={...j,stage:'small_pending',updatedAt:Date.now()};
+        await tx.put(key,updated);return {kind:'small' as const,journal:updated};
+      }
+      const result=claimDrimePart(j,part,bytes.byteLength,computed,attempt,Date.now());
+      if(result.kind==='send')await tx.put(key,result.journal);
+      return result;
+    });
+    if(!claim)return {error:'drime_upload_not_found'};
+    if(claim.kind==='already')return {journal:publicDrimeJournal(claim.journal)};
+    if(claim.kind==='busy')return {error:'drime_part_busy'};
+    if(claim.kind==='reject')return {error:'drime_upload_state_conflict'};
+    try{
+      if(claim.kind==='small'){
+        const remote=await service.storeSmall({name:claim.journal.spec.name,size:claim.journal.spec.size,mime:claim.journal.spec.mime},bytes);
+        if(!safeDrimeRemote(claim.journal,remote))return {error:'drime_remote_identity_unverified'};
+        const updated:DrimeUploadJournal={...claim.journal,stage:'remote_saved',remote,updatedAt:Date.now()};
+        await this.ctx.storage.put(key,updated);
+        return {journal:publicDrimeJournal(updated)};
+      }
+      const result=await service.sendPart(claim.journal.session!,part,bytes);
+      const updated=await this.ctx.storage.transaction(async tx=>{
+        const current=await tx.get<DrimeUploadJournal>(key);
+        const next=current&&result.PartNumber===part?ackDrimePart(current,attempt,part,result.ETag,Date.now()):null;
+        if(next)await tx.put(key,next);
+        return next;
+      });
+      return updated?{journal:publicDrimeJournal(updated)}:{error:'drime_part_confirmation_pending'};
+    }catch{return {error:'drime_transfer_unconfirmed'};}
+  }
+
+  async finishDrimeUpload(id:string):Promise<{journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
+    const service=this.env.DRIME_STORAGE;
+    if(this.env.DRIME_WRITE_ENABLED!=='1'||!service||!/^[a-f0-9-]{36}$/i.test(id))return {error:'drime_upload_unavailable'};
+    const key=DRIME_UPLOAD_PREFIX+id;
+    let j=await this.ctx.storage.get<DrimeUploadJournal>(key);
+    if(!j)return {error:'drime_upload_not_found'};
+    if(j.stage==='catalogued')return {journal:publicDrimeJournal(j)};
+    try{
+      if(j.stage==='parts'&&j.session){
+        const parts=await service.getParts(j.session);
+        const claimed=await this.ctx.storage.transaction(async tx=>{
+          const current=await tx.get<DrimeUploadJournal>(key);
+          if(!current||!completeDrimeParts(current,parts))return null;
+          const next:DrimeUploadJournal={...current,stage:'completing',updatedAt:Date.now()};
+          await tx.put(key,next);return next;
+        });
+        if(!claimed)return {error:'drime_upload_incomplete'};
+        const result=await service.finishMultipart(claimed.session!,parts);
+        if(!result.bytesComplete)return {error:'drime_completion_unconfirmed'};
+        j={...claimed,stage:'bytes_complete',updatedAt:Date.now()};
+        await this.ctx.storage.put(key,j);
+      }
+      if(j.stage==='bytes_complete'){
+        const claimed=await this.ctx.storage.transaction(async tx=>{
+          const current=await tx.get<DrimeUploadJournal>(key);
+          if(current?.stage!=='bytes_complete')return null;
+          const next:DrimeUploadJournal={...current,stage:'registering',updatedAt:Date.now()};
+          await tx.put(key,next);return next;
+        });
+        if(!claimed)return {error:'drime_registration_pending'};
+        const remote=await service.registerMultipart(claimed.session!,claimed.spec.sha256);
+        if(!safeDrimeRemote(claimed,remote))return {error:'drime_remote_identity_unverified'};
+        j={...claimed,stage:'remote_saved',remote,updatedAt:Date.now()};
+        await this.ctx.storage.put(key,j);
+      }
+      if(j.stage==='remote_saved'&&j.remote){
+        // Read-only verification is safe to repeat. Do not re-upload/register.
+        const result=await service.verifyStored(j.remote,j.spec.sha256);
+        if(!result.verified)return {error:'drime_integrity_unconfirmed'};
+        const verified=await this.ctx.storage.transaction(async tx=>{
+          const current=await tx.get<DrimeUploadJournal>(key);
+          if(!current||current.stage!=='remote_saved'||!sameIdentity(current.remote,j!.remote))return current??null;
+          const next:DrimeUploadJournal={...current,stage:'verified',updatedAt:Date.now()};
+          await tx.put(key,next);return next;
+        });
+        if(!verified)return {error:'drime_upload_not_found'};
+        j=verified;
+      }
+      if(j.stage==='catalogued')return {journal:publicDrimeJournal(j)};
+      if(j.stage!=='verified')return {error:'drime_upload_reconciliation_required'};
+      const item=await this.ctx.storage.transaction(async tx=>{
+        const current=await tx.get<DrimeUploadJournal>(key);
+        if(current?.stage==='catalogued')return current;
+        if(current?.stage!=='verified')return null;
+        const folderExists=!current.spec.folderKey||Boolean(await tx.get(FOLDER_PREFIX+current.spec.folderKey));
+        const record=projectDrimeMedia(current,folderExists,new Date().toISOString());
+        const remoteIndex=remoteMediaIndexKey(record.accountId,record.remoteId);
+        const existingKey=await tx.get<string>(remoteIndex);
+        const existing=await tx.get<MediaRecord>(MEDIA_PREFIX+record.key);
+        if(existingKey||existing)return null; // Never adopt or overwrite an unrelated entry.
+        const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
+        if(reserved<record.size)return null;
+        const next:DrimeUploadJournal={...current,stage:'catalogued',item:record,updatedAt:Date.now()};
+        await tx.put(MEDIA_PREFIX+record.key,record);
+        await tx.put(remoteIndex,record.key);
+        await tx.put(key,next);
+        await tx.put(DRIME_RESERVATION_KEY,reserved-record.size);
+        await tx.put(CATALOG_REVISION_KEY,crypto.randomUUID());
+        return next;
+      });
+      if(!item)return {error:'drime_catalog_registration_pending'};
+      this.driveRunCache.clear();
+      return {journal:publicDrimeJournal(item)};
+    }catch{return {error:'drime_upload_reconciliation_required'};}
+  }
+
+  async abortDrimeUpload(id:string):Promise<{aborted:boolean}>{
+    const service=this.env.DRIME_STORAGE;
+    if(this.env.DRIME_WRITE_ENABLED!=='1'||!service||!/^[a-f0-9-]{36}$/i.test(id))return {aborted:false};
+    const key=DRIME_UPLOAD_PREFIX+id;
+    const claim=await this.ctx.storage.transaction(async tx=>{
+      const j=await tx.get<DrimeUploadJournal>(key);
+      if(!j||!['small','parts'].includes(j.stage)||j.pending)return null;
+      const next:DrimeUploadJournal={...j,stage:'aborting',updatedAt:Date.now()};
+      await tx.put(key,next);return next;
+    });
+    if(!claim)return {aborted:false};
+    try{
+      if(claim.session&&!(await service.abortMultipart(claim.session)).aborted)return {aborted:false};
+      return await this.ctx.storage.transaction(async tx=>{
+        const j=await tx.get<DrimeUploadJournal>(key);
+        const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
+        if(j?.stage!=='aborting'||reserved<j.spec.size)return {aborted:false};
+        await tx.put(key,{...j,stage:'aborted',updatedAt:Date.now()});
+        await tx.put(DRIME_RESERVATION_KEY,reserved-j.spec.size);
+        return {aborted:true};
+      });
+    }catch{return {aborted:false};}
+  }
+
   async getMedia(key: string): Promise<MediaRecord | null> {
     return await this.ctx.storage.get<MediaRecord>(`${MEDIA_PREFIX}${key}`) ?? null;
   }
@@ -647,6 +878,16 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const storageKey = `${MEDIA_PREFIX}${key}`;
       const record = await this.ctx.storage.get<MediaRecord>(storageKey);
       if (!record) continue;
+      if (record.storageProvider==='drime'||record.accountId.startsWith('drime:')) {
+        const updated=await this.ctx.storage.transaction(async tx=>{
+          const current=await tx.get<MediaRecord>(storageKey);
+          if(!current||!catalogDrimeIdentity(current)||await tx.get(DRIME_DELETE_PREFIX+key))return null;
+          const next=projectTrashedMediaRecord(current,trashedAt,clearFolderOnRestore);
+          await tx.put(storageKey,next);return next;
+        });
+        if(updated)trashed.push(updated);
+        continue;
+      }
 
       const updated = projectTrashedMediaRecord(record, trashedAt, clearFolderOnRestore);
 
@@ -666,6 +907,16 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const storageKey = `${MEDIA_PREFIX}${key}`;
       const record = await this.ctx.storage.get<MediaRecord>(storageKey);
       if (!record) continue;
+      if (record.storageProvider==='drime'||record.accountId.startsWith('drime:')) {
+        const updated=await this.ctx.storage.transaction(async tx=>{
+          const current=await tx.get<MediaRecord>(storageKey);
+          if(!current||!catalogDrimeIdentity(current)||await tx.get(DRIME_DELETE_PREFIX+key))return null;
+          const next=projectMovedMediaRecord(current,folderKey);
+          await tx.put(storageKey,next);return next;
+        });
+        if(updated)moved.push(updated);
+        continue;
+      }
 
       const updated = projectMovedMediaRecord(record, folderKey);
 
@@ -1984,20 +2235,11 @@ export default {
           continue;
         }
 
-        // Drime uses HAVANA CLOUD's logical trash only, never Google's restore API.
+        // Drime restoration and permanent deletion share a transactional intent.
         if (media.storageProvider === 'drime' || media.accountId.startsWith('drime:')) {
-          if (media.storageProvider !== 'drime' || !validMediaProviderIdentity(media) || media.driveTrashed === true) {
-            failed.push({ key, error: 'drime_restore_identity_unverified' });
-            continue;
-          }
-          const updated: MediaRecord = {
-            ...media,
-            folderKey: restoreFolderKey(media),
-            trashedAt: null,
-            driveTrashed: false,
-          };
-          if (media.trashedAt || updated.folderKey !== media.folderKey) await store.updateMedia(updated);
-          restored.push(updated);
+          const updated=await store.restoreDrimeMedia(key);
+          if(!updated)failed.push({key,error:'drime_restore_identity_unverified'});
+          else restored.push(updated);
           continue;
         }
 
@@ -2104,10 +2346,11 @@ export default {
           continue;
         }
 
-        // Do not route a Drime identity to Google. Remote deletion remains
-        // disabled until a durable per-entry mutation coordinator is ready.
+        // Drime never enters Google deletion or quota refresh.
         if (media.storageProvider === 'drime' || media.accountId.startsWith('drime:')) {
-          failed.push({ key, error: 'drime_permanent_delete_not_ready' });
+          const result=await store.deleteDrimeMedia(key);
+          if(result.deleted)deletedKeys.push(key);
+          else failed.push({key,error:result.error||'drime_delete_unconfirmed'});
           continue;
         }
 
@@ -2820,6 +3063,48 @@ export default {
         console.error('Thumbnail proxy failed', media.key, error);
         return new Response(null, { status: 404 });
       }
+    }
+
+    if (url.pathname === '/api/drime/upload/capability' && request.method === 'GET') {
+      return json({enabled:env.DRIME_WRITE_ENABLED==='1'&&Boolean(env.DRIME_STORAGE)},{headers:{'cache-control':'private, no-store'}});
+    }
+    if (url.pathname.startsWith('/api/drime/upload/') && request.method === 'POST') {
+      const headers={'cache-control':'private, no-store'};
+      if(env.DRIME_WRITE_ENABLED!=='1'||!env.DRIME_STORAGE)return json({error:'drime_upload_unavailable'},{status:503,headers});
+      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
+      const store=googleStore(env);
+      const path=url.pathname;
+      if(path==='/api/drime/upload/begin'){
+        const spec=await request.json().catch(()=>null) as DrimeUploadSpec|null;
+        if(!spec||!validDrimeSpec(spec))return json({error:'invalid_drime_upload'},{status:400,headers});
+        const accounts=await store.listStoredGoogleAccounts();
+        const best=eligibleDriveUploadAccounts(accounts,spec.size)[0]?.freeBytes??-1;
+        const result=await store.beginDrimeUpload(spec,best);
+        return json(result,{status:result.error?409:200,headers});
+      }
+      if(path==='/api/drime/upload/part'){
+        const id=request.headers.get('x-drime-upload-id')||'';
+        const part=Number(request.headers.get('x-drime-part'));
+        const hash=request.headers.get('x-drime-sha256')||'';
+        const expected=Number(request.headers.get('content-length'));
+        if(!Number.isSafeInteger(expected)||expected<=0||expected>5*1024*1024||!request.body)return json({error:'invalid_drime_part'},{status:400,headers});
+        const reader=request.body.getReader();
+        const bytes=new Uint8Array(expected);let offset=0;
+        try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>expected)return json({error:'invalid_drime_part'},{status:400,headers});bytes.set(value,offset);offset+=value.length;}}
+        finally{await reader.cancel().catch(()=>{});}
+        if(offset!==expected)return json({error:'invalid_drime_part'},{status:400,headers});
+        const result=await store.putDrimeUploadPart(id,part,bytes.buffer,hash);
+        return json(result,{status:result.error?409:200,headers});
+      }
+      const body=await request.json().catch(()=>null) as {id?:string}|null;
+      const id=typeof body?.id==='string'?body.id:'';
+      if(path==='/api/drime/upload/status')return json({journal:await store.getDrimeUpload(id)},{headers});
+      if(path==='/api/drime/upload/finish'){
+        const result=await store.finishDrimeUpload(id);
+        return json(result,{status:result.error?409:200,headers});
+      }
+      if(path==='/api/drime/upload/abort')return json(await store.abortDrimeUpload(id),{headers});
+      return json({error:'not_found'},{status:404,headers});
     }
 
     if (url.pathname === '/api/media/register' && request.method === 'POST') {

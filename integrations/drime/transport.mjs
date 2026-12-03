@@ -106,6 +106,45 @@ export class DrimeTransport {
     for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
     return new Response(bytes,{headers:{'content-type':mime,'content-length':String(total)}});
   }
+  async confirmEntryAbsent(identity) {
+    try{await this.verifyCatalogEntry(identity);return {deleted:false};}
+    catch(error){if(error?.message==='provider_http_404')return {deleted:true};throw error;}
+  }
+  async verifyPrivateEntry(remote) {
+    const entry=await this.verifyCatalogEntry(remote);
+    requireValue((entry.public===false||entry.public===0)&&entry.name===remote.name&&entry.mime===remote.mimeType,'private_entry_unverified');
+    return {...remote,privateEntry:true};
+  }
+  async verifyContent(identity,sha256) {
+    requireValue(typeof sha256==='string'&&/^[a-f0-9]{64}$/.test(sha256),'invalid_file_hash');
+    const entry=await this.verifyCatalogEntry(identity);
+    requireValue(entry.public===false||entry.public===0,'private_entry_unverified');
+    const d=await this.request('/file-entries/'+identity.remoteId+'/verify-integrity',{sha256});
+    return {verified:d.verified===true&&typeof d.serverHash==='string'&&d.serverHash.toLowerCase()===sha256};
+  }
+  // A documented private ACL is mandatory for personal multipart bytes.
+  // A null ACL was accepted only in the non-sensitive synthetic test.
+  async beginPrivateMultipart(file) {
+    const m=metadata(file);
+    requireValue(m.size>=PART_BYTES,'invalid_size');partsFor(m.size);
+    const d=await this.request('/s3/multipart/create',{...m,parentId:m.parentId??0,relativePath:m.filename});
+    const ids=session(d,true);
+    if(d.acl!=='private'){
+      try{await this.abort(ids);}catch{}
+      throw Error('non_private_upload');
+    }
+    return {kind:'multipart',...ids,partBytes:PART_BYTES,file:m};
+  }
+  async putPrivatePart(s,part,bytes) {
+    const count=partsFor(s.file?.size);
+    requireValue(integer(part)&&part<=count&&bytes instanceof Uint8Array&&bytes.length===Math.min(PART_BYTES,s.file.size-(part-1)*PART_BYTES),'invalid_part_size');
+    const [signed]=await this.signParts(s,[part]);
+    const r=await this.fetcher(signed.url,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:bytes,redirect:'manual',signal:AbortSignal.timeout(25000)});
+    requireValue(r.ok,'provider_http_'+r.status);
+    const tag=r.headers.get('ETag');if(r.body)await r.body.cancel().catch(()=>{});
+    requireValue(etag(tag),'invalid_part_etag');
+    return {PartNumber:part,ETag:tag};
+  }
   async quota() {
     const d=await this.request('/user/space-usage?workspaceId=0');
     requireValue(Number.isSafeInteger(d.used)&&Number.isSafeInteger(d.available)&&d.used>=0&&d.available>=0,'invalid_quota');
@@ -275,7 +314,7 @@ export class DrimeTransport {
     requireValue(m?.workspaceId===0,'invalid_workspace');
     metadata({name:m.filename,size:m.size,mime:m.mime,parentId:m.parentId});
     requireValue(typeof fileHash==='string'&&/^[a-f0-9]{64}$/.test(fileHash),'invalid_file_hash');
-    const d=await this.request('/s3/entries',{filename:key.split('/').pop(),size:m.size,clientName:m.filename,clientMime:m.mime,clientExtension:m.extension,workspaceId:0,parentId:m.parentId,fileHash});
+    const d=await this.request('/s3/entries',{filename:key.split('/').pop(),size:m.size,clientName:m.filename,clientMime:m.mime,clientExtension:m.extension,workspaceId:0,parentId:m.parentId??0,relativePath:m.filename,fileHash});
     const e=d.fileEntry;
     requireValue(integer(e?.id)&&typeof e.hash==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(e.hash)&&e.file_size===m.size,'invalid_registered_entry');
     return {provider:'drime',remoteId:String(e.id),remoteHash:e.hash,name:m.filename,size:m.size,mimeType:m.mime};

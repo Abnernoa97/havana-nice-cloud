@@ -124,7 +124,8 @@ const expected={
 // Drime read-only streaming dispatch before Google account lookup; no admission.
 // Drime local-only restore and fail-closed permanent deletion until durable coordination.
 // Independent Drime thumbnail dispatch; no provider admission.
-const approvedWorkerBlob='abfa51f874e7e8ca59d8c16236307966523f52cd';
+// Drime gated durable operation coordinator; keep all legacy Drive routes.
+const approvedWorkerBlob='4239a4808760110d794c09c3a65ef649ce34c300';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

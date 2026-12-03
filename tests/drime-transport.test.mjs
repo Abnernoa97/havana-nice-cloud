@@ -272,3 +272,27 @@ test('Drime thumbnails use verified entry metadata and bounded private signed fe
   if(scenario==='ok'){assert.deepEqual(new Uint8Array(await r.arrayBuffer()),new Uint8Array([1,2,3]));assert.equal(r.headers.get('set-cookie'),null);}
  }
 });
+
+
+test('private real upload requires explicit ACL and checks provider SHA-256 before admitting data',async()=>{
+ const calls=[];
+ const t=new DrimeTransport('secret',async(u,o)=>{
+  calls.push({u,o});
+  const d=calls.length===1?{status:'success',key,uploadId:'test',acl:null}:{status:'success'};
+  return new Response(JSON.stringify(d));
+ });
+ await assert.rejects(t.beginPrivateMultipart({name:'video.mp4',size:PART_BYTES+64,mime:'video/mp4'}),/non_private_upload/);
+ assert.equal(calls.length,2);assert.match(calls[1].u,/multipart\/abort$/);
+ const identity={remoteId:'9',remoteHash:'abc',size:82};
+ const remote={...identity,name:'photo.jpg',mimeType:'image/jpeg'};
+ const entry={id:9,hash:'abc',file_size:82,workspace_id:0,type:'image',public:false,name:remote.name,mime:remote.mimeType};
+ for(const [publicValue,hash,success] of [[false,'a'.repeat(64),true],[false,'b'.repeat(64),false]]){
+  const reqs=[];const x=new DrimeTransport('secret',async(u,o)=>{reqs.push({u,o});return new Response(JSON.stringify(reqs.length===1?{status:'success',fileEntry:{...entry,public:publicValue}}:{status:'success',verified:true,serverHash:hash}));});
+  assert.deepEqual(await x.verifyContent(identity,'a'.repeat(64)),{verified:success});
+  assert.match(reqs[1].u,/verify-integrity$/);assert.deepEqual(JSON.parse(reqs[1].o.body),{sha256:'a'.repeat(64)});
+ }
+ const open=new DrimeTransport('secret',async()=>new Response(JSON.stringify({status:'success',fileEntry:{...entry,public:true}})));
+ await assert.rejects(open.verifyPrivateEntry(remote),/private_entry_unverified/);
+ const absent=new DrimeTransport('secret',async()=>new Response(null,{status:404}));
+ assert.deepEqual(await absent.confirmEntryAbsent(identity),{deleted:true});
+});

@@ -154,11 +154,14 @@ test('Drime local restore stays independent and irreversible deletion remains ga
  const branch=restore.indexOf("if (media.storageProvider === 'drime'");
  assert.ok(branch>=0&&branch<restore.indexOf('getStoredGoogleAccount(media.accountId)'));
  assert.match(restore.slice(branch,restore.indexOf('if (!media.trashedAt)',branch)),/drime_restore_identity_unverified/);
- assert.match(restore.slice(branch,restore.indexOf('if (!media.trashedAt)',branch)),/trashedAt: null/);
+ assert.match(restore.slice(branch,restore.indexOf('if (!media.trashedAt)',branch)),/store\.restoreDrimeMedia\(key\)/);
+ assert.match(main,/await tx\.get\(DRIME_DELETE_PREFIX\+key\)/);
  const deletion=main.slice(end,main.indexOf("if (url.pathname === '/api/media/duplicates'",end));
- assert.ok(deletion.indexOf('drime_permanent_delete_not_ready')>=0&&deletion.indexOf('drime_permanent_delete_not_ready')<deletion.indexOf('getStoredGoogleAccount(media.accountId)'));
+ assert.ok(deletion.indexOf('store.deleteDrimeMedia(key)')>=0&&deletion.indexOf('store.deleteDrimeMedia(key)')<deletion.indexOf('getStoredGoogleAccount(media.accountId)'));
  assert.doesNotMatch(main,/\.deleteVerifiedEntry\(/);
- assert.doesNotMatch(remote,/\.deleteVerifiedEntry\(/);
+ assert.match(remote,/transport\.deleteVerifiedEntry\(identity\)/);
+ assert.match(main,/claim\.first\?await service\.deleteCatalogEntry\(claim\.intent\.identity\):await service\.confirmCatalogAbsence\(claim\.intent\.identity\)/);
+ assert.match(main,/this\.env\.DRIME_WRITE_ENABLED!==\x271\x27/);
 });
 
 
@@ -174,4 +177,48 @@ test('Drime thumbnails bypass Google cache and return only safe private image he
  const branch=main.indexOf("mediaKey.startsWith('drime:')",start);
  assert.ok(branch>start&&branch<main.indexOf('thumbnailCache.match',start));
  assert.match(remote,/async readThumbnail\(identity\)/);
+});
+
+
+test('Drime upload journal fixes provider identity, reserves capacity, resumes identical parts and refuses ambiguous finalization',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const spec={id:'1e4cbca8-165f-4780-9cb7-fc4d8f2e4834',name:'video.mp4',size:c.DRIME_PART_BYTES+64,mime:'video/mp4',sha256:'a'.repeat(64),folderKey:'album',eventName:'Event'};
+ assert.equal(c.validDrimeSpec(spec),true);
+ assert.equal(c.validDrimeSpec({...spec,sha256:'bad'}),false);
+ assert.equal(c.chooseDrimeForUpload(false,10,20,0,0),false);
+ assert.equal(c.chooseDrimeForUpload(true,10,20,11,0),false);
+ assert.equal(c.chooseDrimeForUpload(true,10,20,0,20),false);
+ assert.equal(c.chooseDrimeForUpload(true,10,20,0,19),true);
+ let j=c.newDrimeJournal(spec,0);assert.equal(j.stage,'creating');
+ assert.equal(c.publicDrimeJournal(j).session,undefined);
+ j={...j,stage:'parts',session:{key:'private',uploadId:'private'}};
+ const attempt=spec.id,hash='b'.repeat(64);
+ let claim=c.claimDrimePart(j,1,c.DRIME_PART_BYTES,hash,attempt,10);assert.equal(claim.kind,'send');
+ j=claim.journal;assert.equal(c.claimDrimePart(j,1,c.DRIME_PART_BYTES,hash,attempt,20).kind,'busy');
+ assert.equal(c.claimDrimePart(j,1,c.DRIME_PART_BYTES,'c'.repeat(64),attempt,100000).kind,'reject');
+ claim=c.claimDrimePart(j,1,c.DRIME_PART_BYTES,hash,'2e4cbca8-165f-4780-9cb7-fc4d8f2e4834',100000);
+ assert.equal(claim.kind,'send');assert.equal(c.ackDrimePart(claim.journal,attempt,1,'"one"',100001),null);
+ j=c.ackDrimePart(claim.journal,claim.journal.pending.attempt,1,'"one"',100001);assert.equal(j.nextPart,2);
+ assert.equal(c.claimDrimePart(j,1,c.DRIME_PART_BYTES,hash,attempt,100002).kind,'already');
+ assert.equal(c.claimDrimePart(j,1,c.DRIME_PART_BYTES,'c'.repeat(64),attempt,100002).kind,'reject');
+ claim=c.claimDrimePart(j,2,64,hash,attempt,100002);j=c.ackDrimePart(claim.journal,attempt,2,'"two"',100003);
+ const parts=[{PartNumber:1,Size:c.DRIME_PART_BYTES,ETag:'"one"'},{PartNumber:2,Size:64,ETag:'"two"'}];
+ assert.equal(c.completeDrimeParts(j,parts),true);assert.equal(c.completeDrimeParts(j,parts.slice(0,1)),false);
+ assert.equal(c.completeDrimeParts({...j,stage:'completing'},parts),false);
+ const remote={remoteId:'99',remoteHash:'abc',name:spec.name,mimeType:spec.mime,size:spec.size,privateEntry:true};
+ assert.equal(c.safeDrimeRemote(j,remote),true);assert.equal(c.safeDrimeRemote(j,{...remote,privateEntry:false}),false);
+ assert.throws(()=>c.projectDrimeMedia({...j,stage:'remote_saved',remote},true,'2026-12-02'),/drime_not_verified/);
+ const item=c.projectDrimeMedia({...j,stage:'verified',remote},false,'2026-12-02');
+ assert.equal(item.key,'drime:'+spec.id);assert.equal(item.accountId,'drime:primary');assert.equal(item.trashedAt,'2026-12-02');assert.equal(item.folderKey,null);assert.equal(item.sha256Checksum,spec.sha256);
+ assert.equal(c.sameIdentity(c.catalogDrimeIdentity(item),remote),true);
+ assert.equal(c.catalogDrimeIdentity({...item,key:'legacy'}),null);
+ assert.match(main,/DRIME_WRITE_ENABLED\?: string/);
+ assert.match(main,/stage:'completing'/);
+ assert.match(main,/stage:'registering'/);
+ assert.match(main,/await tx\.put\(remoteIndex,record\.key\)/);
+ assert.match(main,/await tx\.put\(DRIME_RESERVATION_KEY,reserved-record\.size\)/);
+ const route=main.slice(main.indexOf("if (url.pathname === '/api/drime/upload/capability'"),main.indexOf("if (url.pathname === '/api/media/register'"));
+ assert.match(route,/env\.DRIME_WRITE_ENABLED!==\x271\x27/);
+ assert.doesNotMatch(route,/refreshGoogleAccessToken|initiateDriveUpload|registerUploadSession/);
 });
