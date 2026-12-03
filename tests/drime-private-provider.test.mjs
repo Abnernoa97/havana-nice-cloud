@@ -264,7 +264,7 @@ test('Drime streaming SHA-256 agrees with Node across block and large-file bound
  const batch=read('src/features/media/runWebUploadBatch.ts');
  assert.ok(batch.indexOf('if(alternate)')<batch.indexOf("fetch('/api/google/upload/session'"));
  const overview=read('src/app/ProfileOverview.tsx');
- assert.match(overview,/drimeQuota\?\.connected&&drimeQuota.writeReady/);
+ assert.match(overview,/unifiedStorage\(storage,drimeQuota\)/);
  assert.match(read('src/features/drime/DrimeAccountRow.tsx'),/!quota.writeReady && <button/);
 });
 
@@ -379,8 +379,28 @@ test('null ACL R2 policy is tied to a verified storage scope and can be revoked'
 
 test('profile exposes confirmed independent quota totals without counting used bytes twice',()=>{
  const overview=read('src/app/ProfileOverview.tsx');
- assert.match(overview,/connectedBytes:storage\.connectedBytes\+ready\.totalBytes/);
+ assert.match(read('src/features/profile/unifiedStorage.ts'),/connectedBytes:google\.connectedBytes\+connected\.totalBytes/);
  assert.match(overview,/providerSummary=/);
  assert.match(main,/quota\.availableBytes!==Math\.max\(0,quota\.totalBytes-quota\.usedBytes\)/);
  assert.match(read('src/features/drime/DrimeAccountRow.tsx'),/formatStorage\(quota\.totalBytes\)/);
+});
+
+
+test('unified total includes every confirmed connected quota regardless of write authorization',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {unifiedStorage}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('src/features/profile/unifiedStorage.ts'),{mode:'strip'})).toString('base64'));
+ const GiB=1024**3;
+ const google={connectedBytes:260*GiB,usedBytes:130*GiB,availableBytes:130*GiB};
+ for(const writeReady of [true,false,undefined]){
+  const d={connected:true,totalBytes:20*GiB,usedBytes:2*GiB,availableBytes:18*GiB,writeReady};
+  assert.deepEqual(unifiedStorage(google,d),{connectedDrime:d,complete:true,totals:{connectedBytes:280*GiB,usedBytes:132*GiB,availableBytes:148*GiB}});
+  const upgraded={...d,totalBytes:2000*GiB,availableBytes:1998*GiB};
+  assert.equal(unifiedStorage(google,upgraded).totals.connectedBytes,2260*GiB);
+ }
+ for(const bad of [null,{connected:false},{connected:true,totalBytes:20,usedBytes:5,availableBytes:20},{connected:true,usedBytes:0,availableBytes:20}]){
+  assert.deepEqual(unifiedStorage(google,bad),{connectedDrime:null,complete:false,totals:google});
+ }
+ const over={connected:true,totalBytes:10,usedBytes:15,availableBytes:0};
+ assert.equal(unifiedStorage(google,over).totals.availableBytes,google.availableBytes);
+ assert.match(read('src/features/profile/ProfileStorageCard.tsx'),/TOTAL PARCIAL/);
 });

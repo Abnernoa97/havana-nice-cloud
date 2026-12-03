@@ -10,6 +10,7 @@ import DriveAccountsSection from '../features/drive/DriveAccountsSection';
 import DrimeAccountRow, { type DrimeQuota } from '../features/drime/DrimeAccountRow';
 import DriveSyncRow from '../features/drive/DriveSyncRow';
 import { formatStorage } from '../services/media-utilities';
+import { unifiedStorage } from '../features/profile/unifiedStorage';
 
 interface ProfileOverviewProps {
   onBack: () => void;
@@ -30,12 +31,11 @@ interface ProfileOverviewProps {
 export default function ProfileOverview({
   onBack, storage, offline, admin, driveSync, drive, onLogout, drimeQuota, onDrimeQuota,
 }: ProfileOverviewProps) {
-  const ready=drimeQuota?.connected&&drimeQuota.writeReady?drimeQuota:null;
-  const totals=ready?{usedBytes:storage.usedBytes+ready.usedBytes,connectedBytes:storage.connectedBytes+ready.totalBytes,availableBytes:storage.availableBytes+ready.availableBytes}:storage;
+  const {totals,complete,connectedDrime}=unifiedStorage(storage,drimeQuota);
   return (
     <>
       <ProfileHeader onBack={onBack} />
-      <ProfileStorageCard {...totals} providerSummary={`Google Drive: ${formatStorage(storage.connectedBytes)} · Drime: ${ready?formatStorage(ready.totalBytes):drimeQuota===null?'Consultando…':drimeQuota.connected?`${formatStorage(drimeQuota.totalBytes)} (solo consulta)`:'Sin confirmar'}`} />
+      <ProfileStorageCard {...totals} partial={!complete} providerSummary={`Google Drive: ${formatStorage(storage.connectedBytes)} · Drime: ${connectedDrime?formatStorage(connectedDrime.totalBytes):drimeQuota===null?'Consultando…':'Sin confirmar'}`} />
       <OfflineProfileSection {...offline} />
       <Suspense fallback={<div className="galaxyProfileSection hnCloudSection" role="status">Cargando monitor de Cloudflare…</div>}>
         <CloudflareUsage />

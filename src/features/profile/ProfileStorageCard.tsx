@@ -2,18 +2,19 @@ import { formatStorage } from '../../services/media-utilities';
 
 /** Existing three-number Drive quota summary, no independent counters/requests. */
 export function ProfileStorageCard({
-  usedBytes, connectedBytes, availableBytes, providerSummary,
+  usedBytes, connectedBytes, availableBytes, providerSummary, partial=false,
 }: {
   usedBytes: number;
   connectedBytes: number;
   availableBytes: number;
   providerSummary?: string;
+  partial?: boolean;
 }) {
   return (
     <section className="galaxyStorageCard">
       <div className="galaxyStorageTop">
         <div>
-          <span>HAVANA NICE CLOUD</span>
+          <span>{partial?'HAVANA NICE CLOUD · TOTAL PARCIAL':'HAVANA NICE CLOUD'}</span>
           <strong>{formatStorage(usedBytes)}</strong>
           <small>de {formatStorage(connectedBytes)} usados</small>
         </div>
@@ -21,9 +22,9 @@ export function ProfileStorageCard({
       </div>
       <div className="galaxyStorageTrack"><span style={{ width: `${connectedBytes > 0 ? Math.min(100, (usedBytes / connectedBytes) * 100) : 0}%` }} /></div>
       <div className="galaxyStorageSummary">
-        <span><b>{formatStorage(connectedBytes)}</b><small>Total</small></span>
+        <span><b>{formatStorage(connectedBytes)}</b><small>{partial?'Total confirmado':'Total'}</small></span>
         <span><b>{formatStorage(usedBytes)}</b><small>Usado</small></span>
-        <span><b>{formatStorage(availableBytes)}</b><small>Disponible</small></span>
+        <span><b>{formatStorage(availableBytes)}</b><small>{partial?'Disponible confirmado':'Disponible'}</small></span>
       </div>
       {providerSummary && <small style={{display:'block',marginTop:12,color:'#667681'}}>{providerSummary}</small>}
     </section>

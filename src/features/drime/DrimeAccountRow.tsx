@@ -30,7 +30,10 @@ export default function DrimeAccountRow({quota,onQuota}:{quota:DrimeQuota|null;o
           credentials: 'same-origin', cache: 'no-store', signal: request.signal,
         });
         const result = response.ok ? await response.json() as DrimeQuota : { connected: false } as const;
-        if (!request.signal.aborted) onQuota(result);
+        const valid=result.connected===true&&Number.isSafeInteger(result.totalBytes)&&Number.isSafeInteger(result.usedBytes)&&
+          Number.isSafeInteger(result.availableBytes)&&result.totalBytes>=0&&result.usedBytes>=0&&
+          result.availableBytes===Math.max(0,result.totalBytes-result.usedBytes);
+        if (!request.signal.aborted) onQuota(valid?result:{connected:false});
       } catch {
         if (!request.signal.aborted) onQuota({ connected: false });
       }
