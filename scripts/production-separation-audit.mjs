@@ -41,6 +41,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // H phase 6: session-bound receipt and single-use local playback grant.
 // H phase 7: bounded original maintenance and fresh-catalog reconciliation.
 // 2026-12-03: native catalog resume event and mechanical upload notification extraction.
+// 2026-12-03: extract unchanged SQLite creation/migrations; retain single native DB owner.
 const expected={
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadWorkerNotifications.kt": "d8079eff24824480eb424ed392b418b4e97d4b88",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePolicyTest.kt": "eca9a2dc01863001c4aac493d8cfb2f2398e9a96",
@@ -75,7 +76,8 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRepairWorker.kt": "91d5c8acd848a0cb55a997fc047a971a477f434b",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "8af5b20b2c2f016ebe8248edfbbe593757137d1a",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "fa7dd5cbff19065e54bfbf5da3170a98bca7eb0f",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "1801ba337790b608751c5c4bfa694e8ab3245aef",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "269fe65c1f3529b07c78eb5739277074eaca6d1e",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSchema.kt": "63044592e5d75ae593648ba2a7bc5b2d3ada1c95",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoFiles.kt": "2729dc689c2705c03bfee320e860c7d894acd83f",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "23e8c6cbea0599ca9599025c69bf119d5cbe6277",
   "android/app/src/main/java/com/havananice/cloud/security/NativeUrlPolicy.kt": "d8ffacb1219da2fca706db7f50b0c55d7db72531",

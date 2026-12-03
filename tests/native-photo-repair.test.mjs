@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const root='android/app/src/main/java/com/havananice/cloud/';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const photoSchema=read(root+'photos/NativePhotoSchema.kt');
+const originalSchema=read(root+'offline/NativeOriginalSchema.kt');
 test('native photo repair uses one durable queue, non-destructive upgrade, and bounded Wi-Fi work',()=>{
  const store=read(root+'photos/NativePhotoStore.kt'),worker=read(root+'photos/NativePhotoRepairWorker.kt'),network=read(root+'offline/NativeOfflineNetwork.kt');
- assert.match(store,/if \(oldVersion == 1\) createRepairQueue\(db\)/);
- assert.match(store,/require\(oldVersion in 1\.\.8 && newVersion == 9\)/);
- assert.match(store,/createRepairPolicy\(db\)/);
+ assert.match(photoSchema,/if \(oldVersion == 1\) createRepairQueue\(db\)/);
+ assert.match(photoSchema,/require\(oldVersion in 1\.\.8 && newVersion == 9\)/);
+ assert.match(photoSchema,/createRepairPolicy\(db\)/);
  assert.doesNotMatch(store,/DROP TABLE|deleteRecursively/);
  assert.match(store,/if \(count >= 32\) return 0/);
  assert.match(store,/SQLiteDatabase\.CONFLICT_IGNORE/);
@@ -65,7 +67,7 @@ test('storage pressure reclaims only aged, unreferenced pilot files after invent
 
 test('Wi-Fi disable is durable and invalidates outstanding repair tickets atomically',()=>{
  const store=read(root+'photos/NativePhotoStore.kt'),messages=read(root+'photos/NativePhotoMessages.kt');
- assert.match(store,/CREATE TABLE photo_repair_policy/);
+ assert.match(photoSchema,/CREATE TABLE photo_repair_policy/);
  const setting=store.slice(store.indexOf('fun setRepairsEnabled'),store.indexOf('private data class Receipt'));
  assert.ok(setting.indexOf('db.beginTransaction()')<setting.indexOf('db.update("photo_repair_policy"'));
  assert.ok(setting.indexOf('db.delete("photo_repairs"')<setting.indexOf('db.setTransactionSuccessful()'));
@@ -135,9 +137,9 @@ test('repair admission and worker share exact identity and integrity preflight',
 
 test('native photo quota is independently persisted, bounded and never evicts verified bodies',()=>{
  const store=read(root+'photos/NativePhotoStore.kt'),files=read(root+'photos/NativePhotoFiles.kt'),messages=read(root+'photos/NativePhotoMessages.kt');
- assert.match(store,/ALTER TABLE photo_repair_policy ADD COLUMN max_photo_bytes/);
- assert.match(store,/if \(oldVersion <= 2\) createRepairPolicy\(db\)/);
- assert.match(store,/addPhotoQuota\(db\)/);
+ assert.match(photoSchema,/ALTER TABLE photo_repair_policy ADD COLUMN max_photo_bytes/);
+ assert.match(photoSchema,/if \(oldVersion <= 2\) createRepairPolicy\(db\)/);
+ assert.match(photoSchema,/addPhotoQuota\(db\)/);
  assert.match(store,/val quota = photoQuota\(db\)/);
  assert.match(files,/!validQuota\(quota\)/);
  const setter=store.slice(store.indexOf('fun setPhotoQuota'),store.indexOf('private fun repairsEnabled'));
@@ -169,9 +171,9 @@ test('native usage snapshot and capacity gate share physical and reserved counte
 
 test('original receipts extend the existing database without weakening photo rules',()=>{
  const store=read(root+'photos/NativePhotoStore.kt'),policy=read(root+'offline/NativeOriginalMedia.kt');
- assert.match(store,/DB_NAME, null, 8\)/);
- assert.match(store,/if \(oldVersion <= 3\) addPhotoQuota\(db\)/);
- const schema=store.slice(store.indexOf('private fun createOriginalInventory'),store.indexOf('override fun onUpgrade'));
+ assert.match(store,/DB_NAME, null, 9\)/);
+ assert.match(photoSchema,/if \(oldVersion <= 3\) addPhotoQuota\(db\)/);
+ const schema=photoSchema.slice(photoSchema.indexOf('private fun createOriginalInventory'),photoSchema.indexOf('fun onUpgrade'));
  assert.match(schema,/CREATE TABLE original_copies/);
  assert.match(schema,/CHECK\(kind IN \('video','audio'\)\)/);
  assert.match(schema,/CHECK\(source_sha256 IS NULL OR source_sha256=sha256\)/);
@@ -186,12 +188,12 @@ test('original receipts extend the existing database without weakening photo rul
 test('original inventory shares SQLite owner, reservations and verified commit boundary',()=>{
  const store=read(root+'photos/NativePhotoStore.kt'),original=read(root+'offline/NativeOriginalInventory.kt');
  assert.match(store,/val originals = NativeOriginalInventory\(this,/);
- assert.match(store,/NativeOriginalInventory\.migrate\(db\)/);
- assert.match(store,/if \(oldVersion <= 4\) createOriginalInventory\(db\)/);
+ assert.match(photoSchema,/NativeOriginalSchema\.migrate\(db\)/);
+ assert.match(photoSchema,/if \(oldVersion <= 4\) createOriginalInventory\(db\)/);
  assert.match(store,/root\.usableSpace - originals\.allReservations\(\)/);
  assert.match(original,/all - own \+ owner\.photoReservedForOriginals\(\)/);
- assert.match(original,/ALTER TABLE original_copies ADD COLUMN expires_at/);
- assert.match(original,/CREATE TABLE original_leases/);
+ assert.match(originalSchema,/ALTER TABLE original_copies ADD COLUMN expires_at/);
+ assert.match(originalSchema,/CREATE TABLE original_leases/);
  assert.match(original,/if \(!valid\(\) \|\| !revalidate\(\)\) return false/);
  assert.match(original,/if \(!valid\(\) \|\| !live\(db, lease\)\)/);
  assert.match(original,/NativeOfflineFiles\.writeVerified/);
@@ -227,9 +229,9 @@ test('selected originals are authenticated using the shared Wi-Fi transport and 
 test('original jobs cannot be revived after cancellation and share the existing profile dispatcher',()=>{
  const store=read(root+'photos/NativePhotoStore.kt'),inventory=read(root+'offline/NativeOriginalInventory.kt'),
  worker=read(root+'offline/NativeOriginalDownloadWorker.kt'),messages=read(root+'photos/NativePhotoMessages.kt');
- assert.match(store,/if \(oldVersion <= 5\) NativeOriginalInventory\.migrate\(db\)/);
- assert.match(store,/NativeOriginalInventory\.migrateGuard\(db\)/);
- assert.match(inventory,/CREATE TABLE original_guard/);
+ assert.match(photoSchema,/if \(oldVersion <= 5\) NativeOriginalSchema\.migrate\(db\)/);
+ assert.match(photoSchema,/NativeOriginalSchema\.migrateGuard\(db\)/);
+ assert.match(originalSchema,/CREATE TABLE original_guard/);
  assert.match(inventory,/if \(generation != generation\(db\)\) return@synchronized null/);
  assert.match(inventory,/put\("generation",UUID\.randomUUID\(\)\.toString\(\)\)/);
  assert.match(inventory,/fun cancelPending\(\)/);
@@ -251,8 +253,8 @@ test('selected original playback is session-bound and never exposes a private fi
  const inventory=read(root+'offline/NativeOriginalInventory.kt'),play=read(root+'offline/NativeOriginalPlayback.kt'),
  activity=read(root+'video/NativeVideoActivity.kt'),messages=read(root+'photos/NativePhotoMessages.kt'),
  store=read(root+'photos/NativePhotoStore.kt'),auth=read(root+'offline/NativeOriginalAuthorization.kt');
- assert.match(store,/NativeOriginalInventory\.migratePlayback\(db\)/);
- assert.match(inventory,/ALTER TABLE original_copies ADD COLUMN session_binding/);
+ assert.match(photoSchema,/NativeOriginalSchema\.migratePlayback\(db\)/);
+ assert.match(originalSchema,/ALTER TABLE original_copies ADD COLUMN session_binding/);
  assert.match(inventory,/id=\? AND session_binding=\? AND expires_at>\?/);
  assert.match(inventory,/if \(!hasVerifiedCopy\(candidate\.media,binding\)\) \{[\s\S]*?return null/);
  assert.match(inventory,/put\("session_binding",binding\)/);
@@ -319,15 +321,15 @@ test('real SQLite migration preserves photo inventory and enforces original poli
  const sql=body=>[...body.matchAll(/db\.execSQL\("""([\s\S]*?)"""\.trimIndent\(\)\)|db\.execSQL\("([^"\n]*)"(?:, arrayOf\(UUID\.randomUUID\(\)\.toString\(\)\))?\)/g)]
    .map(m=>(m[1]??m[2]).trim());
  const stages=[
-   sql(section(store,'override fun onCreate','private fun createRepairQueue')),
-   sql(section(store,'private fun createRepairQueue','private fun createRepairPolicy')),
-   sql(section(store,'private fun createRepairPolicy','private fun addPhotoQuota')),
-   sql(section(store,'private fun addPhotoQuota','private fun createOriginalInventory')),
-   sql(section(store,'private fun createOriginalInventory','override fun onUpgrade')),
-   sql(section(original,'fun migrate(db: SQLiteDatabase)',null)),
-   [...sql(section(original,'fun migrateGuard','fun migrate(db: SQLiteDatabase)')),'DELETE FROM original_leases'],
-   sql(section(original,'fun migratePlayback','fun migrateGuard')),
-   sql(section(original,'fun migrateCompressed','fun migratePlayback')),
+   sql(section(photoSchema,'fun onCreate','private fun createRepairQueue')),
+   sql(section(photoSchema,'private fun createRepairQueue','private fun createRepairPolicy')),
+   sql(section(photoSchema,'private fun createRepairPolicy','private fun addPhotoQuota')),
+   sql(section(photoSchema,'private fun addPhotoQuota','private fun createOriginalInventory')),
+   sql(section(photoSchema,'private fun createOriginalInventory','fun onUpgrade')),
+   sql(section(originalSchema,'fun migrate(db: SQLiteDatabase)',null)),
+   [...sql(section(originalSchema,'fun migrateGuard','fun migrate(db: SQLiteDatabase)')),'DELETE FROM original_leases'],
+   sql(section(originalSchema,'fun migratePlayback','fun migrateGuard')),
+   sql(section(originalSchema,'fun migrateCompressed','fun migratePlayback')),
  ];
  assert.deepEqual(stages.map(s=>s.length),[2,1,2,1,2,5,3,4,3]);
  const apply=(db,stage)=>{for(const query of stage) {
@@ -510,4 +512,15 @@ test('Android unified video profile shows one general sync and no per-video sele
  assert.match(opfs,/\{!unifiedVideo && <button type="button" className="hnOpfsDeviceSync"/);
  assert.match(opfs,/await runCompressUploadBatch\(/);
  assert.match(opfs,/await runPendingAutoUploadBatch\(/);
+});
+
+
+test('schema extraction keeps one SQLite owner and identical lifecycle order',()=>{
+ const store=read(root+'photos/NativePhotoStore.kt');
+ assert.match(store,/SQLiteOpenHelper\(context.applicationContext, DB_NAME, null, 9\)/);
+ assert.match(store,/override fun onCreate\(db: SQLiteDatabase\) = NativePhotoSchema.onCreate\(db\)/);
+ assert.match(store,/NativePhotoSchema.onUpgrade\(db, oldVersion, newVersion\)/);
+ assert.doesNotMatch(store,/db\.execSQL\(/);
+ assert.doesNotMatch(photoSchema,/SQLiteOpenHelper\(|DROP TABLE|deleteRecursively/);
+ assert.match(photoSchema,/createRepairQueue\(db\)\s+createRepairPolicy\(db\)\s+addPhotoQuota\(db\)\s+createOriginalInventory\(db\)\s+NativeOriginalSchema.migrate\(db\)\s+NativeOriginalSchema.migrateGuard\(db\)\s+NativeOriginalSchema.migratePlayback\(db\)\s+NativeOriginalSchema.migrateCompressed\(db\)/);
 });
