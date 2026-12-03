@@ -24,7 +24,7 @@ test('quota is visible inside profile but not counted as upload-ready capacity',
   assert.doesNotMatch(overview,/<DrimeAccountRow\b/);
   assert.equal((section.match(/<DrimeAccountRow\s*\/>/g)||[]).length,1);
   assert.match(section,/<div className="galaxyAccountsCard">\s*<DrimeAccountRow\s*\/>\s*\{googleAccounts\.map/);
-  const card=read('src/features/drive/DrimeAccountRow.tsx');
+  const card=read('src/features/drime/DrimeAccountRow.tsx');
   assert.match(card,/solo consulta/);
   assert.match(card,/<article className="galaxyAccountRow"/);
   assert.doesNotMatch(card,/galaxyProfileSection|galaxyAccountsCard/);
@@ -106,4 +106,15 @@ test('privacy verification uses the successful download location, not a part-upl
  assert.match(remote,/checkUnsignedSyntheticObject\(session,\{url:downloadTarget\}\)/);
  assert.doesNotMatch(remote,/checkUnsignedSyntheticObject\(session,signed\[0\]\)/);
  assert.match(remote,/no_signed_r2_download_observed/);
+});
+
+
+test('provider implementations remain in separate directories and use separate credentials',()=>{
+ const row=read('src/features/drime/DrimeAccountRow.tsx');
+ const section=read('src/features/drive/DriveAccountsSection.tsx');
+ assert.match(section,/from '\.\.\/drime\/DrimeAccountRow'/);
+ assert.doesNotMatch(row,/\/api\/google\/|GOOGLE_CLIENT|from ['"][^'"]*drive\//);
+ assert.doesNotMatch(remote,/googleapis\.com|GOOGLE_CLIENT|GOOGLE_ACCOUNTS/);
+ assert.doesNotMatch(read('integrations/drime/transport.mjs'),/googleapis\.com|GOOGLE_CLIENT|GOOGLE_ACCOUNTS/);
+ assert.doesNotMatch(main,/DRIME_API_TOKEN/);
 });
