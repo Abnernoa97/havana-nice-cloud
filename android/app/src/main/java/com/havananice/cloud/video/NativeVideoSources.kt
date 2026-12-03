@@ -3,22 +3,37 @@ package com.havananice.cloud
 import android.content.Context
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
 
 /** Network source construction only; Activity retains cache ownership and release. */
 @UnstableApi
 internal object NativeVideoSources {
+    /** Cloud streams are proxied by the Worker. No client redirect or external host is needed. */
+    internal fun httpClient(): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15_000, TimeUnit.MILLISECONDS)
+        .readTimeout(45_000, TimeUnit.MILLISECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .addInterceptor { chain ->
+            val request = chain.request()
+            if (NativeUrlPolicy.mediaUrl(request.url.toString()) == null) {
+                throw IOException("Origen de vídeo no autorizado.")
+            }
+            chain.proceed(request)
+        }
+        .build()
+
     fun network(context: Context, mediaCookie: String, onCacheOpened: (SimpleCache) -> Unit): DefaultMediaSourceFactory {
-        val httpFactory = DefaultHttpDataSource.Factory()
+        val httpFactory = OkHttpDataSource.Factory(httpClient())
             .setUserAgent("HAVANA NICE CLOUD Android")
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(45_000)
-            .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(
                 buildMap {
                     if (mediaCookie.isNotBlank()) put("Cookie", mediaCookie)

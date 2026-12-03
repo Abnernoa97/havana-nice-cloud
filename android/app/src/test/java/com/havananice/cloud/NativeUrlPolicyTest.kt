@@ -25,4 +25,25 @@ class NativeUrlPolicyTest {
         assertTrue(NativeUrlPolicy.isGoogleAuthorization("https://accounts.google.com/o/oauth2/v2/auth"))
         assertFalse(NativeUrlPolicy.isGoogleAuthorization("https://accounts.google.com.evil.example/"))
     }
+
+    @Test fun videoTransportRejectsUnauthorizedRequestsBeforeNetwork() {
+        val client = NativeVideoSources.httpClient()
+        assertFalse(client.followRedirects)
+        assertFalse(client.followSslRedirects)
+        assertEquals(15_000, client.connectTimeoutMillis)
+        assertEquals(45_000, client.readTimeoutMillis)
+        val denied = listOf(
+            "https://example.invalid/api/media/a/content",
+            AppConfig.BASE_URL + "/api/auth/status",
+            AppConfig.BASE_URL + "/api/audio/a/content",
+            AppConfig.BASE_URL + "/api/media/a/thumbnail",
+            AppConfig.BASE_URL.replace("https:", "http:") + "/api/media/a/content",
+        )
+        for (url in denied) {
+            val request = okhttp3.Request.Builder().url(url).header("Cookie", "synthetic=not-a-real-session").build()
+            val error = runCatching { client.newCall(request).execute().close() }.exceptionOrNull()
+            assertTrue(error is java.io.IOException)
+            assertEquals("Origen de vídeo no autorizado.", error?.message)
+        }
+    }
 }

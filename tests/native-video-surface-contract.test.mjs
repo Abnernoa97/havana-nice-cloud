@@ -107,3 +107,20 @@ test('video layout never retains the released initial player outside PlayerView'
  assert.ok(video.indexOf('playerView.player = null')<video.indexOf('oldPlayer.release()'));
  assert.ok(video.indexOf('oldPlayer.release()')<video.indexOf('playerView.player = player'));
 });
+
+
+test('authenticated video transport denies redirects and validates every upstream request before network I/O',()=>{
+ const source=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoSources.kt','utf8');
+ assert.match(android,/androidx.media3:media3-datasource-okhttp:1\.10\.1/);
+ assert.match(source,/OkHttpDataSource.Factory\(httpClient\(\)\)/);
+ assert.match(source,/\.connectTimeout\(15_000, TimeUnit.MILLISECONDS\)/);
+ assert.match(source,/\.readTimeout\(45_000, TimeUnit.MILLISECONDS\)/);
+ assert.match(source,/\.followRedirects\(false\)/);
+ assert.match(source,/\.followSslRedirects\(false\)/);
+ assert.ok(source.indexOf('NativeUrlPolicy.mediaUrl(request.url.toString()) == null')<source.indexOf('chain.proceed(request)'));
+ assert.match(source,/throw IOException\("Origen de vídeo no autorizado."\)/);
+ assert.match(source,/put\("Cookie", mediaCookie\)/);
+ assert.match(source,/put\("Accept-Encoding", "identity"\)/);
+ assert.match(source,/LeastRecentlyUsedCacheEvictor\(512L \* 1024L \* 1024L\)/);
+ assert.doesNotMatch(source,/DefaultHttpDataSource|setAllowCrossProtocolRedirects/);
+});
