@@ -10,11 +10,12 @@ export interface SecondaryDriveQuotaPanelProps {
   quotaLoading: boolean;
   quotaError: boolean;
   onRefresh: () => void;
+  videoCounts?: {total:number;compressed:number|null;pending:number|null;queued:number|null};
 }
 
 /** Pure presentation; it never mutates Drive, Cache Storage or OPFS. */
 export default function SecondaryDriveQuotaPanel({
-  linked, secondaryQuota, quotaLoading, quotaError, onRefresh,
+  linked, secondaryQuota, quotaLoading, quotaError, onRefresh, videoCounts,
 }: SecondaryDriveQuotaPanelProps) {
   if (!linked) return null;
   return <div className="hnOpfsStorage" aria-label="Espacio de Google Drive secundario">
@@ -25,6 +26,11 @@ export default function SecondaryDriveQuotaPanel({
         {quotaLoading ? 'Consultando…' : 'Actualizar'}
       </button>
     </div>
+    {videoCounts && <div className="hnOpfsVideoCounts">
+      <div><b>{videoCounts.total.toLocaleString('es-MX')}</b><small>Total videos</small></div>
+      <div><b>{videoCounts.compressed?.toLocaleString('es-MX') ?? '—'}</b><small>Comprimidos</small></div>
+      <div><b>{videoCounts.pending?.toLocaleString('es-MX') ?? '—'}</b><small>Pendientes</small></div>
+    </div>}
     {secondaryQuota ? <>
       <div className="hnOpfsStorageNumbers">
         <strong>{formatDriveSize(secondaryQuota.usedBytes)} usados</strong>
@@ -36,7 +42,7 @@ export default function SecondaryDriveQuotaPanel({
         aria-valuenow={Math.min(100, Math.round(secondaryQuota.usedBytes / secondaryQuota.totalBytes * 100))}>
         <span style={{ width: `${Math.min(100, secondaryQuota.usedBytes / secondaryQuota.totalBytes * 100)}%` }} />
       </div>
-      <small>{formatDriveSize(secondaryQuota.freeBytes)} disponibles · cuota completa de esa cuenta</small>
+      <small>{formatDriveSize(secondaryQuota.freeBytes)} disponibles</small>
     </> : <small role="status">{quotaLoading ? 'Consultando almacenamiento…' : quotaError
       ? 'No se pudo consultar el espacio. Toca Actualizar.' : 'Esperando información de almacenamiento…'}</small>}
   </div>;

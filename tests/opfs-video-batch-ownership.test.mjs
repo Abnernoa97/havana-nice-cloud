@@ -41,3 +41,12 @@ test('offline device sync does not re-encode, reupload or scan entire OPFS on ea
   assert.doesNotMatch(upload, /downloadRemoteOpfsVideo|compressVideoFromUrl|caches\.open/);
   assert.match(profile, /const \{ videos, pending, missingOffline, eligibleNext, skippedNow, unsupportedNext \} = useMemo/);
 });
+
+
+test('Todos processes the eligible snapshot through the existing serial, interruptible motor',()=>{
+ assert.match(profile,/<option value=\{0\}>Todos<\/option>/);
+ assert.match(profile,/batchSize === 0 \? eligibleNext.length/);
+ assert.match(compress,/for \(const item of work\)/);
+ assert.match(compress,/if \(signal.aborted \|\| completed >= target\) break/);
+ assert.match(profile,/!unifiedVideo && <button type="button" className="hnOpfsDeviceSync"/);
+});

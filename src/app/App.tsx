@@ -68,7 +68,8 @@ import { prependMissingTrashItems } from '../features/trash/prependMissingTrashI
 import { describeTrashFailure } from '../features/trash/describeTrashFailure';
 import { runQueuedMediaTrashWrites, runTrashRestoreWrites, runConfirmedTrashDeleteWrites } from '../features/trash/runTrashMutations';
 import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
-import ProfileOverview from './ProfileOverview';
+// Load the complete profile only when opened, not in the gallery entry bundle.
+const ProfileOverview = lazy(() => import('./ProfileOverview'));
 
 
 
@@ -4455,6 +4456,7 @@ export default function App() {
                 onMoveCopiesToTrash={trashExactDuplicateCopies}
               />
             ) : !showTrash ? (
+              <Suspense fallback={<div className="galaxyProfileSection" role="status">Cargando Perfil…</div>}>
               <ProfileOverview
                 onBack={() => closeHistoryLayer('hnProfile', () => setShowStorageInfo(false))}
                 storage={{ usedBytes, connectedBytes, availableBytes }}
@@ -4509,6 +4511,7 @@ export default function App() {
                 }}
                 onLogout={() => void logout()}
               />
+              </Suspense>
             ) : (
               <TrashGalleryScreen
                 Thumbnail={GalleryThumbnail}

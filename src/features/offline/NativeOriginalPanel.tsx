@@ -139,7 +139,7 @@ export default function NativeOriginalPanel({mediaItems, unifiedVideo=false, syn
       </label>}
       <small>Espacio físico: {formatFileSize(usage.used)} · {formatFileSize(usage.reserved)} reservados</small>
     </>}
-    {compactVideo ? <small>{mediaItems.filter(item=>item.mimeType.startsWith('video/') && !item.trashedAt && !item.driveTrashed).length.toLocaleString('es-MX')} videos en la biblioteca · sincronización de copias comprimidas desde el botón general.</small> : <>
+    {compactVideo ? <small>{mediaItems.filter(item=>item.mimeType.startsWith('video/') && !item.trashedAt && !item.driveTrashed).length.toLocaleString('es-MX')} videos en la biblioteca</small> : <>
     {job && <p className="hnOfflineNote" role="status">{labels[job.state] || 'Estado no confirmado'}</p>}
     <div className="hnOfflineActions">
       <button type="button" className="secondary" disabled={busy} onClick={() => void act(async () => {

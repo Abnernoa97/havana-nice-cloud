@@ -23,7 +23,10 @@ test('quota API has exactly one owner and quota UI is presentation only', () => 
 test('visual controls and localization are retained without creating a second OPFS motor', () => {
   const panel = read('src/features/offline/SecondaryDriveQuotaPanel.tsx');
   assert.match(panel, /Espacio en Drive secundario/);
-  assert.match(panel, /disponibles · cuota completa de esa cuenta/);
+  assert.match(panel, /disponibles/);
+  assert.match(panel, /Total videos/);
+  assert.match(panel, /Comprimidos/);
+  assert.match(panel, /Pendientes/);
   assert.match(panel, /Math\.min\(100/);
   assert.match(panel, /quotaLoading \? 'Consultando…'/);
   assert.match(panel, /if \(!linked\) return null;/);

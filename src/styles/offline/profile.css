@@ -142,3 +142,15 @@
   overflow-wrap: anywhere;
   text-align: center;
 }
+
+/* Compact profile actions. Maintenance remains accessible, not destructive. */
+.hnOfflineTools { border-top: 1px solid #e2e9ee; padding-top: 10px; }
+.hnOfflineTools summary, .hnOfflineVideoPilot summary { cursor: pointer; color: #35556f; font-size: 13px; font-weight: 600; padding: 8px 0; }
+.hnOfflineToolBody { display: grid; gap: 12px; padding-top: 10px; }
+.hnOpfsVideoCounts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; padding: 6px 0; }
+.hnOpfsVideoCounts > div { display: grid; gap: 3px; min-width: 0; }
+.hnOpfsVideoCounts b { color: #1d587f; font-size: 18px; font-variant-numeric: tabular-nums; }
+.hnOpfsVideoCounts small { color: #52697b; font-size: 10px; }
+.hnCompressionActions { align-items: end; }
+.hnCompressionActions > label { flex: 1 1 120px; min-width: 0; }
+.hnCompressionActions > button { flex: 1 1 100%; }

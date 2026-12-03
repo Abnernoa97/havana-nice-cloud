@@ -35,3 +35,14 @@ test('Only dead footer CSS is deleted, real Offline controls and storage owners 
   assert.match(app,/onClearCopies: \(\) => \{/);
   assert.doesNotMatch(ui,/\bfetch\(|localStorage|indexedDB|caches\./);
 });
+
+
+test('compact maintenance stays behind one disclosure and native sync remains single owner',()=>{
+ const start=ui.indexOf('<details className="hnOfflineTools">');
+ const end=ui.indexOf('</details>',start);
+ assert.ok(start>=0&&end>start);
+ for(const text of ['LIBERAR COPIAS','DESACTIVAR Y BORRAR COPIAS','OfflineRetentionAuditPanel','Límite adicional de fotos nativas'])assert.ok(ui.slice(start,end).includes(text));
+ assert.doesNotMatch(ui,/Prepara miniaturas y fotos optimizadas|Copias disponibles · preparación completa pendiente/);
+ assert.equal((ui.match(/onClick=\{onSync\}/g)||[]).length,1);
+ assert.match(app,/const ProfileOverview = lazy\(\(\) => import\('\.\/ProfileOverview'\)\)/);
+});

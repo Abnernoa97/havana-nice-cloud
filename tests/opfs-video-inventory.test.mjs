@@ -6,7 +6,7 @@ import { stripTypeScriptTypes } from 'node:module';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const source = read('src/features/offline/opfs-video-inventory.ts');
 const js = stripTypeScriptTypes(source, { mode: 'strip' });
-const { buildOpfsVideoInventory } = await import(
+const { buildOpfsVideoInventory, summarizeOpfsVideoInventory } = await import(
   'data:text/javascript;base64,' + Buffer.from(js).toString('base64')
 );
 
@@ -56,4 +56,10 @@ test('progress re-renders cannot recompute source catalog (React memoized select
   assert.match(pilot, /\[mediaItems, queue, remote, skipped, compressionQuality, playableKeys\]/);
   assert.doesNotMatch(pilot, /const videos = \[\.\.\.new Map\(/);
   assert.doesNotMatch(source, /fetch\(|navigator\.|getDirectory\(|caches\.open|\.write\(/);
+});
+
+
+test('secondary card reconciles distinct current source keys; no phantom compressed totals',()=>{
+ const state=buildOpfsVideoInventory(input());
+ assert.deepEqual(summarizeOpfsVideoInventory(state.videos,[remote('vertical'),remote('horizontal'),remote('horizontal'),remote('deleted')],state.pending),{total:5,compressed:2,pending:3,queued:1});
 });

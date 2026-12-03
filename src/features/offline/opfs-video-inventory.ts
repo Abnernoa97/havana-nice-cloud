@@ -43,3 +43,13 @@ export function buildOpfsVideoInventory({
 
   return { videos, pending, missingOffline, eligibleNext, skippedNow, unsupportedNext };
 }
+
+/** Counts refer to the current primary catalog, not stale secondary copies.
+ * Pending includes unsent/unsupported originals, rather than pretending
+ * every remaining video can be compressed. */
+export function summarizeOpfsVideoInventory(videos:MediaRecord[],remote:RemoteOpfsVideo[],pending:QueuedOpfsVideo[]){
+  const current=new Set(videos.map(v=>v.key));
+  const confirmed=new Set(remote.filter(v=>current.has(v.sourceKey)).map(v=>v.sourceKey));
+  const queued=new Set(pending.filter(v=>current.has(v.sourceKey)&&!confirmed.has(v.sourceKey)).map(v=>v.sourceKey));
+  return {total:current.size,compressed:confirmed.size,pending:current.size-confirmed.size,queued:queued.size};
+}

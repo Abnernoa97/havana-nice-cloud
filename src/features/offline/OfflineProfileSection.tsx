@@ -87,7 +87,6 @@ export default function OfflineProfileSection({
                     <div className="hnOfflineHeading">
                       <div>
                         <strong>Smart Offline Sync</strong>
-                        <small>{unifiedVideo?'Prepara miniaturas, fotos y videos comprimidos para verlos sin internet.':'Prepara miniaturas y fotos optimizadas para verlas sin internet.'}</small>
                       </div>
                       <span className="hnOfflinePill">{offlinePrefs?.enabled ? 'ACTIVO' : 'DESACTIVADO'}</span>
                     </div>
@@ -110,11 +109,6 @@ export default function OfflineProfileSection({
                         </div>
                         <div className="hnOfflineMeta">
                           <span>{actualStoredBytes === undefined ? 'Verificando espacio local…' : `${formatFileSize(actualStoredBytes)} guardados en este teléfono`}</span>
-                          <span>{offlinePrefs.lastSyncedAt
-                            ? `Última preparación completa: ${new Date(offlinePrefs.lastSyncedAt).toLocaleDateString('es-MX')}`
-                            : (previewCount || thumbnailCount)
-                              ? 'Copias disponibles · preparación completa pendiente'
-                              : 'Biblioteca pendiente de preparar'}</span>
                         </div>
                         <label className="hnOfflineField">
                           <span>Espacio máximo de copias offline</span>
@@ -129,24 +123,6 @@ export default function OfflineProfileSection({
                             <option value={10 * 1024 ** 3}>10 GB</option>
                           </select>
                         </label>
-                        {nativeQuota !== null && (
-                          <>
-                            <label className="hnOfflineField">
-                              <span>Límite adicional de fotos nativas (Android)</span>
-                              <select value={nativeQuota} disabled={quotaBusy || Boolean(offlineSyncDetail)}
-                                onChange={event => void changeNativeQuota(Number(event.currentTarget.value))}>
-                                {[32, 64, 128].map(mib => <option key={mib} value={mib * 1024 ** 2}>{mib} MiB</option>)}
-                              </select>
-                            </label>
-                            {nativeUsage?.used != null && nativeUsage.reserved != null && (
-                              <div className="hnOfflineMeta">
-                                <span>{formatFileSize(nativeUsage.used)} ocupados · {formatFileSize(nativeUsage.reserved)} reservados</span>
-                                {nativeUsage.used > nativeUsage.quota && <span>Límite alcanzado · se conservan las copias existentes</span>}
-                              </div>
-                            )}
-                            {quotaNote && <p className="hnOfflineNote" role="status">{quotaNote}</p>}
-                          </>
-                        )}
                         <label className="hnOfflineToggle">
                           <input
                             type="checkbox"
@@ -178,22 +154,43 @@ export default function OfflineProfileSection({
                           {offlineSyncDetail && (
                             <button type="button" className="secondary" onClick={onPause}>PAUSAR</button>
                           )}
-                          <button type="button" className="secondary" disabled={Boolean(offlineSyncDetail)} onClick={onClearCopies}>LIBERAR COPIAS</button>
                         </div>
                       </>
                     ) : (
-                      <p className="hnOfflineIntro">Sincroniza una vez con buena conexión. Nube guardará copias ligeras en el almacenamiento privado del teléfono para verlas cuando pierdas señal.</p>
+                      <div className="hnOfflineActions"><button type="button" disabled={!offlinePrefs} onClick={() => onToggleEnabled(true)}>ACTIVAR BIBLIOTECA OFFLINE</button></div>
                     )}
-                    <div className="hnOfflineActions">
-                      <button type="button" className="secondary" disabled={Boolean(offlineSyncDetail) || !offlinePrefs} onClick={() => onToggleEnabled(!offlinePrefs?.enabled)}>
-                        {offlinePrefs?.enabled ? 'DESACTIVAR Y BORRAR COPIAS' : 'ACTIVAR BIBLIOTECA OFFLINE'}
-                      </button>
-                    </div>
+                    {enabled && <details className="hnOfflineTools">
+                      <summary>Más opciones</summary>
+                      <div className="hnOfflineToolBody">
+                        {nativeQuota !== null && (
+                          <>
+                            <label className="hnOfflineField">
+                              <span>Límite adicional de fotos nativas (Android)</span>
+                              <select value={nativeQuota} disabled={quotaBusy || Boolean(offlineSyncDetail)}
+                                onChange={event => void changeNativeQuota(Number(event.currentTarget.value))}>
+                                {[32, 64, 128].map(mib => <option key={mib} value={mib * 1024 ** 2}>{mib} MiB</option>)}
+                              </select>
+                            </label>
+                            {nativeUsage?.used != null && nativeUsage.reserved != null && (
+                              <div className="hnOfflineMeta">
+                                <span>{formatFileSize(nativeUsage.used)} ocupados · {formatFileSize(nativeUsage.reserved)} reservados</span>
+                                {nativeUsage.used > nativeUsage.quota && <span>Límite alcanzado · se conservan las copias existentes</span>}
+                              </div>
+                            )}
+                            {quotaNote && <p className="hnOfflineNote" role="status">{quotaNote}</p>}
+                          </>
+                        )}
+                        <div className="hnOfflineActions">
+                          <button type="button" className="secondary" disabled={Boolean(offlineSyncDetail)} onClick={onClearCopies}>LIBERAR COPIAS</button>
+                          <button type="button" className="secondary" disabled={Boolean(offlineSyncDetail)} onClick={() => onToggleEnabled(false)}>DESACTIVAR Y BORRAR COPIAS</button>
+                        </div>
+                        <Suspense fallback={null}>
+                          <OfflineRetentionAuditPanel mediaItems={mediaItems} />
+                        </Suspense>
+                      </div>
+                    </details>}
                     {offlinePrefs?.enabled && nativeQuota !== null && !unifiedVideo && <Suspense fallback={null}>
                       <NativeOriginalPanel mediaItems={mediaItems} />
-                    </Suspense>}
-                    {offlinePrefs?.enabled && <Suspense fallback={null}>
-                      <OfflineRetentionAuditPanel mediaItems={mediaItems} />
                     </Suspense>}
                     <Suspense fallback={<div className="hnOfflineVideoPilot" role="status">Cargando herramientas de video offline…</div>}>
                       <OfflineVideoProfilePilot mediaItems={mediaItems} unifiedVideo={unifiedVideo} syncBusy={Boolean(offlineSyncDetail)} />
