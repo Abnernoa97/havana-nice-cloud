@@ -73,6 +73,39 @@ export class DrimeTransport {
     }
     throw Error('drime_delete_unconfirmed');
   }
+  // Only provider-generated, signed thumbnail URLs. Never download the original
+  // as a fallback; never forward the account token to the storage host.
+  async readThumbnail(identity) {
+    const e=await this.verifyCatalogEntry(identity);
+    if(!e.thumbnail_url)return new Response(null,{status:404});
+    const url=signedUrl(e.thumbnail_url);
+    const target=new URL(url);
+    requireValue(!target.searchParams.has('uploadId')&&!target.searchParams.has('partNumber'),'invalid_signed_url');
+    const r=await this.fetcher(url,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(12000)});
+    const mime=(r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+    const limit=1024*1024;
+    const length=r.headers.get('content-length');
+    if(r.status!==200||!r.body||!/^image\/(?:jpeg|png|webp|avif|gif)$/.test(mime)||
+      (length!==null&&(!/^\d+$/.test(length)||Number(length)>limit||Number(length)===0))){
+      if(r.body)await r.body.cancel().catch(()=>{});
+      return new Response(null,{status:r.status===404?404:502});
+    }
+    const reader=r.body.getReader(), chunks=[];
+    let total=0;
+    try{
+      for(;;){
+        const {done,value}=await reader.read();
+        if(done)break;
+        total+=value.length;
+        if(total>limit)return new Response(null,{status:502});
+        chunks.push(value);
+      }
+    }finally{await reader.cancel().catch(()=>{});}
+    if(!total||(length!==null&&Number(length)!==total))return new Response(null,{status:502});
+    const bytes=new Uint8Array(total);let offset=0;
+    for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+    return new Response(bytes,{headers:{'content-type':mime,'content-length':String(total)}});
+  }
   async quota() {
     const d=await this.request('/user/space-usage?workspaceId=0');
     requireValue(Number.isSafeInteger(d.used)&&Number.isSafeInteger(d.available)&&d.used>=0&&d.available>=0,'invalid_quota');

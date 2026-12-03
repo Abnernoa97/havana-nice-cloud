@@ -251,3 +251,24 @@ test('Drime permanent delete verifies exact catalog identity and confirms remote
    assert.equal(n,3);
  }
 });
+
+
+test('Drime thumbnails use verified entry metadata and bounded private signed fetches',async()=>{
+ const identity={remoteId:'9',remoteHash:'abc',size:82};
+ const signed='https://example.r2.cloudflarestorage.com/bucket/thumb.jpg?X-Amz-Signature=synthetic';
+ const entry={id:9,hash:'abc',file_size:82,workspace_id:0,type:'image',thumbnail_url:signed};
+ for(const scenario of ['ok','missing','foreign','unsafe','svg','oversize','unknown_length_oversize','redirect']){
+  const calls=[];
+  const t=new DrimeTransport('secret',async(u,o)=>{
+   calls.push({u,o});
+   if(calls.length===1)return new Response(JSON.stringify({status:'success',fileEntry:{...entry,...(scenario==='missing'?{thumbnail_url:null}:scenario==='foreign'?{hash:'foreign'}:scenario==='unsafe'?{thumbnail_url:'https://evil.example/file'}:{})}}));
+   assert.equal(u,signed);assert.equal(o.headers,undefined);assert.equal(o.redirect,'manual');
+   return new Response(scenario==='unknown_length_oversize'?new Uint8Array(1024*1024+1):new Uint8Array([1,2,3]),{status:scenario==='redirect'?302:200,headers:{'content-type':scenario==='svg'?'image/svg+xml':'image/jpeg',...(scenario==='oversize'?{'content-length':String(1024*1024+1)}:{}),'set-cookie':'secret'}});
+  });
+  if(['foreign','unsafe'].includes(scenario)){await assert.rejects(t.readThumbnail(identity));assert.equal(calls.length,1);continue;}
+  const r=await t.readThumbnail(identity);
+  assert.equal(r.status,scenario==='ok'?200:scenario==='missing'?404:502);
+  assert.equal(calls.length,scenario==='missing'?1:2);
+  if(scenario==='ok'){assert.deepEqual(new Uint8Array(await r.arrayBuffer()),new Uint8Array([1,2,3]));assert.equal(r.headers.get('set-cookie'),null);}
+ }
+});

@@ -143,7 +143,7 @@ test('production Drime read route is private, streaming and isolated from Google
   const start=main.indexOf('const mediaContentMatch');const branch=main.indexOf('return await deliverDrimeMedia(',start);
   assert.ok(branch>start&&branch<main.indexOf('account = await store.getStoredGoogleAccount(media.accountId);',start));
   assert.ok(main.indexOf('if (!authenticated) {')<start);
-  assert.match(remote,/async readMedia\(remoteHash, range\)/);assert.match(main,/drime_preview_not_ready/);assert.match(main,/drime_thumbnail_not_ready/);
+  assert.match(remote,/async readMedia\(remoteHash, range\)/);assert.match(main,/deliverDrimeThumbnail\(env.DRIME_STORAGE, media\)/);assert.match(main,/drime_thumbnail_identity_unverified/);
 });
 
 
@@ -159,4 +159,19 @@ test('Drime local restore stays independent and irreversible deletion remains ga
  assert.ok(deletion.indexOf('drime_permanent_delete_not_ready')>=0&&deletion.indexOf('drime_permanent_delete_not_ready')<deletion.indexOf('getStoredGoogleAccount(media.accountId)'));
  assert.doesNotMatch(main,/\.deleteVerifiedEntry\(/);
  assert.doesNotMatch(remote,/\.deleteVerifiedEntry\(/);
+});
+
+
+test('Drime thumbnails bypass Google cache and return only safe private image headers',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {deliverDrimeThumbnail}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/delivery.ts'),{mode:'strip'})).toString('base64'));
+ const record={storageProvider:'drime',accountId:'drime:primary',remoteId:'9',remoteHash:'abc',size:82};
+ let calls=0;
+ const service={async readThumbnail(i){calls++;assert.deepEqual(i,{remoteId:'9',remoteHash:'abc',size:82});return new Response('abc',{headers:{'content-type':'image/jpeg','content-length':'3','location':'https://example.invalid/signed','set-cookie':'secret'}});}};
+ const r=await deliverDrimeThumbnail(service,record);assert.equal(r.status,200);assert.equal(await r.text(),'abc');assert.equal(r.headers.get('cache-control'),'private, no-store');assert.equal(r.headers.get('location'),null);assert.equal(r.headers.get('set-cookie'),null);
+ assert.equal((await deliverDrimeThumbnail(service,{...record,accountId:'drime:secondary'})).status,502);assert.equal(calls,1);
+ const start=main.indexOf('const mediaThumbnailMatch');
+ const branch=main.indexOf("mediaKey.startsWith('drime:')",start);
+ assert.ok(branch>start&&branch<main.indexOf('thumbnailCache.match',start));
+ assert.match(remote,/async readThumbnail\(identity\)/);
 });

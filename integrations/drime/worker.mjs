@@ -122,6 +122,16 @@ export default class DrimeStorage extends WorkerEntrypoint {
     }
   }
 
+  async readThumbnail(identity) {
+    const token = this.env.DRIME_API_TOKEN?.trim();
+    if (!token) return new Response(null, { status: 503 });
+    try {
+      return await new DrimeTransport(token).readThumbnail(identity);
+    } catch {
+      return new Response(null, { status: 502 });
+    }
+  }
+
   // Explicit, private smoke test: never takes caller-supplied bytes or entry IDs.
   async testStorage() {
     const token = this.env.DRIME_API_TOKEN?.trim();

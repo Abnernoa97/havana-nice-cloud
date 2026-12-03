@@ -123,7 +123,8 @@ const expected={
 // Drime provider identity: canonical media type, distinct index; no uploads activated.
 // Drime read-only streaming dispatch before Google account lookup; no admission.
 // Drime local-only restore and fail-closed permanent deletion until durable coordination.
-const approvedWorkerBlob='6faf42349280b570950f17d0963891cb9aa8d0f7';
+// Independent Drime thumbnail dispatch; no provider admission.
+const approvedWorkerBlob='abfa51f874e7e8ca59d8c16236307966523f52cd';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

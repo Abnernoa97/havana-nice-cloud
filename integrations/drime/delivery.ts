@@ -2,6 +2,7 @@ import type { MediaRecord } from '../../src/services/media-types';
 
 export interface DrimeReadService {
   readMedia(remoteHash: string, range?: string): Promise<Response>;
+  readThumbnail(identity: {remoteId:string;remoteHash:string;size:number}): Promise<Response>;
 }
 
 const safeInline = /^(?:image\/(?:jpeg|png|gif|webp|avif|heic|heif|bmp|tiff)|video\/(?:mp4|webm|quicktime|mpeg|3gpp|x-matroska|x-msvideo)|audio\/(?:mpeg|mp4|aac|wav|ogg|webm|flac))$/i;
@@ -67,4 +68,29 @@ export async function deliverDrimeMedia(
   } catch {
     return failure('drime_media_fetch_failed',502);
   }
+}
+
+
+/** Drime preview and thumbnail use only its own bounded derived image. */
+export async function deliverDrimeThumbnail(service: DrimeReadService | undefined, record: MediaRecord): Promise<Response> {
+  if (record.storageProvider !== 'drime' || record.accountId !== 'drime:primary' ||
+      typeof record.remoteHash !== 'string' || !/^[A-Za-z0-9_-]{1,512}$/.test(record.remoteHash) ||
+      !/^[1-9][0-9]*$/.test(record.remoteId) || !Number.isSafeInteger(Number(record.remoteId)) ||
+      !Number.isSafeInteger(record.size) || record.size <= 0) return failure('invalid_drime_record',502);
+  if (!service) return failure('drime_unavailable',503);
+  try {
+    const r=await service.readThumbnail({remoteId:record.remoteId,remoteHash:record.remoteHash,size:record.size});
+    const mime=r.headers.get('content-type')||'';
+    const length=r.headers.get('content-length')||'';
+    if(r.status!==200||!r.body||!/^image\/(?:jpeg|png|webp|avif|gif)$/.test(mime)||
+      !/^\d+$/.test(length)||Number(length)<=0||Number(length)>1024*1024){
+      if(r.body)await r.body.cancel().catch(()=>{});
+      return failure('drime_thumbnail_unavailable',r.status===404?404:502);
+    }
+    return new Response(r.body,{headers:{
+      'content-type':mime,'content-length':length,'cache-control':'private, no-store',
+      'x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox",
+      'x-hn-thumbnail-cache':'DRIME',
+    }});
+  }catch{return failure('drime_thumbnail_failed',502);}
 }

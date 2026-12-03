@@ -13,7 +13,7 @@ import {videoSourceProof} from '../src/services/video-source-identity';
 import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
-import { deliverDrimeMedia, type DrimeReadService } from '../integrations/drime/delivery';
+import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
@@ -2634,7 +2634,7 @@ export default {
         return json({ error: 'preview_only_for_images' }, { status: 415 });
       }
       if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
-        return json({ error: 'drime_preview_not_ready' }, { status: 404, headers: { 'cache-control': 'no-store' } });
+        return await deliverDrimeThumbnail(env.DRIME_STORAGE, media);
       }
       const account = await store.getStoredGoogleAccount(media.accountId);
       if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
@@ -2686,6 +2686,12 @@ export default {
     const mediaThumbnailMatch = url.pathname.match(/^\/api\/media\/([^/]+)\/thumbnail$/);
     if (mediaThumbnailMatch && request.method === 'GET') {
       const mediaKey = decodeURIComponent(mediaThumbnailMatch[1]);
+      // Reserved Drime gallery keys bypass the Google edge-cache namespace.
+      if (mediaKey.startsWith('drime:')) {
+        const media = await googleStore(env).getMedia(mediaKey);
+        if (!media) return json({ error: 'media_not_found' }, { status: 404 });
+        return await deliverDrimeThumbnail(env.DRIME_STORAGE, media);
+      }
       const thumbnailCache = caches.default;
       // Use the catalog's Drive revision supplied by the gallery. Old Android
       // and saved unversioned URLs keep their existing cache identity.
@@ -2718,7 +2724,7 @@ export default {
       }
 
       if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
-        return json({ error: 'drime_thumbnail_not_ready' }, { status: 404, headers: { 'cache-control': 'no-store' } });
+        return json({ error: 'drime_thumbnail_identity_unverified' }, { status: 502, headers: { 'cache-control': 'no-store' } });
       }
       const account = await store.getStoredGoogleAccount(media.accountId);
       if (!account) {
