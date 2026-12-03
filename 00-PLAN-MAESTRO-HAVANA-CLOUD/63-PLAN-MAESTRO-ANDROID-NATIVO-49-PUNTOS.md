@@ -464,3 +464,7 @@ QA #994 aprobada. Trasladado únicamente el recorrido de eliminación de archivo
 
 ### UploadWorker · aislamiento Google nativo (3-dic)
 NativeOriginalInventory cerrado con QA #995 y APK #115 aprobadas. NativeGoogleUpload (providers/google) recibe flujo existente desde archivo ya confirmado, registro, sesión, bloques adaptativos, recuperación, persistencia y registro final; mismos clientes y timeouts creados por Worker, mismos callbacks de notificación/cancelación, mismo UploadStore. Worker conserva admisión, selección de proveedor, cookie, WorkManager y tratamiento de errores. Drime intacto. No nuevos workers ni motores. Pruebas de propiedad revisadas; hashes exactos. Pendiente QA y APK. Sin despliegue.
+
+
+### NativePhotoStore · consultas y valores (3-dic)
+UploadWorker cerrado con QA #996 y APK #116 aprobadas. NativePhotoQueries reúne ocho consultas de solo lectura (cuota, reservas, habilitación, recibo, referencias, reparación exacta, pendientes y ticket). NativePhotoRecordValues construye los mismos ContentValues de recibo y reparación. NativePhotoStore conserva SQLiteOpenHelper único (v9), todos los @Synchronized, capacidad cruzada, verificación de digest, admisión, transacciones y borrado autorizado. Se actualizan contratos de propiedad y hashes de archivos precisos. Video, inventario original, Google y Drime intactos. Sin despliegue. Pendiente QA/APK.

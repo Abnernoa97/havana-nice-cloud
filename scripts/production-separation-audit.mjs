@@ -49,6 +49,8 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-03: original inventory read-only queries and record values under same owner.
 // 2026-12-03: final original inventory cleanup ownership and formatting only.
 const expected={
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRecordValues.kt": "972182572615dbf4fc4f66517bd606708d9d9d37",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueries.kt": "631e252fd6ba4df5cec1e4ce89289b42fe75622f",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleUpload.kt": "9ebadd5dbba44c4664717d89e0fd05d0c186b33d",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalRecordValues.kt": "3787ee633793cba15400c9b8b937787c7083168d",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoEvents.kt": "ada46bb0825594a3b00f33e85b721007e2103b5f",
@@ -92,7 +94,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRepairWorker.kt": "91d5c8acd848a0cb55a997fc047a971a477f434b",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "8af5b20b2c2f016ebe8248edfbbe593757137d1a",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "fa7dd5cbff19065e54bfbf5da3170a98bca7eb0f",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "269fe65c1f3529b07c78eb5739277074eaca6d1e",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "df15a8c4a0dfcc8a4599f34893f6a25721b8d5e1",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSchema.kt": "63044592e5d75ae593648ba2a7bc5b2d3ada1c95",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoFiles.kt": "2729dc689c2705c03bfee320e860c7d894acd83f",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "23e8c6cbea0599ca9599025c69bf119d5cbe6277",

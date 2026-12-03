@@ -17,18 +17,14 @@ internal class NativePhotoStore private constructor(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 9) {
     private val root = File(context.applicationContext.filesDir, "hn_native_photo_copies_v1")
     val originals = NativeOriginalInventory(this, context.applicationContext.filesDir)
+    private val queries = NativePhotoQueries()
 
     override fun onCreate(db: SQLiteDatabase) = NativePhotoSchema.onCreate(db)
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =
         NativePhotoSchema.onUpgrade(db, oldVersion, newVersion)
 
-    private fun photoQuota(db: SQLiteDatabase): Long =
-        db.query("photo_repair_policy", arrayOf("max_photo_bytes"), "id=1", null,
-            null, null, null).use {
-            check(it.moveToFirst())
-            it.getLong(0).also { bytes -> check(NativePhotoFiles.validQuota(bytes)) }
-        }
+    private fun photoQuota(db: SQLiteDatabase): Long = queries.photoQuota(db)
 
     data class PhotoUsage(val quota: Long, val used: Long, val reserved: Long)
 
@@ -37,10 +33,7 @@ internal class NativePhotoStore private constructor(context: Context) :
     private fun physicalBytes(): Long? =
         if (!root.exists()) 0L else root.listFiles()?.filter { it.isFile }?.sumOf { it.length() }
 
-    private fun reservedBytes(): Long = readableDatabase.rawQuery(
-        "SELECT COALESCE(SUM(bytes),0) FROM photo_repairs", null).use {
-        check(it.moveToFirst()); it.getLong(0)
-    }
+    private fun reservedBytes(): Long = queries.reservedBytes(readableDatabase)
 
     @Synchronized
     fun photoReservedForOriginals(): Long {
@@ -75,9 +68,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         return bytes
     }
 
-    private fun repairsEnabled(db: SQLiteDatabase): Boolean =
-        db.query("photo_repair_policy", arrayOf("enabled"), "id=1", null,
-            null, null, null).use { it.moveToFirst() && it.getInt(0) == 1 }
+    private fun repairsEnabled(db: SQLiteDatabase): Boolean = queries.repairsEnabled(db)
 
     /** Persist the native stop barrier before acknowledging the web setting.
      * Disable and invalidate all tickets in one SQLite transaction.
@@ -99,21 +90,10 @@ internal class NativePhotoStore private constructor(context: Context) :
         }
     }
 
-    private data class Receipt(val fileName: String, val mime: String, val bytes: Long, val sha: String)
+    private fun receipt(identity: NativePhotoIdentity): NativePhotoQueries.Receipt? =
+        queries.receipt(readableDatabase, identity)
 
-    private fun receipt(identity: NativePhotoIdentity): Receipt? {
-        if (!identity.valid()) return null
-        return readableDatabase.query("photo_copies",
-            arrayOf("file_name", "mime", "bytes", "sha256"),
-            "id=? AND account_id=? AND media_key=? AND revision=? AND kind=?",
-            arrayOf(identity.storageId(), identity.accountId, identity.mediaKey, identity.revision, identity.kind),
-            null, null, null).use { cursor ->
-            if (!cursor.moveToFirst()) null else Receipt(cursor.getString(0), cursor.getString(1),
-                cursor.getLong(2), cursor.getString(3))
-        }
-    }
-
-    private fun verifiedFile(saved: Receipt): File? {
+    private fun verifiedFile(saved: NativePhotoQueries.Receipt): File? {
         if (!NativePhotoFiles.validMetadata(saved.mime, saved.bytes, saved.sha)) return null
         val file = NativePhotoFiles.resolve(root, saved.fileName) ?: return null
         if (!NativePhotoFiles.verify(file, saved.bytes, saved.sha)) return null
@@ -165,18 +145,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         }
         if (!canFit(bytes, reservation)) return false
         val file = NativePhotoFiles.writeVerified(root, source, bytes, sha) ?: return false
-        val values = ContentValues().apply {
-            put("id", identity.storageId())
-            put("account_id", identity.accountId)
-            put("media_key", identity.mediaKey)
-            put("revision", identity.revision)
-            put("kind", identity.kind)
-            put("mime", mime)
-            put("bytes", bytes)
-            put("sha256", sha)
-            put("file_name", file.name)
-            put("verified_at", System.currentTimeMillis())
-        }
+        val values = NativePhotoRecordValues.receipt(identity, mime, bytes, sha, file)
         try {
             val db = writableDatabase
             db.beginTransaction()
@@ -226,10 +195,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         if (fits()) return true
         // Only under storage pressure. A failed inventory read authorizes no deletion.
         runCatching {
-            val referenced = readableDatabase.query("photo_copies", arrayOf("file_name"),
-                null, null, null, null, null).use { cursor ->
-                buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) }
-            }
+            val referenced = queries.referencedFiles(readableDatabase)
             NativePhotoFiles.reclaimOrphans(root, referenced, System.currentTimeMillis())
         }
         return fits()
@@ -249,12 +215,7 @@ internal class NativePhotoStore private constructor(context: Context) :
     private fun matchingRepair(identity: NativePhotoIdentity, bytes: Long): Repair? {
         val db = writableDatabase
         pruneExpiredRepairs(db)
-        return db.query("photo_repairs", arrayOf("ticket", "attempts"),
-            "id=? AND account_id=? AND media_key=? AND revision=? AND kind=? AND bytes=?",
-            arrayOf(identity.storageId(), identity.accountId, identity.mediaKey,
-                identity.revision, identity.kind, bytes.toString()), null, null, null).use {
-            if (it.moveToFirst()) Repair(identity, bytes, it.getString(0), it.getInt(1)) else null
-        }
+        return queries.matchingRepair(db, identity, bytes)
     }
 
     /** A persisted request describes a missing, previously authorized receipt.
@@ -267,16 +228,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         if (!needsRepair(identity, bytes) || !canFit(bytes)) return 0
         val count = android.database.DatabaseUtils.queryNumEntries(db, "photo_repairs")
         if (count >= 32) return 0
-        val values = ContentValues().apply {
-            put("id", identity.storageId())
-            put("ticket", java.util.UUID.randomUUID().toString())
-            put("account_id", identity.accountId)
-            put("media_key", identity.mediaKey)
-            put("revision", identity.revision)
-            put("kind", identity.kind)
-            put("bytes", bytes)
-            put("created_at", System.currentTimeMillis())
-        }
+        val values = NativePhotoRecordValues.repair(identity, bytes)
         if (db.insertWithOnConflict("photo_repairs", null, values, SQLiteDatabase.CONFLICT_IGNORE) == -1L) return 0
         return if (count == 0L) 2 else 1
     }
@@ -286,23 +238,14 @@ internal class NativePhotoStore private constructor(context: Context) :
         val db = writableDatabase
         pruneExpiredRepairs(db)
         if (!repairsEnabled(db)) return emptyList()
-        return db.query("photo_repairs",
-        arrayOf("account_id","media_key","revision","kind","bytes","ticket","attempts"),
-        null,null,null,null,"created_at ASC","8").use { cursor ->
-        buildList {
-            while (cursor.moveToNext()) add(Repair(
-                NativePhotoIdentity(cursor.getString(0),cursor.getString(1),cursor.getString(2),cursor.getString(3)),
-                cursor.getLong(4),cursor.getString(5),cursor.getInt(6)))
-        }
-        }
+        return queries.pendingRepairs(db)
     }
 
     @Synchronized
     fun hasRepair(job: Repair): Boolean {
         val db = writableDatabase
         pruneExpiredRepairs(db)
-        return db.query("photo_repairs", arrayOf("id"),
-            "id=? AND ticket=?", arrayOf(job.identity.storageId(),job.ticket), null,null,null).use { it.moveToFirst() }
+        return queries.hasRepair(db, job)
     }
 
     @Synchronized

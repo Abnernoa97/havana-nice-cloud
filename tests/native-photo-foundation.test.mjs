@@ -7,7 +7,7 @@ test('native photo foundation has one private inventory and verified file commit
  const store=read('photos/NativePhotoStore.kt'),files=read('photos/NativePhotoFiles.kt'),common=read('offline/NativeOfflineFiles.kt');
  assert.match(store,/SQLiteOpenHelper/);
  assert.match(store,/context\.applicationContext\.filesDir/);
- assert.match(store,/id=\? AND account_id=\? AND media_key=\? AND revision=\? AND kind=\?/);
+ assert.match(read('photos/NativePhotoQueries.kt'),/id=\? AND account_id=\? AND media_key=\? AND revision=\? AND kind=\?/);
  assert.match(store,/NativePhotoFiles\.verify\(file, saved\.bytes, saved\.sha\)/);
  assert.ok(store.indexOf('NativePhotoFiles.writeVerified(root, source, bytes, sha)')<store.indexOf('writableDatabase.insertWithOnConflict'));
  assert.match(store,/NativePhotoFiles\.fitsCapacity\(used, freeAfterOriginalReservations, outstanding, bytes, quota\)/);

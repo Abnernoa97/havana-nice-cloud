@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 const root='android/app/src/main/java/com/havananice/cloud/';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const photoSchema=read(root+'photos/NativePhotoSchema.kt');
+const photoQueries=read(root+'photos/NativePhotoQueries.kt');
 const originalSchema=read(root+'offline/NativeOriginalSchema.kt');
 test('native photo repair uses one durable queue, non-destructive upgrade, and bounded Wi-Fi work',()=>{
  const store=read(root+'photos/NativePhotoStore.kt'),worker=read(root+'photos/NativePhotoRepairWorker.kt'),network=read(root+'offline/NativeOfflineNetwork.kt');
@@ -58,7 +59,8 @@ test('web calls repair only for opted-in authenticated missing existing body; ol
 test('storage pressure reclaims only aged, unreferenced pilot files after inventory read',()=>{
  const store=read(root+'photos/NativePhotoStore.kt'),files=read(root+'photos/NativePhotoFiles.kt');
  assert.match(store,/if \(fits\(\)\) return true/);
- assert.match(store,/readableDatabase\.query\("photo_copies", arrayOf\("file_name"\)/);
+ assert.match(store,/queries\.referencedFiles\(readableDatabase\)/);
+ assert.match(photoQueries,/db\.query\("photo_copies", arrayOf\("file_name"\)/);
  assert.match(store,/NativePhotoFiles\.reclaimOrphans\(root, referenced, System\.currentTimeMillis\(\)\)/);
  assert.match(files,/file\.name in referenced/);
  assert.match(files,/Files\.isSymbolicLink/);
@@ -68,7 +70,7 @@ test('storage pressure reclaims only aged, unreferenced pilot files after invent
 test('Wi-Fi disable is durable and invalidates outstanding repair tickets atomically',()=>{
  const store=read(root+'photos/NativePhotoStore.kt'),messages=read(root+'photos/NativePhotoMessages.kt');
  assert.match(photoSchema,/CREATE TABLE photo_repair_policy/);
- const setting=store.slice(store.indexOf('fun setRepairsEnabled'),store.indexOf('private data class Receipt'));
+ const setting=store.slice(store.indexOf('fun setRepairsEnabled'),store.indexOf('private fun receipt('));
  assert.ok(setting.indexOf('db.beginTransaction()')<setting.indexOf('db.update("photo_repair_policy"'));
  assert.ok(setting.indexOf('db.delete("photo_repairs"')<setting.indexOf('db.setTransactionSuccessful()'));
  assert.match(setting,/if \(!enabled\) db.delete/);
@@ -80,7 +82,7 @@ test('Wi-Fi disable is durable and invalidates outstanding repair tickets atomic
 
 test('one store reserves capacity for pending repair tickets and credits only the active ticket',()=>{
  const store=read(root+'photos/NativePhotoStore.kt'),files=read(root+'photos/NativePhotoFiles.kt');
- assert.match(store,/SELECT COALESCE\(SUM\(bytes\),0\) FROM photo_repairs/);
+ assert.match(photoQueries,/SELECT COALESCE\(SUM\(bytes\),0\) FROM photo_repairs/);
  assert.match(store,/repair\.bytes != bytes \|\| !hasRepair\(repair\)/);
  assert.match(store,/reserved - \(repair\?\.bytes \?: 0L\)/);
  assert.match(store,/fitsCapacity\(used, freeAfterOriginalReservations, outstanding, bytes, quota\)/);
@@ -101,7 +103,7 @@ test('verified web import satisfies only its own repair reservation in the recei
  assert.match(store,/val reservation = repair \?: matchingRepair\(identity, bytes\)/);
  assert.match(store,/if \(matches && reservation != null\) discardRepair\(reservation\)/);
  assert.match(store,/if \(!canFit\(bytes, reservation\)\) return false/);
- assert.match(store,/id=\? AND account_id=\? AND media_key=\? AND revision=\? AND kind=\? AND bytes=\?/);
+ assert.match(photoQueries,/id=\? AND account_id=\? AND media_key=\? AND revision=\? AND kind=\? AND bytes=\?/);
  const body=store.slice(store.indexOf('val file = NativePhotoFiles.writeVerified'),store.indexOf('fun readPilot'));
  assert.ok(body.indexOf('db.beginTransaction()')<body.indexOf('writableDatabase.insertWithOnConflict'));
  assert.ok(body.indexOf('writableDatabase.insertWithOnConflict')<body.indexOf('db.delete("photo_repairs"'));

@@ -84,3 +84,26 @@ test('single upload worker delegates Google transfer without changing durable ad
  assert.ok(g.lastIndexOf('item = persistCompletedFile(item, file)')<g.lastIndexOf('google.registerMedia(item, cookie)'));
  assert.match(g,/check\(UploadStore.update\(applicationContext, completed\)\)/);
 });
+
+
+test('photo store retains sole database, synchronized admission and durable commit while delegating projections',()=>{
+ const s=read('photos/NativePhotoStore.kt'),q=read('photos/NativePhotoQueries.kt'),v=read('photos/NativePhotoRecordValues.kt');
+ assert.match(s,/SQLiteOpenHelper\(context.applicationContext, DB_NAME, null, 9\)/);
+ assert.match(s,/NativeOriginalInventory\(this,/);
+ assert.match(s,/@Synchronized\s+fun importVerified/);
+ assert.match(s,/@Synchronized\s+fun completeRepair/);
+ assert.match(s,/queries.receipt\(readableDatabase, identity\)/);
+ assert.match(s,/queries.hasRepair\(db, job\)/);
+ assert.match(s,/queries.matchingRepair\(db, identity, bytes\)/);
+ assert.match(q,/id=\? AND account_id=\? AND media_key=\? AND revision=\? AND kind=\? AND bytes=\?/);
+ assert.match(q,/id=\? AND ticket=\?/);
+ assert.match(q,/"created_at ASC","8"/);
+ assert.doesNotMatch(q,/SQLiteOpenHelper|\.delete\(|\.update\(|\.insert|beginTransaction|CookieManager/);
+ assert.doesNotMatch(v,/SQLiteDatabase|SQLiteOpenHelper|beginTransaction|\.delete\(|\.insert/);
+ assert.match(v,/put\("ticket", java.util.UUID.randomUUID\(\).toString\(\)\)/);
+ assert.match(v,/put\("sha256", sha\)/);
+ const body=s.slice(s.indexOf('fun importVerified'),s.indexOf('fun readPilot'));
+ assert.ok(body.indexOf('NativePhotoFiles.writeVerified')<body.indexOf('NativePhotoRecordValues.receipt'));
+ assert.ok(body.indexOf('writableDatabase.insertWithOnConflict')<body.indexOf('db.delete("photo_repairs"'));
+ assert.ok(body.indexOf('db.endTransaction()')<body.indexOf('prior?.let'));
+});
