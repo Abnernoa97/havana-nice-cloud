@@ -232,7 +232,7 @@ test('revision chains expire and fail closed when history or key budgets are exc
  assert.equal(m.collect('a','c',2),null);
 });
 
-test('registration and changed quota revisions are atomic; journal is not a public read endpoint',()=>{
+test('registration and changed quota revisions are atomic; journal has only one gated private HTTP caller',()=>{
  const w=read('worker/index.ts');
  const register=w.slice(w.indexOf('  async registerMedia('),w.indexOf('  /** Internal maintenance RPC only.'));
  const quota=w.slice(w.indexOf('  async applyGoogleQuotaObservations('),w.indexOf('  async listGoogleAccounts('));
@@ -244,7 +244,7 @@ test('registration and changed quota revisions are atomic; journal is not a publ
  }
  assert.equal((w.match(/this\.catalogRevisionJournal\.record\(/g)||[]).length,2);
  assert.doesNotMatch(w,/this\.catalogRevisionJournal\.collect\(/);
- assert.equal((w.match(/readCatalogDelta\(/g)||[]).length,1);
+ assert.equal((w.match(/readCatalogDelta\(/g)||[]).length,2);
  assert.doesNotMatch(journalSource,/\.storage\.|fetch\(|localStorage|indexedDB/);
 });
 
@@ -287,7 +287,7 @@ test('internal delta reads only certified changed keys, rejects missing folders 
  assert.match(reader,/await this.getCatalogRevision\(\) !== result.revision/);
  assert.equal((reader.match(/isQuiescent\(generation\)/g)||[]).length,5);
  assert.doesNotMatch(reader,/\.list\(|\.put\(|\.delete\(|notifyCatalogChanged/);
- assert.equal((w.match(/readCatalogDelta\(/g)||[]).length,1);
+ assert.equal((w.match(/readCatalogDelta\(/g)||[]).length,2);
 });
 
 test('every non-atomic catalog writer and orphan repair has a complete incremental barrier',()=>{
@@ -348,6 +348,35 @@ test('internal snapshot checks revision, mutation generation and shape before mi
  assert.match(s,/hasReadableCatalogShape\(\{ google: \{\}, accounts, folders, items \}\)/);
  assert.match(s,/certifySnapshot\(revision, generation\)/);
  assert.equal((s.match(/isQuiescent\(generation\)/g)||[]).length,3);
- assert.equal((w.match(/readCertifiedCatalogSnapshot\(/g)||[]).length,1);
+ assert.equal((w.match(/readCertifiedCatalogSnapshot\(/g)||[]).length,2);
  assert.match(w,/certifySnapshot\(result.revision, generation\)/);
+});
+
+
+test('incremental HTTP negotiation is private, double opt-in and preserves legacy bootstrap',()=>{
+ const w=read('worker/index.ts');
+ const start=w.indexOf("if (url.pathname === '/api/bootstrap' && request.method === 'GET')");
+ const end=w.indexOf("if (url.pathname === '/api/opfs/google/status')",start);
+ const flow=w.slice(start,end);
+ const gate=flow.indexOf("if (env.CATALOG_DELTA_ENABLED === '1'");
+ const delta=flow.indexOf('await store.readCatalogDelta(');
+ const full=flow.indexOf('await store.readCertifiedCatalogSnapshot()');
+ const legacy=flow.indexOf('await store.listBootstrapAccounts(revision)');
+ assert.ok(start>w.indexOf('if (!authenticated) {'));
+ assert.ok(flow.indexOf('status: 304')<gate && gate<delta && delta<full && full<legacy);
+ assert.match(flow,/request\.headers\.get\('x-hn-catalog-delta'\) === '1'/);
+ assert.match(flow,/applicationTag === standardTag/);
+ assert.match(flow,/store\.readCatalogDelta\(baseMatch\[1\], snapshotProof\)/);
+ assert.match(flow,/kind: 'catalog-delta-v1', \.\.\.delta/);
+ assert.match(flow,/'x-hn-catalog-snapshot-proof': snapshot\.snapshotProof/);
+ assert.match(flow,/snapshot\.accounts, snapshot\.folders, snapshot\.items, snapshotTag/);
+ assert.match(flow,/if \(!snapshot\) \{\s*return json\(\{ error: 'bootstrap_catalog_changed_during_read' \}/);
+ assert.match(flow,/'cache-control': 'private, no-store'/);
+ assert.match(flow,/classifyBootstrapStorageFailure\(error\)/);
+ assert.match(flow,/\}, accounts, folders, items, etag\)/);
+ assert.doesNotMatch(flow.slice(gate,legacy),/\.put\(|\.delete\(|fetch\(|console\./);
+ assert.equal((w.match(/store\.readCatalogDelta\(/g)||[]).length,1);
+ assert.equal((w.match(/store\.readCertifiedCatalogSnapshot\(/g)||[]).length,1);
+ const config=read('wrangler.jsonc');
+ assert.doesNotMatch(config,/CATALOG_DELTA_ENABLED/);
 });

@@ -120,6 +120,8 @@ interface Env {
   DRIME_NATIVE_WRITE_ENABLED?: string;
   // Internal maintenance only; never enabled by the app or automatically.
   GOOGLE_INDEX_BACKFILL_ENABLED?: string;
+  // Independent rollout gate; never enabled by a request or automatically.
+  CATALOG_DELTA_ENABLED?: string;
 }
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
@@ -2295,6 +2297,44 @@ export default {
         etag = '"hn-catalog-' + revision + '"';
         if (clientHasCurrentCatalogVersion(request.headers, etag)) {
           return new Response(null, { status: 304, headers: { etag, 'cache-control': 'no-store' } });
+        }
+        // Old clients and the disabled gate keep the original full response.
+        // The private certificate is a continuity proof, not authorization.
+        if (env.CATALOG_DELTA_ENABLED === '1' &&
+            request.headers.get('x-hn-catalog-delta') === '1') {
+          stage = 'catalog';
+          const applicationTag = request.headers.get('x-hn-catalog-version');
+          const standardTag = request.headers.get('if-none-match');
+          const baseTag = applicationTag ?? standardTag;
+          const baseMatch = baseTag?.match(/^"hn-catalog-([A-Za-z0-9_-]{1,128})"$/);
+          const snapshotProof = request.headers.get('x-hn-catalog-snapshot-proof');
+          if (baseMatch && (!applicationTag || !standardTag || applicationTag === standardTag) &&
+              snapshotProof && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(snapshotProof)) {
+            const delta = await store.readCatalogDelta(baseMatch[1], snapshotProof);
+            if (delta) {
+              const deltaTag = '"hn-catalog-' + delta.revision + '"';
+              return json({ kind: 'catalog-delta-v1', ...delta }, {
+                headers: { 'cache-control': 'private, no-store', etag: deltaTag },
+              });
+            }
+          }
+          // Unknown/expired proof or missing history: obtain a complete fresh
+          // snapshot. Never stitch old independent lists or retry a quota error.
+          const snapshot = await store.readCertifiedCatalogSnapshot();
+          if (!snapshot) {
+            return json({ error: 'bootstrap_catalog_changed_during_read' }, {
+              status: 503, headers: { 'cache-control': 'private, no-store' },
+            });
+          }
+          const snapshotTag = '"hn-catalog-' + snapshot.revision + '"';
+          return json(buildBootstrapCatalogResponse({
+            configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+            callback: `${url.origin}/api/oauth/google/callback`,
+            scope: DRIVE_SCOPE,
+          }, snapshot.accounts, snapshot.folders, snapshot.items, snapshotTag), {
+            headers: { 'cache-control': 'private, no-store', etag: snapshotTag,
+              'x-hn-catalog-snapshot-proof': snapshot.snapshotProof },
+          });
         }
         accounts = await store.listBootstrapAccounts(revision);
         stage = 'folders';
