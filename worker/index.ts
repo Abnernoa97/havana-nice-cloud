@@ -21,7 +21,7 @@ import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from '
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
-import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity, classifyGoogleRemoteIndex, classifyNewGoogleImportIndex } from './catalog-views';
+import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity, classifyGoogleRemoteIndex, classifyNewGoogleImportIndex, planGoogleIndexBackfill, type GoogleIndexBackfillCandidate } from './catalog-views';
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer } from './catalog-read-coalescer';
 
@@ -117,6 +117,8 @@ interface Env {
   DRIME_WRITE_ENABLED?: string;
   // Independent, explicit admission gate for newly enqueued Android uploads.
   DRIME_NATIVE_WRITE_ENABLED?: string;
+  // Internal maintenance only; never enabled by the app or automatically.
+  GOOGLE_INDEX_BACKFILL_ENABLED?: string;
 }
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
@@ -157,6 +159,11 @@ function remoteMediaIndexKey(accountId: string, remoteId: string) {
 export class GoogleAccountStore extends DurableObject<Env> {
   private readonly driveRunCache = new DriveRunSnapshotCache<FolderRecord, MediaRecord>();
   private readonly legacyMediaAbsence = new LegacyMediaAbsenceCache();
+  private googleIndexBackfill: {
+    token: string; revision: string; generation: number; expiresAt: number;
+    candidates: GoogleIndexBackfillCandidate[]; offset: number;
+  } | null = null;
+  private googleIndexBackfillBusy = false;
   private readonly bootstrapAccountReads = new CatalogReadCoalescer<PublicGoogleAccount[]>();
   private readonly bootstrapFolderReads = new CatalogReadCoalescer<FolderRecord[]>();
   private readonly bootstrapMediaReads = new CatalogReadCoalescer<MediaRecord[]>();
@@ -340,6 +347,90 @@ export class GoogleAccountStore extends DurableObject<Env> {
     this.legacyMediaAbsence.noteIndexedWrite(record.accountId, record.remoteId);
     await this.ctx.storage.put(writes);
     await this.catalogChanged();
+  }
+
+  /** Internal maintenance RPC only. Prepare one bounded complete snapshot;
+   * no write, no HTTP route, no automatic activation or completion marker.
+   */
+  async prepareGoogleIndexBackfill() {
+    if (this.env.GOOGLE_INDEX_BACKFILL_ENABLED !== '1') return { status: 'disabled' as const };
+    if (this.googleIndexBackfillBusy) return { status: 'busy' as const };
+    this.googleIndexBackfillBusy = true;
+    this.googleIndexBackfill = null;
+    try {
+      const generation = this.legacyMediaAbsence.generation;
+      if (!this.legacyMediaAbsence.isQuiescentGeneration(generation)) return { status: 'restart' as const };
+      const snapshot = await this.ctx.storage.transaction(async tx => {
+        const revision = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
+        const rows = await tx.list<MediaRecord>({ prefix: MEDIA_PREFIX, limit: 20_001 });
+        const plan = planGoogleIndexBackfill(rows.entries(), MEDIA_PREFIX, REMOTE_MEDIA_PREFIX);
+        return { revision, plan };
+      });
+      if (!this.legacyMediaAbsence.isQuiescentGeneration(generation)) return { status: 'restart' as const };
+      if (!snapshot.plan) return { status: 'limit' as const };
+      const { candidates, scanned, invalid, excluded, ambiguousGroups } = snapshot.plan;
+      const token = crypto.randomUUID();
+      this.googleIndexBackfill = {
+        token, revision: snapshot.revision, generation, expiresAt: Date.now() + 10 * 60_000,
+        candidates, offset: 0,
+      };
+      return { status: 'prepared' as const, token, scanned, invalid, excluded, ambiguousGroups, candidates: candidates.length };
+    } finally {
+      this.googleIndexBackfillBusy = false;
+    }
+  }
+
+  /** Advance only the server-owned cursor; at most 64 absent index writes.
+   * Existing pointers (even stale ones) and every media record remain untouched.
+   */
+  async applyGoogleIndexBackfillPage(token: string) {
+    if (this.env.GOOGLE_INDEX_BACKFILL_ENABLED !== '1') return { status: 'disabled' as const };
+    if (this.googleIndexBackfillBusy) return { status: 'busy' as const };
+    const session = this.googleIndexBackfill;
+    if (!session || session.token !== token) return { status: 'restart' as const };
+    const usable = () => Date.now() < session.expiresAt &&
+      this.legacyMediaAbsence.isQuiescentGeneration(session.generation);
+    if (!usable()) {
+      this.googleIndexBackfill = null;
+      return { status: 'restart' as const };
+    }
+    this.googleIndexBackfillBusy = true;
+    try {
+      const page = session.candidates.slice(session.offset, session.offset + 64);
+      const result = await this.ctx.storage.transaction(async tx => {
+        if (!usable() || (await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy') !== session.revision) return null;
+        const indexes = page.length
+          ? await tx.get<unknown>(page.map(record => record.indexKey)) : new Map<string, unknown>();
+        const missing = page.filter(record => !indexes.has(record.indexKey));
+        const records = missing.length
+          ? await tx.get<MediaRecord>(missing.map(record => record.storageKey)) : new Map<string, MediaRecord>();
+        const writes: Record<string, string> = {};
+        for (const candidate of missing) {
+          const current = records.get(candidate.storageKey);
+          if (!current || current.key !== candidate.key || current.accountId !== candidate.accountId ||
+              current.remoteId !== candidate.remoteId ||
+              classifyGoogleRemoteIndex(current, candidate.storageKey, MEDIA_PREFIX, undefined, undefined) !== 'missing') return null;
+          writes[candidate.indexKey] = candidate.key;
+        }
+        if (!usable()) return null;
+        if (Object.keys(writes).length) await tx.put(writes);
+        return { written: Object.keys(writes).length, preserved: page.length - missing.length };
+      });
+      if (!result) {
+        this.googleIndexBackfill = null;
+        return { status: 'restart' as const };
+      }
+      session.offset += page.length;
+      const done = session.offset === session.candidates.length;
+      if (done) this.googleIndexBackfill = null;
+      return { status: done ? 'pass_finished' as const : 'page' as const, ...result,
+        processed: session.offset, total: session.candidates.length };
+    } catch (error) {
+      this.googleIndexBackfill = null;
+      throw error;
+    } finally {
+      this.googleIndexBackfillBusy = false;
+    }
   }
 
   /** Internal, bounded, read-only migration audit. Not an HTTP endpoint.

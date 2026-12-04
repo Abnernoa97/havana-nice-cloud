@@ -478,3 +478,70 @@ test('migration inspection stays internal, bounded and read-only; cursor require
  assert.doesNotMatch(s,/\.put\(|\.delete\(|catalogChanged\(|fetch\(|notifyCatalogChanged/);
  assert.equal((w.match(/auditGoogleRemoteIndexes\(/g)||[]).length,1);
 });
+
+
+const {planGoogleIndexBackfill}=await import('data:text/javascript;base64,'+
+ Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+
+test('historical backfill plans only unique Google identities across the complete snapshot',()=>{
+ const row=(key,accountId,remoteId,extra={})=>['media:'+key,{key,accountId,remoteId,...extra}];
+ const rows=[
+  row('a','google','unique',{trashedAt:'yesterday'}),
+  row('b','google','duplicate'),row('z','google','duplicate'),
+  row('c','a:b','c'),row('d','a','b:c'),
+  row('e','google','invalid',{storageProvider:'unknown'}),
+  row('f','google','invalid'),
+  row('g','drime:main','123',{storageProvider:'drime'}),
+  row('h','google','other'),
+ ];
+ const before=JSON.stringify(rows);
+ const plan=planGoogleIndexBackfill(rows,'media:','remote-media:');
+ assert.equal(plan.scanned,9);
+ assert.equal(plan.ambiguousGroups,3);
+ assert.equal(plan.invalid,1);
+ assert.equal(plan.excluded,1);
+ assert.deepEqual(plan.candidates.map(r=>r.key),['a','h']);
+ assert.equal(JSON.stringify(rows),before);
+});
+
+test('backfill preparation refuses oversized snapshots and identity storage budgets',()=>{
+ function* tooMany(){for(let i=0;i<20001;i++)yield ['media:'+i,{key:String(i),accountId:'a',remoteId:String(i)}];}
+ assert.equal(planGoogleIndexBackfill(tooMany(),'media:','remote-media:'),null);
+ assert.equal(planGoogleIndexBackfill([['media:a',{key:'a',accountId:'x',remoteId:'x'.repeat(2000001)}]],'media:','remote-media:'),null);
+});
+
+test('identity generation rejects active and completed unindexed mutation',()=>{
+ const c=new LegacyMediaAbsenceCache();
+ const g=c.generation;
+ assert.equal(c.isQuiescentGeneration(g),true);
+ const finish=c.beginUnindexedWrite();
+ assert.equal(c.isQuiescentGeneration(c.generation),false);
+ finish();
+ assert.equal(c.isQuiescentGeneration(g),false);
+ assert.equal(c.isQuiescentGeneration(c.generation),true);
+});
+
+test('backfill is gated, internal, bounded, read once and writes only missing pointers',()=>{
+ const w=read('worker/index.ts');
+ const a=w.indexOf('  async prepareGoogleIndexBackfill(');
+ const b=w.indexOf('  async applyGoogleIndexBackfillPage(',a);
+ const c=w.indexOf('  async auditGoogleRemoteIndexes(',b);
+ assert.ok(a>0&&b>a&&c>b);
+ const prepare=w.slice(a,b),apply=w.slice(b,c);
+ assert.match(prepare,/GOOGLE_INDEX_BACKFILL_ENABLED !== '1'/);
+ assert.match(apply,/GOOGLE_INDEX_BACKFILL_ENABLED !== '1'/);
+ assert.match(prepare,/limit: 20_001/);
+ assert.match(prepare,/planGoogleIndexBackfill\(rows.entries\(\), MEDIA_PREFIX, REMOTE_MEDIA_PREFIX\)/);
+ assert.doesNotMatch(prepare,/\.put\(|\.delete\(/);
+ assert.match(apply,/session.candidates.slice\(session.offset, session.offset \+ 64\)/);
+ assert.match(apply,/session.token !== token/);
+ assert.match(apply,/isQuiescentGeneration\(session.generation\)/);
+ assert.match(apply,/!== session.revision/);
+ assert.match(apply,/!indexes.has\(record.indexKey\)/);
+ assert.match(apply,/current.remoteId !== candidate.remoteId/);
+ assert.match(apply,/writes\[candidate.indexKey\] = candidate.key/);
+ assert.match(apply,/await tx.put\(writes\)/);
+ assert.doesNotMatch(apply,/\.list\(|\.delete\(|catalogChanged\(|notifyCatalogChanged\(/);
+ assert.equal((w.match(/prepareGoogleIndexBackfill\(/g)||[]).length,1);
+ assert.equal((w.match(/applyGoogleIndexBackfillPage\(/g)||[]).length,1);
+});

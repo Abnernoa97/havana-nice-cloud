@@ -15,6 +15,9 @@ export class LegacyMediaAbsenceCache {
   private epoch = 0;
   private mutations = 0;
   get generation(): number { return this.epoch; }
+  isQuiescentGeneration(generation: number): boolean {
+    return this.mutations === 0 && generation === this.epoch;
+  }
   private invalidate(): void {
     this.keys = null;
     this.expiresAt = 0;

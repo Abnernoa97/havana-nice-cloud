@@ -250,3 +250,51 @@ export function classifyNewGoogleImportIndex(
       existing.remoteId === record.remoteId && validMediaProviderIdentity(existing)) return 'conflict';
   return 'preserve';
 }
+
+
+/** A complete read-only snapshot may propose only unambiguous Google identities.
+ * Keep duplicate identities and colliding legacy index keys out of backfill.
+ * No historical winner selection; no storage access.
+ */
+export interface GoogleIndexBackfillCandidate {
+  storageKey: string;
+  key: string;
+  accountId: string;
+  remoteId: string;
+  indexKey: string;
+}
+export function planGoogleIndexBackfill(
+  rows: Iterable<[string, unknown]>,
+  mediaPrefix: string,
+  remotePrefix: string,
+) {
+  const groups = new Map<string, GoogleIndexBackfillCandidate | null>();
+  const ambiguous = new Set<string>();
+  let invalid = 0, excluded = 0, scanned = 0, units = 0;
+  for (const [storageKey, value] of rows) {
+    scanned++;
+    if (scanned > 20_000) return null;
+    if (!value || typeof value !== 'object') { invalid++; continue; }
+    const record = value as { key: string; accountId: string; remoteId: string; storageProvider?: string };
+    if (typeof record.accountId !== 'string' || typeof record.remoteId !== 'string') {
+      invalid++; continue;
+    }
+    if (record.accountId.startsWith('drime:')) { excluded++; continue; }
+    const indexKey = projectProviderRemoteIndexKey(record.accountId, record.remoteId, remotePrefix);
+    units += indexKey.length + storageKey.length + record.accountId.length + record.remoteId.length;
+    if (units > 2_000_000) return null;
+    const eligible = classifyGoogleRemoteIndex(record, storageKey, mediaPrefix, undefined, undefined) === 'missing';
+    if (!eligible) invalid++;
+    if (groups.has(indexKey)) {
+      groups.set(indexKey, null);
+      ambiguous.add(indexKey);
+    } else {
+      groups.set(indexKey, eligible ? {
+        storageKey, key: record.key, accountId: record.accountId, remoteId: record.remoteId, indexKey,
+      } : null);
+    }
+  }
+  const candidates: GoogleIndexBackfillCandidate[] = [];
+  for (const candidate of groups.values()) if (candidate) candidates.push(candidate);
+  return { candidates, scanned, invalid, excluded, ambiguousGroups: ambiguous.size };
+}
