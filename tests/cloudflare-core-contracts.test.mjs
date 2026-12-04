@@ -16,7 +16,19 @@ test('quota refresh changes catalog revision only when account quota changes', (
   assert(start > 0 && end > start, 'expected Google account refresh route');
   const refresh = backend.slice(start, end);
   assert(refresh.includes('if (googleQuotaChanged(account, nextQuota)) {'));
-  assert(refresh.includes('await store.upsertGoogleAccount({ ...account, ...nextQuota });'));
+  assert(refresh.includes('observations.push({ account, next: nextQuota });'));
+  assert(refresh.includes('await store.applyGoogleQuotaObservations(observations.slice(offset, offset + 64));'));
+  assert(!refresh.includes('await store.upsertGoogleAccount('), 'no stale per-account replacement');
+  const commitStart=backend.indexOf('  async applyGoogleQuotaObservations(');
+  const commitEnd=backend.indexOf('  async listGoogleAccounts(',commitStart);
+  const commit=backend.slice(commitStart,commitEnd);
+  assert(commitStart>0&&commitEnd>commitStart);
+  assert(commit.includes('this.ctx.storage.transaction(async tx =>'));
+  assert(commit.includes('mergeGoogleQuotaObservation(records.get(key), account, next)'));
+  assert(commit.includes('if (!Object.keys(writes).length) return false;'));
+  assert(commit.includes('await tx.put(writes);'));
+  assert.equal((commit.match(/await tx.put\(CATALOG_REVISION_KEY,/g)||[]).length,1);
+  assert(commit.includes('if (changed) this.notifyCatalogChanged();'));
   assert(!refresh.includes('await store.updateMedia('), 'refresh must not mutate media');
   // Current contract is the header-aware helper, replacing a historical
   // direct string comparison; separate conditional-header tests cover it.

@@ -2,6 +2,7 @@ package com.havananice.cloud
 
 import android.content.Context
 import android.webkit.CookieManager
+import android.os.SystemClock
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +38,9 @@ class UploadWorker(
         .retryOnConnectionFailure(false)
         .build()
 
-    private val googleUpload = NativeGoogleUpload(applicationContext, GoogleDriveUploadApi(client, statusClient), chunkClient)
+    private val googleApi = GoogleDriveUploadApi(client, statusClient)
+    private val googleUpload = NativeGoogleUpload(applicationContext, googleApi, chunkClient)
+    private val googleQuotas = NativeGoogleQuotaBatch()
     private val drime = NativeDrimeUpload(applicationContext, client)
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -47,6 +50,8 @@ class UploadWorker(
         val attempted = mutableSetOf<String>()
         var consecutiveFailures = 0
         while (!isStopped) {
+            flushGoogleQuotas()
+            if (isStopped) return@withContext Result.retry()
             val next = UploadStore.pending(applicationContext)
                 .firstOrNull { it.id !in attempted } ?: break
             attempted += next.id
@@ -79,6 +84,7 @@ class UploadWorker(
                 if (error is UploadLoginRequired || consecutiveFailures >= 3) break
             }
         }
+        flushGoogleQuotas(force = true)
         val drained = UploadStore.pending(applicationContext).isEmpty()
         notifyCurrentStatus(final = drained)
         if (drained) Result.success() else Result.retry()
@@ -107,7 +113,20 @@ class UploadWorker(
             check(UploadStore.update(applicationContext, item))
         }
 
-        googleUpload.upload(item, cookie, { notifyProgress() }, { notifyCurrentStatus() }, { isStopped })
+        googleUpload.upload(item, cookie, { notifyProgress() }, { notifyCurrentStatus() }, { isStopped }) { accountId, bytes ->
+            googleQuotas.record(accountId, bytes, SystemClock.elapsedRealtime())
+        }
+    }
+
+    // Best effort only: refresh failure never retries a confirmed upload.
+    // Use legacy single-account requests so older Workers remain compatible.
+    private fun flushGoogleQuotas(force: Boolean = false) {
+        if (isStopped) return
+        val cookie = CookieManager.getInstance().getCookie(AppConfig.BASE_URL) ?: return
+        for (accountId in googleQuotas.takeDue(SystemClock.elapsedRealtime(), force)) {
+            if (isStopped) return
+            googleApi.refreshAccount(accountId, cookie)
+        }
     }
 
     private fun notifyProgress() = notifications.notifyProgress()

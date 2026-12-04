@@ -73,8 +73,9 @@ test('original revocation commits database state before deleting only private bo
 
 test('single upload worker delegates Google transfer without changing durable admission or progress',()=>{
  const w=read('uploads/UploadWorker.kt'),g=read('providers/google/NativeGoogleUpload.kt');
- assert.match(w,/NativeGoogleUpload\(applicationContext, GoogleDriveUploadApi\(client, statusClient\), chunkClient\)/);
- assert.match(w,/googleUpload.upload\(item, cookie, \{ notifyProgress\(\) \}, \{ notifyCurrentStatus\(\) \}, \{ isStopped \}\)/);
+ assert.match(w,/private val googleApi = GoogleDriveUploadApi\(client, statusClient\)/);
+ assert.match(w,/NativeGoogleUpload\(applicationContext, googleApi, chunkClient\)/);
+ assert.match(w,/googleUpload.upload\(item, cookie, \{ notifyProgress\(\) \}, \{ notifyCurrentStatus\(\) \}, \{ isStopped \}\) \{ accountId, bytes ->/);
  assert.match(w,/firstOrNull \{ it.id !in attempted \}/);
  assert.match(w,/CookieManager.getInstance\(\).getCookie/);
  assert.doesNotMatch(w,/UriChunkRequestBody|queryResumeStatus\(|persistCompletedFile\(/);
@@ -165,4 +166,23 @@ test('native inventory has no identical Kotlin files and retains explicit storag
  const manifest=readFileSync(new URL('../android/app/src/main/AndroidManifest.xml',import.meta.url),'utf8');
  assert.match(manifest,/android:usesCleartextTraffic="false"/);
  assert.match(manifest,/android:allowBackup="false"/);
+});
+
+
+test('Google quota batching observes only confirmed registrations and flushes between transfers or on drain',()=>{
+ const w=read('uploads/UploadWorker.kt'),g=read('providers/google/NativeGoogleUpload.kt');
+ const api=read('providers/google/GoogleDriveUploadApi.kt'),p=read('providers/google/NativeGoogleQuotaBatch.kt');
+ assert.equal((g.match(/onRegistered\(item.accountId, item.remoteSize \?: item.size\)/g)||[]).length,3);
+ assert.equal((g.match(/google.registerMedia\(item, cookie\)\s+UploadStore.markDone\(applicationContext, item.id\)\s+onRegistered\(/g)||[]).length,3);
+ assert.doesNotMatch(g,/refreshAccount\(/);
+ assert.match(w,/while \(!isStopped\) \{\s+flushGoogleQuotas\(\)/);
+ assert.match(w,/flushGoogleQuotas\(force = true\)\s+val drained/);
+ assert.match(w,/googleQuotas.record\(accountId, bytes, SystemClock.elapsedRealtime\(\)\)/);
+ assert.match(w,/if \(isStopped\) return\s+googleApi.refreshAccount/);
+ assert.match(api,/val payload = JSONObject\(\).put\("id", accountId\)/);
+ assert.match(api,/runCatching \{\s+statusClient.newCall\(request\).execute\(\).close\(\)/);
+ assert.doesNotMatch(p,/CookieManager|SQLite|OkHttp|UploadStore|NativeDrime/);
+ assert.match(p,/MAX_FILES = 8/);
+ assert.match(p,/MAX_BYTES = 64L \* 1024 \* 1024/);
+ assert.match(p,/MAX_AGE_MS = 30_000L/);
 });

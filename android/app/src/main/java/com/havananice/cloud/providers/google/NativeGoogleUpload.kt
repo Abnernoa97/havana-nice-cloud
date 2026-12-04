@@ -17,14 +17,15 @@ internal class NativeGoogleUpload(
     private val chunkClient: OkHttpClient,
 ) {
     fun upload(original: QueueItem, cookie: String, notifyProgress: () -> Unit,
-               notifyCurrentStatus: () -> Unit, isStopped: () -> Boolean) {
+               notifyCurrentStatus: () -> Unit, isStopped: () -> Boolean,
+               onRegistered: (String?, Long) -> Unit) {
         var item = original
         // If Google already confirmed the physical file in a previous attempt,
         // never upload it again. Registration is idempotent on the server.
         if (!item.remoteId.isNullOrBlank()) {
             google.registerMedia(item, cookie)
             UploadStore.markDone(applicationContext, item.id)
-            google.refreshAccount(item.accountId, cookie)
+            onRegistered(item.accountId, item.remoteSize ?: item.size)
             notifyCurrentStatus()
             return
         }
@@ -47,7 +48,7 @@ internal class NativeGoogleUpload(
                 item = persistCompletedFile(item, status.completedFile)
                 google.registerMedia(item, cookie)
                 UploadStore.markDone(applicationContext, item.id)
-                google.refreshAccount(item.accountId, cookie)
+                onRegistered(item.accountId, item.remoteSize ?: item.size)
                 notifyCurrentStatus()
                 return
             }
@@ -220,7 +221,7 @@ internal class NativeGoogleUpload(
         item = persistCompletedFile(item, file)
         google.registerMedia(item, cookie)
         UploadStore.markDone(applicationContext, item.id)
-        google.refreshAccount(item.accountId, cookie)
+        onRegistered(item.accountId, item.remoteSize ?: item.size)
         notifyCurrentStatus()
     }
 

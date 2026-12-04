@@ -138,7 +138,7 @@ internal class GoogleDriveUploadApi(
             .build()
 
         runCatching {
-            client.newCall(request).execute().close()
+            statusClient.newCall(request).execute().close()
         }
     }
 }
