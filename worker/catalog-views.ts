@@ -207,3 +207,27 @@ export function validMediaProviderIdentity(record: {accountId: string; remoteId:
   }
   return (record.storageProvider === undefined || record.storageProvider === 'google-drive') && !record.accountId.startsWith('drime:');
 }
+
+
+/** Read-only migration diagnostics. Never choose a winner between duplicates. */
+export function classifyGoogleRemoteIndex(
+  record: { key: string; accountId: string; remoteId: string; storageProvider?: string },
+  storageKey: string,
+  mediaPrefix: string,
+  indexedKey: unknown,
+  indexedRecord: unknown,
+): 'excluded' | 'invalid' | 'missing' | 'valid' | 'conflict' | 'stale' {
+  if (!record || typeof record.accountId !== 'string' || typeof record.remoteId !== 'string' ||
+      typeof record.key !== 'string' || !record.key || !record.accountId || !record.remoteId ||
+      storageKey !== mediaPrefix + record.key) return 'invalid';
+  if (record.storageProvider === 'drime' || record.accountId.startsWith('drime:')) return 'excluded';
+  if (!validMediaProviderIdentity(record)) return 'invalid';
+  if (indexedKey === undefined) return 'missing';
+  if (typeof indexedKey !== 'string' || !indexedKey) return 'stale';
+  if (indexedKey === record.key) return 'valid';
+  if (!indexedRecord || typeof indexedRecord !== 'object') return 'stale';
+  const candidate = indexedRecord as typeof record;
+  if (typeof candidate.accountId !== 'string' || typeof candidate.remoteId !== 'string') return 'stale';
+  return candidate.key === indexedKey && candidate.accountId === record.accountId &&
+    candidate.remoteId === record.remoteId && validMediaProviderIdentity(candidate) ? 'conflict' : 'stale';
+}

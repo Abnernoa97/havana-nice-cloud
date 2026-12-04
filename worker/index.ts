@@ -21,7 +21,7 @@ import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from '
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
-import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity } from './catalog-views';
+import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity, classifyGoogleRemoteIndex } from './catalog-views';
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer } from './catalog-read-coalescer';
 
@@ -340,6 +340,57 @@ export class GoogleAccountStore extends DurableObject<Env> {
     this.legacyMediaAbsence.noteIndexedWrite(record.accountId, record.remoteId);
     await this.ctx.storage.put(writes);
     await this.catalogChanged();
+  }
+
+  /** Internal, bounded, read-only migration audit. Not an HTTP endpoint.
+   * Results are diagnostic; a page never certifies the whole catalog.
+   * No repair, migration marker, provider operation, or revision write.
+   */
+  async auditGoogleRemoteIndexes(cursor: string | null = null, expectedRevision: string | null = null) {
+    if (cursor !== null && (!cursor.startsWith(MEDIA_PREFIX) || cursor.length > 2048 || expectedRevision === null)) {
+      throw new Error('invalid_index_audit_cursor');
+    }
+    const pageSize = 64;
+    return this.ctx.storage.transaction(async tx => {
+      const revision = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
+      if (expectedRevision !== null && expectedRevision !== revision) {
+        return { status: 'restart' as const, revision, nextCursor: null };
+      }
+      const entries = await tx.list<MediaRecord>({
+        prefix: MEDIA_PREFIX,
+        ...(cursor === null ? {} : { startAfter: cursor }),
+        limit: pageSize + 1,
+      });
+      const rows = [...entries.entries()].slice(0, pageSize);
+      const counts = { excluded: 0, invalid: 0, missing: 0, valid: 0, conflict: 0, stale: 0 };
+      const indexKeys = new Set<string>();
+      for (const [key, record] of rows) {
+        if (classifyGoogleRemoteIndex(record, key, MEDIA_PREFIX, undefined, undefined) === 'missing') {
+          indexKeys.add(remoteMediaIndexKey(record.accountId, record.remoteId));
+        }
+      }
+      const indexes = indexKeys.size ? await tx.get<string>([...indexKeys]) : new Map<string, string>();
+      const targetKeys = new Set<string>();
+      for (const [key, record] of rows) {
+        if (classifyGoogleRemoteIndex(record, key, MEDIA_PREFIX, undefined, undefined) !== 'missing') continue;
+        const indexedKey = indexes.get(remoteMediaIndexKey(record.accountId, record.remoteId));
+        if (typeof indexedKey === 'string' && indexedKey && indexedKey !== record.key) {
+          targetKeys.add(MEDIA_PREFIX + indexedKey);
+        }
+      }
+      const targets = targetKeys.size ? await tx.get<MediaRecord>([...targetKeys]) : new Map<string, MediaRecord>();
+      for (const [key, record] of rows) {
+        const initial = classifyGoogleRemoteIndex(record, key, MEDIA_PREFIX, undefined, undefined);
+        if (initial !== 'missing') { counts[initial]++; continue; }
+        const indexedKey = indexes.get(remoteMediaIndexKey(record.accountId, record.remoteId));
+        const target = typeof indexedKey === 'string' ? targets.get(MEDIA_PREFIX + indexedKey) : undefined;
+        counts[classifyGoogleRemoteIndex(record, key, MEDIA_PREFIX, indexedKey, target)]++;
+      }
+      return {
+        status: 'page' as const, revision, scanned: rows.length, counts,
+        nextCursor: entries.size > pageSize ? rows[rows.length - 1][0] : null,
+      };
+    });
   }
 
   async getMediaByRemoteId(accountId: string, remoteId: string): Promise<MediaRecord | null> {

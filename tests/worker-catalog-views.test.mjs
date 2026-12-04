@@ -436,3 +436,45 @@ test('only absent persistent indexes use the accelerator and unindexed writes re
  assert.equal((worker.match(/await this.withLegacyMediaMutation\(async \(\) => \{/g)||[]).length,5);
  assert.match(worker,/try \{ return await write\(\); \} finally \{ end\(\); \}/);
 });
+
+
+const {classifyGoogleRemoteIndex}=await import('data:text/javascript;base64,'+
+ Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+
+test('remote index diagnostics identify missing, valid, conflicting and stale references without choosing a winner',()=>{
+ const a={key:'a',accountId:'google-1',remoteId:'r',trashedAt:'2026-01-01'};
+ const b={...a,key:'b'};
+ const before=JSON.stringify([a,b]);
+ const classify=(pointer,target)=>classifyGoogleRemoteIndex(a,'media:a','media:',pointer,target);
+ assert.equal(classify(undefined,undefined),'missing');
+ assert.equal(classify('a',undefined),'valid');
+ assert.equal(classify('b',b),'conflict');
+ assert.equal(classify('b',undefined),'stale');
+ assert.equal(classify('b',{...b,accountId:'other'}),'stale');
+ assert.equal(classify('b',{...b,remoteId:'other'}),'stale');
+ assert.equal(classify(null,undefined),'stale');
+ assert.equal(classifyGoogleRemoteIndex({...a,storageProvider:'drime'},'media:a','media:',undefined,undefined),'excluded');
+ assert.equal(classifyGoogleRemoteIndex({...a,accountId:'drime:test'},'media:a','media:',undefined,undefined),'excluded');
+ assert.equal(classifyGoogleRemoteIndex({...a,remoteId:''},'media:a','media:',undefined,undefined),'invalid');
+ assert.equal(classifyGoogleRemoteIndex(a,'media:wrong','media:',undefined,undefined),'invalid');
+ assert.equal(JSON.stringify([a,b]),before);
+});
+
+test('migration inspection stays internal, bounded and read-only; cursor requires revision',()=>{
+ const w=read('worker/index.ts');
+ const start=w.indexOf('  async auditGoogleRemoteIndexes(');
+ const end=w.indexOf('  async getMediaByRemoteId(',start);
+ assert.ok(start>0&&end>start);
+ const s=w.slice(start,end);
+ assert.match(s,/const pageSize = 64/);
+ assert.match(s,/limit: pageSize \+ 1/);
+ assert.match(s,/startAfter: cursor/);
+ assert.match(s,/expectedRevision === null/);
+ assert.match(s,/expectedRevision !== revision/);
+ assert.match(s,/this.ctx.storage.transaction\(async tx =>/);
+ assert.match(s,/tx.get<string>\(\[...indexKeys\]\)/);
+ assert.match(s,/tx.get<MediaRecord>\(\[...targetKeys\]\)/);
+ assert.match(s,/rows\[rows.length - 1\]\[0\]/);
+ assert.doesNotMatch(s,/\.put\(|\.delete\(|catalogChanged\(|fetch\(|notifyCatalogChanged/);
+ assert.equal((w.match(/auditGoogleRemoteIndexes\(/g)||[]).length,1);
+});
