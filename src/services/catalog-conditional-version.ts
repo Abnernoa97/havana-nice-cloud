@@ -107,3 +107,112 @@ export function describeBootstrapFailure(status: number, detail: BootstrapFailur
 export function nextCloudQuotaResetUtc(now: Date): number {
   return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 15);
 }
+
+
+/** Candidate delta application contract. No network, persistence or UI effects.
+ * Reject anything that cannot reproduce the authoritative full view exactly.
+ * The HTTP layer must still authenticate every request; proof is not auth.
+ * Keep the certificate volatile and separate from the snapshot saved offline.
+ */
+type CatalogObject = Record<string, unknown>;
+function catalogObject(value: unknown): value is CatalogObject {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+function validSnapshotCertificate(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+function catalogRevision(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+}
+function safeCatalogKey(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 1024;
+}
+function catalogDate(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value);
+}
+function validQuota(value: unknown): boolean {
+  return value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
+}
+
+export function applyCertifiedCatalogDelta(
+  base: unknown, baseEtag: string | null, baseProof: unknown,
+  delta: unknown, responseEtag: string | null,
+): { data: CatalogObject; etag: string; snapshotProof: string } | null {
+  if (!baseEtag || !responseEtag || !validSnapshotCertificate(baseProof) ||
+      !hasVerifiedBootstrapCatalog(base, baseEtag) || !catalogObject(base) ||
+      !catalogObject(delta) || delta.kind !== 'catalog-delta-v1') return null;
+  const proof = base.catalogIntegrity as CatalogObject;
+  if (!catalogRevision(delta.baseRevision) || delta.baseRevision !== proof.revision ||
+      !catalogRevision(delta.revision) || delta.revision === delta.baseRevision ||
+      baseEtag !== '"hn-catalog-' + delta.baseRevision + '"' ||
+      responseEtag !== '"hn-catalog-' + delta.revision + '"' ||
+      !validSnapshotCertificate(delta.snapshotProof) || delta.snapshotProof === baseProof) return null;
+  if (!Array.isArray(delta.mediaUpserts) || !Array.isArray(delta.removedMediaKeys) ||
+      !Array.isArray(delta.accountUpserts)) return null;
+  const changes = delta.mediaUpserts.length + delta.removedMediaKeys.length + delta.accountUpserts.length;
+  if (!changes || changes > 128) return null;
+  const accounts = (base.accounts as CatalogObject[]).slice();
+  const folders = base.folders as CatalogObject[];
+  const items = base.items as CatalogObject[];
+  const folderKeys = new Set(folders.map(folder => folder.key));
+  // Quota is the only tracked account change. Preserve order and all other
+  // metadata, rejecting new or altered identities and any private credential.
+  const accountPositions = new Map(accounts.map((account, index) => [account.id, index]));
+  const seenAccounts = new Set<string>();
+  for (const account of delta.accountUpserts) {
+    if (!catalogObject(account) || !safeCatalogKey(account.id) || seenAccounts.has(account.id) ||
+        !validQuota(account.quotaLimit) || !validQuota(account.quotaUsage) ||
+        'refreshToken' in account || 'accessToken' in account) return null;
+    const position = accountPositions.get(account.id);
+    if (position === undefined) return null;
+    const previous = accounts[position];
+    const keys = new Set([...Object.keys(previous), ...Object.keys(account)]);
+    for (const key of keys) {
+      if (key !== 'quotaLimit' && key !== 'quotaUsage' && previous[key] !== account[key]) return null;
+    }
+    seenAccounts.add(account.id);
+    accounts[position] = { ...previous, quotaLimit: account.quotaLimit, quotaUsage: account.quotaUsage };
+  }
+  // Preserve the stable ordering of untouched records. When a changed row
+  // creates a timestamp tie, the SQLite key iteration order is not carried
+  // by the wire delta: use a full snapshot instead of guessing.
+  const media = new Map<string, CatalogObject>();
+  let previousDate: string | undefined;
+  for (const item of items) {
+    if (!safeCatalogKey(item.key) || !catalogDate(item.uploadedAt) || item.trashedAt ||
+        (previousDate !== undefined && previousDate.localeCompare(item.uploadedAt) < 0)) return null;
+    previousDate = item.uploadedAt;
+    media.set(item.key, item);
+  }
+  const changedMedia = new Set<string>();
+  for (const key of delta.removedMediaKeys) {
+    if (!safeCatalogKey(key) || changedMedia.has(key)) return null;
+    changedMedia.add(key);
+    media.delete(key);
+  }
+  const repositioned = new Set<string>();
+  for (const item of delta.mediaUpserts) {
+    if (!catalogObject(item) || !safeCatalogKey(item.key) || changedMedia.has(item.key) ||
+        !catalogDate(item.uploadedAt) || !safeCatalogKey(item.accountId) || item.trashedAt ||
+        (item.folderKey !== null && (!safeCatalogKey(item.folderKey) ||
+          (!item.folderKey.startsWith('gdrive-') && !folderKeys.has(item.folderKey))))) return null;
+    const previous = media.get(item.key);
+    if (!previous || previous.uploadedAt !== item.uploadedAt) repositioned.add(item.key);
+    changedMedia.add(item.key);
+    media.set(item.key, item);
+  }
+  const nextItems = [...media.values()].sort((a, b) =>
+    (b.uploadedAt as string).localeCompare(a.uploadedAt as string));
+  for (let i = 1; i < nextItems.length; i++) {
+    const a = nextItems[i - 1], b = nextItems[i];
+    if ((a.uploadedAt as string).localeCompare(b.uploadedAt as string) === 0 &&
+        (repositioned.has(a.key as string) || repositioned.has(b.key as string))) return null;
+  }
+  const data = {
+    google: base.google, accounts, folders, items: nextItems,
+    catalogIntegrity: { consistent: true, revision: delta.revision,
+      accounts: accounts.length, folders: folders.length, items: nextItems.length },
+  };
+  if (!hasVerifiedBootstrapCatalog(data, responseEtag)) return null;
+  return { data, etag: responseEtag, snapshotProof: delta.snapshotProof };
+}

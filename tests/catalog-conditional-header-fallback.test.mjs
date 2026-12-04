@@ -330,3 +330,73 @@ test('native activity resume wakes both catalog lifecycles without reloading Web
   assert.ok(app.includes("addEventListener('hn-native-catalog-resume', reconnect)"));
   assert.ok(app.includes("removeEventListener('hn-native-catalog-resume', reconnect)"));
 });
+
+
+const { applyCertifiedCatalogDelta } = await import('data:text/javascript;base64,' + Buffer.from(helperJs).toString('base64'));
+const certificateA = '11111111-1111-4111-8111-111111111111';
+const certificateB = '22222222-2222-4222-8222-222222222222';
+const deltaBase = () => {
+  const base = goodCatalog();
+  base.accounts[0] = {id:'account-a',email:'a@example.invalid',quotaLimit:100,quotaUsage:1};
+  base.items.reverse();
+  base.items.forEach(item=>item.folderKey=null);
+  return base;
+};
+const deltaPayload = () => ({
+  kind:'catalog-delta-v1',baseRevision:'revision-a',revision:'revision-b',snapshotProof:certificateB,
+  mediaUpserts:[{key:'photo-c',accountId:'account-a',folderKey:'folder-one',uploadedAt:'2026-11-03T00:02:00Z'}],
+  removedMediaKeys:[],accountUpserts:[{id:'account-a',email:'a@example.invalid',quotaLimit:100,quotaUsage:2}],
+});
+const applyDelta = (base,delta) => applyCertifiedCatalogDelta(base,goodEtag,certificateA,delta,'"hn-catalog-revision-b"');
+
+test('certified partial upload updates only changed media and quota; base remains immutable',()=>{
+  const base=deltaBase(),delta=deltaPayload(),before=JSON.stringify(base);
+  const result=applyDelta(base,delta);
+  assert.ok(result);
+  assert.deepEqual(result.data.items.map(item=>item.key),['photo-c','photo-b','photo-a']);
+  assert.equal(result.data.accounts[0].quotaUsage,2);
+  assert.strictEqual(result.data.folders,base.folders);
+  assert.strictEqual(result.data.items[1],base.items[0]);
+  assert.equal(result.data.catalogIntegrity.items,3);
+  assert.equal(result.snapshotProof,certificateB);
+  assert.ok(!JSON.stringify(result.data).includes(certificateB));
+  assert.equal(JSON.stringify(base),before);
+  assert.equal(hasVerifiedBootstrapCatalog(result.data,result.etag),true);
+});
+
+test('delta removes only explicit view keys and does not touch unrelated records',()=>{
+  const base=deltaBase(),delta=deltaPayload();
+  delta.mediaUpserts=[];delta.accountUpserts=[];delta.removedMediaKeys=['photo-b','already-absent'];
+  const result=applyDelta(base,delta);
+  assert.deepEqual(result.data.items.map(item=>item.key),['photo-a']);
+  assert.equal(base.items.length,2);
+});
+
+test('delta rejects wrong revision, absent proof, malformed data and ambiguous ordering',()=>{
+  const base=deltaBase();
+  for(const bad of [
+    {...deltaPayload(),baseRevision:'stale'},
+    {...deltaPayload(),snapshotProof:certificateA},
+    {...deltaPayload(),kind:'other'},
+    {...deltaPayload(),removedMediaKeys:['photo-c']},
+    {...deltaPayload(),mediaUpserts:[{...deltaPayload().mediaUpserts[0],folderKey:'missing-folder'}]},
+    {...deltaPayload(),mediaUpserts:[{...deltaPayload().mediaUpserts[0],uploadedAt:base.items[0].uploadedAt}]},
+    {...deltaPayload(),accountUpserts:[{...deltaPayload().accountUpserts[0],email:'other@example.invalid'}]},
+    {...deltaPayload(),accountUpserts:[{...deltaPayload().accountUpserts[0],refreshToken:'not-a-real-secret'}]},
+    {...deltaPayload(),removedMediaKeys:Array.from({length:129},(_,i)=>String(i))},
+  ]) assert.equal(applyDelta(base,bad),null);
+  assert.equal(applyCertifiedCatalogDelta(base,goodEtag,null,deltaPayload(),'"hn-catalog-revision-b"'),null);
+  assert.equal(applyCertifiedCatalogDelta(base,goodEtag,certificateA,deltaPayload(),'"other"'),null);
+  assert.equal(applyDelta(goodCatalog(),deltaPayload()),null);
+});
+
+test('same-date update keeps existing tie order; moving into a tie requires full snapshot',()=>{
+  const base=deltaBase();
+  base.items[1].uploadedAt=base.items[0].uploadedAt;
+  const delta=deltaPayload();
+  delta.mediaUpserts=[{...base.items[1],name:'updated'}];
+  const result=applyDelta(base,delta);
+  assert.deepEqual(result.data.items.map(item=>item.key),['photo-b','photo-a']);
+  delta.mediaUpserts=[{...deltaPayload().mediaUpserts[0],uploadedAt:base.items[0].uploadedAt}];
+  assert.equal(applyDelta(base,delta),null);
+});
