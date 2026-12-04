@@ -9,7 +9,9 @@ const offline = readFileSync(new URL('../src/features/offline/engine.ts', import
 test('partial sync is never marked completed', () => assert.match(offline, /const completed = !outOfSpace && !signal\.aborted && errors === 0;/));
 test('catalog read guards remain present', () => {
  assert.match(main, /readVersion === privateDataReadVersionRef\.current/);
- assert.equal(((main + drive).match(/privateDataReadVersionRef\.current \+= 1/g) ?? []).length, 8, 'catalog revision guards remain shared across App and the one Drive coordinator');
+ assert.equal(((main + drive).match(/privateDataReadVersionRef\.current \+= 1/g) ?? []).length, 9, 'catalog revision guards remain shared across App and the one Drive coordinator');
+ const denial = main.slice(main.indexOf('useOnlineSessionVerification(auth?.authenticated'),main.indexOf('const {',main.indexOf('useOnlineSessionVerification(auth?.authenticated')));
+ assert.match(denial,/privateDataReadVersionRef\.current \+= 1;\s*liveCatalogRef\.current = null; catalogProofRef\.current = null;/, 'session denial invalidates pending reads and volatile certificate before clearing catalog');
 });
 test('visibility coalescing is limited to duplicate resume events', () => {
  assert.match(main, /useNativeUploadStatus\(setNativeUploadStatus, nativeUploadProgressRef, loadPrivateData\)/);
