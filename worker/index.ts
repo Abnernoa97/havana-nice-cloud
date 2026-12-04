@@ -22,6 +22,7 @@ import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjecti
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
 import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity } from './catalog-views';
+import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 
 interface StoredGoogleAccount {
   id: string;
@@ -154,6 +155,12 @@ function remoteMediaIndexKey(accountId: string, remoteId: string) {
 
 export class GoogleAccountStore extends DurableObject<Env> {
   private readonly driveRunCache = new DriveRunSnapshotCache<FolderRecord, MediaRecord>();
+  private readonly legacyMediaAbsence = new LegacyMediaAbsenceCache();
+
+  private async withLegacyMediaMutation<T>(write: () => Promise<T>): Promise<T> {
+    const end = this.legacyMediaAbsence.beginUnindexedWrite();
+    try { return await write(); } finally { end(); }
+  }
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -314,6 +321,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const writes = projectMediaRegistrationWrites(
       record, MEDIA_PREFIX, remoteMediaIndexKey(record.accountId, record.remoteId),
     );
+    this.legacyMediaAbsence.noteIndexedWrite(record.accountId, record.remoteId);
     await this.ctx.storage.put(writes);
     await this.catalogChanged();
   }
@@ -331,9 +339,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
     // Drime has no legacy records. A new remote ID never scans Google's entire catalog.
     if (isDrimeCatalogAccount(accountId)) return null;
 
+    // A stale index always uses the original compatibility path.
+    if (!indexedMediaKey && this.legacyMediaAbsence.definitelyAbsent(accountId, remoteId)) return null;
+
     // Compatibility path for records created before the remote-id index existed.
     // The original scan order, first match and index backfill are preserved.
+    const generation = this.legacyMediaAbsence.generation;
     const entries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
+    this.legacyMediaAbsence.rememberCompleteScan(generation, entries.values() as Iterable<MediaRecord>);
     const legacy = findLegacyMediaByRemoteId(
       entries.values() as Iterable<MediaRecord>, accountId, remoteId,
     );
@@ -632,7 +645,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
     // Durable Object bulk put accepts at most 128 entries. A large group
     // of orphaned album records must never make the entire catalog return 500.
     for (let index = 0; index < repairEntries.length; index += 100) {
-      await this.ctx.storage.put(Object.fromEntries(repairEntries.slice(index, index + 100)));
+      await this.withLegacyMediaMutation(async () => {
+        await this.ctx.storage.put(Object.fromEntries(repairEntries.slice(index, index + 100)));
+      });
     }
     if (repairEntries.length) {
       this.driveRunCache.clear();
@@ -981,7 +996,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   async updateMedia(record: MediaRecord): Promise<void> {
     this.driveRunCache.clear();
-    await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
+    await this.withLegacyMediaMutation(async () => {
+      await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
+    });
     await this.catalogChanged();
   }
 
@@ -1028,7 +1045,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
       const updated = projectTrashedMediaRecord(record, trashedAt, clearFolderOnRestore);
 
-      await this.ctx.storage.put(storageKey, updated);
+      await this.withLegacyMediaMutation(async () => {
+        await this.ctx.storage.put(storageKey, updated);
+      });
       trashed.push(updated);
     }
 
@@ -1057,7 +1076,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
       const updated = projectMovedMediaRecord(record, folderKey);
 
-      await this.ctx.storage.put(storageKey, updated);
+      await this.withLegacyMediaMutation(async () => {
+        await this.ctx.storage.put(storageKey, updated);
+      });
       moved.push(updated);
     }
 
@@ -1202,7 +1223,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
     const wroteEntries = Object.keys(pendingWrites).length > 0;
     try {
-      if (wroteEntries) await this.ctx.storage.put(pendingWrites);
+      if (wroteEntries) await this.withLegacyMediaMutation(async () => {
+        await this.ctx.storage.put(pendingWrites);
+      });
       // Keep ETag correct for actual per-page catalog changes. A no-op page
       // no longer invalidates the whole gallery on both phones.
       if (wroteRoot || wroteEntries) await this.catalogChanged();

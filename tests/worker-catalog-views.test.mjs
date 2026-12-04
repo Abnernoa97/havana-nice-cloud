@@ -365,3 +365,74 @@ test('provider identities preserve Google indexes and isolate Drime accounts wit
   assert.ok(route.indexOf('if (isDrimeCatalogAccount(accountId)) return null;')>=0);
   assert.ok(route.indexOf('if (isDrimeCatalogAccount(accountId)) return null;')<route.indexOf('this.ctx.storage.list('));
 });
+
+
+const absenceSource=read('worker/legacy-media-lookup.ts');
+const { LegacyMediaAbsenceCache } = await import('data:text/javascript;base64,'+
+ Buffer.from(stripTypeScriptTypes(absenceSource,{mode:'strip'})).toString('base64'));
+
+test('complete scan handles 100 new identities without repeating the legacy scan',()=>{
+ const c=new LegacyMediaAbsenceCache();
+ const rows=Array.from({length:10000},(_,i)=>({accountId:'A',remoteId:'old-'+i}));
+ assert.equal(c.definitelyAbsent('A','new-0',0),false);
+ c.rememberCompleteScan(c.generation,rows,0);
+ for(let i=0;i<100;i++){
+   assert.equal(c.definitelyAbsent('A','new-'+i,1000+i),true);
+   c.noteIndexedWrite('A','new-'+i);
+   assert.equal(c.definitelyAbsent('A','new-'+i,1000+i),false);
+ }
+ assert.equal(c.definitelyAbsent('A','old-9999',2000),false);
+ assert.equal(c.definitelyAbsent('B','old-9999',2000),true);
+ assert.equal(c.definitelyAbsent('A','new-101',120000),false);
+});
+
+test('identity tuples remain exact and include trashed legacy entries',()=>{
+ const c=new LegacyMediaAbsenceCache();
+ c.rememberCompleteScan(c.generation,[{accountId:'a:b',remoteId:'c',trashedAt:'yesterday'},{accountId:'A',remoteId:'X'}],0);
+ assert.equal(c.definitelyAbsent('a:b','c',1),false);
+ assert.equal(c.definitelyAbsent('a','b:c',1),true);
+ assert.equal(c.definitelyAbsent('A','x',1),true);
+});
+
+test('overlapping unindexed writes reject old or incomplete absence proofs',()=>{
+ const c=new LegacyMediaAbsenceCache(), initial=c.generation;
+ c.rememberCompleteScan(initial,[],0);
+ assert.equal(c.definitelyAbsent('A','new',1),true);
+ const endA=c.beginUnindexedWrite(),endB=c.beginUnindexedWrite();
+ c.rememberCompleteScan(initial,[],2);
+ c.rememberCompleteScan(c.generation,[],2);
+ assert.equal(c.definitelyAbsent('A','new',3),false);
+ endA();endA();
+ c.rememberCompleteScan(c.generation,[],4);
+ assert.equal(c.definitelyAbsent('A','new',5),false);
+ const beforeEnd=c.generation;endB();
+ c.rememberCompleteScan(beforeEnd,[],6);
+ assert.equal(c.definitelyAbsent('A','new',7),false);
+ c.rememberCompleteScan(c.generation,[{accountId:'A',remoteId:'new'}],8);
+ assert.equal(c.definitelyAbsent('A','new',9),false);
+ assert.equal(c.definitelyAbsent('A','other',9),true);
+});
+
+test('indexed writes invalidate in-flight scans; malformed or oversized scans fail closed',()=>{
+ const c=new LegacyMediaAbsenceCache(),initial=c.generation;
+ c.noteIndexedWrite('A','new');c.rememberCompleteScan(initial,[],0);
+ assert.equal(c.definitelyAbsent('A','new',1),false);
+ c.rememberCompleteScan(c.generation,[{accountId:'A'}],1);
+ assert.equal(c.definitelyAbsent('A','other',2),false);
+ c.rememberCompleteScan(c.generation,Array.from({length:50001},(_,i)=>({accountId:'A',remoteId:String(i)})),2);
+ assert.equal(c.definitelyAbsent('A','other',3),false);
+ c.rememberCompleteScan(c.generation,[{accountId:'A',remoteId:'x'.repeat(2000001)}],3);
+ assert.equal(c.definitelyAbsent('A','other',4),false);
+});
+
+test('only absent persistent indexes use the accelerator and unindexed writes remain guarded',()=>{
+ const worker=read('worker/index.ts');
+ const route=worker.slice(worker.indexOf('  async getMediaByRemoteId('),worker.indexOf('  async registerMediaIdempotent('));
+ assert.ok(route.indexOf('await this.ctx.storage.get<string>(indexKey)')<route.indexOf('definitelyAbsent'));
+ assert.match(route,/if \(!indexedMediaKey && this.legacyMediaAbsence.definitelyAbsent\(accountId, remoteId\)\) return null/);
+ assert.ok(route.indexOf('if (isDrimeCatalogAccount(accountId)) return null')<route.indexOf('definitelyAbsent'));
+ assert.match(route,/rememberCompleteScan\(generation, entries.values\(\) as Iterable<MediaRecord>\)/);
+ assert.match(worker,/noteIndexedWrite\(record.accountId, record.remoteId\);\s+await this.ctx.storage.put\(writes\)/);
+ assert.equal((worker.match(/await this.withLegacyMediaMutation\(async \(\) => \{/g)||[]).length,5);
+ assert.match(worker,/try \{ return await write\(\); \} finally \{ end\(\); \}/);
+});
