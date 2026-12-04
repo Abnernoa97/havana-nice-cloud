@@ -1,0 +1,57 @@
+/** Volatile, bounded journal of committed catalog changes. Nothing is written
+ * to SQLite beyond the existing records and revision. Unknown revisions,
+ * eviction, expiry, oversize changes or out-of-order commits force a full read.
+ * This is a change-key plan, not a verified catalog snapshot.
+ */
+interface CatalogChangeKeys {
+  media: readonly string[];
+  accounts: readonly string[];
+}
+interface CatalogTransition extends CatalogChangeKeys {
+  from: string;
+  to: string;
+  at: number;
+}
+const MAX_TRANSITIONS = 128;
+const MAX_KEYS = 128;
+const MAX_KEY_UNITS = 65_536;
+const MAX_AGE_MS = 5 * 60_000;
+
+export class CatalogRevisionJournal {
+  private edges: CatalogTransition[] = [];
+
+  record(from: string, to: string, change: CatalogChangeKeys, now = Date.now()): void {
+    const media = [...new Set(change.media)];
+    const accounts = [...new Set(change.accounts)];
+    const keys = [...media, ...accounts];
+    if (!from || !to || from === to || from.length > 128 || to.length > 128 ||
+        !keys.length || keys.length > MAX_KEYS ||
+        keys.some(key => !key || key.length > 1024) ||
+        keys.reduce((sum,key) => sum + key.length, 0) > MAX_KEY_UNITS) {
+      this.edges = [];
+      return;
+    }
+    const last = this.edges[this.edges.length - 1];
+    if (last && (last.to !== from || now < last.at)) this.edges = [];
+    this.edges.push({ from, to, at: now, media, accounts });
+    this.edges = this.edges.filter(edge => now - edge.at < MAX_AGE_MS).slice(-MAX_TRANSITIONS);
+  }
+
+  collect(from: string, to: string, now = Date.now()): { media: string[]; accounts: string[] } | null {
+    if (!from || !to || from === to) return null;
+    const start = this.edges.findIndex(edge => edge.from === from);
+    if (start < 0) return null;
+    let cursor = from;
+    const media = new Set<string>(), accounts = new Set<string>();
+    for (const edge of this.edges.slice(start)) {
+      if (edge.from !== cursor || now < edge.at || now - edge.at >= MAX_AGE_MS) return null;
+      for (const key of edge.media) media.add(key);
+      for (const key of edge.accounts) accounts.add(key);
+      const keys = [...media, ...accounts];
+      if (keys.length > MAX_KEYS || keys.reduce((sum,key) => sum + key.length, 0) > MAX_KEY_UNITS) return null;
+      cursor = edge.to;
+      if (cursor === to) return { media: [...media], accounts: [...accounts] };
+    }
+    return null;
+  }
+}

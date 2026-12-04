@@ -25,10 +25,12 @@ test('quota refresh changes catalog revision only when account quota changes', (
   assert(commitStart>0&&commitEnd>commitStart);
   assert(commit.includes('this.ctx.storage.transaction(async tx =>'));
   assert(commit.includes('mergeGoogleQuotaObservation(records.get(key), account, next)'));
-  assert(commit.includes('if (!Object.keys(writes).length) return false;'));
+  assert(commit.includes('if (!Object.keys(writes).length) return null;'));
   assert(commit.includes('await tx.put(writes);'));
   assert.equal((commit.match(/await tx.put\(CATALOG_REVISION_KEY,/g)||[]).length,1);
-  assert(commit.includes('if (changed) this.notifyCatalogChanged();'));
+  assert(commit.includes('if (changed) {'));
+  assert(commit.includes('this.catalogRevisionJournal.record(changed.from, changed.to, { media: [], accounts: changed.accounts });'));
+  assert(commit.includes('this.notifyCatalogChanged();'));
   assert(!refresh.includes('await store.updateMedia('), 'refresh must not mutate media');
   // Current contract is the header-aware helper, replacing a historical
   // direct string comparison; separate conditional-header tests cover it.

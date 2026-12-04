@@ -339,8 +339,10 @@ test('Durable Object still owns media registration and deletion I/O, indexes and
   assert.match(register,/this\.driveRunCache\.clear\(\)/);
   assert.match(register,/projectMediaRegistrationWrites\(/);
   assert.match(register,/remoteMediaIndexKey\(record\.accountId, record\.remoteId\)/);
-  assert.match(register,/await this\.ctx\.storage\.put\(writes\)/);
-  assert.match(register,/await this\.catalogChanged\(\)/);
+  assert.match(register,/this\.ctx\.storage\.transaction\(async tx =>/);
+  assert.match(register,/await tx\.put\(writes\);\s+await tx\.put\(CATALOG_REVISION_KEY, to\)/);
+  assert.match(register,/this\.catalogRevisionJournal\.record\(transition\.from, transition\.to, \{ media: \[record.key\], accounts: \[\] \}\)/);
+  assert.match(register,/this\.notifyCatalogChanged\(\)/);
   assert.match(remove,/const record = await this\.ctx\.storage\.get<MediaRecord>\(storageKey\)/);
   assert.match(remove,/projectMediaIndexedDeleteKeys\(/);
   assert.match(remove,/await this\.ctx\.storage\.delete\(keys\)/);
@@ -432,7 +434,7 @@ test('only absent persistent indexes use the accelerator and unindexed writes re
  assert.match(route,/if \(!indexedMediaKey && this.legacyMediaAbsence.definitelyAbsent\(accountId, remoteId\)\) return null/);
  assert.ok(route.indexOf('if (isDrimeCatalogAccount(accountId)) return null')<route.indexOf('definitelyAbsent'));
  assert.match(route,/rememberCompleteScan\(generation, entries.values\(\) as Iterable<MediaRecord>\)/);
- assert.match(worker,/noteIndexedWrite\(record.accountId, record.remoteId\);\s+await this.ctx.storage.put\(writes\)/);
+ assert.match(worker,/noteIndexedWrite\(record.accountId, record.remoteId\);[\s\S]*?const transition = await this\.ctx\.storage\.transaction\(async tx =>/);
  assert.equal((worker.match(/await this.withLegacyMediaMutation\(async \(\) => \{/g)||[]).length,5);
  assert.match(worker,/try \{ return await write\(\); \} finally \{ end\(\); \}/);
 });

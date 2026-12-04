@@ -188,3 +188,61 @@ test('coalescing preserves 304 fast path and final revision attestation',()=>{
  assert.match(flow,/bootstrap_catalog_changed_during_read/);
  assert.doesNotMatch(coalescerSource,/\.storage\.|fetch\(|localStorage|indexedDB/);
 });
+
+
+const journalSource=read('worker/catalog-revision-journal.ts');
+const {CatalogRevisionJournal}=await import('data:text/javascript;base64,'+
+ Buffer.from(stripTypeScriptTypes(journalSource,{mode:'strip'})).toString('base64'));
+
+test('catalog revision journal folds repeated keys across committed registrations and quota revisions',()=>{
+ const j=new CatalogRevisionJournal();
+ j.record('r0','r1',{media:['one'],accounts:[]},1);
+ j.record('r1','r2',{media:['one','two'],accounts:[]},2);
+ j.record('r2','r3',{media:[],accounts:['account-a']},3);
+ assert.deepEqual(j.collect('r0','r3',4),{media:['one','two'],accounts:['account-a']});
+ assert.deepEqual(j.collect('r1','r2',4),{media:['one','two'],accounts:[]});
+ assert.equal(j.collect('r0','untracked',4),null);
+ assert.equal(j.collect('r3','r3',4),null);
+});
+
+test('unknown mutations, out-of-order commits and eviction never synthesize a complete chain',()=>{
+ const j=new CatalogRevisionJournal();
+ j.record('a','b',{media:['a'],accounts:[]},0);
+ j.record('untracked-folder-revision','c',{media:['b'],accounts:[]},1);
+ assert.equal(j.collect('a','c',2),null);
+ assert.deepEqual(j.collect('untracked-folder-revision','c',2),{media:['b'],accounts:[]});
+ j.record('older','a',{media:['old'],accounts:[]},3);
+ assert.equal(j.collect('untracked-folder-revision','c',4),null);
+ assert.equal(new CatalogRevisionJournal().collect('a','c',4),null);
+});
+
+test('revision chains expire and fail closed when history or key budgets are exceeded',()=>{
+ const j=new CatalogRevisionJournal();
+ j.record('a','b',{media:['one'],accounts:[]},1);
+ assert.equal(j.collect('a','b',300001),null);
+ j.record('b','c',{media:Array.from({length:129},(_,i)=>String(i)),accounts:[]},300002);
+ assert.equal(j.collect('b','c',300003),null);
+ const k=new CatalogRevisionJournal();
+ for(let i=0;i<129;i++)k.record(String(i),String(i+1),{media:['same'],accounts:[]},i);
+ assert.equal(k.collect('0','129',129),null);
+ assert.deepEqual(k.collect('1','129',129),{media:['same'],accounts:[]});
+ const m=new CatalogRevisionJournal();
+ m.record('a','b',{media:Array.from({length:100},(_,i)=>'a'+i),accounts:[]},0);
+ m.record('b','c',{media:Array.from({length:30},(_,i)=>'b'+i),accounts:[]},1);
+ assert.equal(m.collect('a','c',2),null);
+});
+
+test('registration and changed quota revisions are atomic; journal is not a public read endpoint',()=>{
+ const w=read('worker/index.ts');
+ const register=w.slice(w.indexOf('  async registerMedia('),w.indexOf('  /** Internal maintenance RPC only.'));
+ const quota=w.slice(w.indexOf('  async applyGoogleQuotaObservations('),w.indexOf('  async listGoogleAccounts('));
+ for(const s of [register,quota]){
+   assert.match(s,/const from = await tx.get<string>\(CATALOG_REVISION_KEY\) \?\? 'legacy'/);
+   assert.match(s,/await tx.put\(writes\);\s+await tx.put\(CATALOG_REVISION_KEY, to\)/);
+   assert.ok(s.indexOf('await tx.put(CATALOG_REVISION_KEY, to)')<s.indexOf('this.catalogRevisionJournal.record('));
+   assert.ok(s.indexOf('this.catalogRevisionJournal.record(')<s.indexOf('this.notifyCatalogChanged()'));
+ }
+ assert.equal((w.match(/this\.catalogRevisionJournal\.record\(/g)||[]).length,2);
+ assert.doesNotMatch(w,/this\.catalogRevisionJournal\.collect\(/);
+ assert.doesNotMatch(journalSource,/\.storage\.|fetch\(|localStorage|indexedDB/);
+});

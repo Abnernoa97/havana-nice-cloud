@@ -24,6 +24,7 @@ import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGro
 import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity, classifyGoogleRemoteIndex, classifyNewGoogleImportIndex, planGoogleIndexBackfill, type GoogleIndexBackfillCandidate } from './catalog-views';
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer } from './catalog-read-coalescer';
+import { CatalogRevisionJournal } from './catalog-revision-journal';
 
 interface StoredGoogleAccount {
   id: string;
@@ -159,6 +160,7 @@ function remoteMediaIndexKey(accountId: string, remoteId: string) {
 export class GoogleAccountStore extends DurableObject<Env> {
   private readonly driveRunCache = new DriveRunSnapshotCache<FolderRecord, MediaRecord>();
   private readonly legacyMediaAbsence = new LegacyMediaAbsenceCache();
+  private readonly catalogRevisionJournal = new CatalogRevisionJournal();
   private googleIndexBackfill: {
     token: string; revision: string; generation: number; expiresAt: number;
     candidates: GoogleIndexBackfillCandidate[]; offset: number;
@@ -259,12 +261,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
         const merged = mergeGoogleQuotaObservation(records.get(key), account, next);
         if (merged) writes[key] = merged;
       }
-      if (!Object.keys(writes).length) return false;
+      if (!Object.keys(writes).length) return null;
+      const from = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
+      const to = crypto.randomUUID();
       await tx.put(writes);
-      await tx.put(CATALOG_REVISION_KEY, crypto.randomUUID());
-      return true;
+      await tx.put(CATALOG_REVISION_KEY, to);
+      return { from, to, accounts: Object.keys(writes).map(key => key.slice(ACCOUNT_PREFIX.length)) };
     });
-    if (changed) this.notifyCatalogChanged();
+    if (changed) {
+      this.catalogRevisionJournal.record(changed.from, changed.to, { media: [], accounts: changed.accounts });
+      this.notifyCatalogChanged();
+    }
   }
 
   async listGoogleAccounts(): Promise<PublicGoogleAccount[]> {
@@ -373,8 +380,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
       record, MEDIA_PREFIX, remoteMediaIndexKey(record.accountId, record.remoteId),
     );
     this.legacyMediaAbsence.noteIndexedWrite(record.accountId, record.remoteId);
-    await this.ctx.storage.put(writes);
-    await this.catalogChanged();
+    // Commit the metadata, index and revision atomically. A volatile change
+    // key is recorded only after that transaction successfully commits.
+    const transition = await this.ctx.storage.transaction(async tx => {
+      const from = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
+      const to = crypto.randomUUID();
+      await tx.put(writes);
+      await tx.put(CATALOG_REVISION_KEY, to);
+      return { from, to };
+    });
+    this.catalogRevisionJournal.record(transition.from, transition.to, { media: [record.key], accounts: [] });
+    this.notifyCatalogChanged();
   }
 
   /** Internal maintenance RPC only. Prepare one bounded complete snapshot;
