@@ -10,3 +10,31 @@ export function googleQuotaChanged(
   return previous.quotaLimit !== next.quotaLimit ||
     previous.quotaUsage !== next.quotaUsage;
 }
+
+
+export interface GoogleQuotaValues {
+  quotaLimit: number | null;
+  quotaUsage: number | null;
+}
+interface GoogleQuotaObservation extends GoogleQuotaValues {
+  id: string;
+  email: string;
+  refreshToken: string;
+  connectedAt: string;
+  lastOAuthAuthorizationAt?: string | null;
+}
+
+/** An external quota response cannot restore stale credentials, overwrite
+ * a newer quota observation, or revert unrelated sync/account metadata.
+ */
+export function mergeGoogleQuotaObservation<T extends GoogleQuotaObservation>(
+  current: T | undefined,
+  observed: GoogleQuotaObservation,
+  next: GoogleQuotaValues,
+): T | null {
+  if (!current || current.id !== observed.id || current.email !== observed.email ||
+      current.refreshToken !== observed.refreshToken || current.connectedAt !== observed.connectedAt ||
+      current.lastOAuthAuthorizationAt !== observed.lastOAuthAuthorizationAt ||
+      googleQuotaChanged(current, observed) || !googleQuotaChanged(current, next)) return null;
+  return { ...current, ...next };
+}

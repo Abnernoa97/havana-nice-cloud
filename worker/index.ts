@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX, AUDIO_UPLOAD_CLEANUP_INTERVAL_MS, MAX_AUDIO_UPLOAD_BYTES, AUDIO_CHUNK_BYTES, isExpiredIncompleteAudioUpload, isAllowedAudioUpload, audioMimeType, matchesAudioUploadRoute, type AudioRecord } from './audio-upload-policy';
 import { AUDIO_FOLDER_PREFIX, audioFolderNameIndexKey, audioFolderSubtreeKeys, normalizeAudioFolderName, type AudioFolderRecord } from './audio-folder-policy';
 import { readCloudflareUsage } from './cloudflare-usage';
-import { googleQuotaChanged } from './account-quota';
+import { googleQuotaChanged, mergeGoogleQuotaObservation, type GoogleQuotaValues } from './account-quota';
 import { projectPublicGoogleAccounts, projectSortedStoredGoogleAccounts } from './account-views';
 import { DriveRunSnapshotCache } from './drive-run-cache';
 import { isMediaCatalogQuotaFailure, mediaCatalogRetryAfterSeconds, preferredMediaContentType, preferredMediaAcceptRanges, mediaAttachmentDisposition, projectedDriveMediaResponseHeaders, preferredDrivePreviewUrl, drivePreviewQuality, isImagePreviewContentType, privateMediaPreviewHeaders } from './media-delivery-projections';
@@ -237,6 +237,34 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async upsertGoogleAccount(account: StoredGoogleAccount): Promise<void> {
     await this.ctx.storage.put(`${ACCOUNT_PREFIX}${account.id}`, account);
     await this.catalogChanged();
+  }
+
+  async getStoredGoogleAccountsByIds(ids: string[]): Promise<StoredGoogleAccount[]> {
+    const keys = [...new Set(ids)].map(id => ACCOUNT_PREFIX + id);
+    if (!keys.length) return [];
+    const entries = await this.ctx.storage.get<StoredGoogleAccount>(keys);
+    return projectSortedStoredGoogleAccounts(entries.values());
+  }
+
+  // Commit a batch of changed observations with a single catalog revision.
+  // Re-read current accounts inside the transaction, preserving OAuth/sync edits.
+  async applyGoogleQuotaObservations(observations: Array<{ account: StoredGoogleAccount; next: GoogleQuotaValues }>): Promise<void> {
+    if (!observations.length) return;
+    const changed = await this.ctx.storage.transaction(async tx => {
+      const keys = [...new Set(observations.map(entry => ACCOUNT_PREFIX + entry.account.id))];
+      const records = await tx.get<StoredGoogleAccount>(keys);
+      const writes: Record<string, StoredGoogleAccount | string> = {};
+      for (const { account, next } of observations) {
+        const key = ACCOUNT_PREFIX + account.id;
+        const merged = mergeGoogleQuotaObservation(records.get(key), account, next);
+        if (merged) writes[key] = merged;
+      }
+      if (!Object.keys(writes).length) return false;
+      await tx.put(writes);
+      await tx.put(CATALOG_REVISION_KEY, crypto.randomUUID());
+      return true;
+    });
+    if (changed) this.notifyCatalogChanged();
   }
 
   async listGoogleAccounts(): Promise<PublicGoogleAccount[]> {
@@ -3692,12 +3720,21 @@ export default {
     }
 
         if (url.pathname === '/api/google/accounts/refresh' && request.method === 'POST') {
-      const body = await request.json().catch(() => null) as { id?: string } | null;
+      const body = await request.json().catch(() => null) as { id?: string; ids?: unknown } | null;
       const store = googleStore(env);
-      const accounts = await store.listStoredGoogleAccounts();
-      const targets = body?.id
-        ? accounts.filter((account) => account.id === body.id)
-        : accounts;
+      let ids: string[] | null = null;
+      if (body?.ids !== undefined) {
+        if (!Array.isArray(body.ids) || !body.ids.length || body.ids.length > 64 ||
+            body.ids.some(id => typeof id !== 'string' || !id || id.length > 256) ||
+            body.id !== undefined) return json({ error: 'invalid_quota_targets' }, { status: 400 });
+        ids = [...new Set(body.ids as string[])];
+      } else if (body?.id) {
+        if (typeof body.id !== 'string' || body.id.length > 256) return json({ error: 'invalid_quota_targets' }, { status: 400 });
+        ids = [body.id];
+      }
+      // Targeted native requests no longer enumerate all stored credentials.
+      const targets = ids ? await store.getStoredGoogleAccountsByIds(ids) : await store.listStoredGoogleAccounts();
+      const observations: Array<{ account: StoredGoogleAccount; next: GoogleQuotaValues }> = [];
 
       for (const account of targets) {
         try {
@@ -3714,13 +3751,22 @@ export default {
           // Durable Object put would increment catalog revision, causing every
           // phone's next ETag check to download and scan the complete library.
           if (googleQuotaChanged(account, nextQuota)) {
-            await store.upsertGoogleAccount({ ...account, ...nextQuota });
+            observations.push({ account, next: nextQuota });
           }
         } catch (error) {
           console.error('Google quota refresh failed', account.email, error);
         }
       }
 
+      // A full refresh can include more than 64 accounts; bound each storage batch.
+      // In normal use all changed accounts share exactly one revision.
+      for (let offset = 0; offset < observations.length; offset += 64) {
+        try {
+          await store.applyGoogleQuotaObservations(observations.slice(offset, offset + 64));
+        } catch (error) {
+          console.error('Google quota observation commit failed', error);
+        }
+      }
       return json({
         accounts: await store.listGoogleAccounts(),
       });

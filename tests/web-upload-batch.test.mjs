@@ -206,3 +206,53 @@ test('seven-file batch keeps lock until every worker settles and isolates a pend
  assert.equal(state.records.length,6);assert.deepEqual(state.uploading,[true,false]);assert.equal(state.catalogLoads,1);
  assert.match(state.messages.at(-1),/6 de 7 archivos subidos · 1 sin confirmar · Drime: 6 · Google Drive: 0/);
 });
+
+
+test('multiple confirmed Google files share one targeted quota refresh after the batch',async()=>{
+ const calls=[];const {state,context:ctx}=context(calls);
+ let sequence=0,completed=0;
+ await withNetwork(async(url,opts)=>{
+   calls.push({url,opts});
+   if(url==='/api/google/upload/session'){
+     const n=++sequence;
+     return respond({uploadKey:'k'+n,chunkSize:MIB,account:{id:n%2?'acct-a':'acct-b',email:'x'}});
+   }
+   if(url==='/api/google/upload/chunk'){
+     const k=opts.headers['x-upload-key'];completed++;
+     return respond({complete:true,file:{id:'remote-'+k},item:{key:k}});
+   }
+   if(url==='/api/google/accounts/refresh'){
+     assert.equal(completed,6);
+     assert.deepEqual(new Set(JSON.parse(opts.body).ids),new Set(['acct-a','acct-b']));
+     return respond({accounts:[]});
+   }
+   throw Error('unexpected endpoint '+url);
+ },async()=>runWebUploadBatch(Array.from({length:6},(_,i)=>makeFile(i+'.jpg',20)),ctx));
+ assert.equal(calls.filter(x=>x.url==='/api/google/accounts/refresh').length,1);
+ assert.equal(state.records.length,6);
+ assert.equal(state.catalogLoads,1);
+});
+
+test('partial mixed-provider batch refreshes confirmed Google only, after all workers settle',async()=>{
+ const calls=[];const {state,context:ctx}=context(calls);
+ let alternatives=0;
+ ctx.tryAlternativeUpload=async file=>{
+   alternatives++;
+   if(file.name==='drime.jpg')return {key:'drime',storageProvider:'drime'};
+   if(file.name==='failed.jpg')throw Error('not confirmed');
+   return null;
+ };
+ await withNetwork(async(url,opts)=>{
+   calls.push({url,opts});
+   if(url==='/api/google/upload/session')return respond({uploadKey:'google',chunkSize:MIB,account:{id:'acct',email:'x'}});
+   if(url==='/api/google/upload/chunk')return respond({complete:true,file:{id:'remote'},item:{key:'google'}});
+   if(url==='/api/google/accounts/refresh'){
+     assert.equal(alternatives,4);
+     assert.deepEqual(JSON.parse(opts.body),{id:'acct'});
+     return respond({accounts:[]});
+   }
+   throw Error('unexpected '+url);
+ },async()=>runWebUploadBatch(['one.jpg','two.jpg','drime.jpg','failed.jpg'].map(n=>makeFile(n,20)),ctx));
+ assert.equal(calls.filter(x=>x.url==='/api/google/accounts/refresh').length,1);
+ assert.match(state.messages.at(-1),/3 de 4 archivos subidos/);
+});

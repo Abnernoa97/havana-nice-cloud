@@ -36,6 +36,7 @@ export async function runWebUploadBatch(files: File[], {
     let completed = 0;
     let drimeCompleted = 0;
     const failures = new Map<number,string>();
+    const touchedGoogleAccounts = new Set<string>();
 
     const updateOverallProgress = (index: number, uploadedBytes: number, retrying = false) => {
       const safeBytes = Math.max(0, Math.min(files[index]?.size ?? 0, uploadedBytes));
@@ -242,16 +243,29 @@ export async function runWebUploadBatch(files: File[], {
       progress.set(index, file.size);
       updateOverallProgress(index, file.size);
 
-      void fetch('/api/google/accounts/refresh', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: session.account.id }),
-      }).then(async (response) => {
-        if (!response.ok) return;
-        const data = await response.json() as { accounts: GoogleAccount[] };
-        setGoogleAccounts(data.accounts);
-      }).catch(() => undefined);
+      // Record only confirmed Google files. Drime never enters this set.
+      touchedGoogleAccounts.add(session.account.id);
+    };
+
+    const refreshTouchedGoogleAccounts = async () => {
+      const ids = [...touchedGoogleAccounts];
+      for (let offset = 0; offset < ids.length; offset += 64) {
+        const targets = ids.slice(offset, offset + 64);
+        try {
+          const response = await fetch('/api/google/accounts/refresh', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(targets.length === 1 ? { id: targets[0] } : { ids: targets }),
+          });
+          if (response.ok) {
+            const data = await response.json() as { accounts: GoogleAccount[] };
+            setGoogleAccounts(data.accounts);
+          }
+        } catch {
+          // Quota display is best effort; confirmed upload is never retried.
+        }
+      }
     };
 
     try {
@@ -286,6 +300,8 @@ export async function runWebUploadBatch(files: File[], {
         );
         recordDiagnosticAction('uploadWebDone');
       }
+      // Once per confirmed-account batch, not once per uploaded file.
+      void refreshTouchedGoogleAccounts();
       if(completed>0)void loadPrivateData();
     } catch (error) {
       recordDiagnosticAction('uploadWebError');
