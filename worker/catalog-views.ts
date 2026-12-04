@@ -231,3 +231,22 @@ export function classifyGoogleRemoteIndex(
   return candidate.key === indexedKey && candidate.accountId === record.accountId &&
     candidate.remoteId === record.remoteId && validMediaProviderIdentity(candidate) ? 'conflict' : 'stale';
 }
+
+
+/** Only fresh Google imports may claim an absent pointer. Preserve a stale or
+ * foreign historical pointer for explicit audit/repair. A live matching
+ * pointer signals a concurrent import/registration and requires a fresh page.
+ */
+export function classifyNewGoogleImportIndex(
+  record: { key: string; accountId: string; remoteId: string },
+  pointer: unknown,
+  target: unknown,
+): 'create' | 'preserve' | 'conflict' {
+  if (pointer === undefined) return 'create';
+  if (typeof pointer !== 'string' || !pointer || !target || typeof target !== 'object') return 'preserve';
+  const existing = target as typeof record & { storageProvider?: string };
+  if (typeof existing.accountId !== 'string' || typeof existing.remoteId !== 'string') return 'preserve';
+  if (existing.key === pointer && existing.accountId === record.accountId &&
+      existing.remoteId === record.remoteId && validMediaProviderIdentity(existing)) return 'conflict';
+  return 'preserve';
+}

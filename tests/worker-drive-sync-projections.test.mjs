@@ -311,3 +311,35 @@ test('reconciliation cleanup keeps Durable Object authoritative storage and orde
     'hidden media must be reconciled before stale media');
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 });
+
+
+const indexSource=read('worker/catalog-views.ts');
+const {classifyNewGoogleImportIndex}=await import('data:text/javascript;base64,'+
+ Buffer.from(stripTypeScriptTypes(indexSource,{mode:'strip'})).toString('base64'));
+
+test('fresh import claims only absent Google index; existing live identity rejects stale page',()=>{
+ const record={key:'new',accountId:'google-1',remoteId:'same'};
+ const old={...record,key:'old',trashedAt:'yesterday'};
+ assert.equal(classifyNewGoogleImportIndex(record,undefined,undefined),'create');
+ assert.equal(classifyNewGoogleImportIndex(record,'old',old),'conflict');
+ assert.equal(classifyNewGoogleImportIndex(record,'old',undefined),'preserve');
+ assert.equal(classifyNewGoogleImportIndex(record,'old',{...old,accountId:'other'}),'preserve');
+ assert.equal(classifyNewGoogleImportIndex(record,'old',{...old,remoteId:'other'}),'preserve');
+ assert.equal(classifyNewGoogleImportIndex(record,null,undefined),'preserve');
+ assert.equal(classifyNewGoogleImportIndex(record,'old',{...old,storageProvider:'drime'}),'preserve');
+});
+
+test('new Drive imports and absent pointers are committed together without overwriting historical pointers',()=>{
+ const w=read('worker/index.ts');
+ const sync=w.slice(w.indexOf('  async syncDriveBatch('),w.indexOf('  async finishDriveSync('));
+ assert.equal((sync.match(/newMedia.push\(record\)/g)||[]).length,1);
+ assert.ok(sync.indexOf('projectNewDriveMedia(')<sync.indexOf('newMedia.push(record)'));
+ assert.match(sync,/if \(!newMedia.length\) \{\s+await this.ctx.storage.put\(pendingWrites\)/);
+ assert.match(sync,/await this.ctx.storage.transaction\(async tx => \{/);
+ assert.match(sync,/const indexes = await tx.get<string>\(indexKeys\)/);
+ assert.match(sync,/classifyNewGoogleImportIndex\(record, pointer, target\)/);
+ assert.match(sync,/if \(decision === 'conflict'\) throw new Error\('google_import_index_conflict_retry'\)/);
+ assert.match(sync,/if \(decision === 'create'\)/);
+ assert.match(sync,/await tx.put\(pendingWrites\);\s+if \(Object.keys\(indexWrites\).length\) await tx.put\(indexWrites\)/);
+ assert.match(sync,/this.driveRunCache.clear\(\);\s+throw error/);
+});

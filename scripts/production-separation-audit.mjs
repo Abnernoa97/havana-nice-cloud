@@ -144,7 +144,7 @@ const expected={
   "worker/account-quota.ts": "7acb5def442eb7db454ff6161a4241da151f3856",
   "worker/account-views.ts": "dc2174cec0f5f038a6246b54e8bca442b2bceef7",
   "worker/bootstrap-catalog.ts": "dc848147967ea5f031279831c0997efab0e31a62",
-  "worker/catalog-views.ts": "8eb379a5edf6f4f6b2f9aca0c4c3e6f84152c941",
+  "worker/catalog-views.ts": "7e1fa5511288b2588ce1f03808ca4b14ee509eb6",
   "worker/cloudflare-usage.ts": "012fdf9d33351db4c54b2066270e6547c0b576c7",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/drive-sync-projections.ts": "341e6811438b5b0cf062762038c064e83e3cd122",
@@ -171,7 +171,7 @@ const expected={
 // Durable Drime multipart receipts and bounded read-only legacy probe.
 // Catalog revision push only; existing provider storage remains canonical.
 // Approved native module reorganization and independent Drime admission gate.
-const approvedWorkerBlob='16f8d732318153523f4c4d9e3599a766c1e995bb';
+const approvedWorkerBlob='0c9630ba5b90bd952bc15288f2e7dc83135e1658';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

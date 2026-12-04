@@ -21,7 +21,7 @@ import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from '
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
-import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity, classifyGoogleRemoteIndex } from './catalog-views';
+import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity, classifyGoogleRemoteIndex, classifyNewGoogleImportIndex } from './catalog-views';
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer } from './catalog-read-coalescer';
 
@@ -1215,6 +1215,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     let mediaCount = 0;
     let updatedCount = 0;
     const pendingWrites: Record<string, FolderRecord | MediaRecord | string> = {};
+    const newMedia: MediaRecord[] = [];
 
     for (const file of files) {
       if (!file.id || !file.mimeType) continue;
@@ -1285,13 +1286,50 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
       pendingWrites[`${MEDIA_PREFIX}${record.key}`] = record;
       existingByRemote.set(file.id, record);
+      newMedia.push(record);
       mediaCount += 1;
     }
 
     const wroteEntries = Object.keys(pendingWrites).length > 0;
     try {
       if (wroteEntries) await this.withLegacyMediaMutation(async () => {
-        await this.ctx.storage.put(pendingWrites);
+        if (!newMedia.length) {
+          await this.ctx.storage.put(pendingWrites);
+          return;
+        }
+        // Only genuinely new imports get a new persistent index. Existing
+        // historical pointers are not overwritten or silently reconciled.
+        await this.ctx.storage.transaction(async tx => {
+          const indexKeys = [...new Set(newMedia.map(record =>
+            remoteMediaIndexKey(record.accountId, record.remoteId)))];
+          const indexes = await tx.get<string>(indexKeys);
+          const targets = [...new Set([...indexes.values()]
+            .filter(key => typeof key === 'string' && key)
+            .map(key => MEDIA_PREFIX + key))];
+          const indexedRecords = targets.length
+            ? await tx.get<MediaRecord>(targets) : new Map<string, MediaRecord>();
+          const indexWrites: Record<string, string> = {};
+          for (const record of newMedia) {
+            const indexKey = remoteMediaIndexKey(record.accountId, record.remoteId);
+            if (!validMediaProviderIdentity(record) || isDrimeCatalogAccount(record.accountId)) {
+              throw new Error('invalid_google_import_identity');
+            }
+            const pointer = indexes.get(indexKey);
+            const target = typeof pointer === 'string' ? indexedRecords.get(MEDIA_PREFIX + pointer) : undefined;
+            const decision = classifyNewGoogleImportIndex(record, pointer, target);
+            if (decision === 'conflict') throw new Error('google_import_index_conflict_retry');
+            if (decision === 'create') {
+              if (indexWrites[indexKey] && indexWrites[indexKey] !== record.key) {
+                throw new Error('google_import_index_conflict_retry');
+              }
+              indexWrites[indexKey] = record.key;
+            }
+          }
+          // A 40-file page fits the existing 128-entry bulk-write limit;
+          // keep the two puts in one transaction, including future page sizes.
+          await tx.put(pendingWrites);
+          if (Object.keys(indexWrites).length) await tx.put(indexWrites);
+        });
       });
       // Keep ETag correct for actual per-page catalog changes. A no-op page
       // no longer invalidates the whole gallery on both phones.
