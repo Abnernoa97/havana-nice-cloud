@@ -14,7 +14,7 @@ test('catalog read guards remain present', () => {
  assert.match(denial,/privateDataReadVersionRef\.current \+= 1;\s*liveCatalogRef\.current = null; catalogProofRef\.current = null;/, 'session denial invalidates pending reads and volatile certificate before clearing catalog');
 });
 test('visibility coalescing is limited to duplicate resume events', () => {
- assert.match(main, /useNativeUploadStatus\(setNativeUploadStatus, nativeUploadProgressRef, loadPrivateData\)/);
+ assert.match(main, /useNativeUploadStatus\(setNativeUploadStatus, nativeUploadProgressRef, requestUploadCatalogRefresh\)/);
  assert.match(nativeStatus, /now - lastVisibleCatalogRefreshAt < 2_000/);
  assert.match(nativeStatus, /document\.removeEventListener\('visibilitychange', handleVisibility\)/);
 });

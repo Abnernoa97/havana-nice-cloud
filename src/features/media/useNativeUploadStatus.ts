@@ -24,13 +24,14 @@ export interface NativeUploadStatus {
 /**
  * Single native bridge status observer, used by the existing App coordinator.
  * Keeps its original 1s polling, event handlers, first-poll baseline and
- * catalog refresh during upload, coalesced to avoid scanning the entire
- * catalog for every completed file. Completion still refreshes immediately.
+ * catalog refresh signals during upload. App routes these signals through
+ * the same bounded notification queue as WebSocket events. Completion
+ * requests a final refresh; the shared owner decides when to issue it.
  */
 export default function useNativeUploadStatus(
   setNativeUploadStatus: Dispatch<SetStateAction<NativeUploadStatus | null>>,
   nativeUploadProgressRef: RefObject<{ current: number; completed: boolean } | null>,
-  loadPrivateData: () => Promise<unknown>,
+  requestCatalogRefresh: () => Promise<unknown>,
 ): void {
   // Persist across effect re-subscription so a pending refresh is not lost.
   const catalogRefresh = useRef({ pending: false, lastAt: 0 });
@@ -75,7 +76,7 @@ export default function useNativeUploadStatus(
         if (shouldRefresh) {
           refresh.pending = false;
           refresh.lastAt = now;
-          void loadPrivateData();
+          void requestCatalogRefresh();
         }
       } catch {
         // Native status is best-effort; the web app continues to work without it.
@@ -99,7 +100,7 @@ export default function useNativeUploadStatus(
         const now = Date.now();
         if (now - lastVisibleCatalogRefreshAt < 2_000) return;
         lastVisibleCatalogRefreshAt = now;
-        void loadPrivateData();
+        void requestCatalogRefresh();
       }
     };
 
@@ -111,6 +112,6 @@ export default function useNativeUploadStatus(
       window.removeEventListener('hn-native-upload-status', handleNativeStatus);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [loadPrivateData]);
+  }, [requestCatalogRefresh]);
 
 }

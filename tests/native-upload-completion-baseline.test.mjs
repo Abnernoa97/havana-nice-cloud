@@ -25,8 +25,8 @@ test('repeated completion status does not trigger another catalog load', () => {
 test('incremental completed files keep live updates without one full catalog read per file', () => {
   assert.match(nativeBlock, /const advancedToNextFile = status\.active/);
   const block = nativeBlock.slice(nativeBlock.indexOf('const refresh = catalogRefresh.current;'), nativeBlock.indexOf('      } catch'));
-  assert.ok(block.includes('void loadPrivateData();'));
-  const tick = new Function('catalogRefresh', 'advancedToNextFile', 'batchJustCompleted', 'status', 'Date', 'loadPrivateData', block);
+  assert.ok(block.includes('void requestCatalogRefresh();'));
+  const tick = new Function('catalogRefresh', 'advancedToNextFile', 'batchJustCompleted', 'status', 'Date', 'requestCatalogRefresh', block);
   const ref = { current: { pending: false, lastAt: 0 } };
   let calls = 0;
   const run = (now, advanced, completed, active = true) => tick(ref, advanced, completed, {active}, {now: () => now}, () => { calls++; });
@@ -48,4 +48,78 @@ test('incremental completed files keep live updates without one full catalog rea
 });
 test('only a transition to fresh completion updates upload diagnostics', () => {
   assert.match(nativeBlock, /if \(batchJustCompleted\) \{\s*recordDiagnosticAction/);
+});
+
+
+// Execute the actual App notification scheduler against deterministic time.
+// The fixture counts network starts, not billable SQL rows.
+const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+const schedulerStart=app.indexOf('    const notificationDelay=');
+const schedulerEnd=app.indexOf('    const disconnect=()=>{',schedulerStart);
+assert.ok(schedulerStart>=0&&schedulerEnd>schedulerStart);
+const scheduler=app.slice(schedulerStart,schedulerEnd);
+function harness(owner,clock,loads,visible=()=>true,blocked=()=>false) {
+ let disposed=false;
+ const timers=new Map();
+ let id=0;
+ const window={setTimeout(fn,ms){const key=++id;timers.set(key,{fn,at:clock.now+ms});return key;}};
+ const Date={now:()=>clock.now};
+ const loadPrivateData=()=>{loads.push(clock.now);return Promise.resolve([]);};
+ const liveCatalogRef={current:null};
+ const loadTrashItems=()=>{throw Error('profile closed');};
+ const queue=new Function('owner','window','Date','visible','blocked','loadPrivateData','liveCatalogRef','loadTrashItems',
+  'let refreshTimer=null,disposed=false; const showStorageInfo=false,showTrash=false,trashBusy=false;\n'+scheduler+
+  '\nreturn {queueRefresh};');
+ // Provide cleanup separately through a timer wrapper; tests use the queue
+ // owner across effect replacement, mirroring the actual App cleanup.
+ const api=queue(owner,window,Date,visible,blocked,loadPrivateData,liveCatalogRef,loadTrashItems);
+ const tick=async at=>{
+  clock.now=at;
+  for(const [key,t] of [...timers])if(t.at<=at){timers.delete(key);t.fn();}
+  await Promise.resolve();await Promise.resolve();await Promise.resolve();
+ };
+ return {queue:api.queueRefresh,tick,timers};
+}
+test('native and WebSocket burst shares one automatic network start per 15s, including final signal',async()=>{
+ const owner={request:null,pending:false,busy:false,lastAttempt:0},clock={now:100000},loads=[];
+ const h=harness(owner,clock,loads);
+ // Both native status callbacks and socket messages use the same owner.
+ owner.pending=true;owner.request();
+ for(let i=0;i<100;i++)h.queue();
+ assert.equal(h.timers.size,1);
+ await h.tick(100300);
+ assert.deepEqual(loads,[100300]);
+ for(let second=1;second<15;second++){
+  owner.pending=true;owner.request();h.queue();
+  await h.tick(100300+second*1000);
+ }
+ assert.deepEqual(loads,[100300]);
+ assert.equal(owner.pending,true);
+ await h.tick(115300);
+ assert.deepEqual(loads,[100300,115300]);
+ assert.equal(owner.pending,false);
+ await h.tick(130300);
+ assert.equal(loads.length,2,'no polling added after burst is drained');
+});
+test('notification pending during blocked upload-adjacent work is retained and drains once unblocked',async()=>{
+ const owner={request:null,pending:true,busy:false,lastAttempt:0},clock={now:100000},loads=[];
+ let blocked=true;
+ const h=harness(owner,clock,loads,()=>true,()=>blocked);
+ await h.tick(100300);
+ assert.equal(loads.length,0);
+ assert.equal(owner.pending,true);
+ blocked=false;
+ await h.tick(103300);
+ assert.deepEqual(loads,[103300]);
+ assert.equal(owner.pending,false);
+});
+test('App connects native progress and WebSocket to the same persistent notification owner',()=>{
+ assert.match(app,/useNativeUploadStatus\(setNativeUploadStatus, nativeUploadProgressRef, requestUploadCatalogRefresh\)/);
+ assert.match(app,/const requestUploadCatalogRefresh = useCallback\(async \(\) => \{\s*const owner = catalogNotificationRef\.current;\s*owner.pending = true;\s*owner.request\?\.\(\)/);
+ assert.match(app,/const owner=catalogNotificationRef\.current/);
+ assert.match(app,/owner.request=queueRefresh/);
+ assert.match(app,/if\(owner.request===queueRefresh\)owner.request=null/);
+ assert.match(app,/if\(owner.pending\)owner.request\?\.\(\)/);
+ assert.match(app,/event.data==='catalog-changed'\)queueRefresh\(\)/);
+ assert.match(app,/void loadPrivateData\(\).then\(items=>/);
 });

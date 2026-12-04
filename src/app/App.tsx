@@ -435,6 +435,16 @@ export default function App() {
   const quotaRefreshInFlightRef = useRef(false);
   const quotaLastRefreshRef = useRef(0);
   const nativeUploadProgressRef = useRef<{ current: number; completed: boolean } | null>(null);
+  // Native progress/completion and remote invalidations share ONE automatic
+  // catalog refresh owner. Keep the lock across effect re-subscriptions.
+  const catalogNotificationRef = useRef<{
+    request: (() => void) | null; pending: boolean; busy: boolean; lastAttempt: number;
+  }>({ request: null, pending: false, busy: false, lastAttempt: 0 });
+  const requestUploadCatalogRefresh = useCallback(async () => {
+    const owner = catalogNotificationRef.current;
+    owner.pending = true;
+    owner.request?.();
+  }, []);
 
   // Preserve the one document-level drag scroll guard in its gallery owner.
   useDragTouchGuard(folderDragRef, mediaDragRef);
@@ -1734,7 +1744,7 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', handleQuotaVisibility);
   }, [auth?.authenticated, googleAccounts.length, refreshStorageQuotas]);
 
-  useNativeUploadStatus(setNativeUploadStatus, nativeUploadProgressRef, loadPrivateData);
+  useNativeUploadStatus(setNativeUploadStatus, nativeUploadProgressRef, requestUploadCatalogRefresh);
 
   // Only recompute and sort quality flags when their source data changes,
   // never for every button press, panel transition or progress message.
@@ -3501,28 +3511,42 @@ export default function App() {
   // No media transfer, Drive scans, new storage, or cache clearing here.
   useEffect(() => {
     if (!auth?.authenticated || awaitingOnlineSession || offlineMode) return;
-    let disposed=false, busy=false, pending=false, lastAttempt=0, failures=0;
+    const owner=catalogNotificationRef.current;
+    let disposed=false, failures=0;
     let socket:WebSocket|null=null;
     let refreshTimer:number|null=null, reconnectTimer:number|null=null;
     const visible=()=>!disposed&&document.visibilityState==='visible'&&navigator.onLine;
     const blocked=()=>Date.now()<cloudQuotaUntilRef.current||mediaTrashPendingRef.current.size>0||
       driveSyncInFlightRef.current||offlineSyncActiveRef.current;
+    // First idle notification stays fast. During a burst, native and remote
+    // clients perform at most one automatic catalog read per 15 seconds.
+    // Explicit writes, auth, recovery and manual reads retain their own path.
+    const notificationDelay=()=>Math.max(0,15_000-(Date.now()-owner.lastAttempt));
     const refresh=()=>{
       refreshTimer=null;
-      if(!visible()||busy||!pending)return;
+      if(!visible()||owner.busy||!owner.pending)return;
       if(blocked()){refreshTimer=window.setTimeout(refresh,3000);return;}
-      pending=false;busy=true;lastAttempt=Date.now();
+      const remaining=notificationDelay();
+      if(remaining>0){refreshTimer=window.setTimeout(refresh,remaining);return;}
+      owner.pending=false;owner.busy=true;owner.lastAttempt=Date.now();
       const before=liveCatalogRef.current?.etag;
       void loadPrivateData().then(items=>{
         if(disposed||items===null)return;
         if(showStorageInfo&&showTrash&&!trashBusy&&before!==liveCatalogRef.current?.etag)void loadTrashItems();
-      }).finally(()=>{busy=false;if(pending)queueRefresh();});
+      }).finally(()=>{
+        owner.busy=false;
+        // If the effect changed while this request was in flight, wake the
+        // new owner instead of accidentally using the disposed timer.
+        if(owner.pending)owner.request?.();
+      });
     };
     const queueRefresh=()=>{
+      owner.pending=true;
       if(!visible())return;
-      pending=true;
-      if(!busy&&refreshTimer===null)refreshTimer=window.setTimeout(refresh,Math.max(300,2500-(Date.now()-lastAttempt)));
+      if(!owner.busy&&refreshTimer===null)refreshTimer=window.setTimeout(refresh,Math.max(300,notificationDelay()));
     };
+    owner.request=queueRefresh;
+    if(owner.pending)queueRefresh();
     const disconnect=()=>{
       if(reconnectTimer!==null){window.clearTimeout(reconnectTimer);reconnectTimer=null;}
       const previous=socket;socket=null;previous?.close();
@@ -3558,6 +3582,7 @@ export default function App() {
     document.addEventListener('visibilitychange',onVisible);
     return()=>{
       disposed=true;disconnect();window.clearInterval(fallback);
+      if(owner.request===queueRefresh)owner.request=null;
       if(refreshTimer!==null)window.clearTimeout(refreshTimer);
       window.removeEventListener('focus',onVisible);
       window.removeEventListener('pageshow',onVisible);
