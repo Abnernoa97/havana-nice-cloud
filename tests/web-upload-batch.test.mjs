@@ -208,8 +208,9 @@ test('seven-file batch keeps lock until every worker settles and isolates a pend
 });
 
 
-test('multiple confirmed Google files share one targeted quota refresh after the batch',async()=>{
+test('opt-in multiple confirmed Google files share one targeted quota refresh after the batch',async()=>{
  const calls=[];const {state,context:ctx}=context(calls);
+ ctx.batchGoogleQuotaRefresh=true;
  let sequence=0,completed=0;
  await withNetwork(async(url,opts)=>{
    calls.push({url,opts});
@@ -233,8 +234,9 @@ test('multiple confirmed Google files share one targeted quota refresh after the
  assert.equal(state.catalogLoads,1);
 });
 
-test('partial mixed-provider batch refreshes confirmed Google only, after all workers settle',async()=>{
+test('opt-in partial mixed-provider batch refreshes confirmed Google only, after all workers settle',async()=>{
  const calls=[];const {state,context:ctx}=context(calls);
+ ctx.batchGoogleQuotaRefresh=true;
  let alternatives=0;
  ctx.tryAlternativeUpload=async file=>{
    alternatives++;
@@ -255,4 +257,29 @@ test('partial mixed-provider batch refreshes confirmed Google only, after all wo
  },async()=>runWebUploadBatch(['one.jpg','two.jpg','drime.jpg','failed.jpg'].map(n=>makeFile(n,20)),ctx));
  assert.equal(calls.filter(x=>x.url==='/api/google/accounts/refresh').length,1);
  assert.match(state.messages.at(-1),/3 de 4 archivos subidos/);
+});
+
+
+test('production default refreshes each confirmed Google file, excluding Drime and failures',async()=>{
+ const calls=[];const {state,context:ctx}=context(calls);let sequence=0;
+ ctx.tryAlternativeUpload=async file=>{
+   if(file.name==='drime.jpg')return {key:'drime',storageProvider:'drime'};
+   if(file.name==='failed.jpg')throw Error('not confirmed');
+   return null;
+ };
+ await withNetwork(async(url,opts)=>{
+   calls.push({url,opts});
+   if(url==='/api/google/upload/session'){
+     const n=++sequence;
+     return respond({uploadKey:'k'+n,chunkSize:MIB,account:{id:'acct-'+n,email:'x'}});
+   }
+   if(url==='/api/google/upload/chunk'){
+     const key=opts.headers['x-upload-key'];return respond({complete:true,file:{id:'remote-'+key},item:{key}});
+   }
+   if(url==='/api/google/accounts/refresh')return respond({accounts:[]});
+   throw Error('unexpected '+url);
+ },async()=>runWebUploadBatch(['one.jpg','two.jpg','drime.jpg','failed.jpg'].map(n=>makeFile(n,20)),ctx));
+ assert.deepEqual(calls.filter(x=>x.url==='/api/google/accounts/refresh').map(x=>JSON.parse(x.opts.body).id).sort(),['acct-1','acct-2']);
+ assert.equal(state.records.length,3);
+ assert.equal(state.catalogLoads,1);
 });

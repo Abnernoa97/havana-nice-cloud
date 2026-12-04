@@ -15,6 +15,8 @@ export interface WebUploadContext {
   setGoogleAccounts: Dispatch<SetStateAction<GoogleAccount[]>>;
   hidePlusMenuWithoutNavigation: () => void;
   loadPrivateData: () => Promise<unknown>;
+  /** Independent rollout; absent from production caller until near-quota validation. */
+  batchGoogleQuotaRefresh?: boolean;
   tryAlternativeUpload?: (file:File,onProgress:(bytes:number,retrying?:boolean)=>void)=>Promise<MediaRecord|null>;
 }
 
@@ -24,7 +26,7 @@ export interface WebUploadContext {
  */
 export async function runWebUploadBatch(files: File[], {
   currentFolderKey, folderName, setUploading, setUploadMessage, setMediaItems,
-  setGoogleAccounts, hidePlusMenuWithoutNavigation, loadPrivateData, tryAlternativeUpload,
+  setGoogleAccounts, hidePlusMenuWithoutNavigation, loadPrivateData, tryAlternativeUpload, batchGoogleQuotaRefresh = false,
 }: WebUploadContext): Promise<void> {
     recordDiagnosticAction('uploadWebStart');
     setUploading(true);
@@ -244,7 +246,21 @@ export async function runWebUploadBatch(files: File[], {
       updateOverallProgress(index, file.size);
 
       // Record only confirmed Google files. Drime never enters this set.
-      touchedGoogleAccounts.add(session.account.id);
+      if (batchGoogleQuotaRefresh) {
+        touchedGoogleAccounts.add(session.account.id);
+      } else {
+        // Preserve the previously deployed per-confirmation refresh cadence.
+        void fetch('/api/google/accounts/refresh', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id: session.account.id }),
+        }).then(async (response) => {
+          if (!response.ok) return;
+          const data = await response.json() as { accounts: GoogleAccount[] };
+          setGoogleAccounts(data.accounts);
+        }).catch(() => undefined);
+      }
     };
 
     const refreshTouchedGoogleAccounts = async () => {
@@ -301,7 +317,7 @@ export async function runWebUploadBatch(files: File[], {
         recordDiagnosticAction('uploadWebDone');
       }
       // Once per confirmed-account batch, not once per uploaded file.
-      void refreshTouchedGoogleAccounts();
+      if (batchGoogleQuotaRefresh) void refreshTouchedGoogleAccounts();
       if(completed>0)void loadPrivateData();
     } catch (error) {
       recordDiagnosticAction('uploadWebError');
