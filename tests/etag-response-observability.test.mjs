@@ -11,7 +11,7 @@ const region = main.slice(
 );
 
 test('conditional catalog version is submitted only from a verified local catalog', () => {
-  assert.ok(region.includes("headers: catalogVersionRequestHeaders(verifiedLocalCatalog?.etag)"));
+  assert.ok(region.includes("...catalogVersionRequestHeaders(verifiedLocalCatalog?.etag)"));
 });
 
 test('the existing 304 and 200 outcome counters are not replaced', () => {
@@ -40,4 +40,14 @@ test('no new server route or mutating API is required for diagnostic classificat
   assert.ok(region.includes("fetch('/api/bootstrap'"));
   assert.ok(region.includes("cache: 'no-store'"));
   assert.ok(!region.includes('console.log(responseEtag)'));
+});
+
+
+test('accepted incremental and rejected incremental outcomes have separate local counters',()=>{
+ for(const event of ['bootstrapDeltaResponse','bootstrapDeltaRejected']){
+   assert.ok(region.includes("'"+event+"'"));
+   assert.ok(counter.includes("'"+event+"'"));
+   assert.ok(report.includes(event+':'));
+ }
+ assert.ok(region.includes('if (!negotiated.usedDelta)'));
 });

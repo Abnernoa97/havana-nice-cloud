@@ -21,7 +21,7 @@ import { normalizeAppRoutePath, resolveAppPublicPage, connectedStorageBytes, use
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
-import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog, describeBootstrapFailure, nextCloudQuotaResetUtc, type BootstrapFailureDetail } from '../services/catalog-conditional-version';
+import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog, describeBootstrapFailure, nextCloudQuotaResetUtc, negotiateCatalogBootstrap, type BootstrapFailureDetail } from '../services/catalog-conditional-version';
 import { dueAutoDriveAccounts } from '../features/drive/schedule';
 import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
 import useDriveSetupState from '../features/drive/useDriveSetupState';
@@ -176,9 +176,12 @@ export default function App() {
       return Number.isFinite(stored) && stored > Date.now() ? stored : 0;
     } catch { return 0; }
   })());
+  // The certificate belongs to the exact in-memory catalog, never IndexedDB.
+  const catalogProofRef = useRef<{ data: unknown; etag: string; proof: string } | null>(null);
   // Authentication revalidation retains the original effect position/order.
   useOnlineSessionVerification(auth?.authenticated, onlineCatalogVerified, offlineMode, (status) => {
-    liveCatalogRef.current = null;
+    privateDataReadVersionRef.current += 1;
+    liveCatalogRef.current = null; catalogProofRef.current = null;
     setOnlineCatalogVerified(null);
     clearThumbnailManifest();
     if (status) setAuth(status);
@@ -862,6 +865,7 @@ export default function App() {
         OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
       >().catch(() => null);
       if (!cached || !hasReadableCatalogShape(cached) || !isLatestRead()) return;
+      catalogProofRef.current = null;
       setOnlineCatalogVerified(null);
       clearThumbnailManifest();
       setOfflineMode(true);
@@ -887,30 +891,46 @@ export default function App() {
       hasVerifiedBootstrapCatalog(localCatalog.data, localCatalog.etag) ? localCatalog : null;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 9000);
-    recordCloudActivity('bootstrapRequests');
-    if (!verifiedLocalCatalog?.etag) recordCloudActivity('bootstrapWithoutEtag');
-    const bootstrapResponse = await fetch('/api/bootstrap', {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: catalogVersionRequestHeaders(verifiedLocalCatalog?.etag),
-      signal: controller.signal,
-    }).catch((error: unknown) => {
-      const kind = controller.signal.aborted ? 'tiempo de espera agotado (9 s)' :
-        error instanceof Error ? error.name : 'error de red';
-      if (isLatestRead()) setOfflineConnectionInfo('Catálogo: sin respuesta · ' + kind);
-      return null;
-    }).finally(() => window.clearTimeout(timeout));
-    // Report response outcomes once per request, not SQL cost per response.
+    const savedProof = catalogProofRef.current;
+    const baseProof = savedProof && verifiedLocalCatalog &&
+      savedProof.data === verifiedLocalCatalog.data && savedProof.etag === verifiedLocalCatalog.etag
+      ? savedProof.proof : null;
+    const requestBootstrap = async (incremental: boolean) => {
+      recordCloudActivity('bootstrapRequests');
+      const headers = incremental ? {
+        ...catalogVersionRequestHeaders(verifiedLocalCatalog?.etag),
+        'X-HN-Catalog-Delta': '1',
+        ...(baseProof ? { 'X-HN-Catalog-Snapshot-Proof': baseProof } : {}),
+      } : {};
+      if (!incremental || !verifiedLocalCatalog?.etag) recordCloudActivity('bootstrapWithoutEtag');
+      return fetch('/api/bootstrap', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers,
+        signal: controller.signal,
+      }).catch((error: unknown) => {
+        const kind = controller.signal.aborted ? 'tiempo de espera agotado (9 s)' :
+          error instanceof Error ? error.name : 'error de red';
+        if (isLatestRead()) setOfflineConnectionInfo('Catálogo: sin respuesta · ' + kind);
+        return null;
+      });
+    };
+    const negotiated = await negotiateCatalogBootstrap(
+      verifiedLocalCatalog, baseProof, requestBootstrap, isLatestRead,
+      event => recordCloudActivity(event === 'deltaAccepted' ? 'bootstrapDeltaResponse' : 'bootstrapDeltaRejected'),
+    ).finally(() => window.clearTimeout(timeout));
+    const bootstrapResponse = negotiated.response;
+    // Report response outcomes, not SQL cost per response.
     if (!bootstrapResponse) recordCloudActivity('bootstrapFailed');
     else if (bootstrapResponse.status === 304) recordCloudActivity('bootstrapNotModified');
     else if (bootstrapResponse.ok) {
-      recordCloudActivity('bootstrapFullResponse');
-      // Diagnostics only: compare conditional-request/response ETags locally.
-      // Record no tag values, file IDs, URLs, or server mutations.
-      const responseEtag = bootstrapResponse.headers.get('etag');
-      if (!responseEtag) recordCloudActivity('bootstrapFullMissingResponseEtag');
-      else if (verifiedLocalCatalog?.etag === responseEtag) recordCloudActivity('bootstrapFullMatchingEtag');
-      else if (verifiedLocalCatalog?.etag) recordCloudActivity('bootstrapFullChangedEtag');
+      if (!negotiated.usedDelta) {
+        recordCloudActivity('bootstrapFullResponse');
+        const responseEtag = bootstrapResponse.headers.get('etag');
+        if (!responseEtag) recordCloudActivity('bootstrapFullMissingResponseEtag');
+        else if (verifiedLocalCatalog?.etag === responseEtag) recordCloudActivity('bootstrapFullMatchingEtag');
+        else if (verifiedLocalCatalog?.etag) recordCloudActivity('bootstrapFullChangedEtag');
+      }
     }
     else recordCloudActivity('bootstrapFailed');
     if (bootstrapResponse?.status === 304 && verifiedLocalCatalog) {
@@ -942,7 +962,7 @@ export default function App() {
       if (isLatestRead()) {
         setOnlineCatalogVerified(null);
         clearThumbnailManifest();
-        liveCatalogRef.current = null;
+        liveCatalogRef.current = null; catalogProofRef.current = null;
         setOfflineMode(false);
         setMediaItems([]);
         setFolders([]);
@@ -969,7 +989,7 @@ export default function App() {
     }
 
     if (bootstrapResponse?.ok) {
-      const payload: unknown = await bootstrapResponse.json().catch(() => null);
+      const payload: unknown = negotiated.payload;
       const responseEtag = bootstrapResponse.headers.get('etag');
       if (!hasVerifiedBootstrapCatalog(payload, responseEtag)) {
         // A 200 with broken/missing proof must NOT overwrite UI or IndexedDB.
@@ -995,10 +1015,9 @@ export default function App() {
       setOfflineMode(false);
       setOnlineCatalogVerified(new Map(data.items.map(item => [item.key, item])));
       clearThumbnailManifest();
-      liveCatalogRef.current = {
-        data,
-        etag: bootstrapResponse.headers.get('etag'),
-      };
+      liveCatalogRef.current = { data, etag: responseEtag };
+      catalogProofRef.current = negotiated.snapshotProof && responseEtag
+        ? { data, etag: responseEtag, proof: negotiated.snapshotProof } : null;
       setGoogleStatus(data.google);
       setGoogleAccounts(data.accounts);
       setFolders((current) => retainUnchangedCatalogRecords(current, data.folders));
@@ -1635,7 +1654,7 @@ export default function App() {
           }
         }
 
-        liveCatalogRef.current = null;
+        liveCatalogRef.current = null; catalogProofRef.current = null;
         setOnlineCatalogVerified(null);
         clearThumbnailManifest();
         setAwaitingOnlineSession(false);
@@ -3687,7 +3706,7 @@ export default function App() {
     setOfflinePrefs(null);
     setOfflineStats(null);
     setOfflineMode(false);
-    liveCatalogRef.current = null;
+    liveCatalogRef.current = null; catalogProofRef.current = null;
     setOnlineCatalogVerified(null);
     clearThumbnailManifest();
 

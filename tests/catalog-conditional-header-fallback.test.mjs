@@ -44,7 +44,7 @@ test('fallback changes neither authentication nor user content nor local photo c
   assert.ok(worker.includes("import { clientHasCurrentCatalogVersion, hasReadableCatalogShape } from '../src/services/catalog-conditional-version';"));
   assert.ok(worker.includes("if (clientHasCurrentCatalogVersion(request.headers, etag)) {"));
   assert.ok(worker.includes('if (!authenticated) {'));
-  assert.ok(main.includes("headers: catalogVersionRequestHeaders(verifiedLocalCatalog?.etag)"));
+  assert.ok(main.includes("...catalogVersionRequestHeaders(verifiedLocalCatalog?.etag)"));
   assert.ok(main.includes("cache: 'no-store'"));
   assert.ok(worker.includes("return new Response(null, { status: 304, headers: { etag, 'cache-control': 'no-store' } });"));
   assert.ok(!helperSource.includes('localStorage'));
@@ -129,7 +129,7 @@ test('frontend verifies 200 before replacing UI, saved catalog or synced content
   const save=bootstrap.indexOf('saveOfflineCatalog(');
   assert.ok(proof>=0 && commit>proof && save>proof);
   assert.match(bootstrap.slice(proof,commit),/return null;/);
-  assert.match(main,/headers: catalogVersionRequestHeaders\(verifiedLocalCatalog\?\.etag\)/);
+  assert.match(main,/\.\.\.catalogVersionRequestHeaders\(verifiedLocalCatalog\?\.etag\)/);
 });
 
 test('backend verifies revision twice and attests completed list reads', () => {
@@ -195,7 +195,7 @@ test('304 without a verified local snapshot never becomes an online success',()=
     main.indexOf('}, []);',main.indexOf('const loadPrivateData = useCallback(async (recoverNativeView = false) => {')));
   assert.match(flow,/if \(bootstrapResponse\?\.status === 304 && verifiedLocalCatalog\)/);
   assert.match(flow,/if \(bootstrapResponse\?\.status === 304 && !verifiedLocalCatalog\)/);
-  assert.match(flow,/headers: catalogVersionRequestHeaders\(verifiedLocalCatalog\?\.etag\)/);
+  assert.match(flow,/\.\.\.catalogVersionRequestHeaders\(verifiedLocalCatalog\?\.etag\)/);
   assert.match(flow,/await restoreOfflineView\(\);\n    return null;/);
 });
 
@@ -399,4 +399,58 @@ test('same-date update keeps existing tie order; moving into a tie requires full
   assert.deepEqual(result.data.items.map(item=>item.key),['photo-b','photo-a']);
   delta.mediaUpserts=[{...deltaPayload().mediaUpserts[0],uploadedAt:base.items[0].uploadedAt}];
   assert.equal(applyDelta(base,delta),null);
+});
+
+
+const { negotiateCatalogBootstrap } = await import('data:text/javascript;base64,' + Buffer.from(helperJs).toString('base64'));
+const reply = (payload, etag = '"hn-catalog-revision-b"') => new Response(JSON.stringify(payload),{status:200,headers:{etag}});
+test('two clients merge the same certified revision independently without a full request',async()=>{
+ const base1=deltaBase(),base2=deltaBase(),calls=[],events=[];
+ const run=base=>negotiateCatalogBootstrap({data:base,etag:goodEtag},certificateA,async opt=>{
+   calls.push(opt);return reply(deltaPayload());
+ },()=>true,event=>events.push(event));
+ const [a,b]=await Promise.all([run(base1),run(base2)]);
+ assert.deepEqual(calls,[true,true]);assert.deepEqual(events,['deltaAccepted','deltaAccepted']);
+ assert.equal(a.usedDelta,true);assert.deepEqual(a.payload,b.payload);
+ assert.equal(a.snapshotProof,certificateB);
+ assert.equal(base1.items.length,2);
+});
+test('invalid delta makes at most one unconditional full read and never accepts a repeated delta',async()=>{
+ const calls=[],events=[],bad={...deltaPayload(),baseRevision:'wrong'};
+ const base=deltaBase();
+ const r=await negotiateCatalogBootstrap({data:base,etag:goodEtag},certificateA,async opt=>{
+   calls.push(opt);return opt?reply(bad):reply(base,goodEtag);
+ },()=>true,event=>events.push(event));
+ assert.deepEqual(calls,[true,false]);assert.deepEqual(events,['deltaRejected']);
+ assert.equal(r.usedDelta,false);assert.equal(r.snapshotProof,null);
+ assert.equal(hasVerifiedBootstrapCatalog(r.payload,goodEtag),true);
+ const again=await negotiateCatalogBootstrap({data:base,etag:goodEtag},certificateA,async()=>reply(bad),()=>true,()=>{});
+ assert.equal(hasVerifiedBootstrapCatalog(again.payload,again.response.headers.get('etag')),false);
+});
+test('no unconditional retry on auth denial, 503, 304 or superseded delta',async()=>{
+ const base={data:deltaBase(),etag:goodEtag};
+ for(const status of [401,403,503,304]){
+   const calls=[];
+   const r=await negotiateCatalogBootstrap(base,certificateA,async opt=>{calls.push(opt);return new Response(null,{status});},()=>true,()=>{});
+   assert.deepEqual(calls,[true]);assert.equal(r.response.status,status);
+ }
+ const calls=[];
+ const r=await negotiateCatalogBootstrap(base,certificateA,async opt=>{
+   calls.push(opt);return reply({...deltaPayload(),baseRevision:'wrong'});
+ },()=>false,()=>{});
+ assert.deepEqual(calls,[true]);assert.equal(r.response,null);
+});
+test('a full certified response keeps its proof separate from persisted data',async()=>{
+ const base=deltaBase();
+ const r=await negotiateCatalogBootstrap(null,null,async()=>new Response(JSON.stringify(base),{status:200,headers:{etag:goodEtag,'x-hn-catalog-snapshot-proof':certificateA}}),()=>true,()=>{});
+ assert.equal(r.snapshotProof,certificateA);assert.equal(r.usedDelta,false);
+ assert.ok(!JSON.stringify(r.payload).includes(certificateA));
+});
+test('App uses only the exact live base proof, clears it on denial and commits once after validation',()=>{
+ const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+ assert.match(main,/savedProof\.data === verifiedLocalCatalog\.data && savedProof\.etag === verifiedLocalCatalog\.etag/);
+ assert.match(main,/liveCatalogRef\.current = null; catalogProofRef\.current = null;/);
+ assert.match(main,/negotiateCatalogBootstrap\(\s*verifiedLocalCatalog, baseProof, requestBootstrap, isLatestRead,/);
+ assert.match(main,/catalogProofRef\.current = negotiated\.snapshotProof && responseEtag/);
+ assert.match(main,/saveOfflineCatalog\(\s*data, bootstrapResponse\.headers\.get\('etag'\) \?\? undefined/);
 });

@@ -15,6 +15,8 @@ export type CloudOperation =
   | 'bootstrapRequests'
   | 'bootstrapNotModified'
   | 'bootstrapFullResponse'
+  | 'bootstrapDeltaResponse'
+  | 'bootstrapDeltaRejected'
   | 'bootstrapFailed'
   | 'bootstrapWithoutEtag'
   | 'bootstrapFullMatchingEtag'
@@ -35,7 +37,7 @@ const OPERATIONS: CloudOperation[] = [
   'semanticLocalThumbnail', 'semanticOnlineThumbnail', 'semanticEdgeHit',
   'semanticEdgeMiss', 'semanticFailedThumbnail',
   'duplicateRequests', 'driveSyncPageRequests', 'bootstrapRequests',
-  'bootstrapNotModified', 'bootstrapFullResponse', 'bootstrapFailed', 'bootstrapWithoutEtag',
+  'bootstrapNotModified', 'bootstrapFullResponse', 'bootstrapDeltaResponse', 'bootstrapDeltaRejected', 'bootstrapFailed', 'bootstrapWithoutEtag',
   'bootstrapFullMatchingEtag', 'bootstrapFullChangedEtag', 'bootstrapFullMissingResponseEtag',
   'galleryThumbnailResources', 'galleryLocalThumbnailHit', 'galleryLocalThumbnailMiss',
   'galleryLocalThumbnailFallback', 'galleryPreviewResources',

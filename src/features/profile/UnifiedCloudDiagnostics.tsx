@@ -15,7 +15,7 @@ type Props = { official: OfficialUsage | null; activity: CloudActivity };
 const number = (x: number) => new Intl.NumberFormat('es-MX').format(x);
 const diagnosticGroups: Array<{label:string;items:CloudOperation[]}> = [
   {label:'IA visual y caché',items:['semanticLocalThumbnail','semanticOnlineThumbnail','semanticEdgeHit','semanticEdgeMiss','semanticFailedThumbnail']},
-  {label:'Catálogo y sincronización',items:['bootstrapRequests','bootstrapNotModified','bootstrapFullResponse','bootstrapWithoutEtag','bootstrapFullMatchingEtag','bootstrapFullChangedEtag','bootstrapFullMissingResponseEtag','bootstrapFailed','driveSyncPageRequests','duplicateRequests']},
+  {label:'Catálogo y sincronización',items:['bootstrapRequests','bootstrapNotModified','bootstrapFullResponse','bootstrapDeltaResponse','bootstrapDeltaRejected','bootstrapWithoutEtag','bootstrapFullMatchingEtag','bootstrapFullChangedEtag','bootstrapFullMissingResponseEtag','bootstrapFailed','driveSyncPageRequests','duplicateRequests']},
   {label:'Galería: cargas observadas',items:['galleryLocalThumbnailHit','galleryLocalThumbnailMiss','galleryLocalThumbnailFallback','galleryLocalPreviewHit','galleryLocalPreviewMiss','galleryLocalPreviewFallback','galleryOriginalOnDemand','galleryThumbnailResources','galleryPreviewResources','galleryOriginalResources']},
 ];
 const OLD_LABELS: Record<CloudOperation,string> = {
@@ -29,6 +29,8 @@ const OLD_LABELS: Record<CloudOperation,string> = {
   bootstrapRequests:'Comprobaciones del catálogo',
   bootstrapNotModified:'Catálogo reutilizado (HTTP 304)',
   bootstrapFullResponse:'Catálogo completo (HTTP 2xx)',
+  bootstrapDeltaResponse:'Catálogo incremental aceptado',
+  bootstrapDeltaRejected:'Catálogo incremental rechazado (retorno completo)',
   bootstrapFailed:'Catálogo con fallo',
   bootstrapWithoutEtag:'Catálogo solicitado sin ETag conocido',
   bootstrapFullMatchingEtag:'Catálogo HTTP 2xx con ETag de respuesta IGUAL al enviado',

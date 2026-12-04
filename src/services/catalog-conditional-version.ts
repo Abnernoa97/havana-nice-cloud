@@ -118,7 +118,7 @@ type CatalogObject = Record<string, unknown>;
 function catalogObject(value: unknown): value is CatalogObject {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
-function validSnapshotCertificate(value: unknown): value is string {
+export function validSnapshotCertificate(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 function catalogRevision(value: unknown): value is string {
@@ -215,4 +215,35 @@ export function applyCertifiedCatalogDelta(
   };
   if (!hasVerifiedBootstrapCatalog(data, responseEtag)) return null;
   return { data, etag: responseEtag, snapshotProof: delta.snapshotProof };
+}
+
+
+/** Same-origin bootstrap negotiation. Request and cancellation remain owned by
+ * App. On a rejected partial response, at most one unconditional legacy read;
+ * never retry authorization, network or quota errors. No certificate storage. */
+export async function negotiateCatalogBootstrap(
+  base: { data: unknown; etag: string | null } | null,
+  baseProof: string | null,
+  request: (incremental: boolean) => Promise<Response | null>,
+  isCurrent: () => boolean,
+  report: (event: 'deltaAccepted' | 'deltaRejected') => void,
+): Promise<{ response: Response | null; payload: unknown; snapshotProof: string | null; usedDelta: boolean }> {
+  let response = await request(true);
+  let payload: unknown = response?.ok ? await response.json().catch(() => null) : null;
+  if (response?.ok && catalogObject(payload) && payload.kind === 'catalog-delta-v1') {
+    const merged = base && applyCertifiedCatalogDelta(base.data, base.etag, baseProof, payload, response.headers.get('etag'));
+    if (merged) {
+      report('deltaAccepted');
+      return { response, payload: merged.data, snapshotProof: merged.snapshotProof, usedDelta: true };
+    }
+    report('deltaRejected');
+    if (!isCurrent()) return { response: null, payload: null, snapshotProof: null, usedDelta: false };
+    response = await request(false);
+    payload = response?.ok ? await response.json().catch(() => null) : null;
+  }
+  const proof = response?.headers.get('x-hn-catalog-snapshot-proof');
+  const etag = response?.headers.get('etag');
+  return { response, payload, usedDelta: false,
+    snapshotProof: response?.ok && etag && validSnapshotCertificate(proof) &&
+      hasVerifiedBootstrapCatalog(payload, etag) ? proof : null };
 }
