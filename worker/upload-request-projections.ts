@@ -126,3 +126,29 @@ export function projectDriveUploadMediaRecord(
     } : {}),
   };
 }
+
+
+/** The Android batch can defer confirmation of up to 64 MiB per worker.
+ * Recheck only near the capacity boundary; the extra margin is conservative
+ * for two concurrent workers, NOT a remote quota reservation or guarantee.
+ * Normal admission keeps its original account ranking and network work.
+ */
+export const NATIVE_GOOGLE_QUOTA_GUARD_BYTES = 128 * 1024 * 1024;
+export function needsNativeGoogleQuotaPreflight(freeBytes: number, fileSize: number): boolean {
+  return !Number.isSafeInteger(freeBytes) || !Number.isSafeInteger(fileSize) ||
+    freeBytes - fileSize <= NATIVE_GOOGLE_QUOTA_GUARD_BYTES;
+}
+
+/** Reject malformed/unknown quota observations instead of treating them as
+ * zero usage. Google may return an unlimited or unavailable limit. */
+export function parseNativeGoogleQuotaObservation(quota: { limit?: unknown; usage?: unknown } | undefined) {
+  const parse = (value: unknown) => {
+    if (typeof value !== 'string' || !/^[0-9]+$/.test(value)) return null;
+    const n = Number(value);
+    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+  };
+  const quotaLimit = parse(quota?.limit);
+  const quotaUsage = parse(quota?.usage);
+  if (quotaLimit === null || quotaUsage === null) return null;
+  return { quotaLimit, quotaUsage, freeBytes: Math.max(0, quotaLimit - quotaUsage) };
+}

@@ -6,7 +6,7 @@ import { googleQuotaChanged, mergeGoogleQuotaObservation, type GoogleQuotaValues
 import { projectPublicGoogleAccounts, projectSortedStoredGoogleAccounts } from './account-views';
 import { DriveRunSnapshotCache } from './drive-run-cache';
 import { isMediaCatalogQuotaFailure, mediaCatalogRetryAfterSeconds, preferredMediaContentType, preferredMediaAcceptRanges, mediaAttachmentDisposition, projectedDriveMediaResponseHeaders, preferredDrivePreviewUrl, drivePreviewQuality, isImagePreviewContentType, privateMediaPreviewHeaders } from './media-delivery-projections';
-import { normalizeDriveUploadName, normalizeDriveUploadSize, normalizeDriveUploadMimeType, normalizeDriveUploadFolderKey, normalizeDriveUploadEventName, isValidDriveUploadInput, eligibleDriveUploadAccounts, projectDriveUploadAccountSummary, projectDriveChunkResumeOffset, projectDriveUploadMediaRecord } from './upload-request-projections';
+import { normalizeDriveUploadName, normalizeDriveUploadSize, normalizeDriveUploadMimeType, normalizeDriveUploadFolderKey, normalizeDriveUploadEventName, isValidDriveUploadInput, eligibleDriveUploadAccounts, projectDriveUploadAccountSummary, projectDriveChunkResumeOffset, projectDriveUploadMediaRecord, needsNativeGoogleQuotaPreflight, parseNativeGoogleQuotaObservation } from './upload-request-projections';
 import { driveAccountFolderKey, driveFolderKey, allowDriveAutoImport, projectDriveAccountRootFolder, driveParentFolderKey, resolveDriveParent, projectSyncedDriveFolder, isVisualDriveMimeType, isManuallyPlacedDriveMedia, safeDriveMediaSize, projectUpdatedDriveMedia, projectNewDriveMedia, expandHiddenDriveDescendants, projectHiddenDriveSyncFlags, shouldRemoveHiddenDriveMedia, shouldRemoveStaleDriveMedia, shouldRemoveHiddenDriveFolder, shouldRemoveStaleDriveFolder, projectFinishedDriveSyncAccount } from './drive-sync-projections';
 import { handleOpfsVideoRequest, type OpfsVideoRecord } from './opfs-video-api';
 import {videoSourceProof} from '../src/services/video-source-identity';
@@ -4132,9 +4132,36 @@ export default {
         return json({ error: 'no_google_account_has_enough_space' }, { status: 413 });
       }
 
-      const selected = eligible[0].account;
-
+      // Near the capacity boundary, confirm actual Google quota before
+      // admitting a new native transfer. This protects batched quota updates;
+      // it is not a reservation against concurrent remote usage.
+      let selected = eligible[0].account;
+      let selectedFreeBytes = eligible[0].freeBytes;
       try {
+        const observations: Array<{ account: StoredGoogleAccount; next: GoogleQuotaValues }> = [];
+        let admission: { account: StoredGoogleAccount; freeBytes: number } | null = null;
+        for (const candidate of eligible) {
+          if (!needsNativeGoogleQuotaPreflight(candidate.freeBytes, size)) {
+            admission = candidate;
+            break;
+          }
+          const accessToken = await refreshGoogleAccessToken(candidate.account.refreshToken, env);
+          const about = await getDriveAccount(accessToken);
+          const live = parseNativeGoogleQuotaObservation(about.storageQuota);
+          if (!live) return json({ error: 'google_upload_capacity_unverified' }, { status: 503 });
+          const next = { quotaLimit: live.quotaLimit, quotaUsage: live.quotaUsage };
+          if (googleQuotaChanged(candidate.account, next)) observations.push({ account: candidate.account, next });
+          if (live.freeBytes >= size) {
+            admission = { account: candidate.account, freeBytes: live.freeBytes };
+            break;
+          }
+        }
+        for (let offset = 0; offset < observations.length; offset += 64) {
+          await store.applyGoogleQuotaObservations(observations.slice(offset, offset + 64));
+        }
+        if (!admission) return json({ error: 'no_google_account_has_enough_space' }, { status: 413 });
+        selected = admission.account;
+        selectedFreeBytes = admission.freeBytes;
         const accessToken = await refreshGoogleAccessToken(selected.refreshToken, env);
         // New native visual uploads may use a provider-generated unused ID.
         // The existing APK receives the same sessionUrl/account response.
@@ -4153,7 +4180,7 @@ export default {
 
         return json({
           sessionUrl,
-          account: projectDriveUploadAccountSummary(selected, eligible[0].freeBytes),
+          account: projectDriveUploadAccountSummary(selected, selectedFreeBytes),
         });
       } catch (error) {
         console.error('Native upload session failed', selected.email, error);

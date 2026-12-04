@@ -9,6 +9,7 @@ const {
   normalizeDriveUploadFolderKey,normalizeDriveUploadEventName,isValidDriveUploadInput,
   eligibleDriveUploadAccounts,projectDriveUploadAccountSummary,
   projectDriveChunkResumeOffset,projectDriveUploadMediaRecord,
+  needsNativeGoogleQuotaPreflight,parseNativeGoogleQuotaObservation,NATIVE_GOOGLE_QUOTA_GUARD_BYTES,
 }=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 
 test('cleanup 01: upload name keeps optional trim semantics',()=>{
@@ -102,7 +103,8 @@ test('Worker retains Google network calls, durable upload sessions and catalog o
   assert.ok(start>0&&end>start);
   const region=w.slice(start,end);
   assert.equal(region.split('eligibleDriveUploadAccounts(accounts, size)').length,4);
-  assert.equal(region.split('projectDriveUploadAccountSummary(selected, eligible[0].freeBytes)').length,4);
+  assert.equal(region.split('projectDriveUploadAccountSummary(selected, eligible[0].freeBytes)').length,3);
+  assert.equal(region.split('projectDriveUploadAccountSummary(selected, selectedFreeBytes)').length,2);
   assert.equal(region.split('isValidDriveUploadInput(name, size)').length,4);
   assert.equal(region.split('projectDriveUploadMediaRecord(').length,3);
   for(const required of [
@@ -202,4 +204,43 @@ test('fresh registration cannot overwrite stale pointer, and admission is native
  assert.match(s,/generateFreshNativeGoogleId\(accessToken\)/);
  assert.ok(s.indexOf('reserveFreshNativeGoogleIdentity')<s.indexOf('return json({\n          sessionUrl'));
  assert.doesNotMatch(read('wrangler.jsonc'),/NATIVE_GOOGLE_DIRECT_INDEX_ENABLED/);
+});
+
+
+test('native quota boundary has conservative 128 MiB margin and rejects unknown quota',()=>{
+ const guard=NATIVE_GOOGLE_QUOTA_GUARD_BYTES;
+ assert.equal(guard,128*1024*1024);
+ assert.equal(needsNativeGoogleQuotaPreflight(guard+1001,1000),false);
+ assert.equal(needsNativeGoogleQuotaPreflight(guard+1000,1000),true);
+ assert.equal(needsNativeGoogleQuotaPreflight(1000,1000),true);
+ assert.equal(needsNativeGoogleQuotaPreflight(Infinity,1000),true);
+ assert.deepEqual(parseNativeGoogleQuotaObservation({limit:'100',usage:'90'}),{quotaLimit:100,quotaUsage:90,freeBytes:10});
+ assert.deepEqual(parseNativeGoogleQuotaObservation({limit:'100',usage:'101'}),{quotaLimit:100,quotaUsage:101,freeBytes:0});
+ for(const q of [undefined,{}, {limit:'100'},{limit:'100',usage:'-1'},{limit:'100',usage:'1e2'},{limit:'9007199254740992',usage:'1'}])assert.equal(parseNativeGoogleQuotaObservation(q),null);
+});
+
+test('native admission checks live quota only near capacity, moves to a verified available account and does not start an unsafe session',async()=>{
+ const w=read('worker/index.ts');
+ const begin=w.indexOf("if (url.pathname === '/api/google/upload/native-session'");
+ const end=w.indexOf("if ((url.pathname === '/api/google/upload/session'",begin);
+ const route=w.slice(begin,end);
+ const code=stripTypeScriptTypes(route,{mode:'strip'});
+ const run=new Function('url','request','env','json','googleStore','normalizeDriveUploadName','normalizeDriveUploadSize','normalizeDriveUploadMimeType','isValidDriveUploadInput','normalizeDriveUploadFolderKey','eligibleDriveUploadAccounts','needsNativeGoogleQuotaPreflight','parseNativeGoogleQuotaObservation','refreshGoogleAccessToken','getDriveAccount','googleQuotaChanged','initiateDriveUpload','projectDriveUploadAccountSummary','console',
+ 'return (async()=>{'+code+'})()');
+ const size=1024;
+ const account=(id,free)=>({id,email:id+'@test.invalid',displayName:id,refreshToken:id,quotaLimit:1024*1024*1024,quotaUsage:1024*1024*1024-free});
+ async function simulate(accounts,quotas) {
+  const checks=[],sessions=[],observations=[];
+  const store={listStoredGoogleAccounts:async()=>accounts,getFolder:async()=>({key:'f'}),applyGoogleQuotaObservations:async o=>observations.push(...o)};
+  const res=await run({pathname:'/api/google/upload/native-session'},{method:'POST',json:async()=>({name:'x.jpg',size,type:'image/jpeg',folderKey:'f'})},{},(body,opts={})=>({body,status:opts.status??200}),()=>store,normalizeDriveUploadName,normalizeDriveUploadSize,normalizeDriveUploadMimeType,isValidDriveUploadInput,normalizeDriveUploadFolderKey,eligibleDriveUploadAccounts,needsNativeGoogleQuotaPreflight,parseNativeGoogleQuotaObservation,async t=>t,async t=>{checks.push(t);return {storageQuota:quotas[t]};},(prev,next)=>prev.quotaLimit!==next.quotaLimit||prev.quotaUsage!==next.quotaUsage,async t=>{sessions.push(t);return 'fake-session';},projectDriveUploadAccountSummary,{error(){}});
+  return {res,checks,sessions,observations};
+ }
+ const ample=await simulate([account('a',512*1024*1024)],{});
+ assert.equal(ample.res.status,200);assert.deepEqual(ample.checks,[]);assert.deepEqual(ample.sessions,['a']);
+ const moved=await simulate([account('a',10000),account('b',9000)],{a:{limit:'10000',usage:'9900'},b:{limit:'10000',usage:'5000'}});
+ assert.deepEqual(moved.checks,['a','b']);assert.deepEqual(moved.sessions,['b']);assert.equal(moved.res.body.account.id,'b');assert.equal(moved.res.body.account.freeBytes,5000);assert.equal(moved.observations.length,2);
+ const full=await simulate([account('a',10000)],{a:{limit:'10000',usage:'9999'}});
+ assert.equal(full.res.status,413);assert.deepEqual(full.sessions,[]);assert.equal(full.observations.length,1);
+ const unknown=await simulate([account('a',10000)],{a:{limit:'10000'}});
+ assert.equal(unknown.res.status,503);assert.deepEqual(unknown.sessions,[]);
 });
