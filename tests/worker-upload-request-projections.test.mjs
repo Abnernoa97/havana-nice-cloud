@@ -116,3 +116,90 @@ test('Worker retains Google network calls, durable upload sessions and catalog o
   ]) assert.ok(region.includes(required),'lost upload contract: '+required);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 });
+
+
+// Exercise the actual candidate Durable Object methods against a counted
+// transactional storage fixture, not a reimplementation of the algorithm.
+const catalogSource=read('worker/catalog-views.ts');
+const {validMediaProviderIdentity, projectMediaRegistrationWrites, projectTrashedMediaRecord, projectProviderRemoteIndexKey}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(catalogSource,{mode:'strip'})).toString('base64'));
+const workerSource=read('worker/index.ts');
+const first=workerSource.indexOf('  async reserveFreshNativeGoogleIdentity(');
+const last=workerSource.indexOf('  /** A late native upload',first);
+assert.ok(first>0&&last>first);
+const methods=stripTypeScriptTypes('class Candidate {\n'+workerSource.slice(first,last)+'\n}',{mode:'strip'});
+const Candidate=new Function('NATIVE_FRESH_PREFIX','NATIVE_FRESH_TTL_MS','MEDIA_PREFIX','FOLDER_PREFIX','CATALOG_REVISION_KEY','remoteMediaIndexKey','validMediaProviderIdentity','projectMediaRegistrationWrites','projectTrashedMediaRecord',methods+'\nreturn Candidate;')('native-fresh-google:',604800000,'media:','folder:','meta:catalog-revision',(a,r)=>projectProviderRemoteIndexKey(a,r,'remote-media:'),validMediaProviderIdentity,projectMediaRegistrationWrites,projectTrashedMediaRecord);
+function fixture(count){
+ const data=new Map(Array.from({length:count},(_,i)=>['media:historical-'+i,{key:'historical-'+i,accountId:'acct',remoteId:'old-'+i}]));
+ const cost={get:0,put:0,del:0,list:0,notify:0};
+ const store=new Candidate();
+ const tx={
+  get:async key=>{cost.get++;return data.get(key);},
+  put:async(key,value)=>{if(typeof key==='string'){cost.put++;data.set(key,value);}else{for(const [k,v] of Object.entries(key)){cost.put++;data.set(k,v);}}},
+  delete:async key=>{cost.del++;data.delete(key);},
+  list:async()=>{cost.list++;throw Error('global catalog read forbidden');},
+ };
+ store.ctx={storage:{transaction:async fn=>fn(tx)}};
+ store.driveRunCache={clear(){}};
+ store.legacyMediaAbsence={noteIndexedWrite(){}};
+ store.catalogRevisionJournal={record(){}};
+ store.notifyCatalogChanged=()=>{cost.notify++;};
+ return {store,data,cost};
+}
+const media=(i,folderKey=null)=>({key:'new-'+i,accountId:'acct',remoteId:'fresh-'+i,size:20,name:i+'.jpg',mimeType:'image/jpeg',eventName:'ROOT',folderKey,uploadedAt:'2026-12-04T12:00:00Z',source:'app'});
+const verified=i=>({id:'fresh-'+i,size:'20',trashed:false});
+
+test('six native uploads use identical bounded storage work with 1k, 6k and 12k existing media',async()=>{
+ let baseline;
+ for(const n of [1000,6000,12000]){
+  const {store,data,cost}=fixture(n);
+  for(let i=0;i<6;i++){
+   assert.equal(await store.reserveFreshNativeGoogleIdentity('acct','fresh-'+i,20),true);
+   const result=await store.registerFreshNativeGoogleMedia(media(i),verified(i));
+   assert.equal(result.kind,'registered');
+   assert.equal(data.get('remote-media:acct:fresh-'+i),'new-'+i);
+   assert.equal(data.has('native-fresh-google:remote-media:acct:fresh-'+i),false);
+  }
+  assert.equal(cost.list,0);
+  assert.equal(cost.notify,6);
+  if(baseline)assert.deepEqual(cost,baseline);else baseline={...cost};
+ }
+ assert.deepEqual(baseline,{get:36,put:24,del:6,list:0,notify:6});
+});
+test('receipt admits only exact provider identity and size; pending registration does not consume it',async()=>{
+ const {store,data,cost}=fixture(1000);
+ assert.equal(await store.reserveFreshNativeGoogleIdentity('acct','fresh-1',20),true);
+ for(const proof of [null,{...verified(1),id:'other'},{...verified(1),size:'21'},{...verified(1),trashed:true}]){
+  assert.equal((await store.registerFreshNativeGoogleMedia(media(1),proof)).kind,'pending');
+  assert.equal(data.has('media:new-1'),false);
+ }
+ assert.equal((await store.registerFreshNativeGoogleMedia(media(1),verified(1))).kind,'registered');
+ assert.equal(cost.list,0);
+ assert.equal((await store.registerFreshNativeGoogleMedia(media(1),verified(1))).kind,'legacy','consumed receipt is never a new creation grant');
+ assert.equal((await store.registerFreshNativeGoogleMedia(media(2),verified(2))).kind,'legacy','old sessions keep recovery');
+});
+test('fresh path respects deleted album and does not overwrite concurrent Drive import',async()=>{
+ const {store,data,cost}=fixture(1000);
+ assert.equal(await store.reserveFreshNativeGoogleIdentity('acct','fresh-1',20),true);
+ const deletedFolder=await store.registerFreshNativeGoogleMedia(media(1,'removed-folder'),verified(1));
+ assert.equal(deletedFolder.item.folderKey,null);
+ assert.ok(deletedFolder.item.trashedAt);
+ assert.equal(await store.reserveFreshNativeGoogleIdentity('acct','fresh-2',20),true);
+ const imported={...media(2),key:'already-imported',source:'google-drive'};
+ data.set('remote-media:acct:fresh-2',imported.key);data.set('media:'+imported.key,imported);
+ assert.deepEqual((await store.registerFreshNativeGoogleMedia(media(2),verified(2))).item,imported);
+ assert.equal(data.has('media:new-2'),false);
+ assert.equal(cost.list,0);
+});
+test('fresh registration cannot overwrite stale pointer, and admission is native visual only',async()=>{
+ const {store,data}=fixture(1000);
+ assert.equal(await store.reserveFreshNativeGoogleIdentity('acct','fresh-3',20),true);
+ data.set('remote-media:acct:fresh-3','missing-target');
+ assert.equal((await store.registerFreshNativeGoogleMedia(media(3),verified(3))).kind,'pending');
+ assert.equal(data.get('remote-media:acct:fresh-3'),'missing-target');
+ assert.equal(data.has('media:new-3'),false);
+ const s=workerSource.slice(workerSource.indexOf("if (url.pathname === '/api/google/upload/native-session'"),workerSource.indexOf("if ((url.pathname === '/api/google/upload/session'"));
+ assert.match(s,/NATIVE_GOOGLE_DIRECT_INDEX_ENABLED === '1'/);
+ assert.match(s,/generateFreshNativeGoogleId\(accessToken\)/);
+ assert.ok(s.indexOf('reserveFreshNativeGoogleIdentity')<s.indexOf('return json({\n          sessionUrl'));
+ assert.doesNotMatch(read('wrangler.jsonc'),/NATIVE_GOOGLE_DIRECT_INDEX_ENABLED/);
+});

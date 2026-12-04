@@ -122,11 +122,16 @@ interface Env {
   GOOGLE_INDEX_BACKFILL_ENABLED?: string;
   // Independent rollout gate; never enabled by a request or automatically.
   CATALOG_DELTA_ENABLED?: string;
+  // Native fresh upload registration only; independent rollout, OFF by default.
+  NATIVE_GOOGLE_DIRECT_INDEX_ENABLED?: string;
 }
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 const ACCOUNT_PREFIX = 'google:';
 const MEDIA_PREFIX = 'media:';
+const NATIVE_FRESH_PREFIX = 'native-fresh-google:';
+const NATIVE_FRESH_TTL_MS = 7 * 24 * 60 * 60_000;
+type NativeFreshReceipt = { accountId: string; remoteId: string; size: number; expiresAt: number };
 const CATALOG_REVISION_KEY = 'meta:catalog-revision';
 const REMOTE_MEDIA_PREFIX = 'remote-media:';
 const FOLDER_PREFIX = 'folder:';
@@ -669,6 +674,68 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
     await this.registerMedia(merged);
     return merged;
+  }
+
+  /** Reserve a provider-generated unused identity before disclosing the upload session.
+   * No catalog scan, no change to the revision, no provider credentials in the receipt.
+   */
+  async reserveFreshNativeGoogleIdentity(accountId: string, remoteId: string, size: number) {
+    if (!/^[A-Za-z0-9_-]{1,256}$/.test(remoteId) || !Number.isSafeInteger(size) || size <= 0 ||
+        !accountId || accountId.startsWith('drime:')) return false;
+    const indexKey = remoteMediaIndexKey(accountId, remoteId);
+    const receiptKey = NATIVE_FRESH_PREFIX + indexKey;
+    return this.ctx.storage.transaction(async tx => {
+      if (await tx.get(indexKey) !== undefined || await tx.get(receiptKey) !== undefined) return false;
+      const receipt: NativeFreshReceipt = { accountId, remoteId, size, expiresAt: Date.now() + NATIVE_FRESH_TTL_MS };
+      await tx.put(receiptKey, receipt);
+      return true;
+    });
+  }
+
+  /** A provider-reserved identity can never belong to a preexisting legacy file.
+   * Consume the receipt and write index, media, revision in ONE transaction.
+   * Existing/old sessions use the legacy idempotent path; a receipt without
+   * verified provider metadata must wait rather than invent a successful upload.
+   */
+  async registerFreshNativeGoogleMedia(record: MediaRecord, confirmed: { id?: string; size?: string; trashed?: boolean } | null) {
+    if (!validMediaProviderIdentity(record) || record.accountId.startsWith('drime:')) return { kind: 'legacy' as const };
+    const indexKey = remoteMediaIndexKey(record.accountId, record.remoteId);
+    const receiptKey = NATIVE_FRESH_PREFIX + indexKey;
+    const transition = await this.ctx.storage.transaction(async tx => {
+      const receipt = await tx.get<NativeFreshReceipt>(receiptKey);
+      if (!receipt || receipt.expiresAt <= Date.now()) return { kind: 'legacy' as const };
+      if (receipt.accountId !== record.accountId || receipt.remoteId !== record.remoteId ||
+          confirmed?.id !== receipt.remoteId || confirmed.trashed !== false ||
+          Number(confirmed.size) !== receipt.size || record.size !== receipt.size) return { kind: 'pending' as const };
+      const pointer = await tx.get<string>(indexKey);
+      if (pointer !== undefined) {
+        // A concurrent Drive import may already have claimed this identity.
+        // Never overwrite an existing pointer; return its canonical row only
+        // when it is verified. Otherwise preserve both entries for recovery.
+        const existing = typeof pointer === 'string' && pointer ? await tx.get<MediaRecord>(MEDIA_PREFIX + pointer) : undefined;
+        if (!existing || existing.key !== pointer || existing.accountId !== record.accountId ||
+            existing.remoteId !== record.remoteId || !validMediaProviderIdentity(existing)) return { kind: 'pending' as const };
+        await tx.delete(receiptKey);
+        return { kind: 'registered' as const, item: existing };
+      }
+      if (await tx.get(MEDIA_PREFIX + record.key) !== undefined) return { kind: 'pending' as const };
+      const folderExists = !record.folderKey || Boolean(await tx.get<FolderRecord>(FOLDER_PREFIX + record.folderKey));
+      const item = folderExists ? record : projectTrashedMediaRecord(record, new Date().toISOString(), true);
+      const from = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
+      const to = crypto.randomUUID();
+      await tx.put(projectMediaRegistrationWrites(item, MEDIA_PREFIX, indexKey));
+      await tx.put(CATALOG_REVISION_KEY, to);
+      await tx.delete(receiptKey);
+      return { kind: 'committed' as const, item, from, to };
+    });
+    if (transition.kind === 'committed') {
+      this.driveRunCache.clear();
+      this.legacyMediaAbsence.noteIndexedWrite(transition.item.accountId, transition.item.remoteId);
+      this.catalogRevisionJournal.record(transition.from, transition.to, { media: [transition.item.key], accounts: [] });
+      this.notifyCatalogChanged();
+      return { kind: 'registered' as const, item: transition.item };
+    }
+    return transition;
   }
 
   /** A late native upload must not recreate a deleted album or disappear from the catalog. */
@@ -2029,11 +2096,23 @@ async function refreshGoogleAccessToken(refreshToken: string, env: Env) {
   return data.access_token;
 }
 
+async function generateFreshNativeGoogleId(accessToken: string): Promise<string> {
+  const response = await fetch('https://www.googleapis.com/drive/v3/files/generateIds?count=1&space=drive&type=files', {
+    headers: { authorization: 'Bearer ' + accessToken },
+  });
+  if (!response.ok) throw new Error('google_upload_identity_failed');
+  const data = await response.json() as { ids?: unknown };
+  const id = Array.isArray(data.ids) && data.ids.length === 1 ? data.ids[0] : null;
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(id)) throw new Error('google_upload_identity_invalid');
+  return id;
+}
+
 async function initiateDriveUpload(
   accessToken: string,
   fileName: string,
   mimeType: string,
   size: number,
+  freshRemoteId?: string,
 ) {
   const response = await fetch(
     'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size,mimeType,md5Checksum,sha256Checksum,webViewLink',
@@ -2048,6 +2127,7 @@ async function initiateDriveUpload(
       body: JSON.stringify({
         name: fileName,
         mimeType: mimeType || 'application/octet-stream',
+        ...(freshRemoteId ? { id: freshRemoteId } : {}),
       }),
     },
   );
@@ -3732,6 +3812,11 @@ export default {
         sha256Checksum: driveMetadata?.sha256Checksum ?? null,
       };
 
+      // Check issued receipts even after the admission gate is turned OFF,
+      // so already-started sessions can finish without a new identity or scan.
+      const direct = await store.registerFreshNativeGoogleMedia(record, driveMetadata);
+      if (direct.kind === 'registered') return json({ item: direct.item }, { status: 201 });
+      if (direct.kind === 'pending') return json({ error: 'native_google_registration_pending' }, { status: 409 });
       const item = await store.registerNativeMediaRecoverable(record);
       return json({ item }, { status: 201 });
     }
@@ -4040,7 +4125,20 @@ export default {
 
       try {
         const accessToken = await refreshGoogleAccessToken(selected.refreshToken, env);
-        const sessionUrl = await initiateDriveUpload(accessToken, name, type, size);
+        // New native visual uploads may use a provider-generated unused ID.
+        // The existing APK receives the same sessionUrl/account response.
+        const directIndex = env.NATIVE_GOOGLE_DIRECT_INDEX_ENABLED === '1' &&
+          Number.isSafeInteger(size) && (type.startsWith('image/') || type.startsWith('video/'));
+        let sessionUrl: string;
+        if (directIndex) {
+          const freshRemoteId = await generateFreshNativeGoogleId(accessToken);
+          sessionUrl = await initiateDriveUpload(accessToken, name, type, size, freshRemoteId);
+          if (!await store.reserveFreshNativeGoogleIdentity(selected.id, freshRemoteId, size)) {
+            return json({ error: 'google_upload_identity_conflict' }, { status: 409 });
+          }
+        } else {
+          sessionUrl = await initiateDriveUpload(accessToken, name, type, size);
+        }
 
         return json({
           sessionUrl,
