@@ -175,7 +175,7 @@ const expected={
 // Durable Drime multipart receipts and bounded read-only legacy probe.
 // Catalog revision push only; existing provider storage remains canonical.
 // Approved native module reorganization and independent Drime admission gate.
-const approvedWorkerBlob='d4ad2c4b0ab260120599d9e9032126303a306419';
+const approvedWorkerBlob='63105237d771b1122e3e8026ce9972f4676c9a6d';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -440,7 +440,8 @@ for (const symbol of [
 ]) assert.ok(uploadPolicy.includes('export function '+symbol),
   'missing upload projection: '+symbol);
 assert.equal(worker.split('eligibleDriveUploadAccounts(accounts, size)').length,4);
-assert.equal(worker.split('projectDriveUploadAccountSummary(selected, eligible[0].freeBytes)').length,4);
+assert.equal(worker.split('projectDriveUploadAccountSummary(selected, eligible[0].freeBytes)').length,3);
+assert.equal(worker.split('projectDriveUploadAccountSummary(selected, selectedFreeBytes)').length,2);
 assert.equal(worker.split('projectDriveUploadMediaRecord(').length,3);
 assert.match(worker,/await store\.registerUploadSession\(completedUpload\)/);
 assert.match(worker,/await store\.registerMediaIdempotent\(record\)/);

@@ -432,3 +432,33 @@ test('complete multipart journal can close using durable PUT receipts, legacy li
  assert.match(remote,/DRIME_PART_LIST_RESULT/);
  assert.match(remote,/invalid_uploaded_parts\|invalid_uploaded_part/);
 });
+
+
+test('verified Drime upload joins the incremental catalog exactly once without scanning media',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const js=stripTypeScriptTypes('class Store {\n'+main.slice(main.indexOf('  async finishDrimeUpload('),main.indexOf('  async abortDrimeUpload('))+'\n}',{mode:'strip'});
+ const Store=new Function('DRIME_UPLOAD_PREFIX','DRIME_RESERVATION_KEY','FOLDER_PREFIX','MEDIA_PREFIX','CATALOG_REVISION_KEY','projectDrimeMedia','publicDrimeJournal','remoteMediaIndexKey',js+'\nreturn Store;')('upload:','reservation','folder:','media:','revision',c.projectDrimeMedia,c.publicDrimeJournal,(a,r)=>a+':'+r);
+ const id='1e4cbca8-165f-4780-9cb7-fc4d8f2e4834';
+ const spec={id,name:'photo.jpg',size:20,mime:'image/jpeg',sha256:'a'.repeat(64),folderKey:null,eventName:'Root'};
+ const journal={...c.newDrimeJournal(spec,0),stage:'verified',remote:{remoteId:'99',remoteHash:'abc',name:spec.name,mimeType:spec.mime,size:spec.size,privateEntry:true}};
+ const rows=new Map([['upload:'+id,journal],['reservation',20],['revision','old']]);
+ let notifications=0,txWrites=0,transactions=0;
+ const edges=[];
+ const store=new Store();
+ store.env={DRIME_WRITE_ENABLED:'1',DRIME_STORAGE:{}};
+ const get=async k=>rows.get(k);
+ const tx={get,put:async(k,v)=>{txWrites++;rows.set(k,v);}};
+ store.ctx={storage:{get,transaction:async fn=>{transactions++;return fn(tx);}}};
+ store.driveRunCache={clear(){}};
+ store.catalogRevisionJournal={record:(...args)=>edges.push(args)};
+ store.notifyCatalogChanged=()=>{notifications++;};
+ const result=await store.finishDrimeUpload(id);
+ assert.equal(result.journal.stage,'catalogued');
+ assert.equal(result.journal.item.key,'drime:'+id);
+ assert.equal(rows.get('reservation'),0);
+ assert.deepEqual(edges,[['old',rows.get('revision'),{media:['drime:'+id],accounts:[]}]]);
+ assert.equal(notifications,1);assert.equal(txWrites,5);
+ assert.deepEqual(await store.finishDrimeUpload(id),result);
+ assert.equal(transactions,1);assert.equal(txWrites,5);assert.equal(notifications,1);
+});

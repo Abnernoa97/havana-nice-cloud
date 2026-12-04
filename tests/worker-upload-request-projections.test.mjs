@@ -224,9 +224,9 @@ test('native admission checks live quota only near capacity, moves to a verified
  const begin=w.indexOf("if (url.pathname === '/api/google/upload/native-session'");
  const end=w.indexOf("if ((url.pathname === '/api/google/upload/session'",begin);
  const route=w.slice(begin,end);
- const code=stripTypeScriptTypes(route,{mode:'strip'});
+ const code=stripTypeScriptTypes('(async()=>{'+route+'})()',{mode:'strip'});
  const run=new Function('url','request','env','json','googleStore','normalizeDriveUploadName','normalizeDriveUploadSize','normalizeDriveUploadMimeType','isValidDriveUploadInput','normalizeDriveUploadFolderKey','eligibleDriveUploadAccounts','needsNativeGoogleQuotaPreflight','parseNativeGoogleQuotaObservation','refreshGoogleAccessToken','getDriveAccount','googleQuotaChanged','initiateDriveUpload','projectDriveUploadAccountSummary','console',
- 'return (async()=>{'+code+'})()');
+ 'return '+code);
  const size=1024;
  const account=(id,free)=>({id,email:id+'@test.invalid',displayName:id,refreshToken:id,quotaLimit:1024*1024*1024,quotaUsage:1024*1024*1024-free});
  async function simulate(accounts,quotas) {

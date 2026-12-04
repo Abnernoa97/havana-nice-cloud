@@ -249,7 +249,13 @@ test('registration and changed quota revisions are atomic; journal has only one 
  assert.ok(fresh.indexOf("if (transition.kind === 'committed')")<fresh.indexOf('this.catalogRevisionJournal.record('));
  assert.ok(fresh.indexOf('this.catalogRevisionJournal.record(')<fresh.indexOf('this.notifyCatalogChanged()'));
  assert.doesNotMatch(fresh,/\.list\(/);
- assert.equal((w.match(/this\.catalogRevisionJournal\.record\(/g)||[]).length,3);
+ const drime=w.slice(w.indexOf('  async finishDrimeUpload('),w.indexOf('  async abortDrimeUpload('));
+ assert.match(drime,/const from=await tx.get<string>\(CATALOG_REVISION_KEY\)\?\?'legacy'/);
+ assert.match(drime,/await tx.put\(CATALOG_REVISION_KEY,to\);\s*return \{kind:'committed' as const/);
+ assert.ok(drime.indexOf('await tx.put(CATALOG_REVISION_KEY,to)')<drime.indexOf("if(commit.kind==='committed')"));
+ assert.ok(drime.indexOf("if(commit.kind==='committed')")<drime.indexOf('this.catalogRevisionJournal.record('));
+ assert.ok(drime.indexOf('this.catalogRevisionJournal.record(')<drime.indexOf('this.notifyCatalogChanged()'));
+ assert.equal((w.match(/this\.catalogRevisionJournal\.record\(/g)||[]).length,4);
  assert.doesNotMatch(w,/this\.catalogRevisionJournal\.collect\(/);
  assert.equal((w.match(/readCatalogDelta\(/g)||[]).length,2);
  assert.doesNotMatch(journalSource,/\.storage\.|fetch\(|localStorage|indexedDB/);

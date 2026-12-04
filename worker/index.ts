@@ -1320,9 +1320,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
         j=next;
       }
       if(j.stage==='catalogued')return {journal:publicDrimeJournal(j)};
-      const item=await this.ctx.storage.transaction(async tx=>{
+      const commit=await this.ctx.storage.transaction(async tx=>{
         const current=await tx.get<DrimeUploadJournal>(key);
-        if(current?.stage==='catalogued')return current;
+        if(current?.stage==='catalogued')return {kind:'existing' as const,journal:current};
         if(current?.stage!=='verified'||(current.thumbnail&&current.thumbnail.stage!=='verified'))return null;
         const folderExists=!current.spec.folderKey||Boolean(await tx.get(FOLDER_PREFIX+current.spec.folderKey));
         const record=projectDrimeMedia(current,folderExists,new Date().toISOString());
@@ -1333,18 +1333,25 @@ export class GoogleAccountStore extends DurableObject<Env> {
         const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
         const thumbnailSize=current.thumbnail?.size??0;
         if(reserved<record.size+thumbnailSize)return null;
+        const from=await tx.get<string>(CATALOG_REVISION_KEY)??'legacy';
+        const to=crypto.randomUUID();
         const next:DrimeUploadJournal={...current,stage:'catalogued',item:record,updatedAt:Date.now()};
         await tx.put(MEDIA_PREFIX+record.key,record);
         await tx.put(remoteIndex,record.key);
         await tx.put(key,next);
         await tx.put(DRIME_RESERVATION_KEY,reserved-record.size-thumbnailSize);
-        await tx.put(CATALOG_REVISION_KEY,crypto.randomUUID());
-        return next;
+        await tx.put(CATALOG_REVISION_KEY,to);
+        return {kind:'committed' as const,journal:next,from,to,mediaKey:record.key};
       });
-      if(!item)return {error:'drime_catalog_registration_pending'};
-      this.driveRunCache.clear();
-      this.notifyCatalogChanged();
-      return {journal:publicDrimeJournal(item)};
+      if(!commit)return {error:'drime_catalog_registration_pending'};
+      // Drime retains its own receipts, reservation, index and delivery.
+      // Only the common catalog revision is shared with Google uploads.
+      if(commit.kind==='committed'){
+        this.driveRunCache.clear();
+        this.catalogRevisionJournal.record(commit.from,commit.to,{media:[commit.mediaKey],accounts:[]});
+        this.notifyCatalogChanged();
+      }
+      return {journal:publicDrimeJournal(commit.journal)};
     }catch{return {error:'drime_upload_reconciliation_required'};}
   }
 
