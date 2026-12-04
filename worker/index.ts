@@ -172,6 +172,63 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   // Share only overlapping requests for exactly the same catalog revision.
   // The HTTP owner still checks the authoritative revision after all reads.
+  /** Internal candidate reader, not exposed via HTTP yet. Read only keys
+   * covered by a continuous committed revision chain. Unknown state falls
+   * back to the existing full bootstrap; never repair rows in this path.
+   */
+  async readCatalogDelta(baseRevision: string) {
+    if (typeof baseRevision !== 'string' || !baseRevision || baseRevision.length > 128) return null;
+    const generation = this.catalogRevisionJournal.generation;
+    if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
+    const result = await this.ctx.storage.transaction(async tx => {
+      const revision = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
+      if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
+      const change = this.catalogRevisionJournal.collectCertified(baseRevision, revision);
+      if (!change) return null;
+      const media = change.media.length
+        ? await tx.get<MediaRecord>(change.media.map(key => MEDIA_PREFIX + key))
+        : new Map<string, MediaRecord>();
+      const accounts = change.accounts.length
+        ? await tx.get<StoredGoogleAccount>(change.accounts.map(id => ACCOUNT_PREFIX + id))
+        : new Map<string, StoredGoogleAccount>();
+      const upserts: MediaRecord[] = [];
+      const removedMediaKeys: string[] = [];
+      const folderKeys = new Set<string>();
+      for (const key of change.media) {
+        const record = media.get(MEDIA_PREFIX + key);
+        // Only registration changes are tracked. Missing or malformed rows
+        // cannot be interpreted as deletions without a matching journal event.
+        if (!record || record.key !== key || typeof record.uploadedAt !== 'string' ||
+            (record.folderKey !== null && typeof record.folderKey !== 'string')) return null;
+        if (record.trashedAt) { removedMediaKeys.push(key); continue; }
+        if (record.folderKey && !record.folderKey.startsWith('gdrive-')) {
+          folderKeys.add(record.folderKey);
+        }
+        upserts.push(record);
+      }
+      if (folderKeys.size) {
+        const folders = await tx.get<FolderRecord>([...folderKeys].map(key => FOLDER_PREFIX + key));
+        for (const key of folderKeys) {
+          // Full bootstrap owns orphan repair and must certify its revision.
+          if (folders.get(FOLDER_PREFIX + key)?.key !== key) return null;
+        }
+      }
+      const publicAccounts: StoredGoogleAccount[] = [];
+      for (const id of change.accounts) {
+        const account = accounts.get(ACCOUNT_PREFIX + id);
+        if (!account || account.id !== id || typeof account.email !== 'string') return null;
+        publicAccounts.push(account);
+      }
+      if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
+      return { baseRevision, revision, mediaUpserts: upserts, removedMediaKeys,
+        accountUpserts: projectPublicGoogleAccounts(publicAccounts) };
+    });
+    if (!result || !this.catalogRevisionJournal.isQuiescent(generation)) return null;
+    if (await this.getCatalogRevision() !== result.revision ||
+        !this.catalogRevisionJournal.isQuiescent(generation)) return null;
+    return result;
+  }
+
   async listBootstrapAccounts(revision: string): Promise<PublicGoogleAccount[]> {
     return this.bootstrapAccountReads.run(revision, () => this.listGoogleAccounts());
   }
@@ -237,8 +294,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async upsertGoogleAccount(account: StoredGoogleAccount): Promise<void> {
-    await this.ctx.storage.put(`${ACCOUNT_PREFIX}${account.id}`, account);
-    await this.catalogChanged();
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    try {
+      await this.ctx.storage.put(`${ACCOUNT_PREFIX}${account.id}`, account);
+      await this.catalogChanged();
+    } finally { endCatalogMutation(); }
   }
 
   async getStoredGoogleAccountsByIds(ids: string[]): Promise<StoredGoogleAccount[]> {
@@ -295,12 +355,15 @@ export class GoogleAccountStore extends DurableObject<Env> {
   // Folder deletions in this gallery do not delete the Drive folder. Retain
   // Drive IDs so subsequent imports cannot undo the user's organization.
   async markDriveFoldersHidden(folders: FolderRecord[]): Promise<void> {
-    this.driveRunCache.clear();
-    const updates = buildHiddenDriveFolderWrites(folders, HIDDEN_DRIVE_FOLDER_PREFIX);
-    if (Object.keys(updates).length) {
-      await this.ctx.storage.put(updates);
-      await this.catalogChanged();
-    }
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    try {
+      this.driveRunCache.clear();
+      const updates = buildHiddenDriveFolderWrites(folders, HIDDEN_DRIVE_FOLDER_PREFIX);
+      if (Object.keys(updates).length) {
+        await this.ctx.storage.put(updates);
+        await this.catalogChanged();
+      }
+    } finally { endCatalogMutation(); }
   }
 
   async getHiddenDriveFolderIds(accountId: string): Promise<Set<string>> {
@@ -319,31 +382,43 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async registerFolder(record: FolderRecord): Promise<void> {
-    this.driveRunCache.clear();
-    await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
-    await this.catalogChanged();
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    try {
+      this.driveRunCache.clear();
+      await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
+      await this.catalogChanged();
+    } finally { endCatalogMutation(); }
   }
 
   async updateFolder(record: FolderRecord): Promise<void> {
-    this.driveRunCache.clear();
-    await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
-    await this.catalogChanged();
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    try {
+      this.driveRunCache.clear();
+      await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
+      await this.catalogChanged();
+    } finally { endCatalogMutation(); }
   }
 
   async updateFolders(records: FolderRecord[]): Promise<void> {
-    this.driveRunCache.clear();
-    if (!records.length) return;
-    const writes = projectFolderStorageWrites(records, FOLDER_PREFIX);
-    await this.ctx.storage.put(writes);
-    await this.catalogChanged();
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    try {
+      this.driveRunCache.clear();
+      if (!records.length) return;
+      const writes = projectFolderStorageWrites(records, FOLDER_PREFIX);
+      await this.ctx.storage.put(writes);
+      await this.catalogChanged();
+    } finally { endCatalogMutation(); }
   }
 
   async deleteFolders(keys: string[]): Promise<void> {
-    this.driveRunCache.clear();
-    const storageKeys = projectFolderStorageDeleteKeys(keys, FOLDER_PREFIX);
-    if (!storageKeys.length) return;
-    await this.ctx.storage.delete(storageKeys);
-    await this.catalogChanged();
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    try {
+      this.driveRunCache.clear();
+      const storageKeys = projectFolderStorageDeleteKeys(keys, FOLDER_PREFIX);
+      if (!storageKeys.length) return;
+      await this.ctx.storage.delete(storageKeys);
+      await this.catalogChanged();
+    } finally { endCatalogMutation(); }
   }
 
   // Upload admission needs one folder, not the complete catalog.
@@ -846,14 +921,19 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
     // Durable Object bulk put accepts at most 128 entries. A large group
     // of orphaned album records must never make the entire catalog return 500.
-    for (let index = 0; index < repairEntries.length; index += 100) {
-      await this.withLegacyMediaMutation(async () => {
-        await this.ctx.storage.put(Object.fromEntries(repairEntries.slice(index, index + 100)));
-      });
-    }
     if (repairEntries.length) {
-      this.driveRunCache.clear();
-      await this.catalogChanged();
+      const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+      try {
+        for (let index = 0; index < repairEntries.length; index += 100) {
+          await this.withLegacyMediaMutation(async () => {
+            await this.ctx.storage.put(Object.fromEntries(repairEntries.slice(index, index + 100)));
+          });
+        }
+        if (repairEntries.length) {
+          this.driveRunCache.clear();
+          await this.catalogChanged();
+        }
+      } finally { endCatalogMutation(); }
     }
 
     return visible;
@@ -1197,29 +1277,35 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async updateMedia(record: MediaRecord): Promise<void> {
-    this.driveRunCache.clear();
-    await this.withLegacyMediaMutation(async () => {
-      await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
-    });
-    await this.catalogChanged();
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    try {
+      this.driveRunCache.clear();
+      await this.withLegacyMediaMutation(async () => {
+        await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
+      });
+      await this.catalogChanged();
+    } finally { endCatalogMutation(); }
   }
 
   async deleteMedia(key: string): Promise<void> {
-    this.driveRunCache.clear();
-    const storageKey = `${MEDIA_PREFIX}${key}`;
-    const record = await this.ctx.storage.get<MediaRecord>(storageKey);
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    try {
+      this.driveRunCache.clear();
+      const storageKey = `${MEDIA_PREFIX}${key}`;
+      const record = await this.ctx.storage.get<MediaRecord>(storageKey);
 
-    if (record) {
-      const keys = projectMediaIndexedDeleteKeys(
-        storageKey, remoteMediaIndexKey(record.accountId, record.remoteId),
-      );
-      await this.ctx.storage.delete(keys);
+      if (record) {
+        const keys = projectMediaIndexedDeleteKeys(
+          storageKey, remoteMediaIndexKey(record.accountId, record.remoteId),
+        );
+        await this.ctx.storage.delete(keys);
+        await this.catalogChanged();
+        return;
+      }
+
+      await this.ctx.storage.delete(storageKey);
       await this.catalogChanged();
-      return;
-    }
-
-    await this.ctx.storage.delete(storageKey);
-    await this.catalogChanged();
+    } finally { endCatalogMutation(); }
   }
 
   async trashMediaFast(
@@ -1227,65 +1313,71 @@ export class GoogleAccountStore extends DurableObject<Env> {
     trashedAt: string,
     clearFolderOnRestore = false,
   ): Promise<MediaRecord[]> {
-    this.driveRunCache.clear();
-    const trashed: MediaRecord[] = [];
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    try {
+      this.driveRunCache.clear();
+      const trashed: MediaRecord[] = [];
 
-    for (const key of projectMediaMutationKeys(keys)) {
-      const storageKey = `${MEDIA_PREFIX}${key}`;
-      const record = await this.ctx.storage.get<MediaRecord>(storageKey);
-      if (!record) continue;
-      if (record.storageProvider==='drime'||record.accountId.startsWith('drime:')) {
-        const updated=await this.ctx.storage.transaction(async tx=>{
-          const current=await tx.get<MediaRecord>(storageKey);
-          if(!current||!catalogDrimeIdentity(current)||await tx.get(DRIME_DELETE_PREFIX+key))return null;
-          const next=projectTrashedMediaRecord(current,trashedAt,clearFolderOnRestore);
-          await tx.put(storageKey,next);return next;
+      for (const key of projectMediaMutationKeys(keys)) {
+        const storageKey = `${MEDIA_PREFIX}${key}`;
+        const record = await this.ctx.storage.get<MediaRecord>(storageKey);
+        if (!record) continue;
+        if (record.storageProvider==='drime'||record.accountId.startsWith('drime:')) {
+          const updated=await this.ctx.storage.transaction(async tx=>{
+            const current=await tx.get<MediaRecord>(storageKey);
+            if(!current||!catalogDrimeIdentity(current)||await tx.get(DRIME_DELETE_PREFIX+key))return null;
+            const next=projectTrashedMediaRecord(current,trashedAt,clearFolderOnRestore);
+            await tx.put(storageKey,next);return next;
+          });
+          if(updated)trashed.push(updated);
+          continue;
+        }
+
+        const updated = projectTrashedMediaRecord(record, trashedAt, clearFolderOnRestore);
+
+        await this.withLegacyMediaMutation(async () => {
+          await this.ctx.storage.put(storageKey, updated);
         });
-        if(updated)trashed.push(updated);
-        continue;
+        trashed.push(updated);
       }
 
-      const updated = projectTrashedMediaRecord(record, trashedAt, clearFolderOnRestore);
-
-      await this.withLegacyMediaMutation(async () => {
-        await this.ctx.storage.put(storageKey, updated);
-      });
-      trashed.push(updated);
-    }
-
-    if (trashed.length) await this.catalogChanged();
-    return trashed;
+      if (trashed.length) await this.catalogChanged();
+      return trashed;
+    } finally { endCatalogMutation(); }
   }
 
   async moveMedia(keys: string[], folderKey: string | null): Promise<MediaRecord[]> {
-    this.driveRunCache.clear();
-    const moved: MediaRecord[] = [];
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    try {
+      this.driveRunCache.clear();
+      const moved: MediaRecord[] = [];
 
-    for (const key of projectMediaMutationKeys(keys)) {
-      const storageKey = `${MEDIA_PREFIX}${key}`;
-      const record = await this.ctx.storage.get<MediaRecord>(storageKey);
-      if (!record) continue;
-      if (record.storageProvider==='drime'||record.accountId.startsWith('drime:')) {
-        const updated=await this.ctx.storage.transaction(async tx=>{
-          const current=await tx.get<MediaRecord>(storageKey);
-          if(!current||!catalogDrimeIdentity(current)||await tx.get(DRIME_DELETE_PREFIX+key))return null;
-          const next=projectMovedMediaRecord(current,folderKey);
-          await tx.put(storageKey,next);return next;
+      for (const key of projectMediaMutationKeys(keys)) {
+        const storageKey = `${MEDIA_PREFIX}${key}`;
+        const record = await this.ctx.storage.get<MediaRecord>(storageKey);
+        if (!record) continue;
+        if (record.storageProvider==='drime'||record.accountId.startsWith('drime:')) {
+          const updated=await this.ctx.storage.transaction(async tx=>{
+            const current=await tx.get<MediaRecord>(storageKey);
+            if(!current||!catalogDrimeIdentity(current)||await tx.get(DRIME_DELETE_PREFIX+key))return null;
+            const next=projectMovedMediaRecord(current,folderKey);
+            await tx.put(storageKey,next);return next;
+          });
+          if(updated)moved.push(updated);
+          continue;
+        }
+
+        const updated = projectMovedMediaRecord(record, folderKey);
+
+        await this.withLegacyMediaMutation(async () => {
+          await this.ctx.storage.put(storageKey, updated);
         });
-        if(updated)moved.push(updated);
-        continue;
+        moved.push(updated);
       }
 
-      const updated = projectMovedMediaRecord(record, folderKey);
-
-      await this.withLegacyMediaMutation(async () => {
-        await this.ctx.storage.put(storageKey, updated);
-      });
-      moved.push(updated);
-    }
-
-    if (moved.length) await this.catalogChanged();
-    return moved;
+      if (moved.length) await this.catalogChanged();
+      return moved;
+    } finally { endCatalogMutation(); }
   }
 
   async syncDriveBatch(
@@ -1295,190 +1387,193 @@ export class GoogleAccountStore extends DurableObject<Env> {
     files: DriveSyncFile[],
     auto = false,
   ): Promise<{ folders: number; media: number; updated: number }> {
-    const now = new Date().toISOString();
-    const accountFolderKey = driveAccountFolderKey(account.id);
-    const [hiddenFolderIds, autoCutoff] = await Promise.all([
-      this.getHiddenDriveFolderIds(account.id),
-      auto ? this.getAutoDriveSyncCutoff(account.id) : Promise.resolve(null),
-    ]);
-    const allowAutoImport = (file: DriveSyncFile) => allowDriveAutoImport(file.createdTime, autoCutoff);
-    // Each 40-file Drive page used to read ALL folders and ALL media again.
-    // Reuse an in-memory snapshot only for the same account and runId. Any
-    // eviction, timeout, edit or competing sync causes a safe fresh SQL read.
-    const snapshot = await this.driveRunCache.getOrLoad(account.id, runId, async () => {
-      const [folderEntries, mediaEntries] = await Promise.all([
-        this.ctx.storage.list({ prefix: FOLDER_PREFIX }),
-        this.ctx.storage.list({ prefix: MEDIA_PREFIX }),
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    try {
+      const now = new Date().toISOString();
+      const accountFolderKey = driveAccountFolderKey(account.id);
+      const [hiddenFolderIds, autoCutoff] = await Promise.all([
+        this.getHiddenDriveFolderIds(account.id),
+        auto ? this.getAutoDriveSyncCutoff(account.id) : Promise.resolve(null),
       ]);
-      const foldersByKey = new Map<string, FolderRecord>();
-      const mediaByRemoteId = new Map<string, MediaRecord>();
-      for (const value of folderEntries.values()) {
-        const folder = value as FolderRecord;
-        foldersByKey.set(folder.key, folder);
-      }
-      for (const value of mediaEntries.values()) {
-        const record = value as MediaRecord;
-        if (record.accountId === account.id && record.remoteId) {
-          mediaByRemoteId.set(record.remoteId, record);
+      const allowAutoImport = (file: DriveSyncFile) => allowDriveAutoImport(file.createdTime, autoCutoff);
+      // Each 40-file Drive page used to read ALL folders and ALL media again.
+      // Reuse an in-memory snapshot only for the same account and runId. Any
+      // eviction, timeout, edit or competing sync causes a safe fresh SQL read.
+      const snapshot = await this.driveRunCache.getOrLoad(account.id, runId, async () => {
+        const [folderEntries, mediaEntries] = await Promise.all([
+          this.ctx.storage.list({ prefix: FOLDER_PREFIX }),
+          this.ctx.storage.list({ prefix: MEDIA_PREFIX }),
+        ]);
+        const foldersByKey = new Map<string, FolderRecord>();
+        const mediaByRemoteId = new Map<string, MediaRecord>();
+        for (const value of folderEntries.values()) {
+          const folder = value as FolderRecord;
+          foldersByKey.set(folder.key, folder);
         }
-      }
-      return { foldersByKey, mediaByRemoteId };
-    });
-    const existingFoldersByKey = snapshot.foldersByKey;
-    const existingByRemote = snapshot.mediaByRemoteId;
-    const previousAccountFolder = existingFoldersByKey.get(accountFolderKey);
-    const accountFolder: FolderRecord = projectDriveAccountRootFolder(
-      account, rootRemoteId, runId, now, previousAccountFolder,
-    );
-    // An imported Drive root intentionally removed in HAVANA NICE CLOUD
-    // must not reappear just because background sync runs again.
-    const allowAccountRoot = !hiddenFolderIds.has(rootRemoteId) &&
-      (!auto || Boolean(previousAccountFolder));
-    let wroteRoot = false;
-    if (allowAccountRoot && JSON.stringify(previousAccountFolder) !== JSON.stringify(accountFolder)) {
-      try {
-        await this.ctx.storage.put(`${FOLDER_PREFIX}${accountFolderKey}`, accountFolder);
-      } catch (error) {
-        this.driveRunCache.clear();
-        throw error;
-      }
-      existingFoldersByKey.set(accountFolderKey, accountFolder);
-      wroteRoot = true;
-    }
-
-    let folderCount = 0;
-    let mediaCount = 0;
-    let updatedCount = 0;
-    const pendingWrites: Record<string, FolderRecord | MediaRecord | string> = {};
-    const newMedia: MediaRecord[] = [];
-
-    for (const file of files) {
-      if (!file.id || !file.mimeType) continue;
-
-      const { parentRemoteId, parentKey } = resolveDriveParent(
-        account.id, rootRemoteId, file.parents,
+        for (const value of mediaEntries.values()) {
+          const record = value as MediaRecord;
+          if (record.accountId === account.id && record.remoteId) {
+            mediaByRemoteId.set(record.remoteId, record);
+          }
+        }
+        return { foldersByKey, mediaByRemoteId };
+      });
+      const existingFoldersByKey = snapshot.foldersByKey;
+      const existingByRemote = snapshot.mediaByRemoteId;
+      const previousAccountFolder = existingFoldersByKey.get(accountFolderKey);
+      const accountFolder: FolderRecord = projectDriveAccountRootFolder(
+        account, rootRemoteId, runId, now, previousAccountFolder,
       );
+      // An imported Drive root intentionally removed in HAVANA NICE CLOUD
+      // must not reappear just because background sync runs again.
+      const allowAccountRoot = !hiddenFolderIds.has(rootRemoteId) &&
+        (!auto || Boolean(previousAccountFolder));
+      let wroteRoot = false;
+      if (allowAccountRoot && JSON.stringify(previousAccountFolder) !== JSON.stringify(accountFolder)) {
+        try {
+          await this.ctx.storage.put(`${FOLDER_PREFIX}${accountFolderKey}`, accountFolder);
+        } catch (error) {
+          this.driveRunCache.clear();
+          throw error;
+        }
+        existingFoldersByKey.set(accountFolderKey, accountFolder);
+        wroteRoot = true;
+      }
 
-      if (file.mimeType === 'application/vnd.google-apps.folder') {
-        // Preserve the actual Drive parent relationship even for a hidden
-        // folder. Final reconciliation resolves out-of-order page results.
-        pendingWrites[`${DRIVE_FOLDER_PARENT_PREFIX}${account.id}:${file.id}`] = parentRemoteId;
-        if (hiddenFolderIds.has(file.id) || hiddenFolderIds.has(parentRemoteId)) {
-          hiddenFolderIds.add(file.id);
+      let folderCount = 0;
+      let mediaCount = 0;
+      let updatedCount = 0;
+      const pendingWrites: Record<string, FolderRecord | MediaRecord | string> = {};
+      const newMedia: MediaRecord[] = [];
+
+      for (const file of files) {
+        if (!file.id || !file.mimeType) continue;
+
+        const { parentRemoteId, parentKey } = resolveDriveParent(
+          account.id, rootRemoteId, file.parents,
+        );
+
+        if (file.mimeType === 'application/vnd.google-apps.folder') {
+          // Preserve the actual Drive parent relationship even for a hidden
+          // folder. Final reconciliation resolves out-of-order page results.
+          pendingWrites[`${DRIVE_FOLDER_PARENT_PREFIX}${account.id}:${file.id}`] = parentRemoteId;
+          if (hiddenFolderIds.has(file.id) || hiddenFolderIds.has(parentRemoteId)) {
+            hiddenFolderIds.add(file.id);
+            continue;
+          }
+
+          const recordKey = driveFolderKey(account.id, file.id);
+          const existingFolder = existingFoldersByKey.get(recordKey);
+          if (auto && !existingFolder && !allowAutoImport(file)) continue;
+          if (auto && !existingFolder && !existingFoldersByKey.has(parentKey)) continue;
+          const record: FolderRecord = projectSyncedDriveFolder(
+            file, account.id, parentKey, runId, now, existingFolder,
+          );
+
+          pendingWrites[`${FOLDER_PREFIX}${record.key}`] = record;
+          existingFoldersByKey.set(record.key, record);
+          folderCount += 1;
           continue;
         }
 
-        const recordKey = driveFolderKey(account.id, file.id);
-        const existingFolder = existingFoldersByKey.get(recordKey);
-        if (auto && !existingFolder && !allowAutoImport(file)) continue;
-        if (auto && !existingFolder && !existingFoldersByKey.has(parentKey)) continue;
-        const record: FolderRecord = projectSyncedDriveFolder(
-          file, account.id, parentKey, runId, now, existingFolder,
-        );
-
-        pendingWrites[`${FOLDER_PREFIX}${record.key}`] = record;
-        existingFoldersByKey.set(record.key, record);
-        folderCount += 1;
-        continue;
-      }
-
-      if (!isVisualDriveMimeType(file.mimeType)) {
-        continue;
-      }
-
-      const existing = existingByRemote.get(file.id);
-      const oldRemoteParentId = existing?.driveParentId ?? rootRemoteId;
-      const oldDriveFolderKey = driveParentFolderKey(account.id, rootRemoteId, oldRemoteParentId);
-      const manuallyPlaced = isManuallyPlacedDriveMedia(existing, oldDriveFolderKey);
-      // A photo explicitly moved to a different HAVANA NICE CLOUD album
-      // stays there even if its physical Drive parent is now hidden.
-      if (hiddenFolderIds.has(parentRemoteId) && !manuallyPlaced) continue;
-      if (auto && !existing) {
-        // The pre-existing catalog is the source of truth for old files.
-        // Only newly created Drive files in already visible folders may be
-        // automatically imported; old discarded folders stay discarded.
-        if (!allowAutoImport(file) || !existingFoldersByKey.has(parentKey)) continue;
-      }
-      const safeSize = safeDriveMediaSize(file.size);
-
-      if (existing) {
-        // A physical Drive move never overrides a manually selected album.
-        const updated: MediaRecord = projectUpdatedDriveMedia(
-          existing, file, file.mimeType, safeSize, parentKey,
-          parentRemoteId, runId, manuallyPlaced,
-        );
-
-        pendingWrites[`${MEDIA_PREFIX}${updated.key}`] = updated;
-        existingByRemote.set(file.id, updated);
-        updatedCount += 1;
-        continue;
-      }
-
-      const record: MediaRecord = projectNewDriveMedia(
-        crypto.randomUUID(), file, file.mimeType, account,
-        parentKey, parentRemoteId, runId, now, safeSize,
-      );
-
-      pendingWrites[`${MEDIA_PREFIX}${record.key}`] = record;
-      existingByRemote.set(file.id, record);
-      newMedia.push(record);
-      mediaCount += 1;
-    }
-
-    const wroteEntries = Object.keys(pendingWrites).length > 0;
-    try {
-      if (wroteEntries) await this.withLegacyMediaMutation(async () => {
-        if (!newMedia.length) {
-          await this.ctx.storage.put(pendingWrites);
-          return;
+        if (!isVisualDriveMimeType(file.mimeType)) {
+          continue;
         }
-        // Only genuinely new imports get a new persistent index. Existing
-        // historical pointers are not overwritten or silently reconciled.
-        await this.ctx.storage.transaction(async tx => {
-          const indexKeys = [...new Set(newMedia.map(record =>
-            remoteMediaIndexKey(record.accountId, record.remoteId)))];
-          const indexes = await tx.get<string>(indexKeys);
-          const targets = [...new Set([...indexes.values()]
-            .filter(key => typeof key === 'string' && key)
-            .map(key => MEDIA_PREFIX + key))];
-          const indexedRecords = targets.length
-            ? await tx.get<MediaRecord>(targets) : new Map<string, MediaRecord>();
-          const indexWrites: Record<string, string> = {};
-          for (const record of newMedia) {
-            const indexKey = remoteMediaIndexKey(record.accountId, record.remoteId);
-            if (!validMediaProviderIdentity(record) || isDrimeCatalogAccount(record.accountId)) {
-              throw new Error('invalid_google_import_identity');
-            }
-            const pointer = indexes.get(indexKey);
-            const target = typeof pointer === 'string' ? indexedRecords.get(MEDIA_PREFIX + pointer) : undefined;
-            const decision = classifyNewGoogleImportIndex(record, pointer, target);
-            if (decision === 'conflict') throw new Error('google_import_index_conflict_retry');
-            if (decision === 'create') {
-              if (indexWrites[indexKey] && indexWrites[indexKey] !== record.key) {
-                throw new Error('google_import_index_conflict_retry');
-              }
-              indexWrites[indexKey] = record.key;
-            }
+
+        const existing = existingByRemote.get(file.id);
+        const oldRemoteParentId = existing?.driveParentId ?? rootRemoteId;
+        const oldDriveFolderKey = driveParentFolderKey(account.id, rootRemoteId, oldRemoteParentId);
+        const manuallyPlaced = isManuallyPlacedDriveMedia(existing, oldDriveFolderKey);
+        // A photo explicitly moved to a different HAVANA NICE CLOUD album
+        // stays there even if its physical Drive parent is now hidden.
+        if (hiddenFolderIds.has(parentRemoteId) && !manuallyPlaced) continue;
+        if (auto && !existing) {
+          // The pre-existing catalog is the source of truth for old files.
+          // Only newly created Drive files in already visible folders may be
+          // automatically imported; old discarded folders stay discarded.
+          if (!allowAutoImport(file) || !existingFoldersByKey.has(parentKey)) continue;
+        }
+        const safeSize = safeDriveMediaSize(file.size);
+
+        if (existing) {
+          // A physical Drive move never overrides a manually selected album.
+          const updated: MediaRecord = projectUpdatedDriveMedia(
+            existing, file, file.mimeType, safeSize, parentKey,
+            parentRemoteId, runId, manuallyPlaced,
+          );
+
+          pendingWrites[`${MEDIA_PREFIX}${updated.key}`] = updated;
+          existingByRemote.set(file.id, updated);
+          updatedCount += 1;
+          continue;
+        }
+
+        const record: MediaRecord = projectNewDriveMedia(
+          crypto.randomUUID(), file, file.mimeType, account,
+          parentKey, parentRemoteId, runId, now, safeSize,
+        );
+
+        pendingWrites[`${MEDIA_PREFIX}${record.key}`] = record;
+        existingByRemote.set(file.id, record);
+        newMedia.push(record);
+        mediaCount += 1;
+      }
+
+      const wroteEntries = Object.keys(pendingWrites).length > 0;
+      try {
+        if (wroteEntries) await this.withLegacyMediaMutation(async () => {
+          if (!newMedia.length) {
+            await this.ctx.storage.put(pendingWrites);
+            return;
           }
-          // A 40-file page fits the existing 128-entry bulk-write limit;
-          // keep the two puts in one transaction, including future page sizes.
-          await tx.put(pendingWrites);
-          if (Object.keys(indexWrites).length) await tx.put(indexWrites);
+          // Only genuinely new imports get a new persistent index. Existing
+          // historical pointers are not overwritten or silently reconciled.
+          await this.ctx.storage.transaction(async tx => {
+            const indexKeys = [...new Set(newMedia.map(record =>
+              remoteMediaIndexKey(record.accountId, record.remoteId)))];
+            const indexes = await tx.get<string>(indexKeys);
+            const targets = [...new Set([...indexes.values()]
+              .filter(key => typeof key === 'string' && key)
+              .map(key => MEDIA_PREFIX + key))];
+            const indexedRecords = targets.length
+              ? await tx.get<MediaRecord>(targets) : new Map<string, MediaRecord>();
+            const indexWrites: Record<string, string> = {};
+            for (const record of newMedia) {
+              const indexKey = remoteMediaIndexKey(record.accountId, record.remoteId);
+              if (!validMediaProviderIdentity(record) || isDrimeCatalogAccount(record.accountId)) {
+                throw new Error('invalid_google_import_identity');
+              }
+              const pointer = indexes.get(indexKey);
+              const target = typeof pointer === 'string' ? indexedRecords.get(MEDIA_PREFIX + pointer) : undefined;
+              const decision = classifyNewGoogleImportIndex(record, pointer, target);
+              if (decision === 'conflict') throw new Error('google_import_index_conflict_retry');
+              if (decision === 'create') {
+                if (indexWrites[indexKey] && indexWrites[indexKey] !== record.key) {
+                  throw new Error('google_import_index_conflict_retry');
+                }
+                indexWrites[indexKey] = record.key;
+              }
+            }
+            // A 40-file page fits the existing 128-entry bulk-write limit;
+            // keep the two puts in one transaction, including future page sizes.
+            await tx.put(pendingWrites);
+            if (Object.keys(indexWrites).length) await tx.put(indexWrites);
+          });
         });
-      });
-      // Keep ETag correct for actual per-page catalog changes. A no-op page
-      // no longer invalidates the whole gallery on both phones.
-      if (wroteRoot || wroteEntries) await this.catalogChanged();
-    } catch (error) {
-      // Snapshot may contain unsaved in-memory mutations. Never reuse it.
-      this.driveRunCache.clear();
-      throw error;
-    }
-    return {
-      folders: folderCount,
-      media: mediaCount,
-      updated: updatedCount,
-    };
+        // Keep ETag correct for actual per-page catalog changes. A no-op page
+        // no longer invalidates the whole gallery on both phones.
+        if (wroteRoot || wroteEntries) await this.catalogChanged();
+      } catch (error) {
+        // Snapshot may contain unsaved in-memory mutations. Never reuse it.
+        this.driveRunCache.clear();
+        throw error;
+      }
+      return {
+        folders: folderCount,
+        media: mediaCount,
+        updated: updatedCount,
+      };
+    } finally { endCatalogMutation(); }
   }
 
   async finishDriveSync(
@@ -1486,57 +1581,60 @@ export class GoogleAccountStore extends DurableObject<Env> {
     rootRemoteId: string,
     runId: string,
   ): Promise<{ removedMedia: number; removedFolders: number }> {
-    // The final reconciliation MUST use current SQL state, never a page cache.
-    this.driveRunCache.clear();
-    let removedMedia = 0;
-    let removedFolders = 0;
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    try {
+      // The final reconciliation MUST use current SQL state, never a page cache.
+      this.driveRunCache.clear();
+      let removedMedia = 0;
+      let removedFolders = 0;
 
-    // Resolve hidden subtree descendants even if Drive returned a child
-    // BEFORE its parent on earlier pages. Never expose those remote files.
-    const originalHidden = await this.getHiddenDriveFolderIds(accountId);
-    const parentPrefix = `${DRIVE_FOLDER_PARENT_PREFIX}${accountId}:`;
-    const remoteParentEntries = await this.ctx.storage.list({ prefix: parentPrefix });
-    const hiddenIds = expandHiddenDriveDescendants(
-      originalHidden, remoteParentEntries, parentPrefix,
-    );
-    const newHidden = projectHiddenDriveSyncFlags(hiddenIds, accountId, HIDDEN_DRIVE_FOLDER_PREFIX);
-    if (Object.keys(newHidden).length) await this.ctx.storage.put(newHidden);
-
-    const mediaEntries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
-    for (const [storageKey, value] of mediaEntries.entries()) {
-      const record = value as MediaRecord;
-      if (shouldRemoveHiddenDriveMedia(record, accountId, rootRemoteId, hiddenIds)) {
-        await this.deleteMedia(record.key);
-        removedMedia += 1;
-        continue;
-      }
-      if (shouldRemoveStaleDriveMedia(record, accountId, runId)) {
-        await this.ctx.storage.delete(storageKey);
-        removedMedia += 1;
-      }
-    }
-
-    const folderEntries = await this.ctx.storage.list({ prefix: FOLDER_PREFIX });
-    for (const [storageKey, value] of folderEntries.entries()) {
-      const record = value as FolderRecord;
-      if (
-        shouldRemoveHiddenDriveFolder(record, accountId, hiddenIds) ||
-        shouldRemoveStaleDriveFolder(record, accountId, rootRemoteId, runId)
-      ) {
-        await this.ctx.storage.delete(storageKey);
-        removedFolders += 1;
-      }
-    }
-
-    const account = await this.getStoredGoogleAccount(accountId);
-    if (account) {
-      await this.upsertGoogleAccount(
-        projectFinishedDriveSyncAccount(account, rootRemoteId, new Date().toISOString()),
+      // Resolve hidden subtree descendants even if Drive returned a child
+      // BEFORE its parent on earlier pages. Never expose those remote files.
+      const originalHidden = await this.getHiddenDriveFolderIds(accountId);
+      const parentPrefix = `${DRIVE_FOLDER_PARENT_PREFIX}${accountId}:`;
+      const remoteParentEntries = await this.ctx.storage.list({ prefix: parentPrefix });
+      const hiddenIds = expandHiddenDriveDescendants(
+        originalHidden, remoteParentEntries, parentPrefix,
       );
-    }
+      const newHidden = projectHiddenDriveSyncFlags(hiddenIds, accountId, HIDDEN_DRIVE_FOLDER_PREFIX);
+      if (Object.keys(newHidden).length) await this.ctx.storage.put(newHidden);
 
-    if (removedMedia || removedFolders) await this.catalogChanged();
-    return { removedMedia, removedFolders };
+      const mediaEntries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
+      for (const [storageKey, value] of mediaEntries.entries()) {
+        const record = value as MediaRecord;
+        if (shouldRemoveHiddenDriveMedia(record, accountId, rootRemoteId, hiddenIds)) {
+          await this.deleteMedia(record.key);
+          removedMedia += 1;
+          continue;
+        }
+        if (shouldRemoveStaleDriveMedia(record, accountId, runId)) {
+          await this.ctx.storage.delete(storageKey);
+          removedMedia += 1;
+        }
+      }
+
+      const folderEntries = await this.ctx.storage.list({ prefix: FOLDER_PREFIX });
+      for (const [storageKey, value] of folderEntries.entries()) {
+        const record = value as FolderRecord;
+        if (
+          shouldRemoveHiddenDriveFolder(record, accountId, hiddenIds) ||
+          shouldRemoveStaleDriveFolder(record, accountId, rootRemoteId, runId)
+        ) {
+          await this.ctx.storage.delete(storageKey);
+          removedFolders += 1;
+        }
+      }
+
+      const account = await this.getStoredGoogleAccount(accountId);
+      if (account) {
+        await this.upsertGoogleAccount(
+          projectFinishedDriveSyncAccount(account, rootRemoteId, new Date().toISOString()),
+        );
+      }
+
+      if (removedMedia || removedFolders) await this.catalogChanged();
+      return { removedMedia, removedFolders };
+    } finally { endCatalogMutation(); }
   }
 
   async registerUploadSession(record: UploadSessionRecord): Promise<void> {

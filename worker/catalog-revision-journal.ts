@@ -19,8 +19,40 @@ const MAX_AGE_MS = 5 * 60_000;
 
 export class CatalogRevisionJournal {
   private edges: CatalogTransition[] = [];
+  private barriers = 0;
+  private epoch = 0;
+
+  get generation(): number { return this.epoch; }
+  isQuiescent(generation: number): boolean {
+    return this.barriers === 0 && this.epoch === generation;
+  }
+
+  /** Non-atomic legacy writes can precede their revision bump. Do not
+   * permit a delta across the entire mutation, even if the write throws. */
+  beginUntrackedMutation(): () => void {
+    this.barriers++;
+    this.epoch++;
+    this.edges = [];
+    let ended = false;
+    return () => {
+      if (ended) return;
+      ended = true;
+      this.barriers--;
+      this.epoch++;
+      this.edges = [];
+    };
+  }
+
+  /** The first from-revision after a gap may predate an untracked write.
+   * Only a revision minted by a recorded commit is a usable delta base. */
+  collectCertified(from: string, to: string, now = Date.now()) {
+    if (this.barriers !== 0 ||
+        !this.edges.some(edge => edge.to === from && now >= edge.at && now - edge.at < MAX_AGE_MS)) return null;
+    return this.collect(from, to, now);
+  }
 
   record(from: string, to: string, change: CatalogChangeKeys, now = Date.now()): void {
+    if (this.barriers !== 0) return;
     const media = [...new Set(change.media)];
     const accounts = [...new Set(change.accounts)];
     const keys = [...media, ...accounts];

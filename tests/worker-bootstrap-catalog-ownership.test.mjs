@@ -244,5 +244,66 @@ test('registration and changed quota revisions are atomic; journal is not a publ
  }
  assert.equal((w.match(/this\.catalogRevisionJournal\.record\(/g)||[]).length,2);
  assert.doesNotMatch(w,/this\.catalogRevisionJournal\.collect\(/);
+ assert.equal((w.match(/readCatalogDelta\(/g)||[]).length,1);
  assert.doesNotMatch(journalSource,/\.storage\.|fetch\(|localStorage|indexedDB/);
+});
+
+
+test('certified deltas require a recorded base, reject unknown gaps and block overlapping legacy mutations',()=>{
+ const j=new CatalogRevisionJournal();
+ j.record('unknown','r1',{media:['one'],accounts:[]},1);
+ j.record('r1','r2',{media:['two'],accounts:[]},2);
+ assert.equal(j.collectCertified('unknown','r2',3),null);
+ assert.deepEqual(j.collectCertified('r1','r2',3),{media:['two'],accounts:[]});
+ const generation=j.generation;
+ const endA=j.beginUntrackedMutation(),endB=j.beginUntrackedMutation();
+ assert.equal(j.isQuiescent(generation),false);
+ j.record('r2','r3',{media:['three'],accounts:[]},4);
+ assert.equal(j.collectCertified('r1','r3',4),null);
+ endA();endA();
+ assert.equal(j.isQuiescent(j.generation),false);
+ endB();
+ assert.equal(j.isQuiescent(j.generation),true);
+ j.record('r3','r4',{media:['four'],accounts:[]},5);
+ j.record('r4','r5',{media:['five'],accounts:[]},6);
+ assert.equal(j.collectCertified('r3','r5',7),null);
+ assert.deepEqual(j.collectCertified('r4','r5',7),{media:['five'],accounts:[]});
+ j.record('untracked','r6',{media:['six'],accounts:[]},8);
+ assert.equal(j.collectCertified('r4','r6',9),null);
+ assert.equal(j.collectCertified('untracked','r6',9),null);
+});
+
+test('internal delta reads only certified changed keys, rejects missing folders and strips Google tokens',()=>{
+ const w=read('worker/index.ts');
+ const reader=w.slice(w.indexOf('  async readCatalogDelta('),w.indexOf('  async listBootstrapAccounts('));
+ assert.match(reader,/this.ctx.storage.transaction\(async tx =>/);
+ assert.match(reader,/collectCertified\(baseRevision, revision\)/);
+ assert.match(reader,/tx.get<MediaRecord>\(change.media.map\(key => MEDIA_PREFIX \+ key\)\)/);
+ assert.match(reader,/tx.get<StoredGoogleAccount>\(change.accounts.map\(id => ACCOUNT_PREFIX \+ id\)\)/);
+ assert.match(reader,/if \(!record \|\| record.key !== key/);
+ assert.match(reader,/if \(record.trashedAt\) \{ removedMediaKeys.push\(key\); continue; \}/);
+ assert.match(reader,/if \(folders.get\(FOLDER_PREFIX \+ key\)\?.key !== key\) return null/);
+ assert.match(reader,/accountUpserts: projectPublicGoogleAccounts\(publicAccounts\)/);
+ assert.match(reader,/await this.getCatalogRevision\(\) !== result.revision/);
+ assert.equal((reader.match(/isQuiescent\(generation\)/g)||[]).length,5);
+ assert.doesNotMatch(reader,/\.list\(|\.put\(|\.delete\(|notifyCatalogChanged/);
+ assert.equal((w.match(/readCatalogDelta\(/g)||[]).length,1);
+});
+
+test('every non-atomic catalog writer and orphan repair has a complete incremental barrier',()=>{
+ const w=read('worker/index.ts');
+ for(const name of ["upsertGoogleAccount","markDriveFoldersHidden","registerFolder","updateFolder","updateFolders","deleteFolders","updateMedia","deleteMedia","trashMediaFast","moveMedia","syncDriveBatch","finishDriveSync"]){
+   const start=w.indexOf('  async '+name+'(');
+   const stop=w.indexOf('\n  }',start);
+   assert.ok(start>0&&stop>start,name);
+   const s=w.slice(start,stop);
+   assert.match(s,/const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation\(\);\s+try \{/);
+   assert.match(s,/finally \{ endCatalogMutation\(\); \}/);
+   assert.ok(s.indexOf('beginUntrackedMutation()')<s.indexOf('await '),name);
+   assert.ok(s.lastIndexOf('endCatalogMutation()')>s.lastIndexOf('await '),name);
+ }
+ const list=w.slice(w.indexOf('  async listMedia('),w.indexOf('  async listTrashedMedia('));
+ assert.match(list,/if \(repairEntries.length\) \{\s+const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation\(\)/);
+ assert.ok(list.indexOf('beginUntrackedMutation()')<list.indexOf('await this.ctx.storage.put('));
+ assert.ok(list.indexOf('await this.catalogChanged()')<list.indexOf('finally { endCatalogMutation(); }'));
 });
