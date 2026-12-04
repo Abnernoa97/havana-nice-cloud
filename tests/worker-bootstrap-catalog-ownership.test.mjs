@@ -378,5 +378,8 @@ test('incremental HTTP negotiation is private, double opt-in and preserves legac
  assert.equal((w.match(/store\.readCatalogDelta\(/g)||[]).length,1);
  assert.equal((w.match(/store\.readCertifiedCatalogSnapshot\(/g)||[]).length,1);
  const config=read('wrangler.jsonc');
- assert.doesNotMatch(config,/CATALOG_DELTA_ENABLED/);
+ const vars=JSON.parse(config).vars;
+ assert.deepEqual(vars,{CATALOG_DELTA_ENABLED:'1'},'only the explicitly approved incremental rollout flag may be added');
+ assert.equal(JSON.parse(config).keep_vars,true);
+ assert.doesNotMatch(config,/GOOGLE_INDEX_BACKFILL_ENABLED|DRIME_NATIVE_WRITE_ENABLED/);
 });
