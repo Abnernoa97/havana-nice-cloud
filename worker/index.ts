@@ -23,6 +23,7 @@ import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblin
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
 import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity } from './catalog-views';
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
+import { CatalogReadCoalescer } from './catalog-read-coalescer';
 
 interface StoredGoogleAccount {
   id: string;
@@ -156,6 +157,21 @@ function remoteMediaIndexKey(accountId: string, remoteId: string) {
 export class GoogleAccountStore extends DurableObject<Env> {
   private readonly driveRunCache = new DriveRunSnapshotCache<FolderRecord, MediaRecord>();
   private readonly legacyMediaAbsence = new LegacyMediaAbsenceCache();
+  private readonly bootstrapAccountReads = new CatalogReadCoalescer<PublicGoogleAccount[]>();
+  private readonly bootstrapFolderReads = new CatalogReadCoalescer<FolderRecord[]>();
+  private readonly bootstrapMediaReads = new CatalogReadCoalescer<MediaRecord[]>();
+
+  // Share only overlapping requests for exactly the same catalog revision.
+  // The HTTP owner still checks the authoritative revision after all reads.
+  async listBootstrapAccounts(revision: string): Promise<PublicGoogleAccount[]> {
+    return this.bootstrapAccountReads.run(revision, () => this.listGoogleAccounts());
+  }
+  async listBootstrapFolders(revision: string): Promise<FolderRecord[]> {
+    return this.bootstrapFolderReads.run(revision, () => this.listFolders());
+  }
+  async listBootstrapMedia(revision: string): Promise<MediaRecord[]> {
+    return this.bootstrapMediaReads.run(revision, () => this.listMedia());
+  }
 
   private async withLegacyMediaMutation<T>(write: () => Promise<T>): Promise<T> {
     const end = this.legacyMediaAbsence.beginUnindexedWrite();
@@ -1938,11 +1954,11 @@ export default {
         if (clientHasCurrentCatalogVersion(request.headers, etag)) {
           return new Response(null, { status: 304, headers: { etag, 'cache-control': 'no-store' } });
         }
-        accounts = await store.listGoogleAccounts();
+        accounts = await store.listBootstrapAccounts(revision);
         stage = 'folders';
-        folders = await store.listFolders();
+        folders = await store.listBootstrapFolders(revision);
         stage = 'media';
-        items = await store.listMedia();
+        items = await store.listBootstrapMedia(revision);
         // Catalog reads occur across several awaited storage operations.
         // Do not label a mixed-revision result as a complete verified snapshot.
         if (await store.getCatalogRevision() !== revision) {

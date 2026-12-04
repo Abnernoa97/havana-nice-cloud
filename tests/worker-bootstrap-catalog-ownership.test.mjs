@@ -59,9 +59,9 @@ test('worker retains auth, Drive and Durable Object ownership; pure policy has n
   assert.match(worker, /if \(!authenticated\) \{/);
   assert.match(worker, /const revision = await store\.getCatalogRevision\(\)/);
   assert.match(worker, /if \(await store\.getCatalogRevision\(\) !== revision\)/);
-  assert.match(worker, /await store\.listGoogleAccounts\(\)/);
-  assert.match(worker, /await store\.listFolders\(\)/);
-  assert.match(worker, /await store\.listMedia\(\)/);
+  assert.match(worker, /await store\.listBootstrapAccounts\(revision\)/);
+  assert.match(worker, /await store\.listBootstrapFolders\(revision\)/);
+  assert.match(worker, /await store\.listBootstrapMedia\(revision\)/);
   assert.match(worker, /classifyBootstrapStorageFailure\(error\)/);
   assert.match(worker, /buildBootstrapCatalogResponse\(\{/);
   assert.match(policy, /catalogIntegrity: buildBootstrapCatalogIntegrity\(etag,/);
@@ -129,4 +129,62 @@ test('shared catalog push is authenticated, same-origin, read-only and after per
  assert.match(app,/showStorageInfo&&showTrash&&!trashBusy&&before!==liveCatalogRef.current\?\.etag\)void loadTrashItems\(\)/);
  assert.match(app,/window.clearInterval\(fallback\)/);
  assert.match(app,/window.removeEventListener\('offline',disconnect\)/);
+});
+
+
+const coalescerSource=read('worker/catalog-read-coalescer.ts');
+const {CatalogReadCoalescer}=await import('data:text/javascript;base64,'+
+ Buffer.from(stripTypeScriptTypes(coalescerSource,{mode:'strip'})).toString('base64'));
+
+test('twenty simultaneous bootstrap callers share a single read, without retaining completed data',async()=>{
+ const c=new CatalogReadCoalescer();
+ let reads=0, release;
+ const pending=new Promise(resolve=>{release=resolve;});
+ const load=async()=>{reads++;return pending;};
+ const calls=Array.from({length:20},()=>c.run('r1',load));
+ assert.equal(new Set(calls).size,1);
+ await Promise.resolve();
+ assert.equal(reads,1);
+ release(['file']);
+ assert.deepEqual(await Promise.all(calls),Array.from({length:20},()=>['file']));
+ assert.deepEqual(await c.run('r1',async()=>{reads++;return ['updated'];}),['updated']);
+ assert.equal(reads,2);
+});
+
+test('different revisions never share a read and old completion cannot evict a newer read',async()=>{
+ const c=new CatalogReadCoalescer();
+ let a,b,reads=0;
+ const first=c.run('old',()=>new Promise(resolve=>{a=resolve;}));
+ const second=c.run('new',()=>new Promise(resolve=>{b=resolve;}));
+ assert.notStrictEqual(first,second);
+ await Promise.resolve();
+ a(['old']);await first;
+ const joined=c.run('new',async()=>{reads++;return ['unexpected'];});
+ assert.strictEqual(joined,second);
+ b(['new']);
+ assert.deepEqual(await joined,['new']);
+ assert.equal(reads,0);
+});
+
+test('failed shared read propagates to every caller and next call retries',async()=>{
+ const c=new CatalogReadCoalescer();
+ const fail=()=>Promise.reject(new Error('SQL unavailable'));
+ const a=c.run('r',fail),b=c.run('r',fail);
+ assert.strictEqual(a,b);
+ assert.deepEqual((await Promise.allSettled([a,b])).map(x=>x.status),['rejected','rejected']);
+ assert.equal(await c.run('r',async()=>7),7);
+});
+
+test('coalescing preserves 304 fast path and final revision attestation',()=>{
+ const w=read('worker/index.ts');
+ const start=w.indexOf("if (url.pathname === '/api/bootstrap' && request.method === 'GET')");
+ const end=w.indexOf("if (url.pathname === '/api/opfs/google/status')",start);
+ const flow=w.slice(start,end);
+ for(const [field,method,original] of [['Account','Accounts','listGoogleAccounts'],['Folder','Folders','listFolders'],['Media','Media','listMedia']]){
+   assert.ok(w.includes('return this.bootstrap'+field+'Reads.run(revision, () => this.'+original+'());'));
+   assert.ok(flow.indexOf('status: 304')<flow.indexOf('store.listBootstrap'+method+'(revision)'));
+   assert.ok(flow.indexOf('store.listBootstrap'+method+'(revision)')<flow.indexOf('if (await store.getCatalogRevision() !== revision)'));
+ }
+ assert.match(flow,/bootstrap_catalog_changed_during_read/);
+ assert.doesNotMatch(coalescerSource,/\.storage\.|fetch\(|localStorage|indexedDB/);
 });

@@ -49,6 +49,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-03: original inventory read-only queries and record values under same owner.
 // 2026-12-03: final original inventory cleanup ownership and formatting only.
 const expected={
+  "worker/catalog-read-coalescer.ts": "17af6434c2adaa199c6a6e49da2eff22e09bbbbc",
   "worker/legacy-media-lookup.ts": "86de56083777f34f1adb0fa5a1915aa46926a169",
   "android/app/src/main/java/com/havananice/cloud/app/NativeDocumentPickers.kt": "e64aea65eab15bfd2c841eb3bf1b29faa652c265",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRecordValues.kt": "972182572615dbf4fc4f66517bd606708d9d9d37",
@@ -170,7 +171,7 @@ const expected={
 // Durable Drime multipart receipts and bounded read-only legacy probe.
 // Catalog revision push only; existing provider storage remains canonical.
 // Approved native module reorganization and independent Drime admission gate.
-const approvedWorkerBlob='24bf4e9690252378cd8c9b633d77599c1ca53cd4';
+const approvedWorkerBlob='6c19865948ecd7339f06e96934f2146263f0774f';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

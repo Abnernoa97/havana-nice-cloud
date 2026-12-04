@@ -13,3 +13,6 @@ Candidato: prueba negativa temporal por instancia DO, 120 s, máximo 50.000 iden
 06. Medición real de lecturas y escrituras por lote, fragmentos Drime y cuota de cuenta. Mantener diarios de recuperación.
 
 No despliegue hasta QA y revisión. Preservar APK estable, proveedor Drime separado, datos y gate nativo.
+
+## 02 · Lecturas bootstrap simultáneas por revisión
+Candidato: tres coalescedores independientes por instancia DO (cuentas, carpetas, medios), comparten solo promesas en curso para la misma revisión. Sin caché de resultados completados, sin TTL de catálogo, sin persistencia y sin modificar respuesta HTTP, 304, auth ni doble comprobación de revisión. Las peticiones secuenciales aún pueden leer SQL; esto no es sincronización incremental. Una revisión distinta comienza otra lectura; el resultado antiguo no elimina la promesa nueva. Si falla SQL, todos los solicitantes reciben el error y la siguiente petición reintenta. Pruebas sintéticas de 20 solicitantes concurrentes, revisiones distintas, fallo y attestation. No se ha observado ejecución CI para commit ee7abef1; no considerar aprobada fase 01 hasta validar ambas. No despliegue.
