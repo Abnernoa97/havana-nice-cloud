@@ -491,6 +491,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
       await tx.put(CATALOG_REVISION_KEY, to);
       return { from, to };
     });
+    // Also advance the absence epoch after commit: a catalog read that
+    // overlapped this write must not retain an older negative proof.
+    this.legacyMediaAbsence.noteIndexedWrite(record.accountId, record.remoteId);
     this.catalogRevisionJournal.record(transition.from, transition.to, { media: [record.key], accounts: [] });
     this.notifyCatalogChanged();
   }
@@ -671,6 +674,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
     }
 
     const merged = mergeIdempotentMediaRecord(existing, record);
+    // A confirmed retry with identical stored metadata must not publish a
+    // new catalog revision or trigger a gallery refresh on every device.
+    if (JSON.stringify(merged) === JSON.stringify(existing)) return existing;
 
     await this.registerMedia(merged);
     return merged;
@@ -994,6 +1000,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async listMedia(): Promise<MediaRecord[]> {
+    const absenceGeneration = this.legacyMediaAbsence.generation;
     const [mediaEntries, folderEntries] = await Promise.all([
       this.ctx.storage.list({ prefix: MEDIA_PREFIX }),
       this.ctx.storage.list({ prefix: FOLDER_PREFIX }),
@@ -1003,6 +1010,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
       Array.from(folderEntries.values()).map((value) => (value as FolderRecord).key),
     );
     const records = Array.from(mediaEntries.values()).map((value) => value as MediaRecord);
+    // Reuse the complete, unfiltered read, INCLUDING trash and historical
+    // entries. Never build an absence proof from the visible gallery only.
+    // The cache rejects concurrent identity mutations and oversized input.
+    this.legacyMediaAbsence.rememberCompleteScan(absenceGeneration, records);
     const { visible, repairRecords } = projectVisibleCatalogMedia(records, validFolderKeys);
     // Only pure write-set projection is delegated; this Durable Object remains
     // responsible for catalog reads, writes and revision tracking.

@@ -547,3 +547,42 @@ test('backfill is gated, internal, bounded, read once and writes only missing po
  assert.equal((w.match(/prepareGoogleIndexBackfill\(/g)||[]).length,1);
  assert.equal((w.match(/applyGoogleIndexBackfillPage\(/g)||[]).length,1);
 });
+
+
+test('reuse already-read complete catalog for upload lookup; identical retries do not publish new revisions',async()=>{
+ const w=read('worker/index.ts');
+ const readStart=w.indexOf('  async listMedia():');
+ const readEnd=w.indexOf('  async listTrashedMedia(',readStart);
+ const lookupStart=w.indexOf('  async getMediaByRemoteId(');
+ const lookupEnd=w.indexOf('  /** Reserve a provider-generated unused identity',lookupStart);
+ assert.ok(readStart>=0&&readEnd>readStart&&lookupStart>=0&&lookupEnd>lookupStart);
+ const methods=stripTypeScriptTypes('class Store {\n'+w.slice(readStart,readEnd)+'\n'+w.slice(lookupStart,lookupEnd)+'\n}',{mode:'strip'});
+ const Store=new Function('MEDIA_PREFIX','FOLDER_PREFIX','remoteMediaIndexKey','isDrimeCatalogAccount','validMediaProviderIdentity','findLegacyMediaByRemoteId','mergeIdempotentMediaRecord','projectVisibleCatalogMedia','projectCatalogRepairEntries',methods+'\nreturn Store;')('media:','folder:',(a,r)=>projectProviderRemoteIndexKey(a,r,'remote-media:'),isDrimeCatalogAccount,validMediaProviderIdentity,findLegacyMediaByRemoteId,mergeIdempotentMediaRecord,projectVisibleCatalogMedia,projectCatalogRepairEntries);
+ const rows=new Map();
+ const old={...media('old',null,'2026-12-03T00:00:00Z'),source:'app',md5Checksum:null,sha256Checksum:null,eventName:'ROOT'};
+ const trash=media('trash',null,'2026-12-03T00:00:00Z','2026-12-04T00:00:00Z');
+ rows.set('media:old',old);rows.set('media:trash',trash);rows.set('remote-media:'+old.accountId+':'+old.remoteId,'old');
+ let scans=0,writes=0,registrations=0;
+ const store=new Store();
+ store.legacyMediaAbsence=new LegacyMediaAbsenceCache();
+ store.ctx={storage:{
+  get:async k=>rows.get(k),
+  put:async(k,v)=>{writes++;rows.set(k,v);},
+  delete:async k=>rows.delete(k),
+  list:async({prefix})=>{if(prefix==='media:')scans++;return new Map([...rows].filter(([k])=>k.startsWith(prefix)));},
+ }};
+ store.registerMedia=async r=>{registrations++;rows.set('media:'+r.key,r);};
+ const visible=await store.listMedia();
+ assert.equal(visible.some(r=>r.key==='trash'),false);
+ assert.equal(scans,1);
+ for(let i=0;i<6;i++)assert.equal(await store.getMediaByRemoteId(old.accountId,'brand-new-'+i),null);
+ assert.equal(scans,1,'no second complete scan for new identities while the proof is valid');
+ assert.equal(store.legacyMediaAbsence.definitelyAbsent(trash.accountId,trash.remoteId),false,'hidden trash remains part of identity coverage');
+ assert.deepEqual(await store.getMediaByRemoteId(trash.accountId,trash.remoteId),trash);
+ assert.equal(scans,2,'old unindexed existing record still uses compatibility recovery');
+ assert.equal(writes,1,'legacy pointer recovered');
+ assert.deepEqual(await store.registerMediaIdempotent({...old,key:'retry',uploadedAt:'later'}),old);
+ assert.equal(registrations,0);
+ assert.equal((await store.registerMediaIdempotent({...old,name:'corrected.jpg'})).name,'corrected.jpg');
+ assert.equal(registrations,1);
+});
