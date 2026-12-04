@@ -2274,7 +2274,7 @@ export default {
     if (url.pathname === '/api/admin/cloudflare-usage' && request.method === 'GET') {
       // Never return account IDs, namespace IDs or the API token to the browser.
       // Auth happens above; this endpoint never calls our Durable Object.
-      const usage = await readCloudflareUsage(env);
+      const usage = await readCloudflareUsage(env, new Date(), url.searchParams.get('fresh') === '1');
       return json(usage, {
         headers: {
           'cache-control': 'private, no-store, max-age=0',

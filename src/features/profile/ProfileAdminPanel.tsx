@@ -1,18 +1,16 @@
 import type { ReactNode } from 'react';
 import type { GoogleAccount } from '../../services/drive-types';
 import type { DuplicateGroup, DuplicateScanResponse } from '../../services/duplicate-types';
-import type { MediaRecord } from '../../services/media-types';
-import { formatFileSize, formatReclaimableSpace } from '../../services/media-utilities';
+import { formatReclaimableSpace } from '../../services/media-utilities';
 
 /** One real profile administration panel; delegated Drive, Trash and Duplicates actions. */
 export default function ProfileAdminPanel({
-  duplicateBusy, duplicateScan, duplicateGroups, trashItems,
+  duplicateBusy, duplicateScan, duplicateGroups,
   googleAccounts, onDuplicates, onTrash, driveSyncEntry, drimeConnected,
 }: {
   duplicateBusy: boolean;
   duplicateScan: DuplicateScanResponse | null;
   duplicateGroups: DuplicateGroup[];
-  trashItems: MediaRecord[];
   googleAccounts: GoogleAccount[];
   drimeConnected?: boolean;
   driveSyncEntry: ReactNode;
@@ -53,7 +51,7 @@ export default function ProfileAdminPanel({
                       </span>
                       <span className="galaxySettingsText">
                         <b>Papelera</b>
-                        <small>{trashItems.length ? `${trashItems.length} archivo${trashItems.length === 1 ? '' : 's'} · ${formatFileSize(trashItems.reduce((sum, item) => sum + item.size, 0))}` : 'Sin archivos'}</small>
+                        <small>Consultar archivos</small>
                       </span>
                       <span className="galaxySettingsChevron">›</span>
                     </button>

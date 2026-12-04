@@ -31,6 +31,7 @@ let ephemeralCache: { key: string; until: number; payload: unknown } | null = nu
 export async function readCloudflareUsage(
   env: CloudflareUsageEnv,
   now = new Date(),
+  forceRefresh = false,
 ): Promise<{ status: 'ready' | 'not_configured' | 'no_data' | 'error'; updatedAt: string; days: DailyUsage[]; limits: typeof FREE_LIMITS; resetAt: string; reason?: string }> {
   const updatedAt = now.toISOString();
   const today = updatedAt.slice(0, 10);
@@ -46,7 +47,7 @@ export async function readCloudflareUsage(
   }
 
   const cacheKey = accountId + ':' + namespaceId + ':' + today;
-  if (ephemeralCache?.key === cacheKey && ephemeralCache.until > Date.now()) {
+  if (!forceRefresh && ephemeralCache?.key === cacheKey && ephemeralCache.until > Date.now()) {
     return ephemeralCache.payload as Awaited<ReturnType<typeof readCloudflareUsage>>;
   }
   // All Durable Objects share the account's free quota. Read account-wide

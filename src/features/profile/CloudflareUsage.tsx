@@ -63,13 +63,13 @@ export default function CloudflareUsage() {
     return () => { alive.current = false; };
   }, []);
   const refresh = useCallback(async (force = false) => {
-    if (inFlight.current || Date.now() - lastAttempt.current < (force ? 60_000 : 120_000)) return;
+    if (inFlight.current || (!force && Date.now() - lastAttempt.current < 120_000)) return;
     inFlight.current = true;
     lastAttempt.current = Date.now();
     setLoading(true);
     setNetworkError('');
     try {
-      const response = await fetch('/api/admin/cloudflare-usage', {
+      const response = await fetch('/api/admin/cloudflare-usage' + (force ? '?fresh=1' : ''), {
         method: 'GET', credentials: 'same-origin', cache: 'no-store',
       });
       if (!response.ok) throw new Error(response.status === 401
@@ -158,8 +158,8 @@ export default function CloudflareUsage() {
         </>}
         <UnifiedCloudDiagnostics official={usage} activity={activity}/>
         {usage && <p className="hnCloudFooter">
-          {usage.status === 'ready' ? 'Consulta: ' + new Date(usage.updatedAt).toLocaleString('es-MX') + '. ' : ''}
-          Reinicio diario: 00:00 UTC. Los datos pueden llegar con retraso.
+          {usage.status === 'ready' ? 'Última consulta a Cloudflare: ' + new Date(usage.updatedAt).toLocaleString('es-MX') + '. ' : ''}
+          Reinicio diario: 00:00 UTC. Actualizar solicita una nueva consulta; Cloudflare puede publicar datos con retraso.
           Los límites mostrados corresponden al plan gratuito, no verifican el plan contratado.
           Esta pantalla no envía notificaciones cuando está cerrada.
         </p>}

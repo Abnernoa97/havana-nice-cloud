@@ -188,3 +188,17 @@ test('CLIP same-origin ONNX assets are guarded by byte-matching checksum at buil
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
   assert.equal(pkg.scripts.postbuild, 'node scripts/stage-onnx-runtime.mjs');
 });
+
+
+test('manual SQL monitor refresh bypasses both silent client throttle and Worker cache without storage calls',()=>{
+ const start=backend.indexOf("if (url.pathname === '/api/admin/cloudflare-usage'");
+ const end=backend.indexOf("if (url.pathname === '/api/bootstrap'",start);
+ const route=backend.slice(start,end);
+ assert.match(route,/readCloudflareUsage\(env, new Date\(\), url\.searchParams\.get\('fresh'\) === '1'\)/);
+ assert.doesNotMatch(route,/googleStore\(|GOOGLE_ACCOUNTS|\.storage\./);
+ assert.match(panel,/fetch\('\/api\/admin\/cloudflare-usage' \+ \(force \? '\?fresh=1' : ''\)/);
+ assert.match(panel,/if \(inFlight\.current \|\| \(!force && Date\.now\(\) - lastAttempt\.current < 120_000\)\) return/);
+ const usage=readFileSync('worker/cloudflare-usage.ts','utf8');
+ assert.match(usage,/if \(!forceRefresh && ephemeralCache\?\.key === cacheKey/);
+ assert.doesNotMatch(usage,/\.storage\.|googleStore\(|GOOGLE_ACCOUNTS/);
+});

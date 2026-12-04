@@ -42,3 +42,7 @@ Audio y OPFS tienen prefijos/operaciones independientes; Worker 1687 limpieza se
 3. Unificar catálogo/revisiones: continuidad Google+Drime, snapshots compartidos seguros, coordinador único cliente, pruebas de reinicio y dos dispositivos.
 4. Separar Drive automático, duplicados, cuota y recursos de lectura según medición.
 5. Prueba sintética instrumentada, QA, publicación controlada, verificación de la misma prueba física con intervalos fiables.
+
+
+## Ejecución 01A · Perfil y medición (4-dic-2026)
+Rama main verificada desde f6c7fdae. Perfil ya no invoca /api/trash hasta abrir Papelera expresamente; se sustituye el resumen potencialmente falso de papelera por «Consultar archivos», sin alterar datos, listado, restauración o borrado. Monitor: acción manual ?fresh=1 omite caché efímera y throttle silencioso de cliente, conserva un request en vuelo por panel, autenticación y polling automático con caché de 120s; fecha visible identifica última consulta, no hora de ingestión de Analytics. Sin SQL ni lecturas de proveedores en esta ruta. Pruebas mock de caché, refresh, timestamp y guardas de perfil/auth. QA pendiente. No despliegue. Pendiente 01B: instrumentar listas completas y atribución por operación; no reclamar ahorro real hasta medición.

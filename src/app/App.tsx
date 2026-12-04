@@ -1713,9 +1713,11 @@ export default function App() {
   }, [currentFolderKey]);
 
   useEffect(() => {
-    if (!showStorageInfo) return;
+    // Opening the profile/SQL monitor must never scan the media catalog.
+    // Only entering Trash explicitly requests its authoritative contents.
+    if (!showStorageInfo || !showTrash) return;
     void loadTrashItems();
-  }, [showStorageInfo, loadTrashItems]);
+  }, [showStorageInfo, showTrash, loadTrashItems]);
 
   useEffect(() => {
     if (!auth?.authenticated || !googleAccounts.length) return;
@@ -4523,7 +4525,7 @@ export default function App() {
                   onToggleEnabled: (enabled) => { void setOfflineEnabled(enabled); },
                 }}
                 admin={{
-                  duplicateBusy, duplicateScan, duplicateGroups, trashItems, googleAccounts,
+                  duplicateBusy, duplicateScan, duplicateGroups, googleAccounts,
                   onDuplicates: () => { setShowTrash(false); setShowDuplicates(true); },
                   onTrash: () => { setShowDuplicates(false); setShowTrash(true); },
                 }}
