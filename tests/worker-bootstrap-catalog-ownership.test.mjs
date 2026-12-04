@@ -242,7 +242,14 @@ test('registration and changed quota revisions are atomic; journal has only one 
    assert.ok(s.indexOf('await tx.put(CATALOG_REVISION_KEY, to)')<s.indexOf('this.catalogRevisionJournal.record('));
    assert.ok(s.indexOf('this.catalogRevisionJournal.record(')<s.indexOf('this.notifyCatalogChanged()'));
  }
- assert.equal((w.match(/this\.catalogRevisionJournal\.record\(/g)||[]).length,2);
+ const fresh=w.slice(w.indexOf('  async registerFreshNativeGoogleMedia('),w.indexOf('  /** A late native upload'));
+ assert.ok(fresh.includes('this.ctx.storage.transaction(async tx =>'));
+ assert.match(fresh,/await tx.put\(projectMediaRegistrationWrites\(item, MEDIA_PREFIX, indexKey\)\);\s+await tx.put\(CATALOG_REVISION_KEY, to\);\s+await tx.delete\(receiptKey\);/);
+ assert.ok(fresh.indexOf('await tx.put(CATALOG_REVISION_KEY, to)')<fresh.indexOf("if (transition.kind === 'committed')"));
+ assert.ok(fresh.indexOf("if (transition.kind === 'committed')")<fresh.indexOf('this.catalogRevisionJournal.record('));
+ assert.ok(fresh.indexOf('this.catalogRevisionJournal.record(')<fresh.indexOf('this.notifyCatalogChanged()'));
+ assert.doesNotMatch(fresh,/\.list\(/);
+ assert.equal((w.match(/this\.catalogRevisionJournal\.record\(/g)||[]).length,3);
  assert.doesNotMatch(w,/this\.catalogRevisionJournal\.collect\(/);
  assert.equal((w.match(/readCatalogDelta\(/g)||[]).length,2);
  assert.doesNotMatch(journalSource,/\.storage\.|fetch\(|localStorage|indexedDB/);
