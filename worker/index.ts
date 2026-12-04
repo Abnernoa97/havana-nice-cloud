@@ -16,7 +16,7 @@ import type { MediaRecord } from '../src/services/media-types';
 import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
-import { clientHasCurrentCatalogVersion } from '../src/services/catalog-conditional-version';
+import { clientHasCurrentCatalogVersion, hasReadableCatalogShape } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
@@ -172,18 +172,37 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   // Share only overlapping requests for exactly the same catalog revision.
   // The HTTP owner still checks the authoritative revision after all reads.
+  /** Candidate snapshot origin: never certify a list obtained during an
+   * untracked mutation, orphan repair or revision change. Use fresh reads
+   * instead of joining coalesced work that may predate this generation.
+   * Internal only; the existing authenticated HTTP route is unchanged. */
+  async readCertifiedCatalogSnapshot() {
+    const generation = this.catalogRevisionJournal.generation;
+    if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
+    const revision = await this.getCatalogRevision();
+    if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
+    const accounts = await this.listGoogleAccounts();
+    const folders = await this.listFolders();
+    const items = await this.listMedia();
+    if (await this.getCatalogRevision() !== revision ||
+        !this.catalogRevisionJournal.isQuiescent(generation) ||
+        !hasReadableCatalogShape({ google: {}, accounts, folders, items })) return null;
+    const snapshotProof = this.catalogRevisionJournal.certifySnapshot(revision, generation);
+    return snapshotProof ? { revision, snapshotProof, accounts, folders, items } : null;
+  }
+
   /** Internal candidate reader, not exposed via HTTP yet. Read only keys
    * covered by a continuous committed revision chain. Unknown state falls
    * back to the existing full bootstrap; never repair rows in this path.
    */
-  async readCatalogDelta(baseRevision: string) {
+  async readCatalogDelta(baseRevision: string, snapshotProof: string) {
     if (typeof baseRevision !== 'string' || !baseRevision || baseRevision.length > 128) return null;
     const generation = this.catalogRevisionJournal.generation;
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const result = await this.ctx.storage.transaction(async tx => {
       const revision = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
       if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
-      const change = this.catalogRevisionJournal.collectCertified(baseRevision, revision);
+      const change = this.catalogRevisionJournal.collectFromSnapshot(baseRevision, revision, snapshotProof);
       if (!change) return null;
       const media = change.media.length
         ? await tx.get<MediaRecord>(change.media.map(key => MEDIA_PREFIX + key))
@@ -226,7 +245,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if (!result || !this.catalogRevisionJournal.isQuiescent(generation)) return null;
     if (await this.getCatalogRevision() !== result.revision ||
         !this.catalogRevisionJournal.isQuiescent(generation)) return null;
-    return result;
+    const nextProof = this.catalogRevisionJournal.certifySnapshot(result.revision, generation);
+    return nextProof ? { ...result, snapshotProof: nextProof } : null;
   }
 
   async listBootstrapAccounts(revision: string): Promise<PublicGoogleAccount[]> {

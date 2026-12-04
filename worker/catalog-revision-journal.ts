@@ -21,6 +21,7 @@ export class CatalogRevisionJournal {
   private edges: CatalogTransition[] = [];
   private barriers = 0;
   private epoch = 0;
+  private snapshotProofs = new Map<string, { revision: string; generation: number; at: number }>();
 
   get generation(): number { return this.epoch; }
   isQuiescent(generation: number): boolean {
@@ -33,6 +34,7 @@ export class CatalogRevisionJournal {
     this.barriers++;
     this.epoch++;
     this.edges = [];
+    this.snapshotProofs.clear();
     let ended = false;
     return () => {
       if (ended) return;
@@ -48,6 +50,33 @@ export class CatalogRevisionJournal {
   collectCertified(from: string, to: string, now = Date.now()) {
     if (this.barriers !== 0 ||
         !this.edges.some(edge => edge.to === from && now >= edge.at && now - edge.at < MAX_AGE_MS)) return null;
+    return this.collect(from, to, now);
+  }
+
+  /** Issued only after the store verifies a complete snapshot or a continuous
+   * delta. An ETag alone never proves the caller has such a base. The proof
+   * is not authorization and must not be logged or persisted. */
+  certifySnapshot(revision: string, generation: number, now = Date.now()): string | null {
+    if (!revision || revision.length > 128 || !this.isQuiescent(generation)) return null;
+    for (const [proof, entry] of this.snapshotProofs) {
+      if (entry.generation !== generation || now < entry.at || now - entry.at >= MAX_AGE_MS)
+        this.snapshotProofs.delete(proof);
+    }
+    while (this.snapshotProofs.size >= MAX_TRANSITIONS) {
+      const oldest = this.snapshotProofs.keys().next().value;
+      if (oldest === undefined) break;
+      this.snapshotProofs.delete(oldest);
+    }
+    const proof = crypto.randomUUID();
+    this.snapshotProofs.set(proof, { revision, generation, at: now });
+    return proof;
+  }
+
+  collectFromSnapshot(from: string, to: string, proof: string, now = Date.now()) {
+    if (typeof proof !== 'string' || proof.length !== 36) return null;
+    const entry = this.snapshotProofs.get(proof);
+    if (!entry || entry.revision !== from || !this.isQuiescent(entry.generation) ||
+        now < entry.at || now - entry.at >= MAX_AGE_MS) return null;
     return this.collect(from, to, now);
   }
 

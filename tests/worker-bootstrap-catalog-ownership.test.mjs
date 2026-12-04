@@ -277,7 +277,7 @@ test('internal delta reads only certified changed keys, rejects missing folders 
  const w=read('worker/index.ts');
  const reader=w.slice(w.indexOf('  async readCatalogDelta('),w.indexOf('  async listBootstrapAccounts('));
  assert.match(reader,/this.ctx.storage.transaction\(async tx =>/);
- assert.match(reader,/collectCertified\(baseRevision, revision\)/);
+ assert.match(reader,/collectFromSnapshot\(baseRevision, revision, snapshotProof\)/);
  assert.match(reader,/tx.get<MediaRecord>\(change.media.map\(key => MEDIA_PREFIX \+ key\)\)/);
  assert.match(reader,/tx.get<StoredGoogleAccount>\(change.accounts.map\(id => ACCOUNT_PREFIX \+ id\)\)/);
  assert.match(reader,/if \(!record \|\| record.key !== key/);
@@ -306,4 +306,48 @@ test('every non-atomic catalog writer and orphan repair has a complete increment
  assert.match(list,/if \(repairEntries.length\) \{\s+const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation\(\)/);
  assert.ok(list.indexOf('beginUntrackedMutation()')<list.indexOf('await this.ctx.storage.put('));
  assert.ok(list.indexOf('await this.catalogChanged()')<list.indexOf('finally { endCatalogMutation(); }'));
+});
+
+
+test('a complete certified snapshot can anchor the first change, but a guessed revision cannot',()=>{
+ const j=new CatalogRevisionJournal();
+ const proof=j.certifySnapshot('base',j.generation,0);
+ assert.ok(proof);
+ j.record('base','next',{media:['new-photo'],accounts:[]},1);
+ assert.deepEqual(j.collectFromSnapshot('base','next',proof,2),{media:['new-photo'],accounts:[]});
+ assert.equal(j.collectFromSnapshot('base','next','unknown',2),null);
+ assert.equal(j.collectFromSnapshot('other','next',proof,2),null);
+ assert.equal(new CatalogRevisionJournal().collectFromSnapshot('base','next',proof,2),null);
+ assert.equal(j.collectFromSnapshot('base','next',proof,300000),null);
+ const nextProof=j.certifySnapshot('next',j.generation,2);
+ j.record('next','later',{media:[],accounts:['a']},3);
+ assert.deepEqual(j.collectFromSnapshot('next','later',nextProof,4),{media:[],accounts:['a']});
+ const end=j.beginUntrackedMutation();
+ assert.equal(j.certifySnapshot('later',j.generation,5),null);
+ end();
+ assert.equal(j.collectFromSnapshot('next','later',nextProof,6),null);
+});
+
+test('snapshot certificates are bounded and cannot bridge untracked revision gaps',()=>{
+ const j=new CatalogRevisionJournal();
+ const first=j.certifySnapshot('base',j.generation,0);
+ for(let i=0;i<128;i++)j.certifySnapshot('base',j.generation,0);
+ j.record('base','next',{media:['one'],accounts:[]},1);
+ assert.equal(j.collectFromSnapshot('base','next',first,2),null);
+ const proof=j.certifySnapshot('next',j.generation,2);
+ j.record('unknown','latest',{media:['two'],accounts:[]},3);
+ assert.equal(j.collectFromSnapshot('next','latest',proof,4),null);
+});
+
+test('internal snapshot checks revision, mutation generation and shape before minting proof',()=>{
+ const w=read('worker/index.ts');
+ const s=w.slice(w.indexOf('  async readCertifiedCatalogSnapshot('),w.indexOf('  async readCatalogDelta('));
+ assert.match(s,/const revision = await this.getCatalogRevision\(\)/);
+ for(const method of ['listGoogleAccounts','listFolders','listMedia']) assert.ok(s.includes('await this.'+method+'()'));
+ assert.ok(s.indexOf('await this.getCatalogRevision() !== revision')>s.indexOf('await this.listMedia()'));
+ assert.match(s,/hasReadableCatalogShape\(\{ google: \{\}, accounts, folders, items \}\)/);
+ assert.match(s,/certifySnapshot\(revision, generation\)/);
+ assert.equal((s.match(/isQuiescent\(generation\)/g)||[]).length,3);
+ assert.equal((w.match(/readCertifiedCatalogSnapshot\(/g)||[]).length,1);
+ assert.match(w,/certifySnapshot\(result.revision, generation\)/);
 });
