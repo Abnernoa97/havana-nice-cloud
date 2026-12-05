@@ -467,9 +467,14 @@ test('verified Drime upload joins the incremental catalog exactly once without s
 test('Drime serializes metadata collisions, independently checks bytes, and preserves legacy pending receipts',async()=>{
  const {stripTypeScriptTypes}=await import('node:module');
  const {createHash}=await import('node:crypto');
- const source=stripTypeScriptTypes(read('src/features/drime/upload.ts'),{mode:'strip'});
+ // The module is imported via data: URL in Node, not Vite. Supply the
+ // real fixture's file base only for the mocked Worker constructor.
+ const raw=read('src/features/drime/upload.ts');
+ const workerUrl="new URL('./sha256.worker.ts',import.meta.url)";
+ assert.ok(raw.includes(workerUrl));
+ const source=stripTypeScriptTypes(raw.replace(workerUrl,"new URL('file:///fixture/sha256.worker.ts')"),{mode:'strip'});
  const {createDrimeBatchUploader}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
- const digest=b=>createHash('sha256').update(b).digest('hex');
+ const digest=b=>createHash('sha256').update(typeof b==='string'?b:Buffer.from(b)).digest('hex');
  const file=bytes=>({name:'same.jpg',size:bytes.length,type:'image/jpeg',bytes, slice:(a,b)=>({arrayBuffer:async()=>Uint8Array.from(bytes.slice(a,b)).buffer})});
  const one=file([1,2,3]),two=file([4,5,6]);
  const key='hn-drime-upload:v1:'+digest(JSON.stringify([one.name,one.size,one.type,null,'RAÍZ']));
@@ -478,7 +483,7 @@ test('Drime serializes metadata collisions, independently checks bytes, and pres
  let pending=false;
  try{
   globalThis.window={localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}};
-  globalThis.Worker=class{postMessage(f){queueMicrotask(()=>this.onmessage({data:{hash:digest(f.bytes)}}));}terminate(){}};
+  globalThis.Worker=class{constructor(url){assert.equal(url.href,'file:///fixture/sha256.worker.ts');}postMessage(f){queueMicrotask(()=>this.onmessage({data:{hash:digest(f.bytes)}}));}terminate(){}};
   globalThis.fetch=async(url,options)=>{
    if(url.endsWith('/capability'))return Response.json({enabled:true});
    if(url.endsWith('/begin')){
