@@ -98,3 +98,40 @@ test('native 128 MiB pilot uses exact server part geometry and an immutable veri
  assert.equal(receipt.remoteId,'123');
  assert.equal(c.publicDrimeJournal({...verified,stage:'catalogued',item:receipt}).item,receipt);
 });
+
+
+test('native reconnect preserves acknowledged bytes and retries only the interrupted part',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const id='1e4cbca8-165f-4780-9cb7-fc4d8f2e4834', retry='2e4cbca8-165f-4780-9cb7-fc4d8f2e4834';
+ const size=94*1024*1024,hash='a'.repeat(64),partHash='b'.repeat(64),part=c.DRIME_PART_BYTES;
+ const spec={id,name:'reconnect.mp4',size,mime:'video/mp4',sha256:hash,folderKey:null,eventName:'ROOT'};
+ let j={...c.newDrimeJournal(spec,0),stage:'parts',session:{kind:'multipart'}};
+ for(let n=1;n<=10;n++){
+  const claim=c.claimDrimePart(j,n,part,partHash,id,n*1000);
+  assert.equal(claim.kind,'send');
+  j=c.ackDrimePart(claim.journal,id,n,'"etag-'+n+'"',n*1000+1);
+  assert.ok(j);
+ }
+ const lost=c.claimDrimePart(j,11,part,partHash,id,11000).journal;
+ const restored=JSON.parse(JSON.stringify(lost));
+ assert.equal(c.publicDrimeJournal(restored).nextPart,11);
+ assert.equal(c.inspectDrimeJournal(restored).confirmedBytes,50*1024*1024);
+ assert.equal(c.claimDrimePart(restored,11,part,partHash,retry,100999).kind,'busy');
+ assert.equal(c.claimDrimePart(restored,11,part,'c'.repeat(64),retry,101001).kind,'reject');
+ assert.equal(c.claimDrimePart(restored,1,part,partHash,retry,101001).kind,'reject');
+ const resumed=c.claimDrimePart(restored,11,part,partHash,retry,101001);
+ assert.equal(resumed.kind,'send');
+ assert.equal(c.ackDrimePart(resumed.journal,id,11,'"stale"',101002),null);
+ const acknowledged=c.ackDrimePart(resumed.journal,retry,11,'"etag-11"',101003);
+ assert.equal(c.publicDrimeJournal(acknowledged).nextPart,12);
+ assert.equal(c.inspectDrimeJournal(acknowledged).confirmedBytes,55*1024*1024);
+ assert.equal(c.claimDrimePart(acknowledged,11,part,partHash,retry,101004).kind,'already');
+ assert.equal(c.publicDrimeJournal(JSON.parse(JSON.stringify(acknowledged))).nextPart,12);
+ const scheduler=read(root+'uploads/UploadScheduler.kt'),worker=read(root+'uploads/UploadWorker.kt'),native=read(root+'providers/drime/NativeDrimeUpload.kt');
+ assert.match(scheduler,/setRequiredNetworkType\(NetworkType.CONNECTED\)/);
+ assert.match(scheduler,/setBackoffCriteria\(BackoffPolicy.LINEAR, 10L, TimeUnit.SECONDS\)/);
+ assert.match(worker,/if \(drained\) Result.success\(\) else Result.retry\(\)/);
+ assert.match(native,/for \(n in j.optInt\("nextPart"\)\.\.count\)/);
+ assert.match(native,/if \(bytes < item.uploadedBytes\) pending\(\)/);
+});
