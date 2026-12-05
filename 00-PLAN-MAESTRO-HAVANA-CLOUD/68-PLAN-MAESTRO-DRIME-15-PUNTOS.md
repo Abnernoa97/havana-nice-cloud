@@ -1,0 +1,56 @@
+# HAVANA CLOUD — Plan Maestro Drime: 15 puntos
+Fecha: 5 diciembre 2026, 17:18 hora de México. Propietario aprueba ejecución secuencial con subfases. Proyecto único Abnernoa97/havana-nice-cloud, main. No HAVANA NICE V2.
+## Reglas de cierre
+Un punto se cierra solo con implementación, pruebas automatizadas, build exacto, publicación verificada cuando proceda, y aceptación física si el alcance lo requiere. No confundir QA con prueba real. Registrar SHA, versión, resultado y siguiente acción. Si una prueba física exige al propietario, consignar bloqueo y no declarar cerrado; se permiten preparativos de pasos posteriores sin habilitarlos. No saltar controles por horario. Objetivo del propietario: uso de archivos grandes esta noche (20–22 h, México); no garantía de plazo ni transferencia 20 GB. No modificar Google, SQL, APK estable, privacidad ni datos existentes para acelerar. Cambios de servidor reversibles; no repetir mutaciones inciertas.
+## Base verificada
+- Android 1.1.33 (35), APK estable con motor Drime ya incluido. No reconstruir sin necesidad.
+- Worker principal 60982933-ed3a-42d7-949a-b928007dd1ff, activo 100%, DRIME_WRITE_ENABLED=1, DRIME_NATIVE_WRITE_ENABLED=1, CATALOG_DELTA_ENABLED=1. Drime privado 2375f325-fb2a-472e-8e0c-cefab7978ba5 100%. Rollback del piloto OFF: 7aa89c82-b5fe-4cf8-ad7d-ef9b89c2a5a7. No cambiar gates Google experimentales.
+- Piloto nativo admite NUEVOS archivos hasta 128 MiB (134217728 bytes); superior, si no existe journal y rechazo explícito, Google sujeto a cuota. PWA y Google no sujetos al piloto. Drime PWA y Kotlin y coordinador aceptan máximo 20,000,000,000 bytes (20 GB decimales; no 20 GiB). No implica prueba exitosa de ese tamaño. 20 GB a 5 MiB requieren 3815 partes; verificar geometría, coste, límites, proveedor y capacidad real. No garantizar velocidad. Solo una cuenta Drime actual; 2 TB no confirmados.
+- PWA real: usuario confirma 120 MB completado; dos archivos de 983.2 MB combinados no completados por lentitud. Sesiones/reservas no reconciliadas. D1A/D2A publicados. QA #1038 aprobó guardia piloto. Primera transferencia física nativa aún no confirmada.
+## 01 · Perfil (EN CURSO)
+1.1 Conservar contador general; acordeón cerrado por defecto con total/usado/disponible por proveedor y cuenta Google; sin API ni SQL nuevos. Implementado.
+1.2 Estilos aislados provider-breakdown.css; hoja histórica restaurada. Inventarios 40 imports principales / 46 hojas globales; preservar digest y presupuestos. QA #1043 bloqueada por dos scripts; corregidos en candidato actual.
+1.3 QA completa + build exacto; verificar 11 bindings, runtime y gates; publicar solo candidato aprobado y conservar rollback. 
+1.4 Verificar acordeón en PWA y Android, sin cifras inventadas, sin solapamiento, sin peticiones nuevas. Cerrar solo con confirmación visual.
+## 02 · Identidad visual
+2.1 Obtener símbolo oficial Drime de fuente autorizada; usar asset local, no peticiones de terceros; conservar Google.
+2.2 Revisar tamaño, contraste, accesibilidad; sustituir D provisional. QA y publicación; prueba visual.
+## 03 · Piloto nativo 128 MiB
+3.1 Confirmar selector por cuota real y autenticación, ausencia de redirección tras admisión incierta; validar recibo/hash/tamaño.
+3.2 Probar en Android fotos, 1 video pequeño, 1 video 100–128 MiB, por separado; etiqueta Drime, descarga y reproducción.
+3.3 Verificar reintento/cola persistente sin duplicados, registro único y Google independiente. Cierre con aceptación física.
+## 04 · Recuperación automática
+4.1 Diferenciar preparando/hash, subiendo, reintentando, verificando, pendiente, finalizado; progreso solo confirmado.
+4.2 Pruebas interrupción/conexión/restablecimiento/cierre y reabrir Android; PWA reelección del original (no prometer background).
+4.3 Reconciliar confirmaciones ambiguas por identidad, conservar recibos; resolver colisión simultánea entre pestañas y dos pendientes de igual metadata (D1B). No reenviar mutación incierta.
+## 05 · Sesiones pendientes
+5.1 Diagnóstico dirigido/paginado por ID, estado, partes y bytes reservados; evitar listado global durante subida.
+5.2 Comparar remoto/ledger, resolver creating/small_pending/completing/registering/thumbnail creating por evidencia. Proteger originales y sidecar. No borrar ni abortar sin verificar y autorización cuando corresponda.
+5.3 Reanudar o liberar reserva solo con resultado confirmado; comprobar no duplicados. Cierre: inventario residual explicado, no afirmar cero sin lectura.
+## 06 · Rendimiento de transferencia
+6.1 Medir tiempos hash, lectura local, PUT 5 MiB, latencia RPC, ack, registro/verificación/miniatura; medir red real, no extrapolar sin datos.
+6.2 Identificar esperas 25s proveedor, 60s web y lease 90s; verificar contrato remoto antes de cambiar tamaño/concurrencia o direct-to-provider; preservar privacidad y hash.
+6.3 Optimizar sólo cuellos medidos; pruebas red lenta y rápida, límites de memoria, comparación antes/después. No aumentar SQL ni repetir cargas. Velocidad limitada por conexión y proveedor.
+## 07 · Álbumes completos
+7.1 Probar lotes 1/5/20, fotos/videos mixtos, mismo nombre distinto contenido, duplicado exacto, interrupciones.
+7.2 Confirmar totales, éxito parcial real, ausencia de mezcla/duplicación y concurrencia acotada; prueba dos dispositivos.
+## 08 · Aumentar límite nativo
+8.0 Base 128 MiB: requisitos 03–07 sin pérdida, recuperación segura, cuota suficiente, mediciones y contrato remoto. No confundir límite con velocidad.
+8.1 256 MiB; 8.2 512 MiB; 8.3 1 GiB; 8.4 2 GiB; 8.5 5 GiB; 8.6 10 GiB; 8.7 20 GB decimales (18.63 GiB). Para cada escalón: configurar límite reversible servidor, preservar sesiones existentes, QA exacta, prueba real de archivo cercano al techo, interrupción/reanudación, hash, registro, reproducción, cuota/reserva/SQL, rollback si falla. Si un escalón falla, corregir antes de siguiente. No subir 20 GiB sin ampliar contrato y pruebas del cliente/coordinador.
+8.8 Comprobar límites del proveedor, disponibilidad real de almacenamiento, tamaño de journal, memoria y duración para 3815 partes antes de 20 GB. No cambiar geometría de sesiones existentes. Si el usuario necesita 20 GB ahora, Google es ruta actual si capacidad/contrato suficiente; no forzar Drime.
+## 09 · Sincronización
+9.1 Dos teléfonos: alta, edición, movimiento, papelera/restauración, catálogo incremental. 9.2 Reapertura y offline/online sin discrepancias; verificar no scans globales por parte.
+## 10 · Offline
+10.1 Miniaturas/visores/fotos originales, vídeo seek y descarga; 10.2 caché persistente, sin conexión, reconexión; no duplicar motores OPFS+nativo; comprobar integridad.
+## 11 · Papelera
+11.1 Borrado lógico y restauración; 11.2 borrado definitivo con confirmación explícita y remoto verificado; no mezclar proveedor ni sidecar huérfano. Pruebas sintéticas primero.
+## 12 · SQL
+12.1 Medir lecturas/escrituras DO SQLite antes/durante/después, considerar retraso de telemetría. 12.2 revisar begin y ledger growing; no full scans por parte, diagnóstico acotado. 12.3 comparar sin tocar paquete U2–U6 salvo evidencia. Cierre con cifras reales.
+## 13 · Múltiples cuentas
+13.1 Diseñar IDs independientes, credenciales seguras y cuotas por cuenta; 13.2 routing/reservas por cuenta y migración compatible; 13.3 añadir cuenta solo con autorización y verificar cuotas reales. No asumir compra 2 TB.
+## 14 · Sincronización externa
+14.1 Importación dirigida/paginada de archivos Drime añadidos fuera de app; identidad y propiedad verificables; 14.2 delta idempotente y conflictos sin duplicados; 14.3 prueba de altas/bajas externas sin afectar Google ni borrar originales.
+## 15 · Auditoría final
+15.1 Android nativo, Samsung PWA, iPhone, escritorio; 15.2 álbum, 20 GB si etapas lo autorizan, interrupciones, offline, papelera, capacidad y SQL; 15.3 documentación, rollback, release y aceptación del propietario. No cerrar sin pruebas físicas requeridas.
+## Punto de reanudación
+01.2: corregidos dos scripts de QA #1043, candidato sin publicar. Siguiente: 01.3 nueva QA y exact build, no cambiar límites de rendimiento. Después 01.4 prueba visual; 02 logo oficial. Priorizar 03–08 por urgencia, no declarar etapas cerradas ni aumentar el techo sin resultados. No se prometen trabajos futuros automáticos.

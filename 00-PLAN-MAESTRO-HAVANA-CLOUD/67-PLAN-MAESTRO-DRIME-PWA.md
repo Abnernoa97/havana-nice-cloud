@@ -46,3 +46,7 @@ Dos pruebas históricas de CSS fallaron al añadir estilos al archivo protegido 
 
 ### QA #1040 y #1041
 Inventario de repetición CSS quedó actualizado 45→46 en 23aeda8e. QA #1041 detectó tres expectativas adicionales de arranque: AUDIO, arquitectura React (39→40 imports principales) y lista explícita de cascada Vite. Se actualizan las tres en conjunto; se exige posición contigua del módulo nuevo y se preservan los demás imports, digest histórico, ownership y controles. No cambios productivos respecto a candidato perfil previo; no cambiar Drime ni SQL. QA siguiente pendiente.
+
+
+## Continuación: plan operativo de 15 puntos
+El propietario aprobó 15 puntos y subfases secuenciales; referencia canónica de ejecución: 68-PLAN-MAESTRO-DRIME-15-PUNTOS.md. QA #1043 (47578827563) falló en dos scripts por inventario CSS de 39 vs 40. Se corrigen ambos controles de bootstrap sin alterar los presupuestos JS/CSS, checks de caché, orden histórico ni los estilos originales. El piloto nativo permanece 128 MiB. No prometer fecha de cierre ni capacidad de 20 GB verificada.
