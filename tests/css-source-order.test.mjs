@@ -1334,6 +1334,7 @@ test('Every CSS file imported by the PWA exists exactly once and only from the r
   // Keep the historical list unchanged for its original digest and order tests.
   const currentOrder = [...cssPaths];
   currentOrder.splice(currentOrder.indexOf('src/styles/gallery/one-ui.css') + 1, 0, 'src/styles/books/tab.css');
+  currentOrder.splice(currentOrder.indexOf('src/styles/profile/galaxy-profile.css') + 1, 0, 'src/styles/profile/provider-breakdown.css');
   assert.deepEqual(imported, currentOrder, 'The CSS cascade stays explicit and ordered');
   for (const css of imported) assert.ok(fs.statSync(new URL('../' + css, import.meta.url)).size > 0, css + ': missing or empty');
 });
@@ -1341,7 +1342,7 @@ test('Every CSS file imported by the PWA exists exactly once and only from the r
 test('CSS ownership inventory covers every stylesheet without treating dynamic classes as unused', () => {
   const report = auditCssSources();
   assert.ok(report.runtimeSourceCount >= 45, 'Audit must scan all runtime source trees');
-  assert.equal(report.cssFileCount, 45, 'AUDIO and three Books stylesheets retain their owners');
+  assert.equal(report.cssFileCount, 46, 'Existing stylesheets plus the independently owned provider breakdown');
   assert.equal(report.importedCssCount, report.cssFileCount, 'Every stylesheet must have a consumer');
   assert.deepEqual(report.unreferencedCssFiles, [], 'No unused CSS modules should be left behind');
   assert.deepEqual(report.missingReferencedCssFiles, [], 'Every referenced stylesheet must exist');
@@ -1360,7 +1361,7 @@ test('CSS ownership inventory covers every stylesheet without treating dynamic c
   assert.deepEqual(report.obsoletePatchCssFiles, [], 'No retired CSS generations, final-fix sheets or legacy override copies');
   assert.deepEqual(report.missingReferencedCssFiles, [], 'No import may reference a removed CSS sheet');
   assert.deepEqual(report.unreferencedCssFiles, [], 'Every retained stylesheet must have a verified consumer');
-  assert.equal(report.cssFileCount, 45, 'Forty-four internal sheets and the one public HTML CSS exception');
+  assert.equal(report.cssFileCount, 46, 'Forty-five internal sheets and the one public HTML CSS exception');
   assert.ok(cssPaths.every(path => !/core-polish-0[23]\.css|list-trash\.css/.test(path)),
     'Removed historic CSS filenames must not reappear as imported override layers');
   assert.ok(report.repeatedSelectors.every(x => x.specificityHint.length === 3), 'Audit reports specificity triage hints');

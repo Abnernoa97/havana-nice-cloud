@@ -16,6 +16,7 @@ import '../styles/gallery/folder-action-sheet.css';
 import '../styles/media/video-diagnostics.css';
 import '../styles/gallery/media-delete.css';
 import '../styles/profile/galaxy-profile.css';
+import '../styles/profile/provider-breakdown.css';
 import '../styles/trash/core.css';
 import '../styles/trash/gallery-engine.css';
 import '../styles/profile/account-access.css';

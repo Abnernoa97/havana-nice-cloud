@@ -37,3 +37,12 @@ test('provider quota breakdown is collapsed, uses existing confirmed totals and 
  assert.match(breakdown,/Capacidad sin confirmar/);
  assert.doesNotMatch(breakdown,/fetch\(|useEffect|localStorage|sessionStorage|addEventListener\(|IndexedDB/);
 });
+
+ test('provider styles have an explicit isolated owner without modifying the original profile stylesheet',()=>{
+ const css=readFileSync('src/styles/profile/provider-breakdown.css','utf8');
+ const original=readFileSync('src/styles/profile/galaxy-profile.css','utf8');
+ const main=readFileSync('src/app/main.tsx','utf8');
+ assert.match(css,/\.hnProviderBreakdown\[open\]/);
+ assert.doesNotMatch(original,/\.hnProviderBreakdown/);
+ assert.ok(main.includes("import '../styles/profile/galaxy-profile.css';\nimport '../styles/profile/provider-breakdown.css';"));
+ });
