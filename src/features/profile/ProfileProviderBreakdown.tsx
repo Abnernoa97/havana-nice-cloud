@@ -1,5 +1,4 @@
 import { formatStorage } from '../../services/media-utilities';
-import type { GoogleAccount } from '../../services/drive-types';
 import type { DrimeQuota } from '../../services/drime-types';
 import type { StorageTotals } from './unifiedStorage';
 
@@ -21,25 +20,14 @@ function GoogleMark() {
     <path fill="#0066da" d="M16 17h8l-4 7z" />
   </svg>;
 }
-export default function ProfileProviderBreakdown({google,accounts,drime,checkingDrime}:{
-  google:StorageTotals;accounts:GoogleAccount[];drime:Extract<DrimeQuota,{connected:true}>|null;checkingDrime:boolean;
+export default function ProfileProviderBreakdown({google,drime,checkingDrime}:{
+  google:StorageTotals;drime:Extract<DrimeQuota,{connected:true}>|null;checkingDrime:boolean;
 }) {
   return <details className="hnProviderBreakdown">
     <summary><span>Almacenamiento por proveedor</span><span className="hnProviderChevron" aria-hidden="true" /></summary>
     <section className="hnProviderGroup" aria-label="Google Drive">
       <h3><GoogleMark /> Google Drive</h3>
       <Amounts total={google.connectedBytes} used={google.usedBytes} free={google.availableBytes}/>
-      <div className="hnProviderAccounts">
-        {accounts.length===0&&<small>No hay cuentas conectadas.</small>}
-        {accounts.map(account=>{
-          const total=account.quotaLimit,used=account.quotaUsage;
-          const valid=typeof total==='number'&&typeof used==='number'&&Number.isSafeInteger(total)&&Number.isSafeInteger(used)&&total>=0&&used>=0;
-          return <div className="hnProviderAccount" key={account.id}>
-            <b>{account.email || account.displayName}</b>
-            {valid?<Amounts total={total} used={used} free={Math.max(0,total-used)}/>:<small>Capacidad sin confirmar</small>}
-          </div>;
-        })}
-      </div>
     </section>
     <section className="hnProviderGroup" aria-label="Drime Cloud">
       <h3><span className="hnProviderMark hnDrimeMark" aria-hidden="true">D</span> Drime Cloud</h3>

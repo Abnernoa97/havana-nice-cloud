@@ -27,13 +27,16 @@ test('opening profile or SQL monitor alone does not request the full trash catal
 test('provider quota breakdown is collapsed, uses existing confirmed totals and never queries SQL',()=>{
  const card=readFileSync('src/features/profile/ProfileStorageCard.tsx','utf8');
  const breakdown=readFileSync('src/features/profile/ProfileProviderBreakdown.tsx','utf8');
- assert.match(overview,/providerSummary=\{<ProfileProviderBreakdown google=\{storage\} accounts=\{drive.googleAccounts\} drime=\{connectedDrime\}/);
+ assert.match(overview,/providerSummary=\{<ProfileProviderBreakdown google=\{storage\} drime=\{connectedDrime\}/);
  assert.match(card,/\{providerSummary\}/);
  assert.doesNotMatch(overview,/Google Drive:.*formatStorage/);
  assert.match(breakdown,/<details className="hnProviderBreakdown">/);
  assert.match(breakdown,/total=\{google.connectedBytes\} used=\{google.usedBytes\} free=\{google.availableBytes\}/);
  assert.match(breakdown,/total=\{drime.totalBytes\} used=\{drime.usedBytes\} free=\{drime.availableBytes\}/);
- assert.match(breakdown,/accounts.map\(account=>/);
+ assert.doesNotMatch(breakdown,/GoogleAccount|accounts\.map|account\.email|hnProviderAccount/);
+ assert.match(overview,/<DriveAccountsSection \{\.\.\.drive\}/);
+ const accounts=readFileSync('src/features/drive/DriveAccountsSection.tsx','utf8');
+ assert.match(accounts,/googleAccounts\.map/);
  assert.match(breakdown,/Capacidad sin confirmar/);
  assert.doesNotMatch(breakdown,/fetch\(|useEffect|localStorage|sessionStorage|addEventListener\(|IndexedDB/);
 });

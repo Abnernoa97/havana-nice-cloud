@@ -36,7 +36,7 @@ export default function ProfileOverview({
   return (
     <>
       <ProfileHeader onBack={onBack} />
-      <ProfileStorageCard {...totals} partial={!complete} providerSummary={<ProfileProviderBreakdown google={storage} accounts={drive.googleAccounts} drime={connectedDrime} checkingDrime={drimeQuota===null} />} />
+      <ProfileStorageCard {...totals} partial={!complete} providerSummary={<ProfileProviderBreakdown google={storage} drime={connectedDrime} checkingDrime={drimeQuota===null} />} />
       <OfflineProfileSection {...offline} />
       <Suspense fallback={<div className="galaxyProfileSection hnCloudSection" role="status">Cargando monitor de Cloudflare…</div>}>
         <CloudflareUsage />
