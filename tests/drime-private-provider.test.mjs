@@ -419,8 +419,12 @@ test('private diagnostic reports confirmed parts and uncertain stages without id
  assert.deepEqual(row,{stage:'parts',size:spec.size,type:'video',updatedAt:10,totalParts:3,confirmedParts:2,confirmedBytes:2*c.DRIME_PART_BYTES,pendingPart:3,receipt:false,thumbnailStage:null,catalogued:false});
  assert.doesNotMatch(JSON.stringify(row),/private|secret|1e4cbca8|aaaa|bbbb/);
  assert.equal(c.inspectDrimeJournal({...j,stage:'remote_saved',remote:{remoteId:'private'}}).confirmedBytes,spec.size);
- const method=main.slice(main.indexOf('async inspectDrimeUploads(){'),main.indexOf('async getDrimeUpload(id:string)'));
+ const method=main.slice(main.indexOf('async inspectDrimeUploads(cursor:'),main.indexOf('async getDrimeUpload(id:string)'));
  assert.match(method,/storage\.list<DrimeUploadJournal>/);
+ assert.match(method,/limit:51/);
+ assert.match(method,/startAfter:cursor/);
+ assert.match(method,/pageCount:rows.length/);
+ assert.doesNotMatch(method,/getParts\(|fetch\(/);
  assert.doesNotMatch(method,/\.put\(|\.delete\(|\.transaction\(|\.abortMultipart\(/);
  assert.equal((main.match(/inspectDrimeUploads\(/g)||[]).length,1);
 });
@@ -526,4 +530,30 @@ test('Drime serializes metadata collisions, independently checks bytes, and pres
   assert.equal(retried.key,'drime:'+begins[3].id);
   assert.equal(data.has(key),false);
  }finally{globalThis.window=old.window;globalThis.fetch=old.fetch;globalThis.Worker=old.Worker;}
+});
+
+
+test('Drime internal diagnostic pages at most fifty rows without contacting provider or mutating storage',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const method=main.slice(main.indexOf('  async inspectDrimeUploads(cursor:'),main.indexOf('  async getDrimeUpload(id:string)'));
+ const js=stripTypeScriptTypes('class Store {\n'+method+'\n}',{mode:'strip'});
+ const Store=new Function('DRIME_UPLOAD_PREFIX','DRIME_RESERVATION_KEY','inspectDrimeJournal','confirmedDrimeParts',js+';return Store;')(c.DRIME_UPLOAD_PREFIX,c.DRIME_RESERVATION_KEY,c.inspectDrimeJournal,c.confirmedDrimeParts);
+ const store=new Store();
+ const journals=new Map(Array.from({length:52},(_,i)=>{
+  const id='1e4cbca8-165f-4780-9cb7-'+String(i).padStart(12,'0');
+  const spec={id,name:'private.mp4',size:1024,mime:'video/mp4',sha256:'a'.repeat(64),folderKey:null,eventName:'ROOT'};
+  return [c.DRIME_UPLOAD_PREFIX+id,c.newDrimeJournal(spec,i)];
+ }));
+ const calls=[];
+ store.ctx={storage:{list:async opts=>{calls.push(opts);return new Map([...journals].filter(([k])=>!opts.startAfter||k>opts.startAfter).slice(0,opts.limit));},get:async()=>1234}};
+ const first=await store.inspectDrimeUploads();
+ assert.equal(first.pageCount,50);assert.equal(first.rows.length,50);assert.equal(first.reservedBytes,1234);
+ assert.equal(first.stages.small,50);assert.ok(first.nextCursor);assert.equal(calls[0].limit,51);
+ const second=await store.inspectDrimeUploads(first.nextCursor);
+ assert.equal(second.pageCount,2);assert.equal(second.nextCursor,null);assert.equal(calls[1].startAfter,first.nextCursor);
+ assert.equal(calls.length,2);
+ await assert.rejects(store.inspectDrimeUploads('invalid'),/invalid_drime_diagnostic_cursor/);
+ assert.equal(calls.length,2);
+ assert.doesNotMatch(JSON.stringify(first.rows),/private.mp4|aaaa|ROOT|1e4cbca8/);
 });

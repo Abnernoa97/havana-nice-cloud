@@ -1163,27 +1163,25 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   // Private account-level RPC for a bounded transfer audit; no public HTTP route.
   // Read-only: do not reconcile, release reservations, retry, or delete here.
-  async inspectDrimeUploads(){
+  /** Internal-only, bounded read-only diagnostic. Cursor is a journal key,
+   * not a public token. Page totals must not be mistaken for global counts. */
+  async inspectDrimeUploads(cursor:string|null=null){
+    if(cursor!==null&&!/^drime-upload:[a-f0-9-]{36}$/i.test(cursor))throw Error('invalid_drime_diagnostic_cursor');
     const [journals,reserved]=await Promise.all([
-      this.ctx.storage.list<DrimeUploadJournal>({prefix:DRIME_UPLOAD_PREFIX}),
+      this.ctx.storage.list<DrimeUploadJournal>({prefix:DRIME_UPLOAD_PREFIX,limit:51,...(cursor===null?{}:{startAfter:cursor})}),
       this.ctx.storage.get<number>(DRIME_RESERVATION_KEY),
     ]);
-    const sorted=Array.from(journals.values()).sort((a,b)=>b.updatedAt-a.updatedAt);
-    const rows=sorted.map(inspectDrimeJournal);
-    const remoteChecks=[];
-    // Bounded read-only probe of fully acknowledged legacy sessions. Never
-    // reveal multipart credentials or ETags; do not complete an upload here.
-    for(const j of sorted.filter(j=>j.stage==='parts'&&j.session&&!j.pending&&j.nextPart===Math.ceil(j.spec.size/(5*1024*1024))+1).slice(0,5)){
+    const page=Array.from(journals.entries()).slice(0,50);
+    const rows=page.map(([,j])=>inspectDrimeJournal(j));
+    // Only local evidence here. Remote reconciliation is a separate explicit step.
+    const localChecks=page.map(([,j])=>j).filter(j=>j.stage==='parts'&&j.session&&!j.pending&&j.nextPart===Math.ceil(j.spec.size/(5*1024*1024))+1).map(j=>{
       const local=confirmedDrimeParts(j);
-      if(local){remoteChecks.push({size:j.spec.size,ledger:true,parts:local.length,valid:true});continue;}
-      try{
-        const parts=await this.env.DRIME_STORAGE?.getParts(j.session!);
-        remoteChecks.push({size:j.spec.size,ledger:false,parts:Array.isArray(parts)?parts.length:0,valid:Array.isArray(parts)&&completeDrimeParts(j,parts)});
-      }catch{remoteChecks.push({size:j.spec.size,ledger:false,valid:false,reason:'provider_list_failed'});}
-    }
-    return {total:rows.length,reservedBytes:reserved??0,remoteChecks,
+      return {size:j.spec.size,ledger:Boolean(local),parts:local?.length??0,valid:local!==null};
+    });
+    return {pageCount:rows.length,reservedBytes:reserved??0,localChecks,
+      nextCursor:journals.size>50?page[page.length-1][0]:null,
       stages:rows.reduce<Record<string,number>>((counts,row)=>{counts[row.stage]=(counts[row.stage]??0)+1;return counts;},{}),
-      recent:rows.slice(0,50)};
+      rows};
   }
 
   async getDrimeUpload(id:string){
