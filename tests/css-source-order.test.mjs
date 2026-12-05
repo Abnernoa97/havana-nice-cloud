@@ -881,6 +881,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     '../styles/media/video-diagnostics.css',
     '../styles/gallery/media-delete.css',
     '../styles/profile/galaxy-profile.css',
+    '../styles/profile/provider-breakdown.css',
     '../styles/trash/core.css',
     '../styles/trash/gallery-engine.css',
     '../styles/profile/account-access.css',

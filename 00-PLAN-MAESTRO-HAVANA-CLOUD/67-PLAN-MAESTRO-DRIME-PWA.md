@@ -43,3 +43,6 @@ Perfil candidato: se conserva tarjeta principal y cálculo existente. Se reempla
 
 ### Perfil: corrección QA #1039
 Dos pruebas históricas de CSS fallaron al añadir estilos al archivo protegido galaxy-profile.css. Se restaura exactamente su blob anterior, se mueve únicamente el bloque nuevo a provider-breakdown.css, con import explícito contiguo y actualización de inventario 45→46; se mantienen digest, tamaño y restauración históricos sin cambios. Se agrega prueba de propiedad. Ningún cambio al motor de subidas, SQL, APK o gate de Drime. QA y build pendientes. El piloto nativo de 128 MiB sigue activo en producción en 60982933; publicación UI pendiente.
+
+### QA #1040 y #1041
+Inventario de repetición CSS quedó actualizado 45→46 en 23aeda8e. QA #1041 detectó tres expectativas adicionales de arranque: AUDIO, arquitectura React (39→40 imports principales) y lista explícita de cascada Vite. Se actualizan las tres en conjunto; se exige posición contigua del módulo nuevo y se preservan los demás imports, digest histórico, ownership y controles. No cambios productivos respecto a candidato perfil previo; no cambiar Drime ni SQL. QA siguiente pendiente.

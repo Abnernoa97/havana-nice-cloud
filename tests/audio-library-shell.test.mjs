@@ -97,7 +97,8 @@ test('AUDIO layout leaves original photo/video gallery code and CSS bootstrap in
   const gallery=read('src/features/gallery/GalleryMediaTile.tsx');
   assert.match(gallery,/item\.mimeType\.startsWith\('video\/'\)/);
   const main=read('src/app/main.tsx');
-  assert.equal((main.match(/^import '\.\.\/styles\/[^']+\.css';$/gm)||[]).length,39);
+  assert.equal((main.match(/^import '\.\.\/styles\/[^']+\.css';$/gm)||[]).length,40);
+  assert.ok(main.includes("import '../styles/profile/galaxy-profile.css';\nimport '../styles/profile/provider-breakdown.css';"));
 });
 
 test('AUDIO shares one initial loading cycle and does not refetch the catalog after a confirmed upload', () => {
