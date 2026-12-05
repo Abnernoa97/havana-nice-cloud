@@ -56,3 +56,45 @@ test('native pilot bounds only new admissions, never blocks existing journals or
  assert.deepEqual(await check(false,false,512*MiB,false),{result:{admitted:true},reads:0});
  assert.doesNotMatch(read('wrangler.jsonc'),/DRIME_NATIVE_WRITE_ENABLED/);
 });
+
+
+test('native 128 MiB pilot uses exact server part geometry and an immutable verified receipt',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const source=stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'});
+ const c=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const policy=read(root+'providers/drime/NativeDrimePolicy.kt');
+ assert.match(policy,/PART_BYTES = 5 \* 1024 \* 1024/);
+ const size=128*1024*1024,id='1e4cbca8-165f-4780-9cb7-fc4d8f2e4834',sha256='a'.repeat(64);
+ const spec={id,name:'pilot.mp4',size,mime:'video/mp4',sha256,folderKey:null,eventName:'ROOT'};
+ assert.equal(c.validDrimeSpec(spec),true);
+ assert.equal(Math.ceil(size/c.DRIME_PART_BYTES),26);
+ assert.equal(c.chooseDrimeForUpload(true,size,size+100,100,0),true);
+ assert.equal(c.chooseDrimeForUpload(true,size,size+99,100,0),false);
+ assert.equal(c.chooseDrimeForUpload(true,size,size+100,100,size),false);
+ let j={...c.newDrimeJournal(spec,0),stage:'parts',session:{kind:'multipart'}};
+ assert.equal(c.expectedDrimePartSize(j,26),3*1024*1024);
+ assert.equal(c.expectedDrimePartSize(j,27),0);
+ for(let n=1;n<=26;n++){
+  const bytes=c.expectedDrimePartSize(j,n);
+  const claimed=c.claimDrimePart(j,n,bytes,sha256,id,n*1000);
+  assert.equal(claimed.kind,'send');
+  assert.equal(c.claimDrimePart(claimed.journal,n,bytes,sha256,id,n*1000+1).kind,'busy');
+  j=c.ackDrimePart(claimed.journal,id,n,'"etag-'+n+'"',n*1000+2);
+  assert.ok(j);
+  assert.equal(c.claimDrimePart(j,n,bytes,sha256,id,n*1000+3).kind,'already');
+ }
+ assert.equal(c.confirmedDrimeParts(j).length,26);
+ assert.equal(c.publicDrimeJournal(j).nextPart,27);
+ assert.equal(c.inspectDrimeJournal(j).confirmedBytes,size);
+ const remote={remoteId:'123',remoteHash:'fixture',size,name:spec.name,mimeType:spec.mime,privateEntry:true};
+ assert.throws(()=>c.projectDrimeMedia({...j,stage:'remote_saved',remote},true,'2026-12-05T00:00:00Z'),/drime_not_verified/);
+ const verified={...j,stage:'verified',remote};
+ const receipt=c.projectDrimeMedia(verified,true,'2026-12-05T00:00:00Z');
+ assert.equal(receipt.key,'drime:'+id);
+ assert.equal(receipt.storageProvider,'drime');
+ assert.equal(receipt.accountId,'drime:primary');
+ assert.equal(receipt.sha256Checksum,sha256);
+ assert.equal(receipt.size,size);
+ assert.equal(receipt.remoteId,'123');
+ assert.equal(c.publicDrimeJournal({...verified,stage:'catalogued',item:receipt}).item,receipt);
+});
