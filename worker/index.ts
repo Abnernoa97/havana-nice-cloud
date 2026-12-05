@@ -2340,6 +2340,20 @@ export default {
       return googleStore(env).fetch(request);
     }
 
+    // Explicit private diagnostic: bounded first page, no IDs, no writes or remote calls.
+    if (url.pathname === '/api/storage/drime/diagnostics' && request.method === 'POST') {
+      const headers = {'cache-control':'private, no-store','x-content-type-options':'nosniff'};
+      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
+      try{
+        const page=await googleStore(env).inspectDrimeUploads();
+        const pending=page.rows.filter(row=>row.stage!=='catalogued'&&row.stage!=='aborted');
+        return json({pageCount:page.pageCount,hasMore:page.nextCursor!==null,reservedBytes:page.reservedBytes,
+          pendingCount:pending.length,pendingBytes:pending.reduce((sum,row)=>sum+row.size,0),
+          confirmedBytes:pending.reduce((sum,row)=>sum+row.confirmedBytes,0),
+          stages:page.stages,fullyAcknowledged:page.localChecks.filter(row=>row.valid).length},{headers});
+      }catch{return json({error:'drime_diagnostic_unavailable'},{status:503,headers});}
+    }
+
     // Existing private session; no Google catalog read, token exposure or polling.
     if (url.pathname === '/api/storage/drime' && request.method === 'GET') {
       const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };

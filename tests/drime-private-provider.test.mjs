@@ -426,7 +426,7 @@ test('private diagnostic reports confirmed parts and uncertain stages without id
  assert.match(method,/pageCount:rows.length/);
  assert.doesNotMatch(method,/getParts\(|fetch\(/);
  assert.doesNotMatch(method,/\.put\(|\.delete\(|\.transaction\(|\.abortMultipart\(/);
- assert.equal((main.match(/inspectDrimeUploads\(/g)||[]).length,1);
+ assert.equal((main.match(/inspectDrimeUploads\(/g)||[]).length,2);
 });
 
 
@@ -556,4 +556,22 @@ test('Drime internal diagnostic pages at most fifty rows without contacting prov
  await assert.rejects(store.inspectDrimeUploads('invalid'),/invalid_drime_diagnostic_cursor/);
  assert.equal(calls.length,2);
  assert.doesNotMatch(JSON.stringify(first.rows),/private.mp4|aaaa|ROOT|1e4cbca8/);
+});
+
+
+test('Drime pending diagnostics are explicit authenticated read-only and return no journal identity',()=>{
+ const start=main.indexOf("if (url.pathname === '/api/storage/drime/diagnostics'");
+ const end=main.indexOf("// Existing private session;",start);
+ assert.ok(start>main.indexOf('if (!authenticated) {')&&end>start);
+ const route=main.slice(start,end);
+ assert.match(route,/request.method === 'POST'/);
+ assert.match(route,/request.headers.get\('origin'\)!==url.origin/);
+ assert.match(route,/await googleStore\(env\).inspectDrimeUploads\(\)/);
+ assert.match(route,/hasMore:page.nextCursor!==null/);
+ assert.doesNotMatch(route,/\.put\(|\.delete\(|\.transaction\(|abortDrimeUpload|finishDrimeUpload|DRIME_STORAGE\./);
+ assert.doesNotMatch(route,/json\(page|nextCursor:|rows:page.rows/);
+ const row=read('src/features/drime/DrimeAccountRow.tsx');
+ assert.equal((row.match(/fetch\('\/api\/storage\/drime\/diagnostics'/g)||[]).length,1);
+ assert.match(row,/onClick=\{\(\)=>void inspectPending\(\)\}/);
+ assert.doesNotMatch(row.slice(row.indexOf('useEffect(() =>'),row.indexOf('return (\n    <article')),/inspectPending\(|\/diagnostics/);
 });
