@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { formatStorage } from '../../services/media-utilities';
 
 /** Existing three-number Drive quota summary, no independent counters/requests. */
@@ -7,7 +8,7 @@ export function ProfileStorageCard({
   usedBytes: number;
   connectedBytes: number;
   availableBytes: number;
-  providerSummary?: string;
+  providerSummary?: ReactNode;
   partial?: boolean;
 }) {
   return (
@@ -26,7 +27,7 @@ export function ProfileStorageCard({
         <span><b>{formatStorage(usedBytes)}</b><small>Usado</small></span>
         <span><b>{formatStorage(availableBytes)}</b><small>{partial?'Disponible confirmado':'Disponible'}</small></span>
       </div>
-      {providerSummary && <small style={{display:'block',marginTop:12,color:'#667681'}}>{providerSummary}</small>}
+      {providerSummary}
     </section>
   );
 }

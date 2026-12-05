@@ -23,3 +23,17 @@ test('opening profile or SQL monitor alone does not request the full trash catal
  assert.match(admin,/<b>Papelera<\/b>\s*<small>Consultar archivos<\/small>/);
  assert.doesNotMatch(admin,/trashItems|fetch\(/);
 });
+
+test('provider quota breakdown is collapsed, uses existing confirmed totals and never queries SQL',()=>{
+ const card=readFileSync('src/features/profile/ProfileStorageCard.tsx','utf8');
+ const breakdown=readFileSync('src/features/profile/ProfileProviderBreakdown.tsx','utf8');
+ assert.match(overview,/providerSummary=\{<ProfileProviderBreakdown google=\{storage\} accounts=\{drive.googleAccounts\} drime=\{connectedDrime\}/);
+ assert.match(card,/\{providerSummary\}/);
+ assert.doesNotMatch(overview,/Google Drive:.*formatStorage/);
+ assert.match(breakdown,/<details className="hnProviderBreakdown">/);
+ assert.match(breakdown,/total=\{google.connectedBytes\} used=\{google.usedBytes\} free=\{google.availableBytes\}/);
+ assert.match(breakdown,/total=\{drime.totalBytes\} used=\{drime.usedBytes\} free=\{drime.availableBytes\}/);
+ assert.match(breakdown,/accounts.map\(account=>/);
+ assert.match(breakdown,/Capacidad sin confirmar/);
+ assert.doesNotMatch(breakdown,/fetch\(|useEffect|localStorage|sessionStorage|addEventListener\(|IndexedDB/);
+});
