@@ -3749,8 +3749,13 @@ export default {
       if(path==='/api/drime/upload/begin'){
         const spec=await request.json().catch(()=>null) as DrimeUploadSpec|null;
         if(!spec||!validDrimeSpec(spec))return json({error:'invalid_drime_upload'},{status:400,headers});
-        // Native rollout is independent of PWA. Existing journal IDs remain recoverable.
-        if(request.headers.get('x-havana-native-drime')==='1'&&env.DRIME_NATIVE_WRITE_ENABLED!=='1'&&!await store.getDrimeUpload(spec.id))return json({selected:false},{headers});
+        // First native pilot: bound new admissions to the demonstrated PWA
+        // file-size class (128 MiB). This is not a throughput guarantee.
+        // Existing journals remain recoverable, even if the gate is disabled
+        // or their size exceeds the pilot. PWA admission is unchanged.
+        const nativeRequest=request.headers.get('x-havana-native-drime')==='1';
+        const nativePilotAllowsNew=env.DRIME_NATIVE_WRITE_ENABLED==='1'&&spec.size<=128*1024*1024;
+        if(nativeRequest&&!nativePilotAllowsNew&&!await store.getDrimeUpload(spec.id))return json({selected:false},{headers});
         const accounts=await store.listStoredGoogleAccounts();
         const best=eligibleDriveUploadAccounts(accounts,spec.size)[0]?.freeBytes??-1;
         const result=await store.beginDrimeUpload(spec,best);

@@ -37,21 +37,6 @@ function validJournal(j:Journal|null|undefined,id:string):j is Journal{
 }
 function pendingError(){return Error('Drime: subida pendiente. Vuelve a elegir el mismo archivo para continuar, sin duplicarlo.');}
 
-/** An uncertain final response is not permission to repeat a mutation.
- * Read at most three statuses; a slow remote verification may still finish
- * later, in which case the durable receipt stays available for reselection. */
-async function observeFinalReceipt(id:string):Promise<Reply|null>{
-  let last:Reply|null=null;
-  for(let attempt=0;attempt<3;attempt++){
-    if(attempt)await sleep(2000*attempt);
-    const status=await request('status',{id},12000).catch(()=>null);
-    if(!validJournal(status?.journal,id))continue;
-    last=status;
-    if(status.journal.stage==='catalogued'||status.journal.stage==='aborted')return status;
-  }
-  return last;
-}
-
 /** Optional provider injected by the App composition; no Google transport.
  * This namespace stores a recovery ID and checksum, never media bytes or credentials.
  */
@@ -109,10 +94,6 @@ export function createDrimeBatchUploader(folderKey:string|null,eventName:string)
         if(j.stage==='aborted'){release();throw Error('Drime: sesión cancelada sin subir el archivo.');}
         const count=Math.ceil(file.size/PART);
         if(j.nextPart>count+1)throw pendingError();
-        // Restore only server-acknowledged progress, never guessed bytes.
-        const allBytes=['bytes_complete','registering','remote_saved','verified','catalogued'].includes(j.stage);
-        const confirmedBytes=allBytes?file.size:Math.min(file.size,(j.nextPart-1)*PART);
-        if(confirmedBytes>0)onProgress(confirmedBytes);
         if(j.stage==='small'||j.stage==='parts'){
           for(let n=j.nextPart;n<=count;n++){
             const start=(n-1)*PART,end=Math.min(file.size,start+PART);
@@ -141,10 +122,7 @@ export function createDrimeBatchUploader(folderKey:string|null,eventName:string)
         if(j.stage!=='catalogued'){
           if(!['parts','remote_saved','verified','bytes_complete'].includes(j.stage))throw pendingError();
           const thumbnail=await import('./thumbnail').then(m=>m.createDrimeThumbnail(file)).catch(()=>undefined);
-          let final=await request('finish',{id,thumbnail}).catch(()=>null);
-          if(!validJournal(final?.journal,id)||final.journal.stage!=='catalogued'){
-            final=await observeFinalReceipt(id);
-          }
+          const final=await request('finish',{id,thumbnail}).catch(()=>request('status',{id},12000).catch(()=>null));
           if(!validJournal(final?.journal,id))throw pendingError();
           j=final.journal;
         }
