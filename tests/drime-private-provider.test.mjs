@@ -495,7 +495,8 @@ test('Drime serializes metadata collisions, independently checks bytes, and pres
   };
   const upload=createDrimeBatchUploader(null,'RAÍZ');
   const [a,b]=await Promise.all([upload(one,()=>{}),upload(two,()=>{})]);
-  assert.notEqual(a.key,b.key);assert.notEqual(a.sha256Checksum,b.sha256Checksum);
+  assert.notEqual(a.key,b.key);
+  assert.equal(a.sha256Checksum,digest(one.bytes));assert.equal(b.sha256Checksum,digest(two.bytes));
   assert.equal(begins.length,2);assert.equal(data.has(key),false);
   await assert.rejects(upload(one,()=>{}),/archivo idéntico ya confirmado/);
   assert.equal(begins.length,2);
@@ -511,9 +512,17 @@ test('Drime serializes metadata collisions, independently checks bytes, and pres
   const interrupted=createDrimeBatchUploader(null,'RAÍZ');
   const [failed,blocked]=await Promise.allSettled([interrupted(one,()=>{}),interrupted(two,()=>{})]);
   assert.equal(failed.status,'rejected');assert.equal(blocked.status,'rejected');
-  assert.equal(begins.length,4);assert.equal(JSON.parse(data.get(key)).sha256,digest(one.bytes));
+  assert.equal(begins.length,4);
+  // Metadata digests complete asynchronously: either file may acquire the slot first.
+  const admitted=begins[3];
+  const original=[one,two].find(file=>digest(file.bytes)===admitted.sha256);
+  assert.ok(original);
+  assert.deepEqual(JSON.parse(data.get(key)),{id:admitted.id,sha256:admitted.sha256});
+  const other=original===one?two:one;
   pending=false;
-  const retried=await interrupted(one,()=>{});
+  await assert.rejects(interrupted(other,()=>{}),/subida pendiente/);
+  assert.equal(begins.length,4);
+  const retried=await interrupted(original,()=>{});
   assert.equal(retried.key,'drime:'+begins[3].id);
   assert.equal(data.has(key),false);
  }finally{globalThis.window=old.window;globalThis.fetch=old.fetch;globalThis.Worker=old.Worker;}
