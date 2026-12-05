@@ -61,7 +61,8 @@ test('CSS: entire current style inventory is classified, never deleted by analys
   const report = auditCssSources();
   // AUDIO has one independently owned stylesheet; Books added three (screen, tab, v2-reader).
   // Keep the strict inventory and all subsequent ownership/duplicate checks.
-  assert.equal(report.cssFileCount, 45);
+  assert.equal(report.cssFileCount, 46);
+  assert.ok(report.modules.some(row => row.file === 'src/styles/profile/provider-breakdown.css'), 'Provider quota breakdown retains its independent stylesheet owner');
   for (const name of ['screen.css', 'tab.css', 'v2-reader.css']) {
     assert.ok(report.modules.some(row => row.file === 'src/styles/books/' + name), 'Books stylesheet: ' + name);
   }
