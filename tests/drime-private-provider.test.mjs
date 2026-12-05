@@ -462,3 +462,54 @@ test('verified Drime upload joins the incremental catalog exactly once without s
  assert.deepEqual(await store.finishDrimeUpload(id),result);
  assert.equal(transactions,1);assert.equal(txWrites,5);assert.equal(notifications,1);
 });
+
+
+test('Drime serializes metadata collisions, independently checks bytes, and preserves legacy pending receipts',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {createHash}=await import('node:crypto');
+ const source=stripTypeScriptTypes(read('src/features/drime/upload.ts'),{mode:'strip'});
+ const {createDrimeBatchUploader}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const digest=b=>createHash('sha256').update(b).digest('hex');
+ const file=bytes=>({name:'same.jpg',size:bytes.length,type:'image/jpeg',bytes, slice:(a,b)=>({arrayBuffer:async()=>Uint8Array.from(bytes.slice(a,b)).buffer})});
+ const one=file([1,2,3]),two=file([4,5,6]);
+ const key='hn-drime-upload:v1:'+digest(JSON.stringify([one.name,one.size,one.type,null,'RAÍZ']));
+ const data=new Map(),specs=new Map(),begins=[];
+ const old={window:globalThis.window,fetch:globalThis.fetch,Worker:globalThis.Worker};
+ let pending=false;
+ try{
+  globalThis.window={localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}};
+  globalThis.Worker=class{postMessage(f){queueMicrotask(()=>this.onmessage({data:{hash:digest(f.bytes)}}));}terminate(){}};
+  globalThis.fetch=async(url,options)=>{
+   if(url.endsWith('/capability'))return Response.json({enabled:true});
+   if(url.endsWith('/begin')){
+    const s=JSON.parse(options.body);begins.push(s);specs.set(s.id,s);
+    if(pending)throw Error('network');
+    return Response.json({selected:true,journal:{id:s.id,stage:'catalogued',nextPart:2,chunkSize:5*1024*1024,item:{key:'drime:'+s.id,storageProvider:'drime',sha256Checksum:s.sha256}}});
+   }
+   throw Error('unexpected request '+url);
+  };
+  const upload=createDrimeBatchUploader(null,'RAÍZ');
+  const [a,b]=await Promise.all([upload(one,()=>{}),upload(two,()=>{})]);
+  assert.notEqual(a.key,b.key);assert.notEqual(a.sha256Checksum,b.sha256Checksum);
+  assert.equal(begins.length,2);assert.equal(data.has(key),false);
+  await assert.rejects(upload(one,()=>{}),/archivo idéntico ya confirmado/);
+  assert.equal(begins.length,2);
+  const id='1e4cbca8-165f-4780-9cb7-fc4d8f2e4834';
+  const legacy=JSON.stringify({id,sha256:digest(one.bytes)});
+  data.set(key,legacy);
+  const resume=createDrimeBatchUploader(null,'RAÍZ');
+  await assert.rejects(resume(two,()=>{}),/subida pendiente/);
+  assert.equal(data.get(key),legacy);assert.equal(begins.length,2);
+  const recovered=await resume(one,()=>{});
+  assert.equal(recovered.key,'drime:'+id);assert.equal(data.has(key),false);
+  pending=true;
+  const interrupted=createDrimeBatchUploader(null,'RAÍZ');
+  const [failed,blocked]=await Promise.allSettled([interrupted(one,()=>{}),interrupted(two,()=>{})]);
+  assert.equal(failed.status,'rejected');assert.equal(blocked.status,'rejected');
+  assert.equal(begins.length,4);assert.equal(JSON.parse(data.get(key)).sha256,digest(one.bytes));
+  pending=false;
+  const retried=await interrupted(one,()=>{});
+  assert.equal(retried.key,'drime:'+begins[3].id);
+  assert.equal(data.has(key),false);
+ }finally{globalThis.window=old.window;globalThis.fetch=old.fetch;globalThis.Worker=old.Worker;}
+});

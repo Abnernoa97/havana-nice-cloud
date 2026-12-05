@@ -42,7 +42,11 @@ function pendingError(){return Error('Drime: subida pendiente. Vuelve a elegir e
  */
 export function createDrimeBatchUploader(folderKey:string|null,eventName:string){
   let capability:Promise<boolean>|undefined;
-  const jobs=new Map<string,Promise<MediaRecord|null>>();
+  // A metadata key is a recovery slot, NOT proof of identical content.
+  // Serialize only collisions in this batch; unrelated files stay parallel.
+  // Keep the v1 receipt format so interrupted older uploads can resume.
+  const tails=new Map<string,Promise<void>>();
+  const confirmed=new Map<string,Set<string>>();
   const enabled=()=>capability??=(async()=>{
     try{
       const r=await fetch('/api/drime/upload/capability',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(3000)});
@@ -56,9 +60,8 @@ export function createDrimeBatchUploader(folderKey:string|null,eventName:string)
     // temporarily unavailable provider must not silently duplicate it in Google.
     const proof=await digest(new TextEncoder().encode(JSON.stringify([file.name,file.size,file.type,folderKey,eventName])).buffer);
     const localKey=PREFIX+proof;
-    const existingJob=jobs.get(proof);
-    if(existingJob)return existingJob;
-    const work=(async()=>{
+    const previous=tails.get(proof)??Promise.resolve();
+    const work=previous.then(async()=>{
       let existing:string|null;
       try{existing=window.localStorage.getItem(localKey);}catch{throw pendingError();}
       if(!await enabled()){
@@ -67,6 +70,7 @@ export function createDrimeBatchUploader(folderKey:string|null,eventName:string)
       }
       let sha256:string;
       try{sha256=await hashFile(file);}catch{if(existing!==null)throw pendingError();return null;}
+      if(confirmed.get(proof)?.has(sha256))throw Error('Drime: archivo idéntico ya confirmado en este lote. No se duplicó.');
       let id:string,hadPending:boolean,receipt:string;
       try{
         const latest=window.localStorage.getItem(localKey);
@@ -123,14 +127,20 @@ export function createDrimeBatchUploader(folderKey:string|null,eventName:string)
           j=final.journal;
         }
         if(j.stage!=='catalogued'||!j.item||j.item.storageProvider!=='drime'||j.item.key!=='drime:'+id||j.item.sha256Checksum!==sha256)throw pendingError();
+        const hashes=confirmed.get(proof)??new Set<string>();
+        hashes.add(sha256);confirmed.set(proof,hashes);
         release();onProgress(file.size);return j.item;
       }catch(error){
         // An ambiguous or selected Drime session is never retried via Google.
         if(error instanceof Error&&error.message.startsWith('Drime:'))throw error;
         throw pendingError();
       }
-    })();
-    jobs.set(proof,work);
+    });
+    // Never let a failed transfer poison the next independent file. A
+    // conflicting pending receipt still blocks it safely at the hash check.
+    const tail=work.then(()=>undefined,()=>undefined);
+    tails.set(proof,tail);
+    void tail.then(()=>{if(tails.get(proof)===tail)tails.delete(proof);});
     return work;
   };
 }
