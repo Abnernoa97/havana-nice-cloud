@@ -176,26 +176,31 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly bootstrapAccountReads = new CatalogReadCoalescer<PublicGoogleAccount[]>();
   private readonly bootstrapFolderReads = new CatalogReadCoalescer<FolderRecord[]>();
   private readonly bootstrapMediaReads = new CatalogReadCoalescer<MediaRecord[]>();
+  private readonly certifiedSnapshotReads = new CatalogReadCoalescer<{ accounts: PublicGoogleAccount[]; folders: FolderRecord[]; items: MediaRecord[] } | null>();
 
   // Share only overlapping requests for exactly the same catalog revision.
   // The HTTP owner still checks the authoritative revision after all reads.
   /** Candidate snapshot origin: never certify a list obtained during an
-   * untracked mutation, orphan repair or revision change. Use fresh reads
-   * instead of joining coalesced work that may predate this generation.
-   * Internal only; the existing authenticated HTTP route is unchanged. */
+   * untracked mutation, orphan repair or revision change. Share only
+   * overlapping complete reads of the exact revision AND mutation generation.
+   * Each caller still verifies the revision and obtains its own proof. */
   async readCertifiedCatalogSnapshot() {
     const generation = this.catalogRevisionJournal.generation;
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const revision = await this.getCatalogRevision();
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
-    const accounts = await this.listGoogleAccounts();
-    const folders = await this.listFolders();
-    const items = await this.listMedia();
-    if (await this.getCatalogRevision() !== revision ||
-        !this.catalogRevisionJournal.isQuiescent(generation) ||
-        !hasReadableCatalogShape({ google: {}, accounts, folders, items })) return null;
+    const snapshot = await this.certifiedSnapshotReads.run(JSON.stringify([generation, revision]), async () => {
+      if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
+      const accounts = await this.listGoogleAccounts();
+      const folders = await this.listFolders();
+      const items = await this.listMedia();
+      if (!hasReadableCatalogShape({ google: {}, accounts, folders, items })) return null;
+      return { accounts, folders, items };
+    });
+    if (!snapshot || await this.getCatalogRevision() !== revision ||
+        !this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const snapshotProof = this.catalogRevisionJournal.certifySnapshot(revision, generation);
-    return snapshotProof ? { revision, snapshotProof, accounts, folders, items } : null;
+    return snapshotProof ? { revision, snapshotProof, ...snapshot } : null;
   }
 
   /** Internal candidate reader, not exposed via HTTP yet. Read only keys
@@ -653,6 +658,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
     // The original scan order, first match and index backfill are preserved.
     const generation = this.legacyMediaAbsence.generation;
     const entries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
+    // A fixed numeric diagnostic; no keys, names, credentials or SQL writes.
+    console.info('hn-sql-scan', { operation: 'legacy-remote-lookup', entries: entries.size });
     this.legacyMediaAbsence.rememberCompleteScan(generation, entries.values() as Iterable<MediaRecord>);
     const legacy = findLegacyMediaByRemoteId(
       entries.values() as Iterable<MediaRecord>, accountId, remoteId,
@@ -1009,6 +1016,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const validFolderKeys = new Set(
       Array.from(folderEntries.values()).map((value) => (value as FolderRecord).key),
     );
+    console.info('hn-sql-scan', { operation: 'catalog-media-list', entries: mediaEntries.size, folders: folderEntries.size });
     const records = Array.from(mediaEntries.values()).map((value) => value as MediaRecord);
     // Reuse the complete, unfiltered read, INCLUDING trash and historical
     // entries. Never build an absence proof from the visible gallery only.

@@ -360,7 +360,9 @@ test('internal snapshot checks revision, mutation generation and shape before mi
  assert.ok(s.indexOf('await this.getCatalogRevision() !== revision')>s.indexOf('await this.listMedia()'));
  assert.match(s,/hasReadableCatalogShape\(\{ google: \{\}, accounts, folders, items \}\)/);
  assert.match(s,/certifySnapshot\(revision, generation\)/);
- assert.equal((s.match(/isQuiescent\(generation\)/g)||[]).length,3);
+ assert.equal((s.match(/isQuiescent\(generation\)/g)||[]).length,4);
+ assert.match(s,/certifiedSnapshotReads\.run\(JSON\.stringify\(\[generation, revision\]\)/);
+ assert.ok(s.indexOf('if (!snapshot || await this.getCatalogRevision() !== revision')>s.indexOf('return { accounts, folders, items }'));
  assert.equal((w.match(/readCertifiedCatalogSnapshot\(/g)||[]).length,2);
  assert.match(w,/certifySnapshot\(result.revision, generation\)/);
 });
@@ -395,4 +397,63 @@ test('incremental HTTP negotiation is private, double opt-in and preserves legac
  assert.deepEqual(vars,{CATALOG_DELTA_ENABLED:'1'},'only the explicitly approved incremental rollout flag may be added');
  assert.equal(JSON.parse(config).keep_vars,true);
  assert.doesNotMatch(config,/GOOGLE_INDEX_BACKFILL_ENABLED|DRIME_NATIVE_WRITE_ENABLED/);
+});
+
+
+// The real certified-snapshot method runs with a counted storage fixture.
+// A simultaneous full-read fallback must not repeat the media scan.
+test('two phones and twenty overlapping certified snapshot requests share exactly one full read',async()=>{
+ const w=read('worker/index.ts');
+ const method=w.slice(w.indexOf('  async readCertifiedCatalogSnapshot('),w.indexOf('  /** Internal candidate reader'));
+ const js=stripTypeScriptTypes('class Store {\n'+method+'\n}',{mode:'strip'});
+ const Store=new Function('hasReadableCatalogShape',js+'\nreturn Store;')(()=>true);
+ const store=new Store();
+ store.catalogRevisionJournal=new CatalogRevisionJournal();
+ store.certifiedSnapshotReads=new CatalogReadCoalescer();
+ const counts={accounts:0,folders:0,media:0};
+ let revision='base';
+ store.getCatalogRevision=async()=>revision;
+ store.listGoogleAccounts=async()=>{counts.accounts++;return [];};
+ store.listFolders=async()=>{counts.folders++;return [];};
+ let release,entered;
+ const started=new Promise(resolve=>{entered=resolve;});
+ const wait=new Promise(resolve=>{release=resolve;});
+ store.listMedia=async()=>{counts.media++;entered();await wait;return [];};
+ const requests=Array.from({length:20},()=>store.readCertifiedCatalogSnapshot());
+ await started;
+ assert.deepEqual(counts,{accounts:1,folders:1,media:1});
+ release();
+ const snapshots=await Promise.all(requests);
+ assert.ok(snapshots.every(s=>s?.revision==='base'));
+ assert.equal(new Set(snapshots.map(s=>s.snapshotProof)).size,20);
+ assert.deepEqual(counts,{accounts:1,folders:1,media:1});
+ assert.ok(await store.readCertifiedCatalogSnapshot());
+ assert.equal(counts.media,2,'no completed snapshot retained');
+ // The final revision is checked separately for every caller.
+ let releaseNext,enteredNext;
+ const nextStarted=new Promise(resolve=>{enteredNext=resolve;});
+ const nextWait=new Promise(resolve=>{releaseNext=resolve;});
+ store.listMedia=async()=>{counts.media++;enteredNext();await nextWait;return [];};
+ const stale=[store.readCertifiedCatalogSnapshot(),store.readCertifiedCatalogSnapshot()];
+ await nextStarted;
+ revision='new';releaseNext();
+ assert.deepEqual(await Promise.all(stale),[null,null]);
+ // An untracked barrier must invalidate the snapshot even without a revision bump.
+ let releaseBarrier,enteredBarrier;
+ const barrierStarted=new Promise(resolve=>{enteredBarrier=resolve;});
+ const barrierWait=new Promise(resolve=>{releaseBarrier=resolve;});
+ store.listMedia=async()=>{counts.media++;enteredBarrier();await barrierWait;return [];};
+ const interrupted=store.readCertifiedCatalogSnapshot();
+ await barrierStarted;
+ const end=store.catalogRevisionJournal.beginUntrackedMutation();end();releaseBarrier();
+ assert.equal(await interrupted,null);
+});
+
+test('SQL scan diagnostics contain only numeric counts and fixed operation names, not identities',()=>{
+ const w=read('worker/index.ts');
+ const lines=w.split('\n').filter(line=>line.includes("console.info('hn-sql-scan'"));
+ assert.deepEqual(lines.map(line=>line.trim()),[
+  "console.info('hn-sql-scan', { operation: 'legacy-remote-lookup', entries: entries.size });",
+  "console.info('hn-sql-scan', { operation: 'catalog-media-list', entries: mediaEntries.size, folders: folderEntries.size });",
+ ]);
 });
