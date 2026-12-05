@@ -111,7 +111,7 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/UploadTransferPolicyTest.kt": "700faa21114b80cb9661ccac19ff7f171259725d",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadTransferPolicy.kt": "41f6b22731dda24bb014c74520540f4b37e14aef",
   "android/.gitignore": "09e7fa09cf9a217f2b881764557ea6839dce4704",
-  "android/app/build.gradle": "f164e8552cd7766f527e1f3c950058d9d239e7b6",
+  "android/app/build.gradle": "af2f09c3ab3998571502bb383f338d58c9697968",
   "android/app/proguard-rules.pro": "b005845ea332ca7a30ac7beac3db4f280abefbe0",
   "android/app/src/main/AndroidManifest.xml": "7040d409c9ba2dcb89ae7f588794b352e988137c",
   "android/app/src/main/java/com/havananice/cloud/app/AppConfig.kt": "7628f18b37986943aa475227ce78b231f5885319",
