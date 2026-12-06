@@ -85,7 +85,9 @@ assert(flow.includes('privateDataReadVersionRef.current === syncCatalogVersion')
 assert(!flow.includes('await pruneOfflineFiles(liveItems);'),
   'obsolete unguarded cleanup path must be removed');
 const diag=readFileSync('src/services/cloud-diagnostics.ts','utf8');
-assert(diag.includes("offlineAutoSyncSkippedReady: 'Revisiones automáticas de fotos ya preparadas evitadas'"));
+assert(diag.includes('"offlineAutoSyncSkippedReady"'),'runtime counter must remain registered');
+const diagPanel=readFileSync('src/features/profile/UnifiedCloudDiagnostics.tsx','utf8');
+assert(diagPanel.includes("offlineAutoSyncSkippedReady: 'Revisiones automáticas de fotos ya preparadas evitadas'"),'lazy monitor must retain the existing label');
 const guard=readFileSync('src/features/offline/guard.ts','utf8');
 assert(!/fetch\s*\(|caches\.delete|cache\.put|indexedDB|googleStore|ctx\.storage/.test(guard),
   'ready guard must not access remote or mutable storage');
