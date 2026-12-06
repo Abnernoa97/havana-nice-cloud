@@ -34,7 +34,7 @@ test('quota is visible inside profile but not counted as upload-ready capacity',
 
 test('quota diagnostics classify actual provider failures without exposing response bodies or credentials',async()=>{
   const logs=[];
-  const code=remote.replace("import { WorkerEntrypoint } from 'cloudflare:workers';","").replace("import { DrimeTransport, PART_BYTES, normalizeDrimeQuota } from './transport.mjs';","").replace("import { probeStoredThumbnail } from './thumbnail-probe.mjs';","").replace('export default class','return class');
+  const code=remote.replace("import { WorkerEntrypoint } from 'cloudflare:workers';","").replace("import { DrimeTransport, PART_BYTES, normalizeDrimeQuota } from './transport.mjs';","").replace("import { probeStoredThumbnail } from './thumbnail-probe.mjs';","").replace("import { runDisplayLiveProbe } from './display-probe.mjs';","").replace('export default class','return class');
   class Base { constructor(env){ this.env=env; } }
   async function run(reply, token='test-token') {
     const calls=[];

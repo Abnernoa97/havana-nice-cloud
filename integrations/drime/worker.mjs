@@ -1,6 +1,9 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { DrimeTransport, PART_BYTES, normalizeDrimeQuota } from './transport.mjs';
 import { probeStoredThumbnail } from './thumbnail-probe.mjs';
+import { runDisplayLiveProbe } from './display-probe.mjs';
+
+let displayDiagnosticBusy=false;
 
 function diagnostic(reason, httpStatus) {
   // Fixed categories and status only: no body, URL, account identifiers or credentials.
@@ -276,10 +279,21 @@ export default class DrimeStorage extends WorkerEntrypoint {
   async testStorage() {
     // Existing authenticated app button now runs the final readiness check.
     // Do not repeat the already-approved 5 MiB transfer on every tap.
-    const result=await this.testReadiness();
-    const outcome={ok:result.ok===true,stage:result.ok?'verified':result.reason==='not_configured'?'configuration':result.integrity?'transfer':'integrity',cleaned:result.cleaned===true&&result.multipartAborted===true&&result.storedThumbnail?.cleaned!==false};
-    console.info('DRIME_STORAGE_TEST',JSON.stringify(outcome));
-    return outcome;
+    // Manual authenticated smoke only; no background or personal upload.
+    if(displayDiagnosticBusy)return {ok:false,stage:'transfer',cleaned:false};
+    displayDiagnosticBusy=true;
+    try{
+      const result=await this.testReadiness();
+      const readyCleaned=result.cleaned===true&&result.multipartAborted===true&&result.storedThumbnail?.cleaned!==false;
+      if(!result.ok||!readyCleaned){
+        const outcome={ok:false,stage:result.reason==='not_configured'?'configuration':result.integrity?'transfer':'integrity',cleaned:readyCleaned};
+        console.info('DRIME_STORAGE_TEST',JSON.stringify(outcome));return outcome;
+      }
+      const hd=await runDisplayLiveProbe(new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()));
+      console.info('DRIME_C13_LIVE_QA',JSON.stringify(hd));
+      const outcome={ok:hd.ok===true,stage:hd.ok?'verified':'integrity',cleaned:readyCleaned&&hd.cleaned===true};
+      console.info('DRIME_STORAGE_TEST',JSON.stringify(outcome));return outcome;
+    }finally{displayDiagnosticBusy=false;}
   }
 
   // Retain the isolated synthetic transfer regression for private RPC diagnostics.

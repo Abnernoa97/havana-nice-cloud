@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runDisplayLiveProbe} from '../../scripts/drime-display-live-qa.mjs';
+import {runDisplayLiveProbe} from '../../integrations/drime/display-probe.mjs';
 function fixture({missing=false,lost=false}={}){
  const entries=new Map(),calls=[];
  let n=0;
@@ -29,4 +29,20 @@ test('opt-in live QA never repeats ambiguous mutation or deletes synthetic paren
  const {t,calls,entries}=fixture({lost:true});
  const r=await runDisplayLiveProbe(t);
  assert.equal(r.ok,false);assert.equal(r.cleaned,false);assert.deepEqual(calls,['upload:1','upload:2']);assert.equal(entries.size,1);
+});
+
+test('existing authenticated testStorage alone invokes the shared HD smoke and reports real result without changing personal gates',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const worker=readFileSync('integrations/drime/worker.mjs','utf8');
+ const wrapper=worker.slice(worker.indexOf('async testStorage()'),worker.indexOf('async testTransfer()'));
+ assert.match(wrapper,/if\(displayDiagnosticBusy\)return/);
+ assert.match(wrapper,/if\(!result.ok\|\|!readyCleaned\)/);
+ assert.match(wrapper,/await runDisplayLiveProbe\(new DrimeTransport/);
+ assert.match(wrapper,/ok:hd.ok===true/);
+ assert.match(wrapper,/finally\{displayDiagnosticBusy=false;\}/);
+ assert.equal((worker.match(/await runDisplayLiveProbe\(/g)||[]).length,1);
+ const ui=readFileSync('src/features/drime/DrimeAccountRow.tsx','utf8');
+ assert.doesNotMatch(ui,/!quota.writeReady && <button/);
+ const cli=readFileSync('scripts/drime-display-live-qa.mjs','utf8');
+ assert.match(cli,/from '\.\.\/integrations\/drime\/display-probe.mjs'/);
 });
