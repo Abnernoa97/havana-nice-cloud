@@ -24,7 +24,7 @@ const largeItems=Array.from({length:syntheticLargeCount},(_,index)=>({
  size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:largeFolder.key,
  uploadedAt:timestamp,
 }));
-const parityJpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9oADAMBAAIAAwAAABD/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAEDAQE/EB//xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAECAQE/EB//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAE/EB//2Q==','base64');
+const parityJpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Ojo6Iys/RD84QzQ5Ojf/2wBDAQoKCg0MDRoPDxo3JR8lNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf/wAARCAAIAAwDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDWooorsOE//9k=','base64');
 const parityHash=createHash('sha256').update(parityJpeg).digest('hex');
 const parityFolders=['google','drime'].flatMap(provider=>[30,100,500].map(count=>({key:'qa-parity-'+provider+'-'+count,name:'QA Parity '+provider+' '+count,parentKey:null,createdAt:timestamp,provider,count})));
 const parityItems=parityFolders.flatMap(folder=>Array.from({length:folder.count},(_,i)=>({key:(folder.provider==='drime'?'drime:':'')+folder.key+'-'+String(i).padStart(4,'0'),remoteId:String(100000+i),accountId:folder.provider==='drime'?'drime:primary':account.id,accountEmail:account.email,storageProvider:folder.provider==='drime'?'drime':'google-drive',...(folder.provider==='drime'?{remoteHash:'original-'+folder.count+'-'+i,drimeThumbnail:{remoteId:String(200000+i),remoteHash:'thumb-'+folder.count+'-'+i,size:parityJpeg.length,sha256:parityHash}}:{}),name:'QA-PARITY-'+String(i).padStart(4,'0')+'.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp})));
@@ -247,12 +247,16 @@ const harness=String.raw`(function(){
        if(provider==='drime'&&count===30){
          const carousel=document.querySelector('.mediaCarousel');
          const slides=[...carousel.querySelectorAll('.mediaViewerSlide')];
-         const index=Math.round(carousel.scrollLeft/carousel.clientWidth);
-         const next=slides[index+1];
+         const center=carousel.getBoundingClientRect().left;
+         const active=slides.reduce((a,b)=>Math.abs(a.getBoundingClientRect().left-center)<Math.abs(b.getBoundingClientRect().left-center)?a:b);
+         const index=slides.indexOf(active);
+         const direction=slides[index+1]?1:-1;
+         const next=slides[index+direction];
+         check('Drime fixture has a neighbor',Boolean(next));
          if(next){
            await waitUntil(()=>Boolean(next.querySelector('.viewerImageDisplay.is-ready')),'verified next Drime photo decoded before swipe');
            const source=next.querySelector('.viewerImageDisplay').getAttribute('src');
-           carousel.scrollLeft+=carousel.clientWidth;
+           carousel.scrollLeft+=direction*carousel.clientWidth;
            await sleep(350);
            check('Prepared Drime neighbor keeps exact decoded URL after activation',next.querySelector('.viewerImageDisplay.is-ready')?.getAttribute('src')===source);
            check('No Drime original requested to prepare neighbor',!performance.getEntriesByType('resource').some(e=>e.name.includes('qa-parity-drime-30')&&e.name.endsWith('/content')));
