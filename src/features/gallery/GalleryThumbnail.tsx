@@ -6,9 +6,6 @@ import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
 
 const VIDEO_THUMBNAIL_RETRY_DELAYS = [2500, 6000, 12000, 25000, 45000, 90000];
-// Drime originals must never fan out from failed grid thumbnails. Keep a
-// short, staggered recovery budget for both image and video derivatives.
-const DRIME_THUMBNAIL_RETRY_DELAYS = [3500, 12000];
 
 /** Every album cover and gallery tile goes through this one component.
  * Online local thumbnails require a server-confirmed catalog record.
@@ -38,7 +35,7 @@ export default function GalleryThumbnail({
     if(!isDrime)return;
     const node=imageRef.current;
     if(!node||typeof IntersectionObserver==='undefined'){setNearby(true);return;}
-    const observer=new IntersectionObserver(entries=>setNearby(entries.some(e=>e.isIntersecting)),{rootMargin:'150px'});
+    const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){setNearby(true);observer.disconnect();}},{rootMargin:'150px'});
     observer.observe(node);return()=>observer.disconnect();
   },[isDrime]);
   const [localResult, setLocalResult] = useState<{ identity: string; url: string | null } | null>(null);
@@ -126,7 +123,7 @@ export default function GalleryThumbnail({
   const candidateSrc = localMode === 'pending' ? undefined
     : !canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc;
-  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && nearby && localMode !== 'pending' && localMode !== 'offline' && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0);
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && nearby && localMode !== 'pending' && localMode !== 'offline' && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity);
   const src = isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc;
 
   const handleError = () => {
@@ -151,11 +148,10 @@ export default function GalleryThumbnail({
       return;
     }
 
-    const delays = isDrime ? DRIME_THUMBNAIL_RETRY_DELAYS : VIDEO_THUMBNAIL_RETRY_DELAYS;
+    const delays = VIDEO_THUMBNAIL_RETRY_DELAYS;
     if (attempt >= delays.length || retryTimerRef.current !== null) return;
 
-    const seed = Array.from(item.key).reduce((sum, char) => sum + char.charCodeAt(0), 0);
-    const jitter = isDrime ? (seed % 17) * 150 : ((item.key.charCodeAt(item.key.length - 1) || 0) % 5) * 240;
+    const jitter = ((item.key.charCodeAt(item.key.length - 1) || 0) % 5) * 240;
     const delay = delays[attempt] + jitter;
 
     if (isVideo) recordDiagnosticAction('videoThumbnailRetry');

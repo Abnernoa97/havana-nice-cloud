@@ -53,7 +53,7 @@ assert(viewer.includes("if (!isDrime || !isActive || !displayFailed || offlineMo
 assert(viewer.includes("localMode === 'pending' || localMode === 'offline' || navigator.onLine === false ||"),'no recovery network request without an online authorized viewer');
 const grid=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
 assert(grid.includes('if (!isVideo && !isDrime) {'),'Drime grid must never fan out full originals');
-assert(grid.includes('DRIME_THUMBNAIL_RETRY_DELAYS = [3500, 12000]'),'bounded recovery budget for Drime derivatives');
+assert(grid.includes('useDrimeRemoteImage(candidateSrc'),'Drime derivatives use one bounded queue');
 assert(viewer.includes("URL.revokeObjectURL(previewObjectUrl)"));
 assert(viewer.includes("URL.revokeObjectURL(thumbnailObjectUrl)"));
 assert(viewer.includes("if (prepareLocal) return;"),'evict released neighbor UI layers');

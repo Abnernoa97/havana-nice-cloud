@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'};
-type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; deadline:number; readyAt:number};
+type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; deadline:number; readyAt:number; maxBytes:number};
 const queue:Job[]=[];
 let active=0, nextStart=0, cooldownUntil=0;
 let timer:ReturnType<typeof setTimeout>|undefined;
@@ -44,9 +44,15 @@ function schedule() {
         if(response.body)await response.body.cancel().catch(()=>{});
         job.finish({url:null,status:'error'});return;
       }
-      // This endpoint is limited by the server to 1 MiB; never fetch originals here.
-      const blob=await response.blob();
-      if(job.signal.aborted||!blob.size||blob.size>1024*1024){job.finish({url:null,status:'error'});return;}
+      // Derivatives are capped at 1 MiB; only the actively opened photo can use a larger bound.
+      const length=Number(response.headers.get('content-length')||0);
+      if(length>job.maxBytes){if(response.body)await response.body.cancel().catch(()=>{});job.finish({url:null,status:'error'});return;}
+      const reader=response.body?.getReader();
+      if(!reader){job.finish({url:null,status:'error'});return;}
+      let size=0;const parts:Uint8Array<ArrayBuffer>[]=[];
+      try {for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>job.maxBytes)break;parts.push(new Uint8Array(value));}}finally{await reader.cancel().catch(()=>{});}
+      const blob=new Blob(parts,{type:response.headers.get('content-type')||'image/jpeg'});
+      if(job.signal.aborted||!blob.size||size>job.maxBytes||(length>0&&length!==size)){job.finish({url:null,status:'error'});return;}
       job.finish({url:URL.createObjectURL(blob),status:'ready'});
     }catch{job.finish({url:null,status:job.signal.aborted?'idle':'error'});}
     finally{active--;schedule();}
@@ -57,20 +63,20 @@ function schedule() {
 /** One bounded in-memory queue per web view. No extra cache or persistence.
  * Callers use the existing authorized offline receipt before requesting a derivative.
  */
-export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, priority:number):Result {
+export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, priority:number, proof:string, maxBytes=1024*1024):Result {
   const [result,setResult]=useState<Result&{identity:string}>({identity:'',url:null,status:'idle'});
-  const identity=enabled&&src?src:'';
+  const identity=enabled&&src?JSON.stringify([src,proof]):'';
   useEffect(()=>{
-    if(!identity)return;
+    if(!identity||!src)return;
     const controller=new AbortController();
     let objectUrl:string|null=null;
     setResult({identity,url:null,status:'loading'});
-    const job:Job={src:identity,priority,signal:controller.signal,attempts:0,readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
+    const job:Job={src,priority,signal:controller.signal,attempts:0,maxBytes,readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
       if(controller.signal.aborted){if(value.url)URL.revokeObjectURL(value.url);return;}
       objectUrl=value.url;setResult({...value,identity});
     }};
     queue.push(job);schedule();
     return ()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);schedule();};
-  },[identity,priority]);
+  },[identity,src,priority,maxBytes]);
   return identity&&result.identity===identity?result:{url:null,status:identity?'loading':'idle'};
 }

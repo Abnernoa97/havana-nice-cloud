@@ -115,7 +115,7 @@ assert(viewer.includes("scale >= 2.25 && !originalRequestedRef.current"));
 assert(viewer.includes("recordCloudActivity('galleryOriginalOnDemand')"));
 assert(!viewer.includes('setTimeout(() => setLoadOriginal(true)'),'timer auto-original must be removed');
 assert(!viewer.includes('neighbor.src ='),'automatic next-preview download must be removed');
-assert(viewer.includes("if (previewSrc?.startsWith('blob:'))"),'a corrupt local preview must recover');
+assert(viewer.includes("if (previewSrc?.startsWith('blob:') && previewSrc===localUrl)"),'a corrupt local preview must recover');
 assert(thumbnail.includes('URL.revokeObjectURL(objectUrl)'),'do not retain private blob URLs');
 assert(readFileSync('src/hooks/useLocalPhotoReadAccess.ts','utf8').includes('sameLocalPhotoVersion(item, authenticatedItem)'));
 const galleryView=readFileSync('src/features/gallery/useGalleryCatalogView.ts','utf8');

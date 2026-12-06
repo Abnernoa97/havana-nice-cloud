@@ -136,7 +136,12 @@ export default function ViewerPhotoSurface({
   const candidatePreviewSrc = localMode === 'pending' ? undefined
     : !canReadLocal ? (isActive ? displayUrl : undefined)
       : localUrl === undefined ? undefined : localUrl || (isActive ? displayUrl : undefined);
-  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && isActive && !offlineMode && localMode !== 'pending' && localMode !== 'offline' && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), 2);
+  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && isActive && !offlineMode && localMode !== 'pending' && localMode !== 'offline' && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), 2, previewIdentity);
+  const originalUrl = `/api/media/${encodeURIComponent(item.key)}/content`;
+  const queueOriginal = isDrime && item.size > 0 && item.size <= 64*1024*1024;
+  const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode, 3, previewIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
+  const originalSrc = queueOriginal ? drimeOriginal.url || undefined : originalUrl;
+  useEffect(()=>{if(queueOriginal && drimeOriginal.status==='error')setImageError(true);},[queueOriginal,drimeOriginal.status]);
   const previewSrc = isDrime && candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidatePreviewSrc;
   useEffect(()=>{if(isDrime && isActive && drimeRemote.status==='error')setDisplayFailed(true);},[isDrime,isActive,drimeRemote.status]);
   // Display a genuine local photo in place of a black slide while the
@@ -559,7 +564,7 @@ export default function ViewerPhotoSurface({
         <img
           ref={fullImageRef}
           className={`viewerImage viewerImageFull ${originalReady ? 'is-ready' : ''}`}
-          src={`/api/media/${encodeURIComponent(item.key)}/content`}
+          src={originalSrc}
           alt={item.name}
           decoding="async"
           loading="eager"
@@ -579,7 +584,7 @@ export default function ViewerPhotoSurface({
           onError={() => { setOriginalReady(false); setImageError(true); }}
         />
       )}
-      {isActive && !displayReady && !originalReady && drimeRemote.status==='limited' && <span className="viewerImageError" role="status">Drime está limitando las lecturas. Vuelve a abrir la foto más tarde.</span>}
+      {isActive && !displayReady && !originalReady && (drimeRemote.status==='limited' || drimeOriginal.status==='limited') && <span className="viewerImageError" role="status">Drime está limitando las lecturas. Vuelve a abrir la foto más tarde.</span>}
       {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original.{displayReady ? ' La vista previa sigue disponible.' : ' Vuelve a abrir la foto para reintentar.'}</span>}
     </div>
   );
