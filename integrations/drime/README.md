@@ -88,3 +88,7 @@ Extended SUCCESS. Chromium mobile llegó a HD activa, sin aviso de carga, vecino
 ## 12. Excepción de diagnóstico controlado aprobada
 
 #1110 SUCCESS. Propietario autorizó continuar mediante diagnóstico autenticado existente. La lógica `runDisplayLiveProbe` y su JPEG sintético pasan al único módulo `integrations/drime/display-probe.mjs`, reutilizado por CLI y fixtures de pruebas. `testStorage()` conserva readiness previo y únicamente tras éxito/limpieza llama HD; registra solo estados booleanos y categorías en logs, devuelve contrato existente. Un diagnóstico simultáneo por isolate (no bloqueo global); no invocación automática. Se hace visible el botón existente también con writeReady. No nueva ruta, credencial, migración, SQL ni activación HD. Pendiente CI y publicación controlada; usuario debe ejecutar manualmente botón autenticado y verificar logs. El diagnóstico añade dos JPEG sintéticos por invocación y los limpia si los recibos son conocidos; una pérdida de recibo puede dejar fixture sintético. No afirmar C completo antes de prueba real.
+
+## 13. Corrección de prueba #1111
+
+Extended SUCCESS; regresión Drime falló en una aserción histórica que exigía ocultar el botón si writeReady. Se sustituye únicamente dicha aserción por contrato más específico: cuenta conectada, acción manual, POST mismo origen, guardas de ejecución simultánea/repetida y ausencia de llamada al montar. Se elimina un par de llaves JSX redundantes. No se cambia diagnóstico, admisión de subida, API, presupuesto ni gate. Pendiente CI exacto y publicación controlada.

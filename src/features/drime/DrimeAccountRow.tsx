@@ -58,9 +58,9 @@ export default function DrimeAccountRow({quota,onQuota}:{quota:DrimeQuota|null;o
                 <div className="galaxyAccountTrack"><span style={{ width: `${quota.totalBytes > 0 ? Math.min(100, quota.usedBytes / quota.totalBytes * 100) : 0}%` }} /></div>
                 <small>{formatStorage(quota.usedBytes)} de {formatStorage(quota.totalBytes)} usados</small>
                 <DrimePendingDiagnostics />
-                {<button type="button" className="galaxyAccountRenewAccess" disabled={testResult !== null} onClick={() => void runTest()}>
+                <button type="button" className="galaxyAccountRenewAccess" disabled={testResult !== null} onClick={() => void runTest()}>
                   {testResult === 'running' ? 'PROBANDO…' : testResult === 'success' ? 'PRUEBA CORRECTA' : testResult === 'cleanup' ? 'PRUEBA CORRECTA · LIMPIEZA PENDIENTE' : testResult === 'failure' ? 'PRUEBA PENDIENTE DE REVISIÓN' : 'PROBAR ALMACENAMIENTO'}
-                </button>}
+                </button>
               </>
             )}
           </div>

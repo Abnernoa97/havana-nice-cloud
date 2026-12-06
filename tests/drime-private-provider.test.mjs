@@ -272,7 +272,16 @@ test('Drime streaming SHA-256 agrees with Node across block and large-file bound
  assert.ok(batch.indexOf('if(alternate)')<batch.indexOf("fetch('/api/google/upload/session'"));
  const overview=read('src/app/ProfileOverview.tsx');
  assert.match(overview,/unifiedStorage\(storage,drimeQuota\)/);
- assert.match(read('src/features/drime/DrimeAccountRow.tsx'),/!quota.writeReady && <button/);
+ const row=read('src/features/drime/DrimeAccountRow.tsx');
+ // Diagnostic must also work when Drime is already writable; it is not
+ // an admission control for personal files. Only a connected account
+ // renders the explicit button, and it never runs on mount.
+ assert.match(row,/\{quota\?\.connected && \([\s\S]*?onClick=\{\(\) => void runTest\(\)\}/);
+ assert.match(row,/disabled=\{testResult !== null\}/);
+ assert.match(row,/if \(testBusy.current \|\| testResult !== null\) return;/);
+ assert.match(row,/fetch\('\/api\/storage\/drime\/test', \{ method: 'POST', credentials: 'same-origin'/);
+ assert.doesNotMatch(row,/!quota.writeReady && <button/);
+ assert.equal((row.match(/runTest\(\)/g)||[]).length,1);
 });
 
 
