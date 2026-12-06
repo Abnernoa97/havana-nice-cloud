@@ -121,7 +121,8 @@ export type DisplayRecoveryPort=Pick<DisplayMutationPort,'verifyDisplayReceipt'>
 export class DisplayRecoveryAdmission {
  private active=false;
  private next=0;
- constructor(private readonly now:()=>number=Date.now){}
+ private readonly now:()=>number;
+ constructor(now:()=>number=Date.now){this.now=now;}
  async run(work:()=>Promise<DisplayResult>):Promise<DisplayResult>{
   if(this.active||this.now()<this.next)return {status:'pending'};
   this.active=true;
