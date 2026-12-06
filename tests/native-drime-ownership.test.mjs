@@ -61,6 +61,11 @@ test('native pilot bounds only new admissions, never blocks existing journals or
  assert.deepEqual(await check(true,true,256*MiB,true,'128'),{result:{admitted:true},reads:1});
  assert.deepEqual(await check(true,true,128*MiB+1,false,'20480'),{result:{selected:false},reads:1});
  assert.deepEqual(await check(true,false,256*MiB,false,'256'),{result:{selected:false},reads:1});
+ assert.deepEqual(await check(true,true,512*MiB,false,'512'),{result:{admitted:true},reads:0});
+ assert.deepEqual(await check(true,true,512*MiB+1,false,'512'),{result:{selected:false},reads:1});
+ assert.deepEqual(await check(true,true,512*MiB,true,'256'),{result:{admitted:true},reads:1});
+ assert.deepEqual(await check(true,true,512*MiB,false,'256'),{result:{selected:false},reads:1});
+ assert.deepEqual(await check(true,false,512*MiB,false,'512'),{result:{selected:false},reads:1});
  assert.doesNotMatch(read('wrangler.jsonc'),/DRIME_NATIVE_WRITE_ENABLED|DRIME_NATIVE_PILOT_MIB/);
 });
 
@@ -162,4 +167,42 @@ test('256 MiB pilot preserves all 52 receipts, reconnect position and exact fina
  assert.equal(c.confirmedDrimeParts(j).length,52);
  assert.equal(c.inspectDrimeJournal(j).confirmedBytes,size);
  assert.equal(c.publicDrimeJournal(j).nextPart,53);
+});
+
+
+test('512 MiB and 20 GB individual video geometry preserves ordered receipts without storing media bytes in the journal',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const id='1e4cbca8-165f-4780-9cb7-fc4d8f2e4834',retry='2e4cbca8-165f-4780-9cb7-fc4d8f2e4834',hash='a'.repeat(64),partHash='b'.repeat(64);
+ for(const [size,count] of [[512*1024*1024,103],[20_000_000_000,3815]]){
+  const spec={id,size,name:'large.mp4',mime:'video/mp4',sha256:hash,folderKey:null,eventName:'ROOT'};
+  assert.equal(c.validDrimeSpec(spec),true);
+  assert.equal(Math.ceil(size/c.DRIME_PART_BYTES),count);
+  assert.equal(c.expectedDrimePartSize({...c.newDrimeJournal(spec,0),stage:'parts'},count),size-(count-1)*c.DRIME_PART_BYTES);
+  assert.equal(c.chooseDrimeForUpload(true,size,size+100,101,0),false);
+  assert.equal(c.chooseDrimeForUpload(true,size,size+100,100,0),true);
+  let j={...c.newDrimeJournal(spec,0),stage:'parts',session:{kind:'multipart'}},sum=0;
+  for(let n=1;n<=count;n++){
+   const bytes=c.expectedDrimePartSize(j,n),now=n*1000;
+   let claim=c.claimDrimePart(j,n,bytes,partHash,id,now);
+   assert.equal(claim.kind,'send');
+   if(n===Math.floor(count/2)){
+    const restored=JSON.parse(JSON.stringify(claim.journal));
+    assert.equal(c.inspectDrimeJournal(restored).confirmedBytes,sum);
+    assert.equal(c.claimDrimePart(restored,n,bytes,partHash,retry,now+89999).kind,'busy');
+    claim=c.claimDrimePart(restored,n,bytes,partHash,retry,now+90001);
+    assert.equal(claim.kind,'send');
+    assert.equal(c.ackDrimePart(claim.journal,id,n,'"stale"',now+90002),null);
+    j=c.ackDrimePart(claim.journal,retry,n,'"'+String(n).padStart(128,'a')+'"',now+90003);
+   }else j=c.ackDrimePart(claim.journal,id,n,'"'+String(n).padStart(128,'a')+'"',now+1);
+   assert.ok(j);sum+=bytes;
+  }
+  assert.equal(sum,size);
+  assert.equal(c.confirmedDrimeParts(j).length,count);
+  assert.equal(c.inspectDrimeJournal(j).confirmedBytes,size);
+  assert.equal(c.publicDrimeJournal(j).nextPart,count+1);
+  // JSON estimate only, not a claim about actual structured-clone encoding or SQLite I/O.
+  assert.ok(Buffer.byteLength(JSON.stringify(j))<1024*1024);
+  assert.equal(c.validDrimeSpec({...spec,size:20_000_000_001}),false);
+ }
 });
