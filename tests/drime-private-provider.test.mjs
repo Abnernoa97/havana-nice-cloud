@@ -607,7 +607,7 @@ test('Drime transfer timing is sampled, private and cannot change upload outcome
 });
 
 
-test('old Drime cleanup protects catalogued, uncertain, active and fully uploaded sessions',async()=>{
+test('old Drime cleanup protects catalogued, uncertain, active and recently fully uploaded sessions',async()=>{
  const {stripTypeScriptTypes}=await import('node:module');
  const {isStaleIncompleteDrimeUpload}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/cleanup.ts'),{mode:'strip'})).toString('base64'));
  const j={stage:'parts',updatedAt:10,spec:{size:20*1024*1024},nextPart:2,session:{kind:'multipart'}};
@@ -649,4 +649,30 @@ test('cleanup reports protected sessions instead of claiming all pending work is
  store.ctx.storage.list=async()=>new Map([['b',{...j,stage:'aborting'}]]);
  assert.deepEqual(await store.cleanupStaleDrimeUploads(),{cancelled:0,releasedBytes:0,requiresReview:true});
  assert.equal(calls,1);
+});
+
+
+test('explicit cancellation of fully sent stale multipart releases quota only after confirmed provider abort',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {isStaleIncompleteDrimeUpload}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/cleanup.ts'),{mode:'strip'})).toString('base64'));
+ const now=Date.now(),cutoff=now-1800000,id='1e4cbca8-165f-4780-9cb7-fc4d8f2e4834',size=20*1024*1024;
+ const j={stage:'parts',updatedAt:now-25*3600000,spec:{id,size},nextPart:5,session:{kind:'multipart'}};
+ assert.equal(isStaleIncompleteDrimeUpload(j,cutoff),true);
+ for(const patch of [{updatedAt:now-3600000},{pending:{until:now-25*3600000}},{stage:'completing'},{stage:'bytes_complete'},{stage:'registering'},{remote:{}},{item:{}},{thumbnail:{}},{nextPart:6}])assert.equal(isStaleIncompleteDrimeUpload({...j,...patch},cutoff),false);
+ const method=main.slice(main.indexOf('  async abortDrimeUpload('),main.indexOf('  /** Explicit owner action only;'));
+ const js=stripTypeScriptTypes('class Store {\n'+method+'\n}',{mode:'strip'});
+ const Store=new Function('DRIME_UPLOAD_PREFIX','DRIME_RESERVATION_KEY','isStaleIncompleteDrimeUpload',js+';return Store;')('drime-upload:','reserved',isStaleIncompleteDrimeUpload);
+ const key='drime-upload:'+id;
+ for(const confirmed of [false,true]){
+   const kv=new Map([[key,j],['reserved',size]]);let calls=0;
+   const store=new Store();
+   store.ctx={storage:{transaction:async fn=>fn({get:async k=>kv.get(k),put:async(k,v)=>kv.set(k,v)})}};
+   store.env={DRIME_WRITE_ENABLED:'1',DRIME_STORAGE:{abortMultipart:async session=>{calls++;assert.equal(session,j.session);assert.equal(kv.get(key).stage,'aborting');assert.equal(kv.get('reserved'),size);return {aborted:confirmed};}}};
+   assert.deepEqual(await store.abortDrimeUpload(id,{updatedAt:j.updatedAt,cutoff}),{aborted:confirmed});
+   assert.equal(calls,1);
+   assert.equal(kv.get('reserved'),confirmed?0:size);
+   assert.equal(kv.get(key).stage,confirmed?'aborted':'aborting');
+   assert.deepEqual(await store.abortDrimeUpload(id,{updatedAt:j.updatedAt,cutoff}),{aborted:false});
+   assert.equal(calls,1);
+ }
 });
