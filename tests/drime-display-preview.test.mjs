@@ -261,3 +261,23 @@ test('explicit HD recovery route is gated, authenticated by existing upload orig
  assert.doesNotMatch(owner,/storeSmall|deleteDisplayEntry|setTimeout|setInterval/);
  assert.equal((w.match(/store.recoverDrimeDisplayPreview\(/g)||[]).length,1);
 });
+
+const historical=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync('src/features/drime/historical-source.ts','utf8'),{mode:'strip'})).toString('base64'));
+test('C14 admits only existing exact original bytes with live Drime identity, no network',async()=>{
+ const source=new Blob([bytes],{type:'image/jpeg'});
+ const photo={...item,key:'drime:00000000-0000-4000-8000-000000000001',size:source.size,sha256Checksum:intent.sha256};
+ const file=await historical.verifiedHistoricalDrimeSource(photo,source,()=>photo,()=>true);
+ assert.ok(file instanceof File);assert.equal(file.size,source.size);assert.equal(file.type,source.type);assert.deepEqual(new Uint8Array(await file.arrayBuffer()),bytes);
+ for(const patch of [{storageProvider:'google-drive'},{accountId:'wrong'},{trashedAt:'now'},{driveTrashed:true},{remoteHash:'changed'},{uploadedAt:'changed'},{drimeDisplayPreview:{remoteId:'3'}},{sha256Checksum:'c'.repeat(64)}]){
+  assert.equal(await historical.verifiedHistoricalDrimeSource(photo,source,()=>({...photo,...patch}),()=>true),undefined);
+ }
+ assert.equal(await historical.verifiedHistoricalDrimeSource(photo,source,()=>photo,()=>false),undefined);
+ assert.equal(await historical.verifiedHistoricalDrimeSource(photo,source.slice(0,10,'image/jpeg'),()=>photo,()=>true),undefined);
+ const corrupt=bytes.slice();corrupt[10]^=1;
+ assert.equal(await historical.verifiedHistoricalDrimeSource(photo,new Blob([corrupt],{type:'image/jpeg'}),()=>photo,()=>true),undefined);
+ let reads=0;assert.equal(await historical.verifiedHistoricalDrimeSource(photo,source,()=>++reads===1?photo:{...photo,trashedAt:'now'},()=>true),undefined);
+ const tooLarge={...photo,size:historical.HISTORICAL_DRIME_SOURCE_MAX+1};
+ assert.equal(await historical.verifiedHistoricalDrimeSource(tooLarge,source,()=>tooLarge,()=>true),undefined);
+ const c=readFileSync('src/features/drime/historical-source.ts','utf8');
+ assert.doesNotMatch(c,/fetch\(|localStorage|indexedDB|setTimeout|setInterval/);
+});
