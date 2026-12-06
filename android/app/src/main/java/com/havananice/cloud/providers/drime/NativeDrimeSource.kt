@@ -11,7 +11,7 @@ import java.security.MessageDigest
 internal class NativeDrimeSource(private val context: Context, private val item: QueueItem, private val stopped: () -> Boolean) {
     private val uri = Uri.parse(item.uri)
 
-    private fun checkActive() { if (stopped()) throw CancellationException("Subida interrumpida.") }
+    private fun checkActive() { if (stopped() || Thread.currentThread().isInterrupted) throw CancellationException("Subida interrumpida.") }
 
     private fun <T> read(block: (FileInputStream) -> T): T {
         val fd = try { context.contentResolver.openFileDescriptor(uri, "r") }

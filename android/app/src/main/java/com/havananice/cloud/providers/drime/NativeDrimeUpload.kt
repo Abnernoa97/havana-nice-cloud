@@ -56,18 +56,23 @@ internal class NativeDrimeUpload(private val context: Context, private val clien
         var j = journal(begin)
         record(j)
         if (j.optString("stage") in setOf("small", "parts")) {
-            for (n in j.optInt("nextPart")..count) {
-                active()
+            NativeDrimePartPreparation { n ->
                 val bytes = source.part(n)
-                val partHash = NativeDrimeSource.checksum(bytes)
-                // On an ambiguous write, read the journal. Never resend blindly.
-                val result = try { api.part(id, n, partHash, bytes) }
-                catch (e: UploadLoginRequired) { throw e }
-                catch (e: Exception) { active(); api.post("status", key) }
-                j = journal(result)
-                if (j.optInt("nextPart") != n + 1 && !(n == count &&
-                        NativeDrimePolicy.allBytesAcknowledged(j.optString("stage")))) pending()
-                record(j)
+                Pair(bytes, NativeDrimeSource.checksum(bytes))
+            }.use { preparation ->
+                for (n in j.optInt("nextPart")..count) {
+                    active()
+                    val (bytes, partHash) = preparation.take(n)
+                    if (n < count) preparation.prefetch(n + 1)
+                    // On an ambiguous write, read the journal. Never resend blindly.
+                    val result = try { api.part(id, n, partHash, bytes) }
+                    catch (e: UploadLoginRequired) { throw e }
+                    catch (e: Exception) { active(); api.post("status", key) }
+                    j = journal(result)
+                    if (j.optInt("nextPart") != n + 1 && !(n == count &&
+                            NativeDrimePolicy.allBytesAcknowledged(j.optString("stage")))) pending()
+                    record(j)
+                }
             }
         }
         if (j.optString("stage") != "catalogued") {

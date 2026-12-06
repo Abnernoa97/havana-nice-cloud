@@ -82,6 +82,7 @@ internal class NativeGoogleUpload(
         }
 
         val uri = Uri.parse(item.uri)
+        val chunkCeiling = UploadTransferPolicy.googleChunkCeiling(item.category, item.mimeType, item.size)
         var chunkSize = UploadTransferPolicy.initialChunkSize(item.retryCount)
         var offset = item.uploadedBytes.coerceIn(0L, item.size)
         var uploadedFile: JSONObject? = null
@@ -149,7 +150,7 @@ internal class NativeGoogleUpload(
                     check(UploadStore.update(applicationContext, item)) { "No se pudo guardar el avance confirmado." }
                     consecutiveChunkFailures = 0
                     chunkSize = UploadTransferPolicy.afterAcknowledgement(
-                        chunkSize, SystemClock.elapsedRealtime() - startedAt, committed - startOffset, length,
+                        chunkSize, SystemClock.elapsedRealtime() - startedAt, committed - startOffset, length, chunkCeiling,
                     )
                     notifyProgress()
                     return@use

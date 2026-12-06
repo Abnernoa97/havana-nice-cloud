@@ -29,6 +29,20 @@ class UploadTransferPolicyTest {
         assertEquals(false, UploadTransferPolicy.retryableHttp(401))
         assertEquals(false, UploadTransferPolicy.retryableHttp(404))
     }
+    @Test fun largeGalleryVideoCanGrowTo16MiBButAudioAndPhotosCannot() {
+        val fast = UploadTransferPolicy.googleChunkCeiling("gallery", "video/mp4", 64 * mib)
+        assertEquals(16 * mib, fast)
+        assertEquals(8 * mib, UploadTransferPolicy.googleChunkCeiling("gallery", "video/mp4", 64 * mib - 1))
+        assertEquals(8 * mib, UploadTransferPolicy.googleChunkCeiling("audio", "video/mp4", 64 * mib))
+        assertEquals(8 * mib, UploadTransferPolicy.googleChunkCeiling("gallery", "image/jpeg", 64 * mib))
+        assertEquals(16 * mib, UploadTransferPolicy.afterAcknowledgement(8 * mib, 1000, 8 * mib, 8 * mib, fast))
+        assertEquals(16 * mib, UploadTransferPolicy.afterAcknowledgement(16 * mib, 1000, 16 * mib, 16 * mib, fast))
+        assertEquals(8 * mib, UploadTransferPolicy.afterAcknowledgement(16 * mib, 12_000, 16 * mib, 16 * mib, fast))
+        assertEquals(8 * mib, UploadTransferPolicy.afterFailure(16 * mib))
+        assertEquals(8 * mib, UploadTransferPolicy.afterAcknowledgement(16 * mib, 1000, 8 * mib, 16 * mib, fast))
+        assertEquals(17L, UploadTransferPolicy.nextLength(16 * mib, 17L))
+    }
+
     @Test fun lastChunkMayBeUnalignedAndLargeFilesUseLong() {
         assertEquals(17L, UploadTransferPolicy.nextLength(8 * mib, 17L))
         assertEquals(8 * mib, UploadTransferPolicy.nextLength(8 * mib, 3L * 1024 * mib))

@@ -8,6 +8,9 @@ internal object UploadTransferPolicy {
     private const val MIN_CHUNK = 256L * 1024L
     private const val MAX_CHUNK = 8L * MIB
 
+    fun googleChunkCeiling(category: String, mimeType: String, size: Long): Long =
+        if (category == "gallery" && mimeType.startsWith("video/") && size >= 64L * MIB) 16L * MIB else MAX_CHUNK
+
     fun initialChunkSize(retryCount: Int): Long =
         if (retryCount > 0) MIN_CHUNK else 2L * MIB
 
@@ -25,12 +28,14 @@ internal object UploadTransferPolicy {
         elapsedMillis: Long,
         acknowledged: Long,
         requested: Long,
+        ceiling: Long = MAX_CHUNK,
     ): Long {
-        require(chunkSize in MIN_CHUNK..MAX_CHUNK && chunkSize % MIN_CHUNK == 0L)
+        require(ceiling == MAX_CHUNK || ceiling == 16L * MIB)
+        require(chunkSize in MIN_CHUNK..ceiling && chunkSize % MIN_CHUNK == 0L)
         require(acknowledged in 1L..requested)
         return when {
             acknowledged < requested || elapsedMillis >= 12_000L -> maxOf(MIN_CHUNK, chunkSize / 2L)
-            elapsedMillis <= 2_000L -> minOf(MAX_CHUNK, chunkSize * 2L)
+            elapsedMillis <= 2_000L -> minOf(ceiling, chunkSize * 2L)
             else -> chunkSize
         }
     }
