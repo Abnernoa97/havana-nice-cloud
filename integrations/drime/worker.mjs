@@ -164,6 +164,9 @@ export default class DrimeStorage extends WorkerEntrypoint {
     return observeDrimeRead('stored-thumbnail', () => token ? drimeReadTransport(token).readStoredThumbnail(original,thumbnail) : new Response(null, { status: 503 }));
   }
 
+  async verifyDisplayReceipt(original,remote,sha256) {
+    return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).verifyDisplayReceipt(original,remote,sha256);
+  }
   async deleteCatalogEntry(identity) {
     const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
     return transport.deleteVerifiedEntry(identity);

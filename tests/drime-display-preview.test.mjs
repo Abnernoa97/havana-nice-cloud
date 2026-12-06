@@ -41,3 +41,66 @@ test('verified attach is atomic projection, never overwrites or alters original;
  assert.equal(m.displayDeletionIdentity({...a.record,drimeDisplayPreview:{...drimeDisplayPreview,remoteId:'2'}}),null);
  assert.equal(m.claimDisplay(item,intent,claim(),2000000,0),null,'ambiguous claim must not authorize repeat');
 });
+
+function store(record=item){
+ const data=new Map([['media',structuredClone(record)],['reserved',1000000],['revision','v1']]);
+ let tail=Promise.resolve();
+ return {data,transaction(fn){const work=tail.then(async()=>{
+  const copy=new Map([...data].map(([k,v])=>[k,structuredClone(v)]));
+  const result=await fn({get:async k=>copy.get(k),put:async(k,v)=>{copy.set(k,structuredClone(v));}});
+  data.clear();for(const [k,v] of copy)data.set(k,v);return result;
+ });tail=work.catch(()=>{});return work;}};
+}
+const keys={media:'media',journal:'journal',deletion:'deletion',reservation:'reserved',revision:'revision'};
+const buffer=()=>Uint8Array.from(bytes).buffer;
+const run=(db,service)=>m.finishDisplay(db,keys,item.sha256Checksum,buffer(),service);
+function mutation(overrides={}){
+ const calls={writes:0,verifications:0};
+ const service={getQuota:async()=>({connected:true,availableBytes:2000000}),
+ storeSmall:async()=>{calls.writes++;return remote;},
+ verifyDisplayReceipt:async()=>{calls.verifications++;return {verified:true};},...overrides};
+ return {calls,service};
+}
+test('durable owner reserves and attaches only once across simultaneous clients',async()=>{
+ const db=store(),{calls,service}=mutation();
+ const r=await Promise.all([run(db,service),run(db,service)]);
+ assert.ok(r.some(x=>x.status==='attached'));assert.equal(calls.writes,1);
+ assert.equal(db.data.get('journal').stage,'attached');assert.equal(db.data.get('reserved'),1000000);
+ assert.equal((await run(db,service)).status,'already');assert.equal(calls.writes,1);
+ const {drimeDisplayPreview,...original}=db.data.get('media');assert.deepEqual(original,item);
+});
+test('lost write receipt is never retried; original remains catalogued',async()=>{
+ const db=store();let writes=0;const {service}=mutation({storeSmall:async()=>{writes++;throw Error('lost receipt');}});
+ assert.equal((await run(db,service)).status,'pending');
+ assert.equal((await run(db,service)).status,'pending');assert.equal(writes,1);
+ assert.equal(db.data.get('journal').stage,'creating');assert.deepEqual(db.data.get('media'),item);
+ assert.equal(db.data.get('reserved'),1000000+intent.size);
+});
+test('known receipt survives verification failure and resumes read-only',async()=>{
+ const db=store();let verify=0;const {calls,service}=mutation({verifyDisplayReceipt:async()=>({verified:++verify>1})});
+ assert.equal((await run(db,service)).status,'pending');assert.equal(db.data.get('journal').stage,'saved');
+ assert.equal((await run(db,service)).status,'attached');assert.equal(calls.writes,1);
+});
+test('trash race preserves exact receipt but prevents attach; restoration resumes without new upload',async()=>{
+ const db=store();let writes=0;
+ const {service}=mutation({storeSmall:async()=>{writes++;await db.transaction(async tx=>tx.put('media',{...item,trashedAt:'today'}));return remote;}});
+ assert.equal((await run(db,service)).status,'pending');assert.equal(db.data.get('journal').stage,'saved');
+ assert.equal(db.data.get('media').drimeDisplayPreview,undefined);
+ await db.transaction(async tx=>tx.put('media',item));
+ assert.equal((await run(db,service)).status,'attached');assert.equal(writes,1);
+});
+test('wrong source digest, insufficient space and permanent deletion intent cannot claim',async()=>{
+ const db=store(),{calls,service}=mutation();
+ assert.equal((await m.finishDisplay(db,keys,'c'.repeat(64),buffer(),service)).status,'rejected');
+ assert.equal((await run(db,{...service,getQuota:async()=>({connected:true,availableBytes:1000000})})).status,'pending');
+ db.data.set('deletion',true);assert.equal((await run(db,service)).status,'rejected');assert.equal(calls.writes,0);
+});
+test('private receipt transport checks exact names and digest without fetching original',async()=>{
+ const p=port(),transport=new DrimeTransport('synthetic',()=>{throw Error('unexpected network');});
+ transport.verifyCatalogEntry=p.verifyCatalogEntry;transport.download=p.download;
+ assert.deepEqual(await transport.verifyDisplayReceipt(item,remote,intent.sha256),{verified:true});
+ assert.deepEqual(p.calls,['1','3','preview-bytes']);
+ await assert.rejects(()=>transport.verifyDisplayReceipt(item,{...remote,remoteId:'1'},intent.sha256));
+ const bad=port({privateEntry:false});transport.verifyCatalogEntry=bad.verifyCatalogEntry;
+ await assert.rejects(()=>transport.verifyDisplayReceipt(item,remote,intent.sha256));
+});

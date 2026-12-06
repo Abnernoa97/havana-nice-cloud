@@ -10,6 +10,8 @@ export interface MediaRecord {
   remoteHash?: string;
   /** Verified private Drime derivative; never a separate gallery record. */
   drimeThumbnail?: {remoteId:string;remoteHash:string;size:number;sha256:string};
+  /** Independent verified screen-resolution Drime derivative (not the original). */
+  drimeDisplayPreview?: {remoteId:string;remoteHash:string;size:number;sha256:string;width:number;height:number};
   name: string;
   size: number;
   mimeType: string;
