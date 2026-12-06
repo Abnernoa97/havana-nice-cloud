@@ -104,3 +104,33 @@ test('private receipt transport checks exact names and digest without fetching o
  const bad=port({privateEntry:false});transport.verifyCatalogEntry=bad.verifyCatalogEntry;
  await assert.rejects(()=>transport.verifyDisplayReceipt(item,remote,intent.sha256));
 });
+
+test('HD deletion plan rejects unknown receipt and only releases uncommitted reservation',async()=>{
+ const trash={...item,trashedAt:'now'};
+ assert.equal(m.planDisplayDeletion(trash,claim()),null);
+ assert.equal(m.planDisplayDeletion(item,saved()),null);
+ const known=m.planDisplayDeletion(trash,saved());assert.equal(known.identity.remoteId,'3');assert.equal(known.releaseBytes,intent.size);
+ const verified=await m.verifyDisplay(saved(),item,port());
+ const attached=m.attachDisplay(verified,item,1000000+intent.size);
+ const plan=m.planDisplayDeletion({...attached.record,trashedAt:'now'},attached.journal);
+ assert.equal(plan.releaseBytes,0);assert.deepEqual(plan.identity,attached.record.drimeDisplayPreview);
+ assert.equal(m.planDisplayDeletion({...attached.record,trashedAt:'now',drimeDisplayPreview:{...plan.identity,remoteId:'2'}},attached.journal),null);
+ assert.equal(m.planDisplayDeletion({...trash,remoteHash:'changed'},saved()),null);
+});
+test('HD delete transport checks private exact parent and name before mutating only preview',async()=>{
+ const transport=new DrimeTransport('synthetic',()=>{throw Error('unexpected network');});
+ const p=port();transport.verifyCatalogEntry=p.verifyCatalogEntry;const mutations=[];
+ transport.deleteVerifiedEntry=async x=>{mutations.push(x.remoteId);return {deleted:true};};
+ assert.deepEqual(await transport.deleteDisplayEntry(item,remote),{deleted:true});assert.deepEqual(mutations,['3']);
+ await assert.rejects(()=>transport.deleteDisplayEntry(item,{...remote,remoteId:'1'}));
+ transport.verifyCatalogEntry=port({name:'wrong.jpg'}).verifyCatalogEntry;
+ await assert.rejects(()=>transport.deleteDisplayEntry(item,remote));assert.deepEqual(mutations,['3']);
+});
+test('canonical deletion orders durable HD before thumbnail and original, preserves legacy branch',()=>{
+ const w=readFileSync('worker/index.ts','utf8');const owner=w.slice(w.indexOf('  async deleteDrimeMedia('),w.indexOf('  async finishDrimeDisplayPreview('));
+ assert.ok(owner.indexOf('await tx.put(DRIME_DELETE_PREFIX+key,intent)')<owner.indexOf('await service.deleteDisplayEntry'));
+ assert.ok(owner.indexOf('displayDone:true')<owner.indexOf('firstThumbnail?await service.deleteCatalogEntry(thumb)'));
+ assert.ok(owner.indexOf('firstThumbnail?await service.deleteCatalogEntry(thumb)')<owner.indexOf('firstOriginal?await service.deleteCatalogEntry(claim.intent.identity)'));
+ assert.match(owner,/claim.first&&service.deleteDisplayEntry\?await service.deleteDisplayEntry\(claim.intent.identity,preview\):await service.confirmCatalogAbsence\(preview\)/);
+ assert.match(owner,/await tx.delete\(DISPLAY_JOURNAL_PREFIX\+key\)/);
+});

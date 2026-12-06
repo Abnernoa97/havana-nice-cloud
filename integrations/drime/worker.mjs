@@ -167,6 +167,9 @@ export default class DrimeStorage extends WorkerEntrypoint {
   async verifyDisplayReceipt(original,remote,sha256) {
     return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).verifyDisplayReceipt(original,remote,sha256);
   }
+  async deleteDisplayEntry(original,preview) {
+    return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).deleteDisplayEntry(original,preview);
+  }
   async deleteCatalogEntry(identity) {
     const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
     return transport.deleteVerifiedEntry(identity);

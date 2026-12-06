@@ -24,7 +24,7 @@ export interface DrimeMutationService {
 }
 export type DrimeThumbnail = NonNullable<MediaRecord['drimeThumbnail']>;
 export type DrimeThumbnailJournal = {stage:'creating'|'saved'|'verified';size:number;sha256:string;remote?:DrimeRemoteEntry};
-export type DrimeDeleteIntent = {identity:DrimeIdentity;key:string;startedAt:number;thumbnail?:DrimeThumbnail;originalStarted?:boolean};
+export type DrimeDeleteIntent = {identity:DrimeIdentity;key:string;startedAt:number;thumbnail?:DrimeThumbnail;originalStarted?:boolean;display?:NonNullable<MediaRecord['drimeDisplayPreview']>;displayReleaseBytes?:number;displayDone?:boolean};
 export type DrimeUploadSpec = {id:string;name:string;size:number;mime:string;sha256:string;folderKey:string|null;eventName:string};
 export type DrimeUploadStage = 'creating'|'parts'|'small'|'small_pending'|'completing'|'bytes_complete'|'registering'|'remote_saved'|'verified'|'catalogued'|'aborting'|'aborted';
 export interface DrimeUploadJournal {

@@ -255,7 +255,14 @@ test('registration and changed quota revisions are atomic; journal has only one 
  assert.ok(drime.indexOf('await tx.put(CATALOG_REVISION_KEY,to)')<drime.indexOf("if(commit.kind==='committed')"));
  assert.ok(drime.indexOf("if(commit.kind==='committed')")<drime.indexOf('this.catalogRevisionJournal.record('));
  assert.ok(drime.indexOf('this.catalogRevisionJournal.record(')<drime.indexOf('this.notifyCatalogChanged()'));
- assert.equal((w.match(/this\.catalogRevisionJournal\.record\(/g)||[]).length,4);
+ const hd=w.slice(w.indexOf('  async finishDrimeDisplayPreview('),w.indexOf('  async beginDrimeUpload('));
+ const hdOwner=read('integrations/drime/display-preview.ts');
+ assert.match(hd,/DRIME_DISPLAY_PREVIEW_ENABLED!==\s*'1'/);
+ assert.ok(hd.indexOf('await finishDisplay(')<hd.indexOf('if(result.transition)'));
+ assert.ok(hd.indexOf('if(result.transition)')<hd.indexOf('this.catalogRevisionJournal.record('));
+ assert.ok(hd.indexOf('this.catalogRevisionJournal.record(')<hd.indexOf('this.notifyCatalogChanged()'));
+ assert.match(hdOwner,/await tx.put\(keys.media,next.record\);await tx.put\(keys.journal,next.journal\);\s*await tx.put\(keys.reservation,next.reserved\);await tx.put\(keys.revision,to\);/);
+ assert.equal((w.match(/this\.catalogRevisionJournal\.record\(/g)||[]).length,5);
  assert.doesNotMatch(w,/this\.catalogRevisionJournal\.collect\(/);
  assert.equal((w.match(/readCatalogDelta\(/g)||[]).length,2);
  assert.doesNotMatch(journalSource,/\.storage\.|fetch\(|localStorage|indexedDB/);

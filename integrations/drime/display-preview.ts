@@ -189,3 +189,19 @@ export async function finishDisplay(
   });
  }catch{return pending;}
 }
+
+/** Plan deletion only for a trashed parent with an exact known receipt.
+ * Unknown creating receipts are held for reconciliation, never guessed.
+ * The original deletion intent is the durable lock for all three levels. */
+export type DisplayDeletionPlan={identity:DisplayIdentity;releaseBytes:number};
+export function planDisplayDeletion(record:DisplayCatalogRecord,journal:DisplayJournal|undefined):DisplayDeletionPlan|null{
+ if(!record.trashedAt||!journal||journal.stage==='creating'||!journal.remote)return null;
+ const live={...record,trashedAt:null};
+ if(!matches(journal.parent,live)||!validIntent(journal.intent)||!validIdentity(journal.remote)||!separate(record,journal.remote)||journal.remote.name!==displayName(journal.parent)||journal.remote.mimeType!=='image/jpeg'||journal.remote.size!==journal.intent.size)return null;
+ const identity={remoteId:journal.remote.remoteId,remoteHash:journal.remote.remoteHash,...journal.intent};
+ if(journal.stage==='attached'){
+  const actual=displayDeletionIdentity(record);
+  if(!actual||Object.keys(identity).some(k=>identity[k as keyof DisplayIdentity]!==actual[k as keyof DisplayIdentity])||journal.remote.privateEntry!==true)return null;
+ }else if(record.drimeDisplayPreview)return null;
+ return {identity,releaseBytes:journal.stage==='attached'?0:journal.intent.size};
+}

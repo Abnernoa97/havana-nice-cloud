@@ -19,7 +19,7 @@ import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
-import { DISPLAY_JOURNAL_PREFIX, finishDisplay, type DisplayMutationPort, type DisplayResult } from '../integrations/drime/display-preview';
+import { DISPLAY_JOURNAL_PREFIX, finishDisplay, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayResult } from '../integrations/drime/display-preview';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion, hasReadableCatalogShape } from '../src/services/catalog-conditional-version';
@@ -119,7 +119,7 @@ interface Env {
   CF_ANALYTICS_ACCOUNT_ID?: string;
   CF_ANALYTICS_NAMESPACE_ID?: string;
   GOOGLE_ACCOUNTS: DurableObjectNamespace<GoogleAccountStore>;
-  DRIME_STORAGE?: DrimeReadService & DrimeMutationService & Partial<DisplayMutationPort> & { getQuota(): Promise<unknown>; testStorage(): Promise<unknown> };
+  DRIME_STORAGE?: DrimeReadService & DrimeMutationService & Partial<DisplayMutationPort> & { deleteDisplayEntry?(original: {remoteId:string;remoteHash:string;size:number},preview: NonNullable<MediaRecord['drimeDisplayPreview']>):Promise<{deleted:boolean}>; getQuota(): Promise<unknown>; testStorage(): Promise<unknown> };
   // OFF until read, cleanup and native/PWA tests are complete. No public route yet.
   DRIME_DISPLAY_PREVIEW_ENABLED?: string;
   // Explicit server-side rollout gate. Unset in production until live validation.
@@ -1100,13 +1100,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const record=await tx.get<MediaRecord>(MEDIA_PREFIX+key);
       const identity=record?catalogDrimeIdentity(record):null;
       if(!record?.trashedAt||!identity||record.driveTrashed===true)return null;
-      // Fail closed for HD records until the independent deletion lifecycle is ready.
-      if(record.drimeDisplayPreview||await tx.get(DISPLAY_JOURNAL_PREFIX+key))return null;
       const old=await tx.get<DrimeDeleteIntent>(DRIME_DELETE_PREFIX+key);
       if(old)return sameIdentity(old.identity,identity)?{intent:old,first:false}:null;
       const thumbnail=catalogDrimeThumbnail(record);
       if(record.drimeThumbnail&&!thumbnail)return null;
-      const intent:DrimeDeleteIntent={identity,key,startedAt:Date.now(),...(thumbnail?{thumbnail,originalStarted:false}:{})};
+      const displayJournal=await tx.get<DisplayJournal>(DISPLAY_JOURNAL_PREFIX+key);
+      const display=planDisplayDeletion(record,displayJournal);
+      if((displayJournal||record.drimeDisplayPreview)&&(!display||!service.deleteDisplayEntry))return null;
+      const intent:DrimeDeleteIntent={identity,key,startedAt:Date.now(),...(thumbnail?{thumbnail,originalStarted:false}:{}),...(display?{display:display.identity,displayReleaseBytes:display.releaseBytes,displayDone:false,originalStarted:false}:{})};
       await tx.put(DRIME_DELETE_PREFIX+key,intent);
       return {intent,first:true};
     });
@@ -1115,9 +1116,26 @@ export class GoogleAccountStore extends DurableObject<Env> {
       // Never retry an ambiguous permanent mutation. A subsequent request may
       // only check absence, even after a Durable Object restart.
       let firstOriginal=claim.first;
+      let firstThumbnail=claim.first;
+      if(claim.intent.display){
+        firstOriginal=false;firstThumbnail=false;
+        if(!claim.intent.displayDone){
+          const preview=claim.intent.display;
+          const removed=claim.first&&service.deleteDisplayEntry?await service.deleteDisplayEntry(claim.intent.identity,preview):await service.confirmCatalogAbsence(preview);
+          if(!removed.deleted)return {deleted:false,error:'drime_display_delete_unconfirmed'};
+          const advanced=await this.ctx.storage.transaction(async tx=>{
+            const current=await tx.get<DrimeDeleteIntent>(DRIME_DELETE_PREFIX+key);
+            if(!current||current.displayDone||!sameIdentity(current.identity,claim.intent.identity)||!sameIdentity(current.display,preview))return false;
+            await tx.put(DRIME_DELETE_PREFIX+key,{...current,displayDone:true,originalStarted:!current.thumbnail});return true;
+          });
+          if(!advanced)return {deleted:false,error:'drime_delete_catalog_pending'};
+          firstOriginal=!claim.intent.thumbnail;
+          firstThumbnail=Boolean(claim.intent.thumbnail);
+        }
+      }
       if(claim.intent.thumbnail&&!claim.intent.originalStarted){
         const thumb=claim.intent.thumbnail;
-        const removed=claim.first?await service.deleteCatalogEntry(thumb):await service.confirmCatalogAbsence(thumb);
+        const removed=firstThumbnail?await service.deleteCatalogEntry(thumb):await service.confirmCatalogAbsence(thumb);
         if(!removed.deleted)return {deleted:false,error:'drime_thumbnail_delete_unconfirmed'};
         firstOriginal=await this.ctx.storage.transaction(async tx=>{
           const current=await tx.get<DrimeDeleteIntent>(DRIME_DELETE_PREFIX+key);
@@ -1133,6 +1151,15 @@ export class GoogleAccountStore extends DurableObject<Env> {
         if(!current?.trashedAt||!pending||!sameIdentity(pending.identity,claim.intent.identity)||!sameIdentity(catalogDrimeIdentity(current),pending.identity))return false;
         const index=remoteMediaIndexKey(current.accountId,current.remoteId);
         if(await tx.get<string>(index)!==key)return false;
+        if(pending.display){
+          if(!pending.displayDone||!pending.originalStarted)return false;
+          const journal=await tx.get<DisplayJournal>(DISPLAY_JOURNAL_PREFIX+key);
+          const plan=planDisplayDeletion(current,journal);
+          if(!plan||!sameIdentity(plan.identity,pending.display)||plan.releaseBytes!==pending.displayReleaseBytes)return false;
+          const release=plan.releaseBytes;
+          if(release){const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;if(reserved<release)return false;await tx.put(DRIME_RESERVATION_KEY,reserved-release);}
+          await tx.delete(DISPLAY_JOURNAL_PREFIX+key);
+        }
         await tx.delete([MEDIA_PREFIX+key,index,DRIME_DELETE_PREFIX+key]);
         await tx.put(CATALOG_REVISION_KEY,crypto.randomUUID());
         return true;

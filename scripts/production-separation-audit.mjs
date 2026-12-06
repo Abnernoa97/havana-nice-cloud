@@ -182,7 +182,8 @@ const expected={
 // Drime-only adaptive admission and bounded private memory after authentication.
 // Drime-only authenticated edge derivative cache, no Google or original mutation.
 // Drime HD internal gate OFF; durable receipt candidate and fail-closed deletion guard.
-const approvedWorkerBlob='38063ad254197f519d303f34af7404a7a852c472';
+// HD derivative-first gated deletion, existing original intent retained.
+const approvedWorkerBlob='fe94e6b976457ddc5457bd5648e9618ec8a7d5ee';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

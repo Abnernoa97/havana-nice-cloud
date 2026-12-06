@@ -173,6 +173,16 @@ export class DrimeTransport {
     await response.body?.cancel().catch(()=>{});
     return {verified};
   }
+  // Called only for a durable HD deletion intent. Verify both private
+  // entries and exact derived name before the one irreversible mutation.
+  async deleteDisplayEntry(original,preview) {
+    requireValue(original&&preview&&original.remoteId!==preview.remoteId&&original.remoteHash!==preview.remoteHash&&integer(preview.size)&&preview.size<=1024*1024,'invalid_thumbnail_identity');
+    const parent=await this.verifyCatalogEntry(original);
+    requireValue((parent.public===false||parent.public===0)&&parent.type==='image','private_entry_unverified');
+    const entry=await this.verifyCatalogEntry(preview);
+    requireValue((entry.public===false||entry.public===0)&&entry.name==='HAVANA-DRIME-PREVIEW-'+original.remoteId+'.jpg'&&entry.mime==='image/jpeg'&&entry.type==='image','thumbnail_identity_mismatch');
+    return this.deleteVerifiedEntry(preview);
+  }
   async confirmEntryAbsent(identity) {
     try{await this.verifyCatalogEntry(identity);return {deleted:false};}
     catch(error){if(error?.message==='provider_http_404')return {deleted:true};throw error;}
