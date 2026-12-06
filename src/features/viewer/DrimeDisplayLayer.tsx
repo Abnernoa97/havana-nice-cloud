@@ -1,6 +1,6 @@
 import {useState,type RefObject} from 'react';
 import {useDrimeRemoteImage} from '../../hooks/useDrimeRemoteImage';
-import {drimeDisplayProof} from '../../services/drime-thumbnail-memory';
+import {drimeDisplayProof} from '../../services/drime-display-proof';
 import type {MediaRecord,LocalThumbnailPermission} from '../../services/media-types';
 
 /** Optional screen layer. Existing preview remains below, original above.

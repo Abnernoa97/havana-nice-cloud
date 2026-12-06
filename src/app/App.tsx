@@ -12,7 +12,7 @@ import type { DrimeQuota } from '../services/drime-types';
 import { runMediaDownloads } from '../features/media/runMediaDownloads';
 import useNativeUploadStatus, { type NativeUploadStatus } from '../features/media/useNativeUploadStatus';
 import NativeUploadBanner from '../features/media/NativeUploadBanner';
-import NativeVideoDiagnosticDialog from '../features/media/NativeVideoDiagnosticDialog';
+
 import OfflineConnectionBanner from '../features/offline/OfflineConnectionBanner';
 import { previewMediaMove, reconcileMediaRecords } from '../features/media/media-move';
 
@@ -51,7 +51,7 @@ import { ViewerTopBar } from '../features/viewer/ViewerControls';
 import { createViewerCarouselScrollHandler, projectViewerWindow } from '../features/viewer/carousel-coordination';
 import ViewerPlaybackActions from '../features/viewer/ViewerPlaybackActions';
 import ViewerScreenFrame from '../features/viewer/ViewerScreenFrame';
-import ViewerDetailsSheet from '../features/viewer/ViewerDetailsSheet';
+
 import useViewerState from '../features/viewer/useViewerState';
 import useViewerAutoHideControls from '../features/viewer/useViewerAutoHideControls';
 import useGalleryVirtualWindow from '../features/gallery/useGalleryVirtualWindow';
@@ -70,6 +70,8 @@ import { runQueuedMediaTrashWrites, runTrashRestoreWrites, runConfirmedTrashDele
 import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
 // Load the complete profile only when opened, not in the gallery entry bundle.
 const ProfileOverview = lazy(() => import('./ProfileOverview'));
+const NativeVideoDiagnosticDialog=lazy(()=>import('../features/media/NativeVideoDiagnosticDialog'));
+const ViewerDetailsSheet=lazy(()=>import('../features/viewer/ViewerDetailsSheet'));
 
 
 
@@ -3859,11 +3861,11 @@ export default function App() {
 
   return (
     <main className={`shell cloudBrowser minimalCloud ${currentFolder ? 'galleryInsideAlbum' : 'galleryAlbumsRoot'} ${selectedMediaKeys.length ? 'selectionMode' : ''}`}>
-      <NativeVideoDiagnosticDialog
+      {nativeVideoDiagnostic && <Suspense fallback={null}><NativeVideoDiagnosticDialog
         report={nativeVideoDiagnostic}
         onCopy={() => void copyNativeVideoDiagnostic()}
         onDismiss={dismissNativeVideoDiagnostic}
-      />
+      /></Suspense>}
       <NativeUploadBanner status={nativeUploadStatus?.gallery ?? nativeUploadStatus} />
       <OfflineConnectionBanner offlineMode={offlineMode} info={offlineConnectionInfo} />
 
@@ -4358,12 +4360,12 @@ export default function App() {
       )}
 
       {selectedMedia && (
-        <ViewerDetailsSheet
+        <Suspense fallback={<div role="status" className="backdrop">Cargando detalles…</div>}><ViewerDetailsSheet
           selectedMedia={selectedMedia}
           googleAccounts={googleAccounts}
           folders={folders}
           onClose={() => closeHistoryLayer('hnMediaDetailsKey', () => setSelectedMedia(null))}
-        />
+        /></Suspense>
       )}
 
       {showAiPanel && (() => {

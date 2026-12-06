@@ -70,7 +70,8 @@ test('Drime edge cache uses a separate immutable identity and never leaks cache-
 
 test('HD edge delivery is distinct from gallery thumbnail, retains live proof and does not fall back to original',async()=>{
  const {deliverDrimeEdgeThumbnail}=await load('integrations/drime/edge-thumbnail.ts');
- const {drimeDisplayProof,DrimeSessionThumbnailMemory}=await load('src/services/drime-thumbnail-memory.ts');
+ const {DrimeSessionThumbnailMemory}=await load('src/services/drime-thumbnail-memory.ts');
+ const {drimeDisplayProof}=await load('src/services/drime-display-proof.ts');
  const data=new Uint8Array([255,216,255,217]);const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('');
  const item={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'original',size:1000,mimeType:'image/jpeg',sha256Checksum:'a'.repeat(64),uploadedAt:'v1',drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:4,sha256:sha},drimeDisplayPreview:{remoteId:'3',remoteHash:'display',size:4,sha256:sha,width:12,height:8}};
  const entries=new Map(),tasks=[];const cache={match:async k=>entries.get(k.url)?.clone(),put:async(k,v)=>entries.set(k.url,v.clone())};let calls=0;
