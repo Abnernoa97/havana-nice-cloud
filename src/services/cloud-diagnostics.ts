@@ -24,57 +24,6 @@ export type DiagnosticRequest =
   | 'duplicateScan' | 'accountAuth' | 'albumOperation' | 'trashOperation'
   | 'analytics' | 'otherApi';
 export const DIAGNOSTICS_STORAGE = 'hn-cloud-ops-summary-v1';
-export const ACTION_LABELS: Record<DiagnosticAction, string> = {
-  appLaunch: 'Inicios completos de la aplicación',
-  foreground: 'Regresos a primer plano',
-  openFolder: 'Carpetas abiertas',
-  openPhoto: 'Fotografías abiertas',
-  openVideoWeb: 'Videos abiertos (web)',
-  openVideoNative: 'Videos abiertos (reproductor Android)',
-  viewerSwipe: 'Cambios de imagen en el visor',
-  uploadWebStart: 'Lotes de subida iniciados (web)',
-  uploadWebDone: 'Lotes de subida finalizados (web)',
-  uploadWebError: 'Lotes de subida con error (web)',
-  uploadNativeSelected: 'Selector de subida Android abierto',
-  uploadNativeDone: 'Lotes de subida Android finalizados',
-  uploadNativeError: 'Lotes de subida Android con error',
-  offlineSyncStart: 'Sincronizaciones offline iniciadas',
-  offlineAutoSyncSkippedReady: 'Revisiones automáticas de fotos ya preparadas evitadas',
-  driveSyncStart: 'Sincronizaciones Drive iniciadas',
-  aiSimilarStart: 'Análisis de Similares iniciados',
-  aiQualityStart: 'Análisis de Calidad iniciados',
-  aiAllStart: 'Análisis completos iniciados',
-  semanticStart: 'Indexaciones semánticas iniciadas',
-  semanticPause: 'Indexaciones semánticas pausadas',
-  semanticComplete: 'Indexaciones semánticas completadas',
-  semanticError: 'Errores del motor de IA semántica',
-  nativeVideoError: 'Errores detectados por el reproductor Android',
-  webVideoError: 'Errores de video en el navegador',
-  thumbnailError: 'Miniaturas que fallaron al cargarse',
-  photoOriginalFallback: 'Fotos cuyo original se cargó como alternativa',
-  videoThumbnailRetry: 'Reintentos de miniatura de video',
-};
-export const REQUEST_LABELS: Record<DiagnosticRequest, string> = {
-  bootstrap: 'Catálogo completo / comprobación ETag',
-  imageThumbnail: 'Miniaturas vía API',
-  imagePreview: 'Previsualizaciones vía API',
-  mediaContent: 'Originales y contenido multimedia vía API',
-  offlineImage: 'Descargas para Smart Offline Sync',
-  mediaMutation: 'Operaciones sobre fotos y videos',
-  mediaList: 'Listados de multimedia',
-  driveSync: 'Sincronización y búsqueda en Google Drive',
-  driveQuota: 'Comprobación de espacio Google Drive',
-  uploadSession: 'Inicio / fragmentos de subida',
-  uploadConfirm: 'Registro final de una subida',
-  uploadOther: 'Otras operaciones de subida',
-  directGoogleUpload: 'Transferencia directa a Google',
-  duplicateScan: 'Análisis de duplicados del servidor',
-  accountAuth: 'Sesión y autenticación',
-  albumOperation: 'Operaciones sobre álbumes',
-  trashOperation: 'Papelera',
-  analytics: 'Consulta del monitor Cloudflare',
-  otherApi: 'Otras llamadas a API',
-};
 export type RequestStats = {
   requests: number;
   successes: number;
@@ -97,8 +46,8 @@ export type DiagnosticsSnapshot = {
   requests: Partial<Record<DiagnosticRequest, RequestStats>>;
   recentIssues: DiagnosticIssue[];
 };
-const actions = Object.keys(ACTION_LABELS) as DiagnosticAction[];
-const requests = Object.keys(REQUEST_LABELS) as DiagnosticRequest[];
+const actions: DiagnosticAction[] = ["appLaunch","foreground","openFolder","openPhoto","openVideoWeb","openVideoNative","viewerSwipe","uploadWebStart","uploadWebDone","uploadWebError","uploadNativeSelected","uploadNativeDone","uploadNativeError","offlineSyncStart","offlineAutoSyncSkippedReady","driveSyncStart","aiSimilarStart","aiQualityStart","aiAllStart","semanticStart","semanticPause","semanticComplete","semanticError","nativeVideoError","webVideoError","thumbnailError","photoOriginalFallback","videoThumbnailRetry"];
+const requests: DiagnosticRequest[] = ["bootstrap","imageThumbnail","imagePreview","mediaContent","offlineImage","mediaMutation","mediaList","driveSync","driveQuota","uploadSession","uploadConfirm","uploadOther","directGoogleUpload","duplicateScan","accountAuth","albumOperation","trashOperation","analytics","otherApi"];
 const emptyStats = (): RequestStats => ({
   requests: 0, successes: 0, http304: 0, http4xx: 0, http5xx: 0,
   networkErrors: 0, totalMs: 0, maxMs: 0,
@@ -217,7 +166,7 @@ function recordRequest(kind: DiagnosticRequest, status: number | null, ms: numbe
   entry.maxMs = Math.max(entry.maxMs, duration);
   snap.requests[kind] = entry;
   if (status === null || status >= 400)
-    recordDiagnosticIssue(REQUEST_LABELS[kind], status === null ? 'Sin conexión' : 'HTTP ' + status);
+    recordDiagnosticIssue(kind, status === null ? 'Sin conexión' : 'HTTP ' + status);
   scheduleSave();
 }
 export function installCloudDiagnostics(): () => void {

@@ -1,10 +1,63 @@
 import { useEffect, useState } from 'react';
 import { readParityMetrics } from '../../services/gallery-parity-metrics';
 import {
-  ACTION_LABELS, REQUEST_LABELS, readCloudDiagnostics, saveCloudDiagnosticsNow,
-  type DiagnosticsSnapshot,
+  readCloudDiagnostics, saveCloudDiagnosticsNow,
+  type DiagnosticsSnapshot, type DiagnosticAction, type DiagnosticRequest,
 } from '../../services/cloud-diagnostics';
 import { readCloudActivity, type CloudActivity, type CloudOperation } from '../../services/cloud-activity';
+
+export const ACTION_LABELS: Record<DiagnosticAction, string> = {
+  appLaunch: 'Inicios completos de la aplicación',
+  foreground: 'Regresos a primer plano',
+  openFolder: 'Carpetas abiertas',
+  openPhoto: 'Fotografías abiertas',
+  openVideoWeb: 'Videos abiertos (web)',
+  openVideoNative: 'Videos abiertos (reproductor Android)',
+  viewerSwipe: 'Cambios de imagen en el visor',
+  uploadWebStart: 'Lotes de subida iniciados (web)',
+  uploadWebDone: 'Lotes de subida finalizados (web)',
+  uploadWebError: 'Lotes de subida con error (web)',
+  uploadNativeSelected: 'Selector de subida Android abierto',
+  uploadNativeDone: 'Lotes de subida Android finalizados',
+  uploadNativeError: 'Lotes de subida Android con error',
+  offlineSyncStart: 'Sincronizaciones offline iniciadas',
+  offlineAutoSyncSkippedReady: 'Revisiones automáticas de fotos ya preparadas evitadas',
+  driveSyncStart: 'Sincronizaciones Drive iniciadas',
+  aiSimilarStart: 'Análisis de Similares iniciados',
+  aiQualityStart: 'Análisis de Calidad iniciados',
+  aiAllStart: 'Análisis completos iniciados',
+  semanticStart: 'Indexaciones semánticas iniciadas',
+  semanticPause: 'Indexaciones semánticas pausadas',
+  semanticComplete: 'Indexaciones semánticas completadas',
+  semanticError: 'Errores del motor de IA semántica',
+  nativeVideoError: 'Errores detectados por el reproductor Android',
+  webVideoError: 'Errores de video en el navegador',
+  thumbnailError: 'Miniaturas que fallaron al cargarse',
+  photoOriginalFallback: 'Fotos cuyo original se cargó como alternativa',
+  videoThumbnailRetry: 'Reintentos de miniatura de video',
+};
+export const REQUEST_LABELS: Record<DiagnosticRequest, string> = {
+  bootstrap: 'Catálogo completo / comprobación ETag',
+  imageThumbnail: 'Miniaturas vía API',
+  imagePreview: 'Previsualizaciones vía API',
+  mediaContent: 'Originales y contenido multimedia vía API',
+  offlineImage: 'Descargas para Smart Offline Sync',
+  mediaMutation: 'Operaciones sobre fotos y videos',
+  mediaList: 'Listados de multimedia',
+  driveSync: 'Sincronización y búsqueda en Google Drive',
+  driveQuota: 'Comprobación de espacio Google Drive',
+  uploadSession: 'Inicio / fragmentos de subida',
+  uploadConfirm: 'Registro final de una subida',
+  uploadOther: 'Otras operaciones de subida',
+  directGoogleUpload: 'Transferencia directa a Google',
+  duplicateScan: 'Análisis de duplicados del servidor',
+  accountAuth: 'Sesión y autenticación',
+  albumOperation: 'Operaciones sobre álbumes',
+  trashOperation: 'Papelera',
+  analytics: 'Consulta del monitor Cloudflare',
+  otherApi: 'Otras llamadas a API',
+};
+const issueLabel=(source:string)=>REQUEST_LABELS[source as DiagnosticRequest]??source;
 
 type OfficialUsage = {
   status: string; updatedAt: string; resetAt: string;
@@ -88,7 +141,7 @@ function makeReport(diagnostic:DiagnosticsSnapshot, historical:CloudActivity, of
     '',
     'ÚLTIMOS ERRORES ANONIMIZADOS — ESTE EQUIPO',
     ...(diagnostic.recentIssues.length
-      ? diagnostic.recentIssues.map(e=>e.at + ' — ' + e.source + ' — ' + e.status)
+      ? diagnostic.recentIssues.map(e=>e.at + ' — ' + issueLabel(e.source) + ' — ' + e.status)
       : ['Ningún error capturado por el diagnóstico local.']),
     '',
     'INTERPRETACIÓN',
@@ -195,7 +248,7 @@ export default function UnifiedCloudDiagnostics({official,activity}:Props) {
       {issues.length?<div className="hnDiagTableWrap"><table className="hnDiagTable">
         <thead><tr><th>Hora</th><th>Proceso</th><th>Tipo</th></tr></thead>
         <tbody>{issues.map((e,i)=><tr key={i}>
-          <td>{new Date(e.at).toLocaleTimeString('es-MX')}</td><td>{e.source}</td><td>{e.status}</td>
+          <td>{new Date(e.at).toLocaleTimeString('es-MX')}</td><td>{issueLabel(e.source)}</td><td>{e.status}</td>
         </tr>)}</tbody>
       </table></div>:<p className="hnDiagMessage">Sin errores capturados por este teléfono desde que se activó el diagnóstico.</p>}
     </>}
