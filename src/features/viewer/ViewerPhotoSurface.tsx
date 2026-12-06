@@ -2,7 +2,6 @@ import { MouseEvent as ReactMouseEvent, lazy, Suspense, useEffect, useLayoutEffe
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
 import { drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
-import { drimeDisplayProof } from '../../services/drime-display-proof';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission, PrepareHistoricalDisplay } from '../../services/media-types';
@@ -51,9 +50,7 @@ export default function ViewerPhotoSurface({
   const displayRef = useRef<HTMLImageElement>(null);
   const fullImageRef = useRef<HTMLImageElement>(null);
   const hdRef=useRef<HTMLImageElement>(null);
-  const [readyHdProof,setReadyHdProof]=useState<string|null>(null);
-  const hdProof=isDrime&&isActive&&!offlineMode?drimeDisplayProof(item,authenticatedItem,localMode):null;
-  const visibleHd=Boolean(hdProof&&readyHdProof===hdProof.key);
+  const [visibleHd,setVisibleHd]=useState(false);
   const displayUrl = `/api/media/${encodeURIComponent(item.key)}/preview?v=${encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1')}`;
   // The online proof is shared with cache-first thumbnails. For snapshots
   // saved offline, the existing consent and receipt verification still applies.
@@ -140,7 +137,6 @@ export default function ViewerPhotoSurface({
     setDisplayFailed(false);
     setOriginalReady(false);
     setDecodedOriginal(null);
-    setReadyHdProof(null);
     setLoadOriginal(false);
     setImageError(false);
     setLocalPreview(null);
@@ -493,7 +489,6 @@ export default function ViewerPhotoSurface({
     zoomedRef.current = false;
     setIsZoomed(false);
     setOriginalReady(false);
-    setReadyHdProof(null);
     // Keep the neighboring cached preview decoded and visible. Clearing
     // displayReady here would hide a photo just as the user starts swiping
     // toward it, recreating the black gap we are eliminating.
@@ -628,7 +623,7 @@ export default function ViewerPhotoSurface({
           }}
         />
       )}
-      {isDrime && isActive && !offlineMode && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} imageRef={hdRef} onReady={key=>{setReadyHdProof(key);if(key)schedulePaint();}}/></Suspense>}
+      {isDrime && isActive && !offlineMode && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} imageRef={hdRef} onReady={schedulePaint} onVisibilityChange={setVisibleHd}/></Suspense>}
       {isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode && (
         <img
           ref={fullImageRef}

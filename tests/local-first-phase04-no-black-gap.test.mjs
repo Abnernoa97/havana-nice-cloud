@@ -56,7 +56,7 @@ const queue=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
 assert(queue.includes('jobRef.current.priority=priority'));
 assert(queue.includes('[identity,src,maxBytes,memoryKey,memorySize]'),'activation must not revoke an already decoded neighbor URL');
 assert(viewer.includes("!isDrime && isActive && displayFailed ?"),'do not repeat the failed Drime derivative');
-assert(viewer.includes("if (!isDrime || !isActive || !displayFailed || offlineMode ||"),'only active failed Drime preview can request original');
+assert(viewer.includes("if (!isDrime || !isActive || !displayFailed || visibleHd || offlineMode ||"),'only active failed Drime preview can request original');
 assert(viewer.includes("localMode === 'pending' || localMode === 'offline' || navigator.onLine === false ||"),'no recovery network request without an online authorized viewer');
 const grid=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
 assert(grid.includes('if (!isVideo && !isDrime) {'),'Drime grid must never fan out full originals');
