@@ -61,6 +61,8 @@ const catalog={
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="#ddd"/></svg>';
 const failures=[];
 const mutationAttempts=[];
+// Authoritative local server count; ResourceTiming may evict older entries.
+const parityOriginalRequests=[];
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
   '.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
   '.json':'application/json','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.wasm':'application/wasm'};
@@ -69,6 +71,7 @@ const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
 // It never goes into source index.html or the deployed application.
 const harness=String.raw`(function(){
  const steps=[];
+ performance.setResourceTimingBufferSize(5000);
  const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  async function waitFor(selector,timeout=9000){
    const start=Date.now();
@@ -276,8 +279,9 @@ const harness=String.raw`(function(){
            tap();tap();
            await waitUntil(()=>Boolean(next.querySelector('.viewerImageFull.is-ready')),'double tap requests original and decodes');
            check('HD stays decoded beneath original',Boolean(next.querySelector('[data-drime-display="true"].is-ready')));
-           const originals=performance.getEntriesByType('resource').filter(e=>e.name.includes('qa-parity-drime-30')&&e.name.endsWith('/content'));
-           check('Zoom requested exactly one original',originals.length===1);
+           // The server below counts exact /content HTTP requests per viewport.
+           // ResourceTiming is useful for chronology, not authoritative counts.
+           check('Zoom original is decoded',Boolean(next.querySelector('.viewerImageFull.is-ready')));
            check('Original has its own blob URL',next.querySelector('.viewerImageFull.is-ready').getAttribute('src')!==next.querySelector('[data-drime-display="true"]').getAttribute('src'));
          }
        }
@@ -533,6 +537,7 @@ const server=createServer((req,res)=>{
     res.writeHead(502,{'content-type':'application/json','cache-control':'no-store'});res.end('{"error":"synthetic_derivative_failure"}');return;
   }
   if(/^\/api\/media\/drime%3Aqa-parity-drime-30-[^/]+\/(display|content)$/.test(path)){
+     if(path.endsWith('/content'))parityOriginalRequests.push(path);
      const body=path.endsWith('/display')?parityHd:parityOriginal;
      res.writeHead(200,{'content-type':'image/jpeg','content-length':String(body.length),'cache-control':'no-store','x-hn-drime-memory':'HIT'});res.end(body);return;
   }
@@ -575,6 +580,7 @@ try{
    syntheticAudioFolderName=audioFolder.name;
    syntheticAudioCoverKey=null;
    syntheticAudioFolderDeleted=false;
+   parityOriginalRequests.length=0;
    const screenshotPath=process.env.HNC_CAPTURE_REACT_GALLERY_SCREENSHOTS==='1'
      ? join(root,'artifacts/react-gallery-browser-qa',width===390?'mobile-react-390.png':'desktop-react-1280.png')
      : null;
@@ -584,6 +590,8 @@ try{
    const ok=marker[0].startsWith('PASS ');
    assert.ok(ok,name+': '+marker[1].slice(0,6000));
    const checks=JSON.parse(marker[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&'));
+   assert.equal(parityOriginalRequests.length,1,name+': exact synthetic server original HTTP count '+JSON.stringify(parityOriginalRequests));
+   console.log('DRIME C15 ORIGINAL HTTP COUNT: '+JSON.stringify({viewport:name,requests:parityOriginalRequests.length,synthetic:true}));
    // Count every named assertion in this exact harness. Never invent a
    // larger minimum than the assertions actually executed.
    assert.ok(checks.checks>=29,name+': insufficient interactions ('+checks.checks+')');

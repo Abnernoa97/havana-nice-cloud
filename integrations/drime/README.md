@@ -76,3 +76,7 @@ CI #1105 y #1106 SUCCESS. #1106: auditoría de carpetas/raíces/archivos vacíos
 ## 9. QA C14 y C15
 
 #1107 SUCCESS: Chromium histórico capability OFF sin bytes, 3 lecturas de blob (incluye controles negativos), 1 escritura simulada de derivado, 0 solicitudes inesperadas, original inmutable. Presupuesto igual 141307/141435 B. Se amplía QA del visor compilado con fixtures JPEG distintos (marcadores de comentario, no prueba de resolución perceptual), HD activa, vecino preparado, transición, doble toque 2.5x y un único original. Pendiente CI de la ampliación. Cloudflare consultado en lectura: versiones publicadas 1124/37 al 100%, gate HD ausente. Sin invocación privada real de nuevo RPC disponible todavía; no exponer endpoint público, no desplegar intermedio.
+
+## 10. Diagnóstico #1108
+
+Extended SUCCESS. Chromium mobile llegó a HD activa, sin aviso de carga, vecino conservado, swipe, original decodificado tras doble toque y HD debajo; falló aserción de cantidad de entradas ResourceTiming, sin número observado. El buffer finito puede perder registros; no se afirma que sea la causa ni que haya una descarga doble. Se aumenta exclusivamente el buffer de prueba y se cuenta cada HTTP /content en el servidor local por viewport, exigiendo exactamente uno; no se relaja el criterio. Sin cambios runtime, presupuesto ni gate.
