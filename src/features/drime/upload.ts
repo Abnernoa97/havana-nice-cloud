@@ -95,9 +95,21 @@ export function createDrimeBatchUploader(folderKey:string|null,eventName:string)
         const count=Math.ceil(file.size/PART);
         if(j.nextPart>count+1)throw pendingError();
         if(j.stage==='small'||j.stage==='parts'){
+          // Prepare only one next local fragment while the current one is in
+          // flight. Network requests and durable acknowledgements stay serial.
+          const prepare=async(n:number)=>{
+            const start=(n-1)*PART,end=Math.min(file.size,start+PART);
+            const bytes=await file.slice(start,end).arrayBuffer();
+            if(bytes.byteLength!==end-start)throw pendingError();
+            return {bytes,partHash:await digest(bytes)};
+          };
+          let prepared:Promise<{bytes:ArrayBuffer;partHash:string}|null>|null=null;
           for(let n=j.nextPart;n<=count;n++){
             const start=(n-1)*PART,end=Math.min(file.size,start+PART);
-            const bytes=await file.slice(start,end).arrayBuffer(),partHash=await digest(bytes);
+            const {bytes,partHash}=(prepared?await prepared:null)??await prepare(n);
+            // Rejections are contained even if the current transfer fails.
+            // No next-part upload or SQL operation is started here.
+            prepared=n<count?prepare(n+1).catch(()=>null):null;
             let advanced=false;
             for(let attempt=0;attempt<2;attempt++){
               try{

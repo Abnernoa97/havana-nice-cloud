@@ -5,9 +5,15 @@ export const MAX_CHUNK = 8 * MIB;
 export function clampUploadChunkSize(suggested: number) {
   return Math.min(MAX_CHUNK, Math.max(MIN_CHUNK, suggested || 4 * MIB));
 }
-export function nextUploadChunkSize(size: number, attemptsUsed: number, elapsedMs: number) {
-  if (attemptsUsed === 1 && elapsedMs < 1800 && size < MAX_CHUNK) {
-    return Math.min(MAX_CHUNK, size * 2);
+/** Larger blocks only for one large video, to bound browser/Worker memory
+ * and avoid changing the existing album concurrency or small-file behavior. */
+export function webGoogleChunkCeiling(files: ReadonlyArray<{type:string;size:number}>) {
+  return files.length === 1 && files[0].type.startsWith('video/') && files[0].size >= 64 * MIB
+    ? 16 * MIB : MAX_CHUNK;
+}
+export function nextUploadChunkSize(size: number, attemptsUsed: number, elapsedMs: number, ceiling = MAX_CHUNK) {
+  if (attemptsUsed === 1 && elapsedMs < 1800 && size < ceiling) {
+    return Math.min(ceiling, size * 2);
   }
   if ((attemptsUsed > 1 || elapsedMs > 7000) && size > MIN_CHUNK) {
     return Math.max(MIN_CHUNK, Math.floor(size / 2));

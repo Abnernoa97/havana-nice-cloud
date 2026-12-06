@@ -4,7 +4,7 @@ import type { GoogleAccount } from '../../services/drive-types';
 import { formatFileSize } from '../../services/media-utilities';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
 import { uploadRetryDelayMs } from './uploadRetryDelay';
-import { clampUploadChunkSize, nextUploadChunkSize, calculateUploadNumbers, selectUploadConcurrency } from './upload-math';
+import { clampUploadChunkSize, nextUploadChunkSize, calculateUploadNumbers, selectUploadConcurrency, webGoogleChunkCeiling } from './upload-math';
 
 export interface WebUploadContext {
   currentFolderKey: string | null;
@@ -33,6 +33,7 @@ export async function runWebUploadBatch(files: File[], {
     hidePlusMenuWithoutNavigation();
     setUploadMessage('');
 
+    const googleChunkCeiling = webGoogleChunkCeiling(files);
     const progress = new Map<number, number>();
     const totalUploadBytes = files.reduce((sum, file) => sum + file.size, 0);
     let completed = 0;
@@ -183,7 +184,7 @@ export async function runWebUploadBatch(files: File[], {
         const elapsed = performance.now() - chunkStarted;
 
         // Ajuste automático: conexión rápida = bloques mayores; lenta/inestable = bloques menores.
-        chunkSize = nextUploadChunkSize(chunkSize, attemptsUsed, elapsed);
+        chunkSize = nextUploadChunkSize(chunkSize, attemptsUsed, elapsed, googleChunkCeiling);
 
         updateOverallProgress(
           index,

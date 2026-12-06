@@ -952,3 +952,44 @@ test('isolated segmented receipt module uses exact keys and atomic acknowledgeme
  assert.equal((await ledger.readComplete(id)).length,65);
  assert.deepEqual(durable.get(legacyKey),legacy);
 });
+
+test('Drime prefetch reads one next local part but sends strictly after acknowledgement',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {createHash}=await import('node:crypto');
+ const source=stripTypeScriptTypes(read('src/features/drime/upload.ts').replace("new URL('./sha256.worker.ts',import.meta.url)","new URL('file:///fixture/sha256.worker.ts')"),{mode:'strip'});
+ const {createDrimeBatchUploader}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const hash=b=>createHash('sha256').update(new Uint8Array(b)).digest('hex');
+ const PART=5*1024*1024,bytes=new Uint8Array(2*PART+7);
+ bytes.fill(1,0,PART);bytes.fill(2,PART,2*PART);bytes.fill(3,2*PART);
+ const reads=[],sent=[],progress=[],data=new Map();
+ const file={name:'prefetch.mp4',type:'video/mp4',size:bytes.length,slice:(a,b)=>({arrayBuffer:async()=>{reads.push(a/PART+1);return bytes.slice(a,b).buffer;}})};
+ const old={window:globalThis.window,fetch:globalThis.fetch,Worker:globalThis.Worker};
+ let spec,next=1,fail=false;
+ try{
+  globalThis.window={localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}};
+  globalThis.Worker=class{postMessage(){queueMicrotask(()=>this.onmessage({data:{hash:hash(bytes.buffer)}}));}terminate(){}};
+  globalThis.fetch=async(url,o)=>{
+   if(url.endsWith('/capability'))return Response.json({enabled:true});
+   const journal=()=>({id:spec.id,stage:'parts',nextPart:next,chunkSize:PART});
+   if(url.endsWith('/begin')){spec=JSON.parse(o.body);return Response.json({selected:true,journal:journal()});}
+   if(url.endsWith('/part')){
+    const n=Number(o.headers['x-drime-part']);sent.push(n);assert.equal(n,next);
+    assert.equal(o.headers['x-drime-sha256'],hash(o.body));
+    assert.equal(hash(o.body),hash(bytes.slice((n-1)*PART,Math.min(bytes.length,n*PART)).buffer));
+    assert.ok(reads.includes(n));if(n<3)assert.ok(reads.includes(n+1));
+    assert.ok(!reads.includes(n+2));
+    if(fail)return Response.json({error:'interrupted'},{status:503});
+    next++;return Response.json({journal:journal()});
+   }
+   if(url.endsWith('/status'))return Response.json({journal:{...journal(),stage:'creating'}});
+   if(url.endsWith('/finish'))return Response.json({journal:{...journal(),stage:'catalogued',item:{key:'drime:'+spec.id,storageProvider:'drime',sha256Checksum:spec.sha256}}});
+   throw Error('unexpected '+url);
+  };
+  const item=await createDrimeBatchUploader(null,'ROOT')(file,n=>progress.push(n));
+  assert.equal(item.sha256Checksum,hash(bytes.buffer));assert.deepEqual(sent,[1,2,3]);assert.deepEqual(reads,[1,2,3]);
+  assert.equal(progress.at(-1),bytes.length);assert.equal(data.size,0);
+  reads.length=sent.length=0;next=1;fail=true;
+  await assert.rejects(createDrimeBatchUploader(null,'ROOT')(file,()=>{}),/subida pendiente/);
+  assert.deepEqual(sent,[1]);assert.deepEqual(reads,[1,2]);assert.equal(data.size,1);
+ }finally{globalThis.window=old.window;globalThis.fetch=old.fetch;globalThis.Worker=old.Worker;}
+});

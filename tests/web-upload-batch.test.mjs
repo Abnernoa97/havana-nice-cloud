@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   clampUploadChunkSize, nextUploadChunkSize, selectUploadConcurrency,
-  calculateUploadNumbers, MIB, MIN_CHUNK, MAX_CHUNK,
+  calculateUploadNumbers, MIB, MIN_CHUNK, MAX_CHUNK, webGoogleChunkCeiling,
 } from '../src/web-upload-math-test-build.mjs';
 import { runWebUploadBatch } from '../src/web-upload-batch-test-build.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -338,4 +338,17 @@ test('mixed albums of 1, 5 and 20 files use the Drime adapter, retain pending re
    }else assert.match(state.messages.at(-1),/subidos? a Drime Cloud/);
   }
  }finally{globalThis.Worker=originalWorker;}
+});
+
+test('Google large single-video fast path grows to 16 MiB only after quick acknowledgements',()=>{
+ const video={type:'video/mp4',size:64*MIB};
+ assert.equal(webGoogleChunkCeiling([video]),16*MIB);
+ assert.equal(webGoogleChunkCeiling([{...video,size:64*MIB-1}]),8*MIB);
+ assert.equal(webGoogleChunkCeiling([video,video]),8*MIB);
+ assert.equal(webGoogleChunkCeiling([{type:'image/jpeg',size:64*MIB}]),8*MIB);
+ assert.equal(nextUploadChunkSize(8*MIB,1,1799,16*MIB),16*MIB);
+ assert.equal(nextUploadChunkSize(16*MIB,1,1799,16*MIB),16*MIB);
+ assert.equal(nextUploadChunkSize(16*MIB,2,100,16*MIB),8*MIB);
+ assert.equal(nextUploadChunkSize(16*MIB,1,7001,16*MIB),8*MIB);
+ assert.equal(nextUploadChunkSize(8*MIB,1,1800,16*MIB),8*MIB);
 });
