@@ -1,0 +1,66 @@
+# Drime — arquitectura y propietarios (Plan Maestro 71, A–C)
+ 
+**Proyecto:** HAVANA CLOUD. **Rama:** main. **Base auditada:** 119b9e84e223733415c83a03c84e4e854242bbfd, CI #1104 SUCCESS. Este documento es un mapa del código existente, no otro motor ni un cambio del objetivo. El [Plan Maestro 71](../../00-PLAN-MAESTRO-HAVANA-CLOUD/71-PLAN-MAESTRO-PARIDAD-DRIME-GOOGLE-DRIVE-40.md) es la única fuente de alcance, orden y cierre.
+
+## 1. Carpetas y responsabilidades
+
+| Ubicación | Dueño y límite |
+|---|---|
+| `integrations/drime/` | Adaptador privado de proveedor: transporte, autorización, integridad, admisión, ciclo de vida. Nunca UI ni Google. |
+| `src/features/drime/` | Preparación de archivos, subida, HD opcional y diagnóstico de Drime. Nunca controla la navegación del visor. |
+| `src/features/viewer/` | Visor común, transición, zoom, cancelación, visibilidad; capa HD lazy específica de Drime. No importa módulos internos del proveedor. |
+| `src/hooks/` | Hook de lectura Drime y coordinación de la cola web. No otro propietario del catálogo. |
+| `src/services/` | Contratos compartidos, pruebas de identidad, métricas y caché temporal. No importa features. |
+| `worker/index.ts` | Autenticación, routing y único dueño transaccional del catálogo, reservas y revisión. No otro catálogo para HD. |
+| `src/app/App.tsx` | Composición de callbacks entre features, sin importar lógica interna del visor desde Drime. |
+| `tests/drime/` | Suites C por responsabilidad y fixture sintético único. Entrypoint CI estable en `tests/drime-display-preview.test.mjs`. |
+| `scripts/` | QA Chromium, diagnóstico y verificación; no lógica de producción adicional. |
+
+## 2. A — métricas y límites de rendimiento (01–05)
+
+- `src/services/gallery-parity-metrics.ts`: métricas agregadas por proveedor, sesión, etapa; no credenciales ni fotos.
+- `src/services/gallery-resource-telemetry.ts`: telemetría de recursos compartida.
+- `integrations/drime/performance.mjs` y `worker.mjs`: observación del adaptador privado.
+- `integrations/drime/read-admission.ts` y `src/hooks/useDrimeRemoteImage.ts`: guardas del servidor y planificación del cliente, dos ámbitos diferentes, no duplicar.
+- `scripts/react-performance-budget.mjs`: presupuesto fijo del bundle; no elevarlo para ocultar crecimiento.
+- QA: `tests/drime-read-admission.test.mjs`, `tests/gallery-resource-telemetry.test.mjs`, `scripts/react-gallery-browser-qa.mjs`.
+
+## 3. B — apertura, transición y miniaturas (06–10)
+
+- `ViewerMediaCarousel.tsx`: ventana y vecino permitido; `carousel-coordination.ts`: coordinación pura.
+- `ViewerPhotoSurface.tsx`: estado de la foto, gestos, capas y ciclo de vida de URLs temporales.
+- `drime-thumbnail-memory.ts`: caché de sesión de derivados, identidad y límites.
+- `useDrimeRemoteImage.ts`: única cola de red Drime en la web; cancelación y priorización.
+- `delivery.ts` + `edge-thumbnail.ts`: entrega autenticada y caché edge de miniaturas. El catálogo sigue siendo la fuente de identidad.
+- QA: `tests/local-first-phase04-no-black-gap.test.mjs`, `tests/viewer-carousel-coordination.test.mjs`, `scripts/react-gallery-browser-qa.mjs`.
+
+## 4. C — miniatura, HD, original (11–15)
+
+| Archivo | Responsabilidad exclusiva |
+|---|---|
+| `src/features/drime/thumbnail.ts` | Encoder local de miniatura y HD; helper compartido de decodificación. No red. |
+| `display-upload.ts` (feature Drime) | Una preparación/transferencia opcional por webview; no cambia la subida original. |
+| `historical-source.ts` (feature Drime) | SHA, tamaño, MIME e identidad de un original ya disponible; no descargas. |
+| `historical-display.ts` (feature Drime) | Orquesta capability, reutilización de blob local y encoder existente. |
+| `upload.ts` (feature Drime) | Dueño de subida original; inicia HD solo después de confirmar el original. |
+| `integrations/drime/display-preview.ts` | Contrato, journal, reserva, verificación, attach, recuperación y plan de eliminación HD. |
+| `transport.mjs` | Protocolo Drime, metadatos privados, límites de bytes y operaciones verificadas. |
+| `worker.mjs` | RPC privado; no reglas de UI ni segundo journal. |
+| `src/services/drime-display-proof.ts` | Prueba de identidad HD para lectura cliente. |
+| `src/features/viewer/DrimeDisplayLayer.tsx` | Capa HD lazy, prueba y URL decodificada; reporta visibilidad al visor. |
+| `worker/index.ts` | Dueño DO, rutas autenticadas, notificación tras commit y borrado coordinado. |
+
+Flujo: fuente original confirmada → encoder existente → derivado JPEG independiente → reserva/journal → transporte privado → comprobación SHA y metadatos → attach atómico → entrega autorizada → capa HD decodificada. Miniatura y original nunca se sustituyen. La recuperación reutiliza el journal; una búsqueda fallida no autoriza nueva subida ni libera reserva. Histórico usa únicamente bytes que el visor ya obtuvo, no barridos.
+
+## 5. Invariantes y riesgos pendientes
+
+- Los niveles actuales son miniatura hasta 480 px/128 KiB, HD hasta 1600 px/1 MiB y original exacto. El piloto histórico admite hasta 16 MiB. Gate HD sigue OFF.
+- No nuevos motores, cachés de originales, SQL, R2, APK, migraciones, ni cambios Google. No mover archivos por letra del plan: un archivo puede servir a A, B y C sin repetirse.
+- Los dos encoders comparten helper de decodificación; transporte HD y thumbnail comparten lector acotado; visor y proveedor se comunican mediante callback de composición. Estas responsabilidades son deliberadas.
+- Archivos a vigilar por tamaño: transport.mjs (521 líneas), worker.mjs (390), display-preview.ts (267) y ViewerPhotoSurface.tsx (aprox. 650). No fragmentarlos arbitrariamente antes de cerrar C: hay contratos, imports, límites de bundle, pruebas y despliegues enlazados. Una extracción futura exige prueba de invariantes y compilación exacta.
+- QA real Drime de recuperación/privacidad, cobertura histórica (incluye archivos sin journal/SHA), prueba Chromium/Samsung de zoom y latencia y activación aún pendientes. CI verde no equivale a certificación física.
+- Regla de cierre: un paquete completo y validado → una publicación → siguiente paquete. Sin promover C incompleto.
+
+## 6. Validación de organización
+
+`node --test tests/drime-display-preview.test.mjs` conserva la entrada anterior. Los 25 casos originales se distribuyen por contrato (4), ciclo de vida (10), recuperación (8) y visor/histórico (3). Fixture único: `tests/drime/display-fixture.mjs`. La auditoría React y los límites de rendimiento no se modifican. Este cambio de organización no altera bytes de código runtime.

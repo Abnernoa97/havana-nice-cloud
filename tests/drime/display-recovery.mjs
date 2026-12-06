@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DrimeTransport} from '../../integrations/drime/transport.mjs';
+import {m,item,intent,remote,saved,store,keys,run,mutation} from './display-fixture.mjs';
+
+test('HD receipt recovery needs no original or JPEG buffer and never writes remotely',async()=>{
+ const db=store();let verify=0;
+ const {calls,service}=mutation({verifyDisplayReceipt:async()=>({verified:++verify>1})});
+ assert.equal((await run(db,service)).status,'pending');
+ assert.equal(db.data.get('journal').stage,'saved');
+ const readOnly={verifyDisplayReceipt:service.verifyDisplayReceipt};
+ assert.equal((await m.resumeDisplay(db,keys,'c'.repeat(64),readOnly)).status,'pending');
+ assert.equal((await m.resumeDisplay(db,keys,item.sha256Checksum,readOnly,'d'.repeat(64))).status,'pending');
+ assert.equal(verify,1);
+ assert.equal((await m.resumeDisplay(db,keys,item.sha256Checksum,readOnly)).status,'attached');
+ assert.equal(calls.writes,1);assert.equal(verify,2);
+ assert.equal(db.data.get('reserved'),1000000);
+ assert.equal((await m.resumeDisplay(db,keys,item.sha256Checksum,readOnly)).status,'already');
+ const {drimeDisplayPreview,...original}=db.data.get('media');assert.deepEqual(original,item);
+});
+test('HD read-only recovery cannot guess an unknown receipt or bypass deletion',async()=>{
+ const db=store();let writes=0,reads=0;
+ const {service}=mutation({storeSmall:async()=>{writes++;throw Error('lost receipt');}});
+ assert.equal((await run(db,service)).status,'pending');
+ const readOnly={verifyDisplayReceipt:async()=>{reads++;return {verified:true};}};
+ assert.equal((await m.resumeDisplay(db,keys,item.sha256Checksum,readOnly)).status,'pending');
+ assert.equal(db.data.get('journal').stage,'creating');
+ assert.equal(writes,1);assert.equal(reads,0);
+ db.data.set('journal',saved());db.data.set('deletion',true);
+ assert.equal((await m.resumeDisplay(db,keys,item.sha256Checksum,readOnly)).status,'pending');
+ assert.equal(reads,0);assert.equal(db.data.get('reserved'),1000000+intent.size);
+ assert.deepEqual(db.data.get('media'),item);
+});
+
+test('bounded Drime receipt lookup verifies exact private name, identity and digest',async()=>{
+ const entry={id:3,name:remote.name,hash:remote.remoteHash,file_size:remote.size,workspace_id:0,public:false,deleted_at:null,is_deleted:0,parent_id:null,type:'image',mime:'image/jpeg'};
+ const listing=(entries,last=1,page=1)=>({current_page:page,last_page:last,data:entries});
+ const probe=(pages)=>{let calls=0,verified=0;const t=new DrimeTransport('synthetic',async(url,init)=>{
+  calls++;assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(new URL(url).pathname,'/api/v1/drive/file-entries');assert.equal(new URL(url).searchParams.get('perPage'),'50');assert.equal(new URL(url).searchParams.get('query'),remote.name);assert.equal(new URL(url).searchParams.get('workspaceId'),'0');
+  return Response.json(pages[calls-1]);
+ });t.verifyDisplayReceipt=async(a,b,sha)=>{verified++;assert.equal(a.remoteId,item.remoteId);assert.deepEqual(b,remote);assert.equal(sha,intent.sha256);return {verified:true};};return {t,counts:()=>[calls,verified]};};
+ let q=probe([listing([entry])]);assert.deepEqual(await q.t.findDisplayReceipt(item,intent),remote);assert.deepEqual(q.counts(),[1,1]);
+ q=probe([listing([],2),listing([entry],2,2)]);assert.deepEqual(await q.t.findDisplayReceipt(item,intent),remote);assert.deepEqual(q.counts(),[2,1]);
+ for(const page of [listing([entry,{...entry,id:4}]),listing([entry],3),listing([{...entry,public:true}]),listing([{...entry,workspace_id:1}]),listing([{...entry,deleted_at:'today'}]),listing([{...entry,parent_id:8}]),listing([{...entry,hash:item.remoteHash}]),listing([{...entry,name:'unrelated.jpg'}]),listing([])]){
+  q=probe([page]);assert.equal(await q.t.findDisplayReceipt(item,intent),null);assert.deepEqual(q.counts(),[1,0]);
+ }
+ q=probe([listing([entry])]);q.t.verifyDisplayReceipt=async()=>({verified:false});assert.equal(await q.t.findDisplayReceipt(item,intent),null);
+ q=probe([listing([],2),listing([entry],2,1)]);assert.equal(await q.t.findDisplayReceipt(item,intent),null);assert.deepEqual(q.counts(),[2,0]);
+});
+test('explicit recovery adopts a verified lost receipt without another upload or quota reservation',async()=>{
+ const db=store();let writes=0,lookups=0,checks=0;
+ const {service}=mutation({storeSmall:async()=>{writes++;throw Error('lost');}});
+ assert.equal((await run(db,service)).status,'pending');
+ const port={findDisplayReceipt:async(p,i)=>{lookups++;assert.equal(p.remoteId,item.remoteId);assert.deepEqual(i,intent);return remote;},verifyDisplayReceipt:async()=>{checks++;return {verified:true};}};
+ assert.equal((await m.recoverDisplayReceipt(db,keys,item.sha256Checksum,port)).status,'attached');
+ assert.equal(writes,1);assert.equal(lookups,1);assert.equal(checks,1);assert.equal(db.data.get('reserved'),1000000);
+ assert.equal((await m.recoverDisplayReceipt(db,keys,item.sha256Checksum,port)).status,'already');assert.equal(lookups,1);
+});
+test('inconclusive recovery holds reservation and refuses wrong identity or concurrent trash',async()=>{
+ const db=store();const {service}=mutation({storeSmall:async()=>{throw Error('lost');}});
+ await run(db,service);
+ const port={findDisplayReceipt:async()=>null,verifyDisplayReceipt:async()=>{throw Error('unexpected');}};
+ assert.equal((await m.recoverDisplayReceipt(db,keys,item.sha256Checksum,port)).status,'pending');
+ assert.equal((await m.recoverDisplayReceipt(db,keys,item.sha256Checksum,{...port,findDisplayReceipt:async()=>({...remote,remoteId:'2'})})).status,'pending');
+ assert.equal((await m.recoverDisplayReceipt(db,keys,item.sha256Checksum,{...port,findDisplayReceipt:async()=>{db.data.set('media',{...item,trashedAt:'now'});return remote;}})).status,'pending');
+ assert.equal(db.data.get('journal').stage,'creating');assert.equal(db.data.get('reserved'),1000000+intent.size);
+});
+
+test('HD recovery searches by exact derivative name rather than scanning a large root',async()=>{
+ const hit={id:3,name:remote.name,hash:remote.remoteHash,file_size:remote.size,workspace_id:0,public:false,deleted_at:null,is_deleted:0,parent_id:null,type:'image',mime:'image/jpeg'};
+ let pages=0,checks=0;
+ const t=new DrimeTransport('synthetic',async(url,init)=>{
+  pages++;const p=new URL(url).searchParams;
+  assert.equal(p.get('query'),remote.name);assert.equal(init.method,'GET');assert.equal(p.get('page'),'1');
+  // Fixture: a large library can return a single matching search result.
+  return Response.json({current_page:1,last_page:1,data:[{...hit,id:4,name:remote.name+'.bak'},hit]});
+ });
+ t.verifyDisplayReceipt=async(parent,entry,sha)=>{checks++;assert.deepEqual(entry,remote);assert.equal(sha,intent.sha256);return {verified:true};};
+ assert.deepEqual(await t.findDisplayReceipt(item,intent),remote);
+ assert.equal(pages,1);assert.equal(checks,1);
+ const w=readFileSync('integrations/drime/worker.mjs','utf8');
+ assert.match(w,/async findDisplayReceipt\(original,intent\)/);
+ assert.match(w,/\.findDisplayReceipt\(original,intent\)/);
+});
+
+test('explicit HD recovery admission permits one operation and enforces cooldown without a queue',async()=>{
+ let now=1000,calls=0,release;
+ const gate=new m.DisplayRecoveryAdmission(()=>now);
+ const work=()=>{calls++;return new Promise(resolve=>{release=resolve;});};
+ const first=gate.run(work);
+ assert.equal((await gate.run(work)).status,'pending');assert.equal(calls,1);
+ now=90000;assert.equal((await gate.run(work)).status,'pending');assert.equal(calls,1);
+ release({status:'attached'});assert.equal((await first).status,'attached');
+ now=119999;assert.equal((await gate.run(work)).status,'pending');
+ now=120000;assert.equal((await gate.run(async()=>({status:'already'}))).status,'already');
+});
+test('explicit HD recovery route is gated, authenticated by existing upload origin and resolves canonical original',()=>{
+ const w=readFileSync('worker/index.ts','utf8');
+ const route=w.slice(w.indexOf("if(path==='/api/drime/upload/display-recover')"),w.indexOf("const body=await request.json().catch(()=>null) as {id?:string;thumbnail?:string}"));
+ assert.match(route,/DRIME_DISPLAY_PREVIEW_ENABLED!=='1'/);
+ assert.match(route,/request.body!==null/);
+ assert.match(route,/store.recoverDrimeDisplayPreview\(id,sha\)/);
+ const section=w.slice(w.indexOf("url.pathname.startsWith('/api/drime/upload/')"),w.indexOf("if(path==='/api/drime/upload/display-recover')"));
+ assert.match(section,/request.headers.get\('origin'\)!==url.origin/);
+ const owner=w.slice(w.indexOf('  async recoverDrimeDisplayPreview('),w.indexOf('  async beginDrimeUpload('));
+ assert.match(owner,/drimeDisplayRecoveryAdmission.run/);
+ assert.match(owner,/confirmed\?\.stage!=='catalogued'/);
+ assert.match(owner,/confirmed.item.sha256Checksum!==sourceSha256/);
+ assert.match(owner,/recoverDisplayReceipt\(this.ctx.storage/);
+ assert.match(owner,/this.notifyCatalogChanged\(\)/);
+ assert.doesNotMatch(owner,/storeSmall|deleteDisplayEntry|setTimeout|setInterval/);
+ assert.equal((w.match(/store.recoverDrimeDisplayPreview\(/g)||[]).length,1);
+});
+

@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
+import {bytes,item,intent} from './display-fixture.mjs';
+
+const historical=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync('src/features/drime/historical-source.ts','utf8'),{mode:'strip'})).toString('base64'));
+test('C14 admits only existing exact original bytes with live Drime identity, no network',async()=>{
+ const source=new Blob([bytes],{type:'image/jpeg'});
+ const photo={...item,key:'drime:00000000-0000-4000-8000-000000000001',size:source.size,sha256Checksum:intent.sha256};
+ const file=await historical.verifiedHistoricalDrimeSource(photo,source,()=>photo,()=>true);
+ assert.ok(file instanceof File);assert.equal(file.size,source.size);assert.equal(file.type,source.type);assert.deepEqual(new Uint8Array(await file.arrayBuffer()),bytes);
+ for(const patch of [{storageProvider:'google-drive'},{accountId:'wrong'},{trashedAt:'now'},{driveTrashed:true},{remoteHash:'changed'},{uploadedAt:'changed'},{drimeDisplayPreview:{remoteId:'3'}},{sha256Checksum:'c'.repeat(64)}]){
+  assert.equal(await historical.verifiedHistoricalDrimeSource(photo,source,()=>({...photo,...patch}),()=>true),undefined);
+ }
+ assert.equal(await historical.verifiedHistoricalDrimeSource(photo,source,()=>photo,()=>false),undefined);
+ assert.equal(await historical.verifiedHistoricalDrimeSource(photo,source.slice(0,10,'image/jpeg'),()=>photo,()=>true),undefined);
+ const corrupt=bytes.slice();corrupt[10]^=1;
+ assert.equal(await historical.verifiedHistoricalDrimeSource(photo,new Blob([corrupt],{type:'image/jpeg'}),()=>photo,()=>true),undefined);
+ let reads=0;assert.equal(await historical.verifiedHistoricalDrimeSource(photo,source,()=>++reads===1?photo:{...photo,trashedAt:'now'},()=>true),undefined);
+ const tooLarge={...photo,size:historical.HISTORICAL_DRIME_SOURCE_MAX+1};
+ assert.equal(await historical.verifiedHistoricalDrimeSource(tooLarge,source,()=>tooLarge,()=>true),undefined);
+ const c=readFileSync('src/features/drime/historical-source.ts','utf8');
+ assert.doesNotMatch(c,/fetch\(|localStorage|indexedDB|setTimeout|setInterval/);
+});
+
+test('historical HD bridge is lazy and only reuses decoded active Drime original, never requests content',()=>{
+ const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ const bridge=readFileSync('src/features/drime/historical-display.ts','utf8');
+ const upload=readFileSync('src/features/drime/display-upload.ts','utf8');
+ assert.match(viewer,/localMode==='online'/);
+ assert.match(viewer,/decodedOriginal===originalSrc/);
+ assert.match(viewer,/historicalAttempt.current===attempt/);
+ const app=readFileSync('src/app/App.tsx','utf8');
+ const carousel=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
+ assert.doesNotMatch(viewer,/import\([^\n]*drime\/historical-display/);
+ assert.match(app,/import\('\.\.\/features\/drime\/historical-display'\)/);
+ assert.match(app,/prepareHistoricalDisplay=\{prepareHistoricalDrimeDisplay\}/);
+ assert.match(carousel,/prepareHistoricalDisplay=\{prepareHistoricalDisplay\}/);
+ assert.match(viewer,/void prepareHistoricalDisplay\(item,originalSrc,/);
+ assert.match(viewer,/return\(\)=>controller.abort\(\)/);
+ assert.match(bridge,/ownedUrl.startsWith\('blob:'\+location.origin\+'\/'\)/);
+ assert.match(bridge,/if\(!await canPrepare\(\)\|\|!valid\(\)\)return/);
+ assert.match(bridge,/fetch\(ownedUrl,\{signal\}\)/);
+ assert.match(bridge,/verifiedHistoricalDrimeSource\(item,source,readLive,valid\)/);
+ assert.match(bridge,/tryDisplayUpload\(file,item.key.slice\('drime:'.length\),item.sha256Checksum,valid\)/);
+ assert.equal((bridge.match(/await fetch\(/g)||[]).length,2);
+ assert.doesNotMatch(bridge,/fetch\([^\n]*\/content|localStorage|indexedDB|setInterval/);
+ assert.match(upload,/if\(!preview\|\|!stillCurrent\(\)\)return/);
+});
+
+test('C15 decoded HD is an independent visible layer, clears on identity or slide change and preserves original zoom',()=>{
+ const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ const layer=readFileSync('src/features/viewer/DrimeDisplayLayer.tsx','utf8');
+ assert.match(v,/\[visibleHd,setVisibleHd\]=useState\(false\)/);
+ assert.doesNotMatch(v,/import[^\n]*drime-display-proof/);
+ assert.match(v,/onVisibilityChange=\{setVisibleHd\}/);
+ assert.match(v,/!displayFailed \|\| visibleHd \|\| offlineMode/);
+ assert.match(v,/!visibleDisplay && !visibleHd && !originalReady/);
+ assert.match(layer,/visible=Boolean\(proof&&image.url&&decoded===image.url\)/);
+ assert.match(v,/scale >= 2\.25 && !originalRequestedRef.current/);
+ assert.match(v,/if\(hdRef.current\)hdRef.current.style.transform=value/);
+ assert.match(layer,/await node.decode\(\)/);
+ assert.match(layer,/onVisibilityChange\(visible\)/);
+ assert.match(layer,/return\(\)=>onVisibilityChange\(false\)/);
+ assert.match(layer,/\[visible,proof\?\.key,image.url,onVisibilityChange\]/);
+});
