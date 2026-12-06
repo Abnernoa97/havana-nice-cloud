@@ -5,13 +5,14 @@ type Wait=(task:Promise<unknown>)=>void;
 export const DRIME_EDGE_PREFIX='/api/__hn_drime_thumb_cache/';
 const LIMIT=128*1024;
 const digest=async(bytes:ArrayBuffer)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
-function descriptor(record:MediaRecord){
- const t=record.drimeThumbnail;
+function descriptor(record:MediaRecord,display=false){
+ const t=display?record.drimeDisplayPreview:record.drimeThumbnail;
+ if(display&&(!record.mimeType.startsWith('image/')||!record.sha256Checksum||!record.drimeDisplayPreview||record.drimeDisplayPreview.width<1||record.drimeDisplayPreview.height<1||record.drimeDisplayPreview.width>1600||record.drimeDisplayPreview.height>1600||record.drimeThumbnail?.remoteId===t?.remoteId||record.drimeThumbnail?.remoteHash===t?.remoteHash))return null;
  if(record.storageProvider!=='drime'||record.accountId!=='drime:primary'||!record.key.startsWith('drime:')||record.trashedAt||record.driveTrashed||!t||
  !/^[1-9][0-9]*$/.test(record.remoteId)||!/^[1-9][0-9]*$/.test(t.remoteId)||record.remoteId===t.remoteId||record.remoteHash===t.remoteHash||
  !/^[A-Za-z0-9_-]{1,512}$/.test(record.remoteHash||'')||!/^[A-Za-z0-9_-]{1,512}$/.test(t.remoteHash)||
- !Number.isSafeInteger(record.size)||record.size<=0||!Number.isSafeInteger(t.size)||t.size<4||t.size>LIMIT||!/^[a-f0-9]{64}$/.test(t.sha256))return null;
- return {size:t.size,sha:t.sha256,identity:JSON.stringify([record.key,record.accountId,record.remoteId,record.remoteHash,record.size,record.driveModifiedAt||record.uploadedAt,t.remoteId,t.remoteHash,t.size,t.sha256])};
+ !Number.isSafeInteger(record.size)||record.size<=0||!Number.isSafeInteger(t.size)||t.size<4||t.size>(display?1024*1024:LIMIT)||!/^[a-f0-9]{64}$/.test(t.sha256))return null;
+ return {size:t.size,sha:t.sha256,identity:JSON.stringify([record.key,record.accountId,record.remoteId,record.remoteHash,record.size,record.driveModifiedAt||record.uploadedAt,t.remoteId,t.remoteHash,t.size,t.sha256,...(display?['display',record.sha256Checksum,record.drimeDisplayPreview?.width,record.drimeDisplayPreview?.height]:[])])};
 }
 async function cacheKey(origin:string,identity:string):Promise<Request>{
  const encoded=new TextEncoder().encode(identity);
@@ -34,8 +35,8 @@ async function write(cache:CachePort,key:Request,bytes:ArrayBuffer,sha:string){
  * The caller must authenticate and resolve the current catalog record first.
  * Cold misses retain the existing Drime admission and verification path.
  */
-export async function deliverDrimeEdgeThumbnail(cache:CachePort,origin:string,record:MediaRecord,load:()=>Promise<Response>,wait:Wait):Promise<Response>{
- const d=descriptor(record);if(!d)return load();
+export async function deliverDrimeEdgeThumbnail(cache:CachePort,origin:string,record:MediaRecord,load:()=>Promise<Response>,wait:Wait,display=false):Promise<Response>{
+ const d=descriptor(record,display);if(!d)return display?new Response(null,{status:404,headers:{'cache-control':'private, no-store'}}):load();
  const key=await cacheKey(origin,d.identity);
  try{
   const cached=await cache.match(key);

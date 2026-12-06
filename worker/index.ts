@@ -16,7 +16,7 @@ import type { MediaRecord } from '../src/services/media-types';
 import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload } from '../integrations/drime/cleanup';
 import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
-import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
+import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
 import { DISPLAY_JOURNAL_PREFIX, finishDisplay, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayResult } from '../integrations/drime/display-preview';
@@ -185,6 +185,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
       else if(response.status===200)this.drimeReadAdmission.success();
       return response;
     });
+  }
+  async readDrimeDisplay(media:MediaRecord):Promise<Response>{
+    const retry=this.drimeReadAdmission.admit('thumbnail');
+    if(retry>0)return json({error:'drime_read_deferred'},{status:429,headers:{'retry-after':String(retry),'cache-control':'private, no-store','x-hn-drime-admission':'local'}});
+    const response=await deliverDrimeDisplay(this.env.DRIME_STORAGE,media);
+    if(response.status===429)this.drimeReadAdmission.cooldown(Number(response.headers.get('retry-after')||60));
+    else if(response.status===200)this.drimeReadAdmission.success();
+    return response;
   }
   async admitDrimeRead(kind: 'thumbnail'|'media'): Promise<number> { return this.drimeReadAdmission.admit(kind); }
   async noteDrimeReadCooldown(seconds: number): Promise<void> { this.drimeReadAdmission.cooldown(seconds); }
@@ -3648,6 +3656,15 @@ export default {
       }
     }
 
+
+    // HD is a distinct URL so existing offline preview receipts can never
+    // silently authorize a different derivative. No client-supplied remote IDs.
+    const drimeDisplayMatch=url.pathname.match(/^\/api\/media\/([^/]+)\/display$/);
+    if(drimeDisplayMatch&&request.method==='GET'){
+      const media=await googleStore(env).getMedia(decodeURIComponent(drimeDisplayMatch[1]));
+      if(!media||media.storageProvider!=='drime'||media.accountId!=='drime:primary'||media.trashedAt||media.driveTrashed||!media.drimeDisplayPreview)return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}});
+      return deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeDisplay(media),task=>ctx.waitUntil(task),true);
+    }
 
     // Intermediate display-resolution JPEG/PNG preview. The URL is protected by
     // the same session authentication as originals; never store private bytes

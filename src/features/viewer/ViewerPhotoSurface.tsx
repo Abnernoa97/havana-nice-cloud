@@ -1,10 +1,12 @@
-import { MouseEvent as ReactMouseEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { MouseEvent as ReactMouseEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
 import { drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
+
+const DrimeDisplayLayer=lazy(()=>import('./DrimeDisplayLayer'));
 
 /** Preview stays visible until the original completes decoding.
  * All pinch and drag frames paint imperatively: React re-renders only when the
@@ -44,6 +46,7 @@ export default function ViewerPhotoSurface({
   const previewRef = useRef<HTMLImageElement>(null);
   const displayRef = useRef<HTMLImageElement>(null);
   const fullImageRef = useRef<HTMLImageElement>(null);
+  const hdRef=useRef<HTMLImageElement>(null);
   const displayUrl = `/api/media/${encodeURIComponent(item.key)}/preview?v=${encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1')}`;
   // The online proof is shared with cache-first thumbnails. For snapshots
   // saved offline, the existing consent and receipt verification still applies.
@@ -258,6 +261,7 @@ export default function ViewerPhotoSurface({
     const value = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + scale + ')';
     if (previewRef.current) previewRef.current.style.transform = value;
     if (displayRef.current) displayRef.current.style.transform = value;
+    if(hdRef.current)hdRef.current.style.transform=value;
     if (fullImageRef.current) fullImageRef.current.style.transform = value;
   };
 
@@ -270,7 +274,7 @@ export default function ViewerPhotoSurface({
     const width = rect?.width || window.innerWidth;
     const height = rect?.height || window.innerHeight;
     const image = fullImageRef.current?.naturalWidth ? fullImageRef.current
-      : displayRef.current?.naturalWidth ? displayRef.current : previewRef.current;
+      : hdRef.current?.naturalWidth ? hdRef.current : displayRef.current?.naturalWidth ? displayRef.current : previewRef.current;
     const intrinsicWidth = image?.naturalWidth || width;
     const intrinsicHeight = image?.naturalHeight || height;
     const fit = Math.min(width / intrinsicWidth, height / intrinsicHeight);
@@ -597,6 +601,7 @@ export default function ViewerPhotoSurface({
           }}
         />
       )}
+      {isDrime && isActive && !offlineMode && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} imageRef={hdRef} onReady={schedulePaint}/></Suspense>}
       {isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode && (
         <img
           ref={fullImageRef}

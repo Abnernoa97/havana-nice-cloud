@@ -3,6 +3,7 @@ import type { MediaRecord } from '../../src/services/media-types';
 export interface DrimeReadService {
   readMedia(remoteHash: string, range?: string): Promise<Response>;
   readThumbnail(identity: {remoteId:string;remoteHash:string;size:number}): Promise<Response>;
+  readStoredDisplay?(original:{remoteId:string;remoteHash:string;size:number},preview:NonNullable<MediaRecord['drimeDisplayPreview']>):Promise<Response>;
   readStoredThumbnail?(original:{remoteId:string;remoteHash:string;size:number},thumbnail:NonNullable<MediaRecord['drimeThumbnail']>):Promise<Response>;
 }
 
@@ -104,4 +105,17 @@ export async function deliverDrimeThumbnail(service: DrimeReadService | undefine
       'x-hn-thumbnail-cache':'DRIME',
     }});
   }catch{return failure('drime_thumbnail_failed',502);}
+}
+
+/** Screen layer uses the same private response discipline. No thumbnail or
+ * original fallback here: the viewer keeps its already decoded base visible. */
+export async function deliverDrimeDisplay(service:DrimeReadService|undefined,record:MediaRecord):Promise<Response>{
+ const t=record.drimeDisplayPreview;
+ if(record.storageProvider!=='drime'||record.accountId!=='drime:primary'||record.trashedAt||record.driveTrashed||!record.mimeType.startsWith('image/')||!record.remoteHash||!t||!service?.readStoredDisplay||t.remoteId===record.remoteId||t.remoteHash===record.remoteHash||t.remoteId===record.drimeThumbnail?.remoteId||t.remoteHash===record.drimeThumbnail?.remoteHash||!Number.isSafeInteger(t.size)||t.size<=0||t.size>1024*1024||!/^[a-f0-9]{64}$/.test(t.sha256))return failure('drime_display_unavailable',404);
+ try{
+  const r=await service.readStoredDisplay({remoteId:record.remoteId,remoteHash:record.remoteHash,size:record.size},t);
+  if(r.status===429){await r.body?.cancel().catch(()=>{});return throttled(r);}
+  if(r.status!==200||!r.body||r.headers.get('content-type')!=='image/jpeg'||Number(r.headers.get('content-length'))!==t.size){await r.body?.cancel().catch(()=>{});return failure('drime_display_unavailable',r.status===404?404:502);}
+  return new Response(r.body,{headers:{'content-type':'image/jpeg','content-length':String(t.size),'cache-control':'private, no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox"}});
+ }catch{return failure('drime_display_failed',502);}
 }

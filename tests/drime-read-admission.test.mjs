@@ -67,3 +67,20 @@ test('Drime edge cache uses a separate immutable identity and never leaks cache-
  const corrupt={...item,key:'drime:3'};const invalid=await deliverDrimeEdgeThumbnail(cache,'https://example.test',corrupt,async()=>new Response(new Uint8Array([255,216,1,217]),{headers:{'content-type':'image/jpeg','content-length':'4'}}),p=>tasks.push(p));assert.equal(invalid.status,502);
  const worker=readFileSync('worker/index.ts','utf8');assert.ok(worker.indexOf("if (!authenticated) {")<worker.indexOf('return await deliverDrimeEdgeThumbnail'));assert.match(worker,/url\.pathname\.startsWith\(DRIME_EDGE_PREFIX\)/);
 });
+
+test('HD edge delivery is distinct from gallery thumbnail, retains live proof and does not fall back to original',async()=>{
+ const {deliverDrimeEdgeThumbnail}=await load('integrations/drime/edge-thumbnail.ts');
+ const {drimeDisplayProof,DrimeSessionThumbnailMemory}=await load('src/services/drime-thumbnail-memory.ts');
+ const data=new Uint8Array([255,216,255,217]);const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('');
+ const item={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'original',size:1000,mimeType:'image/jpeg',sha256Checksum:'a'.repeat(64),uploadedAt:'v1',drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:4,sha256:sha},drimeDisplayPreview:{remoteId:'3',remoteHash:'display',size:4,sha256:sha,width:12,height:8}};
+ const entries=new Map(),tasks=[];const cache={match:async k=>entries.get(k.url)?.clone(),put:async(k,v)=>entries.set(k.url,v.clone())};let calls=0;
+ const provider=async()=>{calls++;return new Response(data,{headers:{'content-type':'image/jpeg','content-length':'4'}})};
+ const read=(r,hd)=>deliverDrimeEdgeThumbnail(cache,'https://example.test',r,provider,p=>tasks.push(p),hd);
+ await read(item,false);await read(item,true);await Promise.all(tasks);
+ assert.equal(entries.size,2);assert.equal((await read(item,true)).headers.get('x-hn-drime-edge'),'HIT');assert.equal(calls,2);
+ assert.equal((await read({...item,trashedAt:'now'},true)).status,404);assert.equal(calls,2);
+ const proof=drimeDisplayProof(item,item,null);assert.ok(proof.key.startsWith('display:'));
+ assert.equal(drimeDisplayProof(item,item,'pending'),null);assert.equal(drimeDisplayProof(item,item,'offline'),null);assert.equal(drimeDisplayProof(item,{...item,sha256Checksum:'b'.repeat(64)},null),null);
+ const m=new DrimeSessionThumbnailMemory();const blob=new Blob([data],{type:'image/jpeg'});m.put(proof,blob,m.generation);assert.equal(m.get(proof),blob);m.clear();assert.equal(m.get(proof),null);
+ const w=readFileSync('worker/index.ts','utf8');assert.ok(w.indexOf('if (!authenticated) {')<w.indexOf('const drimeDisplayMatch'));assert.match(w,/readDrimeDisplay\(media\),task=>ctx.waitUntil\(task\),true/);
+});

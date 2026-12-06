@@ -162,13 +162,16 @@ export class DrimeTransport {
   }
   // Private HD receipt: verify exact parent and distinct derived object.
   // No original bytes are downloaded. Same bounded digest reader as thumbnails.
-  async verifyDisplayReceipt(original,remote,sha256) {
+  async readStoredDisplay(original,remote,sha256) {
     requireValue(original&&remote&&original.remoteId!==remote.remoteId&&original.remoteHash!==remote.remoteHash&&integer(remote.size)&&remote.size<=1024*1024&&/^[a-f0-9]{64}$/.test(sha256),'invalid_thumbnail_identity');
     const parent=await this.verifyCatalogEntry(original);
     requireValue((parent.public===false||parent.public===0)&&parent.type==='image','private_entry_unverified');
     const entry=await this.verifyCatalogEntry(remote);
     requireValue((entry.public===false||entry.public===0)&&entry.name==='HAVANA-DRIME-PREVIEW-'+original.remoteId+'.jpg'&&entry.mime==='image/jpeg'&&entry.type==='image','thumbnail_identity_mismatch');
-    const response=await this.readBoundedThumbnailResponse(await this.download(remote.remoteHash),1024*1024,remote.size,sha256);
+    return this.readBoundedThumbnailResponse(await this.download(remote.remoteHash),1024*1024,remote.size,sha256);
+  }
+  async verifyDisplayReceipt(original,remote,sha256) {
+    const response=await this.readStoredDisplay(original,remote,sha256);
     const verified=response.status===200&&Number(response.headers.get('content-length'))===remote.size;
     await response.body?.cancel().catch(()=>{});
     return {verified};
