@@ -181,3 +181,37 @@ test('HD read-only recovery cannot guess an unknown receipt or bypass deletion',
  assert.equal(reads,0);assert.equal(db.data.get('reserved'),1000000+intent.size);
  assert.deepEqual(db.data.get('media'),item);
 });
+
+test('bounded Drime receipt lookup verifies exact private name, identity and digest',async()=>{
+ const entry={id:3,name:remote.name,hash:remote.remoteHash,file_size:remote.size,workspace_id:0,public:false,deleted_at:null,is_deleted:0,parent_id:null,type:'image',mime:'image/jpeg'};
+ const listing=(entries,last=1,page=1)=>({current_page:page,last_page:last,data:entries});
+ const probe=(pages)=>{let calls=0,verified=0;const t=new DrimeTransport('synthetic',async(url,init)=>{
+  calls++;assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(new URL(url).pathname,'/api/v1/drive/file-entries');assert.equal(new URL(url).searchParams.get('perPage'),'50');
+  return Response.json(pages[calls-1]);
+ });t.verifyDisplayReceipt=async(a,b,sha)=>{verified++;assert.equal(a.remoteId,item.remoteId);assert.deepEqual(b,remote);assert.equal(sha,intent.sha256);return {verified:true};};return {t,counts:()=>[calls,verified]};};
+ let q=probe([listing([entry])]);assert.deepEqual(await q.t.findDisplayReceipt(item,intent),remote);assert.deepEqual(q.counts(),[1,1]);
+ q=probe([listing([],2),listing([entry],2,2)]);assert.deepEqual(await q.t.findDisplayReceipt(item,intent),remote);assert.deepEqual(q.counts(),[2,1]);
+ for(const page of [listing([entry,{...entry,id:4}]),listing([entry],3),listing([{...entry,public:true}]),listing([{...entry,workspace_id:1}]),listing([{...entry,deleted_at:'today'}]),listing([{...entry,parent_id:8}]),listing([{...entry,hash:item.remoteHash}]),listing([])]){
+  q=probe([page]);assert.equal(await q.t.findDisplayReceipt(item,intent),null);assert.deepEqual(q.counts(),[1,0]);
+ }
+ q=probe([listing([entry])]);q.t.verifyDisplayReceipt=async()=>({verified:false});assert.equal(await q.t.findDisplayReceipt(item,intent),null);
+ q=probe([listing([],2),listing([entry],2,1)]);assert.equal(await q.t.findDisplayReceipt(item,intent),null);assert.deepEqual(q.counts(),[2,0]);
+});
+test('explicit recovery adopts a verified lost receipt without another upload or quota reservation',async()=>{
+ const db=store();let writes=0,lookups=0,checks=0;
+ const {service}=mutation({storeSmall:async()=>{writes++;throw Error('lost');}});
+ assert.equal((await run(db,service)).status,'pending');
+ const port={findDisplayReceipt:async(p,i)=>{lookups++;assert.equal(p.remoteId,item.remoteId);assert.deepEqual(i,intent);return remote;},verifyDisplayReceipt:async()=>{checks++;return {verified:true};}};
+ assert.equal((await m.recoverDisplayReceipt(db,keys,item.sha256Checksum,port)).status,'attached');
+ assert.equal(writes,1);assert.equal(lookups,1);assert.equal(checks,1);assert.equal(db.data.get('reserved'),1000000);
+ assert.equal((await m.recoverDisplayReceipt(db,keys,item.sha256Checksum,port)).status,'already');assert.equal(lookups,1);
+});
+test('inconclusive recovery holds reservation and refuses wrong identity or concurrent trash',async()=>{
+ const db=store();const {service}=mutation({storeSmall:async()=>{throw Error('lost');}});
+ await run(db,service);
+ const port={findDisplayReceipt:async()=>null,verifyDisplayReceipt:async()=>{throw Error('unexpected');}};
+ assert.equal((await m.recoverDisplayReceipt(db,keys,item.sha256Checksum,port)).status,'pending');
+ assert.equal((await m.recoverDisplayReceipt(db,keys,item.sha256Checksum,{...port,findDisplayReceipt:async()=>({...remote,remoteId:'2'})})).status,'pending');
+ assert.equal((await m.recoverDisplayReceipt(db,keys,item.sha256Checksum,{...port,findDisplayReceipt:async()=>{db.data.set('media',{...item,trashedAt:'now'});return remote;}})).status,'pending');
+ assert.equal(db.data.get('journal').stage,'creating');assert.equal(db.data.get('reserved'),1000000+intent.size);
+});

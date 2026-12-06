@@ -204,6 +204,36 @@ export async function resumeDisplay(
  }catch{return pending;}
 }
 
+/** Explicit bounded recovery of an unknown receipt. The private transport
+ * must return a positively verified candidate; absence never proves that a
+ * failed write did not occur. No quota release, re-upload, or deletion here. */
+export async function recoverDisplayReceipt(
+ storage:DisplayStorage,keys:DisplayKeys,sourceSha256:string,
+ service:Pick<DisplayMutationPort,'verifyDisplayReceipt'>&{findDisplayReceipt(parent:DrimeIdentity,intent:Intent):Promise<DrimeRemoteEntry|null>},
+):Promise<DisplayResult>{
+ const pending:DisplayResult={status:'pending'};
+ if(!HASH.test(sourceSha256))return {status:'rejected'};
+ try{
+  const snapshot=await storage.transaction(async tx=>({record:await tx.get<DisplayCatalogRecord>(keys.media),journal:await tx.get<DisplayJournal>(keys.journal),deletion:await tx.get<unknown>(keys.deletion)}));
+  const {record,journal}=snapshot;
+  if(!record||!journal||snapshot.deletion||!matches(journal.parent,record)||journal.parent.sha256!==sourceSha256||!validIntent(journal.intent))return pending;
+  if(journal.stage!=='creating')return resumeDisplay(storage,keys,sourceSha256,service);
+  const remote=await service.findDisplayReceipt(journal.parent,journal.intent);
+  if(!remote)return pending;
+  const saved=recordDisplayReceipt(journal,record,remote);
+  if(!saved)return pending;
+  // Persist only against the same still-live claim; an in-flight writer may
+  // already have saved its receipt. Never overwrite that receipt.
+  const accepted=await storage.transaction(async tx=>{
+   const live=await tx.get<DisplayCatalogRecord>(keys.media),current=await tx.get<DisplayJournal>(keys.journal);
+   if(!live||!current||await tx.get(keys.deletion)||current.stage!=='creating'||!matches(current.parent,live)||!matches(journal.parent,live)||current.intent.sha256!==journal.intent.sha256||current.intent.size!==journal.intent.size||current.intent.width!==journal.intent.width||current.intent.height!==journal.intent.height)return false;
+   await tx.put(keys.journal,saved);return true;
+  });
+  if(!accepted)return pending;
+  return resumeDisplay(storage,keys,sourceSha256,service,journal.intent.sha256);
+ }catch{return pending;}
+}
+
 /** Plan deletion only for a trashed parent with an exact known receipt.
  * Unknown creating receipts are held for reconciliation, never guessed.
  * The original deletion intent is the durable lock for all three levels. */
