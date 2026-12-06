@@ -163,7 +163,10 @@ test('Drime local restore stays independent and irreversible deletion remains ga
  assert.match(remote,/transport\.deleteVerifiedEntry\(identity\)/);
  const deleteMethod=main.slice(main.indexOf('async deleteDrimeMedia('),main.indexOf('async beginDrimeUpload('));
  assert.match(deleteMethod,/let firstOriginal=claim\.first/);
- assert.match(deleteMethod,/claim\.first\?await service\.deleteCatalogEntry\(thumb\):await service\.confirmCatalogAbsence\(thumb\)/);
+ assert.match(deleteMethod,/let firstThumbnail=claim\.first/);
+ assert.match(deleteMethod,/firstThumbnail\?await service\.deleteCatalogEntry\(thumb\):await service\.confirmCatalogAbsence\(thumb\)/);
+ assert.match(deleteMethod,/firstOriginal=false;firstThumbnail=false/);
+ assert.ok(deleteMethod.indexOf('displayDone:true')<deleteMethod.indexOf('firstThumbnail=Boolean(claim.intent.thumbnail)'));
  assert.match(deleteMethod,/if\(!removed\.deleted\)return/);
  assert.match(deleteMethod,/if\(!current\|\|current\.originalStarted/);
  assert.match(deleteMethod,/await tx\.put\(DRIME_DELETE_PREFIX\+key,\{\.\.\.current,originalStarted:true\}\)/);
