@@ -283,3 +283,59 @@ test('production default refreshes each confirmed Google file, excluding Drime a
  assert.equal(state.records.length,3);
  assert.equal(state.catalogLoads,1);
 });
+
+
+test('mixed albums of 1, 5 and 20 files use the Drime adapter, retain pending receipts and never duplicate confirmed entries',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {createHash}=await import('node:crypto');
+ const source=stripTypeScriptTypes(read('src/features/drime/upload.ts').replace("new URL('./sha256.worker.ts',import.meta.url)","new URL('file:///fixture/sha256.worker.ts')"),{mode:'strip'});
+ const {createDrimeBatchUploader}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const digest=b=>createHash('sha256').update(Buffer.from(b)).digest('hex');
+ const originalWorker=globalThis.Worker;
+ try{
+  globalThis.Worker=class{postMessage(file){queueMicrotask(()=>this.onmessage({data:{hash:digest(file.bytes)}}));}terminate(){}};
+  for(const count of [1,5,20]){
+   const data=new Map(),begins=[],calls=[],confirmed=new Map();
+   let active=0,peak=0;
+   const {state,context:ctx}=context(calls);
+   const upload=createDrimeBatchUploader('album','Event');
+   ctx.tryAlternativeUpload=async(file,progress)=>{
+    active++;peak=Math.max(peak,active);
+    try{return await upload(file,progress);}finally{active--;}
+   };
+   const make=(i,name)=>({name:name??(i%2?'photo-'+i+'.jpg':'video-'+i+'.mp4'),size:3,type:i%2?'image/jpeg':'video/mp4',bytes:[i,5,7]});
+   const files=Array.from({length:count},(_,i)=>make(i));
+   if(count===20){
+    files[11]=make(11,'same.jpg');files[13]=make(13,'same.jpg');files[15]=files[11];
+   }
+   await withNetwork(async(url,opts)=>{
+    if(url.endsWith('/capability'))return respond({enabled:true});
+    assert.equal(url,'/api/drime/upload/begin');
+    const spec=JSON.parse(opts.body);begins.push(spec);
+    await new Promise(resolve=>setTimeout(resolve,2));
+    assert.equal(state.uploading.at(-1),true);
+    if(count===20&&spec.name==='video-6.mp4')throw Error('interrupted');
+    const item={key:'drime:'+spec.id,storageProvider:'drime',sha256Checksum:spec.sha256,name:spec.name,size:spec.size,mimeType:spec.mime};
+    confirmed.set(spec.id,item);
+    return respond({selected:true,journal:{id:spec.id,stage:'catalogued',nextPart:2,chunkSize:5*MIB,item}});
+   },async()=>{
+    window.localStorage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+    await runWebUploadBatch(files,ctx);
+   });
+   const successes=count===20?18:count;
+   assert.equal(peak,Math.min(count,2));assert.equal(active,0);
+   assert.equal(state.records.length,successes);assert.equal(confirmed.size,successes);
+   assert.equal(new Set(state.records.map(x=>x.key)).size,successes);
+   assert.equal(begins.length,count===20?19:count);
+   assert.equal(data.size,count===20?1:0);
+   assert.equal(state.catalogLoads,1);
+   assert.deepEqual(state.uploading,[true,false]);
+   for(const record of state.records)assert.ok(files.some(file=>file.name===record.name&&file.size===record.size&&digest(file.bytes)===record.sha256Checksum));
+   if(count===20){
+    const same=state.records.filter(x=>x.name==='same.jpg');
+    assert.equal(same.length,2);assert.notEqual(same[0].sha256Checksum,same[1].sha256Checksum);
+    assert.match(state.messages.at(-1),/18 de 20 archivos subidos · 2 sin confirmar · Drime: 18 · Google Drive: 0/);
+   }else assert.match(state.messages.at(-1),/subidos? a Drime Cloud/);
+  }
+ }finally{globalThis.Worker=originalWorker;}
+});
