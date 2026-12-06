@@ -68,3 +68,7 @@ Flujo: fuente original confirmada → encoder existente → derivado JPEG indepe
 ## 7. Depuración interna de C13
 
 `display-preview.ts` mantiene cuatro secciones explícitas: contratos y proyecciones puras, almacenamiento/admisión, creación/reanudación/recuperación, y plan de borrado. Las tres operaciones leen sus tres claves mediante un único `readDisplayState`, sin cambiar orden, número de lecturas ni límites de transacción. Las transacciones mutantes mantienen sus comprobaciones independientes. `thumbnail.ts` conserva sus dos encoders en un módulo pequeño, con un solo helper de decodificación. Comentarios del encoder y RPC corregidos para reflejar la integración actual gated. No se cambia ninguna API, política, timeout ni tamaño. No mover por estética.
+
+## 8. Evidencia de validación A–C
+
+CI #1105 y #1106 SUCCESS. #1106: auditoría de carpetas/raíces/archivos vacíos/duplicados exactos, grafo React, regresión extendida y presupuesto aprobados. JS gzip Node 141307/141435 bytes (margen 128); no ampliar presupuesto. Chromium encoder real con fixtures 4000×3000 JPEG → 1600×1200/342289 B, 3000×4000 PNG → 1200×1600/344311 B; originales inmutables. Ampliación QA histórica en el mismo script/entrada CI: capability OFF, blob local real, encoder real, identidad, SHA incorrecto, papelera, cancelación y exclusión Google con puertos sintéticos. Pendiente resultado exacto de esta ampliación; no confundir con cuenta real Drime.

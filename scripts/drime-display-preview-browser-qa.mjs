@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { build } from 'esbuild';
 import { runChromeDom } from './chrome-cdp.mjs';
-const bundle=(await build({entryPoints:['src/features/drime/thumbnail.ts'],bundle:true,write:false,format:'esm',platform:'browser'})).outputFiles[0].text;
+const bundle=(await build({stdin:{contents:"export * from './src/features/drime/thumbnail'; export {prepareHistoricalDisplay} from './src/features/drime/historical-display';",resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false,format:'esm',platform:'browser'})).outputFiles[0].text;
 const html=String.raw`<!doctype html><html><body><script type="module">
-import {createDrimeDisplayPreview,createDrimeThumbnail,drimeDisplayDimensions,DRIME_DISPLAY_MAX} from '/codec.mjs';
+import {createDrimeDisplayPreview,createDrimeThumbnail,drimeDisplayDimensions,DRIME_DISPLAY_MAX,prepareHistoricalDisplay} from '/codec.mjs';
 const results=[];
 function check(x,message){if(!x)throw Error(message);}
 const digest=async(blob)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
@@ -15,6 +15,47 @@ async function fixture(width,height,type){
  for(let i=0;i<width;i+=17){x.fillStyle=i%2?'#253f44':'#f4efe1';x.fillRect(i,0,8,height);}
  const blob=await new Promise(r=>c.toBlob(r,type,.95));c.width=c.height=1;
  return new File([blob],'synthetic.'+(type==='image/png'?'png':'jpg'),{type});
+}
+// Real browser blob URL and encoder; network ports are synthetic and fail
+// closed for any unexpected path. No real provider account is contacted.
+async function historicalQA(){
+ const file=await fixture(1200,800,'image/jpeg');
+ const sha=await digest(file);
+ const item={key:'drime:00000000-0000-4000-8000-000000000001',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'original',size:file.size,mimeType:file.type,sha256Checksum:sha,uploadedAt:'v1'};
+ const owned=URL.createObjectURL(file);
+ const realFetch=window.fetch.bind(window);
+ let enabled=false,caps=0,reads=0,writes=0,unexpected=0,uploaded=null;
+ window.fetch=async(url,init)=>{
+  if(url==='/api/drime/upload/capability'){caps++;return Response.json({displayEnabled:enabled});}
+  if(url===owned){reads++;return realFetch(url,init);}
+  if(url==='/api/drime/upload/display'){
+   writes++;uploaded={method:init.method,headers:init.headers,blob:init.body};return Response.json({status:'attached'});
+  }
+  unexpected++;throw Error('unexpected network');
+ };
+ try{
+  const invoke=(fn,photo=item,live=()=>photo,signal=new AbortController().signal)=>fn(photo,owned,live,()=>true,signal);
+  await invoke(prepareHistoricalDisplay);
+  check(caps===1&&reads===0&&writes===0,'disabled capability avoids blob and upload');
+  const {prepareHistoricalDisplay:enabledPrepare}=await import('/codec.mjs?enabled');
+  enabled=true;
+  const cancelled=new AbortController();cancelled.abort();
+  await invoke(enabledPrepare,item,()=>item,cancelled.signal);
+  check(caps===1&&reads===0&&writes===0,'aborted source skips all work');
+  await invoke(enabledPrepare);
+  check(caps===2&&reads===1&&writes===1,'enabled historical reuses exactly one blob and writes one derivative');
+  check(uploaded.method==='POST'&&uploaded.headers['x-drime-upload-id']===item.key.slice(6)&&uploaded.headers['x-drime-sha256']===sha,'original identity headers');
+  check(uploaded.blob.type==='image/jpeg'&&uploaded.blob.size<=DRIME_DISPLAY_MAX,'bounded historical derivative');
+  const bitmap=await createImageBitmap(uploaded.blob);check(bitmap.width===1200&&bitmap.height===800,'historical decoded dimensions');bitmap.close();
+  await invoke(enabledPrepare,{...item,sha256Checksum:'0'.repeat(64)});
+  check(writes===1,'wrong original digest never uploaded');
+  await invoke(enabledPrepare,item,()=>({...item,trashedAt:'now'}));
+  check(writes===1,'trashed original never uploaded');
+  await invoke(enabledPrepare,{...item,storageProvider:'google-drive'});
+  check(writes===1&&unexpected===0&&caps===2,'no Google request, no extra original HTTP, capability cached');
+  check(await digest(file)===sha,'historical original immutable');
+  results.push({historical:true,disabledCapabilitySkipsBytes:true,blobReads:reads,derivativeWrites:writes,unexpectedNetwork:unexpected,originalImmutable:true});
+ }finally{window.fetch=realFetch;URL.revokeObjectURL(owned);}
 }
 async function run(){
  check(drimeDisplayDimensions(4000,3000).width===1600,'landscape');
@@ -36,11 +77,12 @@ async function run(){
  }
  check(await createDrimeDisplayPreview(new File(['broken'],'bad.jpg',{type:'image/jpeg'}))===undefined,'invalid source rejected');
  check(await createDrimeDisplayPreview(new File(['broken'],'bad.mp4',{type:'video/mp4'}))===undefined,'video excluded');
+ await historicalQA();
 }
 run().then(()=>{const e=document.createElement('pre');e.id='result';e.textContent='PASS '+JSON.stringify(results);document.body.append(e);},err=>{const e=document.createElement('pre');e.id='result';e.textContent='FAIL '+String(err);document.body.append(e);});
 </script></body></html>`;
 const server=createServer((req,res)=>{
- if(req.url==='/codec.mjs'){res.writeHead(200,{'content-type':'text/javascript'});res.end(bundle);}
+ if(req.url==='/codec.mjs'||req.url==='/codec.mjs?enabled'){res.writeHead(200,{'content-type':'text/javascript'});res.end(bundle);}
  else if(req.url==='/'){res.writeHead(200,{'content-type':'text/html'});res.end(html);}
  else{res.writeHead(404);res.end();}
 });
