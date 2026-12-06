@@ -4,17 +4,17 @@
 export type ParityProvider='google'|'drime'|'shared';
 export type ParityMetric='catalog-resource'|'thumbnail-resource'|'preview-resource'|'original-resource'|'thumbnail-visible'|'photo-layer-ready'|'original-layer-ready'|'drime-queue'|'drime-body'|'video-frame';
 export type ParitySource='network-or-cache'|'browser-cache-indicated'|'local'|'edge-hit'|'edge-miss'|'rate-local'|'rate-provider'|'error'|'aborted'|'unknown';
-const providers=['google','drime','shared'] as const;
-const metrics=['catalog-resource','thumbnail-resource','preview-resource','original-resource','thumbnail-visible','photo-layer-ready','original-layer-ready','drime-queue','drime-body','video-frame'] as const;
-const sources=['network-or-cache','browser-cache-indicated','local','edge-hit','edge-miss','rate-local','rate-provider','error','aborted','unknown'] as const;
+// Typed callers supply only fixed categories. Guard untyped runtime input as well.
+const allowed=/^(google|drime|shared) \/ (catalog-resource|thumbnail-resource|preview-resource|original-resource|thumbnail-visible|photo-layer-ready|original-layer-ready|drime-queue|drime-body|video-frame) \/ (network-or-cache|browser-cache-indicated|local|edge-hit|edge-miss|rate-local|rate-provider|error|aborted|unknown)$/;
 type Bucket={count:number;recent:number[]};
 const buckets=new Map<string,Bucket>();
 export function parityProvider(item:{storageProvider?:string;accountId:string}):ParityProvider{
  return item.storageProvider==='drime'||item.accountId==='drime:primary'?'drime':'google';
 }
 export function recordParity(provider:ParityProvider,metric:ParityMetric,source:ParitySource,ms:number):void{
- if(!providers.includes(provider)||!metrics.includes(metric)||!sources.includes(source)||!Number.isFinite(ms)||ms<0)return;
- const key=provider+' / '+metric+' / '+source;let b=buckets.get(key);
+ const key=provider+' / '+metric+' / '+source;
+ if(!allowed.test(key)||!Number.isFinite(ms)||ms<0)return;
+ let b=buckets.get(key);
  if(!b){b={count:0,recent:[]};buckets.set(key,b);}
  b.count++;b.recent.push(Math.min(300000,Math.round(ms)));if(b.recent.length>128)b.recent.shift();
 }
