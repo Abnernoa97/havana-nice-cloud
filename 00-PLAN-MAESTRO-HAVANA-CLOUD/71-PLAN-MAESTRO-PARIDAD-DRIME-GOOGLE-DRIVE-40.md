@@ -142,3 +142,9 @@ Nuevo helper aislado historical-source.ts, no integrado a visor ni a HTTP. Solo 
 
 ## C14 — corrección arquitectónica #1101, 06 diciembre
 #1101 (47704837179) FAILURE PWA únicamente auditoría React: dependencia directa ViewerPhotoSurface → features/drime/historical-display; extended SUCCESS. Se elimina import cruzado y se inyecta callback tipado desde App (composición autorizada), con carga lazy y referencia estable, pasado por ViewerMediaCarousel. Visor conserva la vida de la operación y cancelación; Drime conserva capacidad, SHA, encoder, transferencia; contrato compartido media-types. Sin relajar ni cambiar auditoría, sin duplicar lógica ni activar gate, sin publicación. Prueba de contrato exige inyección y ausencia de import cruzado. Pendiente CI y presupuesto gzip exacto, prueba física. C15 no iniciado.
+
+## Regla de publicación autorizada por propietario, 06 diciembre
+Cerrar cada paquete completo A–H (cinco puntos) con pruebas aplicables y publicar una sola actualización antes de iniciar el siguiente. C primero; no mezclar D. No promover código defectuoso ni presentar gate OFF como función activada. QA física no se presume; registrar impedimentos y alcance exacto de publicación.
+
+## C15 — primera corrección de visibilidad HD, 06 diciembre
+#1102 (47705247408) SUCCESS exacto d4c3b68e77796424deb3dcb566bee230e7bba224. Candidato reconoce HD decodificada por prueba exacta de identidad activa; no muestra cargando/rate-limit si HD visible, evita fallback automático a original si HD ya visible, conserva zoom 2.25x y pintura común. Reinicia disponibilidad al cambiar identidad/slide; errores HD no cuentan como imagen visible. Contrato sintético añadido, no prueba física. Gate OFF, sin publicar; aún pendiente prueba real de recuperación, histórico y rendimiento/zoom, no se inicia D. Sin Google ni APK.

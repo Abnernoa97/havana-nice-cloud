@@ -306,3 +306,17 @@ test('historical HD bridge is lazy and only reuses decoded active Drime original
  assert.doesNotMatch(bridge,/fetch\([^\n]*\/content|localStorage|indexedDB|setInterval/);
  assert.match(upload,/if\(!preview\|\|!stillCurrent\(\)\)return/);
 });
+
+test('C15 decoded HD is an independent visible layer, clears on identity or slide change and preserves original zoom',()=>{
+ const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ const layer=readFileSync('src/features/viewer/DrimeDisplayLayer.tsx','utf8');
+ assert.match(v,/visibleHd=Boolean\(hdProof&&readyHdProof===hdProof.key\)/);
+ assert.match(v,/!displayFailed \|\| visibleHd \|\| offlineMode/);
+ assert.match(v,/!visibleDisplay && !visibleHd && !originalReady/);
+ assert.match(v,/setReadyHdProof\(null\)/);
+ assert.match(v,/scale >= 2\.25 && !originalRequestedRef.current/);
+ assert.match(v,/if\(hdRef.current\)hdRef.current.style.transform=value/);
+ assert.match(layer,/await node.decode\(\)/);
+ assert.match(layer,/onReady\(proof.key\)/);
+ assert.match(layer,/onReady\(null\)/);
+});

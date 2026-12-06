@@ -2,6 +2,7 @@ import { MouseEvent as ReactMouseEvent, lazy, Suspense, useEffect, useLayoutEffe
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
 import { drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
+import { drimeDisplayProof } from '../../services/drime-display-proof';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission, PrepareHistoricalDisplay } from '../../services/media-types';
@@ -50,6 +51,9 @@ export default function ViewerPhotoSurface({
   const displayRef = useRef<HTMLImageElement>(null);
   const fullImageRef = useRef<HTMLImageElement>(null);
   const hdRef=useRef<HTMLImageElement>(null);
+  const [readyHdProof,setReadyHdProof]=useState<string|null>(null);
+  const hdProof=isDrime&&isActive&&!offlineMode?drimeDisplayProof(item,authenticatedItem,localMode):null;
+  const visibleHd=Boolean(hdProof&&readyHdProof===hdProof.key);
   const displayUrl = `/api/media/${encodeURIComponent(item.key)}/preview?v=${encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1')}`;
   // The online proof is shared with cache-first thumbnails. For snapshots
   // saved offline, the existing consent and receipt verification still applies.
@@ -136,6 +140,7 @@ export default function ViewerPhotoSurface({
     setDisplayFailed(false);
     setOriginalReady(false);
     setDecodedOriginal(null);
+    setReadyHdProof(null);
     setLoadOriginal(false);
     setImageError(false);
     setLocalPreview(null);
@@ -205,13 +210,13 @@ export default function ViewerPhotoSurface({
   // Recover only the explicitly opened photo, once, through the existing
   // authenticated original endpoint. No grid/neighbor full-file prefetch.
   useEffect(() => {
-    if (!isDrime || !isActive || !displayFailed || offlineMode ||
+    if (!isDrime || !isActive || !displayFailed || visibleHd || offlineMode ||
         localMode === 'pending' || localMode === 'offline' || navigator.onLine === false ||
         originalRequestedRef.current) return;
     originalRequestedRef.current = true;
     recordCloudActivity('galleryOriginalOnDemand');
     setLoadOriginal(true);
-  }, [isDrime, isActive, displayFailed, offlineMode, localMode, previewIdentity]);
+  }, [isDrime, isActive, displayFailed, visibleHd, offlineMode, localMode, previewIdentity]);
   // A neighboring preview may decode before it becomes active. Count a
   // successful local view when the user actually sees it, not when preload
   // happens silently. Count at most once per active visit.
@@ -220,9 +225,9 @@ export default function ViewerPhotoSurface({
   useEffect(()=>{layerStart.current=isActive?performance.now():null;},[isActive,previewIdentity]);
   useEffect(()=>{originalStart.current=isActive&&loadOriginal?performance.now():null;},[isActive,loadOriginal,previewIdentity]);
   useEffect(()=>{
-    if(!isActive||(!visibleDisplay&&!originalReady&&!(placeholderSrc&&placeholderReady===placeholderSrc))||layerStart.current===null)return;
+    if(!isActive||(!visibleDisplay&&!visibleHd&&!originalReady&&!(placeholderSrc&&placeholderReady===placeholderSrc))||layerStart.current===null)return;
     recordParity(parityProvider(item),'photo-layer-ready',previewSrc===localUrl&&!!localUrl?'local':'unknown',performance.now()-layerStart.current);layerStart.current=null;
-  },[isActive,visibleDisplay,originalReady,previewSrc,localUrl,previewIdentity,placeholderSrc,placeholderReady]);
+  },[isActive,visibleDisplay,visibleHd,originalReady,previewSrc,localUrl,previewIdentity,placeholderSrc,placeholderReady]);
   useEffect(()=>{
     if(isActive&&originalReady&&originalStart.current!==null){recordParity(parityProvider(item),'original-layer-ready','unknown',performance.now()-originalStart.current);originalStart.current=null;}
   },[isActive,originalReady,previewIdentity]);
@@ -488,6 +493,7 @@ export default function ViewerPhotoSurface({
     zoomedRef.current = false;
     setIsZoomed(false);
     setOriginalReady(false);
+    setReadyHdProof(null);
     // Keep the neighboring cached preview decoded and visible. Clearing
     // displayReady here would hide a photo just as the user starts swiping
     // toward it, recreating the black gap we are eliminating.
@@ -622,7 +628,7 @@ export default function ViewerPhotoSurface({
           }}
         />
       )}
-      {isDrime && isActive && !offlineMode && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} imageRef={hdRef} onReady={schedulePaint}/></Suspense>}
+      {isDrime && isActive && !offlineMode && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} imageRef={hdRef} onReady={key=>{setReadyHdProof(key);if(key)schedulePaint();}}/></Suspense>}
       {isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode && (
         <img
           ref={fullImageRef}
@@ -648,9 +654,9 @@ export default function ViewerPhotoSurface({
           onError={() => { setDecodedOriginal(null); setOriginalReady(false); setImageError(true); }}
         />
       )}
-      {isDrime && isActive && !visibleDisplay && !originalReady && !(placeholderSrc&&placeholderReady===placeholderSrc) && !imageError && drimeRemote.status!=='limited' && drimeOriginal.status!=='limited' && <span className="viewerImageError" role="status">Cargando fotografía…</span>}
-      {isActive && !visibleDisplay && !originalReady && (drimeRemote.status==='limited' || drimeOriginal.status==='limited') && <span className="viewerImageError" role="status">Drime está limitando las lecturas. Vuelve a abrir la foto más tarde.</span>}
-      {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original.{displayReady ? ' La vista previa sigue disponible.' : ' Vuelve a abrir la foto para reintentar.'}</span>}
+      {isDrime && isActive && !visibleDisplay && !visibleHd && !originalReady && !(placeholderSrc&&placeholderReady===placeholderSrc) && !imageError && drimeRemote.status!=='limited' && drimeOriginal.status!=='limited' && <span className="viewerImageError" role="status">Cargando fotografía…</span>}
+      {isActive && !visibleDisplay && !visibleHd && !originalReady && (drimeRemote.status==='limited' || drimeOriginal.status==='limited') && <span className="viewerImageError" role="status">Drime está limitando las lecturas. Vuelve a abrir la foto más tarde.</span>}
+      {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original.{displayReady || visibleHd ? ' La vista previa sigue disponible.' : ' Vuelve a abrir la foto para reintentar.'}</span>}
     </div>
   );
 }
