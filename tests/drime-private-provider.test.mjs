@@ -604,3 +604,31 @@ test('Drime transfer timing is sampled, private and cannot change upload outcome
  assert.doesNotMatch(JSON.stringify(records),/private|ETag|https/);
  assert.equal(await observeDrimePart(20,20,64,async timing=>{timing.signed();return receipt;},{clock:()=>now,emit:()=>{throw Error('logger');}}),receipt);
 });
+
+
+test('old Drime cleanup protects catalogued, uncertain, active and fully uploaded sessions',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {isStaleIncompleteDrimeUpload}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/cleanup.ts'),{mode:'strip'})).toString('base64'));
+ const j={stage:'parts',updatedAt:10,spec:{size:20*1024*1024},nextPart:2,session:{kind:'multipart'}};
+ const cutoff=100;
+ assert.equal(isStaleIncompleteDrimeUpload(j,cutoff),true);
+ assert.equal(isStaleIncompleteDrimeUpload({...j,pending:{until:99}},cutoff),true);
+ for(const other of [{updatedAt:101},{pending:{until:101}},{stage:'creating'},{stage:'completing'},{stage:'registering'},{stage:'small_pending'},{stage:'remote_saved'},{stage:'verified'},{stage:'catalogued'},{stage:'aborting'},{stage:'aborted'},{nextPart:5},{session:undefined},{remote:{}},{item:{}},{thumbnail:{}}]){
+  assert.equal(isStaleIncompleteDrimeUpload({...j,...other},cutoff),false,JSON.stringify(other));
+ }
+ const method=main.slice(main.indexOf('  async cleanupStaleDrimeUploads(){'),main.indexOf('  async getMedia(key:'));
+ assert.match(method,/limit:51/);
+ assert.match(method,/candidates.length>DRIME_CLEANUP_LIMIT/);
+ assert.match(method,/this.abortDrimeUpload\(j.spec.id,\{updatedAt:j.updatedAt,cutoff\}\)/);
+ assert.doesNotMatch(method,/\.put\(|\.delete\(|finishDrimeUpload|deleteCatalogEntry/);
+ const abort=main.slice(main.indexOf('  async abortDrimeUpload('),main.indexOf('  async cleanupStaleDrimeUploads(){'));
+ assert.match(abort,/j.updatedAt!==guard.updatedAt\|\|!isStaleIncompleteDrimeUpload/);
+ assert.ok(abort.indexOf('await service.abortMultipart')<abort.indexOf('reserved-j.spec.size'));
+ const route=main.slice(main.indexOf("if(url.pathname==='/api/storage/drime/cleanup'"),main.indexOf('// Authenticated above. Drime owns'));
+ assert.ok(main.indexOf("if(url.pathname==='/api/storage/drime/cleanup'")>main.indexOf('if (!authenticated) {'));
+ assert.match(route,/request.headers.get\('origin'\)!==url.origin/);
+ assert.match(route,/confirm!=='cancel-stale-incomplete'/);
+ const ui=read('src/features/drime/DrimePendingDiagnostics.tsx');
+ assert.match(ui,/onClick=\{\(\)=>void cleanup\(\)\}/);
+ assert.doesNotMatch(ui,/useEffect|setInterval/);
+});

@@ -13,6 +13,7 @@ import {videoSourceProof} from '../src/services/video-source-identity';
 import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
+import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload } from '../integrations/drime/cleanup';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
@@ -1362,13 +1363,16 @@ export class GoogleAccountStore extends DurableObject<Env> {
     }catch{return {error:'drime_upload_reconciliation_required'};}
   }
 
-  async abortDrimeUpload(id:string):Promise<{aborted:boolean}>{
+  async abortDrimeUpload(id:string,guard?:{updatedAt:number;cutoff:number}):Promise<{aborted:boolean}>{
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||!service||!/^[a-f0-9-]{36}$/i.test(id))return {aborted:false};
     const key=DRIME_UPLOAD_PREFIX+id;
     const claim=await this.ctx.storage.transaction(async tx=>{
       const j=await tx.get<DrimeUploadJournal>(key);
-      if(!j||!['small','parts'].includes(j.stage)||j.pending)return null;
+      if(!j)return null;
+      if(guard){
+        if(j.updatedAt!==guard.updatedAt||!isStaleIncompleteDrimeUpload(j,guard.cutoff))return null;
+      }else if(!['small','parts'].includes(j.stage)||j.pending)return null;
       const next:DrimeUploadJournal={...j,stage:'aborting',updatedAt:Date.now()};
       await tx.put(key,next);return next;
     });
@@ -1379,11 +1383,26 @@ export class GoogleAccountStore extends DurableObject<Env> {
         const j=await tx.get<DrimeUploadJournal>(key);
         const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
         if(j?.stage!=='aborting'||reserved<j.spec.size)return {aborted:false};
-        await tx.put(key,{...j,stage:'aborted',updatedAt:Date.now()});
+        await tx.put(key,{...j,stage:'aborted',pending:undefined,updatedAt:Date.now()});
         await tx.put(DRIME_RESERVATION_KEY,reserved-j.spec.size);
         return {aborted:true};
       });
     }catch{return {aborted:false};}
+  }
+
+  /** Explicit owner action only; no scheduled cleanup or catalog deletion. */
+  async cleanupStaleDrimeUploads(){
+    const cutoff=Date.now()-DRIME_CLEANUP_AGE_MS;
+    const journals=await this.ctx.storage.list<DrimeUploadJournal>({prefix:DRIME_UPLOAD_PREFIX,limit:51});
+    if(journals.size>50)return {cancelled:0,releasedBytes:0,requiresReview:true};
+    const candidates=Array.from(journals.values()).filter(j=>isStaleIncompleteDrimeUpload(j,cutoff));
+    if(candidates.length>DRIME_CLEANUP_LIMIT)return {cancelled:0,releasedBytes:0,requiresReview:true};
+    let cancelled=0,releasedBytes=0;
+    for(const j of candidates){
+      const result=await this.abortDrimeUpload(j.spec.id,{updatedAt:j.updatedAt,cutoff});
+      if(result.aborted){cancelled++;releasedBytes+=j.spec.size;}
+    }
+    return {cancelled,releasedBytes,requiresReview:cancelled!==candidates.length};
   }
 
   async getMedia(key: string): Promise<MediaRecord | null> {
@@ -2339,6 +2358,16 @@ export default {
         return new Response(null,{status:403});
       }
       return googleStore(env).fetch(request);
+    }
+
+    // Explicit authenticated cleanup; never reached by a profile refresh.
+    if(url.pathname==='/api/storage/drime/cleanup'&&request.method==='POST'){
+      const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
+      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
+      const body=await request.json().catch(()=>null) as {confirm?:string}|null;
+      if(body?.confirm!=='cancel-stale-incomplete')return json({error:'confirmation_required'},{status:400,headers});
+      try{return json(await googleStore(env).cleanupStaleDrimeUploads(),{headers});}
+      catch{return json({error:'drime_cleanup_unconfirmed'},{status:503,headers});}
     }
 
     // Authenticated above. Drime owns the diagnostic response and privacy projection.

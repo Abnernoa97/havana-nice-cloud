@@ -24,6 +24,22 @@ function validSummary(value:unknown):value is Summary{
 export default function DrimePendingDiagnostics(){
   const busy=useRef(false);
   const [diagnostic,setDiagnostic]=useState<Summary|'running'|'failure'|null>(null);
+  const [cleanupResult,setCleanupResult]=useState<string|null>(null);
+  const cleanup=async()=>{
+    if(busy.current)return;
+    busy.current=true;
+    setDiagnostic('running');
+    setCleanupResult(null);
+    try{
+      const response=await fetch('/api/storage/drime/cleanup',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify({confirm:'cancel-stale-incomplete'})});
+      if(!response.ok)throw Error('cleanup');
+      const result=await response.json() as {cancelled:number;releasedBytes:number;requiresReview:boolean};
+      if(!Number.isSafeInteger(result.cancelled)||result.cancelled<0||result.cancelled>6||!Number.isSafeInteger(result.releasedBytes)||result.releasedBytes<0||typeof result.requiresReview!=='boolean')throw Error('cleanup');
+      setCleanupResult(result.cancelled+' sesiones canceladas · '+formatStorage(result.releasedBytes)+' liberados. '+(result.requiresReview?'Hay sesiones que requieren revisión. ':'')+'Consulta nuevamente para verificar la reserva.');
+      setDiagnostic(null);
+    }catch{setCleanupResult('No se pudo confirmar la limpieza. Revisa las sesiones antes de volver a intentarlo.');setDiagnostic(null);}
+    finally{busy.current=false;}
+  };
   const inspectPending=async()=>{
     if(busy.current)return;
     busy.current=true;
@@ -41,6 +57,8 @@ export default function DrimePendingDiagnostics(){
     <button type="button" className="galaxyAccountRenewAccess" disabled={diagnostic==='running'} onClick={()=>void inspectPending()}>
       {diagnostic==='running'?'REVISANDO…':'REVISAR SUBIDAS PENDIENTES'}
     </button>
+    {cleanupResult&&<small role="status">{cleanupResult}</small>}
+    {diagnostic&&typeof diagnostic==='object'&&!diagnostic.hasMore&&diagnostic.pendingCount>0&&diagnostic.pendingCount<=6&&<button type="button" className="galaxyAccountRenewAccess" onClick={()=>void cleanup()}>CANCELAR SUBIDAS INCOMPLETAS ANTIGUAS</button>}
     {diagnostic==='failure'&&<small>No se pudo consultar el diagnóstico.</small>}
     {diagnostic&&typeof diagnostic==='object'&&<div role="status"><small>
       {diagnostic.pendingCount} pendientes de {diagnostic.pageCount} sesiones revisadas{diagnostic.hasMore?' (primera página)':''}. Reserva global: {formatStorage(diagnostic.reservedBytes)}. Datos confirmados pendientes: {formatStorage(diagnostic.confirmedBytes)} de {formatStorage(diagnostic.pendingBytes)}. Listas para revisar finalización: {diagnostic.fullyAcknowledged}.
