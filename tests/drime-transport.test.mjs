@@ -412,3 +412,36 @@ test('legacy provider completion receipts can omit size; reject explicit mismatc
  const b=mock([{key,uploadId:'u1',acl:'private'},{parts}]);const ss=await b.transport.begin({name:'movie.mp4',size:PART_BYTES+64,mime:'video/mp4'});await assert.rejects(b.transport.uploadedParts(ss),/invalid_uploaded_part/);
  }
 });
+
+test('batch signing preserves explicit part identities even with reversed provider ordering',async()=>{
+ const parts=Array.from({length:8},(_,i)=>i+1);
+ const response=parts.slice().reverse().map(partNumber=>({partNumber,url:url+'&partNumber='+partNumber}));
+ const {transport,calls}=mock([{key,uploadId:'u1',acl:'private'},{urls:response}]);
+ const s=await transport.begin({...file,size:8*PART_BYTES});
+ const signed=await transport.signParts(s,parts);
+ assert.deepEqual(signed,response);
+ assert.equal(calls.length,2);
+ assert.match(calls[1].url,/batch-sign-part-urls$/);
+ assert.deepEqual(calls[1].body.partNumbers,parts);
+ assert.equal(new Set(signed.map(x=>x.partNumber)).size,8);
+});
+
+test('batch signing rejects invalid requests locally and malformed provider replies without retry',async()=>{
+ const {transport,calls}=mock([{key,uploadId:'u1',acl:'private'}]);
+ const s=await transport.begin({...file,size:10*PART_BYTES});
+ for(const parts of [[],[0],[1,1],[11],[1.5],Array.from({length:9},(_,i)=>i+1)]){
+  await assert.rejects(transport.signParts(s,parts),/invalid_part_numbers/);
+ }
+ assert.equal(calls.length,1);
+ for(const urls of [
+  [{partNumber:1,url}],
+  [{partNumber:1,url},{partNumber:1,url}],
+  [{partNumber:1,url},{partNumber:3,url}],
+  [{partNumber:1,url},{partNumber:2,url:'https://evil.example/?X-Amz-Signature=synthetic'}]
+ ]){
+  const candidate=mock([{key,uploadId:'u1',acl:'private'},{urls}]);
+  const session=await candidate.transport.begin(file);
+  await assert.rejects(candidate.transport.signParts(session,[1,2]),/invalid_signed_parts|unexpected_part|invalid_signed_url/);
+  assert.equal(candidate.calls.length,2);
+ }
+});
