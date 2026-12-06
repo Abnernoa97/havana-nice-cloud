@@ -78,6 +78,7 @@ const ProfileOverview = lazy(() => import('./ProfileOverview'));
 
 import useInstallHelp from '../features/profile/useInstallHelp';
 import useOnlineSessionVerification from '../features/profile/useOnlineSessionVerification';
+import { clearDrimeSessionThumbnails } from '../services/drime-thumbnail-memory';
 import { runLogin } from '../features/profile/runLogin';
 import PrivateAccessGate from '../features/profile/PrivateAccessGate';
 import { thumbnailReadPermission, type AuthStatus, type GoogleStatus } from '../services/auth-types';
@@ -183,6 +184,7 @@ export default function App() {
     privateDataReadVersionRef.current += 1;
     liveCatalogRef.current = null; catalogProofRef.current = null;
     setOnlineCatalogVerified(null);
+    clearDrimeSessionThumbnails();
     clearThumbnailManifest();
     if (status) setAuth(status);
     else setAuth(current => current ? { ...current, authenticated: false } : current);
@@ -877,6 +879,7 @@ export default function App() {
       if (!cached || !hasReadableCatalogShape(cached) || !isLatestRead()) return;
       catalogProofRef.current = null;
       setOnlineCatalogVerified(null);
+      clearDrimeSessionThumbnails();
       clearThumbnailManifest();
       setOfflineMode(true);
       setGoogleStatus(cached.google);
@@ -971,6 +974,7 @@ export default function App() {
       // consent. Keep private bytes untouched, but revoke their display gate.
       if (isLatestRead()) {
         setOnlineCatalogVerified(null);
+        clearDrimeSessionThumbnails();
         clearThumbnailManifest();
         liveCatalogRef.current = null; catalogProofRef.current = null;
         setOfflineMode(false);
@@ -1666,6 +1670,7 @@ export default function App() {
 
         liveCatalogRef.current = null; catalogProofRef.current = null;
         setOnlineCatalogVerified(null);
+        clearDrimeSessionThumbnails();
         clearThumbnailManifest();
         setAwaitingOnlineSession(false);
         setAuth(status);
@@ -3632,6 +3637,7 @@ export default function App() {
         if (!status.authenticated) {
           setOfflineConnectionInfo('Sesión no autenticada · recuperación de acceso necesaria');
           setOnlineCatalogVerified(null);
+          clearDrimeSessionThumbnails();
           clearThumbnailManifest();
           setAuth(status);
           setOfflineMode(false);
@@ -3707,6 +3713,7 @@ export default function App() {
         method: 'POST', credentials: 'same-origin',
       });
       if (!response.ok) throw Error('logout_failed');
+      clearDrimeSessionThumbnails();
     } catch {
       setOfflineNote('No se pudo cerrar sesión; comprueba tu conexión.');
       return;
@@ -3735,6 +3742,7 @@ export default function App() {
     setOfflineMode(false);
     liveCatalogRef.current = null; catalogProofRef.current = null;
     setOnlineCatalogVerified(null);
+    clearDrimeSessionThumbnails();
     clearThumbnailManifest();
 
     setAuth((current) => current ? { ...current, authenticated: false } : current);

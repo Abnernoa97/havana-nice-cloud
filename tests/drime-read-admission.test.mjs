@@ -35,3 +35,18 @@ test('verified sidecar memory coalesces, expires and rejects changed identities'
  await m.read({...record,drimeThumbnail:undefined},loadImage,1300);assert.equal(calls,4);
  const limited=await m.read({...record,key:'drime:3'},async()=>new Response(null,{status:429,headers:{'retry-after':'2','x-hn-drime-admission':'local'}}),1300);assert.equal(limited.status,429);assert.equal(limited.headers.get('x-hn-drime-admission'),'local');
 });
+
+test('device memory reuses exact live Drime derivative across gallery and viewer, not across revocation',async()=>{
+ const {drimeThumbnailProof,DrimeSessionThumbnailMemory}=await load('src/services/drime-thumbnail-memory.ts');
+ const item={key:'drime:1',accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'abc',size:100,mimeType:'image/jpeg',uploadedAt:'v1',drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:4,sha256:'a'.repeat(64)}};
+ const proof=drimeThumbnailProof(item,item,null);assert.ok(proof);
+ for(const mode of ['offline','pending'])assert.equal(drimeThumbnailProof(item,item,mode),null);
+ assert.equal(drimeThumbnailProof(item,undefined,null),null);
+ assert.equal(drimeThumbnailProof(item,{...item,trashedAt:'today'},null),null);
+ assert.equal(drimeThumbnailProof(item,{...item,drimeThumbnail:{...item.drimeThumbnail,sha256:'b'.repeat(64)}},null),null);
+ const m=new DrimeSessionThumbnailMemory(8,2,1000);const blob=new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'});
+ const gen=m.generation;m.put(proof,blob,gen,100);assert.equal(m.get(proof,500),blob);
+ assert.equal(m.get(proof,1100),null);
+ m.put(proof,blob,gen,1200);m.clear();m.put(proof,blob,gen,1300);assert.equal(m.get(proof,1301),null);
+ m.put(proof,blob,m.generation,1400);assert.equal(m.get(proof,1500),blob);
+});

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
+import { drimeSessionThumbnailMemory as memory, type DrimeThumbnailProof } from '../services/drime-thumbnail-memory';
 
 type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'};
-type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; deadline:number; readyAt:number; maxBytes:number};
+type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; generation:number};
 const queue:Job[]=[];
 let active=0, nextStart=0, cooldownUntil=0;
 let interval=750, successes=0, lastIncrease=0;
@@ -26,6 +27,7 @@ function schedule() {
   }
   const job=available[0];queue.splice(queue.indexOf(job),1);
   active++;nextStart=now+interval;
+  const scheduledStart=nextStart;
   void (async()=>{
     try{
       const response=await fetch(job.src,{credentials:'same-origin',signal:job.signal,cache:'no-store'});
@@ -55,7 +57,12 @@ function schedule() {
       try {for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>job.maxBytes)break;parts.push(new Uint8Array(value));}}finally{await reader.cancel().catch(()=>{});}
       const blob=new Blob(parts,{type:response.headers.get('content-type')||'image/jpeg'});
       if(job.signal.aborted||!blob.size||size>job.maxBytes||(length>0&&length!==size)){job.finish({url:null,status:'error'});return;}
-      if(job.priority<3){successes++;if(successes>=16&&Date.now()-lastIncrease>=15000){interval=Math.max(500,interval-125);successes=0;lastIncrease=Date.now();}}
+      const cacheResult=response.headers.get('x-hn-drime-memory');
+      if(job.memoryProof&&['HIT','MISS','COALESCED'].includes(cacheResult||''))memory.put(job.memoryProof,blob,job.generation);
+      // Cache hits do not consume the provider pacing slot. Keep the shared server guard for misses.
+      if(cacheResult==='HIT'||cacheResult==='COALESCED'){
+        if(nextStart===scheduledStart)nextStart=Date.now();
+      }else if(job.priority<3){successes++;if(successes>=16&&Date.now()-lastIncrease>=15000){interval=Math.max(500,interval-125);successes=0;lastIncrease=Date.now();}}
       job.finish({url:URL.createObjectURL(blob),status:'ready'});
     }catch{job.finish({url:null,status:job.signal.aborted?'idle':'error'});}
     finally{active--;schedule();}
@@ -63,23 +70,28 @@ function schedule() {
   schedule();
 }
 
-/** One bounded in-memory queue per web view. No extra cache or persistence.
+/** One bounded in-memory queue per web view; verified derivatives may be reused in session memory.
  * Callers use the existing authorized offline receipt before requesting a derivative.
  */
-export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, priority:number, proof:string, maxBytes=1024*1024):Result {
+export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, priority:number, proof:string, maxBytes=1024*1024, memoryProof:DrimeThumbnailProof|null=null):Result {
   const [result,setResult]=useState<Result&{identity:string}>({identity:'',url:null,status:'idle'});
-  const identity=enabled&&src?JSON.stringify([src,proof]):'';
+  const memoryKey=memoryProof?.key||'';
+  const memorySize=memoryProof?.size||0;
+  const identity=enabled&&src?JSON.stringify([src,proof,memoryKey]):'';
   useEffect(()=>{
     if(!identity||!src)return;
     const controller=new AbortController();
     let objectUrl:string|null=null;
+    const authorized=memoryKey?{key:memoryKey,size:memorySize}:null;
+    const cached=authorized?memory.get(authorized):null;
+    if(cached){objectUrl=URL.createObjectURL(cached);setResult({identity,url:objectUrl,status:'ready'});return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};}
     setResult({identity,url:null,status:'loading'});
-    const job:Job={src,priority,signal:controller.signal,attempts:0,maxBytes,readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
+    const job:Job={src,priority,signal:controller.signal,attempts:0,maxBytes,memoryProof:authorized,generation:memory.generation,readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
       if(controller.signal.aborted){if(value.url)URL.revokeObjectURL(value.url);return;}
       objectUrl=value.url;setResult({...value,identity});
     }};
     queue.push(job);schedule();
     return ()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);schedule();};
-  },[identity,src,priority,maxBytes]);
+  },[identity,src,priority,maxBytes,memoryKey,memorySize]);
   return identity&&result.identity===identity?result:{url:null,status:identity?'loading':'idle'};
 }

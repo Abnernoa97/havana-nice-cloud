@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
+import { drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
@@ -35,7 +36,7 @@ export default function GalleryThumbnail({
     if(!isDrime)return;
     const node=imageRef.current;
     if(!node||typeof IntersectionObserver==='undefined'){setNearby(true);return;}
-    const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){setNearby(true);observer.disconnect();}},{rootMargin:'150px'});
+    const observer=new IntersectionObserver(entries=>setNearby(entries.some(e=>e.isIntersecting)),{rootMargin:'0px'});
     observer.observe(node);return()=>observer.disconnect();
   },[isDrime]);
   const [localResult, setLocalResult] = useState<{ identity: string; url: string | null } | null>(null);
@@ -123,7 +124,7 @@ export default function GalleryThumbnail({
   const candidateSrc = localMode === 'pending' ? undefined
     : !canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc;
-  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && nearby && localMode !== 'pending' && localMode !== 'offline' && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity);
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (nearby || ready) && localMode !== 'pending' && localMode !== 'offline' && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, drimeThumbnailProof(item,authenticatedItem,localMode));
   const src = isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc;
 
   const handleError = () => {

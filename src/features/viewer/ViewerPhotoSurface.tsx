@@ -1,5 +1,6 @@
 import { MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
 import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
+import { drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
@@ -136,7 +137,7 @@ export default function ViewerPhotoSurface({
   const candidatePreviewSrc = localMode === 'pending' ? undefined
     : !canReadLocal ? (isActive ? displayUrl : undefined)
       : localUrl === undefined ? undefined : localUrl || (isActive ? displayUrl : undefined);
-  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && isActive && !offlineMode && localMode !== 'pending' && localMode !== 'offline' && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), 2, previewIdentity);
+  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && isActive && !offlineMode && localMode !== 'pending' && localMode !== 'offline' && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), 2, previewIdentity, 1024*1024, drimeThumbnailProof(item,authenticatedItem,localMode));
   const originalUrl = `/api/media/${encodeURIComponent(item.key)}/content`;
   const queueOriginal = isDrime && item.size > 0 && item.size <= 64*1024*1024;
   const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode, 3, previewIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
