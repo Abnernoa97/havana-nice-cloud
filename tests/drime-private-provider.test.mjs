@@ -559,19 +559,29 @@ test('Drime internal diagnostic pages at most fifty rows without contacting prov
 });
 
 
-test('Drime pending diagnostics are explicit authenticated read-only and return no journal identity',()=>{
+test('Drime pending diagnostics have isolated ownership and return aggregate data only',async()=>{
  const start=main.indexOf("if (url.pathname === '/api/storage/drime/diagnostics'");
  const end=main.indexOf("// Existing private session;",start);
  assert.ok(start>main.indexOf('if (!authenticated) {')&&end>start);
  const route=main.slice(start,end);
  assert.match(route,/request.method === 'POST'/);
- assert.match(route,/request.headers.get\('origin'\)!==url.origin/);
- assert.match(route,/await googleStore\(env\).inspectDrimeUploads\(\)/);
- assert.match(route,/hasMore:page.nextCursor!==null/);
- assert.doesNotMatch(route,/\.put\(|\.delete\(|\.transaction\(|abortDrimeUpload|finishDrimeUpload|DRIME_STORAGE\./);
- assert.doesNotMatch(route,/json\(page|nextCursor:|rows:page.rows/);
- const row=read('src/features/drime/DrimeAccountRow.tsx');
- assert.equal((row.match(/fetch\('\/api\/storage\/drime\/diagnostics'/g)||[]).length,1);
- assert.match(row,/onClick=\{\(\)=>void inspectPending\(\)\}/);
- assert.doesNotMatch(row.slice(row.indexOf('useEffect(() =>'),row.indexOf('return (\n    <article')),/inspectPending\(|\/diagnostics/);
+ assert.match(route,/handleDrimeDiagnostics\(request,url.origin,\(\)=>googleStore\(env\).inspectDrimeUploads\(\)\)/);
+ const source=read('integrations/drime/diagnostics.ts');
+ assert.doesNotMatch(source,/\.put\(|\.delete\(|\.transaction\(|abortDrimeUpload|finishDrimeUpload|DRIME_STORAGE|fetch\(/);
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {handleDrimeDiagnostics}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+ const origin='https://example.invalid',url=origin+'/api/storage/drime/diagnostics';
+ let calls=0;
+ const readPage=async()=>{calls++;return {pageCount:2,nextCursor:'private-id',reservedBytes:100,rows:[{stage:'parts',size:100,confirmedBytes:50},{stage:'catalogued',size:200,confirmedBytes:200}],stages:{parts:1,catalogued:1},localChecks:[]};};
+ const invalid=await handleDrimeDiagnostics(new Request(url,{method:'POST',headers:{origin:'https://wrong.invalid'}}),origin,readPage);
+ assert.equal(invalid.status,403);assert.equal(calls,0);
+ const result=await handleDrimeDiagnostics(new Request(url,{method:'POST',headers:{origin}}),origin,readPage);
+ assert.equal(calls,1);assert.equal(result.status,200);assert.equal(result.headers.get('cache-control'),'private, no-store');
+ assert.deepEqual(await result.json(),{pageCount:2,hasMore:true,reservedBytes:100,pendingCount:1,pendingBytes:100,confirmedBytes:50,stages:{parts:1,catalogued:1},fullyAcknowledged:0});
+ const row=read('src/features/drime/DrimeAccountRow.tsx'),component=read('src/features/drime/DrimePendingDiagnostics.tsx');
+ assert.match(row,/<DrimePendingDiagnostics \/>/);
+ assert.doesNotMatch(row,/\/diagnostics|inspectPending/);
+ assert.equal((component.match(/fetch\('\/api\/storage\/drime\/diagnostics'/g)||[]).length,1);
+ assert.match(component,/onClick=\{\(\)=>void inspectPending\(\)\}/);
+ assert.doesNotMatch(component,/useEffect|setInterval|localStorage|sessionStorage/);
 });

@@ -13,6 +13,7 @@ import {videoSourceProof} from '../src/services/video-source-identity';
 import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
+import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
@@ -2340,18 +2341,9 @@ export default {
       return googleStore(env).fetch(request);
     }
 
-    // Explicit private diagnostic: bounded first page, no IDs, no writes or remote calls.
+    // Authenticated above. Drime owns the diagnostic response and privacy projection.
     if (url.pathname === '/api/storage/drime/diagnostics' && request.method === 'POST') {
-      const headers = {'cache-control':'private, no-store','x-content-type-options':'nosniff'};
-      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
-      try{
-        const page=await googleStore(env).inspectDrimeUploads();
-        const pending=page.rows.filter(row=>row.stage!=='catalogued'&&row.stage!=='aborted');
-        return json({pageCount:page.pageCount,hasMore:page.nextCursor!==null,reservedBytes:page.reservedBytes,
-          pendingCount:pending.length,pendingBytes:pending.reduce((sum,row)=>sum+row.size,0),
-          confirmedBytes:pending.reduce((sum,row)=>sum+row.confirmedBytes,0),
-          stages:page.stages,fullyAcknowledged:page.localChecks.filter(row=>row.valid).length},{headers});
-      }catch{return json({error:'drime_diagnostic_unavailable'},{status:503,headers});}
+      return handleDrimeDiagnostics(request,url.origin,()=>googleStore(env).inspectDrimeUploads());
     }
 
     // Existing private session; no Google catalog read, token exposure or polling.
