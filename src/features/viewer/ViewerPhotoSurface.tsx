@@ -1,5 +1,5 @@
 import { MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
-import { useDrimeRemoteImage } from '../drime/read-image-queue';
+import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';

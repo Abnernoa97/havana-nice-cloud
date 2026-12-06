@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useDrimeRemoteImage } from '../drime/read-image-queue';
+import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
