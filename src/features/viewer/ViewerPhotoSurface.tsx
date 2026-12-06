@@ -25,6 +25,7 @@ export default function ViewerPhotoSurface({
   onZoomChange: (value: number) => void;
   setControlsVisible: (value: boolean | ((previous: boolean) => boolean)) => void;
 }) {
+  const isDrime = item.storageProvider === 'drime' || item.accountId === 'drime:primary';
   const [originalReady, setOriginalReady] = useState(false);
   const [displayReady, setDisplayReady] = useState(false);
   const [displayFailed, setDisplayFailed] = useState(false);
@@ -140,7 +141,20 @@ export default function ViewerPhotoSurface({
   const placeholderSrc = !prepareLocal || localMode === 'pending' ? undefined
     : canReadLocal && localThumbnail?.identity === previewIdentity && localThumbnail.url
       ? localThumbnail.url
-      : isActive && displayFailed ? `/api/media/${encodeURIComponent(item.key)}/thumbnail` : undefined;
+      : !isDrime && isActive && displayFailed ? `/api/media/${encodeURIComponent(item.key)}/thumbnail` : undefined;
+
+  // Drime preview and thumbnail reference the same verified derivative.
+  // If that derivative fails, repeating it cannot guarantee a usable photo.
+  // Recover only the explicitly opened photo, once, through the existing
+  // authenticated original endpoint. No grid/neighbor full-file prefetch.
+  useEffect(() => {
+    if (!isDrime || !isActive || !displayFailed || offlineMode ||
+        localMode === 'pending' || localMode === 'offline' || navigator.onLine === false ||
+        originalRequestedRef.current) return;
+    originalRequestedRef.current = true;
+    recordCloudActivity('galleryOriginalOnDemand');
+    setLoadOriginal(true);
+  }, [isDrime, isActive, displayFailed, offlineMode, localMode, previewIdentity]);
   // A neighboring preview may decode before it becomes active. Count a
   // successful local view when the user actually sees it, not when preload
   // happens silently. Count at most once per active visit.
@@ -531,12 +545,13 @@ export default function ViewerPhotoSurface({
               recordCloudActivity('galleryLocalPreviewFallback');
               setLocalPreview({ identity: previewIdentity, url: null });
             } else {
+              setDisplayReady(false);
               setDisplayFailed(true);
             }
           }}
         />
       )}
-      {isActive && loadOriginal && (
+      {isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode && (
         <img
           ref={fullImageRef}
           className={`viewerImage viewerImageFull ${originalReady ? 'is-ready' : ''}`}
@@ -560,7 +575,7 @@ export default function ViewerPhotoSurface({
           onError={() => { setOriginalReady(false); setImageError(true); }}
         />
       )}
-      {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original. La vista previa sigue disponible.</span>}
+      {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original.{displayReady ? ' La vista previa sigue disponible.' : ' Vuelve a abrir la foto para reintentar.'}</span>}
     </div>
   );
 }

@@ -38,6 +38,7 @@ let syntheticAudioFolderName=audioFolder.name;
 let syntheticAudioCoverKey=null;
 let syntheticAudioFolderDeleted=false;
 const items=[
+ {key:'qa-drime-photo',remoteId:'900001',accountId:'drime:primary',accountEmail:'Drime Cloud',storageProvider:'drime',name:'QA-DRIME-RECOVERY.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
  {key:'qa-photo',remoteId:'qa-photo-id',accountId:account.id,accountEmail:account.email,name:'QA-SAMPLE-PHOTO.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
  {key:'qa-video',remoteId:'qa-video-id',accountId:account.id,accountEmail:account.email,name:'QA-SAMPLE-VIDEO.mp4',size:2048,mimeType:'video/mp4',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
 ];
@@ -162,6 +163,15 @@ const harness=String.raw`(function(){
      document.querySelector('button[aria-label="Cancelar selección"]').click();
      await waitUntil(()=>!document.querySelector('.gallerySelectionHeader'),'selection canceled');
      check('Selection cancel returns normal gallery',document.querySelectorAll('[data-media-key].selected').length===0);
+     const drimeTile=await waitFor('[data-media-key="qa-drime-photo"] .mediaOpenButton');
+     await waitUntil(()=>performance.getEntriesByType('resource').some(x=>x.name.includes('/api/media/qa-drime-photo/thumbnail')), 'Drime grid attempted derivative');
+     check('Failed Drime thumbnail never opens original in grid',!performance.getEntriesByType('resource').some(x=>x.name.includes('/api/media/qa-drime-photo/content')));
+     drimeTile.click();
+     await waitFor('.mediaCarousel');
+     await waitUntil(()=>Boolean(document.querySelector('.viewerImageFull.is-ready')), 'active Drime photo recovers original after failed preview');
+     check('Drime original recovered in active viewer',document.querySelector('.viewerImageFull.is-ready')?.getAttribute('src')==='/api/media/qa-drime-photo/content');
+     document.querySelector('button[aria-label="Volver"]').click();
+     await waitUntil(()=>!document.querySelector('.mediaCarousel'),'Drime viewer returns to album');
      const photoViewerStarted=performance.now();
      document.querySelector('button[aria-label="Abrir foto QA-SAMPLE-PHOTO.jpg"]').click();
      await waitFor('.mediaCarousel');
@@ -460,6 +470,9 @@ const server=createServer((req,res)=>{
   if(path==='/api/bootstrap'){
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store','etag':'"hn-catalog-synthetic-browser-2026"'});
     res.end(JSON.stringify(catalog));return;
+  }
+  if(/^\/api\/media\/qa-drime-photo\/(thumbnail|preview)$/.test(path)){
+    res.writeHead(502,{'content-type':'application/json','cache-control':'no-store'});res.end('{"error":"synthetic_derivative_failure"}');return;
   }
   if(/^\/api\/media\/[^/]+\/(thumbnail|preview|content)$/.test(path)){
     res.writeHead(200,{'content-type':'image/svg+xml','cache-control':'no-store'});

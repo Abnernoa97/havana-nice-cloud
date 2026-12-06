@@ -5,6 +5,9 @@ import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
 
 const VIDEO_THUMBNAIL_RETRY_DELAYS = [2500, 6000, 12000, 25000, 45000, 90000];
+// Drime originals must never fan out from failed grid thumbnails. Keep a
+// short, staggered recovery budget for both image and video derivatives.
+const DRIME_THUMBNAIL_RETRY_DELAYS = [3500, 12000];
 
 /** Every album cover and gallery tile goes through this one component.
  * Online local thumbnails require a server-confirmed catalog record.
@@ -23,16 +26,13 @@ export default function GalleryThumbnail({
   priority?: boolean;
 }) {
   const isVideo = item.mimeType.startsWith('video/');
+  const isDrime = item.storageProvider === 'drime' || item.accountId === 'drime:primary';
   const [attempt, setAttempt] = useState(0);
   const [ready, setReady] = useState(false);
   const [useOriginal, setUseOriginal] = useState(false);
   const retryTimerRef = useRef<number | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const [localResult, setLocalResult] = useState<{ identity: string; url: string | null } | null>(null);
-
-  useEffect(() => () => {
-    if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
-  }, []);
 
   const identity = [
     item.key, item.accountId, item.mimeType,
@@ -45,6 +45,15 @@ export default function GalleryThumbnail({
     authenticatedItem?.trashedAt || '',
     item.trashedAt || '',
   ].join('|');
+  useEffect(() => {
+    setAttempt(0);
+    setReady(false);
+    setUseOriginal(false);
+    return () => {
+      if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    };
+  }, [identity]);
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
     item, localMode, authenticatedItem, identity, rejectVideo: true,
   });
@@ -121,7 +130,9 @@ export default function GalleryThumbnail({
       return;
     }
 
-    if (!isVideo) {
+    if (localMode === 'pending' || localMode === 'offline' || navigator.onLine === false) return;
+
+    if (!isVideo && !isDrime) {
       if (!useOriginal) {
         recordDiagnosticAction('photoOriginalFallback');
         setUseOriginal(true);
@@ -129,16 +140,19 @@ export default function GalleryThumbnail({
       return;
     }
 
-    if (attempt >= VIDEO_THUMBNAIL_RETRY_DELAYS.length || retryTimerRef.current !== null) return;
+    const delays = isDrime ? DRIME_THUMBNAIL_RETRY_DELAYS : VIDEO_THUMBNAIL_RETRY_DELAYS;
+    if (attempt >= delays.length || retryTimerRef.current !== null) return;
 
-    const seed = item.key.charCodeAt(item.key.length - 1) || 0;
-    const jitter = (seed % 5) * 240;
-    const delay = VIDEO_THUMBNAIL_RETRY_DELAYS[attempt] + jitter;
+    const seed = Array.from(item.key).reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    const jitter = isDrime ? (seed % 17) * 150 : ((item.key.charCodeAt(item.key.length - 1) || 0) % 5) * 240;
+    const delay = delays[attempt] + jitter;
 
-    recordDiagnosticAction('videoThumbnailRetry');
+    if (isVideo) recordDiagnosticAction('videoThumbnailRetry');
     retryTimerRef.current = window.setTimeout(() => {
       retryTimerRef.current = null;
-      setAttempt((current) => current + 1);
+      if (navigator.onLine !== false && imageRef.current?.isConnected) {
+        setAttempt((current) => current + 1);
+      }
     }, delay);
   };
 
@@ -154,6 +168,8 @@ export default function GalleryThumbnail({
       decoding="async"
       draggable={false}
       onLoad={() => {
+        if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
         setReady(true);
         if (src?.startsWith('blob:')) recordCloudActivity('galleryLocalThumbnailHit');
       }}
