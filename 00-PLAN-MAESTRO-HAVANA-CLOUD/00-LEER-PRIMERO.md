@@ -1,3 +1,7 @@
+## PRIORIDAD OPERATIVA · 6 diciembre 2026 — Plan Maestro 71
+
+[**DRIME — paridad con Google Drive (40 puntos)**](71-PLAN-MAESTRO-PARIDAD-DRIME-GOOGLE-DRIVE-40.md). Base productiva verificada Worker 1115 y Drime 35; comenzar por A (referencia y métricas) y B (visor sin negro), 0/40 certificados. Google Drive es patrón funcional; conservar contratos 69–70 y protocolo de publicación controlada. Este registro es documental; no promueve código. Para retomar, abrir el PUNTO DE REANUDACIÓN del plan 71 antes de modificar cualquier módulo de visualización Drime. Los cortes históricos debajo no describen el estado de producción del 6 de diciembre.
+
 <!-- CORTE DE CONCILIACION 2026-11-05 -->
 > **CORTE ACTUAL VERIFICADO · 5 de noviembre de 2026 · NO MODIFICA LA APLICACIÓN.** Esta nota prevalece sobre los estados históricos que figuran debajo. El código productivo continúa en **Cloudflare Worker 638**, rollback **623**; los cambios de esta conciliación son exclusivamente documentación de GitHub.
 
