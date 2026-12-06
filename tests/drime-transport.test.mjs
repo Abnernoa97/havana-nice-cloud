@@ -445,3 +445,27 @@ test('batch signing rejects invalid requests locally and malformed provider repl
   assert.equal(candidate.calls.length,2);
  }
 });
+
+test('private batch scope validates each signed URL independently before any PUT',async()=>{
+ const {createHash}=await import('node:crypto');
+ const host='https://account.r2.cloudflarestorage.com',bucket='bucket',uploadId='own-session';
+ const scope=createHash('sha256').update(host+'/'+bucket).digest('hex');
+ const signature='a'.repeat(64);
+ const partUrl=(n,b=bucket,k=key,id=uploadId)=>host+'/'+b+'/'+k+'?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature='+signature+'&uploadId='+id+'&partNumber='+n;
+ const validate=async urls=>{
+  const {transport,calls}=mock([{key,uploadId,acl:'private'},{urls}]);
+  const session=await transport.begin({...file,size:3*PART_BYTES});
+  const signed=await transport.signParts(session,[1,2,3]);
+  const checks=await Promise.all(signed.map(p=>transport.r2PartScope(session,p)));
+  assert.equal(calls.length,2);
+  assert.ok(calls.every(c=>c.method!=='PUT'));
+  return checks.every(x=>x===scope);
+ };
+ const good=[3,2,1].map(partNumber=>({partNumber,url:partUrl(partNumber)}));
+ assert.equal(await validate(good),true);
+ const replace=url=>good.map(p=>p.partNumber===2?{...p,url}:p);
+ assert.equal(await validate(replace(partUrl(2,'other-bucket'))),false);
+ for(const bad of [partUrl(1),partUrl(2,bucket,key,'other-session'),partUrl(2)+'&partNumber=2',partUrl(2)+'&x-amz-acl=public-read',partUrl(2,bucket,key.replaceAll('1e4cbca8','2e4cbca8'))]){
+  await assert.rejects(validate(replace(bad)),/invalid_r2_scope/);
+ }
+});
