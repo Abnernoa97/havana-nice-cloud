@@ -1,16 +1,23 @@
 import { useRef,useState } from 'react';
 import { formatStorage } from '../../services/media-utilities';
 
+type PendingStage={stage:string;count:number;bytes:number;confirmedBytes:number;olderThan24h:number};
+const stageLabels:Record<string,string>={
+  creating:'Creación sin confirmar',small:'Por enviar',small_pending:'Envío pequeño sin confirmar',
+  parts:'Fragmentos pendientes',completing:'Cierre sin confirmar',bytes_complete:'Datos completos',
+  registering:'Registro sin confirmar',remote_saved:'Archivo remoto guardado',verified:'Verificado',
+  aborting:'Cancelación sin confirmar',
+};
 type Summary={
   pageCount:number;hasMore:boolean;reservedBytes:number;pendingCount:number;
-  pendingBytes:number;confirmedBytes:number;fullyAcknowledged:number;
+  pendingBytes:number;confirmedBytes:number;fullyAcknowledged:number;pendingStages:PendingStage[];
 };
 function validSummary(value:unknown):value is Summary{
   if(!value||typeof value!=='object')return false;
   const s=value as Summary;
   return [s.pageCount,s.reservedBytes,s.pendingCount,s.pendingBytes,s.confirmedBytes,s.fullyAcknowledged]
     .every(n=>Number.isSafeInteger(n)&&n>=0)&&typeof s.hasMore==='boolean'&&
-    s.pageCount<=50&&s.pendingCount<=s.pageCount&&s.confirmedBytes<=s.pendingBytes&&s.fullyAcknowledged<=s.pendingCount;
+    s.pageCount<=50&&s.pendingCount<=s.pageCount&&s.confirmedBytes<=s.pendingBytes&&s.fullyAcknowledged<=s.pendingCount&&Array.isArray(s.pendingStages)&&s.pendingStages.every(g=>g&&typeof g.stage==='string'&&[g.count,g.bytes,g.confirmedBytes,g.olderThan24h].every(n=>Number.isSafeInteger(n)&&n>=0)&&g.confirmedBytes<=g.bytes&&g.olderThan24h<=g.count)&&s.pendingStages.reduce((n,g)=>n+g.count,0)===s.pendingCount;
 }
 
 /** Manually requested diagnostics. Does not own account quota or upload state. */
@@ -35,8 +42,8 @@ export default function DrimePendingDiagnostics(){
       {diagnostic==='running'?'REVISANDO…':'REVISAR SUBIDAS PENDIENTES'}
     </button>
     {diagnostic==='failure'&&<small>No se pudo consultar el diagnóstico.</small>}
-    {diagnostic&&typeof diagnostic==='object'&&<small role="status">
+    {diagnostic&&typeof diagnostic==='object'&&<div role="status"><small>
       {diagnostic.pendingCount} pendientes de {diagnostic.pageCount} sesiones revisadas{diagnostic.hasMore?' (primera página)':''}. Reserva global: {formatStorage(diagnostic.reservedBytes)}. Datos confirmados pendientes: {formatStorage(diagnostic.confirmedBytes)} de {formatStorage(diagnostic.pendingBytes)}. Listas para revisar finalización: {diagnostic.fullyAcknowledged}.
-    </small>}
+    </small>{diagnostic.pendingStages.map(g=><small key={g.stage} style={{display:'block'}}>{stageLabels[g.stage]??'Estado pendiente'}: {g.count} · {formatStorage(g.confirmedBytes)} / {formatStorage(g.bytes)} · {g.olderThan24h} con más de 24 h.</small>)}</div>}
   </>;
 }

@@ -27,6 +27,12 @@ export async function handleDrimeDiagnostics(request:Request,origin:string,readP
       pendingBytes:pending.reduce((sum,row)=>sum+row.size,0),
       confirmedBytes:pending.reduce((sum,row)=>sum+row.confirmedBytes,0),
       stages:page.stages,
+      pendingStages:Object.entries(pending.reduce<Record<string,{count:number;bytes:number;confirmedBytes:number;olderThan24h:number}>>((groups,row)=>{
+        const g=groups[row.stage]??(groups[row.stage]={count:0,bytes:0,confirmedBytes:0,olderThan24h:0});
+        g.count++;g.bytes+=row.size;g.confirmedBytes+=row.confirmedBytes;
+        if(Number.isFinite(row.updatedAt)&&Date.now()-row.updatedAt>=86400000)g.olderThan24h++;
+        return groups;
+      },{})).map(([stage,summary])=>({stage,...summary})),
       fullyAcknowledged:page.localChecks.filter(row=>row.valid).length,
     },{headers});
   }catch{

@@ -577,7 +577,7 @@ test('Drime pending diagnostics have isolated ownership and return aggregate dat
  assert.equal(invalid.status,403);assert.equal(calls,0);
  const result=await handleDrimeDiagnostics(new Request(url,{method:'POST',headers:{origin}}),origin,readPage);
  assert.equal(calls,1);assert.equal(result.status,200);assert.equal(result.headers.get('cache-control'),'private, no-store');
- assert.deepEqual(await result.json(),{pageCount:2,hasMore:true,reservedBytes:100,pendingCount:1,pendingBytes:100,confirmedBytes:50,stages:{parts:1,catalogued:1},fullyAcknowledged:0});
+ assert.deepEqual(await result.json(),{pageCount:2,hasMore:true,reservedBytes:100,pendingCount:1,pendingBytes:100,confirmedBytes:50,stages:{parts:1,catalogued:1},pendingStages:[{stage:'parts',count:1,bytes:100,confirmedBytes:50,olderThan24h:0}],fullyAcknowledged:0});
  const row=read('src/features/drime/DrimeAccountRow.tsx'),component=read('src/features/drime/DrimePendingDiagnostics.tsx');
  assert.match(row,/<DrimePendingDiagnostics \/>/);
  assert.doesNotMatch(row,/\/diagnostics|inspectPending/);
