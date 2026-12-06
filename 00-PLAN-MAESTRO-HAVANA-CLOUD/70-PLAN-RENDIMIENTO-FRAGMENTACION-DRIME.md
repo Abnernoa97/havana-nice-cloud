@@ -30,3 +30,6 @@ No equivalen a lecturas/escrituras SQL observadas. No implican menor tamaño del
 
 ## Puerta siguiente
 Confirmación física 256 MiB pendiente. Preparar build exacto 512 pero mantener 256 hasta prueba. No confundir la simulación de 20 GB con respaldo real. No modificar código productivo, flags, almacenamiento ni datos por esta auditoría.
+
+## 05 diciembre — preparación de firma agrupada (sin deploy)
+Commit 2f031d1058564e0c72bb1243d51def5d187b5ea7 añade dos regresiones sintéticas en tests/drime-transport.test.mjs: lote de ocho firmas con respuesta en orden inverso e identidad explícita por parte; rechazo local de tamaños/números inválidos y rechazo de respuesta incompleta, duplicada, inesperada o URL ajena sin reintento. No demuestra autorización real del proveedor, vigencia de las firmas, ni vinculación criptográfica URL/parte para todo modo de ACL. Antes de usar lotes en runtime se requiere verificar alcance por parte, caducidad, memoria, y medición real. QA del commit pendiente al registrar. No se cambia runtime, límite, APK, SQL ni Google. Sigue pendiente el piloto físico 256 MiB; 512 no activado.
