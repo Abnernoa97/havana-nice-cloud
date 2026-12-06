@@ -32,6 +32,7 @@ export default function ViewerPhotoSurface({
 }) {
   const isDrime = item.storageProvider === 'drime' || item.accountId === 'drime:primary';
   const [originalReady, setOriginalReady] = useState(false);
+  const [decodedOriginal,setDecodedOriginal]=useState<string|null>(null);
   const [displayReady, setDisplayReady] = useState(false);
   const [displayFailed, setDisplayFailed] = useState(false);
   const [loadOriginal, setLoadOriginal] = useState(false);
@@ -132,6 +133,7 @@ export default function ViewerPhotoSurface({
     setDisplayReady(false);
     setDisplayFailed(false);
     setOriginalReady(false);
+    setDecodedOriginal(null);
     setLoadOriginal(false);
     setImageError(false);
     setLocalPreview(null);
@@ -165,6 +167,23 @@ export default function ViewerPhotoSurface({
   const queueOriginal = isDrime && item.size > 0 && item.size <= 64*1024*1024;
   const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode, 3, previewIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
   const originalSrc = queueOriginal ? drimeOriginal.url || undefined : originalUrl;
+  // Only reuse an already-decoded original in the active Drime slide.
+  // The optional HD pilot must not affect original loading or neighbor work.
+  const historicalLive=useRef({item:authenticatedItem,active:false,source:undefined as string|undefined});
+  const historicalActive=Boolean(isDrime&&isActive&&!offlineMode&&localMode==='online'&&authenticatedItem&&!item.drimeDisplayPreview&&!authenticatedItem.drimeDisplayPreview&&queueOriginal&&originalReady&&originalSrc&&decodedOriginal===originalSrc&&originalSrc.startsWith('blob:')&&item.size<=16*1024*1024);
+  historicalLive.current={item:authenticatedItem,active:historicalActive,source:originalSrc};
+  const historicalAttempt=useRef<string|null>(null);
+  useEffect(()=>{
+    if(!historicalActive||!originalSrc)return;
+    const attempt=JSON.stringify([item.key,item.sha256Checksum,item.driveModifiedAt||item.uploadedAt]);
+    if(historicalAttempt.current===attempt)return;
+    historicalAttempt.current=attempt;
+    const controller=new AbortController();
+    const stillCurrent=()=>historicalLive.current.active&&historicalLive.current.source===originalSrc&&!controller.signal.aborted;
+    void import('../drime/historical-display').then(m=>m.prepareHistoricalDisplay(item,originalSrc,()=>historicalLive.current.item,stillCurrent,controller.signal)).catch(()=>{});
+    return()=>controller.abort();
+  },[historicalActive,originalSrc,item.key,item.sha256Checksum,item.driveModifiedAt,item.uploadedAt]);
+
   useEffect(()=>{if(queueOriginal && drimeOriginal.status==='error')setImageError(true);},[queueOriginal,drimeOriginal.status]);
   const previewSrc = isDrime && candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidatePreviewSrc;
   // A ready flag belongs to an exact URL, not merely the current React slide.
@@ -617,13 +636,14 @@ export default function ViewerPhotoSurface({
             void (async () => {
               try { if (node.decode) await node.decode(); } catch { /* onLoad succeeded */ }
               if (node.isConnected && node.currentSrc === source && node.complete && node.naturalWidth) {
+                setDecodedOriginal(node.getAttribute('src'));
                 setOriginalReady(true);
                 setImageError(false);
                 schedulePaint();
               }
             })();
           }}
-          onError={() => { setOriginalReady(false); setImageError(true); }}
+          onError={() => { setDecodedOriginal(null); setOriginalReady(false); setImageError(true); }}
         />
       )}
       {isDrime && isActive && !visibleDisplay && !originalReady && !(placeholderSrc&&placeholderReady===placeholderSrc) && !imageError && drimeRemote.status!=='limited' && drimeOriginal.status!=='limited' && <span className="viewerImageError" role="status">Cargando fotografía…</span>}

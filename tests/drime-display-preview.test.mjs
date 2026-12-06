@@ -281,3 +281,22 @@ test('C14 admits only existing exact original bytes with live Drime identity, no
  const c=readFileSync('src/features/drime/historical-source.ts','utf8');
  assert.doesNotMatch(c,/fetch\(|localStorage|indexedDB|setTimeout|setInterval/);
 });
+
+test('historical HD bridge is lazy and only reuses decoded active Drime original, never requests content',()=>{
+ const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ const bridge=readFileSync('src/features/drime/historical-display.ts','utf8');
+ const upload=readFileSync('src/features/drime/display-upload.ts','utf8');
+ assert.match(viewer,/localMode==='online'/);
+ assert.match(viewer,/decodedOriginal===originalSrc/);
+ assert.match(viewer,/historicalAttempt.current===attempt/);
+ assert.match(viewer,/import\('\.\.\/drime\/historical-display'\)/);
+ assert.match(viewer,/return\(\)=>controller.abort\(\)/);
+ assert.match(bridge,/ownedUrl.startsWith\('blob:'\+location.origin\+'\/'\)/);
+ assert.match(bridge,/if\(!await canPrepare\(\)\|\|!valid\(\)\)return/);
+ assert.match(bridge,/fetch\(ownedUrl,\{signal\}\)/);
+ assert.match(bridge,/verifiedHistoricalDrimeSource\(item,source,readLive,valid\)/);
+ assert.match(bridge,/tryDisplayUpload\(file,item.key.slice\('drime:'.length\),item.sha256Checksum,valid\)/);
+ assert.equal((bridge.match(/await fetch\(/g)||[]).length,2);
+ assert.doesNotMatch(bridge,/fetch\([^\n]*\/content|localStorage|indexedDB|setInterval/);
+ assert.match(upload,/if\(!preview\|\|!stillCurrent\(\)\)return/);
+});
