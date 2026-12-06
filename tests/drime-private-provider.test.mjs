@@ -700,3 +700,40 @@ test('20 GB Drime delivery opens and seeks using bounded ranges, not full-file b
  assert.equal((await deliverDrimeMedia(service,record,'bytes=20000000000-',false)).status,416);
  assert.equal(calls.length,3);
 });
+
+test('Drime journal write amplification is measured from the real coordinator without media or SQL access',async t=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const id='1e4cbca8-165f-4780-9cb7-fc4d8f2e4834',sha256='a'.repeat(64),partHash='b'.repeat(64);
+ const bytes=v=>Buffer.byteLength(JSON.stringify(v));
+ for(const size of [256*1024*1024,512*1024*1024,20_000_000_000]){
+  const spec={id,size,name:'fixture.mp4',mime:'video/mp4',sha256,folderKey:null,eventName:'ROOT'};
+  const session={kind:'multipart',key:'uploads/'+id+'/'+id,uploadId:'synthetic',partBytes:c.DRIME_PART_BYTES,file:{filename:spec.name,size,mime:spec.mime,extension:'mp4',workspaceId:0}};
+  let j={...c.newDrimeJournal(spec,0),stage:'parts',session};
+  let receiptBytes=0,writeBytes=0,largestWrite=0,writes=0;
+  const count=Math.ceil(size/c.DRIME_PART_BYTES);
+  function account(value,checkpoint){
+   const length=bytes({...value,acknowledgedParts:[]})+receiptBytes+Math.max(0,value.acknowledgedParts.length-1);
+   if(checkpoint)assert.equal(length,bytes(value));
+   writeBytes+=length;largestWrite=Math.max(largestWrite,length);writes++;
+  }
+  for(let n=1;n<=count;n++){
+   const claim=c.claimDrimePart(j,n,c.expectedDrimePartSize(j,n),partHash,id,n*1000);
+   assert.equal(claim.kind,'send');
+   const checkpoint=n===1||n===count||n%512===0;
+   account(claim.journal,checkpoint);
+   j=c.ackDrimePart(claim.journal,id,n,'"'+String(n).padStart(32,'a')+'"',n*1000+1);
+   assert.ok(j);
+   receiptBytes+=bytes(j.acknowledgedParts.at(-1));
+   account(j,checkpoint);
+  }
+  assert.equal(writes,2*count);
+  assert.equal(c.confirmedDrimeParts(j).length,count);
+  assert.equal(c.inspectDrimeJournal(j).confirmedBytes,size);
+  const finalBytes=bytes(j);
+  assert.ok(largestWrite>=finalBytes);
+  assert.ok(writeBytes>largestWrite);
+  if(size===20_000_000_000)assert.ok(writeBytes>100*1024*1024);
+  t.diagnostic(JSON.stringify({scenarioBytes:size,partCount:count,journalGetCalls:2*count,journalPutCalls:writes,cumulativeJsonWriteBytes:writeBytes,largestJsonWriteBytes:largestWrite,finalJsonBytes:finalBytes}));
+ }
+});
