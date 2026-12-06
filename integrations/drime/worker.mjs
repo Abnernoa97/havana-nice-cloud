@@ -8,6 +8,20 @@ function diagnostic(reason, httpStatus) {
   return { connected: false, error: reason };
 }
 
+// Read-path telemetry only. Never log private names, URLs, tokens, IDs or bytes.
+async function observeDrimeRead(kind, operation) {
+  const start = Date.now();
+  let response, reason = 'response';
+  try { response = await operation(); }
+  catch (error) {
+    const m = typeof error?.message === 'string' ? error.message : '';
+    reason = /^provider_http_[1-5][0-9]{2}$/.test(m) || ['catalog_identity_mismatch','invalid_catalog_identity','invalid_thumbnail_identity','thumbnail_identity_mismatch','private_entry_unverified','provider_invalid_response','download_redirect_limit','download_redirect_missing','download_redirect_invalid','download_redirect_untrusted','invalid_signed_url','invalid_file_hash','invalid_range'].includes(m) ? m : error?.name === 'TimeoutError' ? 'timeout' : error?.name === 'AbortError' ? 'aborted' : 'read_exception';
+    response = new Response(null, { status: 502 });
+  }
+  console.info('DRIME_READ_RESULT', JSON.stringify({kind,status:response.status,reason,elapsedMs:Date.now()-start}));
+  return response;
+}
+
 // Only generated non-sensitive bytes may use the experimental multipart path.
 async function testSyntheticMultipart(transport, smallVideo, name, digest) {
   const bytes=new Uint8Array(PART_BYTES+64);
@@ -121,31 +135,19 @@ export default class DrimeStorage extends WorkerEntrypoint {
   // Private service binding only; the parent resolves the hash from its authorized catalog.
   async readMedia(remoteHash, range) {
     const token = this.env.DRIME_API_TOKEN?.trim();
-    if (!token) return new Response(null, { status: 503 });
-    try {
-      return await new DrimeTransport(token).download(remoteHash, range);
-    } catch {
-      return new Response(null, { status: 502 });
-    }
+    return observeDrimeRead('media', () => token ? new DrimeTransport(token).download(remoteHash, range) : new Response(null, { status: 503 }));
   }
 
   async readThumbnail(identity) {
     const token = this.env.DRIME_API_TOKEN?.trim();
-    if (!token) return new Response(null, { status: 503 });
-    try {
-      return await new DrimeTransport(token).readThumbnail(identity);
-    } catch {
-      return new Response(null, { status: 502 });
-    }
+    return observeDrimeRead('thumbnail', () => token ? new DrimeTransport(token).readThumbnail(identity) : new Response(null, { status: 503 }));
   }
 
   // Internal read capability, not routed from the public app until the
   // durable sidecar lifecycle is implemented.
   async readStoredThumbnail(original,thumbnail) {
-    const token=this.env.DRIME_API_TOKEN?.trim();
-    if(!token)return new Response(null,{status:503});
-    try{return await new DrimeTransport(token).readStoredThumbnail(original,thumbnail);}
-    catch{return new Response(null,{status:502});}
+    const token = this.env.DRIME_API_TOKEN?.trim();
+    return observeDrimeRead('stored-thumbnail', () => token ? new DrimeTransport(token).readStoredThumbnail(original,thumbnail) : new Response(null, { status: 503 }));
   }
 
   async deleteCatalogEntry(identity) {
