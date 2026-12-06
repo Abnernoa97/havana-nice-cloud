@@ -1,3 +1,4 @@
+import { observeDrimePart } from './performance.mjs';
 // Drime API transport. No automatic retries of mutating operations.
 // A future catalog/queue coordinator must persist session and finalization state.
 export const PART_BYTES = 5 * 1024 * 1024;
@@ -204,13 +205,16 @@ export class DrimeTransport {
     const count=partsFor(s.file?.size);
     requireValue(integer(part)&&part<=count&&bytes instanceof Uint8Array&&bytes.length===Math.min(PART_BYTES,s.file.size-(part-1)*PART_BYTES),'invalid_part_size');
     if(s.r2Scope!==undefined)requireValue(typeof verifiedR2Scope==='string'&&s.r2Scope===verifiedR2Scope&&/^[a-f0-9]{64}$/.test(verifiedR2Scope),'private_r2_policy_changed');
-    const [signed]=await this.signParts(s,[part]);
-    if(s.r2Scope!==undefined)requireValue(await this.r2PartScope(s,signed)===s.r2Scope,'private_r2_scope_changed');
-    const r=await this.fetcher(signed.url,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:bytes,redirect:'manual',signal:AbortSignal.timeout(25000)});
-    requireValue(r.ok,'provider_http_'+r.status);
-    const tag=r.headers.get('ETag');if(r.body)await r.body.cancel().catch(()=>{});
-    requireValue(etag(tag),'invalid_part_etag');
-    return {PartNumber:part,ETag:tag};
+    return observeDrimePart(part,count,bytes.length,async timing=>{
+      const [signed]=await this.signParts(s,[part]);
+      if(s.r2Scope!==undefined)requireValue(await this.r2PartScope(s,signed)===s.r2Scope,'private_r2_scope_changed');
+      timing.signed();
+      const r=await this.fetcher(signed.url,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:bytes,redirect:'manual',signal:AbortSignal.timeout(25000)});
+      requireValue(r.ok,'provider_http_'+r.status);
+      const tag=r.headers.get('ETag');if(r.body)await r.body.cancel().catch(()=>{});
+      requireValue(etag(tag),'invalid_part_etag');
+      return {PartNumber:part,ETag:tag};
+    });
   }
   async quota() {
     const d=await this.request('/user/space-usage?workspaceId=0');

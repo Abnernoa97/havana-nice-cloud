@@ -585,3 +585,22 @@ test('Drime pending diagnostics have isolated ownership and return aggregate dat
  assert.match(component,/onClick=\{\(\)=>void inspectPending\(\)\}/);
  assert.doesNotMatch(component,/useEffect|setInterval|localStorage|sessionStorage/);
 });
+
+
+test('Drime transfer timing is sampled, private and cannot change upload outcomes',async()=>{
+ const {observeDrimePart}=await import('../integrations/drime/performance.mjs');
+ let now=100;
+ const records=[];
+ const options={clock:()=>now,emit:r=>records.push(r)};
+ const receipt={PartNumber:1,ETag:'"private-tag"'};
+ const result=await observeDrimePart(1,20,5242880,async timing=>{now+=200;timing.signed();now+=800;return receipt;},options);
+ assert.equal(result,receipt);
+ assert.deepEqual(records,[{bytes:5242880,signMs:200,putMs:800,totalMs:1000,outcome:'confirmed'}]);
+ await observeDrimePart(2,20,5242880,async timing=>{timing.signed();return receipt;},options);
+ assert.equal(records.length,1);
+ const error=Error('private signed URL');
+ await assert.rejects(observeDrimePart(16,20,5242880,async()=>{now+=400;throw error;},options),e=>e===error);
+ assert.deepEqual(records[1],{bytes:5242880,signMs:null,putMs:null,totalMs:400,outcome:'failed'});
+ assert.doesNotMatch(JSON.stringify(records),/private|ETag|https/);
+ assert.equal(await observeDrimePart(20,20,64,async timing=>{timing.signed();return receipt;},{clock:()=>now,emit:()=>{throw Error('logger');}}),receipt);
+});
