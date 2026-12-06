@@ -158,6 +158,9 @@ const BooksScreen = lazy(() => import('../features/books/BooksScreen'));
 // The bottom dock styles remain in the already-imported lightweight CSS.
 const AudioLibraryScreen = lazy(() => import('../features/audio/AudioLibraryScreen'));
 
+const prepareHistoricalDrimeDisplay: import('../services/media-types').PrepareHistoricalDisplay =
+  (...args) => import('../features/drime/historical-display').then(m=>m.prepareHistoricalDisplay(...args));
+
 export default function App() {
   const path = normalizeAppRoutePath(window.location.pathname);
   const publicPage: PublicPage | null = resolveAppPublicPage(path);
@@ -4280,6 +4283,7 @@ export default function App() {
           />
 
           <ViewerMediaCarousel
+            prepareHistoricalDisplay={prepareHistoricalDrimeDisplay}
             carouselRef={viewerCarouselRef}
             zoom={viewerPhotoZoom}
             items={visibleMedia}

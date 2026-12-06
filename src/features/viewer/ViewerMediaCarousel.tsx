@@ -1,5 +1,5 @@
 import type { Dispatch, RefObject, SetStateAction, UIEventHandler } from 'react';
-import type { LocalThumbnailPermission, MediaRecord, OfflineVideoPlayback } from '../../services/media-types';
+import type { LocalThumbnailPermission, MediaRecord, OfflineVideoPlayback, PrepareHistoricalDisplay } from '../../services/media-types';
 import ViewerPhotoSurface from './ViewerPhotoSurface';
 
 interface ViewerMediaCarouselProps {
@@ -15,6 +15,7 @@ interface ViewerMediaCarouselProps {
   offlineVideo: OfflineVideoPlayback | null;
   localMode: LocalThumbnailPermission;
   authenticatedCatalog: Map<string, MediaRecord> | null;
+  prepareHistoricalDisplay?: PrepareHistoricalDisplay;
   probeMessage: { key: string; message: string } | null;
   onScroll: UIEventHandler<HTMLDivElement>;
   onVideoRef: (key: string, node: HTMLVideoElement | null) => void;
@@ -37,7 +38,7 @@ interface ViewerMediaCarouselProps {
  */
 export default function ViewerMediaCarousel({
   carouselRef, zoom, items, index, windowStart, windowEnd, windowCenter,
-  playing, offlineMode, offlineVideo, localMode, authenticatedCatalog, probeMessage,
+  playing, offlineMode, offlineVideo, localMode, authenticatedCatalog, probeMessage, prepareHistoricalDisplay,
   onScroll, onVideoRef, onToggleVideo, onVideoMetadata, onVideoError,
   onVideoCanPlay, onVideoTimeUpdate, onVideoPlay, onVideoPlaying,
   onVideoPause, onVideoEnded, showWebProbe, onPhotoZoomChange, onControlsVisible,
@@ -120,6 +121,7 @@ export default function ViewerMediaCarousel({
                 offlineMode={offlineMode}
                 localMode={localMode}
                 authenticatedItem={authenticatedCatalog?.get(item.key)}
+                prepareHistoricalDisplay={prepareHistoricalDisplay}
                 onZoomChange={onPhotoZoomChange}
                 setControlsVisible={onControlsVisible}
               />

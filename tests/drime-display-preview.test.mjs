@@ -289,7 +289,13 @@ test('historical HD bridge is lazy and only reuses decoded active Drime original
  assert.match(viewer,/localMode==='online'/);
  assert.match(viewer,/decodedOriginal===originalSrc/);
  assert.match(viewer,/historicalAttempt.current===attempt/);
- assert.match(viewer,/import\('\.\.\/drime\/historical-display'\)/);
+ const app=readFileSync('src/app/App.tsx','utf8');
+ const carousel=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
+ assert.doesNotMatch(viewer,/import\([^\n]*drime\/historical-display/);
+ assert.match(app,/import\('\.\.\/features\/drime\/historical-display'\)/);
+ assert.match(app,/prepareHistoricalDisplay=\{prepareHistoricalDrimeDisplay\}/);
+ assert.match(carousel,/prepareHistoricalDisplay=\{prepareHistoricalDisplay\}/);
+ assert.match(viewer,/void prepareHistoricalDisplay\(item,originalSrc,/);
  assert.match(viewer,/return\(\)=>controller.abort\(\)/);
  assert.match(bridge,/ownedUrl.startsWith\('blob:'\+location.origin\+'\/'\)/);
  assert.match(bridge,/if\(!await canPrepare\(\)\|\|!valid\(\)\)return/);

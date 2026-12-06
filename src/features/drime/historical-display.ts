@@ -1,4 +1,4 @@
-import type {MediaRecord} from '../../services/media-types';
+import type {PrepareHistoricalDisplay} from '../../services/media-types';
 import {HISTORICAL_DRIME_SOURCE_MAX,verifiedHistoricalDrimeSource} from './historical-source';
 import {tryDisplayUpload} from './display-upload';
 
@@ -16,7 +16,7 @@ async function canPrepare():Promise<boolean>{
  capability={until:Date.now()+60000,enabled};
  return enabled;
 }
-export async function prepareHistoricalDisplay(item:MediaRecord,ownedUrl:string,readLive:()=>MediaRecord|undefined,stillCurrent:()=>boolean,signal:AbortSignal):Promise<void>{
+export const prepareHistoricalDisplay:PrepareHistoricalDisplay=async(item,ownedUrl,readLive,stillCurrent,signal)=>{
  const valid=()=>!signal.aborted&&navigator.onLine!==false&&stillCurrent();
  if(active||!ownedUrl.startsWith('blob:'+location.origin+'/')||!valid()||item.storageProvider!=='drime'||item.accountId!=='drime:primary'||item.drimeDisplayPreview||!item.sha256Checksum||!Number.isSafeInteger(item.size)||item.size<1||item.size>HISTORICAL_DRIME_SOURCE_MAX)return;
  active=true;
@@ -31,4 +31,4 @@ export async function prepareHistoricalDisplay(item:MediaRecord,ownedUrl:string,
   await tryDisplayUpload(file,item.key.slice('drime:'.length),item.sha256Checksum,valid);
  }catch{/* Optional; do not change original or viewer status. */}
  finally{active=false;}
-}
+};

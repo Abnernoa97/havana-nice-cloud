@@ -30,6 +30,10 @@ export interface MediaRecord {
 
 export type LocalThumbnailPermission = 'online' | 'offline' | 'pending' | null;
 
+// Composition-injected optional preparation; the viewer owns its lifetime,
+// the provider owns capability, integrity, encoding and transfer.
+export type PrepareHistoricalDisplay=(item:MediaRecord,ownedUrl:string,readLive:()=>MediaRecord|undefined,stillCurrent:()=>boolean,signal:AbortSignal)=>Promise<void>;
+
 /** Resolved playback source for the active gallery video (remote or local OPFS). */
 export interface OfflineVideoPlayback {
   key: string;

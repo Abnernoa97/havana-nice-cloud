@@ -4,7 +4,7 @@ import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
 import { drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
-import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
+import type { MediaRecord, LocalThumbnailPermission, PrepareHistoricalDisplay } from '../../services/media-types';
 
 const DrimeDisplayLayer=lazy(()=>import('./DrimeDisplayLayer'));
 
@@ -18,6 +18,7 @@ export default function ViewerPhotoSurface({
   offlineMode,
   localMode,
   authenticatedItem,
+  prepareHistoricalDisplay,
   onZoomChange,
   setControlsVisible,
 }: {
@@ -27,6 +28,7 @@ export default function ViewerPhotoSurface({
   offlineMode: boolean;
   localMode: LocalThumbnailPermission;
   authenticatedItem?: MediaRecord;
+  prepareHistoricalDisplay?: PrepareHistoricalDisplay;
   onZoomChange: (value: number) => void;
   setControlsVisible: (value: boolean | ((previous: boolean) => boolean)) => void;
 }) {
@@ -174,15 +176,15 @@ export default function ViewerPhotoSurface({
   historicalLive.current={item:authenticatedItem,active:historicalActive,source:originalSrc};
   const historicalAttempt=useRef<string|null>(null);
   useEffect(()=>{
-    if(!historicalActive||!originalSrc)return;
+    if(!historicalActive||!originalSrc||!prepareHistoricalDisplay)return;
     const attempt=JSON.stringify([item.key,item.sha256Checksum,item.driveModifiedAt||item.uploadedAt]);
     if(historicalAttempt.current===attempt)return;
     historicalAttempt.current=attempt;
     const controller=new AbortController();
     const stillCurrent=()=>historicalLive.current.active&&historicalLive.current.source===originalSrc&&!controller.signal.aborted;
-    void import('../drime/historical-display').then(m=>m.prepareHistoricalDisplay(item,originalSrc,()=>historicalLive.current.item,stillCurrent,controller.signal)).catch(()=>{});
+    void prepareHistoricalDisplay(item,originalSrc,()=>historicalLive.current.item,stillCurrent,controller.signal).catch(()=>{});
     return()=>controller.abort();
-  },[historicalActive,originalSrc,item.key,item.sha256Checksum,item.driveModifiedAt,item.uploadedAt]);
+  },[historicalActive,originalSrc,item.key,item.sha256Checksum,item.driveModifiedAt,item.uploadedAt,prepareHistoricalDisplay]);
 
   useEffect(()=>{if(queueOriginal && drimeOriginal.status==='error')setImageError(true);},[queueOriginal,drimeOriginal.status]);
   const previewSrc = isDrime && candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidatePreviewSrc;
