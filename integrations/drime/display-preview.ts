@@ -1,8 +1,10 @@
 import type { MediaRecord } from '../../src/services/media-types';
 import type { DrimeIdentity, DrimeRemoteEntry } from './coordinator';
 
-/** Independent HD derivative. The durable owner below is gated and has no public route yet.
+/** Independent HD derivative. The durable owner is reached only through gated routes.
  * Persist claim and reservation atomically BEFORE storeSmall; ambiguous writes are never repeated. */
+
+// Section 1 — pure identity, JPEG contract and lifecycle projections.
 export const DISPLAY_LIMIT=1024*1024;
 const HASH=/^[a-f0-9]{64}$/;
 const ID=/^[1-9][0-9]*$/;
@@ -106,6 +108,7 @@ export function displayDeletionIdentity(record:DisplayCatalogRecord):DisplayIden
  return {...p};
 }
 
+// Section 2 — canonical durable storage and recovery admission.
 export const DISPLAY_JOURNAL_PREFIX='drime-display:';
 type Tx={get<T>(key:string):Promise<T|undefined>;put<T>(key:string,value:T):Promise<void>};
 export interface DisplayStorage {transaction<T>(fn:(tx:Tx)=>Promise<T>):Promise<T>}
@@ -115,6 +118,15 @@ export interface DisplayMutationPort {
  verifyDisplayReceipt(parent:DrimeIdentity,remote:DrimeRemoteEntry,sha256:string):Promise<{verified:boolean}>;
 }
 type DisplayKeys={media:string;journal:string;deletion:string;reservation:string;revision:string};
+/** Exactly one read-only snapshot of the three related keys per operation.
+ * Mutation paths still re-read their own guards within their transactions. */
+function readDisplayState(storage:DisplayStorage,keys:DisplayKeys){
+ return storage.transaction(async tx=>({
+  record:await tx.get<DisplayCatalogRecord>(keys.media),
+  journal:await tx.get<DisplayJournal>(keys.journal),
+  deletion:await tx.get<unknown>(keys.deletion),
+ }));
+}
 export type DisplayRecoveryPort=Pick<DisplayMutationPort,'verifyDisplayReceipt'>&{findDisplayReceipt(parent:DrimeIdentity,intent:Intent):Promise<DrimeRemoteEntry|null>};
 /** One explicit maintenance operation per catalog instance; no queue, timer,
  * persistence, or startup activity. Cooldown starts after completion. */
@@ -131,6 +143,7 @@ export class DisplayRecoveryAdmission {
  }
 }
 export type DisplayResult={status:'attached'|'already'|'rejected'|'pending';transition?:{from:string;to:string}};
+// Section 3 — create, resume and reconcile through the single catalog owner.
 /** Existing catalog Durable Object is the single owner. No transaction spans
  * a network operation. A saved receipt is durable even if the live record
  * becomes trashed during storage; it may be verified after restore.
@@ -141,12 +154,8 @@ export async function finishDisplay(
  const pending:DisplayResult={status:'pending'},rejected:DisplayResult={status:'rejected'};
  if(!HASH.test(sourceSha256)||buffer.byteLength>DISPLAY_LIMIT)return rejected;
  const intent=await displayIntent(new Uint8Array(buffer));if(!intent)return rejected;
- const read=()=>storage.transaction(async tx=>({
-  record:await tx.get<DisplayCatalogRecord>(keys.media),journal:await tx.get<DisplayJournal>(keys.journal),
-  deletion:await tx.get<unknown>(keys.deletion)
- }));
  try{
-  const state=await read();
+  const state=await readDisplayState(storage,keys);
   if(!state.record||state.deletion||!parent(state.record)||state.record.sha256Checksum!==sourceSha256)return rejected;
   if(state.record.drimeDisplayPreview)return {status:'already'};
   if(!state.journal){
@@ -187,7 +196,7 @@ export async function resumeDisplay(
  const pending:DisplayResult={status:'pending'};
  if(!HASH.test(sourceSha256)||(expectedDigest!==undefined&&!HASH.test(expectedDigest)))return {status:'rejected'};
  try{
-  const state=await storage.transaction(async tx=>({record:await tx.get<DisplayCatalogRecord>(keys.media),journal:await tx.get<DisplayJournal>(keys.journal),deletion:await tx.get<unknown>(keys.deletion)}));
+  const state=await readDisplayState(storage,keys);
   let journal=state.journal;
   if(!state.record||!journal||state.deletion||!matches(journal.parent,state.record)||journal.parent.sha256!==sourceSha256||!validIntent(journal.intent)||(expectedDigest!==undefined&&journal.intent.sha256!==expectedDigest))return pending;
   if(journal.stage==='attached')return state.record.drimeDisplayPreview?{status:'already'}:pending;
@@ -229,7 +238,7 @@ export async function recoverDisplayReceipt(
  const pending:DisplayResult={status:'pending'};
  if(!HASH.test(sourceSha256))return {status:'rejected'};
  try{
-  const snapshot=await storage.transaction(async tx=>({record:await tx.get<DisplayCatalogRecord>(keys.media),journal:await tx.get<DisplayJournal>(keys.journal),deletion:await tx.get<unknown>(keys.deletion)}));
+  const snapshot=await readDisplayState(storage,keys);
   const {record,journal}=snapshot;
   if(!record||!journal||snapshot.deletion||!matches(journal.parent,record)||journal.parent.sha256!==sourceSha256||!validIntent(journal.intent))return pending;
   if(journal.stage!=='creating')return resumeDisplay(storage,keys,sourceSha256,service);
@@ -249,6 +258,7 @@ export async function recoverDisplayReceipt(
  }catch{return pending;}
 }
 
+// Section 4 — deletion plan; the existing original intent remains the lock.
 /** Plan deletion only for a trashed parent with an exact known receipt.
  * Unknown creating receipts are held for reconciliation, never guessed.
  * The original deletion intent is the durable lock for all three levels. */

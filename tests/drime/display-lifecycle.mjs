@@ -96,3 +96,12 @@ test('HD upload pilot is bounded and follows confirmed original only, with no au
  assert.doesNotMatch(pilot,/localStorage|indexedDB|setInterval|\/content/);
 });
 
+
+test('HD create, resume and recovery share one read-only durable snapshot contract',()=>{
+ const code=readFileSync('integrations/drime/display-preview.ts','utf8');
+ const snapshot=code.slice(code.indexOf('function readDisplayState('),code.indexOf('export type DisplayRecoveryPort='));
+ assert.match(snapshot,/storage.transaction\(async tx=>/);
+ for(const key of ['media','journal','deletion'])assert.equal((snapshot.match(new RegExp('keys\\.'+key,'g'))||[]).length,1);
+ assert.doesNotMatch(snapshot,/tx\.put|tx\.delete|service\./);
+ assert.equal((code.match(/await readDisplayState\(storage,keys\)/g)||[]).length,3);
+});

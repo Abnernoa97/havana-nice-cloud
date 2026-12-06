@@ -64,3 +64,7 @@ Flujo: fuente original confirmada → encoder existente → derivado JPEG indepe
 ## 6. Validación de organización
 
 `node --test tests/drime-display-preview.test.mjs` conserva la entrada anterior. Los 25 casos originales se distribuyen por contrato (4), ciclo de vida (10), recuperación (8) y visor/histórico (3). Fixture único: `tests/drime/display-fixture.mjs`. La auditoría React y los límites de rendimiento no se modifican. Este cambio de organización no altera bytes de código runtime.
+
+## 7. Depuración interna de C13
+
+`display-preview.ts` mantiene cuatro secciones explícitas: contratos y proyecciones puras, almacenamiento/admisión, creación/reanudación/recuperación, y plan de borrado. Las tres operaciones leen sus tres claves mediante un único `readDisplayState`, sin cambiar orden, número de lecturas ni límites de transacción. Las transacciones mutantes mantienen sus comprobaciones independientes. `thumbnail.ts` conserva sus dos encoders en un módulo pequeño, con un solo helper de decodificación. Comentarios del encoder y RPC corregidos para reflejar la integración actual gated. No se cambia ninguna API, política, timeout ni tamaño. No mover por estética.

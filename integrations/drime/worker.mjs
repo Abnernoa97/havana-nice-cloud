@@ -168,8 +168,8 @@ export default class DrimeStorage extends WorkerEntrypoint {
     const token=this.env.DRIME_API_TOKEN?.trim();
     return observeDrimeRead('stored-display',()=>token?drimeReadTransport(token).readStoredDisplay(original,preview,preview.sha256):new Response(null,{status:503}));
   }
-  // Internal recovery only; the catalog must resolve the identity from its
-  // durable claim. No public route or automatic call is enabled.
+  // Internal RPC only; the catalog resolves identity from its durable claim.
+  // The parent route is gated OFF in production; no automatic recovery.
   async findDisplayReceipt(original,intent) {
     return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).findDisplayReceipt(original,intent);
   }

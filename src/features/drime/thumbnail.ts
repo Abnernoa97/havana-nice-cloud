@@ -1,4 +1,5 @@
-// Only used for a selected Drime upload. No network, storage or startup work.
+// Shared local Drime derivative encoder. No network, storage or startup work.
+// Section 1 — bounded decoder and upload thumbnail.
 const LIMIT=128*1024;
 function waitFor(target:HTMLImageElement|HTMLVideoElement,event:string):Promise<void>{
  return new Promise((resolve,reject)=>{
@@ -37,9 +38,8 @@ export async function createDrimeThumbnail(file:File):Promise<string|undefined>{
  }
 }
 
-/** Candidate screen derivative, deliberately not wired into uploads or the
- * viewer until the separately journalled private-storage lifecycle is tested.
- * Reuses the selected source, never a thumbnail; no network or writes. */
+// Section 2 — independent HD derivative, invoked by gated upload/history flows.
+/** Reuses the selected source, never a thumbnail; no network or writes. */
 export const DRIME_DISPLAY_MAX=1024*1024;
 export type DrimeDisplayPreview={blob:Blob;width:number;height:number;sha256:string};
 export function drimeDisplayDimensions(width:number,height:number):{width:number;height:number}|null{
