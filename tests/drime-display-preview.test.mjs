@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
+import {DrimeTransport} from '../integrations/drime/transport.mjs';
+const m=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync('integrations/drime/display-preview.ts','utf8'),{mode:'strip'})).toString('base64'));
+const bytes=Uint8Array.from(Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Ojo6Iys/RD84QzQ5Ojf/2wBDAQoKCg0MDRoPDxo3JR8lNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf/wAARCAAIAAwDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDWooorsOE//9k=','base64'));
+const item={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'original',size:1000000,mimeType:'image/jpeg',sha256Checksum:'a'.repeat(64),uploadedAt:'v1',drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:100,sha256:'b'.repeat(64)}};
+const intent=await m.displayIntent(bytes);assert.ok(intent);const remote={remoteId:'3',remoteHash:'preview',size:bytes.length,name:'HAVANA-DRIME-PREVIEW-1.jpg',mimeType:'image/jpeg'};
+const claim=()=>m.claimDisplay(item,intent,undefined,2000000,1000000);
+const saved=()=>m.recordDisplayReceipt(claim(),item,remote);
+function port({privateEntry=true,body=bytes,name=remote.name}={}){
+ const calls=[];const transport=new DrimeTransport('synthetic',()=>{throw Error('no network');});
+ return {calls,verifyCatalogEntry:async x=>{calls.push(x.remoteId);return {public:!privateEntry,type:'image',mime:'image/jpeg',name:x.remoteId==='3'?name:'original.jpg'};},download:async hash=>{assert.equal(hash,'preview');calls.push('preview-bytes');return new Response(body,{headers:{'content-type':'image/jpeg','content-length':String(body.length)}});},readBoundedThumbnailResponse:transport.readBoundedThumbnailResponse.bind(transport)};
+}
+test('display JPEG contract checks actual dimensions, rejects malformed or oversized bytes',async()=>{
+ assert.deepEqual(m.displayJpegDimensions(bytes),{width:12,height:8});
+ assert.equal(await m.displayIntent(new Uint8Array(1024*1024+1)),null);
+ assert.equal(await m.displayIntent(Uint8Array.of(255,216,255,217)),null);
+ assert.equal(m.claimDisplay(item,{...intent,width:1601},undefined,2000000,0),null);
+});
+test('only a live confirmed Drime original can claim separate capacity once',()=>{
+ assert.ok(claim());assert.equal(m.claimDisplay(item,intent,claim(),2000000,0),null);
+ assert.equal(m.claimDisplay(item,intent,undefined,1000000+intent.size-1,1000000),null);
+ for(const patch of [{storageProvider:'google-drive'},{accountId:'wrong'},{trashedAt:'now'},{driveTrashed:true},{sha256Checksum:null},{mimeType:'video/mp4'}])assert.equal(m.claimDisplay({...item,...patch},intent,undefined,2000000,0),null);
+ for(const patch of [{remoteId:'1'},{remoteHash:'thumb'},{remoteId:'2'},{name:'other.jpg'},{size:bytes.length+1}])assert.equal(m.recordDisplayReceipt(claim(),item,{...remote,...patch}),null);
+ assert.equal(m.recordDisplayReceipt(claim(),{...item,uploadedAt:'changed'},remote),null);
+});
+test('receipt verification uses private parent and derivative, exact bytes and actual dimensions',async()=>{
+ const p=port();const v=await m.verifyDisplay(saved(),item,p);assert.equal(v.stage,'verified');assert.deepEqual(p.calls,['1','3','preview-bytes']);
+ assert.equal(await m.verifyDisplay(saved(),item,port({privateEntry:false})),null);
+ assert.equal(await m.verifyDisplay(saved(),item,port({name:'wrong.jpg'})),null);
+ const corrupt=bytes.slice();corrupt[corrupt.length-3]^=1;assert.equal(await m.verifyDisplay(saved(),item,port({body:corrupt})),null);
+ assert.equal(await m.verifyDisplay({...saved(),intent:{...intent,width:13}},item,port()),null);
+ assert.equal(await m.verifyDisplay(saved(),{...item,trashedAt:'today'},port()),null);
+});
+test('verified attach is atomic projection, never overwrites or alters original; deletion identity independent',async()=>{
+ const v=await m.verifyDisplay(saved(),item,port());
+ const a=m.attachDisplay(v,item,1000000+intent.size);assert.equal(a.reserved,1000000);assert.equal(a.journal.stage,'attached');const {drimeDisplayPreview,...original}=a.record;assert.deepEqual(original,item);assert.deepEqual(m.displayDeletionIdentity(a.record),drimeDisplayPreview);
+ assert.equal(m.attachDisplay(saved(),item,2000000),null);assert.equal(m.attachDisplay(v,item,intent.size-1),null);assert.equal(m.attachDisplay(v,a.record,2000000),null);assert.equal(m.attachDisplay(v,{...item,remoteHash:'changed'},2000000),null);
+ assert.equal(m.displayDeletionIdentity({...a.record,drimeDisplayPreview:{...drimeDisplayPreview,remoteId:'2'}}),null);
+ assert.equal(m.claimDisplay(item,intent,claim(),2000000,0),null,'ambiguous claim must not authorize repeat');
+});

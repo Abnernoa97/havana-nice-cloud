@@ -1,0 +1,109 @@
+import type { MediaRecord } from '../../src/services/media-types';
+import type { DrimeIdentity, DrimeRemoteEntry } from './coordinator';
+
+/** Pilot only. No production route, network operation or durable storage owner.
+ * A future transaction must persist the claim and reservation atomically
+ * BEFORE calling storeSmall; an ambiguous receipt is never retried. */
+export const DISPLAY_LIMIT=1024*1024;
+const HASH=/^[a-f0-9]{64}$/;
+const ID=/^[1-9][0-9]*$/;
+const LOCATOR=/^[A-Za-z0-9_-]{1,512}$/;
+export type DisplayIdentity=DrimeIdentity&{sha256:string;width:number;height:number};
+type Parent=DrimeIdentity&{key:string;sha256:string;revision:string};
+type Intent=Omit<DisplayIdentity,'remoteId'|'remoteHash'>;
+export type DisplayJournal={parent:Parent;intent:Intent;stage:'creating'|'saved'|'verified'|'attached';remote?:DrimeRemoteEntry};
+export type DisplayCatalogRecord=MediaRecord&{drimeDisplayPreview?:DisplayIdentity};
+function validIdentity(x:DrimeIdentity):boolean{
+ return !!x&&ID.test(x.remoteId)&&Number.isSafeInteger(Number(x.remoteId))&&LOCATOR.test(x.remoteHash)&&Number.isSafeInteger(x.size)&&x.size>0;
+}
+function parent(record:DisplayCatalogRecord):Parent|null{
+ if(record.storageProvider!=='drime'||record.accountId!=='drime:primary'||!record.key.startsWith('drime:')||record.trashedAt||record.driveTrashed||!record.mimeType.startsWith('image/')||!record.remoteHash||!record.sha256Checksum||!HASH.test(record.sha256Checksum))return null;
+ const p={key:record.key,remoteId:record.remoteId,remoteHash:record.remoteHash,size:record.size,sha256:record.sha256Checksum,revision:record.driveModifiedAt||record.uploadedAt};
+ return validIdentity(p)&&p.revision?p:null;
+}
+function matches(p:Parent,r:DisplayCatalogRecord):boolean{
+ const a=parent(r);return !!a&&Object.keys(p).every(k=>p[k as keyof Parent]===a[k as keyof Parent]);
+}
+function sameRemote(a:DrimeIdentity,b:DrimeIdentity){return a.remoteId===b.remoteId&&a.remoteHash===b.remoteHash&&a.size===b.size;}
+function separate(r:DisplayCatalogRecord,x:DrimeIdentity):boolean{
+ return x.remoteId!==r.remoteId&&x.remoteHash!==r.remoteHash&&(!r.drimeThumbnail||(x.remoteId!==r.drimeThumbnail.remoteId&&x.remoteHash!==r.drimeThumbnail.remoteHash));
+}
+/** Parse a bounded JPEG SOF without trusting client dimensions. The encoder
+ * and browser decode test separately establish actual decodability. */
+export function displayJpegDimensions(bytes:Uint8Array):{width:number;height:number}|null{
+ if(bytes.length<12||bytes.length>DISPLAY_LIMIT||bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)return null;
+ let i=2;
+ while(i+4<bytes.length){
+  if(bytes[i++]!==255)return null;
+  while(bytes[i]===255)i++;
+  const marker=bytes[i++];if(marker===0xda||marker===0xd9)return null;
+  if(i+2>bytes.length)return null;
+  const length=bytes[i]*256+bytes[i+1];if(length<2||i+length>bytes.length)return null;
+  if([0xc0,0xc1,0xc2].includes(marker)){
+   if(length<8||bytes[i+2]!==8)return null;
+   const height=bytes[i+3]*256+bytes[i+4],width=bytes[i+5]*256+bytes[i+6];
+   return width>0&&height>0&&width<=1600&&height<=1600?{width,height}:null;
+  }
+  i+=length;
+ }
+ return null;
+}
+export async function displayIntent(bytes:Uint8Array):Promise<Intent|null>{
+ const dims=displayJpegDimensions(bytes);if(!dims)return null;
+ const copy=new Uint8Array(bytes.length);copy.set(bytes);
+ const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',copy)),b=>b.toString(16).padStart(2,'0')).join('');
+ return {size:copy.length,sha256,...dims};
+}
+function validIntent(x:Intent):boolean{return !!x&&Number.isSafeInteger(x.size)&&x.size>=12&&x.size<=DISPLAY_LIMIT&&HASH.test(x.sha256)&&Number.isSafeInteger(x.width)&&Number.isSafeInteger(x.height)&&x.width>0&&x.height>0&&x.width<=1600&&x.height<=1600;}
+export function displayName(p:Parent):string{return 'HAVANA-DRIME-PREVIEW-'+p.remoteId+'.jpg';}
+/** Return a claim ONLY for an already catalogued original and adequate free
+ * capacity. Caller must own one durable journal per original identity.
+ * Existing/ambiguous claims do not authorize a second write. */
+export function claimDisplay(record:DisplayCatalogRecord,intent:Intent,existing:DisplayJournal|undefined,available:number,reserved:number):DisplayJournal|null{
+ const p=parent(record);
+ if(!p||record.drimeDisplayPreview||existing||!validIntent(intent)||!Number.isSafeInteger(available)||!Number.isSafeInteger(reserved)||reserved<0||available-reserved<intent.size)return null;
+ return {parent:p,intent:{...intent},stage:'creating'};
+}
+export function recordDisplayReceipt(j:DisplayJournal,record:DisplayCatalogRecord,remote:DrimeRemoteEntry):DisplayJournal|null{
+ if(j.stage!=='creating'||!matches(j.parent,record)||!validIdentity(remote)||!separate(record,remote)||remote.name!==displayName(j.parent)||remote.mimeType!=='image/jpeg'||remote.size!==j.intent.size)return null;
+ return {...j,stage:'saved',remote:{...remote}};
+}
+/** Uses the existing transport's private metadata checks and bounded SHA
+ * verified JPEG reader, not a new provider SDK. No original download. */
+export interface DisplayReadPort {
+ verifyCatalogEntry(identity:DrimeIdentity):Promise<{public?:boolean|number;name?:string;mime?:string;type?:string}>;
+ download(hash:string):Promise<Response>;
+ readBoundedThumbnailResponse(response:Response,limit:number,expectedSize:number,expectedHash:string):Promise<Response>;
+}
+export async function verifyDisplay(j:DisplayJournal,record:DisplayCatalogRecord,port:DisplayReadPort):Promise<DisplayJournal|null>{
+ if(j.stage!=='saved'||!j.remote||!matches(j.parent,record)||!separate(record,j.remote)||!validIdentity(j.remote)||!validIntent(j.intent)||j.remote.name!==displayName(j.parent)||j.remote.size!==j.intent.size)return null;
+ const p=await port.verifyCatalogEntry(j.parent);
+ if(!(p.public===false||p.public===0)||p.type!=='image')return null;
+ const r=await port.verifyCatalogEntry(j.remote);
+ if(!(r.public===false||r.public===0)||r.name!==displayName(j.parent)||r.mime!=='image/jpeg'||r.type!=='image')return null;
+ const response=await port.readBoundedThumbnailResponse(await port.download(j.remote.remoteHash),DISPLAY_LIMIT,j.intent.size,j.intent.sha256);
+ if(response.status!==200||response.headers.get('content-type')!=='image/jpeg'||Number(response.headers.get('content-length'))!==j.intent.size){await response.body?.cancel().catch(()=>{});return null;}
+ const reader=response.body?.getReader();if(!reader)return null;
+ const bytes=new Uint8Array(j.intent.size);let offset=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>bytes.length)return null;bytes.set(value,offset);offset+=value.length;}}
+ finally{await reader.cancel().catch(()=>{});}
+ if(offset!==bytes.length)return null;
+ const actual=await displayIntent(bytes);
+ if(!actual||actual.sha256!==j.intent.sha256||actual.width!==j.intent.width||actual.height!==j.intent.height)return null;
+ return {...j,stage:'verified',remote:{...j.remote,privateEntry:true}};
+}
+/** Transactional projection only: no original field changed. Recheck live
+ * parent + reservation before attaching, and never overwrite a derivative. */
+export function attachDisplay(j:DisplayJournal,record:DisplayCatalogRecord,reserved:number):{record:DisplayCatalogRecord;journal:DisplayJournal;reserved:number}|null{
+ if(j.stage!=='verified'||!j.remote||j.remote.privateEntry!==true||!matches(j.parent,record)||!validIdentity(j.remote)||!validIntent(j.intent)||!separate(record,j.remote)||record.drimeDisplayPreview||j.remote.size!==j.intent.size||j.remote.name!==displayName(j.parent)||j.remote.mimeType!=='image/jpeg'||!Number.isSafeInteger(reserved)||reserved<j.intent.size)return null;
+ return {record:{...record,drimeDisplayPreview:{remoteId:j.remote.remoteId,remoteHash:j.remote.remoteHash,...j.intent}},journal:{...j,stage:'attached'},reserved:reserved-j.intent.size};
+}
+/** A receipt may be lost or a parent deleted after storage. Keep the claim
+ * for reconciliation, never guess an ID or retry an ambiguous mutation.
+ * An attached preview may be deleted only by its exact verified identity
+ * and its own private entry/name verification in the future deletion owner. */
+export function displayDeletionIdentity(record:DisplayCatalogRecord):DisplayIdentity|null{
+ const p=record.drimeDisplayPreview;
+ if(record.storageProvider!=='drime'||record.accountId!=='drime:primary'||!record.key.startsWith('drime:')||!p||!validIdentity(p)||!validIntent(p)||!separate(record,p))return null;
+ return {...p};
+}
