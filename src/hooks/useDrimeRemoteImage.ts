@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { recordParity, type ParitySource } from '../services/gallery-parity-metrics';
 import { drimeSessionThumbnailMemory as memory, type DrimeThumbnailProof } from '../services/drime-thumbnail-memory';
 
@@ -90,6 +90,9 @@ function schedule() {
  */
 export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, priority:number, proof:string, maxBytes=1024*1024, memoryProof:DrimeThumbnailProof|null=null):Result {
   const [result,setResult]=useState<Result&{identity:string}>({identity:'',url:null,status:'idle'});
+  const jobRef=useRef<Job|null>(null);
+  const priorityRef=useRef(priority);
+  useEffect(()=>{priorityRef.current=priority;if(jobRef.current){jobRef.current.priority=priority;schedule();}},[priority]);
   const memoryKey=memoryProof?.key||'';
   const memorySize=memoryProof?.size||0;
   const identity=enabled&&src?JSON.stringify([src,proof,memoryKey]):'';
@@ -101,12 +104,12 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
     const cached=authorized?memory.get(authorized):null;
     if(cached){recordParity('drime','drime-body','local',0);objectUrl=URL.createObjectURL(cached);setResult({identity,url:objectUrl,status:'ready'});return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};}
     setResult({identity,url:null,status:'loading'});
-    const job:Job={src,priority,signal:controller.signal,attempts:0,maxBytes,memoryProof:authorized,generation:memory.generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
+    const job:Job={src,priority:priorityRef.current,signal:controller.signal,attempts:0,maxBytes,memoryProof:authorized,generation:memory.generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
       if(controller.signal.aborted){if(value.url)URL.revokeObjectURL(value.url);return;}
       objectUrl=value.url;setResult({...value,identity});
     }};
-    queue.push(job);schedule();
-    return ()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);schedule();};
-  },[identity,src,priority,maxBytes,memoryKey,memorySize]);
+    jobRef.current=job;queue.push(job);schedule();
+    return ()=>{controller.abort();if(jobRef.current===job)jobRef.current=null;if(objectUrl)URL.revokeObjectURL(objectUrl);schedule();};
+  },[identity,src,maxBytes,memoryKey,memorySize]);
   return identity&&result.identity===identity?result:{url:null,status:identity?'loading':'idle'};
 }

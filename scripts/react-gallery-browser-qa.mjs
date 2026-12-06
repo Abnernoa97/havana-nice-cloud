@@ -4,6 +4,7 @@
 // catalog and browser DOM interaction tests on mobile/desktop-sized windows.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { runChromeDom } from './chrome-cdp.mjs';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
@@ -23,8 +24,10 @@ const largeItems=Array.from({length:syntheticLargeCount},(_,index)=>({
  size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:largeFolder.key,
  uploadedAt:timestamp,
 }));
+const parityJpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9oADAMBAAIAAwAAABD/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAEDAQE/EB//xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAECAQE/EB//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAE/EB//2Q==','base64');
+const parityHash=createHash('sha256').update(parityJpeg).digest('hex');
 const parityFolders=['google','drime'].flatMap(provider=>[30,100,500].map(count=>({key:'qa-parity-'+provider+'-'+count,name:'QA Parity '+provider+' '+count,parentKey:null,createdAt:timestamp,provider,count})));
-const parityItems=parityFolders.flatMap(folder=>Array.from({length:folder.count},(_,i)=>({key:(folder.provider==='drime'?'drime:':'')+folder.key+'-'+String(i).padStart(4,'0'),remoteId:String(100000+i),accountId:folder.provider==='drime'?'drime:primary':account.id,accountEmail:account.email,storageProvider:folder.provider==='drime'?'drime':'google-drive',name:'QA-PARITY-'+String(i).padStart(4,'0')+'.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp})));
+const parityItems=parityFolders.flatMap(folder=>Array.from({length:folder.count},(_,i)=>({key:(folder.provider==='drime'?'drime:':'')+folder.key+'-'+String(i).padStart(4,'0'),remoteId:String(100000+i),accountId:folder.provider==='drime'?'drime:primary':account.id,accountEmail:account.email,storageProvider:folder.provider==='drime'?'drime':'google-drive',...(folder.provider==='drime'?{remoteHash:'original-'+folder.count+'-'+i,drimeThumbnail:{remoteId:String(200000+i),remoteHash:'thumb-'+folder.count+'-'+i,size:parityJpeg.length,sha256:parityHash}}:{}),name:'QA-PARITY-'+String(i).padStart(4,'0')+'.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp})));
 // AUDIO-only synthetic records: entirely local, never Google Drive.
 const audioFolder={key:'10000000-0000-4000-8000-000000000001',
  name:'Repertorio',parentKey:null,createdAt:timestamp};
@@ -241,6 +244,20 @@ const harness=String.raw`(function(){
        const opened=performance.now();ready.closest('[data-media-key]').querySelector('.mediaOpenButton').click();
        await waitFor('.mediaCarousel');await waitUntil(()=>Boolean(document.querySelector('.viewerImageDisplay.is-ready')),provider+' '+count+' decoded preview');
        timingsMs[provider+'-'+count+'-preview']=round(performance.now()-opened);
+       if(provider==='drime'&&count===30){
+         const carousel=document.querySelector('.mediaCarousel');
+         const slides=[...carousel.querySelectorAll('.mediaViewerSlide')];
+         const index=Math.round(carousel.scrollLeft/carousel.clientWidth);
+         const next=slides[index+1];
+         if(next){
+           await waitUntil(()=>Boolean(next.querySelector('.viewerImageDisplay.is-ready')),'verified next Drime photo decoded before swipe');
+           const source=next.querySelector('.viewerImageDisplay').getAttribute('src');
+           carousel.scrollLeft+=carousel.clientWidth;
+           await sleep(350);
+           check('Prepared Drime neighbor keeps exact decoded URL after activation',next.querySelector('.viewerImageDisplay.is-ready')?.getAttribute('src')===source);
+           check('No Drime original requested to prepare neighbor',!performance.getEntriesByType('resource').some(e=>e.name.includes('qa-parity-drime-30')&&e.name.endsWith('/content')));
+         }
+       }
        document.querySelector('button[aria-label="Volver"]').click();await waitUntil(()=>!document.querySelector('.mediaCarousel'),'parity viewer closes');
        document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();await waitFor('[data-folder-key="'+folderKey+'"]');
        check('Paired synthetic '+provider+' '+count+' album and preview',Boolean(tile));
@@ -491,6 +508,9 @@ const server=createServer((req,res)=>{
   }
   if(/^\/api\/media\/qa-drime-photo\/(thumbnail|preview)$/.test(path)){
     res.writeHead(502,{'content-type':'application/json','cache-control':'no-store'});res.end('{"error":"synthetic_derivative_failure"}');return;
+  }
+  if(/^\/api\/media\/drime%3Aqa-parity-drime-[^/]+\/(thumbnail|preview)$/.test(path)){
+    res.writeHead(200,{'content-type':'image/jpeg','content-length':String(parityJpeg.length),'cache-control':'no-store','x-hn-drime-memory':'HIT','x-hn-drime-edge':'HIT'});res.end(parityJpeg);return;
   }
   if(/^\/api\/media\/[^/]+\/(thumbnail|preview|content)$/.test(path)){
     res.writeHead(200,{'content-type':'image/svg+xml','cache-control':'no-store'});

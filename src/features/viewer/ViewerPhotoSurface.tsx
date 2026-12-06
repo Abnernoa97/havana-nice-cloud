@@ -1,7 +1,7 @@
-import { MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
+import { MouseEvent as ReactMouseEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
-import { drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
+import { drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
@@ -47,6 +47,9 @@ export default function ViewerPhotoSurface({
   const displayUrl = `/api/media/${encodeURIComponent(item.key)}/preview?v=${encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1')}`;
   // The online proof is shared with cache-first thumbnails. For snapshots
   // saved offline, the existing consent and receipt verification still applies.
+  const verifiedDerivative=drimeThumbnailProof(item,authenticatedItem,localMode);
+  const derivativeKey=verifiedDerivative?.key||'';
+  const derivativeSize=verifiedDerivative?.size||0;
   const previewIdentity = [
     item.key, item.accountId, item.mimeType,
     item.driveModifiedAt || item.uploadedAt || '1', item.trashedAt || '',
@@ -54,8 +57,20 @@ export default function ViewerPhotoSurface({
     authenticatedItem?.key || '', authenticatedItem?.accountId || '',
     authenticatedItem?.mimeType || '',
     authenticatedItem?.driveModifiedAt || authenticatedItem?.uploadedAt || '1',
-    authenticatedItem?.trashedAt || '',
+    authenticatedItem?.trashedAt || '', derivativeKey,
   ].join('|');
+  // Borrow the gallery's existing verified bytes before the next paint.
+  // No network, persistence, shared object URL or new cache. Each slide owns its URL.
+  const [sessionPreview,setSessionPreview]=useState<{key:string;url:string}|null>(null);
+  useLayoutEffect(()=>{
+    setSessionPreview(null);
+    if(!isDrime||!prepareLocal||offlineMode||!derivativeKey)return;
+    const blob=drimeSessionThumbnailMemory.get({key:derivativeKey,size:derivativeSize});
+    if(!blob)return;
+    const url=URL.createObjectURL(blob);setSessionPreview({key:derivativeKey,url});
+    return()=>URL.revokeObjectURL(url);
+  },[isDrime,prepareLocal,offlineMode,derivativeKey,derivativeSize]);
+  const sessionUrl=prepareLocal&&!offlineMode&&derivativeKey&&sessionPreview?.key===derivativeKey?sessionPreview.url:undefined;
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
     item, localMode, authenticatedItem, identity: previewIdentity, rejectVideo: false,
   });
@@ -135,24 +150,31 @@ export default function ViewerPhotoSurface({
   // preview request merely because a cached startup screen exists.
   const localUrl = canReadLocal && localPreview?.identity === previewIdentity
     ? localPreview.url : undefined;
+  const canPrepareDrime=Boolean(isDrime&&prepareLocal&&verifiedDerivative&&!offlineMode&&localMode!=='pending'&&localMode!=='offline');
+  const remotePreview=isActive ? displayUrl : canPrepareDrime ? displayUrl : undefined;
   const candidatePreviewSrc = localMode === 'pending' ? undefined
-    : !canReadLocal ? (isActive ? displayUrl : undefined)
-      : localUrl === undefined ? undefined : localUrl || (isActive ? displayUrl : undefined);
-  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && isActive && !offlineMode && localMode !== 'pending' && localMode !== 'offline' && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), 2, previewIdentity, 1024*1024, drimeThumbnailProof(item,authenticatedItem,localMode));
+    : sessionUrl || (!canReadLocal ? remotePreview
+      : localUrl === undefined ? undefined : localUrl || remotePreview);
+  // Only a verified immediate Drime neighbor may fetch its small derivative.
+  // Promotion to active changes queue priority, not request identity or decoded bytes.
+  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (isActive||canPrepareDrime) && !offlineMode && localMode !== 'pending' && localMode !== 'offline' && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative);
   const originalUrl = `/api/media/${encodeURIComponent(item.key)}/content`;
   const queueOriginal = isDrime && item.size > 0 && item.size <= 64*1024*1024;
   const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode, 3, previewIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
   const originalSrc = queueOriginal ? drimeOriginal.url || undefined : originalUrl;
   useEffect(()=>{if(queueOriginal && drimeOriginal.status==='error')setImageError(true);},[queueOriginal,drimeOriginal.status]);
   const previewSrc = isDrime && candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidatePreviewSrc;
+  // A ready flag belongs to an exact URL, not merely the current React slide.
+  const [decodedPreview,setDecodedPreview]=useState<string|null>(null);
+  const visibleDisplay=displayReady&&!!previewSrc&&decodedPreview===previewSrc;
+  const [placeholderReady,setPlaceholderReady]=useState<string|null>(null);
   useEffect(()=>{if(isDrime && isActive && drimeRemote.status==='error')setDisplayFailed(true);},[isDrime,isActive,drimeRemote.status]);
-  // Display a genuine local photo in place of a black slide while the
-  // higher-resolution preview decodes. NEVER load remote thumbnails for
-  // inactive neighbors or unverified online sessions.
+  // Display the exact gallery derivative while the visible layer decodes.
+  // Never substitute another photo or bypass the current proof.
   const placeholderSrc = !prepareLocal || localMode === 'pending' ? undefined
     : canReadLocal && localThumbnail?.identity === previewIdentity && localThumbnail.url
       ? localThumbnail.url
-      : !isDrime && isActive && displayFailed ? `/api/media/${encodeURIComponent(item.key)}/thumbnail` : undefined;
+      : sessionUrl || (!isDrime && isActive && displayFailed ? `/api/media/${encodeURIComponent(item.key)}/thumbnail` : undefined);
 
   // Drime preview and thumbnail reference the same verified derivative.
   // If that derivative fails, repeating it cannot guarantee a usable photo.
@@ -174,9 +196,9 @@ export default function ViewerPhotoSurface({
   useEffect(()=>{layerStart.current=isActive?performance.now():null;},[isActive,previewIdentity]);
   useEffect(()=>{originalStart.current=isActive&&loadOriginal?performance.now():null;},[isActive,loadOriginal,previewIdentity]);
   useEffect(()=>{
-    if(!isActive||(!displayReady&&!originalReady)||layerStart.current===null)return;
+    if(!isActive||(!visibleDisplay&&!originalReady&&!(placeholderSrc&&placeholderReady===placeholderSrc))||layerStart.current===null)return;
     recordParity(parityProvider(item),'photo-layer-ready',previewSrc===localUrl&&!!localUrl?'local':'unknown',performance.now()-layerStart.current);layerStart.current=null;
-  },[isActive,displayReady,originalReady,previewSrc,localUrl,previewIdentity]);
+  },[isActive,visibleDisplay,originalReady,previewSrc,localUrl,previewIdentity,placeholderSrc,placeholderReady]);
   useEffect(()=>{
     if(isActive&&originalReady&&originalStart.current!==null){recordParity(parityProvider(item),'original-layer-ready','unknown',performance.now()-originalStart.current);originalStart.current=null;}
   },[isActive,originalReady,previewIdentity]);
@@ -457,9 +479,8 @@ export default function ViewerPhotoSurface({
     schedulePaint();
   }, [isActive, item.key]);
 
-  // Local First phase 04: no timer-triggered originals and no background
-  // HTTP prefetch of the next photo. Swipe uses existing in-memory catalog,
-  // and only the active slide reads its verified local preview.
+  // No timer-triggered originals. Only verified Drime derivatives for ±1
+  // may use the shared bounded queue; Google and offline behavior unchanged.
 
   useEffect(() => () => {
     cancelTap();
@@ -524,7 +545,7 @@ export default function ViewerPhotoSurface({
       }}
       onPointerCancel={() => { mouseRef.current = null; gestureGeometryRef.current = null; }}
     >
-      {!displayReady && !originalReady && placeholderSrc && (
+      {((isDrime && prepareLocal) || (!displayReady && !originalReady)) && placeholderSrc && (
         <img
           ref={previewRef}
           className="viewerImage viewerImagePreview"
@@ -533,13 +554,14 @@ export default function ViewerPhotoSurface({
           aria-hidden="true"
           decoding="async"
           draggable={false}
-          onLoad={schedulePaint}
+          onLoad={(event)=>{setPlaceholderReady(event.currentTarget.getAttribute('src'));schedulePaint();}}
+          onError={()=>setPlaceholderReady(null)}
         />
       )}
-      {(isActive || (prepareLocal && previewSrc?.startsWith('blob:'))) && !originalReady && (
+      {(isActive || (prepareLocal && previewSrc?.startsWith('blob:'))) && (isDrime || !originalReady) && (
         <img
           ref={displayRef}
-          className={`viewerImage viewerImageDisplay ${displayReady && !originalReady ? 'is-ready' : ''}`}
+          className={`viewerImage viewerImageDisplay ${visibleDisplay && (isDrime || !originalReady) ? 'is-ready' : ''}`}
           src={previewSrc}
           alt=""
           aria-hidden="true"
@@ -553,6 +575,7 @@ export default function ViewerPhotoSurface({
             void (async () => {
               try { if (node.decode) await node.decode(); } catch { /* onLoad succeeded */ }
               if (node.isConnected && node.currentSrc === source && node.complete && node.naturalWidth) {
+                setDecodedPreview(node.getAttribute('src'));
                 setDisplayReady(true);
                 setDisplayFailed(false);
                 // A local view is recorded only when this slide is active.
@@ -561,6 +584,7 @@ export default function ViewerPhotoSurface({
             })();
           }}
           onError={() => {
+            setDecodedPreview(null);
             if (previewSrc?.startsWith('blob:') && previewSrc===localUrl) {
               // Do not bypass authorization or download an original if a
               // cached display copy is corrupt. Retry normal preview path.
@@ -597,7 +621,8 @@ export default function ViewerPhotoSurface({
           onError={() => { setOriginalReady(false); setImageError(true); }}
         />
       )}
-      {isActive && !displayReady && !originalReady && (drimeRemote.status==='limited' || drimeOriginal.status==='limited') && <span className="viewerImageError" role="status">Drime está limitando las lecturas. Vuelve a abrir la foto más tarde.</span>}
+      {isDrime && isActive && !visibleDisplay && !originalReady && !(placeholderSrc&&placeholderReady===placeholderSrc) && !imageError && drimeRemote.status!=='limited' && drimeOriginal.status!=='limited' && <span className="viewerImageError" role="status">Cargando fotografía…</span>}
+      {isActive && !visibleDisplay && !originalReady && (drimeRemote.status==='limited' || drimeOriginal.status==='limited') && <span className="viewerImageError" role="status">Drime está limitando las lecturas. Vuelve a abrir la foto más tarde.</span>}
       {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original.{displayReady ? ' La vista previa sigue disponible.' : ' Vuelve a abrir la foto para reintentar.'}</span>}
     </div>
   );
