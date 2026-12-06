@@ -737,3 +737,77 @@ test('Drime journal write amplification is measured from the real coordinator wi
   t.diagnostic(JSON.stringify({scenarioBytes:size,partCount:count,journalGetCalls:2*count,journalPutCalls:writes,cumulativeJsonWriteBytes:writeBytes,largestJsonWriteBytes:largestWrite,finalJsonBytes:finalBytes}));
  }
 });
+
+test('isolated segmented receipt model bounds journal writes without changing part confirmation rules',async t=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const id='1e4cbca8-165f-4780-9cb7-fc4d8f2e4834',retry='2e4cbca8-165f-4780-9cb7-fc4d8f2e4834',hash='a'.repeat(64),partHash='b'.repeat(64);
+ const bytes=v=>Buffer.byteLength(JSON.stringify(v));
+ // Model only. Production still uses the inline ledger. No storage calls here.
+ // Completed segments are immutable; one transaction must seal a segment and advance its head.
+ for(const [size,baseline] of [[256*1024*1024,294394],[512*1024*1024,998289],[20_000_000_000,1177537443]]){
+  const spec={id,size,name:'fixture.mp4',mime:'video/mp4',sha256:hash,folderKey:null,eventName:'ROOT'};
+  const session={kind:'multipart',key:'uploads/'+id+'/'+id,uploadId:'synthetic',partBytes:c.DRIME_PART_BYTES,file:{filename:spec.name,size,mime:spec.mime,extension:'mp4',workspaceId:0}};
+  for(const segmentSize of [16,32,64]){
+   let head={...c.newDrimeJournal(spec,0),stage:'parts',session};
+   delete head.acknowledgedParts;
+   let active=[],sealedCount=0,writeBytes=0,putCalls=0,maxWrite=0;
+   const segments=new Map();
+   const count=Math.ceil(size/c.DRIME_PART_BYTES);
+   const durableHead=()=>({journal:head,segmentSize,sealedCount,active});
+   function write(value){const n=bytes(value);writeBytes+=n;putCalls++;maxWrite=Math.max(n,maxWrite);}
+   for(let n=1;n<=count;n++){
+    const now=n*1000;
+    let claim=c.claimDrimePart(head,n,c.expectedDrimePartSize(head,n),partHash,id,now);
+    assert.equal(claim.kind,'send');
+    head=claim.journal;write(durableHead());
+    if(n===Math.min(segmentSize,count)){
+     // Lost response and process restart immediately before a segment seal.
+     const restored=JSON.parse(JSON.stringify(durableHead()));
+     head=restored.journal;active=restored.active;sealedCount=restored.sealedCount;
+     assert.equal(c.claimDrimePart(head,n,c.expectedDrimePartSize(head,n),partHash,retry,now+89999).kind,'busy');
+     claim=c.claimDrimePart(head,n,c.expectedDrimePartSize(head,n),partHash,retry,now+90001);
+     assert.equal(claim.kind,'send');
+     assert.equal(c.ackDrimePart(claim.journal,id,n,'"stale"',now+90002),null);
+     // This extra retry is checked but not charged in the no-retry comparison.
+     assert.ok(c.ackDrimePart(claim.journal,retry,n,'"'+String(n).padStart(32,'a')+'"',now+90003));
+    }
+    const next=c.ackDrimePart(head,id,n,'"'+String(n).padStart(32,'a')+'"',now+1);
+    assert.ok(next);delete next.acknowledgedParts;
+    const part={PartNumber:n,ETag:next.lastPart.etag,Size:c.expectedDrimePartSize(head,n)};
+    assert.equal(n,sealedCount*segmentSize+active.length+1);
+    active=[...active,part];head=next;
+    if(active.length===segmentSize){
+     assert.equal(segments.has(sealedCount),false);
+     segments.set(sealedCount,active);write(active);sealedCount++;active=[];
+    }
+    write(durableHead());
+    assert.equal(c.claimDrimePart(head,n,part.Size,partHash,id,now+2).kind,'already');
+   }
+   const recover=(map)=>{
+    const result=[];
+    for(let k=0;k<sealedCount;k++){
+     const segment=map.get(k);
+     if(!Array.isArray(segment)||segment.length!==segmentSize)return null;
+     // Reject out-of-order blocks, even if sorting would make them complete.
+     if(segment.some((p,i)=>p.PartNumber!==k*segmentSize+i+1))return null;
+     result.push(...segment);
+    }
+    if(active.some((p,i)=>p.PartNumber!==sealedCount*segmentSize+i+1))return null;
+    result.push(...active);
+    return c.completeDrimeParts(head,result)?result:null;
+   };
+   const receipts=recover(segments);
+   assert.equal(receipts?.length,count);
+   assert.equal(receipts.reduce((sum,p)=>sum+p.Size,0),size);
+   if(sealedCount){
+    const missing=new Map(segments);missing.delete(0);assert.equal(recover(missing),null);
+    const reordered=new Map(segments);reordered.set(0,[...segments.get(0)].reverse());assert.equal(recover(reordered),null);
+   }
+   assert.equal(putCalls,2*count+Math.floor(count/segmentSize));
+   assert.ok(maxWrite<16*1024);
+   if(size===20_000_000_000)assert.ok(writeBytes<baseline*0.05);
+   t.diagnostic(JSON.stringify({scenarioBytes:size,segmentSize,partCount:count,logicalPutCalls:putCalls,extraSegmentPuts:sealedCount,cumulativeJsonWriteBytes:writeBytes,largestJsonWriteBytes:maxWrite,baselineJsonBytes:baseline,estimatedReduction:1-writeBytes/baseline}));
+  }
+ }
+});
