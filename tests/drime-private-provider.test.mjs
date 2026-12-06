@@ -811,3 +811,81 @@ test('isolated segmented receipt model bounds journal writes without changing pa
   }
  }
 });
+
+test('segmented journal transaction model rolls back head and seal together, and preserves retries',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const id='1e4cbca8-165f-4780-9cb7-fc4d8f2e4834',retry='2e4cbca8-165f-4780-9cb7-fc4d8f2e4834',hash='a'.repeat(64);
+ const partBytes=c.DRIME_PART_BYTES,segmentSize=32,size=65*partBytes;
+ const spec={id,size,name:'fixture.mp4',mime:'video/mp4',sha256:hash,folderKey:null,eventName:'ROOT'};
+ const session={kind:'multipart',key:'uploads/'+id+'/'+id,uploadId:'synthetic',partBytes,file:{filename:spec.name,size,mime:spec.mime,extension:'mp4',workspaceId:0}};
+ const headKey='drime-upload:'+id,segmentKey=i=>'drime-receipts:'+id+':'+i;
+ const j={...c.newDrimeJournal(spec,0),stage:'parts',session};delete j.acknowledgedParts;
+ let durable=new Map([[headKey,{journal:j,version:2,segmentSize,sealedCount:0,active:[]}]]);
+ // This fixture models atomic storage, not actual Cloudflare transactions.
+ async function transaction(fn,failCommit=false){
+  const draft=new Map(structuredClone([...durable]));
+  const result=await fn({get:async key=>structuredClone(draft.get(key)),put:async(key,value)=>{draft.set(key,structuredClone(value));}});
+  if(failCommit)throw Error('simulated_commit_failure');
+  durable=draft;return result;
+ }
+ async function claim(n,attempt,now){
+  return transaction(async tx=>{
+   const h=await tx.get(headKey);
+   const result=c.claimDrimePart(h.journal,n,c.expectedDrimePartSize(h.journal,n),hash,attempt,now);
+   if(result.kind==='send')await tx.put(headKey,{...h,journal:result.journal});
+   return result.kind;
+  });
+ }
+ async function ack(n,attempt,now,{failCommit=false,failAfterSeal=false}={}){
+  return transaction(async tx=>{
+   const h=await tx.get(headKey);
+   if(h.version!==2||h.segmentSize!==segmentSize||h.sealedCount*segmentSize+h.active.length!==n-1)return false;
+   const next=c.ackDrimePart(h.journal,attempt,n,'"etag-'+n+'"',now);
+   if(!next)return false;
+   delete next.acknowledgedParts;
+   const active=[...h.active,{PartNumber:n,ETag:next.lastPart.etag,Size:c.expectedDrimePartSize(h.journal,n)}];
+   let sealedCount=h.sealedCount;
+   if(active.length===segmentSize){
+    const key=segmentKey(sealedCount);
+    if(await tx.get(key))throw Error('segment_already_exists');
+    await tx.put(key,active);
+    if(failAfterSeal)throw Error('simulated_after_seal');
+    sealedCount++;
+   }
+   await tx.put(headKey,{...h,journal:next,sealedCount,active:active.length===segmentSize?[]:active});
+   return true;
+  },failCommit);
+ }
+ for(let n=1;n<=65;n++){
+  const now=n*200000;
+  assert.equal(await claim(n,id,now),'send');
+  if(n===32||n===64){
+   const snapshot=structuredClone([...durable]);
+   await assert.rejects(ack(n,id,now+1,{failAfterSeal:true}),/simulated_after_seal/);
+   assert.deepEqual([...durable],snapshot);
+   await assert.rejects(ack(n,id,now+1,{failCommit:true}),/simulated_commit_failure/);
+   assert.deepEqual([...durable],snapshot);
+   assert.equal(durable.has(segmentKey(n/segmentSize-1)),false);
+   assert.equal(await claim(n,retry,now+89999),'busy');
+   assert.equal(await claim(n,retry,now+90001),'send');
+   assert.equal(await ack(n,id,now+90002),false);
+   assert.equal(await ack(n,retry,now+90003),true);
+  }else assert.equal(await ack(n,id,now+1),true);
+  // The client may lose the successful response, then retry the same part.
+  assert.equal(await claim(n,retry,now+100000),'already');
+  assert.equal(await ack(n,id,now+100001),false);
+ }
+ const h=durable.get(headKey);
+ assert.equal(h.sealedCount,2);
+ assert.equal(h.active.length,1);
+ assert.equal(h.journal.nextPart,66);
+ assert.equal(durable.size,3);
+ const parts=[...durable.get(segmentKey(0)),...durable.get(segmentKey(1)),...h.active];
+ assert.equal(c.completeDrimeParts(h.journal,parts),true);
+ assert.equal(c.completeDrimeParts(h.journal,parts.slice(1)),false);
+ assert.equal(parts.reduce((sum,p)=>sum+p.Size,0),size);
+ const legacy={...c.newDrimeJournal(spec,0),stage:'parts',session};
+ const sent=c.claimDrimePart(legacy,1,partBytes,hash,id,0);
+ assert.equal(c.ackDrimePart(sent.journal,id,1,'"legacy"',1).acknowledgedParts.length,1);
+});
