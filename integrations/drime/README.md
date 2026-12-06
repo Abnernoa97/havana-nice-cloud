@@ -72,3 +72,7 @@ Flujo: fuente original confirmada → encoder existente → derivado JPEG indepe
 ## 8. Evidencia de validación A–C
 
 CI #1105 y #1106 SUCCESS. #1106: auditoría de carpetas/raíces/archivos vacíos/duplicados exactos, grafo React, regresión extendida y presupuesto aprobados. JS gzip Node 141307/141435 bytes (margen 128); no ampliar presupuesto. Chromium encoder real con fixtures 4000×3000 JPEG → 1600×1200/342289 B, 3000×4000 PNG → 1200×1600/344311 B; originales inmutables. Ampliación QA histórica en el mismo script/entrada CI: capability OFF, blob local real, encoder real, identidad, SHA incorrecto, papelera, cancelación y exclusión Google con puertos sintéticos. Pendiente resultado exacto de esta ampliación; no confundir con cuenta real Drime.
+
+## 9. QA C14 y C15
+
+#1107 SUCCESS: Chromium histórico capability OFF sin bytes, 3 lecturas de blob (incluye controles negativos), 1 escritura simulada de derivado, 0 solicitudes inesperadas, original inmutable. Presupuesto igual 141307/141435 B. Se amplía QA del visor compilado con fixtures JPEG distintos (marcadores de comentario, no prueba de resolución perceptual), HD activa, vecino preparado, transición, doble toque 2.5x y un único original. Pendiente CI de la ampliación. Cloudflare consultado en lectura: versiones publicadas 1124/37 al 100%, gate HD ausente. Sin invocación privada real de nuevo RPC disponible todavía; no exponer endpoint público, no desplegar intermedio.

@@ -26,8 +26,14 @@ const largeItems=Array.from({length:syntheticLargeCount},(_,index)=>({
 }));
 const parityJpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Ojo6Iys/RD84QzQ5Ojf/2wBDAQoKCg0MDRoPDxo3JR8lNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf/wAARCAAIAAwDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDWooorsOE//9k=','base64');
 const parityHash=createHash('sha256').update(parityJpeg).digest('hex');
+// Distinct valid JPEG fixtures (comment segments do not alter pixel decoding).
+// This checks independent layer ownership, not perceptual resolution.
+const taggedJpeg=tag=>Buffer.concat([parityJpeg.subarray(0,2),Buffer.from([255,254,0,3,tag]),parityJpeg.subarray(2)]);
+const parityHd=taggedJpeg(72),parityOriginal=taggedJpeg(79);
+const parityHdHash=createHash('sha256').update(parityHd).digest('hex');
+const parityOriginalHash=createHash('sha256').update(parityOriginal).digest('hex');
 const parityFolders=['google','drime'].flatMap(provider=>[30,100,500].map(count=>({key:'qa-parity-'+provider+'-'+count,name:'QA Parity '+provider+' '+count,parentKey:null,createdAt:timestamp,provider,count})));
-const parityItems=parityFolders.flatMap(folder=>Array.from({length:folder.count},(_,i)=>({key:(folder.provider==='drime'?'drime:':'')+folder.key+'-'+String(i).padStart(4,'0'),remoteId:String(100000+i),accountId:folder.provider==='drime'?'drime:primary':account.id,accountEmail:account.email,storageProvider:folder.provider==='drime'?'drime':'google-drive',...(folder.provider==='drime'?{remoteHash:'original-'+folder.count+'-'+i,drimeThumbnail:{remoteId:String(200000+i),remoteHash:'thumb-'+folder.count+'-'+i,size:parityJpeg.length,sha256:parityHash}}:{}),name:'QA-PARITY-'+String(i).padStart(4,'0')+'.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp})));
+const parityItems=parityFolders.flatMap(folder=>Array.from({length:folder.count},(_,i)=>({key:(folder.provider==='drime'?'drime:':'')+folder.key+'-'+String(i).padStart(4,'0'),remoteId:String(100000+i),accountId:folder.provider==='drime'?'drime:primary':account.id,accountEmail:account.email,storageProvider:folder.provider==='drime'?'drime':'google-drive',...(folder.provider==='drime'?{remoteHash:'original-'+folder.count+'-'+i,drimeThumbnail:{remoteId:String(200000+i),remoteHash:'thumb-'+folder.count+'-'+i,size:parityJpeg.length,sha256:parityHash}}:{}),name:'QA-PARITY-'+String(i).padStart(4,'0')+'.jpg',size:folder.provider==='drime'&&folder.count===30?parityOriginal.length:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp,...(folder.provider==='drime'&&folder.count===30?{sha256Checksum:parityOriginalHash,drimeDisplayPreview:{remoteId:String(300000+i),remoteHash:'display-'+i,size:parityHd.length,sha256:parityHdHash,width:12,height:8}}:{})})));
 // AUDIO-only synthetic records: entirely local, never Google Drive.
 const audioFolder={key:'10000000-0000-4000-8000-000000000001',
  name:'Repertorio',parentKey:null,createdAt:timestamp};
@@ -252,6 +258,9 @@ const harness=String.raw`(function(){
          const index=slides.indexOf(active);
          const direction=slides[index+1]?1:-1;
          const next=slides[index+direction];
+         await waitUntil(()=>Boolean(active.querySelector('[data-drime-display="true"].is-ready')),'active Drime HD decoded');
+         check('HD and thumbnail have separate decoded URLs',active.querySelector('[data-drime-display="true"]').getAttribute('src')!==active.querySelector('.viewerImageDisplay:not([data-drime-display])').getAttribute('src'));
+         check('HD ready does not show loading feedback',!active.querySelector('.viewerImageError'));
          check('Drime fixture has a neighbor',Boolean(next));
          if(next){
            await waitUntil(()=>Boolean(next.querySelector('.viewerImageDisplay.is-ready')),'verified next Drime photo decoded before swipe');
@@ -260,6 +269,16 @@ const harness=String.raw`(function(){
            await sleep(350);
            check('Prepared Drime neighbor keeps exact decoded URL after activation',next.querySelector('.viewerImageDisplay.is-ready')?.getAttribute('src')===source);
            check('No Drime original requested to prepare neighbor',!performance.getEntriesByType('resource').some(e=>e.name.includes('qa-parity-drime-30')&&e.name.endsWith('/content')));
+           await waitUntil(()=>Boolean(next.querySelector('[data-drime-display="true"].is-ready')),'next Drime HD decoded after swipe');
+           const surface=next.querySelector('.photoSurface');
+           const rect=surface.getBoundingClientRect();
+           const tap=()=>surface.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2}));
+           tap();tap();
+           await waitUntil(()=>Boolean(next.querySelector('.viewerImageFull.is-ready')),'double tap requests original and decodes');
+           check('HD stays decoded beneath original',Boolean(next.querySelector('[data-drime-display="true"].is-ready')));
+           const originals=performance.getEntriesByType('resource').filter(e=>e.name.includes('qa-parity-drime-30')&&e.name.endsWith('/content'));
+           check('Zoom requested exactly one original',originals.length===1);
+           check('Original has its own blob URL',next.querySelector('.viewerImageFull.is-ready').getAttribute('src')!==next.querySelector('[data-drime-display="true"]').getAttribute('src'));
          }
        }
        document.querySelector('button[aria-label="Volver"]').click();await waitUntil(()=>!document.querySelector('.mediaCarousel'),'parity viewer closes');
@@ -512,6 +531,10 @@ const server=createServer((req,res)=>{
   }
   if(/^\/api\/media\/qa-drime-photo\/(thumbnail|preview)$/.test(path)){
     res.writeHead(502,{'content-type':'application/json','cache-control':'no-store'});res.end('{"error":"synthetic_derivative_failure"}');return;
+  }
+  if(/^\/api\/media\/drime%3Aqa-parity-drime-30-[^/]+\/(display|content)$/.test(path)){
+     const body=path.endsWith('/display')?parityHd:parityOriginal;
+     res.writeHead(200,{'content-type':'image/jpeg','content-length':String(body.length),'cache-control':'no-store','x-hn-drime-memory':'HIT'});res.end(body);return;
   }
   if(/^\/api\/media\/drime%3Aqa-parity-drime-[^/]+\/(thumbnail|preview)$/.test(path)){
     res.writeHead(200,{'content-type':'image/jpeg','content-length':String(parityJpeg.length),'cache-control':'no-store','x-hn-drime-memory':'HIT','x-hn-drime-edge':'HIT'});res.end(parityJpeg);return;
