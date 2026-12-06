@@ -42,6 +42,7 @@ function pendingError(){return Error('Drime: subida pendiente. Vuelve a elegir e
  */
 export function createDrimeBatchUploader(folderKey:string|null,eventName:string){
   let capability:Promise<boolean>|undefined;
+  let displayEnabled=false;
   // A metadata key is a recovery slot, NOT proof of identical content.
   // Serialize only collisions in this batch; unrelated files stay parallel.
   // Keep the v1 receipt format so interrupted older uploads can resume.
@@ -50,7 +51,8 @@ export function createDrimeBatchUploader(folderKey:string|null,eventName:string)
   const enabled=()=>capability??=(async()=>{
     try{
       const r=await fetch('/api/drime/upload/capability',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(3000)});
-      const d=r.ok?await r.json() as {enabled?:boolean}:null;
+      const d=r.ok?await r.json() as {enabled?:boolean;displayEnabled?:boolean}:null;
+      displayEnabled=d?.displayEnabled===true;
       return d?.enabled===true;
     }catch{return false;}
   })();
@@ -141,7 +143,12 @@ export function createDrimeBatchUploader(folderKey:string|null,eventName:string)
         if(j.stage!=='catalogued'||!j.item||j.item.storageProvider!=='drime'||j.item.key!=='drime:'+id||j.item.sha256Checksum!==sha256)throw pendingError();
         const hashes=confirmed.get(proof)??new Set<string>();
         hashes.add(sha256);confirmed.set(proof,hashes);
-        release();onProgress(file.size);return j.item;
+        release();onProgress(file.size);
+        // The master is already confirmed; optional preview never changes its result.
+        if(displayEnabled&&file.type.startsWith('image/')&&!j.item.drimeDisplayPreview){
+          void import('./display-upload').then(m=>m.tryDisplayUpload(file,id,sha256)).catch(()=>{});
+        }
+        return j.item;
       }catch(error){
         // An ambiguous or selected Drime session is never retried via Google.
         if(error instanceof Error&&error.message.startsWith('Drime:'))throw error;

@@ -184,7 +184,8 @@ const expected={
 // Drime HD internal gate OFF; durable receipt candidate and fail-closed deletion guard.
 // HD derivative-first gated deletion, existing original intent retained.
 // Separate authenticated HD delivery, no writes or original changes.
-const approvedWorkerBlob='4c8a095185cc98c3c6d6a0cc8f7f820544316960';
+// Gated post-catalogued optional display upload, no activation.
+const approvedWorkerBlob='3213f80d7c2c471e6797c735b84d369fe7a348ba';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

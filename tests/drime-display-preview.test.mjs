@@ -134,3 +134,21 @@ test('canonical deletion orders durable HD before thumbnail and original, preser
  assert.match(owner,/claim.first&&service.deleteDisplayEntry\?await service.deleteDisplayEntry\(claim.intent.identity,preview\):await service.confirmCatalogAbsence\(preview\)/);
  assert.match(owner,/await tx.delete\(DISPLAY_JOURNAL_PREFIX\+key\)/);
 });
+
+test('HD upload pilot is bounded and follows confirmed original only, with no automatic retries',()=>{
+ const w=readFileSync('worker/index.ts','utf8');
+ const route=w.slice(w.indexOf("if(path==='/api/drime/upload/display')"),w.indexOf("if(path==='/api/drime/upload/part')"));
+ assert.match(route,/DRIME_DISPLAY_PREVIEW_ENABLED!=='1'/);
+ assert.match(route,/expected>1024\*1024/);
+ assert.match(route,/journal\?\.stage!=='catalogued'/);
+ assert.match(route,/journal\.item\.sha256Checksum!==sha/);
+ assert.match(route,/offset\+value.length>expected/);
+ assert.ok(route.indexOf('offset!==expected')<route.indexOf('store.finishDrimeDisplayPreview('));
+ const upload=readFileSync('src/features/drime/upload.ts','utf8');
+ assert.ok(upload.indexOf("j.item.sha256Checksum!==sha256")<upload.indexOf("void import('./display-upload')"));
+ assert.ok(upload.indexOf('release();onProgress(file.size)')<upload.indexOf("void import('./display-upload')"));
+ const pilot=readFileSync('src/features/drime/display-upload.ts','utf8');
+ assert.match(pilot,/if\(active\|\|/);assert.match(pilot,/finally\{active=false;\}/);
+ assert.equal((pilot.match(/await fetch\(/g)||[]).length,1);
+ assert.doesNotMatch(pilot,/localStorage|indexedDB|setInterval|\/content/);
+});

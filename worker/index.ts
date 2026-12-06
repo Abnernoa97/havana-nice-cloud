@@ -1178,7 +1178,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   // Internal, OFF-by-default pilot. Only the canonical catalog owns this transaction.
-  // No public route or client calls until the lifecycle passes its acceptance gates.
+  // Public pilot route separately requires capability, same-origin session and confirmed upload.
   async finishDrimeDisplayPreview(key:string,sourceSha256:string,buffer:ArrayBuffer):Promise<DisplayResult>{
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||this.env.DRIME_DISPLAY_PREVIEW_ENABLED!=='1'||!service?.verifyDisplayReceipt||!/^drime:[a-f0-9-]{36}$/i.test(key))return {status:'rejected'};
@@ -3869,7 +3869,7 @@ export default {
 
     if (url.pathname === '/api/drime/upload/capability' && request.method === 'GET') {
       const enabled=env.DRIME_WRITE_ENABLED==='1'&&Boolean(env.DRIME_STORAGE);
-      return json({enabled,nativeEnabled:enabled&&env.DRIME_NATIVE_WRITE_ENABLED==='1'},{headers:{'cache-control':'private, no-store'}});
+      return json({enabled,nativeEnabled:enabled&&env.DRIME_NATIVE_WRITE_ENABLED==='1',displayEnabled:enabled&&env.DRIME_DISPLAY_PREVIEW_ENABLED==='1'},{headers:{'cache-control':'private, no-store'}});
     }
     if (url.pathname.startsWith('/api/drime/upload/') && request.method === 'POST') {
       const headers={'cache-control':'private, no-store'};
@@ -3891,6 +3891,21 @@ export default {
         const best=eligibleDriveUploadAccounts(accounts,spec.size)[0]?.freeBytes??-1;
         const result=await store.beginDrimeUpload(spec,best);
         return json(result,{status:result.error?409:200,headers});
+      }
+      if(path==='/api/drime/upload/display'){
+        // Optional PWA pilot, only an already confirmed upload, not a historical sweep.
+        if(env.DRIME_DISPLAY_PREVIEW_ENABLED!=='1')return json({status:'rejected'},{status:404,headers});
+        const id=request.headers.get('x-drime-upload-id')||'';
+        const sha=request.headers.get('x-drime-sha256')||'';
+        const expected=Number(request.headers.get('content-length'));
+        if(!/^[a-f0-9-]{36}$/i.test(id)||!/^[a-f0-9]{64}$/.test(sha)||request.headers.get('content-type')!=='image/jpeg'||!Number.isSafeInteger(expected)||expected<12||expected>1024*1024||!request.body)return json({status:'rejected'},{status:400,headers});
+        const journal=await store.getDrimeUpload(id);
+        if(journal?.stage!=='catalogued'||journal.item?.key!=='drime:'+id||journal.item.sha256Checksum!==sha)return json({status:'rejected'},{status:409,headers});
+        const bytes=new Uint8Array(expected);let offset=0;const reader=request.body.getReader();
+        try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>expected)return json({status:'rejected'},{status:400,headers});bytes.set(value,offset);offset+=value.length;}}
+        finally{await reader.cancel().catch(()=>{});}
+        if(offset!==expected)return json({status:'rejected'},{status:400,headers});
+        return json(await store.finishDrimeDisplayPreview('drime:'+id,sha,bytes.buffer),{headers});
       }
       if(path==='/api/drime/upload/part'){
         const id=request.headers.get('x-drime-upload-id')||'';
