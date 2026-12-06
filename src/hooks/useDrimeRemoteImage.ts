@@ -5,7 +5,7 @@ type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limite
 type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; generation:number};
 const queue:Job[]=[];
 let active=0, nextStart=0, cooldownUntil=0;
-let interval=750, successes=0, lastIncrease=0;
+let interval=750, successes=0, lastIncrease=0, fastPauseUntil=0;
 let timer:ReturnType<typeof setTimeout>|undefined;
 const delay=(ms:number)=>Math.max(0,ms);
 function schedule() {
@@ -17,16 +17,23 @@ function schedule() {
       j.finish({url:null,status:j.signal.aborted?'idle':'limited'});
     }
   }
-  if(active>=(interval<=500?3:2)||!queue.length)return;
+  if(active>=6||!queue.length)return;
   const now=Date.now();
   const due=Math.max(nextStart,cooldownUntil);
   const available=queue.filter(j=>j.readyAt<=now).sort((a,b)=>b.priority-a.priority);
-  if(now<due||!available.length){
+  // First attempts of verified sidecars can hit the edge without waiting for
+  // the provider queue. The shared server admission still guards all misses.
+  const fast=now>=fastPauseUntil&&now>=cooldownUntil;
+  const isFast=(j:Job)=>!!j.memoryProof&&j.attempts===0&&j.priority<3&&fast;
+  const job=available.find(j=>isFast(j)||(active<(interval<=500?3:2)&&now>=due));
+  if(!job){
+    if(active>=(interval<=500?3:2))return;
     const earliest=Math.min(...queue.map(j=>Math.max(j.readyAt,due)),...queue.map(j=>j.deadline));
     timer=setTimeout(schedule,delay(earliest-now));return;
   }
-  const job=available[0];queue.splice(queue.indexOf(job),1);
-  active++;nextStart=now+interval;
+  const fastJob=isFast(job);
+  queue.splice(queue.indexOf(job),1);
+  active++;if(!fastJob)nextStart=now+interval;
   const scheduledStart=nextStart;
   void (async()=>{
     try{
@@ -37,6 +44,7 @@ function schedule() {
         if(response.body)await response.body.cancel().catch(()=>{});
         // Local admission is also 429; use the actual Retry-After, not repeated full-file fallback.
         const local=response.headers.get('x-hn-drime-admission')==='local';
+        if(local)fastPauseUntil=Math.max(fastPauseUntil,Date.now()+1500);
         if(!local){cooldownUntil=Math.max(cooldownUntil,Date.now()+wait);interval=Math.min(1500,Math.max(750,interval*2));successes=0;lastIncrease=cooldownUntil;}
         job.attempts++;
         job.readyAt=Math.max(cooldownUntil,Date.now()+wait)+Math.floor(Math.random()*250);
@@ -61,7 +69,7 @@ function schedule() {
       if(job.memoryProof&&['HIT','MISS','COALESCED'].includes(cacheResult||''))memory.put(job.memoryProof,blob,job.generation);
       // Cache hits do not consume the provider pacing slot. Keep the shared server guard for misses.
       if(cacheResult==='HIT'||cacheResult==='COALESCED'){
-        if(nextStart===scheduledStart)nextStart=Date.now();
+        if(!fastJob&&nextStart===scheduledStart)nextStart=Date.now();
       }else if(job.priority<3){successes++;if(successes>=16&&Date.now()-lastIncrease>=15000){interval=Math.max(500,interval-125);successes=0;lastIncrease=Date.now();}}
       job.finish({url:URL.createObjectURL(blob),status:'ready'});
     }catch{job.finish({url:null,status:job.signal.aborted?'idle':'error'});}

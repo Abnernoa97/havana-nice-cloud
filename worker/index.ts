@@ -18,6 +18,7 @@ import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
+import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion, hasReadableCatalogShape } from '../src/services/catalog-conditional-version';
@@ -2276,6 +2277,8 @@ async function getDriveFileMetadata(accessToken: string, remoteId: string) {
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
+    // Synthetic cache keys are never routable, even by an authenticated client.
+    if(url.pathname.startsWith(DRIME_EDGE_PREFIX))return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}});
     const accessPassword = getAppAccessPassword(env);
     const authenticated = await isAuthenticated(request, env);
 
@@ -3611,7 +3614,7 @@ export default {
         return json({ error: 'preview_only_for_images' }, { status: 415 });
       }
       if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
-        return await env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media);
+        return await deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task));
       }
       const account = await store.getStoredGoogleAccount(media.accountId);
       if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
@@ -3667,7 +3670,7 @@ export default {
       if (mediaKey.startsWith('drime:')) {
         const media = await googleStore(env).getMedia(mediaKey);
         if (!media) return json({ error: 'media_not_found' }, { status: 404 });
-        return await env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media);
+        return await deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task));
       }
       const thumbnailCache = caches.default;
       // Use the catalog's Drive revision supplied by the gallery. Old Android
@@ -3843,6 +3846,9 @@ export default {
       if(path==='/api/drime/upload/status')return json({journal:await store.getDrimeUpload(id)},{headers});
       if(path==='/api/drime/upload/finish'){
         const result=await store.finishDrimeUpload(id,body?.thumbnail);
+        if(!result.error&&result.journal?.stage==='catalogued'&&result.journal.item&&body?.thumbnail){
+          ctx.waitUntil(seedDrimeEdgeThumbnail(caches.default,url.origin,result.journal.item,body.thumbnail));
+        }
         return json(result,{status:result.error?409:200,headers});
       }
       if(path==='/api/drime/upload/abort')return json(await store.abortDrimeUpload(id),{headers});

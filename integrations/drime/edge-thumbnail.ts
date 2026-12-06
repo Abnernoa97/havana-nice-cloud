@@ -1,0 +1,61 @@
+import type { MediaRecord } from '../../src/services/media-types';
+
+type CachePort=Pick<Cache,'match'|'put'>;
+type Wait=(task:Promise<unknown>)=>void;
+export const DRIME_EDGE_PREFIX='/api/__hn_drime_thumb_cache/';
+const LIMIT=128*1024;
+const digest=async(bytes:ArrayBuffer)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+function descriptor(record:MediaRecord){
+ const t=record.drimeThumbnail;
+ if(record.storageProvider!=='drime'||record.accountId!=='drime:primary'||!record.key.startsWith('drime:')||record.trashedAt||record.driveTrashed||!t||
+ !/^[1-9][0-9]*$/.test(record.remoteId)||!/^[1-9][0-9]*$/.test(t.remoteId)||record.remoteId===t.remoteId||record.remoteHash===t.remoteHash||
+ !/^[A-Za-z0-9_-]{1,512}$/.test(record.remoteHash||'')||!/^[A-Za-z0-9_-]{1,512}$/.test(t.remoteHash)||
+ !Number.isSafeInteger(record.size)||record.size<=0||!Number.isSafeInteger(t.size)||t.size<4||t.size>LIMIT||!/^[a-f0-9]{64}$/.test(t.sha256))return null;
+ return {size:t.size,sha:t.sha256,identity:JSON.stringify([record.key,record.accountId,record.remoteId,record.remoteHash,record.size,record.driveModifiedAt||record.uploadedAt,t.remoteId,t.remoteHash,t.size,t.sha256])};
+}
+async function cacheKey(origin:string,identity:string):Promise<Request>{
+ return new Request(origin+DRIME_EDGE_PREFIX+await digest(new TextEncoder().encode(identity).buffer));
+}
+async function valid(bytes:ArrayBuffer,size:number,sha:string){
+ const b=new Uint8Array(bytes);
+ return b.length===size&&b.length>=4&&b[0]===255&&b[1]===216&&b[b.length-2]===255&&b[b.length-1]===217&&await digest(bytes)===sha;
+}
+function clientReply(bytes:ArrayBuffer,kind:string):Response{
+ return new Response(bytes,{headers:{'content-type':'image/jpeg','content-length':String(bytes.byteLength),'cache-control':'private, no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox",'x-hn-thumbnail-cache':'DRIME','x-hn-drime-memory':kind,'x-hn-drime-edge':kind}});
+}
+async function write(cache:CachePort,key:Request,bytes:ArrayBuffer,sha:string){
+ // This public directive applies ONLY to the synthetic internal Cache API entry.
+ // The authenticated HTTP response never exposes it and the synthetic URL is blocked.
+ await cache.put(key,new Response(bytes,{headers:{'content-type':'image/jpeg','content-length':String(bytes.byteLength),'cache-control':'public, max-age=604800, s-maxage=604800, immutable','x-hn-sidecar-sha256':sha}}));
+}
+/** Reuse the existing Cloudflare edge Cache API, independently of Google keys.
+ * The caller must authenticate and resolve the current catalog record first.
+ * Cold misses retain the existing Drime admission and verification path.
+ */
+export async function deliverDrimeEdgeThumbnail(cache:CachePort,origin:string,record:MediaRecord,load:()=>Promise<Response>,wait:Wait):Promise<Response>{
+ const d=descriptor(record);if(!d)return load();
+ const key=await cacheKey(origin,d.identity);
+ try{
+  const cached=await cache.match(key);
+  if(cached&&cached.status===200&&cached.headers.get('content-type')==='image/jpeg'&&cached.headers.get('x-hn-sidecar-sha256')===d.sha&&Number(cached.headers.get('content-length'))===d.size){
+   const bytes=await cached.arrayBuffer();if(await valid(bytes,d.size,d.sha))return clientReply(bytes,'HIT');
+  }
+ }catch{/* Edge is expendable; original provider path stays authoritative. */}
+ const response=await load();
+ if(response.status!==200||response.headers.get('content-type')!=='image/jpeg'||Number(response.headers.get('content-length'))!==d.size)return response;
+ const bytes=await response.arrayBuffer();
+ if(!await valid(bytes,d.size,d.sha))return new Response(null,{status:502,headers:{'cache-control':'private, no-store'}});
+ wait(write(cache,key,bytes.slice(0),d.sha).catch(()=>{}));
+ return clientReply(bytes,'MISS');
+}
+/** Seed the same edge entry from the exact JPEG already supplied during a
+ * successfully catalogued upload. No provider request, SQL or upload mutation. */
+export async function seedDrimeEdgeThumbnail(cache:CachePort,origin:string,record:MediaRecord,encoded:unknown):Promise<void>{
+ const d=descriptor(record);
+ if(!d||typeof encoded!=='string'||encoded.length>Math.ceil(LIMIT/3)*4||!/^[-+A-Za-z0-9/]*={0,2}$/.test(encoded))return;
+ try{
+  const bytes=Uint8Array.from(atob(encoded),v=>v.charCodeAt(0)).buffer;
+  if(!await valid(bytes,d.size,d.sha))return;
+  await write(cache,await cacheKey(origin,d.identity),bytes,d.sha);
+ }catch{/* Optimization only: never affect an already committed upload. */}
+}

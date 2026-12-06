@@ -50,3 +50,20 @@ test('device memory reuses exact live Drime derivative across gallery and viewer
  m.put(proof,blob,gen,1200);m.clear();m.put(proof,blob,gen,1300);assert.equal(m.get(proof,1301),null);
  m.put(proof,blob,m.generation,1400);assert.equal(m.get(proof,1500),blob);
 });
+
+test('Drime edge cache uses a separate immutable identity and never leaks cache-control to clients',async()=>{
+ const {deliverDrimeEdgeThumbnail,seedDrimeEdgeThumbnail,DRIME_EDGE_PREFIX}=await load('integrations/drime/edge-thumbnail.ts');
+ const data=new Uint8Array([255,216,255,217]);const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('');
+ const item={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'a',size:100,uploadedAt:'v1',drimeThumbnail:{remoteId:'2',remoteHash:'b',size:4,sha256:sha}};
+ const entries=new Map(),tasks=[];const cache={match:async k=>entries.get(k.url)?.clone(),put:async(k,v)=>{entries.set(k.url,v.clone());}};
+ let calls=0;const provider=async()=>{calls++;return new Response(data,{headers:{'content-type':'image/jpeg','content-length':'4'}});};
+ const read=(record=item)=>deliverDrimeEdgeThumbnail(cache,'https://example.test',record,provider,p=>tasks.push(p));
+ const first=await read();await Promise.all(tasks);assert.equal(first.headers.get('x-hn-drime-edge'),'MISS');assert.equal(first.headers.get('cache-control'),'private, no-store');
+ assert.equal((await read()).headers.get('x-hn-drime-edge'),'HIT');assert.equal(calls,1);assert.ok([...entries.keys()][0].includes(DRIME_EDGE_PREFIX));
+ await read({...item,uploadedAt:'v2'});assert.equal(calls,2);await read({...item,trashedAt:'today'});assert.equal(calls,3);
+ const other={...item,key:'drime:2'};await seedDrimeEdgeThumbnail(cache,'https://example.test',other,'bad');assert.equal(entries.size,2);
+ await seedDrimeEdgeThumbnail(cache,'https://example.test',other,Buffer.from(data).toString('base64'));
+ assert.equal((await read(other)).headers.get('x-hn-drime-edge'),'HIT');assert.equal(calls,3);
+ const corrupt={...item,key:'drime:3'};const invalid=await deliverDrimeEdgeThumbnail(cache,'https://example.test',corrupt,async()=>new Response(new Uint8Array([255,216,1,217]),{headers:{'content-type':'image/jpeg','content-length':'4'}}),p=>tasks.push(p));assert.equal(invalid.status,502);
+ const worker=readFileSync('worker/index.ts','utf8');assert.ok(worker.indexOf("if (!authenticated) {")<worker.indexOf('return await deliverDrimeEdgeThumbnail'));assert.match(worker,/url\.pathname\.startsWith\(DRIME_EDGE_PREFIX\)/);
+});
