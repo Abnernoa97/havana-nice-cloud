@@ -14,7 +14,9 @@ function descriptor(record:MediaRecord){
  return {size:t.size,sha:t.sha256,identity:JSON.stringify([record.key,record.accountId,record.remoteId,record.remoteHash,record.size,record.driveModifiedAt||record.uploadedAt,t.remoteId,t.remoteHash,t.size,t.sha256])};
 }
 async function cacheKey(origin:string,identity:string):Promise<Request>{
- return new Request(origin+DRIME_EDGE_PREFIX+await digest(new TextEncoder().encode(identity).buffer));
+ const encoded=new TextEncoder().encode(identity);
+ const bytes=new ArrayBuffer(encoded.byteLength);new Uint8Array(bytes).set(encoded);
+ return new Request(origin+DRIME_EDGE_PREFIX+await digest(bytes));
 }
 async function valid(bytes:ArrayBuffer,size:number,sha:string){
  const b=new Uint8Array(bytes);
