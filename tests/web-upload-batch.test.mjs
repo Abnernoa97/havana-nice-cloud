@@ -385,7 +385,7 @@ test('Google partial acknowledgement resumes exact confirmed offset and shrinks 
   if(url.endsWith('/refresh'))return respond({accounts:[]});
   throw Error('unexpected '+url);
  },async()=>runWebUploadBatch([makeFile('partial.mp4',size,'video/mp4')],ctx));
- assert.deepEqual(calls.filter(x=>x.url.endsWith('/chunk')).map(x=>Number(x.o.headers['x-upload-start'])),[0,2*MIB,4*MIB]);
+ assert.deepEqual(calls.filter(x=>x.url?.endsWith('/chunk')).map(x=>Number(x.o.headers['x-upload-start'])),[0,2*MIB,4*MIB]);
  assert.equal(state.records.length,1);
  assert.equal(state.catalogLoads,1);
 });
