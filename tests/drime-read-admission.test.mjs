@@ -16,3 +16,22 @@ test('read delivery preserves provider rate-limit status and Retry-After',async(
  const service={readMedia:async()=>limited(),readThumbnail:async()=>limited()};
  for(const r of [await deliverDrimeMedia(service,record,null,false),await deliverDrimeThumbnail(service,record)]){assert.equal(r.status,429);assert.equal(r.headers.get('retry-after'),'47');assert.match(r.headers.get('cache-control'),/no-store/);}
 });
+
+test('adaptive budget increases only after clean observations and backs off on 429',async()=>{
+ const {DrimeReadAdmission}=await load('integrations/drime/read-admission.ts');const a=new DrimeReadAdmission();
+ for(let i=0;i<24;i++)a.success(30000+i);for(let i=0;i<24;i++)a.success(61000+i);
+ for(let i=0;i<3;i++)assert.equal(a.admit('thumbnail',62000),0);
+ assert.equal(a.admit('thumbnail',62500),0);a.cooldown(60,63000);assert.equal(a.admit('thumbnail',63001),60);
+ assert.equal(a.admit('thumbnail',123000),0);assert.equal(a.admit('thumbnail',123500),1);
+});
+test('verified sidecar memory coalesces, expires and rejects changed identities',async()=>{
+ const {DrimeThumbnailMemory}=await load('integrations/drime/read-admission.ts');const m=new DrimeThumbnailMemory(1024,4,1000);let calls=0;
+ const record={key:'drime:1',accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'hash',size:123,mimeType:'image/jpeg',uploadedAt:'v1',drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:4,sha256:'a'.repeat(64)}};
+ const loadImage=async()=>{calls++;return new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg','content-length':'4'}})};
+ const rs=await Promise.all([m.read(record,loadImage,100),m.read(record,loadImage,100)]);assert.equal(calls,1);assert.deepEqual(rs.map(r=>r.headers.get('x-hn-drime-memory')),['MISS','COALESCED']);
+ assert.equal((await m.read(record,loadImage,500)).headers.get('x-hn-drime-memory'),'HIT');assert.equal(calls,1);
+ await m.read({...record,uploadedAt:'v2'},loadImage,500);assert.equal(calls,2);
+ await m.read(record,loadImage,1200);assert.equal(calls,3);
+ await m.read({...record,drimeThumbnail:undefined},loadImage,1300);assert.equal(calls,4);
+ const limited=await m.read({...record,key:'drime:3'},async()=>new Response(null,{status:429,headers:{'retry-after':'2','x-hn-drime-admission':'local'}}),1300);assert.equal(limited.status,429);assert.equal(limited.headers.get('x-hn-drime-admission'),'local');
+});

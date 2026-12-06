@@ -17,7 +17,7 @@ import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload
 import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
-import { DrimeReadAdmission } from '../integrations/drime/read-admission';
+import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion, hasReadableCatalogShape } from '../src/services/catalog-conditional-version';
@@ -171,6 +171,17 @@ function remoteMediaIndexKey(accountId: string, remoteId: string) {
 
 export class GoogleAccountStore extends DurableObject<Env> {
   private readonly drimeReadAdmission = new DrimeReadAdmission();
+  private readonly drimeThumbnailMemory = new DrimeThumbnailMemory();
+  async readDrimeThumbnail(media: MediaRecord): Promise<Response> {
+    return this.drimeThumbnailMemory.read(media, async()=>{
+      const retry=this.drimeReadAdmission.admit('thumbnail');
+      if(retry>0)return json({error:'drime_read_deferred'},{status:429,headers:{'retry-after':String(retry),'cache-control':'private, no-store','x-hn-drime-admission':'local'}});
+      const response=await deliverDrimeThumbnail(this.env.DRIME_STORAGE, media);
+      if(response.status===429)this.drimeReadAdmission.cooldown(Number(response.headers.get('retry-after')||60));
+      else if(response.status===200)this.drimeReadAdmission.success();
+      return response;
+    });
+  }
   async admitDrimeRead(kind: 'thumbnail'|'media'): Promise<number> { return this.drimeReadAdmission.admit(kind); }
   async noteDrimeReadCooldown(seconds: number): Promise<void> { this.drimeReadAdmission.cooldown(seconds); }
   private readonly driveRunCache = new DriveRunSnapshotCache<FolderRecord, MediaRecord>();
@@ -2061,7 +2072,7 @@ async function admitDrimeDelivery(env: Env, kind: 'thumbnail'|'media', read: () 
   // Dedicated instance of the existing DO class; memory only, no catalog scans or SQL writes.
   const admission = env.GOOGLE_ACCOUNTS.getByName('drime-read-admission');
   const retry = await admission.admitDrimeRead(kind);
-  if(retry > 0) return json({error:'drime_read_deferred'},{status:429,headers:{'retry-after':String(retry),'cache-control':'private, no-store'}});
+  if(retry > 0) return json({error:'drime_read_deferred'},{status:429,headers:{'retry-after':String(retry),'cache-control':'private, no-store','x-hn-drime-admission':'local'}});
   const response = await read();
   if(response.status===429) await admission.noteDrimeReadCooldown(Number(response.headers.get('retry-after') || 60));
   return response;
@@ -3600,7 +3611,7 @@ export default {
         return json({ error: 'preview_only_for_images' }, { status: 415 });
       }
       if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
-        return await admitDrimeDelivery(env,'thumbnail',()=>deliverDrimeThumbnail(env.DRIME_STORAGE, media));
+        return await env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media);
       }
       const account = await store.getStoredGoogleAccount(media.accountId);
       if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
@@ -3656,7 +3667,7 @@ export default {
       if (mediaKey.startsWith('drime:')) {
         const media = await googleStore(env).getMedia(mediaKey);
         if (!media) return json({ error: 'media_not_found' }, { status: 404 });
-        return await admitDrimeDelivery(env,'thumbnail',()=>deliverDrimeThumbnail(env.DRIME_STORAGE, media));
+        return await env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media);
       }
       const thumbnailCache = caches.default;
       // Use the catalog's Drive revision supplied by the gallery. Old Android
