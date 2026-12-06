@@ -1,4 +1,5 @@
 import { MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
+import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
 import { drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
@@ -168,6 +169,17 @@ export default function ViewerPhotoSurface({
   // A neighboring preview may decode before it becomes active. Count a
   // successful local view when the user actually sees it, not when preload
   // happens silently. Count at most once per active visit.
+  const layerStart=useRef<number|null>(null);
+  const originalStart=useRef<number|null>(null);
+  useEffect(()=>{layerStart.current=isActive?performance.now():null;},[isActive,previewIdentity]);
+  useEffect(()=>{originalStart.current=isActive&&loadOriginal?performance.now():null;},[isActive,loadOriginal,previewIdentity]);
+  useEffect(()=>{
+    if(!isActive||(!displayReady&&!originalReady)||layerStart.current===null)return;
+    recordParity(parityProvider(item),'photo-layer-ready',previewSrc===localUrl&&!!localUrl?'local':'unknown',performance.now()-layerStart.current);layerStart.current=null;
+  },[isActive,displayReady,originalReady,previewSrc,localUrl,previewIdentity]);
+  useEffect(()=>{
+    if(isActive&&originalReady&&originalStart.current!==null){recordParity(parityProvider(item),'original-layer-ready','unknown',performance.now()-originalStart.current);originalStart.current=null;}
+  },[isActive,originalReady,previewIdentity]);
   const reportedLocalPreviewRef = useRef(false);
   useEffect(() => {
     if (!isActive) {

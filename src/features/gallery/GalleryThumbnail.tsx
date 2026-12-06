@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
 import { drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
@@ -127,6 +128,8 @@ export default function GalleryThumbnail({
   const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (nearby || ready) && localMode !== 'pending' && localMode !== 'offline' && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, drimeThumbnailProof(item,authenticatedItem,localMode));
   const src = isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc;
 
+  const visualStart=useRef<{src:string;at:number}|null>(null);
+  useEffect(()=>{if(src)visualStart.current={src,at:performance.now()};else visualStart.current=null;},[src]);
   const handleError = () => {
     recordDiagnosticAction('thumbnailError');
     setReady(false);
@@ -179,6 +182,7 @@ export default function GalleryThumbnail({
         if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
         setReady(true);
+        if(visualStart.current&&visualStart.current.src===src){recordParity(parityProvider(item),'thumbnail-visible',src===localUrl?'local':'unknown',performance.now()-visualStart.current.at);visualStart.current=null;}
         if (src?.startsWith('blob:') && src === localUrl) recordCloudActivity('galleryLocalThumbnailHit');
       }}
       onError={handleError}

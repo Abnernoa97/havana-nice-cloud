@@ -23,6 +23,8 @@ const largeItems=Array.from({length:syntheticLargeCount},(_,index)=>({
  size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:largeFolder.key,
  uploadedAt:timestamp,
 }));
+const parityFolders=['google','drime'].flatMap(provider=>[30,100,500].map(count=>({key:'qa-parity-'+provider+'-'+count,name:'QA Parity '+provider+' '+count,parentKey:null,createdAt:timestamp,provider,count})));
+const parityItems=parityFolders.flatMap(folder=>Array.from({length:folder.count},(_,i)=>({key:(folder.provider==='drime'?'drime:':'')+folder.key+'-'+String(i).padStart(4,'0'),remoteId:String(100000+i),accountId:folder.provider==='drime'?'drime:primary':account.id,accountEmail:account.email,storageProvider:folder.provider==='drime'?'drime':'google-drive',name:'QA-PARITY-'+String(i).padStart(4,'0')+'.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp})));
 // AUDIO-only synthetic records: entirely local, never Google Drive.
 const audioFolder={key:'10000000-0000-4000-8000-000000000001',
  name:'Repertorio',parentKey:null,createdAt:timestamp};
@@ -44,8 +46,8 @@ const items=[
 ];
 const catalog={
   google:{configured:true,connected:true,accountsCount:1},
-  accounts:[account],folders:[folder,largeFolder],items:[...items,...largeItems],
-  catalogIntegrity:{consistent:true,revision:'synthetic-browser-2026',accounts:1,folders:2,items:items.length+syntheticLargeCount},
+  accounts:[account],folders:[folder,largeFolder,...parityFolders],items:[...items,...largeItems,...parityItems],
+  catalogIntegrity:{consistent:true,revision:'synthetic-browser-2026',accounts:1,folders:2+parityFolders.length,items:items.length+syntheticLargeCount+parityItems.length},
 };
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="#ddd"/></svg>';
 const failures=[];
@@ -227,6 +229,22 @@ const harness=String.raw`(function(){
      document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();
      await waitFor('[data-folder-key="qa-large"]');
      check('Large gallery back returns to root without duplicate navigation',true);
+     // Paired synthetic provider albums, exact same server response bytes. No real quota claims.
+     for(const count of [30,100,500])for(const provider of ['google','drime']){
+       const folderKey='qa-parity-'+provider+'-'+count;
+       const album=await waitFor('[data-folder-key="'+folderKey+'"]');
+       const start=performance.now();album.click();
+       const tile=await waitFor('.insideAlbumCollection [data-media-key] .mediaOpenButton');
+       await waitUntil(()=>Boolean(document.querySelector('.insideAlbumCollection [data-media-key] .galleryThumbImage.is-ready')),provider+' '+count+' first thumbnail ready');
+       timingsMs[provider+'-'+count+'-thumbnail']=round(performance.now()-start);
+       const ready=document.querySelector('.insideAlbumCollection [data-media-key] .galleryThumbImage.is-ready');
+       const opened=performance.now();ready.closest('[data-media-key]').querySelector('.mediaOpenButton').click();
+       await waitFor('.mediaCarousel');await waitUntil(()=>Boolean(document.querySelector('.viewerImageDisplay.is-ready')),provider+' '+count+' decoded preview');
+       timingsMs[provider+'-'+count+'-preview']=round(performance.now()-opened);
+       document.querySelector('button[aria-label="Volver"]').click();await waitUntil(()=>!document.querySelector('.mediaCarousel'),'parity viewer closes');
+       document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();await waitFor('[data-folder-key="'+folderKey+'"]');
+       check('Paired synthetic '+provider+' '+count+' album and preview',Boolean(tile));
+     }
      // Exercise real compiled AUDIO pointer handlers with synthetic catalog data.
      const audioNav=await waitFor('button[aria-label="Biblioteca de audio"]');
      audioNav.click();
@@ -499,7 +517,7 @@ const server=createServer((req,res)=>{
 });
 // Browser lifecycle and wall-clock readiness share the one Chrome CDP driver.
 async function openChrome(url,width,height,screenshotPath){
-  return runChromeDom({url,width,height,selector:'#qa-gallery-browser-result',timeoutMs:30000,screenshotPath});
+  return runChromeDom({url,width,height,selector:'#qa-gallery-browser-result',timeoutMs:90000,screenshotPath});
 }
 await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
 try{

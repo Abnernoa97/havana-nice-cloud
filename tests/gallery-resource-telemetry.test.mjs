@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { observeGalleryMediaResources } from '../src/gallery-resource-telemetry-test-build.mjs';
+import { observeGalleryMediaResources, recordParity, readParityMetrics } from '../src/gallery-resource-telemetry-test-build.mjs';
 
 // Do not use real DOM, Google Drive, Durable Objects or Cloudflare.
 const storage = new Map();
@@ -58,3 +58,9 @@ assert(!JSON.stringify(saved).includes('attacker.test'));
 stop();
 assert.equal(disconnected,true);
 console.log('Passive Resource Timing counters passed; no media requests made.');
+
+const valid={initiatorType:'img',name:'https://havana-cloud.test/api/media/drime%3Aprivate-key/thumbnail',duration:12,transferSize:0,decodedBodySize:24};
+const stop2=observeGalleryMediaResources();observed({getEntries:()=>[valid,{...valid,name:'https://attacker.test/api/media/drime%3Asecret/thumbnail'},{...valid,initiatorType:'fetch'}]});
+for(let i=1;i<=200;i++)recordParity('drime','drime-queue','unknown',i);
+const metrics=readParityMetrics();const queue=metrics.find(x=>x.category==='drime / drime-queue / unknown');assert.equal(queue.count,200);assert.equal(queue.samples,128);assert.equal(queue.p50,136);assert.equal(queue.p95,194);
+assert.equal(metrics.find(x=>x.category==='drime / thumbnail-resource / browser-cache-indicated').count,1);assert(!JSON.stringify(metrics).includes('private-key'));assert(!JSON.stringify(metrics).includes('attacker.test'));stop2();

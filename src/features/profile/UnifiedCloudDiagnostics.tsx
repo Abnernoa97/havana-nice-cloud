@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { readParityMetrics } from '../../services/gallery-parity-metrics';
 import {
   ACTION_LABELS, REQUEST_LABELS, readCloudDiagnostics, saveCloudDiagnosticsNow,
   type DiagnosticsSnapshot,
@@ -80,6 +81,10 @@ function makeReport(diagnostic:DiagnosticsSnapshot, historical:CloudActivity, of
     '',
     'OTROS CONTADORES — ESTE EQUIPO',
     ...diagnosticGroups.flatMap(g=>[g.label,...g.items.map(k=>OLD_LABELS[k] + ': ' + (historical.counts[k] ?? 0))]),
+    '',
+    'PARIDAD GOOGLE / DRIME — SESIÓN ACTUAL (hasta 128 muestras recientes por grupo)',
+    ...readParityMetrics().map(r=>r.category+': '+r.count+' observaciones; n='+r.samples+'; P50 '+r.p50+' ms; P95 '+r.p95+' ms; max '+r.max+' ms'),
+    'Tiempo de capa decodificada/recursos, no medición física de píxeles ni filas SQL. Datos solo en memoria.',
     '',
     'ÚLTIMOS ERRORES ANONIMIZADOS — ESTE EQUIPO',
     ...(diagnostic.recentIssues.length

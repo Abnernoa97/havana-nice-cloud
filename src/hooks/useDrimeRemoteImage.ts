@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { recordParity, type ParitySource } from '../services/gallery-parity-metrics';
 import { drimeSessionThumbnailMemory as memory, type DrimeThumbnailProof } from '../services/drime-thumbnail-memory';
 
 type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'};
-type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; generation:number};
+type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; generation:number; enqueuedAt:number};
 const queue:Job[]=[];
 let active=0, nextStart=0, cooldownUntil=0;
 let interval=750, successes=0, lastIncrease=0, fastPauseUntil=0;
@@ -35,6 +36,8 @@ function schedule() {
   queue.splice(queue.indexOf(job),1);
   active++;if(!fastJob)nextStart=now+interval;
   const scheduledStart=nextStart;
+  const started=performance.now();
+  recordParity('drime','drime-queue','unknown',started-job.enqueuedAt);
   void (async()=>{
     try{
       const response=await fetch(job.src,{credentials:'same-origin',signal:job.signal,cache:'no-store'});
@@ -44,11 +47,12 @@ function schedule() {
         if(response.body)await response.body.cancel().catch(()=>{});
         // Local admission is also 429; use the actual Retry-After, not repeated full-file fallback.
         const local=response.headers.get('x-hn-drime-admission')==='local';
+        recordParity('drime','drime-body',local?'rate-local':'rate-provider',performance.now()-started);
         if(local)fastPauseUntil=Math.max(fastPauseUntil,Date.now()+1500);
         if(!local){cooldownUntil=Math.max(cooldownUntil,Date.now()+wait);interval=Math.min(1500,Math.max(750,interval*2));successes=0;lastIncrease=cooldownUntil;}
         job.attempts++;
         job.readyAt=Math.max(cooldownUntil,Date.now()+wait)+Math.floor(Math.random()*250);
-        if(job.attempts<6&&job.readyAt<job.deadline&&!job.signal.aborted)queue.push(job);
+        if(job.attempts<6&&job.readyAt<job.deadline&&!job.signal.aborted){job.enqueuedAt=performance.now();queue.push(job);}
         else job.finish({url:null,status:'limited'});
         return;
       }
@@ -66,13 +70,16 @@ function schedule() {
       const blob=new Blob(parts,{type:response.headers.get('content-type')||'image/jpeg'});
       if(job.signal.aborted||!blob.size||size>job.maxBytes||(length>0&&length!==size)){job.finish({url:null,status:'error'});return;}
       const cacheResult=response.headers.get('x-hn-drime-memory');
+      const edge=response.headers.get('x-hn-drime-edge');
+      const source:ParitySource=edge==='HIT'?'edge-hit':edge==='MISS'?'edge-miss':'network-or-cache';
+      recordParity('drime','drime-body',source,performance.now()-started);
       if(job.memoryProof&&['HIT','MISS','COALESCED'].includes(cacheResult||''))memory.put(job.memoryProof,blob,job.generation);
       // Cache hits do not consume the provider pacing slot. Keep the shared server guard for misses.
       if(cacheResult==='HIT'||cacheResult==='COALESCED'){
         if(!fastJob&&nextStart===scheduledStart)nextStart=Date.now();
       }else if(job.priority<3){successes++;if(successes>=16&&Date.now()-lastIncrease>=15000){interval=Math.max(500,interval-125);successes=0;lastIncrease=Date.now();}}
       job.finish({url:URL.createObjectURL(blob),status:'ready'});
-    }catch{job.finish({url:null,status:job.signal.aborted?'idle':'error'});}
+    }catch{recordParity('drime','drime-body',job.signal.aborted?'aborted':'error',performance.now()-started);job.finish({url:null,status:job.signal.aborted?'idle':'error'});}
     finally{active--;schedule();}
   })();
   schedule();
@@ -92,9 +99,9 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
     let objectUrl:string|null=null;
     const authorized=memoryKey?{key:memoryKey,size:memorySize}:null;
     const cached=authorized?memory.get(authorized):null;
-    if(cached){objectUrl=URL.createObjectURL(cached);setResult({identity,url:objectUrl,status:'ready'});return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};}
+    if(cached){recordParity('drime','drime-body','local',0);objectUrl=URL.createObjectURL(cached);setResult({identity,url:objectUrl,status:'ready'});return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};}
     setResult({identity,url:null,status:'loading'});
-    const job:Job={src,priority,signal:controller.signal,attempts:0,maxBytes,memoryProof:authorized,generation:memory.generation,readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
+    const job:Job={src,priority,signal:controller.signal,attempts:0,maxBytes,memoryProof:authorized,generation:memory.generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
       if(controller.signal.aborted){if(value.url)URL.revokeObjectURL(value.url);return;}
       objectUrl=value.url;setResult({...value,identity});
     }};

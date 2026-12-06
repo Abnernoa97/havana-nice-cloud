@@ -1,4 +1,6 @@
 import { recordCloudActivityBatch, type CloudOperation } from './cloud-activity';
+import { parityResource } from './gallery-parity-metrics';
+export { recordParity, readParityMetrics } from './gallery-parity-metrics';
 
 /**
  * Observes completed media resource loads in this window only.
@@ -23,6 +25,7 @@ export function observeGalleryMediaResources(): () => void {
   const capture = (entry: PerformanceEntry) => {
     if (disposed) return;
     const resource = entry as PerformanceResourceTiming;
+    parityResource(resource,window.location.origin);
     if (resource.initiatorType !== 'img' && resource.initiatorType !== 'video') return;
     let pathname = '';
     try {
