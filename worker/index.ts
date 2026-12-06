@@ -19,7 +19,7 @@ import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
-import { DISPLAY_JOURNAL_PREFIX, finishDisplay, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayResult } from '../integrations/drime/display-preview';
+import { DISPLAY_JOURNAL_PREFIX, finishDisplay, recoverDisplayReceipt, DisplayRecoveryAdmission, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayRecoveryPort, type DisplayResult } from '../integrations/drime/display-preview';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion, hasReadableCatalogShape } from '../src/services/catalog-conditional-version';
@@ -119,7 +119,7 @@ interface Env {
   CF_ANALYTICS_ACCOUNT_ID?: string;
   CF_ANALYTICS_NAMESPACE_ID?: string;
   GOOGLE_ACCOUNTS: DurableObjectNamespace<GoogleAccountStore>;
-  DRIME_STORAGE?: DrimeReadService & DrimeMutationService & Partial<DisplayMutationPort> & { deleteDisplayEntry?(original: {remoteId:string;remoteHash:string;size:number},preview: NonNullable<MediaRecord['drimeDisplayPreview']>):Promise<{deleted:boolean}>; getQuota(): Promise<unknown>; testStorage(): Promise<unknown> };
+  DRIME_STORAGE?: DrimeReadService & DrimeMutationService & Partial<DisplayMutationPort & DisplayRecoveryPort> & { deleteDisplayEntry?(original: {remoteId:string;remoteHash:string;size:number},preview: NonNullable<MediaRecord['drimeDisplayPreview']>):Promise<{deleted:boolean}>; getQuota(): Promise<unknown>; testStorage(): Promise<unknown> };
   // OFF until read, cleanup and native/PWA tests are complete. No public route yet.
   DRIME_DISPLAY_PREVIEW_ENABLED?: string;
   // Explicit server-side rollout gate. Unset in production until live validation.
@@ -1191,6 +1191,29 @@ export class GoogleAccountStore extends DurableObject<Env> {
       this.notifyCatalogChanged();
     }
     return {status:result.status};
+  }
+
+  private readonly drimeDisplayRecoveryAdmission=new DisplayRecoveryAdmission();
+  // Explicit, authenticated maintenance only. Never called by startup,
+  // gallery, viewer, upload status polling, or a scheduled scan.
+  async recoverDrimeDisplayPreview(id:string,sourceSha256:string):Promise<DisplayResult>{
+    const service=this.env.DRIME_STORAGE;
+    if(this.env.DRIME_WRITE_ENABLED!=='1'||this.env.DRIME_DISPLAY_PREVIEW_ENABLED!=='1'||!service?.findDisplayReceipt||!service.verifyDisplayReceipt||!/^[a-f0-9-]{36}$/i.test(id)||!/^[a-f0-9]{64}$/.test(sourceSha256))return {status:'rejected'};
+    return this.drimeDisplayRecoveryAdmission.run(async()=>{
+      const key='drime:'+id;
+      const upload=await this.ctx.storage.get<DrimeUploadJournal>(DRIME_UPLOAD_PREFIX+id);
+      const confirmed=upload?publicDrimeJournal(upload):null;
+      if(confirmed?.stage!=='catalogued'||confirmed.item?.key!==key||confirmed.item.sha256Checksum!==sourceSha256)return {status:'rejected'};
+      const result=await recoverDisplayReceipt(this.ctx.storage,{
+        media:MEDIA_PREFIX+key,journal:DISPLAY_JOURNAL_PREFIX+key,deletion:DRIME_DELETE_PREFIX+key,reservation:DRIME_RESERVATION_KEY,revision:CATALOG_REVISION_KEY
+      },sourceSha256,service as DisplayRecoveryPort);
+      if(result.transition){
+        this.driveRunCache.clear();
+        this.catalogRevisionJournal.record(result.transition.from,result.transition.to,{media:[key],accounts:[]});
+        this.notifyCatalogChanged();
+      }
+      return {status:result.status};
+    });
   }
 
   async beginDrimeUpload(spec:DrimeUploadSpec,bestGoogleFree:number):Promise<{selected:boolean;journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
@@ -3920,6 +3943,13 @@ export default {
         if(offset!==expected)return json({error:'invalid_drime_part'},{status:400,headers});
         const result=await store.putDrimeUploadPart(id,part,bytes.buffer,hash);
         return json(result,{status:result.error?409:200,headers});
+      }
+      if(path==='/api/drime/upload/display-recover'){
+        if(env.DRIME_DISPLAY_PREVIEW_ENABLED!=='1')return json({status:'rejected'},{status:404,headers});
+        const id=request.headers.get('x-drime-upload-id')||'';
+        const sha=request.headers.get('x-drime-sha256')||'';
+        if(!/^[a-f0-9-]{36}$/i.test(id)||!/^[a-f0-9]{64}$/.test(sha)||request.body!==null)return json({status:'rejected'},{status:400,headers});
+        return json(await store.recoverDrimeDisplayPreview(id,sha),{headers});
       }
       const body=await request.json().catch(()=>null) as {id?:string;thumbnail?:string}|null;
       const id=typeof body?.id==='string'?body.id:'';

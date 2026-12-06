@@ -115,6 +115,20 @@ export interface DisplayMutationPort {
  verifyDisplayReceipt(parent:DrimeIdentity,remote:DrimeRemoteEntry,sha256:string):Promise<{verified:boolean}>;
 }
 type DisplayKeys={media:string;journal:string;deletion:string;reservation:string;revision:string};
+export type DisplayRecoveryPort=Pick<DisplayMutationPort,'verifyDisplayReceipt'>&{findDisplayReceipt(parent:DrimeIdentity,intent:Intent):Promise<DrimeRemoteEntry|null>};
+/** One explicit maintenance operation per catalog instance; no queue, timer,
+ * persistence, or startup activity. Cooldown starts after completion. */
+export class DisplayRecoveryAdmission {
+ private active=false;
+ private next=0;
+ constructor(private readonly now:()=>number=Date.now){}
+ async run(work:()=>Promise<DisplayResult>):Promise<DisplayResult>{
+  if(this.active||this.now()<this.next)return {status:'pending'};
+  this.active=true;
+  try{return await work();}
+  finally{this.active=false;this.next=this.now()+30000;}
+ }
+}
 export type DisplayResult={status:'attached'|'already'|'rejected'|'pending';transition?:{from:string;to:string}};
 /** Existing catalog Durable Object is the single owner. No transaction spans
  * a network operation. A saved receipt is durable even if the live record
@@ -209,7 +223,7 @@ export async function resumeDisplay(
  * failed write did not occur. No quota release, re-upload, or deletion here. */
 export async function recoverDisplayReceipt(
  storage:DisplayStorage,keys:DisplayKeys,sourceSha256:string,
- service:Pick<DisplayMutationPort,'verifyDisplayReceipt'>&{findDisplayReceipt(parent:DrimeIdentity,intent:Intent):Promise<DrimeRemoteEntry|null>},
+ service:DisplayRecoveryPort,
 ):Promise<DisplayResult>{
  const pending:DisplayResult={status:'pending'};
  if(!HASH.test(sourceSha256))return {status:'rejected'};

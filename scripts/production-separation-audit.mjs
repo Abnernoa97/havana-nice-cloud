@@ -185,7 +185,8 @@ const expected={
 // HD derivative-first gated deletion, existing original intent retained.
 // Separate authenticated HD delivery, no writes or original changes.
 // Gated post-catalogued optional display upload, no activation.
-const approvedWorkerBlob='3213f80d7c2c471e6797c735b84d369fe7a348ba';
+// Explicit gated HD receipt recovery, no automatic scan or original mutation.
+const approvedWorkerBlob='912d7fda960860c6f872ed4e204f62e773c594b9';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

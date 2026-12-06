@@ -232,3 +232,32 @@ test('HD recovery searches by exact derivative name rather than scanning a large
  assert.match(w,/async findDisplayReceipt\(original,intent\)/);
  assert.match(w,/\.findDisplayReceipt\(original,intent\)/);
 });
+
+test('explicit HD recovery admission permits one operation and enforces cooldown without a queue',async()=>{
+ let now=1000,calls=0,release;
+ const gate=new m.DisplayRecoveryAdmission(()=>now);
+ const work=()=>{calls++;return new Promise(resolve=>{release=resolve;});};
+ const first=gate.run(work);
+ assert.equal((await gate.run(work)).status,'pending');assert.equal(calls,1);
+ now=90000;assert.equal((await gate.run(work)).status,'pending');assert.equal(calls,1);
+ release({status:'attached'});assert.equal((await first).status,'attached');
+ now=119999;assert.equal((await gate.run(work)).status,'pending');
+ now=120000;assert.equal((await gate.run(async()=>({status:'already'}))).status,'already');
+});
+test('explicit HD recovery route is gated, authenticated by existing upload origin and resolves canonical original',()=>{
+ const w=readFileSync('worker/index.ts','utf8');
+ const route=w.slice(w.indexOf("if(path==='/api/drime/upload/display-recover')"),w.indexOf("const body=await request.json().catch(()=>null) as {id?:string;thumbnail?:string}"));
+ assert.match(route,/DRIME_DISPLAY_PREVIEW_ENABLED!=='1'/);
+ assert.match(route,/request.body!==null/);
+ assert.match(route,/store.recoverDrimeDisplayPreview\(id,sha\)/);
+ const section=w.slice(w.indexOf("url.pathname.startsWith('/api/drime/upload/')"),w.indexOf("if(path==='/api/drime/upload/display-recover')"));
+ assert.match(section,/request.headers.get\('origin'\)!==url.origin/);
+ const owner=w.slice(w.indexOf('  async recoverDrimeDisplayPreview('),w.indexOf('  async beginDrimeUpload('));
+ assert.match(owner,/drimeDisplayRecoveryAdmission.run/);
+ assert.match(owner,/confirmed\?\.stage!=='catalogued'/);
+ assert.match(owner,/confirmed.item.sha256Checksum!==sourceSha256/);
+ assert.match(owner,/recoverDisplayReceipt\(this.ctx.storage/);
+ assert.match(owner,/this.notifyCatalogChanged\(\)/);
+ assert.doesNotMatch(owner,/storeSmall|deleteDisplayEntry|setTimeout|setInterval/);
+ assert.equal((w.match(/store.recoverDrimeDisplayPreview\(/g)||[]).length,1);
+});
