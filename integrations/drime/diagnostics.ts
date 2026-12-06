@@ -2,6 +2,7 @@ import type { inspectDrimeJournal } from './coordinator';
 
 type DiagnosticPage={
   pageCount:number;
+  cleanupEligible:number;
   nextCursor:string|null;
   reservedBytes:number;
   rows:ReturnType<typeof inspectDrimeJournal>[];
@@ -21,6 +22,7 @@ export async function handleDrimeDiagnostics(request:Request,origin:string,readP
     const pending=page.rows.filter(row=>row.stage!=='catalogued'&&row.stage!=='aborted');
     return Response.json({
       pageCount:page.pageCount,
+      cleanupEligible:page.cleanupEligible,
       hasMore:page.nextCursor!==null,
       reservedBytes:page.reservedBytes,
       pendingCount:pending.length,

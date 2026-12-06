@@ -1180,7 +1180,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const local=confirmedDrimeParts(j);
       return {size:j.spec.size,ledger:Boolean(local),parts:local?.length??0,valid:local!==null};
     });
-    return {pageCount:rows.length,reservedBytes:reserved??0,localChecks,
+    const cutoff=Date.now()-DRIME_CLEANUP_AGE_MS;
+    const cleanupEligible=page.filter(([,j])=>isStaleIncompleteDrimeUpload(j,cutoff)).length;
+    return {pageCount:rows.length,reservedBytes:reserved??0,localChecks,cleanupEligible,
       nextCursor:journals.size>50?page[page.length-1][0]:null,
       stages:rows.reduce<Record<string,number>>((counts,row)=>{counts[row.stage]=(counts[row.stage]??0)+1;return counts;},{}),
       rows};
@@ -1402,7 +1404,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const result=await this.abortDrimeUpload(j.spec.id,{updatedAt:j.updatedAt,cutoff});
       if(result.aborted){cancelled++;releasedBytes+=j.spec.size;}
     }
-    return {cancelled,releasedBytes,requiresReview:cancelled!==candidates.length};
+    const protectedCount=Array.from(journals.values()).filter(j=>j.stage!=='aborted'&&j.stage!=='catalogued').length-cancelled;
+    return {cancelled,releasedBytes,requiresReview:protectedCount>0};
   }
 
   async getMedia(key: string): Promise<MediaRecord | null> {

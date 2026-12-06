@@ -9,15 +9,15 @@ const stageLabels:Record<string,string>={
   aborting:'Cancelación sin confirmar',
 };
 type Summary={
-  pageCount:number;hasMore:boolean;reservedBytes:number;pendingCount:number;
+  pageCount:number;cleanupEligible:number;hasMore:boolean;reservedBytes:number;pendingCount:number;
   pendingBytes:number;confirmedBytes:number;fullyAcknowledged:number;pendingStages:PendingStage[];
 };
 function validSummary(value:unknown):value is Summary{
   if(!value||typeof value!=='object')return false;
   const s=value as Summary;
-  return [s.pageCount,s.reservedBytes,s.pendingCount,s.pendingBytes,s.confirmedBytes,s.fullyAcknowledged]
+  return [s.pageCount,s.cleanupEligible,s.reservedBytes,s.pendingCount,s.pendingBytes,s.confirmedBytes,s.fullyAcknowledged]
     .every(n=>Number.isSafeInteger(n)&&n>=0)&&typeof s.hasMore==='boolean'&&
-    s.pageCount<=50&&s.pendingCount<=s.pageCount&&s.confirmedBytes<=s.pendingBytes&&s.fullyAcknowledged<=s.pendingCount&&Array.isArray(s.pendingStages)&&s.pendingStages.every(g=>g&&typeof g.stage==='string'&&[g.count,g.bytes,g.confirmedBytes,g.olderThan24h].every(n=>Number.isSafeInteger(n)&&n>=0)&&g.confirmedBytes<=g.bytes&&g.olderThan24h<=g.count)&&s.pendingStages.reduce((n,g)=>n+g.count,0)===s.pendingCount;
+    s.pageCount<=50&&s.cleanupEligible<=s.pendingCount&&s.pendingCount<=s.pageCount&&s.confirmedBytes<=s.pendingBytes&&s.fullyAcknowledged<=s.pendingCount&&Array.isArray(s.pendingStages)&&s.pendingStages.every(g=>g&&typeof g.stage==='string'&&[g.count,g.bytes,g.confirmedBytes,g.olderThan24h].every(n=>Number.isSafeInteger(n)&&n>=0)&&g.confirmedBytes<=g.bytes&&g.olderThan24h<=g.count)&&s.pendingStages.reduce((n,g)=>n+g.count,0)===s.pendingCount;
 }
 
 /** Manually requested diagnostics. Does not own account quota or upload state. */
@@ -58,10 +58,10 @@ export default function DrimePendingDiagnostics(){
       {diagnostic==='running'?'REVISANDO…':'REVISAR SUBIDAS PENDIENTES'}
     </button>
     {cleanupResult&&<small role="status">{cleanupResult}</small>}
-    {diagnostic&&typeof diagnostic==='object'&&!diagnostic.hasMore&&diagnostic.pendingCount>0&&diagnostic.pendingCount<=6&&<button type="button" className="galaxyAccountRenewAccess" onClick={()=>void cleanup()}>CANCELAR SUBIDAS INCOMPLETAS ANTIGUAS</button>}
+    {diagnostic&&typeof diagnostic==='object'&&!diagnostic.hasMore&&diagnostic.cleanupEligible>0&&diagnostic.cleanupEligible<=6&&<button type="button" className="galaxyAccountRenewAccess" onClick={()=>void cleanup()}>CANCELAR SUBIDAS INCOMPLETAS ANTIGUAS</button>}
     {diagnostic==='failure'&&<small>No se pudo consultar el diagnóstico.</small>}
     {diagnostic&&typeof diagnostic==='object'&&<div role="status"><small>
-      {diagnostic.pendingCount} pendientes de {diagnostic.pageCount} sesiones revisadas{diagnostic.hasMore?' (primera página)':''}. Reserva global: {formatStorage(diagnostic.reservedBytes)}. Datos confirmados pendientes: {formatStorage(diagnostic.confirmedBytes)} de {formatStorage(diagnostic.pendingBytes)}. Listas para revisar finalización: {diagnostic.fullyAcknowledged}.
-    </small>{diagnostic.pendingStages.map(g=><small key={g.stage} style={{display:'block'}}>{stageLabels[g.stage]??'Estado pendiente'}: {g.count} · {formatStorage(g.confirmedBytes)} / {formatStorage(g.bytes)} · {g.olderThan24h} con más de 24 h.</small>)}</div>}
+      {diagnostic.pendingCount} pendientes de {diagnostic.pageCount} sesiones revisadas{diagnostic.hasMore?' (primera página)':''}. Reserva global: {formatStorage(diagnostic.reservedBytes)}. Datos confirmados pendientes: {formatStorage(diagnostic.confirmedBytes)} de {formatStorage(diagnostic.pendingBytes)}. Listas para revisar finalización: {diagnostic.fullyAcknowledged}. Cancelables con seguridad: {diagnostic.cleanupEligible}. Protegidas: {diagnostic.pendingCount-diagnostic.cleanupEligible}.
+    </small>{diagnostic.pendingCount>0&&diagnostic.cleanupEligible===0&&<small style={{display:'block'}}>No quedan sesiones elegibles para esta limpieza. Los estados protegidos requieren revisión individual.</small>}{diagnostic.pendingStages.map(g=><small key={g.stage} style={{display:'block'}}>{stageLabels[g.stage]??'Estado pendiente'}: {g.count} · {formatStorage(g.confirmedBytes)} / {formatStorage(g.bytes)} · {g.olderThan24h} con más de 24 h.</small>)}</div>}
   </>;
 }

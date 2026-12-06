@@ -538,7 +538,8 @@ test('Drime internal diagnostic pages at most fifty rows without contacting prov
  const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
  const method=main.slice(main.indexOf('  async inspectDrimeUploads(cursor:'),main.indexOf('  async getDrimeUpload(id:string)'));
  const js=stripTypeScriptTypes('class Store {\n'+method+'\n}',{mode:'strip'});
- const Store=new Function('DRIME_UPLOAD_PREFIX','DRIME_RESERVATION_KEY','inspectDrimeJournal','confirmedDrimeParts',js+';return Store;')(c.DRIME_UPLOAD_PREFIX,c.DRIME_RESERVATION_KEY,c.inspectDrimeJournal,c.confirmedDrimeParts);
+ const cleanup=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/cleanup.ts'),{mode:'strip'})).toString('base64'));
+ const Store=new Function('DRIME_UPLOAD_PREFIX','DRIME_RESERVATION_KEY','inspectDrimeJournal','confirmedDrimeParts','DRIME_CLEANUP_AGE_MS','isStaleIncompleteDrimeUpload',js+';return Store;')(c.DRIME_UPLOAD_PREFIX,c.DRIME_RESERVATION_KEY,c.inspectDrimeJournal,c.confirmedDrimeParts,cleanup.DRIME_CLEANUP_AGE_MS,cleanup.isStaleIncompleteDrimeUpload);
  const store=new Store();
  const journals=new Map(Array.from({length:52},(_,i)=>{
   const id='1e4cbca8-165f-4780-9cb7-'+String(i).padStart(12,'0');
@@ -548,7 +549,7 @@ test('Drime internal diagnostic pages at most fifty rows without contacting prov
  const calls=[];
  store.ctx={storage:{list:async opts=>{calls.push(opts);return new Map([...journals].filter(([k])=>!opts.startAfter||k>opts.startAfter).slice(0,opts.limit));},get:async()=>1234}};
  const first=await store.inspectDrimeUploads();
- assert.equal(first.pageCount,50);assert.equal(first.rows.length,50);assert.equal(first.reservedBytes,1234);
+ assert.equal(first.pageCount,50);assert.equal(first.cleanupEligible,50);assert.equal(first.rows.length,50);assert.equal(first.reservedBytes,1234);
  assert.equal(first.stages.small,50);assert.ok(first.nextCursor);assert.equal(calls[0].limit,51);
  const second=await store.inspectDrimeUploads(first.nextCursor);
  assert.equal(second.pageCount,2);assert.equal(second.nextCursor,null);assert.equal(calls[1].startAfter,first.nextCursor);
@@ -572,12 +573,12 @@ test('Drime pending diagnostics have isolated ownership and return aggregate dat
  const {handleDrimeDiagnostics}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
  const origin='https://example.invalid',url=origin+'/api/storage/drime/diagnostics';
  let calls=0;
- const readPage=async()=>{calls++;return {pageCount:2,nextCursor:'private-id',reservedBytes:100,rows:[{stage:'parts',size:100,confirmedBytes:50},{stage:'catalogued',size:200,confirmedBytes:200}],stages:{parts:1,catalogued:1},localChecks:[]};};
+ const readPage=async()=>{calls++;return {pageCount:2,cleanupEligible:0,nextCursor:'private-id',reservedBytes:100,rows:[{stage:'parts',size:100,confirmedBytes:50},{stage:'catalogued',size:200,confirmedBytes:200}],stages:{parts:1,catalogued:1},localChecks:[]};};
  const invalid=await handleDrimeDiagnostics(new Request(url,{method:'POST',headers:{origin:'https://wrong.invalid'}}),origin,readPage);
  assert.equal(invalid.status,403);assert.equal(calls,0);
  const result=await handleDrimeDiagnostics(new Request(url,{method:'POST',headers:{origin}}),origin,readPage);
  assert.equal(calls,1);assert.equal(result.status,200);assert.equal(result.headers.get('cache-control'),'private, no-store');
- assert.deepEqual(await result.json(),{pageCount:2,hasMore:true,reservedBytes:100,pendingCount:1,pendingBytes:100,confirmedBytes:50,stages:{parts:1,catalogued:1},pendingStages:[{stage:'parts',count:1,bytes:100,confirmedBytes:50,olderThan24h:0}],fullyAcknowledged:0});
+ assert.deepEqual(await result.json(),{pageCount:2,cleanupEligible:0,hasMore:true,reservedBytes:100,pendingCount:1,pendingBytes:100,confirmedBytes:50,stages:{parts:1,catalogued:1},pendingStages:[{stage:'parts',count:1,bytes:100,confirmedBytes:50,olderThan24h:0}],fullyAcknowledged:0});
  const row=read('src/features/drime/DrimeAccountRow.tsx'),component=read('src/features/drime/DrimePendingDiagnostics.tsx');
  assert.match(row,/<DrimePendingDiagnostics \/>/);
  assert.doesNotMatch(row,/\/diagnostics|inspectPending/);
@@ -631,4 +632,21 @@ test('old Drime cleanup protects catalogued, uncertain, active and fully uploade
  const ui=read('src/features/drime/DrimePendingDiagnostics.tsx');
  assert.match(ui,/onClick=\{\(\)=>void cleanup\(\)\}/);
  assert.doesNotMatch(ui,/useEffect|setInterval/);
+});
+
+
+test('cleanup reports protected sessions instead of claiming all pending work is resolved',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const cleanup=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/cleanup.ts'),{mode:'strip'})).toString('base64'));
+ const method=main.slice(main.indexOf('  async cleanupStaleDrimeUploads(){'),main.indexOf('  async getMedia(key:'));
+ const js=stripTypeScriptTypes('class Store {\n'+method+'\n}',{mode:'strip'});
+ const Store=new Function('DRIME_CLEANUP_AGE_MS','DRIME_CLEANUP_LIMIT','DRIME_UPLOAD_PREFIX','isStaleIncompleteDrimeUpload',js+';return Store;')(cleanup.DRIME_CLEANUP_AGE_MS,cleanup.DRIME_CLEANUP_LIMIT,'drime-upload:',cleanup.isStaleIncompleteDrimeUpload);
+ const store=new Store(),j={stage:'parts',updatedAt:1,spec:{id:'fixture',size:20*1024*1024},nextPart:2,session:{kind:'multipart'}};
+ store.ctx={storage:{list:async()=>new Map([['a',j],['b',{...j,stage:'aborting'}],['c',{...j,stage:'catalogued'}]])}};
+ let calls=0;store.abortDrimeUpload=async()=>{calls++;return {aborted:true}};
+ assert.deepEqual(await store.cleanupStaleDrimeUploads(),{cancelled:1,releasedBytes:20*1024*1024,requiresReview:true});
+ assert.equal(calls,1);
+ store.ctx.storage.list=async()=>new Map([['b',{...j,stage:'aborting'}]]);
+ assert.deepEqual(await store.cleanupStaleDrimeUploads(),{cancelled:0,releasedBytes:0,requiresReview:true});
+ assert.equal(calls,1);
 });
