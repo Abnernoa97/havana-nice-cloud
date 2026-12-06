@@ -152,3 +152,32 @@ test('HD upload pilot is bounded and follows confirmed original only, with no au
  assert.equal((pilot.match(/await fetch\(/g)||[]).length,1);
  assert.doesNotMatch(pilot,/localStorage|indexedDB|setInterval|\/content/);
 });
+
+test('HD receipt recovery needs no original or JPEG buffer and never writes remotely',async()=>{
+ const db=store();let verify=0;
+ const {calls,service}=mutation({verifyDisplayReceipt:async()=>({verified:++verify>1})});
+ assert.equal((await run(db,service)).status,'pending');
+ assert.equal(db.data.get('journal').stage,'saved');
+ const readOnly={verifyDisplayReceipt:service.verifyDisplayReceipt};
+ assert.equal((await m.resumeDisplay(db,keys,'c'.repeat(64),readOnly)).status,'pending');
+ assert.equal((await m.resumeDisplay(db,keys,item.sha256Checksum,readOnly,'d'.repeat(64))).status,'pending');
+ assert.equal(verify,1);
+ assert.equal((await m.resumeDisplay(db,keys,item.sha256Checksum,readOnly)).status,'attached');
+ assert.equal(calls.writes,1);assert.equal(verify,2);
+ assert.equal(db.data.get('reserved'),1000000);
+ assert.equal((await m.resumeDisplay(db,keys,item.sha256Checksum,readOnly)).status,'already');
+ const {drimeDisplayPreview,...original}=db.data.get('media');assert.deepEqual(original,item);
+});
+test('HD read-only recovery cannot guess an unknown receipt or bypass deletion',async()=>{
+ const db=store();let writes=0,reads=0;
+ const {service}=mutation({storeSmall:async()=>{writes++;throw Error('lost receipt');}});
+ assert.equal((await run(db,service)).status,'pending');
+ const readOnly={verifyDisplayReceipt:async()=>{reads++;return {verified:true};}};
+ assert.equal((await m.resumeDisplay(db,keys,item.sha256Checksum,readOnly)).status,'pending');
+ assert.equal(db.data.get('journal').stage,'creating');
+ assert.equal(writes,1);assert.equal(reads,0);
+ db.data.set('journal',saved());db.data.set('deletion',true);
+ assert.equal((await m.resumeDisplay(db,keys,item.sha256Checksum,readOnly)).status,'pending');
+ assert.equal(reads,0);assert.equal(db.data.get('reserved'),1000000+intent.size);
+ assert.deepEqual(db.data.get('media'),item);
+});

@@ -131,7 +131,7 @@ export async function finishDisplay(
   deletion:await tx.get<unknown>(keys.deletion)
  }));
  try{
-  let state=await read();
+  const state=await read();
   if(!state.record||state.deletion||!parent(state.record)||state.record.sha256Checksum!==sourceSha256)return rejected;
   if(state.record.drimeDisplayPreview)return {status:'already'};
   if(!state.journal){
@@ -157,10 +157,24 @@ export async function finishDisplay(
     const current=await tx.get<DisplayJournal>(keys.journal);
     if(current?.stage==='creating'&&current.intent.sha256===saved.intent.sha256&&current.parent.key===saved.parent.key)await tx.put(keys.journal,saved);
    });
-   state=await read();
   }
+  return await resumeDisplay(storage,keys,sourceSha256,service,intent.sha256);
+ }catch{return pending;}
+}
+
+/** Resume a known durable HD receipt without retaining or re-reading the
+ * original or the JPEG. Unknown creating claims remain fail-closed; this path
+ * cannot call storeSmall, reserve again, or infer a remote identity. */
+export async function resumeDisplay(
+ storage:DisplayStorage,keys:DisplayKeys,sourceSha256:string,
+ service:Pick<DisplayMutationPort,'verifyDisplayReceipt'>,expectedDigest?:string,
+):Promise<DisplayResult>{
+ const pending:DisplayResult={status:'pending'};
+ if(!HASH.test(sourceSha256)||(expectedDigest!==undefined&&!HASH.test(expectedDigest)))return {status:'rejected'};
+ try{
+  const state=await storage.transaction(async tx=>({record:await tx.get<DisplayCatalogRecord>(keys.media),journal:await tx.get<DisplayJournal>(keys.journal),deletion:await tx.get<unknown>(keys.deletion)}));
   let journal=state.journal;
-  if(!state.record||!journal||state.deletion||!matches(journal.parent,state.record)||journal.intent.sha256!==intent.sha256)return pending;
+  if(!state.record||!journal||state.deletion||!matches(journal.parent,state.record)||journal.parent.sha256!==sourceSha256||!validIntent(journal.intent)||(expectedDigest!==undefined&&journal.intent.sha256!==expectedDigest))return pending;
   if(journal.stage==='attached')return state.record.drimeDisplayPreview?{status:'already'}:pending;
   if(journal.stage==='creating'||!journal.remote)return pending;
   if(journal.stage==='saved'){
