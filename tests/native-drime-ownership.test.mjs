@@ -15,7 +15,7 @@ test('Drime native is isolated, gated and uses the same durable journal protocol
  const worker=read('worker/index.ts'),queue=read(root+'uploads/QueueItem.kt'),store=read(root+'uploads/UploadStore.kt'),native=read(root+'uploads/UploadWorker.kt'),provider=read(root+'providers/drime/NativeDrimeUpload.kt'),api=read(root+'providers/drime/NativeDrimeApi.kt'),source=read(root+'providers/drime/NativeDrimeSource.kt');
  assert.match(worker,/nativeEnabled:enabled&&env\.DRIME_NATIVE_WRITE_ENABLED==='1'/);
  assert.match(worker,/const nativeRequest=request\.headers\.get\('x-havana-native-drime'\)==='1'/);
- assert.match(worker,/const nativePilotAllowsNew=env\.DRIME_NATIVE_WRITE_ENABLED==='1'&&spec\.size<=128\*1024\*1024/);
+ assert.match(worker,/const nativePilotAllowsNew=nativeDrimeAllowsNew\(env\.DRIME_NATIVE_WRITE_ENABLED,env\.DRIME_NATIVE_PILOT_MIB,spec.size\)/);
  assert.match(worker,/if\(nativeRequest&&!nativePilotAllowsNew&&!await store\.getDrimeUpload\(spec\.id\)\)return json\(\{selected:false\},\{headers\}\)/);
  assert.match(queue,/json\.optString\("storageProvider", "google"\)/);
  assert.match(store,/prior\.storageProvider != updated\.storageProvider \|\| prior\.drimeSha256 != updated\.drimeSha256/);
@@ -41,11 +41,13 @@ test('native pilot bounds only new admissions, never blocks existing journals or
  const start=worker.indexOf("        const nativeRequest=request.headers.get('x-havana-native-drime')");
  const end=worker.indexOf('        const accounts=await store.listStoredGoogleAccounts()',start);
  assert.ok(start>0&&end>start);
- const gate=new Function('request','env','spec','store','json','headers','return (async()=>{'+worker.slice(start,end)+'return {admitted:true};})()');
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {nativeDrimeAllowsNew}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/native-admission.ts'),{mode:'strip'})).toString('base64'));
+ const gate=new Function('nativeDrimeAllowsNew','request','env','spec','store','json','headers','return (async()=>{'+worker.slice(start,end)+'return {admitted:true};})()');
  const MiB=1024*1024;
- async function check(native,enabled,size,existing){
+ async function check(native,enabled,size,existing,config){
   let reads=0;
-  const result=await gate({headers:{get:()=>native?'1':null}},{DRIME_NATIVE_WRITE_ENABLED:enabled?'1':undefined},{id:'fixture',size},{getDrimeUpload:async()=>{reads++;return existing?{}:null;}},body=>body,{});
+  const result=await gate(nativeDrimeAllowsNew,{headers:{get:()=>native?'1':null}},{DRIME_NATIVE_WRITE_ENABLED:enabled?'1':undefined,DRIME_NATIVE_PILOT_MIB:config},{id:'fixture',size},{getDrimeUpload:async()=>{reads++;return existing?{}:null;}},body=>body,{});
   return {result,reads};
  }
  assert.deepEqual(await check(true,false,1,false),{result:{selected:false},reads:1});
@@ -54,7 +56,12 @@ test('native pilot bounds only new admissions, never blocks existing journals or
  assert.deepEqual(await check(true,false,512*MiB,true),{result:{admitted:true},reads:1});
  assert.deepEqual(await check(true,true,512*MiB,true),{result:{admitted:true},reads:1});
  assert.deepEqual(await check(false,false,512*MiB,false),{result:{admitted:true},reads:0});
- assert.doesNotMatch(read('wrangler.jsonc'),/DRIME_NATIVE_WRITE_ENABLED/);
+ assert.deepEqual(await check(true,true,256*MiB,false,'256'),{result:{admitted:true},reads:0});
+ assert.deepEqual(await check(true,true,256*MiB+1,false,'256'),{result:{selected:false},reads:1});
+ assert.deepEqual(await check(true,true,256*MiB,true,'128'),{result:{admitted:true},reads:1});
+ assert.deepEqual(await check(true,true,128*MiB+1,false,'20480'),{result:{selected:false},reads:1});
+ assert.deepEqual(await check(true,false,256*MiB,false,'256'),{result:{selected:false},reads:1});
+ assert.doesNotMatch(read('wrangler.jsonc'),/DRIME_NATIVE_WRITE_ENABLED|DRIME_NATIVE_PILOT_MIB/);
 });
 
 
@@ -134,4 +141,25 @@ test('native reconnect preserves acknowledged bytes and retries only the interru
  assert.match(worker,/if \(drained\) Result.success\(\) else Result.retry\(\)/);
  assert.match(native,/for \(n in j.optInt\("nextPart"\)\.\.count\)/);
  assert.match(native,/if \(bytes < item.uploadedBytes\) pending\(\)/);
+});
+
+
+test('256 MiB pilot preserves all 52 receipts, reconnect position and exact final geometry',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const id='1e4cbca8-165f-4780-9cb7-fc4d8f2e4834',size=256*1024*1024,sha256='a'.repeat(64),part=c.DRIME_PART_BYTES;
+ const spec={id,size,name:'pilot.mp4',mime:'video/mp4',sha256,folderKey:null,eventName:'ROOT'};
+ let j={...c.newDrimeJournal(spec,0),stage:'parts',session:{kind:'multipart'}};
+ assert.equal(Math.ceil(size/part),52);assert.equal(c.expectedDrimePartSize(j,52),1024*1024);
+ assert.equal(c.chooseDrimeForUpload(true,size,size+100,99,101),false);
+ for(let n=1;n<=52;n++){
+  if(n===27){j=JSON.parse(JSON.stringify(j));assert.equal(c.publicDrimeJournal(j).nextPart,27);assert.equal(c.inspectDrimeJournal(j).confirmedBytes,130*1024*1024);}
+  const claim=c.claimDrimePart(j,n,c.expectedDrimePartSize(j,n),sha256,id,n*1000);
+  assert.equal(claim.kind,'send');
+  j=c.ackDrimePart(claim.journal,id,n,'"etag-'+n+'"',n*1000+1);
+  assert.ok(j);
+ }
+ assert.equal(c.confirmedDrimeParts(j).length,52);
+ assert.equal(c.inspectDrimeJournal(j).confirmedBytes,size);
+ assert.equal(c.publicDrimeJournal(j).nextPart,53);
 });

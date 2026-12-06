@@ -14,6 +14,7 @@ import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
 import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload } from '../integrations/drime/cleanup';
+import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
@@ -120,6 +121,7 @@ interface Env {
   DRIME_WRITE_ENABLED?: string;
   // Independent, explicit admission gate for newly enqueued Android uploads.
   DRIME_NATIVE_WRITE_ENABLED?: string;
+  DRIME_NATIVE_PILOT_MIB?: string;
   // Internal maintenance only; never enabled by the app or automatically.
   GOOGLE_INDEX_BACKFILL_ENABLED?: string;
   // Independent rollout gate; never enabled by a request or automatically.
@@ -3785,12 +3787,12 @@ export default {
       if(path==='/api/drime/upload/begin'){
         const spec=await request.json().catch(()=>null) as DrimeUploadSpec|null;
         if(!spec||!validDrimeSpec(spec))return json({error:'invalid_drime_upload'},{status:400,headers});
-        // First native pilot: bound new admissions to the demonstrated PWA
-        // file-size class (128 MiB). This is not a throughput guarantee.
+        // Reversible native pilot, default 128 MiB; only explicit tested steps.
+        // This is not a throughput guarantee.
         // Existing journals remain recoverable, even if the gate is disabled
         // or their size exceeds the pilot. PWA admission is unchanged.
         const nativeRequest=request.headers.get('x-havana-native-drime')==='1';
-        const nativePilotAllowsNew=env.DRIME_NATIVE_WRITE_ENABLED==='1'&&spec.size<=128*1024*1024;
+        const nativePilotAllowsNew=nativeDrimeAllowsNew(env.DRIME_NATIVE_WRITE_ENABLED,env.DRIME_NATIVE_PILOT_MIB,spec.size);
         if(nativeRequest&&!nativePilotAllowsNew&&!await store.getDrimeUpload(spec.id))return json({selected:false},{headers});
         const accounts=await store.listStoredGoogleAccounts();
         const best=eligibleDriveUploadAccounts(accounts,spec.size)[0]?.freeBytes??-1;
