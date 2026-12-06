@@ -1,0 +1,32 @@
+# HAVANA CLOUD — Rendimiento y fragmentación Drime
+Fecha 5 diciembre 2026. Fuente auditada 5a4a8a9d. Contrato 69: original intacto y SHA-256 obligatorio. No modificar producción con este documento.
+
+## Dos trabajos independientes
+A: tamaño máximo por archivo nativo (128 → 256 → 512 MiB → hasta 20 GB decimales), sin cambio de geometría. B: rendimiento de transporte, cantidad de peticiones, I/O SQL y experiencia visual. No presentar A como mejora de velocidad.
+
+## Evidencia actual
+- Fragmento fijo 5 MiB en NativeDrimePolicy.kt, NativeDrimeSource.kt, upload.ts, coordinator.ts (incluye recibos y progreso), cleanup.ts, transport.mjs (incluye scope de sesión, firma, listado y finalización), worker/index.ts (dos límites de recepción) y RPC worker.mjs. Auditar todos los consumidores antes de editar.
+- Cada parte normal requiere claim transaccional (get + put), envío RPC, firma individual y PUT remoto, ack transaccional (get + put). Es un modelo lógico de cuatro operaciones de journal por parte, no un contador SQL medido; reintentos, transacciones internas, otras escrituras y facturación pueden diferir.
+- Medición anterior de tres partes: 2.66 MB/s tramo proveedor, firma 13.6% y PUT 86.4% del tiempo observado. Muestra insuficiente para determinar velocidad global. No afirmar ganancia de velocidad sin medir.
+- Cloudflare https://developers.cloudflare.com/durable-objects/platform/limits/ : límite saliente por solicitud DO 100 MiB y clave+valor SQLite 8 MB. https://developers.cloudflare.com/workers/platform/limits/ : memoria Worker 128 MB. Son techos, no recomendación de fragmento; buffers, RPC y concurrencia comparten memoria. Confirmar contrato real de Drime antes de ampliar parte; documentación pública encontrada no confirma geometría variable en este análisis.
+- QA #1060 (47594134093) success: simulación de 103 y 3815 recibos; no transferencia física. Producción 6b245cc2-3bab-4ce9-bc00-9d4a17d6a876 activa, 256 MiB; telemetría 01:34:11–01:51 UTC sin muestras, no confirma estado de cola ni piloto real.
+
+## Modelo comparativo, archivo de 20,000,000,000 bytes
+| Fragmento | Partes (ceil) | Operaciones lógicas de journal (4 por parte) | Reducción de partes |
+|---|---:|---:|---:|
+| 5 MiB | 3815 | 15260 | 0.0% |
+| 10 MiB | 1908 | 7632 | 50.0% |
+| 20 MiB | 954 | 3816 | 75.0% |
+| 40 MiB | 477 | 1908 | 87.5% |
+No equivalen a lecturas/escrituras SQL observadas. No implican menor tamaño del original ni velocidad proporcional.
+
+## Orden de optimización
+1. Medir por etapas sin escaneos (prehash, transferencia, sign, PUT, ack, finish/verificación, miniatura, tiempo a primer fotograma y descarga). Comparar con Google en mismo dispositivo/red; métricas agregadas sin identificadores privados. Baseline 5 MiB.
+2. Evaluar firma agrupada (API transport.signParts admite 1–8 números): no exponer URLs al cliente, scope privado comprobado para cada parte, expiración/reanudación, no cache de credenciales persistente. No enviar partes futuras a ciegas; ahorro limitado al tramo de firma, no reduce por sí solo escrituras de journal.
+3. Diseñar v2 de geometría negociada por sesión, no por parte al vuelo. Guardar partBytes inmutable en journal y sesión; ausente = 5 MiB legacy. Cliente antiguo exige 5 MiB; PWA nueva opt-in primero; Android nuevo solo cuando se justifique una APK única. No cambiar posiciones ni ETags de una sesión iniciada. Fragmentos candidatos 10 MiB primero, 20 solo tras evidencia; 40 no recomendado sin perfiles de memoria. Contrato Drime/R2 validado mediante fixture privado explícito antes de nueva admisión. Asegurar límites de timeout, memoria, reserva, SHA-256, limpieza y rollback.
+4. Si evidencia lo justifica, optimizar ledger creciente mediante recibos segmentados o filas por parte con transición atómica. No reducir durable ack ni permitir declarar éxito sin confirmación. Medir lecturas/escrituras y bytes almacenados separadamente; mantener compatibilidad legacy y evitar escaneos.
+5. Concurrencia adaptativa acotada solo después de pruebas; red lenta favorece partes pequeñas elegidas al iniciar sesión. No duplicar motor. No variar chunkSize durante una sesión de geometría fija.
+6. Validación: red estable/lenta/corte, hash de ida y vuelta, límite de memoria, transferencia real, cuotas, SQL, rollback, catálogo, reproducción y descarga. PWA antes que nueva APK. Mantener 5 MiB en producción hasta validar. 
+
+## Puerta siguiente
+Confirmación física 256 MiB pendiente. Preparar build exacto 512 pero mantener 256 hasta prueba. No confundir la simulación de 20 GB con respaldo real. No modificar código productivo, flags, almacenamiento ni datos por esta auditoría.
