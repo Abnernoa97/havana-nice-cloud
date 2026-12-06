@@ -676,3 +676,27 @@ test('explicit cancellation of fully sent stale multipart releases quota only af
    assert.equal(calls,1);
  }
 });
+
+
+test('20 GB Drime delivery opens and seeks using bounded ranges, not full-file buffering',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {deliverDrimeMedia}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/delivery.ts'),{mode:'strip'})).toString('base64'));
+ const size=20_000_000_000,record={storageProvider:'drime',accountId:'drime:primary',remoteId:'9',remoteHash:'fixture',size,mimeType:'video/mp4',name:'large.mp4'};
+ const calls=[];
+ const service={async readMedia(hash,range){
+   assert.equal(hash,'fixture');calls.push(range);
+   const match=/^bytes=(\d+)-(\d+)$/.exec(range);assert.ok(match);
+   const start=Number(match[1]),end=Number(match[2]),length=end-start+1;
+   assert.ok(length<=1024*1024);
+   return new Response(new Uint8Array(length),{status:206,headers:{'content-range':'bytes '+start+'-'+end+'/'+size,'content-length':String(length)}});
+ }};
+ for(const [request,expected,length] of [['bytes=0-65535','bytes=0-65535',65536],['bytes=10000000000-10000065535','bytes=10000000000-10000065535',65536],['bytes=-65536','bytes=19999934464-19999999999',65536]]){
+   const r=await deliverDrimeMedia(service,record,request,false);
+   assert.equal(r.status,206);assert.equal(r.headers.get('accept-ranges'),'bytes');
+   assert.equal(Number(r.headers.get('content-length')),length);
+   assert.equal((await r.arrayBuffer()).byteLength,length);
+   assert.equal(calls.at(-1),expected);
+ }
+ assert.equal((await deliverDrimeMedia(service,record,'bytes=20000000000-',false)).status,416);
+ assert.equal(calls.length,3);
+});
