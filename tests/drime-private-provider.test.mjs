@@ -141,7 +141,7 @@ test('production Drime read route is private, streaming and isolated from Google
   assert.equal(await attachment.text(),'abcd');
   assert.equal((await deliverDrimeMedia(full,record,'bytes=0-1',false)).status,502);
   assert.equal((await deliverDrimeMedia(undefined,record,null,false)).status,503);
-  const start=main.indexOf('const mediaContentMatch');const branch=main.indexOf('return await deliverDrimeMedia(',start);
+  const start=main.indexOf('const mediaContentMatch');const branch=main.indexOf("return await admitDrimeDelivery(env,'media',()=>deliverDrimeMedia(",start);
   assert.ok(branch>start&&branch<main.indexOf('account = await store.getStoredGoogleAccount(media.accountId);',start));
   assert.ok(main.indexOf('if (!authenticated) {')<start);
   assert.match(remote,/async readMedia\(remoteHash, range\)/);assert.match(main,/deliverDrimeThumbnail\(env.DRIME_STORAGE, media\)/);assert.match(main,/drime_thumbnail_identity_unverified/);
