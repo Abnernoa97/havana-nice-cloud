@@ -180,11 +180,20 @@ export async function runWebUploadBatch(files: File[], {
           break;
         }
 
-        offset = chunkResult.nextOffset ?? end;
+        // A 308 with no Range acknowledges zero bytes, not the sent chunk.
+        // Stop a stalled or inconsistent session rather than repeatedly
+        // submitting the same offset or skipping unconfirmed source bytes.
+        const confirmedOffset = chunkResult.nextOffset;
+        if (typeof confirmedOffset !== 'number' || !Number.isSafeInteger(confirmedOffset) ||
+            confirmedOffset <= offset || confirmedOffset > end || confirmedOffset >= file.size) {
+          throw new Error('Google Drive no confirmó el avance de la subida. No se continuará enviando bloques sin confirmar.');
+        }
+        const partialAcknowledgement = confirmedOffset < end;
+        offset = confirmedOffset;
         const elapsed = performance.now() - chunkStarted;
 
         // Ajuste automático: conexión rápida = bloques mayores; lenta/inestable = bloques menores.
-        chunkSize = nextUploadChunkSize(chunkSize, attemptsUsed, elapsed, googleChunkCeiling);
+        chunkSize = nextUploadChunkSize(chunkSize, partialAcknowledgement ? Math.max(2, attemptsUsed) : attemptsUsed, elapsed, googleChunkCeiling);
 
         updateOverallProgress(
           index,

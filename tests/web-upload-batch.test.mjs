@@ -352,3 +352,40 @@ test('Google large single-video fast path grows to 16 MiB only after quick ackno
  assert.equal(nextUploadChunkSize(16*MIB,1,7001,16*MIB),8*MIB);
  assert.equal(nextUploadChunkSize(8*MIB,1,1800,16*MIB),8*MIB);
 });
+
+test('Google no-progress or inconsistent acknowledgement stops without repeating chunks or claiming success',async()=>{
+ for(const nextOffset of [undefined,0,-1,MIB+1,2*MIB,0.5]){
+  const calls=[];const {state,context:ctx}=context(calls);
+  await withNetwork(async(url,o)=>{
+   calls.push({url,o});
+   if(url.endsWith('/session'))return respond({uploadKey:'k',chunkSize:MIB,account:{id:'acct',email:'x'}});
+   if(url.endsWith('/chunk'))return respond({complete:false,nextOffset});
+   throw Error('unexpected '+url);
+  },async()=>runWebUploadBatch([makeFile('stalled.mp4',2*MIB,'video/mp4')],ctx));
+  assert.deepEqual(calls.filter(x=>x.url).map(x=>x.url),['/api/google/upload/session','/api/google/upload/chunk']);
+  assert.equal(state.records.length,0);assert.equal(state.catalogLoads,0);
+  assert.deepEqual(state.uploading,[true,false]);
+  assert.match(state.messages.at(-1),/no confirmó el avance/);
+ }
+});
+
+test('Google partial acknowledgement resumes exact confirmed offset and shrinks chunk',async()=>{
+ const calls=[];const {state,context:ctx}=context(calls);
+ const size=6*MIB;
+ await withNetwork(async(url,o)=>{
+  calls.push({url,o});
+  if(url.endsWith('/session'))return respond({uploadKey:'k',chunkSize:4*MIB,account:{id:'acct',email:'x'}});
+  if(url.endsWith('/chunk')){
+   const start=Number(o.headers['x-upload-start']);
+   if(start===0)return respond({complete:false,nextOffset:2*MIB});
+   if(start===2*MIB){assert.equal(o.body.end-o.body.start,2*MIB);return respond({complete:false,nextOffset:4*MIB});}
+   assert.equal(start,4*MIB);
+   return respond({complete:true,file:{id:'remote'},item:{key:'ok'}});
+  }
+  if(url.endsWith('/refresh'))return respond({accounts:[]});
+  throw Error('unexpected '+url);
+ },async()=>runWebUploadBatch([makeFile('partial.mp4',size,'video/mp4')],ctx));
+ assert.deepEqual(calls.filter(x=>x.url.endsWith('/chunk')).map(x=>Number(x.o.headers['x-upload-start'])),[0,2*MIB,4*MIB]);
+ assert.equal(state.records.length,1);
+ assert.equal(state.catalogLoads,1);
+});
