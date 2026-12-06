@@ -8,6 +8,20 @@ function diagnostic(reason, httpStatus) {
   return { connected: false, error: reason };
 }
 
+// Read-only HTTP backpressure. Mutating transports do not use this wrapper.
+function drimeReadTransport(token) {
+  return new DrimeTransport(token, async (input, init) => {
+    const response = await fetch(input, init);
+    if (response.status !== 429) return response;
+    const raw = response.headers.get('retry-after');
+    const seconds = raw && /^\d+$/.test(raw) ? Number(raw) : raw ? Math.ceil((Date.parse(raw) - Date.now()) / 1000) : 60;
+    if (response.body) await response.body.cancel().catch(() => {});
+    const error = new Error('provider_http_429');
+    error.retryAfter = Math.max(1, Math.min(3600, Number.isFinite(seconds) ? seconds : 60));
+    throw error;
+  });
+}
+
 // Read-path telemetry only. Never log private names, URLs, tokens, IDs or bytes.
 async function observeDrimeRead(kind, operation) {
   const start = Date.now();
@@ -16,7 +30,7 @@ async function observeDrimeRead(kind, operation) {
   catch (error) {
     const m = typeof error?.message === 'string' ? error.message : '';
     reason = /^provider_http_[1-5][0-9]{2}$/.test(m) || ['catalog_identity_mismatch','invalid_catalog_identity','invalid_thumbnail_identity','thumbnail_identity_mismatch','private_entry_unverified','provider_invalid_response','download_redirect_limit','download_redirect_missing','download_redirect_invalid','download_redirect_untrusted','invalid_signed_url','invalid_file_hash','invalid_range'].includes(m) ? m : error?.name === 'TimeoutError' ? 'timeout' : error?.name === 'AbortError' ? 'aborted' : 'read_exception';
-    response = new Response(null, { status: 502 });
+    response = m === 'provider_http_429' ? new Response(null, { status: 429, headers: { 'retry-after': String(error.retryAfter || 60) } }) : new Response(null, { status: 502 });
   }
   console.info('DRIME_READ_RESULT', JSON.stringify({kind,status:response.status,reason,elapsedMs:Date.now()-start}));
   return response;
@@ -135,19 +149,19 @@ export default class DrimeStorage extends WorkerEntrypoint {
   // Private service binding only; the parent resolves the hash from its authorized catalog.
   async readMedia(remoteHash, range) {
     const token = this.env.DRIME_API_TOKEN?.trim();
-    return observeDrimeRead('media', () => token ? new DrimeTransport(token).download(remoteHash, range) : new Response(null, { status: 503 }));
+    return observeDrimeRead('media', () => token ? drimeReadTransport(token).download(remoteHash, range) : new Response(null, { status: 503 }));
   }
 
   async readThumbnail(identity) {
     const token = this.env.DRIME_API_TOKEN?.trim();
-    return observeDrimeRead('thumbnail', () => token ? new DrimeTransport(token).readThumbnail(identity) : new Response(null, { status: 503 }));
+    return observeDrimeRead('thumbnail', () => token ? drimeReadTransport(token).readThumbnail(identity) : new Response(null, { status: 503 }));
   }
 
   // Internal read capability, not routed from the public app until the
   // durable sidecar lifecycle is implemented.
   async readStoredThumbnail(original,thumbnail) {
     const token = this.env.DRIME_API_TOKEN?.trim();
-    return observeDrimeRead('stored-thumbnail', () => token ? new DrimeTransport(token).readStoredThumbnail(original,thumbnail) : new Response(null, { status: 503 }));
+    return observeDrimeRead('stored-thumbnail', () => token ? drimeReadTransport(token).readStoredThumbnail(original,thumbnail) : new Response(null, { status: 503 }));
   }
 
   async deleteCatalogEntry(identity) {

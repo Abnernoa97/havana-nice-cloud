@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useDrimeRemoteImage } from '../drime/read-image-queue';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
@@ -32,6 +33,14 @@ export default function GalleryThumbnail({
   const [useOriginal, setUseOriginal] = useState(false);
   const retryTimerRef = useRef<number | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
+  const [nearby,setNearby]=useState(false);
+  useEffect(()=>{
+    if(!isDrime)return;
+    const node=imageRef.current;
+    if(!node||typeof IntersectionObserver==='undefined'){setNearby(true);return;}
+    const observer=new IntersectionObserver(entries=>setNearby(entries.some(e=>e.isIntersecting)),{rootMargin:'150px'});
+    observer.observe(node);return()=>observer.disconnect();
+  },[isDrime]);
   const [localResult, setLocalResult] = useState<{ identity: string; url: string | null } | null>(null);
 
   const identity = [
@@ -114,15 +123,17 @@ export default function GalleryThumbnail({
     ? localResult.url : undefined;
   // undefined = wait for nearby local verification; null = verified miss.
   // Never start a remote image request before this lookup has finished.
-  const src = localMode === 'pending' ? undefined
+  const candidateSrc = localMode === 'pending' ? undefined
     : !canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc;
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && nearby && localMode !== 'pending' && localMode !== 'offline' && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0);
+  const src = isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc;
 
   const handleError = () => {
     recordDiagnosticAction('thumbnailError');
     setReady(false);
 
-    if (src?.startsWith('blob:')) {
+    if (src?.startsWith('blob:') && src === localUrl) {
       // One corrupt local photo must not poison the entire gallery or trigger
       // original-size downloads. First fall back to the prior thumbnail path.
       recordCloudActivity('galleryLocalThumbnailFallback');
@@ -130,7 +141,7 @@ export default function GalleryThumbnail({
       return;
     }
 
-    if (localMode === 'pending' || localMode === 'offline' || navigator.onLine === false) return;
+    if (isDrime || localMode === 'pending' || localMode === 'offline' || navigator.onLine === false) return;
 
     if (!isVideo && !isDrime) {
       if (!useOriginal) {
@@ -171,7 +182,7 @@ export default function GalleryThumbnail({
         if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
         setReady(true);
-        if (src?.startsWith('blob:')) recordCloudActivity('galleryLocalThumbnailHit');
+        if (src?.startsWith('blob:') && src === localUrl) recordCloudActivity('galleryLocalThumbnailHit');
       }}
       onError={handleError}
     />

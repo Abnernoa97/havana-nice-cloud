@@ -17,6 +17,7 @@ import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload
 import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
+import { DrimeReadAdmission } from '../integrations/drime/read-admission';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion, hasReadableCatalogShape } from '../src/services/catalog-conditional-version';
@@ -169,6 +170,9 @@ function remoteMediaIndexKey(accountId: string, remoteId: string) {
 }
 
 export class GoogleAccountStore extends DurableObject<Env> {
+  private readonly drimeReadAdmission = new DrimeReadAdmission();
+  async admitDrimeRead(kind: 'thumbnail'|'media'): Promise<number> { return this.drimeReadAdmission.admit(kind); }
+  async noteDrimeReadCooldown(seconds: number): Promise<void> { this.drimeReadAdmission.cooldown(seconds); }
   private readonly driveRunCache = new DriveRunSnapshotCache<FolderRecord, MediaRecord>();
   private readonly legacyMediaAbsence = new LegacyMediaAbsenceCache();
   private readonly catalogRevisionJournal = new CatalogRevisionJournal();
@@ -2053,6 +2057,16 @@ async function isAuthenticated(request: Request, env: Env) {
   return constantTimeStringEqual(parts[2], expected);
 }
 
+async function admitDrimeDelivery(env: Env, kind: 'thumbnail'|'media', read: () => Promise<Response>): Promise<Response> {
+  // Dedicated instance of the existing DO class; memory only, no catalog scans or SQL writes.
+  const admission = env.GOOGLE_ACCOUNTS.getByName('drime-read-admission');
+  const retry = await admission.admitDrimeRead(kind);
+  if(retry > 0) return json({error:'drime_read_deferred'},{status:429,headers:{'retry-after':String(retry),'cache-control':'private, no-store'}});
+  const response = await read();
+  if(response.status===429) await admission.noteDrimeReadCooldown(Number(response.headers.get('retry-after') || 60));
+  return response;
+}
+
 function googleStore(env: Env) {
   return env.GOOGLE_ACCOUNTS.getByName('primary');
 }
@@ -3515,7 +3529,7 @@ export default {
         media = await store.getMedia(mediaKey);
         if (!media) return json({ error: 'media_not_found' }, { status: 404 });
         if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
-          return await deliverDrimeMedia(env.DRIME_STORAGE, media, request.headers.get('range'), url.searchParams.get('download') === '1');
+          return await admitDrimeDelivery(env,'media',()=>deliverDrimeMedia(env.DRIME_STORAGE, media!, request.headers.get('range'), url.searchParams.get('download') === '1'));
         }
         account = await store.getStoredGoogleAccount(media.accountId);
         if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
@@ -3586,7 +3600,7 @@ export default {
         return json({ error: 'preview_only_for_images' }, { status: 415 });
       }
       if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
-        return await deliverDrimeThumbnail(env.DRIME_STORAGE, media);
+        return await admitDrimeDelivery(env,'thumbnail',()=>deliverDrimeThumbnail(env.DRIME_STORAGE, media));
       }
       const account = await store.getStoredGoogleAccount(media.accountId);
       if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
@@ -3642,7 +3656,7 @@ export default {
       if (mediaKey.startsWith('drime:')) {
         const media = await googleStore(env).getMedia(mediaKey);
         if (!media) return json({ error: 'media_not_found' }, { status: 404 });
-        return await deliverDrimeThumbnail(env.DRIME_STORAGE, media);
+        return await admitDrimeDelivery(env,'thumbnail',()=>deliverDrimeThumbnail(env.DRIME_STORAGE, media));
       }
       const thumbnailCache = caches.default;
       // Use the catalog's Drive revision supplied by the gallery. Old Android

@@ -178,7 +178,8 @@ const expected={
 // Durable Drime multipart receipts and bounded read-only legacy probe.
 // Catalog revision push only; existing provider storage remains canonical.
 // Approved native module reorganization and independent Drime admission gate.
-const approvedWorkerBlob='e86deb607e8d4bc70d4c10c155e96393e450f0ae';
+// 2026-12-06: approved Drime-only read admission, existing DO memory, no catalog/storage mutation.
+const approvedWorkerBlob='43ad0d9257ec5fabdc6d0b92adcd792ef1bdabfb';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

@@ -14,6 +14,11 @@ function failure(error: string, status: number, extra: Record<string,string> = {
   });
 }
 
+function throttled(response: Response): Response {
+  const value = Number(response.headers.get('retry-after') || 60);
+  return failure('drime_rate_limited',429,{'retry-after':String(Math.max(1,Math.min(3600,Number.isFinite(value)?Math.ceil(value):60)))});
+}
+
 /** Single byte range only. Never relay malformed or multi-range requests. */
 function resolveRange(value: string, size: number): {start:number;end:number} | null {
   const match = /^bytes=(\d*)-(\d*)$/.exec(value);
@@ -45,6 +50,7 @@ export async function deliverDrimeMedia(
   if (requestedRange !== null && !range) return failure('invalid_range',416,{'content-range':'bytes */'+record.size});
   try {
     const upstream = await service.readMedia(record.remoteHash,range ? 'bytes='+range.start+'-'+range.end : undefined);
+    if (upstream.status === 429) { if(upstream.body) await upstream.body.cancel().catch(()=>{}); return throttled(upstream); }
     const expectedLength = range ? range.end-range.start+1 : record.size;
     const expectedContentRange = range ? 'bytes '+range.start+'-'+range.end+'/'+record.size : null;
     const length = upstream.headers.get('content-length');
@@ -84,6 +90,7 @@ export async function deliverDrimeThumbnail(service: DrimeReadService | undefine
     const r=record.drimeThumbnail
       ? (service.readStoredThumbnail?await service.readStoredThumbnail(identity,record.drimeThumbnail):new Response(null,{status:503}))
       : await service.readThumbnail(identity);
+    if(r.status===429){if(r.body)await r.body.cancel().catch(()=>{});return throttled(r);}
     const mime=r.headers.get('content-type')||'';
     const length=r.headers.get('content-length')||'';
     if(r.status!==200||!r.body||!/^image\/(?:jpeg|png|webp|avif|gif)$/.test(mime)||

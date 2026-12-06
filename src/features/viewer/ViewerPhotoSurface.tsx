@@ -1,4 +1,5 @@
 import { MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
+import { useDrimeRemoteImage } from '../drime/read-image-queue';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
@@ -132,9 +133,12 @@ export default function ViewerPhotoSurface({
   // preview request merely because a cached startup screen exists.
   const localUrl = canReadLocal && localPreview?.identity === previewIdentity
     ? localPreview.url : undefined;
-  const previewSrc = localMode === 'pending' ? undefined
+  const candidatePreviewSrc = localMode === 'pending' ? undefined
     : !canReadLocal ? (isActive ? displayUrl : undefined)
       : localUrl === undefined ? undefined : localUrl || (isActive ? displayUrl : undefined);
+  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && isActive && !offlineMode && localMode !== 'pending' && localMode !== 'offline' && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), 2);
+  const previewSrc = isDrime && candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidatePreviewSrc;
+  useEffect(()=>{if(isDrime && isActive && drimeRemote.status==='error')setDisplayFailed(true);},[isDrime,isActive,drimeRemote.status]);
   // Display a genuine local photo in place of a black slide while the
   // higher-resolution preview decodes. NEVER load remote thumbnails for
   // inactive neighbors or unverified online sessions.
@@ -164,7 +168,7 @@ export default function ViewerPhotoSurface({
       reportedLocalPreviewRef.current = false;
       return;
     }
-    if (displayReady && previewSrc?.startsWith('blob:') && !reportedLocalPreviewRef.current) {
+    if (displayReady && previewSrc?.startsWith('blob:') && previewSrc===localUrl && !reportedLocalPreviewRef.current) {
       reportedLocalPreviewRef.current = true;
       recordCloudActivity('galleryLocalPreviewHit');
     }
@@ -539,7 +543,7 @@ export default function ViewerPhotoSurface({
             })();
           }}
           onError={() => {
-            if (previewSrc?.startsWith('blob:')) {
+            if (previewSrc?.startsWith('blob:') && previewSrc===localUrl) {
               // Do not bypass authorization or download an original if a
               // cached display copy is corrupt. Retry normal preview path.
               recordCloudActivity('galleryLocalPreviewFallback');
@@ -575,6 +579,7 @@ export default function ViewerPhotoSurface({
           onError={() => { setOriginalReady(false); setImageError(true); }}
         />
       )}
+      {isActive && !displayReady && !originalReady && drimeRemote.status==='limited' && <span className="viewerImageError" role="status">Drime está limitando las lecturas. Vuelve a abrir la foto más tarde.</span>}
       {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original.{displayReady ? ' La vista previa sigue disponible.' : ' Vuelve a abrir la foto para reintentar.'}</span>}
     </div>
   );

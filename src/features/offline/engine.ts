@@ -607,6 +607,12 @@ export async function runOfflinePhotoSync(
           headers: { 'x-hn-offline-sync': '1' },
         });
         if (response.status === 401 || response.status === 403) throw Error('offline_auth_expired');
+        if (response.status === 429) {
+          if(response.body) await response.body.cancel().catch(()=>{});
+          errors += 1;
+          emitProgress('Proveedor limitando lecturas; sincronización conservada', true);
+          return {completed:false,errors};
+        }
         if (!response.ok || !response.headers.get('content-type')?.toLowerCase().startsWith('image/')) {
           throw Error('offline_image_not_available');
         }
