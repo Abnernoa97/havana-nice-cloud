@@ -171,15 +171,16 @@ export class DrimeTransport {
     return this.readBoundedThumbnailResponse(await this.download(remote.remoteHash),1024*1024,remote.size,sha256);
   }
   // Explicit recovery probe, not a gallery or startup operation. The
-  // official rclone backend uses this paginated endpoint. No guessed search
-  // parameters, no recursive scan, and no mutation on absence/ambiguity.
+  // AeroFTP previously used query= for substring filename search. Scope here
+  // is account-wide intentionally; exact root identity and digest are checked
+  // independently. No recursive scan or mutation on absence/ambiguity.
   async findDisplayReceipt(original,intent) {
     requireValue(original&&/^[1-9][0-9]*$/.test(original.remoteId)&&integer(Number(original.remoteId))&&integer(intent?.size)&&intent.size<=1024*1024&&/^[a-f0-9]{64}$/.test(intent.sha256),'invalid_thumbnail_identity');
     requireValue(typeof this.token==='string'&&this.token.length>0,'not_configured');
     const name='HAVANA-DRIME-PREVIEW-'+original.remoteId+'.jpg';
     const matches=[];const seen=new Set();let last;
     for(let page=1;page<=2;page++){
-      const r=await this.fetcher(API+'/drive/file-entries?workspaceId=0&perPage=50&page='+page,{
+      const r=await this.fetcher(API+'/drive/file-entries?workspaceId=0&perPage=50&page='+page+'&query='+encodeURIComponent(name),{
         method:'GET',headers:{Authorization:'Bearer '+this.token,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(12000)
       });
       if(!r.ok||!r.body){await r.body?.cancel().catch(()=>{});return null;}
@@ -192,9 +193,14 @@ export class DrimeTransport {
       if(data.current_page!==page||!Number.isSafeInteger(data.last_page)||data.last_page<page||data.last_page>2||(last!==undefined&&last!==data.last_page)||!Array.isArray(data.data)||data.data.length>50)return null;
       last=data.last_page;
       for(const e of data.data){
-        if(!e||!integer(e.id)||seen.has(e.id))return null;
+        if(!e||!integer(e.id)||seen.has(e.id)||typeof e.name!=='string')return null;
         seen.add(e.id);
-        if(e.name!==name)continue;
+        // A nonmatching substring indicates a broadened/ignored query; fail closed.
+        if(!e.name.toLowerCase().includes(name.toLowerCase()))return null;
+        if(e.name!==name){
+          // Case variants and longer names are not exact identity matches.
+          continue;
+        }
         // Any exact-name ambiguity, even if one copy looks valid, is held.
         matches.push(e);
         if(matches.length>1)return null;

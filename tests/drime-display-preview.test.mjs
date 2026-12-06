@@ -186,12 +186,12 @@ test('bounded Drime receipt lookup verifies exact private name, identity and dig
  const entry={id:3,name:remote.name,hash:remote.remoteHash,file_size:remote.size,workspace_id:0,public:false,deleted_at:null,is_deleted:0,parent_id:null,type:'image',mime:'image/jpeg'};
  const listing=(entries,last=1,page=1)=>({current_page:page,last_page:last,data:entries});
  const probe=(pages)=>{let calls=0,verified=0;const t=new DrimeTransport('synthetic',async(url,init)=>{
-  calls++;assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(new URL(url).pathname,'/api/v1/drive/file-entries');assert.equal(new URL(url).searchParams.get('perPage'),'50');
+  calls++;assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(new URL(url).pathname,'/api/v1/drive/file-entries');assert.equal(new URL(url).searchParams.get('perPage'),'50');assert.equal(new URL(url).searchParams.get('query'),remote.name);assert.equal(new URL(url).searchParams.get('workspaceId'),'0');
   return Response.json(pages[calls-1]);
  });t.verifyDisplayReceipt=async(a,b,sha)=>{verified++;assert.equal(a.remoteId,item.remoteId);assert.deepEqual(b,remote);assert.equal(sha,intent.sha256);return {verified:true};};return {t,counts:()=>[calls,verified]};};
  let q=probe([listing([entry])]);assert.deepEqual(await q.t.findDisplayReceipt(item,intent),remote);assert.deepEqual(q.counts(),[1,1]);
  q=probe([listing([],2),listing([entry],2,2)]);assert.deepEqual(await q.t.findDisplayReceipt(item,intent),remote);assert.deepEqual(q.counts(),[2,1]);
- for(const page of [listing([entry,{...entry,id:4}]),listing([entry],3),listing([{...entry,public:true}]),listing([{...entry,workspace_id:1}]),listing([{...entry,deleted_at:'today'}]),listing([{...entry,parent_id:8}]),listing([{...entry,hash:item.remoteHash}]),listing([])]){
+ for(const page of [listing([entry,{...entry,id:4}]),listing([entry],3),listing([{...entry,public:true}]),listing([{...entry,workspace_id:1}]),listing([{...entry,deleted_at:'today'}]),listing([{...entry,parent_id:8}]),listing([{...entry,hash:item.remoteHash}]),listing([{...entry,name:'unrelated.jpg'}]),listing([])]){
   q=probe([page]);assert.equal(await q.t.findDisplayReceipt(item,intent),null);assert.deepEqual(q.counts(),[1,0]);
  }
  q=probe([listing([entry])]);q.t.verifyDisplayReceipt=async()=>({verified:false});assert.equal(await q.t.findDisplayReceipt(item,intent),null);
@@ -214,4 +214,21 @@ test('inconclusive recovery holds reservation and refuses wrong identity or conc
  assert.equal((await m.recoverDisplayReceipt(db,keys,item.sha256Checksum,{...port,findDisplayReceipt:async()=>({...remote,remoteId:'2'})})).status,'pending');
  assert.equal((await m.recoverDisplayReceipt(db,keys,item.sha256Checksum,{...port,findDisplayReceipt:async()=>{db.data.set('media',{...item,trashedAt:'now'});return remote;}})).status,'pending');
  assert.equal(db.data.get('journal').stage,'creating');assert.equal(db.data.get('reserved'),1000000+intent.size);
+});
+
+test('HD recovery searches by exact derivative name rather than scanning a large root',async()=>{
+ const hit={id:3,name:remote.name,hash:remote.remoteHash,file_size:remote.size,workspace_id:0,public:false,deleted_at:null,is_deleted:0,parent_id:null,type:'image',mime:'image/jpeg'};
+ let pages=0,checks=0;
+ const t=new DrimeTransport('synthetic',async(url,init)=>{
+  pages++;const p=new URL(url).searchParams;
+  assert.equal(p.get('query'),remote.name);assert.equal(init.method,'GET');assert.equal(p.get('page'),'1');
+  // Fixture: a large library can return a single matching search result.
+  return Response.json({current_page:1,last_page:1,data:[{...hit,id:4,name:remote.name+'.bak'},hit]});
+ });
+ t.verifyDisplayReceipt=async(parent,entry,sha)=>{checks++;assert.deepEqual(entry,remote);assert.equal(sha,intent.sha256);return {verified:true};};
+ assert.deepEqual(await t.findDisplayReceipt(item,intent),remote);
+ assert.equal(pages,1);assert.equal(checks,1);
+ const w=readFileSync('integrations/drime/worker.mjs','utf8');
+ assert.match(w,/async findDisplayReceipt\(original,intent\)/);
+ assert.match(w,/\.findDisplayReceipt\(original,intent\)/);
 });
