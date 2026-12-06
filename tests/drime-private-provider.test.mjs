@@ -889,3 +889,66 @@ test('segmented journal transaction model rolls back head and seal together, and
  const sent=c.claimDrimePart(legacy,1,partBytes,hash,id,0);
  assert.equal(c.ackDrimePart(sent.journal,id,1,'"legacy"',1).acknowledgedParts.length,1);
 });
+
+test('isolated segmented receipt module uses exact keys and atomic acknowledgement with no legacy mutation',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const {createSegmentedReceipts,SEGMENT_SIZE}=await import('./fixtures/drime-segmented-receipts.mjs');
+ const id='1e4cbca8-165f-4780-9cb7-fc4d8f2e4834',other='2e4cbca8-165f-4780-9cb7-fc4d8f2e4834',hash='a'.repeat(64);
+ const size=65*c.DRIME_PART_BYTES,partBytes=c.DRIME_PART_BYTES;
+ const spec={id,size,name:'fixture.mp4',mime:'video/mp4',sha256:hash,folderKey:null,eventName:'ROOT'};
+ const session={kind:'multipart',key:'fixture',uploadId:'synthetic',partBytes,file:{filename:spec.name,size,mime:spec.mime,extension:'mp4',workspaceId:0}};
+ const initial={...c.newDrimeJournal(spec,0),stage:'parts',session};
+ const headKey='drime-upload:'+id,legacyKey='drime-upload:'+other,segmentKey=i=>'drime-receipts:'+id+':'+i;
+ const legacy={...initial,spec:{...spec,id:other}};
+ let durable=new Map([[legacyKey,structuredClone(legacy)]]);
+ let failKey=null,failCommit=false,readKeys=[];
+ const storage={async transaction(fn){
+  const draft=new Map(structuredClone([...durable]));
+  const out=await fn({get:async key=>{readKeys.push(key);return structuredClone(draft.get(key));},put:async(key,val)=>{draft.set(key,structuredClone(val));if(key===failKey)throw Error('injected_write_failure');}});
+  if(failCommit)throw Error('injected_commit_failure');
+  durable=draft;return out;
+ }};
+ let ledger=createSegmentedReceipts(c,storage);
+ assert.equal(SEGMENT_SIZE,32);
+ const head=ledger.createHead(initial);
+ assert.equal(initial.acknowledgedParts.length,0);
+ durable.set(headKey,head);
+ assert.throws(()=>ledger.createHead({...initial,nextPart:2}),/segmented_new_session_only/);
+ assert.throws(()=>ledger.createHead({...initial,session:{...session,partBytes:1}}),/invalid_segmented_head/);
+ assert.equal(await ledger.claim(other,1,partBytes,hash,id,1),'reject');
+ assert.equal(await ledger.acknowledge(other,1,id,'"wrong"',2),false);
+ assert.deepEqual(durable.get(legacyKey),legacy);
+ for(let n=1;n<=65;n++){
+  const now=n*200000,etag='"etag-'+n+'"';
+  assert.equal(await ledger.claim(id,n,partBytes,hash,id,now),'send');
+  if(n===32||n===64){
+   const snapshot=structuredClone([...durable]);
+   failKey=segmentKey(n/32-1);
+   await assert.rejects(ledger.acknowledge(id,n,id,etag,now+1),/injected_write_failure/);
+   failKey=null;assert.deepEqual([...durable],snapshot);
+   failCommit=true;
+   await assert.rejects(ledger.acknowledge(id,n,id,etag,now+2),/injected_commit_failure/);
+   failCommit=false;assert.deepEqual([...durable],snapshot);
+   ledger=createSegmentedReceipts(c,storage);
+   assert.equal(await ledger.claim(id,n,partBytes,hash,other,now+89999),'busy');
+   assert.equal(await ledger.claim(id,n,partBytes,hash,other,now+90001),'send');
+   assert.equal(await ledger.acknowledge(id,n,id,etag,now+90002),false);
+   assert.equal(await ledger.acknowledge(id,n,other,etag,now+90003),true);
+  }else assert.equal(await ledger.acknowledge(id,n,id,etag,now+1),true);
+  assert.equal(await ledger.claim(id,n,partBytes,hash,id,now+100000),'already');
+ }
+ readKeys=[];
+ const parts=await ledger.readComplete(id);
+ assert.equal(parts.length,65);
+ assert.equal(parts.reduce((sum,p)=>sum+p.Size,0),size);
+ assert.deepEqual(readKeys,[headKey,segmentKey(0),segmentKey(1)]);
+ const saved=structuredClone(durable.get(segmentKey(0)));
+ for(const corrupt of [undefined,{...saved,id:other},{...saved,index:1},{...saved,parts:saved.parts.slice(1)},{...saved,parts:[...saved.parts].reverse()},{...saved,parts:saved.parts.map((p,i)=>i===0?{...p,Size:1}:p)}]){
+  if(corrupt===undefined)durable.delete(segmentKey(0));else durable.set(segmentKey(0),corrupt);
+  assert.equal(await ledger.readComplete(id),null);
+ }
+ durable.set(segmentKey(0),saved);
+ assert.equal((await ledger.readComplete(id)).length,65);
+ assert.deepEqual(durable.get(legacyKey),legacy);
+});
