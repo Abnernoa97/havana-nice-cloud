@@ -14,6 +14,7 @@ export interface NativeUploadStatus {
   totalBytes?: number;
   text: string;
   completed?: boolean;
+  hideNotice?: boolean;
   error?: string | null;
   queueId?: string;
   completedRemoteIds?: string[];
@@ -38,6 +39,8 @@ export default function useNativeUploadStatus(
   useEffect(() => {
     if (!window.HavanaNativeUploads?.isAvailable?.()) return;
 
+    // Only show terminal notices for work observed in this foreground visit.
+    let gallerySeen = false, audioSeen = false;
     const readNativeStatus = () => {
       try {
         const raw = window.HavanaNativeUploads?.getStatus?.();
@@ -46,6 +49,12 @@ export default function useNativeUploadStatus(
         const status = combined.gallery ?? combined;
         const previous = nativeUploadProgressRef.current;
 
+        if (document.visibilityState === 'visible') {
+          gallerySeen ||= status.active;
+          audioSeen ||= !!combined.audio?.active;
+        }
+        status.hideNotice = !gallerySeen && !!status.completed && !status.active;
+        if (combined.audio) combined.audio.hideNotice = !audioSeen && !!combined.audio.completed && !combined.audio.active;
         setNativeUploadStatus(combined);
 
         // The native worker registers each file as soon as that file finishes.
@@ -95,6 +104,10 @@ export default function useNativeUploadStatus(
     // upload-completion, login and remote-operation catalog reads remain intact.
     let lastVisibleCatalogRefreshAt = 0;
     const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') {
+        gallerySeen = audioSeen = false;
+        return;
+      }
       if (document.visibilityState === 'visible') {
         readNativeStatus();
         const now = Date.now();

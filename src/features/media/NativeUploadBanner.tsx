@@ -45,10 +45,10 @@ export default function NativeUploadBanner({ status, audio = false }: { status: 
           )}
         </div>
       )}
-      {status?.completed && !status.active && (status.skipped ?? 0) > 0 && (
+      {status?.completed && !status.active && !status.hideNotice && (status.skipped ?? 0) > 0 && (
         <CloudStatus variant="error">{status.text}</CloudStatus>
       )}
-      {status?.error && (
+      {status?.error && !status.hideNotice && (
         <CloudStatus variant="error">{status.error}</CloudStatus>
       )}
     </>
