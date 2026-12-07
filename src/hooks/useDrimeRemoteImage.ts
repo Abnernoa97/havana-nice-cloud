@@ -9,6 +9,20 @@ let active=0, nextStart=0, cooldownUntil=0;
 let interval=750, successes=0, lastIncrease=0, fastPauseUntil=0;
 let timer:ReturnType<typeof setTimeout>|undefined;
 const delay=(ms:number)=>Math.max(0,ms);
+// One per-attempt timeout for the existing bounded thumbnail route only.
+// Use AbortController so older Android WebViews need no AbortSignal.any.
+function thumbnailAttempt(job:Job) {
+  if (!job.src.includes('/thumbnail?')) return {signal:job.signal,dispose:()=>{}};
+  const controller=new AbortController();
+  const abort=()=>controller.abort();
+  job.signal.addEventListener('abort',abort,{once:true});
+  if(job.signal.aborted)abort();
+  const timer=setTimeout(abort,Math.min(45000,Math.max(0,job.deadline-Date.now())));
+  return {signal:controller.signal,dispose:()=>{
+    clearTimeout(timer);
+    job.signal.removeEventListener('abort',abort);
+  }};
+}
 function schedule() {
   if(timer!==undefined){clearTimeout(timer);timer=undefined;}
   for(let i=queue.length-1;i>=0;i--){
@@ -39,8 +53,9 @@ function schedule() {
   const started=performance.now();
   recordParity('drime','drime-queue','unknown',started-job.enqueuedAt);
   void (async()=>{
+    const attempt=thumbnailAttempt(job);
     try{
-      const response=await fetch(job.src,{credentials:'same-origin',signal:job.signal,cache:'no-store'});
+      const response=await fetch(job.src,{credentials:'same-origin',signal:attempt.signal,cache:'no-store'});
       if(response.status===429){
         const header=Number(response.headers.get('retry-after')||60);
         const wait=Math.max(1,Math.min(3600,Number.isFinite(header)?header:60))*1000;
@@ -68,7 +83,7 @@ function schedule() {
       let size=0;const parts:Uint8Array<ArrayBuffer>[]=[];
       try {for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>job.maxBytes)break;parts.push(new Uint8Array(value));}}finally{await reader.cancel().catch(()=>{});}
       const blob=new Blob(parts,{type:response.headers.get('content-type')||'image/jpeg'});
-      if(job.signal.aborted||!blob.size||size>job.maxBytes||(length>0&&length!==size)){job.finish({url:null,status:'error'});return;}
+      if(attempt.signal.aborted||!blob.size||size>job.maxBytes||(length>0&&length!==size)){job.finish({url:null,status:'error'});return;}
       const cacheResult=response.headers.get('x-hn-drime-memory');
       const edge=response.headers.get('x-hn-drime-edge');
       const source:ParitySource=edge==='HIT'?'edge-hit':edge==='MISS'?'edge-miss':'network-or-cache';
@@ -80,7 +95,7 @@ function schedule() {
       }else if(job.priority<3){successes++;if(successes>=16&&Date.now()-lastIncrease>=15000){interval=Math.max(500,interval-125);successes=0;lastIncrease=Date.now();}}
       job.finish({url:URL.createObjectURL(blob),status:'ready'});
     }catch{recordParity('drime','drime-body',job.signal.aborted?'aborted':'error',performance.now()-started);job.finish({url:null,status:job.signal.aborted?'idle':'error'});}
-    finally{active--;schedule();}
+    finally{attempt.dispose();active--;schedule();}
   })();
   schedule();
 }

@@ -103,3 +103,30 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
  assert.match(source,/localMode !== 'offline' && !!candidateSrc/);
  console.log('PASS bounded authenticated Drime local thumbnail wait and late URL cleanup');
 }
+
+
+// Exercise the actual per-attempt scope with a deterministic clock. No live
+// provider calls; originals/previews are not subject to the gallery timeout.
+{
+ const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ const start=source.indexOf('function thumbnailAttempt(job:Job)');
+ const end=source.indexOf('function schedule()',start);
+ assert.ok(start>=0&&end>start);
+ const timers=new Map();let now=100000,id=0;
+ const make=new Function('Date','setTimeout','clearTimeout',source.slice(start,end).replace('job:Job','job')+';return thumbnailAttempt;')({now:()=>now},(fn,ms)=>{timers.set(++id,{fn,ms});return id;},key=>timers.delete(key));
+ const parent=new AbortController();
+ const thumb={src:'/api/media/fixture/thumbnail?v=1',signal:parent.signal,deadline:now+180000};
+ let a=make(thumb);assert.notEqual(a.signal,parent.signal);assert.equal([...timers.values()][0].ms,45000);
+ [...timers.values()][0].fn();assert.equal(a.signal.aborted,true);assert.equal(parent.signal.aborted,false);a.dispose();assert.equal(timers.size,0);
+ a=make({...thumb,deadline:now+500});assert.equal([...timers.values()][0].ms,500);a.dispose();assert.equal(timers.size,0);
+ a=make(thumb);parent.abort();assert.equal(a.signal.aborted,true);a.dispose();
+ a=make(thumb);assert.equal(a.signal.aborted,true);a.dispose();
+ for(const src of ['/api/media/fixture/content','/api/media/fixture/preview?v=1','/api/media/fixture/display-preview']){
+  a=make({...thumb,src});assert.equal(a.signal,parent.signal);assert.equal(timers.size,0);a.dispose();
+ }
+ assert.match(source,/fetch\(job.src,\{credentials:'same-origin',signal:attempt.signal/);
+ assert.match(source,/if\(attempt.signal.aborted\|\|!blob.size/);
+ assert.match(source,/finally\{attempt.dispose\(\);active--;schedule\(\);\}/);
+ assert.match(source,/job.attempts<6&&job.readyAt<job.deadline&&!job.signal.aborted/);
+ console.log('PASS bounded Drime thumbnail attempt and original isolation');
+}
