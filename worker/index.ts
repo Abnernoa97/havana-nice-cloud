@@ -3698,7 +3698,7 @@ export default {
       if(mediaKey.startsWith('drime:')&&request.headers.has('x-hn-drime-cache-identity')){
         return drimeCachedThumbnailRecovery.read(caches.default,url.origin,mediaKey,url.searchParams.get('v'),request.headers.get('x-hn-drime-cache-identity'),
           ()=>googleStore(env).getMedia(mediaKey),
-          media=>media.mimeType.startsWith('image/')?deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task)):new Response(null,{status:415}),
+          async media=>media.mimeType.startsWith('image/')?deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task)):new Response(null,{status:415}),
           error=>classifyBootstrapStorageFailure(error)==='daily_quota');
       }
       const store = googleStore(env);
