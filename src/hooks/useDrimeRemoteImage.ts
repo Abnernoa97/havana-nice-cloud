@@ -3,9 +3,9 @@ import { recordParity, type ParitySource } from '../services/gallery-parity-metr
 import { drimeSessionThumbnailMemory as memory, type DrimeThumbnailProof } from '../services/drime-thumbnail-memory';
 
 type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'};
-type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; generation:number; enqueuedAt:number};
+type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; generation:number; enqueuedAt:number};
 const queue:Job[]=[];
-let active=0, nextStart=0, cooldownUntil=0;
+let active=0, nextStart=0, cooldownUntil=0, recoveryPauseUntil=0;
 let interval=750, successes=0, lastIncrease=0, fastPauseUntil=0;
 let timer:ReturnType<typeof setTimeout>|undefined;
 const delay=(ms:number)=>Math.max(0,ms);
@@ -27,7 +27,7 @@ function schedule() {
   if(timer!==undefined){clearTimeout(timer);timer=undefined;}
   for(let i=queue.length-1;i>=0;i--){
     const j=queue[i];
-    if(j.signal.aborted||Date.now()>=j.deadline){
+    if(j.signal.aborted||Date.now()>=j.deadline||(j.networkOnly&&Date.now()<recoveryPauseUntil)){
       queue.splice(i,1);
       j.finish({url:null,status:j.signal.aborted?'idle':'limited'});
     }
@@ -55,7 +55,14 @@ function schedule() {
   void (async()=>{
     const attempt=thumbnailAttempt(job);
     try{
-      const response=await fetch(job.src,{credentials:'same-origin',signal:attempt.signal,cache:'no-store'});
+      // A catalog-recovery read must reach the authenticated server. Never
+      // accept the service worker's unverified fallback for a local miss.
+      const response=await fetch(job.src,{credentials:'same-origin',signal:attempt.signal,cache:'no-store',headers:job.networkOnly?{'x-hn-offline-sync':'1'}:undefined});
+      if(job.networkOnly&&response.status===503){
+        recoveryPauseUntil=Date.now()+60000;
+        if(response.body)await response.body.cancel().catch(()=>{});
+        job.finish({url:null,status:'limited'});return;
+      }
       if(response.status===429){
         const header=Number(response.headers.get('retry-after')||60);
         const wait=Math.max(1,Math.min(3600,Number.isFinite(header)?header:60))*1000;
@@ -103,28 +110,28 @@ function schedule() {
 /** One bounded in-memory queue per web view; verified derivatives may be reused in session memory.
  * Callers use the existing authorized offline receipt before requesting a derivative.
  */
-export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, priority:number, proof:string, maxBytes=1024*1024, memoryProof:DrimeThumbnailProof|null=null):Result {
+export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, priority:number, proof:string, maxBytes=1024*1024, memoryProof:DrimeThumbnailProof|null=null, networkOnly=false):Result {
   const [result,setResult]=useState<Result&{identity:string}>({identity:'',url:null,status:'idle'});
   const jobRef=useRef<Job|null>(null);
   const priorityRef=useRef(priority);
   useEffect(()=>{priorityRef.current=priority;if(jobRef.current){jobRef.current.priority=priority;schedule();}},[priority]);
   const memoryKey=memoryProof?.key||'';
   const memorySize=memoryProof?.size||0;
-  const identity=enabled&&src?JSON.stringify([src,proof,memoryKey]):'';
+  const identity=enabled&&src?JSON.stringify([src,proof,memoryKey,networkOnly]):'';
   useEffect(()=>{
     if(!identity||!src)return;
     const controller=new AbortController();
     let objectUrl:string|null=null;
-    const authorized=memoryKey?{key:memoryKey,size:memorySize}:null;
+    const authorized=memoryKey&&!networkOnly?{key:memoryKey,size:memorySize}:null;
     const cached=authorized?memory.get(authorized):null;
     if(cached){recordParity('drime','drime-body','local',0);objectUrl=URL.createObjectURL(cached);setResult({identity,url:objectUrl,status:'ready'});return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};}
     setResult({identity,url:null,status:'loading'});
-    const job:Job={src,priority:priorityRef.current,signal:controller.signal,attempts:0,maxBytes,memoryProof:authorized,generation:memory.generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
+    const job:Job={src,priority:priorityRef.current,signal:controller.signal,attempts:0,maxBytes,memoryProof:authorized,networkOnly,generation:memory.generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
       if(controller.signal.aborted){if(value.url)URL.revokeObjectURL(value.url);return;}
       objectUrl=value.url;setResult({...value,identity});
     }};
     jobRef.current=job;queue.push(job);schedule();
     return ()=>{controller.abort();if(jobRef.current===job)jobRef.current=null;if(objectUrl)URL.revokeObjectURL(objectUrl);schedule();};
-  },[identity,src,maxBytes,memoryKey,memorySize]);
+  },[identity,src,maxBytes,memoryKey,memorySize,networkOnly]);
   return identity&&result.identity===identity?result:{url:null,status:identity?'loading':'idle'};
 }

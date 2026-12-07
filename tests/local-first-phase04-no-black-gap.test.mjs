@@ -54,7 +54,7 @@ assert(viewer.includes('decodedPreview===previewSrc'));
 assert(viewer.includes('(isDrime || !originalReady)'));
 const queue=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
 assert(queue.includes('jobRef.current.priority=priority'));
-assert(queue.includes('[identity,src,maxBytes,memoryKey,memorySize]'),'activation must not revoke an already decoded neighbor URL');
+assert(queue.includes('[identity,src,maxBytes,memoryKey,memorySize,networkOnly]'),'activation must not revoke an already decoded neighbor URL');
 assert(viewer.includes("!isDrime && isActive && displayFailed ?"),'do not repeat the failed Drime derivative');
 assert(viewer.includes("if (!isDrime || !isActive || !displayFailed || visibleHd || offlineMode ||"),'only active failed Drime preview can request original');
 assert(viewer.includes("localMode === 'pending' || localMode === 'offline' || navigator.onLine === false ||"),'no recovery network request without an online authorized viewer');
@@ -84,11 +84,12 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
  function fixture(mode='online',drime=true,allowed=true){
   const timers=new Map(),updates=[],revoked=[];let n=0,resolve,reject,reads=0;
   const pending=new Promise((a,b)=>{resolve=a;reject=b;});
+  const kinds=[];
   const win={setTimeout(fn,ms){assert.equal(ms,1500);timers.set(++n,fn);return n;},clearTimeout(id){timers.delete(id);}};
-  const cleanup=run(allowed,drime,mode,'v1',()=>{reads++;return pending;},v=>updates.push(v),()=>{}, {current:null},win,undefined,{revokeObjectURL:v=>revoked.push(v)});
-  return {timers,updates,revoked,resolve,reject,cleanup,reads,tick(){for(const [id,fn] of [...timers]){timers.delete(id);fn();}}};
+  const cleanup=run(allowed,drime,mode,'v1',kind=>{reads++;kinds.push(kind);return kind==='preview'?Promise.resolve({status:'hit',url:'blob:preview'}):pending;},v=>updates.push(v),()=>{}, {current:null},win,undefined,{revokeObjectURL:v=>revoked.push(v)});
+  return {timers,updates,revoked,resolve,reject,cleanup,reads,kinds,tick(){for(const [id,fn] of [...timers]){timers.delete(id);fn();}}};
  }
- const settle=async()=>{await Promise.resolve();await Promise.resolve();};
+ const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
  let f=fixture();assert.equal(f.reads,1);assert.equal(f.timers.size,1);
  f.tick();assert.deepEqual(f.updates,[{identity:'v1',url:null}]);f.resolve({status:'hit',url:'blob:late'});await settle();
  assert.deepEqual(f.revoked,['blob:late']);assert.equal(f.updates.length,1);f.cleanup();
@@ -98,9 +99,10 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
   f=fixture(mode,drime,allowed);assert.equal(f.timers.size,0);f.tick();assert.equal(f.updates.length,0);
   assert.equal(f.reads,allowed?1:0);f.cleanup?.();
  }
+ f=fixture('offline');f.resolve({status:'miss'});await settle();assert.deepEqual(f.kinds,['thumbnail','preview']);assert.deepEqual(f.updates,[{identity:'v1',url:'blob:preview'}]);f.cleanup();assert.deepEqual(f.revoked,['blob:preview']);
  f=fixture();f.reject(Error('read failed'));await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[{identity:'v1',url:null}]);f.cleanup();
  assert.match(source,/localMode === 'pending' \? undefined/);
- assert.match(source,/localMode !== 'offline' && !!candidateSrc/);
+ assert.match(source,/!recoveringCatalog \|\| navigator.onLine !== false/);
  console.log('PASS bounded authenticated Drime local thumbnail wait and late URL cleanup');
 }
 
@@ -130,3 +132,15 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
  assert.match(source,/job.attempts<6&&job.readyAt<job.deadline&&!job.signal.aborted/);
  console.log('PASS bounded Drime thumbnail attempt and original isolation');
 }
+
+// The recovery mode may ask only the existing authenticated derivative route;
+// no cache bypass of 401/403, no original or inactive-neighbor escalation.
+assert.match(grid,/const recoveringCatalog = localMode === 'offline'/);
+assert.match(grid,/drimeThumbnailProof\(item,authenticatedItem,localMode\), recoveringCatalog/);
+assert.match(viewer,/recoveringCatalog && isActive && navigator.onLine !== false/);
+assert.match(queue,/headers:job.networkOnly\?\{'x-hn-offline-sync':'1'\}:undefined/);
+assert.match(queue,/const authorized=memoryKey&&!networkOnly\?/);
+assert.match(queue,/job.networkOnly&&response.status===503/);
+assert.match(queue,/j.networkOnly&&Date.now\(\)<recoveryPauseUntil/);
+assert.match(viewer,/queueOriginal && isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode/);
+console.log('PASS local preview recovery and bounded authenticated Drime fallback contract');

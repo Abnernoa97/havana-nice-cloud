@@ -82,7 +82,10 @@ export default function GalleryThumbnail({
         expired = true;
         if (!cancelled) setLocalResult({ identity, url: null });
       }, 1500);
-      void readLocalPhoto('thumbnail').then(result => {
+      void readLocalPhoto('thumbnail').then(result =>
+        result.status !== 'hit' && !cancelled && !expired && localMode === 'offline'
+          ? readLocalPhoto('preview') : result
+      ).then(result => {
         window.clearTimeout(deadline);
         if (cancelled || expired) {
           if (result.status === 'hit') URL.revokeObjectURL(result.url);
@@ -136,7 +139,8 @@ export default function GalleryThumbnail({
   const candidateSrc = localMode === 'pending' ? undefined
     : !canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc;
-  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (nearby || ready) && localMode !== 'pending' && localMode !== 'offline' && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, drimeThumbnailProof(item,authenticatedItem,localMode));
+  const recoveringCatalog = localMode === 'offline';
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, drimeThumbnailProof(item,authenticatedItem,localMode), recoveringCatalog);
   const src = isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc;
 
   const visualStart=useRef<{src:string;at:number}|null>(null);
