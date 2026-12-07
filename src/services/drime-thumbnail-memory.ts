@@ -38,12 +38,3 @@ export class DrimeSessionThumbnailMemory{
 }
 export const drimeSessionThumbnailMemory=new DrimeSessionThumbnailMemory();
 export function clearDrimeSessionThumbnails(){drimeSessionThumbnailMemory.clear();}
-
-// Exact locator of a server-seeded JPEG, not a provider credential or
-// permission to fetch arbitrary remote entries. Used only for recovery.
-export function drimeRecoveryCacheClaim(item:MediaRecord|undefined):string|undefined {
-  if(!item||!identity(item))return;
-  const t=item.drimeThumbnail!;
-  return encodeURIComponent(JSON.stringify([item.key,item.accountId,item.remoteId,item.remoteHash,item.size,
-    item.driveModifiedAt||item.uploadedAt,t.remoteId,t.remoteHash,t.size,t.sha256]));
-}

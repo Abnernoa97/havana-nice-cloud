@@ -140,7 +140,7 @@ export default function GalleryThumbnail({
     : !canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc;
   const recoveringCatalog = localMode === 'offline';
-  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, drimeThumbnailProof(item,authenticatedItem,localMode), recoveringCatalog, recoveringCatalog?item:authenticatedItem);
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, drimeThumbnailProof(item,authenticatedItem,localMode), recoveringCatalog, authenticatedItem);
   const src = isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc;
 
   const visualStart=useRef<{src:string;at:number}|null>(null);

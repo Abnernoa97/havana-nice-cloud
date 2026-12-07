@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { recordParity, type ParitySource } from '../services/gallery-parity-metrics';
-import { drimeSessionThumbnailMemory as memory, drimeRecoveryCacheClaim, type DrimeThumbnailProof } from '../services/drime-thumbnail-memory';
+import { drimeSessionThumbnailMemory as memory, type DrimeThumbnailProof } from '../services/drime-thumbnail-memory';
 import { offerVerifiedDrimeThumbnail } from '../features/offline/engine';
 import type { MediaRecord } from '../services/media-types';
 
 type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'};
-type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; recoveryClaim?:string; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
+type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
 const queue:Job[]=[];
 let active=0, nextStart=0, cooldownUntil=0, recoveryPauseUntil=0;
 let interval=750, successes=0, lastIncrease=0, fastPauseUntil=0;
@@ -59,9 +59,9 @@ function schedule() {
     try{
       // A catalog-recovery read must reach the authenticated server. Never
       // accept the service worker's unverified fallback for a local miss.
-      const response=await fetch(job.src,{credentials:'same-origin',signal:attempt.signal,cache:'no-store',headers:job.networkOnly?{'x-hn-offline-sync':'1',...(job.recoveryClaim?{'x-hn-drime-cache-identity':job.recoveryClaim}:{})}:undefined});
+      const response=await fetch(job.src,{credentials:'same-origin',signal:attempt.signal,cache:'no-store',headers:job.networkOnly?{'x-hn-offline-sync':'1'}:undefined});
       if(job.networkOnly&&response.status===503){
-        recoveryPauseUntil=Date.now()+60000;
+        if(response.headers.get('x-hn-drime-recovery-miss')!=='1')recoveryPauseUntil=Date.now()+60000;
         if(response.body)await response.body.cancel().catch(()=>{});
         job.finish({url:null,status:'limited'});return;
       }
@@ -97,7 +97,6 @@ function schedule() {
       const edge=response.headers.get('x-hn-drime-edge');
       const source:ParitySource=edge==='HIT'?'edge-hit':edge==='MISS'?'edge-miss':'network-or-cache';
       recordParity('drime','drime-body',source,performance.now()-started);
-      if(job.recoveryClaim&&job.retainItem&&edge==='RECOVERY')offerVerifiedDrimeThumbnail(job.retainItem,blob,()=>job.generation===memory.generation);
       if(job.memoryProof&&['HIT','MISS','COALESCED'].includes(cacheResult||'')){
         memory.put(job.memoryProof,blob,job.generation);
         if(job.retainItem)offerVerifiedDrimeThumbnail(job.retainItem,blob,()=>job.generation===memory.generation);
@@ -123,8 +122,7 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
   useEffect(()=>{priorityRef.current=priority;if(jobRef.current){jobRef.current.priority=priority;schedule();}},[priority]);
   const memoryKey=memoryProof?.key||'';
   const memorySize=memoryProof?.size||0;
-  const recoveryClaim=networkOnly?drimeRecoveryCacheClaim(retainItem):undefined;
-  const identity=enabled&&src?JSON.stringify([src,proof,memoryKey,networkOnly,recoveryClaim]):'';
+  const identity=enabled&&src?JSON.stringify([src,proof,memoryKey,networkOnly]):'';
   useEffect(()=>{
     if(!identity||!src)return;
     const controller=new AbortController();
@@ -134,12 +132,12 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
     const cached=authorized?memory.get(authorized):null;
     if(cached){if(retainItem)offerVerifiedDrimeThumbnail(retainItem,cached,()=>generation===memory.generation);recordParity('drime','drime-body','local',0);objectUrl=URL.createObjectURL(cached);setResult({identity,url:objectUrl,status:'ready'});return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};}
     setResult({identity,url:null,status:'loading'});
-    const job:Job={src,priority:priorityRef.current,signal:controller.signal,attempts:0,maxBytes,memoryProof:authorized,networkOnly,recoveryClaim,retainItem:authorized||recoveryClaim?retainItem:undefined,generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
+    const job:Job={src,priority:priorityRef.current,signal:controller.signal,attempts:0,maxBytes,memoryProof:authorized,networkOnly,retainItem:authorized?retainItem:undefined,generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
       if(controller.signal.aborted){if(value.url)URL.revokeObjectURL(value.url);return;}
       objectUrl=value.url;setResult({...value,identity});
     }};
     jobRef.current=job;queue.push(job);schedule();
     return ()=>{controller.abort();if(jobRef.current===job)jobRef.current=null;if(objectUrl)URL.revokeObjectURL(objectUrl);schedule();};
-  },[identity,src,maxBytes,memoryKey,memorySize,networkOnly,recoveryClaim]);
+  },[identity,src,maxBytes,memoryKey,memorySize,networkOnly]);
   return identity&&result.identity===identity?result:{url:null,status:identity?'loading':'idle'};
 }

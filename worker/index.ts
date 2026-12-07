@@ -18,7 +18,8 @@ import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
-import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail, drimeCachedThumbnailRecovery } from '../integrations/drime/edge-thumbnail';
+import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
+import { DrimeReadCatalogMemory } from '../integrations/drime/read-catalog-memory';
 import { DISPLAY_JOURNAL_PREFIX, finishDisplay, recoverDisplayReceipt, DisplayRecoveryAdmission, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayRecoveryPort, type DisplayResult } from '../integrations/drime/display-preview';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
@@ -199,6 +200,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly driveRunCache = new DriveRunSnapshotCache<FolderRecord, MediaRecord>();
   private readonly legacyMediaAbsence = new LegacyMediaAbsenceCache();
   private readonly catalogRevisionJournal = new CatalogRevisionJournal();
+  private readonly drimeReadCatalog = new DrimeReadCatalogMemory();
   private googleIndexBackfill: {
     token: string; revision: string; generation: number; expiresAt: number;
     candidates: GoogleIndexBackfillCandidate[]; offset: number;
@@ -216,6 +218,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
    * overlapping complete reads of the exact revision AND mutation generation.
    * Each caller still verifies the revision and obtains its own proof. */
   async readCertifiedCatalogSnapshot() {
+    const readStamp = this.drimeReadCatalog.stamp;
     const generation = this.catalogRevisionJournal.generation;
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const revision = await this.getCatalogRevision();
@@ -231,6 +234,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if (!snapshot || await this.getCatalogRevision() !== revision ||
         !this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const snapshotProof = this.catalogRevisionJournal.certifySnapshot(revision, generation);
+    if(snapshotProof)this.drimeReadCatalog.seed(snapshot.items,generation,readStamp,()=>this.catalogRevisionJournal.isQuiescent(generation));
     return snapshotProof ? { revision, snapshotProof, ...snapshot } : null;
   }
 
@@ -1088,6 +1092,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   // Drime-specific transactional journal. No Google account lookup or token.
   async restoreDrimeMedia(key:string):Promise<MediaRecord|null>{
+    const endReadMutation=this.drimeReadCatalog.begin();
+    try {
     const item=await this.ctx.storage.transaction(async tx=>{
       const record=await tx.get<MediaRecord>(MEDIA_PREFIX+key);
       if(!record||!catalogDrimeIdentity(record)||record.driveTrashed===true||await tx.get(DRIME_DELETE_PREFIX+key))return null;
@@ -1099,9 +1105,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
     });
     if(item){this.driveRunCache.clear();this.notifyCatalogChanged();}
     return item;
+    } finally {endReadMutation();}
   }
 
   async deleteDrimeMedia(key:string):Promise<{deleted:boolean;error?:string}>{
+    const endReadMutation=this.drimeReadCatalog.begin();
+    try {
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {deleted:false,error:'drime_permanent_delete_not_ready'};
     const claim=await this.ctx.storage.transaction(async tx=>{
@@ -1175,11 +1184,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if(done){this.driveRunCache.clear();this.notifyCatalogChanged();}
       return done?{deleted:true}:{deleted:false,error:'drime_delete_catalog_pending'};
     }catch{return {deleted:false,error:'drime_delete_unconfirmed'};}
+    } finally {endReadMutation();}
   }
 
   // Internal, OFF-by-default pilot. Only the canonical catalog owns this transaction.
   // Public pilot route separately requires capability, same-origin session and confirmed upload.
   async finishDrimeDisplayPreview(key:string,sourceSha256:string,buffer:ArrayBuffer):Promise<DisplayResult>{
+    const endReadMutation=this.drimeReadCatalog.begin();
+    try {
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||this.env.DRIME_DISPLAY_PREVIEW_ENABLED!=='1'||!service?.verifyDisplayReceipt||!/^drime:[a-f0-9-]{36}$/i.test(key))return {status:'rejected'};
     const result=await finishDisplay(this.ctx.storage,{
@@ -1191,12 +1203,15 @@ export class GoogleAccountStore extends DurableObject<Env> {
       this.notifyCatalogChanged();
     }
     return {status:result.status};
+    } finally {endReadMutation();}
   }
 
   private readonly drimeDisplayRecoveryAdmission=new DisplayRecoveryAdmission();
   // Explicit, authenticated maintenance only. Never called by startup,
   // gallery, viewer, upload status polling, or a scheduled scan.
   async recoverDrimeDisplayPreview(id:string,sourceSha256:string):Promise<DisplayResult>{
+    const endReadMutation=this.drimeReadCatalog.begin();
+    try {
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||this.env.DRIME_DISPLAY_PREVIEW_ENABLED!=='1'||!service?.findDisplayReceipt||!service.verifyDisplayReceipt||!/^[a-f0-9-]{36}$/i.test(id)||!/^[a-f0-9]{64}$/.test(sourceSha256))return {status:'rejected'};
     return this.drimeDisplayRecoveryAdmission.run(async()=>{
@@ -1214,6 +1229,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       }
       return {status:result.status};
     });
+    } finally {endReadMutation();}
   }
 
   async beginDrimeUpload(spec:DrimeUploadSpec,bestGoogleFree:number):Promise<{selected:boolean;journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
@@ -1503,6 +1519,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
     }
     const protectedCount=Array.from(journals.values()).filter(j=>j.stage!=='aborted'&&j.stage!=='catalogued').length-cancelled;
     return {cancelled,releasedBytes,requiresReview:protectedCount>0};
+  }
+
+  async getDrimeReadableMedia(key:string) {
+    const generation=this.catalogRevisionJournal.generation;
+    return this.drimeReadCatalog.read(key,generation,()=>this.catalogRevisionJournal.isQuiescent(generation),
+      ()=>this.getMedia(key),error=>classifyBootstrapStorageFailure(error)==='daily_quota');
   }
 
   async getMedia(key: string): Promise<MediaRecord | null> {
@@ -3695,11 +3717,13 @@ export default {
     const mediaPreviewMatch = url.pathname.match(/^\/api\/media\/([^/]+)\/preview$/);
     if (mediaPreviewMatch && request.method === 'GET') {
       const mediaKey = decodeURIComponent(mediaPreviewMatch[1]);
-      if(mediaKey.startsWith('drime:')&&request.headers.has('x-hn-drime-cache-identity')){
-        return drimeCachedThumbnailRecovery.read(caches.default,url.origin,mediaKey,url.searchParams.get('v'),request.headers.get('x-hn-drime-cache-identity'),
-          ()=>googleStore(env).getMedia(mediaKey),
-          async media=>media.mimeType.startsWith('image/')?deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task)):new Response(null,{status:415}),
-          error=>classifyBootstrapStorageFailure(error)==='daily_quota');
+      if(mediaKey.startsWith('drime:')){
+        const result=await googleStore(env).getDrimeReadableMedia(mediaKey).catch(()=>({record:null,unavailable:true}));
+        if(result.unavailable)return new Response(null,{status:503,headers:{'cache-control':'private, no-store','x-hn-drime-recovery-miss':'1'}});
+        const media=result.record;
+        if(!media)return json({error:'media_not_found'},{status:404});
+        if(!media.mimeType.startsWith('image/'))return new Response(null,{status:415});
+        return await deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task));
       }
       const store = googleStore(env);
       const media = await store.getMedia(mediaKey);
@@ -3762,14 +3786,10 @@ export default {
       const mediaKey = decodeURIComponent(mediaThumbnailMatch[1]);
       // Reserved Drime gallery keys bypass the Google edge-cache namespace.
       if (mediaKey.startsWith('drime:')) {
-        if(request.headers.has('x-hn-drime-cache-identity')){
-          return drimeCachedThumbnailRecovery.read(caches.default,url.origin,mediaKey,url.searchParams.get('v'),request.headers.get('x-hn-drime-cache-identity'),
-            ()=>googleStore(env).getMedia(mediaKey),
-            media=>deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task)),
-            error=>classifyBootstrapStorageFailure(error)==='daily_quota');
-        }
-        const media = await googleStore(env).getMedia(mediaKey);
-        if (!media) return json({ error: 'media_not_found' }, { status: 404 });
+        const result=await googleStore(env).getDrimeReadableMedia(mediaKey).catch(()=>({record:null,unavailable:true}));
+        if(result.unavailable)return new Response(null,{status:503,headers:{'cache-control':'private, no-store','x-hn-drime-recovery-miss':'1'}});
+        const media=result.record;
+        if(!media)return json({error:'media_not_found'},{status:404});
         return await deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task));
       }
       const thumbnailCache = caches.default;

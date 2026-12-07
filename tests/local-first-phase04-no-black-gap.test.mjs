@@ -54,7 +54,7 @@ assert(viewer.includes('decodedPreview===previewSrc'));
 assert(viewer.includes('(isDrime || !originalReady)'));
 const queue=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
 assert(queue.includes('jobRef.current.priority=priority'));
-assert(queue.includes('[identity,src,maxBytes,memoryKey,memorySize,networkOnly,recoveryClaim]'),'activation must not revoke an already decoded neighbor URL');
+assert(queue.includes('[identity,src,maxBytes,memoryKey,memorySize,networkOnly]'),'activation must not revoke an already decoded neighbor URL');
 assert(viewer.includes("!isDrime && isActive && displayFailed ?"),'do not repeat the failed Drime derivative');
 assert(viewer.includes("if (!isDrime || !isActive || !displayFailed || visibleHd || offlineMode ||"),'only active failed Drime preview can request original');
 assert(viewer.includes("localMode === 'pending' || localMode === 'offline' || navigator.onLine === false ||"),'no recovery network request without an online authorized viewer');
@@ -138,8 +138,7 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
 assert.match(grid,/const recoveringCatalog = localMode === 'offline'/);
 assert.match(grid,/drimeThumbnailProof\(item,authenticatedItem,localMode\), recoveringCatalog/);
 assert.match(viewer,/recoveringCatalog && isActive && navigator.onLine !== false/);
-assert.match(queue,/headers:job.networkOnly\?\{'x-hn-offline-sync':'1',/);
-assert.match(queue,/'x-hn-drime-cache-identity':job.recoveryClaim/);
+assert.match(queue,/headers:job.networkOnly\?\{'x-hn-offline-sync':'1'\}:undefined/);
 assert.match(queue,/const authorized=memoryKey&&!networkOnly\?/);
 assert.match(queue,/job.networkOnly&&response.status===503/);
 assert.match(queue,/j.networkOnly&&Date.now\(\)<recoveryPauseUntil/);

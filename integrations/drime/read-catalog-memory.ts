@@ -1,0 +1,68 @@
+import type { MediaRecord } from '../../src/services/media-types';
+
+/** Server-owned, volatile descriptors. Never hydrate from client input.
+ * Unknown/expired/invalidated records fail closed, including on quota failure.
+ * A memory copy is not a replacement for the durable catalog. */
+export class DrimeReadCatalogMemory {
+ private rows=new Map<string,{record:MediaRecord;until:number}>();
+ private epoch=0;
+ private mutations=0;
+ private generation=-1;
+ private quotaUntil=0;
+ constructor(private readonly max=4096,private readonly ttl=2*60*60_000){}
+ get stamp(){return this.epoch;}
+ begin(){
+  this.epoch++;this.mutations++;this.rows.clear();
+  return ()=>{this.epoch++;this.mutations--;this.rows.clear();};
+ }
+ private sync(generation:number){
+  if(this.generation!==generation){this.generation=generation;this.rows.clear();}
+ }
+ private visible(record:MediaRecord,key:string){
+  return record.key===key&&key.startsWith('drime:')&&record.storageProvider==='drime'&&
+   record.accountId==='drime:primary'&&!record.trashedAt&&!record.driveTrashed&&
+   /^[1-9][0-9]*$/.test(record.remoteId)&&/^[A-Za-z0-9_-]{1,512}$/.test(record.remoteHash||'')&&
+   Number.isSafeInteger(record.size)&&record.size>0;
+ }
+ private remember(record:MediaRecord,now:number){
+  if(!this.visible(record,record.key))return;
+  this.rows.delete(record.key);
+  this.rows.set(record.key,{record:structuredClone(record),until:now+this.ttl});
+  while(this.rows.size>this.max){const key=this.rows.keys().next().value;if(key===undefined)break;this.rows.delete(key);}
+ }
+ seed(records:readonly MediaRecord[],generation:number,stamp:number,stable:()=>boolean,now=Date.now()){
+  this.sync(generation);
+  if(this.mutations||stamp!==this.epoch||!stable())return;
+  this.rows.clear();
+  for(const record of records)this.remember(record,now);
+  this.quotaUntil=0;
+ }
+ async read(key:string,generation:number,stable:()=>boolean,load:()=>Promise<MediaRecord|null>,
+   quotaFailure:(error:unknown)=>boolean,now=Date.now()):Promise<{record:MediaRecord|null;unavailable:boolean}>{
+  this.sync(generation);
+  const stamp=this.epoch;
+  const current=()=>!this.mutations&&stamp===this.epoch&&generation===this.generation&&stable();
+  const unavailable={record:null,unavailable:true};
+  if(!current())return unavailable;
+  const fallback=()=>{
+   if(!current())return unavailable;
+   const entry=this.rows.get(key);
+   if(!entry||now>=entry.until)return unavailable;
+   return {record:structuredClone(entry.record),unavailable:false};
+  };
+  if(now<this.quotaUntil)return fallback();
+  try{
+   const record=await load();
+   if(!current())return unavailable;
+   this.rows.delete(key);
+   if(!record||!this.visible(record,key))return {record:null,unavailable:false};
+   this.remember(record,now);
+   return {record,unavailable:false};
+  }catch(error){
+   if(!quotaFailure(error)||!current())return unavailable;
+   const day=new Date(now);
+   this.quotaUntil=Math.min(now+60000,Date.UTC(day.getUTCFullYear(),day.getUTCMonth(),day.getUTCDate()+1));
+   return fallback();
+  }
+ }
+}
