@@ -3869,7 +3869,7 @@ export default function App() {
         onCopy={() => void copyNativeVideoDiagnostic()}
         onDismiss={dismissNativeVideoDiagnostic}
       /></Suspense>}
-      <NativeUploadBanner status={nativeUploadStatus?.gallery ?? nativeUploadStatus} />
+      <NativeUploadBanner />
       <OfflineConnectionBanner offlineMode={offlineMode} info={offlineConnectionInfo} />
 
       {oauthMessage === 'connected' && (
@@ -4162,7 +4162,7 @@ export default function App() {
       {showAudioLibrary && (
         <Suspense fallback={<div className="hnAudioLibrary" role="status" style={{ position: 'fixed', inset: 0, zIndex: 150, background: '#f7f8fb', color: '#1f3144', padding: 'max(16px, env(safe-area-inset-top)) 20px' }}>Cargando AUDIO…</div>}>
           <AudioLibraryScreen
-            nativeAudioBanner={<NativeUploadBanner status={nativeUploadStatus?.audio ?? null} audio />}
+            nativeAudioBanner={<NativeUploadBanner audio />}
             nativeAudioRevision={nativeUploadStatus?.audio?.done ? `${nativeUploadStatus.audio.queueId}:${nativeUploadStatus.audio.done}` : ""}
             nativeAudioRemoteIds={nativeUploadStatus?.audio?.completedRemoteIds}
             currentFolderKey={audioFolderKey}

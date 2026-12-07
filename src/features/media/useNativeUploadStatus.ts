@@ -1,4 +1,4 @@
-import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { recordDiagnosticAction, recordDiagnosticIssue } from '../../services/cloud-diagnostics';
 
 export interface NativeUploadStatus {
@@ -22,6 +22,18 @@ export interface NativeUploadStatus {
   audio?: NativeUploadStatus;
 }
 
+// The single bridge observer owns this ephemeral presentation snapshot.
+let bannerStatus: NativeUploadStatus | null = null;
+const bannerListeners = new Set<() => void>();
+const subscribeBanner = (listener: () => void) => {
+  bannerListeners.add(listener);
+  return () => { bannerListeners.delete(listener); };
+};
+const getBannerStatus = () => bannerStatus;
+export function useNativeUploadBannerStatus() {
+  return useSyncExternalStore(subscribeBanner, getBannerStatus);
+}
+
 /**
  * Single native bridge status observer, used by the existing App coordinator.
  * Keeps its original 1s polling, event handlers, first-poll baseline and
@@ -40,7 +52,7 @@ export default function useNativeUploadStatus(
     if (!window.HavanaNativeUploads?.isAvailable?.()) return;
 
     // Only show terminal notices for work observed in this foreground visit.
-    let gallerySeen = false, audioSeen = false, lastSnapshot = '';
+    let gallerySeen = false, audioSeen = false, lastSnapshot = '', lastAppSnapshot = '';
     const readNativeStatus = () => {
       try {
         const raw = window.HavanaNativeUploads?.getStatus?.();
@@ -55,10 +67,17 @@ export default function useNativeUploadStatus(
         }
         status.hideNotice = !gallerySeen && !!status.completed && !status.active;
         if (combined.audio) combined.audio.hideNotice = !audioSeen && !!combined.audio.completed && !combined.audio.active;
-        // Identical polls/events must not wake the whole React gallery.
+        // Progress belongs to the banners. App only needs the busy flag
+        // and AUDIO registration receipts, not every transferred byte.
         const snapshot = JSON.stringify(combined);
         if (snapshot !== lastSnapshot) {
           lastSnapshot = snapshot;
+          bannerStatus = combined;
+          bannerListeners.forEach(listener => listener());
+        }
+        const appSnapshot = JSON.stringify([combined.active, combined.audio?.queueId, combined.audio?.done, combined.audio?.completedRemoteIds]);
+        if (appSnapshot !== lastAppSnapshot) {
+          lastAppSnapshot = appSnapshot;
           setNativeUploadStatus(combined);
         }
 

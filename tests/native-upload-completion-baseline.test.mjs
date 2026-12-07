@@ -150,19 +150,23 @@ test('terminal native notices are scoped to the foreground visit, independently 
 });
 
 
-test('identical native status polls and events do not re-render the gallery',()=>{
+test('native progress updates banners without waking App, while registration and busy transitions remain intact',()=>{
  const start=nativeBlock.indexOf('const snapshot = JSON.stringify(combined);');
  const end=nativeBlock.indexOf('// The native worker registers',start);
  assert.ok(start>=0&&end>start);
- const updates=[];
- const publish=new Function('setNativeUploadStatus','let lastSnapshot="";return combined=>{'+nativeBlock.slice(start,end)+'}')(value=>updates.push(value));
- const a={active:true,current:10,total:37,percent:24,sentBytes:825600000, gallery:{active:true,completed:false},audio:{active:false,completed:true,hideNotice:true,completedRemoteIds:['a']}};
+ const appUpdates=[],bannerUpdates=[];
+ const publish=new Function('setNativeUploadStatus','onBanner','let lastSnapshot="",lastAppSnapshot="",bannerStatus=null;const bannerListeners=[()=>onBanner(bannerStatus)];return combined=>{'+nativeBlock.slice(start,end)+'}')(value=>appUpdates.push(value),value=>bannerUpdates.push(value));
+ const a={active:true,current:10,total:37,percent:24,sentBytes:825600000,gallery:{active:true,completed:false},audio:{active:false,completed:true,hideNotice:true,done:1,queueId:'audio1',completedRemoteIds:['a']}};
  for(let i=0;i<100;i++)publish(structuredClone(a));
- assert.equal(updates.length,1);
- publish({...a,sentBytes:a.sentBytes+262144});assert.equal(updates.length,2);
- const b={...a,active:false,gallery:{active:false,completed:true,hideNotice:false},audio:{...a.audio,completedRemoteIds:['a','b']}};
- publish(b);publish(structuredClone(b));assert.equal(updates.length,3);
- publish({...b,gallery:{...b.gallery,hideNotice:true}});assert.equal(updates.length,4);
- assert.match(nativeBlock,/if \(snapshot !== lastSnapshot\) \{[\s\S]*?setNativeUploadStatus\(combined\);\s*\}\s*\/\/ The native worker registers/);
+ assert.equal(appUpdates.length,1);assert.equal(bannerUpdates.length,1);
+ for(let i=1;i<=100;i++)publish({...a,sentBytes:a.sentBytes+262144*i});
+ assert.equal(appUpdates.length,1);assert.equal(bannerUpdates.length,101);
+ const b={...a,active:false,gallery:{active:false,completed:true,hideNotice:false},audio:{...a.audio,done:2,completedRemoteIds:['a','b']}};
+ publish(b);publish(structuredClone(b));assert.equal(appUpdates.length,2);assert.equal(bannerUpdates.length,102);
+ publish({...b,gallery:{...b.gallery,hideNotice:true}});assert.equal(appUpdates.length,2);assert.equal(bannerUpdates.length,103);
+ publish({...b,audio:{...b.audio,completedRemoteIds:['a','c']}});assert.equal(appUpdates.length,3);
  assert.match(nativeBlock,/const shouldRefresh = batchJustCompleted \|\| \(refresh.pending/);
+ assert.match(app,/<NativeUploadBanner\s*\/>/);
+ assert.match(app,/<NativeUploadBanner audio\s*\/>/);
+ assert.match(app,/nativeAudioRemoteIds=\{nativeUploadStatus\?\.audio\?\.completedRemoteIds\}/);
 });

@@ -1,9 +1,11 @@
 import CloudStatus from '../../components/common/CloudStatus';
 import { formatFileSize } from '../../services/media-utilities';
-import type { NativeUploadStatus } from './useNativeUploadStatus';
+import { useNativeUploadBannerStatus } from './useNativeUploadStatus';
 
 /** Presentation only: the native observer remains the unique status owner. */
-export default function NativeUploadBanner({ status, audio = false }: { status: NativeUploadStatus | null; audio?: boolean }) {
+export default function NativeUploadBanner({ audio = false }: { audio?: boolean }) {
+  const combined = useNativeUploadBannerStatus();
+  const status = audio ? combined?.audio : combined?.gallery ?? combined;
   // APK 1.1.29 reports pending work as active even when no bytes are moving.
   // Only the existing native registration error proves a saved remote file.
   const registrationPending = Boolean(status?.active && status.error === 'El archivo ya está guardado; falta registrarlo en HAVANA NICE CLOUD. Se reintentará.');
