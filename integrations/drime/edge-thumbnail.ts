@@ -26,6 +26,15 @@ async function valid(bytes:ArrayBuffer,size:number,sha:string){
 function clientReply(bytes:ArrayBuffer,kind:string):Response{
  return new Response(bytes,{headers:{'content-type':'image/jpeg','content-length':String(bytes.byteLength),'cache-control':'private, no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox",'x-hn-thumbnail-cache':'DRIME','x-hn-drime-memory':kind,'x-hn-drime-edge':kind}});
 }
+async function readExisting(cache:CachePort,key:Request,d:{size:number;sha:string},kind='HIT'):Promise<Response|null>{
+ try{
+  const cached=await cache.match(key);
+  if(cached&&cached.status===200&&cached.headers.get('content-type')==='image/jpeg'&&cached.headers.get('x-hn-sidecar-sha256')===d.sha&&Number(cached.headers.get('content-length'))===d.size){
+   const bytes=await cached.arrayBuffer();if(await valid(bytes,d.size,d.sha))return clientReply(bytes,kind);
+  }
+ }catch{/* An unavailable cache is not authority for a remote fetch. */}
+ return null;
+}
 async function write(cache:CachePort,key:Request,bytes:ArrayBuffer,sha:string){
  // This public directive applies ONLY to the synthetic internal Cache API entry.
  // The authenticated HTTP response never exposes it and the synthetic URL is blocked.
@@ -38,12 +47,8 @@ async function write(cache:CachePort,key:Request,bytes:ArrayBuffer,sha:string){
 export async function deliverDrimeEdgeThumbnail(cache:CachePort,origin:string,record:MediaRecord,load:()=>Promise<Response>,wait:Wait,display=false):Promise<Response>{
  const d=descriptor(record,display);if(!d)return display?new Response(null,{status:404,headers:{'cache-control':'private, no-store'}}):load();
  const key=await cacheKey(origin,d.identity);
- try{
-  const cached=await cache.match(key);
-  if(cached&&cached.status===200&&cached.headers.get('content-type')==='image/jpeg'&&cached.headers.get('x-hn-sidecar-sha256')===d.sha&&Number(cached.headers.get('content-length'))===d.size){
-   const bytes=await cached.arrayBuffer();if(await valid(bytes,d.size,d.sha))return clientReply(bytes,'HIT');
-  }
- }catch{/* Edge is expendable; original provider path stays authoritative. */}
+ const hit=await readExisting(cache,key,d);
+ if(hit)return hit;
  const response=await load();
  if(response.status!==200||response.headers.get('content-type')!=='image/jpeg'||Number(response.headers.get('content-length'))!==d.size)return response;
  const bytes=await response.arrayBuffer();
@@ -62,3 +67,59 @@ export async function seedDrimeEdgeThumbnail(cache:CachePort,origin:string,recor
   await write(cache,await cacheKey(origin,d.identity),bytes,d.sha);
  }catch{/* Optimization only: never affect an already committed upload. */}
 }
+
+
+// Recovery is deliberately CACHE ONLY. A client locator can select only
+// the exact immutable entry previously seeded by the authenticated server.
+// It never constructs a MediaRecord for provider access, issues a token,
+// downloads an original, writes cache, or accepts a new remote identity.
+function recoveryDescriptor(key:string,version:string|null,claim:string|null){
+ if(!/^drime:[a-f0-9-]{36}$/i.test(key)||!version||version.length>128||!claim||claim.length>4096)return null;
+ try{
+  const fields=JSON.parse(decodeURIComponent(claim));
+  if(!Array.isArray(fields)||fields.length!==10)return null;
+  const [k,account,id,hash,size,revision,thumbId,thumbHash,thumbSize,sha]=fields;
+  const remote=(x:unknown)=>typeof x==='string'&&/^[1-9][0-9]*$/.test(x)&&Number.isSafeInteger(Number(x));
+  const locator=(x:unknown)=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(x);
+  if(k!==key||account!=='drime:primary'||revision!==version||!remote(id)||!remote(thumbId)||id===thumbId||
+     !locator(hash)||!locator(thumbHash)||hash===thumbHash||!Number.isSafeInteger(size)||size<=0||
+     !Number.isSafeInteger(thumbSize)||thumbSize<4||thumbSize>LIMIT||typeof sha!=='string'||!/^[a-f0-9]{64}$/.test(sha))return null;
+  return {identity:JSON.stringify(fields),size:thumbSize as number,sha};
+ }catch{return null;}
+}
+function recoveryFailure(status:number,kind:string){
+ return new Response(null,{status,headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff','x-hn-drime-edge':kind}});
+}
+/** Authenticated Worker route only. A positive live lookup remains decisive.
+ * A brief circuit opens ONLY on the catalog's confirmed daily quota error.
+ * In that period, previously cached derivatives have the same stale-copy
+ * semantics as the opted-in local snapshot; no full media or mutations.
+ */
+export class DrimeCachedThumbnailRecovery {
+ private until=0;
+ async read(cache:CachePort,origin:string,key:string,version:string|null,claim:string|null,
+   readRecord:()=>Promise<MediaRecord|null>,readLive:(record:MediaRecord)=>Promise<Response>,
+   quotaFailure:(error:unknown)=>boolean,now=Date.now()):Promise<Response>{
+  const d=recoveryDescriptor(key,version,claim);
+  if(!d)return recoveryFailure(400,'RECOVERY-INVALID');
+  if(now>=this.until){
+   let current:MediaRecord|null;
+   try{current=await readRecord();}
+   catch(error){
+    if(!quotaFailure(error))return recoveryFailure(503,'RECOVERY-UNAVAILABLE');
+    const date=new Date(now);
+    const reset=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()+1);
+    this.until=Math.min(now+60_000,reset);
+    return await readExisting(cache,await cacheKey(origin,d.identity),d,'RECOVERY')??recoveryFailure(404,'RECOVERY-MISS');
+   }
+   // Never replace an authoritative absence, trash state or different
+   // revision with an old cache response, even if the locator is valid.
+   if(!current||descriptor(current)?.identity!==d.identity)return recoveryFailure(404,'RECOVERY-NOT-CURRENT');
+   return readLive(current);
+  }
+  // Cache misses do not stop the rest of the visible gallery: there is no
+  // retry, provider call, original fallback or SQL per cached tile.
+  return await readExisting(cache,await cacheKey(origin,d.identity),d,'RECOVERY')??recoveryFailure(404,'RECOVERY-MISS');
+ }
+}
+export const drimeCachedThumbnailRecovery=new DrimeCachedThumbnailRecovery();

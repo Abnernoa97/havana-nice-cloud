@@ -316,6 +316,7 @@ export async function readOfflinePhotoReceiptEvidence(): Promise<readonly {
 }
 
 export async function readOfflineCopyInventory(): Promise<OfflineCopyInventory> {
+  const generation = inventoryGeneration;
   // Two independent local reads begin together, not one after the other.
   const [all, cachedUrls] = await Promise.all([
     allEntries(),
@@ -325,7 +326,7 @@ export async function readOfflineCopyInventory(): Promise<OfflineCopyInventory> 
       return cachedUrls;
     })(),
   ]);
-  return {all, cachedUrls, generation:inventoryGeneration};
+  return {all, cachedUrls, generation};
 }
 
 export function offlineProgressFromInventory(
@@ -737,11 +738,11 @@ async function clearOfflinePhotoCopiesUnlocked(): Promise<void> {
   await setRecord('meta', {id:'settings',...current,lastSyncedAt:null});
 }
 export async function clearOfflinePhotoCopies(): Promise<void> {
-  copyEpoch++;
+  copyEpoch++; inventoryGeneration++;
   return serializeOfflineWrite(clearOfflinePhotoCopiesUnlocked);
 }
 export async function clearAllOfflineData(): Promise<void> {
-  copyEpoch++;
+  copyEpoch++; inventoryGeneration++;
   return serializeOfflineWrite(async () => {
   await clearOfflinePhotoCopiesUnlocked();
   const db = await openDb();

@@ -377,7 +377,7 @@ test('quota preflight, commit and already-prepared use the same physical account
 
 test('the download loop revokes old completion but never writes success before cleanup',()=>{
   const sync=source.slice(source.indexOf('export async function runOfflinePhotoSync('),
-    source.indexOf('export async function clearOfflinePhotoCopies('));
+    source.indexOf('async function clearOfflinePhotoCopiesUnlocked('));
   assert.match(sync,/const completed = !outOfSpace && !signal\.aborted && errors === 0;/);
   assert.match(sync,/await setRecord\('meta', \{ id: 'settings', \.\.\.settings, lastSyncedAt: null \}\);/);
   assert.equal((sync.match(/setRecord\('meta'/g)||[]).length,1,'only invalidation, no success stamp');

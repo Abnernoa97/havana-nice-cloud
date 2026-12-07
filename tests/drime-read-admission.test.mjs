@@ -85,3 +85,44 @@ test('HD edge delivery is distinct from gallery thumbnail, retains live proof an
  const m=new DrimeSessionThumbnailMemory();const blob=new Blob([data],{type:'image/jpeg'});m.put(proof,blob,m.generation);assert.equal(m.get(proof),blob);m.clear();assert.equal(m.get(proof),null);
  const w=readFileSync('worker/index.ts','utf8');assert.ok(w.indexOf('if (!authenticated) {')<w.indexOf('const drimeDisplayMatch'));assert.match(w,/readDrimeDisplay\(media\),task=>ctx.waitUntil\(task\),true/);
 });
+
+
+test('authenticated Drime recovery can read only a previously seeded exact derivative when catalog quota fails',async()=>{
+ const {seedDrimeEdgeThumbnail,DrimeCachedThumbnailRecovery}=await load('integrations/drime/edge-thumbnail.ts');
+ const {drimeRecoveryCacheClaim}=await load('src/services/drime-thumbnail-memory.ts');
+ const bytes=new Uint8Array([255,216,12,34,255,217]);
+ const sha=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+ const item={key:'drime:1e4cbca8-165f-4780-9cb7-fc4d8f2e4834',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'original',size:2000,mimeType:'image/jpeg',uploadedAt:'v1',drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:bytes.length,sha256:sha}};
+ const origin='https://example.test',entries=new Map();
+ let puts=0,reads=0,provider=0,mode='quota';
+ const cache={match:async k=>entries.get(k.url)?.clone(),put:async(k,v)=>{puts++;entries.set(k.url,v.clone());}};
+ await seedDrimeEdgeThumbnail(cache,origin,item,Buffer.from(bytes).toString('base64'));
+ const recovery=new DrimeCachedThumbnailRecovery();
+ const live=async()=>{reads++;if(mode==='quota')throw Error('daily quota');if(mode==='other')throw Error('transient');if(mode==='missing')return null;if(mode==='trash')return {...item,trashedAt:'now'};return item;};
+ const deliver=async()=>{provider++;return new Response('live');};
+ const get=(r=item,now=1000,key=r.key,version=r.uploadedAt,claim=drimeRecoveryCacheClaim(r))=>
+  recovery.read(cache,origin,key,version,claim||null,live,deliver,e=>e.message==='daily quota',now);
+ let r=await get();assert.equal(r.status,200);assert.equal(r.headers.get('x-hn-drime-edge'),'RECOVERY');assert.equal(r.headers.get('cache-control'),'private, no-store');assert.deepEqual(new Uint8Array(await r.arrayBuffer()),bytes);
+ assert.equal(reads,1);assert.equal(provider,0);
+ r=await get(item,2000);assert.equal(r.status,200);assert.equal(reads,1);
+ assert.equal((await get({...item,remoteHash:'different'},2000)).status,404);
+ assert.equal((await get(item,2000,item.key,'v2')).status,400);
+ assert.equal((await get(item,2000,'drime:2e4cbca8-165f-4780-9cb7-fc4d8f2e4834')).status,400);
+ assert.equal((await get({...item,accountId:'other'},2000)).status,400);
+ assert.equal((await get(item,2000,item.key,'v1','malformed')).status,400);
+ assert.equal(reads,1);assert.equal(provider,0);assert.equal(puts,1);
+ mode='missing';assert.equal((await get(item,62000)).status,404);assert.equal(reads,2);
+ mode='trash';assert.equal((await get(item,63000)).status,404);assert.equal(provider,0);
+ mode='other';assert.equal((await get(item,64000)).status,503);assert.equal(provider,0);
+ mode='live';assert.equal(await (await get(item,65000)).text(),'live');assert.equal(provider,1);
+ // No forged/corrupted cached response is accepted, even during outage.
+ const [url,old]=[...entries][0];
+ entries.set(url,new Response(new Uint8Array([255,216,99,99,255,217]),{headers:old.headers}));
+ mode='quota';assert.equal((await get(item,66000)).status,404);assert.equal(provider,1);
+ assert.equal(puts,1);
+ const worker=readFileSync('worker/index.ts','utf8');
+ assert.equal((worker.match(/drimeCachedThumbnailRecovery\.read\(/g)||[]).length,2);
+ assert.ok(worker.indexOf('if (!authenticated) {')<worker.indexOf('drimeCachedThumbnailRecovery.read('));
+ assert.match(worker,/mediaKey\.startsWith\('drime:'\)&&request\.headers\.has\('x-hn-drime-cache-identity'\)/);
+ assert.match(worker,/url\.pathname\.startsWith\(DRIME_EDGE_PREFIX\)/);
+});
