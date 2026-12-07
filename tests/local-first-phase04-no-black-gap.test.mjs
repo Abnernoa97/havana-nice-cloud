@@ -71,3 +71,35 @@ assert(viewer.includes("scale >= 2.25 && !originalRequestedRef.current"),'normal
 assert(carousel.includes("prepareLocal={Math.abs(slideIndex - index) <= 1}"),'bounded neighboring photo reads');
 assert(code.includes('index={viewerIndex}'),'single viewer index stays in App state');
 console.log('PASS: verified neighbor preview and thumbnail read from existing phone cache, no network, no originals, decoded image retained across swipe; version/auth checks intact.');
+
+
+// Execute the actual gallery effect, not a separate timeout implementation.
+{
+ const source=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
+ const start=source.indexOf('    if (!canReadLocal) return;');
+ const end=source.indexOf('  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode]);',start);
+ assert.ok(start>=0&&end>start);
+ const code=source.slice(start,end).replace('let objectUrl: string | null','let objectUrl').replace('let observer: IntersectionObserver | null','let observer').replace('let deadline: number | undefined','let deadline');
+ const run=new Function('canReadLocal','isDrime','localMode','identity','readLocalPhoto','setLocalResult','recordCloudActivity','imageRef','window','IntersectionObserver','URL',code);
+ function fixture(mode='online',drime=true,allowed=true){
+  const timers=new Map(),updates=[],revoked=[];let n=0,resolve,reject,reads=0;
+  const pending=new Promise((a,b)=>{resolve=a;reject=b;});
+  const win={setTimeout(fn,ms){assert.equal(ms,1500);timers.set(++n,fn);return n;},clearTimeout(id){timers.delete(id);}};
+  const cleanup=run(allowed,drime,mode,'v1',()=>{reads++;return pending;},v=>updates.push(v),()=>{}, {current:null},win,undefined,{revokeObjectURL:v=>revoked.push(v)});
+  return {timers,updates,revoked,resolve,reject,cleanup,reads,tick(){for(const [id,fn] of [...timers]){timers.delete(id);fn();}}};
+ }
+ const settle=async()=>{await Promise.resolve();await Promise.resolve();};
+ let f=fixture();assert.equal(f.reads,1);assert.equal(f.timers.size,1);
+ f.tick();assert.deepEqual(f.updates,[{identity:'v1',url:null}]);f.resolve({status:'hit',url:'blob:late'});await settle();
+ assert.deepEqual(f.revoked,['blob:late']);assert.equal(f.updates.length,1);f.cleanup();
+ f=fixture();f.resolve({status:'hit',url:'blob:fast'});await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[{identity:'v1',url:'blob:fast'}]);f.cleanup();assert.deepEqual(f.revoked,['blob:fast']);
+ f=fixture();f.cleanup();assert.equal(f.timers.size,0);f.resolve({status:'hit',url:'blob:old'});await settle();assert.deepEqual(f.revoked,['blob:old']);assert.equal(f.updates.length,0);
+ for(const [mode,drime,allowed] of [['offline',true,true],['online',false,true],['pending',true,false]]){
+  f=fixture(mode,drime,allowed);assert.equal(f.timers.size,0);f.tick();assert.equal(f.updates.length,0);
+  assert.equal(f.reads,allowed?1:0);f.cleanup?.();
+ }
+ f=fixture();f.reject(Error('read failed'));await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[{identity:'v1',url:null}]);f.cleanup();
+ assert.match(source,/localMode === 'pending' \? undefined/);
+ assert.match(source,/localMode !== 'offline' && !!candidateSrc/);
+ console.log('PASS bounded authenticated Drime local thumbnail wait and late URL cleanup');
+}

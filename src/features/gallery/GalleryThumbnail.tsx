@@ -71,11 +71,20 @@ export default function GalleryThumbnail({
     let cancelled = false;
     let objectUrl: string | null = null;
     let observer: IntersectionObserver | null = null;
+    let deadline: number | undefined;
+    let expired = false;
     const start = () => {
       observer?.disconnect();
       observer = null;
+      // Drime online: a stalled local receipt/bridge must not hold a visible
+      // tile indefinitely. No timeout fallback while offline or unverified.
+      if (isDrime && localMode === 'online') deadline = window.setTimeout(() => {
+        expired = true;
+        if (!cancelled) setLocalResult({ identity, url: null });
+      }, 1500);
       void readLocalPhoto('thumbnail').then(result => {
-        if (cancelled) {
+        window.clearTimeout(deadline);
+        if (cancelled || expired) {
           if (result.status === 'hit') URL.revokeObjectURL(result.url);
           return;
         }
@@ -87,7 +96,8 @@ export default function GalleryThumbnail({
           setLocalResult({ identity, url: null });
         }
       }).catch(() => {
-        if (!cancelled) setLocalResult({ identity, url: null });
+        window.clearTimeout(deadline);
+        if (!cancelled && !expired) setLocalResult({ identity, url: null });
       });
     };
 
@@ -105,10 +115,11 @@ export default function GalleryThumbnail({
 
     return () => {
       cancelled = true;
+      window.clearTimeout(deadline);
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [identity, canReadLocal, readLocalPhoto]);
+  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode]);
 
   // A changed Drive revision must request a fresh edge/browser thumbnail.
   // The Service Worker still matches the existing, version-verified private
@@ -121,7 +132,7 @@ export default function GalleryThumbnail({
   const localUrl = canReadLocal && localResult?.identity === identity
     ? localResult.url : undefined;
   // undefined = wait for nearby local verification; null = verified miss.
-  // Never start a remote image request before this lookup has finished.
+  // Online Drime can also fall back after the bounded local wait above.
   const candidateSrc = localMode === 'pending' ? undefined
     : !canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc;
