@@ -246,3 +246,31 @@ test('transient zero-photo catalog cannot erase saved offline copies or authoriz
     assert.ok(!lab.actions.some(a=>a[0].startsWith('delete')));
   }finally{restoreGlobals();}
 });
+
+
+test('offline preparation stops after the first 503 and retains the verified local library',async()=>{
+  const lab=newLab();lab.install();
+  try{
+    const engine=await import(engineUrl+'#503-stop');
+    await engine.changeOfflineSettings({enabled:true});
+    await engine.saveOfflineCatalog(snapshot,'"hn-catalog-synthetic-retention"');
+    assert.equal((await engine.runOfflinePhotoSync(items,()=>{},new AbortController().signal)).completed,true);
+    await engine.pruneOfflineFiles(items,()=>true);
+    const existing=[...lab.photoCache.keys()];
+    const additions=[...items,photo('new-photo-C'),photo('new-photo-D')];
+    await engine.saveOfflineCatalog({...snapshot,items:additions},'"hn-catalog-synthetic-next"');
+    const calls=[],progress=[];
+    setSyntheticGlobal('fetch',async(url,opts)=>{
+      calls.push({url,opts});
+      return new Response('unavailable',{status:503});
+    });
+    const result=await engine.runOfflinePhotoSync(additions,v=>progress.push(v),new AbortController().signal);
+    assert.deepEqual(result,{completed:false,errors:1});
+    assert.equal(calls.length,1,'Do not scan every missing derivative when cloud is unavailable');
+    assert.deepEqual([...lab.photoCache.keys()],existing);
+    assert.equal(lab.dbStores.files.size,4);
+    assert.equal((await engine.loadOfflineCatalogVersion()).data.items.length,4);
+    assert.equal(progress.at(-1).kind,'Nube no disponible; sincronización conservada');
+    assert.ok(!lab.actions.some(x=>x[0].startsWith('delete')));
+  }finally{restoreGlobals();}
+});
