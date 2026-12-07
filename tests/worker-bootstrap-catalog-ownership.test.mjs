@@ -375,7 +375,10 @@ test('internal snapshot checks revision, mutation generation and shape before mi
  assert.ok(s.indexOf('await this.getCatalogRevision() !== revision')>s.indexOf('await this.listMedia()'));
  assert.match(s,/hasReadableCatalogShape\(\{ google: \{\}, accounts, folders, items \}\)/);
  assert.match(s,/certifySnapshot\(revision, generation\)/);
- assert.equal((s.match(/isQuiescent\(generation\)/g)||[]).length,4);
+ assert.equal((s.match(/isQuiescent\(generation\)/g)||[]).length,5);
+ assert.match(s,/const readStamp = this\.drimeReadCatalog\.stamp/);
+ assert.match(s,/if\(snapshotProof\)this\.drimeReadCatalog\.seed\(snapshot\.items,generation,readStamp,\(\)=>this\.catalogRevisionJournal\.isQuiescent\(generation\)\)/);
+ assert.ok(s.indexOf('this.drimeReadCatalog.seed(')>s.indexOf('certifySnapshot(revision, generation)'));
  assert.match(s,/certifiedSnapshotReads\.run\(JSON\.stringify\(\[generation, revision\]\)/);
  assert.ok(s.indexOf('if (!snapshot || await this.getCatalogRevision() !== revision')>s.indexOf('return { accounts, folders, items }'));
  assert.equal((w.match(/readCertifiedCatalogSnapshot\(/g)||[]).length,2);
@@ -425,6 +428,9 @@ test('two phones and twenty overlapping certified snapshot requests share exactl
  const store=new Store();
  store.catalogRevisionJournal=new CatalogRevisionJournal();
  store.certifiedSnapshotReads=new CatalogReadCoalescer();
+ const {DrimeReadCatalogMemory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/read-catalog-memory.ts'),{mode:'transform'})).toString('base64'));
+ store.drimeReadCatalog=new DrimeReadCatalogMemory();
+ const item={key:'drime:00000000-0000-4000-8000-000000000001',storageProvider:'drime',accountId:'drime:primary',remoteId:'123',remoteHash:'abc123',size:1024,trashedAt:null,driveTrashed:false};
  const counts={accounts:0,folders:0,media:0};
  let revision='base';
  store.getCatalogRevision=async()=>revision;
@@ -433,7 +439,7 @@ test('two phones and twenty overlapping certified snapshot requests share exactl
  let release,entered;
  const started=new Promise(resolve=>{entered=resolve;});
  const wait=new Promise(resolve=>{release=resolve;});
- store.listMedia=async()=>{counts.media++;entered();await wait;return [];};
+ store.listMedia=async()=>{counts.media++;entered();await wait;return [item];};
  const requests=Array.from({length:20},()=>store.readCertifiedCatalogSnapshot());
  await started;
  assert.deepEqual(counts,{accounts:1,folders:1,media:1});
@@ -441,6 +447,13 @@ test('two phones and twenty overlapping certified snapshot requests share exactl
  const snapshots=await Promise.all(requests);
  assert.ok(snapshots.every(s=>s?.revision==='base'));
  assert.equal(new Set(snapshots.map(s=>s.snapshotProof)).size,20);
+ assert.ok(snapshots.every(s=>s.items[0]===item));
+ const generation=store.catalogRevisionJournal.generation;
+ let quotaReads=0;
+ const quota=async()=>{quotaReads++;throw new Error('daily quota');};
+ const recovered=await store.drimeReadCatalog.read(item.key,generation,()=>store.catalogRevisionJournal.isQuiescent(generation),quota,()=>true);
+ assert.deepEqual(recovered,{record:item,unavailable:false});
+ assert.equal(quotaReads,1);
  assert.deepEqual(counts,{accounts:1,folders:1,media:1});
  assert.ok(await store.readCertifiedCatalogSnapshot());
  assert.equal(counts.media,2,'no completed snapshot retained');
@@ -462,6 +475,9 @@ test('two phones and twenty overlapping certified snapshot requests share exactl
  await barrierStarted;
  const end=store.catalogRevisionJournal.beginUntrackedMutation();end();releaseBarrier();
  assert.equal(await interrupted,null);
+ const afterBarrier=store.catalogRevisionJournal.generation;
+ const invalidated=await store.drimeReadCatalog.read(item.key,afterBarrier,()=>store.catalogRevisionJournal.isQuiescent(afterBarrier),quota,()=>true);
+ assert.deepEqual(invalidated,{record:null,unavailable:true});
 });
 
 test('SQL scan diagnostics contain only numeric counts and fixed operation names, not identities',()=>{
