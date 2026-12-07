@@ -40,7 +40,7 @@ export default function useNativeUploadStatus(
     if (!window.HavanaNativeUploads?.isAvailable?.()) return;
 
     // Only show terminal notices for work observed in this foreground visit.
-    let gallerySeen = false, audioSeen = false;
+    let gallerySeen = false, audioSeen = false, lastSnapshot = '';
     const readNativeStatus = () => {
       try {
         const raw = window.HavanaNativeUploads?.getStatus?.();
@@ -55,7 +55,12 @@ export default function useNativeUploadStatus(
         }
         status.hideNotice = !gallerySeen && !!status.completed && !status.active;
         if (combined.audio) combined.audio.hideNotice = !audioSeen && !!combined.audio.completed && !combined.audio.active;
-        setNativeUploadStatus(combined);
+        // Identical polls/events must not wake the whole React gallery.
+        const snapshot = JSON.stringify(combined);
+        if (snapshot !== lastSnapshot) {
+          lastSnapshot = snapshot;
+          setNativeUploadStatus(combined);
+        }
 
         // The native worker registers each file as soon as that file finishes.
         // Keep the gallery live, but combine successive file registrations
@@ -95,9 +100,7 @@ export default function useNativeUploadStatus(
     readNativeStatus();
     const timer = window.setInterval(readNativeStatus, 1000);
 
-    const handleNativeStatus = () => {
-      readNativeStatus();
-    };
+    const handleNativeStatus = readNativeStatus;
 
     // Android can dispatch duplicate visible events on a single resume.
     // Suppress only a duplicate event within 2 seconds; all explicit,
@@ -108,13 +111,11 @@ export default function useNativeUploadStatus(
         gallerySeen = audioSeen = false;
         return;
       }
-      if (document.visibilityState === 'visible') {
-        readNativeStatus();
-        const now = Date.now();
-        if (now - lastVisibleCatalogRefreshAt < 2_000) return;
-        lastVisibleCatalogRefreshAt = now;
-        void requestCatalogRefresh();
-      }
+      readNativeStatus();
+      const now = Date.now();
+      if (now - lastVisibleCatalogRefreshAt < 2_000) return;
+      lastVisibleCatalogRefreshAt = now;
+      void requestCatalogRefresh();
     };
 
     window.addEventListener('hn-native-upload-status', handleNativeStatus);

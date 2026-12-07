@@ -127,7 +127,7 @@ test('App connects native progress and WebSocket to the same persistent notifica
 
 test('terminal native notices are scoped to the foreground visit, independently for gallery and audio',()=>{
  const start=nativeBlock.indexOf("if (document.visibilityState === 'visible') {");
- const end=nativeBlock.indexOf('setNativeUploadStatus(combined);',start);
+ const end=nativeBlock.indexOf('const snapshot = JSON.stringify(combined);',start);
  assert.ok(start>=0&&end>start);
  const project=nativeBlock.slice(start,end);
  const reset=source.match(/if \(document.visibilityState !== 'visible'\) \{\s*(gallerySeen = audioSeen = false;)\s*return;/)?.[1];
@@ -147,4 +147,22 @@ test('terminal native notices are scoped to the foreground visit, independently 
  assert.match(banner,/status\?\.completed && !status.active && !status.hideNotice/);
  assert.match(banner,/status\?\.error && !status.hideNotice/);
  assert.match(banner,/status\?\.active && \(/);
+});
+
+
+test('identical native status polls and events do not re-render the gallery',()=>{
+ const start=nativeBlock.indexOf('const snapshot = JSON.stringify(combined);');
+ const end=nativeBlock.indexOf('// The native worker registers',start);
+ assert.ok(start>=0&&end>start);
+ const updates=[];
+ const publish=new Function('setNativeUploadStatus','let lastSnapshot="";return combined=>{'+nativeBlock.slice(start,end)+'}')(value=>updates.push(value));
+ const a={active:true,current:10,total:37,percent:24,sentBytes:825600000, gallery:{active:true,completed:false},audio:{active:false,completed:true,hideNotice:true,completedRemoteIds:['a']}};
+ for(let i=0;i<100;i++)publish(structuredClone(a));
+ assert.equal(updates.length,1);
+ publish({...a,sentBytes:a.sentBytes+262144});assert.equal(updates.length,2);
+ const b={...a,active:false,gallery:{active:false,completed:true,hideNotice:false},audio:{...a.audio,completedRemoteIds:['a','b']}};
+ publish(b);publish(structuredClone(b));assert.equal(updates.length,3);
+ publish({...b,gallery:{...b.gallery,hideNotice:true}});assert.equal(updates.length,4);
+ assert.match(nativeBlock,/if \(snapshot !== lastSnapshot\) \{[\s\S]*?setNativeUploadStatus\(combined\);\s*\}\s*\/\/ The native worker registers/);
+ assert.match(nativeBlock,/const shouldRefresh = batchJustCompleted \|\| \(refresh.pending/);
 });
