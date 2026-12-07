@@ -166,7 +166,7 @@ export default function ViewerPhotoSurface({
   // Only a verified immediate Drime neighbor may fetch its small derivative.
   // Promotion to active changes queue priority, not request identity or decoded bytes.
   const recoveringCatalog = localMode === 'offline';
-  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (isActive||canPrepareDrime) && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog);
+  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (isActive||canPrepareDrime) && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem);
   const originalUrl = `/api/media/${encodeURIComponent(item.key)}/content`;
   const queueOriginal = isDrime && item.size > 0 && item.size <= 64*1024*1024;
   const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode, 3, previewIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));

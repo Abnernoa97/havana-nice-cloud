@@ -274,3 +274,34 @@ test('offline preparation stops after the first 503 and retains the verified loc
     assert.ok(!lab.actions.some(x=>x[0].startsWith('delete')));
   }finally{restoreGlobals();}
 });
+
+
+test('received Drime sidecars survive restart without another request, never replace other identities or survive clear',async()=>{
+  const lab=newLab();lab.install();
+  try{
+    const engine=await import(engineUrl+'#drime-retain');
+    const bytes=new Uint8Array([255,216,11,22,33,255,217]);
+    const sha=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+    const blob=new Blob([bytes],{type:'image/jpeg'});
+    const item={...photo('drime:fixture'),accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'remote-a',size:5000,drimeThumbnail:{remoteId:'2',remoteHash:'remote-b',size:bytes.length,sha256:sha}};
+    const offer=(record=item,value=blob,epoch=0,current=()=>true)=>({item:record,blob:value,epoch,current});
+    await engine.changeOfflineSettings({enabled:true});
+    await engine.saveOfflineCatalog({...snapshot,items:[item]},'"hn-catalog-drime-fixture"');
+    assert.equal(await engine.retainVerifiedDrimeThumbnails([offer({...item,remoteHash:'other'})]),0);
+    assert.equal(await engine.retainVerifiedDrimeThumbnails([offer(item,new Blob([new Uint8Array([255,216,11,22,34,255,217])],{type:'image/jpeg'}))]),0);
+    assert.equal(await engine.retainVerifiedDrimeThumbnails([offer(item,blob,0,()=>false)]),0);
+    assert.equal(await engine.retainVerifiedDrimeThumbnails([offer()]),1);
+    assert.equal(await engine.retainVerifiedDrimeThumbnails([offer()]),0);
+    assert.equal(lab.requests.length,0);
+    const fresh=await import(engineUrl+'#drime-retain-restart');
+    assert.equal((await fresh.offlineProgress([item])).thumbnailsReady,1);
+    assert.equal(lab.dbStores.files.size,1);
+    assert.deepEqual(new Uint8Array(await [...lab.photoCache.values()][0].arrayBuffer()),bytes);
+    await engine.clearOfflinePhotoCopies();
+    assert.equal(lab.dbStores.files.size,0);
+    assert.equal(await engine.retainVerifiedDrimeThumbnails([offer()]),0,'pre-clear work cannot resurrect a copy');
+    await engine.changeOfflineSettings({enabled:false});
+    assert.equal(await engine.retainVerifiedDrimeThumbnails([offer(item,blob,2)]),0);
+    assert.equal(lab.requests.length,0);
+  }finally{restoreGlobals();}
+});

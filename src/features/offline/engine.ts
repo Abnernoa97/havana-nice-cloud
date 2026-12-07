@@ -57,6 +57,20 @@ const DEFAULT_BYTES = 2 * 1024 * 1024 * 1024;
 export const MAX_RESPONSE = 15 * 1024 * 1024; // Reject unexpected originals and huge bodies.
 const DB_VERSION = 1;
 
+// Serialize existing physical writes with opportunistic Drime retention.
+// Cross-tab Web Locks are used when supported; no new storage or network.
+let writes = 0, copyEpoch = 0, inventoryGeneration = 0;
+let writeTail: Promise<unknown> = Promise.resolve();
+const writeLock = 'hn-cloud-private-photo-writer';
+function serializeOfflineWrite<T>(operation: () => Promise<T>): Promise<T> {
+  writes++;
+  const run = writeTail.then(() => navigator.locks
+    ? navigator.locks.request(writeLock, operation) : operation());
+  writeTail = run.catch(() => {});
+  return run.finally(() => { writes--; });
+}
+
+
 function requestValue<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -123,10 +137,14 @@ export async function offlineSettings(): Promise<OfflineSettings & { lastSyncedA
   };
 }
 export async function changeOfflineSettings(partial: Partial<OfflineSettings>): Promise<void> {
+  if (partial.enabled === false) copyEpoch++;
+  return serializeOfflineWrite(async () => {
   const current = await offlineSettings();
   await setRecord('meta', { id: 'settings', ...current, ...partial });
+  });
 }
 export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: string): Promise<void> {
+  return serializeOfflineWrite(async () => {
   if (!(await offlineSettings()).enabled) return;
   // The version and its corresponding data are stored in the SAME atomic IDB
   // record; it is impossible to answer 304 with an unrelated local catalog.
@@ -134,6 +152,7 @@ export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: strin
     id: 'catalog', data: snapshot, savedAt: new Date().toISOString(),
     etag: etag?.startsWith('"hn-catalog-') ? etag : undefined,
   } satisfies StoredSnapshot);
+  });
 }
 export async function loadOfflineCatalogVersion<T extends OfflineSnapshot>():
   Promise<{ data: T; etag: string | null } | null> {
@@ -285,6 +304,7 @@ export const canAutoSyncOnWifi = networkPolicyAllowsAuto;
 export interface OfflineCopyInventory {
   all: StoredEntry[];
   cachedUrls: ReadonlySet<string>;
+  generation?: number;
 }
 
 /** Read-only receipts for offline retention diagnosis. Does not prune, clear or
@@ -305,7 +325,7 @@ export async function readOfflineCopyInventory(): Promise<OfflineCopyInventory> 
       return cachedUrls;
     })(),
   ]);
-  return {all, cachedUrls};
+  return {all, cachedUrls, generation:inventoryGeneration};
 }
 
 export function offlineProgressFromInventory(
@@ -432,6 +452,7 @@ export async function pruneOfflineFiles(
   items: OfflineMedia[],
   isCurrent: () => boolean,
 ): Promise<boolean> {
+  return serializeOfflineWrite(async () => {
   if (!isCurrent()) return false;
   const plan = planOfflineReconciliation(items, await allEntries());
   if (plan.hold || !isCurrent()) return false;
@@ -441,6 +462,7 @@ export async function pruneOfflineFiles(
   if (!settings.enabled || !isCurrent()) return false;
   await setRecord('meta', { id: 'settings', ...settings, lastSyncedAt: new Date().toISOString() });
   return true;
+  });
 }
 
 /**
@@ -451,6 +473,8 @@ export async function pruneOfflineFiles(
 export async function removeConfirmedDeletedOfflineCopies(
   deleted: readonly ConfirmedDeletedOfflineMedia[],
 ): Promise<number> {
+  if (deleted.length) copyEpoch++;
+  return serializeOfflineWrite(async () => {
   if (!deleted.length || !(await offlineSettings()).enabled) return 0;
   const snapshot = await getRecord<StoredSnapshot>('meta', 'catalog');
   if (!snapshot?.data?.items) return 0;
@@ -458,6 +482,7 @@ export async function removeConfirmedDeletedOfflineCopies(
     deleted, savedItems: snapshot.data.items as ConfirmedDeletedOfflineMedia[],
   });
   return removePlannedOfflineReceipts(plan.confirmedDeleted);
+  });
 }
 
 export async function limitedImageBlob(response: Response, maxSize: number): Promise<Blob> {
@@ -533,6 +558,8 @@ export async function runOfflinePhotoSync(
     inventory: OfflineCopyInventory;
   },
 ): Promise<{ completed: boolean; errors: number; outOfSpace?: boolean }> {
+  return serializeOfflineWrite(async () => {
+  if (verifiedPreflight?.inventory.generation !== inventoryGeneration) verifiedPreflight = undefined;
   // Auto sync just verified these exact physical receipts/cache keys before
   // deciding to download. Reuse that scan instead of enumerating thousands of
   // Cache Storage entries twice. Manual sync still reads physically once.
@@ -693,8 +720,9 @@ export async function runOfflinePhotoSync(
   // "lastSyncedAt" receipt belong to pruneOfflineFiles, never this pass.
   const completed = !outOfSpace && !signal.aborted && errors === 0;
   return { completed, errors, outOfSpace };
+  });
 }
-export async function clearOfflinePhotoCopies(): Promise<void> {
+async function clearOfflinePhotoCopiesUnlocked(): Promise<void> {
   // A confirmed clear must never resurrect an old "last verified" readout.
   await removeRecord('meta', VERIFIED_OVERVIEW_KEY);
   await caches.delete(CACHE);
@@ -708,8 +736,14 @@ export async function clearOfflinePhotoCopies(): Promise<void> {
   const current = await offlineSettings();
   await setRecord('meta', {id:'settings',...current,lastSyncedAt:null});
 }
+export async function clearOfflinePhotoCopies(): Promise<void> {
+  copyEpoch++;
+  return serializeOfflineWrite(clearOfflinePhotoCopiesUnlocked);
+}
 export async function clearAllOfflineData(): Promise<void> {
-  await clearOfflinePhotoCopies();
+  copyEpoch++;
+  return serializeOfflineWrite(async () => {
+  await clearOfflinePhotoCopiesUnlocked();
   const db = await openDb();
   try {
     const tx = db.transaction('meta','readwrite');
@@ -717,4 +751,93 @@ export async function clearAllOfflineData(): Promise<void> {
     tx.objectStore('meta').clear();
     await done;
   } finally {db.close();}
+  });
+}
+
+
+// A received Drime sidecar is already available. Retain the exact JPEG in
+// the SAME offline store; never accept arbitrary originals or other accounts.
+type RetainedDrimePhoto = OfflineMedia & {
+  accountId: string; storageProvider?: string; remoteId: string;
+  remoteHash?: string; size: number; trashedAt?: string | null; driveTrashed?: boolean;
+  drimeThumbnail?: {remoteId:string;remoteHash:string;size:number;sha256:string};
+};
+function drimeCopyIdentity(item: RetainedDrimePhoto): string | null {
+  const thumb = item.drimeThumbnail;
+  if (item.storageProvider !== 'drime' || item.accountId !== 'drime:primary' ||
+      !item.key.startsWith('drime:') || !item.mimeType.startsWith('image/') ||
+      item.trashedAt || item.driveTrashed || !item.remoteId || !item.remoteHash ||
+      !thumb || !Number.isSafeInteger(thumb.size) || thumb.size < 4 || thumb.size > 131072 ||
+      !/^[a-f0-9]{64}$/.test(thumb.sha256)) return null;
+  return JSON.stringify([item.key,item.accountId,item.remoteId,item.remoteHash,item.size,item.mimeType,
+    versionFor(item),thumb.remoteId,thumb.remoteHash,thumb.size,thumb.sha256]);
+}
+type RetentionCandidate = {item:RetainedDrimePhoto;blob:Blob;current:()=>boolean;epoch:number};
+const retentionPending = new Map<string,RetentionCandidate>();
+let retentionTimer: ReturnType<typeof setTimeout> | undefined;
+export function offerVerifiedDrimeThumbnail(item:RetainedDrimePhoto,blob:Blob,current:()=>boolean): void {
+  const identity = drimeCopyIdentity(item);
+  if (!identity || !current() || blob.type !== 'image/jpeg' ||
+      blob.size !== item.drimeThumbnail!.size || retentionPending.size >= 16) return;
+  retentionPending.set(identity,{item,blob,current,epoch:copyEpoch});
+  if (retentionTimer === undefined) retentionTimer = setTimeout(() => {
+    retentionTimer = undefined;
+    const batch = [...retentionPending.values()];
+    retentionPending.clear();
+    void retainVerifiedDrimeThumbnails(batch).catch(() => {});
+  }, 1500);
+}
+export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCandidate[]): Promise<number> {
+  if (writes || !batch.length) return 0;
+  const retain = async () => {
+    const settings = await offlineSettings();
+    if (!settings.enabled) return 0;
+    const snapshot = await loadOfflineCatalogVersion<OfflineSnapshot<unknown,RetainedDrimePhoto>>();
+    if (!snapshot?.etag || !snapshot.etag.startsWith('"hn-catalog-')) return 0;
+    const records = new Map(snapshot.data.items.map(item => [item.key,item]));
+    const inventory = await readOfflineCopyInventory();
+    const cachedUrls = new Set(inventory.cachedUrls);
+    const entries = new Map(inventory.all.map(entry=>[entry.id,entry]));
+    const cache = await caches.open(CACHE);
+    let bytes = inventory.all.reduce((sum,entry)=>sum+accountedOfflineReceiptBytes(entry,cachedUrls,location.href),0);
+    let saved = 0;
+    for (const {item,blob,current,epoch} of batch.slice(0,16)) {
+      const stillCurrent = () => epoch === copyEpoch && current();
+      if (!stillCurrent()) continue;
+      const expected = records.get(item.key);
+      const identity = drimeCopyIdentity(item);
+      if (!expected || !identity || drimeCopyIdentity(expected) !== identity ||
+          blob.type !== 'image/jpeg' || blob.size !== item.drimeThumbnail!.size) continue;
+      const id = idFor(item,'thumbnail'), url = offlinePhotoUrl(item,'thumbnail');
+      const old = entries.get(id);
+      if (isPreparedOfflineReceipt(item,'thumbnail',old,cachedUrls,location.href)) continue;
+      const priorBytes = accountedOfflineReceiptBytes(old,cachedUrls,location.href);
+      if (bytes-priorBytes+blob.size > settings.maxBytes) continue;
+      const body = new Uint8Array(await blob.arrayBuffer());
+      if (body[0]!==255 || body[1]!==216 || body.at(-2)!==255 || body.at(-1)!==217) continue;
+      const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',body)),b=>b.toString(16).padStart(2,'0')).join('');
+      if (sha !== item.drimeThumbnail!.sha256 || !stillCurrent()) continue;
+      const capacity = await getOriginWriteCapacity(blob.size);
+      if (capacity.reason === 'origin-quota' || !stillCurrent()) continue;
+      const previous = old?.url === url ? await cache.match(url) : undefined;
+      const receipt: StoredEntry = {id,url,version:versionFor(item),bytes:blob.size,verifiedAt:new Date().toISOString()};
+      if (!stillCurrent()) continue;
+      const committed = await storeOfflineCacheCopyWithRollback(cache,url,
+        new Response(blob,{headers:{'content-type':'image/jpeg','cache-control':'private, max-age=31536000'}}),
+        previous,async()=>{
+          if (!stillCurrent()) throw Error('offline_retention_cancelled');
+          await setRecord('files',receipt);
+        },new AbortController().signal);
+      if (!committed) continue;
+      entries.set(id,receipt); cachedUrls.add(new URL(url,location.href).href);
+      bytes += blob.size-priorBytes; saved++; inventoryGeneration++;
+    }
+    return saved;
+  };
+  writes++;
+  const task = navigator.locks
+    ? navigator.locks.request(writeLock,{ifAvailable:true},lock=>lock?retain():0)
+    : retain();
+  writeTail = task.catch(()=>{});
+  try { return await task; } finally { writes--; }
 }
