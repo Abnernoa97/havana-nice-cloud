@@ -21,7 +21,7 @@ import { normalizeAppRoutePath, resolveAppPublicPage, connectedStorageBytes, use
 import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
-import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog, describeBootstrapFailure, nextCloudQuotaResetUtc, negotiateCatalogBootstrap, type BootstrapFailureDetail } from '../services/catalog-conditional-version';
+import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog, describeBootstrapFailure, nextCloudQuotaProbeUtc, negotiateCatalogBootstrap, type BootstrapFailureDetail } from '../services/catalog-conditional-version';
 import { dueAutoDriveAccounts } from '../features/drive/schedule';
 import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
 import useDriveSetupState from '../features/drive/useDriveSetupState';
@@ -179,7 +179,7 @@ export default function App() {
   const cloudQuotaUntilRef = useRef<number>((() => {
     try {
       const stored = Number(window.localStorage.getItem('hn-cloud-quota-until') || 0);
-      return Number.isFinite(stored) && stored > Date.now() ? stored : 0;
+      return stored > Date.now() && stored <= nextCloudQuotaProbeUtc(new Date()) ? stored : 0;
     } catch { return 0; }
   })());
   // The certificate belongs to the exact in-memory catalog, never IndexedDB.
@@ -892,8 +892,8 @@ export default function App() {
       setFolders(current => current.length ? current : cached.folders);
       setMediaItems(current => current.length ? current : visibleRecords(cached.items));
     };
-    // A confirmed daily quota error means further reads are pointless until
-    // the next UTC day. Preserve the verified on-device catalog instead.
+    // Pause expensive reads, but do not treat a delayed quota error as proof
+    // of unavailability until tomorrow. Keep the local catalogue readable.
     if (Date.now() < cloudQuotaUntilRef.current) {
       await restoreOfflineView();
       return null;
@@ -997,7 +997,7 @@ export default function App() {
         setOfflineConnectionInfo(describeBootstrapFailure(bootstrapResponse.status, detail));
       }
       if (detail?.error === 'bootstrap_storage_read_failed' && detail.reason === 'daily_quota') {
-        const reset = nextCloudQuotaResetUtc(new Date());
+        const reset = nextCloudQuotaProbeUtc(new Date());
         cloudQuotaUntilRef.current = reset;
         try { window.localStorage.setItem('hn-cloud-quota-until', String(reset)); } catch { /* optional */ }
         await restoreOfflineView();

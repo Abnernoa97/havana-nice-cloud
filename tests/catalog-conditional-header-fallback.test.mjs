@@ -454,3 +454,21 @@ test('App uses only the exact live base proof, clears it on denial and commits o
  assert.match(main,/catalogProofRef\.current = negotiated\.snapshotProof && responseEtag/);
  assert.match(main,/saveOfflineCatalog\(\s*data, bootstrapResponse\.headers\.get\('etag'\) \?\? undefined/);
 });
+
+
+test('quota recovery never persists a full new day after the UTC reset',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {readFileSync}=await import('node:fs');
+ const code=stripTypeScriptTypes(readFileSync('src/services/catalog-conditional-version.ts','utf8'),{mode:'strip'});
+ const {nextCloudQuotaProbeUtc}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+ for(const [now,expected] of [
+ ['2026-12-06T23:55:00Z','2026-12-07T00:00:15Z'],
+ ['2026-12-07T00:00:16Z','2026-12-07T00:15:16Z'],
+ ['2026-12-07T02:41:00Z','2026-12-07T02:56:00Z']]){
+  assert.equal(nextCloudQuotaProbeUtc(new Date(now)),Date.parse(expected));
+ }
+ const app=readFileSync('src/app/App.tsx','utf8');
+ assert.match(app,/stored > Date.now\(\) && stored <= nextCloudQuotaProbeUtc\(new Date\(\)\)/);
+ assert.match(app,/const reset = nextCloudQuotaProbeUtc\(new Date\(\)\)/);
+ assert.match(app,/if \(Date.now\(\) < cloudQuotaUntilRef.current\) return;/);
+});

@@ -103,9 +103,16 @@ export function describeBootstrapFailure(status: number, detail: BootstrapFailur
   return 'Catálogo: HTTP ' + status + stage + reason;
 }
 
-/** Keep the same next-day UTC quota pause boundary (00:00:15 UTC). */
+/** Next UTC billing boundary, with a small reset grace period. */
 export function nextCloudQuotaResetUtc(now: Date): number {
   return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 15);
+}
+
+/** Bound a quota refusal to one recovery opportunity per 15 minutes or the
+ * next reset, whichever comes first. A legacy next-day pause beyond this
+ * deadline is not trusted on startup. No extra timer or SQL endpoint. */
+export function nextCloudQuotaProbeUtc(now: Date): number {
+  return Math.min(nextCloudQuotaResetUtc(now), now.getTime() + 900_000);
 }
 
 
