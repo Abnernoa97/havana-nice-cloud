@@ -165,7 +165,7 @@ test('catalog refresh has one online source and no stitched legacy snapshots', (
 test('read-only offline recovery never saves an unverified response as catalog', () => {
   const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   const start=main.indexOf('const restoreOfflineView = async (): Promise<void> => {');
-  const end=main.indexOf('// A confirmed daily quota error',start);
+  const end=main.indexOf('if (Date.now() < cloudQuotaUntilRef.current) {',start);
   const helper=main.slice(start,end);
   assert.ok(start>=0 && end>start);
   assert.match(helper,/await loadOfflineCatalog</);
