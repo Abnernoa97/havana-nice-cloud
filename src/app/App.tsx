@@ -18,7 +18,7 @@ import { previewMediaMove, reconcileMediaRecords } from '../features/media/media
 
 import { toggleSelectedKey } from '../services/media-utilities';
 import { normalizeAppRoutePath, resolveAppPublicPage, connectedStorageBytes, usedStorageBytes, freeStorageBytes, trashStorageBytes, selectedTrashStorageBytes, findTrashViewerMedia, galleryViewDensityClass, mediaSelectedForDownload } from './view-projections';
-import PublicInfoPage, { type PublicPage } from '../features/public/PublicInfoPage';
+import type { PublicPage } from '../features/public/PublicInfoPage';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
 import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog, describeBootstrapFailure, nextCloudQuotaProbeUtc, negotiateCatalogBootstrap, type BootstrapFailureDetail } from '../services/catalog-conditional-version';
@@ -70,6 +70,7 @@ import { runQueuedMediaTrashWrites, runTrashRestoreWrites, runConfirmedTrashDele
 import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
 // Load the complete profile only when opened, not in the gallery entry bundle.
 const ProfileOverview = lazy(() => import('./ProfileOverview'));
+const PublicInfoPage = lazy(() => import('../features/public/PublicInfoPage'));
 const NativeVideoDiagnosticDialog=lazy(()=>import('../features/media/NativeVideoDiagnosticDialog'));
 const ViewerDetailsSheet=lazy(()=>import('../features/viewer/ViewerDetailsSheet'));
 
@@ -3848,7 +3849,7 @@ export default function App() {
 
   }
 
-  if (publicPage) return <PublicInfoPage page={publicPage} />;
+  if (publicPage) return <Suspense fallback={null}><PublicInfoPage page={publicPage} /></Suspense>;
 
   if (!auth || !auth.configured || !auth.authenticated) {
     return (

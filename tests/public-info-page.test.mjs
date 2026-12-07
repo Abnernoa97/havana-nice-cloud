@@ -7,7 +7,9 @@ const read = (name) => readFileSync(new URL('../' + name, import.meta.url), 'utf
 test('public routes preserve their independent info component', () => {
   const app = read('src/app/App.tsx');
   const pages = read('src/features/public/PublicInfoPage.tsx');
-  assert.match(app, /import PublicInfoPage, \{ type PublicPage \} from '\.\.\/features\/public\/PublicInfoPage';/);
+  assert.match(app, /import type \{ PublicPage \} from '\.\.\/features\/public\/PublicInfoPage';/);
+  assert.match(app, /const PublicInfoPage = lazy\(\(\) => import\('\.\.\/features\/public\/PublicInfoPage'\)\);/);
+  assert.match(app, /if \(publicPage\) return <Suspense fallback=\{null\}><PublicInfoPage page=\{publicPage\} \/><\/Suspense>/);
   assert.doesNotMatch(app, /function PublicInfoPage\(/);
   assert.match(app, /<PublicInfoPage page=\{publicPage\}/);
   assert.match(pages, /export type PublicPage = 'ABOUT' \| 'PRIVACY' \| 'TERMS';/);
