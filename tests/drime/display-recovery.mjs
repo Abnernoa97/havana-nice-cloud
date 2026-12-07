@@ -37,7 +37,7 @@ test('bounded Drime receipt lookup verifies exact private name, identity and dig
  const entry={id:3,name:remote.name,hash:remote.remoteHash,file_size:remote.size,workspace_id:0,public:false,deleted_at:null,is_deleted:0,parent_id:null,type:'image',mime:'image/jpeg'};
  const listing=(entries,last=1,page=1)=>({current_page:page,last_page:last,data:entries});
  const probe=(pages)=>{let calls=0,verified=0;const t=new DrimeTransport('synthetic',async(url,init)=>{
-  calls++;assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(new URL(url).pathname,'/api/v1/drive/file-entries');assert.equal(new URL(url).searchParams.get('perPage'),'50');assert.equal(new URL(url).searchParams.get('query'),remote.name);assert.equal(new URL(url).searchParams.get('workspaceId'),'0');
+  calls++;assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(new URL(url).pathname,'/api/v1/drive/file-entries');assert.equal(new URL(url).searchParams.get('perPage'),'50');assert.equal(new URL(url).searchParams.get('query'),'name:"'+remote.name+'"');assert.equal(new URL(url).searchParams.get('pageId'),'search');assert.equal(new URL(url).searchParams.get('workspaceId'),'0');
   return Response.json(pages[calls-1]);
  });t.verifyDisplayReceipt=async(a,b,sha)=>{verified++;assert.equal(a.remoteId,item.remoteId);assert.deepEqual(b,remote);assert.equal(sha,intent.sha256);return {verified:true};};return {t,counts:()=>[calls,verified]};};
  let q=probe([listing([entry])]);assert.deepEqual(await q.t.findDisplayReceipt(item,intent),remote);assert.deepEqual(q.counts(),[1,1]);
@@ -72,7 +72,7 @@ test('HD recovery searches by exact derivative name rather than scanning a large
  let pages=0,checks=0;
  const t=new DrimeTransport('synthetic',async(url,init)=>{
   pages++;const p=new URL(url).searchParams;
-  assert.equal(p.get('query'),remote.name);assert.equal(init.method,'GET');assert.equal(p.get('page'),'1');
+  assert.equal(p.get('query'),'name:"'+remote.name+'"');assert.equal(p.get('pageId'),'search');assert.equal(init.method,'GET');assert.equal(p.get('page'),'1');
   // Fixture: a large library can return a single matching search result.
   return Response.json({current_page:1,last_page:1,data:[{...hit,id:4,name:remote.name+'.bak'},hit]});
  });

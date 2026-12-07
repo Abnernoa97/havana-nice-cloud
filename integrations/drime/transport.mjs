@@ -171,8 +171,8 @@ export class DrimeTransport {
     return this.readBoundedThumbnailResponse(await this.download(remote.remoteHash),1024*1024,remote.size,sha256);
   }
   // Explicit recovery probe, not a gallery or startup operation. The
-  // AeroFTP previously used query= for substring filename search. Scope here
-  // is account-wide intentionally; exact root identity and digest are checked
+  // Drime search operators (2026-11-24) specify name: and quoted phrases.
+  // Explicit search page, name-only constraint; exact root identity and digest are checked
   // independently. No recursive scan or mutation on absence/ambiguity.
   async findDisplayReceipt(original,intent,report=()=>{}) {
     // Fixed categorical diagnostics only; never emit provider rows, names,
@@ -183,7 +183,7 @@ export class DrimeTransport {
     const name='HAVANA-DRIME-PREVIEW-'+original.remoteId+'.jpg';
     const matches=[];const seen=new Set();let last;
     for(let page=1;page<=2;page++){
-      const r=await this.fetcher(API+'/drive/file-entries?workspaceId=0&perPage=50&page='+page+'&query='+encodeURIComponent(name),{
+      const r=await this.fetcher(API+'/drive/file-entries?workspaceId=0&pageId=search&perPage=50&page='+page+'&query='+encodeURIComponent('name:"'+name+'"'),{
         method:'GET',headers:{Authorization:'Bearer '+this.token,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(12000)
       });
       if(!r.ok||!r.body){await r.body?.cancel().catch(()=>{});return reject(!r.ok?'http_'+r.status:'missing_body');}
