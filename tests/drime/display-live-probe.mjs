@@ -9,7 +9,7 @@ function fixture({missing=false,lost=false}={}){
   async verifyCatalogEntry(e){assert.deepEqual(entries.get(e.remoteId),e);return {name:e.name,type:'image',public:false};},
   async verifyContent(e){assert.equal(e.remoteId,'1');return {verified:true};},
   async verifyDisplayReceipt(p,d){assert.equal(p.remoteId,'1');assert.equal(d.remoteId,'2');return {verified:true};},
-  async findDisplayReceipt(p){calls.push('search');assert.equal(p.remoteId,'1');return missing?null:entries.get('2');},
+  async findDisplayReceipt(p,i,report){calls.push('search');assert.equal(p.remoteId,'1');report(missing?'name_not_found':'verified');return missing?null:entries.get('2');},
   async deleteDisplayEntry(p,d){assert.equal(p.remoteId,'1');assert.equal(d.remoteId,'2');calls.push('delete:2');entries.delete('2');return {deleted:true};},
   async deleteVerifiedEntry(p){assert.equal(p.remoteId,'1');calls.push('delete:1');entries.delete('1');return {deleted:true};},
  };
@@ -18,12 +18,12 @@ function fixture({missing=false,lost=false}={}){
 test('opt-in live QA contract writes only two synthetic files, searches once and cleans derivative before parent',async()=>{
  const {t,calls,entries}=fixture();
  const r=await runDisplayLiveProbe(t);
- assert.equal(r.ok,true);assert.equal(entries.size,0);assert.deepEqual(calls,['upload:1','upload:2','search','delete:2','delete:1']);
+ assert.equal(r.ok,true);assert.equal(r.searchReason,'verified');assert.equal(entries.size,0);assert.deepEqual(calls,['upload:1','upload:2','search','delete:2','delete:1']);
 });
 test('opt-in live QA reports lookup failure and cleans positively identified fixtures only',async()=>{
  const {t,calls,entries}=fixture({missing:true});
  const r=await runDisplayLiveProbe(t);
- assert.equal(r.ok,false);assert.equal(r.searchVerified,false);assert.equal(r.cleaned,true);assert.equal(entries.size,0);assert.deepEqual(calls,['upload:1','upload:2','search','delete:2','delete:1']);
+ assert.equal(r.ok,false);assert.equal(r.searchReason,'name_not_found');assert.equal(r.searchVerified,false);assert.equal(r.cleaned,true);assert.equal(entries.size,0);assert.deepEqual(calls,['upload:1','upload:2','search','delete:2','delete:1']);
 });
 test('opt-in live QA never repeats ambiguous mutation or deletes synthetic parent while derivative is unknown',async()=>{
  const {t,calls,entries}=fixture({lost:true});

@@ -113,3 +113,19 @@ test('explicit HD recovery route is gated, authenticated by existing upload orig
  assert.equal((w.match(/store.recoverDrimeDisplayPreview\(/g)||[]).length,1);
 });
 
+
+
+test('live lookup failure reports fixed categories without relaxing identity or requesting additional pages',async()=>{
+ const hit={id:3,name:remote.name,hash:remote.remoteHash,file_size:remote.size,workspace_id:0,public:false,deleted_at:null,is_deleted:0,parent_id:null,type:'image',mime:'image/jpeg'};
+ for(const [payload,reason] of [
+ [{current_page:1,last_page:3,data:[]},'page_limit'],
+ [{current_page:1,last_page:1,data:[]},'name_not_found'],
+ [{current_page:1,last_page:1,data:[{...hit,parent_id:0}]},'root_zero'],
+ [{current_page:1,last_page:1,data:[{...hit,public:true}]},'privacy'],
+ [{current_page:1,last_page:1,data:[{...hit,name:'private-unrelated.jpg'}]},'query_broadened']]){
+  let requests=0;const reasons=[];const t=new DrimeTransport('synthetic',async()=>{requests++;return Response.json(payload);});
+  t.verifyDisplayReceipt=async()=>{throw Error('must not verify rejected row');};
+  assert.equal(await t.findDisplayReceipt(item,intent,r=>reasons.push(r)),null);
+  assert.equal(requests,1);assert.deepEqual(reasons,[reason]);
+ }
+});

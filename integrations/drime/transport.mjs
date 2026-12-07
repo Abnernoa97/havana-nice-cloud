@@ -174,7 +174,10 @@ export class DrimeTransport {
   // AeroFTP previously used query= for substring filename search. Scope here
   // is account-wide intentionally; exact root identity and digest are checked
   // independently. No recursive scan or mutation on absence/ambiguity.
-  async findDisplayReceipt(original,intent) {
+  async findDisplayReceipt(original,intent,report=()=>{}) {
+    // Fixed categorical diagnostics only; never emit provider rows, names,
+    // IDs, hashes, URLs or response bodies. No additional request.
+    const reject=reason=>{report(reason);return null;};
     requireValue(original&&/^[1-9][0-9]*$/.test(original.remoteId)&&integer(Number(original.remoteId))&&integer(intent?.size)&&intent.size<=1024*1024&&/^[a-f0-9]{64}$/.test(intent.sha256),'invalid_thumbnail_identity');
     requireValue(typeof this.token==='string'&&this.token.length>0,'not_configured');
     const name='HAVANA-DRIME-PREVIEW-'+original.remoteId+'.jpg';
@@ -183,36 +186,46 @@ export class DrimeTransport {
       const r=await this.fetcher(API+'/drive/file-entries?workspaceId=0&perPage=50&page='+page+'&query='+encodeURIComponent(name),{
         method:'GET',headers:{Authorization:'Bearer '+this.token,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(12000)
       });
-      if(!r.ok||!r.body){await r.body?.cancel().catch(()=>{});return null;}
+      if(!r.ok||!r.body){await r.body?.cancel().catch(()=>{});return reject(!r.ok?'http_'+r.status:'missing_body');}
       const reader=r.body.getReader();const decoder=new TextDecoder('utf-8',{fatal:true});let text='',size=0;
       try{
-        for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>512*1024)return null;text+=decoder.decode(value,{stream:true});}
+        for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>512*1024)return reject('body_limit');text+=decoder.decode(value,{stream:true});}
         text+=decoder.decode();
       }finally{await reader.cancel().catch(()=>{});}
-      const data=JSON.parse(text);
-      if(data.current_page!==page||!Number.isSafeInteger(data.last_page)||data.last_page<page||data.last_page>2||(last!==undefined&&last!==data.last_page)||!Array.isArray(data.data)||data.data.length>50)return null;
+      let data;try{data=JSON.parse(text);}catch{return reject('invalid_json');}
+      if(!data||data.current_page!==page||!Number.isSafeInteger(data.last_page)||data.last_page<page||(last!==undefined&&last!==data.last_page)||!Array.isArray(data.data)||data.data.length>50)return reject('pagination_shape');
+      if(data.last_page>2)return reject('page_limit');
       last=data.last_page;
       for(const e of data.data){
-        if(!e||!integer(e.id)||seen.has(e.id)||typeof e.name!=='string')return null;
+        if(!e||!integer(e.id)||typeof e.name!=='string')return reject('entry_shape');
+        if(seen.has(e.id))return reject('duplicate_id');
         seen.add(e.id);
         // A nonmatching substring indicates a broadened/ignored query; fail closed.
-        if(!e.name.toLowerCase().includes(name.toLowerCase()))return null;
+        if(!e.name.toLowerCase().includes(name.toLowerCase()))return reject('query_broadened');
         if(e.name!==name){
           // Case variants and longer names are not exact identity matches.
           continue;
         }
         // Any exact-name ambiguity, even if one copy looks valid, is held.
         matches.push(e);
-        if(matches.length>1)return null;
+        if(matches.length>1)return reject('ambiguous_name');
       }
       if(page===last)break;
     }
     const e=matches[0];
-    if(matches.length!==1||!e||e.workspace_id!==0||!(e.public===false||e.public===0)||e.deleted_at!==null||!(e.is_deleted===0||e.is_deleted===false)||e.parent_id!==null||e.type!=='image'||e.mime!=='image/jpeg'||e.file_size!==intent.size||typeof e.hash!=='string'||!/^[A-Za-z0-9_-]{1,512}$/.test(e.hash)||String(e.id)===original.remoteId||e.hash===original.remoteHash)return null;
+    if(matches.length!==1||!e)return reject('name_not_found');
+    if(e.workspace_id!==0)return reject('workspace');
+    if(!(e.public===false||e.public===0))return reject('privacy');
+    if(e.deleted_at!==null||!(e.is_deleted===0||e.is_deleted===false))return reject('deletion_state');
+    if(e.parent_id!==null)return reject(e.parent_id===0?'root_zero':'parent');
+    if(e.type!=='image'||e.mime!=='image/jpeg')return reject('media_type');
+    if(e.file_size!==intent.size)return reject('size');
+    if(typeof e.hash!=='string'||!/^[A-Za-z0-9_-]{1,512}$/.test(e.hash)||String(e.id)===original.remoteId||e.hash===original.remoteHash)return reject('identity');
     const remote={remoteId:String(e.id),remoteHash:e.hash,size:e.file_size,name,mimeType:'image/jpeg'};
     // Metadata listing is not proof. Independently recheck private parent,
     // exact remote identity, and downloaded derivative SHA256.
-    return (await this.verifyDisplayReceipt(original,remote,intent.sha256)).verified?remote:null;
+    if(!(await this.verifyDisplayReceipt(original,remote,intent.sha256)).verified)return reject('digest');
+    report('verified');return remote;
   }
   async verifyDisplayReceipt(original,remote,sha256) {
     const response=await this.readStoredDisplay(original,remote,sha256);
