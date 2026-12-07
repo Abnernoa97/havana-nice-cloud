@@ -909,12 +909,19 @@ export default function App() {
     const verifiedLocalCatalog = localCatalog &&
       hasVerifiedBootstrapCatalog(localCatalog.data, localCatalog.etag) ? localCatalog : null;
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 9000);
+    const deadline = Date.now() + 30_000;
+    let timeout: number | undefined;
     const savedProof = catalogProofRef.current;
     const baseProof = savedProof && verifiedLocalCatalog &&
       savedProof.data === verifiedLocalCatalog.data && savedProof.etag === verifiedLocalCatalog.etag
       ? savedProof.proof : null;
     const requestBootstrap = async (incremental: boolean) => {
+      if (controller.signal.aborted || Date.now() >= deadline) return null;
+      window.clearTimeout(timeout);
+      // Keep the original fast header deadline. A successful response can
+      // finish transferring its body on a congested connection, within the
+      // same absolute budget (including the existing single delta fallback).
+      timeout = window.setTimeout(() => controller.abort(), Math.min(9000, deadline - Date.now()));
       recordCloudActivity('bootstrapRequests');
       const headers = incremental ? {
         ...catalogVersionRequestHeaders(verifiedLocalCatalog?.etag),
@@ -927,8 +934,14 @@ export default function App() {
         cache: 'no-store',
         headers,
         signal: controller.signal,
+      }).then(response => {
+        if (response.ok && !controller.signal.aborted) {
+          window.clearTimeout(timeout);
+          timeout = window.setTimeout(() => controller.abort(), Math.max(0, deadline - Date.now()));
+        }
+        return response;
       }).catch((error: unknown) => {
-        const kind = controller.signal.aborted ? 'tiempo de espera agotado (9 s)' :
+        const kind = controller.signal.aborted ? 'tiempo de espera del servidor agotado' :
           error instanceof Error ? error.name : 'error de red';
         if (isLatestRead()) setOfflineConnectionInfo('Catálogo: sin respuesta · ' + kind);
         return null;
@@ -1015,7 +1028,11 @@ export default function App() {
         // A 200 with broken/missing proof must NOT overwrite UI or IndexedDB.
         // Use the last authorized local snapshot if the page has no live list.
         if (isLatestRead()) {
-          setOfflineConnectionInfo('Catálogo: respuesta incompleta; se conservan las fotos guardadas.');
+          setOfflineConnectionInfo(controller.signal.aborted
+            ? 'Catálogo: descarga agotó el tiempo de espera; se conservan las fotos guardadas.'
+            : payload === null
+              ? 'Catálogo: descarga interrumpida o JSON inválido; se conservan las fotos guardadas.'
+              : 'Catálogo: respuesta incompleta; se conservan las fotos guardadas.');
           await restoreOfflineView();
         }
         return null;

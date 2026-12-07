@@ -472,3 +472,33 @@ test('quota recovery never persists a full new day after the UTC reset',async()=
  assert.match(app,/const reset = nextCloudQuotaProbeUtc\(new Date\(\)\)/);
  assert.match(app,/if \(Date.now\(\) < cloudQuotaUntilRef.current\) return;/);
 });
+
+
+test('catalog headers remain bounded at 9s, successful body gets at most 30s total without extra reads',async()=>{
+ const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+ const start=app.indexOf('    const controller = new AbortController();\n    const deadline = Date.now() + 30_000;');
+ const end=app.indexOf('    const negotiated =',start);
+ assert.ok(start>=0&&end>start);
+ const block=app.slice(start,end).replace('let timeout: number | undefined','let timeout').replace('(incremental: boolean)','(incremental)').replace('(error: unknown)','(error)');
+ const make=new Function('Date','window','fetch','catalogProofRef','verifiedLocalCatalog','catalogVersionRequestHeaders','recordCloudActivity','isLatestRead','setOfflineConnectionInfo',block+';return {requestBootstrap,controller,cleanup:()=>window.clearTimeout(timeout)};');
+ function fixture(){
+   let now=0,id=0;const timers=new Map(),calls=[],messages=[];
+   const tick=at=>{now=at;for(const [key,t] of [...timers])if(t.at<=now){timers.delete(key);t.fn();}};
+   const win={setTimeout(fn,ms){timers.set(++id,{fn,at:now+ms});return id;},clearTimeout(key){timers.delete(key);}};
+   const fetch=(_url,init)=>new Promise((resolve,reject)=>{calls.push({init,resolve,reject});init.signal.addEventListener('abort',()=>reject(new Error('aborted')),{once:true});});
+   const api=make({now:()=>now},win,fetch,{current:null},null,()=>({}),()=>{},()=>true,v=>messages.push(v));
+   return {...api,tick,calls,timers,messages};
+ }
+ let f=fixture();let p=f.requestBootstrap(true);f.tick(8999);assert.equal(f.controller.signal.aborted,false);f.tick(9000);assert.equal(await p,null);assert.equal(f.controller.signal.aborted,true);assert.equal(f.calls.length,1);f.cleanup();
+ f=fixture();p=f.requestBootstrap(true);f.tick(8000);f.calls[0].resolve(new Response('{}'));assert.ok((await p).ok);
+ f.tick(9000);assert.equal(f.controller.signal.aborted,false);
+ f.tick(29999);assert.equal(f.controller.signal.aborted,false);f.tick(30000);assert.equal(f.controller.signal.aborted,true);assert.equal(await f.requestBootstrap(false),null);assert.equal(f.calls.length,1);f.cleanup();
+ f=fixture();p=f.requestBootstrap(true);f.tick(8000);f.calls[0].resolve(new Response('{}'));await p;
+ f.tick(25000);p=f.requestBootstrap(false);assert.equal(f.calls.length,2);f.tick(29999);assert.equal(f.controller.signal.aborted,false);f.tick(30000);assert.equal(await p,null);f.cleanup();
+ f=fixture();p=f.requestBootstrap(true);f.tick(8000);f.calls[0].resolve(new Response(null,{status:403}));assert.equal((await p).status,403);f.tick(9000);assert.equal(f.controller.signal.aborted,true);f.cleanup();
+ assert.match(app,/finally\(\(\) => window.clearTimeout\(timeout\)\)/);
+ assert.match(app,/if \(!hasVerifiedBootstrapCatalog\(payload, responseEtag\)\)/);
+ assert.match(app,/Catálogo: descarga agotó el tiempo de espera/);
+ assert.match(app,/Catálogo: descarga interrumpida o JSON inválido/);
+});
+
