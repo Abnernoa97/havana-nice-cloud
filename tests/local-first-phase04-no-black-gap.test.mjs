@@ -57,7 +57,7 @@ const queue=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
 assert(queue.includes('jobRef.current.priority=priority'));
 assert(queue.includes('[identity,src,maxBytes,memoryKey,memorySize,networkOnly,snapshotHint]'),'activation must not revoke an already decoded neighbor URL');
 assert(viewer.includes("!isDrime && isActive && displayFailed ?"),'do not repeat the failed Drime derivative');
-assert(viewer.includes("if (!isDrime || !isActive || !displayFailed || remoteAccessDenied || visibleHd || offlineMode ||"),'only active failed Drime preview can request original');
+assert(viewer.includes("if (!isDrime || !isActive || (!displayFailed&&!recoveringCatalog) || remoteAccessDenied || visibleHd ||"),'only active failed preview or explicit recovery visit can request original');
 assert(viewer.includes("localMode === 'pending' || localMode === 'offline' || navigator.onLine === false ||"),'no recovery network request without an online authorized viewer');
 const grid=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
 assert(grid.includes('if (!isVideo && !isDrime) {'),'Drime grid must never fan out full originals');
@@ -150,7 +150,9 @@ assert.match(viewer,/recoveringCatalog\?item:undefined/);
 assert.match(queue,/const authorized=memoryKey&&!networkOnly\?/);
 assert.match(queue,/job.networkOnly&&response.status===503/);
 assert.match(queue,/j.networkOnly&&Date.now\(\)<recoveryPauseUntil/);
-assert.match(viewer,/queueOriginal && isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode/);
+assert.match(viewer,/queueOriginal && isActive && loadOriginal && canRequestOriginal/);
+assert.match(viewer,/const canRequestOriginal=localMode!=='pending'&&\(isDrime\?navigator.onLine!==false:localMode!=='offline'&&!offlineMode\)/);
+assert.match(viewer,/\{isActive && loadOriginal && canRequestOriginal && \(/);
 console.log('PASS local preview recovery and bounded authenticated Drime fallback contract');
 
 // Exercise the actual selection predicate independently of the browser clock.

@@ -3699,7 +3699,13 @@ export default {
       let media: MediaRecord | null;
       let account: StoredGoogleAccount | null;
       try {
-        media = await store.getMedia(mediaKey);
+        if(mediaKey.startsWith('drime:')){
+          const resolved=await store.getDrimeReadableMedia(mediaKey);
+          if(resolved.unavailable)return drimeCatalogUnavailableResponse(resolved);
+          // A current server-owned descriptor avoids SQL for every byte range.
+          // Preserve existing explicit access to trash through the original SQL route.
+          media=resolved.record??await store.getMedia(mediaKey);
+        }else media = await store.getMedia(mediaKey);
         if (!media) return json({ error: 'media_not_found' }, { status: 404 });
         if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
           return await admitDrimeDelivery(env,'media',()=>deliverDrimeMedia(env.DRIME_STORAGE, media!, request.headers.get('range'), url.searchParams.get('download') === '1'));

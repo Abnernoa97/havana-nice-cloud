@@ -120,7 +120,7 @@ test('server-owned Drime descriptor cache-first: zero SQL hits, expiry, generati
  assert.equal((await raced.read(item.key,1,()=>true,async()=>null,()=>false,2000)).record,null);
  const w=readFileSync('worker/index.ts','utf8');
  assert.ok(w.indexOf('if (!authenticated) {')<w.indexOf('getDrimeReadableMedia(mediaKey)'));
- assert.equal((w.match(/getDrimeReadableMedia\(mediaKey\)/g)||[]).length,3);
+ assert.equal((w.match(/getDrimeReadableMedia\(mediaKey\)/g)||[]).length,4);
  assert.equal((w.match(/const endReadMutation=this.drimeReadCatalog.begin\((?:key|'drime:'\+id)\)/g)||[]).length,4);
  const reg=w.slice(w.indexOf('  async registerMedia(record:'),w.indexOf('  /** Internal maintenance RPC only.'));
  assert.match(reg,/record.key.startsWith\('drime:'\)\?this.drimeReadCatalog.begin\(record.key\):null/);
@@ -242,4 +242,17 @@ test('quota snapshot fallback retrieves exact existing immutable thumbnail, neve
  assert.equal(await readDrimeCachedSnapshot(cache,'https://example.test',record.key,req({...record,uploadedAt:'v2'})),null);assert.equal(writes,1);
  const [k]=entries.keys();entries.set(k,new Response(new Uint8Array([255,216,1,217]),{headers:{'content-type':'image/jpeg','content-length':'4','x-hn-sidecar-sha256':sha}}));
  assert.equal(await readDrimeCachedSnapshot(cache,'https://example.test',record.key,req()),null);
+});
+
+
+test('original Drime range delivery reuses authorized catalog memory and never accepts historical cache hints',()=>{
+ const w=readFileSync('worker/index.ts','utf8');const start=w.indexOf('const mediaContentMatch'),end=w.indexOf('const accessToken = await refreshGoogleAccessToken',start);const route=w.slice(start,end);
+ assert.ok(start>w.indexOf('if (!authenticated) {'));
+ assert.match(route,/if\(mediaKey.startsWith\('drime:'\)\)\{/);
+ assert.match(route,/const resolved=await store.getDrimeReadableMedia\(mediaKey\)/);
+ assert.match(route,/if\(resolved.unavailable\)return drimeCatalogUnavailableResponse\(resolved\)/);
+ assert.match(route,/media=resolved.record\?\?await store.getMedia\(mediaKey\)/);
+ assert.match(route,/else media = await store.getMedia\(mediaKey\)/);
+ assert.doesNotMatch(route,/readDrimeCachedSnapshot|x-hn-drime-snapshot/);
+ assert.match(route,/request.headers.get\('range'\)/);
 });

@@ -178,7 +178,10 @@ export default function ViewerPhotoSurface({
   const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (isActive||canPrepareDrime) && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, recoveringCatalog?item:undefined);
   const originalUrl = `/api/media/${encodeURIComponent(item.key)}/content`;
   const queueOriginal = isDrime && item.size > 0 && item.size <= 64*1024*1024;
-  const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode, 3, previewIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
+  // Catalog recovery is not loss of Internet. The server still authorizes
+  // the original against its current catalog; never send snapshot hints here.
+  const canRequestOriginal=localMode!=='pending'&&(isDrime?navigator.onLine!==false:localMode!=='offline'&&!offlineMode);
+  const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && canRequestOriginal, 3, previewIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
   const originalSrc = queueOriginal ? drimeOriginal.url || undefined : originalUrl;
   const readFailure = drimeOriginal.httpStatus ? drimeOriginal : drimeRemote;
   const readCode = readFailure.httpStatus;
@@ -221,13 +224,13 @@ export default function ViewerPhotoSurface({
   // Recover only the explicitly opened photo, once, through the existing
   // authenticated original endpoint. No grid/neighbor full-file prefetch.
   useEffect(() => {
-    if (!isDrime || !isActive || !displayFailed || remoteAccessDenied || visibleHd || offlineMode ||
-        localMode === 'pending' || localMode === 'offline' || navigator.onLine === false ||
+    if (!isDrime || !isActive || (!displayFailed&&!recoveringCatalog) || remoteAccessDenied || visibleHd ||
+        !canRequestOriginal || navigator.onLine === false ||
         originalRequestedRef.current) return;
     originalRequestedRef.current = true;
     recordCloudActivity('galleryOriginalOnDemand');
     setLoadOriginal(true);
-  }, [isDrime, isActive, displayFailed, remoteAccessDenied, visibleHd, offlineMode, localMode, previewIdentity]);
+  }, [isDrime, isActive, displayFailed, remoteAccessDenied, visibleHd, canRequestOriginal, recoveringCatalog, previewIdentity]);
   // A neighboring preview may decode before it becomes active. Count a
   // successful local view when the user actually sees it, not when preload
   // happens silently. Count at most once per active visit.
@@ -352,7 +355,7 @@ export default function ViewerPhotoSurface({
     markZoomed(scale);
     // Fetch the original only if the user intentionally zooms beyond the
     // display-size preview. Never fetch originals just by opening/swiping.
-    if (isActive && localMode !== 'pending' && !offlineMode && scale >= 2.25 && !originalRequestedRef.current && (!isDrime || (localMode!=='offline'&&!remoteAccessDenied))) {
+    if (isActive && canRequestOriginal && scale >= 2.25 && !originalRequestedRef.current && (!isDrime || !remoteAccessDenied)) {
       originalRequestedRef.current = true;
       recordCloudActivity('galleryOriginalOnDemand');
       setLoadOriginal(true);
@@ -638,6 +641,7 @@ export default function ViewerPhotoSurface({
               recordCloudActivity('galleryLocalPreviewFallback');
               setLocalPreview({ identity: previewIdentity, url: null });
             } else {
+              if(isDrime&&previewSrc===drimeRemote.url)drimeRemote.discardDecoded?.();
               setDisplayReady(false);
               setDisplayFailed(true);
             }
@@ -645,7 +649,7 @@ export default function ViewerPhotoSurface({
         />
       )}
       {isDrime && prepareLocal && !offlineMode && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} isActive={isActive} imageRef={hdRef} onReady={schedulePaint} onVisibilityChange={setVisibleHd}/></Suspense>}
-      {isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode && (
+      {isActive && loadOriginal && canRequestOriginal && (
         <img
           ref={fullImageRef}
           className={`viewerImage viewerImageFull ${originalReady ? 'is-ready' : ''}`}
