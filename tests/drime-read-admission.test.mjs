@@ -276,3 +276,54 @@ test('direct derivative uses existing immutable edge identity and provider fallb
  const w=readFileSync('worker/index.ts','utf8');const helper=w.slice(w.indexOf('async function directDrimeDerivative'),w.indexOf('function googleStore(env: Env)'));assert.doesNotMatch(helper,/getMedia\(|getDrimeReadableMedia|ctx.storage/);assert.match(helper,/deliverDrimeEdgeThumbnail/);
  assert.equal((w.match(/const direct=await directDrimeDerivative\(request,url,mediaKey,env,ctx\)/g)||[]).length,2);
 });
+
+
+test('HD and video posters reuse the exact authenticated derivative identity without SQL or original download',async()=>{
+ const {drimeSnapshotRecord,drimeCachedSnapshotHint,drimeDerivativeDescriptor,deliverDrimeEdgeThumbnail}=await load('integrations/drime/edge-thumbnail.ts');
+ const jpeg=new Uint8Array([255,216,255,217]);
+ const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',jpeg)),x=>x.toString(16).padStart(2,'0')).join('');
+ const item={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'source',size:1000,name:'photo.jpg',mimeType:'image/jpeg',sha256Checksum:'a'.repeat(64),uploadedAt:'v1',drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:4,sha256:sha},drimeDisplayPreview:{remoteId:'3',remoteHash:'hd',size:4,sha256:sha,width:120,height:80}};
+ const hint=drimeCachedSnapshotHint(item,true),thumb=drimeCachedSnapshotHint(item);
+ const parsed=drimeSnapshotRecord(item.key,hint,true);
+ assert.deepEqual(parsed.drimeDisplayPreview,item.drimeDisplayPreview);
+ assert.equal(drimeDerivativeDescriptor(parsed,true).identity,drimeDerivativeDescriptor(item,true).identity);
+ assert.equal(drimeSnapshotRecord(item.key,thumb,true),null);
+ assert.equal(drimeSnapshotRecord(item.key,hint),null);
+ assert.equal(drimeSnapshotRecord('drime:other',hint,true),null);
+ for(const [i,val] of [[10,'thumb'],[11,'bad'],[12,1601],[13,0],[6,'1'],[7,'source']]){
+   const d=JSON.parse(decodeURIComponent(hint));d[i]=val;
+   assert.equal(drimeSnapshotRecord(item.key,encodeURIComponent(JSON.stringify(d)),true),null);
+ }
+ const cached=new Map(),waits=[];
+ const cache={match:async r=>cached.get(r.url)?.clone(),put:async(r,v)=>cached.set(r.url,v.clone())};
+ let reads=0;
+ const loader=async()=>{reads++;return new Response(jpeg,{headers:{'content-type':'image/jpeg','content-length':'4'}});};
+ const first=await deliverDrimeEdgeThumbnail(cache,'https://example.test',parsed,loader,p=>waits.push(p),true);
+ assert.equal(first.status,200);await first.arrayBuffer();await Promise.all(waits);
+ const second=await deliverDrimeEdgeThumbnail(cache,'https://example.test',item,loader,p=>waits.push(p),true);
+ assert.equal(second.headers.get('x-hn-drime-edge'),'HIT');assert.equal(reads,1);
+ const originalUrl=moduleUrl(readFileSync('src/services/original-media-url.ts','utf8'));
+ const posterSource=readFileSync('src/services/mediaPosterUrl.ts','utf8').replace("from './original-media-url'",'from '+JSON.stringify(originalUrl)).replace("from '../../integrations/drime/edge-thumbnail'",'from '+JSON.stringify(edgeUrl));
+ const {mediaPosterUrl}=await import(moduleUrl(posterSource));
+ const video={...item,mimeType:'video/mp4',name:'video.mp4'};
+ const poster=mediaPosterUrl(video,true);
+ const p=new URL(poster,'https://example.test');
+ assert.equal(p.pathname,'/api/media/drime%3A1/thumbnail');
+ assert.equal(p.searchParams.get('drimePoster'),drimeCachedSnapshotHint(video));
+ assert.deepEqual(drimeSnapshotRecord(video.key,p.searchParams.get('drimePoster')).drimeThumbnail,video.drimeThumbnail);
+ assert.equal(mediaPosterUrl(video,false),p.pathname);
+ assert.equal(mediaPosterUrl({...video,storageProvider:'google-drive'},true),p.pathname);
+ assert.equal(mediaPosterUrl({...video,trashedAt:'now'},true),p.pathname);
+ assert.equal(new URL(mediaPosterUrl({...video,drimeThumbnail:undefined},true),'https://example.test').searchParams.has('drimePoster'),false);
+ const w=readFileSync('worker/index.ts','utf8');
+ const helper=w.slice(w.indexOf('async function directDrimeDerivative'),w.indexOf('function googleStore(env: Env)'));
+ assert.match(helper,/drimeSnapshotRecord\(mediaKey,hint,display\)/);
+ assert.match(helper,/display\?env.GOOGLE_ACCOUNTS.getByName\('drime-read-admission'\).readDrimeDisplay/);
+ assert.match(helper,/url.searchParams.getAll\('drimePoster'\).length!==1/);
+ assert.match(helper,/headerHint&&headerHint!==posterHint/);
+ assert.doesNotMatch(helper,/getMedia\(|getDrimeReadableMedia|ctx.storage/);
+ assert.match(w,/const direct=await directDrimeDerivative\(request,url,mediaKey,env,ctx,true\)/);
+ const v=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
+ assert.match(v,/const poster=mediaPosterUrl\(item,navigator.onLine!==false\)/);
+ assert.match(v,/poster=\{poster\}/);assert.match(v,/src=\{poster\}/);
+});
