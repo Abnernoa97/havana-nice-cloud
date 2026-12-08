@@ -145,7 +145,7 @@ assert.match(grid,/const proof=drimeThumbnailProof\(item,authenticatedItem,local
 assert.match(grid,/useHd\?hdProof:proof, recoveringCatalog, useHd\?undefined:authenticatedItem/);
 assert.match(viewer,/recoveringCatalog && isActive && navigator.onLine !== false/);
 assert.match(queue,/headers:\{\.\.\.\(job.networkOnly\?\{'x-hn-offline-sync':'1'\}:revalidate\?\{'x-hn-drime-revalidate':'1'\}:\{\}\),\.\.\.\(job.snapshotHint\?\{'x-hn-drime-snapshot':job.snapshotHint\}:\{\}\)\}/);
-assert.match(grid,/!useHd\?item:undefined/);
+assert.match(grid,/useHd\?undefined:authenticatedItem, item\)/);
 assert.match(viewer,/recoveringCatalog, authenticatedItem, item\)/);
 assert.match(queue,/const authorized=memoryKey&&!networkOnly\?/);
 assert.match(queue,/job.networkOnly&&!isDirectSource\(job.src\)&&response.status===503/);
@@ -344,7 +344,8 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const grid=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
  assert.match(grid,/const hdProof=isDrime&&!isVideo\?drimeDisplayProof\(item,authenticatedItem,localMode\):null/);
  assert.match(grid,/if\(!useHd&&fallbackKey&&drimeRemote.httpStatus===404\)setHdFallback\(fallbackKey\)/);
- assert.match(grid,/const remoteSrc = useHd\s*\? \x60\/api\/media\/\$\{encodeURIComponent\(item.key\)\}\/display\$\{decodeRetry===fallbackKey\?'\?retry=1':''\}\x60/);
+ assert.match(grid,/const displayBase=mediaSourceUrl\(item,'display',navigator.onLine!==false\)/);
+ assert.match(grid,/const remoteSrc = useHd\s*\? \x60\$\{displayBase\}/);
  assert.match(grid,/useHd\?hdProof:proof, recoveringCatalog, useHd\?undefined:authenticatedItem/);
  assert.match(grid,/retainDecodedDrimeThumbnail\(authenticatedItem,sessionThumb.blob,generation\)/);
  const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
