@@ -75,8 +75,9 @@ test('technical notices remain visible and include plain Spanish, not guesses ab
  assert.equal(explain('Subiendo 175 de 242 · 94%'),null);
  assert.equal(explain('153 archivos subidos'),null);
  const common=read('src/components/common/CloudStatus.tsx');
- assert.match(common,/\{children\}\{explanation&&<small/);
+ assert.match(common,/\{children\}\{message&&<Suspense/);
+ assert.match(read('src/components/common/CloudExplanation.tsx'),/explanation\?<small/);
  assert.match(offline,/!offlineMode && \(!info \|\| info.startsWith\('Sesión confirmada'\)\)/);
  assert.match(offline,/variant="error" detail=\{info\}/);
- assert.match(app,/\{uploadMessage\}\s*\{explainCloudNotice\(uploadMessage\)/);
+ assert.match(app,/\{uploadMessage\}\s*<Suspense fallback=\{null\}><CloudExplanation message=\{uploadMessage\}/);
 });
