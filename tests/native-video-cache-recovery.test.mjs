@@ -64,7 +64,7 @@ assert(handler.includes('noteNativeVideoOpenedOffline(item.key, recoveryStorage)
 assert(handler.includes('readPreviouslyOpenedOfflineVideos(recoveryStorage)'));
 assert(handler.includes('url: nativeVideoContentUrl(video, noConnection, offlineOpenedKeys)'));
 assert(handler.includes('name: video.name') && handler.includes('key: video.key'),'preserve media identity');
-assert(handler.includes('posterUrl: `/api/media/${encodeURIComponent(video.key)}/thumbnail`'),'original poster');
+assert(handler.includes('posterUrl: mediaPosterUrl(video,navigator.onLine!==false)'),'same authenticated poster path, direct Drime locator when connected');
 const sources=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoSources.kt','utf8');
 assert(native.includes('NativeVideoSources.network(this, mediaCookie) { simpleCache = it }') &&
   sources.includes('File(context.cacheDir, "hn_video_cache")') &&
