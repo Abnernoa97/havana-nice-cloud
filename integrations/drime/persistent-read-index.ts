@@ -16,6 +16,7 @@ type Entry =
  | { schema:1; key:string; nonce:string; state:'visible'; record:MediaRecord }
  | { schema:1; key:string; nonce:string; state:'pending'|'hidden' };
 type Stored={etag:string;entry:Entry};
+export type DrimeSeedResult='createdVisible'|'createdHidden'|'verifiedVisible'|'verifiedHidden'|'pending'|'conflict'|'invalid';
 export type DrimeIndexedRead=
  | {state:'visible';record:MediaRecord}
  | {state:'hidden'|'unavailable';record:null};
@@ -110,6 +111,24 @@ export class DrimePersistentReadIndex {
   const projected=projectDrimeIndexRecord(record,key);
   if(!projected)return false;
   return this.replace(key,null,{schema:1,key,nonce:crypto.randomUUID(),state:'visible',record:projected});
+ }
+ /** Explicit migration of a canonical row. Create-only, including tombstones.
+  * A stale scan cannot overwrite a concurrent pending/hidden/visible entry.
+  * A mismatch is reported; no guessed winner or automatic repair. */
+ async seedCanonical(record:MediaRecord):Promise<DrimeSeedResult>{
+  const key=record?.key;
+  if(typeof key!=='string'||!KEY.test(key)||record.storageProvider!=='drime'||record.accountId!=='drime:primary')return 'invalid';
+  const hidden=Boolean(record.trashedAt||record.driveTrashed);
+  const projected=hidden?null:projectDrimeIndexRecord(record,key);
+  if(!hidden&&!projected)return 'invalid';
+  const nonce=crypto.randomUUID();
+  const next:Entry=projected?{schema:1,key,nonce,state:'visible',record:projected}:{schema:1,key,nonce,state:'hidden'};
+  if(await this.replace(key,null,next))return hidden?'createdHidden':'createdVisible';
+  const existing=(await this.load(key))?.entry;
+  if(existing?.state==='pending')return 'pending';
+  if(hidden&&existing?.state==='hidden')return 'verifiedHidden';
+  if(projected&&existing?.state==='visible'&&JSON.stringify(projected)===JSON.stringify(existing.record))return 'verifiedVisible';
+  return 'conflict';
  }
  /** Must succeed BEFORE SQL or provider mutation starts. If interrupted,
   * pending survives a process restart; other keys remain readable. */

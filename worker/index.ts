@@ -20,7 +20,7 @@ import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type Dri
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
 import { DrimeReadCatalogMemory } from '../integrations/drime/read-catalog-memory';
-import { handleIndexedDrimeRead, withDrimeIndexedMutation, type DrimeIndexEnvironment } from '../integrations/drime/persistent-read-runtime';
+import { configuredDrimeIndex, seedDrimeCanonicalPage, handleIndexedDrimeRead, withDrimeIndexedMutation, type DrimeIndexEnvironment } from '../integrations/drime/persistent-read-runtime';
 import { DISPLAY_JOURNAL_PREFIX, finishDisplay, recoverDisplayReceipt, DisplayRecoveryAdmission, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayRecoveryPort, type DisplayResult } from '../integrations/drime/display-preview';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
@@ -1308,6 +1308,22 @@ export class GoogleAccountStore extends DurableObject<Env> {
     }catch{return {selected:true,error:'drime_initialization_unconfirmed'};}
   }
 
+  /** Owner-controlled bounded backfill, OFF unless explicit shadow mode.
+   * Scan canonical rows once in pages, never list an entire library here.
+   * Includes trash and detects malformed Drime keys without touching Google.
+   * Concurrent mutations already reserve R2 fences before canonical writes. */
+  async backfillDrimeReadIndex(cursor:string|null){
+    if(this.env.DRIME_READ_INDEX_MODE!=='shadow'||this.env.DRIME_READ_INDEX_BACKFILL_ENABLED!=='1')return {status:'disabled' as const};
+    if(cursor!==null&&(!cursor.startsWith(MEDIA_PREFIX)||cursor.length>2048))return {status:'invalid_cursor' as const};
+    const index=configuredDrimeIndex(this.env);
+    if(!index)return {status:'disabled' as const};
+    const rows=await this.ctx.storage.list<MediaRecord>({prefix:MEDIA_PREFIX,limit:51,...(cursor===null?{}:{startAfter:cursor})});
+    const page=Array.from(rows.entries()).slice(0,50);
+    const result=await seedDrimeCanonicalPage(index,page,MEDIA_PREFIX);
+    const nextCursor=result.interrupted?(result.lastCursor??cursor):(rows.size>50?result.lastCursor:null);
+    return {status:result.interrupted?'interrupted' as const:'ok' as const,processed:result.processed,counts:result.counts,nextCursor};
+  }
+
   // Private account-level RPC for a bounded transfer audit; no public HTTP route.
   // Read-only: do not reconcile, release reservations, retry, or delete here.
   /** Internal-only, bounded read-only diagnostic. Cursor is a journal key,
@@ -2544,6 +2560,17 @@ export default {
       if(body?.confirm!=='cancel-stale-incomplete')return json({error:'confirmation_required'},{status:400,headers});
       try{return json(await googleStore(env).cleanupStaleDrimeUploads(),{headers});}
       catch{return json({error:'drime_cleanup_unconfirmed'},{status:503,headers});}
+    }
+
+    // Explicit same-origin owner maintenance. Never invoked by app startup.
+    if(url.pathname==='/api/storage/drime/read-index/backfill'&&request.method==='POST'){
+      const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
+      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
+      if(env.DRIME_READ_INDEX_MODE!=='shadow'||env.DRIME_READ_INDEX_BACKFILL_ENABLED!=='1')return json({error:'drime_read_index_backfill_disabled'},{status:403,headers});
+      const body=await request.json().catch(()=>null) as {confirm?:string;cursor?:unknown}|null;
+      if(body?.confirm!=='seed-index-page-v1'||!(body.cursor===undefined||body.cursor===null||typeof body.cursor==='string'&&body.cursor.length<=2048))return json({error:'invalid_index_backfill_request'},{status:400,headers});
+      try{return json(await googleStore(env).backfillDrimeReadIndex(typeof body.cursor==='string'?body.cursor:null),{headers});}
+      catch{return json({error:'drime_read_index_backfill_unavailable'},{status:503,headers});}
     }
 
     // Authenticated above. Drime owns the diagnostic response and privacy projection.

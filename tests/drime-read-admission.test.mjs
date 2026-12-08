@@ -234,3 +234,35 @@ test('gated Drime runtime routes only authenticated-owner Drime keys and fences 
   assert.match(worker.slice(start,next===-1?undefined:next),/this\.withDrimeIndexMutation/,name);
  }
 });
+
+test('bounded canonical backfill is create-only, counts hidden and malformed rows, and never overwrites a concurrent fence',async()=>{
+ const indexUrl='data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync('integrations/drime/persistent-read-index.ts','utf8'),{mode:'transform'})).toString('base64');
+ const runtime=stripTypeScriptTypes(readFileSync('integrations/drime/persistent-read-runtime.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(indexUrl)),{mode:'transform'});
+ const {seedDrimeCanonicalPage}=await import('data:text/javascript;base64,'+Buffer.from(runtime).toString('base64'));
+ const {DrimePersistentReadIndex}=await import(indexUrl);
+ const entries=new Map();let serial=0,fail=false;
+ const bucket={
+  get:async key=>{const v=entries.get(key);return v?{httpEtag:v.etag,size:Buffer.byteLength(v.body),text:async()=>v.body}:null;},
+  put:async(key,body,opts)=>{if(fail)throw Error('storage unavailable');const v=entries.get(key);if(opts.onlyIf.get('if-match')&&opts.onlyIf.get('if-match')!==v?.etag)return null;if(opts.onlyIf.get('if-none-match')==='*'&&v)return null;const etag='"'+(++serial)+'"';entries.set(key,{etag,body});return {httpEtag:etag};}
+ };
+ const mk=(n,patch={})=>({key:'drime:00000000-0000-4000-8000-'+String(n).padStart(12,'0'),storageProvider:'drime',accountId:'drime:primary',accountEmail:'',remoteId:String(n),remoteHash:'file'+n,size:4,mimeType:'image/jpeg',name:'photo.jpg',eventName:'event',folderKey:null,uploadedAt:'2026-12-07T00:00:00Z',trashedAt:null,driveTrashed:false,...patch});
+ const visible=mk(1),hidden=mk(2,{trashedAt:'today'}),pending=mk(3),malformed=mk(4,{key:'legacy'}),google={key:'google:1',accountId:'google:1'};
+ const index=new DrimePersistentReadIndex(bucket);assert.ok(await index.begin(pending.key));
+ const rows=[visible,hidden,pending,malformed,google].map(r=>['media:'+r.key,r]);
+ const first=await seedDrimeCanonicalPage(index,rows,'media:');
+ assert.deepEqual(first.counts,{createdVisible:1,createdHidden:1,verifiedVisible:0,verifiedHidden:0,pending:1,conflict:0,invalid:1,other:1});
+ assert.equal(first.processed,5);assert.equal(first.interrupted,false);
+ assert.equal((await index.read(hidden.key)).state,'hidden');
+ const second=await seedDrimeCanonicalPage(index,rows,'media:');assert.equal(second.counts.verifiedVisible,1);assert.equal(second.counts.verifiedHidden,1);assert.equal(second.counts.pending,1);
+ const stale=await seedDrimeCanonicalPage(index,[['media:'+hidden.key,{...hidden,trashedAt:null}]],'media:');
+ assert.equal(stale.counts.conflict,1);assert.equal((await index.read(hidden.key)).state,'hidden');
+ fail=true;
+ const stopped=await seedDrimeCanonicalPage(index,[['media:'+google.key,google],['media:'+visible.key,visible]],'media:');assert.equal(stopped.processed,1);assert.equal(stopped.interrupted,true);assert.equal(stopped.lastCursor,'media:'+google.key);
+ await assert.rejects(()=>seedDrimeCanonicalPage(index,Array(51).fill(rows[0]),'media:'),/page_too_large/);
+ const worker=readFileSync('worker/index.ts','utf8');const method=worker.slice(worker.indexOf('  async backfillDrimeReadIndex('),worker.indexOf('  // Private account-level RPC for a bounded transfer audit'));
+ assert.match(method,/limit:51/);assert.match(method,/startAfter:cursor/);assert.match(method,/DRIME_READ_INDEX_BACKFILL_ENABLED/);
+ assert.ok(worker.indexOf('if (!authenticated) {')<worker.indexOf("url.pathname==='/api/storage/drime/read-index/backfill'"));
+ const config=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
+ assert.deepEqual(config.r2_buckets,[{binding:'DRIME_READ_INDEX',bucket_name:'havana-cloud-drime-read-index'}]);
+ assert.equal(config.vars.DRIME_READ_INDEX_MODE,undefined);assert.equal(config.vars.DRIME_READ_INDEX_READY,undefined);assert.equal(config.vars.DRIME_READ_INDEX_BACKFILL_ENABLED,undefined);
+});

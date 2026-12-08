@@ -9,6 +9,7 @@
     "required": ["GOOGLE_CLIENT_SECRET"]
   },
   "services": [{ "binding": "DRIME_STORAGE", "service": "havana-drime" }],
+  "r2_buckets": [{ "binding": "DRIME_READ_INDEX", "bucket_name": "havana-cloud-drime-read-index" }],
   "durable_objects": {
     "bindings": [
       {

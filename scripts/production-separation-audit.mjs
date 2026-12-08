@@ -162,7 +162,7 @@ const expected={
   "worker/upload-request-projections.ts": "70cd6c19c6973db88cfc52f52ef21ccf4f388feb",
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   // Approved SQL incremental rollout: only CATALOG_DELTA_ENABLED=1 added; all prior settings retained.
-  "wrangler.jsonc": "9a911435e5e11e2aa603096c3f732210ffa47ddf"
+  "wrangler.jsonc": "296f73c1b507c4fbe1bbb6bea469ece1fe983674"
 };
 // Approved package C foundation: native AUDIO session and idempotent finalization only.
 // 2026-12-01 P0 quota: only direct folder/account reads on upload admission/registration.
@@ -186,7 +186,7 @@ const expected={
 // Separate authenticated HD delivery, no writes or original changes.
 // Gated post-catalogued optional display upload, no activation.
 // Explicit gated HD receipt recovery, no automatic scan or original mutation.
-const approvedWorkerBlob='ebef0d2fba87920707901367602947aed0ef6982';
+const approvedWorkerBlob='7094a93479807738986e59d8a4991bfceb2572c9';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

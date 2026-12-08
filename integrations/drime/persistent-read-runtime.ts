@@ -6,6 +6,7 @@ export interface DrimeIndexEnvironment {
  DRIME_READ_INDEX?: PrivateIndexBucket;
  // Explicit deployment gate; only after a certified complete backfill.
  DRIME_READ_INDEX_READY?: string;
+ DRIME_READ_INDEX_BACKFILL_ENABLED?: string;
 }
 export function configuredDrimeIndex(env:DrimeIndexEnvironment):DrimePersistentReadIndex|null {
  if(env.DRIME_READ_INDEX_MODE!=='shadow'&&env.DRIME_READ_INDEX_MODE!=='active')return null;
@@ -45,6 +46,24 @@ export async function withDrimeIndexedMutation<T>(
   }catch{report();}
  }
  return result;
+}
+
+/** A page covers at most 50 canonical records, including hidden rows and
+ * anomalous provider/key combinations. Never used by startup or ordinary UI. */
+export async function seedDrimeCanonicalPage(index:DrimePersistentReadIndex,rows:readonly [string,MediaRecord][],prefix:string){
+ if(rows.length>50)throw Error('drime_index_page_too_large');
+ const counts={createdVisible:0,createdHidden:0,verifiedVisible:0,verifiedHidden:0,pending:0,conflict:0,invalid:0,other:0};
+ let processed=0,interrupted=false,lastCursor:string|null=null;
+ for(const [storageKey,record] of rows){
+  const drime=storageKey.startsWith(prefix+'drime:')||record?.storageProvider==='drime'||record?.accountId?.startsWith('drime:');
+  try{
+   if(!drime)counts.other++;
+   else if(!record||storageKey!==prefix+record.key)counts.invalid++;
+   else counts[await index.seedCanonical(record)]++;
+  }catch{interrupted=true;break;}
+  processed++;lastCursor=storageKey;
+ }
+ return {counts,processed,interrupted,lastCursor};
 }
 
 interface DrimeIndexedDelivery {
