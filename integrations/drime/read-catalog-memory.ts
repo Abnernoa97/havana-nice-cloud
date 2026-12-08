@@ -8,13 +8,25 @@ export class DrimeReadCatalogMemory {
  private rows=new Map<string,{record:MediaRecord;until:number}>();
  private epoch=0;
  private mutations=0;
+ private readonly scopedMutations=new Map<string,number>();
  private generation=-1;
  private quotaUntil=0;
  constructor(private readonly max=4096,private readonly ttl=2*60*60_000){}
  get stamp(){return this.epoch;}
- begin(){
-  this.epoch++;this.mutations++;this.rows.clear();
-  return ()=>{this.epoch++;this.mutations--;this.rows.clear();};
+ begin(key?:string){
+  this.epoch++;
+  if(key){
+   this.rows.delete(key);this.scopedMutations.set(key,(this.scopedMutations.get(key)??0)+1);
+  }else{this.mutations++;this.rows.clear();}
+  let ended=false;
+  return ()=>{
+   if(ended)return;ended=true;this.epoch++;
+   if(key){
+    const remaining=(this.scopedMutations.get(key)??1)-1;
+    if(remaining)this.scopedMutations.set(key,remaining);else this.scopedMutations.delete(key);
+    this.rows.delete(key);
+   }else{this.mutations--;this.rows.clear();}
+  };
  }
  private sync(generation:number){
   if(this.generation!==generation){this.generation=generation;this.rows.clear();}
@@ -33,7 +45,7 @@ export class DrimeReadCatalogMemory {
  }
  seed(records:readonly MediaRecord[],generation:number,stamp:number,stable:()=>boolean,now=Date.now()){
   this.sync(generation);
-  if(this.mutations||stamp!==this.epoch||!stable())return;
+  if(this.mutations||this.scopedMutations.size||stamp!==this.epoch||!stable())return;
   this.rows.clear();
   for(const record of records)this.remember(record,now);
   this.quotaUntil=0;
@@ -42,7 +54,7 @@ export class DrimeReadCatalogMemory {
    quotaFailure:(error:unknown)=>boolean,now=Date.now()):Promise<{record:MediaRecord|null;unavailable:boolean}>{
   this.sync(generation);
   const stamp=this.epoch;
-  const current=()=>!this.mutations&&stamp===this.epoch&&generation===this.generation&&stable();
+  const current=()=>!this.mutations&&!this.scopedMutations.has(key)&&stamp===this.epoch&&generation===this.generation&&stable();
   const unavailable={record:null,unavailable:true};
   if(!current())return unavailable;
   const fallback=()=>{
