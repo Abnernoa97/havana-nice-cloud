@@ -123,17 +123,18 @@ test('Worker retains Google network calls, durable upload sessions and catalog o
 // Exercise the actual candidate Durable Object methods against a counted
 // transactional storage fixture, not a reimplementation of the algorithm.
 const catalogSource=read('worker/catalog-views.ts');
-const {validMediaProviderIdentity, projectMediaRegistrationWrites, projectTrashedMediaRecord, projectProviderRemoteIndexKey}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(catalogSource,{mode:'strip'})).toString('base64'));
+const {validMediaProviderIdentity, isGoogleCatalogWriterIdentity, projectMediaRegistrationWrites, projectTrashedMediaRecord, projectProviderRemoteIndexKey}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(catalogSource,{mode:'strip'})).toString('base64'));
 const workerSource=read('worker/index.ts');
 const first=workerSource.indexOf('  async reserveFreshNativeGoogleIdentity(');
 const last=workerSource.indexOf('  /** A late native upload',first);
 assert.ok(first>0&&last>first);
 const methods=stripTypeScriptTypes('class Candidate {\n'+workerSource.slice(first,last)+'\n}',{mode:'strip'});
-const Candidate=new Function('NATIVE_FRESH_PREFIX','NATIVE_FRESH_TTL_MS','MEDIA_PREFIX','FOLDER_PREFIX','CATALOG_REVISION_KEY','remoteMediaIndexKey','validMediaProviderIdentity','projectMediaRegistrationWrites','projectTrashedMediaRecord',methods+'\nreturn Candidate;')('native-fresh-google:',604800000,'media:','folder:','meta:catalog-revision',(a,r)=>projectProviderRemoteIndexKey(a,r,'remote-media:'),validMediaProviderIdentity,projectMediaRegistrationWrites,projectTrashedMediaRecord);
+const Candidate=new Function('NATIVE_FRESH_PREFIX','NATIVE_FRESH_TTL_MS','MEDIA_PREFIX','FOLDER_PREFIX','CATALOG_REVISION_KEY','remoteMediaIndexKey','validMediaProviderIdentity','isGoogleCatalogWriterIdentity','projectMediaRegistrationWrites','projectTrashedMediaRecord',methods+'\nreturn Candidate;')('native-fresh-google:',604800000,'media:','folder:','meta:catalog-revision',(a,r)=>projectProviderRemoteIndexKey(a,r,'remote-media:'),validMediaProviderIdentity,isGoogleCatalogWriterIdentity,projectMediaRegistrationWrites,projectTrashedMediaRecord);
 function fixture(count){
  const data=new Map(Array.from({length:count},(_,i)=>['media:historical-'+i,{key:'historical-'+i,accountId:'acct',remoteId:'old-'+i}]));
  const cost={get:0,put:0,del:0,list:0,notify:0};
  const store=new Candidate();
+ store.env={DRIME_READ_INDEX_MODE:'off'};
  const tx={
   get:async key=>{cost.get++;return data.get(key);},
   put:async(key,value)=>{if(typeof key==='string'){cost.put++;data.set(key,value);}else{for(const [k,v] of Object.entries(key)){cost.put++;data.set(k,v);}}},
@@ -243,4 +244,11 @@ test('native admission checks live quota only near capacity, moves to a verified
  assert.equal(full.res.status,413);assert.deepEqual(full.sessions,[]);assert.equal(full.observations.length,1);
  const unknown=await simulate([account('a',10000)],{a:{limit:'10000'}});
  assert.equal(unknown.res.status,503);assert.deepEqual(unknown.sessions,[]);
+});
+
+test('fresh native Google registration rejects a Drime key before any storage work in shadow',async()=>{
+ const {store,cost}=fixture(1000);store.env.DRIME_READ_INDEX_MODE='shadow';
+ const item={...media(1),key:'drime:00000000-0000-4000-8000-000000000001'};
+ assert.equal((await store.registerFreshNativeGoogleMedia(item,verified(1))).kind,'legacy');
+ assert.deepEqual(cost,{get:0,put:0,del:0,list:0,notify:0});
 });

@@ -150,7 +150,7 @@ const expected={
   "worker/account-quota.ts": "9fa72a40a4f36539077d0b9772820623be500013",
   "worker/account-views.ts": "dc2174cec0f5f038a6246b54e8bca442b2bceef7",
   "worker/bootstrap-catalog.ts": "dc848147967ea5f031279831c0997efab0e31a62",
-  "worker/catalog-views.ts": "fe52280296eed48177a2f66462b665ce180de7d6",
+  "worker/catalog-views.ts": "2cf0b384bf0002780ebd2d227dc8b7002d7f3514",
   "worker/cloudflare-usage.ts": "e0a1405a4f010847fcf927e5b07a3286e33e87bf",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/drive-sync-projections.ts": "341e6811438b5b0cf062762038c064e83e3cd122",

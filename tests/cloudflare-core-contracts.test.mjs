@@ -158,7 +158,8 @@ test('Drive sync preserves manually organized folders, photos and authoritative 
   ]) {
     const location = backend.indexOf('async ' + mutation + '(');
     assert(location > 0, 'missing mutation ' + mutation);
-    assert(backend.slice(location, location + 350).includes('this.driveRunCache.clear()'),
+    const nextMethod = backend.indexOf('\n  async ', location + 1);
+    assert(backend.slice(location, nextMethod < 0 ? undefined : nextMethod).includes('this.driveRunCache.clear()'),
       'mutation must invalidate the cached catalog: ' + mutation);
   }
 });
