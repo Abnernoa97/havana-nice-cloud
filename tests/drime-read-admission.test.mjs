@@ -261,7 +261,7 @@ test('bounded canonical backfill is create-only, counts hidden and malformed row
  const stopped=await seedDrimeCanonicalPage(index,[['media:'+google.key,google],['media:'+visible.key,visible]],'media:');assert.equal(stopped.processed,1);assert.equal(stopped.interrupted,true);assert.equal(stopped.lastCursor,'media:'+google.key);
  await assert.rejects(()=>seedDrimeCanonicalPage(index,Array(51).fill(rows[0]),'media:'),/page_too_large/);
  const worker=readFileSync('worker/index.ts','utf8');const method=worker.slice(worker.indexOf('  async backfillDrimeReadIndex('),worker.indexOf('  // Private account-level RPC for a bounded transfer audit'));
- assert.match(method,/limit:51/);assert.match(method,/startAfter:cursor/);assert.match(method,/DRIME_READ_INDEX_BACKFILL_ENABLED/);
+ assert.match(method,/limit:DRIME_BACKFILL_MAX_ROWS\+1/);assert.match(readFileSync('integrations/drime/persistent-backfill-policy.ts','utf8'),/DRIME_BACKFILL_MAX_ROWS=50/);assert.match(method,/startAfter:cursor/);assert.match(method,/DRIME_READ_INDEX_BACKFILL_ENABLED/);
  assert.ok(worker.indexOf('if (!authenticated) {')<worker.indexOf("url.pathname==='/api/storage/drime/read-index/backfill'"));
  const config=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
  assert.deepEqual(config.r2_buckets,[{binding:'DRIME_READ_INDEX',bucket_name:'havana-cloud-drime-read-index'}]);
