@@ -7,9 +7,10 @@ export default function OfflineConnectionBanner({
   offlineMode: boolean;
   info: string;
 }) {
-  if (!offlineMode) return null;
+  if (!offlineMode && !info) return null;
+  if (!offlineMode) return <CloudStatus variant="error" detail={info}>{info}</CloudStatus>;
   return (
-    <CloudStatus variant="success">
+    <CloudStatus variant="success" detail={info}>
       Biblioteca local · mostrando fotos guardadas mientras se recupera el acceso a HAVANA CLOUD
       {info && (
         <small style={{display:'block', marginTop:6}} role="status">Conexión privada: {info}</small>
