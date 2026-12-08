@@ -1237,16 +1237,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
     } finally {endReadMutation();}
   }
 
-  async beginDrimeUpload(spec:DrimeUploadSpec):Promise<{selected:boolean;journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
+  // Read-only remote reconciliation; never resubmit registration or bytes.
+  private async recoverDrimeRegistration(key:string,previous:DrimeUploadJournal):Promise<DrimeUploadJournal>{
     const service=this.env.DRIME_STORAGE;
-    if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {selected:false};
-    if(!validDrimeSpec(spec))return {selected:false,error:'invalid_drime_upload'};
-    const key=DRIME_UPLOAD_PREFIX+spec.id;
-    const previous=await this.ctx.storage.get<DrimeUploadJournal>(key);
-    if(previous){
-      if(!sameDrimeSpec(previous.spec,spec))return {selected:true,error:'drime_upload_identity_mismatch'};
-      // Android and PWA already resume using this same durable ID. Permit
-      // at most two read-only receipt probes after the original call is old.
+    if(!service)return previous;
+    // Same durable journal and shared budget for both resume and explicit finish.
       if(previous.stage==='registering'&&previous.session&&service.findRegisteredMultipart&&
         Date.now()-previous.updatedAt>=300000&&(previous.registrationRecovery?.attempts??0)<2&&
         Date.now()-(previous.registrationRecovery?.lastAt??0)>=900000){
@@ -1271,14 +1266,26 @@ export class GoogleAccountStore extends DurableObject<Env> {
                 const next:DrimeUploadJournal={...current,stage:'verified',remote:found,updatedAt:Date.now()};
                 await tx.put(key,next);return next;
               });
-              if(recovered)return {selected:true,journal:publicDrimeJournal(recovered)};
+              if(recovered)return recovered;
             }
           }catch{/* Ambiguous remote evidence remains protected. */}
         }
         const latest=await this.ctx.storage.get<DrimeUploadJournal>(key);
-        if(latest&&sameDrimeSpec(latest.spec,spec))return {selected:true,journal:publicDrimeJournal(latest)};
+        if(latest&&sameDrimeSpec(latest.spec,previous.spec))return latest;
       }
-      return {selected:true,journal:publicDrimeJournal(previous)};
+    return previous;
+  }
+
+  async beginDrimeUpload(spec:DrimeUploadSpec):Promise<{selected:boolean;journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
+    const service=this.env.DRIME_STORAGE;
+    if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {selected:false};
+    if(!validDrimeSpec(spec))return {selected:false,error:'invalid_drime_upload'};
+    const key=DRIME_UPLOAD_PREFIX+spec.id;
+    const previous=await this.ctx.storage.get<DrimeUploadJournal>(key);
+    if(previous){
+      if(!sameDrimeSpec(previous.spec,spec))return {selected:true,error:'drime_upload_identity_mismatch'};
+      const resumed=await this.recoverDrimeRegistration(key,previous);
+      return {selected:true,journal:publicDrimeJournal(resumed)};
     }
     const quota=await service.getQuota().catch(()=>null) as {connected?:boolean;usedBytes?:number;totalBytes?:number;availableBytes?:number}|null;
     if(!quota?.connected||typeof quota.usedBytes!=='number'||typeof quota.totalBytes!=='number'||typeof quota.availableBytes!=='number'||
@@ -1401,6 +1408,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if(!j)return {error:'drime_upload_not_found'};
     if(j.stage==='catalogued')return {journal:publicDrimeJournal(j)};
     try{
+      if(j.stage==='registering')j=await this.recoverDrimeRegistration(key,j);
       if(j.stage==='parts'&&j.session){
         const parts=confirmedDrimeParts(j)??await service.getParts(j.session);
         const claimed=await this.ctx.storage.transaction(async tx=>{
