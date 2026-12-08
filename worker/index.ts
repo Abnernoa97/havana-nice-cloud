@@ -35,7 +35,7 @@ import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from '
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
-import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity, classifyGoogleRemoteIndex, classifyNewGoogleImportIndex, planGoogleIndexBackfill, type GoogleIndexBackfillCandidate } from './catalog-views';
+import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, isGoogleCatalogWriterIdentity, validMediaProviderIdentity, classifyGoogleRemoteIndex, classifyNewGoogleImportIndex, planGoogleIndexBackfill, type GoogleIndexBackfillCandidate } from './catalog-views';
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
@@ -561,6 +561,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async registerMedia(record: MediaRecord): Promise<void> {
+    if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
     return await this.withDrimeIndexMutation<void>([record.key],async()=>{
     if (!validMediaProviderIdentity(record)) throw new Error('invalid_media_provider_identity');
     this.driveRunCache.clear();
@@ -755,6 +756,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async registerMediaIdempotent(record: MediaRecord): Promise<MediaRecord> {
+    if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
     if (!validMediaProviderIdentity(record)) throw new Error('invalid_media_provider_identity');
     const existing = await this.getMediaByRemoteId(record.accountId, record.remoteId);
     if (!existing) {
@@ -793,7 +795,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
    * verified provider metadata must wait rather than invent a successful upload.
    */
   async registerFreshNativeGoogleMedia(record: MediaRecord, confirmed: { id?: string; size?: string; trashed?: boolean } | null) {
-    if (!validMediaProviderIdentity(record) || record.accountId.startsWith('drime:')) return { kind: 'legacy' as const };
+    if (!validMediaProviderIdentity(record) || record.accountId.startsWith('drime:')||((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))) return { kind: 'legacy' as const };
     const indexKey = remoteMediaIndexKey(record.accountId, record.remoteId);
     const receiptKey = NATIVE_FRESH_PREFIX + indexKey;
     const transition = await this.ctx.storage.transaction(async tx => {
@@ -835,6 +837,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   /** A late native upload must not recreate a deleted album or disappear from the catalog. */
   async registerNativeMediaRecoverable(record: MediaRecord): Promise<MediaRecord> {
+    if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
     if (record.folderKey && !await this.ctx.storage.get<FolderRecord>(FOLDER_PREFIX + record.folderKey)) {
       const existing = await this.getMediaByRemoteId(record.accountId, record.remoteId);
       if (existing) return existing; // Preserve a prior move, trash or restoration.
@@ -1681,6 +1684,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async updateMedia(record: MediaRecord): Promise<void> {
+    if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
       return await this.withDrimeIndexMutation<void>([record.key],async()=>{
@@ -1702,6 +1706,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const record = await this.ctx.storage.get<MediaRecord>(storageKey);
 
       if (record) {
+        if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
         const keys = projectMediaIndexedDeleteKeys(
           storageKey, remoteMediaIndexKey(record.accountId, record.remoteId),
         );
@@ -1826,6 +1831,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         for (const value of mediaEntries.values()) {
           const record = value as MediaRecord;
           if (record.accountId === account.id && record.remoteId) {
+            if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
             mediaByRemoteId.set(record.remoteId, record);
           }
         }
@@ -2025,6 +2031,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
           continue;
         }
         if (shouldRemoveStaleDriveMedia(record, accountId, runId)) {
+          if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
           await this.ctx.storage.delete(storageKey);
           removedMedia += 1;
         }

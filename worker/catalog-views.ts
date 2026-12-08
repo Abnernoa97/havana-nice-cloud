@@ -200,6 +200,13 @@ export function projectProviderRemoteIndexKey(accountId: string, remoteId: strin
     ? 'drime-remote-media:' + encodeURIComponent(accountId) + ':' + encodeURIComponent(remoteId)
     : legacyPrefix + accountId + ':' + remoteId;
 }
+/** Google-only catalog writers must not accept Drime metadata or its key
+ * namespace, including inconsistent historical/provider identities. */
+export function isGoogleCatalogWriterIdentity(record:{key:string;accountId:string;storageProvider?:string}):boolean {
+  return typeof record.key==='string'&&!record.key.startsWith('drime:')&&
+    typeof record.accountId==='string'&&!record.accountId.startsWith('drime:')&&
+    (record.storageProvider===undefined||record.storageProvider==='google-drive');
+}
 export function validMediaProviderIdentity(record: {accountId: string; remoteId: string; storageProvider?: string; remoteHash?: string}): boolean {
   if (record.storageProvider === 'drime') {
     return isDrimeCatalogAccount(record.accountId) && /^[1-9][0-9]*$/.test(record.remoteId) &&

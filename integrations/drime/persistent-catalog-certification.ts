@@ -56,7 +56,11 @@ export class DrimeCatalogCertificationOwner{
     if(result.status==='page')return {status:'audit_page' as const,phase:result.phase,counts:result.counts};
     if(result.status!=='verified'||result.revision!==s.revision)return stop(result.status==='blocked'?result.reason:'audit_incomplete');
     s.visible=result.counts.visible;
-    const staged=await this.stage.start(ports.snapshot,ports.generation,async(r,g)=>r===s.revision&&g===s.generation&&await current());
+    const staged=await this.stage.start(async()=>{
+     const snapshot=await ports.snapshot();
+     if(!snapshot||snapshot.revision!==s.revision||!await this.audit.verifySnapshot(s.revision,s.epoch,snapshot.items))return null;
+     return snapshot;
+    },ports.generation,async(r,g)=>r===s.revision&&g===s.generation&&await current());
     if(staged.status!=='started'||staged.media!==s.visible||!await current())return stop('snapshot_coverage_mismatch');
     s.phase='stage';s.inner=staged.token;
     return {status:'stage_started' as const,pages:staged.pages,media:staged.media,folders:staged.folders};

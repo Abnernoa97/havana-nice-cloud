@@ -750,10 +750,32 @@ test('D16 shadow certification owns audit and stage, rejects drift and mismatche
  const mismatch=await owner.start(bucket,ports);items=[];
  assert.equal((await owner.step(bucket,mismatch.token,ports)).status,'audit_page');
  assert.equal((await owner.step(bucket,mismatch.token,ports)).reason,'snapshot_coverage_mismatch');
+ items=[{...row,name:'same count, wrong content'}];const altered=await owner.start(bucket,ports);
+ assert.equal((await owner.step(bucket,altered.token,ports)).status,'audit_page');
+ assert.equal((await owner.step(bucket,altered.token,ports)).reason,'snapshot_coverage_mismatch');
+ items=[{...row,key:'drime:'+rev(2)}];const substituted=await owner.start(bucket,ports);
+ assert.equal((await owner.step(bucket,substituted.token,ports)).status,'audit_page');
+ assert.equal((await owner.step(bucket,substituted.token,ports)).reason,'snapshot_coverage_mismatch');
  items=[row];const race=await owner.start(bucket,ports);
  assert.equal((await owner.step(bucket,race.token,ports)).status,'audit_page');
  const token=await head.begin();assert.ok(await head.finish(token));
  assert.equal((await owner.step(bucket,race.token,ports)).reason,'revision_changed');assert.equal(await head.read(),null);
  const worker=readFileSync('worker/index.ts','utf8');assert.match(worker,/DRIME_CATALOG_CERTIFY_ENABLED!=='1'/);
  assert.match(worker,/e\.DRIME_READ_INDEX_BACKFILL_ENABLED==='1'\|\|e\.DRIME_CATALOG_RECOVERY_ENABLED==='1'/);
+});
+
+test('D16 Google writer boundary rejects Drime namespace and inconsistent provider identity',async()=>{
+ const source=readFileSync('worker/catalog-views.ts','utf8');
+ const start=source.indexOf('export function isGoogleCatalogWriterIdentity('),end=source.indexOf('export function validMediaProviderIdentity(',start);
+ assert.ok(start>=0&&end>start);
+ const url='data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source.slice(start,end),{mode:'transform'})).toString('base64');
+ const {isGoogleCatalogWriterIdentity}=await import(url);
+ assert.equal(isGoogleCatalogWriterIdentity({key:'uuid',accountId:'google'}),true);
+ assert.equal(isGoogleCatalogWriterIdentity({key:'uuid',accountId:'google',storageProvider:'google-drive'}),true);
+ for(const row of [{key:'drime:1',accountId:'google'},{key:'uuid',accountId:'drime:primary'},{key:'uuid',accountId:'google',storageProvider:'drime'}])assert.equal(isGoogleCatalogWriterIdentity(row),false);
+ const w=readFileSync('worker/index.ts','utf8');
+ for(const name of ['registerMedia','registerMediaIdempotent','registerNativeMediaRecoverable','updateMedia']){
+  const at=w.indexOf('  async '+name+'(record: MediaRecord)');assert.ok(at>=0);
+  assert.match(w.slice(at,at+430),/!isGoogleCatalogWriterIdentity\(record\)/);
+ }
 });
