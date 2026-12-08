@@ -2,6 +2,7 @@ import {useLayoutEffect,useState,type RefObject} from 'react';
 import {useDrimeRemoteImage,useDrimeSessionImage} from '../../hooks/useDrimeRemoteImage';
 import {mediaSourceUrl} from '../../services/original-media-url';
 import {drimeDisplayProof} from '../../services/drime-display-proof';
+import {drimeCachedSnapshotHint} from '../../../integrations/drime/edge-thumbnail';
 import type {MediaRecord,LocalThumbnailPermission} from '../../services/media-types';
 
 /** Optional screen layer. Existing preview remains below, original above.
@@ -14,20 +15,24 @@ export default function DrimeDisplayLayer({item,live,mode,isActive,imageRef,onRe
  const src=mediaSourceUrl(item,'display',navigator.onLine!==false);
  const [decoded,setDecoded]=useState<string|null>(null);
  const [retainedKey,setRetainedKey]=useState('');
- const proofKey=proof?.key||'';
+ // During SQL recovery, the snapshot is only a locator. Its HD is read
+ // online through the authenticated provider route, never borrowed from memory.
+ const recoveryHint=mode==='offline'&&src.includes('?drimeId=')?drimeCachedSnapshotHint(item,true):'';
+ const proofKey=proof?.key||recoveryHint;
+ const canRead=!!proof||!!recoveryHint;
  const {url:sessionUrl,discard:discardSession}=useDrimeSessionImage(proof,!!proof);
  // Inactive slides can borrow a local HD or retain an already decoded URL.
  // A warm-cache observation can never trigger a cold request after eviction.
- const image=useDrimeRemoteImage(src,!!proof&&!sessionUrl&&(isActive||retainedKey===proofKey),isActive?2:1,proofKey,1024*1024,proof,false,undefined,proof?item:undefined);
+ const image=useDrimeRemoteImage(src,canRead&&!sessionUrl&&(isActive||!!proof&&retainedKey===proofKey),isActive?2:1,proofKey,1024*1024,proof,!!recoveryHint,undefined,canRead?item:undefined);
  const imageUrl=sessionUrl||image.url;
- const visible=Boolean(proof&&imageUrl&&decoded===imageUrl);
+ const visible=Boolean(canRead&&imageUrl&&decoded===imageUrl);
  // This lazy layer owns its proof and decoded URL. Reset before paint on
  // proof loss, URL replacement or unmount; parent never imports the proof.
  useLayoutEffect(()=>{
   onVisibilityChange(visible);
   return()=>onVisibilityChange(false);
- },[visible,proof?.key,imageUrl,onVisibilityChange]);
- if(!imageUrl||!proof)return null;
+ },[visible,proofKey,imageUrl,onVisibilityChange]);
+ if(!imageUrl||!canRead)return null;
  return <img ref={imageRef} className={'viewerImage viewerImageDisplay'+(decoded===imageUrl?' is-ready':'')} data-drime-display="true" src={imageUrl} alt="" aria-hidden="true" decoding="async" draggable={false} onError={()=>{setDecoded(null);setRetainedKey('');if(sessionUrl)discardSession();else image.discardDecoded?.();}} onLoad={event=>{
   const node=event.currentTarget,source=node.currentSrc;
   void (async()=>{try{await node.decode();}catch{return;}if(node.isConnected&&node.currentSrc===source&&node.complete&&node.naturalWidth){setDecoded(node.getAttribute('src'));setRetainedKey(proofKey);onReady();}})();
