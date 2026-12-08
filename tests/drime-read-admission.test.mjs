@@ -561,3 +561,41 @@ test('D16 shared folders are fenced by the same head and only confirmed changes 
   assert.match(method,/withSharedFolderCatalogMutation\(async touch=>/);assert.match(method,/touch\(/);
  }
 });
+
+test('D16 explicit shadow recovery excludes active mutations and reconciles only pending canonical keys without restoring old head',async()=>{
+ const url=code=>'data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(code,{mode:'transform'})).toString('base64');
+ const idx=url(readFileSync('integrations/drime/persistent-read-index.ts','utf8'));
+ const headUrl=url(readFileSync('integrations/drime/persistent-catalog-head.ts','utf8'));
+ const code=readFileSync('integrations/drime/persistent-catalog-recovery.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(idx)).replace("'./persistent-catalog-head'",JSON.stringify(headUrl));
+ const {DrimeCatalogRecoveryOwner}=await import(url(code));
+ const {DrimePersistentReadIndex}=await import(idx);
+ const {DrimeCatalogHead}=await import(headUrl);
+ const entries=new Map();let serial=0,reads=0;
+ const bucket={get:async k=>{const v=entries.get(k);return v?{httpEtag:v.etag,size:Buffer.byteLength(v.body),text:async()=>v.body}:null;},put:async(k,body,o)=>{const v=entries.get(k);if(o.onlyIf.get('if-match')&&o.onlyIf.get('if-match')!==v?.etag)return null;if(o.onlyIf.get('if-none-match')==='*'&&v)return null;entries.set(k,{body,etag:'"'+(++serial)+'"'});return {};}};
+ const rev=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const mk=n=>({key:'drime:'+rev(n),storageProvider:'drime',accountId:'drime:primary',accountEmail:'',remoteId:String(n),remoteHash:'file'+n,size:4,mimeType:'image/jpeg',name:'photo.jpg',eventName:'event',folderKey:null,uploadedAt:'2026-12-07'});
+ const a=mk(1),b=mk(2),c=mk(3),d=mk(4);
+ const index=new DrimePersistentReadIndex(bucket),head=new DrimeCatalogHead(bucket);
+ for(const x of [a,b,c])assert.ok(await index.begin(x.key));
+ assert.ok(await index.seedMissing(d));
+ const old={revision:rev(10),sha256:'a'.repeat(64)};
+ assert.ok(await head.publish(await head.capture(),old));assert.ok(await head.begin());
+ const owner=new DrimeCatalogRecoveryOwner();
+ let release;const running=owner.mutation(()=>new Promise(r=>release=r));
+ const read=async k=>{reads++;if(k===a.key)return a;if(k===b.key)return {...b,trashedAt:'today'};if(k===c.key)throw Error('SQL quota');throw Error('nonpending read');};
+ assert.equal((await owner.recover(bucket,[a.key],read)).status,'busy');assert.equal(reads,0);
+ release();await running;
+ const result=await owner.recover(bucket,[a.key,b.key,c.key,d.key,a.key],async k=>{
+  await assert.rejects(()=>owner.mutation(async()=>assert.fail('concurrent mutation')),/recovery_busy/);
+  return read(k);
+ });
+ assert.deepEqual(result,{status:'reconciled',counts:{visible:1,hidden:1,unchanged:1,conflict:0,failed:1},catalog:'dirty'});
+ assert.equal(reads,3);assert.equal(await head.read(),null);assert.ok(await head.capture());
+ assert.equal((await index.read(a.key)).state,'visible');assert.equal((await index.read(b.key)).state,'hidden');assert.equal((await index.read(c.key)).state,'unavailable');assert.equal((await index.read(d.key)).state,'visible');
+ assert.equal((await owner.recover(bucket,['google:1'],read)).status,'invalid');
+ const worker=readFileSync('worker/index.ts','utf8');
+ assert.ok(worker.indexOf('if (!authenticated) {')<worker.indexOf("url.pathname==='/api/storage/drime/catalog-reconcile'"));
+ assert.match(worker,/DRIME_CATALOG_RECOVERY_ENABLED!=='1'/);
+ assert.match(worker,/drimeCatalogRecovery\.mutation\(execute\)/);
+ assert.match(worker,/drimeCatalogRecovery\.mutation\(\(\)=>withDrimeFolderCatalogMutation/);
+});

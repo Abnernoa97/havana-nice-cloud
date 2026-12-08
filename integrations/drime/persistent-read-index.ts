@@ -138,6 +138,21 @@ export class DrimePersistentReadIndex {
   const nonce=crypto.randomUUID();
   return await this.replace(key,previous,{schema:1,key,nonce,state:'pending'})?nonce:null;
  }
+ /** Explicit recovery under the exclusive canonical owner. Read the
+  * current row AFTER capturing the pending ETag; never adopt client data,
+  * and never overwrite a newer reservation. A read failure leaves pending. */
+ async recoverPending(key:string,readCanonical:(key:string)=>Promise<MediaRecord|null>):Promise<'visible'|'hidden'|'unchanged'|'conflict'>{
+  const prior=await this.load(key);
+  if(prior?.entry.state!=='pending')return 'unchanged';
+  const record=await readCanonical(key);
+  if(record&&(record.key!==key||record.storageProvider!=='drime'||record.accountId!=='drime:primary'))throw Error('drime_read_index_identity_mismatch');
+  const nonce=crypto.randomUUID();
+  if(!record||record.trashedAt||record.driveTrashed)
+   return await this.replace(key,prior,{schema:1,key,nonce,state:'hidden'})?'hidden':'conflict';
+  const projected=projectDrimeIndexRecord(record,key);
+  if(!projected)throw Error('drime_read_index_identity_mismatch');
+  return await this.replace(key,prior,{schema:1,key,nonce,state:'visible',record:projected})?'visible':'conflict';
+ }
  /** Only a confirmed canonical result may finish its own reservation.
   * Use null for proven hidden/deleted state. An uncertain failure stays pending.
   * No timeout silently restores a stale record. */

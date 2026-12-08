@@ -19,6 +19,7 @@ import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
+import { DrimeCatalogRecoveryOwner, DRIME_RECOVERY_LIMIT } from '../integrations/drime/persistent-catalog-recovery';
 import { withDrimeMediaCatalogMutation, withDrimeFolderCatalogMutation } from '../integrations/drime/persistent-catalog-mutation';
 import { DrimeCatalogStageSessionOwner } from '../integrations/drime/persistent-catalog-stage';
 import { DrimeReadCatalogMemory } from '../integrations/drime/read-catalog-memory';
@@ -314,22 +315,28 @@ export class GoogleAccountStore extends DurableObject<Env> {
     try { return await write(); } finally { end(); }
   }
 
+  private readonly drimeCatalogRecovery=new DrimeCatalogRecoveryOwner();
   private withDrimeIndexMutation<T>(keys:readonly string[],write:()=>Promise<T>):Promise<T>{
     const report=()=>console.warn('drime-read-index-reconciliation-required');
     const read=(key:string)=>this.getMedia(key);
-    if(this.env.DRIME_CATALOG_WRITE_ENABLED==='1'&&(this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&keys.some(key=>key.startsWith('drime:'))){
-      if(!this.env.DRIME_READ_INDEX)throw Error('drime_catalog_not_configured');
-      return withDrimeMediaCatalogMutation(this.env.DRIME_READ_INDEX,keys,
-        (canonical,notify)=>withDrimeIndexedMutation(this.env,keys,write,canonical,notify),
-        read,key=>this.getFolder(key),report);
-    }
-    return withDrimeIndexedMutation(this.env,keys,write,read,report);
+    const execute=()=>{
+      if(this.env.DRIME_CATALOG_WRITE_ENABLED==='1'&&(this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&keys.some(key=>key.startsWith('drime:'))){
+        if(!this.env.DRIME_READ_INDEX)throw Error('drime_catalog_not_configured');
+        return withDrimeMediaCatalogMutation(this.env.DRIME_READ_INDEX,keys,
+          (canonical,notify)=>withDrimeIndexedMutation(this.env,keys,write,canonical,notify),
+          read,key=>this.getFolder(key),report);
+      }
+      return withDrimeIndexedMutation(this.env,keys,write,read,report);
+    };
+    return (this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&keys.some(key=>key.startsWith('drime:'))?
+      this.drimeCatalogRecovery.mutation(execute):execute();
   }
 
   private withSharedFolderCatalogMutation<T>(write:(touch:(key:string)=>void)=>Promise<T>):Promise<T>{
     if(this.env.DRIME_CATALOG_WRITE_ENABLED==='1'&&(this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')){
       if(!this.env.DRIME_READ_INDEX)throw Error('drime_catalog_not_configured');
-      return withDrimeFolderCatalogMutation(this.env.DRIME_READ_INDEX,write,key=>this.getFolder(key),()=>console.warn('drime-catalog-folder-reconciliation-required'));
+      const bucket=this.env.DRIME_READ_INDEX;
+      return this.drimeCatalogRecovery.mutation(()=>withDrimeFolderCatalogMutation(bucket,write,key=>this.getFolder(key),()=>console.warn('drime-catalog-folder-reconciliation-required')));
     }
     return write(()=>{});
   }
@@ -1352,6 +1359,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const result=await seedDrimeCanonicalPage(index,page,MEDIA_PREFIX);
     const nextCursor=result.interrupted?(result.lastCursor??cursor):(rows.size>50?result.lastCursor:null);
     return {status:result.interrupted?'interrupted' as const:'ok' as const,processed:result.processed,counts:result.counts,nextCursor};
+  }
+
+  // Recovery is maintenance only, gated to shadow. Never active or startup.
+  async reconcileDrimeCatalog(keys:string[]){
+    if(this.env.DRIME_READ_INDEX_MODE!=='shadow'||this.env.DRIME_CATALOG_RECOVERY_ENABLED!=='1'||!this.env.DRIME_READ_INDEX)return {status:'disabled' as const};
+    return this.drimeCatalogRecovery.recover(this.env.DRIME_READ_INDEX,keys,async key=>{
+      const record=await this.getMedia(key);
+      // A permanent-delete intent must never reauthorize a visible record.
+      if(record&&!record.trashedAt&&!record.driveTrashed&&await this.ctx.storage.get(DRIME_DELETE_PREFIX+key))throw Error('drime_recovery_delete_pending');
+      return record;
+    });
   }
 
   private readonly drimeCatalogStage=new DrimeCatalogStageSessionOwner();
@@ -2618,6 +2636,16 @@ export default {
       if(body?.confirm!=='seed-index-page-v1'||!(body.cursor===undefined||body.cursor===null||typeof body.cursor==='string'&&body.cursor.length<=2048))return json({error:'invalid_index_backfill_request'},{status:400,headers});
       try{return json(await googleStore(env).backfillDrimeReadIndex(typeof body.cursor==='string'?body.cursor:null),{headers});}
       catch{return json({error:'drime_read_index_backfill_unavailable'},{status:503,headers});}
+    }
+
+    if(url.pathname==='/api/storage/drime/catalog-reconcile'&&request.method==='POST'){
+      const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
+      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
+      if(env.DRIME_READ_INDEX_MODE!=='shadow'||env.DRIME_CATALOG_RECOVERY_ENABLED!=='1')return json({error:'drime_catalog_recovery_disabled'},{status:403,headers});
+      const body=await request.json().catch(()=>null) as {confirm?:string;keys?:unknown}|null;
+      if(body?.confirm!=='reconcile-catalog-v1'||!Array.isArray(body.keys)||body.keys.length>DRIME_RECOVERY_LIMIT||!body.keys.every(k=>typeof k==='string'&&/^drime:[a-f0-9-]{36}$/.test(k)))return json({error:'invalid_recovery_request'},{status:400,headers});
+      try{return json(await googleStore(env).reconcileDrimeCatalog(body.keys as string[]),{headers});}
+      catch{return json({error:'drime_catalog_recovery_unavailable'},{status:503,headers});}
     }
 
     if(url.pathname==='/api/storage/drime/catalog-stage'&&request.method==='POST'){

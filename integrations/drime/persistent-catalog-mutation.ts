@@ -44,9 +44,9 @@ export async function withDrimeMediaCatalogMutation<T>(
  const selected=[...new Set(keys.filter(k=>k.startsWith('drime:')))];
  if(!selected.length)return execute(read,report);
  const head=new DrimeCatalogHead(bucket);
- const previous=await head.read();
- const token=await head.begin();
- if(!token)throw Error('drime_catalog_mutation_pending');
+ const reservation=await head.beginReservation();
+ if(!reservation)throw Error('drime_catalog_mutation_pending');
+ const {epoch:token,previous}=reservation;
  const records=new Map<string,MediaRecord|null>();
  let uncertain=false;
  const onUncertain=()=>{uncertain=true;report();};
@@ -58,8 +58,8 @@ export async function withDrimeMediaCatalogMutation<T>(
  try{
   if(!uncertain&&previous){
    const changes=await planDrimeMediaCatalogChanges(selected,records,readFolder);
-   const next=await stageDrimeCatalogDelta(bucket,previous.pointer,crypto.randomUUID(),changes);
-   if(await head.finishIncremental(token,previous.pointer,next))return result;
+   const next=await stageDrimeCatalogDelta(bucket,previous,crypto.randomUUID(),changes);
+   if(await head.finishIncremental(token,previous,next))return result;
   }
  }catch{/* Canonical success is not turned into a failed upload. */}
  try{if(!await head.finish(token))report();}catch{report();}
@@ -95,8 +95,9 @@ export async function withDrimeFolderCatalogMutation<T>(
  bucket:PrivateIndexBucket,execute:(touch:(key:string)=>void)=>Promise<T>,
  readFolder:(key:string)=>Promise<FolderRecord|null>,report:()=>void
 ):Promise<T>{
- const head=new DrimeCatalogHead(bucket),previous=await head.read(),token=await head.begin();
- if(!token)throw Error('drime_catalog_mutation_pending');
+ const head=new DrimeCatalogHead(bucket),reservation=await head.beginReservation();
+ if(!reservation)throw Error('drime_catalog_mutation_pending');
+ const {epoch:token,previous}=reservation;
  const touched=new Set<string>();let oversized=false;
  const result=await execute(key=>{
   if(touched.size>=DRIME_DELTA_CHANGE_LIMIT&&!touched.has(key)){oversized=true;return;}
@@ -104,11 +105,11 @@ export async function withDrimeFolderCatalogMutation<T>(
  });
  try{
   if(previous&&!oversized){
-   if(!touched.size){if(await head.finishUnchanged(token,previous.pointer))return result;}
+   if(!touched.size){if(await head.finishUnchanged(token,previous))return result;}
    else{
     const changes=await planDrimeFolderCatalogChanges([...touched],readFolder);
-    const next=await stageDrimeCatalogDelta(bucket,previous.pointer,crypto.randomUUID(),changes);
-    if(await head.finishIncremental(token,previous.pointer,next))return result;
+    const next=await stageDrimeCatalogDelta(bucket,previous,crypto.randomUUID(),changes);
+    if(await head.finishIncremental(token,previous,next))return result;
    }
   }
  }catch{/* Preserve confirmed canonical success; fail closed on catalog. */}

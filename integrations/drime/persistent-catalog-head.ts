@@ -31,11 +31,20 @@ export class DrimeCatalogHead {
  /** Reserve before any canonical write. No expiry may clear an uncertain
   * owner, even after restart. Until reconciled, only old offline copies
   * may be shown under their existing consent, never as a live catalog. */
- async begin():Promise<string|null>{
+ async beginReservation():Promise<{epoch:string;previous:Pointer|null}|null>{
   const prior=await this.load();
   if(prior?.value.state==='writing')return null;
   const epoch=crypto.randomUUID();
-  return await this.replace(prior,{schema:1,state:'writing',epoch,...(prior?.value.state==='ready'?{previous:normalized(prior.value.pointer)}:{})})?epoch:null;
+  const previous=prior?.value.state==='ready'?normalized(prior.value.pointer):null;
+  return await this.replace(prior,{schema:1,state:'writing',epoch,...(previous?{previous}:{})})?{epoch,previous}:null;
+ }
+ async begin():Promise<string|null>{return (await this.beginReservation())?.epoch??null;}
+ /** Only the exclusive canonical owner may call this after all active
+  * mutation invocations have exited. Never restore the prior pointer. */
+ async recoverInterrupted():Promise<'dirty'|'unchanged'|'conflict'>{
+  const prior=await this.load();
+  if(prior?.value.state!=='writing')return 'unchanged';
+  return await this.replace(prior,{schema:1,state:'dirty',epoch:crypto.randomUUID()})?'dirty':'conflict';
  }
  /** Only after a confirmed mutation outcome. A dirty head remains
   * unreadable until an independently verified revision is rebuilt. */
