@@ -207,7 +207,7 @@ test('gated Drime runtime routes only authenticated-owner Drime keys and fences 
  await assert.rejects(()=>mutate({DRIME_READ_INDEX_MODE:'shadow'},[key],async()=>{throw Error('must not run');}),/not_configured/);
  assert.equal(await mutate(shadow,[key],async()=>{assert.equal((await index.read(key)).state,'unavailable');canonical.set(key,item);return 'committed';}),'committed');
  assert.equal((await index.read(key)).state,'visible');assert.equal(canonicalReads,1);
- const delivery={thumbnail:async rec=>new Response(rec.remoteHash),content:async(rec,range,attach)=>new Response(JSON.stringify({hash:rec.remoteHash,range,attach}))};
+ const delivery={thumbnail:async rec=>new Response(rec.remoteHash),display:async rec=>new Response(rec.drimeDisplayPreview.remoteHash),content:async(rec,range,attach)=>new Response(JSON.stringify({hash:rec.remoteHash,range,attach}))};
  const request=(path,headers={})=>new Request('https://example.test'+path,{headers});
  const route=(env,path,headers={})=>{const req=request(path,headers);return handleIndexedDrimeRead(env,req,new URL(req.url),delivery);};
  assert.equal(await route(shadow,'/api/media/'+key+'/content'),null);
@@ -215,6 +215,7 @@ test('gated Drime runtime routes only authenticated-owner Drime keys and fences 
  assert.equal((await route({...active,DRIME_READ_INDEX_READY:undefined},'/api/media/'+key+'/content')).status,503);
  assert.equal(await (await route(active,'/api/media/'+key+'/thumbnail')).text(),'photo');
  assert.deepEqual(await (await route(active,'/api/media/'+key+'/content?download=1',{range:'bytes=0-2'})).json(),{hash:'photo',range:'bytes=0-2',attach:true});
+ assert.equal((await route(active,'/api/media/'+key+'/display')).status,404);
  assert.equal(canonicalReads,1,'zero SQL lookups for active reads');
  let entered=false;
  await mutate(active,[key],async()=>{entered=true;assert.equal((await route(active,'/api/media/'+key+'/preview')).status,503);canonical.set(key,{...item,trashedAt:'today'});});
@@ -265,4 +266,37 @@ test('bounded canonical backfill is create-only, counts hidden and malformed row
  const config=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
  assert.deepEqual(config.r2_buckets,[{binding:'DRIME_READ_INDEX',bucket_name:'havana-cloud-drime-read-index'}]);
  assert.equal(config.vars.DRIME_READ_INDEX_MODE,undefined);assert.equal(config.vars.DRIME_READ_INDEX_READY,undefined);assert.equal(config.vars.DRIME_READ_INDEX_BACKFILL_ENABLED,undefined);
+});
+
+test('partial Drime mutation reservation revalidates only owned keys before any canonical write and preserves HD routing',async()=>{
+ const indexUrl='data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync('integrations/drime/persistent-read-index.ts','utf8'),{mode:'transform'})).toString('base64');
+ const runtime=stripTypeScriptTypes(readFileSync('integrations/drime/persistent-read-runtime.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(indexUrl)),{mode:'transform'});
+ const {withDrimeIndexedMutation,handleIndexedDrimeRead}=await import('data:text/javascript;base64,'+Buffer.from(runtime).toString('base64'));
+ const {DrimePersistentReadIndex}=await import(indexUrl);
+ const entries=new Map();let serial=0,reported=0,mutations=0;
+ const bucket={
+  get:async key=>{const v=entries.get(key);return v?{httpEtag:v.etag,size:Buffer.byteLength(v.body),text:async()=>v.body}:null;},
+  put:async(key,body,opts)=>{const v=entries.get(key);if(opts.onlyIf.get('if-match')&&opts.onlyIf.get('if-match')!==v?.etag)return null;if(opts.onlyIf.get('if-none-match')==='*'&&v)return null;const etag='"'+(++serial)+'"';entries.set(key,{etag,body});return {httpEtag:etag};}
+ };
+ const mk=n=>({key:'drime:00000000-0000-4000-8000-'+String(n).padStart(12,'0'),storageProvider:'drime',accountId:'drime:primary',accountEmail:'',remoteId:String(n),remoteHash:'file'+n,size:4,mimeType:'image/jpeg',name:'photo.jpg',eventName:'event',folderKey:null,uploadedAt:'2026-12-07T00:00:00Z',trashedAt:null,driveTrashed:false});
+ const a=mk(1),b=mk(2),c=mk(3);
+ const index=new DrimePersistentReadIndex(bucket);
+ await index.seedMissing(a);await index.seedMissing(b);
+ const other=await index.begin(b.key);assert.ok(other);
+ const canonical={...a,folderKey:'new-folder',drimeDisplayPreview:{remoteId:'9',remoteHash:'hd',size:100,sha256:'a'.repeat(64),width:1600,height:1200}};
+ const reads=[];
+ const env={DRIME_READ_INDEX_MODE:'active',DRIME_READ_INDEX_READY:'v1-verified',DRIME_READ_INDEX:bucket};
+ const operation=keys=>withDrimeIndexedMutation(env,keys,async()=>{mutations++;},async key=>{reads.push(key);if(key===a.key)return canonical;if(key===c.key)throw Error('SQL unavailable');throw Error('not our token');},()=>reported++);
+ await assert.rejects(()=>operation([a.key,b.key]),/mutation_pending/);
+ assert.equal(mutations,0);assert.deepEqual(reads,[a.key]);assert.equal(reported,0);
+ const restored=await index.read(a.key);assert.equal(restored.state,'visible');assert.equal(restored.record.folderKey,'new-folder');
+ assert.equal((await index.read(b.key)).state,'unavailable');
+ const req=new Request('https://example.test/api/media/'+a.key+'/display');
+ let hd=0;
+ const response=await handleIndexedDrimeRead(env,req,new URL(req.url),{thumbnail:async()=>assert.fail('wrong derivative'),content:async()=>assert.fail('original'),display:async rec=>{hd++;return new Response(rec.drimeDisplayPreview.remoteHash);}});
+ assert.equal(await response.text(),'hd');assert.equal(hd,1);assert.deepEqual(reads,[a.key]);
+ await assert.rejects(()=>operation([c.key,b.key]),/mutation_pending/);
+ assert.equal(reported,1);assert.equal((await index.read(c.key)).state,'unavailable');assert.equal(mutations,0);
+ assert.equal(await index.finish(b.key,other,b),true);
+ const worker=readFileSync('worker/index.ts','utf8');assert.match(worker,/display:media=>deliverDrimeEdgeThumbnail[^\n]+readDrimeDisplay\(media\)/);
 });

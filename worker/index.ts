@@ -3704,6 +3704,7 @@ export default {
     if(env.DRIME_READ_INDEX_MODE==='active'){
       const indexed=await handleIndexedDrimeRead(env,request,url,{
         thumbnail:media=>deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task)),
+        display:media=>deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeDisplay(media),task=>ctx.waitUntil(task),true),
         content:(media,range,attachment)=>admitDrimeDelivery(env,'media',()=>deliverDrimeMedia(env.DRIME_STORAGE,media,range,attachment)),
       });
       if(indexed)return indexed;
