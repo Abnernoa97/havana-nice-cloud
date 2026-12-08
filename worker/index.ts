@@ -19,6 +19,7 @@ import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
+import { handleDrimeCatalogPage } from '../integrations/drime/persistent-catalog-http';
 import { DrimeCatalogCertificationOwner } from '../integrations/drime/persistent-catalog-certification';
 import { DrimeIndexCoverageAudit, supportsDrimeIndexAudit, DRIME_AUDIT_PAGE_LIMIT } from '../integrations/drime/persistent-catalog-coverage';
 import { DrimeCatalogCompactionOwner } from '../integrations/drime/persistent-catalog-compaction';
@@ -2656,6 +2657,12 @@ export default {
 
     if (!authenticated) {
       return json({ error: 'authentication_required' }, { status: 401 });
+    }
+
+    // Isolated Drime-only catalog. No GoogleAccountStore/catalog SQL on this path.
+    if(url.pathname==='/api/storage/drime/catalog'){
+      const page=await handleDrimeCatalogPage(env,request,url);
+      if(page)return page;
     }
 
     if(url.pathname==='/api/catalog/events'&&request.method==='GET'){

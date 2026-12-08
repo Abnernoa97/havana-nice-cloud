@@ -779,3 +779,45 @@ test('D16 Google writer boundary rejects Drime namespace and inconsistent provid
   assert.match(w.slice(at,at+430),/!isGoogleCatalogWriterIdentity\(record\)/);
  }
 });
+
+test('D16 authenticated-path catalog pages have explicit partial scope, bounded rows and epoch, no SQL or writes',async()=>{
+ const url=code=>'data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(code,{mode:'transform'})).toString('base64');
+ const idx=url(readFileSync('integrations/drime/persistent-read-index.ts','utf8'));
+ const headUrl=url(readFileSync('integrations/drime/persistent-catalog-head.ts','utf8'));
+ const stageUrl=url(readFileSync('integrations/drime/persistent-catalog-stage.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(idx)));
+ const deltaUrl=url(readFileSync('integrations/drime/persistent-catalog-delta.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(idx)).replace("'./persistent-catalog-stage'",JSON.stringify(stageUrl)).replace("'./persistent-catalog-head'",JSON.stringify(headUrl)));
+ const readerUrl=url(readFileSync('integrations/drime/persistent-catalog-reader.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(idx)).replace("'./persistent-catalog-stage'",JSON.stringify(stageUrl)).replace("'./persistent-catalog-head'",JSON.stringify(headUrl)).replace("'./persistent-catalog-delta'",JSON.stringify(deltaUrl)));
+ const httpUrl=url(readFileSync('integrations/drime/persistent-catalog-http.ts','utf8').replace("'./persistent-catalog-reader'",JSON.stringify(readerUrl)).replace("'./persistent-catalog-head'",JSON.stringify(headUrl)));
+ const {handleDrimeCatalogPage}=await import(httpUrl);
+ const {DrimeCatalogHead}=await import(headUrl);
+ const {buildDrimeCatalogStage,stageDrimeCatalogPage,catalogDigest}=await import(stageUrl);
+ const rev=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const mk=n=>({key:'drime:'+rev(n),storageProvider:'drime',accountId:'drime:primary',accountEmail:'private',remoteId:String(n),remoteHash:'file'+n,size:4,mimeType:'image/jpeg',name:'photo.jpg',eventName:'event',folderKey:'folder',uploadedAt:'2026-12-07'});
+ const entries=new Map();let serial=0,reads=0,writes=0;
+ const bucket={get:async k=>{reads++;const v=entries.get(k);return v?{httpEtag:v.etag,size:Buffer.byteLength(v.body),text:async()=>v.body}:null;},put:async(k,body,o)=>{writes++;const v=entries.get(k);if(o.onlyIf.get('if-match')&&o.onlyIf.get('if-match')!==v?.etag)return null;if(o.onlyIf.get('if-none-match')==='*'&&v)return null;entries.set(k,{body,etag:'"'+(++serial)+'"'});return {};}};
+ const stage=await buildDrimeCatalogStage(rev(1000),Array.from({length:205},(_,i)=>mk(i+1)),[{key:'folder',name:'Folder',parentKey:null,createdAt:'2026-12-07'}]);
+ for(const page of stage.pages)await stageDrimeCatalogPage(bucket,stage.manifest,page);
+ const raw=JSON.stringify(stage.manifest),pointer={revision:stage.manifest.revision,sha256:await catalogDigest(raw)};
+ await bucket.put('drime-read/v1/catalog-stage/'+pointer.revision+'/manifest/'+pointer.sha256,raw,{onlyIf:new Headers({'if-none-match':'*'})});
+ const head=new DrimeCatalogHead(bucket);assert.ok(await head.publish(await head.capture(),pointer));
+ const env={DRIME_READ_INDEX:bucket,DRIME_READ_INDEX_MODE:'active',DRIME_READ_INDEX_READY:'v1-verified',DRIME_CATALOG_WRITE_ENABLED:'1',DRIME_CATALOG_READ_ENABLED:'1'};
+ const call=(query='',e=env,method='GET',path='/api/storage/drime/catalog')=>{const u=new URL('https://example.com'+path+query);return handleDrimeCatalogPage(e,new Request(u,{method}),u);};
+ reads=0;const before=writes;
+ assert.equal((await call('',{...env,DRIME_CATALOG_READ_ENABLED:undefined})).status,503);assert.equal(reads,0);
+ assert.equal((await call('?offset=100')).status,400);assert.equal(reads,0);
+ assert.equal((await call('',env,'POST')).status,405);
+ assert.equal(await call('',env,'GET','/api/bootstrap'),null);
+ const response=await call();assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'private, no-store');
+ const first=await response.json();assert.equal(first.scope,'drime-referenced-folders');assert.equal(first.total,206);assert.equal(first.rows.length,100);assert.equal(first.rows[0].kind,'folder');
+ const second=await (await call('?offset='+first.nextOffset+'&epoch='+first.epoch)).json();assert.equal(second.offset,100);assert.equal(second.rows.length,100);
+ const third=await (await call('?offset='+second.nextOffset+'&epoch='+first.epoch)).json();assert.equal(third.rows.length,6);assert.equal(third.nextOffset,null);
+ assert.equal(new Set([...first.rows,...second.rows,...third.rows].map(r=>r.record.key)).size,206);
+ assert.equal(writes,before);
+ const token=await head.begin();assert.equal((await call('?offset=100&epoch='+first.epoch)).status,409);
+ assert.equal((await call()).status,503);assert.ok(await head.finishUnchanged(token,pointer));
+ assert.equal((await call('?offset=100&epoch='+first.epoch)).status,409);
+ const fresh=await (await call()).json();assert.notEqual(fresh.epoch,first.epoch);
+ const w=readFileSync('worker/index.ts','utf8'),at=w.indexOf("if(url.pathname==='/api/storage/drime/catalog')");
+ assert.ok(at>w.indexOf('if (!authenticated) {')&&at<w.indexOf("if (url.pathname === '/api/bootstrap'"));
+ assert.doesNotMatch(w.slice(at,w.indexOf("if(url.pathname==='/api/catalog/events'",at)),/googleStore\(|\.storage\./);
+});

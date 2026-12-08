@@ -92,7 +92,7 @@ export async function readDrimePersistentCatalog(bucket:PrivateIndexBucket){
   const items=[...media.values()].sort((a,b)=>cmp(b.uploadedAt,a.uploadedAt)||cmp(a.key,b.key));
   const resultFolders=[...chosen].map(k=>folders.get(k)!).sort((a,b)=>cmp(a.key,b.key));
   if(!await head.stillCurrent(start.epoch))return null;
-  return {scope:'drime-referenced-folders' as const,revision:start.pointer.revision,items,folders:resultFolders};
+  return {scope:'drime-referenced-folders' as const,epoch:start.epoch,revision:start.pointer.revision,items,folders:resultFolders};
  }catch{return null;}
 }
 
@@ -114,7 +114,7 @@ export class DrimeCatalogReadOwner{
    this.cached=entry;
   }
   const result=await entry.result;
-  if(!result||result.revision!==start.pointer.revision||!await head.stillCurrent(start.epoch)){
+  if(!result||result.epoch!==start.epoch||result.revision!==start.pointer.revision||!await head.stillCurrent(start.epoch)){
    if(this.cached===entry)this.cached=null;
    return null;
   }
