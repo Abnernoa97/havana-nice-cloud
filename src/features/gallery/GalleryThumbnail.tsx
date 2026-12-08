@@ -196,7 +196,7 @@ export default function GalleryThumbnail({
       // give this visible derivative one fresh URL. Never request originals.
       if(src&&src===drimeRemote.url) {
         drimeRemote.discardDecoded?.();
-        if(localMode==='pending'||(localMode==='offline'&&!recoveryHdHint)||navigator.onLine===false)return;
+        if(localMode==='pending'||(localMode==='offline'&&!canRecoverDirect)||navigator.onLine===false)return;
         if(!useHd&&fallbackKey&&unavailableHd!==fallbackKey){setHdFallback(fallbackKey);return;}
         const retryKey=useHd?fallbackKey:identity;
         if(decodeRetry!==retryKey)setDecodeRetry(retryKey);
