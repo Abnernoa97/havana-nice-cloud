@@ -176,9 +176,9 @@ export class DrimeTransport {
     requireValue(original&&typeof original.remoteId==='string'&&/^[1-9][0-9]*$/.test(original.remoteId)&&Number.isSafeInteger(Number(original.remoteId)),'invalid_catalog_identity');
     requireValue(thumbnail&&thumbnail.remoteId!==original.remoteId&&thumbnail.remoteHash!==original.remoteHash&&integer(thumbnail.size)&&thumbnail.size<=128*1024&&typeof thumbnail.sha256==='string'&&/^[a-f0-9]{64}$/.test(thumbnail.sha256),'invalid_thumbnail_identity');
     const parent=await this.verifyCatalogEntry(original);
-    requireValue(parent.public===false||parent.public===0,'private_entry_unverified');
+    requireValue((parent.public===false||parent.public===0)&&!deletionConflict(deletionEvidence(parent)),'private_entry_unverified');
     const entry=await this.verifyCatalogEntry(thumbnail);
-    requireValue((entry.public===false||entry.public===0)&&entry.name==='HAVANA-DRIME-THUMB-'+original.remoteId+'.jpg'&&entry.mime==='image/jpeg'&&entry.type==='image','thumbnail_identity_mismatch');
+    requireValue((entry.public===false||entry.public===0)&&!deletionConflict(deletionEvidence(entry))&&entry.name==='HAVANA-DRIME-THUMB-'+original.remoteId+'.jpg'&&entry.mime==='image/jpeg'&&entry.type==='image','thumbnail_identity_mismatch');
     return this.readBoundedThumbnailResponse(await this.download(thumbnail.remoteHash),128*1024,thumbnail.size,thumbnail.sha256);
   }
   // Private HD receipt: verify exact parent and distinct derived object.

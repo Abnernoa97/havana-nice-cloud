@@ -1,3 +1,4 @@
+import { mediaSourceUrl } from '../../services/original-media-url';
 import { useEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail } from '../../hooks/useDrimeRemoteImage';
@@ -135,13 +136,13 @@ export default function GalleryThumbnail({
   // A changed Drive revision must request a fresh edge/browser thumbnail.
   // The Service Worker still matches the existing, version-verified private
   // offline copy by its canonical path, even when this URL has ?v or ?retry.
-  const thumbnailBase = `/api/media/${encodeURIComponent(item.key)}/thumbnail`;
+  const thumbnailBase = mediaSourceUrl(item,'thumbnail',navigator.onLine!==false);
   const revision = encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1');
   const remoteSrc = useHd
     ? `/api/media/${encodeURIComponent(item.key)}/display${decodeRetry===fallbackKey?'?retry=1':''}`
     : useOriginal
     ? `/api/media/${encodeURIComponent(item.key)}/content`
-    : `${thumbnailBase}?v=${revision}${attempt > 0 ? `&retry=${attempt}` : ''}${isDrime&&decodeRetry===identity?'&retry=decode':''}`;
+    : `${thumbnailBase}${thumbnailBase.includes('?')?'&':'?'}v=${revision}${attempt > 0 ? `&retry=${attempt}` : ''}${isDrime&&decodeRetry===identity?'&retry=decode':''}`;
   const localUrl = canReadLocal && localResult?.identity === identity
     ? localResult.url : undefined;
   // undefined = wait for nearby local verification; null = verified miss.
@@ -150,7 +151,7 @@ export default function GalleryThumbnail({
     : sessionUrl || (!canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc);
   const recoveringCatalog = localMode === 'offline';
-  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (priority || nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, useHd?hdProof:proof, recoveringCatalog, useHd?undefined:authenticatedItem, recoveringCatalog&&!useHd?item:undefined);
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (priority || nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, useHd?hdProof:proof, recoveringCatalog, useHd?undefined:authenticatedItem, !useHd?item:undefined);
   // Only an actual missing derivative may use a separately verified HD image.
   // No fallback on temporary provider errors, permission denial or offline mode.
   useEffect(()=>{

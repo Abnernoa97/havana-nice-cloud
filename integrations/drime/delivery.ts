@@ -138,10 +138,16 @@ export async function deliverDrimeDisplay(service:DrimeReadService|undefined,rec
  * The provider independently resolves exact identity and returns its own MIME
  * and filename. No SQL, cached catalog metadata, or client-supplied filename.
  * This does not certify current membership in the HAVANA gallery. */
-export async function deliverDrimeDirectOriginal(service:DrimeReadService|undefined,params:URLSearchParams,range:string|null,attachment:boolean):Promise<Response>{
+export function drimeDirectIdentity(params:URLSearchParams):{remoteId:string;remoteHash:string;size:number}|null{
  const remoteId=params.get('drimeId')||'',remoteHash=params.get('drimeHash')||'',rawSize=params.get('drimeSize')||'';
  const size=Number(rawSize);
- if(['drimeId','drimeHash','drimeSize'].some(k=>params.getAll(k).length!==1)||! /^[1-9][0-9]{0,15}$/.test(remoteId)||!Number.isSafeInteger(Number(remoteId))||! /^[A-Za-z0-9_-]{1,512}$/.test(remoteHash)||! /^[1-9][0-9]{0,15}$/.test(rawSize)||!Number.isSafeInteger(size))return failure('invalid_drime_source',400);
+ if(['drimeId','drimeHash','drimeSize'].some(k=>params.getAll(k).length!==1)||! /^[1-9][0-9]{0,15}$/.test(remoteId)||!Number.isSafeInteger(Number(remoteId))||! /^[A-Za-z0-9_-]{1,512}$/.test(remoteHash)||! /^[1-9][0-9]{0,15}$/.test(rawSize)||!Number.isSafeInteger(size))return null;
+ return {remoteId,remoteHash,size};
+}
+export async function deliverDrimeDirectOriginal(service:DrimeReadService|undefined,params:URLSearchParams,range:string|null,attachment:boolean):Promise<Response>{
+ const identity=drimeDirectIdentity(params);
+ if(!identity)return failure('invalid_drime_source',400);
+ const {remoteId,remoteHash,size}=identity;
  if(!service?.resolveOriginal)return failure('drime_source_unavailable',503);
  try{
   const r=await service.resolveOriginal({remoteId,remoteHash,size});
@@ -152,5 +158,22 @@ export async function deliverDrimeDirectOriginal(service:DrimeReadService|undefi
   if(typeof m.name!=='string'||m.name.length<1||m.name.length>255||typeof m.mimeType!=='string'||!safeInline.test(m.mimeType)||/^HAVANA-DRIME-(?:THUMB|PREVIEW|TEST)-/i.test(m.name))return failure('drime_source_invalid',404);
   const record:MediaRecord={key:'drime:source:'+remoteId,accountId:'drime:primary',accountEmail:'',storageProvider:'drime',remoteId,remoteHash,size,name:m.name,mimeType:m.mimeType,eventName:'',folderKey:null,uploadedAt:''};
   return deliverDrimeMedia(service,record,range,attachment);
+ }catch{return failure('drime_source_fetch_failed',502);}
+}
+
+/** A legacy item without a stored JPEG may ask the provider for its own thumbnail.
+ * No original-size fallback, and provider metadata is checked independently. */
+export async function deliverDrimeDirectThumbnail(service:DrimeReadService|undefined,params:URLSearchParams):Promise<Response>{
+ const identity=drimeDirectIdentity(params);
+ if(!identity)return failure('invalid_drime_source',400);
+ if(!service?.resolveOriginal)return failure('drime_source_unavailable',503);
+ try{
+  const r=await service.resolveOriginal(identity);
+  if(r.status===429){await r.body?.cancel().catch(()=>{});return throttled(r);}
+  const rejected=await upstreamFailure(r,'drime_source_provider_failed');if(rejected)return rejected;
+  if(!r.ok){await r.body?.cancel().catch(()=>{});return failure('drime_source_unavailable',502);}
+  const m=await r.json() as {name?:unknown;mimeType?:unknown};
+  if(typeof m.name!=='string'||m.name.length>255||typeof m.mimeType!=='string'||!safeInline.test(m.mimeType)||/^HAVANA-DRIME-(?:THUMB|PREVIEW|TEST)-/i.test(m.name))return failure('drime_source_invalid',404);
+  return deliverDrimeThumbnail(service,{key:'drime:source:'+identity.remoteId,accountId:'drime:primary',accountEmail:'',storageProvider:'drime',...identity,name:m.name,mimeType:m.mimeType,eventName:'',folderKey:null,uploadedAt:''});
  }catch{return failure('drime_source_fetch_failed',502);}
 }

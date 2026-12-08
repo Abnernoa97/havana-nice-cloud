@@ -49,20 +49,25 @@ export function drimeCachedSnapshotHint(record:MediaRecord):string{
  const d=drimeDerivativeDescriptor(record);
  return d?encodeURIComponent(d.identity):'';
 }
-export async function readDrimeCachedSnapshot(cache:CachePort,origin:string,mediaKey:string,request:Request):Promise<Response|null>{
- if(request.headers.get('x-hn-offline-sync')!=='1')return null;
- const hint=request.headers.get('x-hn-drime-snapshot');
+/** Parse the exact immutable thumbnail descriptor. This locator is not a
+ * credential: callers must authenticate, and cold reads verify at Drime. */
+export function drimeSnapshotRecord(mediaKey:string,hint:string|null):MediaRecord|null {
  if(!hint||hint.length>8192)return null;
  try{
   const identity=decodeURIComponent(hint);
   const v=JSON.parse(identity);
   if(!Array.isArray(v)||v.length!==10||v[0]!==mediaKey||v[1]!=='drime:primary'||!mediaKey.startsWith('drime:')||typeof v[5]!=='string'||v[5].length>128)return null;
   const record={key:v[0],accountId:v[1],storageProvider:'drime',remoteId:v[2],remoteHash:v[3],size:v[4],uploadedAt:v[5],drimeThumbnail:{remoteId:v[6],remoteHash:v[7],size:v[8],sha256:v[9]}} as unknown as MediaRecord;
-  // Identity is the exact canonical server key; never use a client-selected
-  // URL or return bytes for a different media key. Old cache entries are
-  // compatible, but a missing entry remains unavailable.
   const d=drimeDerivativeDescriptor(record);
-  if(!d||d.identity!==identity)return null;
+  return d&&d.identity===identity?record:null;
+ }catch{return null;}
+}
+export async function readDrimeCachedSnapshot(cache:CachePort,origin:string,mediaKey:string,request:Request):Promise<Response|null>{
+ if(request.headers.get('x-hn-offline-sync')!=='1')return null;
+ const record=drimeSnapshotRecord(mediaKey,request.headers.get('x-hn-drime-snapshot'));
+ if(!record)return null;
+ const d=drimeDerivativeDescriptor(record)!;
+ try{
   const cached=await cache.match(await cacheKey(origin,d.identity));
   if(!cached||cached.status!==200||cached.headers.get('content-type')!=='image/jpeg'||cached.headers.get('x-hn-sidecar-sha256')!==d.sha||Number(cached.headers.get('content-length'))!==d.size)return null;
   const bytes=await cached.arrayBuffer();

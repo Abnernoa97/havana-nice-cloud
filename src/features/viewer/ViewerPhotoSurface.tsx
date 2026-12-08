@@ -6,7 +6,7 @@ import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof } from '../../services/d
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission, PrepareHistoricalDisplay } from '../../services/media-types';
-import { originalMediaContentUrl } from '../../services/original-media-url';
+import { originalMediaContentUrl, mediaSourceUrl } from '../../services/original-media-url';
 
 const DrimeDisplayLayer=lazy(()=>import('./DrimeDisplayLayer'));
 
@@ -53,7 +53,8 @@ export default function ViewerPhotoSurface({
   const fullImageRef = useRef<HTMLImageElement>(null);
   const hdRef=useRef<HTMLImageElement>(null);
   const [visibleHd,setVisibleHd]=useState(false);
-  const displayUrl = `/api/media/${encodeURIComponent(item.key)}/preview?v=${encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1')}`;
+  const previewBase=mediaSourceUrl(item,'preview',navigator.onLine!==false);
+  const displayUrl = `${previewBase}${previewBase.includes('?')?'&':'?'}v=${encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1')}`;
   // The online proof is shared with cache-first thumbnails. For snapshots
   // saved offline, the existing consent and receipt verification still applies.
   const verifiedDerivative=drimeThumbnailProof(item,authenticatedItem,localMode);
@@ -176,7 +177,7 @@ export default function ViewerPhotoSurface({
   // Only a verified immediate Drime neighbor may fetch its small derivative.
   // Promotion to active changes queue priority, not request identity or decoded bytes.
   const recoveringCatalog = localMode === 'offline';
-  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (isActive||canPrepareDrime) && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, recoveringCatalog?item:undefined);
+  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (isActive||canPrepareDrime) && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, item);
   const originalUrl = originalMediaContentUrl(item,navigator.onLine!==false);
   const queueOriginal = isDrime && item.size > 0 && item.size <= 64*1024*1024;
   // Catalog recovery is not loss of Internet. The server still authorizes
@@ -184,7 +185,8 @@ export default function ViewerPhotoSurface({
   const canRequestOriginal=localMode!=='pending'&&(isDrime?navigator.onLine!==false:localMode!=='offline'&&!offlineMode);
   const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && canRequestOriginal, 3, previewIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
   const originalSrc = queueOriginal ? drimeOriginal.url || undefined : originalUrl;
-  const readFailure = drimeOriginal.httpStatus ? drimeOriginal : drimeRemote;
+  const originalLoading=loadOriginal&&canRequestOriginal&&!originalReady&&!imageError&&(queueOriginal?drimeOriginal.status==='idle'||drimeOriginal.status==='loading'||drimeOriginal.status==='ready':true);
+  const readFailure = loadOriginal&&drimeOriginal.httpStatus ? drimeOriginal : drimeRemote;
   const readCode = readFailure.httpStatus;
   const readMessage=readFailure.upstreamStatus?'Drime proveedor HTTP '+readCode:'HTTP '+readCode;
   // Only reuse an already-decoded original in the active Drime slide.
@@ -225,13 +227,13 @@ export default function ViewerPhotoSurface({
   // Recover only the explicitly opened photo, once, through the existing
   // authenticated original endpoint. No grid/neighbor full-file prefetch.
   useEffect(() => {
-    if (!isDrime || !isActive || (!displayFailed&&!recoveringCatalog) || remoteAccessDenied || visibleHd ||
+    if (!isDrime || !isActive || (!displayFailed&&!recoveringCatalog&&drimeRemote.status!=='limited'&&drimeRemote.status!=='error') || remoteAccessDenied || visibleHd ||
         !canRequestOriginal || navigator.onLine === false ||
         originalRequestedRef.current) return;
     originalRequestedRef.current = true;
     recordCloudActivity('galleryOriginalOnDemand');
     setLoadOriginal(true);
-  }, [isDrime, isActive, displayFailed, remoteAccessDenied, visibleHd, canRequestOriginal, recoveringCatalog, previewIdentity]);
+  }, [isDrime, isActive, displayFailed, remoteAccessDenied, visibleHd, canRequestOriginal, recoveringCatalog, previewIdentity, drimeRemote.status]);
   // A neighboring preview may decode before it becomes active. Count a
   // successful local view when the user actually sees it, not when preload
   // happens silently. Count at most once per active visit.
@@ -675,8 +677,8 @@ export default function ViewerPhotoSurface({
           onError={() => { setDecodedOriginal(null); setOriginalReady(false); setImageError(true); }}
         />
       )}
-      {isDrime && isActive && !visibleDisplay && !visibleHd && !originalReady && !(placeholderSrc&&placeholderReady===placeholderSrc) && !imageError && !remoteAccessDenied && drimeRemote.status!=='limited' && drimeOriginal.status!=='limited' && <span className="viewerImageError" role="status">Cargando fotografía…</span>}
-      {isActive && !visibleDisplay && !visibleHd && !originalReady && (remoteAccessDenied || drimeRemote.status==='limited' || drimeOriginal.status==='limited') && <span className="viewerImageError" role="status">{readCode?('Drime · HTTP '+readCode):'Drime: lectura pendiente.'}{readFailure.catalogUnavailable?<small style={{display:'block',marginTop:6}}>El catálogo no está disponible temporalmente. Se conserva la copia local autorizada si existe.</small>:readCode?<Suspense fallback={null}><CloudExplanation message={readMessage}/></Suspense>:<small style={{display:'block',marginTop:6}}>La solicitud no terminó dentro del tiempo disponible. Vuelve a abrir la foto más tarde.</small>}</span>}
+      {isDrime && isActive && !visibleDisplay && !visibleHd && !originalReady && !(placeholderSrc&&placeholderReady===placeholderSrc) && !imageError && !remoteAccessDenied && (originalLoading||(drimeRemote.status!=='limited' && drimeOriginal.status!=='limited')) && <span className="viewerImageError" role="status">Cargando fotografía…</span>}
+      {isActive && !visibleDisplay && !visibleHd && !originalReady && !originalLoading && (remoteAccessDenied || drimeRemote.status==='limited' || drimeOriginal.status==='limited') && <span className="viewerImageError" role="status">{readCode?('Drime · HTTP '+readCode):'Drime: lectura pendiente.'}{readFailure.catalogUnavailable?<small style={{display:'block',marginTop:6}}>El catálogo no está disponible temporalmente. Se conserva la copia local autorizada si existe.</small>:readCode?<Suspense fallback={null}><CloudExplanation message={readMessage}/></Suspense>:<small style={{display:'block',marginTop:6}}>La solicitud no terminó dentro del tiempo disponible. Vuelve a abrir la foto más tarde.</small>}</span>}
       {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original.{displayReady || visibleHd ? ' La vista previa sigue disponible.' : ' Vuelve a abrir la foto para reintentar.'}{readCode&&<><small style={{display:'block',marginTop:6}}>HTTP {readCode}</small><Suspense fallback={null}><CloudExplanation message={readMessage}/></Suspense></>}</span>}
     </div>
   );

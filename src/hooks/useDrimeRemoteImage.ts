@@ -41,7 +41,7 @@ function decodedResult(blob:Blob,proof:DrimeThumbnailProof|null,generation:numbe
   }};
 }
 const queue:Job[]=[];
-let active=0, nextStart=0, cooldownUntil=0, recoveryPauseUntil=0, catalogPauseUntil=0;
+let active=0, activeOriginals=0, nextStart=0, cooldownUntil=0, recoveryPauseUntil=0, catalogPauseUntil=0;
 let interval=750, successes=0, lastIncrease=0;
 const inFlightDerivatives=new Set<string>();
 let timer:ReturnType<typeof setTimeout>|undefined;
@@ -79,8 +79,9 @@ function queuedDerivativeBlob(job:Job):Blob|null {
 // A marked 503 means the server could not safely resolve the catalog.
 // Its SQL quota guard lasts up to 60 seconds. Keep one shared pause, not
 // one timer per tile; local verified hits still drain before network admission.
+function isDirectSource(src:string):boolean{return /[?&]drimeId=/.test(src);}
 function isOnlineCatalogDerivative(job:Pick<Job,'src'|'priority'|'networkOnly'>):boolean {
-  return !job.networkOnly&&job.priority<3&&/^\/api\/media\/[^/]+\/(thumbnail|preview|display)(?:\?|$)/.test(job.src);
+  return !isDirectSource(job.src)&&!job.networkOnly&&job.priority<3&&/^\/api\/media\/[^/]+\/(thumbnail|preview|display)(?:\?|$)/.test(job.src);
 }
 function catalogRetryAt(job:Job,now:number,pauseUntil:number,generation:number,wait=60000):number|null {
   const due=Math.max(now+wait,pauseUntil);
@@ -104,7 +105,7 @@ function schedule() {
   if(timer!==undefined){clearTimeout(timer);timer=undefined;}
   for(let i=queue.length-1;i>=0;i--){
     const j=queue[i];
-    if(j.signal.aborted||j.generation!==memory.generation||Date.now()>=j.deadline||(j.networkOnly&&Date.now()<recoveryPauseUntil)){
+    if(j.signal.aborted||j.generation!==memory.generation||Date.now()>=j.deadline||(j.networkOnly&&!isDirectSource(j.src)&&Date.now()<recoveryPauseUntil)){
       queue.splice(i,1);
       j.finish({url:null,status:j.signal.aborted||j.generation!==memory.generation?'idle':'limited',httpStatus:j.lastHttpStatus,catalogUnavailable:j.catalogUnavailable});
     }
@@ -123,6 +124,7 @@ function schedule() {
   // Selection and wake-up use the same eligibility calculation; no second
   // scheduling policy that could disagree or repeatedly wake too early.
   const eligibleAt=(j:Job):number=>{
+    if(j.priority>=3)return activeOriginals===0?Math.max(j.readyAt,cooldownUntil):Infinity;
     if(hasInFlightDerivative(j)||(active>=5&&j.priority<2))return Infinity;
     if(mayProbeCachedDerivative(j))return Math.max(catalogReadyAt(j),j.attempts>0?cooldownUntil:0);
     return active<(interval<=500?3:2)?Math.max(catalogReadyAt(j),due):Infinity;
@@ -138,7 +140,7 @@ function schedule() {
   queue.splice(queue.indexOf(job),1);
   const derivativeKey=inFlightDerivativeKey(job);
   if(derivativeKey!==null)inFlightDerivatives.add(derivativeKey);
-  active++;if(!fastJob)nextStart=now+interval;
+  active++;if(job.priority>=3)activeOriginals++;else if(!fastJob)nextStart=now+interval;
   const scheduledStart=nextStart;
   const started=performance.now();
   recordParity('drime','drime-queue','unknown',started-job.enqueuedAt);
@@ -148,12 +150,12 @@ function schedule() {
       // A catalog-recovery read must reach the authenticated server. Never
       // accept the service worker's unverified fallback for a local miss.
       const revalidate=!!job.memoryProof&&!job.networkOnly&&job.priority<3;
-      const response=await fetch(job.src,{credentials:'same-origin',signal:attempt.signal,cache:revalidate?'no-cache':'no-store',headers:job.networkOnly?{'x-hn-offline-sync':'1',...(job.snapshotHint?{'x-hn-drime-snapshot':job.snapshotHint}:{})}:revalidate?{'x-hn-drime-revalidate':'1'}:undefined});
+      const response=await fetch(job.src,{credentials:'same-origin',signal:attempt.signal,cache:revalidate?'no-cache':'no-store',headers:{...(job.networkOnly?{'x-hn-offline-sync':'1'}:revalidate?{'x-hn-drime-revalidate':'1'}:{}),...(job.snapshotHint?{'x-hn-drime-snapshot':job.snapshotHint}:{})}});
       if(job.signal.aborted||job.generation!==memory.generation){
         if(response.body)await response.body.cancel().catch(()=>{});
         job.finish({url:null,status:'idle'});return;
       }
-      if(job.networkOnly&&response.status===503){
+      if(job.networkOnly&&!isDirectSource(job.src)&&response.status===503){
         if(response.headers.get('x-hn-drime-recovery-miss')!=='1')recoveryPauseUntil=Date.now()+60000;
         if(response.body)await response.body.cancel().catch(()=>{});
         job.finish({url:null,status:'limited',httpStatus:503,catalogUnavailable:response.headers.get('x-hn-drime-recovery-miss')==='1'});return;
@@ -181,7 +183,7 @@ function schedule() {
       }
       // Temporary provider errors must not trigger an original-size fallback.
       // A bounded derivative retry uses the existing shared provider pacing.
-      if([408,500,502,503,504].includes(response.status)&&isOnlineCatalogDerivative(job)){
+      if([408,500,502,503,504].includes(response.status)&&(isOnlineCatalogDerivative(job)||isDirectSource(job.src)&&job.priority<3)){
         if(response.body)await response.body.cancel().catch(()=>{});
         const raw=Number(response.headers.get('retry-after')||5);
         const wait=Math.max(1,Math.min(3600,Number.isFinite(raw)?raw:5))*1000;
@@ -249,7 +251,7 @@ function schedule() {
         else job.finish({url:null,status:'limited',httpStatus:503});
       }else job.finish({url:null,status:job.signal.aborted?'idle':'error'});
     }
-    finally{attempt.dispose();if(derivativeKey!==null)inFlightDerivatives.delete(derivativeKey);active--;schedule();}
+    finally{attempt.dispose();if(derivativeKey!==null)inFlightDerivatives.delete(derivativeKey);active--;if(job.priority>=3)activeOriginals--;schedule();}
   })();
   schedule();
 }
@@ -264,7 +266,7 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
   useEffect(()=>{priorityRef.current=priority;if(jobRef.current){jobRef.current.priority=priority;schedule();}},[priority]);
   const memoryKey=memoryProof?.key||'';
   const memorySize=memoryProof?.size||0;
-  const snapshotHint=networkOnly&&snapshotItem?drimeCachedSnapshotHint(snapshotItem):'';
+  const snapshotHint=snapshotItem&&(networkOnly||!!src&&isDirectSource(src))?drimeCachedSnapshotHint(snapshotItem):'';
   const identity=enabled&&src?JSON.stringify([src,proof,memoryKey,networkOnly,snapshotHint]):'';
   useEffect(()=>{
     if(!identity||!src)return;

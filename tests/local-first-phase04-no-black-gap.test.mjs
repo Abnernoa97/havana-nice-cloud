@@ -57,7 +57,7 @@ const queue=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
 assert(queue.includes('jobRef.current.priority=priority'));
 assert(queue.includes('[identity,src,maxBytes,memoryKey,memorySize,networkOnly,snapshotHint]'),'activation must not revoke an already decoded neighbor URL');
 assert(viewer.includes("!isDrime && isActive && displayFailed ?"),'do not repeat the failed Drime derivative');
-assert(viewer.includes("if (!isDrime || !isActive || (!displayFailed&&!recoveringCatalog) || remoteAccessDenied || visibleHd ||"),'only active failed preview or explicit recovery visit can request original');
+assert(viewer.includes("if (!isDrime || !isActive || (!displayFailed&&!recoveringCatalog&&drimeRemote.status!=='limited'&&drimeRemote.status!=='error') || remoteAccessDenied || visibleHd ||"),'only active failed preview or explicit recovery visit can request original');
 assert(viewer.includes('!canRequestOriginal || navigator.onLine === false ||'),'no original request without connectivity or during pending session');
 const grid=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
 assert(grid.includes('if (!isVideo && !isDrime) {'),'Drime grid must never fan out full originals');
@@ -133,7 +133,7 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
  }
  assert.match(source,/fetch\(job.src,\{credentials:'same-origin',signal:attempt.signal/);
  assert.match(source,/if\(attempt.signal.aborted\|\|!blob.size/);
- assert.match(source,/finally\{attempt.dispose\(\);if\(derivativeKey!==null\)inFlightDerivatives.delete\(derivativeKey\);active--;schedule\(\);\}/);
+ assert.match(source,/finally\{attempt.dispose\(\);if\(derivativeKey!==null\)inFlightDerivatives.delete\(derivativeKey\);active--;if\(job.priority>=3\)activeOriginals--;schedule\(\);\}/);
  assert.match(source,/job.attempts<6&&job.readyAt<job.deadline&&!job.signal.aborted/);
  console.log('PASS bounded Drime thumbnail attempt and original isolation');
 }
@@ -144,12 +144,12 @@ assert.match(grid,/const recoveringCatalog = localMode === 'offline'/);
 assert.match(grid,/const proof=drimeThumbnailProof\(item,authenticatedItem,localMode\)/);
 assert.match(grid,/useHd\?hdProof:proof, recoveringCatalog, useHd\?undefined:authenticatedItem/);
 assert.match(viewer,/recoveringCatalog && isActive && navigator.onLine !== false/);
-assert.match(queue,/headers:job.networkOnly\?\{'x-hn-offline-sync':'1',\.\.\.\(job.snapshotHint\?\{'x-hn-drime-snapshot':job.snapshotHint\}:\{\}\)\}:revalidate\?\{'x-hn-drime-revalidate':'1'\}:undefined/);
-assert.match(grid,/recoveringCatalog&&!useHd\?item:undefined/);
-assert.match(viewer,/recoveringCatalog\?item:undefined/);
+assert.match(queue,/headers:\{\.\.\.\(job.networkOnly\?\{'x-hn-offline-sync':'1'\}:revalidate\?\{'x-hn-drime-revalidate':'1'\}:\{\}\),\.\.\.\(job.snapshotHint\?\{'x-hn-drime-snapshot':job.snapshotHint\}:\{\}\)\}/);
+assert.match(grid,/!useHd\?item:undefined/);
+assert.match(viewer,/recoveringCatalog, authenticatedItem, item\)/);
 assert.match(queue,/const authorized=memoryKey&&!networkOnly\?/);
-assert.match(queue,/job.networkOnly&&response.status===503/);
-assert.match(queue,/j.networkOnly&&Date.now\(\)<recoveryPauseUntil/);
+assert.match(queue,/job.networkOnly&&!isDirectSource\(job.src\)&&response.status===503/);
+assert.match(queue,/j.networkOnly&&!isDirectSource\(j.src\)&&Date.now\(\)<recoveryPauseUntil/);
 assert.match(viewer,/queueOriginal && isActive && loadOriginal && canRequestOriginal/);
 assert.match(viewer,/const canRequestOriginal=localMode!=='pending'&&\(isDrime\?navigator.onLine!==false:localMode!=='offline'&&!offlineMode\)/);
 assert.match(viewer,/\{isActive && loadOriginal && canRequestOriginal && \(/);
@@ -235,7 +235,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 // provider admission, hard deadline, authorization and original isolation.
 {
  const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
- const start=source.indexOf('function isOnlineCatalogDerivative('),end=source.indexOf('function schedule()',start);
+ const start=source.indexOf('function isDirectSource('),end=source.indexOf('function schedule()',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'});
  const fixture=new Function('let catalogPauseUntil=0;'+js+';return {retry:catalogRetryAt,ready:catalogReadyAt,setPause:v=>catalogPauseUntil=v};')();
@@ -253,6 +253,8 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.equal(fixture.ready({...job,readyAt:now+65000}),now+65000);
  assert.equal(fixture.ready({...job,priority:3}),now);
  assert.equal(fixture.ready({...job,networkOnly:true}),now);
+ assert.equal(fixture.ready({...job,src:job.src+'&drimeId=9'}),now);
+ assert.equal(fixture.retry({...job,src:job.src+'&drimeId=9'},now,0,7),null);
  assert.match(source,/response.status===503&&response.headers.get\('x-hn-drime-recovery-miss'\)==='1'&&isOnlineCatalogDerivative\(job\)/);
  assert.match(source,/catalogPauseUntil=Math.max\(catalogPauseUntil,now\+60000\)/);
  assert.match(source,/job.catalogRetries\+\+;job.attempts\+\+;job.readyAt=retryAt/);
@@ -299,11 +301,11 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 {
  const queueSource=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  const viewerSource=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
- assert.match(queueSource,/\[408,500,502,503,504\].includes\(response.status\)&&isOnlineCatalogDerivative\(job\)/);
+ assert.match(queueSource,/\[408,500,502,503,504\].includes\(response.status\)&&\(isOnlineCatalogDerivative\(job\)\|\|isDirectSource\(job.src\)&&job.priority<3\)/);
  assert.match(queueSource,/job.catalogRetries===1&&job.attempts<6&&job.readyAt<job.deadline/);
  assert.match(queueSource,/httpStatus:j.lastHttpStatus/);
  assert.match(viewerSource,/const remoteAccessDenied=drimeRemote.httpStatus===401\|\|drimeRemote.httpStatus===403/);
- assert.match(viewerSource,/\(!displayFailed&&!recoveringCatalog\) \|\| remoteAccessDenied/);
+ assert.match(viewerSource,/\(!displayFailed&&!recoveringCatalog&&drimeRemote.status!=='limited'&&drimeRemote.status!=='error'\) \|\| remoteAccessDenied/);
  assert.match(viewerSource,/const readMessage=readFailure.upstreamStatus/);
  assert.match(viewerSource,/<CloudExplanation message=\{readMessage\}/);
 }
@@ -465,9 +467,9 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const start=source.indexOf('const eligibleAt=(j:Job):number=>{'),end=source.indexOf('  const available=',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'});
- const eligibility=new Function('hasInFlightDerivative','active','mayProbeCachedDerivative','catalogReadyAt','cooldownUntil','interval','due',js+';return eligibleAt;');
+ const eligibility=new Function('hasInFlightDerivative','active','activeOriginals','mayProbeCachedDerivative','catalogReadyAt','cooldownUntil','interval','due',js+';return eligibleAt;');
  const probe=j=>!!j.memoryProof&&!j.networkOnly&&(j.attempts===0||j.localDeferred===true)&&j.priority<3;
- const make=(active,cooldown,due)=>eligibility(j=>!!j.inFlight,active,probe,j=>j.readyAt,cooldown,750,due);
+ const make=(active,cooldown,due,originals=0)=>eligibility(j=>!!j.inFlight,active,originals,probe,j=>j.readyAt,cooldown,750,due);
  const base={memoryProof:{key:'verified',size:4},priority:2,attempts:0,readyAt:1000,networkOnly:false};
  assert.equal(make(0,5000,6000)(base),1000);
  assert.equal(make(0,5000,6000)({...base,attempts:1,localDeferred:true}),5000);
@@ -475,7 +477,10 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.equal(make(0,5000,6000)({...base,attempts:1,localDeferred:false}),6000);
  assert.equal(make(5,0,0)({...base,priority:0}),Infinity);
  assert.equal(make(0,0,0)({...base,inFlight:true}),Infinity);
- assert.equal(make(2,0,0)({...base,priority:3}),Infinity);
+ assert.equal(make(2,0,9000)({...base,priority:3}),1000);
+ assert.equal(make(5,0,9000)({...base,priority:3}),1000);
+ assert.equal(make(2,0,0,1)({...base,priority:3}),Infinity);
+ assert.equal(make(2,5000,0)({...base,priority:3}),5000);
  console.log('PASS shared scheduling eligibility, local-only retry fast edge, real cooldown and original guard');
 }
 
@@ -508,7 +513,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 {
  const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  const start=source.indexOf('      if(job.signal.aborted||job.generation!==memory.generation){');
- const end=source.indexOf('      if(job.networkOnly&&response.status===503)',start);
+ const end=source.indexOf('      if(job.networkOnly&&!isDirectSource(job.src)&&response.status===503)',start);
  assert.ok(start>=0&&end>start);
  const run=new Function('job','memory','response','return (async()=>{'+source.slice(start,end)+';return true;})()');
  let cancelled=0;const results=[];

@@ -265,3 +265,14 @@ test('direct source route is after session authentication and before the catalog
  assert.match(route,/deliverDrimeDirectOriginal\(env.DRIME_STORAGE,url.searchParams,request.headers.get\('range'\)/);
  assert.doesNotMatch(route,/getMedia\(|getDrimeReadableMedia|ctx.storage/);
 });
+
+
+test('direct derivative uses existing immutable edge identity and provider fallback without catalog lookup',async()=>{
+ const {drimeSnapshotRecord,drimeCachedSnapshotHint}=await load('integrations/drime/edge-thumbnail.ts');
+ const item={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'a',size:100,uploadedAt:'v1',drimeThumbnail:{remoteId:'2',remoteHash:'b',size:4,sha256:'a'.repeat(64)}};
+ const hint=drimeCachedSnapshotHint(item);assert.deepEqual(drimeSnapshotRecord(item.key,hint).drimeThumbnail,item.drimeThumbnail);assert.equal(drimeSnapshotRecord('drime:other',hint),null);assert.equal(drimeSnapshotRecord(item.key,'invalid'),null);
+ const {deliverDrimeDirectThumbnail}=await load('integrations/drime/delivery.ts');let reads=0;const service={resolveOriginal:async()=>Response.json({name:'photo.jpg',mimeType:'image/jpeg'}),readThumbnail:async identity=>{reads++;assert.deepEqual(identity,{remoteId:'1',remoteHash:'a',size:100});return new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg','content-length':'4'}});}};
+ assert.equal((await deliverDrimeDirectThumbnail(service,new URLSearchParams('drimeId=1&drimeHash=a&drimeSize=100'))).status,200);assert.equal(reads,1);
+ const w=readFileSync('worker/index.ts','utf8');const helper=w.slice(w.indexOf('async function directDrimeDerivative'),w.indexOf('function googleStore(env: Env)'));assert.doesNotMatch(helper,/getMedia\(|getDrimeReadableMedia|ctx.storage/);assert.match(helper,/deliverDrimeEdgeThumbnail/);
+ assert.equal((w.match(/const direct=await directDrimeDerivative\(request,url,mediaKey,env,ctx\)/g)||[]).length,2);
+});

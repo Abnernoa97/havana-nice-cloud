@@ -16,9 +16,9 @@ import type { MediaRecord } from '../src/services/media-types';
 import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload } from '../integrations/drime/cleanup';
 import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
-import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, deliverDrimeDirectOriginal, type DrimeReadService } from '../integrations/drime/delivery';
+import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, deliverDrimeDirectOriginal, deliverDrimeDirectThumbnail, drimeDirectIdentity, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
-import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail, readDrimeCachedSnapshot } from '../integrations/drime/edge-thumbnail';
+import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail, readDrimeCachedSnapshot, drimeSnapshotRecord } from '../integrations/drime/edge-thumbnail';
 import { DrimeReadCatalogMemory, drimeCatalogUnavailableResponse } from '../integrations/drime/read-catalog-memory';
 import { DISPLAY_JOURNAL_PREFIX, DRIME_DISPLAY_PILOT, finishDisplay, recoverDisplayReceipt, DisplayRecoveryAdmission, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayRecoveryPort, type DisplayResult } from '../integrations/drime/display-preview';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
@@ -2238,6 +2238,21 @@ async function admitDrimeDelivery(env: Env, kind: 'thumbnail'|'media', read: () 
   return response;
 }
 
+/** Authenticated owner read: exact immutable JPEG cache first, provider on
+ * miss. The cold provider path independently verifies the parent and sidecar.
+ * No catalog or R2 lookup, and no original download for a gallery tile. */
+async function directDrimeDerivative(request:Request,url:URL,mediaKey:string,env:Env,ctx:ExecutionContext):Promise<Response|null>{
+ const identity=drimeDirectIdentity(url.searchParams);
+ if(!identity)return null;
+ const hint=request.headers.get('x-hn-drime-snapshot');
+ if(hint){
+  const media=drimeSnapshotRecord(mediaKey,hint);
+  if(!media||media.remoteId!==identity.remoteId||media.remoteHash!==identity.remoteHash||media.size!==identity.size)return json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}});
+  return deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task),false,request);
+ }
+ return admitDrimeDelivery(env,'thumbnail',()=>deliverDrimeDirectThumbnail(env.DRIME_STORAGE,url.searchParams));
+}
+
 function googleStore(env: Env) {
   return env.GOOGLE_ACCOUNTS.getByName('primary');
 }
@@ -3791,6 +3806,8 @@ export default {
     if (mediaPreviewMatch && request.method === 'GET') {
       const mediaKey = decodeURIComponent(mediaPreviewMatch[1]);
       if(mediaKey.startsWith('drime:')){
+        const direct=await directDrimeDerivative(request,url,mediaKey,env,ctx);
+        if(direct)return direct;
         const result=await googleStore(env).getDrimeReadableMedia(mediaKey).catch(()=>({record:null,unavailable:true}));
         if(result.unavailable){
           if('quota' in result&&result.quota===true){
@@ -3865,6 +3882,8 @@ export default {
       const mediaKey = decodeURIComponent(mediaThumbnailMatch[1]);
       // Reserved Drime gallery keys bypass the Google edge-cache namespace.
       if (mediaKey.startsWith('drime:')) {
+        const direct=await directDrimeDerivative(request,url,mediaKey,env,ctx);
+        if(direct)return direct;
         const result=await googleStore(env).getDrimeReadableMedia(mediaKey).catch(()=>({record:null,unavailable:true}));
         if(result.unavailable){
           if('quota' in result&&result.quota===true){
