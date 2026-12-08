@@ -519,7 +519,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if (!validMediaProviderIdentity(record)) throw new Error('invalid_media_provider_identity');
     // Generic registration can overwrite an existing key; protect the existing
     // Drime descriptor cache even when the incoming record claims Google.
-    const endDrimeOverwrite=record.key.startsWith('drime:')?this.drimeReadCatalog.begin():null;
+    const endDrimeOverwrite=record.key.startsWith('drime:')?this.drimeReadCatalog.begin(record.key):null;
     try {
     this.driveRunCache.clear();
     const writes = projectMediaRegistrationWrites(
@@ -1097,7 +1097,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   // Drime-specific transactional journal. No Google account lookup or token.
   async restoreDrimeMedia(key:string):Promise<MediaRecord|null>{
-    const endReadMutation=this.drimeReadCatalog.begin();
+    const endReadMutation=this.drimeReadCatalog.begin(key);
     try {
     const item=await this.ctx.storage.transaction(async tx=>{
       const record=await tx.get<MediaRecord>(MEDIA_PREFIX+key);
@@ -1114,7 +1114,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async deleteDrimeMedia(key:string):Promise<{deleted:boolean;error?:string}>{
-    const endReadMutation=this.drimeReadCatalog.begin();
+    const endReadMutation=this.drimeReadCatalog.begin(key);
     try {
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {deleted:false,error:'drime_permanent_delete_not_ready'};
@@ -1195,7 +1195,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   // Internal, OFF-by-default pilot. Only the canonical catalog owns this transaction.
   // Public pilot route separately requires capability, same-origin session and confirmed upload.
   async finishDrimeDisplayPreview(key:string,sourceSha256:string,buffer:ArrayBuffer):Promise<DisplayResult>{
-    const endReadMutation=this.drimeReadCatalog.begin();
+    const endReadMutation=this.drimeReadCatalog.begin(key);
     try {
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||this.env.DRIME_DISPLAY_PREVIEW_ENABLED!=='1'||!service?.verifyDisplayReceipt||!/^drime:[a-f0-9-]{36}$/i.test(key))return {status:'rejected'};
@@ -1215,7 +1215,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   // Explicit, authenticated maintenance only. Never called by startup,
   // gallery, viewer, upload status polling, or a scheduled scan.
   async recoverDrimeDisplayPreview(id:string,sourceSha256:string):Promise<DisplayResult>{
-    const endReadMutation=this.drimeReadCatalog.begin();
+    const endReadMutation=this.drimeReadCatalog.begin('drime:'+id);
     try {
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||this.env.DRIME_DISPLAY_PREVIEW_ENABLED!=='1'||!service?.findDisplayReceipt||!service.verifyDisplayReceipt||!/^[a-f0-9-]{36}$/i.test(id)||!/^[a-f0-9]{64}$/.test(sourceSha256))return {status:'rejected'};
