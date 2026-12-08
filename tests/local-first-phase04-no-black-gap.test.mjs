@@ -339,3 +339,23 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  assert.match(source,/\(thumbnail\|preview\|display\)/);
 }
+
+
+// Failed catalog refresh must not discard an already authenticated view.
+// Cold startup and real offline retain their existing protected fallback.
+{
+ const app=readFileSync('src/app/App.tsx','utf8');
+ const start=app.indexOf('    const restoreOfflineView = async'),end=app.indexOf('    // Pause expensive reads',start);
+ const source=app.slice(start,end);
+ assert.ok(start>=0&&end>start);
+ assert.match(source,/if \(!isLatestRead\(\) \|\| \(navigator.onLine && confirmedOnlineCatalogRef.current\)\) return;/);
+ assert.ok(source.indexOf('confirmedOnlineCatalogRef.current)) return;')<source.indexOf('loadOfflineCatalog<'));
+ assert.match(source,/confirmedOnlineCatalogRef.current=false;\s*setOnlineCatalogVerified\(null\);/);
+ const refusal=app.slice(app.indexOf('if (bootstrapResponse?.status === 401'),app.indexOf('if (bootstrapResponse && !bootstrapResponse.ok'));
+ assert.match(refusal,/confirmedOnlineCatalogRef.current=false;\s*setOnlineCatalogVerified\(null\)/);
+ const unchanged=app.slice(app.indexOf('if (bootstrapResponse?.status === 304 && verifiedLocalCatalog)'),app.indexOf('if (bootstrapResponse?.status === 401'));
+ assert.match(unchanged,/confirmedOnlineCatalogRef.current=true/);
+ assert.doesNotMatch(unchanged,/clearThumbnailManifest/);
+ assert.match(app,/if \(!response.ok\) throw Error\('logout_failed'\);\s*confirmedOnlineCatalogRef.current=false/);
+ console.log('PASS transient catalog error preserves live view; explicit denial and logout revoke access');
+}
