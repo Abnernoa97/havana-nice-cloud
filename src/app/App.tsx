@@ -40,6 +40,7 @@ import MoveMediaSheet from '../features/gallery/MoveMediaSheet';
 import FolderActionSheet from '../features/gallery/FolderActionSheet';
 import CloudBottomDock from '../components/navigation/CloudBottomDock';
 import CloudStatus from '../components/common/CloudStatus';
+import { explainCloudNotice } from '../services/cloud-notice-explanation';
 import GalleryPlusMenu from '../features/gallery/GalleryPlusMenu';
 import CreateFolderSheet from '../features/gallery/CreateFolderSheet';
 import DeleteMediaSheet from '../features/gallery/DeleteMediaSheet';
@@ -4063,6 +4064,7 @@ export default function App() {
       {uploadMessage && (
         <div className={`floatingStatus ${uploadMessage.includes('subido') ? 'success' : ''}`}>
           {uploadMessage}
+          {explainCloudNotice(uploadMessage)&&<small style={{display:'block',marginTop:6}}>{explainCloudNotice(uploadMessage)}</small>}
         </div>
       )}
 
