@@ -78,16 +78,16 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
 {
  const source=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
  const start=source.indexOf('    if (!canReadLocal || sessionUrl) return;');
- const end=source.indexOf('  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionUrl]);',start);
+ const end=source.indexOf('  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionUrl,canRecoverDirect]);',start);
  assert.ok(start>=0&&end>start);
  const code=source.slice(start,end).replace('let objectUrl: string | null','let objectUrl').replace('let observer: IntersectionObserver | null','let observer').replace('let deadline: number | undefined','let deadline');
- const run=new Function('canReadLocal','sessionUrl','isDrime','localMode','identity','readLocalPhoto','setLocalResult','recordCloudActivity','imageRef','window','IntersectionObserver','URL','DRIME_LOCAL_READ_GRACE_MS',code);
- function fixture(mode='online',drime=true,allowed=true,sessionUrl=undefined){
+ const run=new Function('canReadLocal','sessionUrl','isDrime','localMode','identity','readLocalPhoto','setLocalResult','recordCloudActivity','imageRef','window','IntersectionObserver','URL','DRIME_LOCAL_READ_GRACE_MS','canRecoverDirect',code);
+ function fixture(mode='online',drime=true,allowed=true,sessionUrl=undefined,canRecoverDirect=false){
   const timers=new Map(),updates=[],revoked=[];let n=0,resolve,reject,reads=0;
   const pending=new Promise((a,b)=>{resolve=a;reject=b;});
   const kinds=[];
   const win={setTimeout(fn,ms){assert.equal(ms,250);timers.set(++n,fn);return n;},clearTimeout(id){timers.delete(id);}};
-  const cleanup=run(allowed,sessionUrl,drime,mode,'v1',kind=>{reads++;kinds.push(kind);return kind==='preview'?Promise.resolve({status:'hit',url:'blob:preview'}):pending;},v=>updates.push(v),()=>{}, {current:null},win,undefined,{revokeObjectURL:v=>revoked.push(v)},250);
+  const cleanup=run(allowed,sessionUrl,drime,mode,'v1',kind=>{reads++;kinds.push(kind);return kind==='preview'?Promise.resolve({status:'hit',url:'blob:preview'}):pending;},v=>updates.push(v),()=>{}, {current:null},win,undefined,{revokeObjectURL:v=>revoked.push(v)},250,canRecoverDirect);
   return {timers,updates,revoked,resolve,reject,cleanup,reads,kinds,tick(){for(const [id,fn] of [...timers]){timers.delete(id);fn();}}};
  }
  const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
@@ -101,6 +101,7 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
   f=fixture(mode,drime,allowed);assert.equal(f.timers.size,0);f.tick();assert.equal(f.updates.length,0);
   assert.equal(f.reads,allowed?1:0);f.cleanup?.();
  }
+ f=fixture('offline',true,true,undefined,true);assert.equal(f.timers.size,1);f.tick();assert.deepEqual(f.updates,[{identity:'v1',url:null}]);f.cleanup();
  f=fixture('offline');f.resolve({status:'miss'});await settle();assert.deepEqual(f.kinds,['thumbnail','preview']);assert.deepEqual(f.updates,[{identity:'v1',url:'blob:preview'}]);f.cleanup();assert.deepEqual(f.revoked,['blob:preview']);
  f=fixture();f.reject(Error('read failed'));await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[{identity:'v1',url:null}]);f.cleanup();
  assert.match(source,/localMode === 'pending' \? undefined/);
@@ -441,14 +442,14 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 {
  const source=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
  const start=source.indexOf('    if (!prepareLocal || !canReadLocal || (isDrime && sessionUrl)) return;');
- const end=source.indexOf('  }, [previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,sessionUrl]);',start);
+ const end=source.indexOf('  }, [previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,sessionUrl,canRecoverDirect]);',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes('function effect(){\n'+source.slice(start,end)+'\n}',{mode:'strip'});
- const execute=new Function('prepareLocal','canReadLocal','isDrime','sessionUrl','localMode','verifiedDerivative','window','DRIME_LOCAL_READ_GRACE_MS','readLocalPhoto','setLocalPreview','setLocalThumbnail','previewIdentity','isActive','recordCloudActivity','URL',js+';return effect();');
+ const execute=new Function('prepareLocal','canReadLocal','isDrime','sessionUrl','localMode','verifiedDerivative','window','DRIME_LOCAL_READ_GRACE_MS','readLocalPhoto','setLocalPreview','setLocalThumbnail','previewIdentity','isActive','recordCloudActivity','URL','canRecoverDirect',js+';return effect();');
  const settle=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
- const run=async(drime,mode,proof,thumb)=>{
+ const run=async(drime,mode,proof,thumb,canRecoverDirect=false)=>{
   const calls=[],preview=[],thumbnail=[],revoked=[];
-  const cleanup=execute(true,true,drime,undefined,mode,proof,{setTimeout(fn,ms){assert.equal(ms,250);return 1;},clearTimeout(){}},250,kind=>{calls.push(kind);return Promise.resolve(kind==='thumbnail'?thumb:{status:'hit',url:'blob:preview'});},x=>preview.push(x),x=>thumbnail.push(x),'identity',true,()=>{},{revokeObjectURL:x=>revoked.push(x)});
+  const cleanup=execute(true,true,drime,undefined,mode,proof,{setTimeout(fn,ms){assert.equal(ms,250);return 1;},clearTimeout(){}},250,kind=>{calls.push(kind);return Promise.resolve(kind==='thumbnail'?thumb:{status:'hit',url:'blob:preview'});},x=>preview.push(x),x=>thumbnail.push(x),'identity',true,()=>{},{revokeObjectURL:x=>revoked.push(x)},canRecoverDirect);
   await settle();cleanup();return {calls,preview,thumbnail,revoked};
  };
  const hit={status:'hit',url:'blob:thumb'};
@@ -477,6 +478,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.equal(make(0,0,6000)({...base,attempts:1,localDeferred:true}),1000);
  assert.equal(make(0,5000,6000)({...base,attempts:1,localDeferred:false}),6000);
  assert.equal(make(5,0,0)({...base,priority:0}),Infinity);
+ assert.equal(make(5,0,0)({...base,priority:2}),Infinity);
  assert.equal(make(0,0,0)({...base,inFlight:true}),Infinity);
  assert.equal(make(2,0,9000)({...base,priority:3}),1000);
  assert.equal(make(5,0,9000)({...base,priority:3}),1000);
@@ -578,4 +580,19 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const c=fixture();c.network.onLine=false;c.timer.get(1)();assert.deepEqual(c.events,[]);
  for(const changes of [{isDrime:false},{isActive:false},{canRequestOriginal:false},{remoteAccessDenied:true},{visibleDisplay:true},{visibleHd:true},{originalReady:true},{placeholderSrc:'blob:one',placeholderReady:'blob:one'},{originalUrl:'/api/media/legacy/content'}])assert.equal(fixture(changes).timer.size,0);
  console.log('PASS slow active Drime photo uses one independent original, never a neighbor or already visible image');
+}
+
+
+{
+ const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ const block=source.slice(source.indexOf('// A transient network/timeout failure'),source.indexOf('finally{attempt.dispose()'));
+ assert.match(block,/!job.signal.aborted&&\(isOnlineCatalogDerivative\(job\)\|\|isDirectSource\(job.src\)&&job.priority<3\)/);
+ assert.match(block,/job.catalogRetries===1&&job.attempts<6/);
+ assert.match(block,/status:'limited',httpStatus:job.lastHttpStatus/);
+ assert.doesNotMatch(block,/httpStatus:503/);
+ for(const path of ['src/features/gallery/GalleryThumbnail.tsx','src/features/viewer/ViewerPhotoSurface.tsx']){
+  const code=readFileSync(path,'utf8');
+  assert.match(code,/const canRecoverDirect=isDrime&&localMode==='offline'&&navigator.onLine!==false&&mediaSourceUrl\(item,'(?:thumbnail|preview)'\).includes\('\?drimeId='\)/);
+ }
+ console.log('PASS connected snapshot timeout bypass, active original slot, direct transient retry without invented HTTP status');
 }
