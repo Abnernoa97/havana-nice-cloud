@@ -1047,7 +1047,7 @@ test('lost multipart registration receipt requires exact object UUID and indepen
  for(const variant of [{hit:null},{hit:{...entry,file_hash:'b'.repeat(64)}},{remoteModel:{...model,file_name:'other'}},{remoteModel:{...model,public:true}},{remoteModel:{...model,deleted_at:'deleted'}},{remoteModel:{...model,workspace_id:1}},{integrity:{verified:false,serverHash:sha}}]){
   assert.equal((await exercise(variant)).result,null);
  }
- const recovery=main.slice(main.indexOf('    if(previous){',main.indexOf('async beginDrimeUpload(')),main.indexOf('    const quota=await service.getQuota()',main.indexOf('async beginDrimeUpload(')));
+ const recovery=main.slice(main.indexOf('  private async recoverDrimeRegistration('),main.indexOf('  async beginDrimeUpload('));
  assert.match(recovery,/previous.stage==='registering'/);
  assert.match(recovery,/registrationRecovery\?\.attempts\?\?0\)<2/);
  assert.match(recovery,/Date.now\(\)-previous.updatedAt>=300000/);
@@ -1081,6 +1081,40 @@ test('Drime read delivery preserves bounded provider errors without confusing ap
  assert.equal(calls,1);for(const r of pair){assert.equal(r.status,502);assert.equal(r.headers.get('x-hn-drime-upstream-status'),'403');}
  assert.match(remote,/provider_http_\(401\|403\|404\|408\|500\|502\|503\|504\)/);
  const resume=main.slice(main.indexOf('async beginDrimeUpload('),main.indexOf('async inspectDrimeUploads('));
- assert.ok(resume.indexOf('return {selected:true,journal:publicDrimeJournal(previous)}')<resume.indexOf('this.listStoredGoogleAccounts()'));
+ assert.ok(resume.indexOf('return {selected:true,journal:publicDrimeJournal(resumed)}')<resume.indexOf('this.listStoredGoogleAccounts()'));
  assert.match(main,/const result=await store.beginDrimeUpload\(spec\)/);
+});
+
+
+test('Drime registration recovery is shared by explicit finish and resume, read-only remotely, with durable budget',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const begin=main.indexOf('  private async recoverDrimeRegistration('),end=main.indexOf('  async beginDrimeUpload(',begin);
+ assert.ok(begin>=0&&end>begin);
+ const method=main.slice(begin,end).replace('private async','async');
+ const js=stripTypeScriptTypes('class Store {\n'+method+'\n}',{mode:'strip'});
+ const Store=new Function('safeDrimeRemote','sameDrimeSpec',js+'\nreturn Store;')((j,r)=>r.size===j.spec.size&&r.name===j.spec.name,(a,b)=>JSON.stringify(a)===JSON.stringify(b));
+ const now=Date.now(),key='upload:fixture',spec={id:'fixture',name:'photo.jpg',size:70000000,mime:'image/jpeg',sha256:'a'.repeat(64),folderKey:null,eventName:'Root'};
+ let record={stage:'registering',spec,session:{key:'object'},updatedAt:now-3600000};
+ const initial=record;
+ let probes=0;let found=null;
+ const store=new Store();
+ store.env={DRIME_STORAGE:{findRegisteredMultipart:async(s,sha)=>{assert.equal(s.key,'object');assert.equal(sha,spec.sha256);probes++;return found;},registerMultipart:async()=>{throw Error('duplicate forbidden');}}};
+ const tx={get:async k=>{assert.equal(k,key);return record;},put:async(k,v)=>{assert.equal(k,key);record=v;}};
+ store.ctx={storage:{get:tx.get,transaction:async fn=>fn(tx)}};
+ const first=await store.recoverDrimeRegistration(key,initial);
+ assert.equal(first.stage,'registering');assert.equal(record.registrationRecovery.attempts,1);
+ await store.recoverDrimeRegistration(key,record);assert.equal(probes,1);
+ record={...record,registrationRecovery:{attempts:1,lastAt:now-901000}};
+ found={remoteId:'9',remoteHash:'hash',name:spec.name,size:spec.size,privateEntry:true};
+ const result=await store.recoverDrimeRegistration(key,record);
+ assert.equal(result.stage,'verified');assert.equal(probes,2);assert.deepEqual(result.remote,found);
+ await store.recoverDrimeRegistration(key,result);assert.equal(probes,2);
+ record={...initial,registrationRecovery:{attempts:2,lastAt:now-901000}};
+ await store.recoverDrimeRegistration(key,record);assert.equal(probes,2);
+ assert.match(main,/if\(j.stage==='registering'\)j=await this.recoverDrimeRegistration\(key,j\)/);
+ assert.match(main,/const resumed=await this.recoverDrimeRegistration\(key,previous\)/);
+ const client=read('src/features/drime/upload.ts');
+ assert.match(client,/\['parts','remote_saved','verified','bytes_complete','registering'\]/);
+ assert.match(client,/throw pendingError\(error\)/);
 });
