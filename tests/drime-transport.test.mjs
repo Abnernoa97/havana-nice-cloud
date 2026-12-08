@@ -469,3 +469,12 @@ test('private batch scope validates each signed URL independently before any PUT
   await assert.rejects(validate(replace(bad)),/invalid_r2_scope/);
  }
 });
+
+
+test('direct original identity uses the private Drime model, rejects mismatch and reserved derivatives',async()=>{
+ const identity={remoteId:'9',remoteHash:'abc',size:82};
+ const entry={id:9,hash:'abc',file_size:82,workspace_id:0,type:'image',public:false,name:'photo.jpg',mime:'image/jpeg',deleted_at:null,is_deleted:false};
+ const resolve=async e=>new DrimeTransport('secret',async(url,opts)=>{assert.match(url,/\/file-entries\/9\/model\?workspaceId=0$/);assert.equal(opts.headers.Authorization,'Bearer secret');return Response.json({status:'success',fileEntry:e});}).resolveOriginal(identity);
+ assert.deepEqual(await resolve(entry),{name:'photo.jpg',mimeType:'image/jpeg'});
+ for(const change of [{id:10},{hash:'foreign'},{file_size:83},{workspace_id:1},{public:true},{deleted_at:'now'},{is_deleted:true},{name:'HAVANA-DRIME-THUMB-9.jpg'},{name:'HAVANA-DRIME-PREVIEW-9.jpg'},{mime:'text/html'}])await assert.rejects(()=>resolve({...entry,...change}));
+});

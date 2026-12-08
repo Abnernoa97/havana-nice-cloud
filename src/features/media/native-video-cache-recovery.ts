@@ -16,7 +16,15 @@ const RECOVERY_QUERY = 'hn_native_cache_recovery=20261012';
 // Remove this legacy exception after the phone verifies its behavior.
 const PREEXISTING_INCIDENT_NAME = '20260726_125627.mp4';
 
-export type NativeVideoRef = { key: string; name: string };
+export type NativeVideoRef = { key: string; name: string; storageProvider?: string; accountId?: string; remoteId?: string; remoteHash?: string; size?: number; trashedAt?: string|null; driveTrashed?: boolean };
+
+/** Same authenticated media route, with the exact linked Drime source locator.
+ * Google and older records use their original URL. No token or signed URL. */
+export function originalMediaContentUrl(item:NativeVideoRef,connected=true):string {
+ const url=`/api/media/${encodeURIComponent(item.key)}/content`;
+ if(!connected||item.storageProvider!=='drime'||item.accountId!=='drime:primary'||!item.key.startsWith('drime:')||item.trashedAt||item.driveTrashed||!item.remoteId||!/^[1-9][0-9]{0,15}$/.test(item.remoteId)||!Number.isSafeInteger(Number(item.remoteId))||!item.remoteHash||!/^[A-Za-z0-9_-]{1,512}$/.test(item.remoteHash)||!Number.isSafeInteger(item.size)||Number(item.size)<=0)return url;
+ return url+'?drimeId='+encodeURIComponent(item.remoteId)+'&drimeHash='+encodeURIComponent(item.remoteHash)+'&drimeSize='+String(item.size);
+}
 export type SimpleLocalStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 export function readPreviouslyOpenedOfflineVideos(
@@ -62,8 +70,9 @@ export function nativeVideoContentUrl(
   currentlyOffline: boolean,
   previouslyOpenedOffline: ReadonlySet<string>,
 ): string {
-  const originalUrl = `/api/media/${encodeURIComponent(item.key)}/content`;
-  if (currentlyOffline) return originalUrl;
+  // Catalog recovery is not network loss for the Drime original.
+  const originalUrl = originalMediaContentUrl(item,typeof navigator==='undefined'||navigator.onLine!==false);
+  if (currentlyOffline || originalUrl.includes('?drimeId=')) return originalUrl;
   const needsFreshSource =
     previouslyOpenedOffline.has(item.key) ||
     item.name.trim().toLowerCase() === PREEXISTING_INCIDENT_NAME;

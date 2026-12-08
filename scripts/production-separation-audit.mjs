@@ -55,7 +55,7 @@ const expected={
   "worker/catalog-revision-journal.ts": "ae4ba136dac8bb93280520aea81b22eb5dc107e8",
   "android/app/src/test/java/com/havananice/cloud/NativeGoogleQuotaBatchTest.kt": "88db1088f975271bb8979db3537a7492222f1b16",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleQuotaBatch.kt": "d8c5d9ff1c76571f2b357ff16ba4a90cf96be8df",
-  "worker/catalog-read-coalescer.ts": "ece8dd28e39c570f18b2f091627ae6a003e80607",
+  "worker/catalog-read-coalescer.ts": "17af6434c2adaa199c6a6e49da2eff22e09bbbbc",
   "worker/legacy-media-lookup.ts": "9dba07a0493065f08106bec0dcebae806bd11c2f",
   "android/app/src/main/java/com/havananice/cloud/app/NativeDocumentPickers.kt": "e64aea65eab15bfd2c841eb3bf1b29faa652c265",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRecordValues.kt": "972182572615dbf4fc4f66517bd606708d9d9d37",
@@ -188,7 +188,7 @@ const expected={
 // Explicit gated HD receipt recovery, no automatic scan or original mutation.
 // 2026-12-08: authorized isolated Drime derivative admission and scoped catalog response consolidation.
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
- const approvedWorkerBlob='5fdb26589986bde035108a8a341d5682e2b75a66';
+ const approvedWorkerBlob='0fe51c2aac1ea4ae463dd38772bcab44cff1f8be';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

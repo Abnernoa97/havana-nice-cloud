@@ -1,6 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction, UIEventHandler } from 'react';
 import type { LocalThumbnailPermission, MediaRecord, OfflineVideoPlayback, PrepareHistoricalDisplay } from '../../services/media-types';
 import ViewerPhotoSurface from './ViewerPhotoSurface';
+import { originalMediaContentUrl } from '../media/native-video-cache-recovery';
 
 interface ViewerMediaCarouselProps {
   carouselRef: RefObject<HTMLDivElement | null>;
@@ -60,7 +61,7 @@ export default function ViewerMediaCarousel({
         const localVideo = isActive && offlineVideo?.key === item.key ? offlineVideo : null;
         const activeVideoSrc = localVideo?.loading
           ? undefined
-          : localVideo?.url || `/api/media/${encodeURIComponent(item.key)}/content`;
+          : localVideo?.url || originalMediaContentUrl(item,navigator.onLine!==false);
         return (
           <section className="mediaViewerSlide" key={item.key} aria-label={item.name}>
             {isVideo ? isNear ? (

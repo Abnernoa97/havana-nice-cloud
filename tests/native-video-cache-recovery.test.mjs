@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   NATIVE_VIDEO_OFFLINE_OPEN_STORAGE,
   nativeVideoContentUrl,
+  originalMediaContentUrl,
   noteNativeVideoOpenedOffline,
   readPreviouslyOpenedOfflineVideos,
 } from '../src/native-video-cache-recovery-test-build.mjs';
@@ -77,3 +78,11 @@ assert(worker.includes('url.searchParams.get(\'download\') === \'1\''),'original
 const helper=readFileSync('src/features/media/native-video-cache-recovery.ts','utf8');
 assert(!/fetch\s*\(|CacheStorage|caches\.delete|\.delete\(|ffmpeg|transcod|drive\.files\.update/i.test(helper));
 console.log('PASS: URL-scope, offline-to-online recovery, exact legacy case, stable cache key, 32-item bound, original media preservation.');
+
+const direct={key:'drime:one',name:'video.mp4',storageProvider:'drime',accountId:'drime:primary',remoteId:'123',remoteHash:'abc_123',size:2048};
+const directUrl=plain(direct.key)+'?drimeId=123&drimeHash=abc_123&drimeSize=2048';
+assert.equal(originalMediaContentUrl(direct),directUrl);
+assert.equal(nativeVideoContentUrl(direct,true,new Set()),directUrl,'catalog recovery must not prevent connected Drime video');
+assert.equal(originalMediaContentUrl(direct,false),plain(direct.key));
+for(const patch of [{remoteId:'abc'},{remoteHash:'bad&hash'},{size:-1},{trashedAt:'now'},{accountId:'drime:other'},{storageProvider:'google-drive'}])assert.equal(originalMediaContentUrl({...direct,...patch}),plain(direct.key));
+assert.equal(originalMediaContentUrl(b),plain(b.key));

@@ -104,6 +104,15 @@ export class DrimeTransport {
     requireValue(e&&e.id===Number(remoteId)&&e.hash===remoteHash&&e.file_size===size&&e.workspace_id===0&&['image','video','audio','file'].includes(e.type),'catalog_identity_mismatch');
     return e;
   }
+  // Direct read of an original in the authenticated private provider workspace.
+  // The provider, not browser metadata, establishes the exact live identity.
+  async resolveOriginal(identity) {
+    const e=await this.verifyCatalogEntry(identity);
+    requireValue((e.public===false||e.public===0)&&!deletionConflict(deletionEvidence(e)),'private_entry_unverified');
+    const name=e.name;
+    requireValue(typeof name==='string'&&name.length>0&&name.length<=255&&!/^HAVANA-DRIME-(?:THUMB|PREVIEW|TEST)-/i.test(name)&&['image','video','audio'].includes(e.type)&&typeof e.mime==='string'&&e.mime.startsWith(e.type+'/'),'private_entry_unverified');
+    return {name,mimeType:e.mime};
+  }
   // Prepared for the future durable deletion coordinator. Not exposed via RPC.
   // A failure after mutation is ambiguous: no automatic repeat or catalog removal.
   async deleteVerifiedEntry(identity) {

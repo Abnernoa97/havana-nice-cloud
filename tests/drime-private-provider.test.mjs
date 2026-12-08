@@ -1119,3 +1119,17 @@ test('Drime registration recovery is shared by explicit finish and resume, read-
  assert.match(client,/\['parts','remote_saved','verified','bytes_complete','registering'\]/);
  assert.match(client,/throw pendingError\(error\)/);
 });
+
+
+test('direct Drime original delivery never needs SQL, uses provider metadata and preserves byte ranges',async()=>{
+ const {deliverDrimeDirectOriginal}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/delivery.ts'),{mode:'strip'})).toString('base64'));
+ const params=new URLSearchParams('drimeId=9&drimeHash=abc&drimeSize=4');let resolved=0,reads=0;
+ const service={resolveOriginal:async identity=>{resolved++;assert.deepEqual(identity,{remoteId:'9',remoteHash:'abc',size:4});return Response.json({name:'actual.jpg',mimeType:'image/jpeg'});},readMedia:async(hash,range)=>{reads++;assert.equal(hash,'abc');assert.equal(range,'bytes=1-3');return new Response('bcd',{status:206,headers:{'content-length':'3','content-range':'bytes 1-3/4'}});}};
+ const reply=await deliverDrimeDirectOriginal(service,params,'bytes=-3',true);assert.equal(reply.status,206);assert.equal(await reply.text(),'bcd');assert.equal(reply.headers.get('content-type'),'image/jpeg');assert.match(reply.headers.get('content-disposition'),/actual.jpg/);
+ assert.equal(resolved,1);assert.equal(reads,1);
+ for(const invalid of ['drimeId=9&drimeHash=abc&drimeSize=0','drimeId=9&drimeId=10&drimeHash=abc&drimeSize=4','drimeId=9&drimeHash=bad%2Fhash&drimeSize=4'])assert.equal((await deliverDrimeDirectOriginal(service,new URLSearchParams(invalid),null,false)).status,400);
+ assert.equal(resolved,1);assert.equal(reads,1);
+ for(const status of [404,429,503]){const r=await deliverDrimeDirectOriginal({...service,resolveOriginal:async()=>new Response(null,{status,headers:{'retry-after':'12'}})},params,null,false);assert.equal(r.status,status);}
+ assert.equal(reads,1);
+ assert.equal((await deliverDrimeDirectOriginal({...service,resolveOriginal:async()=>Response.json({name:'HAVANA-DRIME-THUMB-9.jpg',mimeType:'image/jpeg'})},params,null,false)).status,404);assert.equal(reads,1);
+});

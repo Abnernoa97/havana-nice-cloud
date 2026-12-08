@@ -6,6 +6,7 @@ import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof } from '../../services/d
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission, PrepareHistoricalDisplay } from '../../services/media-types';
+import { originalMediaContentUrl } from '../media/native-video-cache-recovery';
 
 const DrimeDisplayLayer=lazy(()=>import('./DrimeDisplayLayer'));
 
@@ -176,7 +177,7 @@ export default function ViewerPhotoSurface({
   // Promotion to active changes queue priority, not request identity or decoded bytes.
   const recoveringCatalog = localMode === 'offline';
   const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (isActive||canPrepareDrime) && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, recoveringCatalog?item:undefined);
-  const originalUrl = `/api/media/${encodeURIComponent(item.key)}/content`;
+  const originalUrl = originalMediaContentUrl(item,navigator.onLine!==false);
   const queueOriginal = isDrime && item.size > 0 && item.size <= 64*1024*1024;
   // Catalog recovery is not loss of Internet. The server still authorizes
   // the original against its current catalog; never send snapshot hints here.

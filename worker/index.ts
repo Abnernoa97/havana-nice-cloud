@@ -16,7 +16,7 @@ import type { MediaRecord } from '../src/services/media-types';
 import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload } from '../integrations/drime/cleanup';
 import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
-import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
+import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, deliverDrimeDirectOriginal, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail, readDrimeCachedSnapshot } from '../integrations/drime/edge-thumbnail';
 import { DrimeReadCatalogMemory, drimeCatalogUnavailableResponse } from '../integrations/drime/read-catalog-memory';
@@ -225,8 +225,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const revision = await this.getCatalogRevision();
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
-    const snapshotKey = JSON.stringify([generation, revision, readStamp]);
-    const snapshot = this.certifiedSnapshotReads.peekCertified(snapshotKey) ?? await this.certifiedSnapshotReads.run(snapshotKey, async () => {
+    const snapshot = await this.certifiedSnapshotReads.run(JSON.stringify([generation, revision]), async () => {
       if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
       const accounts = await this.listGoogleAccounts();
       const folders = await this.listFolders();
@@ -235,9 +234,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
       return { accounts, folders, items };
     });
     if (!snapshot || await this.getCatalogRevision() !== revision ||
-        !this.catalogRevisionJournal.isQuiescent(generation) || readStamp!==this.drimeReadCatalog.stamp) return null;
+        !this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const snapshotProof = this.catalogRevisionJournal.certifySnapshot(revision, generation);
-    if(snapshotProof)this.certifiedSnapshotReads.rememberCertified(snapshotKey,snapshot);
     if(snapshotProof)this.drimeReadCatalog.seed(snapshot.items,generation,readStamp,()=>this.catalogRevisionJournal.isQuiescent(generation));
     return snapshotProof ? { revision, snapshotProof, ...snapshot } : null;
   }
@@ -3693,6 +3691,11 @@ export default {
     const mediaContentMatch = url.pathname.match(/^\/api\/media\/([^/]+)\/content$/);
     if (mediaContentMatch && request.method === 'GET') {
       const mediaKey = decodeURIComponent(mediaContentMatch[1]);
+      // Explicit direct provider locator. Authenticated shared-owner workspace
+      // reads do not need the HAVANA SQL catalog. Never use it for Google.
+      if(mediaKey.startsWith('drime:')&&['drimeId','drimeHash','drimeSize'].some(k=>url.searchParams.has(k))) {
+        return await admitDrimeDelivery(env,'media',()=>deliverDrimeDirectOriginal(env.DRIME_STORAGE,url.searchParams,request.headers.get('range'),url.searchParams.get('download')==='1'));
+      }
       const store = googleStore(env);
 
       // Unlike a decoding error, a failing Durable Object lookup must not

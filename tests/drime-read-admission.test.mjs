@@ -256,3 +256,12 @@ test('original Drime range delivery reuses authorized catalog memory and never a
  assert.doesNotMatch(route,/readDrimeCachedSnapshot|x-hn-drime-snapshot/);
  assert.match(route,/request.headers.get\('range'\)/);
 });
+
+
+test('direct source route is after session authentication and before the catalog lookup; Google remains unchanged',()=>{
+ const w=readFileSync('worker/index.ts','utf8');const start=w.indexOf('const mediaContentMatch'),end=w.indexOf('const store = googleStore(env);',start);const route=w.slice(start,end);
+ assert.ok(start>w.indexOf('if (!authenticated) {'));
+ assert.match(route,/mediaKey.startsWith\('drime:'\)/);
+ assert.match(route,/deliverDrimeDirectOriginal\(env.DRIME_STORAGE,url.searchParams,request.headers.get\('range'\)/);
+ assert.doesNotMatch(route,/getMedia\(|getDrimeReadableMedia|ctx.storage/);
+});
