@@ -120,7 +120,7 @@ test('server-owned Drime descriptor cache-first: zero SQL hits, expiry, generati
  assert.equal((await raced.read(item.key,1,()=>true,async()=>null,()=>false,2000)).record,null);
  const w=readFileSync('worker/index.ts','utf8');
  assert.ok(w.indexOf('if (!authenticated) {')<w.indexOf('getDrimeReadableMedia(mediaKey)'));
- assert.equal((w.match(/getDrimeReadableMedia\(mediaKey\)/g)||[]).length,3);
+ assert.equal((w.match(/getDrimeReadableMedia\(mediaKey\)/g)||[]).length,4);
  assert.equal((w.match(/const endReadMutation=this.drimeReadCatalog.begin\((?:key|'drime:'\+id)\)/g)||[]).length,4);
  const reg=w.slice(w.indexOf('  async registerMedia(record:'),w.indexOf('  /** Internal maintenance RPC only.'));
  assert.match(reg,/record.key.startsWith\('drime:'\)\?this.drimeReadCatalog.begin\(record.key\):null/);
@@ -128,7 +128,7 @@ test('server-owned Drime descriptor cache-first: zero SQL hits, expiry, generati
  assert.doesNotMatch(w,/x-hn-drime-cache-identity/);
 });
 
-test('Plan 71 cache-first: verified session derivative precedes local lookup and remote queue; no R2 migration UI; private binding disabled by default',()=>{
+test('Plan 71 cache-first: verified session derivative precedes local lookup and remote queue; no R2 migration UI; private index enabled',()=>{
  const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8'),v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
  assert.match(g,/useDrimeSessionImage\(proof,isDrime\)/);
  assert.match(v,/useDrimeSessionImage\(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode\)/);
@@ -143,7 +143,7 @@ test('Plan 71 cache-first: verified session derivative precedes local lookup and
  const row=readFileSync('src/features/drime/DrimeAccountRow.tsx','utf8'),w=readFileSync('worker/index.ts','utf8'),config=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
  assert.doesNotMatch(row,/MIGRAR CATÁLOGO R2|PROBAR CATÁLOGO R2/);
  assert.doesNotMatch(w,/persistent-catalog|persistent-read-runtime|DRIME_READ_INDEX_MODE/);
- assert.equal(config.vars.DRIME_READ_INDEX_ENABLED,'0');
+ assert.equal(config.vars.DRIME_READ_INDEX_ENABLED,'1');
  assert.deepEqual(config.r2_buckets,[{binding:'DRIME_READ_INDEX',bucket_name:'havana-cloud-drime-read-index'}]);
  assert.match(w,/service as DisplayMutationPort,DRIME_DISPLAY_PILOT/);
 });
@@ -303,4 +303,30 @@ test('initial certified Drime snapshot writes once, survives restart, and per-fi
  const observed=await cold.observe(items[99].key);assert.equal(await cold.publish(items[99].key,{...items[99],uploadedAt:'v2'},observed.etag),true);
  assert.equal((await new DrimePersistentReadIndex(bucket).lookup(items[99].key)).record.uploadedAt,'v2');
  assert.equal(await cold.seedInitial(items,()=>true),true);assert.equal(writes,3);
+});
+
+
+test('R2 index misses are item scoped, so SQL quota does not pause indexed neighbors',async()=>{
+ const {DrimeReadCatalogMemory}=await load('integrations/drime/read-catalog-memory.ts');
+ const m=new DrimeReadCatalogMemory();let reads=0;
+ const item={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'a',size:100,mimeType:'image/jpeg',uploadedAt:'v1'};
+ const index={lookup:async key=>({etag:null,record:key===item.key?item:null,blocked:false})};
+ const quota=async()=>{reads++;throw Error('quota');};
+ assert.deepEqual(await m.read('drime:missing',1,()=>true,quota,()=>true,1000,index),{record:null,unavailable:true,scope:'item'});
+ assert.deepEqual(await m.read('drime:missing2',1,()=>true,quota,()=>true,1001,index),{record:null,unavailable:true,scope:'item'});
+ assert.equal(reads,1);
+ assert.deepEqual(await m.read(item.key,1,()=>true,quota,()=>true,1002,index),{record:item,unavailable:false});
+ assert.equal(reads,1);
+});
+
+test('Drime original path resolves the private index before SQL while Google path is unchanged',()=>{
+ const w=readFileSync('worker/index.ts','utf8');
+ const start=w.indexOf('const mediaContentMatch'),end=w.indexOf('const accessToken = await refreshGoogleAccessToken',start);
+ const route=w.slice(start,end);assert.match(route,/if\(mediaKey.startsWith\('drime:'\)&&env.DRIME_READ_INDEX_ENABLED==='1'\)/);
+ assert.match(route,/const resolved=await store.getDrimeReadableMedia\(mediaKey\)/);
+ assert.match(route,/if\(resolved.unavailable\)return drimeCatalogUnavailableResponse\(resolved\)/);
+ assert.match(route,/media=resolved.record\?\?await store.getMedia\(mediaKey\)/);
+ assert.match(route,/else media = await store.getMedia\(mediaKey\)/);
+ const repair=w.slice(w.indexOf('async listMedia()'),w.indexOf('async listTrashedMedia()'));
+ assert.ok(repair.indexOf('await this.fenceDrimeReadIndex(record.key)')<repair.indexOf('await this.ctx.storage.put(Object.fromEntries(batch))'));
 });

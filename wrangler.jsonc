@@ -4,7 +4,7 @@
   "compatibility_date": "2026-10-05",
   "main": "./worker/index.ts",
   "keep_vars": true,
-  "vars": { "CATALOG_DELTA_ENABLED": "1", "DRIME_READ_INDEX_ENABLED": "0" },
+  "vars": { "CATALOG_DELTA_ENABLED": "1", "DRIME_READ_INDEX_ENABLED": "1" },
   "r2_buckets": [{ "binding": "DRIME_READ_INDEX", "bucket_name": "havana-cloud-drime-read-index" }],
   "secrets": {
     "required": ["GOOGLE_CLIENT_SECRET"]

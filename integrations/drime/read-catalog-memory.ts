@@ -171,6 +171,9 @@ export class DrimeReadCatalogMemory {
   const stamp=this.epoch;
   const current=()=>!this.mutations&&!this.scopedMutations.has(key)&&stamp===this.epoch&&generation===this.generation&&stable();
   const unavailable={record:null,unavailable:true};
+  // R2 misses are item-scoped: a SQL outage for one unindexed item must
+  // not stop other images already present in the persistent index.
+  const unavailableRead:typeof unavailable&{scope?:'item'}=index?{...unavailable,scope:'item'}:unavailable;
   if(!current())return this.scopedMutations.has(key)&&!this.mutations?{...unavailable,scope:'item'}:unavailable;
   const fallback=()=>{
    if(!current())return unavailable;
@@ -223,10 +226,12 @@ export class DrimeReadCatalogMemory {
    this.remember(record,now,key,indexed);
    return {record:structuredClone(record),unavailable:false};
   }catch(error){
-   if(!quotaFailure(error)||!current())return unavailable;
+   if(!current())return unavailable;
+   if(!quotaFailure(error))return unavailableRead;
    const day=new Date(now);
    this.quotaUntil=Math.min(now+60000,Date.UTC(day.getUTCFullYear(),day.getUTCMonth(),day.getUTCDate()+1));
-   return fallback();
+   const recovered=fallback();
+   return recovered.unavailable?unavailableRead:recovered;
   }
  }
 }

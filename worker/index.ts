@@ -1089,8 +1089,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
       try {
         for (let index = 0; index < repairEntries.length; index += 100) {
+          const batch=repairEntries.slice(index,index+100);
+          for(const [,record] of batch)if(record.key.startsWith('drime:'))await this.fenceDrimeReadIndex(record.key);
           await this.withLegacyMediaMutation(async () => {
-            await this.ctx.storage.put(Object.fromEntries(repairEntries.slice(index, index + 100)));
+            await this.ctx.storage.put(Object.fromEntries(batch));
           });
         }
         if (repairEntries.length) {
@@ -3726,7 +3728,13 @@ export default {
       let media: MediaRecord | null;
       let account: StoredGoogleAccount | null;
       try {
-        media = await store.getMedia(mediaKey);
+        if(mediaKey.startsWith('drime:')&&env.DRIME_READ_INDEX_ENABLED==='1'){
+          const resolved=await store.getDrimeReadableMedia(mediaKey);
+          if(resolved.unavailable)return drimeCatalogUnavailableResponse(resolved);
+          // Preserve the existing explicit access to a trashed original via
+          // SQL; the persistent index itself never contains trashed records.
+          media=resolved.record??await store.getMedia(mediaKey);
+        }else media = await store.getMedia(mediaKey);
         if (!media) return json({ error: 'media_not_found' }, { status: 404 });
         if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
           return await admitDrimeDelivery(env,'media',()=>deliverDrimeMedia(env.DRIME_STORAGE, media!, request.headers.get('range'), url.searchParams.get('download') === '1'));
