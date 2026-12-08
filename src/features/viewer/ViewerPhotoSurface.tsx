@@ -182,7 +182,7 @@ export default function ViewerPhotoSurface({
   const originalSrc = queueOriginal ? drimeOriginal.url || undefined : originalUrl;
   const readFailure = drimeOriginal.httpStatus ? drimeOriginal : drimeRemote;
   const readCode = readFailure.httpStatus;
-  const readExplanation = readCode ? explainCloudNotice('HTTP '+readCode) : null;
+  const readExplanation = readFailure.upstreamStatus ? 'Drime rechazó la autorización o los permisos del proveedor. No equivale a cerrar tu sesión en HAVANA CLOUD.' : readCode ? explainCloudNotice('HTTP '+readCode) : null;
   // Only reuse an already-decoded original in the active Drime slide.
   // The optional HD pilot must not affect original loading or neighbor work.
   const historicalLive=useRef({item:authenticatedItem,active:false,source:undefined as string|undefined});
