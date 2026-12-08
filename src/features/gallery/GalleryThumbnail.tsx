@@ -67,6 +67,7 @@ export default function GalleryThumbnail({
   const hdProof=isDrime&&!isVideo?drimeDisplayProof(item,authenticatedItem,localMode):null;
   const fallbackKey=hdProof?identity+'|'+hdProof.key:'';
   const [hdFallback,setHdFallback]=useState('');
+  const [decodeRetry,setDecodeRetry]=useState('');
   const useHd=!!fallbackKey&&hdFallback===fallbackKey;
   const {session:sessionThumb,url:sessionUrl,discard:discardSessionThumb}=useDrimeSessionImage(proof,isDrime);
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
@@ -137,10 +138,10 @@ export default function GalleryThumbnail({
   const thumbnailBase = `/api/media/${encodeURIComponent(item.key)}/thumbnail`;
   const revision = encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1');
   const remoteSrc = useHd
-    ? `/api/media/${encodeURIComponent(item.key)}/display`
+    ? `/api/media/${encodeURIComponent(item.key)}/display${decodeRetry===fallbackKey?'?retry=1':''}`
     : useOriginal
     ? `/api/media/${encodeURIComponent(item.key)}/content`
-    : `${thumbnailBase}?v=${revision}${attempt > 0 ? `&retry=${attempt}` : ''}`;
+    : `${thumbnailBase}?v=${revision}${attempt > 0 ? `&retry=${attempt}` : ''}${isDrime&&decodeRetry===identity?'&retry=decode':''}`;
   const localUrl = canReadLocal && localResult?.identity === identity
     ? localResult.url : undefined;
   // undefined = wait for nearby local verification; null = verified miss.
@@ -149,7 +150,7 @@ export default function GalleryThumbnail({
     : sessionUrl || (!canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc);
   const recoveringCatalog = localMode === 'offline';
-  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, useHd?hdProof:proof, recoveringCatalog, useHd?undefined:authenticatedItem);
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (priority || nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, useHd?hdProof:proof, recoveringCatalog, useHd?undefined:authenticatedItem);
   // Only an actual missing derivative may use a separately verified HD image.
   // No fallback on temporary provider errors, permission denial or offline mode.
   useEffect(()=>{
@@ -179,7 +180,20 @@ export default function GalleryThumbnail({
       return;
     }
 
-    if (isDrime || localMode === 'pending' || localMode === 'offline' || navigator.onLine === false) return;
+    if (isDrime) {
+      // Network JPEG decoding can fail independently of HTTP success.
+      // Drop the precise failed blob, prefer the existing verified HD, or
+      // give this visible derivative one fresh URL. Never request originals.
+      if(src&&src===drimeRemote.url) {
+        drimeRemote.discardDecoded?.();
+        if(localMode==='pending'||localMode==='offline'||navigator.onLine===false)return;
+        if(!useHd&&fallbackKey){setHdFallback(fallbackKey);return;}
+        const retryKey=useHd?fallbackKey:identity;
+        if(decodeRetry!==retryKey)setDecodeRetry(retryKey);
+      }
+      return;
+    }
+    if (localMode === 'pending' || localMode === 'offline' || navigator.onLine === false) return;
 
     if (!isVideo && !isDrime) {
       if (!useOriginal) {

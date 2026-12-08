@@ -27,7 +27,7 @@ export default function DrimeDisplayLayer({item,live,mode,isActive,imageRef,onRe
   return()=>onVisibilityChange(false);
  },[visible,proof?.key,imageUrl,onVisibilityChange]);
  if(!imageUrl||!proof)return null;
- return <img ref={imageRef} className={'viewerImage viewerImageDisplay'+(decoded===imageUrl?' is-ready':'')} data-drime-display="true" src={imageUrl} alt="" aria-hidden="true" decoding="async" draggable={false} onError={()=>{setDecoded(null);setRetainedKey('');if(sessionUrl)discardSession();}} onLoad={event=>{
+ return <img ref={imageRef} className={'viewerImage viewerImageDisplay'+(decoded===imageUrl?' is-ready':'')} data-drime-display="true" src={imageUrl} alt="" aria-hidden="true" decoding="async" draggable={false} onError={()=>{setDecoded(null);setRetainedKey('');if(sessionUrl)discardSession();else image.discardDecoded?.();}} onLoad={event=>{
   const node=event.currentTarget,source=node.currentSrc;
   void (async()=>{try{await node.decode();}catch{return;}if(node.isConnected&&node.currentSrc===source&&node.complete&&node.naturalWidth){setDecoded(node.getAttribute('src'));setRetainedKey(proofKey);onReady();}})();
  }}/>;

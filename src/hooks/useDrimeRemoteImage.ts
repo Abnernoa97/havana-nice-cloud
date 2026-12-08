@@ -31,8 +31,14 @@ export function useDrimeSessionImage(proof:DrimeThumbnailProof|null,enabled:bool
   return {session,url:session?.url,discard};
 }
 
-type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'; httpStatus?:number; upstreamStatus?:boolean; catalogUnavailable?:boolean};
+type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'; httpStatus?:number; upstreamStatus?:boolean; catalogUnavailable?:boolean; discardDecoded?:()=>void};
 type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; localDeferred?:boolean; catalogRetries:number; lastHttpStatus?:number; catalogUnavailable?:boolean; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
+// A decoding failure must discard only the exact bytes shown by this request.
+function decodedResult(blob:Blob,proof:DrimeThumbnailProof|null,generation:number):Result {
+  return {url:URL.createObjectURL(blob),status:'ready',discardDecoded:()=>{
+    if(proof)memory.discard(proof,blob,generation);
+  }};
+}
 const queue:Job[]=[];
 let active=0, nextStart=0, cooldownUntil=0, recoveryPauseUntil=0, catalogPauseUntil=0;
 let interval=750, successes=0, lastIncrease=0;
@@ -108,7 +114,7 @@ function schedule() {
     queue.splice(i,1);
     if(job.retainItem)offerVerifiedDrimeThumbnail(job.retainItem,cached,()=>job.generation===memory.generation);
     recordParity('drime','drime-body','local',0);
-    job.finish({url:URL.createObjectURL(cached),status:'ready'});
+    job.finish(decodedResult(cached,job.memoryProof,job.generation));
   }
   if(active>=6||!queue.length)return;
   const now=Date.now();
@@ -231,7 +237,7 @@ function schedule() {
       if(cacheResult==='HIT'||cacheResult==='COALESCED'){
         if(!fastJob&&nextStart===scheduledStart)nextStart=Date.now();
       }else if(job.priority<3){successes++;if(successes>=16&&Date.now()-lastIncrease>=15000){interval=Math.max(500,interval-125);successes=0;lastIncrease=Date.now();}}
-      job.finish({url:URL.createObjectURL(blob),status:'ready'});
+      job.finish(decodedResult(blob,job.memoryProof,job.generation));
     }catch{
       recordParity('drime','drime-body',job.signal.aborted?'aborted':'error',performance.now()-started);
       // A transient network/timeout failure is not a missing derivative.
@@ -265,7 +271,7 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
     const authorized=memoryKey&&!networkOnly?{key:memoryKey,size:memorySize}:null;
     const generation=memory.generation;
     const cached=authorized?memory.get(authorized):null;
-    if(cached){if(retainItem)offerVerifiedDrimeThumbnail(retainItem,cached,()=>generation===memory.generation);recordParity('drime','drime-body','local',0);objectUrl=URL.createObjectURL(cached);setResult({identity,url:objectUrl,status:'ready'});return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};}
+    if(cached){if(retainItem)offerVerifiedDrimeThumbnail(retainItem,cached,()=>generation===memory.generation);recordParity('drime','drime-body','local',0);const value=decodedResult(cached,authorized,generation);objectUrl=value.url;setResult({identity,...value});return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};}
     setResult({identity,url:null,status:'loading'});
     // Verified thumbnail and ordinary preview are identical bytes and share
     // the versioned HTTP cache key. HD/original/recovery keep their own routes.
