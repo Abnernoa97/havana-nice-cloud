@@ -249,3 +249,35 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.ok(source.indexOf('queuedDerivativeBlob(job)')<source.indexOf('const available=queue.filter'));
  console.log('PASS shared marked 503 recovery, one retry, no original or offline recovery escalation');
 }
+
+
+// An undecodable warm thumbnail must not poison the entire session. Evict
+// only the precise blob that failed, never a replacement or other identity.
+{
+ const source=readFileSync('src/services/drime-thumbnail-memory.ts','utf8');
+ const start=source.indexOf('export class DrimeSessionThumbnailMemory'),end=source.indexOf('export const drimeSessionThumbnailMemory',start);
+ assert.ok(start>=0&&end>start);
+ const js=stripTypeScriptTypes(source.slice(start,end).replace('export class','class'),{mode:'transform'});
+ const Memory=new Function(js+';return DrimeSessionThumbnailMemory;')();
+ const memory=new Memory(8,2,180000);
+ const a={key:'a',size:4},b={key:'b',size:4},c={key:'c',size:4};
+ const first=new Blob(['JPEG'],{type:'image/jpeg'}),replacement=new Blob(['NEXT'],{type:'image/jpeg'});
+ memory.put(a,first,0,1);memory.put(b,first,0,1);
+ memory.discard(a,first,0);assert.equal(memory.get(a,2),null);assert.equal(memory.get(b,2),first);
+ memory.put(a,replacement,0,2);memory.discard(a,first,0);assert.equal(memory.get(a,3),replacement);
+ memory.discard(a,replacement,1);assert.equal(memory.get(a,3),replacement);
+ memory.discard(a,replacement,0);memory.put(c,first,0,3);assert.equal(memory.get(b,4),first);assert.equal(memory.get(c,4),first);
+ memory.clear();memory.put(a,first,1,5);memory.discard(a,first,0);assert.equal(memory.get(a,6),first);
+ const grid=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
+ const startError=grid.indexOf('if (isDrime && proof && sessionThumb && src === sessionUrl)');
+ assert.ok(startError>=0);
+ const endError=grid.indexOf("if (src?.startsWith('blob:') && src === localUrl)",startError);
+ assert.ok(endError>startError);
+ const branch=grid.slice(startError,endError);
+ const calls=[];const run=new Function('isDrime','proof','sessionThumb','src','sessionUrl','drimeSessionThumbnailMemory','setSessionThumb',branch);
+ run(true,a,{blob:first,generation:1},'blob:failed','blob:failed',{discard:(...args)=>calls.push(args)},v=>calls.push(v));
+ assert.deepEqual(calls,[[a,first,1],null]);
+ run(true,a,{blob:first,generation:1},'blob:other','blob:failed',{discard:()=>assert.fail('wrong source')},()=>assert.fail('wrong source'));
+ assert.ok(!branch.includes('setUseOriginal'));
+ console.log('PASS exact failed session thumbnail discard and existing gallery fallback');
+}
