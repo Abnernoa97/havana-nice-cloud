@@ -32,6 +32,14 @@ function thumbnailAttempt(job:Job) {
 function mayProbeCachedDerivative(job:Pick<Job,'memoryProof'|'attempts'|'priority'|'networkOnly'>):boolean {
   return !!job.memoryProof&&!job.networkOnly&&job.attempts===0&&job.priority<3;
 }
+// Another tile/slide may have received the same verified derivative while
+// this job was waiting. Recheck the SAME memory before spending a slot.
+function queuedDerivativeBlob(job:Job):Blob|null {
+  if(job.networkOnly||job.priority>=3||!job.memoryProof||job.signal.aborted||
+     job.generation!==memory.generation)return null;
+  const blob=memory.get(job.memoryProof);
+  return blob&&blob.size<=job.maxBytes?blob:null;
+}
 function schedule() {
   if(timer!==undefined){clearTimeout(timer);timer=undefined;}
   for(let i=queue.length-1;i>=0;i--){
@@ -40,6 +48,14 @@ function schedule() {
       queue.splice(i,1);
       j.finish({url:null,status:j.signal.aborted?'idle':'limited'});
     }
+  }
+  for(let i=queue.length-1;i>=0;i--){
+    const job=queue[i],cached=queuedDerivativeBlob(job);
+    if(!cached)continue;
+    queue.splice(i,1);
+    if(job.retainItem)offerVerifiedDrimeThumbnail(job.retainItem,cached,()=>job.generation===memory.generation);
+    recordParity('drime','drime-body','local',0);
+    job.finish({url:URL.createObjectURL(cached),status:'ready'});
   }
   if(active>=6||!queue.length)return;
   const now=Date.now();
