@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
-import { drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
+import { drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
@@ -37,7 +37,7 @@ export default function GalleryThumbnail({
     if(!isDrime)return;
     const node=imageRef.current;
     if(!node||typeof IntersectionObserver==='undefined'){setNearby(true);return;}
-    const observer=new IntersectionObserver(entries=>setNearby(entries.some(e=>e.isIntersecting)),{rootMargin:'0px'});
+    const observer=new IntersectionObserver(entries=>setNearby(entries.some(e=>e.isIntersecting)),{rootMargin:'500px'});
     observer.observe(node);return()=>observer.disconnect();
   },[isDrime]);
   const [localResult, setLocalResult] = useState<{ identity: string; url: string | null } | null>(null);
@@ -62,12 +62,27 @@ export default function GalleryThumbnail({
       retryTimerRef.current = null;
     };
   }, [identity]);
+  const proof=drimeThumbnailProof(item,authenticatedItem,localMode);
+  const proofKey=proof?.key||'',proofSize=proof?.size||0;
+  const [sessionThumb,setSessionThumb]=useState<{key:string;url:string}|null>(null);
+  // Existing verified session JPEG takes precedence over asynchronous
+  // local receipt reads and the remote queue. No new cache or persistence.
+  useLayoutEffect(()=>{
+    setSessionThumb(null);
+    if(!proofKey||!isDrime)return;
+    const blob=drimeSessionThumbnailMemory.get({key:proofKey,size:proofSize});
+    if(!blob)return;
+    const url=URL.createObjectURL(blob);
+    setSessionThumb({key:proofKey,url});
+    return()=>URL.revokeObjectURL(url);
+  },[proofKey,proofSize,isDrime]);
+  const sessionUrl=proofKey&&sessionThumb?.key===proofKey?sessionThumb.url:undefined;
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
     item, localMode, authenticatedItem, identity, rejectVideo: true,
   });
 
   useEffect(() => {
-    if (!canReadLocal) return;
+    if (!canReadLocal || sessionUrl) return;
     let cancelled = false;
     let objectUrl: string | null = null;
     let observer: IntersectionObserver | null = null;
@@ -122,7 +137,7 @@ export default function GalleryThumbnail({
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode]);
+  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionUrl]);
 
   // A changed Drive revision must request a fresh edge/browser thumbnail.
   // The Service Worker still matches the existing, version-verified private
@@ -137,10 +152,10 @@ export default function GalleryThumbnail({
   // undefined = wait for nearby local verification; null = verified miss.
   // Online Drime can also fall back after the bounded local wait above.
   const candidateSrc = localMode === 'pending' ? undefined
-    : !canReadLocal ? remoteSrc
-      : localUrl === undefined ? undefined : localUrl || remoteSrc;
+    : sessionUrl || (!canReadLocal ? remoteSrc
+      : localUrl === undefined ? undefined : localUrl || remoteSrc);
   const recoveringCatalog = localMode === 'offline';
-  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, drimeThumbnailProof(item,authenticatedItem,localMode), recoveringCatalog, authenticatedItem);
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, proof, recoveringCatalog, authenticatedItem);
   const src = isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc;
 
   const visualStart=useRef<{src:string;at:number}|null>(null);

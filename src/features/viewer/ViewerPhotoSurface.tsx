@@ -89,8 +89,14 @@ export default function ViewerPhotoSurface({
     let cancelled = false;
     let previewObjectUrl: string | null = null;
     let thumbnailObjectUrl: string | null = null;
+    let previewExpired=false;
+    const deadline=isDrime&&localMode==='online'&&!sessionUrl?window.setTimeout(()=>{
+      previewExpired=true;
+      if(!cancelled)setLocalPreview({identity:previewIdentity,url:null});
+    },1500):undefined;
     void readLocalPhoto('preview').then(result => {
-      if (cancelled) {
+      window.clearTimeout(deadline);
+      if (cancelled || previewExpired) {
         if (result.status === 'hit') URL.revokeObjectURL(result.url);
         return;
       }
@@ -103,7 +109,8 @@ export default function ViewerPhotoSurface({
         setLocalPreview({ identity: previewIdentity, url: null });
       }
     }).catch(() => {
-      if (!cancelled) setLocalPreview({ identity: previewIdentity, url: null });
+      window.clearTimeout(deadline);
+      if (!cancelled&&!previewExpired) setLocalPreview({ identity: previewIdentity, url: null });
     });
     // A cached thumbnail is a genuine photo immediately available while the
     // larger cached preview finishes reading/decoding. It MUST NOT trigger a
@@ -124,10 +131,11 @@ export default function ViewerPhotoSurface({
     });
     return () => {
       cancelled = true;
+      window.clearTimeout(deadline);
       if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
       if (thumbnailObjectUrl) URL.revokeObjectURL(thumbnailObjectUrl);
     };
-  }, [previewIdentity, canReadLocal, prepareLocal, readLocalPhoto]);
+  }, [previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,sessionUrl]);
 
   // A catalog version, account or authorization change invalidates decoded
   // viewer state as well as the object URL, preventing a previous photo from

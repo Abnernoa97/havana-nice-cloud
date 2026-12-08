@@ -113,3 +113,18 @@ test('server-owned Drime descriptor recovery rejects unknown, expired and invali
  assert.equal((w.match(/const endReadMutation=this.drimeReadCatalog.begin\(\)/g)||[]).length,4);
  assert.doesNotMatch(w,/x-hn-drime-cache-identity/);
 });
+
+test('Plan 71 cache-first: verified session derivative precedes local lookup and remote queue; no R2 migration UI or binding',()=>{
+ const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8'),v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ assert.match(g,/drimeSessionThumbnailMemory\.get\(\{key:proofKey,size:proofSize\}\)/);
+ assert.match(g,/if \(!canReadLocal \|\| sessionUrl\) return/);
+ assert.match(g,/sessionUrl \|\| \(!canReadLocal \? remoteSrc/);
+ assert.match(g,/rootMargin:'500px'/);
+ assert.match(v,/isDrime&&localMode==='online'&&!sessionUrl\?window.setTimeout/);
+ assert.match(v,/cancelled \|\| previewExpired/);
+ const row=readFileSync('src/features/drime/DrimeAccountRow.tsx','utf8'),w=readFileSync('worker/index.ts','utf8'),config=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
+ assert.doesNotMatch(row,/MIGRAR CATÁLOGO R2|PROBAR CATÁLOGO R2/);
+ assert.doesNotMatch(w,/persistent-catalog|persistent-read-runtime|DRIME_READ_INDEX_MODE/);
+ assert.ok(!(config.r2_buckets||[]).some(b=>b.binding==='DRIME_READ_INDEX'));
+ assert.match(w,/service as DisplayMutationPort,DRIME_DISPLAY_PILOT/);
+});
