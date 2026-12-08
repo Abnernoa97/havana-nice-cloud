@@ -59,13 +59,13 @@ test('C15 decoded HD is an independent visible layer, clears on identity or slid
   assert.match(v,/!canRequestOriginal \|\| navigator.onLine === false/);
  assert.match(v,/!visibleDisplay && !visibleHd && !originalReady/);
  assert.match(layer,/const imageUrl=sessionUrl\|\|image.url/);
- assert.match(layer,/visible=Boolean\(proof&&imageUrl&&decoded===imageUrl\)/);
+ assert.match(layer,/visible=Boolean\(canRead&&imageUrl&&decoded===imageUrl\)/);
  assert.match(v,/scale >= 2\.25 && !originalRequestedRef.current/);
  assert.match(v,/if\(hdRef.current\)hdRef.current.style.transform=value/);
  assert.match(layer,/await node.decode\(\)/);
  assert.match(layer,/onVisibilityChange\(visible\)/);
  assert.match(layer,/return\(\)=>onVisibilityChange\(false\)/);
- assert.match(layer,/\[visible,proof\?\.key,imageUrl,onVisibilityChange\]/);
+ assert.match(layer,/\[visible,proofKey,imageUrl,onVisibilityChange\]/);
 });
 
 test('C14 rechecks the exact historical source identity throughout encoding and before upload',()=>{
@@ -104,13 +104,27 @@ test('native-confirmed Drime uploads use the same canonical source proof as PWA;
 test('Drime neighbor retains decoded HD without a cold HD request; exact proof remains mandatory',()=>{
  const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
  const layer=readFileSync('src/features/viewer/DrimeDisplayLayer.tsx','utf8');
- assert.match(v,/isDrime && prepareLocal && !offlineMode && item.drimeDisplayPreview/);
+ assert.match(v,/isDrime && prepareLocal && \(!offlineMode \|\| canRecoverDirect\) && item.drimeDisplayPreview/);
  assert.match(v,/mode=\{localMode\} isActive=\{isActive\}/);
- assert.match(layer,/!!proof&&!sessionUrl&&\(isActive\|\|retainedKey===proofKey\)/);
+ assert.match(layer,/canRead&&!sessionUrl&&\(isActive\|\|!!proof&&retainedKey===proofKey\)/);
  assert.match(layer,/isActive\?2:1,proofKey/);
  assert.match(layer,/setRetainedKey\(proofKey\)/);
  assert.match(layer,/useDrimeSessionImage\(proof,!!proof\)/);
  assert.doesNotMatch(layer,/warmKey/);
  assert.match(v,/\(!isDrime \|\| !remoteAccessDenied\)/);
   assert.match(v,/isActive && canRequestOriginal && scale >= 2\.25/);
+});
+
+
+test('connected quota recovery may request active HD with exact locator, never session memory or a cold neighbor',()=>{
+ const layer=readFileSync('src/features/viewer/DrimeDisplayLayer.tsx','utf8');
+ const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ const select=new Function('mode','src','drimeCachedSnapshotHint','item','return '+layer.match(/const recoveryHint=(.*);/)[1]);
+ for(const mode of [null,'online','pending'])assert.equal(select(mode,'/display?drimeId=1',()=> 'verified',{}),'');
+ assert.equal(select('offline','/display',()=> 'verified',{}),'');
+ assert.equal(select('offline','/display?drimeId=1',()=> '',{}),'');
+ assert.equal(select('offline','/display?drimeId=1',()=> 'verified',{}),'verified');
+ assert.match(layer,/proof,!!recoveryHint,undefined,canRead\?item:undefined/);
+ assert.match(layer,/useDrimeSessionImage\(proof,!!proof\)/);
+ assert.match(viewer,/No se pudo cargar la vista previa/);
 });
