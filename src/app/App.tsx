@@ -105,6 +105,7 @@ import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldA
 import { saveAiVisualCache, type AiVisualFingerprint } from '../features/ai/fingerprint-cache';
 import { canStartAutomaticOfflineSync } from '../features/offline/coordination';
 import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from '../features/media/native-video-cache-recovery';
+import { mediaPosterUrl } from '../services/mediaPosterUrl';
 import { findPlayableOpfsVideo } from '../features/offline/opfs-video-local';
 import useOpfsGalleryPlayback from '../features/offline/useOpfsGalleryPlayback';
 import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from '../features/media/video-web-probe';
@@ -3857,7 +3858,7 @@ export default function App() {
                           key: video.key,
                           name: video.name,
                           url: nativeVideoContentUrl(video, noConnection, offlineOpenedKeys),
-                          posterUrl: `/api/media/${encodeURIComponent(video.key)}/thumbnail`,
+                          posterUrl: mediaPosterUrl(video,navigator.onLine!==false),
                         })),
                       }),
                     );
