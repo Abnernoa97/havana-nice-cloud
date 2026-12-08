@@ -4,6 +4,8 @@ import { DrimePersistentReadIndex, type PrivateIndexBucket } from './persistent-
 export interface DrimeIndexEnvironment {
  DRIME_READ_INDEX_MODE?: 'shadow'|'active'|'off';
  DRIME_READ_INDEX?: PrivateIndexBucket;
+ // Explicit deployment gate; only after a certified complete backfill.
+ DRIME_READ_INDEX_READY?: string;
 }
 export function configuredDrimeIndex(env:DrimeIndexEnvironment):DrimePersistentReadIndex|null {
  if(env.DRIME_READ_INDEX_MODE!=='shadow'&&env.DRIME_READ_INDEX_MODE!=='active')return null;
@@ -65,6 +67,7 @@ export async function handleIndexedDrimeRead(
  let key:string;
  try{key=decodeURIComponent(match[1]);}catch{return response(400,'invalid_media_key');}
  if(!isDrimeKey(key))return null;
+ if(env.DRIME_READ_INDEX_READY!=='v1-verified')return response(503,'drime_read_index_not_ready');
  try{
   const index=configuredDrimeIndex(env);
   if(!index)return response(503,'drime_read_index_unavailable');

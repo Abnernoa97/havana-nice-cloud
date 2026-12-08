@@ -20,6 +20,7 @@ import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type Dri
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
 import { DrimeReadCatalogMemory } from '../integrations/drime/read-catalog-memory';
+import { handleIndexedDrimeRead, withDrimeIndexedMutation, type DrimeIndexEnvironment } from '../integrations/drime/persistent-read-runtime';
 import { DISPLAY_JOURNAL_PREFIX, finishDisplay, recoverDisplayReceipt, DisplayRecoveryAdmission, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayRecoveryPort, type DisplayResult } from '../integrations/drime/display-preview';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
@@ -110,7 +111,7 @@ interface LoginState {
   blockedUntil: number;
 }
 
-interface Env {
+interface Env extends DrimeIndexEnvironment {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   APP_ACCESS_PASSWORD?: string;
@@ -309,6 +310,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private async withLegacyMediaMutation<T>(write: () => Promise<T>): Promise<T> {
     const end = this.legacyMediaAbsence.beginUnindexedWrite();
     try { return await write(); } finally { end(); }
+  }
+
+  private withDrimeIndexMutation<T>(keys:readonly string[],write:()=>Promise<T>):Promise<T>{
+    return withDrimeIndexedMutation(this.env,keys,write,key=>this.getMedia(key),()=>console.warn('drime-read-index-reconciliation-required'));
   }
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -516,6 +521,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async registerMedia(record: MediaRecord): Promise<void> {
+    return await this.withDrimeIndexMutation<void>([record.key],async()=>{
     if (!validMediaProviderIdentity(record)) throw new Error('invalid_media_provider_identity');
     this.driveRunCache.clear();
     const writes = projectMediaRegistrationWrites(
@@ -536,6 +542,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     this.legacyMediaAbsence.noteIndexedWrite(record.accountId, record.remoteId);
     this.catalogRevisionJournal.record(transition.from, transition.to, { media: [record.key], accounts: [] });
     this.notifyCatalogChanged();
+    });
   }
 
   /** Internal maintenance RPC only. Prepare one bounded complete snapshot;
@@ -1068,6 +1075,23 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
       try {
         for (let index = 0; index < repairEntries.length; index += 100) {
+          // During indexed rollout, do not write a stale Drime snapshot over
+          // a newer move/trash. Recheck the actual row while holding its fence.
+          if(this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active'){
+            const batch=repairEntries.slice(index,index+100);
+            for(const [storageKey,record] of batch.filter(([,r])=>r.key.startsWith('drime:'))){
+              await this.withDrimeIndexMutation([record.key],async()=>{
+                await this.ctx.storage.transaction(async tx=>{
+                  const current=await tx.get<MediaRecord>(storageKey);
+                  if(!current||!catalogDrimeIdentity(current)||current.trashedAt||current.driveTrashed||!current.folderKey||current.folderKey.startsWith('gdrive-')||await tx.get(FOLDER_PREFIX+current.folderKey))return;
+                  await tx.put(storageKey,{...current,folderKey:null});
+                });
+              });
+            }
+            const remaining=batch.filter(([,r])=>!r.key.startsWith('drime:'));
+            if(remaining.length)await this.withLegacyMediaMutation(async()=>{await this.ctx.storage.put(Object.fromEntries(remaining));});
+            continue;
+          }
           await this.withLegacyMediaMutation(async () => {
             await this.ctx.storage.put(Object.fromEntries(repairEntries.slice(index, index + 100)));
           });
@@ -1094,6 +1118,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async restoreDrimeMedia(key:string):Promise<MediaRecord|null>{
     const endReadMutation=this.drimeReadCatalog.begin();
     try {
+    return await this.withDrimeIndexMutation<MediaRecord|null>([key],async()=>{
     const item=await this.ctx.storage.transaction(async tx=>{
       const record=await tx.get<MediaRecord>(MEDIA_PREFIX+key);
       if(!record||!catalogDrimeIdentity(record)||record.driveTrashed===true||await tx.get(DRIME_DELETE_PREFIX+key))return null;
@@ -1105,12 +1130,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
     });
     if(item){this.driveRunCache.clear();this.notifyCatalogChanged();}
     return item;
+    });
     } finally {endReadMutation();}
   }
 
   async deleteDrimeMedia(key:string):Promise<{deleted:boolean;error?:string}>{
     const endReadMutation=this.drimeReadCatalog.begin();
     try {
+    return await this.withDrimeIndexMutation<{deleted:boolean;error?:string}>([key],async()=>{
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {deleted:false,error:'drime_permanent_delete_not_ready'};
     const claim=await this.ctx.storage.transaction(async tx=>{
@@ -1184,6 +1211,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if(done){this.driveRunCache.clear();this.notifyCatalogChanged();}
       return done?{deleted:true}:{deleted:false,error:'drime_delete_catalog_pending'};
     }catch{return {deleted:false,error:'drime_delete_unconfirmed'};}
+    });
     } finally {endReadMutation();}
   }
 
@@ -1194,6 +1222,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     try {
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||this.env.DRIME_DISPLAY_PREVIEW_ENABLED!=='1'||!service?.verifyDisplayReceipt||!/^drime:[a-f0-9-]{36}$/i.test(key))return {status:'rejected'};
+    return await this.withDrimeIndexMutation<DisplayResult>([key],async()=>{
     const result=await finishDisplay(this.ctx.storage,{
       media:MEDIA_PREFIX+key,journal:DISPLAY_JOURNAL_PREFIX+key,deletion:DRIME_DELETE_PREFIX+key,reservation:DRIME_RESERVATION_KEY,revision:CATALOG_REVISION_KEY
     },sourceSha256,buffer,service as DisplayMutationPort);
@@ -1203,6 +1232,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       this.notifyCatalogChanged();
     }
     return {status:result.status};
+    });
     } finally {endReadMutation();}
   }
 
@@ -1219,6 +1249,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const upload=await this.ctx.storage.get<DrimeUploadJournal>(DRIME_UPLOAD_PREFIX+id);
       const confirmed=upload?publicDrimeJournal(upload):null;
       if(confirmed?.stage!=='catalogued'||confirmed.item?.key!==key||confirmed.item.sha256Checksum!==sourceSha256)return {status:'rejected'};
+      return await this.withDrimeIndexMutation<DisplayResult>([key],async()=>{
       const result=await recoverDisplayReceipt(this.ctx.storage,{
         media:MEDIA_PREFIX+key,journal:DISPLAY_JOURNAL_PREFIX+key,deletion:DRIME_DELETE_PREFIX+key,reservation:DRIME_RESERVATION_KEY,revision:CATALOG_REVISION_KEY
       },sourceSha256,service as DisplayRecoveryPort);
@@ -1228,6 +1259,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         this.notifyCatalogChanged();
       }
       return {status:result.status};
+      });
     });
     } finally {endReadMutation();}
   }
@@ -1443,6 +1475,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         j=next;
       }
       if(j.stage==='catalogued')return {journal:publicDrimeJournal(j)};
+      return await this.withDrimeIndexMutation<{journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>(['drime:'+id],async()=>{
       const commit=await this.ctx.storage.transaction(async tx=>{
         const current=await tx.get<DrimeUploadJournal>(key);
         if(current?.stage==='catalogued')return {kind:'existing' as const,journal:current};
@@ -1475,6 +1508,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         this.notifyCatalogChanged();
       }
       return {journal:publicDrimeJournal(commit.journal)};
+      });
     }catch{return {error:'drime_upload_reconciliation_required'};}
   }
 
@@ -1532,6 +1566,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async updateMedia(record: MediaRecord): Promise<void> {
+    return await this.withDrimeIndexMutation<void>([record.key],async()=>{
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
       this.driveRunCache.clear();
@@ -1540,9 +1575,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
       });
       await this.catalogChanged();
     } finally { endCatalogMutation(); }
+    });
   }
 
   async deleteMedia(key: string): Promise<void> {
+    return await this.withDrimeIndexMutation<void>([key],async()=>{
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
       this.driveRunCache.clear();
@@ -1561,6 +1598,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       await this.ctx.storage.delete(storageKey);
       await this.catalogChanged();
     } finally { endCatalogMutation(); }
+    });
   }
 
   async trashMediaFast(
@@ -1568,6 +1606,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     trashedAt: string,
     clearFolderOnRestore = false,
   ): Promise<MediaRecord[]> {
+    return await this.withDrimeIndexMutation<MediaRecord[]>(keys,async()=>{
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
       this.driveRunCache.clear();
@@ -1599,9 +1638,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if (trashed.length) await this.catalogChanged();
       return trashed;
     } finally { endCatalogMutation(); }
+    });
   }
 
   async moveMedia(keys: string[], folderKey: string | null): Promise<MediaRecord[]> {
+    return await this.withDrimeIndexMutation<MediaRecord[]>(keys,async()=>{
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
       this.driveRunCache.clear();
@@ -1633,6 +1674,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if (moved.length) await this.catalogChanged();
       return moved;
     } finally { endCatalogMutation(); }
+    });
   }
 
   async syncDriveBatch(
@@ -3628,6 +3670,16 @@ export default {
       return json({
         items: await googleStore(env).listMedia(),
       });
+    }
+
+    // This gate is server-only and OFF by default. It is reached only after
+    // session authorization; active Drime reads never call the catalog DO.
+    if(env.DRIME_READ_INDEX_MODE==='active'){
+      const indexed=await handleIndexedDrimeRead(env,request,url,{
+        thumbnail:media=>deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task)),
+        content:(media,range,attachment)=>admitDrimeDelivery(env,'media',()=>deliverDrimeMedia(env.DRIME_STORAGE,media,range,attachment)),
+      });
+      if(indexed)return indexed;
     }
 
     const mediaContentMatch = url.pathname.match(/^\/api\/media\/([^/]+)\/content$/);
