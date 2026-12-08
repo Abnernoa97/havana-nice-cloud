@@ -390,3 +390,15 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(mem,/maxBytes=32\*1024\*1024,private readonly maxEntries=512,private readonly ttl=15\*60_000/);
  console.log('PASS Drime warm viewer avoids redundant local reads and retains bounded session bytes');
 }
+
+// Reuse the verified local thumbnail in the Drime viewer and release only
+// the exact failed session blob. Google retains the existing preview path.
+{
+ const source=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ assert.match(source,/const drimeLocalThumb=isDrime&&canReadLocal&&localThumbnail\?\.identity===previewIdentity/);
+ assert.match(source,/localUrl \|\| drimeLocalThumb \|\| \(localUrl === undefined \? undefined : remotePreview\)/);
+ assert.match(source,/drimeSessionThumbnailMemory.discard\(verifiedDerivative,sessionPreview.blob,sessionPreview.generation\)/);
+ assert.match(source,/if\(isDrime&&previewSrc&&previewSrc===sessionUrl\)/);
+ assert.match(source,/else if\(isDrime&&previewSrc&&previewSrc===drimeLocalThumb\)/);
+ console.log('PASS Drime exact local preview reuse and failed-session decode recovery');
+}

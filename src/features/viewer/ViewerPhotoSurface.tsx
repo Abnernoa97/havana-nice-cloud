@@ -69,16 +69,21 @@ export default function ViewerPhotoSurface({
   ].join('|');
   // Borrow the gallery's existing verified bytes before the next paint.
   // No network, persistence, shared object URL or new cache. Each slide owns its URL.
-  const [sessionPreview,setSessionPreview]=useState<{key:string;url:string}|null>(null);
+  const [sessionPreview,setSessionPreview]=useState<{key:string;url:string;blob:Blob;generation:number}|null>(null);
   useLayoutEffect(()=>{
     setSessionPreview(null);
     if(!isDrime||!prepareLocal||offlineMode||!derivativeKey)return;
     const blob=drimeSessionThumbnailMemory.get({key:derivativeKey,size:derivativeSize});
     if(!blob)return;
-    const url=URL.createObjectURL(blob);setSessionPreview({key:derivativeKey,url});
+    const url=URL.createObjectURL(blob);setSessionPreview({key:derivativeKey,url,blob,generation:drimeSessionThumbnailMemory.generation});
     return()=>URL.revokeObjectURL(url);
   },[isDrime,prepareLocal,offlineMode,derivativeKey,derivativeSize]);
   const sessionUrl=prepareLocal&&!offlineMode&&derivativeKey&&sessionPreview?.key===derivativeKey?sessionPreview.url:undefined;
+  const discardSessionPreview = () => {
+    if (!isDrime || !verifiedDerivative || !sessionPreview || sessionPreview.key!==derivativeKey) return;
+    drimeSessionThumbnailMemory.discard(verifiedDerivative,sessionPreview.blob,sessionPreview.generation);
+    setSessionPreview(null);
+  };
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
     item, localMode, authenticatedItem, identity: previewIdentity, rejectVideo: false,
   });
@@ -171,9 +176,12 @@ export default function ViewerPhotoSurface({
     ? localPreview.url : undefined;
   const canPrepareDrime=Boolean(isDrime&&prepareLocal&&verifiedDerivative&&!offlineMode&&localMode!=='pending'&&localMode!=='offline');
   const remotePreview=isActive ? displayUrl : canPrepareDrime ? displayUrl : undefined;
+  // Drime's ordinary preview and thumbnail carry the same small JPEG. A
+  // verified local thumbnail can paint immediately without a second download.
+  const drimeLocalThumb=isDrime&&canReadLocal&&localThumbnail?.identity===previewIdentity?localThumbnail.url:undefined;
   const candidatePreviewSrc = localMode === 'pending' ? undefined
     : sessionUrl || (!canReadLocal ? remotePreview
-      : localUrl === undefined ? undefined : localUrl || remotePreview);
+      : localUrl || drimeLocalThumb || (localUrl === undefined ? undefined : remotePreview));
   // Only a verified immediate Drime neighbor may fetch its small derivative.
   // Promotion to active changes queue priority, not request identity or decoded bytes.
   const recoveringCatalog = localMode === 'offline';
@@ -354,7 +362,7 @@ export default function ViewerPhotoSurface({
     markZoomed(scale);
     // Fetch the original only if the user intentionally zooms beyond the
     // display-size preview. Never fetch originals just by opening/swiping.
-    if (isActive && localMode !== 'pending' && !offlineMode && scale >= 2.25 && !originalRequestedRef.current) {
+    if (isActive && localMode !== 'pending' && !offlineMode && scale >= 2.25 && !originalRequestedRef.current && (!isDrime || (localMode!=='offline'&&!remoteAccessDenied))) {
       originalRequestedRef.current = true;
       recordCloudActivity('galleryOriginalOnDemand');
       setLoadOriginal(true);
@@ -598,7 +606,7 @@ export default function ViewerPhotoSurface({
           decoding="async"
           draggable={false}
           onLoad={(event)=>{setPlaceholderReady(event.currentTarget.getAttribute('src'));schedulePaint();}}
-          onError={()=>setPlaceholderReady(null)}
+          onError={()=>{setPlaceholderReady(null);if(isDrime&&placeholderSrc===sessionUrl)discardSessionPreview();}}
         />
       )}
       {(isActive || (prepareLocal && previewSrc?.startsWith('blob:'))) && (isDrime || !originalReady) && (
@@ -628,7 +636,13 @@ export default function ViewerPhotoSurface({
           }}
           onError={() => {
             setDecodedPreview(null);
-            if (previewSrc?.startsWith('blob:') && previewSrc===localUrl) {
+            if(isDrime&&previewSrc&&previewSrc===sessionUrl){
+              setDisplayReady(false);
+              discardSessionPreview();
+            } else if(isDrime&&previewSrc&&previewSrc===drimeLocalThumb){
+              setDisplayReady(false);
+              setLocalThumbnail({identity:previewIdentity,url:null});
+            } else if (previewSrc?.startsWith('blob:') && previewSrc===localUrl) {
               // Do not bypass authorization or download an original if a
               // cached display copy is corrupt. Retry normal preview path.
               recordCloudActivity('galleryLocalPreviewFallback');
@@ -640,7 +654,7 @@ export default function ViewerPhotoSurface({
           }}
         />
       )}
-      {isDrime && isActive && !offlineMode && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} imageRef={hdRef} onReady={schedulePaint} onVisibilityChange={setVisibleHd}/></Suspense>}
+      {isDrime && prepareLocal && !offlineMode && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} isActive={isActive} imageRef={hdRef} onReady={schedulePaint} onVisibilityChange={setVisibleHd}/></Suspense>}
       {isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode && (
         <img
           ref={fullImageRef}
