@@ -104,9 +104,10 @@ test('Drime neighbor retains decoded HD without a cold HD request; exact proof r
  const layer=readFileSync('src/features/viewer/DrimeDisplayLayer.tsx','utf8');
  assert.match(v,/isDrime && prepareLocal && !offlineMode && item.drimeDisplayPreview/);
  assert.match(v,/mode=\{localMode\} isActive=\{isActive\}/);
- assert.match(layer,/!!proof&&\(isActive\|\|retainedKey===proofKey\|\|warmKey===proofKey\)/);
+ assert.match(layer,/!!proof&&!sessionUrl&&\(isActive\|\|retainedKey===proofKey\)/);
  assert.match(layer,/isActive\?2:1,proofKey/);
  assert.match(layer,/setRetainedKey\(proofKey\)/);
- assert.match(layer,/drimeSessionThumbnailMemory.get\(\{key:proofKey,size:proofSize\}\)/);
+ assert.match(layer,/useDrimeSessionImage\(proof,!!proof\)/);
+ assert.doesNotMatch(layer,/warmKey/);
  assert.match(v,/\(!isDrime \|\| \(localMode!=='offline'&&!remoteAccessDenied\)\)/);
 });

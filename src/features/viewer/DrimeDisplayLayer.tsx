@@ -1,6 +1,5 @@
 import {useLayoutEffect,useState,type RefObject} from 'react';
-import {useDrimeRemoteImage} from '../../hooks/useDrimeRemoteImage';
-import {drimeSessionThumbnailMemory} from '../../services/drime-thumbnail-memory';
+import {useDrimeRemoteImage,useDrimeSessionImage} from '../../hooks/useDrimeRemoteImage';
 import {drimeDisplayProof} from '../../services/drime-display-proof';
 import type {MediaRecord,LocalThumbnailPermission} from '../../services/media-types';
 
@@ -14,21 +13,21 @@ export default function DrimeDisplayLayer({item,live,mode,isActive,imageRef,onRe
  const src='/api/media/'+encodeURIComponent(item.key)+'/display';
  const [decoded,setDecoded]=useState<string|null>(null);
  const [retainedKey,setRetainedKey]=useState('');
- const [warmKey,setWarmKey]=useState('');
- const proofKey=proof?.key||'',proofSize=proof?.size||0;
- useLayoutEffect(()=>{
-  setWarmKey(proofKey&&drimeSessionThumbnailMemory.get({key:proofKey,size:proofSize})?proofKey:'');
- },[proofKey,proofSize,isActive]);
- const image=useDrimeRemoteImage(src,!!proof&&(isActive||retainedKey===proofKey||warmKey===proofKey),isActive?2:1,proofKey,1024*1024,proof);
- const visible=Boolean(proof&&image.url&&decoded===image.url);
+ const proofKey=proof?.key||'';
+ const {url:sessionUrl,discard:discardSession}=useDrimeSessionImage(proof,!!proof);
+ // Inactive slides can borrow a local HD or retain an already decoded URL.
+ // A warm-cache observation can never trigger a cold request after eviction.
+ const image=useDrimeRemoteImage(src,!!proof&&!sessionUrl&&(isActive||retainedKey===proofKey),isActive?2:1,proofKey,1024*1024,proof);
+ const imageUrl=sessionUrl||image.url;
+ const visible=Boolean(proof&&imageUrl&&decoded===imageUrl);
  // This lazy layer owns its proof and decoded URL. Reset before paint on
  // proof loss, URL replacement or unmount; parent never imports the proof.
  useLayoutEffect(()=>{
   onVisibilityChange(visible);
   return()=>onVisibilityChange(false);
- },[visible,proof?.key,image.url,onVisibilityChange]);
- if(!image.url||!proof)return null;
- return <img ref={imageRef} className={'viewerImage viewerImageDisplay'+(decoded===image.url?' is-ready':'')} data-drime-display="true" src={image.url} alt="" aria-hidden="true" decoding="async" draggable={false} onError={()=>{setDecoded(null);setRetainedKey('');setWarmKey('');}} onLoad={event=>{
+ },[visible,proof?.key,imageUrl,onVisibilityChange]);
+ if(!imageUrl||!proof)return null;
+ return <img ref={imageRef} className={'viewerImage viewerImageDisplay'+(decoded===imageUrl?' is-ready':'')} data-drime-display="true" src={imageUrl} alt="" aria-hidden="true" decoding="async" draggable={false} onError={()=>{setDecoded(null);setRetainedKey('');if(sessionUrl)discardSession();}} onLoad={event=>{
   const node=event.currentTarget,source=node.currentSrc;
   void (async()=>{try{await node.decode();}catch{return;}if(node.isConnected&&node.currentSrc===source&&node.complete&&node.naturalWidth){setDecoded(node.getAttribute('src'));setRetainedKey(proofKey);onReady();}})();
  }}/>;

@@ -5,7 +5,7 @@ import type { MediaRecord } from '../../src/services/media-types';
  * Fresh entries can serve directly until the existing mutation/generation
  * barrier or expiry invalidates them. A cold miss still uses the durable catalog. */
 export class DrimeReadCatalogMemory {
- private rows=new Map<string,{record:MediaRecord;until:number}>();
+ private rows=new Map<string,{record:MediaRecord|null;until:number}>();
  private pending=new Map<string,{stamp:number;generation:number;task:Promise<MediaRecord|null>}>();
  private epoch=0;
  private mutations=0;
@@ -38,10 +38,11 @@ export class DrimeReadCatalogMemory {
    /^[1-9][0-9]*$/.test(record.remoteId)&&/^[A-Za-z0-9_-]{1,512}$/.test(record.remoteHash||'')&&
    Number.isSafeInteger(record.size)&&record.size>0;
  }
- private remember(record:MediaRecord,now:number){
-  if(!this.visible(record,record.key))return;
-  this.rows.delete(record.key);
-  this.rows.set(record.key,{record:structuredClone(record),until:now+this.ttl});
+ private remember(record:MediaRecord|null,now:number,key=record?.key||''){
+  if(!key.startsWith('drime:')||(record&&!this.visible(record,key)))return;
+  this.rows.delete(key);
+  // A definitive absence is short-lived; never remember quota or transport failures.
+  this.rows.set(key,{record:structuredClone(record),until:now+(record?this.ttl:5000)});
   while(this.rows.size>this.max){const key=this.rows.keys().next().value;if(key===undefined)break;this.rows.delete(key);}
  }
  seed(records:readonly MediaRecord[],generation:number,stamp:number,stable:()=>boolean,now=Date.now()){
@@ -75,16 +76,20 @@ export class DrimeReadCatalogMemory {
    // A mutation or generation change never joins an older in-flight read.
    const prior=this.pending.get(key);
    const shared=prior&&prior.stamp===stamp&&prior.generation===generation;
+   if(!shared&&this.pending.size>=64)return {...unavailable,scope:'item'};
    const entry=shared?prior:{stamp,generation,task:load()};
    const owner=!shared;
-   if(owner&&this.pending.size<64)this.pending.set(key,entry);
+   if(owner)this.pending.set(key,entry);
    let record:MediaRecord|null;
    try{record=await entry.task;}finally{
     if(owner&&this.pending.get(key)===entry)this.pending.delete(key);
    }
    if(!current())return unavailable;
    this.rows.delete(key);
-   if(!record||!this.visible(record,key))return {record:null,unavailable:false};
+   if(!record||!this.visible(record,key)){
+    if(!record)this.remember(null,now,key);
+    return {record:null,unavailable:false};
+   }
    this.remember(record,now);
    return {record:structuredClone(record),unavailable:false};
   }catch(error){

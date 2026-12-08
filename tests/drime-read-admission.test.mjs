@@ -203,3 +203,27 @@ test('server edge and admission use one descriptor and one private reply policy'
  for(const k of ['content-type','content-length','cache-control','content-security-policy','x-content-type-options','x-hn-drime-memory'])assert.equal(warm.headers.get(k),edge.headers.get(k));
  assert.equal(warm.headers.get('cache-control'),'private, no-store');assert.equal(warm.headers.get('x-hn-drime-edge'),null);
 });
+
+
+test('private HTTP derivative revalidation uses exact live identity, never provider or edge body on matching ETag',async()=>{
+ const {deliverDrimeEdgeThumbnail}=await load('integrations/drime/edge-thumbnail.ts');
+ const data=new Uint8Array([255,216,255,217]);const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('');
+ const record={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'original',size:100,mimeType:'image/jpeg',uploadedAt:'v1',drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:4,sha256:sha}};
+ const entries=new Map(),tasks=[];let edgeReads=0,providerReads=0;
+ const cache={match:async k=>{edgeReads++;return entries.get(k.url)?.clone();},put:async(k,v)=>{entries.set(k.url,v.clone());}};
+ const provider=async()=>{providerReads++;return new Response(data,{headers:{'content-type':'image/jpeg','content-length':'4'}});};
+ const read=(r,headers)=>deliverDrimeEdgeThumbnail(cache,'https://example.test',r,provider,p=>tasks.push(p),false,new Request('https://example.test/api/media/drime%3A1/thumbnail',{headers}));
+ const first=await read(record,{'x-hn-drime-revalidate':'1'});await Promise.all(tasks);
+ const tag=first.headers.get('etag');assert.ok(tag);assert.match(first.headers.get('cache-control'),/^private, no-cache, max-age=0, must-revalidate$/);assert.match(first.headers.get('vary'),/Cookie/);
+ const matching=await read(record,{'x-hn-drime-revalidate':'1','if-none-match':tag});assert.equal(matching.status,304);assert.equal(await matching.text(),'');assert.equal(edgeReads,1);assert.equal(providerReads,1);
+ const newer=await read({...record,uploadedAt:'v2'},{'x-hn-drime-revalidate':'1','if-none-match':tag});assert.equal(newer.status,200);assert.notEqual(newer.headers.get('etag'),tag);
+ for(const headers of [{'if-none-match':tag},{'x-hn-drime-revalidate':'1','x-hn-offline-sync':'1','if-none-match':tag}]){const r=await read(record,headers);assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'private, no-store');}
+ const denied=await deliverDrimeEdgeThumbnail(cache,'https://example.test',{...record,trashedAt:'now'},async()=>new Response(null,{status:404}),()=>{},false,new Request('https://example.test',{headers:{'x-hn-drime-revalidate':'1','if-none-match':tag}}));assert.equal(denied.status,404);
+});
+
+test('definitive missing descriptor coalesces for five seconds and invalidates on mutation',async()=>{
+ const {DrimeReadCatalogMemory}=await load('integrations/drime/read-catalog-memory.ts');
+ const m=new DrimeReadCatalogMemory();let calls=0;const key='drime:missing';const read=now=>m.read(key,1,()=>true,async()=>{calls++;return null;},()=>false,now);
+ assert.deepEqual(await read(1000),{record:null,unavailable:false});assert.deepEqual(await read(1001),{record:null,unavailable:false});assert.equal(calls,1);
+ await read(6000);assert.equal(calls,2);m.begin(key)();await read(6001);assert.equal(calls,3);
+});

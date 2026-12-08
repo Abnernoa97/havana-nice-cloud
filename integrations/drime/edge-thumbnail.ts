@@ -24,9 +24,15 @@ async function valid(bytes:ArrayBuffer,size:number,sha:string){
  const b=new Uint8Array(bytes);
  return b.length===size&&b.length>=4&&b[0]===255&&b[1]===216&&b[b.length-2]===255&&b[b.length-1]===217&&await digest(bytes)===sha;
 }
-export function drimeDerivativeReply(bytes:ArrayBuffer,kind:string,edge=false):Response{
+// Only an authenticated, exact current catalog descriptor authorizes revalidation.
+// Browser bytes remain private and immediately stale, never fresh after logout.
+function revalidationHeaders(tag:string):Headers{
+ return new Headers({'etag':tag,'cache-control':'private, no-cache, max-age=0, must-revalidate','vary':'Cookie, X-HN-Drime-Revalidate','x-hn-drime-memory':'HIT'});
+}
+export function drimeDerivativeReply(bytes:ArrayBuffer,kind:string,edge=false,tag?:string):Response{
  const headers=new Headers({'content-type':'image/jpeg','content-length':String(bytes.byteLength),'cache-control':'private, no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox",'x-hn-thumbnail-cache':'DRIME','x-hn-drime-memory':kind});
  if(edge)headers.set('x-hn-drime-edge',kind);
+ if(tag&&edge){const validated=revalidationHeaders(tag);for(const key of ['etag','cache-control','vary'])headers.set(key,validated.get(key)!);}
  return new Response(bytes,{headers});
 }
 async function write(cache:CachePort,key:Request,bytes:ArrayBuffer,sha:string){
@@ -38,13 +44,18 @@ async function write(cache:CachePort,key:Request,bytes:ArrayBuffer,sha:string){
  * The caller must authenticate and resolve the current catalog record first.
  * Cold misses retain the existing Drime admission and verification path.
  */
-export async function deliverDrimeEdgeThumbnail(cache:CachePort,origin:string,record:MediaRecord,load:()=>Promise<Response>,wait:Wait,display=false):Promise<Response>{
+export async function deliverDrimeEdgeThumbnail(cache:CachePort,origin:string,record:MediaRecord,load:()=>Promise<Response>,wait:Wait,display=false,request?:Request):Promise<Response>{
  const d=drimeDerivativeDescriptor(record,display);if(!d)return display?new Response(null,{status:404,headers:{'cache-control':'private, no-store'}}):load();
  const key=await cacheKey(origin,d.identity);
+ const revalidate=request?.headers.get('x-hn-drime-revalidate')==='1'&&request.headers.get('x-hn-offline-sync')!=='1';
+ const tag=revalidate?'"hn-drime-'+new URL(key.url).pathname.slice(DRIME_EDGE_PREFIX.length)+'"':undefined;
+ // The caller already authenticated and resolved the current record.
+ // Matching validators require neither cache body reads nor provider I/O.
+ if(tag&&request?.headers.get('if-none-match')===tag)return new Response(null,{status:304,headers:revalidationHeaders(tag)});
  try{
   const cached=await cache.match(key);
   if(cached&&cached.status===200&&cached.headers.get('content-type')==='image/jpeg'&&cached.headers.get('x-hn-sidecar-sha256')===d.sha&&Number(cached.headers.get('content-length'))===d.size){
-   const bytes=await cached.arrayBuffer();if(await valid(bytes,d.size,d.sha))return drimeDerivativeReply(bytes,'HIT',true);
+   const bytes=await cached.arrayBuffer();if(await valid(bytes,d.size,d.sha))return drimeDerivativeReply(bytes,'HIT',true,tag);
   }
  }catch{/* Edge is expendable; original provider path stays authoritative. */}
  const response=await load();
@@ -52,7 +63,7 @@ export async function deliverDrimeEdgeThumbnail(cache:CachePort,origin:string,re
  const bytes=await response.arrayBuffer();
  if(!await valid(bytes,d.size,d.sha))return new Response(null,{status:502,headers:{'cache-control':'private, no-store'}});
  wait(write(cache,key,bytes.slice(0),d.sha).catch(()=>{}));
- return drimeDerivativeReply(bytes,'MISS',true);
+ return drimeDerivativeReply(bytes,'MISS',true,tag);
 }
 /** Seed the same edge entry from the exact JPEG already supplied during a
  * successfully catalogued upload. No provider request, SQL or upload mutation. */

@@ -144,7 +144,7 @@ assert.match(grid,/const recoveringCatalog = localMode === 'offline'/);
 assert.match(grid,/const proof=drimeThumbnailProof\(item,authenticatedItem,localMode\)/);
 assert.match(grid,/useHd\?hdProof:proof, recoveringCatalog, useHd\?undefined:authenticatedItem/);
 assert.match(viewer,/recoveringCatalog && isActive && navigator.onLine !== false/);
-assert.match(queue,/headers:job.networkOnly\?\{'x-hn-offline-sync':'1'\}:undefined/);
+assert.match(queue,/headers:job.networkOnly\?\{'x-hn-offline-sync':'1'\}:revalidate\?\{'x-hn-drime-revalidate':'1'\}:undefined/);
 assert.match(queue,/const authorized=memoryKey&&!networkOnly\?/);
 assert.match(queue,/job.networkOnly&&response.status===503/);
 assert.match(queue,/j.networkOnly&&Date.now\(\)<recoveryPauseUntil/);
@@ -391,7 +391,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const source=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
  assert.match(source,/if \(!prepareLocal \|\| !canReadLocal \|\| \(isDrime && sessionUrl\)\) return;/);
  const mem=readFileSync('src/services/drime-thumbnail-memory.ts','utf8');
- assert.match(mem,/maxBytes=32\*1024\*1024,private readonly maxEntries=512,private readonly ttl=15\*60_000/);
+ assert.match(mem,/maxBytes=32\*1024\*1024,private readonly maxEntries=1024,private readonly ttl=60\*60_000/);
  console.log('PASS Drime warm viewer avoids redundant local reads and retains bounded session bytes');
 }
 
@@ -489,4 +489,14 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  release();assert.equal(revokes,1);
  get(proof,false);assert.equal(reads,2);assert.equal(entry,null);
  console.log('PASS shared cache-first object URL ownership and exact discard');
+}
+
+{
+ const q=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ assert.match(q,/const revalidate=!!job.memoryProof&&!job.networkOnly&&job.priority<3/);
+ assert.match(q,/cache:revalidate\?'no-cache':'no-store'/);
+ assert.match(q,/const requestSrc=authorized\?src.replace/);
+ assert.match(q,/A transient network\/timeout failure is not a missing derivative/);
+ assert.match(q,/navigator.onLine!==false\)\{job.enqueuedAt=performance.now\(\);queue.push\(job\);\}/);
+ console.log('PASS verified HTTP cache request isolation, canonical small derivative route and bounded network retry');
 }

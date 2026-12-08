@@ -3770,7 +3770,7 @@ export default {
       if(result.unavailable)return drimeCatalogUnavailableResponse(result);
       const media=result.record;
       if(!media||media.storageProvider!=='drime'||media.accountId!=='drime:primary'||media.trashedAt||media.driveTrashed||!media.drimeDisplayPreview)return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}});
-      return deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeDisplay(media),task=>ctx.waitUntil(task),true);
+      return deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeDisplay(media),task=>ctx.waitUntil(task),true,request);
     }
 
     // Intermediate display-resolution JPEG/PNG preview. The URL is protected by
@@ -3785,7 +3785,7 @@ export default {
         const media=result.record;
         if(!media)return json({error:'media_not_found'},{status:404});
         if(!media.mimeType.startsWith('image/'))return new Response(null,{status:415});
-        return await deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task));
+        return await deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task),false,request);
       }
       const store = googleStore(env);
       const media = await store.getMedia(mediaKey);
@@ -3852,7 +3852,7 @@ export default {
         if(result.unavailable)return drimeCatalogUnavailableResponse(result);
         const media=result.record;
         if(!media)return json({error:'media_not_found'},{status:404});
-        return await deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task));
+        return await deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task),false,request);
       }
       const thumbnailCache = caches.default;
       // Use the catalog's Drive revision supplied by the gallery. Old Android

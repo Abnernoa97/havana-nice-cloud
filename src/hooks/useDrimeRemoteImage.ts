@@ -140,7 +140,8 @@ function schedule() {
     try{
       // A catalog-recovery read must reach the authenticated server. Never
       // accept the service worker's unverified fallback for a local miss.
-      const response=await fetch(job.src,{credentials:'same-origin',signal:attempt.signal,cache:'no-store',headers:job.networkOnly?{'x-hn-offline-sync':'1'}:undefined});
+      const revalidate=!!job.memoryProof&&!job.networkOnly&&job.priority<3;
+      const response=await fetch(job.src,{credentials:'same-origin',signal:attempt.signal,cache:revalidate?'no-cache':'no-store',headers:job.networkOnly?{'x-hn-offline-sync':'1'}:revalidate?{'x-hn-drime-revalidate':'1'}:undefined});
       if(job.networkOnly&&response.status===503){
         if(response.headers.get('x-hn-drime-recovery-miss')!=='1')recoveryPauseUntil=Date.now()+60000;
         if(response.body)await response.body.cancel().catch(()=>{});
@@ -171,8 +172,8 @@ function schedule() {
       // A bounded derivative retry uses the existing shared provider pacing.
       if([408,500,502,503,504].includes(response.status)&&isOnlineCatalogDerivative(job)){
         if(response.body)await response.body.cancel().catch(()=>{});
-        const raw=Number(response.headers.get('retry-after')||15);
-        const wait=Math.max(15,Math.min(3600,Number.isFinite(raw)?raw:15))*1000;
+        const raw=Number(response.headers.get('retry-after')||5);
+        const wait=Math.max(1,Math.min(3600,Number.isFinite(raw)?raw:5))*1000;
         // An individual upstream failure is not proof of account throttling.
         // Retry this image only; HTTP 429 still controls account-wide pacing.
         job.lastHttpStatus=response.status;job.catalogUnavailable=false;
@@ -226,7 +227,16 @@ function schedule() {
         if(!fastJob&&nextStart===scheduledStart)nextStart=Date.now();
       }else if(job.priority<3){successes++;if(successes>=16&&Date.now()-lastIncrease>=15000){interval=Math.max(500,interval-125);successes=0;lastIncrease=Date.now();}}
       job.finish({url:URL.createObjectURL(blob),status:'ready'});
-    }catch{recordParity('drime','drime-body',job.signal.aborted?'aborted':'error',performance.now()-started);job.finish({url:null,status:job.signal.aborted?'idle':'error'});}
+    }catch{
+      recordParity('drime','drime-body',job.signal.aborted?'aborted':'error',performance.now()-started);
+      // A transient network/timeout failure is not a missing derivative.
+      // Retry once; never escalate an unavailable network to a full original.
+      if(!job.signal.aborted&&isOnlineCatalogDerivative(job)){
+        job.readyAt=Date.now()+5000;job.attempts++;job.catalogRetries++;
+        if(job.catalogRetries===1&&job.attempts<6&&job.readyAt<job.deadline&&job.generation===memory.generation&&navigator.onLine!==false){job.enqueuedAt=performance.now();queue.push(job);}
+        else job.finish({url:null,status:'limited',httpStatus:503});
+      }else job.finish({url:null,status:job.signal.aborted?'idle':'error'});
+    }
     finally{attempt.dispose();if(derivativeKey!==null)inFlightDerivatives.delete(derivativeKey);active--;schedule();}
   })();
   schedule();
@@ -252,7 +262,10 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
     const cached=authorized?memory.get(authorized):null;
     if(cached){if(retainItem)offerVerifiedDrimeThumbnail(retainItem,cached,()=>generation===memory.generation);recordParity('drime','drime-body','local',0);objectUrl=URL.createObjectURL(cached);setResult({identity,url:objectUrl,status:'ready'});return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};}
     setResult({identity,url:null,status:'loading'});
-    const job:Job={src,priority:priorityRef.current,signal:controller.signal,attempts:0,catalogRetries:0,maxBytes,memoryProof:authorized,networkOnly,retainItem:authorized?retainItem:undefined,generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
+    // Verified thumbnail and ordinary preview are identical bytes and share
+    // the versioned HTTP cache key. HD/original/recovery keep their own routes.
+    const requestSrc=authorized?src.replace(/\/preview(?=\?|$)/,'/thumbnail'):src;
+    const job:Job={src:requestSrc,priority:priorityRef.current,signal:controller.signal,attempts:0,catalogRetries:0,maxBytes,memoryProof:authorized,networkOnly,retainItem:authorized?retainItem:undefined,generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
       if(controller.signal.aborted){if(value.url)URL.revokeObjectURL(value.url);return;}
       objectUrl=value.url;setResult({...value,identity});
     }};
