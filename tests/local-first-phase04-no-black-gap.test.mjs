@@ -536,8 +536,8 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const start=source.indexOf('    if (isDrime) {\n      // Network JPEG decoding');
  const end=source.indexOf("    if (localMode === 'pending' || localMode === 'offline' || navigator.onLine === false) return;",start);
  assert.ok(start>=0&&end>start);
- const run=new Function('isDrime','src','drimeRemote','localMode','navigator','useHd','fallbackKey','identity','decodeRetry','unavailableHd','recoveryHdHint','setHdFallback','setDecodeRetry',source.slice(start,end));
- const fixture=(mode='online',hd=false,key='',prior='',online=true,unavailable='')=>{const events=[];run(true,'blob:failed',{url:'blob:failed',discardDecoded:()=>events.push('discard')},mode,{onLine:online},hd,key,'photo',prior,unavailable,'',v=>events.push('hd:'+v),v=>events.push('retry:'+v));return events;};
+ const run=new Function('isDrime','src','drimeRemote','localMode','navigator','useHd','fallbackKey','identity','decodeRetry','unavailableHd','canRecoverDirect','setHdFallback','setDecodeRetry',source.slice(start,end));
+ const fixture=(mode='online',hd=false,key='',prior='',online=true,unavailable='',direct=false)=>{const events=[];run(true,'blob:failed',{url:'blob:failed',discardDecoded:()=>events.push('discard')},mode,{onLine:online},hd,key,'photo',prior,unavailable,direct,v=>events.push('hd:'+v),v=>events.push('retry:'+v));return events;};
  assert.deepEqual(fixture('online',false,'hd'),['discard','hd:hd']);
  assert.deepEqual(fixture(),['discard','retry:photo']);
  assert.deepEqual(fixture('online',false,'hd','',true,'hd'),['discard','retry:photo']);
@@ -545,6 +545,9 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.deepEqual(fixture('online',true,'hd'),['discard','retry:hd']);
  assert.deepEqual(fixture('online',true,'hd','hd'),['discard']);
  assert.deepEqual(fixture('offline',false,'hd'),['discard']);
+ assert.deepEqual(fixture('offline',false,'','',true,'',true),['discard','retry:photo']);
+ assert.deepEqual(fixture('offline',false,'hd','',true,'',true),['discard','hd:hd']);
+ assert.deepEqual(fixture('offline',false,'','',false,'',true),['discard']);
  assert.deepEqual(fixture('online',false,'hd','',false),['discard']);
  assert.doesNotMatch(source.slice(start,end),/setUseOriginal/);
  assert.match(source,/isDrime && \(priority \|\| nearby \|\| ready\)/);
