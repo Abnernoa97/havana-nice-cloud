@@ -2511,7 +2511,7 @@ export default {
 
     // Authenticated above. Drime owns the diagnostic response and privacy projection.
     if (url.pathname === '/api/storage/drime/diagnostics' && request.method === 'POST') {
-      return handleDrimeDiagnostics(request,url.origin,()=>googleStore(env).inspectDrimeUploads());
+      return handleDrimeDiagnostics(request,url.origin,cursor=>googleStore(env).inspectDrimeUploads(cursor));
     }
 
     // Existing private session; no Google catalog read, token exposure or polling.
