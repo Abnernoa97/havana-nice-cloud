@@ -119,9 +119,9 @@ test('server-owned Drime descriptor cache-first: zero SQL hits, expiry, generati
  const w=readFileSync('worker/index.ts','utf8');
  assert.ok(w.indexOf('if (!authenticated) {')<w.indexOf('getDrimeReadableMedia(mediaKey)'));
  assert.equal((w.match(/getDrimeReadableMedia\(mediaKey\)/g)||[]).length,3);
- assert.equal((w.match(/const endReadMutation=this.drimeReadCatalog.begin\(\)/g)||[]).length,4);
+ assert.equal((w.match(/const endReadMutation=this.drimeReadCatalog.begin\((?:key|'drime:'\+id)\)/g)||[]).length,4);
  const reg=w.slice(w.indexOf('  async registerMedia(record:'),w.indexOf('  /** Internal maintenance RPC only.'));
- assert.match(reg,/record.key.startsWith\('drime:'\)\?this.drimeReadCatalog.begin\(\):null/);
+ assert.match(reg,/record.key.startsWith\('drime:'\)\?this.drimeReadCatalog.begin\(record.key\):null/);
  assert.match(reg,/finally \{endDrimeOverwrite\?\.\(\);\}/);
  assert.doesNotMatch(w,/x-hn-drime-cache-identity/);
 });
