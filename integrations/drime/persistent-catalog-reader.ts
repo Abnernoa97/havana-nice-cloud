@@ -1,7 +1,7 @@
 import type {MediaRecord} from '../../src/services/media-types';
 import type {FolderRecord} from '../../src/services/folder-types';
 import {projectDrimeIndexRecord,type PrivateIndexBucket} from './persistent-read-index';
-import {catalogDigest,folderProjection,DRIME_CATALOG_PAGE_LIMIT,DRIME_CATALOG_PAGE_BYTES,DRIME_CATALOG_RECORD_LIMIT,type DrimeCatalogManifest,type DrimeCatalogPage} from './persistent-catalog-stage';
+import {catalogDigest,folderProjection,DRIME_CATALOG_PAGE_LIMIT,DRIME_CATALOG_PAGE_BYTES,DRIME_CATALOG_RECORD_LIMIT,DRIME_CATALOG_MAX_PAGES,DRIME_CATALOG_MAX_BASE_BYTES,type DrimeCatalogManifest,type DrimeCatalogPage} from './persistent-catalog-stage';
 import {DrimeCatalogHead,validCatalogPointer,type CatalogPointer} from './persistent-catalog-head';
 import {readDrimeCatalogDeltaChain} from './persistent-catalog-delta';
 
@@ -23,14 +23,15 @@ function manifestShape(value:unknown,revision:string):value is DrimeCatalogManif
  const m=value as DrimeCatalogManifest;
  if(m.schema!==1||m.scope!=='drime-referenced-folders'||m.revision!==revision||
     !Number.isSafeInteger(m.media)||m.media<0||!Number.isSafeInteger(m.folders)||m.folders<0||
-    m.media+m.folders>DRIME_CATALOG_RECORD_LIMIT||!Array.isArray(m.pages)||m.pages.length>DRIME_CATALOG_RECORD_LIMIT)return false;
- let total=0;
+    m.media+m.folders>DRIME_CATALOG_RECORD_LIMIT||!Array.isArray(m.pages)||m.pages.length>DRIME_CATALOG_MAX_PAGES)return false;
+ let total=0,totalBytes=0;
  for(let i=0;i<m.pages.length;i++){
   const p=m.pages[i];
   if(!p||p.number!==i||typeof p.sha256!=='string'||!SHA.test(p.sha256)||
      !Number.isSafeInteger(p.bytes)||p.bytes<1||p.bytes>DRIME_CATALOG_PAGE_BYTES||
      !Number.isSafeInteger(p.rows)||p.rows<1||p.rows>DRIME_CATALOG_PAGE_LIMIT)return false;
-  total+=p.rows;
+  total+=p.rows;totalBytes+=p.bytes;
+  if(totalBytes>DRIME_CATALOG_MAX_BASE_BYTES)return false;
  }
  return total===m.media+m.folders;
 }
@@ -48,7 +49,7 @@ export async function readDrimePersistentCatalog(bucket:PrivateIndexBucket){
   if(!manifestShape(raw,base.revision))throw Error('invalid_drime_catalog_manifest');
   // Cap I/O for a single materialization. The HTTP rollout will require
   // measured pagination and a budget; no large unbounded fanout.
-  if(raw.pages.length>512)throw Error('drime_catalog_read_budget');
+  if(raw.pages.length>DRIME_CATALOG_MAX_PAGES)throw Error('drime_catalog_read_budget');
   const media=new Map<string,MediaRecord>(),folders=new Map<string,FolderRecord>();
   for(const d of raw.pages){
    const p=await readVerified(bucket,PREFIX+base.revision+'/'+d.number+'/'+d.sha256,d.sha256,DRIME_CATALOG_PAGE_BYTES,d.bytes) as DrimeCatalogPage;
@@ -93,4 +94,30 @@ export async function readDrimePersistentCatalog(bucket:PrivateIndexBucket){
   if(!await head.stillCurrent(start.epoch))return null;
   return {scope:'drime-referenced-folders' as const,revision:start.pointer.revision,items,folders:resultFolders};
  }catch{return null;}
+}
+
+type CatalogRead=Awaited<ReturnType<typeof readDrimePersistentCatalog>>;
+type CachedRead={epoch:string;result:Promise<CatalogRead>;expires:number};
+/** Optional single-owner memoization. Every caller checks the durable head
+ * before and after use, including coalesced requests. No stale TTL fallback.
+ * Only one revision retained; callers must treat the result as read-only.
+ * Not yet exposed to public HTTP; runtime CPU must be measured separately. */
+export class DrimeCatalogReadOwner{
+ private cached:CachedRead|null=null;
+ constructor(private readonly bucket:PrivateIndexBucket){}
+ async read():Promise<CatalogRead>{
+  const head=new DrimeCatalogHead(this.bucket),start=await head.read();
+  if(!start){this.cached=null;return null;}
+  let entry=this.cached;
+  if(!entry||entry.epoch!==start.epoch||Date.now()>=entry.expires){
+   entry={epoch:start.epoch,expires:Date.now()+30_000,result:readDrimePersistentCatalog(this.bucket)};
+   this.cached=entry;
+  }
+  const result=await entry.result;
+  if(!result||result.revision!==start.pointer.revision||!await head.stillCurrent(start.epoch)){
+   if(this.cached===entry)this.cached=null;
+   return null;
+  }
+  return result;
+ }
 }

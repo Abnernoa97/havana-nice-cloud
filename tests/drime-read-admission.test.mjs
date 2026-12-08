@@ -654,3 +654,39 @@ test('D16 bounded compaction preserves verified catalog and rejects concurrent w
  }
  const worker=readFileSync('worker/index.ts','utf8');assert.match(worker,/DRIME_CATALOG_COMPACT_ENABLED!=='1'/);
 });
+
+test('D16 cold catalog at four scales and warm epoch cache stay within bounded R2 reads',async()=>{
+ const url=code=>'data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(code,{mode:'transform'})).toString('base64');
+ const idx=url(readFileSync('integrations/drime/persistent-read-index.ts','utf8'));
+ const headUrl=url(readFileSync('integrations/drime/persistent-catalog-head.ts','utf8'));
+ const stageUrl=url(readFileSync('integrations/drime/persistent-catalog-stage.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(idx)));
+ const deltaUrl=url(readFileSync('integrations/drime/persistent-catalog-delta.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(idx)).replace("'./persistent-catalog-stage'",JSON.stringify(stageUrl)).replace("'./persistent-catalog-head'",JSON.stringify(headUrl)));
+ const readerUrl=url(readFileSync('integrations/drime/persistent-catalog-reader.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(idx)).replace("'./persistent-catalog-stage'",JSON.stringify(stageUrl)).replace("'./persistent-catalog-head'",JSON.stringify(headUrl)).replace("'./persistent-catalog-delta'",JSON.stringify(deltaUrl)));
+ const {DrimeCatalogReadOwner,readDrimePersistentCatalog}=await import(readerUrl);
+ const {DrimeCatalogHead}=await import(headUrl);
+ const {buildDrimeCatalogStage,stageDrimeCatalogPage,catalogDigest,DRIME_CATALOG_MAX_BASE_BYTES}=await import(stageUrl);
+ const rev=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const mk=n=>({key:'drime:'+rev(n),storageProvider:'drime',accountId:'drime:primary',accountEmail:'',remoteId:String(n),remoteHash:'file'+n,size:4,mimeType:'image/jpeg',name:'photo.jpg',eventName:'event',folderKey:null,uploadedAt:'2026-12-07'});
+ for(const count of [1000,6000,12000,20000]){
+  const entries=new Map();let serial=0,reads=0,writes=0;
+  const bucket={get:async k=>{reads++;const v=entries.get(k);return v?{httpEtag:v.etag,size:Buffer.byteLength(v.body),text:async()=>v.body}:null;},put:async(k,body,o)=>{writes++;const v=entries.get(k);if(o.onlyIf.get('if-match')&&o.onlyIf.get('if-match')!==v?.etag)return null;if(o.onlyIf.get('if-none-match')==='*'&&v)return null;entries.set(k,{body,etag:'"'+(++serial)+'"'});return {};}};
+  const stage=await buildDrimeCatalogStage(rev(count+30000),Array.from({length:count},(_,i)=>mk(i+1)),[]);
+  for(const page of stage.pages)await stageDrimeCatalogPage(bucket,stage.manifest,page);
+  const raw=JSON.stringify(stage.manifest),base={revision:stage.manifest.revision,sha256:await catalogDigest(raw)};
+  await bucket.put('drime-read/v1/catalog-stage/'+base.revision+'/manifest/'+base.sha256,raw,{onlyIf:new Headers({'if-none-match':'*'})});
+  const head=new DrimeCatalogHead(bucket);assert.ok(await head.publish(await head.capture(),base));
+  const before=writes;reads=0;
+  const cold=await readDrimePersistentCatalog(bucket);
+  assert.equal(cold.items.length,count);assert.equal(reads,Math.ceil(count/100)+3);assert.equal(writes,before);
+  const owner=new DrimeCatalogReadOwner(bucket);reads=0;
+  const pair=await Promise.all([owner.read(),owner.read()]);
+  assert.equal(pair[0].items.length,count);assert.equal(pair[1].items.length,count);
+  assert.equal(reads,Math.ceil(count/100)+7);
+  reads=0;assert.equal((await owner.read()).items.length,count);assert.equal(reads,2);
+  const tok=await head.begin();assert.equal(await owner.read(),null);
+  assert.ok(await head.finishUnchanged(tok,base));reads=0;
+  assert.equal((await owner.read()).items.length,count);assert.equal(reads,Math.ceil(count/100)+5);
+  assert.ok(stage.manifest.pages.reduce((n,p)=>n+p.bytes,0)<=DRIME_CATALOG_MAX_BASE_BYTES);
+  console.log('DRIME_CATALOG_SCALE',JSON.stringify({records:count,pages:stage.pages.length,bytes:stage.manifest.pages.reduce((n,p)=>n+p.bytes,0),coldReads:stage.pages.length+3,warmReads:2}));
+ }
+});

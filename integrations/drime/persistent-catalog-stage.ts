@@ -8,6 +8,8 @@ import {projectDrimeIndexRecord,type PrivateIndexBucket} from './persistent-read
 export const DRIME_CATALOG_PAGE_LIMIT=100;
 export const DRIME_CATALOG_PAGE_BYTES=256*1024;
 export const DRIME_CATALOG_RECORD_LIMIT=20000;
+export const DRIME_CATALOG_MAX_PAGES=512;
+export const DRIME_CATALOG_MAX_BASE_BYTES=16*1024*1024;
 const PREFIX='drime-read/v1/catalog-stage/';
 const REV=/^(?:legacy|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/;
 const SHA=/^[a-f0-9]{64}$/;
@@ -73,9 +75,14 @@ export async function buildDrimeCatalogStage(revision:string,media:readonly Medi
   current.push(row);
  }
  if(current.length)pages.push({schema:1,revision,number:pages.length,rows:current});
+ if(pages.length>DRIME_CATALOG_MAX_PAGES)throw Error('drime_catalog_page_budget');
+ let totalBytes=0;
  const descriptors=await Promise.all(pages.map(async page=>{
   const raw=JSON.stringify(page);
-  return {number:page.number,sha256:await catalogDigest(raw),bytes:encoder.encode(raw).byteLength,rows:page.rows.length};
+  const size=encoder.encode(raw).byteLength;
+  totalBytes+=size;
+  if(totalBytes>DRIME_CATALOG_MAX_BASE_BYTES)throw Error('drime_catalog_byte_budget');
+  return {number:page.number,sha256:await catalogDigest(raw),bytes:size,rows:page.rows.length};
  }));
  const manifest:DrimeCatalogManifest={schema:1,revision,scope:'drime-referenced-folders',media:items.size,folders:chosen.size,pages:descriptors};
  return {manifest,pages};
