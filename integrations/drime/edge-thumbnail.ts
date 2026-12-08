@@ -45,20 +45,22 @@ async function write(cache:CachePort,key:Request,bytes:ArrayBuffer,sha:string){
  * The caller must already authenticate the private session and establish
  * an actual SQL quota failure; never use this after an authoritative 404.
  * This is last-snapshot recovery, not proof of current catalog membership. */
-export function drimeCachedSnapshotHint(record:MediaRecord):string{
- const d=drimeDerivativeDescriptor(record);
+export function drimeCachedSnapshotHint(record:MediaRecord,display=false):string{
+ const d=drimeDerivativeDescriptor(record,display);
  return d?encodeURIComponent(d.identity):'';
 }
 /** Parse the exact immutable thumbnail descriptor. This locator is not a
  * credential: callers must authenticate, and cold reads verify at Drime. */
-export function drimeSnapshotRecord(mediaKey:string,hint:string|null):MediaRecord|null {
+export function drimeSnapshotRecord(mediaKey:string,hint:string|null,display=false):MediaRecord|null {
  if(!hint||hint.length>8192)return null;
  try{
   const identity=decodeURIComponent(hint);
   const v=JSON.parse(identity);
-  if(!Array.isArray(v)||v.length!==10||v[0]!==mediaKey||v[1]!=='drime:primary'||!mediaKey.startsWith('drime:')||typeof v[5]!=='string'||v[5].length>128)return null;
-  const record={key:v[0],accountId:v[1],storageProvider:'drime',remoteId:v[2],remoteHash:v[3],size:v[4],uploadedAt:v[5],drimeThumbnail:{remoteId:v[6],remoteHash:v[7],size:v[8],sha256:v[9]}} as unknown as MediaRecord;
-  const d=drimeDerivativeDescriptor(record);
+  if(!Array.isArray(v)||v.length!==(display?14:10)||v[0]!==mediaKey||v[1]!=='drime:primary'||!mediaKey.startsWith('drime:')||typeof v[5]!=='string'||v[5].length>128)return null;
+  if(display&&(v[10]!=='display'||typeof v[11]!=='string'||!/^[a-f0-9]{64}$/.test(v[11])))return null;
+  const sidecar={remoteId:v[6],remoteHash:v[7],size:v[8],sha256:v[9]};
+  const record={key:v[0],accountId:v[1],storageProvider:'drime',remoteId:v[2],remoteHash:v[3],size:v[4],uploadedAt:v[5],...(display?{mimeType:'image/jpeg',sha256Checksum:v[11],drimeDisplayPreview:{...sidecar,width:v[12],height:v[13]}}:{drimeThumbnail:sidecar})} as unknown as MediaRecord;
+  const d=drimeDerivativeDescriptor(record,display);
   return d&&d.identity===identity?record:null;
  }catch{return null;}
 }
