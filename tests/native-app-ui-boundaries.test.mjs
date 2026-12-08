@@ -56,7 +56,8 @@ test('native registration-only wait is not presented as a running byte transfer'
   assert.equal(classify({...status,done:undefined}).onlyRegistrationPending,false);
   assert.equal(classify(null).registrationPending,false);
   assert.equal(classify({...status,percent:100,error:'Drime: subida pendiente de confirmación.'}).awaitingConfirmation,true);
-  assert.match(banner,/!awaitingConfirmation && \(\s*<div className="nativeUploadTrack"/);
+  assert.match(banner,/<strong>\{status.percent\}%\{awaitingConfirmation \? ' de datos' : ''\}<\/strong>/);
+  assert.doesNotMatch(banner,/!awaitingConfirmation && \(\s*<div className="nativeUploadTrack"/);
 });
 
 
