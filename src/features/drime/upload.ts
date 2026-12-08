@@ -28,14 +28,20 @@ async function request(path:string,body:unknown,timeout=180000):Promise<Reply>{
     method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},
     body:JSON.stringify(body),signal:AbortSignal.timeout(timeout),
   });
-  const data=await response.json() as Reply;
-  if(!response.ok)throw Error(data.error||'drime_request_failed');
+  const data=await response.json().catch(()=>null) as Reply|null;
+  if(!response.ok||!data){
+    const code=typeof data?.error==='string'&&/^drime_[a-z_]{1,80}$/.test(data.error)?' · '+data.error:'';
+    throw Error('HTTP '+response.status+code);
+  }
   return data;
 }
 function validJournal(j:Journal|null|undefined,id:string):j is Journal{
   return Boolean(j&&j.id===id&&j.chunkSize===PART&&Number.isSafeInteger(j.nextPart)&&j.nextPart>=1);
 }
-function pendingError(){return Error('Drime: subida pendiente. Vuelve a elegir el mismo archivo para continuar, sin duplicarlo.');}
+function pendingError(reason?:unknown){
+  const detail=reason instanceof Error&&/^HTTP [45]\d\d(?: · drime_[a-z_]{1,80})?$/.test(reason.message)?' ('+reason.message+')':'';
+  return Error('Drime: subida pendiente de confirmación'+detail+'. Se conserva la sesión; si necesitas reanudar, elige exactamente el mismo archivo.');
+}
 
 /** Optional provider injected by the App composition; no Google transport.
  * This namespace stores a recovery ID and checksum, never media bytes or credentials.
@@ -134,9 +140,14 @@ export function createDrimeBatchUploader(folderKey:string|null,eventName:string)
           }
         }
         if(j.stage!=='catalogued'){
-          if(!['parts','remote_saved','verified','bytes_complete'].includes(j.stage))throw pendingError();
+          if(!['parts','remote_saved','verified','bytes_complete','registering'].includes(j.stage))throw pendingError();
           const thumbnail=await import('./thumbnail').then(m=>m.createDrimeThumbnail(file)).catch(()=>undefined);
-          const final=await request('finish',{id,thumbnail}).catch(()=>request('status',{id},12000).catch(()=>null));
+          let final:Reply|null;
+          try{final=await request('finish',{id,thumbnail});}
+          catch(error){
+            final=await request('status',{id},12000).catch(()=>null);
+            if(!validJournal(final?.journal,id)||final.journal.stage!=='catalogued')throw pendingError(error);
+          }
           if(!validJournal(final?.journal,id))throw pendingError();
           j=final.journal;
         }
@@ -152,7 +163,7 @@ export function createDrimeBatchUploader(folderKey:string|null,eventName:string)
       }catch(error){
         // An ambiguous or selected Drime session is never retried via Google.
         if(error instanceof Error&&error.message.startsWith('Drime:'))throw error;
-        throw pendingError();
+        throw pendingError(error);
       }
     });
     // Never let a failed transfer poison the next independent file. A
