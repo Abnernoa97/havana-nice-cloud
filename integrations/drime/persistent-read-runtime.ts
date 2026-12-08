@@ -1,0 +1,78 @@
+import type { MediaRecord } from '../../src/services/media-types';
+import { DrimePersistentReadIndex, type PrivateIndexBucket } from './persistent-read-index';
+
+export interface DrimeIndexEnvironment {
+ DRIME_READ_INDEX_MODE?: 'shadow'|'active'|'off';
+ DRIME_READ_INDEX?: PrivateIndexBucket;
+}
+export function configuredDrimeIndex(env:DrimeIndexEnvironment):DrimePersistentReadIndex|null {
+ if(env.DRIME_READ_INDEX_MODE!=='shadow'&&env.DRIME_READ_INDEX_MODE!=='active')return null;
+ if(!env.DRIME_READ_INDEX)throw Error('drime_read_index_not_configured');
+ return new DrimePersistentReadIndex(env.DRIME_READ_INDEX);
+}
+const isDrimeKey=(key:string)=>key.startsWith('drime:');
+/**
+ * A reservation must be durable before the canonical mutation starts.
+ * The same protocol is used in shadow and active modes. Failed or uncertain
+ * commits leave pending markers, never restore a previously visible record.
+ * A failure after a confirmed canonical commit is reported separately: the
+ * upload/mutation result must not be falsely described as failed.
+ */
+export async function withDrimeIndexedMutation<T>(
+ env:DrimeIndexEnvironment,keys:readonly string[],mutate:()=>Promise<T>,
+ readCanonical:(key:string)=>Promise<MediaRecord|null>,report:()=>void
+):Promise<T>{
+ const selected=[...new Set(keys.filter(isDrimeKey))];
+ if(!selected.length)return mutate();
+ const index=configuredDrimeIndex(env);
+ if(!index)return mutate();
+ const reserved:Array<{key:string;token:string}>=[];
+ for(const key of selected){
+  const token=await index.begin(key);
+  if(!token)throw Error('drime_read_index_mutation_pending');
+  reserved.push({key,token});
+ }
+ const result=await mutate();
+ for(const {key,token} of reserved){
+  try{
+   const canonical=await readCanonical(key);
+   if(canonical&&(canonical.key!==key||canonical.storageProvider!=='drime'||canonical.accountId!=='drime:primary'))
+    throw Error('drime_read_index_identity_mismatch');
+   const visible=canonical&&!canonical.trashedAt&&!canonical.driveTrashed?canonical:null;
+   if(!await index.finish(key,token,visible))throw Error('drime_read_index_commit_pending');
+  }catch{report();}
+ }
+ return result;
+}
+
+interface DrimeIndexedDelivery {
+ thumbnail(record:MediaRecord):Promise<Response>;
+ content(record:MediaRecord,range:string|null,attachment:boolean):Promise<Response>;
+}
+function response(status:number,error:string){
+ return new Response(JSON.stringify({error}),{status,headers:{'content-type':'application/json','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+}
+/** Caller MUST already have checked application session authentication.
+ * Active mode exclusively resolves Drime from the private index. Unknown,
+ * pending, corrupt or unavailable entries never fall back to SQL or to a
+ * client-provided locator. Existing Google routes are not intercepted. */
+export async function handleIndexedDrimeRead(
+ env:DrimeIndexEnvironment,request:Request,url:URL,delivery:DrimeIndexedDelivery
+):Promise<Response|null>{
+ if(env.DRIME_READ_INDEX_MODE!=='active'||request.method!=='GET')return null;
+ const match=url.pathname.match(/^\\/api\\/media\\/([^/]+)\\/(thumbnail|preview|content)$/);
+ if(!match)return null;
+ let key:string;
+ try{key=decodeURIComponent(match[1]);}catch{return response(400,'invalid_media_key');}
+ if(!isDrimeKey(key))return null;
+ try{
+  const index=configuredDrimeIndex(env);
+  if(!index)return response(503,'drime_read_index_unavailable');
+  const found=await index.read(key);
+  if(found.state==='hidden')return response(404,'media_not_found');
+  if(found.state!=='visible')return response(503,'drime_read_index_unavailable');
+  if(match[2]==='content')return await delivery.content(found.record,request.headers.get('range'),url.searchParams.get('download')==='1');
+  if(match[2]==='preview'&&!found.record.mimeType.startsWith('image/'))return response(415,'preview_only_for_images');
+  return await delivery.thumbnail(found.record);
+ }catch{return response(503,'drime_read_index_unavailable');}
+}
