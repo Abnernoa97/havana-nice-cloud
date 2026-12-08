@@ -8,6 +8,7 @@ export interface DrimeIndexEnvironment {
  DRIME_READ_INDEX_READY?: string;
  DRIME_READ_INDEX_BACKFILL_ENABLED?: string;
  DRIME_CATALOG_STAGE_ENABLED?: string;
+ DRIME_CATALOG_WRITE_ENABLED?: string;
 }
 export function configuredDrimeIndex(env:DrimeIndexEnvironment):DrimePersistentReadIndex|null {
  if(env.DRIME_READ_INDEX_MODE!=='shadow'&&env.DRIME_READ_INDEX_MODE!=='active')return null;

@@ -19,6 +19,7 @@ import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
+import { withDrimeMediaCatalogMutation } from '../integrations/drime/persistent-catalog-mutation';
 import { DrimeCatalogStageSessionOwner } from '../integrations/drime/persistent-catalog-stage';
 import { DrimeReadCatalogMemory } from '../integrations/drime/read-catalog-memory';
 import { configuredDrimeIndex, seedDrimeCanonicalPage, handleIndexedDrimeRead, withDrimeIndexedMutation, type DrimeIndexEnvironment } from '../integrations/drime/persistent-read-runtime';
@@ -314,7 +315,15 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   private withDrimeIndexMutation<T>(keys:readonly string[],write:()=>Promise<T>):Promise<T>{
-    return withDrimeIndexedMutation(this.env,keys,write,key=>this.getMedia(key),()=>console.warn('drime-read-index-reconciliation-required'));
+    const report=()=>console.warn('drime-read-index-reconciliation-required');
+    const read=(key:string)=>this.getMedia(key);
+    if(this.env.DRIME_CATALOG_WRITE_ENABLED==='1'&&(this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&keys.some(key=>key.startsWith('drime:'))){
+      if(!this.env.DRIME_READ_INDEX)throw Error('drime_catalog_not_configured');
+      return withDrimeMediaCatalogMutation(this.env.DRIME_READ_INDEX,keys,
+        (canonical,notify)=>withDrimeIndexedMutation(this.env,keys,write,canonical,notify),
+        read,key=>this.getFolder(key),report);
+    }
+    return withDrimeIndexedMutation(this.env,keys,write,read,report);
   }
 
   constructor(ctx: DurableObjectState, env: Env) {
