@@ -14,7 +14,7 @@ const delay=(ms:number)=>Math.max(0,ms);
 // One per-attempt timeout for the existing bounded thumbnail route only.
 // Use AbortController so older Android WebViews need no AbortSignal.any.
 function thumbnailAttempt(job:Job) {
-  if (!job.src.includes('/thumbnail?')) return {signal:job.signal,dispose:()=>{}};
+  if (!/\/(thumbnail|preview|display)(?:\?|$)/.test(job.src)) return {signal:job.signal,dispose:()=>{}};
   const controller=new AbortController();
   const abort=()=>controller.abort();
   job.signal.addEventListener('abort',abort,{once:true});
@@ -44,7 +44,7 @@ function queuedDerivativeBlob(job:Job):Blob|null {
 // Its SQL quota guard lasts up to 60 seconds. Keep one shared pause, not
 // one timer per tile; local verified hits still drain before network admission.
 function isOnlineCatalogDerivative(job:Pick<Job,'src'|'priority'|'networkOnly'>):boolean {
-  return !job.networkOnly&&job.priority<3&&/^\/api\/media\/[^/]+\/(thumbnail|preview)(?:\?|$)/.test(job.src);
+  return !job.networkOnly&&job.priority<3&&/^\/api\/media\/[^/]+\/(thumbnail|preview|display)(?:\?|$)/.test(job.src);
 }
 function catalogRetryAt(job:Job,now:number,pauseUntil:number,generation:number):number|null {
   const due=Math.max(now+60000,pauseUntil);
