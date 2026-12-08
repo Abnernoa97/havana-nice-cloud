@@ -520,7 +520,8 @@ test('one Drime HD or metadata mutation cannot black out unrelated warm catalog 
  const mutate=cache.begin(c.key);mutate();release();
  assert.deepEqual(await slow,{record:null,unavailable:true});
  const global=cache.begin();
- assert.deepEqual(await readKey(b.key),{record:null,unavailable:true,quota:true});
+ // A mutation barrier is not a quota failure and must never allow historical edge recovery.
+ assert.deepEqual(await readKey(b.key),{record:null,unavailable:true});
  global();
  assert.deepEqual(await cache.read(b.key,1,stable,quota,()=>true,now),{record:null,unavailable:true,quota:true});
  assert.equal(reads,1);
