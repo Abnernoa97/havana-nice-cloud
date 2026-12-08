@@ -454,7 +454,7 @@ test('verified Drime upload joins the incremental catalog exactly once without s
  const {stripTypeScriptTypes}=await import('node:module');
  const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
  const js=stripTypeScriptTypes('class Store {\n'+main.slice(main.indexOf('  async finishDrimeUpload('),main.indexOf('  async abortDrimeUpload('))+'\n}',{mode:'strip'});
- const Store=new Function('DRIME_UPLOAD_PREFIX','DRIME_RESERVATION_KEY','FOLDER_PREFIX','MEDIA_PREFIX','CATALOG_REVISION_KEY','projectDrimeMedia','publicDrimeJournal','remoteMediaIndexKey',js+'\nreturn Store;')('upload:','reservation','folder:','media:','revision',c.projectDrimeMedia,c.publicDrimeJournal,(a,r)=>a+':'+r);
+ const Store=new Function('DRIME_UPLOAD_PREFIX','DRIME_RESERVATION_KEY','FOLDER_PREFIX','MEDIA_PREFIX','CATALOG_REVISION_KEY','projectDrimeMedia','publicDrimeJournal','remoteMediaIndexKey','DRIME_THUMB_MAX','validDrimeThumbnailBytes',js+'\nreturn Store;')('upload:','reservation','folder:','media:','revision',c.projectDrimeMedia,c.publicDrimeJournal,(a,r)=>a+':'+r,c.DRIME_THUMB_MAX,c.validDrimeThumbnailBytes);
  const id='1e4cbca8-165f-4780-9cb7-fc4d8f2e4834';
  const spec={id,name:'photo.jpg',size:20,mime:'image/jpeg',sha256:'a'.repeat(64),folderKey:null,eventName:'Root'};
  const journal={...c.newDrimeJournal(spec,0),stage:'verified',remote:{remoteId:'99',remoteHash:'abc',name:spec.name,mimeType:spec.mime,size:spec.size,privateEntry:true}};
@@ -477,6 +477,19 @@ test('verified Drime upload joins the incremental catalog exactly once without s
  assert.equal(notifications,1);assert.equal(txWrites,5);
  assert.deepEqual(await store.finishDrimeUpload(id),result);
  assert.equal(transactions,1);assert.equal(txWrites,5);assert.equal(notifications,1);
+ // A verified original must register even when no optional thumbnail can
+ // be admitted. No remote creation, reservation inflation or original retry.
+ const id2='1e4cbca8-165f-4780-9cb7-fc4d8f2e4835';
+ rows.set('upload:'+id2,{...journal,spec:{...spec,id:id2},remote:{...journal.remote,remoteId:'100'}});
+ rows.set('reservation',20);
+ let thumbnailWrites=0;
+ store.env.DRIME_STORAGE={getQuota:async()=>({connected:true,availableBytes:20}),storeSmall:async()=>{thumbnailWrites++;throw Error('must not create');}};
+ const second=await store.finishDrimeUpload(id2,Buffer.from([255,216,1,2,255,217]).toString('base64'));
+ assert.equal(second.journal.stage,'catalogued');assert.equal(second.journal.item.drimeThumbnail,undefined);
+ assert.equal(thumbnailWrites,0);assert.equal(rows.get('reservation'),0);assert.equal(notifications,2);
+ assert.equal(txWrites,10);assert.equal(transactions,3);
+ assert.deepEqual(await store.finishDrimeUpload(id2),second);
+ assert.equal(txWrites,10);
 });
 
 
