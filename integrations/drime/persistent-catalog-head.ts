@@ -73,6 +73,12 @@ export class DrimeCatalogHead {
      JSON.stringify(normalized(prior.value.previous))!==JSON.stringify(normalized(previous)))return false;
   return this.replace(prior,{schema:1,state:'ready',epoch:crypto.randomUUID(),pointer:normalized(previous)});
  }
+ /** Read-only audit fence, also valid for dirty heads; never for writing.
+  * A coverage scan cannot authorize a snapshot without a stable fence. */
+ async auditEpoch():Promise<string|null>{
+  const prior=await this.load();
+  return prior&&prior.value.state!=='writing'?prior.value.epoch:null;
+ }
  /** A builder captures this epoch BEFORE obtaining its canonical snapshot.
   * Any intervening mutation changes the epoch and makes publication fail. */
  async capture():Promise<string|null>{

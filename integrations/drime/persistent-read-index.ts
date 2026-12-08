@@ -6,7 +6,8 @@ import type { MediaRecord } from '../../src/services/media-types';
  * Production activation requires ALL Drime mutations to reserve a durable
  * pending marker BEFORE touching the canonical record; see Plan 72.
  */
-const PREFIX='drime-read/v1/media/';
+export const DRIME_INDEX_MEDIA_PREFIX='drime-read/v1/media/';
+const PREFIX=DRIME_INDEX_MEDIA_PREFIX;
 const MAX_BYTES=16*1024;
 const KEY=/^drime:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TOKEN=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -102,6 +103,17 @@ export class DrimePersistentReadIndex {
    if(entry?.state==='hidden')return {state:'hidden',record:null};
   }catch{/* A corrupt/unreachable index never authorizes provider access. */}
   return {state:'unavailable',record:null};
+ }
+ /** Read-only exact comparison, including pending and corrupt entries.
+  * An absent canonical row is acceptable only as an explicit tombstone. */
+ async auditCanonical(key:string,record:MediaRecord|null):Promise<'visible'|'hidden'|'pending'|'missing'|'conflict'>{
+  const found=(await this.load(key))?.entry;
+  if(!found)return 'missing';
+  if(found.state==='pending')return 'pending';
+  if(record&&(record.key!==key||record.storageProvider!=='drime'||record.accountId!=='drime:primary'))return 'conflict';
+  if(!record||record.trashedAt||record.driveTrashed)return found.state==='hidden'?'hidden':'conflict';
+  const projected=projectDrimeIndexRecord(record,key);
+  return projected&&found.state==='visible'&&JSON.stringify(projected)===JSON.stringify(found.record)?'visible':'conflict';
  }
  /** Historical import may only create missing entries. It never resurrects
   * an existing tombstone or overwrites an in-progress mutation. Caller must

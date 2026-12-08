@@ -690,3 +690,33 @@ test('D16 cold catalog at four scales and warm epoch cache stay within bounded R
   console.log('DRIME_CATALOG_SCALE',JSON.stringify({records:count,pages:stage.pages.length,bytes:stage.manifest.pages.reduce((n,p)=>n+p.bytes,0),coldReads:stage.pages.length+3,warmReads:2}));
  }
 });
+
+test('D16 coverage audit checks both directions, rejects missing/pending/extra visible and revision changes',async()=>{
+ const url=code=>'data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(code,{mode:'transform'})).toString('base64');
+ const idx=url(readFileSync('integrations/drime/persistent-read-index.ts','utf8'));
+ const headUrl=url(readFileSync('integrations/drime/persistent-catalog-head.ts','utf8'));
+ const code=readFileSync('integrations/drime/persistent-catalog-coverage.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(idx)).replace("'./persistent-catalog-head'",JSON.stringify(headUrl));
+ const {DrimeIndexCoverageAudit}=await import(url(code));
+ const {DrimePersistentReadIndex,DRIME_INDEX_MEDIA_PREFIX}=await import(idx);
+ const {DrimeCatalogHead}=await import(headUrl);
+ const entries=new Map();let serial=0,writes=0;
+ const bucket={get:async k=>{const v=entries.get(k);return v?{httpEtag:v.etag,size:Buffer.byteLength(v.body),text:async()=>v.body}:null;},put:async(k,body,o)=>{writes++;const v=entries.get(k);if(o.onlyIf.get('if-match')&&o.onlyIf.get('if-match')!==v?.etag)return null;if(o.onlyIf.get('if-none-match')==='*'&&v)return null;entries.set(k,{body,etag:'"'+(++serial)+'"'});return {};},list:async({prefix,cursor})=>{const keys=[...entries.keys()].filter(k=>k.startsWith(prefix)).sort();const n=Number(cursor??0),objects=keys.slice(n,n+2).map(key=>({key}));return {objects,truncated:n+2<keys.length,cursor:String(n+2)};}};
+ const rev=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const mk=n=>({key:'drime:'+rev(n),storageProvider:'drime',accountId:'drime:primary',accountEmail:'',remoteId:String(n),remoteHash:'file'+n,size:4,mimeType:'image/jpeg',name:'photo.jpg',eventName:'event',folderKey:null,uploadedAt:'2026-12-07'});
+ const a=mk(1),b={...mk(2),trashedAt:'today'},extra={...mk(3),trashedAt:'today'},bad=mk(4);
+ const index=new DrimePersistentReadIndex(bucket),head=new DrimeCatalogHead(bucket);
+ assert.ok(await head.capture());await index.seedCanonical(a);await index.seedCanonical(b);await index.seedCanonical(extra);
+ let revision=rev(100),rows=[['media:'+a.key,a],['media:'+b.key,b],['media:google:1',{key:'google:1',accountId:'g'}]];
+ const read=async cursor=>{const remaining=rows.filter(([k])=>cursor===null||k>cursor);return {rows:remaining.slice(0,1),more:remaining.length>1};};
+ const owner=new DrimeIndexCoverageAudit(),current=async()=>revision;
+ const run=async()=>{const s=await owner.start(bucket,current);assert.equal(s.status,'started');let r;do{r=await owner.step(bucket,s.token,read,current,'media:');}while(r.status==='page');return r;};
+ const before=writes;
+ const verified=await run();assert.equal(verified.status,'verified');assert.deepEqual(verified.counts,{canonical:3,visible:1,hidden:1,other:1,indexed:3,extraHidden:1});assert.equal(writes,before);
+ await index.seedCanonical(bad);assert.equal((await run()).reason,'extra_conflict');entries.delete(DRIME_INDEX_MEDIA_PREFIX+bad.key);
+ const tok=await index.begin(a.key);assert.equal((await run()).reason,'canonical_pending');assert.ok(await index.finish(a.key,tok,a));
+ const saved=entries.get(DRIME_INDEX_MEDIA_PREFIX+a.key);entries.delete(DRIME_INDEX_MEDIA_PREFIX+a.key);assert.equal((await run()).reason,'canonical_missing');entries.set(DRIME_INDEX_MEDIA_PREFIX+a.key,saved);
+ const started=await owner.start(bucket,current);assert.equal(started.status,'started');revision=rev(101);
+ assert.equal((await owner.step(bucket,started.token,read,current,'media:')).reason,'revision_changed');
+ const w=readFileSync('worker/index.ts','utf8');assert.match(w,/DRIME_CATALOG_AUDIT_ENABLED!=='1'/);
+ assert.ok(w.indexOf('if (!authenticated) {')<w.indexOf("url.pathname==='/api/storage/drime/catalog-audit'"));
+});
