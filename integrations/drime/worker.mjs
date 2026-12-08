@@ -33,7 +33,9 @@ async function observeDrimeRead(kind, operation) {
   catch (error) {
     const m = typeof error?.message === 'string' ? error.message : '';
     reason = /^provider_http_[1-5][0-9]{2}$/.test(m) || ['catalog_identity_mismatch','invalid_catalog_identity','invalid_thumbnail_identity','thumbnail_identity_mismatch','private_entry_unverified','provider_invalid_response','download_redirect_limit','download_redirect_missing','download_redirect_invalid','download_redirect_untrusted','invalid_signed_url','invalid_file_hash','invalid_range'].includes(m) ? m : error?.name === 'TimeoutError' ? 'timeout' : error?.name === 'AbortError' ? 'aborted' : 'read_exception';
-    response = m === 'provider_http_429' ? new Response(null, { status: 429, headers: { 'retry-after': String(error.retryAfter || 60) } }) : new Response(null, { status: 502 });
+    const upstream=/^provider_http_(401|403|404|408|500|502|503|504)$/.exec(m);
+    response = m === 'provider_http_429' ? new Response(null, { status: 429, headers: { 'retry-after': String(error.retryAfter || 60) } })
+      : new Response(null, { status: upstream?Number(upstream[1]):reason==='timeout'?504:502 });
   }
   console.info('DRIME_READ_RESULT', JSON.stringify({kind,status:response.status,reason,elapsedMs:Date.now()-start}));
   return response;
