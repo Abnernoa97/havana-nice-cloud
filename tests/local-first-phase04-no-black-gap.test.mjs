@@ -236,7 +236,8 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.equal(fixture.retry(job,now,0,7),now+60000);
  assert.equal(fixture.retry(job,now,now+65000,7),now+65000);
  assert.equal(fixture.retry({...job,src:'/api/media/drime%3Afixture/preview?v=1',priority:2},now,0,7),now+60000);
- for(const change of [{networkOnly:true},{priority:3},{src:'/api/media/drime%3Afixture/content'},{src:'/api/media/drime%3Afixture/display'},{catalogRetries:1},{attempts:5},{generation:6},{deadline:now+60000},{signal:AbortSignal.abort()}])
+ assert.equal(fixture.retry({...job,src:'/api/media/drime%3Afixture/display',priority:2},now,0,7),now+60000);
+ for(const change of [{networkOnly:true},{priority:3},{src:'/api/media/drime%3Afixture/content'},{catalogRetries:1},{attempts:5},{generation:6},{deadline:now+60000},{signal:AbortSignal.abort()}])
    assert.equal(fixture.retry({...job,...change},now,0,7),null);
  fixture.setPause(now+60000);
  assert.equal(fixture.ready(job),now+60000);
