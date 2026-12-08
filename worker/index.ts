@@ -2241,15 +2241,16 @@ async function admitDrimeDelivery(env: Env, kind: 'thumbnail'|'media', read: () 
 /** Authenticated owner read: exact immutable JPEG cache first, provider on
  * miss. The cold provider path independently verifies the parent and sidecar.
  * No catalog or R2 lookup, and no original download for a gallery tile. */
-async function directDrimeDerivative(request:Request,url:URL,mediaKey:string,env:Env,ctx:ExecutionContext):Promise<Response|null>{
+async function directDrimeDerivative(request:Request,url:URL,mediaKey:string,env:Env,ctx:ExecutionContext,display=false):Promise<Response|null>{
  const identity=drimeDirectIdentity(url.searchParams);
- if(!identity)return null;
+ if(!identity)return ['drimeId','drimeHash','drimeSize'].some(k=>url.searchParams.has(k))?json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}}):null;
  const hint=request.headers.get('x-hn-drime-snapshot');
  if(hint){
-  const media=drimeSnapshotRecord(mediaKey,hint);
+  const media=drimeSnapshotRecord(mediaKey,hint,display);
   if(!media||media.remoteId!==identity.remoteId||media.remoteHash!==identity.remoteHash||media.size!==identity.size)return json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}});
-  return deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task),false,request);
+  return deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>display?env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeDisplay(media):env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task),display,request);
  }
+ if(display)return json({error:'invalid_drime_display_source'},{status:400,headers:{'cache-control':'private, no-store'}});
  return admitDrimeDelivery(env,'thumbnail',()=>deliverDrimeDirectThumbnail(env.DRIME_STORAGE,url.searchParams));
 }
 
@@ -3786,12 +3787,14 @@ export default {
     }
 
 
-    // HD is a distinct URL so existing offline preview receipts can never
-    // silently authorize a different derivative. No client-supplied remote IDs.
+    // HD retains its separate receipt and edge identity. Authenticated direct
+    // sources must supply the exact HD descriptor; no catalog read on that path.
     const drimeDisplayMatch=url.pathname.match(/^\/api\/media\/([^/]+)\/display$/);
     if(drimeDisplayMatch&&request.method==='GET'){
       const mediaKey=decodeURIComponent(drimeDisplayMatch[1]);
       if(!mediaKey.startsWith('drime:'))return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}});
+      const direct=await directDrimeDerivative(request,url,mediaKey,env,ctx,true);
+      if(direct)return direct;
       const result=await googleStore(env).getDrimeReadableMedia(mediaKey).catch(()=>({record:null,unavailable:true}));
       if(result.unavailable)return drimeCatalogUnavailableResponse(result);
       const media=result.record;
