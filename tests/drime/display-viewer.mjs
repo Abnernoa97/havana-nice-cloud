@@ -79,3 +79,21 @@ test('C14 rechecks the exact historical source identity throughout encoding and 
  const uploader=readFileSync('src/features/drime/display-upload.ts','utf8');
  assert.ok(uploader.indexOf('if(!preview||!stillCurrent())return;')<uploader.indexOf("await fetch('/api/drime/upload/display'"));
 });
+
+test('native-confirmed Drime uploads use the same canonical source proof as PWA; legacy without SHA is excluded',async()=>{
+ const coordinator=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync('integrations/drime/coordinator.ts','utf8'),{mode:'strip'})).toString('base64'));
+ const spec={id:'00000000-0000-4000-8000-000000000001',name:'photo.jpg',size:bytes.length,mime:'image/jpeg',sha256:intent.sha256,folderKey:null,eventName:'event'};
+ const journal={...coordinator.newDrimeJournal(spec,0),stage:'verified',remote:{remoteId:'1',remoteHash:'original',name:spec.name,size:spec.size,mimeType:spec.mime,privateEntry:true}};
+ const photo=coordinator.projectDrimeMedia(journal,true,'2026-12-07');
+ const file=await historical.verifiedHistoricalDrimeSource(photo,new Blob([bytes],{type:'image/jpeg'}),()=>photo,()=>true);
+ assert.ok(file instanceof File);
+ const old={...photo,sha256Checksum:undefined};
+ assert.equal(await historical.verifiedHistoricalDrimeSource(old,new Blob([bytes],{type:'image/jpeg'}),()=>old,()=>true),undefined);
+ const native=readFileSync('android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeUpload.kt','utf8');
+ assert.match(native,/source\.checksum\(\)/);
+ assert.match(native,/\.put\("sha256", hash\)/);
+ assert.match(native,/receipt\.optString\("sha256Checksum"\), hash, remoteId/);
+ assert.match(native,/j\.optString\("stage"\) != "catalogued"\) pending\(\)/);
+ const w=readFileSync('worker/index.ts','utf8');
+ assert.match(w,/journal\?\.stage!=='catalogued'\|\|journal\.item\?\.key!=='drime:'\+id\|\|journal\.item\.sha256Checksum!==sha/);
+});

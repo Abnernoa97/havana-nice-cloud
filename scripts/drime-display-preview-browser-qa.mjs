@@ -53,9 +53,46 @@ async function historicalQA(){
   check(writes===1,'trashed original never uploaded');
   await invoke(enabledPrepare,{...item,storageProvider:'google-drive'});
   check(writes===1&&unexpected===0&&caps===2,'no Google request, no extra original HTTP, capability cached');
+  // No trusted digest: no fetch of the blob or new provider mutation.
+  const beforeLegacy=reads;
+  await invoke(enabledPrepare,{...item,sha256Checksum:undefined});
+  check(reads===beforeLegacy&&writes===1,'unverified legacy original not adopted');
+  // Real browser encoder runs asynchronously. Revoke the live identity when
+  // toBlob begins, then ensure that the final pre-upload check blocks it.
+  let live=item,encoded=false;
+  const toBlob=HTMLCanvasElement.prototype.toBlob;
+  HTMLCanvasElement.prototype.toBlob=function(...args){
+   encoded=true;live={...item,trashedAt:'now'};
+   return toBlob.apply(this,args);
+  };
+  try{await invoke(enabledPrepare,item,()=>live);}finally{HTMLCanvasElement.prototype.toBlob=toBlob;}
+  check(encoded&&writes===1&&unexpected===0,'trash during encoding cannot upload');
   check(await digest(file)===sha,'historical original immutable');
   results.push({historical:true,disabledCapabilitySkipsBytes:true,blobReads:reads,derivativeWrites:writes,unexpectedNetwork:unexpected,originalImmutable:true});
  }finally{window.fetch=realFetch;URL.revokeObjectURL(owned);}
+}
+// A valid little-endian EXIF orientation=6 (90 degrees clockwise).
+async function orientationQA(){
+ const source=await fixture(400,200,'image/jpeg');
+ const raw=new Uint8Array(await source.arrayBuffer());
+ const app1=Uint8Array.of(255,225,0,34,69,120,105,102,0,0,73,73,42,0,8,0,0,0,1,0,18,1,3,0,1,0,0,0,6,0,0,0,0,0,0,0);
+ const file=new File([raw.slice(0,2),app1,raw.slice(2)],'oriented.jpg',{type:'image/jpeg'});
+ const before=await digest(file);
+ const hd=await createDrimeDisplayPreview(file);
+ check(hd&&hd.width===200&&hd.height===400,'EXIF rotation preserved in HD');
+ const bm=await createImageBitmap(hd.blob);
+ check(bm.width===200&&bm.height===400,'decoded EXIF orientation');bm.close();
+ check(await digest(file)===before,'EXIF original immutable');
+ const c=document.createElement('canvas');c.width=64;c.height=64;
+ const ctx=c.getContext('2d');ctx.fillStyle='#ff0000';ctx.fillRect(0,0,16,16);
+ const png=await new Promise(r=>c.toBlob(r,'image/png'));
+ const alpha=await createDrimeDisplayPreview(new File([png],'alpha.png',{type:'image/png'}));
+ check(alpha&&alpha.width===64&&alpha.height===64,'transparent source dimensions');
+ const bitmap=await createImageBitmap(alpha.blob);ctx.clearRect(0,0,64,64);ctx.drawImage(bitmap,0,0);bitmap.close();
+ const corner=ctx.getImageData(60,60,1,1).data;
+ check(corner[0]>245&&corner[1]>245&&corner[2]>245,'transparent pixels composite on white');
+ c.width=c.height=1;
+ results.push({exifOrientation:6,decodedWidth:200,decodedHeight:400,alphaWhite:true,originalImmutable:true});
 }
 async function run(){
  check(drimeDisplayDimensions(4000,3000).width===1600,'landscape');
@@ -77,6 +114,7 @@ async function run(){
  }
  check(await createDrimeDisplayPreview(new File(['broken'],'bad.jpg',{type:'image/jpeg'}))===undefined,'invalid source rejected');
  check(await createDrimeDisplayPreview(new File(['broken'],'bad.mp4',{type:'video/mp4'}))===undefined,'video excluded');
+ await orientationQA();
  await historicalQA();
 }
 run().then(()=>{const e=document.createElement('pre');e.id='result';e.textContent='PASS '+JSON.stringify(results);document.body.append(e);},err=>{const e=document.createElement('pre');e.id='result';e.textContent='FAIL '+String(err);document.body.append(e);});
