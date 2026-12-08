@@ -282,3 +282,25 @@ test('isolated persistent index is gated and fences Drime mutations before catal
  }
  assert.match(w,/this.getMedia\(key\),error=>classifyBootstrapStorageFailure\(error\)==='daily_quota',Date.now\(\),this.getDrimeReadIndex\(\)/);
 });
+
+
+test('initial certified Drime snapshot writes once, survives restart, and per-file fences always take priority',async()=>{
+ const {DrimePersistentReadIndex,DrimeReadCatalogMemory}=await load('integrations/drime/read-catalog-memory.ts');
+ const objects=new Map();let writes=0,serial=0,sql=0;
+ const bucket={get:async k=>{const o=objects.get(k);return o?{etag:o.etag,size:Buffer.byteLength(o.value),json:async()=>JSON.parse(o.value)}:null;},put:async(k,value,{onlyIf})=>{const old=objects.get(k);if('etagMatches'in onlyIf?old?.etag!==onlyIf.etagMatches:!!old)return null;writes++;const o={etag:String(++serial),value};objects.set(k,o);return o;}};
+ const items=Array.from({length:100},(_,i)=>({key:'drime:'+i,storageProvider:'drime',accountId:'drime:primary',remoteId:String(i+1),remoteHash:'abc'+i,size:1024,mimeType:'image/jpeg',uploadedAt:'v1'}));
+ const index=new DrimePersistentReadIndex(bucket);
+ assert.equal(await index.seedInitial(items,()=>false),false);assert.equal(writes,0);
+ assert.deepEqual(await Promise.all([index.seedInitial(items,()=>true),index.seedInitial(items,()=>true)]),[true,true]);assert.equal(writes,1);
+ const restarted=new DrimePersistentReadIndex(bucket),memory=new DrimeReadCatalogMemory();
+ const noSql=async()=>{sql++;throw Error('quota');};
+ assert.deepEqual((await memory.read(items[99].key,1,()=>true,noSql,()=>true,1000,restarted)).record,items[99]);assert.equal(sql,0);
+ const end=memory.begin(items[99].key);await restarted.block(items[99].key);end();
+ const cold=new DrimePersistentReadIndex(bucket);
+ assert.equal((await cold.lookup(items[99].key)).record,null);assert.equal((await cold.lookup(items[99].key)).blocked,true);
+ assert.equal((await new DrimeReadCatalogMemory().read(items[99].key,1,()=>true,noSql,()=>true,1001,cold)).unavailable,true);assert.equal(sql,1);
+ assert.deepEqual((await cold.lookup(items[98].key)).record,items[98]);
+ const observed=await cold.observe(items[99].key);assert.equal(await cold.publish(items[99].key,{...items[99],uploadedAt:'v2'},observed.etag),true);
+ assert.equal((await new DrimePersistentReadIndex(bucket).lookup(items[99].key)).record.uploadedAt,'v2');
+ assert.equal(await cold.seedInitial(items,()=>true),true);assert.equal(writes,3);
+});

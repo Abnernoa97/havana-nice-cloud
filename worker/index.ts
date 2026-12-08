@@ -205,8 +205,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly legacyMediaAbsence = new LegacyMediaAbsenceCache();
   private readonly catalogRevisionJournal = new CatalogRevisionJournal();
   private readonly drimeReadCatalog = new DrimeReadCatalogMemory();
+  private drimePersistentReadIndex?:DrimePersistentReadIndex;
   private getDrimeReadIndex():DrimePersistentReadIndex|undefined {
-    return this.env.DRIME_READ_INDEX_ENABLED==='1'&&this.env.DRIME_READ_INDEX?new DrimePersistentReadIndex(this.env.DRIME_READ_INDEX):undefined;
+    return this.env.DRIME_READ_INDEX_ENABLED==='1'&&this.env.DRIME_READ_INDEX?(this.drimePersistentReadIndex??=new DrimePersistentReadIndex(this.env.DRIME_READ_INDEX)):undefined;
   }
   private async fenceDrimeReadIndex(key:string):Promise<void>{
     if(key.startsWith('drime:'))await this.getDrimeReadIndex()?.block(key);
@@ -245,6 +246,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
         !this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const snapshotProof = this.catalogRevisionJournal.certifySnapshot(revision, generation);
     if(snapshotProof)this.drimeReadCatalog.seed(snapshot.items,generation,readStamp,()=>this.catalogRevisionJournal.isQuiescent(generation));
+    if(snapshotProof){
+      const index=this.getDrimeReadIndex();
+      if(index)this.ctx.waitUntil(index.seedInitial(snapshot.items,()=>this.drimeReadCatalog.stamp===readStamp&&this.catalogRevisionJournal.isQuiescent(generation)).catch(()=>false));
+    }
     return snapshotProof ? { revision, snapshotProof, ...snapshot } : null;
   }
 

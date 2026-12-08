@@ -10,6 +10,9 @@ export interface DrimeReadIndexBucket {
 }
 const INDEX_PREFIX='drime-read-v1/';
 const INDEX_MAX_BYTES=64*1024;
+const INITIAL_SNAPSHOT_KEY='drime-read-v1-initial-snapshot';
+const INITIAL_SNAPSHOT_MAX=8*1024*1024;
+const INITIAL_SNAPSHOT_RECORDS=20000;
 function readIndexKey(key:string){return INDEX_PREFIX+encodeURIComponent(key);}
 function indexVisible(record:MediaRecord,key:string):boolean{
  return record.key===key&&key.startsWith('drime:')&&record.storageProvider==='drime'&&
@@ -21,6 +24,9 @@ type IndexState={v:1;key:string;state:'live';record:MediaRecord}|{v:1;key:string
 /** One key per file; no bucket list, scan, SQL query or client-supplied record.
  * A blocked/unknown/corrupt key is NOT permission to use an older descriptor. */
 export class DrimePersistentReadIndex {
+ private snapshot:Map<string,MediaRecord>|undefined;
+ private snapshotRead:Promise<Map<string,MediaRecord>|null>|undefined;
+ private snapshotSeed:Promise<boolean>|undefined;
  constructor(private readonly bucket:DrimeReadIndexBucket){}
  async observe(key:string):Promise<{etag:string|null;record:MediaRecord|null;blocked:boolean}>{
   if(!key.startsWith('drime:'))return {etag:null,record:null,blocked:true};
@@ -33,6 +39,55 @@ export class DrimePersistentReadIndex {
     return {etag:o.etag,record:x.record,blocked:false};
   }catch{/* corrupted or incompatible object fails closed */}
   return {etag:o.etag,record:null,blocked:true};
+ }
+ /** The initial immutable base is read only when the per-file override is absent.
+  * A blocked or corrupt override always wins, including after a restart. */
+ private async initialSnapshot():Promise<Map<string,MediaRecord>|null>{
+  if(this.snapshot)return this.snapshot;
+  if(this.snapshotRead)return this.snapshotRead;
+  const task=(async()=>{
+   const o=await this.bucket.get(INITIAL_SNAPSHOT_KEY);
+   if(!o||o.size<=0||o.size>INITIAL_SNAPSHOT_MAX)return null;
+   const x=await o.json() as {v:number;records:MediaRecord[]};
+   if(x?.v!==1||!Array.isArray(x.records)||x.records.length>INITIAL_SNAPSHOT_RECORDS)return null;
+   const rows=new Map<string,MediaRecord>();
+   for(const r of x.records){
+    if(!r||typeof r.key!=='string'||!indexVisible(r,r.key)||rows.has(r.key))return null;
+    rows.set(r.key,r);
+   }
+   this.snapshot=rows;return rows;
+  })();
+  this.snapshotRead=task;
+  try{return await task;}finally{if(this.snapshotRead===task)this.snapshotRead=undefined;}
+ }
+ async lookup(key:string):Promise<Awaited<ReturnType<DrimePersistentReadIndex['observe']>>>{
+  const entry=await this.observe(key);
+  if(entry.etag!==null||entry.blocked)return entry;
+  const base=await this.initialSnapshot();
+  // Never treat a missing base entry as an authoritative absence.
+  return {...entry,record:base?.get(key)??null};
+ }
+ /** Seed once from an existing server-certified snapshot. No second SQL scan,
+  * no per-record R2 writes. Subsequent mutations use conditional overrides. */
+ async seedInitial(records:readonly MediaRecord[],stable:()=>boolean):Promise<boolean>{
+  if(this.snapshot)return true;
+  if(this.snapshotSeed)return this.snapshotSeed;
+  const task=(async()=>{
+   if(!stable())return false;
+   const existing=await this.initialSnapshot();
+   if(existing)return true;
+   if(!stable())return false;
+   const rows=records.filter(r=>r&&typeof r.key==='string'&&indexVisible(r,r.key));
+   if(rows.length>INITIAL_SNAPSHOT_RECORDS||new Set(rows.map(r=>r.key)).size!==rows.length)return false;
+   const value=JSON.stringify({v:1,records:rows});
+   if(new TextEncoder().encode(value).length>INITIAL_SNAPSHOT_MAX||!stable())return false;
+   const saved=await this.bucket.put(INITIAL_SNAPSHOT_KEY,value,{onlyIf:{etagDoesNotMatch:'*'}});
+   if(saved===null)return false;
+   this.snapshot=new Map(rows.map(r=>[r.key,structuredClone(r)]));
+   return true;
+  })();
+  this.snapshotSeed=task;
+  try{return await task;}finally{if(this.snapshotSeed===task)this.snapshotSeed=undefined;}
  }
  /** Capture the current etag before authoritative read; commit only if it
   * still matches. A fence created during the read prevents stale publication. */
@@ -138,7 +193,7 @@ export class DrimeReadCatalogMemory {
    const readThrough=async()=>{
     if(!index)return {record:await load(),indexed:false};
     let observed:Awaited<ReturnType<DrimePersistentReadIndex['observe']>>|undefined;
-    try{observed=await index.observe(key);}catch{/* SQL remains authoritative if R2 is unavailable. */}
+    try{observed=await index.lookup(key);}catch{/* SQL remains authoritative if R2 is unavailable. */}
     if(!current())throw Error('drime_catalog_changed');
     if(observed?.record&&cached.unavailable)return {record:observed.record,indexed:true};
     if(observed?.record&&cached.record&&JSON.stringify(observed.record)===JSON.stringify(cached.record))return {record:observed.record,indexed:true};

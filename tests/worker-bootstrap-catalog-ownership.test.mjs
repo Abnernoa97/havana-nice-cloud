@@ -375,7 +375,8 @@ test('internal snapshot checks revision, mutation generation and shape before mi
  assert.ok(s.indexOf('await this.getCatalogRevision() !== revision')>s.indexOf('await this.listMedia()'));
  assert.match(s,/hasReadableCatalogShape\(\{ google: \{\}, accounts, folders, items \}\)/);
  assert.match(s,/certifySnapshot\(revision, generation\)/);
- assert.equal((s.match(/isQuiescent\(generation\)/g)||[]).length,5);
+ assert.equal((s.match(/isQuiescent\(generation\)/g)||[]).length,6);
+ assert.match(s,/index.seedInitial\(snapshot.items,\(\)=>this.drimeReadCatalog.stamp===readStamp&&this.catalogRevisionJournal.isQuiescent\(generation\)\)/);
  assert.match(s,/const readStamp = this\.drimeReadCatalog\.stamp/);
  assert.match(s,/if\(snapshotProof\)this\.drimeReadCatalog\.seed\(snapshot\.items,generation,readStamp,\(\)=>this\.catalogRevisionJournal\.isQuiescent\(generation\)\)/);
  assert.ok(s.indexOf('this.drimeReadCatalog.seed(')>s.indexOf('certifySnapshot(revision, generation)'));
@@ -430,6 +431,7 @@ test('two phones and twenty overlapping certified snapshot requests share exactl
  store.certifiedSnapshotReads=new CatalogReadCoalescer();
  const {DrimeReadCatalogMemory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/read-catalog-memory.ts'),{mode:'transform'})).toString('base64'));
  store.drimeReadCatalog=new DrimeReadCatalogMemory();
+ store.getDrimeReadIndex=()=>undefined;
  const item={key:'drime:00000000-0000-4000-8000-000000000001',storageProvider:'drime',accountId:'drime:primary',remoteId:'123',remoteHash:'abc123',size:1024,trashedAt:null,driveTrashed:false};
  const counts={accounts:0,folders:0,media:0};
  let revision='base';
