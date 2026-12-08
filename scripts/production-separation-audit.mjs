@@ -188,7 +188,7 @@ const expected={
 // Explicit gated HD receipt recovery, no automatic scan or original mutation.
 // 2026-12-08: authorized isolated Drime derivative admission and scoped catalog response consolidation.
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
- const approvedWorkerBlob='fa5351a3c71a7ef8ff68ddda387fee83cc01f2ac';
+ const approvedWorkerBlob='d1d135fe85fc8c46c965d19ecdf8f690fffeb3ee';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
