@@ -629,8 +629,12 @@ export async function runOfflinePhotoSync(
       if (isPreparedOfflineReceipt(item, kind, current, cachedUrls, location.href)) {
         // One verified receipt/copy pair. No repeat Google Drive download.
       } else if (!outOfSpace) {
-        // Sync downloads must be real network responses, never stale SW fallbacks.
-        const response = await fetch(url, {
+        // Drime's /preview is currently the same verified JPEG as /thumbnail.
+        // Reuse a matching physical receipt locally, but keep the existing
+        // two receipt/URL contracts (including the native and SW readers).
+        const reused=kind==='preview'?await reusableDrimeOfflinePreview(item,entries.get(idFor(item,'thumbnail')),cachedUrls,cache,location.href):null;
+        // A miss must still be a real authenticated network response.
+        const response = reused || await fetch(url, {
           credentials: 'same-origin', signal, cache: 'no-store',
           headers: { 'x-hn-offline-sync': '1' },
         });
@@ -772,6 +776,24 @@ function drimeCopyIdentity(item: RetainedDrimePhoto): string | null {
       !/^[a-f0-9]{64}$/.test(thumb.sha256)) return null;
   return JSON.stringify([item.key,item.accountId,item.remoteId,item.remoteHash,item.size,item.mimeType,
     versionFor(item),thumb.remoteId,thumb.remoteHash,thumb.size,thumb.sha256]);
+}
+/** Reuse only exact, verified private JPEG bytes; old or corrupt receipts
+ * fall through to the existing authenticated route. No new persistent store. */
+export async function reusableDrimeOfflinePreview(item:OfflineMedia,receipt:StoredEntry|undefined,urls:ReadonlySet<string>,cache:Pick<Cache,'match'>,baseHref:string):Promise<Response|null>{
+  const drime=item as RetainedDrimePhoto;
+  if(!drimeCopyIdentity(drime)||!receipt||receipt.bytes!==drime.drimeThumbnail!.size||
+      !isPreparedOfflineReceipt(item,'thumbnail',receipt,urls,baseHref))return null;
+  try{
+    const response=await cache.match(receipt.url);
+    if(!response||!response.ok||response.headers.get('content-type')!=='image/jpeg')return null;
+    const blob=await limitedImageBlob(response,131072);
+    if(blob.size!==receipt.bytes)return null;
+    const body=new Uint8Array(await blob.arrayBuffer());
+    if(body[0]!==255||body[1]!==216||body.at(-2)!==255||body.at(-1)!==217)return null;
+    const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',body)),b=>b.toString(16).padStart(2,'0')).join('');
+    if(sha!==drime.drimeThumbnail!.sha256)return null;
+    return new Response(blob,{headers:{'content-type':'image/jpeg','content-length':String(blob.size)}});
+  }catch{return null;}
 }
 type RetentionCandidate = {item:RetainedDrimePhoto;blob:Blob;current:()=>boolean;epoch:number;busyRetries?:number};
 const retentionPending = new Map<string,RetentionCandidate>();
