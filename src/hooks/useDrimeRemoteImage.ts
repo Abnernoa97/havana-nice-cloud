@@ -125,7 +125,7 @@ function schedule() {
   // scheduling policy that could disagree or repeatedly wake too early.
   const eligibleAt=(j:Job):number=>{
     if(j.priority>=3)return activeOriginals===0?Math.max(j.readyAt,cooldownUntil):Infinity;
-    if(hasInFlightDerivative(j)||(active>=5&&j.priority<2))return Infinity;
+    if(hasInFlightDerivative(j)||active>=5)return Infinity;
     if(mayProbeCachedDerivative(j))return Math.max(catalogReadyAt(j),j.attempts>0?cooldownUntil:0);
     return active<(interval<=500?3:2)?Math.max(catalogReadyAt(j),due):Infinity;
   };
@@ -245,10 +245,10 @@ function schedule() {
       recordParity('drime','drime-body',job.signal.aborted?'aborted':'error',performance.now()-started);
       // A transient network/timeout failure is not a missing derivative.
       // Retry once; never escalate an unavailable network to a full original.
-      if(!job.signal.aborted&&isOnlineCatalogDerivative(job)){
+      if(!job.signal.aborted&&(isOnlineCatalogDerivative(job)||isDirectSource(job.src)&&job.priority<3)){
         job.readyAt=Date.now()+5000;job.attempts++;job.catalogRetries++;
         if(job.catalogRetries===1&&job.attempts<6&&job.readyAt<job.deadline&&job.generation===memory.generation&&navigator.onLine!==false){job.enqueuedAt=performance.now();queue.push(job);}
-        else job.finish({url:null,status:'limited',httpStatus:503});
+        else job.finish({url:null,status:'limited',httpStatus:job.lastHttpStatus});
       }else job.finish({url:null,status:job.signal.aborted?'idle':'error'});
     }
     finally{attempt.dispose();if(derivativeKey!==null)inFlightDerivatives.delete(derivativeKey);active--;if(job.priority>=3)activeOriginals--;schedule();}
