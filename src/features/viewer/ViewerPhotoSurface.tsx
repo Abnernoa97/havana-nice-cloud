@@ -1,4 +1,5 @@
 import { MouseEvent as ReactMouseEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { explainCloudNotice } from '../../services/cloud-notice-explanation';
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
 import { drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
@@ -179,6 +180,9 @@ export default function ViewerPhotoSurface({
   const queueOriginal = isDrime && item.size > 0 && item.size <= 64*1024*1024;
   const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode, 3, previewIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
   const originalSrc = queueOriginal ? drimeOriginal.url || undefined : originalUrl;
+  const readFailure = drimeOriginal.httpStatus ? drimeOriginal : drimeRemote;
+  const readCode = readFailure.httpStatus;
+  const readExplanation = readCode ? explainCloudNotice('HTTP '+readCode) : null;
   // Only reuse an already-decoded original in the active Drime slide.
   // The optional HD pilot must not affect original loading or neighbor work.
   const historicalLive=useRef({item:authenticatedItem,active:false,source:undefined as string|undefined});
@@ -659,8 +663,8 @@ export default function ViewerPhotoSurface({
         />
       )}
       {isDrime && isActive && !visibleDisplay && !visibleHd && !originalReady && !(placeholderSrc&&placeholderReady===placeholderSrc) && !imageError && drimeRemote.status!=='limited' && drimeOriginal.status!=='limited' && <span className="viewerImageError" role="status">Cargando fotografía…</span>}
-      {isActive && !visibleDisplay && !visibleHd && !originalReady && (drimeRemote.status==='limited' || drimeOriginal.status==='limited') && <span className="viewerImageError" role="status">Drime está limitando las lecturas. Vuelve a abrir la foto más tarde.</span>}
-      {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original.{displayReady || visibleHd ? ' La vista previa sigue disponible.' : ' Vuelve a abrir la foto para reintentar.'}</span>}
+      {isActive && !visibleDisplay && !visibleHd && !originalReady && (drimeRemote.status==='limited' || drimeOriginal.status==='limited') && <span className="viewerImageError" role="status">{readCode?('Drime · HTTP '+readCode):'Drime: lectura pendiente.'}<small style={{display:'block',marginTop:6}}>{readFailure.catalogUnavailable?'El catálogo no está disponible temporalmente; se conserva la copia local autorizada si existe.':readExplanation||'La solicitud no terminó dentro del tiempo disponible. Vuelve a abrir la foto más tarde.'}</small></span>}
+      {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original.{displayReady || visibleHd ? ' La vista previa sigue disponible.' : ' Vuelve a abrir la foto para reintentar.'}{readCode&&<small style={{display:'block',marginTop:6}}>HTTP {readCode} · {readExplanation}</small>}</span>}
     </div>
   );
 }
