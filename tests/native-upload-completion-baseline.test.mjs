@@ -125,7 +125,7 @@ test('App connects native progress and WebSocket to the same persistent notifica
 });
 
 
-test('terminal native notices are scoped to the foreground visit, independently for gallery and audio',()=>{
+test('old successful completion is scoped to the foreground visit but failed and incomplete batches remain visible',()=>{
  const start=nativeBlock.indexOf("if (document.visibilityState === 'visible') {");
  const end=nativeBlock.indexOf('const snapshot = JSON.stringify(combined);',start);
  assert.ok(start>=0&&end>start);
@@ -134,15 +134,19 @@ test('terminal native notices are scoped to the foreground visit, independently 
  assert.ok(reset);
  const session=new Function('let gallerySeen=false,audioSeen=false;return {reset(){'+reset+'},read(combined,visible=true){const status=combined.gallery??combined;const document={visibilityState:visible?"visible":"hidden"};'+project+';return combined;}}')();
  const done={active:false,completed:true,skipped:30,done:10,error:'old error',queueId:'q',completedRemoteIds:['id']};
+ const success={...done,skipped:0,error:null};
+ const skipped={...success,skipped:2};
  const active={active:true,completed:false,error:'pending registration'};
  const read=(gallery,audio,visible)=>session.read({gallery:{...gallery},audio:{...audio}},visible);
- let r=read(done,done);assert.equal(r.gallery.hideNotice,true);assert.equal(r.audio.hideNotice,true);assert.equal(r.gallery.error,'old error');assert.deepEqual(r.gallery.completedRemoteIds,['id']);
- r=read(active,done);assert.equal(r.gallery.hideNotice,false);assert.equal(r.audio.hideNotice,true);
- r=read(done,done);assert.equal(r.gallery.hideNotice,false);assert.equal(r.audio.hideNotice,true);
- session.reset();r=read(done,done);assert.equal(r.gallery.hideNotice,true);assert.equal(r.audio.hideNotice,true);
- r=read(done,active,false);assert.equal(r.audio.hideNotice,false);r=read(done,done,false);assert.equal(r.audio.hideNotice,true);
- r=read(done,active);assert.equal(r.audio.hideNotice,false);r=read(done,done);assert.equal(r.audio.hideNotice,false);assert.equal(r.gallery.hideNotice,true);
- session.reset();r=read(active,done);assert.equal(r.gallery.hideNotice,false);assert.equal(r.audio.hideNotice,true);
+ let r=read(done,done);assert.equal(r.gallery.hideNotice,false);assert.equal(r.audio.hideNotice,false);assert.equal(r.gallery.error,'old error');assert.deepEqual(r.gallery.completedRemoteIds,['id']);
+ r=read(success,success);assert.equal(r.gallery.hideNotice,true);assert.equal(r.audio.hideNotice,true);
+ r=read(active,success);assert.equal(r.gallery.hideNotice,false);assert.equal(r.audio.hideNotice,true);
+ r=read(success,success);assert.equal(r.gallery.hideNotice,false);assert.equal(r.audio.hideNotice,true);
+ session.reset();r=read(success,success);assert.equal(r.gallery.hideNotice,true);assert.equal(r.audio.hideNotice,true);
+ r=read(skipped,done);assert.equal(r.gallery.hideNotice,false);assert.equal(r.audio.hideNotice,false);
+ r=read(success,active,false);assert.equal(r.audio.hideNotice,false);r=read(success,success,false);assert.equal(r.audio.hideNotice,true);
+ r=read(success,active);assert.equal(r.audio.hideNotice,false);r=read(success,success);assert.equal(r.audio.hideNotice,false);assert.equal(r.gallery.hideNotice,true);
+ session.reset();r=read(active,success);assert.equal(r.gallery.hideNotice,false);assert.equal(r.audio.hideNotice,true);
  const banner=readFileSync(new URL('../src/features/media/NativeUploadBanner.tsx',import.meta.url),'utf8');
  assert.match(banner,/status\?\.completed && !status.active && !status.hideNotice/);
  assert.match(banner,/status\?\.error && !status.hideNotice/);
