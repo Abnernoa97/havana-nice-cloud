@@ -43,7 +43,7 @@ assert(viewer.includes('prepareLocal'),'viewer must distinguish allowed local ne
 assert(viewer.includes('Math.abs')===false,'only owner chooses exact neighbor radius');
 assert(viewer.includes("readLocalPhoto('preview')"));
 assert(viewer.includes("readLocalPhoto('thumbnail')"));
-assert(viewer.includes("if (!prepareLocal || !canReadLocal) return;"));
+assert(viewer.includes("if (!prepareLocal || !canReadLocal || (isDrime && sessionUrl)) return;"));
 assert(viewer.includes("const placeholderSrc ="));
 assert(viewer.includes("src={placeholderSrc}"));
 assert(viewer.includes("src={previewSrc}"));
