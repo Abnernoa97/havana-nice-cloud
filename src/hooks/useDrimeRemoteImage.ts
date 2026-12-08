@@ -5,7 +5,7 @@ import { offerVerifiedDrimeThumbnail } from '../features/offline/engine';
 import type { MediaRecord } from '../services/media-types';
 
 type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'; httpStatus?:number; catalogUnavailable?:boolean};
-type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; catalogRetries:number; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
+type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; catalogRetries:number; lastHttpStatus?:number; catalogUnavailable?:boolean; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
 const queue:Job[]=[];
 let active=0, nextStart=0, cooldownUntil=0, recoveryPauseUntil=0, catalogPauseUntil=0;
 let interval=750, successes=0, lastIncrease=0, fastPauseUntil=0;
@@ -60,7 +60,7 @@ function schedule() {
     const j=queue[i];
     if(j.signal.aborted||Date.now()>=j.deadline||(j.catalogRetries>0&&j.generation!==memory.generation)||(j.networkOnly&&Date.now()<recoveryPauseUntil)){
       queue.splice(i,1);
-      j.finish({url:null,status:j.signal.aborted?'idle':'limited'});
+      j.finish({url:null,status:j.signal.aborted?'idle':'limited',httpStatus:j.lastHttpStatus,catalogUnavailable:j.catalogUnavailable});
     }
   }
   for(let i=queue.length-1;i>=0;i--){
@@ -109,12 +109,28 @@ function schedule() {
         if(response.body)await response.body.cancel().catch(()=>{});
         const now=Date.now();
         catalogPauseUntil=Math.max(catalogPauseUntil,now+60000);
+        job.lastHttpStatus=503;job.catalogUnavailable=true;
         recordParity('drime','drime-body','error',performance.now()-started);
         const retryAt=catalogRetryAt(job,now,catalogPauseUntil,memory.generation);
         if(retryAt!==null){
           job.catalogRetries++;job.attempts++;job.readyAt=retryAt;
           job.enqueuedAt=performance.now();queue.push(job);
         }else job.finish({url:null,status:'limited',httpStatus:503,catalogUnavailable:true});
+        return;
+      }
+      // Temporary provider errors must not trigger an original-size fallback.
+      // A bounded derivative retry uses the existing shared provider pacing.
+      if([408,500,502,503,504].includes(response.status)&&isOnlineCatalogDerivative(job)){
+        if(response.body)await response.body.cancel().catch(()=>{});
+        const raw=Number(response.headers.get('retry-after')||15);
+        const wait=Math.max(15,Math.min(3600,Number.isFinite(raw)?raw:15))*1000;
+        cooldownUntil=Math.max(cooldownUntil,Date.now()+wait);
+        job.lastHttpStatus=response.status;job.catalogUnavailable=false;
+        recordParity('drime','drime-body','error',performance.now()-started);
+        job.readyAt=cooldownUntil;job.attempts++;job.catalogRetries++;
+        if(job.catalogRetries===1&&job.attempts<6&&job.readyAt<job.deadline&&!job.signal.aborted&&job.generation===memory.generation){
+          job.enqueuedAt=performance.now();queue.push(job);
+        }else job.finish({url:null,status:'limited',httpStatus:response.status});
         return;
       }
       if(response.status===429){
@@ -126,6 +142,7 @@ function schedule() {
         recordParity('drime','drime-body',local?'rate-local':'rate-provider',performance.now()-started);
         if(local)fastPauseUntil=Math.max(fastPauseUntil,Date.now()+1500);
         if(!local){cooldownUntil=Math.max(cooldownUntil,Date.now()+wait);interval=Math.min(1500,Math.max(750,interval*2));successes=0;lastIncrease=cooldownUntil;}
+        job.lastHttpStatus=429;job.catalogUnavailable=false;
         job.attempts++;
         job.readyAt=Math.max(cooldownUntil,Date.now()+wait)+Math.floor(Math.random()*250);
         if(job.attempts<6&&job.readyAt<job.deadline&&!job.signal.aborted){job.enqueuedAt=performance.now();queue.push(job);}
