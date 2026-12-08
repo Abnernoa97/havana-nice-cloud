@@ -104,7 +104,7 @@ import { buildAiReviewProjection, type AiReviewDetailState } from '../features/a
 import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldAiWorkToInterface } from '../features/ai/visual-analysis';
 import { saveAiVisualCache, type AiVisualFingerprint } from '../features/ai/fingerprint-cache';
 import { canStartAutomaticOfflineSync } from '../features/offline/coordination';
-import { nativeVideoContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from '../features/media/native-video-cache-recovery';
+import { nativeVideoContentUrl, originalMediaContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from '../features/media/native-video-cache-recovery';
 import { mediaPosterUrl } from '../services/mediaPosterUrl';
 import { findPlayableOpfsVideo } from '../features/offline/opfs-video-local';
 import useOpfsGalleryPlayback from '../features/offline/useOpfsGalleryPlayback';
@@ -1854,7 +1854,7 @@ export default function App() {
   // The normal Google Drive source and native Android route remain unchanged online.
   const offlineVideoPlayback = useOpfsGalleryPlayback(
     viewerMedia?.mimeType.startsWith('video/') ? viewerMedia.key : null,
-    offlineMode || navigator.onLine === false,
+    (offlineMode || navigator.onLine === false) && !(viewerMedia && navigator.onLine !== false && originalMediaContentUrl(viewerMedia).includes('?drimeId=')),
   );
   // Counts actual viewer transitions, independent of which tile opened it.
   useEffect(() => {
@@ -3812,7 +3812,8 @@ export default function App() {
                   // Only an actually verified cached video takes the existing
                   // web gallery viewer while offline; all other native paths
                   // and online playback retain their existing behavior.
-                  const noConnectionForVideo = offlineMode || navigator.onLine === false;
+                  const directDrimeOnline = navigator.onLine !== false && originalMediaContentUrl(item).includes('?drimeId=');
+                  const noConnectionForVideo = (offlineMode || navigator.onLine === false) && !directDrimeOnline;
                   if (isVideo && noConnectionForVideo && offlinePrefs?.enabled &&
                       window.HavanaNativeMedia?.isAvailable?.() && item.accountId && item.remoteId &&
                       item.uploadedAt && !item.trashedAt && !item.driveTrashed) {
@@ -3842,7 +3843,7 @@ export default function App() {
                     // particular key and bypass ONLY its original URL cache
                     // entry on subsequent online opens. All other videos,
                     // photo caches and Google Drive originals are unchanged.
-                    const noConnection = offlineMode || navigator.onLine === false;
+                    const noConnection = (offlineMode || navigator.onLine === false) && !directDrimeOnline;
                     const recoveryStorage = (() => {
                       try { return window.localStorage; } catch { return null; }
                     })();
