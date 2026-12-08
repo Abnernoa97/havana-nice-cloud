@@ -1566,22 +1566,22 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async updateMedia(record: MediaRecord): Promise<void> {
-    return await this.withDrimeIndexMutation<void>([record.key],async()=>{
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
+      return await this.withDrimeIndexMutation<void>([record.key],async()=>{
       this.driveRunCache.clear();
       await this.withLegacyMediaMutation(async () => {
         await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
       });
       await this.catalogChanged();
+      });
     } finally { endCatalogMutation(); }
-    });
   }
 
   async deleteMedia(key: string): Promise<void> {
-    return await this.withDrimeIndexMutation<void>([key],async()=>{
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
+      return await this.withDrimeIndexMutation<void>([key],async()=>{
       this.driveRunCache.clear();
       const storageKey = `${MEDIA_PREFIX}${key}`;
       const record = await this.ctx.storage.get<MediaRecord>(storageKey);
@@ -1597,8 +1597,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
       await this.ctx.storage.delete(storageKey);
       await this.catalogChanged();
+      });
     } finally { endCatalogMutation(); }
-    });
   }
 
   async trashMediaFast(
@@ -1606,9 +1606,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
     trashedAt: string,
     clearFolderOnRestore = false,
   ): Promise<MediaRecord[]> {
-    return await this.withDrimeIndexMutation<MediaRecord[]>(keys,async()=>{
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
+      return await this.withDrimeIndexMutation<MediaRecord[]>(keys,async()=>{
       this.driveRunCache.clear();
       const trashed: MediaRecord[] = [];
 
@@ -1637,14 +1637,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
       if (trashed.length) await this.catalogChanged();
       return trashed;
+      });
     } finally { endCatalogMutation(); }
-    });
   }
 
   async moveMedia(keys: string[], folderKey: string | null): Promise<MediaRecord[]> {
-    return await this.withDrimeIndexMutation<MediaRecord[]>(keys,async()=>{
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
+      return await this.withDrimeIndexMutation<MediaRecord[]>(keys,async()=>{
       this.driveRunCache.clear();
       const moved: MediaRecord[] = [];
 
@@ -1673,8 +1673,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
       if (moved.length) await this.catalogChanged();
       return moved;
+      });
     } finally { endCatalogMutation(); }
-    });
   }
 
   async syncDriveBatch(

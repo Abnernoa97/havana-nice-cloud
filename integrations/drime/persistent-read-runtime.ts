@@ -62,7 +62,7 @@ export async function handleIndexedDrimeRead(
  env:DrimeIndexEnvironment,request:Request,url:URL,delivery:DrimeIndexedDelivery
 ):Promise<Response|null>{
  if(env.DRIME_READ_INDEX_MODE!=='active'||request.method!=='GET')return null;
- const match=url.pathname.match(/^\\/api\\/media\\/([^/]+)\\/(thumbnail|preview|content)$/);
+ const match=url.pathname.match(new RegExp('^/api/media/([^/]+)/(thumbnail|preview|content)$'));
  if(!match)return null;
  let key:string;
  try{key=decodeURIComponent(match[1]);}catch{return response(400,'invalid_media_key');}

@@ -182,7 +182,7 @@ test('persistent Drime index serves verified photo, thumbnail and video range af
 test('gated Drime runtime routes only authenticated-owner Drime keys and fences canonical mutations',async()=>{
  const indexSrc=stripTypeScriptTypes(readFileSync('integrations/drime/persistent-read-index.ts','utf8'),{mode:'transform'});
  const indexUrl='data:text/javascript;base64,'+Buffer.from(indexSrc).toString('base64');
- const runtimeSrc=stripTypeScriptTypes(readFileSync('integrations/drime/persistent-read-runtime.ts','utf8'),{mode:'transform'}).replace("'./persistent-read-index'",JSON.stringify(indexUrl));
+ const runtimeSrc=stripTypeScriptTypes(readFileSync('integrations/drime/persistent-read-runtime.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(indexUrl)),{mode:'transform'});
  const {withDrimeIndexedMutation,handleIndexedDrimeRead}=await import('data:text/javascript;base64,'+Buffer.from(runtimeSrc).toString('base64'));
  const {DrimePersistentReadIndex}=await import(indexUrl);
  const entries=new Map();let serial=0,storageCalls=0,canonicalReads=0,reported=0;

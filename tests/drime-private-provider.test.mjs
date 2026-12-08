@@ -463,6 +463,10 @@ test('verified Drime upload joins the incremental catalog exactly once without s
  const edges=[];
  const store=new Store();
  store.env={DRIME_WRITE_ENABLED:'1',DRIME_STORAGE:{}};
+ const indexUrl='data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/persistent-read-index.ts'),{mode:'transform'})).toString('base64');
+ const runtimeSrc=stripTypeScriptTypes(read('integrations/drime/persistent-read-runtime.ts').replace("'./persistent-read-index'",JSON.stringify(indexUrl)),{mode:'transform'});
+ const {withDrimeIndexedMutation}=await import('data:text/javascript;base64,'+Buffer.from(runtimeSrc).toString('base64'));
+ store.withDrimeIndexMutation=(keys,action)=>withDrimeIndexedMutation(store.env,keys,action,async()=>assert.fail('disabled index cannot query canonical record'),()=>assert.fail('disabled index cannot reconcile'));
  const get=async k=>rows.get(k);
  const tx={get,put:async(k,v)=>{txWrites++;rows.set(k,v);}};
  store.ctx={storage:{get,transaction:async fn=>{transactions++;return fn(tx);}}};
