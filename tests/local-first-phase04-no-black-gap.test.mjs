@@ -253,7 +253,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(source,/catalogPauseUntil=Math.max\(catalogPauseUntil,now\+60000\)/);
  assert.match(source,/job.catalogRetries\+\+;job.attempts\+\+;job.readyAt=retryAt/);
  assert.match(source,/else job.finish\(\{url:null,status:'limited',httpStatus:503,catalogUnavailable:true\}\)/);
- assert.match(source,/j.catalogRetries>0&&j.generation!==memory.generation/);
+ assert.match(source,/j.signal.aborted\|\|j.generation!==memory.generation\|\|Date.now\(\)>=j.deadline/);
  assert.match(source,/queue.filter\(j=>eligibleAt\(j\)<=now\)/);
  assert.ok(source.indexOf('queuedDerivativeBlob(job)')<source.indexOf('const available=queue.filter'));
  console.log('PASS shared marked 503 recovery, one retry, no original or offline recovery escalation');
@@ -499,4 +499,20 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(q,/A transient network\/timeout failure is not a missing derivative/);
  assert.match(q,/navigator.onLine!==false\)\{job.enqueuedAt=performance.now\(\);queue.push\(job\);\}/);
  console.log('PASS verified HTTP cache request isolation, canonical small derivative route and bounded network retry');
+}
+
+{
+ const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ const start=source.indexOf('      if(job.signal.aborted||job.generation!==memory.generation){');
+ const end=source.indexOf('      if(job.networkOnly&&response.status===503)',start);
+ assert.ok(start>=0&&end>start);
+ const run=new Function('job','memory','response','return (async()=>{'+source.slice(start,end)+';return true;})()');
+ let cancelled=0;const results=[];
+ const job={signal:{aborted:false},generation:1,finish:r=>results.push(r)};
+ const response={body:{cancel:async()=>{cancelled++;}}};
+ assert.equal(await run(job,{generation:2},response),undefined);assert.equal(cancelled,1);assert.deepEqual(results,[{url:null,status:'idle'}]);
+ assert.equal(await run(job,{generation:1},response),true);assert.equal(cancelled,1);
+ assert.match(source,/if\(job.generation!==memory.generation\)\{job.finish\(\{url:null,status:'idle'\}\);return;\}/);
+ assert.match(source,/if\(controller.signal.aborted\|\|generation!==memory.generation\)\{if\(value.url\)URL.revokeObjectURL\(value.url\);return;\}/);
+ console.log('PASS stale session queued and in-flight Drime reads never publish after invalidation');
 }

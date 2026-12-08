@@ -97,9 +97,9 @@ function schedule() {
   if(timer!==undefined){clearTimeout(timer);timer=undefined;}
   for(let i=queue.length-1;i>=0;i--){
     const j=queue[i];
-    if(j.signal.aborted||Date.now()>=j.deadline||(j.catalogRetries>0&&j.generation!==memory.generation)||(j.networkOnly&&Date.now()<recoveryPauseUntil)){
+    if(j.signal.aborted||j.generation!==memory.generation||Date.now()>=j.deadline||(j.networkOnly&&Date.now()<recoveryPauseUntil)){
       queue.splice(i,1);
-      j.finish({url:null,status:j.signal.aborted?'idle':'limited',httpStatus:j.lastHttpStatus,catalogUnavailable:j.catalogUnavailable});
+      j.finish({url:null,status:j.signal.aborted||j.generation!==memory.generation?'idle':'limited',httpStatus:j.lastHttpStatus,catalogUnavailable:j.catalogUnavailable});
     }
   }
   for(let i=queue.length-1;i>=0;i--){
@@ -142,6 +142,10 @@ function schedule() {
       // accept the service worker's unverified fallback for a local miss.
       const revalidate=!!job.memoryProof&&!job.networkOnly&&job.priority<3;
       const response=await fetch(job.src,{credentials:'same-origin',signal:attempt.signal,cache:revalidate?'no-cache':'no-store',headers:job.networkOnly?{'x-hn-offline-sync':'1'}:revalidate?{'x-hn-drime-revalidate':'1'}:undefined});
+      if(job.signal.aborted||job.generation!==memory.generation){
+        if(response.body)await response.body.cancel().catch(()=>{});
+        job.finish({url:null,status:'idle'});return;
+      }
       if(job.networkOnly&&response.status===503){
         if(response.headers.get('x-hn-drime-recovery-miss')!=='1')recoveryPauseUntil=Date.now()+60000;
         if(response.body)await response.body.cancel().catch(()=>{});
@@ -213,6 +217,7 @@ function schedule() {
       let size=0;const parts:Uint8Array<ArrayBuffer>[]=[];
       try {for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>job.maxBytes)break;parts.push(new Uint8Array(value));}}finally{await reader.cancel().catch(()=>{});}
       const blob=new Blob(parts,{type:response.headers.get('content-type')||'image/jpeg'});
+      if(job.generation!==memory.generation){job.finish({url:null,status:'idle'});return;}
       if(attempt.signal.aborted||!blob.size||size>job.maxBytes||(length>0&&length!==size)){job.finish({url:null,status:'error'});return;}
       const cacheResult=response.headers.get('x-hn-drime-memory');
       const edge=response.headers.get('x-hn-drime-edge');
@@ -266,7 +271,7 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
     // the versioned HTTP cache key. HD/original/recovery keep their own routes.
     const requestSrc=authorized?src.replace(/\/preview(?=\?|$)/,'/thumbnail'):src;
     const job:Job={src:requestSrc,priority:priorityRef.current,signal:controller.signal,attempts:0,catalogRetries:0,maxBytes,memoryProof:authorized,networkOnly,retainItem:authorized?retainItem:undefined,generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
-      if(controller.signal.aborted){if(value.url)URL.revokeObjectURL(value.url);return;}
+      if(controller.signal.aborted||generation!==memory.generation){if(value.url)URL.revokeObjectURL(value.url);return;}
       objectUrl=value.url;setResult({...value,identity});
     }};
     jobRef.current=job;queue.push(job);schedule();
