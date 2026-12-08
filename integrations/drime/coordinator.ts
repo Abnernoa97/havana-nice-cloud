@@ -18,6 +18,7 @@ export interface DrimeMutationService {
   getParts(session:DrimeMultipart):Promise<DrimePart[]>;
   finishMultipart(session:DrimeMultipart,parts:DrimePart[]):Promise<{bytesComplete:boolean}>;
   registerMultipart(session:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;
+  findRegisteredMultipart?(session:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry|null>;
   storeSmall(file:{name:string;size:number;mime:string},bytes:ArrayBuffer):Promise<DrimeRemoteEntry>;
   verifyStored(identity:DrimeRemoteEntry,sha256:string):Promise<{verified:boolean}>;
   abortMultipart(session:DrimeMultipart):Promise<{aborted:boolean}>;
@@ -35,6 +36,7 @@ export interface DrimeUploadJournal {
   pending?:{part:number;sha256:string;attempt:string;until:number};
   lastPart?:{part:number;sha256:string;etag:string};
   acknowledgedParts?:DrimePart[];
+  registrationRecovery?:{attempts:number;lastAt:number};
   remote?:DrimeRemoteEntry;
   thumbnail?:DrimeThumbnailJournal;
   updatedAt:number;
