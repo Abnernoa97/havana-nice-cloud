@@ -125,7 +125,10 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
  a=make({...thumb,deadline:now+500});assert.equal([...timers.values()][0].ms,500);a.dispose();assert.equal(timers.size,0);
  a=make(thumb);parent.abort();assert.equal(a.signal.aborted,true);a.dispose();
  a=make(thumb);assert.equal(a.signal.aborted,true);a.dispose();
- for(const src of ['/api/media/fixture/content','/api/media/fixture/preview?v=1','/api/media/fixture/display-preview']){
+ for(const src of ['/api/media/fixture/preview?v=1','/api/media/fixture/display']){
+  a=make({...thumb,src});assert.notEqual(a.signal,parent.signal);assert.equal(a.signal.aborted,true);assert.equal([...timers.values()][0].ms,45000);a.dispose();assert.equal(timers.size,0);
+ }
+ for(const src of ['/api/media/fixture/content','/api/media/fixture/display-preview']){
   a=make({...thumb,src});assert.equal(a.signal,parent.signal);assert.equal(timers.size,0);a.dispose();
  }
  assert.match(source,/fetch\(job.src,\{credentials:'same-origin',signal:attempt.signal/);
@@ -139,7 +142,7 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
 // no cache bypass of 401/403, no original or inactive-neighbor escalation.
 assert.match(grid,/const recoveringCatalog = localMode === 'offline'/);
 assert.match(grid,/const proof=drimeThumbnailProof\(item,authenticatedItem,localMode\)/);
-assert.match(grid,/proof, recoveringCatalog, authenticatedItem/);
+assert.match(grid,/useHd\?hdProof:proof, recoveringCatalog, useHd\?undefined:authenticatedItem/);
 assert.match(viewer,/recoveringCatalog && isActive && navigator.onLine !== false/);
 assert.match(queue,/headers:job.networkOnly\?\{'x-hn-offline-sync':'1'\}:undefined/);
 assert.match(queue,/const authorized=memoryKey&&!networkOnly\?/);
@@ -331,7 +334,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(grid,/if\(!useHd&&fallbackKey&&drimeRemote.httpStatus===404\)setHdFallback\(fallbackKey\)/);
  assert.match(grid,/const remoteSrc = useHd\s*\? \x60\/api\/media\/\$\{encodeURIComponent\(item.key\)\}\/display\x60/);
  assert.match(grid,/useHd\?hdProof:proof, recoveringCatalog, useHd\?undefined:authenticatedItem/);
- assert.match(grid,/offerVerifiedDrimeThumbnail\(authenticatedItem,sessionThumb.blob,\(\)=>generation===drimeSessionThumbnailMemory.generation\)/);
+ assert.match(grid,/retainDecodedDrimeThumbnail\(authenticatedItem,sessionThumb.blob,generation\)/);
  const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  assert.match(source,/\(thumbnail\|preview\|display\)/);
 }
