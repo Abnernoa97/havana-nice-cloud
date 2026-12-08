@@ -323,3 +323,15 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(source,/const response = reused \|\| await fetch\(url,/);
  console.log('PASS existing Drime offline JPEG reuse avoids identical preview download; corrupt or stale receipt falls back');
 }
+
+
+{
+ const grid=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
+ assert.match(grid,/const hdProof=isDrime&&!isVideo\?drimeDisplayProof\(item,authenticatedItem,localMode\):null/);
+ assert.match(grid,/if\(!useHd&&fallbackKey&&drimeRemote.httpStatus===404\)setHdFallback\(fallbackKey\)/);
+ assert.match(grid,/const remoteSrc = useHd\s*\? \x60\/api\/media\/\$\{encodeURIComponent\(item.key\)\}\/display\x60/);
+ assert.match(grid,/useHd\?hdProof:proof, recoveringCatalog, useHd\?undefined:authenticatedItem/);
+ assert.match(grid,/offerVerifiedDrimeThumbnail\(authenticatedItem,sessionThumb.blob,\(\)=>generation===drimeSessionThumbnailMemory.generation\)/);
+ const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ assert.match(source,/\(thumbnail\|preview\|display\)/);
+}
