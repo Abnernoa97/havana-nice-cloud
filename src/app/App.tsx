@@ -192,7 +192,7 @@ export default function App() {
     privateDataReadVersionRef.current += 1;
     liveCatalogRef.current = null; catalogProofRef.current = null;
     confirmedOnlineCatalogRef.current=false;
-      setOnlineCatalogVerified(null);
+    setOnlineCatalogVerified(null);
     clearDrimeSessionThumbnails();
     clearThumbnailManifest();
     if (status) setAuth(status);
@@ -1002,7 +1002,7 @@ export default function App() {
       // consent. Keep private bytes untouched, but revoke their display gate.
       if (isLatestRead()) {
         confirmedOnlineCatalogRef.current=false;
-      setOnlineCatalogVerified(null);
+        setOnlineCatalogVerified(null);
         clearDrimeSessionThumbnails();
         clearThumbnailManifest();
         liveCatalogRef.current = null; catalogProofRef.current = null;
@@ -1704,7 +1704,7 @@ export default function App() {
 
         liveCatalogRef.current = null; catalogProofRef.current = null;
         confirmedOnlineCatalogRef.current=false;
-      setOnlineCatalogVerified(null);
+        setOnlineCatalogVerified(null);
         clearDrimeSessionThumbnails();
         clearThumbnailManifest();
         setAwaitingOnlineSession(false);
@@ -3672,7 +3672,7 @@ export default function App() {
         if (!status.authenticated) {
           setOfflineConnectionInfo('Sesión no autenticada · recuperación de acceso necesaria');
           confirmedOnlineCatalogRef.current=false;
-      setOnlineCatalogVerified(null);
+          setOnlineCatalogVerified(null);
           clearDrimeSessionThumbnails();
           clearThumbnailManifest();
           setAuth(status);
@@ -3749,6 +3749,8 @@ export default function App() {
         method: 'POST', credentials: 'same-origin',
       });
       if (!response.ok) throw Error('logout_failed');
+      confirmedOnlineCatalogRef.current=false;
+      setOnlineCatalogVerified(null);
       clearDrimeSessionThumbnails();
     } catch {
       setOfflineNote('No se pudo cerrar sesión; comprueba tu conexión.');
@@ -3778,7 +3780,7 @@ export default function App() {
     setOfflineMode(false);
     liveCatalogRef.current = null; catalogProofRef.current = null;
     confirmedOnlineCatalogRef.current=false;
-      setOnlineCatalogVerified(null);
+    setOnlineCatalogVerified(null);
     clearDrimeSessionThumbnails();
     clearThumbnailManifest();
 
