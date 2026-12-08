@@ -334,3 +334,38 @@ test('D16 stages deterministic bounded Drime catalog pages with only referenced 
  await assert.rejects(()=>buildDrimeCatalogStage(rev,[mk(1,{remoteHash:''})],[root,child]),/invalid_drime_catalog_media/);
  const empty=await buildDrimeCatalogStage(rev,[],[root,child]);assert.equal(empty.manifest.media,0);assert.equal(empty.pages.length,0);
 });
+
+test('D16 catalog staging session stops on revision/generation drift, stages one page at a time and never publishes a live pointer',async()=>{
+ const indexUrl='data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync('integrations/drime/persistent-read-index.ts','utf8'),{mode:'transform'})).toString('base64');
+ const code=stripTypeScriptTypes(readFileSync('integrations/drime/persistent-catalog-stage.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(indexUrl)),{mode:'transform'});
+ const {DrimeCatalogStageSessionOwner}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+ let rev='00000000-0000-4000-8000-000000000000',generation=0,mutateOnWrite=false,reads=0;
+ const items=Array.from({length:101},(_,i)=>({key:'drime:00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),storageProvider:'drime',accountId:'drime:primary',accountEmail:'',remoteId:String(i+1),remoteHash:'file'+i,size:4,mimeType:'image/jpeg',name:'photo.jpg',eventName:'event',folderKey:null,uploadedAt:'2026-12-07'}));
+ const snapshot=async()=>{reads++;return {revision:rev,items,folders:[]};};
+ const current=async(r,g)=>r===rev&&g===generation;
+ const entries=new Map();
+ const bucket={put:async(k,v,o)=>{assert.equal(o.onlyIf.get('if-none-match'),'*');if(mutateOnWrite){generation++;mutateOnWrite=false;}if(entries.has(k))return null;entries.set(k,v);return {};},get:async k=>{const v=entries.get(k);return v?{size:Buffer.byteLength(v),text:async()=>v,httpEtag:'"x"'}:null;}};
+ const owner=new DrimeCatalogStageSessionOwner();
+ const start=()=>owner.start(snapshot,()=>generation,current);
+ const a=await start();assert.equal(a.status,'started');assert.equal(a.pages,2);
+ assert.equal((await start()).status,'busy');assert.equal(reads,1);
+ assert.equal((await owner.step(bucket,crypto.randomUUID(),current)).status,'unknown');
+ assert.equal(entries.size,0);
+ const first=await owner.step(bucket,a.token,current);assert.equal(first.status,'page');assert.equal(entries.size,1);
+ mutateOnWrite=true;
+ assert.equal((await owner.step(bucket,a.token,current)).status,'stale');
+ assert.equal((await owner.step(bucket,a.token,current)).status,'unknown');
+ assert.ok([...entries.keys()].every(k=>!k.includes('/manifest/')));
+ rev='00000000-0000-4000-8000-000000000001';
+ const b=await start();assert.equal(b.status,'started');
+ assert.equal((await owner.step(bucket,b.token,current)).completed,1);
+ assert.equal((await owner.step(bucket,b.token,current)).completed,2);
+ const done=await owner.step(bucket,b.token,current);assert.equal(done.status,'staged');assert.equal(done.media,101);assert.match(done.sha256,/^[a-f0-9]{64}$/);
+ assert.equal([...entries.keys()].filter(k=>k.includes('/manifest/')).length,1);
+ assert.ok([...entries.keys()].every(k=>k.startsWith('drime-read/v1/catalog-stage/')));
+ const cold=new DrimeCatalogStageSessionOwner();assert.equal((await cold.step(bucket,b.token,current)).status,'unknown');
+ const worker=readFileSync('worker/index.ts','utf8');
+ assert.ok(worker.indexOf('if (!authenticated) {')<worker.indexOf("url.pathname==='/api/storage/drime/catalog-stage'"));
+ assert.match(worker,/this\.drimeCatalogStage\.start\(\(\)=>this\.readCertifiedCatalogSnapshot\(\)/);
+ assert.equal((worker.match(/\.stageDrimeCatalog\(/g)||[]).length,1);
+});

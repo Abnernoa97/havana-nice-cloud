@@ -60,14 +60,17 @@ export async function buildDrimeCatalogStage(revision:string,media:readonly Medi
  ];
  const pages:DrimeCatalogPage[]=[];
  let current:CatalogRow[]=[];
- const body=(number:number,rows:CatalogRow[])=>JSON.stringify({schema:1,revision,number,rows});
+ const emptyBytes=(n:number)=>encoder.encode(JSON.stringify({schema:1,revision,number:n,rows:[]})).byteLength;
+ let used=emptyBytes(0);
  for(const row of rows){
-  const next=[...current,row];
-  if(current.length&&(next.length>DRIME_CATALOG_PAGE_LIMIT||encoder.encode(body(pages.length,next)).byteLength>DRIME_CATALOG_PAGE_BYTES)){
+  const size=encoder.encode(JSON.stringify(row)).byteLength;
+  if(current.length&&(current.length>=DRIME_CATALOG_PAGE_LIMIT||used+1+size>DRIME_CATALOG_PAGE_BYTES)){
    pages.push({schema:1,revision,number:pages.length,rows:current});current=[];
+   used=emptyBytes(pages.length);
   }
+  used+=size+(current.length?1:0);
+  if(used>DRIME_CATALOG_PAGE_BYTES)throw Error('drime_catalog_row_too_large');
   current.push(row);
-  if(encoder.encode(body(pages.length,current)).byteLength>DRIME_CATALOG_PAGE_BYTES)throw Error('drime_catalog_row_too_large');
  }
  if(current.length)pages.push({schema:1,revision,number:pages.length,rows:current});
  const descriptors=await Promise.all(pages.map(async page=>{
@@ -93,4 +96,56 @@ export async function stageDrimeCatalogPage(bucket:PrivateIndexBucket,manifest:D
  const existing=await bucket.get(key);
  if(!existing||existing.size!==size||await existing.text()!==raw)throw Error('drime_catalog_stage_conflict');
  return 'verified';
+}
+
+type StagedCatalog=Awaited<ReturnType<typeof buildDrimeCatalogStage>>;
+type CatalogStageSession={token:string;generation:number;expires:number;stage:StagedCatalog;next:number};
+const SESSION_MS=5*60_000;
+/** Explicit staging coordinator, single in-memory session per canonical owner.
+ * Restarts discard the session, not immutable pages. No active read pointer.
+ * Every page and final manifest recheck the original revision and generation.
+ * Stale manifests, even if physically written during a race, are not authority. */
+export class DrimeCatalogStageSessionOwner {
+ private session:CatalogStageSession|null=null;
+ private busy=false;
+ async start(snapshot:()=>Promise<{revision:string;items:MediaRecord[];folders:FolderRecord[]}|null>,generation:()=>number,current:(revision:string,generation:number)=>Promise<boolean>){
+  if(this.busy)return {status:'busy' as const};
+  this.busy=true;
+  try{
+   if(this.session&&Date.now()<this.session.expires)return {status:'busy' as const};
+   this.session=null;
+   const g=generation(),data=await snapshot();
+   if(!data||!await current(data.revision,g))return {status:'stale' as const};
+   const stage=await buildDrimeCatalogStage(data.revision,data.items,data.folders);
+   if(!await current(data.revision,g))return {status:'stale' as const};
+   const token=crypto.randomUUID();
+   this.session={token,generation:g,expires:Date.now()+SESSION_MS,stage,next:0};
+   return {status:'started' as const,token,revision:data.revision,pages:stage.pages.length,media:stage.manifest.media,folders:stage.manifest.folders};
+  }finally{this.busy=false;}
+ }
+ async step(bucket:PrivateIndexBucket,token:string,current:(revision:string,generation:number)=>Promise<boolean>){
+  if(this.busy)return {status:'busy' as const};
+  const s=this.session;
+  if(!s||s.token!==token)return {status:'unknown' as const};
+  this.busy=true;
+  try{
+   const valid=()=>Date.now()<s.expires&&current(s.stage.manifest.revision,s.generation);
+   if(!await valid()){this.session=null;return {status:'stale' as const};}
+   if(s.next<s.stage.pages.length){
+    await stageDrimeCatalogPage(bucket,s.stage.manifest,s.stage.pages[s.next]);
+    if(!await valid()){this.session=null;return {status:'stale' as const};}
+    s.next++;
+    return {status:'page' as const,completed:s.next,pages:s.stage.pages.length};
+   }
+   const raw=JSON.stringify(s.stage.manifest),digest=await catalogDigest(raw);
+   const key=PREFIX+s.stage.manifest.revision+'/manifest/'+digest;
+   const put=await bucket.put(key,raw,{onlyIf:new Headers({'if-none-match':'*'}),httpMetadata:{contentType:'application/json',cacheControl:'private, no-store'}});
+   if(put===null){const existing=await bucket.get(key);if(!existing||await existing.text()!==raw)throw Error('drime_catalog_manifest_conflict');}
+   const fresh=await valid();
+   this.session=null;
+   if(!fresh)return {status:'stale' as const};
+   // A staged result is explicitly NOT a certificate of current availability.
+   return {status:'staged' as const,revision:s.stage.manifest.revision,sha256:digest,pages:s.next,media:s.stage.manifest.media,folders:s.stage.manifest.folders};
+  }finally{this.busy=false;}
+ }
 }

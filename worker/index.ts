@@ -19,6 +19,7 @@ import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
+import { DrimeCatalogStageSessionOwner } from '../integrations/drime/persistent-catalog-stage';
 import { DrimeReadCatalogMemory } from '../integrations/drime/read-catalog-memory';
 import { configuredDrimeIndex, seedDrimeCanonicalPage, handleIndexedDrimeRead, withDrimeIndexedMutation, type DrimeIndexEnvironment } from '../integrations/drime/persistent-read-runtime';
 import { DISPLAY_JOURNAL_PREFIX, DRIME_DISPLAY_PILOT, finishDisplay, recoverDisplayReceipt, DisplayRecoveryAdmission, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayRecoveryPort, type DisplayResult } from '../integrations/drime/display-preview';
@@ -1324,6 +1325,16 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return {status:result.interrupted?'interrupted' as const:'ok' as const,processed:result.processed,counts:result.counts,nextCursor};
   }
 
+  private readonly drimeCatalogStage=new DrimeCatalogStageSessionOwner();
+  // Explicit maintenance only. No staging from startup or ordinary reads.
+  async stageDrimeCatalog(token:string|null){
+    if(this.env.DRIME_READ_INDEX_MODE!=='shadow'||this.env.DRIME_CATALOG_STAGE_ENABLED!=='1'||!this.env.DRIME_READ_INDEX)return {status:'disabled' as const};
+    const current=async(revision:string,generation:number)=>
+      this.catalogRevisionJournal.isQuiescent(generation)&&await this.getCatalogRevision()===revision&&this.catalogRevisionJournal.isQuiescent(generation);
+    return token===null?this.drimeCatalogStage.start(()=>this.readCertifiedCatalogSnapshot(),()=>this.catalogRevisionJournal.generation,current):
+      this.drimeCatalogStage.step(this.env.DRIME_READ_INDEX,token,current);
+  }
+
   // Private account-level RPC for a bounded transfer audit; no public HTTP route.
   // Read-only: do not reconcile, release reservations, retry, or delete here.
   /** Internal-only, bounded read-only diagnostic. Cursor is a journal key,
@@ -2571,6 +2582,16 @@ export default {
       if(body?.confirm!=='seed-index-page-v1'||!(body.cursor===undefined||body.cursor===null||typeof body.cursor==='string'&&body.cursor.length<=2048))return json({error:'invalid_index_backfill_request'},{status:400,headers});
       try{return json(await googleStore(env).backfillDrimeReadIndex(typeof body.cursor==='string'?body.cursor:null),{headers});}
       catch{return json({error:'drime_read_index_backfill_unavailable'},{status:503,headers});}
+    }
+
+    if(url.pathname==='/api/storage/drime/catalog-stage'&&request.method==='POST'){
+      const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
+      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
+      if(env.DRIME_READ_INDEX_MODE!=='shadow'||env.DRIME_CATALOG_STAGE_ENABLED!=='1')return json({error:'drime_catalog_stage_disabled'},{status:403,headers});
+      const body=await request.json().catch(()=>null) as {confirm?:string;token?:unknown}|null;
+      if(body?.confirm!=='stage-catalog-v1'||!(body.token===null||typeof body.token==='string'&&/^[a-f0-9-]{36}$/.test(body.token)))return json({error:'invalid_stage_request'},{status:400,headers});
+      try{return json(await googleStore(env).stageDrimeCatalog(body.token as string|null),{headers});}
+      catch{return json({error:'drime_catalog_stage_unavailable'},{status:503,headers});}
     }
 
     // Authenticated above. Drime owns the diagnostic response and privacy projection.
