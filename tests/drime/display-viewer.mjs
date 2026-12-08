@@ -55,7 +55,7 @@ test('C15 decoded HD is an independent visible layer, clears on identity or slid
  assert.match(v,/\[visibleHd,setVisibleHd\]=useState\(false\)/);
  assert.doesNotMatch(v,/import[^\n]*drime-display-proof/);
  assert.match(v,/onVisibilityChange=\{setVisibleHd\}/);
- assert.match(v,/!displayFailed \|\| visibleHd \|\| offlineMode/);
+ assert.match(v,/!displayFailed \|\| remoteAccessDenied \|\| visibleHd \|\| offlineMode/);
  assert.match(v,/!visibleDisplay && !visibleHd && !originalReady/);
  assert.match(layer,/visible=Boolean\(proof&&image.url&&decoded===image.url\)/);
  assert.match(v,/scale >= 2\.25 && !originalRequestedRef.current/);
