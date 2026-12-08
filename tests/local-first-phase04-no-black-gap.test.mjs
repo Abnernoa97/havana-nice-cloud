@@ -294,3 +294,32 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(viewerSource,/const readMessage=readFailure.upstreamStatus/);
  assert.match(viewerSource,/<CloudExplanation message=\{readMessage\}/);
 }
+
+
+// Identical Drime preview can be prepared with existing verified JPEG bytes.
+// No network and no bypass of receipt, original identity or SHA.
+{
+ const source=readFileSync('src/features/offline/engine.ts','utf8');
+ const start=source.indexOf('function drimeCopyIdentity('),end=source.indexOf('type RetentionCandidate',start);
+ assert.ok(start>=0&&end>start);
+ const js=stripTypeScriptTypes(source.slice(start,end).replace('export async function reusableDrimeOfflinePreview','async function reusableDrimeOfflinePreview'),{mode:'strip'});
+ const reuse=new Function('versionFor','isPreparedOfflineReceipt','limitedImageBlob',js+';return reusableDrimeOfflinePreview;')(item=>item.uploadedAt,(_item,kind,receipt,urls)=>kind==='thumbnail'&&receipt.version===_item.uploadedAt&&urls.has(receipt.url),r=>r.blob());
+ const bytes=new Uint8Array([255,216,1,2,255,217]);
+ const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+ const item={key:'drime:fixture',accountId:'drime:primary',storageProvider:'drime',mimeType:'image/jpeg',remoteId:'9',remoteHash:'hash',size:100,uploadedAt:'1',drimeThumbnail:{remoteId:'10',remoteHash:'thumb',size:bytes.length,sha256:sha}};
+ const receipt={url:'/thumbnail',version:'1',bytes:bytes.length};
+ const urls=new Set([receipt.url]);
+ let reads=0;
+ const cache={match:async()=>{reads++;return new Response(bytes,{headers:{'content-type':'image/jpeg'}});}};
+ assert.deepEqual(new Uint8Array(await (await reuse(item,receipt,urls,cache,'https://example.test')).arrayBuffer()),bytes);
+ for(const change of [{accountId:'drive:other'},{storageProvider:'google'},{trashedAt:'now'},{driveTrashed:true},{drimeThumbnail:undefined}]){
+  assert.equal(await reuse({...item,...change},receipt,urls,cache,'https://example.test'),null);
+ }
+ assert.equal(await reuse(item,{...receipt,version:'old'},urls,cache,'https://example.test'),null);
+ assert.equal(await reuse(item,receipt,new Set(),cache,'https://example.test'),null);
+ assert.equal(reads,1);
+ assert.equal(await reuse({...item,drimeThumbnail:{...item.drimeThumbnail,sha256:'b'.repeat(64)}},receipt,urls,cache,'https://example.test'),null);
+ assert.equal(await reuse(item,receipt,urls,{match:async()=>new Response('bad')},'https://example.test'),null);
+ assert.match(source,/const response = reused \|\| await fetch\(url,/);
+ console.log('PASS existing Drime offline JPEG reuse avoids identical preview download; corrupt or stale receipt falls back');
+}
