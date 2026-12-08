@@ -5,9 +5,9 @@ import { offerVerifiedDrimeThumbnail } from '../features/offline/engine';
 import type { MediaRecord } from '../services/media-types';
 
 type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'};
-type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
+type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; catalogRetries:number; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
 const queue:Job[]=[];
-let active=0, nextStart=0, cooldownUntil=0, recoveryPauseUntil=0;
+let active=0, nextStart=0, cooldownUntil=0, recoveryPauseUntil=0, catalogPauseUntil=0;
 let interval=750, successes=0, lastIncrease=0, fastPauseUntil=0;
 let timer:ReturnType<typeof setTimeout>|undefined;
 const delay=(ms:number)=>Math.max(0,ms);
@@ -40,11 +40,25 @@ function queuedDerivativeBlob(job:Job):Blob|null {
   const blob=memory.get(job.memoryProof);
   return blob&&blob.size<=job.maxBytes?blob:null;
 }
+// A marked 503 means the server could not safely resolve the catalog.
+// Its SQL quota guard lasts up to 60 seconds. Keep one shared pause, not
+// one timer per tile; local verified hits still drain before network admission.
+function isOnlineCatalogDerivative(job:Pick<Job,'src'|'priority'|'networkOnly'>):boolean {
+  return !job.networkOnly&&job.priority<3&&/^\/api\/media\/[^/]+\/(thumbnail|preview)(?:\?|$)/.test(job.src);
+}
+function catalogRetryAt(job:Job,now:number,pauseUntil:number,generation:number):number|null {
+  const due=Math.max(now+60000,pauseUntil);
+  return isOnlineCatalogDerivative(job)&&job.catalogRetries<1&&job.attempts<5&&
+    !job.signal.aborted&&job.generation===generation&&due<job.deadline?due:null;
+}
+function catalogReadyAt(job:Job):number {
+  return isOnlineCatalogDerivative(job)?Math.max(job.readyAt,catalogPauseUntil):job.readyAt;
+}
 function schedule() {
   if(timer!==undefined){clearTimeout(timer);timer=undefined;}
   for(let i=queue.length-1;i>=0;i--){
     const j=queue[i];
-    if(j.signal.aborted||Date.now()>=j.deadline||(j.networkOnly&&Date.now()<recoveryPauseUntil)){
+    if(j.signal.aborted||Date.now()>=j.deadline||(j.catalogRetries>0&&j.generation!==memory.generation)||(j.networkOnly&&Date.now()<recoveryPauseUntil)){
       queue.splice(i,1);
       j.finish({url:null,status:j.signal.aborted?'idle':'limited'});
     }
@@ -60,7 +74,7 @@ function schedule() {
   if(active>=6||!queue.length)return;
   const now=Date.now();
   const due=Math.max(nextStart,cooldownUntil);
-  const available=queue.filter(j=>j.readyAt<=now).sort((a,b)=>b.priority-a.priority);
+  const available=queue.filter(j=>catalogReadyAt(j)<=now).sort((a,b)=>b.priority-a.priority);
   // First attempts of verified sidecars can hit the edge without waiting for
   // the provider queue. The shared server admission still guards all misses.
   const isFast=(j:Job)=>mayProbeCachedDerivative(j)&&now>=fastPauseUntil;
@@ -68,8 +82,8 @@ function schedule() {
   if(!job){
     const ordinarySlot=active<(interval<=500?3:2);
     const earliest=Math.min(...queue.map(j=>Math.min(
-      mayProbeCachedDerivative(j)?Math.max(j.readyAt,fastPauseUntil):Infinity,
-      ordinarySlot?Math.max(j.readyAt,due):Infinity,
+      mayProbeCachedDerivative(j)?Math.max(catalogReadyAt(j),fastPauseUntil):Infinity,
+      ordinarySlot?Math.max(catalogReadyAt(j),due):Infinity,
       j.deadline
     )));
     timer=setTimeout(schedule,delay(earliest-now));return;
@@ -90,6 +104,18 @@ function schedule() {
         if(response.headers.get('x-hn-drime-recovery-miss')!=='1')recoveryPauseUntil=Date.now()+60000;
         if(response.body)await response.body.cancel().catch(()=>{});
         job.finish({url:null,status:'limited'});return;
+      }
+      if(response.status===503&&response.headers.get('x-hn-drime-recovery-miss')==='1'&&isOnlineCatalogDerivative(job)){
+        if(response.body)await response.body.cancel().catch(()=>{});
+        const now=Date.now();
+        catalogPauseUntil=Math.max(catalogPauseUntil,now+60000);
+        recordParity('drime','drime-body','error',performance.now()-started);
+        const retryAt=catalogRetryAt(job,now,catalogPauseUntil,memory.generation);
+        if(retryAt!==null){
+          job.catalogRetries++;job.attempts++;job.readyAt=retryAt;
+          job.enqueuedAt=performance.now();queue.push(job);
+        }else job.finish({url:null,status:'limited'});
+        return;
       }
       if(response.status===429){
         const header=Number(response.headers.get('retry-after')||60);
@@ -158,7 +184,7 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
     const cached=authorized?memory.get(authorized):null;
     if(cached){if(retainItem)offerVerifiedDrimeThumbnail(retainItem,cached,()=>generation===memory.generation);recordParity('drime','drime-body','local',0);objectUrl=URL.createObjectURL(cached);setResult({identity,url:objectUrl,status:'ready'});return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};}
     setResult({identity,url:null,status:'loading'});
-    const job:Job={src,priority:priorityRef.current,signal:controller.signal,attempts:0,maxBytes,memoryProof:authorized,networkOnly,retainItem:authorized?retainItem:undefined,generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
+    const job:Job={src,priority:priorityRef.current,signal:controller.signal,attempts:0,catalogRetries:0,maxBytes,memoryProof:authorized,networkOnly,retainItem:authorized?retainItem:undefined,generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
       if(controller.signal.aborted){if(value.url)URL.revokeObjectURL(value.url);return;}
       objectUrl=value.url;setResult({...value,identity});
     }};
