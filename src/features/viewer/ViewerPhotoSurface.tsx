@@ -75,6 +75,7 @@ export default function ViewerPhotoSurface({
   // Only the active slide and its immediate neighbor can prepare media.
   // These are reads of the same verified photo Cache Storage, with NO network
   // prefetch. This gives the next slide a decoded photo before the swipe lands.
+  const canRecoverDirect=isDrime&&localMode==='offline'&&navigator.onLine!==false&&mediaSourceUrl(item,'preview').includes('?drimeId=');
   useEffect(() => {
     // A live verified Drime JPEG already in memory is the same preview.
     // Do not open two redundant local receipt/bridge reads in this case.
@@ -83,7 +84,7 @@ export default function ViewerPhotoSurface({
     let previewObjectUrl: string | null = null;
     let thumbnailObjectUrl: string | null = null;
     let previewExpired=false;
-    const deadline=isDrime&&localMode==='online'&&!sessionUrl?window.setTimeout(()=>{
+    const deadline=isDrime&&(localMode==='online'||canRecoverDirect)&&!sessionUrl?window.setTimeout(()=>{
       previewExpired=true;
       if(!cancelled)setLocalPreview({identity:previewIdentity,url:null});
     },DRIME_LOCAL_READ_GRACE_MS):undefined;
@@ -135,7 +136,7 @@ export default function ViewerPhotoSurface({
       if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
       if (thumbnailObjectUrl) URL.revokeObjectURL(thumbnailObjectUrl);
     };
-  }, [previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,sessionUrl]);
+  }, [previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,sessionUrl,canRecoverDirect]);
 
   // A catalog version, account or authorization change invalidates decoded
   // viewer state as well as the object URL, preventing a previous photo from
