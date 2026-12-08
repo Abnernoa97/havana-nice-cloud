@@ -1122,6 +1122,7 @@ test('Drime registration recovery is shared by explicit finish and resume, read-
 
 
 test('direct Drime original delivery never needs SQL, uses provider metadata and preserves byte ranges',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
  const {deliverDrimeDirectOriginal}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/delivery.ts'),{mode:'strip'})).toString('base64'));
  const params=new URLSearchParams('drimeId=9&drimeHash=abc&drimeSize=4');let resolved=0,reads=0;
  const service={resolveOriginal:async identity=>{resolved++;assert.deepEqual(identity,{remoteId:'9',remoteHash:'abc',size:4});return Response.json({name:'actual.jpg',mimeType:'image/jpeg'});},readMedia:async(hash,range)=>{reads++;assert.equal(hash,'abc');assert.equal(range,'bytes=1-3');return new Response('bcd',{status:206,headers:{'content-length':'3','content-range':'bytes 1-3/4'}});}};
