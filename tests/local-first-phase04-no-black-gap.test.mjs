@@ -164,7 +164,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.doesNotMatch(source,/fastPauseUntil/);
  assert.match(source,/ordinarySlot\?Math.max\(catalogReadyAt\(j\),due\):Infinity/);
  assert.match(source,/mayProbeCachedDerivative\(j\)\?catalogReadyAt\(j\):Infinity/);
- assert.match(source,/job.readyAt=Math.max\(cooldownUntil,Date.now\(\)\+wait\)/);
+ assert.match(source,/job.readyAt=\(local\?Date.now\(\)\+wait:Math.max\(cooldownUntil,Date.now\(\)\+wait\)\)/);
  assert.match(source,/if\(active>=6\|\|!queue.length\)return/);
  console.log('PASS cached derivative first probe independent of provider cooldown, ordinary pacing retained');
 }
@@ -432,8 +432,8 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const start=source.indexOf('    if (!prepareLocal || !canReadLocal || (isDrime && sessionUrl)) return;');
  const end=source.indexOf('  }, [previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,sessionUrl]);',start);
  assert.ok(start>=0&&end>start);
- const js=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'});
- const execute=new Function('prepareLocal','canReadLocal','isDrime','sessionUrl','localMode','verifiedDerivative','window','DRIME_LOCAL_READ_GRACE_MS','readLocalPhoto','setLocalPreview','setLocalThumbnail','previewIdentity','isActive','recordCloudActivity','URL',js);
+ const js=stripTypeScriptTypes('function effect(){\n'+source.slice(start,end)+'\n}',{mode:'strip'});
+ const execute=new Function('prepareLocal','canReadLocal','isDrime','sessionUrl','localMode','verifiedDerivative','window','DRIME_LOCAL_READ_GRACE_MS','readLocalPhoto','setLocalPreview','setLocalThumbnail','previewIdentity','isActive','recordCloudActivity','URL',js+';return effect();');
  const settle=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
  const run=async(drime,mode,proof,thumb)=>{
   const calls=[],preview=[],thumbnail=[],revoked=[];

@@ -171,7 +171,9 @@ function schedule() {
         if(!local){cooldownUntil=Math.max(cooldownUntil,Date.now()+wait);interval=Math.min(1500,Math.max(750,interval*2));successes=0;lastIncrease=cooldownUntil;}
         job.lastHttpStatus=429;job.catalogUnavailable=false;
         job.attempts++;
-        job.readyAt=Math.max(cooldownUntil,Date.now()+wait)+Math.floor(Math.random()*250);
+        // Store only the affected job's own delay for a local admission denial.
+        // The scheduler still enforces the independent provider cooldown.
+        job.readyAt=(local?Date.now()+wait:Math.max(cooldownUntil,Date.now()+wait))+Math.floor(Math.random()*250);
         if(job.attempts<6&&job.readyAt<job.deadline&&!job.signal.aborted){job.enqueuedAt=performance.now();queue.push(job);}
         else job.finish({url:null,status:'limited',httpStatus:429});
         return;
