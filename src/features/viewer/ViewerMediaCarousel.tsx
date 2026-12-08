@@ -2,6 +2,7 @@ import type { Dispatch, RefObject, SetStateAction, UIEventHandler } from 'react'
 import type { LocalThumbnailPermission, MediaRecord, OfflineVideoPlayback, PrepareHistoricalDisplay } from '../../services/media-types';
 import ViewerPhotoSurface from './ViewerPhotoSurface';
 import { originalMediaContentUrl } from '../../services/original-media-url';
+import { mediaPosterUrl } from '../../services/mediaPosterUrl';
 
 interface ViewerMediaCarouselProps {
   carouselRef: RefObject<HTMLDivElement | null>;
@@ -59,6 +60,7 @@ export default function ViewerMediaCarousel({
         const isActive = slideIndex === index;
         const isNear = Math.abs(slideIndex - index) <= 1 || Math.abs(slideIndex - windowCenter) <= 1;
         const localVideo = isActive && offlineVideo?.key === item.key ? offlineVideo : null;
+        const poster=mediaPosterUrl(item,navigator.onLine!==false);
         const activeVideoSrc = localVideo?.loading
           ? undefined
           : localVideo?.url || originalMediaContentUrl(item,navigator.onLine!==false);
@@ -77,7 +79,7 @@ export default function ViewerMediaCarousel({
                     ref={(node) => onVideoRef(item.key, node)}
                     className="viewerVideo"
                     src={activeVideoSrc}
-                    poster={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                    poster={poster}
                     // Online: show Cloudflare's existing small Drive thumbnail
                     // before any full-original video byte request. The original
                     // range stream starts on Play, not on opening the gallery.
@@ -96,7 +98,7 @@ export default function ViewerMediaCarousel({
                   />
                 ) : (
                   <img className="viewerVideo viewerVideoPoster"
-                    src={`/api/media/${encodeURIComponent(item.key)}/thumbnail`}
+                    src={poster}
                     alt="" aria-hidden="true" decoding="async" draggable={false} />
                 )}
                 {isActive && localVideo?.found && <small role="status" style={{
