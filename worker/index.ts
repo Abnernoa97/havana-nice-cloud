@@ -18,7 +18,7 @@ import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
-import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
+import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail, readDrimeCachedSnapshot } from '../integrations/drime/edge-thumbnail';
 import { DrimeReadCatalogMemory, drimeCatalogUnavailableResponse } from '../integrations/drime/read-catalog-memory';
 import { DISPLAY_JOURNAL_PREFIX, DRIME_DISPLAY_PILOT, finishDisplay, recoverDisplayReceipt, DisplayRecoveryAdmission, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayRecoveryPort, type DisplayResult } from '../integrations/drime/display-preview';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
@@ -3781,7 +3781,13 @@ export default {
       const mediaKey = decodeURIComponent(mediaPreviewMatch[1]);
       if(mediaKey.startsWith('drime:')){
         const result=await googleStore(env).getDrimeReadableMedia(mediaKey).catch(()=>({record:null,unavailable:true}));
-        if(result.unavailable)return drimeCatalogUnavailableResponse(result);
+        if(result.unavailable){
+          if('quota' in result&&result.quota===true){
+            const cached=await readDrimeCachedSnapshot(caches.default,url.origin,mediaKey,request);
+            if(cached)return cached;
+          }
+          return drimeCatalogUnavailableResponse(result);
+        }
         const media=result.record;
         if(!media)return json({error:'media_not_found'},{status:404});
         if(!media.mimeType.startsWith('image/'))return new Response(null,{status:415});
@@ -3849,7 +3855,13 @@ export default {
       // Reserved Drime gallery keys bypass the Google edge-cache namespace.
       if (mediaKey.startsWith('drime:')) {
         const result=await googleStore(env).getDrimeReadableMedia(mediaKey).catch(()=>({record:null,unavailable:true}));
-        if(result.unavailable)return drimeCatalogUnavailableResponse(result);
+        if(result.unavailable){
+          if('quota' in result&&result.quota===true){
+            const cached=await readDrimeCachedSnapshot(caches.default,url.origin,mediaKey,request);
+            if(cached)return cached;
+          }
+          return drimeCatalogUnavailableResponse(result);
+        }
         const media=result.record;
         if(!media)return json({error:'media_not_found'},{status:404});
         return await deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task),false,request);

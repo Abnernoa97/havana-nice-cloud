@@ -3,6 +3,7 @@ import { recordParity, type ParitySource } from '../services/gallery-parity-metr
 import { drimeSessionThumbnailMemory as memory, type DrimeThumbnailProof } from '../services/drime-thumbnail-memory';
 import { offerVerifiedDrimeThumbnail } from '../features/offline/engine';
 import type { MediaRecord } from '../services/media-types';
+import { drimeCachedSnapshotHint } from '../../integrations/drime/edge-thumbnail';
 
 export function retainDecodedDrimeThumbnail(item:MediaRecord,blob:Blob,generation:number):void{
   offerVerifiedDrimeThumbnail(item,blob,()=>generation===memory.generation);
@@ -32,7 +33,7 @@ export function useDrimeSessionImage(proof:DrimeThumbnailProof|null,enabled:bool
 }
 
 type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'; httpStatus?:number; upstreamStatus?:boolean; catalogUnavailable?:boolean; discardDecoded?:()=>void};
-type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; localDeferred?:boolean; catalogRetries:number; lastHttpStatus?:number; catalogUnavailable?:boolean; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
+type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; localDeferred?:boolean; catalogRetries:number; lastHttpStatus?:number; catalogUnavailable?:boolean; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; snapshotHint?:string; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
 // A decoding failure must discard only the exact bytes shown by this request.
 function decodedResult(blob:Blob,proof:DrimeThumbnailProof|null,generation:number):Result {
   return {url:URL.createObjectURL(blob),status:'ready',discardDecoded:()=>{
@@ -147,7 +148,7 @@ function schedule() {
       // A catalog-recovery read must reach the authenticated server. Never
       // accept the service worker's unverified fallback for a local miss.
       const revalidate=!!job.memoryProof&&!job.networkOnly&&job.priority<3;
-      const response=await fetch(job.src,{credentials:'same-origin',signal:attempt.signal,cache:revalidate?'no-cache':'no-store',headers:job.networkOnly?{'x-hn-offline-sync':'1'}:revalidate?{'x-hn-drime-revalidate':'1'}:undefined});
+      const response=await fetch(job.src,{credentials:'same-origin',signal:attempt.signal,cache:revalidate?'no-cache':'no-store',headers:job.networkOnly?{'x-hn-offline-sync':'1',...(job.snapshotHint?{'x-hn-drime-snapshot':job.snapshotHint}:{})}:revalidate?{'x-hn-drime-revalidate':'1'}:undefined});
       if(job.signal.aborted||job.generation!==memory.generation){
         if(response.body)await response.body.cancel().catch(()=>{});
         job.finish({url:null,status:'idle'});return;
@@ -256,14 +257,15 @@ function schedule() {
 /** One bounded in-memory queue per web view; verified derivatives may be reused in session memory.
  * Callers use the existing authorized offline receipt before requesting a derivative.
  */
-export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, priority:number, proof:string, maxBytes=1024*1024, memoryProof:DrimeThumbnailProof|null=null, networkOnly=false, retainItem?:MediaRecord):Result {
+export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, priority:number, proof:string, maxBytes=1024*1024, memoryProof:DrimeThumbnailProof|null=null, networkOnly=false, retainItem?:MediaRecord, snapshotItem?:MediaRecord):Result {
   const [result,setResult]=useState<Result&{identity:string}>({identity:'',url:null,status:'idle'});
   const jobRef=useRef<Job|null>(null);
   const priorityRef=useRef(priority);
   useEffect(()=>{priorityRef.current=priority;if(jobRef.current){jobRef.current.priority=priority;schedule();}},[priority]);
   const memoryKey=memoryProof?.key||'';
   const memorySize=memoryProof?.size||0;
-  const identity=enabled&&src?JSON.stringify([src,proof,memoryKey,networkOnly]):'';
+  const snapshotHint=networkOnly&&snapshotItem?drimeCachedSnapshotHint(snapshotItem):'';
+  const identity=enabled&&src?JSON.stringify([src,proof,memoryKey,networkOnly,snapshotHint]):'';
   useEffect(()=>{
     if(!identity||!src)return;
     const controller=new AbortController();
@@ -276,12 +278,12 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
     // Verified thumbnail and ordinary preview are identical bytes and share
     // the versioned HTTP cache key. HD/original/recovery keep their own routes.
     const requestSrc=authorized?src.replace(/\/preview(?=\?|$)/,'/thumbnail'):src;
-    const job:Job={src:requestSrc,priority:priorityRef.current,signal:controller.signal,attempts:0,catalogRetries:0,maxBytes,memoryProof:authorized,networkOnly,retainItem:authorized?retainItem:undefined,generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
+    const job:Job={src:requestSrc,priority:priorityRef.current,signal:controller.signal,attempts:0,catalogRetries:0,maxBytes,memoryProof:authorized,networkOnly,snapshotHint,retainItem:authorized?retainItem:undefined,generation,enqueuedAt:performance.now(),readyAt:Date.now(),deadline:Date.now()+180000,finish:value=>{
       if(controller.signal.aborted||generation!==memory.generation){if(value.url)URL.revokeObjectURL(value.url);return;}
       objectUrl=value.url;setResult({...value,identity});
     }};
     jobRef.current=job;queue.push(job);schedule();
     return ()=>{controller.abort();if(jobRef.current===job)jobRef.current=null;if(objectUrl)URL.revokeObjectURL(objectUrl);schedule();};
-  },[identity,src,maxBytes,memoryKey,memorySize,networkOnly]);
+  },[identity,src,maxBytes,memoryKey,memorySize,networkOnly,snapshotHint]);
   return identity&&result.identity===identity?result:{url:null,status:identity?'loading':'idle'};
 }

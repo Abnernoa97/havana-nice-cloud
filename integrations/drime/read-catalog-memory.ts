@@ -53,7 +53,7 @@ export class DrimeReadCatalogMemory {
   this.quotaUntil=0;
  }
  async read(key:string,generation:number,stable:()=>boolean,load:()=>Promise<MediaRecord|null>,
-   quotaFailure:(error:unknown)=>boolean,now=Date.now()):Promise<{record:MediaRecord|null;unavailable:boolean;scope?:'item'}>{
+   quotaFailure:(error:unknown)=>boolean,now=Date.now()):Promise<{record:MediaRecord|null;unavailable:boolean;scope?:'item';quota?:true}>{
   this.sync(generation);
   const stamp=this.epoch;
   const current=()=>!this.mutations&&!this.scopedMutations.has(key)&&stamp===this.epoch&&generation===this.generation&&stable();
@@ -70,7 +70,7 @@ export class DrimeReadCatalogMemory {
   // Authenticated, server-owned cache hit: no SQLite lookup and no TTL extension.
   const cached=fallback();
   if(!cached.unavailable)return cached;
-  if(now<this.quotaUntil)return unavailable;
+  if(now<this.quotaUntil)return {...unavailable,quota:true};
   try{
    // Concurrent thumbnail/preview/display misses share the same durable read.
    // A mutation or generation change never joins an older in-flight read.
@@ -96,7 +96,8 @@ export class DrimeReadCatalogMemory {
    if(!quotaFailure(error)||!current())return unavailable;
    const day=new Date(now);
    this.quotaUntil=Math.min(now+60000,Date.UTC(day.getUTCFullYear(),day.getUTCMonth(),day.getUTCDate()+1));
-   return fallback();
+   const recovered=fallback();
+   return recovered.unavailable?{...unavailable,quota:true}:recovered;
   }
  }
 }

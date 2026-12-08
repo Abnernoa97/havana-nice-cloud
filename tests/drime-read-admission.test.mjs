@@ -227,3 +227,19 @@ test('definitive missing descriptor coalesces for five seconds and invalidates o
  assert.deepEqual(await read(1000),{record:null,unavailable:false});assert.deepEqual(await read(1001),{record:null,unavailable:false});assert.equal(calls,1);
  await read(6000);assert.equal(calls,2);m.begin(key)();await read(6001);assert.equal(calls,3);
 });
+
+
+test('quota snapshot fallback retrieves exact existing immutable thumbnail, never provider, original or foreign key',async()=>{
+ const {drimeCachedSnapshotHint,readDrimeCachedSnapshot,seedDrimeEdgeThumbnail}=await load('integrations/drime/edge-thumbnail.ts');
+ const bytes=new Uint8Array([255,216,255,217]);const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+ const record={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'a',size:100,uploadedAt:'v1',drimeThumbnail:{remoteId:'2',remoteHash:'b',size:4,sha256:sha}};
+ const entries=new Map();let reads=0,writes=0;const cache={match:async k=>{reads++;return entries.get(k.url)?.clone();},put:async(k,v)=>{writes++;entries.set(k.url,v.clone());}};
+ await seedDrimeEdgeThumbnail(cache,'https://example.test',record,Buffer.from(bytes).toString('base64'));assert.equal(writes,1);
+ const req=(item=record,offline=true)=>new Request('https://example.test/api/media/drime%3A1/thumbnail',{headers:{'x-hn-offline-sync':offline?'1':'0','x-hn-drime-snapshot':drimeCachedSnapshotHint(item)}});
+ assert.equal(await readDrimeCachedSnapshot(cache,'https://example.test',record.key,req(record,false)),null);assert.equal(reads,0);
+ assert.equal(await readDrimeCachedSnapshot(cache,'https://example.test','drime:other',req()),null);assert.equal(reads,0);
+ const hit=await readDrimeCachedSnapshot(cache,'https://example.test',record.key,req());assert.equal(hit.headers.get('x-hn-drime-edge'),'SNAPSHOT');assert.equal(hit.headers.get('cache-control'),'private, no-store');assert.deepEqual(new Uint8Array(await hit.arrayBuffer()),bytes);
+ assert.equal(await readDrimeCachedSnapshot(cache,'https://example.test',record.key,req({...record,uploadedAt:'v2'})),null);assert.equal(writes,1);
+ const [k]=entries.keys();entries.set(k,new Response(new Uint8Array([255,216,1,217]),{headers:{'content-type':'image/jpeg','content-length':'4','x-hn-sidecar-sha256':sha}}));
+ assert.equal(await readDrimeCachedSnapshot(cache,'https://example.test',record.key,req()),null);
+});

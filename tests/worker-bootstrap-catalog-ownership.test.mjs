@@ -477,7 +477,7 @@ test('two phones and twenty overlapping certified snapshot requests share exactl
  assert.equal(await interrupted,null);
  const afterBarrier=store.catalogRevisionJournal.generation;
  const invalidated=await store.drimeReadCatalog.read(item.key,afterBarrier,()=>store.catalogRevisionJournal.isQuiescent(afterBarrier),quota,()=>true);
- assert.deepEqual(invalidated,{record:null,unavailable:true});
+ assert.deepEqual(invalidated,{record:null,unavailable:true,quota:true});
  assert.equal(quotaReads,1,'invalidated descriptor must fall back to the catalog, never serve stale bytes');
 });
 
@@ -520,9 +520,9 @@ test('one Drime HD or metadata mutation cannot black out unrelated warm catalog 
  const mutate=cache.begin(c.key);mutate();release();
  assert.deepEqual(await slow,{record:null,unavailable:true});
  const global=cache.begin();
- assert.deepEqual(await readKey(b.key),{record:null,unavailable:true});
+ assert.deepEqual(await readKey(b.key),{record:null,unavailable:true,quota:true});
  global();
- assert.deepEqual(await cache.read(b.key,1,stable,quota,()=>true,now),{record:null,unavailable:true});
+ assert.deepEqual(await cache.read(b.key,1,stable,quota,()=>true,now),{record:null,unavailable:true,quota:true});
  assert.equal(reads,1);
  const worker=read('worker/index.ts');
  assert.match(worker,/this.drimeReadCatalog.begin\(record.key\)/);
