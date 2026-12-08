@@ -151,7 +151,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 // Exercise the actual selection predicate independently of the browser clock.
 {
  const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
- const start=source.indexOf('function mayProbeCachedDerivative('),end=source.indexOf('function schedule()',start);
+ const start=source.indexOf('function mayProbeCachedDerivative('),end=source.indexOf('// Another tile/slide',start);
  assert.ok(start>=0&&end>start);
  const predicate=new Function(source.slice(start,end).replace("job:Pick<Job,'memoryProof'|'attempts'|'priority'|'networkOnly'>):boolean",'job)')+';return mayProbeCachedDerivative;')();
  const job={memoryProof:{key:'verified',size:4},attempts:0,priority:2,networkOnly:false};
@@ -191,4 +191,30 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(source,/if\(lock\)return retain\(\);onBusy\?\.\(\);return 0;/);
  assert.match(source,/if \(!settings.enabled\) return 0;/);
  console.log('PASS bounded Drime local retention retries, deduplication, revocation and queue capacity');
+}
+
+
+// The actual queued lookup must reuse only a matching, current derivative.
+// This test uses no browser or network and the same function as runtime.
+{
+ const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ const start=source.indexOf('function queuedDerivativeBlob('),end=source.indexOf('function schedule()',start);
+ assert.ok(start>=0&&end>start);
+ const blob=new Blob(['JPEG'],{type:'image/jpeg'});
+ let reads=0;
+ const memory={generation:7,get:proof=>{reads++;return proof.key==='verified'?blob:null;}};
+ const reuse=new Function('memory',stripTypeScriptTypes(source.slice(start,end),{mode:'strip'})+';return queuedDerivativeBlob;')(memory);
+ const controller=new AbortController();
+ const job={networkOnly:false,priority:2,memoryProof:{key:'verified',size:4},signal:controller.signal,generation:7,maxBytes:128};
+ assert.equal(reuse(job),blob);assert.equal(reads,1);
+ for(const change of [{networkOnly:true},{priority:3},{memoryProof:null},{generation:6},{signal:AbortSignal.abort()}])assert.equal(reuse({...job,...change}),null);
+ assert.equal(reads,1);
+ assert.equal(reuse({...job,memoryProof:{key:'other',size:4}}),null);
+ assert.equal(reuse({...job,maxBytes:3}),null);
+ memory.generation++;assert.equal(reuse(job),null);assert.equal(reads,3);
+ const drain=source.slice(source.indexOf('function schedule()'),source.indexOf('const now=Date.now();',source.indexOf('function schedule()')));
+ assert.match(drain,/queue\.splice\(i,1\);\s*if\(job.retainItem\)offerVerifiedDrimeThumbnail/);
+ assert.match(drain,/recordParity\('drime','drime-body','local',0\)/);
+ assert.ok(drain.indexOf('queuedDerivativeBlob(job)')<drain.indexOf('if(active>=6||!queue.length)return;'));
+ console.log('PASS queued verified derivative reuse before network admission and revocation isolation');
 }
