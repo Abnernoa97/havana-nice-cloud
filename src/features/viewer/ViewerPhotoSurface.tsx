@@ -669,7 +669,7 @@ export default function ViewerPhotoSurface({
           }}
         />
       )}
-      {isDrime && prepareLocal && !offlineMode && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} isActive={isActive} imageRef={hdRef} onReady={schedulePaint} onVisibilityChange={setVisibleHd}/></Suspense>}
+      {isDrime && prepareLocal && (!offlineMode || canRecoverDirect) && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} isActive={isActive} imageRef={hdRef} onReady={schedulePaint} onVisibilityChange={setVisibleHd}/></Suspense>}
       {isActive && loadOriginal && canRequestOriginal && (
         <img
           ref={fullImageRef}
@@ -696,6 +696,7 @@ export default function ViewerPhotoSurface({
       )}
       {isDrime && isActive && !visibleDisplay && !visibleHd && !originalReady && !(placeholderSrc&&placeholderReady===placeholderSrc) && !imageError && !remoteAccessDenied && (originalLoading||(drimeRemote.status!=='limited' && drimeOriginal.status!=='limited')) && <span className="viewerImageError" role="status">Cargando fotografía…</span>}
       {isActive && !visibleDisplay && !visibleHd && !originalReady && !originalLoading && (remoteAccessDenied || drimeRemote.status==='limited' || drimeOriginal.status==='limited') && <span className="viewerImageError" role="status">{readCode?('Drime · HTTP '+readCode):'Drime: lectura pendiente.'}{readFailure.catalogUnavailable?<small style={{display:'block',marginTop:6}}>El catálogo no está disponible temporalmente. Se conserva la copia local autorizada si existe.</small>:readCode?<Suspense fallback={null}><CloudExplanation message={readMessage}/></Suspense>:<small style={{display:'block',marginTop:6}}>La solicitud no terminó dentro del tiempo disponible. Vuelve a abrir la foto más tarde.</small>}</span>}
+      {isActive && !isDrime && !visibleDisplay && !originalReady && !(placeholderSrc&&placeholderReady===placeholderSrc) && displayFailed && !imageError && <span className="viewerImageError" role="status">No se pudo cargar la vista previa.{offlineMode?' La biblioteca está en recuperación del catálogo; no hay una copia local visible.':' Intenta volver a abrir la fotografía.'}</span>}
       {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original.{displayReady || visibleHd ? ' La vista previa sigue disponible.' : ' Vuelve a abrir la foto para reintentar.'}{readCode&&<><small style={{display:'block',marginTop:6}}>HTTP {readCode}</small><Suspense fallback={null}><CloudExplanation message={readMessage}/></Suspense></>}</span>}
     </div>
   );
