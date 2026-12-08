@@ -86,3 +86,9 @@ assert.equal(nativeVideoContentUrl(direct,true,new Set()),directUrl,'catalog rec
 assert.equal(originalMediaContentUrl(direct,false),plain(direct.key));
 for(const patch of [{remoteId:'abc'},{remoteHash:'bad&hash'},{size:-1},{trashedAt:'now'},{accountId:'drime:other'},{storageProvider:'google-drive'}])assert.equal(originalMediaContentUrl({...direct,...patch}),plain(direct.key));
 assert.equal(originalMediaContentUrl(b),plain(b.key));
+
+// A SQL catalog failure must not enter native/OPFS offline preparation for a connected Drime original.
+assert(main.includes("const directDrimeOnline = navigator.onLine !== false && originalMediaContentUrl(item).includes('?drimeId=');"));
+assert(main.includes('const noConnectionForVideo = (offlineMode || navigator.onLine === false) && !directDrimeOnline;'));
+assert(handler.includes('const noConnection = (offlineMode || navigator.onLine === false) && !directDrimeOnline;'));
+assert(main.includes("viewerMedia && navigator.onLine !== false && originalMediaContentUrl(viewerMedia).includes('?drimeId=')"));
