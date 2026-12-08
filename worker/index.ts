@@ -1243,7 +1243,43 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if(!validDrimeSpec(spec))return {selected:false,error:'invalid_drime_upload'};
     const key=DRIME_UPLOAD_PREFIX+spec.id;
     const previous=await this.ctx.storage.get<DrimeUploadJournal>(key);
-    if(previous)return sameDrimeSpec(previous.spec,spec)?{selected:true,journal:publicDrimeJournal(previous)}:{selected:true,error:'drime_upload_identity_mismatch'};
+    if(previous){
+      if(!sameDrimeSpec(previous.spec,spec))return {selected:true,error:'drime_upload_identity_mismatch'};
+      // Android and PWA already resume using this same durable ID. Permit
+      // at most two read-only receipt probes after the original call is old.
+      if(previous.stage==='registering'&&previous.session&&service.findRegisteredMultipart&&
+        Date.now()-previous.updatedAt>=300000&&(previous.registrationRecovery?.attempts??0)<2&&
+        Date.now()-(previous.registrationRecovery?.lastAt??0)>=900000){
+        const claimed=await this.ctx.storage.transaction(async tx=>{
+          const current=await tx.get<DrimeUploadJournal>(key);
+          if(!current||current.stage!=='registering'||!current.session||current.updatedAt!==previous.updatedAt||
+            (current.registrationRecovery?.attempts??0)!==(previous.registrationRecovery?.attempts??0)||
+            Date.now()-current.updatedAt<300000||Date.now()-(current.registrationRecovery?.lastAt??0)<900000||
+            (current.registrationRecovery?.attempts??0)>=2)return null;
+          const next={...current,registrationRecovery:{attempts:(current.registrationRecovery?.attempts??0)+1,lastAt:Date.now()}};
+          await tx.put(key,next);return next;
+        });
+        if(claimed){
+          try{
+            const found=await service.findRegisteredMultipart(claimed.session!,claimed.spec.sha256);
+            if(found?.privateEntry===true&&safeDrimeRemote(claimed,found)){
+              const recovered=await this.ctx.storage.transaction(async tx=>{
+                const current=await tx.get<DrimeUploadJournal>(key);
+                if(!current||current.stage!=='registering'||current.updatedAt!==claimed.updatedAt||
+                  current.registrationRecovery?.lastAt!==claimed.registrationRecovery?.lastAt||
+                  current.session?.key!==claimed.session?.key||!sameDrimeSpec(current.spec,claimed.spec))return null;
+                const next:DrimeUploadJournal={...current,stage:'verified',remote:found,updatedAt:Date.now()};
+                await tx.put(key,next);return next;
+              });
+              if(recovered)return {selected:true,journal:publicDrimeJournal(recovered)};
+            }
+          }catch{/* Ambiguous remote evidence remains protected. */}
+        }
+        const latest=await this.ctx.storage.get<DrimeUploadJournal>(key);
+        if(latest&&sameDrimeSpec(latest.spec,spec))return {selected:true,journal:publicDrimeJournal(latest)};
+      }
+      return {selected:true,journal:publicDrimeJournal(previous)};
+    }
     const quota=await service.getQuota().catch(()=>null) as {connected?:boolean;usedBytes?:number;totalBytes?:number;availableBytes?:number}|null;
     if(!quota?.connected||typeof quota.usedBytes!=='number'||typeof quota.totalBytes!=='number'||typeof quota.availableBytes!=='number'||
       !Number.isSafeInteger(quota.usedBytes)||!Number.isSafeInteger(quota.totalBytes)||quota.usedBytes<0||quota.totalBytes<0||
