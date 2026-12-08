@@ -5,11 +5,11 @@ import {DrimeCatalogHead} from './persistent-catalog-head';
 export const DRIME_AUDIT_PAGE_LIMIT=50;
 const MAX_ROWS=100000,MAX_DRIME=40000,MAX_AGE=10*60_000;
 type IndexPage={objects:{key:string}[];truncated:boolean;cursor?:string};
-type AuditBucket=PrivateIndexBucket&{list(options:{prefix:string;limit:number;cursor?:string}):Promise<IndexPage>};
+export type AuditBucket=PrivateIndexBucket&{list(options:{prefix:string;limit:number;cursor?:string}):Promise<IndexPage>};
 export function supportsDrimeIndexAudit(bucket:PrivateIndexBucket):bucket is AuditBucket{
  return typeof (bucket as Partial<AuditBucket>).list==='function';
 }
-type CanonicalPage=(cursor:string|null)=>Promise<{rows:[string,MediaRecord][];more:boolean}>;
+export type CanonicalPage=(cursor:string|null)=>Promise<{rows:[string,MediaRecord][];more:boolean}>;
 type RevisionReader=()=>Promise<string>;
 type Session={token:string;epoch:string;revision:string;expires:number;phase:'canonical'|'reverse';cursor:string|null;seen:Set<string>;reverseSeen:Set<string>;counts:{canonical:number;visible:number;hidden:number;other:number;indexed:number;extraHidden:number}};
 /** Read-only, two-way coverage audit. Server owns both cursors and never
