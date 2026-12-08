@@ -40,7 +40,7 @@ import MoveMediaSheet from '../features/gallery/MoveMediaSheet';
 import FolderActionSheet from '../features/gallery/FolderActionSheet';
 import CloudBottomDock from '../components/navigation/CloudBottomDock';
 import CloudStatus from '../components/common/CloudStatus';
-import { explainCloudNotice } from '../services/cloud-notice-explanation';
+import { explainCloudNotice } from '../services/cloudNoticeExplanation';
 import GalleryPlusMenu from '../features/gallery/GalleryPlusMenu';
 import CreateFolderSheet from '../features/gallery/CreateFolderSheet';
 import DeleteMediaSheet from '../features/gallery/DeleteMediaSheet';
