@@ -162,7 +162,7 @@ const expected={
   "worker/upload-request-projections.ts": "70cd6c19c6973db88cfc52f52ef21ccf4f388feb",
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   // Approved SQL incremental rollout: only CATALOG_DELTA_ENABLED=1 added; all prior settings retained.
-  "wrangler.jsonc": "bcb431e4763a6b1b72e4766f0b3807b0590eaa91"
+  "wrangler.jsonc": "9a911435e5e11e2aa603096c3f732210ffa47ddf"
 };
 // Approved package C foundation: native AUDIO session and idempotent finalization only.
 // 2026-12-01 P0 quota: only direct folder/account reads on upload admission/registration.
@@ -188,8 +188,7 @@ const expected={
 // Explicit gated HD receipt recovery, no automatic scan or original mutation.
 // 2026-12-08: authorized isolated Drime derivative admission and scoped catalog response consolidation.
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
- // Isolated Drime read-index integration, disabled until mutation audit and readiness.
- const approvedWorkerBlob='f2a84631d612f4eea8c5f600f083e38665299f7d';
+ const approvedWorkerBlob='04e1ce622fd150ebca30f25282969b029b4dca93';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -294,8 +293,7 @@ assert.doesNotMatch(accountViews, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\
 assert.match(worker, /projectVisibleCatalogMedia\(records, validFolderKeys\)/);
 assert.match(worker, /projectTrashedCatalogMedia\(records\)/);
 assert.match(worker, /projectCatalogRepairEntries\(repairRecords, MEDIA_PREFIX\)/);
-assert.match(worker, /repairEntries\.slice\(index,\s*index\s*\+\s*100\)/);
-assert.match(worker, /for\(const \[,record\] of batch\)if\(record.key.startsWith\('drime:'\)\)await this.fenceDrimeReadIndex\(record.key\)/);
+assert.match(worker, /repairEntries\.slice\(index, index \+ 100\)/);
 assert.match(catalogViews, /export function projectVisibleCatalogMedia/);
 assert.match(catalogViews, /export function projectTrashedCatalogMedia/);
 assert.match(catalogViews, /export function projectCatalogRepairEntries/);

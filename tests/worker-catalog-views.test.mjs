@@ -85,8 +85,7 @@ test('Durable Object still owns all reads, batches, catalog revision and persist
   assert.match(section,/this\.ctx\.storage\.list\(\{ prefix: FOLDER_PREFIX \}\)/);
   assert.match(section,/projectVisibleCatalogMedia\(records, validFolderKeys\)/);
   assert.match(section,/projectCatalogRepairEntries\(repairRecords, MEDIA_PREFIX\)/);
-  assert.match(section,/repairEntries\.slice\(index,index\+100\)/);
-  assert.match(section,/for\(const \[,record\] of batch\)if\(record.key.startsWith\('drime:'\)\)await this.fenceDrimeReadIndex\(record.key\)/);
+  assert.match(section,/repairEntries\.slice\(index, index \+ 100\)/);
   assert.match(section,/await this\.catalogChanged\(\)/);
   assert.match(section,/projectTrashedCatalogMedia\(records\)/);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
