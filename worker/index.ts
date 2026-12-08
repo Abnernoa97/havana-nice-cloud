@@ -1416,7 +1416,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
           if(!current||current.stage!=='verified'||!current.remote)return null;
           if(current.thumbnail)return {journal:current,first:false};
           const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
-          if(!quota?.connected||!Number.isSafeInteger(quota.availableBytes)||quota.availableBytes!-reserved<bytes.length)return null;
+          // A confirmed private master is independent of its optional JPEG.
+          // If no derivative intent was created, insufficient/unknown quota
+          // cannot block catalog registration of the already verified master.
+          if(!quota?.connected||!Number.isSafeInteger(quota.availableBytes)||quota.availableBytes!-reserved<bytes.length)return {journal:current,first:false};
           const next:DrimeUploadJournal={...current,thumbnail:{stage:'creating',size:bytes.length,sha256},updatedAt:Date.now()};
           await tx.put(key,next);await tx.put(DRIME_RESERVATION_KEY,reserved+bytes.length);
           return {journal:next,first:true};
