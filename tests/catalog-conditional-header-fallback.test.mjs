@@ -256,7 +256,7 @@ test('corrupted snapshot, duplicate folder or missing account fails admission wi
 test('startup and offline failure recovery use the same structural validation',()=>{
   const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   assert.match(main,/if \(cached && hasReadableCatalogShape\(cached\)\) \{\s*liveCatalogRef\.current = previous;/);
-  assert.match(main,/if \(!cached \|\| !hasReadableCatalogShape\(cached\) \|\| !isLatestRead\(\)\) return;/);
+  assert.match(main,/if \(!cached \|\| !hasReadableCatalogShape\(cached\) \|\| !isLatestRead\(\) \|\| \(navigator.onLine && confirmedOnlineCatalogRef.current\)\) return;/);
   assert.match(main,/if \(cached && hasReadableCatalogShape\(cached\)\) \{\s*setAuth\(\{configured: true, authenticated: true\}\);/);
   const source=readFileSync(new URL('../src/services/catalog-conditional-version.ts',import.meta.url),'utf8');
   assert.ok(source.includes('if (!hasReadableCatalogShape(payload)) return false;'));
