@@ -4,8 +4,8 @@ import useAiState from '../features/ai/useAiState';
 
 
 import AiOverviewCard from '../features/ai/AiOverviewCard';
-import AiModulesPanel from '../features/ai/AiModulesPanel';
-import AiReviewScreen from '../features/ai/AiReviewScreen';
+const AiModulesPanel=lazy(()=>import('../features/ai/AiModulesPanel'));
+const AiReviewScreen=lazy(()=>import('../features/ai/AiReviewScreen'));
 
 import { runWebUploadBatch } from '../features/media/runWebUploadBatch';
 import type { DrimeQuota } from '../services/drime-types';
@@ -4438,6 +4438,7 @@ export default function App() {
 
               <section className="aiModuleSection">
                 <h2>Herramientas IA</h2>
+                <Suspense fallback={<span role="status">Cargando herramientas…</span>}>
                 <AiModulesPanel
                   aiExpandedModule={aiExpandedModule}
                   setAiExpandedModule={setAiExpandedModule}
@@ -4466,6 +4467,7 @@ export default function App() {
                   openAiReviewDetail={openAiReviewDetail}
                   onOpenSemanticSearch={() => { setSemanticSessionMounted(true); setShowSemanticSearch(true); }}
                 />
+                </Suspense>
               </section>
             </div>
           </section>
@@ -4507,6 +4509,7 @@ export default function App() {
         });
 
         return (
+          <Suspense fallback={<span role="status">Cargando revisión…</span>}>
           <AiReviewScreen
             detail={aiReviewDetail}
             items={detailItems}
@@ -4528,6 +4531,7 @@ export default function App() {
             onToggle={toggleAiReviewSelection}
             onDelete={() => requestDeleteMedia(aiReviewSelectedKeys)}
           />
+          </Suspense>
         );
       })()}
 
