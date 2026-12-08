@@ -138,8 +138,9 @@ export default function GalleryThumbnail({
   // offline copy by its canonical path, even when this URL has ?v or ?retry.
   const thumbnailBase = mediaSourceUrl(item,'thumbnail',navigator.onLine!==false);
   const revision = encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1');
+  const displayBase=mediaSourceUrl(item,'display',navigator.onLine!==false);
   const remoteSrc = useHd
-    ? `/api/media/${encodeURIComponent(item.key)}/display${decodeRetry===fallbackKey?'?retry=1':''}`
+    ? `${displayBase}${decodeRetry===fallbackKey?(displayBase.includes('?')?'&':'?')+'retry=1':''}`
     : useOriginal
     ? `/api/media/${encodeURIComponent(item.key)}/content`
     : `${thumbnailBase}${thumbnailBase.includes('?')?'&':'?'}v=${revision}${attempt > 0 ? `&retry=${attempt}` : ''}${isDrime&&decodeRetry===identity?'&retry=decode':''}`;
@@ -151,7 +152,7 @@ export default function GalleryThumbnail({
     : sessionUrl || (!canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc);
   const recoveringCatalog = localMode === 'offline';
-  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (priority || nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, useHd?hdProof:proof, recoveringCatalog, useHd?undefined:authenticatedItem, !useHd?item:undefined);
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (priority || nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, useHd?hdProof:proof, recoveringCatalog, useHd?undefined:authenticatedItem, item);
   // Only an actual missing derivative may use a separately verified HD image.
   // No fallback on temporary provider errors, permission denial or offline mode.
   useEffect(()=>{
