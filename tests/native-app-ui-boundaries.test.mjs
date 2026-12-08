@@ -81,3 +81,13 @@ test('technical notices remain visible and include plain Spanish, not guesses ab
  assert.match(offline,/variant="error" detail=\{info\}/);
  assert.match(app,/\{uploadMessage\}\s*<Suspense fallback=\{null\}><CloudExplanation message=\{uploadMessage\}/);
 });
+
+
+test('native failures remain visible after resume and Drime details identify the correct provider',()=>{
+ assert.match(observer,/status.hideNotice = !gallerySeen && !!status.completed && !status.active && !status.error && !\(status.skipped\?\?0\)/);
+ assert.match(observer,/combined.audio.hideNotice = !audioSeen && !!combined.audio.completed && !combined.audio.active && !combined.audio.error/);
+ const details=read('src/features/viewer/ViewerDetailsSheet.tsx');
+ assert.match(details,/selectedMedia.storageProvider==='drime'\|\|selectedMedia.accountId==='drime:primary'/);
+ assert.match(details,/isDrime\?'Drime Cloud':\x60Google Drive/);
+ for(const name of ['AiModulesPanel','AiReviewScreen'])assert.match(app,new RegExp('const '+name+'=lazy\\('));
+});
