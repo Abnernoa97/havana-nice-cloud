@@ -327,3 +327,21 @@ test('HD and video posters reuse the exact authenticated derivative identity wit
  assert.match(v,/const poster=mediaPosterUrl\(item,navigator.onLine!==false\)/);
  assert.match(v,/poster=\{poster\}/);assert.match(v,/src=\{poster\}/);
 });
+
+
+test('direct original accepts known raster MIME aliases after provider verification, rejects active content',async()=>{
+ const {deliverDrimeDirectOriginal,deliverDrimeDirectThumbnail}=await load('integrations/drime/delivery.ts');
+ const params=new URLSearchParams('drimeId=9&drimeHash=abc&drimeSize=4');
+ for(const mime of ['image/jpg','image/pjpeg','image/x-jpeg','image/jfif','IMAGE/JPEG; charset=binary','image/jpeg']){
+  let reads=0;
+  const service={resolveOriginal:async()=>Response.json({name:'historical.jpg',mimeType:mime}),readMedia:async()=>{reads++;return new Response('abcd',{headers:{'content-length':'4'}});},readThumbnail:async()=>new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg','content-length':'4'}})};
+  const original=await deliverDrimeDirectOriginal(service,params,null,false);
+  assert.equal(original.status,200);assert.equal(original.headers.get('content-type'),'image/jpeg');assert.equal(await original.text(),'abcd');assert.equal(reads,1);
+  assert.equal((await deliverDrimeDirectThumbnail(service,params)).status,200);
+ }
+ for(const mimeType of ['image/svg+xml','text/html','image/unknown','constructor']){
+  const service={resolveOriginal:async()=>Response.json({name:'historical.jpg',mimeType}),readMedia:async()=>{throw Error('must not fetch');},readThumbnail:async()=>{throw Error('must not fetch');}};
+  assert.equal((await deliverDrimeDirectOriginal(service,params,null,false)).status,415);
+  assert.equal((await deliverDrimeDirectThumbnail(service,params)).status,415);
+ }
+});
