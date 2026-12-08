@@ -75,6 +75,7 @@ export default function GalleryThumbnail({
     item, localMode, authenticatedItem, identity, rejectVideo: true,
   });
 
+  const canRecoverDirect=isDrime&&localMode==='offline'&&navigator.onLine!==false&&mediaSourceUrl(item,'thumbnail').includes('?drimeId=');
   useEffect(() => {
     if (!canReadLocal || sessionUrl) return;
     let cancelled = false;
@@ -87,7 +88,7 @@ export default function GalleryThumbnail({
       observer = null;
       // Drime online: a stalled local receipt/bridge must not hold a visible
       // tile indefinitely. No timeout fallback while offline or unverified.
-      if (isDrime && localMode === 'online') deadline = window.setTimeout(() => {
+      if (isDrime && (localMode === 'online'||canRecoverDirect)) deadline = window.setTimeout(() => {
         expired = true;
         if (!cancelled) setLocalResult({ identity, url: null });
       }, DRIME_LOCAL_READ_GRACE_MS);
@@ -131,7 +132,7 @@ export default function GalleryThumbnail({
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionUrl]);
+  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionUrl,canRecoverDirect]);
 
   // A changed Drive revision must request a fresh edge/browser thumbnail.
   // The Service Worker still matches the existing, version-verified private
