@@ -58,3 +58,24 @@ test('native registration-only wait is not presented as a running byte transfer'
   assert.equal(classify({...status,percent:100,error:'Drime: subida pendiente de confirmación.'}).awaitingConfirmation,true);
   assert.match(banner,/!awaitingConfirmation && \(\s*<div className="nativeUploadTrack"/);
 });
+
+
+test('technical notices remain visible and include plain Spanish, not guesses about lost data',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const source=read('src/services/cloud-notice-explanation.ts');
+ const {explainCloudNotice:explain}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+ for(const code of [400,401,403,404,408,409,410,413,422,429,500,502,503,504,507])assert.ok(explain('HTTP '+code),String(code));
+ assert.match(explain('Drime: confirmación pendiente (HTTP 503).'),/no ha confirmado.*servicio no está disponible/);
+ assert.match(explain('Catálogo: HTTP 503 · límite diario de Cloudflare'),/límite diario/);
+ assert.match(explain('provider_http_429'),/límite temporal/);
+ assert.match(explain('HTTP 404'),/no demuestra que se haya borrado/);
+ assert.match(explain('drime_upload_reconciliation_required'),/evitar duplicados/);
+ assert.match(explain('Software caused connection abort'),/comunicación se interrumpió/);
+ assert.equal(explain('Subiendo 175 de 242 · 94%'),null);
+ assert.equal(explain('153 archivos subidos'),null);
+ const common=read('src/components/common/CloudStatus.tsx');
+ assert.match(common,/\{children\}\{explanation&&<small/);
+ assert.match(offline,/!offlineMode && \(!info \|\| info.startsWith\('Sesión confirmada'\)\)/);
+ assert.match(offline,/variant="error" detail=\{info\}/);
+ assert.match(app,/\{uploadMessage\}\s*\{explainCloudNotice\(uploadMessage\)/);
+});
