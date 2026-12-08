@@ -133,7 +133,7 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
  }
  assert.match(source,/fetch\(job.src,\{credentials:'same-origin',signal:attempt.signal/);
  assert.match(source,/if\(attempt.signal.aborted\|\|!blob.size/);
- assert.match(source,/finally\{attempt.dispose\(\);active--;schedule\(\);\}/);
+ assert.match(source,/finally\{attempt.dispose\(\);if\(derivativeKey!==null\)inFlightDerivatives.delete\(derivativeKey\);active--;schedule\(\);\}/);
  assert.match(source,/job.attempts<6&&job.readyAt<job.deadline&&!job.signal.aborted/);
  console.log('PASS bounded Drime thumbnail attempt and original isolation');
 }
