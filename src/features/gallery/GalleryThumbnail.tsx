@@ -69,7 +69,10 @@ export default function GalleryThumbnail({
   const fallbackKey=hdProof?identity+'|'+hdProof.key:'';
   const [hdFallback,setHdFallback]=useState('');
   const [decodeRetry,setDecodeRetry]=useState('');
-  const useHd=!!fallbackKey&&hdFallback===fallbackKey;
+  const [unavailableHd,setUnavailableHd]=useState('');
+  // Historical files with a verified HD but no small sidecar need not wait
+  // for the vendor thumbnail to fail. A real HD 404 restores the old route.
+  const useHd=!!fallbackKey&&unavailableHd!==fallbackKey&&(hdFallback===fallbackKey||!item.drimeThumbnail);
   const {session:sessionThumb,url:sessionUrl,discard:discardSessionThumb}=useDrimeSessionImage(proof,isDrime);
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
     item, localMode, authenticatedItem, identity, rejectVideo: true,
@@ -157,8 +160,10 @@ export default function GalleryThumbnail({
   // Only an actual missing derivative may use a separately verified HD image.
   // No fallback on temporary provider errors, permission denial or offline mode.
   useEffect(()=>{
-    if(!useHd&&fallbackKey&&drimeRemote.httpStatus===404)setHdFallback(fallbackKey);
-  },[useHd,fallbackKey,drimeRemote.httpStatus]);
+    if(drimeRemote.httpStatus!==404||!fallbackKey)return;
+    if(useHd)setUnavailableHd(fallbackKey);
+    else if(unavailableHd!==fallbackKey)setHdFallback(fallbackKey);
+  },[useHd,fallbackKey,unavailableHd,drimeRemote.httpStatus]);
   const src = isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc;
 
   const visualStart=useRef<{src:string;at:number}|null>(null);
@@ -190,7 +195,7 @@ export default function GalleryThumbnail({
       if(src&&src===drimeRemote.url) {
         drimeRemote.discardDecoded?.();
         if(localMode==='pending'||localMode==='offline'||navigator.onLine===false)return;
-        if(!useHd&&fallbackKey){setHdFallback(fallbackKey);return;}
+        if(!useHd&&fallbackKey&&unavailableHd!==fallbackKey){setHdFallback(fallbackKey);return;}
         const retryKey=useHd?fallbackKey:identity;
         if(decodeRetry!==retryKey)setDecodeRetry(retryKey);
       }
