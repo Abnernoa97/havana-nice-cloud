@@ -86,31 +86,43 @@ test('HD edge delivery is distinct from gallery thumbnail, retains live proof an
  const w=readFileSync('worker/index.ts','utf8');assert.ok(w.indexOf('if (!authenticated) {')<w.indexOf('const drimeDisplayMatch'));assert.match(w,/readDrimeDisplay\(media\),task=>ctx.waitUntil\(task\),true/);
 });
 
-test('server-owned Drime descriptor recovery rejects unknown, expired and invalidated records',async()=>{
+test('server-owned Drime descriptor cache-first: zero SQL hits, expiry, generation and overwrite revocation',async()=>{
  const {DrimeReadCatalogMemory}=await load('integrations/drime/read-catalog-memory.ts');
  const item={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'a',size:100,mimeType:'image/jpeg',uploadedAt:'v1'};
  const mirror=new DrimeReadCatalogMemory(2,100000);let generation=1,stable=true,reads=0,mode='quota';
  const live=async()=>{reads++;if(mode==='quota')throw Error('quota');if(mode==='other')throw Error('other');if(mode==='trash')return {...item,trashedAt:'now'};return item;};
  const read=(key=item.key,now=1000)=>mirror.read(key,generation,()=>stable,live,e=>e.message==='quota',now);
  mirror.seed([item],generation,mirror.stamp,()=>stable,0);
- assert.deepEqual((await read()).record,item);assert.equal(reads,1);
- assert.deepEqual((await read(item.key,2000)).record,item);assert.equal(reads,1);
- assert.equal((await read('drime:unknown',2000)).unavailable,true);
- generation++;assert.equal((await read(item.key,2000)).unavailable,true);
+ for(let i=0;i<100;i++)assert.deepEqual((await read(item.key,1000+i)).record,item);
+ assert.equal(reads,0,'warm descriptors must never call SQL');
+ assert.equal((await read('drime:unknown',2000)).unavailable,true);assert.equal(reads,1);
+ assert.deepEqual((await read(item.key,2001)).record,item);assert.equal(reads,1);
+ generation++;assert.equal((await read(item.key,2002)).unavailable,true);
  mirror.seed([item],generation,mirror.stamp,()=>stable,3000);
  const done=mirror.begin();assert.equal((await read(item.key,4000)).unavailable,true);done();
  assert.equal((await read(item.key,5000)).unavailable,true);
  mirror.seed([item],generation,mirror.stamp,()=>stable,6000);
- mode='trash';assert.deepEqual(await read(item.key,7000),{record:null,unavailable:false});
- mode='quota';assert.equal((await read(item.key,8000)).unavailable,true);
+ const staleStamp=mirror.stamp,overwrite=mirror.begin();overwrite();
+ mode='trash';mirror.seed([item],generation,staleStamp,()=>stable,6500);
+ assert.deepEqual(await read(item.key,7000),{record:null,unavailable:false});
  mirror.seed([item],generation,mirror.stamp,()=>stable,9000);
- mode='other';assert.equal((await read(item.key,10000)).unavailable,true);
+ mode='other';assert.deepEqual((await read(item.key,10000)).record,item);
+ assert.equal((await read(item.key,109000)).unavailable,true,'hits never extend TTL');
  mode='quota';assert.equal((await read(item.key,110000)).unavailable,true);
  const fresh=new DrimeReadCatalogMemory();assert.equal((await fresh.read(item.key,generation,()=>true,live,()=>true,1000)).unavailable,true);
+ // A read overlapping an overwrite cannot repopulate the previous record.
+ const raced=new DrimeReadCatalogMemory();let finish;
+ const pending=raced.read(item.key,1,()=>true,()=>new Promise(resolve=>{finish=resolve}),()=>false,1000);
+ const invalidate=raced.begin();invalidate();finish(item);
+ assert.equal((await pending).unavailable,true);
+ assert.equal((await raced.read(item.key,1,()=>true,async()=>null,()=>false,2000)).record,null);
  const w=readFileSync('worker/index.ts','utf8');
  assert.ok(w.indexOf('if (!authenticated) {')<w.indexOf('getDrimeReadableMedia(mediaKey)'));
- assert.equal((w.match(/getDrimeReadableMedia\(mediaKey\)/g)||[]).length,2);
+ assert.equal((w.match(/getDrimeReadableMedia\(mediaKey\)/g)||[]).length,3);
  assert.equal((w.match(/const endReadMutation=this.drimeReadCatalog.begin\(\)/g)||[]).length,4);
+ const reg=w.slice(w.indexOf('  async registerMedia(record:'),w.indexOf('  /** Internal maintenance RPC only.'));
+ assert.match(reg,/record.key.startsWith\('drime:'\)\?this.drimeReadCatalog.begin\(\):null/);
+ assert.match(reg,/finally \{endDrimeOverwrite\?\.\(\);\}/);
  assert.doesNotMatch(w,/x-hn-drime-cache-identity/);
 });
 

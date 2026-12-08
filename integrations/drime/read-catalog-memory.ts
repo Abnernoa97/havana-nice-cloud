@@ -2,7 +2,8 @@ import type { MediaRecord } from '../../src/services/media-types';
 
 /** Server-owned, volatile descriptors. Never hydrate from client input.
  * Unknown/expired/invalidated records fail closed, including on quota failure.
- * A memory copy is not a replacement for the durable catalog. */
+ * Fresh entries can serve directly until the existing mutation/generation
+ * barrier or expiry invalidates them. A cold miss still uses the durable catalog. */
 export class DrimeReadCatalogMemory {
  private rows=new Map<string,{record:MediaRecord;until:number}>();
  private epoch=0;
@@ -47,10 +48,15 @@ export class DrimeReadCatalogMemory {
   const fallback=()=>{
    if(!current())return unavailable;
    const entry=this.rows.get(key);
-   if(!entry||now>=entry.until)return unavailable;
+   if(!entry)return unavailable;
+   if(now>=entry.until){this.rows.delete(key);return unavailable;}
+   this.rows.delete(key);this.rows.set(key,entry);
    return {record:structuredClone(entry.record),unavailable:false};
   };
-  if(now<this.quotaUntil)return fallback();
+  // Authenticated, server-owned cache hit: no SQLite lookup and no TTL extension.
+  const cached=fallback();
+  if(!cached.unavailable)return cached;
+  if(now<this.quotaUntil)return unavailable;
   try{
    const record=await load();
    if(!current())return unavailable;

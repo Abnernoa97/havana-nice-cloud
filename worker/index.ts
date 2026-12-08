@@ -517,6 +517,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   async registerMedia(record: MediaRecord): Promise<void> {
     if (!validMediaProviderIdentity(record)) throw new Error('invalid_media_provider_identity');
+    // Generic registration can overwrite an existing key; protect the existing
+    // Drime descriptor cache even when the incoming record claims Google.
+    const endDrimeOverwrite=record.key.startsWith('drime:')?this.drimeReadCatalog.begin():null;
+    try {
     this.driveRunCache.clear();
     const writes = projectMediaRegistrationWrites(
       record, MEDIA_PREFIX, remoteMediaIndexKey(record.accountId, record.remoteId),
@@ -536,6 +540,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     this.legacyMediaAbsence.noteIndexedWrite(record.accountId, record.remoteId);
     this.catalogRevisionJournal.record(transition.from, transition.to, { media: [record.key], accounts: [] });
     this.notifyCatalogChanged();
+    } finally {endDrimeOverwrite?.();}
   }
 
   /** Internal maintenance RPC only. Prepare one bounded complete snapshot;
@@ -3706,7 +3711,11 @@ export default {
     // silently authorize a different derivative. No client-supplied remote IDs.
     const drimeDisplayMatch=url.pathname.match(/^\/api\/media\/([^/]+)\/display$/);
     if(drimeDisplayMatch&&request.method==='GET'){
-      const media=await googleStore(env).getMedia(decodeURIComponent(drimeDisplayMatch[1]));
+      const mediaKey=decodeURIComponent(drimeDisplayMatch[1]);
+      if(!mediaKey.startsWith('drime:'))return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}});
+      const result=await googleStore(env).getDrimeReadableMedia(mediaKey).catch(()=>({record:null,unavailable:true}));
+      if(result.unavailable)return new Response(null,{status:503,headers:{'cache-control':'private, no-store','x-hn-drime-recovery-miss':'1'}});
+      const media=result.record;
       if(!media||media.storageProvider!=='drime'||media.accountId!=='drime:primary'||media.trashedAt||media.driveTrashed||!media.drimeDisplayPreview)return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}});
       return deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeDisplay(media),task=>ctx.waitUntil(task),true);
     }
