@@ -7,7 +7,7 @@ export default function OfflineConnectionBanner({
   offlineMode: boolean;
   info: string;
 }) {
-  if (!offlineMode && !info) return null;
+  if (!offlineMode && (!info || info.startsWith('Sesión confirmada'))) return null;
   if (!offlineMode) return <CloudStatus variant="error" detail={info}>{info}</CloudStatus>;
   return (
     <CloudStatus variant="success" detail={info}>
