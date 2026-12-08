@@ -20,6 +20,15 @@ function throttled(response: Response): Response {
   return failure('drime_rate_limited',429,{'retry-after':String(Math.max(1,Math.min(3600,Number.isFinite(value)?Math.ceil(value):60)))});
 }
 
+// Provider access is distinct from the authenticated HAVANA session.
+// Keep the browser session intact, but carry a bounded numeric reason.
+async function upstreamFailure(response:Response,error:string):Promise<Response|null>{
+  if(![401,403,404,408,500,502,503,504].includes(response.status))return null;
+  if(response.body)await response.body.cancel().catch(()=>{});
+  const status=response.status;
+  return failure(error,status===401||status===403?502:status,{'x-hn-drime-upstream-status':String(status)});
+}
+
 /** Single byte range only. Never relay malformed or multi-range requests. */
 function resolveRange(value: string, size: number): {start:number;end:number} | null {
   const match = /^bytes=(\d*)-(\d*)$/.exec(value);
@@ -52,6 +61,7 @@ export async function deliverDrimeMedia(
   try {
     const upstream = await service.readMedia(record.remoteHash,range ? 'bytes='+range.start+'-'+range.end : undefined);
     if (upstream.status === 429) { if(upstream.body) await upstream.body.cancel().catch(()=>{}); return throttled(upstream); }
+    const rejected=await upstreamFailure(upstream,'drime_media_provider_failed');if(rejected)return rejected;
     const expectedLength = range ? range.end-range.start+1 : record.size;
     const expectedContentRange = range ? 'bytes '+range.start+'-'+range.end+'/'+record.size : null;
     const length = upstream.headers.get('content-length');
@@ -92,6 +102,7 @@ export async function deliverDrimeThumbnail(service: DrimeReadService | undefine
       ? (service.readStoredThumbnail?await service.readStoredThumbnail(identity,record.drimeThumbnail):new Response(null,{status:503}))
       : await service.readThumbnail(identity);
     if(r.status===429){if(r.body)await r.body.cancel().catch(()=>{});return throttled(r);}
+    const rejected=await upstreamFailure(r,'drime_thumbnail_provider_failed');if(rejected)return rejected;
     const mime=r.headers.get('content-type')||'';
     const length=r.headers.get('content-length')||'';
     if(r.status!==200||!r.body||!/^image\/(?:jpeg|png|webp|avif|gif)$/.test(mime)||
@@ -115,6 +126,7 @@ export async function deliverDrimeDisplay(service:DrimeReadService|undefined,rec
  try{
   const r=await service.readStoredDisplay({remoteId:record.remoteId,remoteHash:record.remoteHash,size:record.size},t);
   if(r.status===429){await r.body?.cancel().catch(()=>{});return throttled(r);}
+  const rejected=await upstreamFailure(r,'drime_display_provider_failed');if(rejected)return rejected;
   if(r.status!==200||!r.body||r.headers.get('content-type')!=='image/jpeg'||Number(r.headers.get('content-length'))!==t.size){await r.body?.cancel().catch(()=>{});return failure('drime_display_unavailable',r.status===404?404:502);}
   return new Response(r.body,{headers:{'content-type':'image/jpeg','content-length':String(t.size),'cache-control':'private, no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox"}});
  }catch{return failure('drime_display_failed',502);}
