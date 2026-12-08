@@ -234,6 +234,22 @@ export default function ViewerPhotoSurface({
     recordCloudActivity('galleryOriginalOnDemand');
     setLoadOriginal(true);
   }, [isDrime, isActive, displayFailed, remoteAccessDenied, visibleHd, canRequestOriginal, recoveringCatalog, previewIdentity, drimeRemote.status]);
+  // An explicitly opened photo must not wait for a slow derivative request.
+  // Give its small layer a short head start; if no pixels are visible yet,
+  // the independent original lane can recover the active photo. Never prefetch
+  // full neighbors or issue a second original, and cancel on slide/proof change.
+  const hasVisiblePixels=visibleDisplay||visibleHd||originalReady||!!(placeholderSrc&&placeholderReady===placeholderSrc);
+  useEffect(()=>{
+    if(!isDrime||!isActive||!canRequestOriginal||remoteAccessDenied||hasVisiblePixels||
+       originalRequestedRef.current||!originalUrl.includes('?drimeId='))return;
+    const timer=window.setTimeout(()=>{
+      if(originalRequestedRef.current||navigator.onLine===false)return;
+      originalRequestedRef.current=true;
+      recordCloudActivity('galleryOriginalOnDemand');
+      setLoadOriginal(true);
+    },1800);
+    return()=>window.clearTimeout(timer);
+  },[isDrime,isActive,canRequestOriginal,remoteAccessDenied,hasVisiblePixels,originalUrl,previewIdentity]);
   // A neighboring preview may decode before it becomes active. Count a
   // successful local view when the user actually sees it, not when preload
   // happens silently. Count at most once per active visit.
