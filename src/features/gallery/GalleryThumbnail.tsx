@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
 import { drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
+import { drimeDisplayProof } from '../../services/drime-display-proof';
+import { offerVerifiedDrimeThumbnail } from '../offline/engine';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
@@ -64,6 +66,10 @@ export default function GalleryThumbnail({
   }, [identity]);
   const proof=drimeThumbnailProof(item,authenticatedItem,localMode);
   const proofKey=proof?.key||'',proofSize=proof?.size||0;
+  const hdProof=isDrime&&!isVideo?drimeDisplayProof(item,authenticatedItem,localMode):null;
+  const fallbackKey=hdProof?identity+'|'+hdProof.key:'';
+  const [hdFallback,setHdFallback]=useState('');
+  const useHd=!!fallbackKey&&hdFallback===fallbackKey;
   const [sessionThumb,setSessionThumb]=useState<{key:string;url:string;blob:Blob;generation:number}|null>(null);
   // Existing verified session JPEG takes precedence over asynchronous
   // local receipt reads and the remote queue. No new cache or persistence.
@@ -144,7 +150,9 @@ export default function GalleryThumbnail({
   // offline copy by its canonical path, even when this URL has ?v or ?retry.
   const thumbnailBase = `/api/media/${encodeURIComponent(item.key)}/thumbnail`;
   const revision = encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1');
-  const remoteSrc = useOriginal
+  const remoteSrc = useHd
+    ? `/api/media/${encodeURIComponent(item.key)}/display`
+    : useOriginal
     ? `/api/media/${encodeURIComponent(item.key)}/content`
     : `${thumbnailBase}?v=${revision}${attempt > 0 ? `&retry=${attempt}` : ''}`;
   const localUrl = canReadLocal && localResult?.identity === identity
@@ -155,7 +163,12 @@ export default function GalleryThumbnail({
     : sessionUrl || (!canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc);
   const recoveringCatalog = localMode === 'offline';
-  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, proof, recoveringCatalog, authenticatedItem);
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, useHd?hdProof:proof, recoveringCatalog, useHd?undefined:authenticatedItem);
+  // Only an actual missing derivative may use a separately verified HD image.
+  // No fallback on temporary provider errors, permission denial or offline mode.
+  useEffect(()=>{
+    if(!useHd&&fallbackKey&&drimeRemote.httpStatus===404)setHdFallback(fallbackKey);
+  },[useHd,fallbackKey,drimeRemote.httpStatus]);
   const src = isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc;
 
   const visualStart=useRef<{src:string;at:number}|null>(null);
@@ -221,6 +234,10 @@ export default function GalleryThumbnail({
         if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
         setReady(true);
+        if(proof&&authenticatedItem&&sessionThumb&&src===sessionUrl){
+          const generation=sessionThumb.generation;
+          offerVerifiedDrimeThumbnail(authenticatedItem,sessionThumb.blob,()=>generation===drimeSessionThumbnailMemory.generation);
+        }
         if(visualStart.current&&visualStart.current.src===src){recordParity(parityProvider(item),'thumbnail-visible',src===localUrl?'local':'unknown',performance.now()-visualStart.current.at);visualStart.current=null;}
         if (src?.startsWith('blob:') && src === localUrl) recordCloudActivity('galleryLocalThumbnailHit');
       }}
