@@ -4,7 +4,7 @@ import { drimeSessionThumbnailMemory as memory, type DrimeThumbnailProof } from 
 import { offerVerifiedDrimeThumbnail } from '../features/offline/engine';
 import type { MediaRecord } from '../services/media-types';
 
-type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'};
+type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'; httpStatus?:number; catalogUnavailable?:boolean};
 type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; catalogRetries:number; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
 const queue:Job[]=[];
 let active=0, nextStart=0, cooldownUntil=0, recoveryPauseUntil=0, catalogPauseUntil=0;
@@ -103,7 +103,7 @@ function schedule() {
       if(job.networkOnly&&response.status===503){
         if(response.headers.get('x-hn-drime-recovery-miss')!=='1')recoveryPauseUntil=Date.now()+60000;
         if(response.body)await response.body.cancel().catch(()=>{});
-        job.finish({url:null,status:'limited'});return;
+        job.finish({url:null,status:'limited',httpStatus:503,catalogUnavailable:response.headers.get('x-hn-drime-recovery-miss')==='1'});return;
       }
       if(response.status===503&&response.headers.get('x-hn-drime-recovery-miss')==='1'&&isOnlineCatalogDerivative(job)){
         if(response.body)await response.body.cancel().catch(()=>{});
@@ -114,7 +114,7 @@ function schedule() {
         if(retryAt!==null){
           job.catalogRetries++;job.attempts++;job.readyAt=retryAt;
           job.enqueuedAt=performance.now();queue.push(job);
-        }else job.finish({url:null,status:'limited'});
+        }else job.finish({url:null,status:'limited',httpStatus:503,catalogUnavailable:true});
         return;
       }
       if(response.status===429){
@@ -129,12 +129,12 @@ function schedule() {
         job.attempts++;
         job.readyAt=Math.max(cooldownUntil,Date.now()+wait)+Math.floor(Math.random()*250);
         if(job.attempts<6&&job.readyAt<job.deadline&&!job.signal.aborted){job.enqueuedAt=performance.now();queue.push(job);}
-        else job.finish({url:null,status:'limited'});
+        else job.finish({url:null,status:'limited',httpStatus:429});
         return;
       }
       if(!response.ok||!response.headers.get('content-type')?.startsWith('image/')){
         if(response.body)await response.body.cancel().catch(()=>{});
-        job.finish({url:null,status:'error'});return;
+        job.finish({url:null,status:'error',httpStatus:response.ok?undefined:response.status});return;
       }
       // Derivatives are capped at 1 MiB; only the actively opened photo can use a larger bound.
       const length=Number(response.headers.get('content-length')||0);
