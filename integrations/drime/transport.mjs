@@ -198,6 +198,7 @@ export class DrimeTransport {
       if(entry.parent_id!==undefined&&entry.parent_id!==null){recovery.report('model_parent');return new Response(null,{status:409});}
       if(deletionConflict(deletionEvidence(parent))){recovery.report('parent_deletion_state');return new Response(null,{status:409});}
     }
+    requireValue(!deletionConflict(deletionEvidence(parent))&&!deletionConflict(deletionEvidence(entry)),'thumbnail_identity_mismatch');
     return this.readBoundedThumbnailResponse(await this.download(remote.remoteHash),1024*1024,remote.size,sha256);
   }
   // Explicit recovery probe, not a gallery or startup operation. The
