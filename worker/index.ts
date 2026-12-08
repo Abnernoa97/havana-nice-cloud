@@ -19,6 +19,7 @@ import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
+import { DrimeCatalogCompactionOwner } from '../integrations/drime/persistent-catalog-compaction';
 import { DrimeCatalogRecoveryOwner, DRIME_RECOVERY_LIMIT } from '../integrations/drime/persistent-catalog-recovery';
 import { withDrimeMediaCatalogMutation, withDrimeFolderCatalogMutation } from '../integrations/drime/persistent-catalog-mutation';
 import { DrimeCatalogStageSessionOwner } from '../integrations/drime/persistent-catalog-stage';
@@ -1372,6 +1373,13 @@ export class GoogleAccountStore extends DurableObject<Env> {
     });
   }
 
+  private readonly drimeCatalogCompaction=new DrimeCatalogCompactionOwner();
+  async compactDrimeCatalog(token:string|null){
+    if(this.env.DRIME_READ_INDEX_MODE!=='shadow'||this.env.DRIME_CATALOG_WRITE_ENABLED!=='1'||this.env.DRIME_CATALOG_COMPACT_ENABLED!=='1'||!this.env.DRIME_READ_INDEX)return {status:'disabled' as const};
+    const bucket=this.env.DRIME_READ_INDEX;
+    return token===null?this.drimeCatalogCompaction.start(bucket):this.drimeCatalogCompaction.step(bucket,token);
+  }
+
   private readonly drimeCatalogStage=new DrimeCatalogStageSessionOwner();
   // Explicit maintenance only. No staging from startup or ordinary reads.
   async stageDrimeCatalog(token:string|null){
@@ -2646,6 +2654,16 @@ export default {
       if(body?.confirm!=='reconcile-catalog-v1'||!Array.isArray(body.keys)||body.keys.length>DRIME_RECOVERY_LIMIT||!body.keys.every(k=>typeof k==='string'&&/^drime:[a-f0-9-]{36}$/.test(k)))return json({error:'invalid_recovery_request'},{status:400,headers});
       try{return json(await googleStore(env).reconcileDrimeCatalog(body.keys as string[]),{headers});}
       catch{return json({error:'drime_catalog_recovery_unavailable'},{status:503,headers});}
+    }
+
+    if(url.pathname==='/api/storage/drime/catalog-compact'&&request.method==='POST'){
+      const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
+      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
+      if(env.DRIME_READ_INDEX_MODE!=='shadow'||env.DRIME_CATALOG_WRITE_ENABLED!=='1'||env.DRIME_CATALOG_COMPACT_ENABLED!=='1')return json({error:'drime_catalog_compact_disabled'},{status:403,headers});
+      const body=await request.json().catch(()=>null) as {confirm?:string;token?:unknown}|null;
+      if(body?.confirm!=='compact-catalog-v1'||!(body.token===null||typeof body.token==='string'&&/^[a-f0-9-]{36}$/.test(body.token)))return json({error:'invalid_compact_request'},{status:400,headers});
+      try{return json(await googleStore(env).compactDrimeCatalog(body.token as string|null),{headers});}
+      catch{return json({error:'drime_catalog_compact_unavailable'},{status:503,headers});}
     }
 
     if(url.pathname==='/api/storage/drime/catalog-stage'&&request.method==='POST'){

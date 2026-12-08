@@ -599,3 +599,58 @@ test('D16 explicit shadow recovery excludes active mutations and reconciles only
  assert.match(worker,/drimeCatalogRecovery\.mutation\(execute\)/);
  assert.match(worker,/drimeCatalogRecovery\.mutation\(\(\)=>withDrimeFolderCatalogMutation/);
 });
+
+test('D16 bounded compaction preserves verified catalog and rejects concurrent writer without SQL',async()=>{
+ const url=code=>'data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(code,{mode:'transform'})).toString('base64');
+ const idx=url(readFileSync('integrations/drime/persistent-read-index.ts','utf8'));
+ const headUrl=url(readFileSync('integrations/drime/persistent-catalog-head.ts','utf8'));
+ const stageUrl=url(readFileSync('integrations/drime/persistent-catalog-stage.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(idx)));
+ const deltaUrl=url(readFileSync('integrations/drime/persistent-catalog-delta.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(idx)).replace("'./persistent-catalog-stage'",JSON.stringify(stageUrl)).replace("'./persistent-catalog-head'",JSON.stringify(headUrl)));
+ const readerUrl=url(readFileSync('integrations/drime/persistent-catalog-reader.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(idx)).replace("'./persistent-catalog-stage'",JSON.stringify(stageUrl)).replace("'./persistent-catalog-head'",JSON.stringify(headUrl)).replace("'./persistent-catalog-delta'",JSON.stringify(deltaUrl)));
+ const {DrimeCatalogCompactionOwner,DRIME_COMPACT_MIN_DEPTH}=await import(url(readFileSync('integrations/drime/persistent-catalog-compaction.ts','utf8').replace("'./persistent-catalog-head'",JSON.stringify(headUrl)).replace("'./persistent-catalog-reader'",JSON.stringify(readerUrl)).replace("'./persistent-catalog-stage'",JSON.stringify(stageUrl))));
+ const {DrimeCatalogHead}=await import(headUrl);
+ const {buildDrimeCatalogStage,stageDrimeCatalogPage,catalogDigest}=await import(stageUrl);
+ const {stageDrimeCatalogDelta}=await import(deltaUrl);
+ const {readDrimePersistentCatalog}=await import(readerUrl);
+ const rev=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const mk=n=>({key:'drime:'+rev(n),storageProvider:'drime',accountId:'drime:primary',accountEmail:'',remoteId:String(n),remoteHash:'file'+n,size:4,mimeType:'image/jpeg',name:'photo.jpg',eventName:'event',folderKey:null,uploadedAt:'2026-12-07'});
+ const entries=new Map();let serial=0,reads=0,writes=0;
+ const bucket={get:async k=>{reads++;const v=entries.get(k);return v?{httpEtag:v.etag,size:Buffer.byteLength(v.body),text:async()=>v.body}:null;},put:async(k,body,o)=>{writes++;const v=entries.get(k);if(o.onlyIf.get('if-match')&&o.onlyIf.get('if-match')!==v?.etag)return null;if(o.onlyIf.get('if-none-match')==='*'&&v)return null;entries.set(k,{body,etag:'"'+(++serial)+'"'});return {};}};
+ const head=new DrimeCatalogHead(bucket);
+ const items=Array.from({length:1000},(_,i)=>mk(i+1));
+ const stage=await buildDrimeCatalogStage(rev(30000),items,[]);
+ for(const page of stage.pages)await stageDrimeCatalogPage(bucket,stage.manifest,page);
+ const raw=JSON.stringify(stage.manifest),base={revision:rev(30000),sha256:await catalogDigest(raw)};
+ await bucket.put('drime-read/v1/catalog-stage/'+base.revision+'/manifest/'+base.sha256,raw,{onlyIf:new Headers({'if-none-match':'*'})});
+ assert.ok(await head.publish(await head.capture(),base));
+ const compact=new DrimeCatalogCompactionOwner();
+ assert.equal((await compact.start(bucket)).status,'not_needed');
+ let pointer=base;
+ for(let n=0;n<DRIME_COMPACT_MIN_DEPTH;n++){
+  const tok=await head.begin();
+  const next=await stageDrimeCatalogDelta(bucket,pointer,rev(30001+n),[{kind:'media',key:items[n].key,record:null}]);
+  assert.ok(await head.finishIncremental(tok,pointer,next));pointer=next;
+ }
+ const first=await readDrimePersistentCatalog(bucket);
+ const interrupted=await compact.start(bucket);assert.equal(interrupted.status,'started');
+ assert.equal((await compact.step(bucket,crypto.randomUUID())).status,'unknown');
+ assert.equal((await compact.step(bucket,interrupted.token)).status,'page');
+ const tok=await head.begin();assert.ok(await head.finishUnchanged(tok,pointer));
+ assert.equal((await compact.step(bucket,interrupted.token)).status,'stale');
+ const started=await compact.start(bucket);assert.equal(started.status,'started');
+ for(let j=0;j<started.pages;j++){const before=writes;assert.equal((await compact.step(bucket,started.token)).status,'page');assert.equal(writes-before,1);}
+ const done=await compact.step(bucket,started.token);assert.equal(done.status,'compacted');
+ assert.equal((await head.read()).pointer.depth,undefined);
+ const second=await readDrimePersistentCatalog(bucket);assert.deepEqual(second.items,first.items);
+ assert.equal(second.items.length,1000-DRIME_COMPACT_MIN_DEPTH);
+ assert.ok(entries.size>stage.pages.length+DRIME_COMPACT_MIN_DEPTH);
+ assert.equal((await compact.start(bucket)).status,'not_needed');
+ // Scale projection and read fixtures, not production measurements.
+ for(const count of [1000,6000,12000,20000]){
+  const projection=await buildDrimeCatalogStage(rev(40000+count),Array.from({length:count},(_,i)=>mk(i+1)),[]);
+  assert.equal(projection.manifest.media,count);assert.equal(projection.pages.length,Math.ceil(count/100));
+  assert.equal(projection.manifest.pages.reduce((n,p)=>n+p.rows,0),count);
+  assert.ok(projection.manifest.pages.every(p=>p.bytes<=256*1024));
+ }
+ const worker=readFileSync('worker/index.ts','utf8');assert.match(worker,/DRIME_CATALOG_COMPACT_ENABLED!=='1'/);
+});
