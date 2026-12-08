@@ -113,7 +113,7 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
 {
  const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  const start=source.indexOf('function thumbnailAttempt(job:Job)');
- const end=source.indexOf('function schedule()',start);
+ const end=source.indexOf('// A verified derivative can probe',start);
  assert.ok(start>=0&&end>start);
  const timers=new Map();let now=100000,id=0;
  const make=new Function('Date','setTimeout','clearTimeout',source.slice(start,end).replace('job:Job','job')+';return thumbnailAttempt;')({now:()=>now},(fn,ms)=>{timers.set(++id,{fn,ms});return id;},key=>timers.delete(key));
@@ -146,3 +146,20 @@ assert.match(queue,/job.networkOnly&&response.status===503/);
 assert.match(queue,/j.networkOnly&&Date.now\(\)<recoveryPauseUntil/);
 assert.match(viewer,/queueOriginal && isActive && loadOriginal && localMode !== 'pending' && localMode !== 'offline' && !offlineMode/);
 console.log('PASS local preview recovery and bounded authenticated Drime fallback contract');
+
+// Exercise the actual selection predicate independently of the browser clock.
+{
+ const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ const start=source.indexOf('function mayProbeCachedDerivative('),end=source.indexOf('function schedule()',start);
+ assert.ok(start>=0&&end>start);
+ const predicate=new Function(source.slice(start,end).replace("job:Pick<Job,'memoryProof'|'attempts'|'priority'|'networkOnly'>):boolean",'job)')+';return mayProbeCachedDerivative;')();
+ const job={memoryProof:{key:'verified',size:4},attempts:0,priority:2,networkOnly:false};
+ assert.equal(predicate(job),true);
+ for(const change of [{memoryProof:null},{attempts:1},{priority:3},{networkOnly:true}])assert.equal(predicate({...job,...change}),false);
+ assert.match(source,/mayProbeCachedDerivative\(j\)&&now>=fastPauseUntil/);
+ assert.match(source,/ordinarySlot\?Math.max\(j.readyAt,due\):Infinity/);
+ assert.match(source,/mayProbeCachedDerivative\(j\)\?Math.max\(j.readyAt,fastPauseUntil\):Infinity/);
+ assert.match(source,/job.readyAt=Math.max\(cooldownUntil,Date.now\(\)\+wait\)/);
+ assert.match(source,/if\(active>=6\|\|!queue.length\)return/);
+ console.log('PASS cached derivative first probe independent of provider cooldown, ordinary pacing retained');
+}

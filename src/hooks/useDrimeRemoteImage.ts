@@ -25,6 +25,13 @@ function thumbnailAttempt(job:Job) {
     job.signal.removeEventListener('abort',abort);
   }};
 }
+// A verified derivative can probe the existing edge cache even during a
+// provider cooldown. The authenticated Worker admits only real misses.
+// Local 429s pause these bounded first probes briefly; originals and retries
+// never bypass provider pacing.
+function mayProbeCachedDerivative(job:Pick<Job,'memoryProof'|'attempts'|'priority'|'networkOnly'>):boolean {
+  return !!job.memoryProof&&!job.networkOnly&&job.attempts===0&&job.priority<3;
+}
 function schedule() {
   if(timer!==undefined){clearTimeout(timer);timer=undefined;}
   for(let i=queue.length-1;i>=0;i--){
@@ -40,12 +47,15 @@ function schedule() {
   const available=queue.filter(j=>j.readyAt<=now).sort((a,b)=>b.priority-a.priority);
   // First attempts of verified sidecars can hit the edge without waiting for
   // the provider queue. The shared server admission still guards all misses.
-  const fast=now>=fastPauseUntil&&now>=cooldownUntil;
-  const isFast=(j:Job)=>!!j.memoryProof&&j.attempts===0&&j.priority<3&&fast;
+  const isFast=(j:Job)=>mayProbeCachedDerivative(j)&&now>=fastPauseUntil;
   const job=available.find(j=>isFast(j)||(active<(interval<=500?3:2)&&now>=due));
   if(!job){
-    if(active>=(interval<=500?3:2))return;
-    const earliest=Math.min(...queue.map(j=>Math.max(j.readyAt,due)),...queue.map(j=>j.deadline));
+    const ordinarySlot=active<(interval<=500?3:2);
+    const earliest=Math.min(...queue.map(j=>Math.min(
+      mayProbeCachedDerivative(j)?Math.max(j.readyAt,fastPauseUntil):Infinity,
+      ordinarySlot?Math.max(j.readyAt,due):Infinity,
+      j.deadline
+    )));
     timer=setTimeout(schedule,delay(earliest-now));return;
   }
   const fastJob=isFast(job);
