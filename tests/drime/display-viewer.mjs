@@ -55,7 +55,8 @@ test('C15 decoded HD is an independent visible layer, clears on identity or slid
  assert.match(v,/\[visibleHd,setVisibleHd\]=useState\(false\)/);
  assert.doesNotMatch(v,/import[^\n]*drime-display-proof/);
  assert.match(v,/onVisibilityChange=\{setVisibleHd\}/);
- assert.match(v,/!displayFailed \|\| remoteAccessDenied \|\| visibleHd \|\| offlineMode/);
+ assert.match(v,/\(!displayFailed&&!recoveringCatalog\) \|\| remoteAccessDenied \|\| visibleHd/);
+  assert.match(v,/!canRequestOriginal \|\| navigator.onLine === false/);
  assert.match(v,/!visibleDisplay && !visibleHd && !originalReady/);
  assert.match(layer,/const imageUrl=sessionUrl\|\|image.url/);
  assert.match(layer,/visible=Boolean\(proof&&imageUrl&&decoded===imageUrl\)/);
@@ -110,5 +111,6 @@ test('Drime neighbor retains decoded HD without a cold HD request; exact proof r
  assert.match(layer,/setRetainedKey\(proofKey\)/);
  assert.match(layer,/useDrimeSessionImage\(proof,!!proof\)/);
  assert.doesNotMatch(layer,/warmKey/);
- assert.match(v,/\(!isDrime \|\| \(localMode!=='offline'&&!remoteAccessDenied\)\)/);
+ assert.match(v,/\(!isDrime \|\| !remoteAccessDenied\)/);
+  assert.match(v,/isActive && canRequestOriginal && scale >= 2\.25/);
 });

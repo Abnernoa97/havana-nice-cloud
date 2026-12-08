@@ -58,7 +58,7 @@ assert(queue.includes('jobRef.current.priority=priority'));
 assert(queue.includes('[identity,src,maxBytes,memoryKey,memorySize,networkOnly,snapshotHint]'),'activation must not revoke an already decoded neighbor URL');
 assert(viewer.includes("!isDrime && isActive && displayFailed ?"),'do not repeat the failed Drime derivative');
 assert(viewer.includes("if (!isDrime || !isActive || (!displayFailed&&!recoveringCatalog) || remoteAccessDenied || visibleHd ||"),'only active failed preview or explicit recovery visit can request original');
-assert(viewer.includes("localMode === 'pending' || localMode === 'offline' || navigator.onLine === false ||"),'no recovery network request without an online authorized viewer');
+assert(viewer.includes('!canRequestOriginal || navigator.onLine === false ||'),'no original request without connectivity or during pending session');
 const grid=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
 assert(grid.includes('if (!isVideo && !isDrime) {'),'Drime grid must never fan out full originals');
 assert(grid.includes('useDrimeRemoteImage(candidateSrc'),'Drime derivatives use one bounded queue');
@@ -303,7 +303,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(queueSource,/job.catalogRetries===1&&job.attempts<6&&job.readyAt<job.deadline/);
  assert.match(queueSource,/httpStatus:j.lastHttpStatus/);
  assert.match(viewerSource,/const remoteAccessDenied=drimeRemote.httpStatus===401\|\|drimeRemote.httpStatus===403/);
- assert.match(viewerSource,/!displayFailed \|\| remoteAccessDenied/);
+ assert.match(viewerSource,/\(!displayFailed&&!recoveringCatalog\) \|\| remoteAccessDenied/);
  assert.match(viewerSource,/const readMessage=readFailure.upstreamStatus/);
  assert.match(viewerSource,/<CloudExplanation message=\{readMessage\}/);
 }
@@ -540,4 +540,13 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const hook=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  assert.match(hook,/if\(proof\)memory.discard\(proof,blob,generation\)/);
  console.log('PASS Drime remote decode recovery: exact discard, verified HD, one retry, no original fanout');
+}
+
+
+// Exercise the actual viewer gate, including Google behavior unchanged.
+{
+ const expression=viewer.match(/const canRequestOriginal=(.*);/)[1];
+ const decide=new Function('localMode','isDrime','navigator','offlineMode','return '+expression);
+ for(const [mode,drime,online,offline,expected] of [['pending',true,true,true,false],['offline',true,true,true,true],['offline',true,false,true,false],['online',true,true,false,true],['offline',false,true,true,false],['online',false,true,false,true],['online',false,true,true,false]])assert.equal(decide(mode,drime,{onLine:online},offline),expected);
+ console.log('PASS original request gate distinguishes catalog recovery from lack of Internet');
 }
