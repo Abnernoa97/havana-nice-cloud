@@ -173,6 +173,7 @@ export default function App() {
   // cache-first thumbnail access while online. Never trust the optimistic
   // saved-catalog state at startup before the server answers.
   const [onlineCatalogVerified, setOnlineCatalogVerified] = useState<Map<string, MediaRecord> | null>(null);
+  const confirmedOnlineCatalogRef=useRef(false);
   const [awaitingOnlineSession, setAwaitingOnlineSession] = useState(false);
   // Read-only, device-local diagnosis of private API access; no secrets or tokens.
   const [offlineConnectionInfo, setOfflineConnectionInfo] = useState('');
@@ -190,7 +191,8 @@ export default function App() {
   useOnlineSessionVerification(auth?.authenticated, onlineCatalogVerified, offlineMode, (status) => {
     privateDataReadVersionRef.current += 1;
     liveCatalogRef.current = null; catalogProofRef.current = null;
-    setOnlineCatalogVerified(null);
+    confirmedOnlineCatalogRef.current=false;
+      setOnlineCatalogVerified(null);
     clearDrimeSessionThumbnails();
     clearThumbnailManifest();
     if (status) setAuth(status);
@@ -880,11 +882,16 @@ export default function App() {
     // device snapshot without authorizing a new online catalog revision.
     // No four-endpoint reconstruction, no mutation of local catalog receipts.
     const restoreOfflineView = async (): Promise<void> => {
+      // A failed refresh is not a session revocation. Preserve the last
+      // authenticated live view and decoded bytes while connectivity remains.
+      // Explicit 401/403 and logout still revoke the proof below.
+      if (!isLatestRead() || (navigator.onLine && confirmedOnlineCatalogRef.current)) return;
       const cached = await loadOfflineCatalog<
         OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
       >().catch(() => null);
-      if (!cached || !hasReadableCatalogShape(cached) || !isLatestRead()) return;
+      if (!cached || !hasReadableCatalogShape(cached) || !isLatestRead() || (navigator.onLine && confirmedOnlineCatalogRef.current)) return;
       catalogProofRef.current = null;
+      confirmedOnlineCatalogRef.current=false;
       setOnlineCatalogVerified(null);
       clearDrimeSessionThumbnails();
       clearThumbnailManifest();
@@ -897,6 +904,7 @@ export default function App() {
     // Pause expensive reads, but do not treat a delayed quota error as proof
     // of unavailability until tomorrow. Keep the local catalogue readable.
     if (Date.now() < cloudQuotaUntilRef.current) {
+      if(isLatestRead())setOfflineConnectionInfo('Catálogo: límite diario de Cloudflare SQL · se conserva la última vista verificada.');
       await restoreOfflineView();
       return null;
     }
@@ -970,8 +978,8 @@ export default function App() {
       // A superseded 304 is not proof for the *current* offline sync.
       // Ignore it for UI AND for the caller that may start media downloads.
       if (!isLatestRead()) return null;
+      confirmedOnlineCatalogRef.current=true;
       setOnlineCatalogVerified(new Map(verifiedLocalCatalog.data.items.map(item => [item.key, item])));
-      clearThumbnailManifest();
       setOfflineConnectionInfo('');
       setOfflineMode(false);
       setGoogleStatus(verifiedLocalCatalog.data.google);
@@ -993,7 +1001,8 @@ export default function App() {
       // A real authorization refusal cannot be reinterpreted as offline
       // consent. Keep private bytes untouched, but revoke their display gate.
       if (isLatestRead()) {
-        setOnlineCatalogVerified(null);
+        confirmedOnlineCatalogRef.current=false;
+      setOnlineCatalogVerified(null);
         clearDrimeSessionThumbnails();
         clearThumbnailManifest();
         liveCatalogRef.current = null; catalogProofRef.current = null;
@@ -1051,6 +1060,7 @@ export default function App() {
       try { window.localStorage.removeItem('hn-cloud-quota-until'); } catch { /* optional */ }
       setOfflineConnectionInfo('');
       setOfflineMode(false);
+      confirmedOnlineCatalogRef.current=true;
       setOnlineCatalogVerified(new Map(data.items.map(item => [item.key, item])));
       clearThumbnailManifest();
       liveCatalogRef.current = { data, etag: responseEtag };
@@ -1693,7 +1703,8 @@ export default function App() {
         }
 
         liveCatalogRef.current = null; catalogProofRef.current = null;
-        setOnlineCatalogVerified(null);
+        confirmedOnlineCatalogRef.current=false;
+      setOnlineCatalogVerified(null);
         clearDrimeSessionThumbnails();
         clearThumbnailManifest();
         setAwaitingOnlineSession(false);
@@ -3660,7 +3671,8 @@ export default function App() {
         const status = await response.json() as AuthStatus;
         if (!status.authenticated) {
           setOfflineConnectionInfo('Sesión no autenticada · recuperación de acceso necesaria');
-          setOnlineCatalogVerified(null);
+          confirmedOnlineCatalogRef.current=false;
+      setOnlineCatalogVerified(null);
           clearDrimeSessionThumbnails();
           clearThumbnailManifest();
           setAuth(status);
@@ -3765,7 +3777,8 @@ export default function App() {
     setOfflineStats(null);
     setOfflineMode(false);
     liveCatalogRef.current = null; catalogProofRef.current = null;
-    setOnlineCatalogVerified(null);
+    confirmedOnlineCatalogRef.current=false;
+      setOnlineCatalogVerified(null);
     clearDrimeSessionThumbnails();
     clearThumbnailManifest();
 
