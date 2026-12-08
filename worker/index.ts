@@ -1237,7 +1237,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     } finally {endReadMutation();}
   }
 
-  async beginDrimeUpload(spec:DrimeUploadSpec,bestGoogleFree:number):Promise<{selected:boolean;journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
+  async beginDrimeUpload(spec:DrimeUploadSpec):Promise<{selected:boolean;journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {selected:false};
     if(!validDrimeSpec(spec))return {selected:false,error:'invalid_drime_upload'};
@@ -1284,6 +1284,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if(!quota?.connected||typeof quota.usedBytes!=='number'||typeof quota.totalBytes!=='number'||typeof quota.availableBytes!=='number'||
       !Number.isSafeInteger(quota.usedBytes)||!Number.isSafeInteger(quota.totalBytes)||quota.usedBytes<0||quota.totalBytes<0||
       quota.availableBytes!==Math.max(0,quota.totalBytes-quota.usedBytes))return {selected:false};
+    // Only NEW provider admission needs comparison with Google accounts.
+    // Resuming a known Drime journal never scans those accounts.
+    const accounts=await this.listStoredGoogleAccounts();
+    const bestGoogleFree=eligibleDriveUploadAccounts(accounts,spec.size)[0]?.freeBytes??-1;
     const claim=await this.ctx.storage.transaction(async tx=>{
       const existing=await tx.get<DrimeUploadJournal>(key);
       if(existing)return {journal:existing,first:false};
@@ -3990,9 +3994,7 @@ export default {
         const nativeRequest=request.headers.get('x-havana-native-drime')==='1';
         const nativePilotAllowsNew=nativeDrimeAllowsNew(env.DRIME_NATIVE_WRITE_ENABLED,env.DRIME_NATIVE_PILOT_MIB,spec.size);
         if(nativeRequest&&!nativePilotAllowsNew&&!await store.getDrimeUpload(spec.id))return json({selected:false},{headers});
-        const accounts=await store.listStoredGoogleAccounts();
-        const best=eligibleDriveUploadAccounts(accounts,spec.size)[0]?.freeBytes??-1;
-        const result=await store.beginDrimeUpload(spec,best);
+        const result=await store.beginDrimeUpload(spec);
         return json(result,{status:result.error?409:200,headers});
       }
       if(path==='/api/drime/upload/display'){
