@@ -160,9 +160,10 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const job={memoryProof:{key:'verified',size:4},attempts:0,priority:2,networkOnly:false};
  assert.equal(predicate(job),true);
  for(const change of [{memoryProof:null},{attempts:1},{priority:3},{networkOnly:true}])assert.equal(predicate({...job,...change}),false);
- assert.match(source,/mayProbeCachedDerivative\(j\)&&now>=fastPauseUntil/);
+ assert.match(source,/const isFast=\(j:Job\)=>mayProbeCachedDerivative\(j\)/);
+ assert.doesNotMatch(source,/fastPauseUntil/);
  assert.match(source,/ordinarySlot\?Math.max\(catalogReadyAt\(j\),due\):Infinity/);
- assert.match(source,/mayProbeCachedDerivative\(j\)\?Math.max\(catalogReadyAt\(j\),fastPauseUntil\):Infinity/);
+ assert.match(source,/mayProbeCachedDerivative\(j\)\?catalogReadyAt\(j\):Infinity/);
  assert.match(source,/job.readyAt=Math.max\(cooldownUntil,Date.now\(\)\+wait\)/);
  assert.match(source,/if\(active>=6\|\|!queue.length\)return/);
  console.log('PASS cached derivative first probe independent of provider cooldown, ordinary pacing retained');
@@ -358,4 +359,24 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.doesNotMatch(unchanged,/clearThumbnailManifest/);
  assert.match(app,/if \(!response.ok\) throw Error\('logout_failed'\);\s*confirmedOnlineCatalogRef.current=false/);
  console.log('PASS transient catalog error preserves live view; explicit denial and logout revoke access');
+}
+
+// A visible gallery tile and viewer share an in-flight immutable derivative.
+{
+ const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ const start=source.indexOf('function inFlightDerivativeKey('),end=source.indexOf('function schedule()',start);
+ assert.ok(start>=0&&end>start);
+ const memory={generation:7},inFlightDerivatives=new Set();
+ const api=new Function('memory','inFlightDerivatives',stripTypeScriptTypes(source.slice(start,end),{mode:'strip'})+';return {key:inFlightDerivativeKey,has:hasInFlightDerivative};')(memory,inFlightDerivatives);
+ const job={priority:0,networkOnly:false,generation:7,memoryProof:{key:'verified',size:4}};
+ inFlightDerivatives.add(api.key(job));
+ assert.equal(api.has({...job,priority:2}),true);
+ for(const change of [{priority:3},{networkOnly:true},{generation:6},{memoryProof:null},{memoryProof:{key:'other',size:4}},{memoryProof:{key:'verified',size:5}}])assert.equal(api.has({...job,...change}),false);
+ assert.match(source,/filter\(j=>!hasInFlightDerivative\(j\)\)/);
+ assert.match(source,/hasInFlightDerivative\(j\)\?j.deadline/);
+ assert.match(source,/inFlightDerivatives.delete\(derivativeKey\)/);
+ const temporary=source.slice(source.indexOf('if([408,500,502,503,504]'),source.indexOf('if(response.status===429)'));
+ assert.ok(temporary.length>0);assert.doesNotMatch(temporary,/cooldownUntil\s*=/);
+ assert.match(temporary,/job.readyAt=Date.now\(\)\+wait/);
+ console.log('PASS Drime in-flight derivative sharing and per-image temporary failure isolation');
 }

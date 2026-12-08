@@ -12,7 +12,8 @@ type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limite
 type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; catalogRetries:number; lastHttpStatus?:number; catalogUnavailable?:boolean; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
 const queue:Job[]=[];
 let active=0, nextStart=0, cooldownUntil=0, recoveryPauseUntil=0, catalogPauseUntil=0;
-let interval=750, successes=0, lastIncrease=0, fastPauseUntil=0;
+let interval=750, successes=0, lastIncrease=0;
+const inFlightDerivatives=new Set<string>();
 let timer:ReturnType<typeof setTimeout>|undefined;
 const delay=(ms:number)=>Math.max(0,ms);
 // One per-attempt timeout for bounded derivatives, never an original.
@@ -31,8 +32,8 @@ function thumbnailAttempt(job:Job) {
 }
 // A verified derivative can probe the existing edge cache even during a
 // provider cooldown. The authenticated Worker admits only real misses.
-// Local 429s pause these bounded first probes briefly; originals and retries
-// never bypass provider pacing.
+// Local 429s defer only the affected job; unrelated verified edge probes
+// must not wait. Originals and retries still obey provider pacing.
 function mayProbeCachedDerivative(job:Pick<Job,'memoryProof'|'attempts'|'priority'|'networkOnly'>):boolean {
   return !!job.memoryProof&&!job.networkOnly&&job.attempts===0&&job.priority<3;
 }
@@ -58,6 +59,16 @@ function catalogRetryAt(job:Job,now:number,pauseUntil:number,generation:number):
 function catalogReadyAt(job:Job):number {
   return isOnlineCatalogDerivative(job)?Math.max(job.readyAt,catalogPauseUntil):job.readyAt;
 }
+// The gallery and viewer may request the very same immutable JPEG. Wait for
+// the existing fetch instead of spending another admission slot. The next
+// schedule drains its verified bytes from session memory before networking.
+function inFlightDerivativeKey(job:Job):string|null {
+  return !job.networkOnly&&job.priority<3&&job.memoryProof&&job.generation===memory.generation
+    ? JSON.stringify([job.generation,job.memoryProof.key,job.memoryProof.size]):null;
+}
+function hasInFlightDerivative(job:Job):boolean {
+  const key=inFlightDerivativeKey(job);return key!==null&&inFlightDerivatives.has(key);
+}
 function schedule() {
   if(timer!==undefined){clearTimeout(timer);timer=undefined;}
   for(let i=queue.length-1;i>=0;i--){
@@ -78,15 +89,15 @@ function schedule() {
   if(active>=6||!queue.length)return;
   const now=Date.now();
   const due=Math.max(nextStart,cooldownUntil);
-  const available=queue.filter(j=>catalogReadyAt(j)<=now).sort((a,b)=>b.priority-a.priority);
+  const available=queue.filter(j=>catalogReadyAt(j)<=now).filter(j=>!hasInFlightDerivative(j)).sort((a,b)=>b.priority-a.priority);
   // First attempts of verified sidecars can hit the edge without waiting for
   // the provider queue. The shared server admission still guards all misses.
-  const isFast=(j:Job)=>mayProbeCachedDerivative(j)&&now>=fastPauseUntil;
+  const isFast=(j:Job)=>mayProbeCachedDerivative(j);
   const job=available.find(j=>isFast(j)||(active<(interval<=500?3:2)&&now>=due));
   if(!job){
     const ordinarySlot=active<(interval<=500?3:2);
-    const earliest=Math.min(...queue.map(j=>Math.min(
-      mayProbeCachedDerivative(j)?Math.max(catalogReadyAt(j),fastPauseUntil):Infinity,
+    const earliest=Math.min(...queue.map(j=>hasInFlightDerivative(j)?j.deadline:Math.min(
+      mayProbeCachedDerivative(j)?catalogReadyAt(j):Infinity,
       ordinarySlot?Math.max(catalogReadyAt(j),due):Infinity,
       j.deadline
     )));
@@ -94,6 +105,8 @@ function schedule() {
   }
   const fastJob=isFast(job);
   queue.splice(queue.indexOf(job),1);
+  const derivativeKey=inFlightDerivativeKey(job);
+  if(derivativeKey!==null)inFlightDerivatives.add(derivativeKey);
   active++;if(!fastJob)nextStart=now+interval;
   const scheduledStart=nextStart;
   const started=performance.now();
@@ -134,10 +147,11 @@ function schedule() {
         if(response.body)await response.body.cancel().catch(()=>{});
         const raw=Number(response.headers.get('retry-after')||15);
         const wait=Math.max(15,Math.min(3600,Number.isFinite(raw)?raw:15))*1000;
-        cooldownUntil=Math.max(cooldownUntil,Date.now()+wait);
+        // An individual upstream failure is not proof of account throttling.
+        // Retry this image only; HTTP 429 still controls account-wide pacing.
         job.lastHttpStatus=response.status;job.catalogUnavailable=false;
         recordParity('drime','drime-body','error',performance.now()-started);
-        job.readyAt=cooldownUntil;job.attempts++;job.catalogRetries++;
+        job.readyAt=Date.now()+wait;job.attempts++;job.catalogRetries++;
         if(job.catalogRetries===1&&job.attempts<6&&job.readyAt<job.deadline&&!job.signal.aborted&&job.generation===memory.generation){
           job.enqueuedAt=performance.now();queue.push(job);
         }else job.finish({url:null,status:'limited',httpStatus:response.status});
@@ -150,7 +164,6 @@ function schedule() {
         // Local admission is also 429; use the actual Retry-After, not repeated full-file fallback.
         const local=response.headers.get('x-hn-drime-admission')==='local';
         recordParity('drime','drime-body',local?'rate-local':'rate-provider',performance.now()-started);
-        if(local)fastPauseUntil=Math.max(fastPauseUntil,Date.now()+1500);
         if(!local){cooldownUntil=Math.max(cooldownUntil,Date.now()+wait);interval=Math.min(1500,Math.max(750,interval*2));successes=0;lastIncrease=cooldownUntil;}
         job.lastHttpStatus=429;job.catalogUnavailable=false;
         job.attempts++;
@@ -186,7 +199,7 @@ function schedule() {
       }else if(job.priority<3){successes++;if(successes>=16&&Date.now()-lastIncrease>=15000){interval=Math.max(500,interval-125);successes=0;lastIncrease=Date.now();}}
       job.finish({url:URL.createObjectURL(blob),status:'ready'});
     }catch{recordParity('drime','drime-body',job.signal.aborted?'aborted':'error',performance.now()-started);job.finish({url:null,status:job.signal.aborted?'idle':'error'});}
-    finally{attempt.dispose();active--;schedule();}
+    finally{attempt.dispose();if(derivativeKey!==null)inFlightDerivatives.delete(derivativeKey);active--;schedule();}
   })();
   schedule();
 }
