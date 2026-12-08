@@ -162,3 +162,21 @@ test('Drime descriptor misses coalesce without sharing across mutation or genera
  assert.deepEqual((await raced.read('drime:2',2,()=>true,async()=>next,()=>false,1003)).record,next);
  genDone({...item,key:'drime:2',remoteId:'2'});assert.equal((await oldGen).unavailable,true);
 });
+
+
+test('HD derivatives share the same bounded server admission cache without aliasing thumbnails',async()=>{
+ const {DrimeThumbnailMemory}=await load('integrations/drime/read-admission.ts');
+ const m=new DrimeThumbnailMemory(1024,4,1000);let calls=0;
+ const record={key:'drime:1',accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'master',size:123,mimeType:'image/jpeg',uploadedAt:'v1',sha256Checksum:'c'.repeat(64),drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:4,sha256:'a'.repeat(64)},drimeDisplayPreview:{remoteId:'3',remoteHash:'hd',size:4,sha256:'b'.repeat(64),width:100,height:100}};
+ const loader=async()=>{calls++;return new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg','content-length':'4'}});};
+ await m.read(record,loader,100);const both=await Promise.all([m.read(record,loader,101,true),m.read(record,loader,101,true)]);
+ assert.equal(calls,2);assert.deepEqual(both.map(r=>r.headers.get('x-hn-drime-memory')),['MISS','COALESCED']);
+ assert.equal((await m.read(record,loader,102,true)).headers.get('x-hn-drime-memory'),'HIT');
+ assert.equal(calls,2);await m.read({...record,uploadedAt:'v2'},loader,103,true);assert.equal(calls,3);
+});
+test('a scoped Drime mutation identifies item-only unavailability',async()=>{
+ const {DrimeReadCatalogMemory}=await load('integrations/drime/read-catalog-memory.ts');
+ const m=new DrimeReadCatalogMemory();const end=m.begin('drime:1');
+ assert.deepEqual(await m.read('drime:1',1,()=>true,()=>{throw Error('unexpected read')},()=>false),{record:null,unavailable:true,scope:'item'});end();
+ const global=m.begin();assert.deepEqual(await m.read('drime:1',1,()=>true,async()=>null,()=>false),{record:null,unavailable:true});global();
+});

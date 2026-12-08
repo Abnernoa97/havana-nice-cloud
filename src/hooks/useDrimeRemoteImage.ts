@@ -51,8 +51,8 @@ function queuedDerivativeBlob(job:Job):Blob|null {
 function isOnlineCatalogDerivative(job:Pick<Job,'src'|'priority'|'networkOnly'>):boolean {
   return !job.networkOnly&&job.priority<3&&/^\/api\/media\/[^/]+\/(thumbnail|preview|display)(?:\?|$)/.test(job.src);
 }
-function catalogRetryAt(job:Job,now:number,pauseUntil:number,generation:number):number|null {
-  const due=Math.max(now+60000,pauseUntil);
+function catalogRetryAt(job:Job,now:number,pauseUntil:number,generation:number,wait=60000):number|null {
+  const due=Math.max(now+wait,pauseUntil);
   return isOnlineCatalogDerivative(job)&&job.catalogRetries<1&&job.attempts<5&&
     !job.signal.aborted&&job.generation===generation&&due<job.deadline?due:null;
 }
@@ -127,10 +127,12 @@ function schedule() {
       if(response.status===503&&response.headers.get('x-hn-drime-recovery-miss')==='1'&&isOnlineCatalogDerivative(job)){
         if(response.body)await response.body.cancel().catch(()=>{});
         const now=Date.now();
-        catalogPauseUntil=Math.max(catalogPauseUntil,now+60000);
+        // Scoped catalog mutation is not an account-wide quota outage.
+        const scoped=response.headers.get('x-hn-drime-catalog-scope')==='item';
+        if(!scoped)catalogPauseUntil=Math.max(catalogPauseUntil,now+60000);
         job.lastHttpStatus=503;job.catalogUnavailable=true;
         recordParity('drime','drime-body','error',performance.now()-started);
-        const retryAt=catalogRetryAt(job,now,catalogPauseUntil,memory.generation);
+        const retryAt=catalogRetryAt(job,now,catalogPauseUntil,memory.generation,scoped?2000:60000);
         if(retryAt!==null){
           job.catalogRetries++;job.attempts++;job.readyAt=retryAt;
           job.enqueuedAt=performance.now();queue.push(job);

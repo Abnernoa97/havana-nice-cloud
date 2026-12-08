@@ -52,12 +52,12 @@ export class DrimeReadCatalogMemory {
   this.quotaUntil=0;
  }
  async read(key:string,generation:number,stable:()=>boolean,load:()=>Promise<MediaRecord|null>,
-   quotaFailure:(error:unknown)=>boolean,now=Date.now()):Promise<{record:MediaRecord|null;unavailable:boolean}>{
+   quotaFailure:(error:unknown)=>boolean,now=Date.now()):Promise<{record:MediaRecord|null;unavailable:boolean;scope?:'item'}>{
   this.sync(generation);
   const stamp=this.epoch;
   const current=()=>!this.mutations&&!this.scopedMutations.has(key)&&stamp===this.epoch&&generation===this.generation&&stable();
   const unavailable={record:null,unavailable:true};
-  if(!current())return unavailable;
+  if(!current())return this.scopedMutations.has(key)&&!this.mutations?{...unavailable,scope:'item'}:unavailable;
   const fallback=()=>{
    if(!current())return unavailable;
    const entry=this.rows.get(key);

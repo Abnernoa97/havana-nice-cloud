@@ -43,17 +43,19 @@ export class DrimeThumbnailMemory {
   private pending=new Map<string,Promise<Entry|{status:number;retry:string|null}>>();
   private bytes=0;
   constructor(private readonly maxBytes=16*1024*1024,private readonly maxEntries=256,private readonly ttl=180000){}
-  private key(record:MediaRecord):string|null {
-    const t=record.drimeThumbnail;
-    if(record.storageProvider!=='drime'||record.accountId!=='drime:primary'||!t||!record.remoteHash||record.trashedAt||
-      !Number.isSafeInteger(t.size)||t.size<=0||t.size>128*1024||!/^[a-f0-9]{64}$/.test(t.sha256))return null;
-    return JSON.stringify([record.key,record.accountId,record.remoteId,record.remoteHash,record.size,record.driveModifiedAt||record.uploadedAt,t.remoteId,t.remoteHash,t.size,t.sha256]);
+  private key(record:MediaRecord,display=false):string|null {
+    const t=display?record.drimeDisplayPreview:record.drimeThumbnail;
+    if(display&&(!record.sha256Checksum||!record.mimeType.startsWith('image/')||!t||t.remoteId===record.remoteId||t.remoteHash===record.remoteHash||t.remoteId===record.drimeThumbnail?.remoteId||t.remoteHash===record.drimeThumbnail?.remoteHash||!record.drimeDisplayPreview||!Number.isInteger(record.drimeDisplayPreview.width)||!Number.isInteger(record.drimeDisplayPreview.height)||record.drimeDisplayPreview.width<1||record.drimeDisplayPreview.height<1||record.drimeDisplayPreview.width>1600||record.drimeDisplayPreview.height>1600))return null;
+    if(record.storageProvider!=='drime'||record.accountId!=='drime:primary'||!t||!record.remoteHash||record.trashedAt||record.driveTrashed||
+      !Number.isSafeInteger(t.size)||t.size<=0||t.size>(display?1024*1024:128*1024)||!/^[a-f0-9]{64}$/.test(t.sha256))return null;
+    return JSON.stringify([record.key,record.accountId,record.remoteId,record.remoteHash,record.size,record.driveModifiedAt||record.uploadedAt,t.remoteId,t.remoteHash,t.size,t.sha256,...(display?['display',record.sha256Checksum,record.drimeDisplayPreview?.width,record.drimeDisplayPreview?.height]:[])]);
   }
   private reply(e:Entry,kind:string):Response{
     return new Response(e.bytes.slice(0),{headers:{'content-type':e.mime,'content-length':String(e.bytes.byteLength),'cache-control':'private, no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox",'x-hn-thumbnail-cache':'DRIME','x-hn-drime-memory':kind}});
   }
-  async read(record:MediaRecord,load:()=>Promise<Response>,now=Date.now()):Promise<Response>{
-    const key=this.key(record);if(!key)return load();
+  async read(record:MediaRecord,load:()=>Promise<Response>,now=Date.now(),display=false):Promise<Response>{
+    const key=this.key(record,display);if(!key)return load();
+    const size=(display?record.drimeDisplayPreview:record.drimeThumbnail)!.size;
     const prior=this.entries.get(key);
     if(prior&&prior.expires>now){this.entries.delete(key);this.entries.set(key,prior);return this.reply(prior,'HIT');}
     if(prior){this.entries.delete(key);this.bytes-=prior.bytes.byteLength;}
@@ -63,12 +65,12 @@ export class DrimeThumbnailMemory {
       if(this.pending.size>=16)return new Response(null,{status:429,headers:{'retry-after':'1','x-hn-drime-admission':'local','cache-control':'private, no-store'}});
       task=(async()=>{
         const r=await load();
-        if(r.status!==200||r.headers.get('content-type')!=='image/jpeg'||Number(r.headers.get('content-length'))!==record.drimeThumbnail!.size){
+        if(r.status!==200||r.headers.get('content-type')!=='image/jpeg'||Number(r.headers.get('content-length'))!==size){
           if(r.body)await r.body.cancel().catch(()=>{});
           return {status:r.status===200?502:r.status,retry:r.headers.get('retry-after'),local:r.headers.get('x-hn-drime-admission'),upstream:r.headers.get('x-hn-drime-upstream-status')};
         }
         const bytes=await r.arrayBuffer();
-        if(bytes.byteLength!==record.drimeThumbnail!.size)return {status:502,retry:null};
+        if(bytes.byteLength!==size)return {status:502,retry:null};
         const e={bytes,mime:'image/jpeg',expires:now+this.ttl};
         this.entries.set(key,e);this.bytes+=bytes.byteLength;
         while(this.bytes>this.maxBytes||this.entries.size>this.maxEntries){

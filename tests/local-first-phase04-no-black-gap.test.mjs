@@ -235,6 +235,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const now=100000;
  const job={src:'/api/media/drime%3Afixture/thumbnail?v=1',priority:0,networkOnly:false,signal:new AbortController().signal,generation:7,catalogRetries:0,attempts:0,deadline:now+180000,readyAt:now};
  assert.equal(fixture.retry(job,now,0,7),now+60000);
+ assert.equal(fixture.retry(job,now,0,7,2000),now+2000);
  assert.equal(fixture.retry(job,now,now+65000,7),now+65000);
  assert.equal(fixture.retry({...job,src:'/api/media/drime%3Afixture/preview?v=1',priority:2},now,0,7),now+60000);
  assert.equal(fixture.retry({...job,src:'/api/media/drime%3Afixture/display',priority:2},now,0,7),now+60000);
@@ -401,4 +402,13 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(source,/if\(isDrime&&previewSrc&&previewSrc===sessionUrl\)/);
  assert.match(source,/else if\(isDrime&&previewSrc&&previewSrc===drimeLocalThumb\)/);
  console.log('PASS Drime exact local preview reuse and failed-session decode recovery');
+}
+
+{
+ const q=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ const worker=readFileSync('worker/index.ts','utf8');
+ assert.match(q,/if\(!scoped\)catalogPauseUntil=Math.max\(catalogPauseUntil,now\+60000\)/);
+ assert.match(q,/catalogRetryAt\(job,now,catalogPauseUntil,memory.generation,scoped\?2000:60000\)/);
+ assert.equal((worker.match(/'x-hn-drime-catalog-scope':'item'/g)||[]).length,3);
+ console.log('PASS item-only catalog retry keeps unrelated thumbnails moving; quota guard unchanged');
 }

@@ -188,12 +188,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
     });
   }
   async readDrimeDisplay(media:MediaRecord):Promise<Response>{
-    const retry=this.drimeReadAdmission.admit('thumbnail');
-    if(retry>0)return json({error:'drime_read_deferred'},{status:429,headers:{'retry-after':String(retry),'cache-control':'private, no-store','x-hn-drime-admission':'local'}});
-    const response=await deliverDrimeDisplay(this.env.DRIME_STORAGE,media);
-    if(response.status===429)this.drimeReadAdmission.cooldown(Number(response.headers.get('retry-after')||60));
-    else if(response.status===200)this.drimeReadAdmission.success();
-    return response;
+    return this.drimeThumbnailMemory.read(media,async()=>{
+      const retry=this.drimeReadAdmission.admit('thumbnail');
+      if(retry>0)return json({error:'drime_read_deferred'},{status:429,headers:{'retry-after':String(retry),'cache-control':'private, no-store','x-hn-drime-admission':'local'}});
+      const response=await deliverDrimeDisplay(this.env.DRIME_STORAGE,media);
+      if(response.status===429)this.drimeReadAdmission.cooldown(Number(response.headers.get('retry-after')||60));
+      else if(response.status===200)this.drimeReadAdmission.success();
+      return response;
+    },Date.now(),true);
   }
   async admitDrimeRead(kind: 'thumbnail'|'media'): Promise<number> { return this.drimeReadAdmission.admit(kind); }
   async noteDrimeReadCooldown(seconds: number): Promise<void> { this.drimeReadAdmission.cooldown(seconds); }
@@ -3765,7 +3767,7 @@ export default {
       const mediaKey=decodeURIComponent(drimeDisplayMatch[1]);
       if(!mediaKey.startsWith('drime:'))return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}});
       const result=await googleStore(env).getDrimeReadableMedia(mediaKey).catch(()=>({record:null,unavailable:true}));
-      if(result.unavailable)return new Response(null,{status:503,headers:{'cache-control':'private, no-store','x-hn-drime-recovery-miss':'1'}});
+      if(result.unavailable)return new Response(null,{status:503,headers:{'cache-control':'private, no-store','x-hn-drime-recovery-miss':'1',...('scope' in result&&result.scope==='item'?{'x-hn-drime-catalog-scope':'item'}:{})}});
       const media=result.record;
       if(!media||media.storageProvider!=='drime'||media.accountId!=='drime:primary'||media.trashedAt||media.driveTrashed||!media.drimeDisplayPreview)return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}});
       return deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeDisplay(media),task=>ctx.waitUntil(task),true);
@@ -3779,7 +3781,7 @@ export default {
       const mediaKey = decodeURIComponent(mediaPreviewMatch[1]);
       if(mediaKey.startsWith('drime:')){
         const result=await googleStore(env).getDrimeReadableMedia(mediaKey).catch(()=>({record:null,unavailable:true}));
-        if(result.unavailable)return new Response(null,{status:503,headers:{'cache-control':'private, no-store','x-hn-drime-recovery-miss':'1'}});
+        if(result.unavailable)return new Response(null,{status:503,headers:{'cache-control':'private, no-store','x-hn-drime-recovery-miss':'1',...('scope' in result&&result.scope==='item'?{'x-hn-drime-catalog-scope':'item'}:{})}});
         const media=result.record;
         if(!media)return json({error:'media_not_found'},{status:404});
         if(!media.mimeType.startsWith('image/'))return new Response(null,{status:415});
@@ -3847,7 +3849,7 @@ export default {
       // Reserved Drime gallery keys bypass the Google edge-cache namespace.
       if (mediaKey.startsWith('drime:')) {
         const result=await googleStore(env).getDrimeReadableMedia(mediaKey).catch(()=>({record:null,unavailable:true}));
-        if(result.unavailable)return new Response(null,{status:503,headers:{'cache-control':'private, no-store','x-hn-drime-recovery-miss':'1'}});
+        if(result.unavailable)return new Response(null,{status:503,headers:{'cache-control':'private, no-store','x-hn-drime-recovery-miss':'1',...('scope' in result&&result.scope==='item'?{'x-hn-drime-catalog-scope':'item'}:{})}});
         const media=result.record;
         if(!media)return json({error:'media_not_found'},{status:404});
         return await deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task));
