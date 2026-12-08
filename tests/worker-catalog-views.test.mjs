@@ -564,7 +564,6 @@ test('reuse already-read complete catalog for upload lookup; identical retries d
  rows.set('media:old',old);rows.set('media:trash',trash);rows.set('remote-media:'+old.accountId+':'+old.remoteId,'old');
  let scans=0,writes=0,registrations=0;
  const store=new Store();
- store.env={DRIME_READ_INDEX_MODE:'off'};
  store.legacyMediaAbsence=new LegacyMediaAbsenceCache();
  store.ctx={storage:{
   get:async k=>rows.get(k),

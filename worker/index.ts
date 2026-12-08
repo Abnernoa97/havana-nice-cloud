@@ -19,17 +19,7 @@ import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
-import { drimeBackfillBudget, validDrimeBackfillCursor, DRIME_BACKFILL_MAX_ROWS } from '../integrations/drime/persistent-backfill-policy';
-import { testDrimeR2Cas, supportsDrimeCasQa } from '../integrations/drime/persistent-catalog-qa';
-import { handleDrimeCatalogPage } from '../integrations/drime/persistent-catalog-http';
-import { DrimeCatalogCertificationOwner } from '../integrations/drime/persistent-catalog-certification';
-import { DrimeIndexCoverageAudit, supportsDrimeIndexAudit, DRIME_AUDIT_PAGE_LIMIT } from '../integrations/drime/persistent-catalog-coverage';
-import { DrimeCatalogCompactionOwner } from '../integrations/drime/persistent-catalog-compaction';
-import { DrimeCatalogRecoveryOwner, DRIME_RECOVERY_LIMIT } from '../integrations/drime/persistent-catalog-recovery';
-import { withDrimeMediaCatalogMutation, withDrimeFolderCatalogMutation } from '../integrations/drime/persistent-catalog-mutation';
-import { DrimeCatalogStageSessionOwner } from '../integrations/drime/persistent-catalog-stage';
 import { DrimeReadCatalogMemory } from '../integrations/drime/read-catalog-memory';
-import { configuredDrimeIndex, seedDrimeCanonicalPage, handleIndexedDrimeRead, withDrimeIndexedMutation, type DrimeIndexEnvironment } from '../integrations/drime/persistent-read-runtime';
 import { DISPLAY_JOURNAL_PREFIX, DRIME_DISPLAY_PILOT, finishDisplay, recoverDisplayReceipt, DisplayRecoveryAdmission, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayRecoveryPort, type DisplayResult } from '../integrations/drime/display-preview';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
@@ -38,7 +28,7 @@ import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from '
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
-import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, isGoogleCatalogWriterIdentity, validMediaProviderIdentity, classifyGoogleRemoteIndex, classifyNewGoogleImportIndex, planGoogleIndexBackfill, type GoogleIndexBackfillCandidate } from './catalog-views';
+import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity, classifyGoogleRemoteIndex, classifyNewGoogleImportIndex, planGoogleIndexBackfill, type GoogleIndexBackfillCandidate } from './catalog-views';
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
@@ -120,7 +110,7 @@ interface LoginState {
   blockedUntil: number;
 }
 
-interface Env extends DrimeIndexEnvironment {
+interface Env {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   APP_ACCESS_PASSWORD?: string;
@@ -321,32 +311,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
     try { return await write(); } finally { end(); }
   }
 
-  private readonly drimeCatalogRecovery=new DrimeCatalogRecoveryOwner();
-  private withDrimeIndexMutation<T>(keys:readonly string[],write:()=>Promise<T>):Promise<T>{
-    const report=()=>console.warn('drime-read-index-reconciliation-required');
-    const read=(key:string)=>this.getMedia(key);
-    const execute=()=>{
-      if(this.env.DRIME_CATALOG_WRITE_ENABLED==='1'&&(this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&keys.some(key=>key.startsWith('drime:'))){
-        if(!this.env.DRIME_READ_INDEX)throw Error('drime_catalog_not_configured');
-        return withDrimeMediaCatalogMutation(this.env.DRIME_READ_INDEX,keys,
-          (canonical,notify)=>withDrimeIndexedMutation(this.env,keys,write,canonical,notify),
-          read,key=>this.getFolder(key),report);
-      }
-      return withDrimeIndexedMutation(this.env,keys,write,read,report);
-    };
-    return (this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&keys.some(key=>key.startsWith('drime:'))?
-      this.drimeCatalogRecovery.mutation(execute):execute();
-  }
-
-  private withSharedFolderCatalogMutation<T>(write:(touch:(key:string)=>void)=>Promise<T>):Promise<T>{
-    if(this.env.DRIME_CATALOG_WRITE_ENABLED==='1'&&(this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')){
-      if(!this.env.DRIME_READ_INDEX)throw Error('drime_catalog_not_configured');
-      const bucket=this.env.DRIME_READ_INDEX;
-      return this.drimeCatalogRecovery.mutation(()=>withDrimeFolderCatalogMutation(bucket,write,key=>this.getFolder(key),()=>console.warn('drime-catalog-folder-reconciliation-required')));
-    }
-    return write(()=>{});
-  }
-
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
   }
@@ -487,52 +451,40 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async registerFolder(record: FolderRecord): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
-      return await this.withSharedFolderCatalogMutation(async touch=>{
       this.driveRunCache.clear();
       await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
       await this.catalogChanged();
-      touch(record.key);
-      });
     } finally { endCatalogMutation(); }
   }
 
   async updateFolder(record: FolderRecord): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
-      return await this.withSharedFolderCatalogMutation(async touch=>{
       this.driveRunCache.clear();
       await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
       await this.catalogChanged();
-      touch(record.key);
-      });
     } finally { endCatalogMutation(); }
   }
 
   async updateFolders(records: FolderRecord[]): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
-      return await this.withSharedFolderCatalogMutation(async touch=>{
       this.driveRunCache.clear();
       if (!records.length) return;
       const writes = projectFolderStorageWrites(records, FOLDER_PREFIX);
       await this.ctx.storage.put(writes);
       await this.catalogChanged();
-      for(const key of Object.keys(writes))touch(key.slice(FOLDER_PREFIX.length));
-      });
     } finally { endCatalogMutation(); }
   }
 
   async deleteFolders(keys: string[]): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
-      return await this.withSharedFolderCatalogMutation(async touch=>{
       this.driveRunCache.clear();
       const storageKeys = projectFolderStorageDeleteKeys(keys, FOLDER_PREFIX);
       if (!storageKeys.length) return;
       await this.ctx.storage.delete(storageKeys);
       await this.catalogChanged();
-      for(const key of storageKeys)touch(key.slice(FOLDER_PREFIX.length));
-      });
     } finally { endCatalogMutation(); }
   }
 
@@ -564,8 +516,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async registerMedia(record: MediaRecord): Promise<void> {
-    if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
-    return await this.withDrimeIndexMutation<void>([record.key],async()=>{
     if (!validMediaProviderIdentity(record)) throw new Error('invalid_media_provider_identity');
     this.driveRunCache.clear();
     const writes = projectMediaRegistrationWrites(
@@ -586,7 +536,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
     this.legacyMediaAbsence.noteIndexedWrite(record.accountId, record.remoteId);
     this.catalogRevisionJournal.record(transition.from, transition.to, { media: [record.key], accounts: [] });
     this.notifyCatalogChanged();
-    });
   }
 
   /** Internal maintenance RPC only. Prepare one bounded complete snapshot;
@@ -759,7 +708,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async registerMediaIdempotent(record: MediaRecord): Promise<MediaRecord> {
-    if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
     if (!validMediaProviderIdentity(record)) throw new Error('invalid_media_provider_identity');
     const existing = await this.getMediaByRemoteId(record.accountId, record.remoteId);
     if (!existing) {
@@ -798,7 +746,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
    * verified provider metadata must wait rather than invent a successful upload.
    */
   async registerFreshNativeGoogleMedia(record: MediaRecord, confirmed: { id?: string; size?: string; trashed?: boolean } | null) {
-    if (!validMediaProviderIdentity(record) || record.accountId.startsWith('drime:')||((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))) return { kind: 'legacy' as const };
+    if (!validMediaProviderIdentity(record) || record.accountId.startsWith('drime:')) return { kind: 'legacy' as const };
     const indexKey = remoteMediaIndexKey(record.accountId, record.remoteId);
     const receiptKey = NATIVE_FRESH_PREFIX + indexKey;
     const transition = await this.ctx.storage.transaction(async tx => {
@@ -840,7 +788,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   /** A late native upload must not recreate a deleted album or disappear from the catalog. */
   async registerNativeMediaRecoverable(record: MediaRecord): Promise<MediaRecord> {
-    if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
     if (record.folderKey && !await this.ctx.storage.get<FolderRecord>(FOLDER_PREFIX + record.folderKey)) {
       const existing = await this.getMediaByRemoteId(record.accountId, record.remoteId);
       if (existing) return existing; // Preserve a prior move, trash or restoration.
@@ -1121,23 +1068,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
       try {
         for (let index = 0; index < repairEntries.length; index += 100) {
-          // During indexed rollout, do not write a stale Drime snapshot over
-          // a newer move/trash. Recheck the actual row while holding its fence.
-          if(this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active'){
-            const batch=repairEntries.slice(index,index+100);
-            for(const [storageKey,record] of batch.filter(([,r])=>r.key.startsWith('drime:'))){
-              await this.withDrimeIndexMutation([record.key],async()=>{
-                await this.ctx.storage.transaction(async tx=>{
-                  const current=await tx.get<MediaRecord>(storageKey);
-                  if(!current||!catalogDrimeIdentity(current)||current.trashedAt||current.driveTrashed||!current.folderKey||current.folderKey.startsWith('gdrive-')||await tx.get(FOLDER_PREFIX+current.folderKey))return;
-                  await tx.put(storageKey,{...current,folderKey:null});
-                });
-              });
-            }
-            const remaining=batch.filter(([,r])=>!r.key.startsWith('drime:'));
-            if(remaining.length)await this.withLegacyMediaMutation(async()=>{await this.ctx.storage.put(Object.fromEntries(remaining));});
-            continue;
-          }
           await this.withLegacyMediaMutation(async () => {
             await this.ctx.storage.put(Object.fromEntries(repairEntries.slice(index, index + 100)));
           });
@@ -1164,7 +1094,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async restoreDrimeMedia(key:string):Promise<MediaRecord|null>{
     const endReadMutation=this.drimeReadCatalog.begin();
     try {
-    return await this.withDrimeIndexMutation<MediaRecord|null>([key],async()=>{
     const item=await this.ctx.storage.transaction(async tx=>{
       const record=await tx.get<MediaRecord>(MEDIA_PREFIX+key);
       if(!record||!catalogDrimeIdentity(record)||record.driveTrashed===true||await tx.get(DRIME_DELETE_PREFIX+key))return null;
@@ -1176,14 +1105,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
     });
     if(item){this.driveRunCache.clear();this.notifyCatalogChanged();}
     return item;
-    });
     } finally {endReadMutation();}
   }
 
   async deleteDrimeMedia(key:string):Promise<{deleted:boolean;error?:string}>{
     const endReadMutation=this.drimeReadCatalog.begin();
     try {
-    return await this.withDrimeIndexMutation<{deleted:boolean;error?:string}>([key],async()=>{
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {deleted:false,error:'drime_permanent_delete_not_ready'};
     const claim=await this.ctx.storage.transaction(async tx=>{
@@ -1257,7 +1184,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if(done){this.driveRunCache.clear();this.notifyCatalogChanged();}
       return done?{deleted:true}:{deleted:false,error:'drime_delete_catalog_pending'};
     }catch{return {deleted:false,error:'drime_delete_unconfirmed'};}
-    });
     } finally {endReadMutation();}
   }
 
@@ -1268,7 +1194,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
     try {
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||this.env.DRIME_DISPLAY_PREVIEW_ENABLED!=='1'||!service?.verifyDisplayReceipt||!/^drime:[a-f0-9-]{36}$/i.test(key))return {status:'rejected'};
-    return await this.withDrimeIndexMutation<DisplayResult>([key],async()=>{
     const result=await finishDisplay(this.ctx.storage,{
       media:MEDIA_PREFIX+key,journal:DISPLAY_JOURNAL_PREFIX+key,deletion:DRIME_DELETE_PREFIX+key,reservation:DRIME_RESERVATION_KEY,revision:CATALOG_REVISION_KEY
     },sourceSha256,buffer,service as DisplayMutationPort,DRIME_DISPLAY_PILOT);
@@ -1278,7 +1203,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
       this.notifyCatalogChanged();
     }
     return {status:result.status};
-    });
     } finally {endReadMutation();}
   }
 
@@ -1295,7 +1219,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const upload=await this.ctx.storage.get<DrimeUploadJournal>(DRIME_UPLOAD_PREFIX+id);
       const confirmed=upload?publicDrimeJournal(upload):null;
       if(confirmed?.stage!=='catalogued'||confirmed.item?.key!==key||confirmed.item.sha256Checksum!==sourceSha256)return {status:'rejected'};
-      return await this.withDrimeIndexMutation<DisplayResult>([key],async()=>{
       const result=await recoverDisplayReceipt(this.ctx.storage,{
         media:MEDIA_PREFIX+key,journal:DISPLAY_JOURNAL_PREFIX+key,deletion:DRIME_DELETE_PREFIX+key,reservation:DRIME_RESERVATION_KEY,revision:CATALOG_REVISION_KEY
       },sourceSha256,service as DisplayRecoveryPort);
@@ -1305,7 +1228,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
         this.notifyCatalogChanged();
       }
       return {status:result.status};
-      });
     });
     } finally {endReadMutation();}
   }
@@ -1352,81 +1274,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
       await this.ctx.storage.put(key,updated);
       return {selected:true,journal:publicDrimeJournal(updated)};
     }catch{return {selected:true,error:'drime_initialization_unconfirmed'};}
-  }
-
-  /** Owner-controlled bounded backfill, OFF unless explicit shadow mode.
-   * Scan canonical rows once in pages, never list an entire library here.
-   * Includes trash and detects malformed Drime keys without touching Google.
-   * Concurrent mutations already reserve R2 fences before canonical writes. */
-  async backfillDrimeReadIndex(cursor:string|null){
-    if(this.env.DRIME_READ_INDEX_MODE!=='shadow'||this.env.DRIME_READ_INDEX_BACKFILL_ENABLED!=='1')return {status:'disabled' as const};
-    if(!validDrimeBackfillCursor(cursor))return {status:'invalid_cursor' as const};
-    const index=configuredDrimeIndex(this.env);
-    if(!index)return {status:'disabled' as const};
-    const rows=await this.ctx.storage.list<MediaRecord>({prefix:MEDIA_PREFIX+'drime:',limit:DRIME_BACKFILL_MAX_ROWS+1,...(cursor===null?{}:{startAfter:cursor})});
-    const page=Array.from(rows.entries()).slice(0,DRIME_BACKFILL_MAX_ROWS);
-    const result=await seedDrimeCanonicalPage(index,page,MEDIA_PREFIX);
-    const nextCursor=result.interrupted?(result.lastCursor??cursor):(rows.size>DRIME_BACKFILL_MAX_ROWS?result.lastCursor:null);
-    return {status:result.interrupted?'interrupted' as const:'ok' as const,processed:result.processed,counts:result.counts,nextCursor};
-  }
-
-  // Recovery is maintenance only, gated to shadow. Never active or startup.
-  async reconcileDrimeCatalog(keys:string[]){
-    if(this.env.DRIME_READ_INDEX_MODE!=='shadow'||this.env.DRIME_CATALOG_RECOVERY_ENABLED!=='1'||!this.env.DRIME_READ_INDEX)return {status:'disabled' as const};
-    return this.drimeCatalogRecovery.recover(this.env.DRIME_READ_INDEX,keys,async key=>{
-      const record=await this.getMedia(key);
-      // A permanent-delete intent must never reauthorize a visible record.
-      if(record&&!record.trashedAt&&!record.driveTrashed&&await this.ctx.storage.get(DRIME_DELETE_PREFIX+key))throw Error('drime_recovery_delete_pending');
-      return record;
-    });
-  }
-
-  private readonly drimeCatalogCertification=new DrimeCatalogCertificationOwner();
-  async certifyDrimeCatalog(token:string|null){
-    const e=this.env,bucket=e.DRIME_READ_INDEX;
-    // Mutually exclusive with all other maintenance routes. Shadow only.
-    if(e.DRIME_READ_INDEX_MODE!=='shadow'||e.DRIME_CATALOG_WRITE_ENABLED!=='1'||e.DRIME_CATALOG_CERTIFY_ENABLED!=='1'||
-       e.DRIME_READ_INDEX_BACKFILL_ENABLED==='1'||e.DRIME_CATALOG_RECOVERY_ENABLED==='1'||e.DRIME_CATALOG_COMPACT_ENABLED==='1'||
-       e.DRIME_CATALOG_AUDIT_ENABLED==='1'||e.DRIME_CATALOG_STAGE_ENABLED==='1'||!bucket||!supportsDrimeIndexAudit(bucket))return {status:'disabled' as const};
-    const ports={
-      revision:()=>this.getCatalogRevision(),generation:()=>this.catalogRevisionJournal.generation,
-      current:async(revision:string,generation:number)=>this.catalogRevisionJournal.isQuiescent(generation)&&await this.getCatalogRevision()===revision&&this.catalogRevisionJournal.isQuiescent(generation),
-      canonicalPage:async(cursor:string|null)=>{
-        const rows=await this.ctx.storage.list<MediaRecord>({prefix:MEDIA_PREFIX,limit:DRIME_AUDIT_PAGE_LIMIT+1,...(cursor===null?{}:{startAfter:cursor})});
-        return {rows:Array.from(rows.entries()).slice(0,DRIME_AUDIT_PAGE_LIMIT),more:rows.size>DRIME_AUDIT_PAGE_LIMIT};
-      },
-      snapshot:()=>this.readCertifiedCatalogSnapshot(),prefix:MEDIA_PREFIX
-    };
-    return token===null?this.drimeCatalogCertification.start(bucket,ports):this.drimeCatalogCertification.step(bucket,token,ports);
-  }
-
-  private readonly drimeIndexCoverage=new DrimeIndexCoverageAudit();
-  async auditDrimeIndexCoverage(token:string|null){
-    const bucket=this.env.DRIME_READ_INDEX;
-    if(this.env.DRIME_READ_INDEX_MODE!=='shadow'||this.env.DRIME_CATALOG_WRITE_ENABLED!=='1'||this.env.DRIME_CATALOG_AUDIT_ENABLED!=='1'||!bucket||!supportsDrimeIndexAudit(bucket))return {status:'disabled' as const};
-    const revision=()=>this.getCatalogRevision();
-    return token===null?this.drimeIndexCoverage.start(bucket,revision):
-      this.drimeIndexCoverage.step(bucket,token,async cursor=>{
-        const rows=await this.ctx.storage.list<MediaRecord>({prefix:MEDIA_PREFIX,limit:DRIME_AUDIT_PAGE_LIMIT+1,...(cursor===null?{}:{startAfter:cursor})});
-        return {rows:Array.from(rows.entries()).slice(0,DRIME_AUDIT_PAGE_LIMIT),more:rows.size>DRIME_AUDIT_PAGE_LIMIT};
-      },revision,MEDIA_PREFIX);
-  }
-
-  private readonly drimeCatalogCompaction=new DrimeCatalogCompactionOwner();
-  async compactDrimeCatalog(token:string|null){
-    if(this.env.DRIME_READ_INDEX_MODE!=='shadow'||this.env.DRIME_CATALOG_WRITE_ENABLED!=='1'||this.env.DRIME_CATALOG_COMPACT_ENABLED!=='1'||!this.env.DRIME_READ_INDEX)return {status:'disabled' as const};
-    const bucket=this.env.DRIME_READ_INDEX;
-    return token===null?this.drimeCatalogCompaction.start(bucket):this.drimeCatalogCompaction.step(bucket,token);
-  }
-
-  private readonly drimeCatalogStage=new DrimeCatalogStageSessionOwner();
-  // Explicit maintenance only. No staging from startup or ordinary reads.
-  async stageDrimeCatalog(token:string|null){
-    if(this.env.DRIME_READ_INDEX_MODE!=='shadow'||this.env.DRIME_CATALOG_STAGE_ENABLED!=='1'||!this.env.DRIME_READ_INDEX)return {status:'disabled' as const};
-    const current=async(revision:string,generation:number)=>
-      this.catalogRevisionJournal.isQuiescent(generation)&&await this.getCatalogRevision()===revision&&this.catalogRevisionJournal.isQuiescent(generation);
-    return token===null?this.drimeCatalogStage.start(()=>this.readCertifiedCatalogSnapshot(),()=>this.catalogRevisionJournal.generation,current):
-      this.drimeCatalogStage.step(this.env.DRIME_READ_INDEX,token,current);
   }
 
   // Private account-level RPC for a bounded transfer audit; no public HTTP route.
@@ -1596,7 +1443,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
         j=next;
       }
       if(j.stage==='catalogued')return {journal:publicDrimeJournal(j)};
-      return await this.withDrimeIndexMutation<{journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>(['drime:'+id],async()=>{
       const commit=await this.ctx.storage.transaction(async tx=>{
         const current=await tx.get<DrimeUploadJournal>(key);
         if(current?.stage==='catalogued')return {kind:'existing' as const,journal:current};
@@ -1629,7 +1475,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
         this.notifyCatalogChanged();
       }
       return {journal:publicDrimeJournal(commit.journal)};
-      });
     }catch{return {error:'drime_upload_reconciliation_required'};}
   }
 
@@ -1687,29 +1532,24 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async updateMedia(record: MediaRecord): Promise<void> {
-    if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
-      return await this.withDrimeIndexMutation<void>([record.key],async()=>{
       this.driveRunCache.clear();
       await this.withLegacyMediaMutation(async () => {
         await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
       });
       await this.catalogChanged();
-      });
     } finally { endCatalogMutation(); }
   }
 
   async deleteMedia(key: string): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
-      return await this.withDrimeIndexMutation<void>([key],async()=>{
       this.driveRunCache.clear();
       const storageKey = `${MEDIA_PREFIX}${key}`;
       const record = await this.ctx.storage.get<MediaRecord>(storageKey);
 
       if (record) {
-        if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
         const keys = projectMediaIndexedDeleteKeys(
           storageKey, remoteMediaIndexKey(record.accountId, record.remoteId),
         );
@@ -1720,7 +1560,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
       await this.ctx.storage.delete(storageKey);
       await this.catalogChanged();
-      });
     } finally { endCatalogMutation(); }
   }
 
@@ -1731,7 +1570,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
   ): Promise<MediaRecord[]> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
-      return await this.withDrimeIndexMutation<MediaRecord[]>(keys,async()=>{
       this.driveRunCache.clear();
       const trashed: MediaRecord[] = [];
 
@@ -1760,14 +1598,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
       if (trashed.length) await this.catalogChanged();
       return trashed;
-      });
     } finally { endCatalogMutation(); }
   }
 
   async moveMedia(keys: string[], folderKey: string | null): Promise<MediaRecord[]> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
-      return await this.withDrimeIndexMutation<MediaRecord[]>(keys,async()=>{
       this.driveRunCache.clear();
       const moved: MediaRecord[] = [];
 
@@ -1796,7 +1632,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
       if (moved.length) await this.catalogChanged();
       return moved;
-      });
     } finally { endCatalogMutation(); }
   }
 
@@ -1809,7 +1644,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
   ): Promise<{ folders: number; media: number; updated: number }> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
-      return await this.withSharedFolderCatalogMutation(async touch=>{
       const now = new Date().toISOString();
       const accountFolderKey = driveAccountFolderKey(account.id);
       const [hiddenFolderIds, autoCutoff] = await Promise.all([
@@ -1834,7 +1668,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
         for (const value of mediaEntries.values()) {
           const record = value as MediaRecord;
           if (record.accountId === account.id && record.remoteId) {
-            if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
             mediaByRemoteId.set(record.remoteId, record);
           }
         }
@@ -1860,7 +1693,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
         }
         existingFoldersByKey.set(accountFolderKey, accountFolder);
         wroteRoot = true;
-        touch(accountFolderKey);
       }
 
       let folderCount = 0;
@@ -1986,7 +1818,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
         // Keep ETag correct for actual per-page catalog changes. A no-op page
         // no longer invalidates the whole gallery on both phones.
         if (wroteRoot || wroteEntries) await this.catalogChanged();
-        for(const key of Object.keys(pendingWrites))if(key.startsWith(FOLDER_PREFIX))touch(key.slice(FOLDER_PREFIX.length));
       } catch (error) {
         // Snapshot may contain unsaved in-memory mutations. Never reuse it.
         this.driveRunCache.clear();
@@ -1997,7 +1828,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
         media: mediaCount,
         updated: updatedCount,
       };
-      });
     } finally { endCatalogMutation(); }
   }
 
@@ -2008,7 +1838,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
   ): Promise<{ removedMedia: number; removedFolders: number }> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
-      return await this.withSharedFolderCatalogMutation(async touch=>{
       // The final reconciliation MUST use current SQL state, never a page cache.
       this.driveRunCache.clear();
       let removedMedia = 0;
@@ -2034,7 +1863,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
           continue;
         }
         if (shouldRemoveStaleDriveMedia(record, accountId, runId)) {
-          if((this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')&&!isGoogleCatalogWriterIdentity(record))throw Error('drime_requires_dedicated_writer');
           await this.ctx.storage.delete(storageKey);
           removedMedia += 1;
         }
@@ -2049,7 +1877,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
         ) {
           await this.ctx.storage.delete(storageKey);
           removedFolders += 1;
-          touch(storageKey.slice(FOLDER_PREFIX.length));
         }
       }
 
@@ -2062,7 +1889,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
       if (removedMedia || removedFolders) await this.catalogChanged();
       return { removedMedia, removedFolders };
-      });
     } finally { endCatalogMutation(); }
   }
 
@@ -2661,12 +2487,6 @@ export default {
       return json({ error: 'authentication_required' }, { status: 401 });
     }
 
-    // Isolated Drime-only catalog. No GoogleAccountStore/catalog SQL on this path.
-    if(url.pathname==='/api/storage/drime/catalog'){
-      const page=await handleDrimeCatalogPage(env,request,url);
-      if(page)return page;
-    }
-
     if(url.pathname==='/api/catalog/events'&&request.method==='GET'){
       if(request.headers.get('origin')!==url.origin||request.headers.get('upgrade')?.toLowerCase()!=='websocket'){
         return new Response(null,{status:403});
@@ -2682,72 +2502,6 @@ export default {
       if(body?.confirm!=='cancel-stale-incomplete')return json({error:'confirmation_required'},{status:400,headers});
       try{return json(await googleStore(env).cleanupStaleDrimeUploads(),{headers});}
       catch{return json({error:'drime_cleanup_unconfirmed'},{status:503,headers});}
-    }
-
-    // Explicit same-origin owner maintenance. Never invoked by app startup.
-    if(url.pathname==='/api/storage/drime/read-index/backfill'&&request.method==='POST'){
-      const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
-      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
-      if(env.DRIME_READ_INDEX_MODE!=='shadow'||env.DRIME_READ_INDEX_BACKFILL_ENABLED!=='1')return json({error:'drime_read_index_backfill_disabled'},{status:403,headers});
-      const body=await request.json().catch(()=>null) as {confirm?:string;cursor?:unknown}|null;
-      if(body?.confirm!=='seed-index-page-v1'||!(body.cursor===undefined||body.cursor===null||typeof body.cursor==='string'&&body.cursor.length<=2048))return json({error:'invalid_index_backfill_request'},{status:400,headers});
-      if(!validDrimeBackfillCursor(body.cursor??null))return json({error:'invalid_index_backfill_request'},{status:400,headers});
-      // Reserve at least 25% of observed account-wide daily quota. Analytics
-      // are delayed; this is a conservative gate, not a guaranteed balance.
-      const now=new Date(),usage=await readCloudflareUsage(env,now);
-      if(!drimeBackfillBudget(usage,now.toISOString().slice(0,10)))return json({error:'drime_backfill_budget_unavailable'},{status:429,headers});
-      try{return json(await googleStore(env).backfillDrimeReadIndex(typeof body.cursor==='string'?body.cursor:null),{headers});}
-      catch{return json({error:'drime_read_index_backfill_unavailable'},{status:503,headers});}
-    }
-
-    if(url.pathname==='/api/storage/drime/catalog-reconcile'&&request.method==='POST'){
-      const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
-      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
-      if(env.DRIME_READ_INDEX_MODE!=='shadow'||env.DRIME_CATALOG_RECOVERY_ENABLED!=='1')return json({error:'drime_catalog_recovery_disabled'},{status:403,headers});
-      const body=await request.json().catch(()=>null) as {confirm?:string;keys?:unknown}|null;
-      if(body?.confirm!=='reconcile-catalog-v1'||!Array.isArray(body.keys)||body.keys.length>DRIME_RECOVERY_LIMIT||!body.keys.every(k=>typeof k==='string'&&/^drime:[a-f0-9-]{36}$/.test(k)))return json({error:'invalid_recovery_request'},{status:400,headers});
-      try{return json(await googleStore(env).reconcileDrimeCatalog(body.keys as string[]),{headers});}
-      catch{return json({error:'drime_catalog_recovery_unavailable'},{status:503,headers});}
-    }
-
-    if(url.pathname==='/api/storage/drime/catalog-certify'&&request.method==='POST'){
-      const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
-      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
-      if(env.DRIME_READ_INDEX_MODE!=='shadow'||env.DRIME_CATALOG_WRITE_ENABLED!=='1'||env.DRIME_CATALOG_CERTIFY_ENABLED!=='1')return json({error:'drime_catalog_certification_disabled'},{status:403,headers});
-      const body=await request.json().catch(()=>null) as {confirm?:string;token?:unknown}|null;
-      if(body?.confirm!=='certify-catalog-v1'||!(body.token===null||typeof body.token==='string'&&/^[a-f0-9-]{36}$/.test(body.token)))return json({error:'invalid_certification_request'},{status:400,headers});
-      try{return json(await googleStore(env).certifyDrimeCatalog(body.token as string|null),{headers});}
-      catch{return json({error:'drime_catalog_certification_unavailable'},{status:503,headers});}
-    }
-
-    if(url.pathname==='/api/storage/drime/catalog-audit'&&request.method==='POST'){
-      const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
-      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
-      if(env.DRIME_READ_INDEX_MODE!=='shadow'||env.DRIME_CATALOG_WRITE_ENABLED!=='1'||env.DRIME_CATALOG_AUDIT_ENABLED!=='1')return json({error:'drime_catalog_audit_disabled'},{status:403,headers});
-      const body=await request.json().catch(()=>null) as {confirm?:string;token?:unknown}|null;
-      if(body?.confirm!=='audit-catalog-v1'||!(body.token===null||typeof body.token==='string'&&/^[a-f0-9-]{36}$/.test(body.token)))return json({error:'invalid_audit_request'},{status:400,headers});
-      try{return json(await googleStore(env).auditDrimeIndexCoverage(body.token as string|null),{headers});}
-      catch{return json({error:'drime_catalog_audit_unavailable'},{status:503,headers});}
-    }
-
-    if(url.pathname==='/api/storage/drime/catalog-compact'&&request.method==='POST'){
-      const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
-      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
-      if(env.DRIME_READ_INDEX_MODE!=='shadow'||env.DRIME_CATALOG_WRITE_ENABLED!=='1'||env.DRIME_CATALOG_COMPACT_ENABLED!=='1')return json({error:'drime_catalog_compact_disabled'},{status:403,headers});
-      const body=await request.json().catch(()=>null) as {confirm?:string;token?:unknown}|null;
-      if(body?.confirm!=='compact-catalog-v1'||!(body.token===null||typeof body.token==='string'&&/^[a-f0-9-]{36}$/.test(body.token)))return json({error:'invalid_compact_request'},{status:400,headers});
-      try{return json(await googleStore(env).compactDrimeCatalog(body.token as string|null),{headers});}
-      catch{return json({error:'drime_catalog_compact_unavailable'},{status:503,headers});}
-    }
-
-    if(url.pathname==='/api/storage/drime/catalog-stage'&&request.method==='POST'){
-      const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
-      if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
-      if(env.DRIME_READ_INDEX_MODE!=='shadow'||env.DRIME_CATALOG_STAGE_ENABLED!=='1')return json({error:'drime_catalog_stage_disabled'},{status:403,headers});
-      const body=await request.json().catch(()=>null) as {confirm?:string;token?:unknown}|null;
-      if(body?.confirm!=='stage-catalog-v1'||!(body.token===null||typeof body.token==='string'&&/^[a-f0-9-]{36}$/.test(body.token)))return json({error:'invalid_stage_request'},{status:400,headers});
-      try{return json(await googleStore(env).stageDrimeCatalog(body.token as string|null),{headers});}
-      catch{return json({error:'drime_catalog_stage_unavailable'},{status:503,headers});}
     }
 
     // Authenticated above. Drime owns the diagnostic response and privacy projection.
@@ -2770,18 +2524,6 @@ export default {
       } catch {
         return json({ connected: false, error: 'provider_unavailable' }, { status: 502, headers });
       }
-    }
-
-    // Explicit authenticated synthetic R2 QA, disabled by default.
-    if(url.pathname==='/api/storage/drime/catalog-qa'&&request.method==='POST'){
-      const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
-      if(request.headers.get('origin')!==url.origin||!request.headers.get('content-type')?.startsWith('application/json'))return json({error:'invalid_origin'},{status:403,headers});
-      if(env.DRIME_R2_CAS_QA_ENABLED!=='1'||env.DRIME_READ_INDEX_MODE==='active'||!env.DRIME_READ_INDEX||!supportsDrimeCasQa(env.DRIME_READ_INDEX))return json({error:'drime_catalog_qa_disabled'},{status:403,headers});
-      const body=await request.json().catch(()=>null) as {confirm?:string}|null;
-      if(body?.confirm!=='test-r2-cas-v1')return json({error:'confirmation_required'},{status:400,headers});
-      const result=await testDrimeR2Cas(env.DRIME_READ_INDEX);
-      console.info('DRIME_D16_R2_CAS_QA',result);
-      return json(result,{status:result.ok?200:503,headers});
     }
 
     // Explicit authenticated synthetic test, never invoked by profile GET.
@@ -3886,17 +3628,6 @@ export default {
       return json({
         items: await googleStore(env).listMedia(),
       });
-    }
-
-    // This gate is server-only and OFF by default. It is reached only after
-    // session authorization; active Drime reads never call the catalog DO.
-    if(env.DRIME_READ_INDEX_MODE==='active'){
-      const indexed=await handleIndexedDrimeRead(env,request,url,{
-        thumbnail:media=>deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task)),
-        display:media=>deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeDisplay(media),task=>ctx.waitUntil(task),true),
-        content:(media,range,attachment)=>admitDrimeDelivery(env,'media',()=>deliverDrimeMedia(env.DRIME_STORAGE,media,range,attachment)),
-      });
-      if(indexed)return indexed;
     }
 
     const mediaContentMatch = url.pathname.match(/^\/api\/media\/([^/]+)\/content$/);
