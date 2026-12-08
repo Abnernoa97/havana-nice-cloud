@@ -773,23 +773,40 @@ function drimeCopyIdentity(item: RetainedDrimePhoto): string | null {
   return JSON.stringify([item.key,item.accountId,item.remoteId,item.remoteHash,item.size,item.mimeType,
     versionFor(item),thumb.remoteId,thumb.remoteHash,thumb.size,thumb.sha256]);
 }
-type RetentionCandidate = {item:RetainedDrimePhoto;blob:Blob;current:()=>boolean;epoch:number};
+type RetentionCandidate = {item:RetainedDrimePhoto;blob:Blob;current:()=>boolean;epoch:number;busyRetries?:number};
 const retentionPending = new Map<string,RetentionCandidate>();
 let retentionTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleDrimeRetention(): void {
+  if (retentionTimer !== undefined || !retentionPending.size) return;
+  retentionTimer = setTimeout(() => {
+    retentionTimer = undefined;
+    const batch = [...retentionPending.values()];
+    retentionPending.clear();
+    // A busy writer is not a failed JPEG. Retry only that case, using the
+    // same bounded queue and bytes; never retry network, quota or invalidation.
+    void retainVerifiedDrimeThumbnails(batch, () => {
+      for (const candidate of batch) {
+        const identity = drimeCopyIdentity(candidate.item);
+        if (!identity || candidate.epoch !== copyEpoch || !candidate.current() ||
+            (candidate.busyRetries ?? 0) >= 2 || retentionPending.has(identity) ||
+            retentionPending.size >= 16) continue;
+        retentionPending.set(identity,{...candidate,busyRetries:(candidate.busyRetries ?? 0)+1});
+      }
+      scheduleDrimeRetention();
+    }).catch(() => {});
+  }, 1500);
+}
 export function offerVerifiedDrimeThumbnail(item:RetainedDrimePhoto,blob:Blob,current:()=>boolean): void {
   const identity = drimeCopyIdentity(item);
   if (!identity || !current() || blob.type !== 'image/jpeg' ||
       blob.size !== item.drimeThumbnail!.size || retentionPending.size >= 16) return;
-  retentionPending.set(identity,{item,blob,current,epoch:copyEpoch});
-  if (retentionTimer === undefined) retentionTimer = setTimeout(() => {
-    retentionTimer = undefined;
-    const batch = [...retentionPending.values()];
-    retentionPending.clear();
-    void retainVerifiedDrimeThumbnails(batch).catch(() => {});
-  }, 1500);
+  if (!retentionPending.has(identity))
+    retentionPending.set(identity,{item,blob,current,epoch:copyEpoch});
+  scheduleDrimeRetention();
 }
-export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCandidate[]): Promise<number> {
-  if (writes || !batch.length) return 0;
+export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCandidate[], onBusy?:()=>void): Promise<number> {
+  if (!batch.length) return 0;
+  if (writes) { onBusy?.(); return 0; }
   const retain = async () => {
     const settings = await offlineSettings();
     if (!settings.enabled) return 0;
@@ -837,7 +854,7 @@ export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCan
   };
   writes++;
   const task = navigator.locks
-    ? navigator.locks.request(writeLock,{ifAvailable:true},lock=>lock?retain():0)
+    ? navigator.locks.request(writeLock,{ifAvailable:true},lock=>{if(lock)return retain();onBusy?.();return 0;})
     : retain();
   writeTail = task.catch(()=>{});
   try { return await task; } finally { writes--; }
