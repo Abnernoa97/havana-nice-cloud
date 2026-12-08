@@ -104,3 +104,7 @@ CI #1112 (47715294440) SUCCESS exacto 17ba1b54c413a9d316e62f0e0436ca3091bb73e3. 
 - `edge-thumbnail.ts`: private derivative identity, integrity verification and edge cache. No public access to private derivative URLs.
 - `delivery.ts`: provider response validation and original/thumbnail/HD delivery.
 - Browser scheduling is owned by `src/hooks/useDrimeRemoteImage.ts`; session derivative bytes by `src/services/drime-thumbnail-memory.ts`; visual layers by `src/features/viewer/ViewerPhotoSurface.tsx` and `DrimeDisplayLayer.tsx`. No separate persistent cache is introduced.
+
+### Continuous source cleanup gate
+
+The existing `scripts/react-import-audit.mjs` follows tracked relative imports from the PWA, primary Worker and private Drime Worker entry points, reporting every Drime module, unresolved imports, orphan candidates and Drime-local dependency cycles. The existing `scripts/src-layout-audit.mjs` includes the Drime adapter in its blank-file and byte-identical-file checks. These read-only CI checks add no production runtime, dependency or service. Dynamic uses outside the static graph and exported public APIs still require explicit review before deletion; provider caches are separate by execution scope, not duplicate persistent systems.

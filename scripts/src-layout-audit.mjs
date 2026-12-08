@@ -12,7 +12,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const src = join(root, 'src');
 // Test jobs generate temporary esbuild .mjs under src/. Audit only real tracked
 // source files, not ephemeral build outputs or preview artifacts.
-const tracked = new Set(execFileSync('git', ['ls-files', '--', 'src'], {
+const tracked = new Set(execFileSync('git', ['ls-files', '--', 'src', 'integrations/drime'], {
   cwd: root, encoding: 'utf8',
 }).split(/\r?\n/).filter(Boolean));
 const permitted = new Set(['app','components','features','hooks','services','styles']);
@@ -48,6 +48,17 @@ function walk(path) {
   }
 }
 walk(src);
+// Private Drime provider modules participate in the same physical audit,
+// while keeping their existing independent folder and deployment entry.
+const providerFiles = [...tracked].filter(path=>path.startsWith('integrations/drime/')).sort();
+for(const path of providerFiles){
+ const absolute=join(root,path);
+ if(!existsSync(absolute))continue;
+ const bytes=statSync(absolute).size;
+ if(!bytes)failures.push('Blank source file: '+path);
+ if(path.split('/').some(part=>suspicious.test(part)))failures.push('Obsolete/ambiguous source name: '+path);
+ files.push({path,bytes});
+}
 for (const path of tracked) if (!existsSync(join(root,path)))
   failures.push('Tracked source file is missing: ' + path);
 
@@ -68,7 +79,7 @@ for (const obsolete of ['src/main.tsx','src/offline.ts','src/catalog-conditional
 const contentHashes = new Map();
 let applicationFiles = 0;
 for (const file of files) {
-  if (!/\.(?:ts|tsx|css)$/.test(file.path)) continue;
+  if (!/\.(?:ts|tsx|css|mjs)$/.test(file.path)) continue;
   applicationFiles++;
   const digest = createHash('sha256').update(readFileSync(join(root,file.path))).digest('hex');
   const existing = contentHashes.get(digest);
@@ -79,7 +90,8 @@ const report = {
   files:files.length, modules:applicationFiles, folders:directories.length,
   blank:files.filter(file=>file.bytes===0).length,
   exactDuplicates:failures.filter(error=>error.startsWith('Byte-identical')).length,
-  rootFiles:files.filter(file=>file.path.slice(4).indexOf('/')===-1).map(file=>file.path),
+  rootFiles:files.filter(file=>file.path.startsWith('src/')&&file.path.slice(4).indexOf('/')===-1).map(file=>file.path),
+  drimeProviderFiles:providerFiles.length,
   failures,
 };
 assert.deepEqual(failures,[], 'HAVANA CLOUD src layout must stay canonical and copy-free');

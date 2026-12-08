@@ -125,6 +125,69 @@ export function auditReactGraph() {
     .filter(path => path !== 'src/vite-env.d.ts' && !reachableRuntime.has(path))
     .sort();
 
+  // Extend the SAME import audit to the private provider and Worker. The
+  // three roots are independent deployment entry points, not extra owners.
+  // Use tracked files only: CI-generated esbuild artifacts are not sources.
+  const tracked = execFileSync('git', ['ls-files', '--', 'src', 'worker', 'integrations'], {
+    cwd: root, encoding: 'utf8',
+  }).split(/\r?\n/).filter(path => /\.(?:ts|tsx|mjs|js)$/.test(path));
+  const trackedModules = new Set(tracked);
+  const drimeModules = tracked.filter(path =>
+    /^integrations\/drime\//.test(path) ||
+    /^src\/features\/drime\//.test(path) ||
+    /^src\/services\/drime-/.test(path) ||
+    path === 'src/hooks/useDrimeRemoteImage.ts' ||
+    path === 'src/features/viewer/DrimeDisplayLayer.tsx').sort();
+  const drimeSet = new Set(drimeModules);
+  const providerEdges = new Map();
+  for (const path of tracked) {
+    const file = join(root,path);
+    const dependencies = new Set();
+    for (const specifier of findImports(readFileSync(file,'utf8'))) {
+      const target = resolveRelative(file,specifier);
+      if (!target) {
+        if (drimeSet.has(path)) failures.push(path + ': unresolved Drime import ' + specifier);
+        continue;
+      }
+      const targetId = normalize(target);
+      if (trackedModules.has(targetId)) dependencies.add(targetId);
+      if (path.startsWith('integrations/drime/') &&
+          /^src\/(?:features|app|components|hooks)\//.test(targetId))
+        failures.push('Drime backend imports PWA implementation: ' + path + ' → ' + targetId);
+    }
+    providerEdges.set(path, dependencies);
+  }
+  const roots = ['src/app/main.tsx', 'worker/index.ts', 'integrations/drime/worker.mjs'];
+  const reachable = new Set();
+  const pending = [...roots];
+  while (pending.length) {
+    const path = pending.pop();
+    if (reachable.has(path) || !trackedModules.has(path)) continue;
+    reachable.add(path);
+    pending.push(...(providerEdges.get(path) || []));
+  }
+  const drimeOrphans = drimeModules.filter(path => !reachable.has(path));
+  for (const path of drimeOrphans) failures.push('Unreferenced Drime module: ' + path);
+  const drimeCycles = [];
+  const drimeVisited = new Set();
+  function visitDrime(path, stack=[]) {
+    const pos=stack.indexOf(path);
+    if(pos>=0){drimeCycles.push(stack.slice(pos).concat(path).join(' → '));return;}
+    if(drimeVisited.has(path))return;
+    for(const target of providerEdges.get(path)||[])
+      if(drimeSet.has(target))visitDrime(target,stack.concat(path));
+    drimeVisited.add(path);
+  }
+  for(const path of drimeModules)visitDrime(path);
+  for(const cycle of drimeCycles)failures.push('Drime dependency cycle: '+cycle);
+  const drimeGraph = {
+    roots, modules: drimeModules.length,
+    reachable: drimeModules.length - drimeOrphans.length,
+    orphans: drimeOrphans, cycles: drimeCycles,
+    edges: Object.fromEntries(drimeModules.map(path =>
+      [path, [...(providerEdges.get(path)||[])].sort()])),
+  };
+
   const bootstrap = readFileSync(join(src, 'app/main.tsx'), 'utf8');
   const app = readFileSync(join(src, 'app/App.tsx'), 'utf8');
   const visualAnalysis = readFileSync(join(src, 'features/ai/visual-analysis.ts'), 'utf8');
@@ -242,6 +305,7 @@ export function auditReactGraph() {
     cssReferences: externalCss,
     runtimeReachableModules: reachableRuntime.size,
     possibleUnreferenced,
+    drimeGraph,
     cycles,
     crossFeature: [...new Set(crossFeature)].sort(),
     constraints,
