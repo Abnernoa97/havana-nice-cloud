@@ -130,7 +130,11 @@ test('server-owned Drime descriptor cache-first: zero SQL hits, expiry, generati
 
 test('Plan 71 cache-first: verified session derivative precedes local lookup and remote queue; no R2 migration UI or binding',()=>{
  const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8'),v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
- assert.match(g,/drimeSessionThumbnailMemory\.get\(\{key:proofKey,size:proofSize\}\)/);
+ assert.match(g,/useDrimeSessionImage\(proof,isDrime\)/);
+ assert.match(v,/useDrimeSessionImage\(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode\)/);
+ const hook=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ assert.match(hook,/const blob=memory.get\(\{key,size\}\)/);
+ assert.match(hook,/return\(\)=>URL.revokeObjectURL\(url\)/);
  assert.match(g,/if \(!canReadLocal \|\| sessionUrl\) return/);
  assert.match(g,/sessionUrl \|\| \(!canReadLocal \? remoteSrc/);
  assert.match(g,/rootMargin:'500px'/);

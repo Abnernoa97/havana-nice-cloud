@@ -50,7 +50,7 @@ assert(viewer.includes("src={previewSrc}"));
 assert(viewer.includes("(prepareLocal && previewSrc?.startsWith('blob:'))"),'only prepared object URLs predecode on inactive neighbor');
 assert(viewer.includes('isActive ? displayUrl : canPrepareDrime ? displayUrl : undefined'),'only verified bounded Drime neighbors may request a derivative');
 assert(viewer.includes('isDrime&&prepareLocal&&verifiedDerivative&&!offlineMode'));
-assert(viewer.includes('drimeSessionThumbnailMemory.get'));
+assert(viewer.includes('useDrimeSessionImage(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode)'));
 assert(viewer.includes('decodedPreview===previewSrc'));
 assert(viewer.includes('(isDrime || !originalReady)'));
 const queue=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
@@ -283,10 +283,10 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const endError=grid.indexOf("if (src?.startsWith('blob:') && src === localUrl)",startError);
  assert.ok(endError>startError);
  const branch=grid.slice(startError,endError);
- const calls=[];const run=new Function('isDrime','proof','sessionThumb','src','sessionUrl','drimeSessionThumbnailMemory','setSessionThumb',branch);
- run(true,a,{blob:first,generation:1},'blob:failed','blob:failed',{discard:(...args)=>calls.push(args)},v=>calls.push(v));
- assert.deepEqual(calls,[[a,first,1],null]);
- run(true,a,{blob:first,generation:1},'blob:other','blob:failed',{discard:()=>assert.fail('wrong source')},()=>assert.fail('wrong source'));
+ const calls=[];const run=new Function('isDrime','proof','sessionThumb','src','sessionUrl','discardSessionThumb',branch);
+ run(true,a,{blob:first,generation:1},'blob:failed','blob:failed',()=>calls.push('discard'));
+ assert.deepEqual(calls,['discard']);
+ run(true,a,{blob:first,generation:1},'blob:other','blob:failed',()=>assert.fail('wrong source'));
  assert.ok(!branch.includes('setUseOriginal'));
  console.log('PASS exact failed session thumbnail discard and existing gallery fallback');
 }
@@ -401,7 +401,8 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const source=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
  assert.match(source,/const drimeLocalThumb=isDrime&&canReadLocal&&localThumbnail\?\.identity===previewIdentity/);
  assert.match(source,/localUrl \|\| drimeLocalThumb \|\| \(localUrl === undefined \? undefined : remotePreview\)/);
- assert.match(source,/drimeSessionThumbnailMemory.discard\(verifiedDerivative,sessionPreview.blob,sessionPreview.generation\)/);
+ assert.match(source,/useDrimeSessionImage\(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode\)/);
+ assert.match(readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8'),/memory.discard\(proof,session.blob,session.generation\)/);
  assert.match(source,/if\(isDrime&&previewSrc&&previewSrc===sessionUrl\)/);
  assert.match(source,/else if\(isDrime&&previewSrc&&previewSrc===drimeLocalThumb\)/);
  console.log('PASS Drime exact local preview reuse and failed-session decode recovery');
@@ -472,4 +473,20 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.equal(make(0,0,0)({...base,inFlight:true}),Infinity);
  assert.equal(make(2,0,0)({...base,priority:3}),Infinity);
  console.log('PASS shared scheduling eligibility, local-only retry fast edge, real cooldown and original guard');
+}
+
+{
+ const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ const start=source.indexOf('export function useDrimeSessionImage('),end=source.indexOf('type Result =',start);
+ assert.ok(start>=0&&end>start);
+ const js=stripTypeScriptTypes(source.slice(start,end).replace('export function','function'),{mode:'strip'});
+ const blob=new Blob(['JPEG'],{type:'image/jpeg'});let entry=null,cleanup,reads=0,discards=0,revokes=0;
+ const memory={generation:7,get(p){reads++;assert.equal(p.key,'id');return blob;},discard(p,b,g){assert.equal(p.key,'id');assert.equal(b,blob);assert.equal(g,7);discards++;}};
+ const get=new Function('useState','useLayoutEffect','memory','URL',js+';return useDrimeSessionImage;')(()=>[entry,v=>entry=v],fn=>{cleanup=fn();},memory,{createObjectURL:()=> 'blob:test',revokeObjectURL:url=>{assert.equal(url,'blob:test');revokes++;}});
+ const proof={key:'id',size:4};
+ get(proof,true);assert.equal(reads,1);const release=cleanup;
+ const session=get(proof,true);assert.equal(session.url,'blob:test');session.discard();assert.equal(discards,1);assert.equal(entry,null);
+ release();assert.equal(revokes,1);
+ get(proof,false);assert.equal(reads,2);assert.equal(entry,null);
+ console.log('PASS shared cache-first object URL ownership and exact discard');
 }

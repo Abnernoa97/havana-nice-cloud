@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
-import { useDrimeRemoteImage, retainDecodedDrimeThumbnail } from '../../hooks/useDrimeRemoteImage';
-import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
+import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail } from '../../hooks/useDrimeRemoteImage';
+import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
@@ -64,24 +64,11 @@ export default function GalleryThumbnail({
     };
   }, [identity]);
   const proof=drimeThumbnailProof(item,authenticatedItem,localMode);
-  const proofKey=proof?.key||'',proofSize=proof?.size||0;
   const hdProof=isDrime&&!isVideo?drimeDisplayProof(item,authenticatedItem,localMode):null;
   const fallbackKey=hdProof?identity+'|'+hdProof.key:'';
   const [hdFallback,setHdFallback]=useState('');
   const useHd=!!fallbackKey&&hdFallback===fallbackKey;
-  const [sessionThumb,setSessionThumb]=useState<{key:string;url:string;blob:Blob;generation:number}|null>(null);
-  // Existing verified session JPEG takes precedence over asynchronous
-  // local receipt reads and the remote queue. No new cache or persistence.
-  useLayoutEffect(()=>{
-    setSessionThumb(null);
-    if(!proofKey||!isDrime)return;
-    const blob=drimeSessionThumbnailMemory.get({key:proofKey,size:proofSize});
-    if(!blob)return;
-    const url=URL.createObjectURL(blob);
-    setSessionThumb({key:proofKey,url,blob,generation:drimeSessionThumbnailMemory.generation});
-    return()=>URL.revokeObjectURL(url);
-  },[proofKey,proofSize,isDrime]);
-  const sessionUrl=proofKey&&sessionThumb?.key===proofKey?sessionThumb.url:undefined;
+  const {session:sessionThumb,url:sessionUrl,discard:discardSessionThumb}=useDrimeSessionImage(proof,isDrime);
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
     item, localMode, authenticatedItem, identity, rejectVideo: true,
   });
@@ -180,8 +167,7 @@ export default function GalleryThumbnail({
       // A JPEG can fail browser decode even with matching MIME and size.
       // Release only these exact bytes, then resume the existing receipt/
       // remote path once. Never switch a Drime grid tile to the original.
-      drimeSessionThumbnailMemory.discard(proof,sessionThumb.blob,sessionThumb.generation);
-      setSessionThumb(null);
+      discardSessionThumb();
       return;
     }
 

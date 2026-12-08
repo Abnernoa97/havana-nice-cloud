@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { recordParity, type ParitySource } from '../services/gallery-parity-metrics';
 import { drimeSessionThumbnailMemory as memory, type DrimeThumbnailProof } from '../services/drime-thumbnail-memory';
 import { offerVerifiedDrimeThumbnail } from '../features/offline/engine';
@@ -6,6 +6,29 @@ import type { MediaRecord } from '../services/media-types';
 
 export function retainDecodedDrimeThumbnail(item:MediaRecord,blob:Blob,generation:number):void{
   offerVerifiedDrimeThumbnail(item,blob,()=>generation===memory.generation);
+}
+
+/** Shared cache-first URL lifecycle for gallery and viewer. The verified
+ * bytes have one memory owner; each mounted surface owns its object URL. */
+export function useDrimeSessionImage(proof:DrimeThumbnailProof|null,enabled:boolean) {
+  const key=proof?.key||'',size=proof?.size||0;
+  const [entry,setEntry]=useState<{key:string;url:string;blob:Blob;generation:number}|null>(null);
+  useLayoutEffect(()=>{
+    setEntry(null);
+    if(!enabled||!key)return;
+    const blob=memory.get({key,size});
+    if(!blob)return;
+    const url=URL.createObjectURL(blob);
+    setEntry({key,url,blob,generation:memory.generation});
+    return()=>URL.revokeObjectURL(url);
+  },[enabled,key,size]);
+  const session=enabled&&key&&entry?.key===key&&entry.generation===memory.generation?entry:null;
+  const discard=()=>{
+    if(!session||!proof)return;
+    memory.discard(proof,session.blob,session.generation);
+    setEntry(null);
+  };
+  return {session,url:session?.url,discard};
 }
 
 type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'; httpStatus?:number; upstreamStatus?:boolean; catalogUnavailable?:boolean};

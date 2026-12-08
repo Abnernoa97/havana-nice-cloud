@@ -1,8 +1,8 @@
-import { MouseEvent as ReactMouseEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { MouseEvent as ReactMouseEvent, lazy, Suspense, useEffect, useRef, useState } from 'react';
 const CloudExplanation=lazy(()=>import('../../components/common/CloudExplanation'));
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
-import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
-import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
+import { useDrimeRemoteImage, useDrimeSessionImage } from '../../hooks/useDrimeRemoteImage';
+import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission, PrepareHistoricalDisplay } from '../../services/media-types';
@@ -57,7 +57,6 @@ export default function ViewerPhotoSurface({
   // saved offline, the existing consent and receipt verification still applies.
   const verifiedDerivative=drimeThumbnailProof(item,authenticatedItem,localMode);
   const derivativeKey=verifiedDerivative?.key||'';
-  const derivativeSize=verifiedDerivative?.size||0;
   const previewIdentity = [
     item.key, item.accountId, item.mimeType,
     item.driveModifiedAt || item.uploadedAt || '1', item.trashedAt || '',
@@ -67,23 +66,7 @@ export default function ViewerPhotoSurface({
     authenticatedItem?.driveModifiedAt || authenticatedItem?.uploadedAt || '1',
     authenticatedItem?.trashedAt || '', derivativeKey,
   ].join('|');
-  // Borrow the gallery's existing verified bytes before the next paint.
-  // No network, persistence, shared object URL or new cache. Each slide owns its URL.
-  const [sessionPreview,setSessionPreview]=useState<{key:string;url:string;blob:Blob;generation:number}|null>(null);
-  useLayoutEffect(()=>{
-    setSessionPreview(null);
-    if(!isDrime||!prepareLocal||offlineMode||!derivativeKey)return;
-    const blob=drimeSessionThumbnailMemory.get({key:derivativeKey,size:derivativeSize});
-    if(!blob)return;
-    const url=URL.createObjectURL(blob);setSessionPreview({key:derivativeKey,url,blob,generation:drimeSessionThumbnailMemory.generation});
-    return()=>URL.revokeObjectURL(url);
-  },[isDrime,prepareLocal,offlineMode,derivativeKey,derivativeSize]);
-  const sessionUrl=prepareLocal&&!offlineMode&&derivativeKey&&sessionPreview?.key===derivativeKey?sessionPreview.url:undefined;
-  const discardSessionPreview = () => {
-    if (!isDrime || !verifiedDerivative || !sessionPreview || sessionPreview.key!==derivativeKey) return;
-    drimeSessionThumbnailMemory.discard(verifiedDerivative,sessionPreview.blob,sessionPreview.generation);
-    setSessionPreview(null);
-  };
+  const {url:sessionUrl,discard:discardSessionPreview}=useDrimeSessionImage(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode);
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
     item, localMode, authenticatedItem, identity: previewIdentity, rejectVideo: false,
   });
