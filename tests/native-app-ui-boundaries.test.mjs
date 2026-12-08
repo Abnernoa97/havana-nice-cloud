@@ -28,8 +28,7 @@ test('native status, diagnostic and offline banners stay display-only', () => {
   assert.equal((app.match(/<NativeVideoDiagnosticDialog\b/g) || []).length, 1);
   assert.equal((app.match(/<OfflineConnectionBanner\b/g) || []).length, 1);
   assert.match(banner, /Confirmación pendiente/);
-  assert.match(app, /<ProfileScreenFrame>\s*\{!showDuplicates && !showTrash && <NativeUploadBanner \/>\}/);
-  assert.doesNotMatch(app.slice(app.indexOf('<main className={`shell cloudBrowser'),app.indexOf('<GalleryToolbar')), /<NativeUploadBanner/);
+  assert.match(app.slice(app.indexOf('<main className={`shell cloudBrowser'),app.indexOf('<GalleryToolbar')), /<NativeUploadBanner \/>/);
   assert.match(banner, /role="progressbar"/);
   assert.match(banner, /aria-label="Cancelar pendientes"/);
   assert.match(banner, /\(status\.cancelable \?\? 0\) > 0/);
