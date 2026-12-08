@@ -1056,3 +1056,31 @@ test('lost multipart registration receipt requires exact object UUID and indepen
  assert.match(recovery,/stage:'verified',remote:found/);
  assert.doesNotMatch(recovery,/\.registerMultipart\(|\.sendPart\(|\.abortMultipart\(/);
 });
+
+
+test('Drime read delivery preserves bounded provider errors without confusing app login or returning private headers',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const d=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/delivery.ts'),{mode:'strip'})).toString('base64'));
+ const record={storageProvider:'drime',accountId:'drime:primary',key:'drime:fixture',remoteId:'9',remoteHash:'abc',size:82,mimeType:'image/jpeg',name:'fixture.jpg'};
+ for(const status of [401,403,404,408,500,502,503,504]){
+  const make=()=>new Response('private upstream body',{status,headers:{'location':'https://example.invalid/private','set-cookie':'secret'}});
+  for(const response of [await d.deliverDrimeMedia({readMedia:async()=>make()},record,null,false),await d.deliverDrimeThumbnail({readThumbnail:async()=>make()},record)]){
+   assert.equal(response.status,[401,403].includes(status)?502:status);
+   assert.equal(response.headers.get('x-hn-drime-upstream-status'),String(status));
+   assert.equal(response.headers.get('location'),null);assert.equal(response.headers.get('set-cookie'),null);
+   assert.doesNotMatch(await response.text(),/private upstream body/);
+  }
+ }
+ const admissionSource=read('integrations/drime/read-admission.ts');
+ const {DrimeThumbnailMemory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(admissionSource,{mode:'strip'})).toString('base64'));
+ const memory=new DrimeThumbnailMemory();
+ const verified={...record,drimeThumbnail:{remoteId:'10',remoteHash:'xyz',size:6,sha256:'a'.repeat(64)}};
+ let calls=0;
+ const load=async()=>{calls++;return new Response(null,{status:502,headers:{'x-hn-drime-upstream-status':'403'}});};
+ const pair=await Promise.all([memory.read(verified,load),memory.read(verified,load)]);
+ assert.equal(calls,1);for(const r of pair){assert.equal(r.status,502);assert.equal(r.headers.get('x-hn-drime-upstream-status'),'403');}
+ assert.match(remote,/provider_http_\(401\|403\|404\|408\|500\|502\|503\|504\)/);
+ const resume=main.slice(main.indexOf('async beginDrimeUpload('),main.indexOf('async inspectDrimeUploads('));
+ assert.ok(resume.indexOf('return {selected:true,journal:publicDrimeJournal(previous)}')<resume.indexOf('this.listStoredGoogleAccounts()'));
+ assert.match(main,/const result=await store.beginDrimeUpload\(spec\)/);
+});
