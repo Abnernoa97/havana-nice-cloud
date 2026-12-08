@@ -489,3 +489,42 @@ test('SQL scan diagnostics contain only numeric counts and fixed operation names
   "console.info('hn-sql-scan', { operation: 'catalog-media-list', entries: mediaEntries.size, folders: folderEntries.size });",
  ]);
 });
+
+
+test('one Drime HD or metadata mutation cannot black out unrelated warm catalog descriptors',async()=>{
+ const {DrimeReadCatalogMemory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/read-catalog-memory.ts'),{mode:'transform'})).toString('base64'));
+ const cache=new DrimeReadCatalogMemory();
+ const a={key:'drime:a',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'a',size:100};
+ const b={...a,key:'drime:b',remoteId:'2',remoteHash:'b'};
+ const c={...a,key:'drime:c',remoteId:'3',remoteHash:'c'};
+ const generation=0,stable=()=>true,now=Date.now();
+ let reads=0;
+ const quota=async()=>{reads++;throw Error('daily quota');};
+ const readKey=(key,load=quota)=>cache.read(key,generation,stable,load,()=>true,now);
+ cache.seed([a,b],generation,cache.stamp,stable,now);
+ const end=cache.begin(a.key);
+ assert.deepEqual(await readKey(a.key),{record:null,unavailable:true});
+ assert.deepEqual(await readKey(b.key),{record:b,unavailable:false});
+ assert.equal(reads,0);
+ const nested=cache.begin(a.key);
+ end();end();
+ assert.deepEqual(await readKey(a.key),{record:null,unavailable:true});
+ assert.deepEqual(await readKey(b.key),{record:b,unavailable:false});
+ nested();
+ assert.deepEqual(await readKey(a.key,async()=>({...a,remoteHash:'new'})),{record:{...a,remoteHash:'new'},unavailable:false});
+ assert.deepEqual(await readKey(b.key),{record:b,unavailable:false});
+ let release,started;
+ const entered=new Promise(resolve=>{started=resolve;});
+ const slow=readKey(c.key,async()=>{started();return new Promise(resolve=>{release=()=>resolve(c);});});
+ await entered;
+ const mutate=cache.begin(c.key);mutate();release();
+ assert.deepEqual(await slow,{record:null,unavailable:true});
+ const global=cache.begin();
+ assert.deepEqual(await readKey(b.key),{record:null,unavailable:true});
+ global();
+ assert.deepEqual(await cache.read(b.key,1,stable,quota,()=>true,now),{record:null,unavailable:true});
+ assert.equal(reads,1);
+ const worker=read('worker/index.ts');
+ assert.match(worker,/this.drimeReadCatalog.begin\(record.key\)/);
+ assert.match(worker,/this.drimeReadCatalog.begin\('drime:'\+id\)/);
+});
