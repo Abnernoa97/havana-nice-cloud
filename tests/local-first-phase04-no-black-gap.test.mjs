@@ -243,7 +243,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(source,/response.status===503&&response.headers.get\('x-hn-drime-recovery-miss'\)==='1'&&isOnlineCatalogDerivative\(job\)/);
  assert.match(source,/catalogPauseUntil=Math.max\(catalogPauseUntil,now\+60000\)/);
  assert.match(source,/job.catalogRetries\+\+;job.attempts\+\+;job.readyAt=retryAt/);
- assert.match(source,/else job.finish\(\{url:null,status:'limited'\}\)/);
+ assert.match(source,/else job.finish\(\{url:null,status:'limited',httpStatus:503,catalogUnavailable:true\}\)/);
  assert.match(source,/j.catalogRetries>0&&j.generation!==memory.generation/);
  assert.match(source,/queue.filter\(j=>catalogReadyAt\(j\)<=now\)/);
  assert.ok(source.indexOf('queuedDerivativeBlob(job)')<source.indexOf('const available=queue.filter'));
@@ -280,4 +280,16 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  run(true,a,{blob:first,generation:1},'blob:other','blob:failed',{discard:()=>assert.fail('wrong source')},()=>assert.fail('wrong source'));
  assert.ok(!branch.includes('setUseOriginal'));
  console.log('PASS exact failed session thumbnail discard and existing gallery fallback');
+}
+
+
+{
+ const queueSource=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ const viewerSource=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ assert.match(queueSource,/\[408,500,502,503,504\].includes\(response.status\)&&isOnlineCatalogDerivative\(job\)/);
+ assert.match(queueSource,/job.catalogRetries===1&&job.attempts<6&&job.readyAt<job.deadline/);
+ assert.match(queueSource,/httpStatus:j.lastHttpStatus/);
+ assert.match(viewerSource,/const remoteAccessDenied=drimeRemote.httpStatus===401\|\|drimeRemote.httpStatus===403/);
+ assert.match(viewerSource,/!displayFailed \|\| remoteAccessDenied/);
+ assert.match(viewerSource,/explainCloudNotice\('HTTP '\+readCode\)/);
 }
