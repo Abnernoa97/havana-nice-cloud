@@ -105,3 +105,34 @@ test('HD create, resume and recovery share one read-only durable snapshot contra
  assert.doesNotMatch(snapshot,/tx\.put|tx\.delete|service\./);
  assert.equal((code.match(/await readDisplayState\(storage,keys\)/g)||[]).length,3);
 });
+
+test('HD pilot protects originals and durable bounded allowance across devices and uncertain writes',async()=>{
+ const budget={key:'pilot-budget',maxBytes:intent.size,minFreeBytes:2000000};
+ const db=store(),{calls,service}=mutation();
+ const execute=(k=keys,svc=service)=>m.finishDisplay(db,k,item.sha256Checksum,buffer(),svc,budget);
+ assert.equal((await execute(keys,{...service,getQuota:async()=>({connected:true,availableBytes:3000000+intent.size-1})})).status,'pending');
+ assert.equal(calls.writes,0);assert.equal(db.data.has('pilot-budget'),false);assert.equal(db.data.has('journal'),false);
+ const second={...item,key:'drime:2',remoteId:'4',remoteHash:'original2'};
+ const keys2={...keys,media:'media2',journal:'journal2',deletion:'deletion2'};
+ db.data.set(keys2.media,second);
+ const shared={...service,getQuota:async()=>({connected:true,availableBytes:4000000}),
+ storeSmall:async(file)=>{calls.writes++;return {...remote,name:file.name};}};
+ const results=await Promise.all([execute(keys,shared),execute(keys2,shared)]);
+ assert.equal(results.filter(x=>x.status==='attached').length,1);assert.equal(calls.writes,1);
+ assert.equal(db.data.get('pilot-budget'),intent.size);assert.equal(db.data.get('reserved'),1000000);
+ assert.equal((await execute(keys,shared)).status,db.data.get('media').drimeDisplayPreview?'already':'pending');
+ assert.equal(calls.writes,1);
+ const lost=store();let writes=0;
+ const lostSvc={...service,getQuota:async()=>({connected:true,availableBytes:4000000}),storeSmall:async()=>{writes++;throw Error('ambiguous');}};
+ assert.equal((await m.finishDisplay(lost,keys,item.sha256Checksum,buffer(),lostSvc,budget)).status,'pending');
+ assert.equal(lost.data.get('pilot-budget'),intent.size);assert.equal(lost.data.get('journal').stage,'creating');
+ await m.finishDisplay(lost,keys,item.sha256Checksum,buffer(),lostSvc,budget);
+ assert.equal(writes,1);assert.equal(lost.data.get('pilot-budget'),intent.size);
+ const corrupt=store();corrupt.data.set('pilot-budget',NaN);
+ assert.equal((await m.finishDisplay(corrupt,keys,item.sha256Checksum,buffer(),shared,budget)).status,'pending');
+ assert.equal(calls.writes,1);
+ assert.equal(m.DRIME_DISPLAY_PILOT.maxBytes,64*1024*1024);
+ assert.equal(m.DRIME_DISPLAY_PILOT.minFreeBytes,2*1024*1024*1024);
+ const worker=readFileSync('worker/index.ts','utf8');
+ assert.match(worker,/service as DisplayMutationPort,DRIME_DISPLAY_PILOT/);
+});

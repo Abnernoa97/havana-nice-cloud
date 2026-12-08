@@ -1,5 +1,5 @@
 import type {PrepareHistoricalDisplay} from '../../services/media-types';
-import {HISTORICAL_DRIME_SOURCE_MAX,verifiedHistoricalDrimeSource} from './historical-source';
+import {HISTORICAL_DRIME_SOURCE_MAX,historicalDrimeSourceCurrent,verifiedHistoricalDrimeSource} from './historical-source';
 import {tryDisplayUpload} from './display-upload';
 
 // No original HTTP request: the viewer already owns a decoded blob URL.
@@ -17,7 +17,7 @@ async function canPrepare():Promise<boolean>{
  return enabled;
 }
 export const prepareHistoricalDisplay:PrepareHistoricalDisplay=async(item,ownedUrl,readLive,stillCurrent,signal)=>{
- const valid=()=>!signal.aborted&&navigator.onLine!==false&&stillCurrent();
+ const valid=()=>!signal.aborted&&navigator.onLine!==false&&stillCurrent()&&historicalDrimeSourceCurrent(item,readLive());
  if(active||!ownedUrl.startsWith('blob:'+location.origin+'/')||!valid()||item.storageProvider!=='drime'||item.accountId!=='drime:primary'||item.drimeDisplayPreview||!item.sha256Checksum||!Number.isSafeInteger(item.size)||item.size<1||item.size>HISTORICAL_DRIME_SOURCE_MAX)return;
  active=true;
  try{

@@ -110,6 +110,16 @@ export function displayDeletionIdentity(record:DisplayCatalogRecord):DisplayIden
 
 // Section 2 — canonical durable storage and recovery admission.
 export const DISPLAY_JOURNAL_PREFIX='drime-display:';
+// A deliberately small first production pilot. This is a monotonic allowance
+// (including pending/ambiguous writes), not an estimate of live HD storage.
+// No automatic reset on deletion or restart, and no reads during gallery use.
+export const DISPLAY_PILOT_BUDGET_KEY='drime-display-pilot-budget:v1';
+export const DISPLAY_PILOT_BUDGET=64*1024*1024;
+export const DISPLAY_ORIGINAL_HEADROOM=2*1024*1024*1024;
+type DisplayBudget={key:string;maxBytes:number;minFreeBytes:number};
+export const DRIME_DISPLAY_PILOT:Readonly<DisplayBudget>=Object.freeze({
+ key:DISPLAY_PILOT_BUDGET_KEY,maxBytes:DISPLAY_PILOT_BUDGET,minFreeBytes:DISPLAY_ORIGINAL_HEADROOM,
+});
 type Tx={get<T>(key:string):Promise<T|undefined>;put<T>(key:string,value:T):Promise<void>};
 export interface DisplayStorage {transaction<T>(fn:(tx:Tx)=>Promise<T>):Promise<T>}
 export interface DisplayMutationPort {
@@ -149,7 +159,7 @@ export type DisplayResult={status:'attached'|'already'|'rejected'|'pending';tran
  * becomes trashed during storage; it may be verified after restore.
  * The caller must retain the permanent-delete guard until cleanup is ready. */
 export async function finishDisplay(
- storage:DisplayStorage,keys:DisplayKeys,sourceSha256:string,buffer:ArrayBuffer,service:DisplayMutationPort,
+ storage:DisplayStorage,keys:DisplayKeys,sourceSha256:string,buffer:ArrayBuffer,service:DisplayMutationPort,budget?:Readonly<DisplayBudget>,
 ):Promise<DisplayResult>{
  const pending:DisplayResult={status:'pending'},rejected:DisplayResult={status:'rejected'};
  if(!HASH.test(sourceSha256)||buffer.byteLength>DISPLAY_LIMIT)return rejected;
@@ -169,6 +179,17 @@ export async function finishDisplay(
     const reserved=await tx.get<number>(keys.reservation)??0;
     const journal=claimDisplay(record,intent,existing,quota.availableBytes!,reserved);
     if(!journal)return null;
+    if(budget){
+     const spent=await tx.get<number>(budget.key)??0;
+     if(!Number.isSafeInteger(spent)||spent<0||
+        !Number.isSafeInteger(budget.maxBytes)||budget.maxBytes<0||
+        !Number.isSafeInteger(budget.minFreeBytes)||budget.minFreeBytes<0||
+        intent.size>budget.maxBytes-spent||
+        quota.availableBytes!-reserved-intent.size<budget.minFreeBytes)return null;
+     // Atomic with claim and shared reservation: concurrent devices cannot
+     // consume the same pilot allowance. An ambiguous receipt keeps its cost.
+     await tx.put(budget.key,spent+intent.size);
+    }
     await tx.put(keys.journal,journal);await tx.put(keys.reservation,reserved+intent.size);
     return {record,journal};
    });

@@ -21,7 +21,7 @@ import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
 import { DrimeReadCatalogMemory } from '../integrations/drime/read-catalog-memory';
 import { configuredDrimeIndex, seedDrimeCanonicalPage, handleIndexedDrimeRead, withDrimeIndexedMutation, type DrimeIndexEnvironment } from '../integrations/drime/persistent-read-runtime';
-import { DISPLAY_JOURNAL_PREFIX, finishDisplay, recoverDisplayReceipt, DisplayRecoveryAdmission, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayRecoveryPort, type DisplayResult } from '../integrations/drime/display-preview';
+import { DISPLAY_JOURNAL_PREFIX, DRIME_DISPLAY_PILOT, finishDisplay, recoverDisplayReceipt, DisplayRecoveryAdmission, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayRecoveryPort, type DisplayResult } from '../integrations/drime/display-preview';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion, hasReadableCatalogShape } from '../src/services/catalog-conditional-version';
@@ -1225,7 +1225,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return await this.withDrimeIndexMutation<DisplayResult>([key],async()=>{
     const result=await finishDisplay(this.ctx.storage,{
       media:MEDIA_PREFIX+key,journal:DISPLAY_JOURNAL_PREFIX+key,deletion:DRIME_DELETE_PREFIX+key,reservation:DRIME_RESERVATION_KEY,revision:CATALOG_REVISION_KEY
-    },sourceSha256,buffer,service as DisplayMutationPort);
+    },sourceSha256,buffer,service as DisplayMutationPort,DRIME_DISPLAY_PILOT);
     if(result.transition){
       this.driveRunCache.clear();
       this.catalogRevisionJournal.record(result.transition.from,result.transition.to,{media:[key],accounts:[]});

@@ -65,3 +65,17 @@ test('C15 decoded HD is an independent visible layer, clears on identity or slid
  assert.match(layer,/return\(\)=>onVisibilityChange\(false\)/);
  assert.match(layer,/\[visible,proof\?\.key,image.url,onVisibilityChange\]/);
 });
+
+test('C14 rechecks the exact historical source identity throughout encoding and before upload',()=>{
+ const photo={...item,key:'drime:00000000-0000-4000-8000-000000000001',size:bytes.length,sha256Checksum:intent.sha256};
+ assert.equal(historical.historicalDrimeSourceCurrent(photo,photo),true);
+ for(const patch of [{remoteId:'9'},{remoteHash:'new'},{size:photo.size+1},{mimeType:'image/png'},{sha256Checksum:undefined},{uploadedAt:'new'},{trashedAt:'now'},{drimeDisplayPreview:{remoteId:'9'}}]){
+  assert.equal(historical.historicalDrimeSourceCurrent(photo,{...photo,...patch}),false);
+ }
+ assert.equal(historical.historicalDrimeSourceCurrent(photo,undefined),false);
+ const bridge=readFileSync('src/features/drime/historical-display.ts','utf8');
+ assert.match(bridge,/const valid=\(\)=>[^\n]+historicalDrimeSourceCurrent\(item,readLive\(\)\)/);
+ assert.match(bridge,/tryDisplayUpload\(file,item.key.slice\('drime:'.length\),item.sha256Checksum,valid\)/);
+ const uploader=readFileSync('src/features/drime/display-upload.ts','utf8');
+ assert.ok(uploader.indexOf('if(!preview||!stillCurrent())return;')<uploader.indexOf("await fetch('/api/drime/upload/display'"));
+});
