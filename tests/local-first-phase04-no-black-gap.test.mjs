@@ -556,3 +556,26 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  for(const [mode,drime,online,offline,expected] of [['pending',true,true,true,false],['offline',true,true,true,true],['offline',true,false,true,false],['online',true,true,false,true],['offline',false,true,true,false],['online',false,true,false,true],['online',false,true,true,false]])assert.equal(decide(mode,drime,{onLine:online},offline),expected);
  console.log('PASS original request gate distinguishes catalog recovery from lack of Internet');
 }
+
+
+// Execute the slow-active-photo effect itself: one bounded independent
+// original request, no original for prepared neighbors or visible previews.
+{
+ const start=viewer.indexOf('  const hasVisiblePixels='),end=viewer.indexOf('  // A neighboring preview',start);
+ assert.ok(start>=0&&end>start);
+ const source=viewer.slice(start,end);
+ const run=new Function('useEffect','window','navigator','isDrime','isActive','canRequestOriginal','remoteAccessDenied','visibleDisplay','visibleHd','originalReady','placeholderSrc','placeholderReady','originalRequestedRef','originalUrl','previewIdentity','recordCloudActivity','setLoadOriginal',source);
+ function fixture(changes={}){
+  const timer=new Map(),events=[],ref={current:false},network={onLine:true};
+  const defaults={isDrime:true,isActive:true,canRequestOriginal:true,remoteAccessDenied:false,visibleDisplay:false,visibleHd:false,originalReady:false,placeholderSrc:undefined,placeholderReady:null,originalUrl:'/api/media/drime%3A1/content?drimeId=1&drimeHash=hash&drimeSize=10'};
+  const v={...defaults,...changes};let cleanup;
+  run(fn=>{cleanup=fn();},{setTimeout:(fn,ms)=>{assert.equal(ms,1800);timer.set(1,fn);return 1;},clearTimeout:id=>timer.delete(id)},network,v.isDrime,v.isActive,v.canRequestOriginal,v.remoteAccessDenied,v.visibleDisplay,v.visibleHd,v.originalReady,v.placeholderSrc,v.placeholderReady,ref,v.originalUrl,'photo',x=>events.push(x),x=>events.push(x));
+  return {timer,events,ref,network,cleanup};
+ }
+ const a=fixture();assert.equal(a.timer.size,1);const fire=a.timer.get(1);fire();fire();
+ assert.deepEqual(a.events,['galleryOriginalOnDemand',true]);
+ const b=fixture();b.cleanup();assert.equal(b.timer.size,0);
+ const c=fixture();c.network.onLine=false;c.timer.get(1)();assert.deepEqual(c.events,[]);
+ for(const changes of [{isDrime:false},{isActive:false},{canRequestOriginal:false},{remoteAccessDenied:true},{visibleDisplay:true},{visibleHd:true},{originalReady:true},{placeholderSrc:'blob:one',placeholderReady:'blob:one'},{originalUrl:'/api/media/legacy/content'}])assert.equal(fixture(changes).timer.size,0);
+ console.log('PASS slow active Drime photo uses one independent original, never a neighbor or already visible image');
+}
