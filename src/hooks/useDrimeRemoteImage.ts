@@ -4,7 +4,7 @@ import { drimeSessionThumbnailMemory as memory, type DrimeThumbnailProof } from 
 import { offerVerifiedDrimeThumbnail } from '../features/offline/engine';
 import type { MediaRecord } from '../services/media-types';
 
-type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'; httpStatus?:number; catalogUnavailable?:boolean};
+type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'; httpStatus?:number; upstreamStatus?:boolean; catalogUnavailable?:boolean};
 type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; catalogRetries:number; lastHttpStatus?:number; catalogUnavailable?:boolean; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
 const queue:Job[]=[];
 let active=0, nextStart=0, cooldownUntil=0, recoveryPauseUntil=0, catalogPauseUntil=0;
@@ -116,6 +116,12 @@ function schedule() {
           job.catalogRetries++;job.attempts++;job.readyAt=retryAt;
           job.enqueuedAt=performance.now();queue.push(job);
         }else job.finish({url:null,status:'limited',httpStatus:503,catalogUnavailable:true});
+        return;
+      }
+      const upstreamCode=response.headers.get('x-hn-drime-upstream-status');
+      if(upstreamCode==='401'||upstreamCode==='403'){
+        if(response.body)await response.body.cancel().catch(()=>{});
+        job.finish({url:null,status:'error',httpStatus:Number(upstreamCode),upstreamStatus:true});
         return;
       }
       // Temporary provider errors must not trigger an original-size fallback.
