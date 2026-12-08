@@ -65,3 +65,53 @@ export async function withDrimeMediaCatalogMutation<T>(
  try{if(!await head.finish(token))report();}catch{report();}
  return result;
 }
+
+/** Confirm touched rows and their ancestors, with no full catalog scan. */
+export async function planDrimeFolderCatalogChanges(keys:readonly string[],readFolder:(key:string)=>Promise<FolderRecord|null>):Promise<Change[]>{
+ const selected=new Set(keys),rows=new Map<string,FolderRecord|null>(),verified=new Set<string>();
+ if(selected.size>DRIME_DELTA_CHANGE_LIMIT)throw Error('drime_catalog_delta_limit');
+ const get=async(key:string)=>{
+  if(rows.has(key))return rows.get(key)!;
+  if(!key||key.length>1024||rows.size>=DRIME_DELTA_CHANGE_LIMIT)throw Error('drime_catalog_delta_limit');
+  const r=await readFolder(key);
+  if(r&&r.key!==key)throw Error('drime_catalog_folder_identity');
+  rows.set(key,r);return r;
+ };
+ for(const key of selected){
+  let next:string|null=key;const chain=new Set<string>();
+  while(next!==null&&!verified.has(next)){
+   if(chain.has(next))throw Error('drime_catalog_folder_cycle');
+   chain.add(next);const r=await get(next);
+   if(!r){if(next!==key)throw Error('drime_catalog_folder_missing');break;}
+   next=r.parentKey;
+  }
+  for(const k of chain)if(rows.get(k))verified.add(k);
+ }
+ return Array.from(rows,([key,record])=>({kind:'folder' as const,key,record}));
+}
+/** Share the media writer's durable head. Only confirmed canonical writes
+ * report keys; a throw leaves the fence held, never restores stale data. */
+export async function withDrimeFolderCatalogMutation<T>(
+ bucket:PrivateIndexBucket,execute:(touch:(key:string)=>void)=>Promise<T>,
+ readFolder:(key:string)=>Promise<FolderRecord|null>,report:()=>void
+):Promise<T>{
+ const head=new DrimeCatalogHead(bucket),previous=await head.read(),token=await head.begin();
+ if(!token)throw Error('drime_catalog_mutation_pending');
+ const touched=new Set<string>();let oversized=false;
+ const result=await execute(key=>{
+  if(touched.size>=DRIME_DELTA_CHANGE_LIMIT&&!touched.has(key)){oversized=true;return;}
+  touched.add(key);
+ });
+ try{
+  if(previous&&!oversized){
+   if(!touched.size){if(await head.finishUnchanged(token,previous.pointer))return result;}
+   else{
+    const changes=await planDrimeFolderCatalogChanges([...touched],readFolder);
+    const next=await stageDrimeCatalogDelta(bucket,previous.pointer,crypto.randomUUID(),changes);
+    if(await head.finishIncremental(token,previous.pointer,next))return result;
+   }
+  }
+ }catch{/* Preserve confirmed canonical success; fail closed on catalog. */}
+ try{if(!await head.finish(token))report();}catch{report();}
+ return result;
+}

@@ -56,6 +56,14 @@ export class DrimeCatalogHead {
      JSON.stringify(normalized(prior.value.previous))!==JSON.stringify(normalized(previous)))return false;
   return this.replace(prior,{schema:1,state:'ready',epoch:crypto.randomUUID(),pointer:normalized(next)});
  }
+ /** A confirmed no-op may restore the exact prior pointer, but not its epoch. */
+ async finishUnchanged(epoch:string,previous:Pointer):Promise<boolean>{
+  if(!validPointer(previous))return false;
+  const prior=await this.load();
+  if(!prior||prior.value.state!=='writing'||prior.value.epoch!==epoch||!prior.value.previous||
+     JSON.stringify(normalized(prior.value.previous))!==JSON.stringify(normalized(previous)))return false;
+  return this.replace(prior,{schema:1,state:'ready',epoch:crypto.randomUUID(),pointer:normalized(previous)});
+ }
  /** A builder captures this epoch BEFORE obtaining its canonical snapshot.
   * Any intervening mutation changes the epoch and makes publication fail. */
  async capture():Promise<string|null>{

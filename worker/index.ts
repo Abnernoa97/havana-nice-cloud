@@ -19,7 +19,7 @@ import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
-import { withDrimeMediaCatalogMutation } from '../integrations/drime/persistent-catalog-mutation';
+import { withDrimeMediaCatalogMutation, withDrimeFolderCatalogMutation } from '../integrations/drime/persistent-catalog-mutation';
 import { DrimeCatalogStageSessionOwner } from '../integrations/drime/persistent-catalog-stage';
 import { DrimeReadCatalogMemory } from '../integrations/drime/read-catalog-memory';
 import { configuredDrimeIndex, seedDrimeCanonicalPage, handleIndexedDrimeRead, withDrimeIndexedMutation, type DrimeIndexEnvironment } from '../integrations/drime/persistent-read-runtime';
@@ -326,6 +326,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return withDrimeIndexedMutation(this.env,keys,write,read,report);
   }
 
+  private withSharedFolderCatalogMutation<T>(write:(touch:(key:string)=>void)=>Promise<T>):Promise<T>{
+    if(this.env.DRIME_CATALOG_WRITE_ENABLED==='1'&&(this.env.DRIME_READ_INDEX_MODE==='shadow'||this.env.DRIME_READ_INDEX_MODE==='active')){
+      if(!this.env.DRIME_READ_INDEX)throw Error('drime_catalog_not_configured');
+      return withDrimeFolderCatalogMutation(this.env.DRIME_READ_INDEX,write,key=>this.getFolder(key),()=>console.warn('drime-catalog-folder-reconciliation-required'));
+    }
+    return write(()=>{});
+  }
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
   }
@@ -466,40 +474,52 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async registerFolder(record: FolderRecord): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
+      return await this.withSharedFolderCatalogMutation(async touch=>{
       this.driveRunCache.clear();
       await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
       await this.catalogChanged();
+      touch(record.key);
+      });
     } finally { endCatalogMutation(); }
   }
 
   async updateFolder(record: FolderRecord): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
+      return await this.withSharedFolderCatalogMutation(async touch=>{
       this.driveRunCache.clear();
       await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
       await this.catalogChanged();
+      touch(record.key);
+      });
     } finally { endCatalogMutation(); }
   }
 
   async updateFolders(records: FolderRecord[]): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
+      return await this.withSharedFolderCatalogMutation(async touch=>{
       this.driveRunCache.clear();
       if (!records.length) return;
       const writes = projectFolderStorageWrites(records, FOLDER_PREFIX);
       await this.ctx.storage.put(writes);
       await this.catalogChanged();
+      for(const key of Object.keys(writes))touch(key.slice(FOLDER_PREFIX.length));
+      });
     } finally { endCatalogMutation(); }
   }
 
   async deleteFolders(keys: string[]): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
+      return await this.withSharedFolderCatalogMutation(async touch=>{
       this.driveRunCache.clear();
       const storageKeys = projectFolderStorageDeleteKeys(keys, FOLDER_PREFIX);
       if (!storageKeys.length) return;
       await this.ctx.storage.delete(storageKeys);
       await this.catalogChanged();
+      for(const key of storageKeys)touch(key.slice(FOLDER_PREFIX.length));
+      });
     } finally { endCatalogMutation(); }
   }
 
@@ -1722,6 +1742,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   ): Promise<{ folders: number; media: number; updated: number }> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
+      return await this.withSharedFolderCatalogMutation(async touch=>{
       const now = new Date().toISOString();
       const accountFolderKey = driveAccountFolderKey(account.id);
       const [hiddenFolderIds, autoCutoff] = await Promise.all([
@@ -1771,6 +1792,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         }
         existingFoldersByKey.set(accountFolderKey, accountFolder);
         wroteRoot = true;
+        touch(accountFolderKey);
       }
 
       let folderCount = 0;
@@ -1896,6 +1918,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         // Keep ETag correct for actual per-page catalog changes. A no-op page
         // no longer invalidates the whole gallery on both phones.
         if (wroteRoot || wroteEntries) await this.catalogChanged();
+        for(const key of Object.keys(pendingWrites))if(key.startsWith(FOLDER_PREFIX))touch(key.slice(FOLDER_PREFIX.length));
       } catch (error) {
         // Snapshot may contain unsaved in-memory mutations. Never reuse it.
         this.driveRunCache.clear();
@@ -1906,6 +1929,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         media: mediaCount,
         updated: updatedCount,
       };
+      });
     } finally { endCatalogMutation(); }
   }
 
@@ -1916,6 +1940,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   ): Promise<{ removedMedia: number; removedFolders: number }> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
+      return await this.withSharedFolderCatalogMutation(async touch=>{
       // The final reconciliation MUST use current SQL state, never a page cache.
       this.driveRunCache.clear();
       let removedMedia = 0;
@@ -1955,6 +1980,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         ) {
           await this.ctx.storage.delete(storageKey);
           removedFolders += 1;
+          touch(storageKey.slice(FOLDER_PREFIX.length));
         }
       }
 
@@ -1967,6 +1993,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
       if (removedMedia || removedFolders) await this.catalogChanged();
       return { removedMedia, removedFolders };
+      });
     } finally { endCatalogMutation(); }
   }
 

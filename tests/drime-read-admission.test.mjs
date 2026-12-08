@@ -523,3 +523,41 @@ test('D16 media mutation projects confirmed rows once, includes ancestor chain a
  const worker=readFileSync('worker/index.ts','utf8');assert.match(worker,/DRIME_CATALOG_WRITE_ENABLED==='1'/);
  assert.match(worker,/\(canonical,notify\)=>withDrimeIndexedMutation\(this.env,keys,write,canonical,notify\)/);
 });
+
+test('D16 shared folders are fenced by the same head and only confirmed changes are projected',async()=>{
+ const url=code=>'data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(code,{mode:'transform'})).toString('base64');
+ const idx=url(readFileSync('integrations/drime/persistent-read-index.ts','utf8'));
+ const headUrl=url(readFileSync('integrations/drime/persistent-catalog-head.ts','utf8'));
+ const stageUrl=url(readFileSync('integrations/drime/persistent-catalog-stage.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(idx)));
+ const deltaUrl=url(readFileSync('integrations/drime/persistent-catalog-delta.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(idx)).replace("'./persistent-catalog-stage'",JSON.stringify(stageUrl)).replace("'./persistent-catalog-head'",JSON.stringify(headUrl)));
+ const code=readFileSync('integrations/drime/persistent-catalog-mutation.ts','utf8').replace("'./persistent-catalog-head'",JSON.stringify(headUrl)).replace("'./persistent-catalog-delta'",JSON.stringify(deltaUrl));
+ const {planDrimeFolderCatalogChanges,withDrimeFolderCatalogMutation}=await import(url(code));
+ const {DrimeCatalogHead}=await import(headUrl);
+ const {readDrimeCatalogDeltaChain}=await import(deltaUrl);
+ const root={key:'root',name:'Root',parentKey:null,createdAt:'2026-12-07'},child={...root,key:'child',name:'Child',parentKey:'root'};
+ const rows=new Map([['root',root],['child',child]]);let reads=0;
+ const read=async key=>{reads++;return rows.get(key)??null;};
+ assert.equal((await planDrimeFolderCatalogChanges(['child','root'],read)).length,2);assert.equal(reads,2);
+ rows.set('root',{...root,parentKey:'child'});
+ await assert.rejects(()=>planDrimeFolderCatalogChanges(['child'],read),/cycle/);rows.set('root',root);
+ const objects=new Map();let serial=0,reports=0;
+ const bucket={get:async k=>{const v=objects.get(k);return v?{httpEtag:v.etag,size:Buffer.byteLength(v.body),text:async()=>v.body}:null;},put:async(k,body,o)=>{const v=objects.get(k);if(o.onlyIf.get('if-match')&&o.onlyIf.get('if-match')!==v?.etag)return null;if(o.onlyIf.get('if-none-match')==='*'&&v)return null;objects.set(k,{body,etag:'"'+(++serial)+'"'});return {};}};
+ const head=new DrimeCatalogHead(bucket),base={revision:'00000000-0000-4000-8000-000000000100',sha256:'a'.repeat(64)};
+ assert.ok(await head.publish(await head.capture(),base));
+ const run=fn=>withDrimeFolderCatalogMutation(bucket,fn,read,()=>reports++);
+ const first=await head.read();reads=0;
+ assert.equal(await run(async()=>{assert.equal(await head.read(),null);return 0;}),0);
+ assert.equal(reads,0);assert.deepEqual((await head.read()).pointer,base);assert.equal(await head.stillCurrent(first.epoch),false);
+ await run(async touch=>{assert.equal(await head.begin(),null);rows.set('child',{...child,name:'Renamed'});touch('child');touch('child');});
+ const next=(await head.read()).pointer;assert.equal(next.depth,1);assert.equal(reads,2);
+ const chain=await readDrimeCatalogDeltaChain(bucket,next);assert.equal(chain.deltas[0].changes.find(c=>c.key==='child').record.name,'Renamed');
+ await run(async touch=>{rows.delete('child');touch('child');});
+ assert.equal((await readDrimeCatalogDeltaChain(bucket,(await head.read()).pointer)).deltas[1].changes[0].record,null);
+ await assert.rejects(()=>run(async()=>{throw Error('uncertain folder write');}),/uncertain/);
+ assert.equal(await head.read(),null);assert.equal(await head.capture(),null);assert.equal(reports,0);
+ const w=readFileSync('worker/index.ts','utf8');
+ for(const name of ['registerFolder','updateFolder','updateFolders','deleteFolders','syncDriveBatch','finishDriveSync']){
+  const at=w.indexOf('  async '+name+'('),end=w.indexOf('\n  async ',at+1),method=w.slice(at,end<0?undefined:end);
+  assert.match(method,/withSharedFolderCatalogMutation\(async touch=>/);assert.match(method,/touch\(/);
+ }
+});
