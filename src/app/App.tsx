@@ -40,7 +40,6 @@ import MoveMediaSheet from '../features/gallery/MoveMediaSheet';
 import FolderActionSheet from '../features/gallery/FolderActionSheet';
 import CloudBottomDock from '../components/navigation/CloudBottomDock';
 import CloudStatus from '../components/common/CloudStatus';
-import { explainCloudNotice } from '../services/cloudNoticeExplanation';
 import GalleryPlusMenu from '../features/gallery/GalleryPlusMenu';
 import CreateFolderSheet from '../features/gallery/CreateFolderSheet';
 import DeleteMediaSheet from '../features/gallery/DeleteMediaSheet';
@@ -70,6 +69,7 @@ import { describeTrashFailure } from '../features/trash/describeTrashFailure';
 import { runQueuedMediaTrashWrites, runTrashRestoreWrites, runConfirmedTrashDeleteWrites } from '../features/trash/runTrashMutations';
 import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
 // Load the complete profile only when opened, not in the gallery entry bundle.
+const CloudExplanation=lazy(()=>import('../components/common/CloudExplanation'));
 const ProfileOverview = lazy(() => import('./ProfileOverview'));
 const PublicInfoPage = lazy(() => import('../features/public/PublicInfoPage'));
 const NativeVideoDiagnosticDialog=lazy(()=>import('../features/media/NativeVideoDiagnosticDialog'));
@@ -4064,7 +4064,7 @@ export default function App() {
       {uploadMessage && (
         <div className={`floatingStatus ${uploadMessage.includes('subido') ? 'success' : ''}`}>
           {uploadMessage}
-          {explainCloudNotice(uploadMessage)&&<small style={{display:'block',marginTop:6}}>{explainCloudNotice(uploadMessage)}</small>}
+          <Suspense fallback={null}><CloudExplanation message={uploadMessage}/></Suspense>
         </div>
       )}
 
