@@ -76,21 +76,22 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
 // Execute the actual gallery effect, not a separate timeout implementation.
 {
  const source=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
- const start=source.indexOf('    if (!canReadLocal) return;');
- const end=source.indexOf('  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode]);',start);
+ const start=source.indexOf('    if (!canReadLocal || sessionUrl) return;');
+ const end=source.indexOf('  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionUrl]);',start);
  assert.ok(start>=0&&end>start);
  const code=source.slice(start,end).replace('let objectUrl: string | null','let objectUrl').replace('let observer: IntersectionObserver | null','let observer').replace('let deadline: number | undefined','let deadline');
- const run=new Function('canReadLocal','isDrime','localMode','identity','readLocalPhoto','setLocalResult','recordCloudActivity','imageRef','window','IntersectionObserver','URL',code);
- function fixture(mode='online',drime=true,allowed=true){
+ const run=new Function('canReadLocal','sessionUrl','isDrime','localMode','identity','readLocalPhoto','setLocalResult','recordCloudActivity','imageRef','window','IntersectionObserver','URL',code);
+ function fixture(mode='online',drime=true,allowed=true,sessionUrl=undefined){
   const timers=new Map(),updates=[],revoked=[];let n=0,resolve,reject,reads=0;
   const pending=new Promise((a,b)=>{resolve=a;reject=b;});
   const kinds=[];
   const win={setTimeout(fn,ms){assert.equal(ms,1500);timers.set(++n,fn);return n;},clearTimeout(id){timers.delete(id);}};
-  const cleanup=run(allowed,drime,mode,'v1',kind=>{reads++;kinds.push(kind);return kind==='preview'?Promise.resolve({status:'hit',url:'blob:preview'}):pending;},v=>updates.push(v),()=>{}, {current:null},win,undefined,{revokeObjectURL:v=>revoked.push(v)});
+  const cleanup=run(allowed,sessionUrl,drime,mode,'v1',kind=>{reads++;kinds.push(kind);return kind==='preview'?Promise.resolve({status:'hit',url:'blob:preview'}):pending;},v=>updates.push(v),()=>{}, {current:null},win,undefined,{revokeObjectURL:v=>revoked.push(v)});
   return {timers,updates,revoked,resolve,reject,cleanup,reads,kinds,tick(){for(const [id,fn] of [...timers]){timers.delete(id);fn();}}};
  }
  const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
- let f=fixture();assert.equal(f.reads,1);assert.equal(f.timers.size,1);
+ let f=fixture('online',true,true,'blob:verified-session');assert.equal(f.reads,0);assert.equal(f.timers.size,0);assert.equal(f.updates.length,0);
+ f=fixture();assert.equal(f.reads,1);assert.equal(f.timers.size,1);
  f.tick();assert.deepEqual(f.updates,[{identity:'v1',url:null}]);f.resolve({status:'hit',url:'blob:late'});await settle();
  assert.deepEqual(f.revoked,['blob:late']);assert.equal(f.updates.length,1);f.cleanup();
  f=fixture();f.resolve({status:'hit',url:'blob:fast'});await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[{identity:'v1',url:'blob:fast'}]);f.cleanup();assert.deepEqual(f.revoked,['blob:fast']);
@@ -136,7 +137,8 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
 // The recovery mode may ask only the existing authenticated derivative route;
 // no cache bypass of 401/403, no original or inactive-neighbor escalation.
 assert.match(grid,/const recoveringCatalog = localMode === 'offline'/);
-assert.match(grid,/drimeThumbnailProof\(item,authenticatedItem,localMode\), recoveringCatalog/);
+assert.match(grid,/const proof=drimeThumbnailProof\(item,authenticatedItem,localMode\)/);
+assert.match(grid,/proof, recoveringCatalog, authenticatedItem/);
 assert.match(viewer,/recoveringCatalog && isActive && navigator.onLine !== false/);
 assert.match(queue,/headers:job.networkOnly\?\{'x-hn-offline-sync':'1'\}:undefined/);
 assert.match(queue,/const authorized=memoryKey&&!networkOnly\?/);
