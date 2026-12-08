@@ -163,3 +163,35 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(source,/if\(active>=6\|\|!queue.length\)return/);
  console.log('PASS cached derivative first probe independent of provider cooldown, ordinary pacing retained');
 }
+
+
+// Run the actual opportunistic retention scheduler with a fake clock and
+// controlled existing writer. No IndexedDB, provider, or real cache activity.
+{
+ const source=readFileSync('src/features/offline/engine.ts','utf8');
+ const start=source.indexOf('const retentionPending ='),end=source.indexOf('export async function retainVerifiedDrimeThumbnails',start);
+ assert.ok(start>=0&&end>start);
+ const js=source.slice(start,end)
+  .replace('new Map<string,RetentionCandidate>()','new Map()')
+  .replace('let retentionTimer: ReturnType<typeof setTimeout> | undefined','let retentionTimer')
+  .replace('function scheduleDrimeRetention(): void','function scheduleDrimeRetention()')
+  .replace('export function offerVerifiedDrimeThumbnail(item:RetainedDrimePhoto,blob:Blob,current:()=>boolean): void','function offerVerifiedDrimeThumbnail(item,blob,current)');
+ const factory=new Function('setTimeout','retainVerifiedDrimeThumbnails','drimeCopyIdentity','let copyEpoch=0;'+js+';return {offer:offerVerifiedDrimeThumbnail,revoke:()=>copyEpoch++,size:()=>retentionPending.size};');
+ function fixture(busy){
+  const timers=[],calls=[];
+  const api=factory((fn,ms)=>{assert.equal(ms,1500);timers.push(fn);return timers.length;},async(batch,onBusy)=>{calls.push(batch.map(x=>x.item.key));if(busy(calls.length))onBusy();return 0;},item=>item.key);
+  const blob=new Blob(['JPEG'],{type:'image/jpeg'});
+  return {...api,timers,calls,add:(key,current=()=>true)=>api.offer({key,drimeThumbnail:{size:blob.size}},blob,current),tick:()=>timers.shift()?.()};
+ }
+ let f=fixture(()=>true);f.add('a');f.add('a');assert.equal(f.size(),1);assert.equal(f.timers.length,1);
+ f.tick();f.tick();f.tick();assert.deepEqual(f.calls,[['a'],['a'],['a']]);assert.equal(f.timers.length,0);
+ f=fixture(n=>n===1);f.add('a');f.tick();f.tick();assert.equal(f.calls.length,2);assert.equal(f.timers.length,0);
+ f=fixture(()=>false);f.add('a');f.tick();assert.equal(f.calls.length,1);assert.equal(f.timers.length,0);
+ f=fixture(()=>true);let authorized=true;f.add('a',()=>authorized);authorized=false;f.tick();assert.equal(f.timers.length,0);
+ f=fixture(()=>true);f.add('a');f.revoke();f.tick();assert.equal(f.timers.length,0);
+ f=fixture(()=>true);for(let i=0;i<30;i++)f.add(String(i));assert.equal(f.size(),16);f.tick();assert.equal(f.size(),16);
+ assert.match(source,/if \(writes\) \{ onBusy\?\.\(\); return 0; \}/);
+ assert.match(source,/if\(lock\)return retain\(\);onBusy\?\.\(\);return 0;/);
+ assert.match(source,/if \(!settings.enabled\) return 0;/);
+ console.log('PASS bounded Drime local retention retries, deduplication, revocation and queue capacity');
+}
