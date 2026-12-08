@@ -13,6 +13,7 @@ export default function ViewerDetailsSheet({
   folders: FolderRecord[];
   onClose: () => void;
 }) {
+  const isDrime=selectedMedia.storageProvider==='drime'||selectedMedia.accountId==='drime:primary';
   return (
         <div
           className="backdrop mediaDetailsBackdrop"
@@ -47,15 +48,12 @@ export default function ViewerDetailsSheet({
               <div>
                 <dt>UBICACIÓN</dt>
                 <dd>
-                  Google Drive · {
-                    googleAccounts.find((account) => account.id === selectedMedia.accountId)?.displayName
-                    || selectedMedia.accountEmail
-                  }
+                  {isDrime?'Drime Cloud':`Google Drive · ${googleAccounts.find((account) => account.id === selectedMedia.accountId)?.displayName || selectedMedia.accountEmail}`}
                 </dd>
               </div>
               <div>
                 <dt>CUENTA</dt>
-                <dd>{selectedMedia.accountEmail}</dd>
+                <dd>{isDrime?'Drime Cloud':selectedMedia.accountEmail}</dd>
               </div>
               <div>
                 <dt>TAMAÑO</dt>
