@@ -478,3 +478,13 @@ test('direct original identity uses the private Drime model, rejects mismatch an
  assert.deepEqual(await resolve(entry),{name:'photo.jpg',mimeType:'image/jpeg'});
  for(const change of [{id:10},{hash:'foreign'},{file_size:83},{workspace_id:1},{public:true},{deleted_at:'now'},{is_deleted:true},{name:'HAVANA-DRIME-THUMB-9.jpg'},{name:'HAVANA-DRIME-PREVIEW-9.jpg'},{mime:'text/html'}])await assert.rejects(()=>resolve({...entry,...change}));
 });
+
+
+test('bounded derivative failures retain actual HTTP status and only safe retry header',async()=>{
+ const transport=new DrimeTransport('synthetic-token');
+ for(const status of [401,403,404,408,429,500,502,503,504]){
+  const r=await transport.readBoundedThumbnailResponse(new Response('private error body',{status,headers:{'retry-after':'7','location':'https://example.invalid/private','set-cookie':'secret'}}),128*1024);
+  assert.equal(r.status,status);assert.equal(r.headers.get('retry-after'),status===429?'7':null);
+  assert.equal(r.headers.get('location'),null);assert.equal(r.headers.get('set-cookie'),null);assert.equal(await r.text(),'');
+ }
+});
