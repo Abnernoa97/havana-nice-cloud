@@ -534,7 +534,7 @@ const server=createServer((req,res)=>{
     res.end(JSON.stringify(catalog));return;
   }
   if(/^\/api\/media\/qa-drime-photo\/(thumbnail|preview)$/.test(path)){
-    res.writeHead(502,{'content-type':'application/json','cache-control':'no-store'});res.end('{"error":"synthetic_derivative_failure"}');return;
+    res.writeHead(404,{'content-type':'application/json','cache-control':'no-store'});res.end('{"error":"synthetic_derivative_missing"}');return;
   }
   if(/^\/api\/media\/drime%3Aqa-parity-drime-30-[^/]+\/(display|content)$/.test(path)){
      if(path.endsWith('/content'))parityOriginalRequests.push(path);
