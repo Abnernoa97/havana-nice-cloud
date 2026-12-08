@@ -4,6 +4,7 @@ import { parityProvider, recordParity } from '../../services/gallery-parity-metr
 import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail } from '../../hooks/useDrimeRemoteImage';
 import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
+import {drimeCachedSnapshotHint} from '../../../integrations/drime/edge-thumbnail';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
@@ -66,7 +67,8 @@ export default function GalleryThumbnail({
   }, [identity]);
   const proof=drimeThumbnailProof(item,authenticatedItem,localMode);
   const hdProof=isDrime&&!isVideo?drimeDisplayProof(item,authenticatedItem,localMode):null;
-  const fallbackKey=hdProof?identity+'|'+hdProof.key:'';
+  const recoveryHdHint=isDrime&&!isVideo&&localMode==='offline'&&navigator.onLine!==false&&mediaSourceUrl(item,'display').includes('?drimeId=')?drimeCachedSnapshotHint(item,true):'';
+  const fallbackKey=hdProof||recoveryHdHint?identity+'|'+(hdProof?.key||recoveryHdHint):'';
   const [hdFallback,setHdFallback]=useState('');
   const [decodeRetry,setDecodeRetry]=useState('');
   const [unavailableHd,setUnavailableHd]=useState('');
@@ -194,7 +196,7 @@ export default function GalleryThumbnail({
       // give this visible derivative one fresh URL. Never request originals.
       if(src&&src===drimeRemote.url) {
         drimeRemote.discardDecoded?.();
-        if(localMode==='pending'||localMode==='offline'||navigator.onLine===false)return;
+        if(localMode==='pending'||(localMode==='offline'&&!recoveryHdHint)||navigator.onLine===false)return;
         if(!useHd&&fallbackKey&&unavailableHd!==fallbackKey){setHdFallback(fallbackKey);return;}
         const retryKey=useHd?fallbackKey:identity;
         if(decodeRetry!==retryKey)setDecodeRetry(retryKey);
