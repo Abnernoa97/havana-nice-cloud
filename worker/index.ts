@@ -2244,7 +2244,12 @@ async function admitDrimeDelivery(env: Env, kind: 'thumbnail'|'media', read: () 
 async function directDrimeDerivative(request:Request,url:URL,mediaKey:string,env:Env,ctx:ExecutionContext,display=false):Promise<Response|null>{
  const identity=drimeDirectIdentity(url.searchParams);
  if(!identity)return ['drimeId','drimeHash','drimeSize'].some(k=>url.searchParams.has(k))?json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}}):null;
- const hint=request.headers.get('x-hn-drime-snapshot');
+ const headerHint=request.headers.get('x-hn-drime-snapshot');
+ // Native and browser video posters cannot set this header. Accept only the
+ // same bounded descriptor on thumbnail GET, never an arbitrary URL or token.
+ const posterHint=url.searchParams.get('drimePoster');
+ if(url.searchParams.has('drimePoster')&&(display||!url.pathname.endsWith('/thumbnail')||url.searchParams.getAll('drimePoster').length!==1||!posterHint||headerHint&&headerHint!==posterHint))return json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}});
+ const hint=headerHint||posterHint;
  if(hint){
   const media=drimeSnapshotRecord(mediaKey,hint,display);
   if(!media||media.remoteId!==identity.remoteId||media.remoteHash!==identity.remoteHash||media.size!==identity.size)return json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}});
