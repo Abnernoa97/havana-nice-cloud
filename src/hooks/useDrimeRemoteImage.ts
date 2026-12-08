@@ -266,7 +266,7 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
   useEffect(()=>{priorityRef.current=priority;if(jobRef.current){jobRef.current.priority=priority;schedule();}},[priority]);
   const memoryKey=memoryProof?.key||'';
   const memorySize=memoryProof?.size||0;
-  const snapshotHint=snapshotItem&&(networkOnly||!!src&&isDirectSource(src))?drimeCachedSnapshotHint(snapshotItem):'';
+  const snapshotHint=snapshotItem&&(networkOnly||!!src&&isDirectSource(src))?drimeCachedSnapshotHint(snapshotItem,!!src&&/\/display(?:\?|$)/.test(src)):'';
   const identity=enabled&&src?JSON.stringify([src,proof,memoryKey,networkOnly,snapshotHint]):'';
   useEffect(()=>{
     if(!identity||!src)return;
