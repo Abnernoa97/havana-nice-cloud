@@ -518,6 +518,26 @@ export class DrimeTransport {
     requireValue(integer(e?.id)&&typeof e.hash==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(e.hash)&&e.file_size===m.size,'invalid_registered_entry');
     return {provider:'drime',remoteId:String(e.id),remoteHash:e.hash,name:m.filename,size:m.size,mimeType:m.mime};
   }
+  // Recover a lost registration reply, not a missing registration.
+  // The hash lookup is read-only; its result alone is NOT identity proof.
+  async findRegisteredMultipart(s,sha256) {
+    const {key}=session(s,true),m=s.file;
+    requireValue(m?.workspaceId===0&&/^[a-f0-9]{64}$/.test(sha256),'invalid_file_hash');
+    const filename=key.split('/').pop();
+    const lookup=await this.request('/file-entries/hash/check',{fileHash:sha256,workspaceId:0});
+    const hit=lookup.entry;
+    if(lookup.exists!==true||!integer(hit?.id)||hit.file_hash!==sha256||hit.workspace_id!==0||hit.file_size!==m.size||hit.name!==m.filename)return null;
+    const model=(await this.request('/file-entries/'+hit.id+'/model?workspaceId=0')).fileEntry;
+    if(!model||model.id!==hit.id||model.file_name!==filename||model.workspace_id!==0||
+      model.name!==m.filename||model.file_size!==m.size||model.mime!==m.mime||
+      !(model.public===false||model.public===0)||!confirmedLive(deletionEvidence(hit),deletionEvidence(model))||
+      typeof model.hash!=='string'||!/^[A-Za-z0-9_-]{1,512}$/.test(model.hash))return null;
+    // Exact object UUID plus content proof. A matching name/hash belonging
+    // to another upload is never adopted. Never repeat POST /s3/entries.
+    const result=await this.request('/file-entries/'+model.id+'/verify-integrity',{sha256},120000);
+    if(result.verified!==true||typeof result.serverHash!=='string'||result.serverHash.toLowerCase()!==sha256)return null;
+    return {provider:'drime',remoteId:String(model.id),remoteHash:model.hash,name:m.filename,size:m.size,mimeType:m.mime,privateEntry:true};
+  }
   async abort(s) {
     await this.request('/s3/multipart/abort',session(s,true));
     return {aborted:true};
