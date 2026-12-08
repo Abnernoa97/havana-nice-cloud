@@ -379,7 +379,9 @@ test('internal snapshot checks revision, mutation generation and shape before mi
  assert.match(s,/const readStamp = this\.drimeReadCatalog\.stamp/);
  assert.match(s,/if\(snapshotProof\)this\.drimeReadCatalog\.seed\(snapshot\.items,generation,readStamp,\(\)=>this\.catalogRevisionJournal\.isQuiescent\(generation\)\)/);
  assert.ok(s.indexOf('this.drimeReadCatalog.seed(')>s.indexOf('certifySnapshot(revision, generation)'));
- assert.match(s,/certifiedSnapshotReads\.run\(JSON\.stringify\(\[generation, revision\]\)/);
+ assert.match(s,/const snapshotKey = JSON\.stringify\(\[generation, revision, readStamp\]\)/);
+ assert.match(s,/certifiedSnapshotReads\.peekCertified\(snapshotKey\) \?\? await this\.certifiedSnapshotReads\.run\(snapshotKey/);
+ assert.ok(s.indexOf('rememberCertified(snapshotKey,snapshot)')>s.indexOf('certifySnapshot(revision, generation)'));
  assert.ok(s.indexOf('if (!snapshot || await this.getCatalogRevision() !== revision')>s.indexOf('return { accounts, folders, items }'));
  assert.equal((w.match(/readCertifiedCatalogSnapshot\(/g)||[]).length,2);
  assert.match(w,/certifySnapshot\(result.revision, generation\)/);
@@ -456,7 +458,8 @@ test('two phones and twenty overlapping certified snapshot requests share exactl
  assert.equal(quotaReads,0,'verified snapshot seeds a warm descriptor without SQL or quota probe');
  assert.deepEqual(counts,{accounts:1,folders:1,media:1});
  assert.ok(await store.readCertifiedCatalogSnapshot());
- assert.equal(counts.media,2,'no completed snapshot retained');
+ assert.equal(counts.media,1,'same certified revision needs no additional full scan');
+ revision='changed';
  // The final revision is checked separately for every caller.
  let releaseNext,enteredNext;
  const nextStarted=new Promise(resolve=>{enteredNext=resolve;});
@@ -528,4 +531,15 @@ test('one Drime HD or metadata mutation cannot black out unrelated warm catalog 
  const worker=read('worker/index.ts');
  assert.match(worker,/this.drimeReadCatalog.begin\(record.key\)/);
  assert.match(worker,/this.drimeReadCatalog.begin\('drime:'\+id\)/);
+});
+
+
+test('certified snapshot cache is explicit, bounded, revision-specific and expires',()=>{
+ const c=new CatalogReadCoalescer();const a={items:[{key:'drime:1'}]};
+ assert.equal(c.peekCertified('r1',1000),undefined);
+ c.rememberCertified('r1',a,1000);assert.equal(c.peekCertified('r1',1001),a);
+ c.rememberCertified('r1',a,2000);assert.equal(c.peekCertified('r1',301000),undefined);
+ c.rememberCertified('r1',a,302000);assert.equal(c.peekCertified('r2',302001),undefined);
+ c.rememberCertified('r2',null,302001);assert.equal(c.peekCertified('r2',302002),undefined);
+ c.rememberCertified('r2',{items:['x'.repeat(4*1024*1024)]},302003);assert.equal(c.peekCertified('r2',302004),undefined);
 });

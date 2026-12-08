@@ -225,7 +225,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const revision = await this.getCatalogRevision();
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
-    const snapshot = await this.certifiedSnapshotReads.run(JSON.stringify([generation, revision]), async () => {
+    const snapshotKey = JSON.stringify([generation, revision, readStamp]);
+    const snapshot = this.certifiedSnapshotReads.peekCertified(snapshotKey) ?? await this.certifiedSnapshotReads.run(snapshotKey, async () => {
       if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
       const accounts = await this.listGoogleAccounts();
       const folders = await this.listFolders();
@@ -234,8 +235,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
       return { accounts, folders, items };
     });
     if (!snapshot || await this.getCatalogRevision() !== revision ||
-        !this.catalogRevisionJournal.isQuiescent(generation)) return null;
+        !this.catalogRevisionJournal.isQuiescent(generation) || readStamp!==this.drimeReadCatalog.stamp) return null;
     const snapshotProof = this.catalogRevisionJournal.certifySnapshot(revision, generation);
+    if(snapshotProof)this.certifiedSnapshotReads.rememberCertified(snapshotKey,snapshot);
     if(snapshotProof)this.drimeReadCatalog.seed(snapshot.items,generation,readStamp,()=>this.catalogRevisionJournal.isQuiescent(generation));
     return snapshotProof ? { revision, snapshotProof, ...snapshot } : null;
   }
