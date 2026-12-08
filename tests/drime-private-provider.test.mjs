@@ -144,7 +144,7 @@ test('production Drime read route is private, streaming and isolated from Google
   const start=main.indexOf('const mediaContentMatch');const branch=main.indexOf("return await admitDrimeDelivery(env,'media',()=>deliverDrimeMedia(",start);
   assert.ok(branch>start&&branch<main.indexOf('account = await store.getStoredGoogleAccount(media.accountId);',start));
   assert.ok(main.indexOf('if (!authenticated) {')<start);
-  assert.match(remote,/async readMedia\(remoteHash, range\)/);assert.match(main,/deliverDrimeThumbnail\(this.env.DRIME_STORAGE, media\)/);assert.match(main,/drime_thumbnail_identity_unverified/);
+  assert.match(remote,/async readMedia\(remoteHash, range\)/);assert.match(main,/deliverDrimeThumbnail\(this\.env\.DRIME_STORAGE,\s*media\)/);assert.match(main,/return this\.readDrimeDerivative\(media,false\)/);assert.match(main,/drime_thumbnail_identity_unverified/);
 });
 
 
