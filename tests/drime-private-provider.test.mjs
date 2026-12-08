@@ -1023,3 +1023,36 @@ test('Drime prefetch reads one next local part but sends strictly after acknowle
   assert.deepEqual(sent,[1]);assert.deepEqual(reads,[1,2]);assert.equal(data.size,1);
  }finally{globalThis.window=old.window;globalThis.fetch=old.fetch;globalThis.Worker=old.Worker;}
 });
+
+
+test('lost multipart registration receipt requires exact object UUID and independent verified identity, never a second registration',async()=>{
+ const sha='a'.repeat(64),uuid='12345678-1234-1234-1234-123456789abc';
+ const session={key:'uploads/'+uuid+'/'+uuid,uploadId:'fixture',file:{filename:'fixture.mp4',mime:'video/mp4',size:70000000,workspaceId:0}};
+ const entry={id:99,file_hash:sha,name:session.file.filename,file_size:session.file.size,workspace_id:0,deleted_at:null,is_deleted:false};
+ const model={...entry,file_name:uuid,mime:session.file.mime,public:false,hash:'fixture_hash'};
+ const exercise=async({hit=entry,remoteModel=model,integrity={verified:true,serverHash:sha}}={})=>{
+  const requests=[];
+  const transport=new DrimeTransport('fixture',async(url,init)=>{
+   const path=new URL(url).pathname;requests.push(path);
+   assert.ok(!path.endsWith('/s3/entries'));
+   if(path.endsWith('/hash/check'))return Response.json({status:'success',exists:!!hit,entry:hit});
+   if(path.endsWith('/model'))return Response.json({status:'success',fileEntry:remoteModel});
+   if(path.endsWith('/verify-integrity'))return Response.json({status:'success',...integrity});
+   assert.fail('unexpected provider operation');
+  });
+  return {result:await transport.findRegisteredMultipart(session,sha),requests};
+ };
+ const good=await exercise();
+ assert.equal(good.result.remoteId,'99');assert.equal(good.result.privateEntry,true);assert.equal(good.requests.length,3);
+ for(const variant of [{hit:null},{hit:{...entry,file_hash:'b'.repeat(64)}},{remoteModel:{...model,file_name:'other'}},{remoteModel:{...model,public:true}},{remoteModel:{...model,deleted_at:'deleted'}},{remoteModel:{...model,workspace_id:1}},{integrity:{verified:false,serverHash:sha}}]){
+  assert.equal((await exercise(variant)).result,null);
+ }
+ const recovery=main.slice(main.indexOf('    if(previous){',main.indexOf('async beginDrimeUpload(')),main.indexOf('    const quota=await service.getQuota()',main.indexOf('async beginDrimeUpload(')));
+ assert.match(recovery,/previous.stage==='registering'/);
+ assert.match(recovery,/registrationRecovery\?\.attempts\?\?0\)<2/);
+ assert.match(recovery,/Date.now\(\)-previous.updatedAt>=300000/);
+ assert.match(recovery,/Date.now\(\)-\(previous.registrationRecovery\?\.lastAt\?\?0\)>=900000/);
+ assert.match(recovery,/current.session\?\.key!==claimed.session\?\.key/);
+ assert.match(recovery,/stage:'verified',remote:found/);
+ assert.doesNotMatch(recovery,/\.registerMultipart\(|\.sendPart\(|\.abortMultipart\(/);
+});
