@@ -6,6 +6,7 @@ import type { MediaRecord } from '../../src/services/media-types';
  * barrier or expiry invalidates them. A cold miss still uses the durable catalog. */
 export class DrimeReadCatalogMemory {
  private rows=new Map<string,{record:MediaRecord;until:number}>();
+ private pending=new Map<string,{stamp:number;generation:number;task:Promise<MediaRecord|null>}>();
  private epoch=0;
  private mutations=0;
  private readonly scopedMutations=new Map<string,number>();
@@ -70,12 +71,22 @@ export class DrimeReadCatalogMemory {
   if(!cached.unavailable)return cached;
   if(now<this.quotaUntil)return unavailable;
   try{
-   const record=await load();
+   // Concurrent thumbnail/preview/display misses share the same durable read.
+   // A mutation or generation change never joins an older in-flight read.
+   const prior=this.pending.get(key);
+   const shared=prior&&prior.stamp===stamp&&prior.generation===generation;
+   const entry=shared?prior:{stamp,generation,task:load()};
+   const owner=!shared;
+   if(owner&&this.pending.size<64)this.pending.set(key,entry);
+   let record:MediaRecord|null;
+   try{record=await entry.task;}finally{
+    if(owner&&this.pending.get(key)===entry)this.pending.delete(key);
+   }
    if(!current())return unavailable;
    this.rows.delete(key);
    if(!record||!this.visible(record,key))return {record:null,unavailable:false};
    this.remember(record,now);
-   return {record,unavailable:false};
+   return {record:structuredClone(record),unavailable:false};
   }catch(error){
    if(!quotaFailure(error)||!current())return unavailable;
    const day=new Date(now);

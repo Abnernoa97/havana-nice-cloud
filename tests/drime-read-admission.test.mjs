@@ -140,3 +140,25 @@ test('Plan 71 cache-first: verified session derivative precedes local lookup and
  assert.ok(!(config.r2_buckets||[]).some(b=>b.binding==='DRIME_READ_INDEX'));
  assert.match(w,/service as DisplayMutationPort,DRIME_DISPLAY_PILOT/);
 });
+
+// A cold descriptor lookup is shared across concurrently opened derivatives.
+test('Drime descriptor misses coalesce without sharing across mutation or generation',async()=>{
+ const {DrimeReadCatalogMemory}=await load('integrations/drime/read-catalog-memory.ts');
+ const item={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'a',size:100,mimeType:'image/jpeg',uploadedAt:'v1'};
+ const mirror=new DrimeReadCatalogMemory();let reads=0,finish;
+ const loadRow=()=>{reads++;return new Promise(resolve=>{finish=resolve;});};
+ const read=(generation=1,loader=loadRow)=>mirror.read(item.key,generation,()=>true,loader,()=>false,1000);
+ const a=read(),b=read(),c=read();assert.equal(reads,1);finish(item);
+ const rows=await Promise.all([a,b,c]);assert.deepEqual(rows.map(r=>r.record),[item,item,item]);assert.notEqual(rows[0].record,rows[1].record);
+ const raced=new DrimeReadCatalogMemory();let oldDone,newDone;
+ const old=raced.read(item.key,1,()=>true,()=>new Promise(resolve=>{oldDone=resolve}),()=>false,1000);
+ const end=raced.begin(item.key);end();
+ const newer={...item,uploadedAt:'v2'};
+ const fresh=raced.read(item.key,1,()=>true,()=>new Promise(resolve=>{newDone=resolve}),()=>false,1001);
+ oldDone(item);assert.equal((await old).unavailable,true);
+ newDone(newer);assert.deepEqual((await fresh).record,newer);
+ let genDone;const oldGen=raced.read('drime:2',1,()=>true,()=>new Promise(resolve=>{genDone=resolve}),()=>false,1002);
+ const next={...newer,key:'drime:2',remoteId:'2'};
+ assert.deepEqual((await raced.read('drime:2',2,()=>true,async()=>next,()=>false,1003)).record,next);
+ genDone({...item,key:'drime:2',remoteId:'2'});assert.equal((await oldGen).unavailable,true);
+});

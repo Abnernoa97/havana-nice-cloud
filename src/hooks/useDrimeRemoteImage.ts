@@ -93,10 +93,12 @@ function schedule() {
   // First attempts of verified sidecars can hit the edge without waiting for
   // the provider queue. The shared server admission still guards all misses.
   const isFast=(j:Job)=>mayProbeCachedDerivative(j);
-  const job=available.find(j=>isFast(j)||(active<(interval<=500?3:2)&&now>=due));
+  // Keep one of the six slots available for an explicitly opened photo.
+  // Nearby grid thumbnails must not consume all active-view capacity.
+  const job=available.find(j=>(j.priority>=2||active<5)&&(isFast(j)||(active<(interval<=500?3:2)&&now>=due)));
   if(!job){
     const ordinarySlot=active<(interval<=500?3:2);
-    const earliest=Math.min(...queue.map(j=>hasInFlightDerivative(j)?j.deadline:Math.min(
+    const earliest=Math.min(...queue.map(j=>hasInFlightDerivative(j)||(active>=5&&j.priority<2)?j.deadline:Math.min(
       mayProbeCachedDerivative(j)?catalogReadyAt(j):Infinity,
       ordinarySlot?Math.max(catalogReadyAt(j),due):Infinity,
       j.deadline

@@ -373,10 +373,20 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.equal(api.has({...job,priority:2}),true);
  for(const change of [{priority:3},{networkOnly:true},{generation:6},{memoryProof:null},{memoryProof:{key:'other',size:4}},{memoryProof:{key:'verified',size:5}}])assert.equal(api.has({...job,...change}),false);
  assert.match(source,/filter\(j=>!hasInFlightDerivative\(j\)\)/);
- assert.match(source,/hasInFlightDerivative\(j\)\?j.deadline/);
+ assert.match(source,/hasInFlightDerivative\(j\)\|\|\(active>=5&&j.priority<2\)\?j.deadline/);
+ assert.match(source,/available.find\(j=>\(j.priority>=2\|\|active<5\)/);
  assert.match(source,/inFlightDerivatives.delete\(derivativeKey\)/);
  const temporary=source.slice(source.indexOf('if([408,500,502,503,504]'),source.indexOf('if(response.status===429)'));
  assert.ok(temporary.length>0);assert.doesNotMatch(temporary,/cooldownUntil\s*=/);
  assert.match(temporary,/job.readyAt=Date.now\(\)\+wait/);
  console.log('PASS Drime in-flight derivative sharing and per-image temporary failure isolation');
+}
+
+// The warm Drime viewer uses its live verified JPEG instead of duplicate local reads.
+{
+ const source=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ assert.match(source,/if \(!prepareLocal \|\| !canReadLocal \|\| \(isDrime && sessionUrl\)\) return;/);
+ const mem=readFileSync('src/services/drime-thumbnail-memory.ts','utf8');
+ assert.match(mem,/maxBytes=32\*1024\*1024,private readonly maxEntries=512,private readonly ttl=15\*60_000/);
+ console.log('PASS Drime warm viewer avoids redundant local reads and retains bounded session bytes');
 }

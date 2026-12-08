@@ -18,7 +18,7 @@ export class DrimeSessionThumbnailMemory{
   private entries=new Map<string,Entry>();
   private bytes=0;
   generation=0;
-  constructor(private readonly maxBytes=16*1024*1024,private readonly maxEntries=256,private readonly ttl=180000){}
+  constructor(private readonly maxBytes=32*1024*1024,private readonly maxEntries=512,private readonly ttl=15*60_000){}
   get(proof:DrimeThumbnailProof,now=Date.now()):Blob|null{
     const e=this.entries.get(proof.key);if(!e)return null;
     this.entries.delete(proof.key);

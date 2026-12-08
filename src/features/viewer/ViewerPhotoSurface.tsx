@@ -86,7 +86,9 @@ export default function ViewerPhotoSurface({
   // These are reads of the same verified photo Cache Storage, with NO network
   // prefetch. This gives the next slide a decoded photo before the swipe lands.
   useEffect(() => {
-    if (!prepareLocal || !canReadLocal) return;
+    // A live verified Drime JPEG already in memory is the same preview.
+    // Do not open two redundant local receipt/bridge reads in this case.
+    if (!prepareLocal || !canReadLocal || (isDrime && sessionUrl)) return;
     let cancelled = false;
     let previewObjectUrl: string | null = null;
     let thumbnailObjectUrl: string | null = null;
