@@ -156,14 +156,17 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  const start=source.indexOf('function mayProbeCachedDerivative('),end=source.indexOf('// Another tile/slide',start);
  assert.ok(start>=0&&end>start);
- const predicate=new Function(source.slice(start,end).replace("job:Pick<Job,'memoryProof'|'attempts'|'priority'|'networkOnly'>):boolean",'job)')+';return mayProbeCachedDerivative;')();
+ const predicate=new Function(source.slice(start,end).replace("job:Pick<Job,'memoryProof'|'attempts'|'priority'|'networkOnly'|'localDeferred'>):boolean",'job)')+';return mayProbeCachedDerivative;')();
  const job={memoryProof:{key:'verified',size:4},attempts:0,priority:2,networkOnly:false};
  assert.equal(predicate(job),true);
  for(const change of [{memoryProof:null},{attempts:1},{priority:3},{networkOnly:true}])assert.equal(predicate({...job,...change}),false);
- assert.match(source,/const isFast=\(j:Job\)=>mayProbeCachedDerivative\(j\)/);
+ assert.equal(predicate({...job,attempts:1,localDeferred:true}),true);
+ assert.equal(predicate({...job,attempts:1,localDeferred:true,networkOnly:true}),false);
+ assert.equal(predicate({...job,attempts:1,localDeferred:true,priority:3}),false);
+ assert.match(source,/const fastJob=mayProbeCachedDerivative\(job\)/);
  assert.doesNotMatch(source,/fastPauseUntil/);
- assert.match(source,/ordinarySlot\?Math.max\(catalogReadyAt\(j\),due\):Infinity/);
- assert.match(source,/mayProbeCachedDerivative\(j\)\?catalogReadyAt\(j\):Infinity/);
+ assert.match(source,/return active<\(interval<=500\?3:2\)\?Math.max\(catalogReadyAt\(j\),due\):Infinity/);
+ assert.match(source,/if\(mayProbeCachedDerivative\(j\)\)return Math.max\(catalogReadyAt\(j\),j.attempts>0\?cooldownUntil:0\)/);
  assert.match(source,/job.readyAt=\(local\?Date.now\(\)\+wait:Math.max\(cooldownUntil,Date.now\(\)\+wait\)\)/);
  assert.match(source,/if\(active>=6\|\|!queue.length\)return/);
  console.log('PASS cached derivative first probe independent of provider cooldown, ordinary pacing retained');
@@ -251,7 +254,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(source,/job.catalogRetries\+\+;job.attempts\+\+;job.readyAt=retryAt/);
  assert.match(source,/else job.finish\(\{url:null,status:'limited',httpStatus:503,catalogUnavailable:true\}\)/);
  assert.match(source,/j.catalogRetries>0&&j.generation!==memory.generation/);
- assert.match(source,/queue.filter\(j=>catalogReadyAt\(j\)<=now\)/);
+ assert.match(source,/queue.filter\(j=>eligibleAt\(j\)<=now\)/);
  assert.ok(source.indexOf('queuedDerivativeBlob(job)')<source.indexOf('const available=queue.filter'));
  console.log('PASS shared marked 503 recovery, one retry, no original or offline recovery escalation');
 }
@@ -373,9 +376,9 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  inFlightDerivatives.add(api.key(job));
  assert.equal(api.has({...job,priority:2}),true);
  for(const change of [{priority:3},{networkOnly:true},{generation:6},{memoryProof:null},{memoryProof:{key:'other',size:4}},{memoryProof:{key:'verified',size:5}}])assert.equal(api.has({...job,...change}),false);
- assert.match(source,/filter\(j=>!hasInFlightDerivative\(j\)\)/);
- assert.match(source,/hasInFlightDerivative\(j\)\|\|\(active>=5&&j.priority<2\)\?j.deadline/);
- assert.match(source,/available.find\(j=>\(j.priority>=2\|\|active<5\)/);
+ assert.match(source,/if\(hasInFlightDerivative\(j\)\|\|\(active>=5&&j.priority<2\)\)return Infinity/);
+ assert.match(source,/Math.min\(eligibleAt\(j\),j.deadline\)/);
+ assert.match(source,/const job=available\[0\]/);
  assert.match(source,/inFlightDerivatives.delete\(derivativeKey\)/);
  const temporary=source.slice(source.indexOf('if([408,500,502,503,504]'),source.indexOf('if(response.status===429)'));
  assert.ok(temporary.length>0);assert.doesNotMatch(temporary,/cooldownUntil\s*=/);
@@ -450,4 +453,23 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const memory=readFileSync('src/services/drime-thumbnail-memory.ts','utf8');assert.match(memory,/DRIME_LOCAL_READ_GRACE_MS=250/);
  assert.match(grid,/\}, DRIME_LOCAL_READ_GRACE_MS\);/);assert.match(source,/\},DRIME_LOCAL_READ_GRACE_MS\):undefined/);
  console.log('PASS one verified Drime viewer receipt, bounded shared online grace, Google/offline unchanged');
+}
+
+{
+ const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ const start=source.indexOf('const eligibleAt=(j:Job):number=>{'),end=source.indexOf('  const available=',start);
+ assert.ok(start>=0&&end>start);
+ const js=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'});
+ const eligibility=new Function('hasInFlightDerivative','active','mayProbeCachedDerivative','catalogReadyAt','cooldownUntil','interval','due',js+';return eligibleAt;');
+ const probe=j=>!!j.memoryProof&&!j.networkOnly&&(j.attempts===0||j.localDeferred===true)&&j.priority<3;
+ const make=(active,cooldown,due)=>eligibility(j=>!!j.inFlight,active,probe,j=>j.readyAt,cooldown,750,due);
+ const base={memoryProof:{key:'verified',size:4},priority:2,attempts:0,readyAt:1000,networkOnly:false};
+ assert.equal(make(0,5000,6000)(base),1000);
+ assert.equal(make(0,5000,6000)({...base,attempts:1,localDeferred:true}),5000);
+ assert.equal(make(0,0,6000)({...base,attempts:1,localDeferred:true}),1000);
+ assert.equal(make(0,5000,6000)({...base,attempts:1,localDeferred:false}),6000);
+ assert.equal(make(5,0,0)({...base,priority:0}),Infinity);
+ assert.equal(make(0,0,0)({...base,inFlight:true}),Infinity);
+ assert.equal(make(2,0,0)({...base,priority:3}),Infinity);
+ console.log('PASS shared scheduling eligibility, local-only retry fast edge, real cooldown and original guard');
 }

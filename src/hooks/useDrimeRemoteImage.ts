@@ -9,7 +9,7 @@ export function retainDecodedDrimeThumbnail(item:MediaRecord,blob:Blob,generatio
 }
 
 type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'; httpStatus?:number; upstreamStatus?:boolean; catalogUnavailable?:boolean};
-type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; catalogRetries:number; lastHttpStatus?:number; catalogUnavailable?:boolean; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
+type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; localDeferred?:boolean; catalogRetries:number; lastHttpStatus?:number; catalogUnavailable?:boolean; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
 const queue:Job[]=[];
 let active=0, nextStart=0, cooldownUntil=0, recoveryPauseUntil=0, catalogPauseUntil=0;
 let interval=750, successes=0, lastIncrease=0;
@@ -33,9 +33,10 @@ function thumbnailAttempt(job:Job) {
 // A verified derivative can probe the existing edge cache even during a
 // provider cooldown. The authenticated Worker admits only real misses.
 // Local 429s defer only the affected job; unrelated verified edge probes
-// must not wait. Originals and retries still obey provider pacing.
-function mayProbeCachedDerivative(job:Pick<Job,'memoryProof'|'attempts'|'priority'|'networkOnly'>):boolean {
-  return !!job.memoryProof&&!job.networkOnly&&job.attempts===0&&job.priority<3;
+// must not wait. A local-only deferred retry may recheck the edge once its
+// server-specified delay expires; genuine provider throttling still applies.
+function mayProbeCachedDerivative(job:Pick<Job,'memoryProof'|'attempts'|'priority'|'networkOnly'|'localDeferred'>):boolean {
+  return !!job.memoryProof&&!job.networkOnly&&(job.attempts===0||job.localDeferred===true)&&job.priority<3;
 }
 // Another tile/slide may have received the same verified derivative while
 // this job was waiting. Recheck the SAME memory before spending a slot.
@@ -89,23 +90,21 @@ function schedule() {
   if(active>=6||!queue.length)return;
   const now=Date.now();
   const due=Math.max(nextStart,cooldownUntil);
-  const available=queue.filter(j=>catalogReadyAt(j)<=now).filter(j=>!hasInFlightDerivative(j)).sort((a,b)=>b.priority-a.priority);
-  // First attempts of verified sidecars can hit the edge without waiting for
-  // the provider queue. The shared server admission still guards all misses.
-  const isFast=(j:Job)=>mayProbeCachedDerivative(j);
-  // Keep one of the six slots available for an explicitly opened photo.
-  // Nearby grid thumbnails must not consume all active-view capacity.
-  const job=available.find(j=>(j.priority>=2||active<5)&&(isFast(j)||(active<(interval<=500?3:2)&&now>=due)));
+  // Selection and wake-up use the same eligibility calculation; no second
+  // scheduling policy that could disagree or repeatedly wake too early.
+  const eligibleAt=(j:Job):number=>{
+    if(hasInFlightDerivative(j)||(active>=5&&j.priority<2))return Infinity;
+    if(mayProbeCachedDerivative(j))return Math.max(catalogReadyAt(j),j.attempts>0?cooldownUntil:0);
+    return active<(interval<=500?3:2)?Math.max(catalogReadyAt(j),due):Infinity;
+  };
+  const available=queue.filter(j=>eligibleAt(j)<=now).sort((a,b)=>b.priority-a.priority);
+  const job=available[0];
   if(!job){
-    const ordinarySlot=active<(interval<=500?3:2);
-    const earliest=Math.min(...queue.map(j=>hasInFlightDerivative(j)||(active>=5&&j.priority<2)?j.deadline:Math.min(
-      mayProbeCachedDerivative(j)?catalogReadyAt(j):Infinity,
-      ordinarySlot?Math.max(catalogReadyAt(j),due):Infinity,
-      j.deadline
-    )));
+    const earliest=Math.min(...queue.map(j=>Math.min(eligibleAt(j),j.deadline)));
     timer=setTimeout(schedule,delay(earliest-now));return;
   }
-  const fastJob=isFast(job);
+  const fastJob=mayProbeCachedDerivative(job);
+  job.localDeferred=false;
   queue.splice(queue.indexOf(job),1);
   const derivativeKey=inFlightDerivativeKey(job);
   if(derivativeKey!==null)inFlightDerivatives.add(derivativeKey);
@@ -170,7 +169,7 @@ function schedule() {
         recordParity('drime','drime-body',local?'rate-local':'rate-provider',performance.now()-started);
         if(!local){cooldownUntil=Math.max(cooldownUntil,Date.now()+wait);interval=Math.min(1500,Math.max(750,interval*2));successes=0;lastIncrease=cooldownUntil;}
         job.lastHttpStatus=429;job.catalogUnavailable=false;
-        job.attempts++;
+        job.attempts++;job.localDeferred=local;
         // Store only the affected job's own delay for a local admission denial.
         // The scheduler still enforces the independent provider cooldown.
         job.readyAt=(local?Date.now()+wait:Math.max(cooldownUntil,Date.now()+wait))+Math.floor(Math.random()*250);
