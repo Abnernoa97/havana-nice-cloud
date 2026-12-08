@@ -63,7 +63,7 @@ test('native registration-only wait is not presented as a running byte transfer'
 
 test('technical notices remain visible and include plain Spanish, not guesses about lost data',async()=>{
  const {stripTypeScriptTypes}=await import('node:module');
- const source=read('src/services/cloud-notice-explanation.ts');
+ const source=read('src/services/cloudNoticeExplanation.ts');
  const {explainCloudNotice:explain}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
  for(const code of [400,401,403,404,408,409,410,413,422,429,500,502,503,504,507])assert.ok(explain('HTTP '+code),String(code));
  assert.match(explain('Drime: confirmación pendiente (HTTP 503).'),/no ha confirmado.*servicio no está disponible/);
