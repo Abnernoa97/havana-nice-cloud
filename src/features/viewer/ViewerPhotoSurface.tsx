@@ -35,7 +35,6 @@ export default function ViewerPhotoSurface({
   setControlsVisible: (value: boolean | ((previous: boolean) => boolean)) => void;
 }) {
   const isDrime = item.storageProvider === 'drime' || item.accountId === 'drime:primary';
-  const [originalReady, setOriginalReady] = useState(false);
   const [decodedOriginal,setDecodedOriginal]=useState<string|null>(null);
   const [displayReady, setDisplayReady] = useState(false);
   const [displayFailed, setDisplayFailed] = useState(false);
@@ -67,6 +66,7 @@ export default function ViewerPhotoSurface({
     authenticatedItem?.mimeType || '',
     authenticatedItem?.driveModifiedAt || authenticatedItem?.uploadedAt || '1',
     authenticatedItem?.trashedAt || '', derivativeKey,
+    ...(isDrime?[item.remoteId,item.remoteHash,item.size,item.sha256Checksum,authenticatedItem?.remoteId,authenticatedItem?.remoteHash,authenticatedItem?.size,authenticatedItem?.sha256Checksum]:[]),
   ].join('|');
   const {url:sessionUrl,discard:discardSessionPreview}=useDrimeSessionImage(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode);
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
@@ -144,7 +144,6 @@ export default function ViewerPhotoSurface({
   useEffect(() => {
     setDisplayReady(false);
     setDisplayFailed(false);
-    setOriginalReady(false);
     setDecodedOriginal(null);
     setLoadOriginal(false);
     setImageError(false);
@@ -186,6 +185,8 @@ export default function ViewerPhotoSurface({
   const canRequestOriginal=localMode!=='pending'&&(isDrime?navigator.onLine!==false:localMode!=='offline'&&!offlineMode);
   const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && canRequestOriginal, 3, previewIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
   const originalSrc = queueOriginal ? drimeOriginal.url || undefined : originalUrl;
+  // A previous object URL is not a decoded frame of the replacement.
+  const originalReady=!!originalSrc&&decodedOriginal===originalSrc;
   const originalLoading=loadOriginal&&canRequestOriginal&&!originalReady&&!imageError&&(queueOriginal?drimeOriginal.status==='idle'||drimeOriginal.status==='loading'||drimeOriginal.status==='ready':true);
   const readFailure = loadOriginal&&drimeOriginal.httpStatus ? drimeOriginal : drimeRemote;
   const readCode = readFailure.httpStatus;
@@ -193,7 +194,7 @@ export default function ViewerPhotoSurface({
   // Only reuse an already-decoded original in the active Drime slide.
   // The optional HD pilot must not affect original loading or neighbor work.
   const historicalLive=useRef({item:authenticatedItem,active:false,source:undefined as string|undefined});
-  const historicalActive=Boolean(isDrime&&isActive&&!offlineMode&&localMode==='online'&&authenticatedItem&&!item.drimeDisplayPreview&&!authenticatedItem.drimeDisplayPreview&&queueOriginal&&originalReady&&originalSrc&&decodedOriginal===originalSrc&&originalSrc.startsWith('blob:')&&item.size<=16*1024*1024);
+  const historicalActive=Boolean(isDrime&&isActive&&!offlineMode&&localMode!=='pending'&&localMode!=='offline'&&authenticatedItem&&!item.drimeDisplayPreview&&!authenticatedItem.drimeDisplayPreview&&queueOriginal&&originalReady&&originalSrc&&decodedOriginal===originalSrc&&originalSrc.startsWith('blob:')&&item.size<=16*1024*1024);
   historicalLive.current={item:authenticatedItem,active:historicalActive,source:originalSrc};
   const historicalAttempt=useRef<string|null>(null);
   useEffect(()=>{
@@ -526,7 +527,7 @@ export default function ViewerPhotoSurface({
     viewRef.current = { scale: 1, x: 0, y: 0 };
     zoomedRef.current = false;
     setIsZoomed(false);
-    setOriginalReady(false);
+    setDecodedOriginal(null);
     // Keep the neighboring cached preview decoded and visible. Clearing
     // displayReady here would hide a photo just as the user starts swiping
     // toward it, recreating the black gap we are eliminating.
@@ -685,13 +686,12 @@ export default function ViewerPhotoSurface({
               try { if (node.decode) await node.decode(); } catch { /* onLoad succeeded */ }
               if (node.isConnected && node.currentSrc === source && node.complete && node.naturalWidth) {
                 setDecodedOriginal(node.getAttribute('src'));
-                setOriginalReady(true);
                 setImageError(false);
                 schedulePaint();
               }
             })();
           }}
-          onError={() => { setDecodedOriginal(null); setOriginalReady(false); setImageError(true); }}
+          onError={() => { setDecodedOriginal(null); setImageError(true); }}
         />
       )}
       {isDrime && isActive && !visibleDisplay && !visibleHd && !originalReady && !(placeholderSrc&&placeholderReady===placeholderSrc) && !imageError && !remoteAccessDenied && (originalLoading||(drimeRemote.status!=='limited' && drimeOriginal.status!=='limited')) && <span className="viewerImageError" role="status">Cargando fotografía…</span>}
