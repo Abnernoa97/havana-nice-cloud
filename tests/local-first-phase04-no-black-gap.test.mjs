@@ -344,7 +344,9 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 {
  const grid=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
  assert.match(grid,/const hdProof=isDrime&&!isVideo\?drimeDisplayProof\(item,authenticatedItem,localMode\):null/);
- assert.match(grid,/if\(!useHd&&fallbackKey&&drimeRemote.httpStatus===404\)setHdFallback\(fallbackKey\)/);
+ assert.match(grid,/if\(drimeRemote.httpStatus!==404\|\|!fallbackKey\)return/);
+ assert.match(grid,/if\(useHd\)setUnavailableHd\(fallbackKey\)/);
+ assert.match(grid,/else if\(unavailableHd!==fallbackKey\)setHdFallback\(fallbackKey\)/);
  assert.match(grid,/const displayBase=mediaSourceUrl\(item,'display',navigator.onLine!==false\)/);
  assert.match(grid,/const remoteSrc = useHd\s*\? \x60\$\{displayBase\}/);
  assert.match(grid,/useHd\?hdProof:proof, recoveringCatalog, useHd\?undefined:authenticatedItem/);
@@ -534,10 +536,11 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const start=source.indexOf('    if (isDrime) {\n      // Network JPEG decoding');
  const end=source.indexOf("    if (localMode === 'pending' || localMode === 'offline' || navigator.onLine === false) return;",start);
  assert.ok(start>=0&&end>start);
- const run=new Function('isDrime','src','drimeRemote','localMode','navigator','useHd','fallbackKey','identity','decodeRetry','setHdFallback','setDecodeRetry',source.slice(start,end));
- const fixture=(mode='online',hd=false,key='',prior='',online=true)=>{const events=[];run(true,'blob:failed',{url:'blob:failed',discardDecoded:()=>events.push('discard')},mode,{onLine:online},hd,key,'photo',prior,v=>events.push('hd:'+v),v=>events.push('retry:'+v));return events;};
+ const run=new Function('isDrime','src','drimeRemote','localMode','navigator','useHd','fallbackKey','identity','decodeRetry','unavailableHd','setHdFallback','setDecodeRetry',source.slice(start,end));
+ const fixture=(mode='online',hd=false,key='',prior='',online=true,unavailable='')=>{const events=[];run(true,'blob:failed',{url:'blob:failed',discardDecoded:()=>events.push('discard')},mode,{onLine:online},hd,key,'photo',prior,unavailable,v=>events.push('hd:'+v),v=>events.push('retry:'+v));return events;};
  assert.deepEqual(fixture('online',false,'hd'),['discard','hd:hd']);
  assert.deepEqual(fixture(),['discard','retry:photo']);
+ assert.deepEqual(fixture('online',false,'hd','',true,'hd'),['discard','retry:photo']);
  assert.deepEqual(fixture('online',false,'','photo'),['discard']);
  assert.deepEqual(fixture('online',true,'hd'),['discard','retry:hd']);
  assert.deepEqual(fixture('online',true,'hd','hd'),['discard']);
@@ -595,4 +598,30 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
   assert.match(code,/const canRecoverDirect=isDrime&&localMode==='offline'&&navigator.onLine!==false&&mediaSourceUrl\(item,'(?:thumbnail|preview)'\).includes\('\?drimeId='\)/);
  }
  console.log('PASS connected snapshot timeout bypass, active original slot, direct transient retry without invented HTTP status');
+}
+
+
+{
+ const grid=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
+ const expression=grid.match(/const useHd=(.*);/)[1];
+ const select=new Function('fallbackKey','unavailableHd','hdFallback','item','return '+expression);
+ assert.equal(select('verified','','',{}),true);
+ assert.equal(select('verified','verified','verified',{}),false);
+ assert.equal(select('','','',{}),false);
+ assert.equal(select('verified','','',{drimeThumbnail:{}}),false);
+ assert.equal(select('verified','','verified',{drimeThumbnail:{}}),true);
+ const start=grid.indexOf('    if(drimeRemote.httpStatus!==404'),end=grid.indexOf('  },[useHd',start);
+ const run=new Function('drimeRemote','fallbackKey','useHd','unavailableHd','setUnavailableHd','setHdFallback',grid.slice(start,end));
+ const calls=(code,hd,rejected)=>{const results=[];run({httpStatus:code},'verified',hd,rejected,x=>results.push('reject:'+x),x=>results.push('fallback:'+x));return results;};
+ assert.deepEqual(calls(404,true,''),['reject:verified']);
+ assert.deepEqual(calls(404,false,'verified'),[]);
+ assert.deepEqual(calls(404,false,''),['fallback:verified']);
+ for(const code of [401,403,429,502,503])assert.deepEqual(calls(code,false,''),[]);
+ const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ const ready=new Function('originalSrc','decodedOriginal','return '+viewer.match(/const originalReady=(.*);/)[1]);
+ assert.equal(ready('blob:next','blob:previous'),false);
+ assert.equal(ready(undefined,'blob:previous'),false);
+ assert.equal(ready('blob:next','blob:next'),true);
+ assert.match(viewer,/isDrime&&isActive&&!offlineMode&&localMode!=='pending'&&localMode!=='offline'&&authenticatedItem/);
+ console.log('PASS historical verified HD selection, finite missing-derivative fallback, exact original readiness');
 }
