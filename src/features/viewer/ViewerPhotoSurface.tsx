@@ -1,5 +1,5 @@
 import { MouseEvent as ReactMouseEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { explainCloudNotice } from '../../services/cloud-notice-explanation';
+import { explainCloudNotice } from '../../services/cloudNoticeExplanation';
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
 import { drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
