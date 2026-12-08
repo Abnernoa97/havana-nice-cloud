@@ -73,7 +73,13 @@ test('edge thumbnail version key separates modified Drive media without multiply
   assert.equal(cacheKey('?v=' + 'x'.repeat(129)), old, 'oversize version falls back to bounded key');
   const thumbnail = readFileSync('src/features/gallery/GalleryThumbnail.tsx', 'utf8');
   assert(thumbnail.includes("encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1')"));
-  assert(thumbnail.includes("thumbnailBase}?v="));
+  // Shared URL builder adds locator parameters only for Drime; Google must
+  // retain its exact old version/retry URL, including separator.
+  const expression = thumbnail.match(/: (`\$\{thumbnailBase\}[^\n]+);/)[1];
+  const build = new Function('thumbnailBase','revision','attempt','isDrime','decodeRetry','identity','return '+expression);
+  assert.equal(build('/api/media/media-1/thumbnail','v1',0,false,'','id'),'/api/media/media-1/thumbnail?v=v1');
+  assert.equal(build('/api/media/media-1/thumbnail','v1',2,false,'','id'),'/api/media/media-1/thumbnail?v=v1&retry=2');
+  assert.equal(build('/api/media/drime%3A1/thumbnail?drimeId=1&drimeHash=abc&drimeSize=10','v1',0,true,'','id'),'/api/media/drime%3A1/thumbnail?drimeId=1&drimeHash=abc&drimeSize=10&v=v1');
   assert(thumbnail.includes("&retry="));
   const sw = readFileSync('public/sw.js', 'utf8');
   assert(sw.includes("kind === 'thumbnail'"));
