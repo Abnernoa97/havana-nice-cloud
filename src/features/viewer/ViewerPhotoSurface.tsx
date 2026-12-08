@@ -206,7 +206,9 @@ export default function ViewerPhotoSurface({
   const [decodedPreview,setDecodedPreview]=useState<string|null>(null);
   const visibleDisplay=displayReady&&!!previewSrc&&decodedPreview===previewSrc;
   const [placeholderReady,setPlaceholderReady]=useState<string|null>(null);
-  useEffect(()=>{if(isDrime && isActive && drimeRemote.status==='error')setDisplayFailed(true);},[isDrime,isActive,drimeRemote.status]);
+  // Permission failures and provider outages must not trigger an original download.
+  const remoteAccessDenied=drimeRemote.httpStatus===401||drimeRemote.httpStatus===403;
+  useEffect(()=>{if(isDrime && isActive && drimeRemote.status==='error'&&!remoteAccessDenied)setDisplayFailed(true);},[isDrime,isActive,drimeRemote.status,remoteAccessDenied]);
   // Display the exact gallery derivative while the visible layer decodes.
   // Never substitute another photo or bypass the current proof.
   const placeholderSrc = !prepareLocal || localMode === 'pending' ? undefined
@@ -219,13 +221,13 @@ export default function ViewerPhotoSurface({
   // Recover only the explicitly opened photo, once, through the existing
   // authenticated original endpoint. No grid/neighbor full-file prefetch.
   useEffect(() => {
-    if (!isDrime || !isActive || !displayFailed || visibleHd || offlineMode ||
+    if (!isDrime || !isActive || !displayFailed || remoteAccessDenied || visibleHd || offlineMode ||
         localMode === 'pending' || localMode === 'offline' || navigator.onLine === false ||
         originalRequestedRef.current) return;
     originalRequestedRef.current = true;
     recordCloudActivity('galleryOriginalOnDemand');
     setLoadOriginal(true);
-  }, [isDrime, isActive, displayFailed, visibleHd, offlineMode, localMode, previewIdentity]);
+  }, [isDrime, isActive, displayFailed, remoteAccessDenied, visibleHd, offlineMode, localMode, previewIdentity]);
   // A neighboring preview may decode before it becomes active. Count a
   // successful local view when the user actually sees it, not when preload
   // happens silently. Count at most once per active visit.
@@ -662,8 +664,8 @@ export default function ViewerPhotoSurface({
           onError={() => { setDecodedOriginal(null); setOriginalReady(false); setImageError(true); }}
         />
       )}
-      {isDrime && isActive && !visibleDisplay && !visibleHd && !originalReady && !(placeholderSrc&&placeholderReady===placeholderSrc) && !imageError && drimeRemote.status!=='limited' && drimeOriginal.status!=='limited' && <span className="viewerImageError" role="status">Cargando fotografía…</span>}
-      {isActive && !visibleDisplay && !visibleHd && !originalReady && (drimeRemote.status==='limited' || drimeOriginal.status==='limited') && <span className="viewerImageError" role="status">{readCode?('Drime · HTTP '+readCode):'Drime: lectura pendiente.'}<small style={{display:'block',marginTop:6}}>{readFailure.catalogUnavailable?'El catálogo no está disponible temporalmente; se conserva la copia local autorizada si existe.':readExplanation||'La solicitud no terminó dentro del tiempo disponible. Vuelve a abrir la foto más tarde.'}</small></span>}
+      {isDrime && isActive && !visibleDisplay && !visibleHd && !originalReady && !(placeholderSrc&&placeholderReady===placeholderSrc) && !imageError && !remoteAccessDenied && drimeRemote.status!=='limited' && drimeOriginal.status!=='limited' && <span className="viewerImageError" role="status">Cargando fotografía…</span>}
+      {isActive && !visibleDisplay && !visibleHd && !originalReady && (remoteAccessDenied || drimeRemote.status==='limited' || drimeOriginal.status==='limited') && <span className="viewerImageError" role="status">{readCode?('Drime · HTTP '+readCode):'Drime: lectura pendiente.'}<small style={{display:'block',marginTop:6}}>{readFailure.catalogUnavailable?'El catálogo no está disponible temporalmente; se conserva la copia local autorizada si existe.':readExplanation||'La solicitud no terminó dentro del tiempo disponible. Vuelve a abrir la foto más tarde.'}</small></span>}
       {isActive && imageError && <span className="viewerImageError" role="status">No se pudo cargar el original.{displayReady || visibleHd ? ' La vista previa sigue disponible.' : ' Vuelve a abrir la foto para reintentar.'}{readCode&&<small style={{display:'block',marginTop:6}}>HTTP {readCode} · {readExplanation}</small>}</span>}
     </div>
   );
