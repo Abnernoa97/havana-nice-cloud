@@ -294,7 +294,8 @@ assert.doesNotMatch(accountViews, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\
 assert.match(worker, /projectVisibleCatalogMedia\(records, validFolderKeys\)/);
 assert.match(worker, /projectTrashedCatalogMedia\(records\)/);
 assert.match(worker, /projectCatalogRepairEntries\(repairRecords, MEDIA_PREFIX\)/);
-assert.match(worker, /repairEntries\.slice\(index, index \+ 100\)/);
+assert.match(worker, /repairEntries\.slice\(index,\s*index\s*\+\s*100\)/);
+assert.match(worker, /for\(const \[,record\] of batch\)if\(record.key.startsWith\('drime:'\)\)await this.fenceDrimeReadIndex\(record.key\)/);
 assert.match(catalogViews, /export function projectVisibleCatalogMedia/);
 assert.match(catalogViews, /export function projectTrashedCatalogMedia/);
 assert.match(catalogViews, /export function projectCatalogRepairEntries/);
