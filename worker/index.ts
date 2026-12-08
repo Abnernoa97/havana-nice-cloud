@@ -19,6 +19,7 @@ import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
+import { testDrimeR2Cas, supportsDrimeCasQa } from '../integrations/drime/persistent-catalog-qa';
 import { handleDrimeCatalogPage } from '../integrations/drime/persistent-catalog-http';
 import { DrimeCatalogCertificationOwner } from '../integrations/drime/persistent-catalog-certification';
 import { DrimeIndexCoverageAudit, supportsDrimeIndexAudit, DRIME_AUDIT_PAGE_LIMIT } from '../integrations/drime/persistent-catalog-coverage';
@@ -2763,6 +2764,18 @@ export default {
       } catch {
         return json({ connected: false, error: 'provider_unavailable' }, { status: 502, headers });
       }
+    }
+
+    // Explicit authenticated synthetic R2 QA, disabled by default.
+    if(url.pathname==='/api/storage/drime/catalog-qa'&&request.method==='POST'){
+      const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
+      if(request.headers.get('origin')!==url.origin||!request.headers.get('content-type')?.startsWith('application/json'))return json({error:'invalid_origin'},{status:403,headers});
+      if(env.DRIME_R2_CAS_QA_ENABLED!=='1'||env.DRIME_READ_INDEX_MODE==='active'||!env.DRIME_READ_INDEX||!supportsDrimeCasQa(env.DRIME_READ_INDEX))return json({error:'drime_catalog_qa_disabled'},{status:403,headers});
+      const body=await request.json().catch(()=>null) as {confirm?:string}|null;
+      if(body?.confirm!=='test-r2-cas-v1')return json({error:'confirmation_required'},{status:400,headers});
+      const result=await testDrimeR2Cas(env.DRIME_READ_INDEX);
+      console.info('DRIME_D16_R2_CAS_QA',result);
+      return json(result,{status:result.ok?200:503,headers});
     }
 
     // Explicit authenticated synthetic test, never invoked by profile GET.

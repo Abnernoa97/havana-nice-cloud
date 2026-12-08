@@ -14,6 +14,7 @@ export interface DrimeIndexEnvironment {
  DRIME_CATALOG_AUDIT_ENABLED?: string;
  DRIME_CATALOG_CERTIFY_ENABLED?: string;
  DRIME_CATALOG_READ_ENABLED?: string;
+ DRIME_R2_CAS_QA_ENABLED?: string;
 }
 export function configuredDrimeIndex(env:DrimeIndexEnvironment):DrimePersistentReadIndex|null {
  if(env.DRIME_READ_INDEX_MODE!=='shadow'&&env.DRIME_READ_INDEX_MODE!=='active')return null;

@@ -821,3 +821,20 @@ test('D16 authenticated-path catalog pages have explicit partial scope, bounded 
  assert.ok(at>w.indexOf('if (!authenticated) {')&&at<w.indexOf("if (url.pathname === '/api/bootstrap'"));
  assert.doesNotMatch(w.slice(at,w.indexOf("if(url.pathname==='/api/catalog/events'",at)),/googleStore\(|\.storage\./);
 });
+
+test('D16 explicit real-binding QA is restricted to synthetic objects and reports CAS cleanup evidence',async()=>{
+ const src=readFileSync('integrations/drime/persistent-catalog-qa.ts','utf8');
+ const url='data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(src,{mode:'transform'})).toString('base64');
+ const {testDrimeR2Cas}=await import(url);
+ const entries=new Map([['drime-read/v1/catalog-head',{body:'untouched',etag:'"protected"'}]]);let serial=0;
+ const check=k=>assert.match(k,/^qa\/cas\/[a-f0-9-]{36}$/);
+ const bucket={get:async k=>{check(k);const v=entries.get(k);return v?{httpEtag:v.etag,size:Buffer.byteLength(v.body),text:async()=>v.body}:null;},put:async(k,body,o)=>{check(k);const v=entries.get(k);if(o.onlyIf.get('if-match')&&o.onlyIf.get('if-match')!==v?.etag)return null;if(o.onlyIf.get('if-none-match')==='*'&&v)return null;entries.set(k,{body,etag:'"'+(++serial)+'"'});return {};},delete:async k=>{check(k);entries.delete(k);}};
+ const result=await testDrimeR2Cas(bucket);
+ assert.deepEqual(result,{ok:true,created:true,duplicateRejected:true,etagQuoted:true,oneWinner:true,staleRejected:true,integrity:true,cleaned:true});
+ assert.equal(entries.size,1);assert.equal(entries.get('drime-read/v1/catalog-head').body,'untouched');
+ const failed=await testDrimeR2Cas({...bucket,delete:async()=>{throw Error('unavailable');}});
+ assert.equal(failed.ok,false);assert.equal(failed.cleaned,false);
+ const w=readFileSync('worker/index.ts','utf8'),at=w.indexOf("url.pathname==='/api/storage/drime/catalog-qa'");
+ assert.ok(at>w.indexOf('if (!authenticated) {'));assert.match(w.slice(at,at+1600),/DRIME_R2_CAS_QA_ENABLED!=='1'/);
+ assert.match(w.slice(at,at+1600),/request.headers.get\('origin'\)!==url.origin/);
+});
