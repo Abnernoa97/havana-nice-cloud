@@ -3887,7 +3887,6 @@ export default function App() {
         onCopy={() => void copyNativeVideoDiagnostic()}
         onDismiss={dismissNativeVideoDiagnostic}
       /></Suspense>}
-      <NativeUploadBanner />
       <OfflineConnectionBanner offlineMode={offlineMode} info={offlineConnectionInfo} />
 
       {oauthMessage === 'connected' && (
@@ -4531,6 +4530,7 @@ export default function App() {
 
       {showStorageInfo && (
         <ProfileScreenFrame>
+            {!showDuplicates && !showTrash && <NativeUploadBanner />}
             {showDuplicates ? (
               <DuplicatesScreen
                 duplicateBusy={duplicateBusy}
