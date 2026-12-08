@@ -345,3 +345,18 @@ test('direct original accepts known raster MIME aliases after provider verificat
   assert.equal((await deliverDrimeDirectThumbnail(service,params)).status,415);
  }
 });
+
+test('online SQL recovery permits Drime thumbnail decode retry without HD sidecar',()=>{
+ const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
+ assert.match(g,/const canRecoverDirect=isDrime&&localMode==='offline'&&navigator.onLine!==false/);
+ assert.match(g,/if\(localMode==='pending'\|\|\(localMode==='offline'&&!canRecoverDirect\)\|\|navigator.onLine===false\)return;/);
+});
+test('direct original streams audio and video byte ranges without a catalog port',async()=>{
+ const {deliverDrimeDirectOriginal}=await load('integrations/drime/delivery.ts');
+ const params=new URLSearchParams('drimeId=9&drimeHash=abc&drimeSize=8');
+ for(const [name,mimeType] of [['track.mp3','audio/mpeg'],['track.m4a','audio/mp4'],['clip.mp4','video/mp4']]){
+  const service={resolveOriginal:async identity=>{assert.deepEqual(identity,{remoteId:'9',remoteHash:'abc',size:8});return Response.json({name,mimeType});},readMedia:async(hash,range)=>{assert.equal(hash,'abc');assert.equal(range,'bytes=2-5');return new Response('abcd',{status:206,headers:{'content-length':'4','content-range':'bytes 2-5/8'}});}};
+  const response=await deliverDrimeDirectOriginal(service,params,'bytes=2-5',false);
+  assert.equal(response.status,206);assert.equal(response.headers.get('content-type'),mimeType);assert.equal(response.headers.get('content-range'),'bytes 2-5/8');assert.equal(await response.text(),'abcd');
+ }
+});
