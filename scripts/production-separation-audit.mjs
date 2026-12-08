@@ -186,7 +186,8 @@ const expected={
 // Separate authenticated HD delivery, no writes or original changes.
 // Gated post-catalogued optional display upload, no activation.
 // Explicit gated HD receipt recovery, no automatic scan or original mutation.
-const approvedWorkerBlob='19fe5f56fd92830d815415690bae82bcaa8f6c80';
+// 2026-12-08: authorized isolated Drime derivative admission and scoped catalog response consolidation.
+const approvedWorkerBlob='e12a030ceb85fff5fde432d6632118435daad5d2';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

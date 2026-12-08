@@ -503,12 +503,12 @@ test('one Drime HD or metadata mutation cannot black out unrelated warm catalog 
  const readKey=(key,load=quota)=>cache.read(key,generation,stable,load,()=>true,now);
  cache.seed([a,b],generation,cache.stamp,stable,now);
  const end=cache.begin(a.key);
- assert.deepEqual(await readKey(a.key),{record:null,unavailable:true});
+ assert.deepEqual(await readKey(a.key),{record:null,unavailable:true,scope:'item'});
  assert.deepEqual(await readKey(b.key),{record:b,unavailable:false});
  assert.equal(reads,0);
  const nested=cache.begin(a.key);
  end();end();
- assert.deepEqual(await readKey(a.key),{record:null,unavailable:true});
+ assert.deepEqual(await readKey(a.key),{record:null,unavailable:true,scope:'item'});
  assert.deepEqual(await readKey(b.key),{record:b,unavailable:false});
  nested();
  assert.deepEqual(await readKey(a.key,async()=>({...a,remoteHash:'new'})),{record:{...a,remoteHash:'new'},unavailable:false});

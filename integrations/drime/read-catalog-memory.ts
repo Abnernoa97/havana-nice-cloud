@@ -95,3 +95,10 @@ export class DrimeReadCatalogMemory {
   }
  }
 }
+
+/** One response contract for the three authenticated derivative routes. */
+export function drimeCatalogUnavailableResponse(result:{unavailable:boolean}|{unavailable:boolean;scope?:'item'}):Response {
+ const headers=new Headers({'cache-control':'private, no-store','x-hn-drime-recovery-miss':'1'});
+ if('scope' in result&&result.scope==='item')headers.set('x-hn-drime-catalog-scope','item');
+ return new Response(null,{status:503,headers});
+}

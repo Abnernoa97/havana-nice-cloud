@@ -409,6 +409,17 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const worker=readFileSync('worker/index.ts','utf8');
  assert.match(q,/if\(!scoped\)catalogPauseUntil=Math.max\(catalogPauseUntil,now\+60000\)/);
  assert.match(q,/catalogRetryAt\(job,now,catalogPauseUntil,memory.generation,scoped\?2000:60000\)/);
- assert.equal((worker.match(/'x-hn-drime-catalog-scope':'item'/g)||[]).length,3);
+ assert.equal((worker.match(/return drimeCatalogUnavailableResponse\(result\)/g)||[]).length,3);
  console.log('PASS item-only catalog retry keeps unrelated thumbnails moving; quota guard unchanged');
+}
+
+{
+ const owner=readFileSync('worker/index.ts','utf8');
+ const start=owner.indexOf('private async readDrimeDerivative('),end=owner.indexOf('async admitDrimeRead(',start);
+ const block=owner.slice(start,end);
+ assert.equal((block.match(/this.drimeReadAdmission.admit\('thumbnail'\)/g)||[]).length,1);
+ assert.equal((block.match(/this.drimeThumbnailMemory.read\(/g)||[]).length,1);
+ assert.match(block,/return this.readDrimeDerivative\(media,false\)/);
+ assert.match(block,/return this.readDrimeDerivative\(media,true\)/);
+ console.log('PASS one Drime derivative admission owner, one catalog failure response');
 }
