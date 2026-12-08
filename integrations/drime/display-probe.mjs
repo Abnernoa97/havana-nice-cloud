@@ -26,7 +26,7 @@ export async function runDisplayLiveProbe(transport){
   if(!result.verified)throw Error('display_unverified');
   result.stage='search';
   // One bounded read-only lookup; no retry or enumeration fallback.
-  const found=await transport.findDisplayReceipt(parent,{size:displayBytes.length,sha256:digest,width:12,height:8},reason=>{result.searchReason=/^(http_[1-5][0-9]{2}|missing_body|body_limit|invalid_json|pagination_shape|page_limit|entry_shape|duplicate_id|query_broadened|ambiguous_name|name_not_found|workspace|privacy|deletion_state|root_zero|parent|media_type|size|identity|digest|verified)$/.test(reason)?reason:'unknown';});
+  const found=await transport.findDisplayReceipt(parent,{size:displayBytes.length,sha256:digest,width:12,height:8},reason=>{result.searchReason=/^(http_[1-5][0-9]{2}|missing_body|body_limit|invalid_json|pagination_shape|page_limit|entry_shape|duplicate_id|query_broadened|ambiguous_name|name_not_found|workspace|privacy|deletion_state|model_deletion_state|deletion_evidence_missing|model_parent|parent_deletion_state|root_zero|parent|media_type|size|identity|digest|verified)$/.test(reason)?reason:'unknown';});
   result.searchVerified=exact(found,display)===true;
   if(found&&!result.searchVerified)result.searchReason='receipt_mismatch';
   result.stage='original';

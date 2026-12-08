@@ -17,6 +17,18 @@ export function normalizeDrimeQuota(data) {
   return usedBytes===null||totalBytes===null?null:{connected:true,usedBytes,totalBytes,availableBytes:Math.max(0,totalBytes-usedBytes)};
 }
 function requireValue(ok, code) { if (!ok) throw new Error(code); }
+// Search and exact model may project different fields. Only explicit
+// active markers are evidence. Never coerce an unknown deletion value.
+function deletionEvidence(entry) {
+ const timestamp=entry.deleted_at===null?'live':entry.deleted_at===undefined?'missing':'unsafe';
+ const flag=entry.is_deleted===0||entry.is_deleted===false?'live':entry.is_deleted===undefined?'missing':'unsafe';
+ return {timestamp,flag};
+}
+function deletionConflict(e){return e.timestamp==='unsafe'||e.flag==='unsafe';}
+function confirmedLive(a,b){
+ return !deletionConflict(a)&&!deletionConflict(b)&&
+  (a.timestamp==='live'||b.timestamp==='live')&&(a.flag==='live'||b.flag==='live');
+}
 function metadata(file) {
   requireValue(typeof file?.name === 'string' && file.name.length > 0 && file.name.length <= 255 && !/[\\/\x00-\x1f]/.test(file.name), 'invalid_name');
   requireValue(integer(file.size), 'invalid_size');
@@ -162,12 +174,21 @@ export class DrimeTransport {
   }
   // Private HD receipt: verify exact parent and distinct derived object.
   // No original bytes are downloaded. Same bounded digest reader as thumbnails.
-  async readStoredDisplay(original,remote,sha256) {
+  async readStoredDisplay(original,remote,sha256,recovery) {
     requireValue(original&&remote&&original.remoteId!==remote.remoteId&&original.remoteHash!==remote.remoteHash&&integer(remote.size)&&remote.size<=1024*1024&&/^[a-f0-9]{64}$/.test(sha256),'invalid_thumbnail_identity');
     const parent=await this.verifyCatalogEntry(original);
     requireValue((parent.public===false||parent.public===0)&&parent.type==='image','private_entry_unverified');
     const entry=await this.verifyCatalogEntry(remote);
     requireValue((entry.public===false||entry.public===0)&&entry.name==='HAVANA-DRIME-PREVIEW-'+original.remoteId+'.jpg'&&entry.mime==='image/jpeg'&&entry.type==='image','thumbnail_identity_mismatch');
+    if(recovery){
+      // Reuse the exact model request that the existing digest proof already
+      // makes. No extra scan or model lookup; conflicting evidence wins.
+      const exact=deletionEvidence(entry);
+      if(deletionConflict(exact)) {recovery.report('model_deletion_state');return new Response(null,{status:409});}
+      if(!confirmedLive(recovery.listing,exact)) {recovery.report('deletion_evidence_missing');return new Response(null,{status:409});}
+      if(entry.parent_id!==undefined&&entry.parent_id!==null){recovery.report('model_parent');return new Response(null,{status:409});}
+      if(deletionConflict(deletionEvidence(parent))){recovery.report('parent_deletion_state');return new Response(null,{status:409});}
+    }
     return this.readBoundedThumbnailResponse(await this.download(remote.remoteHash),1024*1024,remote.size,sha256);
   }
   // Explicit recovery probe, not a gallery or startup operation. The
@@ -216,7 +237,8 @@ export class DrimeTransport {
     if(matches.length!==1||!e)return reject('name_not_found');
     if(e.workspace_id!==0)return reject('workspace');
     if(!(e.public===false||e.public===0))return reject('privacy');
-    if(e.deleted_at!==null||!(e.is_deleted===0||e.is_deleted===false))return reject('deletion_state');
+    const listing=deletionEvidence(e);
+    if(deletionConflict(listing))return reject('deletion_state');
     if(e.parent_id!==null)return reject(e.parent_id===0?'root_zero':'parent');
     if(e.type!=='image'||e.mime!=='image/jpeg')return reject('media_type');
     if(e.file_size!==intent.size)return reject('size');
@@ -224,11 +246,12 @@ export class DrimeTransport {
     const remote={remoteId:String(e.id),remoteHash:e.hash,size:e.file_size,name,mimeType:'image/jpeg'};
     // Metadata listing is not proof. Independently recheck private parent,
     // exact remote identity, and downloaded derivative SHA256.
-    if(!(await this.verifyDisplayReceipt(original,remote,intent.sha256)).verified)return reject('digest');
+    let modelReason;
+    if(!(await this.verifyDisplayReceipt(original,remote,intent.sha256,{listing,report:reason=>{modelReason=reason;}})).verified)return reject(modelReason||'digest');
     report('verified');return remote;
   }
-  async verifyDisplayReceipt(original,remote,sha256) {
-    const response=await this.readStoredDisplay(original,remote,sha256);
+  async verifyDisplayReceipt(original,remote,sha256,recovery) {
+    const response=await this.readStoredDisplay(original,remote,sha256,recovery);
     const verified=response.status===200&&Number(response.headers.get('content-length'))===remote.size;
     await response.body?.cancel().catch(()=>{});
     return {verified};

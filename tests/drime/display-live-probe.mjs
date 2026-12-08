@@ -46,3 +46,13 @@ test('existing authenticated testStorage alone invokes the shared HD smoke and r
  const cli=readFileSync('scripts/drime-display-live-qa.mjs','utf8');
  assert.match(cli,/from '\.\.\/integrations\/drime\/display-probe.mjs'/);
 });
+
+test('live QA reports only allowlisted recovery evidence categories',async()=>{
+ for(const category of ['model_deletion_state','deletion_evidence_missing','model_parent','parent_deletion_state','private-file-name.jpg']){
+  const {t,entries}=fixture();
+  t.findDisplayReceipt=async(p,i,report)=>{report(category);return null;};
+  const result=await runDisplayLiveProbe(t);
+  assert.equal(result.ok,false);assert.equal(result.cleaned,true);assert.equal(entries.size,0);
+  assert.equal(result.searchReason,category==='private-file-name.jpg'?'unknown':category);
+ }
+});

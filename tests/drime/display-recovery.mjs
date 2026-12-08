@@ -129,3 +129,42 @@ test('live lookup failure reports fixed categories without relaxing identity or 
   assert.equal(requests,1);assert.deepEqual(reasons,[reason]);
  }
 });
+
+test('HD recovery combines explicit deletion evidence from search and exact model, never trusts missing or contradictory state',async()=>{
+ const bytes=Uint8Array.of(255,216,255,217);
+ const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+ const target={...remote,size:bytes.length};
+ const hit={id:Number(target.remoteId),name:target.name,hash:target.remoteHash,file_size:target.size,workspace_id:0,public:false,deleted_at:null,is_deleted:0,parent_id:null,type:'image',mime:'image/jpeg'};
+ const parent={id:Number(item.remoteId),name:item.name,hash:item.remoteHash,file_size:item.size,workspace_id:0,public:false,type:'image',deleted_at:null,is_deleted:0};
+ const probe=async(listingPatch={},modelPatch={},parentPatch={})=>{
+  const calls=[],reasons=[];
+  const t=new DrimeTransport('synthetic',async(url,init)=>{
+   const path=new URL(url).pathname;calls.push(path);
+   assert.equal(init.method,'GET');
+   if(path.endsWith('/drive/file-entries'))return Response.json({current_page:1,last_page:1,data:[{...hit,...listingPatch}]});
+   if(path.endsWith('/'+item.remoteId+'/model'))return Response.json({status:'success',fileEntry:{...parent,...parentPatch}});
+   if(path.endsWith('/'+target.remoteId+'/model'))return Response.json({status:'success',fileEntry:{...hit,...modelPatch}});
+   throw Error('unexpected request');
+  });
+  t.download=async hash=>{calls.push('digest');assert.equal(hash,target.remoteHash);return new Response(bytes,{headers:{'content-type':'image/jpeg','content-length':String(bytes.length)}});};
+  const result=await t.findDisplayReceipt(item,{...intent,size:bytes.length,sha256:sha},reason=>reasons.push(reason));
+  return {result,calls,reasons};
+ };
+ for(const [listing,model] of [[{is_deleted:undefined},{}],[{deleted_at:undefined},{is_deleted:undefined}],[{deleted_at:undefined,is_deleted:undefined},{}],[{}, {deleted_at:undefined,is_deleted:undefined}]]){
+  const x=await probe(listing,model);assert.deepEqual(x.result,target);assert.equal(x.calls.length,4);assert.deepEqual(x.reasons,['verified']);
+ }
+ for(const [listing,model,p,reason,count] of [
+  [{is_deleted:1},{},{},'deletion_state',1],
+  [{deleted_at:'today'},{},{},'deletion_state',1],
+  [{is_deleted:'0'},{},{},'deletion_state',1],
+  [{is_deleted:null},{},{},'deletion_state',1],
+  [{},{is_deleted:true},{},'model_deletion_state',3],
+  [{},{deleted_at:'today'},{},'model_deletion_state',3],
+  [{is_deleted:undefined},{is_deleted:undefined},{},'deletion_evidence_missing',3],
+  [{deleted_at:undefined},{deleted_at:undefined},{},'deletion_evidence_missing',3],
+  [{},{parent_id:5},{},'model_parent',3],
+  [{},{},{is_deleted:1},'parent_deletion_state',3]
+ ]){
+  const x=await probe(listing,model,p);assert.equal(x.result,null);assert.equal(x.calls.length,count);assert.deepEqual(x.reasons,[reason]);
+ }
+});
