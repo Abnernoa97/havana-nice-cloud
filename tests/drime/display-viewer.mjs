@@ -57,13 +57,14 @@ test('C15 decoded HD is an independent visible layer, clears on identity or slid
  assert.match(v,/onVisibilityChange=\{setVisibleHd\}/);
  assert.match(v,/!displayFailed \|\| remoteAccessDenied \|\| visibleHd \|\| offlineMode/);
  assert.match(v,/!visibleDisplay && !visibleHd && !originalReady/);
- assert.match(layer,/visible=Boolean\(proof&&image.url&&decoded===image.url\)/);
+ assert.match(layer,/const imageUrl=sessionUrl\|\|image.url/);
+ assert.match(layer,/visible=Boolean\(proof&&imageUrl&&decoded===imageUrl\)/);
  assert.match(v,/scale >= 2\.25 && !originalRequestedRef.current/);
  assert.match(v,/if\(hdRef.current\)hdRef.current.style.transform=value/);
  assert.match(layer,/await node.decode\(\)/);
  assert.match(layer,/onVisibilityChange\(visible\)/);
  assert.match(layer,/return\(\)=>onVisibilityChange\(false\)/);
- assert.match(layer,/\[visible,proof\?\.key,image.url,onVisibilityChange\]/);
+ assert.match(layer,/\[visible,proof\?\.key,imageUrl,onVisibilityChange\]/);
 });
 
 test('C14 rechecks the exact historical source identity throughout encoding and before upload',()=>{
