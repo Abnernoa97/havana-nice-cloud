@@ -838,3 +838,29 @@ test('D16 explicit real-binding QA is restricted to synthetic objects and report
  assert.ok(at>w.indexOf('if (!authenticated) {'));assert.match(w.slice(at,at+1600),/DRIME_R2_CAS_QA_ENABLED!=='1'/);
  assert.match(w.slice(at,at+1600),/request.headers.get\('origin'\)!==url.origin/);
 });
+
+test('D16 bounded Drime migration budget and client batch stop on conflicts and quota',async()=>{
+ const url=code=>'data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(code,{mode:'transform'})).toString('base64');
+ const policy=url(readFileSync('integrations/drime/persistent-backfill-policy.ts','utf8'));
+ const {drimeBackfillBudget,validDrimeBackfillCursor}=await import(policy);
+ const today='2026-12-08',usage={status:'ready',days:[{date:today,accountRowsRead:3749999,accountRowsWritten:74999}]};
+ assert.equal(drimeBackfillBudget(usage,today),true);
+ assert.equal(drimeBackfillBudget({...usage,days:[{...usage.days[0],accountRowsRead:3750000}]},today),false);
+ assert.equal(drimeBackfillBudget({status:'error',days:[]},today),false);
+ assert.equal(validDrimeBackfillCursor('media:google:1'),false);
+ const client=readFileSync('src/features/drime/drimeBackfillBatch.ts','utf8').replace("'../../../integrations/drime/persistent-backfill-policy'",JSON.stringify(policy));
+ const {initialDrimeBackfill,runDrimeBackfillBatch}=await import(url(client));
+ const cursor=n=>'media:drime:00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ let calls=0;
+ const batch=await runDrimeBackfillBatch(initialDrimeBackfill(),async c=>{
+  assert.equal(c,calls?cursor(calls):null);calls++;
+  return Response.json({status:'ok',processed:50,counts:{...initialDrimeBackfill().counts,createdVisible:50},nextCursor:cursor(calls)});
+ },()=>{});
+ assert.equal(calls,10);assert.equal(batch.processed,500);assert.equal(batch.status,'paused');
+ const blocked=await runDrimeBackfillBatch(batch,async()=>Response.json({status:'ok',processed:1,counts:{...initialDrimeBackfill().counts,conflict:1},nextCursor:cursor(11)}),()=>{});
+ assert.equal(blocked.status,'blocked');
+ const quota=await runDrimeBackfillBatch(batch,async()=>Response.json({error:'drime_backfill_budget_unavailable'},{status:429}),()=>{});
+ assert.equal(quota.status,'quota');assert.equal(quota.cursor,batch.cursor);
+ const w=readFileSync('worker/index.ts','utf8');assert.match(w,/prefix:MEDIA_PREFIX\+'drime:',limit:DRIME_BACKFILL_MAX_ROWS\+1/);
+ assert.match(w,/drimeBackfillBudget\(usage,now.toISOString\(\).slice\(0,10\)\)/);
+});

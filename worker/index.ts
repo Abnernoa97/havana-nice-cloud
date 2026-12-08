@@ -19,6 +19,7 @@ import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
+import { drimeBackfillBudget, validDrimeBackfillCursor, DRIME_BACKFILL_MAX_ROWS } from '../integrations/drime/persistent-backfill-policy';
 import { testDrimeR2Cas, supportsDrimeCasQa } from '../integrations/drime/persistent-catalog-qa';
 import { handleDrimeCatalogPage } from '../integrations/drime/persistent-catalog-http';
 import { DrimeCatalogCertificationOwner } from '../integrations/drime/persistent-catalog-certification';
@@ -1359,13 +1360,13 @@ export class GoogleAccountStore extends DurableObject<Env> {
    * Concurrent mutations already reserve R2 fences before canonical writes. */
   async backfillDrimeReadIndex(cursor:string|null){
     if(this.env.DRIME_READ_INDEX_MODE!=='shadow'||this.env.DRIME_READ_INDEX_BACKFILL_ENABLED!=='1')return {status:'disabled' as const};
-    if(cursor!==null&&(!cursor.startsWith(MEDIA_PREFIX)||cursor.length>2048))return {status:'invalid_cursor' as const};
+    if(!validDrimeBackfillCursor(cursor))return {status:'invalid_cursor' as const};
     const index=configuredDrimeIndex(this.env);
     if(!index)return {status:'disabled' as const};
-    const rows=await this.ctx.storage.list<MediaRecord>({prefix:MEDIA_PREFIX,limit:51,...(cursor===null?{}:{startAfter:cursor})});
-    const page=Array.from(rows.entries()).slice(0,50);
+    const rows=await this.ctx.storage.list<MediaRecord>({prefix:MEDIA_PREFIX+'drime:',limit:DRIME_BACKFILL_MAX_ROWS+1,...(cursor===null?{}:{startAfter:cursor})});
+    const page=Array.from(rows.entries()).slice(0,DRIME_BACKFILL_MAX_ROWS);
     const result=await seedDrimeCanonicalPage(index,page,MEDIA_PREFIX);
-    const nextCursor=result.interrupted?(result.lastCursor??cursor):(rows.size>50?result.lastCursor:null);
+    const nextCursor=result.interrupted?(result.lastCursor??cursor):(rows.size>DRIME_BACKFILL_MAX_ROWS?result.lastCursor:null);
     return {status:result.interrupted?'interrupted' as const:'ok' as const,processed:result.processed,counts:result.counts,nextCursor};
   }
 
@@ -2690,6 +2691,11 @@ export default {
       if(env.DRIME_READ_INDEX_MODE!=='shadow'||env.DRIME_READ_INDEX_BACKFILL_ENABLED!=='1')return json({error:'drime_read_index_backfill_disabled'},{status:403,headers});
       const body=await request.json().catch(()=>null) as {confirm?:string;cursor?:unknown}|null;
       if(body?.confirm!=='seed-index-page-v1'||!(body.cursor===undefined||body.cursor===null||typeof body.cursor==='string'&&body.cursor.length<=2048))return json({error:'invalid_index_backfill_request'},{status:400,headers});
+      if(!validDrimeBackfillCursor(body.cursor??null))return json({error:'invalid_index_backfill_request'},{status:400,headers});
+      // Reserve at least 25% of observed account-wide daily quota. Analytics
+      // are delayed; this is a conservative gate, not a guaranteed balance.
+      const now=new Date(),usage=await readCloudflareUsage(env,now);
+      if(!drimeBackfillBudget(usage,now.toISOString().slice(0,10)))return json({error:'drime_backfill_budget_unavailable'},{status:429,headers});
       try{return json(await googleStore(env).backfillDrimeReadIndex(typeof body.cursor==='string'?body.cursor:null),{headers});}
       catch{return json({error:'drime_read_index_backfill_unavailable'},{status:503,headers});}
     }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import DrimePendingDiagnostics from './DrimePendingDiagnostics';
+import DrimeBackfillControl from './DrimeBackfillControl';
 import { formatStorage } from '../../services/media-utilities';
 
 import type { DrimeQuota } from '../../services/drime-types';
@@ -70,6 +71,7 @@ export default function DrimeAccountRow({quota,onQuota}:{quota:DrimeQuota|null;o
                 <div className="galaxyAccountTrack"><span style={{ width: `${quota.totalBytes > 0 ? Math.min(100, quota.usedBytes / quota.totalBytes * 100) : 0}%` }} /></div>
                 <small>{formatStorage(quota.usedBytes)} de {formatStorage(quota.totalBytes)} usados</small>
                 <DrimePendingDiagnostics />
+                <DrimeBackfillControl />
                 <button type="button" className="galaxyAccountRenewAccess" disabled={casResult!==null} onClick={()=>void runCatalogQa()}>
                   {casResult==='running'?'COMPROBANDO R2…':casResult==='success'?'R2 · PRUEBA CORRECTA':casResult==='disabled'?'R2 · PRUEBA NO HABILITADA':casResult==='failure'?'R2 · REVISIÓN PENDIENTE':'PROBAR CATÁLOGO R2'}
                 </button>
