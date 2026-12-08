@@ -12,16 +12,34 @@ type DiagnosticPage={
 
 /** Explicit authenticated caller only. No provider calls, mutations, polling,
  * identity disclosure or unbounded inventory reads. */
-export async function handleDrimeDiagnostics(request:Request,origin:string,readPage:()=>Promise<DiagnosticPage>):Promise<Response>{
+export async function handleDrimeDiagnostics(request:Request,origin:string,readPage:(cursor:string|null)=>Promise<DiagnosticPage>):Promise<Response>{
   const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
   if(request.method!=='POST'||request.headers.get('origin')!==origin){
     return Response.json({error:'invalid_origin'},{status:403,headers});
   }
   try{
-    const page=await readPage();
+    // Explicit read-only audit: at most ten existing 50-row pages.
+    const page=await readPage(null);
+    let pagesReviewed=1,reservationChanged=false;
+    const seen=new Set<string>();
+    while(page.nextCursor!==null&&pagesReviewed<10){
+      const cursor=page.nextCursor;
+      if(seen.has(cursor))throw Error('diagnostic_cursor_repeated');
+      seen.add(cursor);
+      const next=await readPage(cursor);
+      pagesReviewed++;
+      reservationChanged ||= next.reservedBytes!==page.reservedBytes;
+      page.reservedBytes=next.reservedBytes;
+      page.pageCount+=next.pageCount;
+      page.cleanupEligible+=next.cleanupEligible;
+      page.rows.push(...next.rows);
+      page.localChecks.push(...next.localChecks);
+      for(const [stage,count] of Object.entries(next.stages))page.stages[stage]=(page.stages[stage]??0)+count;
+      page.nextCursor=next.nextCursor;
+    }
     const pending=page.rows.filter(row=>row.stage!=='catalogued'&&row.stage!=='aborted');
     return Response.json({
-      pageCount:page.pageCount,
+      pageCount:page.pageCount,pagesReviewed,reservationChanged,
       cleanupEligible:page.cleanupEligible,
       hasMore:page.nextCursor!==null,
       reservedBytes:page.reservedBytes,
