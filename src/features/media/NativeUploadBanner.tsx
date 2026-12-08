@@ -17,17 +17,15 @@ export default function NativeUploadBanner({ audio = false }: { audio?: boolean 
         <div className="nativeUploadBar">
           <div className="nativeUploadInfo" role="status" aria-live="polite">
             <div className="nativeUploadLine">
-              <span>{awaitingConfirmation ? 'Confirmación pendiente' : 'Subiendo'} · {awaitingConfirmation ? `${status.done ?? 0} de ${status.total} registrados` : `${status.current}/${status.total}`}</span>
-              {!awaitingConfirmation && <strong>{status.percent}%</strong>}
+              <span>{awaitingConfirmation ? 'Confirmación pendiente' : 'Subiendo'} · {awaitingConfirmation && typeof status.done==='number' ? `${status.done} de ${status.total} registrados` : `${status.current}/${status.total}`}</span>
+              <strong>{status.percent}%{awaitingConfirmation ? ' de datos' : ''}</strong>
             </div>
-            {!awaitingConfirmation && (
-              <div className="nativeUploadTrack" role="progressbar" aria-label="Progreso de subida"
-                aria-valuemin={0} aria-valuemax={100} aria-valuenow={status.percent}>
-                <span style={{ width: `${status.percent}%` }} />
-              </div>
-            )}
+            <div className="nativeUploadTrack" role="progressbar" aria-label="Progreso de subida"
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={status.percent}>
+              <span style={{ width: `${status.percent}%` }} />
+            </div>
             {status.totalBytes ? (
-              <small>{formatFileSize(awaitingConfirmation ? (status.confirmedBytes ?? 0) : (status.sentBytes ?? 0))} / {formatFileSize(status.totalBytes)}{onlyRegistrationPending ? ' · 1 por registrar' : ''}
+              <small>{formatFileSize(status.sentBytes ?? 0)} / {formatFileSize(status.totalBytes)}{onlyRegistrationPending ? ' · 1 por registrar' : ''}{awaitingConfirmation && typeof status.confirmedBytes==='number' ? ' · '+formatFileSize(status.confirmedBytes)+' confirmados' : ''}
                 {(status.skipped ?? 0) > 0 ? ` · ${status.skipped} omitidos o cancelados` : ''}
               </small>
             ) : null}
