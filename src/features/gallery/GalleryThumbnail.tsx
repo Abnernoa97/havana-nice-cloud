@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
-import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
+import { useDrimeRemoteImage, retainDecodedDrimeThumbnail } from '../../hooks/useDrimeRemoteImage';
 import { drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
-import { offerVerifiedDrimeThumbnail } from '../offline/engine';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
@@ -236,7 +235,7 @@ export default function GalleryThumbnail({
         setReady(true);
         if(proof&&authenticatedItem&&sessionThumb&&src===sessionUrl){
           const generation=sessionThumb.generation;
-          offerVerifiedDrimeThumbnail(authenticatedItem,sessionThumb.blob,()=>generation===drimeSessionThumbnailMemory.generation);
+          retainDecodedDrimeThumbnail(authenticatedItem,sessionThumb.blob,generation);
         }
         if(visualStart.current&&visualStart.current.src===src){recordParity(parityProvider(item),'thumbnail-visible',src===localUrl?'local':'unknown',performance.now()-visualStart.current.at);visualStart.current=null;}
         if (src?.startsWith('blob:') && src === localUrl) recordCloudActivity('galleryLocalThumbnailHit');
