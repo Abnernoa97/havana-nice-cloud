@@ -158,8 +158,8 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.equal(predicate(job),true);
  for(const change of [{memoryProof:null},{attempts:1},{priority:3},{networkOnly:true}])assert.equal(predicate({...job,...change}),false);
  assert.match(source,/mayProbeCachedDerivative\(j\)&&now>=fastPauseUntil/);
- assert.match(source,/ordinarySlot\?Math.max\(j.readyAt,due\):Infinity/);
- assert.match(source,/mayProbeCachedDerivative\(j\)\?Math.max\(j.readyAt,fastPauseUntil\):Infinity/);
+ assert.match(source,/ordinarySlot\?Math.max\(catalogReadyAt\(j\),due\):Infinity/);
+ assert.match(source,/mayProbeCachedDerivative\(j\)\?Math.max\(catalogReadyAt\(j\),fastPauseUntil\):Infinity/);
  assert.match(source,/job.readyAt=Math.max\(cooldownUntil,Date.now\(\)\+wait\)/);
  assert.match(source,/if\(active>=6\|\|!queue.length\)return/);
  console.log('PASS cached derivative first probe independent of provider cooldown, ordinary pacing retained');
@@ -217,4 +217,35 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(drain,/recordParity\('drime','drime-body','local',0\)/);
  assert.ok(drain.indexOf('queuedDerivativeBlob(job)')<drain.indexOf('if(active>=6||!queue.length)return;'));
  console.log('PASS queued verified derivative reuse before network admission and revocation isolation');
+}
+
+
+// Marked catalog 503 recovery shares a pause and preserves the existing
+// provider admission, hard deadline, authorization and original isolation.
+{
+ const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ const start=source.indexOf('function isOnlineCatalogDerivative('),end=source.indexOf('function schedule()',start);
+ assert.ok(start>=0&&end>start);
+ const js=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'});
+ const fixture=new Function('let catalogPauseUntil=0;'+js+';return {retry:catalogRetryAt,ready:catalogReadyAt,setPause:v=>catalogPauseUntil=v};')();
+ const now=100000;
+ const job={src:'/api/media/drime%3Afixture/thumbnail?v=1',priority:0,networkOnly:false,signal:new AbortController().signal,generation:7,catalogRetries:0,attempts:0,deadline:now+180000,readyAt:now};
+ assert.equal(fixture.retry(job,now,0,7),now+60000);
+ assert.equal(fixture.retry(job,now,now+65000,7),now+65000);
+ assert.equal(fixture.retry({...job,src:'/api/media/drime%3Afixture/preview?v=1',priority:2},now,0,7),now+60000);
+ for(const change of [{networkOnly:true},{priority:3},{src:'/api/media/drime%3Afixture/content'},{src:'/api/media/drime%3Afixture/display'},{catalogRetries:1},{attempts:5},{generation:6},{deadline:now+60000},{signal:AbortSignal.abort()}])
+   assert.equal(fixture.retry({...job,...change},now,0,7),null);
+ fixture.setPause(now+60000);
+ assert.equal(fixture.ready(job),now+60000);
+ assert.equal(fixture.ready({...job,readyAt:now+65000}),now+65000);
+ assert.equal(fixture.ready({...job,priority:3}),now);
+ assert.equal(fixture.ready({...job,networkOnly:true}),now);
+ assert.match(source,/response.status===503&&response.headers.get\('x-hn-drime-recovery-miss'\)==='1'&&isOnlineCatalogDerivative\(job\)/);
+ assert.match(source,/catalogPauseUntil=Math.max\(catalogPauseUntil,now\+60000\)/);
+ assert.match(source,/job.catalogRetries\+\+;job.attempts\+\+;job.readyAt=retryAt/);
+ assert.match(source,/else job.finish\(\{url:null,status:'limited'\}\)/);
+ assert.match(source,/j.catalogRetries>0&&j.generation!==memory.generation/);
+ assert.match(source,/queue.filter\(j=>catalogReadyAt\(j\)<=now\)/);
+ assert.ok(source.indexOf('queuedDerivativeBlob(job)')<source.indexOf('const available=queue.filter'));
+ console.log('PASS shared marked 503 recovery, one retry, no original or offline recovery escalation');
 }
