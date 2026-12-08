@@ -7,10 +7,14 @@ const HEAD='drime-read/v1/catalog-head';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const REV=/^(?:legacy|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/;
 const SHA=/^[a-f0-9]{64}$/;
-type Pointer={revision:string;sha256:string};
-type State={schema:1;epoch:string;state:'dirty'|'writing'}|{schema:1;epoch:string;state:'ready';pointer:Pointer};
+export type CatalogPointer={revision:string;sha256:string;depth?:number};
+export const DRIME_CATALOG_DELTA_MAX_DEPTH=32;
+type Pointer=CatalogPointer;
+type State={schema:1;epoch:string;state:'dirty'}|{schema:1;epoch:string;state:'writing';previous?:Pointer}|{schema:1;epoch:string;state:'ready';pointer:Pointer};
 type Stored={etag:string;value:State};
-const validPointer=(p:Pointer|undefined):p is Pointer=>Boolean(p&&typeof p.revision==='string'&&REV.test(p.revision)&&typeof p.sha256==='string'&&SHA.test(p.sha256));
+export const validCatalogPointer=(p:Pointer|undefined):p is Pointer=>Boolean(p&&typeof p.revision==='string'&&REV.test(p.revision)&&typeof p.sha256==='string'&&SHA.test(p.sha256)&&(p.depth===undefined||Number.isSafeInteger(p.depth)&&p.depth>=1&&p.depth<=DRIME_CATALOG_DELTA_MAX_DEPTH));
+const validPointer=validCatalogPointer;
+const normalized=(p:Pointer):Pointer=>({revision:p.revision,sha256:p.sha256,...(p.depth===undefined?{}:{depth:p.depth})});
 export class DrimeCatalogHead {
  constructor(private readonly bucket:PrivateIndexBucket){}
  private async load():Promise<Stored|null>{
@@ -18,7 +22,7 @@ export class DrimeCatalogHead {
   if(!obj)return null;
   if(!Number.isSafeInteger(obj.size)||obj.size<1||obj.size>1024||!/^"[^"\r\n]+"$/.test(obj.httpEtag))throw Error('invalid_drime_catalog_head');
   const v=JSON.parse(await obj.text()) as State;
-  if(!v||v.schema!==1||!UUID.test(v.epoch)||!(v.state==='dirty'||v.state==='writing'||v.state==='ready'&&validPointer(v.pointer)))throw Error('invalid_drime_catalog_head');
+  if(!v||v.schema!==1||!UUID.test(v.epoch)||!(v.state==='dirty'||v.state==='writing'&&(v.previous===undefined||validPointer(v.previous))||v.state==='ready'&&validPointer(v.pointer)))throw Error('invalid_drime_catalog_head');
   return {etag:obj.httpEtag,value:v};
  }
  private async replace(previous:Stored|null,value:State){
@@ -31,7 +35,7 @@ export class DrimeCatalogHead {
   const prior=await this.load();
   if(prior?.value.state==='writing')return null;
   const epoch=crypto.randomUUID();
-  return await this.replace(prior,{schema:1,state:'writing',epoch})?epoch:null;
+  return await this.replace(prior,{schema:1,state:'writing',epoch,...(prior?.value.state==='ready'?{previous:normalized(prior.value.pointer)}:{})})?epoch:null;
  }
  /** Only after a confirmed mutation outcome. A dirty head remains
   * unreadable until an independently verified revision is rebuilt. */
@@ -39,6 +43,18 @@ export class DrimeCatalogHead {
   const prior=await this.load();
   if(!prior||prior.value.state!=='writing'||prior.value.epoch!==epoch)return false;
   return this.replace(prior,{schema:1,state:'dirty',epoch:crypto.randomUUID()});
+ }
+ /** Only the current writer can advance a previously certified head.
+  * The immutable delta must have been staged and verified by the caller;
+  * this CAS does not establish coverage of the canonical mutation itself.
+  * Depth exhaustion keeps the write fence until caller finishes dirty. */
+ async finishIncremental(epoch:string,previous:Pointer,next:Pointer):Promise<boolean>{
+  if(!validPointer(previous)||!validPointer(next)||next.revision===previous.revision||
+     next.depth!==(previous.depth??0)+1)return false;
+  const prior=await this.load();
+  if(!prior||prior.value.state!=='writing'||prior.value.epoch!==epoch||!prior.value.previous||
+     JSON.stringify(normalized(prior.value.previous))!==JSON.stringify(normalized(previous)))return false;
+  return this.replace(prior,{schema:1,state:'ready',epoch:crypto.randomUUID(),pointer:normalized(next)});
  }
  /** A builder captures this epoch BEFORE obtaining its canonical snapshot.
   * Any intervening mutation changes the epoch and makes publication fail. */
@@ -52,10 +68,10 @@ export class DrimeCatalogHead {
  /** Caller MUST have certified completeness, manifest, pages, index and
   * writer coverage. This CAS alone is not a certification mechanism. */
  async publish(expected:string,pointer:Pointer):Promise<boolean>{
-  if(!validPointer(pointer))return false;
+  if(!validPointer(pointer)||pointer.depth!==undefined)return false;
   const prior=await this.load();
   if(!prior||prior.value.state==='writing'||prior.value.epoch!==expected)return false;
-  return this.replace(prior,{schema:1,state:'ready',epoch:crypto.randomUUID(),pointer:{revision:pointer.revision,sha256:pointer.sha256}});
+  return this.replace(prior,{schema:1,state:'ready',epoch:crypto.randomUUID(),pointer:normalized(pointer)});
  }
  async read():Promise<{epoch:string;pointer:Pointer}|null>{
   try{

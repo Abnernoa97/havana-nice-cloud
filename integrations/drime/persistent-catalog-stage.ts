@@ -17,7 +17,7 @@ type CatalogRow={kind:'folder';record:FolderRecord}|{kind:'media';record:MediaRe
 export type DrimeCatalogPage={schema:1;revision:string;number:number;rows:CatalogRow[]};
 export type DrimeCatalogManifest={schema:1;revision:string;scope:'drime-referenced-folders';media:number;folders:number;pages:{number:number;sha256:string;bytes:number;rows:number}[]};
 const encoder=new TextEncoder();
-function folderProjection(f:FolderRecord):FolderRecord|null{
+export function folderProjection(f:FolderRecord):FolderRecord|null{
  if(!f||!text(f.key,1024)||!text(f.name,1024)||!text(f.createdAt,128)||
     !(f.parentKey===null||text(f.parentKey,1024))||
     (f.sortOrder!==undefined&&!Number.isSafeInteger(f.sortOrder)))return null;
