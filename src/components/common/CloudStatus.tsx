@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { explainCloudNotice } from '../../services/cloudNoticeExplanation';
+import { lazy, Suspense, type ReactNode } from 'react';
+const CloudExplanation=lazy(()=>import('./CloudExplanation'));
 
 /** Existing status container reused across native upload, offline and Drive notifications. */
 export default function CloudStatus({
@@ -9,6 +9,6 @@ export default function CloudStatus({
   children: ReactNode;
   detail?: string;
 }) {
-  const explanation=explainCloudNotice(detail??(typeof children==='string'?children:''));
-  return <div className={`status ${variant}`}>{children}{explanation&&<small style={{display:'block',marginTop:6}}>{explanation}</small>}</div>;
+  const message=detail??(typeof children==='string'?children:'');
+  return <div className={`status ${variant}`}>{children}{message&&<Suspense fallback={null}><CloudExplanation message={message}/></Suspense>}</div>;
 }
