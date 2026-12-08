@@ -65,7 +65,7 @@ export class DrimeThumbnailMemory {
         const r=await load();
         if(r.status!==200||r.headers.get('content-type')!=='image/jpeg'||Number(r.headers.get('content-length'))!==record.drimeThumbnail!.size){
           if(r.body)await r.body.cancel().catch(()=>{});
-          return {status:r.status===200?502:r.status,retry:r.headers.get('retry-after'),local:r.headers.get('x-hn-drime-admission')};
+          return {status:r.status===200?502:r.status,retry:r.headers.get('retry-after'),local:r.headers.get('x-hn-drime-admission'),upstream:r.headers.get('x-hn-drime-upstream-status')};
         }
         const bytes=await r.arrayBuffer();
         if(bytes.byteLength!==record.drimeThumbnail!.size)return {status:502,retry:null};
@@ -85,6 +85,7 @@ export class DrimeThumbnailMemory {
       const headers=new Headers({'cache-control':'private, no-store'});
       if(value.retry)headers.set('retry-after',value.retry);
       if('local' in value&&value.local==='local')headers.set('x-hn-drime-admission','local');
+      if('upstream' in value&&typeof value.upstream==='string'&&/^(401|403|404|408|500|502|503|504)$/.test(value.upstream))headers.set('x-hn-drime-upstream-status',value.upstream);
       return new Response(null,{status:value.status,headers});
     }finally{if(this.pending.get(key)===task)this.pending.delete(key);}
   }
