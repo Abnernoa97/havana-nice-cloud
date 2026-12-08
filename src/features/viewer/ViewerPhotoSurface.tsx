@@ -2,7 +2,7 @@ import { MouseEvent as ReactMouseEvent, lazy, Suspense, useEffect, useLayoutEffe
 const CloudExplanation=lazy(()=>import('../../components/common/CloudExplanation'));
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage } from '../../hooks/useDrimeRemoteImage';
-import { drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
+import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission, PrepareHistoricalDisplay } from '../../services/media-types';
@@ -101,8 +101,15 @@ export default function ViewerPhotoSurface({
     const deadline=isDrime&&localMode==='online'&&!sessionUrl?window.setTimeout(()=>{
       previewExpired=true;
       if(!cancelled)setLocalPreview({identity:previewIdentity,url:null});
-    },1500):undefined;
-    void readLocalPhoto('preview').then(result => {
+    },DRIME_LOCAL_READ_GRACE_MS):undefined;
+    // A verified Drime thumbnail and ordinary preview are the same JPEG.
+    // Start with the thumbnail receipt; only a miss needs a preview receipt.
+    // Offline and Google retain their existing two independent local layers.
+    const sameDrimeDerivative=Boolean(isDrime&&localMode==='online'&&verifiedDerivative);
+    const previewRead=sameDrimeDerivative
+      ? readLocalPhoto('thumbnail').then(result=>result.status!=='hit'&&!cancelled&&!previewExpired?readLocalPhoto('preview'):result)
+      : readLocalPhoto('preview');
+    void previewRead.then(result => {
       window.clearTimeout(deadline);
       if (cancelled || previewExpired) {
         if (result.status === 'hit') URL.revokeObjectURL(result.url);
@@ -123,7 +130,7 @@ export default function ViewerPhotoSurface({
     // A cached thumbnail is a genuine photo immediately available while the
     // larger cached preview finishes reading/decoding. It MUST NOT trigger a
     // remote thumbnail request merely because a neighbor is being prepared.
-    void readLocalPhoto('thumbnail').then(result => {
+    if (!sameDrimeDerivative) void readLocalPhoto('thumbnail').then(result => {
       if (cancelled) {
         if (result.status === 'hit') URL.revokeObjectURL(result.url);
         return;

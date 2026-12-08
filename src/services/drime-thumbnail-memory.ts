@@ -1,5 +1,7 @@
 import type { MediaRecord, LocalThumbnailPermission } from './media-types';
 
+// Online only: a slow local bridge must not stall the first network paint.
+export const DRIME_LOCAL_READ_GRACE_MS=250;
 export type DrimeThumbnailProof={key:string;size:number};
 function identity(item:MediaRecord):string|null{
   const t=item.drimeThumbnail;

@@ -81,13 +81,13 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
  const end=source.indexOf('  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionUrl]);',start);
  assert.ok(start>=0&&end>start);
  const code=source.slice(start,end).replace('let objectUrl: string | null','let objectUrl').replace('let observer: IntersectionObserver | null','let observer').replace('let deadline: number | undefined','let deadline');
- const run=new Function('canReadLocal','sessionUrl','isDrime','localMode','identity','readLocalPhoto','setLocalResult','recordCloudActivity','imageRef','window','IntersectionObserver','URL',code);
+ const run=new Function('canReadLocal','sessionUrl','isDrime','localMode','identity','readLocalPhoto','setLocalResult','recordCloudActivity','imageRef','window','IntersectionObserver','URL','DRIME_LOCAL_READ_GRACE_MS',code);
  function fixture(mode='online',drime=true,allowed=true,sessionUrl=undefined){
   const timers=new Map(),updates=[],revoked=[];let n=0,resolve,reject,reads=0;
   const pending=new Promise((a,b)=>{resolve=a;reject=b;});
   const kinds=[];
-  const win={setTimeout(fn,ms){assert.equal(ms,1500);timers.set(++n,fn);return n;},clearTimeout(id){timers.delete(id);}};
-  const cleanup=run(allowed,sessionUrl,drime,mode,'v1',kind=>{reads++;kinds.push(kind);return kind==='preview'?Promise.resolve({status:'hit',url:'blob:preview'}):pending;},v=>updates.push(v),()=>{}, {current:null},win,undefined,{revokeObjectURL:v=>revoked.push(v)});
+  const win={setTimeout(fn,ms){assert.equal(ms,250);timers.set(++n,fn);return n;},clearTimeout(id){timers.delete(id);}};
+  const cleanup=run(allowed,sessionUrl,drime,mode,'v1',kind=>{reads++;kinds.push(kind);return kind==='preview'?Promise.resolve({status:'hit',url:'blob:preview'}):pending;},v=>updates.push(v),()=>{}, {current:null},win,undefined,{revokeObjectURL:v=>revoked.push(v)},250);
   return {timers,updates,revoked,resolve,reject,cleanup,reads,kinds,tick(){for(const [id,fn] of [...timers]){timers.delete(id);fn();}}};
  }
  const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
@@ -422,4 +422,32 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(block,/return this.readDrimeDerivative\(media,false\)/);
  assert.match(block,/return this.readDrimeDerivative\(media,true\)/);
  console.log('PASS one Drime derivative admission owner, one catalog failure response');
+}
+
+// Execute the actual online viewer receipt branch. A verified Drime image
+// needs one local receipt on a hit, two only on a miss. Google/offline keep
+// both independent layers.
+{
+ const source=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ const start=source.indexOf('    if (!prepareLocal || !canReadLocal || (isDrime && sessionUrl)) return;');
+ const end=source.indexOf('  }, [previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,sessionUrl]);',start);
+ assert.ok(start>=0&&end>start);
+ const js=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'});
+ const execute=new Function('prepareLocal','canReadLocal','isDrime','sessionUrl','localMode','verifiedDerivative','window','DRIME_LOCAL_READ_GRACE_MS','readLocalPhoto','setLocalPreview','setLocalThumbnail','previewIdentity','isActive','recordCloudActivity','URL',js);
+ const settle=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+ const run=async(drime,mode,proof,thumb)=>{
+  const calls=[],preview=[],thumbnail=[],revoked=[];
+  const cleanup=execute(true,true,drime,undefined,mode,proof,{setTimeout(fn,ms){assert.equal(ms,250);return 1;},clearTimeout(){}},250,kind=>{calls.push(kind);return Promise.resolve(kind==='thumbnail'?thumb:{status:'hit',url:'blob:preview'});},x=>preview.push(x),x=>thumbnail.push(x),'identity',true,()=>{},{revokeObjectURL:x=>revoked.push(x)});
+  await settle();cleanup();return {calls,preview,thumbnail,revoked};
+ };
+ const hit={status:'hit',url:'blob:thumb'};
+ let r=await run(true,'online',{key:'verified',size:4},hit);
+ assert.deepEqual(r.calls,['thumbnail']);assert.deepEqual(r.preview,[{identity:'identity',url:'blob:thumb'}]);assert.deepEqual(r.thumbnail,[]);assert.deepEqual(r.revoked,['blob:thumb']);
+ r=await run(true,'online',{key:'verified',size:4},{status:'miss'});assert.deepEqual(r.calls,['thumbnail','preview']);assert.equal(r.preview[0].url,'blob:preview');
+ for(const [drime,mode,proof] of [[false,'online',null],[true,'offline',null],[true,'online',null]]){
+  r=await run(drime,mode,proof,hit);assert.deepEqual(r.calls,['preview','thumbnail']);assert.equal(r.preview[0].url,'blob:preview');assert.equal(r.thumbnail[0].url,'blob:thumb');
+ }
+ const memory=readFileSync('src/services/drime-thumbnail-memory.ts','utf8');assert.match(memory,/DRIME_LOCAL_READ_GRACE_MS=250/);
+ assert.match(grid,/\}, DRIME_LOCAL_READ_GRACE_MS\);/);assert.match(source,/\},DRIME_LOCAL_READ_GRACE_MS\):undefined/);
+ console.log('PASS one verified Drime viewer receipt, bounded shared online grace, Google/offline unchanged');
 }

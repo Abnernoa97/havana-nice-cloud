@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, retainDecodedDrimeThumbnail } from '../../hooks/useDrimeRemoteImage';
-import { drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
+import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
@@ -101,7 +101,7 @@ export default function GalleryThumbnail({
       if (isDrime && localMode === 'online') deadline = window.setTimeout(() => {
         expired = true;
         if (!cancelled) setLocalResult({ identity, url: null });
-      }, 1500);
+      }, DRIME_LOCAL_READ_GRACE_MS);
       void readLocalPhoto('thumbnail').then(result =>
         result.status !== 'hit' && !cancelled && !expired && localMode === 'offline'
           ? readLocalPhoto('preview') : result
