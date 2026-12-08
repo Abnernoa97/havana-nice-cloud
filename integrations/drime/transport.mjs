@@ -146,7 +146,11 @@ export class DrimeTransport {
     if(r.status!==200||!r.body||(!binaryJpeg&&!/^image\/(?:jpeg|png|webp|avif|gif)$/.test(mime))||
       (length!==null&&(!/^\d+$/.test(length)||Number(length)>limit||Number(length)===0))){
       if(r.body)await r.body.cancel().catch(()=>{});
-      return new Response(null,{status:r.status===404?404:502});
+      // Preserve the actual read failure without leaking signed URLs or bodies.
+      const status=[401,403,404,408,429,500,502,503,504].includes(r.status)?r.status:502;
+      const raw=r.headers.get('retry-after');
+      const seconds=raw&&/^\d+$/.test(raw)?Number(raw):raw?Math.ceil((Date.parse(raw)-Date.now())/1000):60;
+      return new Response(null,{status,headers:status===429?{'retry-after':String(Math.max(1,Math.min(3600,Number.isFinite(seconds)?seconds:60)))}:undefined});
     }
     const reader=r.body.getReader(), chunks=[];
     let total=0;
