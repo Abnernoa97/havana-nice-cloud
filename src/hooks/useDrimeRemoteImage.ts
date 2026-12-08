@@ -4,6 +4,10 @@ import { drimeSessionThumbnailMemory as memory, type DrimeThumbnailProof } from 
 import { offerVerifiedDrimeThumbnail } from '../features/offline/engine';
 import type { MediaRecord } from '../services/media-types';
 
+export function retainDecodedDrimeThumbnail(item:MediaRecord,blob:Blob,generation:number):void{
+  offerVerifiedDrimeThumbnail(item,blob,()=>generation===memory.generation);
+}
+
 type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'; httpStatus?:number; upstreamStatus?:boolean; catalogUnavailable?:boolean};
 type Job = {src:string; priority:number; signal:AbortSignal; finish:(result:Result)=>void; attempts:number; catalogRetries:number; lastHttpStatus?:number; catalogUnavailable?:boolean; deadline:number; readyAt:number; maxBytes:number; memoryProof:DrimeThumbnailProof|null; networkOnly:boolean; retainItem?:MediaRecord; generation:number; enqueuedAt:number};
 const queue:Job[]=[];
@@ -11,7 +15,7 @@ let active=0, nextStart=0, cooldownUntil=0, recoveryPauseUntil=0, catalogPauseUn
 let interval=750, successes=0, lastIncrease=0, fastPauseUntil=0;
 let timer:ReturnType<typeof setTimeout>|undefined;
 const delay=(ms:number)=>Math.max(0,ms);
-// One per-attempt timeout for the existing bounded thumbnail route only.
+// One per-attempt timeout for bounded derivatives, never an original.
 // Use AbortController so older Android WebViews need no AbortSignal.any.
 function thumbnailAttempt(job:Job) {
   if (!/\/(thumbnail|preview|display)(?:\?|$)/.test(job.src)) return {signal:job.signal,dispose:()=>{}};
