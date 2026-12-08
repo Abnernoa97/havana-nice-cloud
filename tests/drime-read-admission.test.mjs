@@ -227,3 +227,24 @@ test('definitive missing descriptor coalesces for five seconds and invalidates o
  assert.deepEqual(await read(1000),{record:null,unavailable:false});assert.deepEqual(await read(1001),{record:null,unavailable:false});assert.equal(calls,1);
  await read(6000);assert.equal(calls,2);m.begin(key)();await read(6001);assert.equal(calls,3);
 });
+
+
+test('private persistent Drime read index: exact identity, conditional mutation fence and restart recovery',async()=>{
+ const {DrimePersistentReadIndex}=await load('integrations/drime/read-catalog-memory.ts');
+ const objects=new Map();let version=0,reads=0,writes=0;
+ const bucket={get:async k=>{reads++;const o=objects.get(k);return o?{etag:o.etag,size:Buffer.byteLength(o.value),json:async()=>JSON.parse(o.value)}:null;},put:async(k,value,options)=>{writes++;const prior=objects.get(k);const cond=options.onlyIf;if('etagMatches'in cond?prior?.etag!==cond.etagMatches:!!prior)return null;const o={etag:String(++version),value};objects.set(k,o);return o;}};
+ const index=new DrimePersistentReadIndex(bucket),key='drime:1';
+ const record={key,storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'a',size:100,mimeType:'image/jpeg',uploadedAt:'v1'};
+ const initial=await index.observe(key);assert.deepEqual(initial,{etag:null,record:null,blocked:false});
+ assert.equal(await index.publish(key,record,initial.etag),true);
+ const warm=await new DrimePersistentReadIndex(bucket).observe(key);assert.deepEqual(warm.record,record);assert.equal(warm.blocked,false);
+ assert.equal(await index.fence(key,warm.etag),true);
+ assert.equal(await index.publish(key,record,warm.etag),false,'stale reader may not restore a fenced row');
+ const blocked=await new DrimePersistentReadIndex(bucket).observe(key);assert.equal(blocked.record,null);assert.equal(blocked.blocked,true);
+ assert.equal(await index.publish(key,{...record,trashedAt:'now'},blocked.etag),false);
+ assert.equal(await index.publish(key,{...record,uploadedAt:'v2'},blocked.etag),true);
+ assert.equal((await index.observe(key)).record.uploadedAt,'v2');
+ assert.equal(await index.publish('google:1',record,null),false);
+ assert.equal((await index.observe('google:1')).blocked,true);
+ assert.equal(objects.size,1);assert.ok(reads>0&&writes>0);
+});

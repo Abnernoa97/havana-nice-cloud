@@ -1,5 +1,58 @@
 import type { MediaRecord } from '../../src/services/media-types';
 
+/** Private persistent read-through port. The existing catalog owner remains
+ * responsible for invalidating BEFORE any SQL mutation. A conditional write
+ * cannot replace a newer revision or a mutation fence. No browser input. */
+export type DrimeReadIndexObject={etag:string;size:number;json:()=>Promise<unknown>};
+export interface DrimeReadIndexBucket {
+ get(key:string):Promise<DrimeReadIndexObject|null>;
+ put(key:string,value:string,options:{onlyIf:{etagMatches:string}|{etagDoesNotMatch:string}}):Promise<unknown|null>;
+}
+const INDEX_PREFIX='drime-read-v1/';
+const INDEX_MAX_BYTES=64*1024;
+function readIndexKey(key:string){return INDEX_PREFIX+encodeURIComponent(key);}
+function indexVisible(record:MediaRecord,key:string):boolean{
+ return record.key===key&&key.startsWith('drime:')&&record.storageProvider==='drime'&&
+  record.accountId==='drime:primary'&&!record.trashedAt&&!record.driveTrashed&&
+  /^[1-9][0-9]*$/.test(record.remoteId)&&/^[A-Za-z0-9_-]{1,512}$/.test(record.remoteHash||'')&&
+  Number.isSafeInteger(record.size)&&record.size>0;
+}
+type IndexState={v:1;key:string;state:'live';record:MediaRecord}|{v:1;key:string;state:'blocked'};
+/** One key per file; no bucket list, scan, SQL query or client-supplied record.
+ * A blocked/unknown/corrupt key is NOT permission to use an older descriptor. */
+export class DrimePersistentReadIndex {
+ constructor(private readonly bucket:DrimeReadIndexBucket){}
+ async observe(key:string):Promise<{etag:string|null;record:MediaRecord|null;blocked:boolean}>{
+  if(!key.startsWith('drime:'))return {etag:null,record:null,blocked:true};
+  const o=await this.bucket.get(readIndexKey(key));
+  if(!o)return {etag:null,record:null,blocked:false};
+  if(o.size<=0||o.size>INDEX_MAX_BYTES)return {etag:o.etag,record:null,blocked:true};
+  try{
+   const x=await o.json() as IndexState;
+   if(x?.v===1&&x.key===key&&x.state==='live'&&x.record&&indexVisible(x.record,key))
+    return {etag:o.etag,record:x.record,blocked:false};
+  }catch{/* corrupted or incompatible object fails closed */}
+  return {etag:o.etag,record:null,blocked:true};
+ }
+ /** Capture the current etag before authoritative read; commit only if it
+  * still matches. A fence created during the read prevents stale publication. */
+ async publish(key:string,record:MediaRecord,observedEtag:string|null):Promise<boolean>{
+  if(!indexVisible(record,key))return false;
+  const value=JSON.stringify({v:1,key,state:'live',record} satisfies IndexState);
+  if(new TextEncoder().encode(value).length>INDEX_MAX_BYTES)return false;
+  const result=await this.bucket.put(readIndexKey(key),value,{onlyIf:observedEtag?{etagMatches:observedEtag}:{etagDoesNotMatch:'*'}});
+  return result!==null;
+ }
+ /** Must succeed before changing a catalog row; do not delete the marker,
+  * since absence would allow an older in-flight read to recreate the key. */
+ async fence(key:string,observedEtag:string|null):Promise<boolean>{
+  if(!key.startsWith('drime:'))return false;
+  const value=JSON.stringify({v:1,key,state:'blocked'} satisfies IndexState);
+  const result=await this.bucket.put(readIndexKey(key),value,{onlyIf:observedEtag?{etagMatches:observedEtag}:{etagDoesNotMatch:'*'}});
+  return result!==null;
+ }
+}
+
 /** Server-owned, volatile descriptors. Never hydrate from client input.
  * Unknown/expired/invalidated records fail closed, including on quota failure.
  * Fresh entries can serve directly until the existing mutation/generation
@@ -33,10 +86,7 @@ export class DrimeReadCatalogMemory {
   if(this.generation!==generation){this.generation=generation;this.rows.clear();}
  }
  private visible(record:MediaRecord,key:string){
-  return record.key===key&&key.startsWith('drime:')&&record.storageProvider==='drime'&&
-   record.accountId==='drime:primary'&&!record.trashedAt&&!record.driveTrashed&&
-   /^[1-9][0-9]*$/.test(record.remoteId)&&/^[A-Za-z0-9_-]{1,512}$/.test(record.remoteHash||'')&&
-   Number.isSafeInteger(record.size)&&record.size>0;
+  return indexVisible(record,key);
  }
  private remember(record:MediaRecord|null,now:number,key=record?.key||''){
   if(!key.startsWith('drime:')||(record&&!this.visible(record,key)))return;
