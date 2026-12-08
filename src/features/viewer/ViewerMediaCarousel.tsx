@@ -1,7 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction, UIEventHandler } from 'react';
 import type { LocalThumbnailPermission, MediaRecord, OfflineVideoPlayback, PrepareHistoricalDisplay } from '../../services/media-types';
 import ViewerPhotoSurface from './ViewerPhotoSurface';
-import { originalMediaContentUrl } from '../media/native-video-cache-recovery';
+import { originalMediaContentUrl } from '../../services/original-media-url';
 
 interface ViewerMediaCarouselProps {
   carouselRef: RefObject<HTMLDivElement | null>;

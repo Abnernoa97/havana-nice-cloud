@@ -6,7 +6,7 @@ import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof } from '../../services/d
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import type { MediaRecord, LocalThumbnailPermission, PrepareHistoricalDisplay } from '../../services/media-types';
-import { originalMediaContentUrl } from '../media/native-video-cache-recovery';
+import { originalMediaContentUrl } from '../../services/original-media-url';
 
 const DrimeDisplayLayer=lazy(()=>import('./DrimeDisplayLayer'));
 
