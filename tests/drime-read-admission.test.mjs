@@ -369,3 +369,33 @@ test('D16 catalog staging session stops on revision/generation drift, stages one
  assert.match(worker,/this\.drimeCatalogStage\.start\(\(\)=>this\.readCertifiedCatalogSnapshot\(\)/);
  assert.equal((worker.match(/\.stageDrimeCatalog\(/g)||[]).length,1);
 });
+
+test('D16 durable catalog head denies stale publication and remains invalidated across restart',async()=>{
+ const {DrimeCatalogHead}=await load('integrations/drime/persistent-catalog-head.ts');
+ const entries=new Map();let serial=0;
+ const bucket={get:async k=>{const v=entries.get(k);return v?{httpEtag:v.etag,size:Buffer.byteLength(v.body),text:async()=>v.body}:null;},
+ put:async(k,body,o)=>{const v=entries.get(k);if(o.onlyIf.get('if-match')&&o.onlyIf.get('if-match')!==v?.etag)return null;if(o.onlyIf.get('if-none-match')==='*'&&v)return null;entries.set(k,{body,etag:'"'+(++serial)+'"'});return {};}};
+ const a=new DrimeCatalogHead(bucket),b=new DrimeCatalogHead(bucket);
+ const ptr={revision:'00000000-0000-4000-8000-000000000001',sha256:'a'.repeat(64)};
+ assert.equal(await a.read(),null);
+ const start=await a.capture();assert.ok(start);
+ assert.equal(await a.publish(start,ptr),true);
+ const current=await b.read();assert.deepEqual(current.pointer,ptr);
+ const staleBuilder=await a.capture();
+ const wins=await Promise.all([a.begin(),b.begin()]);assert.equal(wins.filter(Boolean).length,1);
+ const token=wins.find(Boolean);
+ const cold=new DrimeCatalogHead(bucket);
+ assert.equal(await cold.read(),null);assert.equal(await cold.capture(),null);
+ assert.equal(await cold.stillCurrent(current.epoch),false);
+ assert.equal(await cold.publish(staleBuilder,ptr),false);
+ assert.equal(await cold.finish(crypto.randomUUID()),false);
+ assert.equal(await cold.finish(token),true);
+ assert.equal(await cold.read(),null);assert.equal(await cold.publish(staleBuilder,ptr),false);
+ const latest=await cold.capture();assert.ok(latest);
+ const next={...ptr,revision:'00000000-0000-4000-8000-000000000002'};
+ assert.equal(await cold.publish(latest,next),true);
+ assert.deepEqual((await a.read()).pointer,next);
+ assert.equal(await a.publish(latest,ptr),false);
+ const key=[...entries.keys()][0];entries.set(key,{etag:'"bad"',body:'{"schema":1}'});
+ assert.equal(await a.read(),null);await assert.rejects(()=>a.begin(),/invalid_drime_catalog_head/);
+});

@@ -381,7 +381,11 @@ test('internal snapshot checks revision, mutation generation and shape before mi
  assert.ok(s.indexOf('this.drimeReadCatalog.seed(')>s.indexOf('certifySnapshot(revision, generation)'));
  assert.match(s,/certifiedSnapshotReads\.run\(JSON\.stringify\(\[generation, revision\]\)/);
  assert.ok(s.indexOf('if (!snapshot || await this.getCatalogRevision() !== revision')>s.indexOf('return { accounts, folders, items }'));
- assert.equal((w.match(/readCertifiedCatalogSnapshot\(/g)||[]).length,2);
+ assert.equal((w.match(/readCertifiedCatalogSnapshot\(/g)||[]).length,3);
+ const maintenance=w.slice(w.indexOf('  async stageDrimeCatalog('),w.indexOf('  // Private account-level RPC for a bounded transfer audit'));
+ assert.match(maintenance,/DRIME_READ_INDEX_MODE!=='shadow'\|\|this\.env\.DRIME_CATALOG_STAGE_ENABLED!=='1'/);
+ assert.match(maintenance,/this\.drimeCatalogStage\.start\(\(\)=>this\.readCertifiedCatalogSnapshot\(\)/);
+ assert.ok(maintenance.indexOf("DRIME_CATALOG_STAGE_ENABLED!=='1'")<maintenance.indexOf('this.readCertifiedCatalogSnapshot()'));
  assert.match(w,/certifySnapshot\(result.revision, generation\)/);
 });
 
