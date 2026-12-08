@@ -1,4 +1,5 @@
 import type { MediaRecord } from '../../src/services/media-types';
+import { drimeDerivativeDescriptor, drimeDerivativeReply } from './edge-thumbnail';
 
 /** Dedicated account-wide read owner. Memory only; no SQL or persistent copies. */
 export class DrimeReadAdmission {
@@ -37,27 +38,17 @@ export class DrimeReadAdmission {
 /** Only immutable verified private sidecars, never vendor thumbnails or originals.
  * Call only after current HTTP session and exact catalog entry have been checked.
  * Entries are ephemeral; each delivery has its own response body. */
-type Entry={bytes:ArrayBuffer;mime:string;expires:number};
+type Entry={bytes:ArrayBuffer;expires:number};
 export class DrimeThumbnailMemory {
   private entries=new Map<string,Entry>();
   private pending=new Map<string,Promise<Entry|{status:number;retry:string|null}>>();
   private bytes=0;
   constructor(private readonly maxBytes=16*1024*1024,private readonly maxEntries=256,private readonly ttl=180000){}
-  private key(record:MediaRecord,display=false):string|null {
-    const t=display?record.drimeDisplayPreview:record.drimeThumbnail;
-    if(display&&(!record.sha256Checksum||!record.mimeType.startsWith('image/')||!t||t.remoteId===record.remoteId||t.remoteHash===record.remoteHash||t.remoteId===record.drimeThumbnail?.remoteId||t.remoteHash===record.drimeThumbnail?.remoteHash||!record.drimeDisplayPreview||!Number.isInteger(record.drimeDisplayPreview.width)||!Number.isInteger(record.drimeDisplayPreview.height)||record.drimeDisplayPreview.width<1||record.drimeDisplayPreview.height<1||record.drimeDisplayPreview.width>1600||record.drimeDisplayPreview.height>1600))return null;
-    if(record.storageProvider!=='drime'||record.accountId!=='drime:primary'||!t||!record.remoteHash||record.trashedAt||record.driveTrashed||
-      !Number.isSafeInteger(t.size)||t.size<=0||t.size>(display?1024*1024:128*1024)||!/^[a-f0-9]{64}$/.test(t.sha256))return null;
-    return JSON.stringify([record.key,record.accountId,record.remoteId,record.remoteHash,record.size,record.driveModifiedAt||record.uploadedAt,t.remoteId,t.remoteHash,t.size,t.sha256,...(display?['display',record.sha256Checksum,record.drimeDisplayPreview?.width,record.drimeDisplayPreview?.height]:[])]);
-  }
-  private reply(e:Entry,kind:string):Response{
-    return new Response(e.bytes.slice(0),{headers:{'content-type':e.mime,'content-length':String(e.bytes.byteLength),'cache-control':'private, no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox",'x-hn-thumbnail-cache':'DRIME','x-hn-drime-memory':kind}});
-  }
   async read(record:MediaRecord,load:()=>Promise<Response>,now=Date.now(),display=false):Promise<Response>{
-    const key=this.key(record,display);if(!key)return load();
-    const size=(display?record.drimeDisplayPreview:record.drimeThumbnail)!.size;
+    const descriptor=drimeDerivativeDescriptor(record,display);if(!descriptor)return load();
+    const {identity:key,size}=descriptor;
     const prior=this.entries.get(key);
-    if(prior&&prior.expires>now){this.entries.delete(key);this.entries.set(key,prior);return this.reply(prior,'HIT');}
+    if(prior&&prior.expires>now){this.entries.delete(key);this.entries.set(key,prior);return drimeDerivativeReply(prior.bytes.slice(0),'HIT');}
     if(prior){this.entries.delete(key);this.bytes-=prior.bytes.byteLength;}
     let task=this.pending.get(key);const shared=!!task;
     if(!task){
@@ -71,7 +62,7 @@ export class DrimeThumbnailMemory {
         }
         const bytes=await r.arrayBuffer();
         if(bytes.byteLength!==size)return {status:502,retry:null};
-        const e={bytes,mime:'image/jpeg',expires:now+this.ttl};
+        const e={bytes,expires:now+this.ttl};
         this.entries.set(key,e);this.bytes+=bytes.byteLength;
         while(this.bytes>this.maxBytes||this.entries.size>this.maxEntries){
           const oldest=this.entries.keys().next().value;if(oldest===undefined)break;
@@ -83,7 +74,7 @@ export class DrimeThumbnailMemory {
     }
     try{
       const value=await task;
-      if('bytes' in value)return this.reply(value,shared?'COALESCED':'MISS');
+      if('bytes' in value)return drimeDerivativeReply(value.bytes.slice(0),shared?'COALESCED':'MISS');
       const headers=new Headers({'cache-control':'private, no-store'});
       if(value.retry)headers.set('retry-after',value.retry);
       if('local' in value&&value.local==='local')headers.set('x-hn-drime-admission','local');

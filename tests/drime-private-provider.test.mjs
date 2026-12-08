@@ -1071,7 +1071,8 @@ test('Drime read delivery preserves bounded provider errors without confusing ap
    assert.doesNotMatch(await response.text(),/private upstream body/);
   }
  }
- const admissionSource=read('integrations/drime/read-admission.ts');
+ const edgeUrl='data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/edge-thumbnail.ts'),{mode:'transform'})).toString('base64');
+ const admissionSource=read('integrations/drime/read-admission.ts').replace("from './edge-thumbnail'",'from '+JSON.stringify(edgeUrl));
  const {DrimeThumbnailMemory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(admissionSource,{mode:'transform'})).toString('base64'));
  const memory=new DrimeThumbnailMemory();
  const verified={...record,drimeThumbnail:{remoteId:'10',remoteHash:'xyz',size:6,sha256:'a'.repeat(64)}};

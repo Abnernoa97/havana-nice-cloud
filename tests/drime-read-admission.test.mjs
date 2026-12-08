@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
-const load=async p=>import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync(p,'utf8'),{mode:'transform'})).toString('base64'));
+const moduleUrl=source=>'data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'transform'})).toString('base64');
+const edgeUrl=moduleUrl(readFileSync('integrations/drime/edge-thumbnail.ts','utf8'));
+const load=async p=>import(moduleUrl(readFileSync(p,'utf8').replace("from './edge-thumbnail'",'from '+JSON.stringify(edgeUrl))));
 test('Drime read admission is bounded across clients and preserves a separate original path',async()=>{
  const {DrimeReadAdmission}=await load('integrations/drime/read-admission.ts');const a=new DrimeReadAdmission();
  assert.equal(a.admit('thumbnail',1000),0);assert.equal(a.admit('thumbnail',1000),0);assert.equal(a.admit('thumbnail',1000),0);assert.equal(a.admit('thumbnail',1000),1);
@@ -179,4 +181,21 @@ test('a scoped Drime mutation identifies item-only unavailability',async()=>{
  const m=new DrimeReadCatalogMemory();const end=m.begin('drime:1');
  assert.deepEqual(await m.read('drime:1',1,()=>true,()=>{throw Error('unexpected read')},()=>false),{record:null,unavailable:true,scope:'item'});end();
  const global=m.begin();assert.deepEqual(await m.read('drime:1',1,()=>true,async()=>null,()=>false),{record:null,unavailable:true});global();
+});
+
+
+test('server edge and admission use one descriptor and one private reply policy',async()=>{
+ const {drimeDerivativeDescriptor,drimeDerivativeReply}=await load('integrations/drime/edge-thumbnail.ts');
+ const {DrimeThumbnailMemory}=await load('integrations/drime/read-admission.ts');
+ const record={key:'drime:1',accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'master',size:123,mimeType:'image/jpeg',uploadedAt:'v1',sha256Checksum:'c'.repeat(64),drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:4,sha256:'a'.repeat(64)},drimeDisplayPreview:{remoteId:'3',remoteHash:'hd',size:4,sha256:'b'.repeat(64),width:100,height:100}};
+ const data=new Uint8Array([255,216,255,217]);
+ const thumb=drimeDerivativeDescriptor(record),hd=drimeDerivativeDescriptor(record,true);
+ assert.notEqual(thumb.identity,hd.identity);assert.equal(thumb.identity,JSON.stringify(['drime:1','drime:primary','1','master',123,'v1','2','thumb',4,'a'.repeat(64)]));
+ for(const invalid of [{...record,trashedAt:'now'},{...record,driveTrashed:true},{...record,accountId:'other'},{...record,drimeThumbnail:{...record.drimeThumbnail,remoteId:record.remoteId}}])assert.equal(drimeDerivativeDescriptor(invalid),null);
+ assert.equal(drimeDerivativeDescriptor({...record,drimeDisplayPreview:{...record.drimeDisplayPreview,width:1.5}},true),null);
+ const memory=new DrimeThumbnailMemory();let reads=0;const loadBytes=async()=>{reads++;return new Response(data,{headers:{'content-type':'image/jpeg','content-length':'4'}});};
+ await memory.read(record,loadBytes,100);const warm=await memory.read(record,loadBytes,101);assert.equal(reads,1);
+ const edge=drimeDerivativeReply(data.buffer,'HIT',true);
+ for(const k of ['content-type','content-length','cache-control','content-security-policy','x-content-type-options','x-hn-drime-memory'])assert.equal(warm.headers.get(k),edge.headers.get(k));
+ assert.equal(warm.headers.get('cache-control'),'private, no-store');assert.equal(warm.headers.get('x-hn-drime-edge'),null);
 });
