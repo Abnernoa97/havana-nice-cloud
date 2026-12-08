@@ -10,6 +10,16 @@ export interface DrimeReadService {
 
 const safeInline = /^(?:image\/(?:jpeg|png|gif|webp|avif|heic|heif|bmp|tiff)|video\/(?:mp4|webm|quicktime|mpeg|3gpp|x-matroska|x-msvideo)|audio\/(?:mpeg|mp4|aac|wav|ogg|webm|flac))$/i;
 
+// Normalize known raster aliases from the provider, not from browser input.
+// Never allow HTML, SVG or arbitrary MIME values as inline media.
+function canonicalInlineMime(value:unknown):string|null{
+ if(typeof value!=='string')return null;
+ const raw=value.trim().toLowerCase().split(';')[0].trim();
+ const aliases:Record<string,string>={'image/jpg':'image/jpeg','image/pjpeg':'image/jpeg','image/x-jpeg':'image/jpeg','image/jfif':'image/jpeg','image/x-png':'image/png','image/x-ms-bmp':'image/bmp','image/x-tiff':'image/tiff'};
+ const mime=aliases[raw]||raw;
+ return safeInline.test(mime)?mime:null;
+}
+
 function failure(error: string, status: number, extra: Record<string,string> = {}): Response {
   return new Response(JSON.stringify({ error }), {
     status, headers: {'content-type':'application/json','cache-control':'private, no-store','x-content-type-options':'nosniff',...extra},
@@ -155,8 +165,10 @@ export async function deliverDrimeDirectOriginal(service:DrimeReadService|undefi
   const rejected=await upstreamFailure(r,'drime_source_provider_failed');if(rejected)return rejected;
   if(!r.ok){await r.body?.cancel().catch(()=>{});return failure('drime_source_unavailable',r.status===409?409:502);}
   const m=await r.json() as {name?:unknown;mimeType?:unknown};
-  if(typeof m.name!=='string'||m.name.length<1||m.name.length>255||typeof m.mimeType!=='string'||!safeInline.test(m.mimeType)||/^HAVANA-DRIME-(?:THUMB|PREVIEW|TEST)-/i.test(m.name))return failure('drime_source_invalid',404);
-  const record:MediaRecord={key:'drime:source:'+remoteId,accountId:'drime:primary',accountEmail:'',storageProvider:'drime',remoteId,remoteHash,size,name:m.name,mimeType:m.mimeType,eventName:'',folderKey:null,uploadedAt:''};
+  const mimeType=canonicalInlineMime(m.mimeType);
+  if(typeof m.name!=='string'||m.name.length<1||m.name.length>255||/^HAVANA-DRIME-(?:THUMB|PREVIEW|TEST)-/i.test(m.name))return failure('drime_source_invalid',404);
+  if(!mimeType)return failure('drime_source_type_unsupported',415);
+  const record:MediaRecord={key:'drime:source:'+remoteId,accountId:'drime:primary',accountEmail:'',storageProvider:'drime',remoteId,remoteHash,size,name:m.name,mimeType,eventName:'',folderKey:null,uploadedAt:''};
   return deliverDrimeMedia(service,record,range,attachment);
  }catch{return failure('drime_source_fetch_failed',502);}
 }
@@ -173,7 +185,9 @@ export async function deliverDrimeDirectThumbnail(service:DrimeReadService|undef
   const rejected=await upstreamFailure(r,'drime_source_provider_failed');if(rejected)return rejected;
   if(!r.ok){await r.body?.cancel().catch(()=>{});return failure('drime_source_unavailable',502);}
   const m=await r.json() as {name?:unknown;mimeType?:unknown};
-  if(typeof m.name!=='string'||m.name.length>255||typeof m.mimeType!=='string'||!safeInline.test(m.mimeType)||/^HAVANA-DRIME-(?:THUMB|PREVIEW|TEST)-/i.test(m.name))return failure('drime_source_invalid',404);
-  return deliverDrimeThumbnail(service,{key:'drime:source:'+identity.remoteId,accountId:'drime:primary',accountEmail:'',storageProvider:'drime',...identity,name:m.name,mimeType:m.mimeType,eventName:'',folderKey:null,uploadedAt:''});
+  const mimeType=canonicalInlineMime(m.mimeType);
+  if(typeof m.name!=='string'||!m.name.length||m.name.length>255||/^HAVANA-DRIME-(?:THUMB|PREVIEW|TEST)-/i.test(m.name))return failure('drime_source_invalid',404);
+  if(!mimeType)return failure('drime_source_type_unsupported',415);
+  return deliverDrimeThumbnail(service,{key:'drime:source:'+identity.remoteId,accountId:'drime:primary',accountEmail:'',storageProvider:'drime',...identity,name:m.name,mimeType,eventName:'',folderKey:null,uploadedAt:''});
  }catch{return failure('drime_source_fetch_failed',502);}
 }
