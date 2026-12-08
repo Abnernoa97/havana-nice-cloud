@@ -34,6 +34,14 @@ export class DrimeSessionThumbnailMemory{
       const entry=this.entries.get(k)!;this.bytes-=entry.blob.size;this.entries.delete(k);
     }
   }
+  // Reject only the exact failed decoded blob from this session. A late
+  // image error cannot evict a replacement or another account's entry.
+  discard(proof:DrimeThumbnailProof,blob:Blob,generation:number):void{
+    if(generation!==this.generation)return;
+    const entry=this.entries.get(proof.key);
+    if(!entry||entry.blob!==blob||entry.blob.size!==proof.size)return;
+    this.entries.delete(proof.key);this.bytes-=entry.blob.size;
+  }
   clear():void{this.entries.clear();this.bytes=0;this.generation++;}
 }
 export const drimeSessionThumbnailMemory=new DrimeSessionThumbnailMemory();
