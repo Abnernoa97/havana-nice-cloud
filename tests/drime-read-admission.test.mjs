@@ -113,3 +113,68 @@ test('server-owned Drime descriptor recovery rejects unknown, expired and invali
  assert.equal((w.match(/const endReadMutation=this.drimeReadCatalog.begin\(\)/g)||[]).length,4);
  assert.doesNotMatch(w,/x-hn-drime-cache-identity/);
 });
+
+test('persistent Drime index serves verified photo, thumbnail and video range after restart without SQL or cache',async()=>{
+ const {DrimePersistentReadIndex}=await load('integrations/drime/persistent-read-index.ts');
+ const {deliverDrimeMedia,deliverDrimeThumbnail}=await load('integrations/drime/delivery.ts');
+ const entries=new Map();let serial=0,reads=0,writes=0;
+ const bucket={
+  get:async key=>{reads++;const row=entries.get(key);return row?{httpEtag:row.etag,size:Buffer.byteLength(row.body),text:async()=>row.body}:null;},
+  put:async(key,body,options)=>{
+   writes++;const prior=entries.get(key);assert.equal(options.httpMetadata.cacheControl,'private, no-store');
+   if(options.onlyIf.has('if-match')&&prior?.etag!==options.onlyIf.get('if-match'))return null;
+   if(options.onlyIf.get('if-none-match')==='*'&&prior)return null;
+   const etag='"'+(++serial)+'"';entries.set(key,{etag,body});return {httpEtag:etag};
+  }
+ };
+ const photo={key:'drime:00000000-0000-4000-8000-000000000001',storageProvider:'drime',accountId:'drime:primary',accountEmail:'ignored',remoteId:'1',remoteHash:'photo',size:4,mimeType:'image/jpeg',name:'photo.jpg',eventName:'event',folderKey:null,uploadedAt:'2026-12-07T00:00:00Z',trashedAt:null,driveTrashed:false};
+ const video={...photo,key:'drime:00000000-0000-4000-8000-000000000002',remoteId:'2',remoteHash:'video',size:10,mimeType:'video/mp4',name:'video.mp4'};
+ const first=new DrimePersistentReadIndex(bucket);
+ assert.equal(await first.seedMissing({...photo,refreshToken:'never-persist'}),true);
+ assert.equal(await first.seedMissing(video),true);
+ assert.equal(await first.seedMissing({...photo,remoteHash:'different'}),false);
+ assert.ok([...entries.values()].every(x=>!x.body.includes('never-persist')&&!x.body.includes('ignored')));
+ const restarted=new DrimePersistentReadIndex(bucket);
+ let providerCalls=0;
+ const provider={
+  readMedia:async(hash,range)=>{
+   providerCalls++;
+   if(hash==='photo'){assert.equal(range,undefined);return new Response(Uint8Array.of(1,2,3,4),{headers:{'content-length':'4'}});}
+   assert.equal(hash,'video');assert.equal(range,'bytes=3-5');
+   return new Response(Uint8Array.of(3,4,5),{status:206,headers:{'content-length':'3','content-range':'bytes 3-5/10'}});
+  },
+  readThumbnail:async identity=>{providerCalls++;assert.equal(identity.remoteHash,'photo');return new Response(Uint8Array.of(255,216,255,217),{headers:{'content-type':'image/jpeg','content-length':'4'}});}
+ };
+ const before=writes;
+ const p=await restarted.read(photo.key);assert.equal(p.state,'visible');
+ const v=await restarted.read(video.key);assert.equal(v.state,'visible');
+ const thumb=await deliverDrimeThumbnail(provider,p.record);assert.equal(thumb.status,200);assert.equal((await thumb.arrayBuffer()).byteLength,4);
+ const original=await deliverDrimeMedia(provider,p.record,null,false);assert.equal(original.status,200);assert.deepEqual([...new Uint8Array(await original.arrayBuffer())],[1,2,3,4]);
+ const range=await deliverDrimeMedia(provider,v.record,'bytes=3-5',false);assert.equal(range.status,206);assert.equal(range.headers.get('content-range'),'bytes 3-5/10');assert.deepEqual([...new Uint8Array(await range.arrayBuffer())],[3,4,5]);
+ assert.equal(providerCalls,3);assert.equal(writes,before);
+ // Competing mutation reservations cannot both win; the pending record
+ // survives process termination and never authorizes a stale original.
+ const locks=await Promise.all([first.begin(photo.key),restarted.begin(photo.key)]);
+ const token=locks.find(Boolean);assert.equal(locks.filter(Boolean).length,1);
+ const cold=new DrimePersistentReadIndex(bucket);
+ assert.equal((await cold.read(photo.key)).state,'unavailable');
+ assert.equal((await cold.read(video.key)).state,'visible');
+ assert.equal(await cold.seedMissing(photo),false);
+ assert.equal(await cold.finish(photo.key,crypto.randomUUID(),photo),false);
+ assert.equal(await cold.finish(photo.key,token,null),true);
+ assert.equal((await cold.read(photo.key)).state,'hidden');
+ assert.equal(await cold.seedMissing(photo),false);
+ assert.equal(await cold.finish(photo.key,token,photo),false);
+ const restore=await cold.begin(photo.key);assert.ok(restore);
+ assert.equal(await cold.finish(photo.key,restore,{...photo,trashedAt:'today'}),false);
+ assert.equal((await cold.read(photo.key)).state,'unavailable');
+ assert.equal(await cold.finish(photo.key,restore,photo),true);
+ assert.equal((await cold.read(photo.key)).state,'visible');
+ const unknown='drime:00000000-0000-4000-8000-000000000003';
+ assert.equal((await cold.read(unknown)).state,'unavailable');
+ assert.equal((await cold.read('google:1')).state,'unavailable');
+ assert.equal(await cold.seedMissing({...photo,accountId:'google:1'}),false);
+ const entry=[...entries.keys()].find(k=>k.endsWith(photo.key));entries.set(entry,{etag:'"corrupt"',body:'{"schema":1}'});
+ assert.equal((await cold.read(photo.key)).state,'unavailable');
+ assert.ok(reads>0);
+});
