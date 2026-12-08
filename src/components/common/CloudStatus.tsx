@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { explainCloudNotice } from '../../services/cloud-notice-explanation';
+import { explainCloudNotice } from '../../services/cloudNoticeExplanation';
 
 /** Existing status container reused across native upload, offline and Drive notifications. */
 export default function CloudStatus({
