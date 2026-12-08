@@ -300,3 +300,37 @@ test('partial Drime mutation reservation revalidates only owned keys before any 
  assert.equal(await index.finish(b.key,other,b),true);
  const worker=readFileSync('worker/index.ts','utf8');assert.match(worker,/display:media=>deliverDrimeEdgeThumbnail[^\n]+readDrimeDisplay\(media\)/);
 });
+
+test('D16 stages deterministic bounded Drime catalog pages with only referenced shared folders and no Google files',async()=>{
+ const indexUrl='data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync('integrations/drime/persistent-read-index.ts','utf8'),{mode:'transform'})).toString('base64');
+ const code=stripTypeScriptTypes(readFileSync('integrations/drime/persistent-catalog-stage.ts','utf8').replace("'./persistent-read-index'",JSON.stringify(indexUrl)),{mode:'transform'});
+ const {buildDrimeCatalogStage,stageDrimeCatalogPage,DRIME_CATALOG_PAGE_LIMIT,DRIME_CATALOG_PAGE_BYTES}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+ const rev='00000000-0000-4000-8000-000000000000';
+ const mk=(n,patch={})=>({key:'drime:00000000-0000-4000-8000-'+String(n).padStart(12,'0'),storageProvider:'drime',accountId:'drime:primary',accountEmail:'private',remoteId:String(n),remoteHash:'file'+n,size:4,mimeType:'image/jpeg',name:'photo.jpg',eventName:'event',folderKey:'child',uploadedAt:'2026-12-07T00:00:00Z',...patch});
+ const root={key:'root',name:'Root',parentKey:null,createdAt:'2026-12-07',sourceAccountId:'google-secret'};
+ const child={...root,key:'child',name:'Child',parentKey:'root',sortOrder:2};
+ const unused={...root,key:'unused'};
+ const records=Array.from({length:1000},(_,i)=>mk(i+1));
+ const extra=[mk(1001,{trashedAt:'today'}),mk(1002,{driveTrashed:true}),{key:'google:1',accountId:'g1',storageProvider:'google-drive',name:'never include'}];
+ const one=await buildDrimeCatalogStage(rev,[...records,...extra],[root,child,unused]);
+ const two=await buildDrimeCatalogStage(rev,[...records].reverse(),[child,root,unused]);
+ assert.deepEqual(one,two);
+ assert.equal(one.manifest.media,1000);assert.equal(one.manifest.folders,2);
+ assert.equal(one.manifest.scope,'drime-referenced-folders');
+ assert.ok(one.pages.every(p=>p.rows.length<=DRIME_CATALOG_PAGE_LIMIT));
+ assert.ok(one.manifest.pages.every(p=>p.bytes<=DRIME_CATALOG_PAGE_BYTES));
+ assert.equal(one.pages.flatMap(p=>p.rows).length,1002);
+ assert.doesNotMatch(JSON.stringify(one),/google-secret|never include|accountEmail":"private|"unused"/);
+ const entries=new Map();let writes=0,reads=0;
+ const bucket={put:async(k,v,o)=>{writes++;assert.equal(o.onlyIf.get('if-none-match'),'*');if(entries.has(k))return null;entries.set(k,v);return {};},get:async k=>{reads++;const v=entries.get(k);return v?{size:Buffer.byteLength(v),text:async()=>v,httpEtag:'"x"'}:null;}};
+ assert.equal(await stageDrimeCatalogPage(bucket,one.manifest,one.pages[0]),'created');
+ assert.equal(await stageDrimeCatalogPage(bucket,one.manifest,one.pages[0]),'verified');
+ assert.equal(writes,2);assert.equal(reads,1);assert.equal(entries.size,1);
+ await assert.rejects(()=>stageDrimeCatalogPage(bucket,one.manifest,{...one.pages[0],rows:one.pages[0].rows.slice().reverse()}),/digest/);
+ assert.equal(writes,2);
+ await assert.rejects(()=>buildDrimeCatalogStage(rev,[mk(1),mk(1)],[root,child]),/duplicate/);
+ await assert.rejects(()=>buildDrimeCatalogStage(rev,[mk(1)],[child]),/missing/);
+ await assert.rejects(()=>buildDrimeCatalogStage(rev,[mk(1)],[{...root,parentKey:'child'},child]),/chain/);
+ await assert.rejects(()=>buildDrimeCatalogStage(rev,[mk(1,{remoteHash:''})],[root,child]),/invalid_drime_catalog_media/);
+ const empty=await buildDrimeCatalogStage(rev,[],[root,child]);assert.equal(empty.manifest.media,0);assert.equal(empty.pages.length,0);
+});
