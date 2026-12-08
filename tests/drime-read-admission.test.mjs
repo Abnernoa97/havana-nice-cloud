@@ -138,7 +138,7 @@ test('Plan 71 cache-first: verified session derivative precedes local lookup and
  assert.match(g,/if \(!canReadLocal \|\| sessionUrl\) return/);
  assert.match(g,/sessionUrl \|\| \(!canReadLocal \? remoteSrc/);
  assert.match(g,/rootMargin:'500px'/);
- assert.match(v,/isDrime&&localMode==='online'&&!sessionUrl\?window.setTimeout/);
+ assert.match(v,/isDrime&&\(localMode==='online'\|\|canRecoverDirect\)&&!sessionUrl\?window.setTimeout/);
  assert.match(v,/cancelled \|\| previewExpired/);
  const row=readFileSync('src/features/drime/DrimeAccountRow.tsx','utf8'),w=readFileSync('worker/index.ts','utf8'),config=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
  assert.doesNotMatch(row,/MIGRAR CATÁLOGO R2|PROBAR CATÁLOGO R2/);
