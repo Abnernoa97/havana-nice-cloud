@@ -64,7 +64,7 @@ export default function GalleryThumbnail({
   }, [identity]);
   const proof=drimeThumbnailProof(item,authenticatedItem,localMode);
   const proofKey=proof?.key||'',proofSize=proof?.size||0;
-  const [sessionThumb,setSessionThumb]=useState<{key:string;url:string}|null>(null);
+  const [sessionThumb,setSessionThumb]=useState<{key:string;url:string;blob:Blob;generation:number}|null>(null);
   // Existing verified session JPEG takes precedence over asynchronous
   // local receipt reads and the remote queue. No new cache or persistence.
   useLayoutEffect(()=>{
@@ -73,7 +73,7 @@ export default function GalleryThumbnail({
     const blob=drimeSessionThumbnailMemory.get({key:proofKey,size:proofSize});
     if(!blob)return;
     const url=URL.createObjectURL(blob);
-    setSessionThumb({key:proofKey,url});
+    setSessionThumb({key:proofKey,url,blob,generation:drimeSessionThumbnailMemory.generation});
     return()=>URL.revokeObjectURL(url);
   },[proofKey,proofSize,isDrime]);
   const sessionUrl=proofKey&&sessionThumb?.key===proofKey?sessionThumb.url:undefined;
@@ -163,6 +163,15 @@ export default function GalleryThumbnail({
   const handleError = () => {
     recordDiagnosticAction('thumbnailError');
     setReady(false);
+
+    if (isDrime && proof && sessionThumb && src === sessionUrl) {
+      // A JPEG can fail browser decode even with matching MIME and size.
+      // Release only these exact bytes, then resume the existing receipt/
+      // remote path once. Never switch a Drime grid tile to the original.
+      drimeSessionThumbnailMemory.discard(proof,sessionThumb.blob,sessionThumb.generation);
+      setSessionThumb(null);
+      return;
+    }
 
     if (src?.startsWith('blob:') && src === localUrl) {
       // One corrupt local photo must not poison the entire gallery or trigger
