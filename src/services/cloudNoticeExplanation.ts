@@ -2,6 +2,7 @@
  * from possible causes, and never promise success for unconfirmed writes. */
 export function explainCloudNotice(message:string):string|null {
   const text=message.toLowerCase();
+  if(/^drime proveedor http (401|403)$/.test(text))return 'Drime rechazó la autorización o los permisos del proveedor. No equivale a cerrar tu sesión en HAVANA CLOUD.';
   if(/daily_quota|límite diario de cloudflare|límite diario.*sql/.test(text))return 'Se agotó el límite diario de consultas del servidor. Se conservan las copias locales autorizadas; no significa que tus archivos se hayan borrado.';
   const pending=/drime_upload_reconciliation_required|drime: subida pendiente de confirmación|drime: confirmación pendiente/.test(text);
   const pendingText='Drime no ha confirmado la operación. Se conserva la sesión para verificarla y evitar duplicados. No vuelvas a enviar el mismo archivo.';
