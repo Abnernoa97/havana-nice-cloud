@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import {
   readLocalPhotoObjectUrl,
 } from '../src/local-first-thumbnails-test-build.mjs';
@@ -171,11 +172,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const source=readFileSync('src/features/offline/engine.ts','utf8');
  const start=source.indexOf('const retentionPending ='),end=source.indexOf('export async function retainVerifiedDrimeThumbnails',start);
  assert.ok(start>=0&&end>start);
- const js=source.slice(start,end)
-  .replace('new Map<string,RetentionCandidate>()','new Map()')
-  .replace('let retentionTimer: ReturnType<typeof setTimeout> | undefined','let retentionTimer')
-  .replace('function scheduleDrimeRetention(): void','function scheduleDrimeRetention()')
-  .replace('export function offerVerifiedDrimeThumbnail(item:RetainedDrimePhoto,blob:Blob,current:()=>boolean): void','function offerVerifiedDrimeThumbnail(item,blob,current)');
+ const js=stripTypeScriptTypes(source.slice(start,end).replace('export function offerVerifiedDrimeThumbnail','function offerVerifiedDrimeThumbnail'),{mode:'strip'});
  const factory=new Function('setTimeout','retainVerifiedDrimeThumbnails','drimeCopyIdentity','let copyEpoch=0;'+js+';return {offer:offerVerifiedDrimeThumbnail,revoke:()=>copyEpoch++,size:()=>retentionPending.size};');
  function fixture(busy){
   const timers=[],calls=[];
