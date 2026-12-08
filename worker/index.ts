@@ -19,7 +19,7 @@ import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail } from '../integrations/drime/edge-thumbnail';
-import { DrimeReadCatalogMemory, drimeCatalogUnavailableResponse } from '../integrations/drime/read-catalog-memory';
+import { DrimeReadCatalogMemory, DrimePersistentReadIndex, drimeCatalogUnavailableResponse } from '../integrations/drime/read-catalog-memory';
 import { DISPLAY_JOURNAL_PREFIX, DRIME_DISPLAY_PILOT, finishDisplay, recoverDisplayReceipt, DisplayRecoveryAdmission, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayRecoveryPort, type DisplayResult } from '../integrations/drime/display-preview';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
@@ -123,6 +123,8 @@ interface Env {
   DRIME_STORAGE?: DrimeReadService & DrimeMutationService & Partial<DisplayMutationPort & DisplayRecoveryPort> & { deleteDisplayEntry?(original: {remoteId:string;remoteHash:string;size:number},preview: NonNullable<MediaRecord['drimeDisplayPreview']>):Promise<{deleted:boolean}>; getQuota(): Promise<unknown>; testStorage(): Promise<unknown> };
   // OFF until read, cleanup and native/PWA tests are complete. No public route yet.
   DRIME_DISPLAY_PREVIEW_ENABLED?: string;
+  DRIME_READ_INDEX?: R2Bucket;
+  DRIME_READ_INDEX_ENABLED?: string;
   // Explicit server-side rollout gate. Unset in production until live validation.
   DRIME_WRITE_ENABLED?: string;
   // Independent, explicit admission gate for newly enqueued Android uploads.
@@ -203,6 +205,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly legacyMediaAbsence = new LegacyMediaAbsenceCache();
   private readonly catalogRevisionJournal = new CatalogRevisionJournal();
   private readonly drimeReadCatalog = new DrimeReadCatalogMemory();
+  private getDrimeReadIndex():DrimePersistentReadIndex|undefined {
+    return this.env.DRIME_READ_INDEX_ENABLED==='1'&&this.env.DRIME_READ_INDEX?new DrimePersistentReadIndex(this.env.DRIME_READ_INDEX):undefined;
+  }
+  private async fenceDrimeReadIndex(key:string):Promise<void>{
+    if(key.startsWith('drime:'))await this.getDrimeReadIndex()?.block(key);
+  }
   private googleIndexBackfill: {
     token: string; revision: string; generation: number; expiresAt: number;
     candidates: GoogleIndexBackfillCandidate[]; offset: number;
@@ -523,6 +531,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     // Drime descriptor cache even when the incoming record claims Google.
     const endDrimeOverwrite=record.key.startsWith('drime:')?this.drimeReadCatalog.begin(record.key):null;
     try {
+    if(endDrimeOverwrite)await this.fenceDrimeReadIndex(record.key);
     this.driveRunCache.clear();
     const writes = projectMediaRegistrationWrites(
       record, MEDIA_PREFIX, remoteMediaIndexKey(record.accountId, record.remoteId),
@@ -1101,6 +1110,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async restoreDrimeMedia(key:string):Promise<MediaRecord|null>{
     const endReadMutation=this.drimeReadCatalog.begin(key);
     try {
+    await this.fenceDrimeReadIndex(key);
     const item=await this.ctx.storage.transaction(async tx=>{
       const record=await tx.get<MediaRecord>(MEDIA_PREFIX+key);
       if(!record||!catalogDrimeIdentity(record)||record.driveTrashed===true||await tx.get(DRIME_DELETE_PREFIX+key))return null;
@@ -1118,6 +1128,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async deleteDrimeMedia(key:string):Promise<{deleted:boolean;error?:string}>{
     const endReadMutation=this.drimeReadCatalog.begin(key);
     try {
+    await this.fenceDrimeReadIndex(key);
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {deleted:false,error:'drime_permanent_delete_not_ready'};
     const claim=await this.ctx.storage.transaction(async tx=>{
@@ -1199,6 +1210,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async finishDrimeDisplayPreview(key:string,sourceSha256:string,buffer:ArrayBuffer):Promise<DisplayResult>{
     const endReadMutation=this.drimeReadCatalog.begin(key);
     try {
+    await this.fenceDrimeReadIndex(key);
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||this.env.DRIME_DISPLAY_PREVIEW_ENABLED!=='1'||!service?.verifyDisplayReceipt||!/^drime:[a-f0-9-]{36}$/i.test(key))return {status:'rejected'};
     const result=await finishDisplay(this.ctx.storage,{
@@ -1219,6 +1231,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async recoverDrimeDisplayPreview(id:string,sourceSha256:string):Promise<DisplayResult>{
     const endReadMutation=this.drimeReadCatalog.begin('drime:'+id);
     try {
+    await this.fenceDrimeReadIndex('drime:'+id);
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||this.env.DRIME_DISPLAY_PREVIEW_ENABLED!=='1'||!service?.findDisplayReceipt||!service.verifyDisplayReceipt||!/^[a-f0-9-]{36}$/i.test(id)||!/^[a-f0-9]{64}$/.test(sourceSha256))return {status:'rejected'};
     return this.drimeDisplayRecoveryAdmission.run(async()=>{
@@ -1501,6 +1514,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
         j=next;
       }
       if(j.stage==='catalogued')return {journal:publicDrimeJournal(j)};
+      // New Drime keys also fence any previous persistent descriptor before SQL commit.
+      const endIndexUpload=this.drimeReadCatalog.begin('drime:'+id);
+      try {
+      await this.fenceDrimeReadIndex('drime:'+id);
       const commit=await this.ctx.storage.transaction(async tx=>{
         const current=await tx.get<DrimeUploadJournal>(key);
         if(current?.stage==='catalogued')return {kind:'existing' as const,journal:current};
@@ -1533,6 +1550,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         this.notifyCatalogChanged();
       }
       return {journal:publicDrimeJournal(commit.journal)};
+      } finally {endIndexUpload();}
     }catch{return {error:'drime_upload_reconciliation_required'};}
   }
 
@@ -1582,7 +1600,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async getDrimeReadableMedia(key:string) {
     const generation=this.catalogRevisionJournal.generation;
     return this.drimeReadCatalog.read(key,generation,()=>this.catalogRevisionJournal.isQuiescent(generation),
-      ()=>this.getMedia(key),error=>classifyBootstrapStorageFailure(error)==='daily_quota');
+      ()=>this.getMedia(key),error=>classifyBootstrapStorageFailure(error)==='daily_quota',Date.now(),this.getDrimeReadIndex());
   }
 
   async getMedia(key: string): Promise<MediaRecord | null> {
@@ -1592,6 +1610,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async updateMedia(record: MediaRecord): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
+      if(record.key.startsWith('drime:'))await this.fenceDrimeReadIndex(record.key);
       this.driveRunCache.clear();
       await this.withLegacyMediaMutation(async () => {
         await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
@@ -1603,6 +1622,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async deleteMedia(key: string): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
+      if(key.startsWith('drime:'))await this.fenceDrimeReadIndex(key);
       this.driveRunCache.clear();
       const storageKey = `${MEDIA_PREFIX}${key}`;
       const record = await this.ctx.storage.get<MediaRecord>(storageKey);
@@ -1636,6 +1656,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         const record = await this.ctx.storage.get<MediaRecord>(storageKey);
         if (!record) continue;
         if (record.storageProvider==='drime'||record.accountId.startsWith('drime:')) {
+          await this.fenceDrimeReadIndex(key);
           const updated=await this.ctx.storage.transaction(async tx=>{
             const current=await tx.get<MediaRecord>(storageKey);
             if(!current||!catalogDrimeIdentity(current)||await tx.get(DRIME_DELETE_PREFIX+key))return null;
@@ -1670,6 +1691,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         const record = await this.ctx.storage.get<MediaRecord>(storageKey);
         if (!record) continue;
         if (record.storageProvider==='drime'||record.accountId.startsWith('drime:')) {
+          await this.fenceDrimeReadIndex(key);
           const updated=await this.ctx.storage.transaction(async tx=>{
             const current=await tx.get<MediaRecord>(storageKey);
             if(!current||!catalogDrimeIdentity(current)||await tx.get(DRIME_DELETE_PREFIX+key))return null;

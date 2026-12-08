@@ -162,7 +162,7 @@ const expected={
   "worker/upload-request-projections.ts": "70cd6c19c6973db88cfc52f52ef21ccf4f388feb",
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   // Approved SQL incremental rollout: only CATALOG_DELTA_ENABLED=1 added; all prior settings retained.
-  "wrangler.jsonc": "9a911435e5e11e2aa603096c3f732210ffa47ddf"
+  "wrangler.jsonc": "060d0186b0361055874da8ee022e99f95740cd00"
 };
 // Approved package C foundation: native AUDIO session and idempotent finalization only.
 // 2026-12-01 P0 quota: only direct folder/account reads on upload admission/registration.
@@ -188,7 +188,8 @@ const expected={
 // Explicit gated HD receipt recovery, no automatic scan or original mutation.
 // 2026-12-08: authorized isolated Drime derivative admission and scoped catalog response consolidation.
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
- const approvedWorkerBlob='04e1ce622fd150ebca30f25282969b029b4dca93';
+ // Isolated Drime read-index integration, disabled until mutation audit and readiness.
+ const approvedWorkerBlob='051250a44b9515c1eb2a196722493071535c50f6';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

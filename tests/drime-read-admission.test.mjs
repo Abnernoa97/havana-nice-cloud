@@ -128,7 +128,7 @@ test('server-owned Drime descriptor cache-first: zero SQL hits, expiry, generati
  assert.doesNotMatch(w,/x-hn-drime-cache-identity/);
 });
 
-test('Plan 71 cache-first: verified session derivative precedes local lookup and remote queue; no R2 migration UI or binding',()=>{
+test('Plan 71 cache-first: verified session derivative precedes local lookup and remote queue; no R2 migration UI; private binding disabled by default',()=>{
  const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8'),v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
  assert.match(g,/useDrimeSessionImage\(proof,isDrime\)/);
  assert.match(v,/useDrimeSessionImage\(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode\)/);
@@ -143,7 +143,8 @@ test('Plan 71 cache-first: verified session derivative precedes local lookup and
  const row=readFileSync('src/features/drime/DrimeAccountRow.tsx','utf8'),w=readFileSync('worker/index.ts','utf8'),config=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
  assert.doesNotMatch(row,/MIGRAR CATÁLOGO R2|PROBAR CATÁLOGO R2/);
  assert.doesNotMatch(w,/persistent-catalog|persistent-read-runtime|DRIME_READ_INDEX_MODE/);
- assert.ok(!(config.r2_buckets||[]).some(b=>b.binding==='DRIME_READ_INDEX'));
+ assert.equal(config.vars.DRIME_READ_INDEX_ENABLED,'0');
+ assert.deepEqual(config.r2_buckets,[{binding:'DRIME_READ_INDEX',bucket_name:'havana-cloud-drime-read-index'}]);
  assert.match(w,/service as DisplayMutationPort,DRIME_DISPLAY_PILOT/);
 });
 
@@ -247,4 +248,37 @@ test('private persistent Drime read index: exact identity, conditional mutation 
  assert.equal(await index.publish('google:1',record,null),false);
  assert.equal((await index.observe('google:1')).blocked,true);
  assert.equal(objects.size,1);assert.ok(reads>0&&writes>0);
+});
+
+
+test('persistent read-through survives SQL exhaustion and restart; a mutation fence cannot authorize stale bytes',async()=>{
+ const {DrimeReadCatalogMemory,DrimePersistentReadIndex}=await load('integrations/drime/read-catalog-memory.ts');
+ const objects=new Map();let serial=0,sql=0;
+ const bucket={get:async k=>{const o=objects.get(k);return o?{etag:o.etag,size:Buffer.byteLength(o.value),json:async()=>JSON.parse(o.value)}:null;},put:async(k,value,{onlyIf})=>{const old=objects.get(k);if('etagMatches'in onlyIf?old?.etag!==onlyIf.etagMatches:!!old)return null;const o={etag:String(++serial),value};objects.set(k,o);return o;}};
+ const index=new DrimePersistentReadIndex(bucket),key='drime:1';
+ const item={key,storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'a',size:100,mimeType:'image/jpeg',uploadedAt:'v1'};
+ const warm=new DrimeReadCatalogMemory();warm.seed([item],1,warm.stamp,()=>true,1000);
+ const quota=async()=>{sql++;throw Error('quota');};
+ assert.deepEqual((await warm.read(key,1,()=>true,quota,()=>true,1001,index)).record,item);assert.equal(sql,0);
+ const cold=new DrimeReadCatalogMemory();assert.equal((await cold.read('drime:missing',1,()=>true,quota,()=>true,2000,index)).unavailable,true);assert.equal(sql,1);
+ assert.deepEqual((await cold.read(key,1,()=>true,quota,()=>true,2001,index)).record,item);assert.equal(sql,1);
+ const end=cold.begin(key);await index.block(key);
+ assert.equal((await cold.read(key,1,()=>true,quota,()=>true,2002,index)).unavailable,true);end();
+ assert.equal((await new DrimeReadCatalogMemory().read(key,1,()=>true,quota,()=>true,2003,index)).unavailable,true);assert.equal(sql,2);
+ const restored={...item,uploadedAt:'v2'};
+ assert.deepEqual((await new DrimeReadCatalogMemory().read(key,1,()=>true,async()=>restored,()=>false,3000,index)).record,restored);
+ assert.deepEqual((await index.observe(key)).record,restored);
+});
+
+
+test('isolated persistent index is gated and fences Drime mutations before catalog writes',()=>{
+ const w=readFileSync('worker/index.ts','utf8');
+ assert.match(w,/DRIME_READ_INDEX_ENABLED==='1'&&this.env.DRIME_READ_INDEX/);
+ assert.match(w,/if\(key.startsWith\('drime:'\)\)await this.getDrimeReadIndex\(\)\?\.block\(key\)/);
+ for(const [name,key] of [['restoreDrimeMedia','key'],['deleteDrimeMedia','key'],['finishDrimeDisplayPreview','key'],['recoverDrimeDisplayPreview',"'drime:'+id"],['registerMedia','record.key'],['updateMedia','record.key'],['deleteMedia','key'],['trashMediaFast','key'],['moveMedia','key'],['finishDrimeUpload',"'drime:'+id"]]){
+  const start=w.indexOf('  async '+name+'('),end=w.indexOf('\n  }',start);assert.ok(start>=0&&end>start,name);
+  const code=w.slice(start,end),fence=code.indexOf('await this.fenceDrimeReadIndex('+key+')');assert.ok(fence>=0,name+' missing fence');
+  const mediaWrite=code.indexOf('await tx.put(MEDIA_PREFIX');if(mediaWrite>=0)assert.ok(fence<mediaWrite,name+' writes before fence');
+ }
+ assert.match(w,/this.getMedia\(key\),error=>classifyBootstrapStorageFailure\(error\)==='daily_quota',Date.now\(\),this.getDrimeReadIndex\(\)/);
 });

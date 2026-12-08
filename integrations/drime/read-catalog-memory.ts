@@ -17,7 +17,7 @@ function indexVisible(record:MediaRecord,key:string):boolean{
   /^[1-9][0-9]*$/.test(record.remoteId)&&/^[A-Za-z0-9_-]{1,512}$/.test(record.remoteHash||'')&&
   Number.isSafeInteger(record.size)&&record.size>0;
 }
-type IndexState={v:1;key:string;state:'live';record:MediaRecord}|{v:1;key:string;state:'blocked'};
+type IndexState={v:1;key:string;state:'live';record:MediaRecord}|{v:1;key:string;state:'blocked';nonce:string};
 /** One key per file; no bucket list, scan, SQL query or client-supplied record.
  * A blocked/unknown/corrupt key is NOT permission to use an older descriptor. */
 export class DrimePersistentReadIndex {
@@ -47,9 +47,17 @@ export class DrimePersistentReadIndex {
   * since absence would allow an older in-flight read to recreate the key. */
  async fence(key:string,observedEtag:string|null):Promise<boolean>{
   if(!key.startsWith('drime:'))return false;
-  const value=JSON.stringify({v:1,key,state:'blocked'} satisfies IndexState);
+  const value=JSON.stringify({v:1,key,state:'blocked',nonce:crypto.randomUUID()} satisfies IndexState);
   const result=await this.bucket.put(readIndexKey(key),value,{onlyIf:observedEtag?{etagMatches:observedEtag}:{etagDoesNotMatch:'*'}});
   return result!==null;
+ }
+ /** Persist a unique fence before a SQL mutation. Never continue on ambiguous R2 failure. */
+ async block(key:string):Promise<void>{
+  for(let attempt=0;attempt<3;attempt++){
+   const current=await this.observe(key);
+   if(await this.fence(key,current.etag))return;
+  }
+  throw Error('drime_read_index_fence_unavailable');
  }
 }
 
@@ -58,8 +66,8 @@ export class DrimePersistentReadIndex {
  * Fresh entries can serve directly until the existing mutation/generation
  * barrier or expiry invalidates them. A cold miss still uses the durable catalog. */
 export class DrimeReadCatalogMemory {
- private rows=new Map<string,{record:MediaRecord|null;until:number}>();
- private pending=new Map<string,{stamp:number;generation:number;task:Promise<MediaRecord|null>}>();
+ private rows=new Map<string,{record:MediaRecord|null;until:number;indexed:boolean}>();
+ private pending=new Map<string,{stamp:number;generation:number;task:Promise<{record:MediaRecord|null;indexed:boolean}>}>();
  private epoch=0;
  private mutations=0;
  private readonly scopedMutations=new Map<string,number>();
@@ -88,11 +96,11 @@ export class DrimeReadCatalogMemory {
  private visible(record:MediaRecord,key:string){
   return indexVisible(record,key);
  }
- private remember(record:MediaRecord|null,now:number,key=record?.key||''){
+ private remember(record:MediaRecord|null,now:number,key=record?.key||'',indexed=false){
   if(!key.startsWith('drime:')||(record&&!this.visible(record,key)))return;
   this.rows.delete(key);
   // A definitive absence is short-lived; never remember quota or transport failures.
-  this.rows.set(key,{record:structuredClone(record),until:now+(record?this.ttl:5000)});
+  this.rows.set(key,{record:structuredClone(record),until:now+(record?this.ttl:5000),indexed});
   while(this.rows.size>this.max){const key=this.rows.keys().next().value;if(key===undefined)break;this.rows.delete(key);}
  }
  seed(records:readonly MediaRecord[],generation:number,stamp:number,stable:()=>boolean,now=Date.now()){
@@ -103,7 +111,7 @@ export class DrimeReadCatalogMemory {
   this.quotaUntil=0;
  }
  async read(key:string,generation:number,stable:()=>boolean,load:()=>Promise<MediaRecord|null>,
-   quotaFailure:(error:unknown)=>boolean,now=Date.now()):Promise<{record:MediaRecord|null;unavailable:boolean;scope?:'item'}>{
+   quotaFailure:(error:unknown)=>boolean,now=Date.now(),index?:DrimePersistentReadIndex):Promise<{record:MediaRecord|null;unavailable:boolean;scope?:'item'}>{
   this.sync(generation);
   const stamp=this.epoch;
   const current=()=>!this.mutations&&!this.scopedMutations.has(key)&&stamp===this.epoch&&generation===this.generation&&stable();
@@ -119,28 +127,44 @@ export class DrimeReadCatalogMemory {
   };
   // Authenticated, server-owned cache hit: no SQLite lookup and no TTL extension.
   const cached=fallback();
-  if(!cached.unavailable)return cached;
-  if(now<this.quotaUntil)return unavailable;
+  if(!cached.unavailable&&(!index||this.rows.get(key)?.indexed||!cached.record))return cached;
+  if(!index&&now<this.quotaUntil)return unavailable;
   try{
    // Concurrent thumbnail/preview/display misses share the same durable read.
    // A mutation or generation change never joins an older in-flight read.
    const prior=this.pending.get(key);
    const shared=prior&&prior.stamp===stamp&&prior.generation===generation;
    if(!shared&&this.pending.size>=64)return {...unavailable,scope:'item'};
-   const entry=shared?prior:{stamp,generation,task:load()};
+   const readThrough=async()=>{
+    if(!index)return {record:await load(),indexed:false};
+    let observed:Awaited<ReturnType<DrimePersistentReadIndex['observe']>>|undefined;
+    try{observed=await index.observe(key);}catch{/* SQL remains authoritative if R2 is unavailable. */}
+    if(!current())throw Error('drime_catalog_changed');
+    if(observed?.record)return {record:observed.record,indexed:true};
+    // A certified warm descriptor is already server-owned. It can seed R2
+    // without repeating SQL, even when the daily SQL quota is exhausted.
+    if(cached.unavailable&&now<this.quotaUntil)throw Error('drime_catalog_quota_paused');
+    const record=cached.unavailable?await load():cached.record;
+    if(!current())throw Error('drime_catalog_changed');
+    let indexed=false;
+    if(record&&observed){try{indexed=await index.publish(key,record,observed.etag);}catch{/* read succeeds; never claim persistence */}}
+    return {record,indexed};
+   };
+   const entry=shared?prior:{stamp,generation,task:readThrough()};
    const owner=!shared;
    if(owner)this.pending.set(key,entry);
-   let record:MediaRecord|null;
-   try{record=await entry.task;}finally{
+   let result:{record:MediaRecord|null;indexed:boolean};
+   try{result=await entry.task;}finally{
     if(owner&&this.pending.get(key)===entry)this.pending.delete(key);
    }
    if(!current())return unavailable;
+   const {record,indexed}=result;
    this.rows.delete(key);
    if(!record||!this.visible(record,key)){
     if(!record)this.remember(null,now,key);
     return {record:null,unavailable:false};
    }
-   this.remember(record,now);
+   this.remember(record,now,key,indexed);
    return {record:structuredClone(record),unavailable:false};
   }catch(error){
    if(!quotaFailure(error)||!current())return unavailable;
