@@ -453,7 +453,7 @@ test('two phones and twenty overlapping certified snapshot requests share exactl
  const quota=async()=>{quotaReads++;throw new Error('daily quota');};
  const recovered=await store.drimeReadCatalog.read(item.key,generation,()=>store.catalogRevisionJournal.isQuiescent(generation),quota,()=>true);
  assert.deepEqual(recovered,{record:item,unavailable:false});
- assert.equal(quotaReads,1);
+ assert.equal(quotaReads,0,'verified snapshot seeds a warm descriptor without SQL or quota probe');
  assert.deepEqual(counts,{accounts:1,folders:1,media:1});
  assert.ok(await store.readCertifiedCatalogSnapshot());
  assert.equal(counts.media,2,'no completed snapshot retained');
@@ -478,6 +478,7 @@ test('two phones and twenty overlapping certified snapshot requests share exactl
  const afterBarrier=store.catalogRevisionJournal.generation;
  const invalidated=await store.drimeReadCatalog.read(item.key,afterBarrier,()=>store.catalogRevisionJournal.isQuiescent(afterBarrier),quota,()=>true);
  assert.deepEqual(invalidated,{record:null,unavailable:true});
+ assert.equal(quotaReads,1,'invalidated descriptor must fall back to the catalog, never serve stale bytes');
 });
 
 test('SQL scan diagnostics contain only numeric counts and fixed operation names, not identities',()=>{
