@@ -384,7 +384,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  inFlightDerivatives.add(api.key(job));
  assert.equal(api.has({...job,priority:2}),true);
  for(const change of [{priority:3},{networkOnly:true},{generation:6},{memoryProof:null},{memoryProof:{key:'other',size:4}},{memoryProof:{key:'verified',size:5}}])assert.equal(api.has({...job,...change}),false);
- assert.match(source,/if\(hasInFlightDerivative\(j\)\|\|\(active>=5&&j.priority<2\)\)return Infinity/);
+ assert.match(source,/if\(hasInFlightDerivative\(j\)\|\|active>=5\)return Infinity/);
  assert.match(source,/Math.min\(eligibleAt\(j\),j.deadline\)/);
  assert.match(source,/const job=available\[0\]/);
  assert.match(source,/inFlightDerivatives.delete\(derivativeKey\)/);
