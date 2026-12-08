@@ -51,7 +51,7 @@ export default function useNativeUploadStatus(
   useEffect(() => {
     if (!window.HavanaNativeUploads?.isAvailable?.()) return;
 
-    // Only show terminal notices for work observed in this foreground visit.
+    // Suppress old successful completion only. Failures remain visible on resume.
     let gallerySeen = false, audioSeen = false, lastSnapshot = '', lastAppSnapshot = '';
     const readNativeStatus = () => {
       try {
@@ -65,8 +65,8 @@ export default function useNativeUploadStatus(
           gallerySeen ||= status.active;
           audioSeen ||= !!combined.audio?.active;
         }
-        status.hideNotice = !gallerySeen && !!status.completed && !status.active;
-        if (combined.audio) combined.audio.hideNotice = !audioSeen && !!combined.audio.completed && !combined.audio.active;
+        status.hideNotice = !gallerySeen && !!status.completed && !status.active && !status.error && !(status.skipped??0);
+        if (combined.audio) combined.audio.hideNotice = !audioSeen && !!combined.audio.completed && !combined.audio.active && !combined.audio.error && !(combined.audio.skipped??0);
         // Progress belongs to the banners. App only needs the busy flag
         // and AUDIO registration receipts, not every transferred byte.
         const snapshot = JSON.stringify(combined);
