@@ -291,5 +291,6 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(queueSource,/httpStatus:j.lastHttpStatus/);
  assert.match(viewerSource,/const remoteAccessDenied=drimeRemote.httpStatus===401\|\|drimeRemote.httpStatus===403/);
  assert.match(viewerSource,/!displayFailed \|\| remoteAccessDenied/);
- assert.match(viewerSource,/explainCloudNotice\('HTTP '\+readCode\)/);
+ assert.match(viewerSource,/const readMessage=readFailure.upstreamStatus/);
+ assert.match(viewerSource,/<CloudExplanation message=\{readMessage\}/);
 }
