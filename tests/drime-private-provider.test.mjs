@@ -468,6 +468,9 @@ test('verified Drime upload joins the incremental catalog exactly once without s
  store.ctx={storage:{get,transaction:async fn=>{transactions++;return fn(tx);}}};
  store.driveRunCache={clear(){}};
  store.catalogRevisionJournal={record:(...args)=>edges.push(args)};
+ const fenceCalls=[],activeFences=new Set();
+ store.drimeReadCatalog={begin:key=>{assert.ok(!activeFences.has(key));activeFences.add(key);return()=>{assert.ok(activeFences.delete(key));};}};
+ store.fenceDrimeReadIndex=async key=>{assert.ok(activeFences.has(key));fenceCalls.push(key);};
  store.notifyCatalogChanged=()=>{notifications++;};
  const result=await store.finishDrimeUpload(id);
  assert.equal(result.journal.stage,'catalogued');
@@ -490,6 +493,8 @@ test('verified Drime upload joins the incremental catalog exactly once without s
  assert.equal(txWrites,10);assert.equal(transactions,3);
  assert.deepEqual(await store.finishDrimeUpload(id2),second);
  assert.equal(txWrites,10);
+ assert.deepEqual(fenceCalls,['drime:'+id,'drime:'+id2]);
+ assert.equal(activeFences.size,0);
 });
 
 

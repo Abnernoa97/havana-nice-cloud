@@ -140,7 +140,8 @@ export class DrimeReadCatalogMemory {
     let observed:Awaited<ReturnType<DrimePersistentReadIndex['observe']>>|undefined;
     try{observed=await index.observe(key);}catch{/* SQL remains authoritative if R2 is unavailable. */}
     if(!current())throw Error('drime_catalog_changed');
-    if(observed?.record)return {record:observed.record,indexed:true};
+    if(observed?.record&&cached.unavailable)return {record:observed.record,indexed:true};
+    if(observed?.record&&cached.record&&JSON.stringify(observed.record)===JSON.stringify(cached.record))return {record:observed.record,indexed:true};
     // A certified warm descriptor is already server-owned. It can seed R2
     // without repeating SQL, even when the daily SQL quota is exhausted.
     if(cached.unavailable&&now<this.quotaUntil)throw Error('drime_catalog_quota_paused');
