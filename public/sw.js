@@ -82,9 +82,13 @@ function offerNativeImageToRam(event,response,url) {
   ramCopiesInFlight++;
   const task=(async()=>{
     const bytes=await copy.arrayBuffer();
-    if(bytes.byteLength!==size)return;
+    const descriptor=JSON.parse(decodeURIComponent(url.searchParams.get('drimeImage')));
+    const sha=descriptor[9];
+    if(bytes.byteLength!==size||descriptor[8]!==size||!/^[a-f0-9]{64}$/.test(sha))return;
+    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+    if(digest!==sha)return;
     const client=await self.clients.get(event.clientId);
-    client?.postMessage({type:'hn-native-image-ram-v1',url:url.href,bytes},[bytes]);
+    client?.postMessage({type:'hn-native-image-ram-v1',url:url.href,sha,bytes},[bytes]);
   })().catch(()=>{}).finally(()=>{ramCopiesInFlight--;});
   try{event.waitUntil(task);}catch{/* Never interrupt native delivery. */}
 }
