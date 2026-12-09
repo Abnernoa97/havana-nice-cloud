@@ -168,7 +168,7 @@ export default function ViewerPhotoSurface({
   // preview request merely because a cached startup screen exists.
   const localUrl = canReadLocal && localPreview?.identity === previewIdentity
     ? localPreview.url : undefined;
-  const canPrepareDrime=Boolean(isDrime&&prepareLocal&&verifiedDerivative&&!offlineMode&&localMode!=='pending'&&localMode!=='offline');
+  const canPrepareDrime=Boolean(isDrime&&prepareLocal&&navigator.onLine!==false&&!item.trashedAt&&!item.driveTrashed&&(fileSessionConfirmed&&(localMode!=='offline'||previewBase.includes('?drimeId='))||verifiedDerivative&&!offlineMode&&localMode!=='pending'&&localMode!=='offline'));
   const remotePreview=isActive ? displayUrl : canPrepareDrime ? displayUrl : undefined;
   // Drime's ordinary preview and thumbnail carry the same small JPEG. A
   // verified local thumbnail can paint immediately without a second download.
@@ -176,13 +176,13 @@ export default function ViewerPhotoSurface({
   // An explicitly opened, directly addressable Drime file needs the HTTP
   // session, not a successful SQL catalog refresh or a local receipt read.
   const canOpenDirect=isDrime&&isActive&&navigator.onLine!==false&&(fileSessionConfirmed||previewBase.includes('?drimeId=')&&localMode!=='pending');
-  const candidatePreviewSrc = canOpenDirect ? (sessionUrl || localUrl || drimeLocalThumb || remotePreview) : localMode === 'pending' ? undefined
+  const candidatePreviewSrc = canOpenDirect || canPrepareDrime ? (sessionUrl || localUrl || drimeLocalThumb || remotePreview) : localMode === 'pending' ? undefined
     : sessionUrl || (!canReadLocal ? remotePreview
       : localUrl || drimeLocalThumb || (localUrl === undefined ? undefined : remotePreview));
-  // Only a verified immediate Drime neighbor may fetch its small derivative.
+  // Only an immediate Drime neighbor with a confirmed session or verified proof may fetch its small derivative.
   // Promotion to active changes queue priority, not request identity or decoded bytes.
   const recoveringCatalog = localMode === 'offline';
-  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (canOpenDirect || ((isActive||canPrepareDrime) && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)))) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, item);
+  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (canOpenDirect || canPrepareDrime || (isActive && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)))) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, item);
   const originalUrl = originalMediaContentUrl(item,navigator.onLine!==false);
   // Normal authenticated browsing uses the original URL for every photo.
   // Preserve the legacy queue only for special recovery, never for neighbors.
@@ -630,7 +630,7 @@ export default function ViewerPhotoSurface({
           onError={()=>{setPlaceholderReady(null);if(isDrime&&placeholderSrc===sessionUrl)discardSessionPreview();}}
         />
       )}
-      {(isActive || (prepareLocal && (previewSrc?.startsWith('blob:') || (canPrepareDrime && previewSrc?.includes('?drimeId='))))) && (isDrime || !originalReady) && (
+      {(isActive || (prepareLocal && (previewSrc?.startsWith('blob:') || (canPrepareDrime && !!previewSrc)))) && (isDrime || !originalReady) && (
         <img
           ref={displayRef}
           className={`viewerImage viewerImageDisplay ${visibleDisplay && (isDrime || !originalReady) ? 'is-ready' : ''}`}
@@ -639,7 +639,7 @@ export default function ViewerPhotoSurface({
           aria-hidden="true"
           loading="eager"
           decoding="async"
-          fetchPriority="high"
+          fetchPriority={isActive ? 'high' : 'low'}
           draggable={false}
           onLoad={(event) => {
             const node = event.currentTarget;

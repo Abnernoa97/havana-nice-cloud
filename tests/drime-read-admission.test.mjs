@@ -434,12 +434,12 @@ test('opening an active Drime photo requires its direct locator and session, not
  assert.equal(check(true,true,true,'/api/media/legacy/preview'),true);
  assert.equal(check(true,true,true,'/api/media/legacy/preview','pending',false),false);
  assert.equal(check(true,true,true,'/api/media/legacy/preview','online',false),false);
- const candidate=v.slice(v.indexOf('  const candidatePreviewSrc ='),v.indexOf('  // Only a verified immediate Drime neighbor'));
- const choose=new Function('canOpenDirect','localMode','sessionUrl','localUrl','drimeLocalThumb','remotePreview','canReadLocal',candidate+';return candidatePreviewSrc;');
- assert.equal(choose(true,'pending',undefined,undefined,undefined,url,false),url);
- assert.equal(choose(true,'offline',undefined,undefined,undefined,url,true),url);
- assert.equal(choose(false,'pending',undefined,undefined,undefined,url,false),undefined);
- assert.equal(choose(false,'online',undefined,undefined,undefined,url,true),undefined);
+ const candidate=v.slice(v.indexOf('  const candidatePreviewSrc ='),v.indexOf('  // Only an immediate Drime neighbor'));
+ const choose=new Function('canOpenDirect','canPrepareDrime','localMode','sessionUrl','localUrl','drimeLocalThumb','remotePreview','canReadLocal',candidate+';return candidatePreviewSrc;');
+ assert.equal(choose(true,false,'pending',undefined,undefined,undefined,url,false),url);
+ assert.equal(choose(true,false,'offline',undefined,undefined,undefined,url,true),url);
+ assert.equal(choose(false,false,'pending',undefined,undefined,undefined,url,false),undefined);
+ assert.equal(choose(false,false,'online',undefined,undefined,undefined,url,true),undefined);
  const app=readFileSync('src/app/App.tsx','utf8');
  assert.match(app,/if \(status.authenticated\) \{\s*await restoreOnlineStartupIndex\(\);\s*setOfflineMode\(!navigator.onLine\);\s*setFileSessionConfirmed\(true\);\s*setAuth\(status\);\s*try \{ await loadPrivateData\(\);/);
  assert.match(app,/fileSessionConfirmed=\{auth.authenticated && fileSessionConfirmed\}/);
@@ -525,3 +525,20 @@ test('catalog pending blocks local receipts but not a confirmed direct Drime thu
  assert.match(app,/<GalleryFileSession.Provider value=\{fileSessionConfirmed\}>/);
  assert.ok(app.indexOf('if (!auth || !auth.configured || !auth.authenticated)')<app.indexOf('<GalleryFileSession.Provider'));
 });
+
+ test('immediate Drime neighbors use confirmed online session rather than catalog proof; no distant prefetch',()=>{
+ const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ const expression=v.match(/const canPrepareDrime=(.*);/)[1];
+ const decide=new Function('isDrime','prepareLocal','navigator','item','fileSessionConfirmed','localMode','previewBase','verifiedDerivative','offlineMode','return '+expression);
+ const url='/api/media/drime%3A1/preview?drimeId=1&drimeHash=abc&drimeSize=4';
+ const check=(near=true,online=true,session=true,mode='pending',source=url,item={},proof=false,offline=false,drime=true)=>decide(drime,near,{onLine:online},item,session,mode,source,proof,offline);
+ assert.equal(check(),true);assert.equal(check(false),false);assert.equal(check(true,false),false);assert.equal(check(true,true,false),false);
+ assert.equal(check(true,true,true,'offline'),true);assert.equal(check(true,true,true,'offline','/api/media/legacy/preview'),false);
+ assert.equal(check(true,true,true,'pending','/api/media/legacy/preview'),true);
+ assert.equal(check(true,true,true,'pending',url,{trashedAt:'now'}),false);
+ assert.equal(check(true,true,true,'pending',url,{driveTrashed:true}),false);
+ assert.equal(check(true,true,true,'pending',url,{},false,false,false),false);
+ assert.match(v,/fetchPriority=\{isActive \? 'high' : 'low'\}/);
+ const carousel=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
+ assert.match(carousel,/prepareLocal=\{Math.abs\(slideIndex - index\) <= 1\}/);
+ });
