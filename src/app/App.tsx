@@ -209,10 +209,8 @@ export default function App() {
     setOnlineCatalogVerified(null);
     clearDrimeSessionThumbnails();
     clearThumbnailManifest();
-    onlineStartupIndexRef.current=false;
-    onlineStartupSavedEtagRef.current=null;
+    clearStartupIndex();
     setFileSessionConfirmed(false);
-    offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined).then(clearOnlineStartupCatalog).catch(()=>undefined);
     if (status) setAuth(status);
     else setAuth(current => current ? { ...current, authenticated: false } : current);
   });
@@ -238,6 +236,16 @@ export default function App() {
   } = useOfflineRuntimeState<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>(
     auth?.authenticated === true,
   );
+  // All session refusals share the same serialized metadata-only invalidation.
+  function clearStartupIndex(){
+    onlineStartupIndexRef.current=false;
+    onlineStartupSavedEtagRef.current=null;
+    offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined).then(clearOnlineStartupCatalog).catch(()=>undefined);
+  }
+  async function persistStartupIndex(data:OfflineSnapshot,etag:string|null){
+    await saveOnlineStartupCatalog(data,etag);
+    onlineStartupSavedEtagRef.current=etag;
+  }
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const {
@@ -1006,7 +1014,7 @@ export default function App() {
       onlineStartupIndexRef.current=false;
       if(verifiedLocalCatalog.etag && onlineStartupSavedEtagRef.current!==verifiedLocalCatalog.etag){
         offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined)
-          .then(async()=>{await saveOnlineStartupCatalog(verifiedLocalCatalog.data,verifiedLocalCatalog.etag);onlineStartupSavedEtagRef.current=verifiedLocalCatalog.etag;}).catch(()=>undefined);
+          .then(()=>persistStartupIndex(verifiedLocalCatalog.data,verifiedLocalCatalog.etag)).catch(()=>undefined);
       }
       setOnlineCatalogVerified(new Map(verifiedLocalCatalog.data.items.map(item => [item.key, item])));
       setOfflineConnectionInfo('');
@@ -1033,10 +1041,8 @@ export default function App() {
       if (isLatestRead()) {
         confirmedOnlineCatalogRef.current=false;
         setOnlineCatalogVerified(null);
-        onlineStartupIndexRef.current=false;
-        onlineStartupSavedEtagRef.current=null;
+        clearStartupIndex();
         setFileSessionConfirmed(false);
-        offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined).then(clearOnlineStartupCatalog).catch(()=>undefined);
         clearDrimeSessionThumbnails();
         clearThumbnailManifest();
         liveCatalogRef.current = null; catalogProofRef.current = null;
@@ -1110,7 +1116,7 @@ export default function App() {
       setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
       offlineCatalogSaveRef.current = offlineCatalogSaveRef.current
         .catch(() => undefined)
-        .then(async()=>{await saveOnlineStartupCatalog(data,responseEtag).then(()=>{onlineStartupSavedEtagRef.current=responseEtag;}).catch(()=>undefined);})
+        .then(()=>persistStartupIndex(data,responseEtag).catch(()=>undefined))
         .then(() => saveOfflineCatalog(
           data, bootstrapResponse.headers.get('etag') ?? undefined,
         ))
@@ -1772,10 +1778,8 @@ export default function App() {
         setOnlineCatalogVerified(null);
         clearDrimeSessionThumbnails();
         clearThumbnailManifest();
-        onlineStartupIndexRef.current=false;
-        onlineStartupSavedEtagRef.current=null;
+        clearStartupIndex();
         setFileSessionConfirmed(false);
-        offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined).then(clearOnlineStartupCatalog).catch(()=>undefined);
         setAwaitingOnlineSession(false);
         setAuth(status);
       } catch {
@@ -3742,9 +3746,7 @@ export default function App() {
         if (!status.authenticated) {
           setFileSessionConfirmed(false);
           setCatalogRecovery(false);
-          onlineStartupIndexRef.current=false;
-          onlineStartupSavedEtagRef.current=null;
-          offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined).then(clearOnlineStartupCatalog).catch(()=>undefined);
+          clearStartupIndex();
           setOfflineConnectionInfo('Sesión no autenticada · recuperación de acceso necesaria');
           confirmedOnlineCatalogRef.current=false;
           setOnlineCatalogVerified(null);
