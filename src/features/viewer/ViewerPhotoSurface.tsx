@@ -19,6 +19,7 @@ export default function ViewerPhotoSurface({
   prepareLocal,
   offlineMode,
   localMode,
+  fileSessionConfirmed,
   authenticatedItem,
   prepareHistoricalDisplay,
   onZoomChange,
@@ -29,6 +30,7 @@ export default function ViewerPhotoSurface({
   prepareLocal: boolean;
   offlineMode: boolean;
   localMode: LocalThumbnailPermission;
+  fileSessionConfirmed: boolean;
   authenticatedItem?: MediaRecord;
   prepareHistoricalDisplay?: PrepareHistoricalDisplay;
   onZoomChange: (value: number) => void;
@@ -171,19 +173,22 @@ export default function ViewerPhotoSurface({
   // Drime's ordinary preview and thumbnail carry the same small JPEG. A
   // verified local thumbnail can paint immediately without a second download.
   const drimeLocalThumb=isDrime&&canReadLocal&&localThumbnail?.identity===previewIdentity?localThumbnail.url:undefined;
-  const candidatePreviewSrc = localMode === 'pending' ? undefined
+  // An explicitly opened, directly addressable Drime file needs the HTTP
+  // session, not a successful SQL catalog refresh or a local receipt read.
+  const canOpenDirect=isDrime&&isActive&&navigator.onLine!==false&&previewBase.includes('?drimeId=')&&(localMode!=='pending'||fileSessionConfirmed);
+  const candidatePreviewSrc = canOpenDirect ? (sessionUrl || localUrl || drimeLocalThumb || remotePreview) : localMode === 'pending' ? undefined
     : sessionUrl || (!canReadLocal ? remotePreview
       : localUrl || drimeLocalThumb || (localUrl === undefined ? undefined : remotePreview));
   // Only a verified immediate Drime neighbor may fetch its small derivative.
   // Promotion to active changes queue priority, not request identity or decoded bytes.
   const recoveringCatalog = localMode === 'offline';
-  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (isActive||canPrepareDrime) && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, item);
+  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (canOpenDirect || ((isActive||canPrepareDrime) && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)))) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, item);
   const originalUrl = originalMediaContentUrl(item,navigator.onLine!==false);
   // Direct Drime originals render from the authenticated URL, not a fetched blob.
   const queueOriginal = isDrime && !originalUrl.includes('?drimeId=') && item.size > 0 && item.size <= 64*1024*1024;
   // Catalog recovery is not loss of Internet. The server still authorizes
   // the original against its current catalog; never send snapshot hints here.
-  const canRequestOriginal=localMode!=='pending'&&(isDrime?navigator.onLine!==false:localMode!=='offline'&&!offlineMode);
+  const canRequestOriginal=canOpenDirect||(localMode!=='pending'&&(isDrime?navigator.onLine!==false:localMode!=='offline'&&!offlineMode));
   const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && canRequestOriginal, 3, previewIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
   const originalSrc = queueOriginal ? drimeOriginal.url || undefined : originalUrl;
   // A previous object URL is not a decoded frame of the replacement.
