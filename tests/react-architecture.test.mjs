@@ -580,7 +580,7 @@ test('remaining root UI modules live in their true feature owners without proxie
   const profileOverview=read('src/app/ProfileOverview.tsx');
   assert.match(profileOverview,/lazy\(\(\) => import\('\.\.\/features\/profile\/CloudflareUsage'\)\)/,
     'Cloudflare analytics retains its canonical feature owner through a deferred profile-only chunk');
-  assert.match(profileOverview,/<CloudflareUsage\s*\/>/);
+  assert.match(profileOverview,/<CloudflareUsage mediaItems=\{offline\.mediaItems\}\s*\/>/);
   assert.match(main,/from '\.\.\/features\/public\/PublicInfoPage'/);
   assert.match(read('src/features/profile/CloudflareUsage.tsx'),/from '\.\/UnifiedCloudDiagnostics'/);
   assert.match(read('src/features/profile/UnifiedCloudDiagnostics.tsx'),/from '\.\.\/\.\.\/services\/cloud-diagnostics'/);

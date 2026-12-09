@@ -31,7 +31,7 @@ test('the only shipped backend and front-end have no reserved external applicati
 test('independent personal-cloud Drive, Offline and production security remain wired',()=>{
   const app=read('src/app/App.tsx');
   const worker=read('worker/index.ts');
-  assert.match(readFileSync(new URL('../src/app/ProfileOverview.tsx', import.meta.url), 'utf8'),/<CloudflareUsage\s*\/>/);
+  assert.match(readFileSync(new URL('../src/app/ProfileOverview.tsx', import.meta.url), 'utf8'),/<CloudflareUsage mediaItems=\{offline\.mediaItems\}\s*\/>/);
   assert.match(read('src/app/ProfileOverview.tsx'),/from '\.\.\/features\/offline\/OfflineProfileSection'/);
   assert.match(worker,/if \(!authenticated\)/);
   assert.match(worker,/\/api\/oauth\/google\/callback/);
