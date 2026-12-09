@@ -377,7 +377,7 @@ test('internal snapshot checks revision, mutation generation and shape before mi
  assert.match(s,/certifySnapshot\(revision, generation\)/);
  assert.equal((s.match(/isQuiescent\(generation\)/g)||[]).length,5);
  assert.match(s,/const readStamp = this\.drimeReadCatalog\.stamp/);
- assert.match(s,/if\(snapshotProof\)this\.drimeReadCatalog\.seed\(snapshot\.items,generation,readStamp,\(\)=>this\.catalogRevisionJournal\.isQuiescent\(generation\)\)/);
+ assert.match(s,/if\(snapshotProof&&!cached\)\{\s*this\.certifiedSnapshotReads\.rememberVerified\(cacheKey,snapshot\);\s*this\.drimeReadCatalog\.seed\(snapshot\.items,generation,readStamp,\(\)=>this\.catalogRevisionJournal\.isQuiescent\(generation\)\)/);
  assert.ok(s.indexOf('this.drimeReadCatalog.seed(')>s.indexOf('certifySnapshot(revision, generation)'));
  assert.match(s,/certifiedSnapshotReads\.run\(JSON\.stringify\(\[generation, revision\]\)/);
  assert.ok(s.indexOf('if (!snapshot || await this.getCatalogRevision() !== revision')>s.indexOf('return { accounts, folders, items }'));
@@ -456,7 +456,9 @@ test('two phones and twenty overlapping certified snapshot requests share exactl
  assert.equal(quotaReads,0,'verified snapshot seeds a warm descriptor without SQL or quota probe');
  assert.deepEqual(counts,{accounts:1,folders:1,media:1});
  assert.ok(await store.readCertifiedCatalogSnapshot());
- assert.equal(counts.media,2,'no completed snapshot retained');
+ assert.equal(counts.media,1,'same certified revision reuses the completed snapshot');
+ // Change revision before the next cold read; no reuse across revision keys.
+ revision='next';
  // The final revision is checked separately for every caller.
  let releaseNext,enteredNext;
  const nextStarted=new Promise(resolve=>{enteredNext=resolve;});
@@ -528,4 +530,37 @@ test('one Drime HD or metadata mutation cannot black out unrelated warm catalog 
  const worker=read('worker/index.ts');
  assert.match(worker,/this.drimeReadCatalog.begin\(record.key\)/);
  assert.match(worker,/this.drimeReadCatalog.begin\('drime:'\+id\)/);
+});
+
+test('short certified snapshot reuse is bounded, does not extend lifetime and never crosses revision or generation',()=>{
+ const c=new CatalogReadCoalescer();
+ const value={accounts:[],folders:[],items:[{key:'sample'}]};
+ c.rememberVerified('g0:r1',value,1000);
+ assert.strictEqual(c.getVerified('g0:r1',1001),value);
+ c.rememberVerified('g0:r1',value,29000);
+ assert.equal(c.getVerified('g0:r1',31000),null);
+ c.rememberVerified('g0:r1',value,32000);
+ assert.equal(c.getVerified('g1:r1',32001),null);
+ c.rememberVerified('g1:r1',value,32002);
+ assert.equal(c.getVerified('g1:r2',32003),null);
+ c.rememberVerified('g1:r2',{items:['x'.repeat(2_000_001)]},32004);
+ assert.equal(c.getVerified('g1:r2',32005),null);
+ c.rememberVerified('g1:r2',null,32006);
+ assert.equal(c.getVerified('g1:r2',32007),null);
+});
+test('unchanged revision renews only a valid incremental proof without another SQL read',()=>{
+ const j=new CatalogRevisionJournal();
+ const proof=j.certifySnapshot('r0',j.generation,0);
+ assert.equal(j.renewSnapshot('wrong',proof,1),false);
+ assert.equal(j.renewSnapshot('r0','guessed',1),false);
+ assert.equal(j.renewSnapshot('r0',proof,240000),true);
+ j.record('r0','r1',{media:['photo'],accounts:[]},400000);
+ assert.deepEqual(j.collectFromSnapshot('r0','r1',proof,400001),{media:['photo'],accounts:[]});
+ assert.equal(j.renewSnapshot('r0',proof,540000),false);
+ const end=j.beginUntrackedMutation();end();
+ assert.equal(j.renewSnapshot('r0',proof,400002),false);
+ const w=read('worker/index.ts');
+ const route=w.slice(w.indexOf('if (clientHasCurrentCatalogVersion(request.headers, etag))'),w.indexOf('// Old clients and the disabled gate'));
+ assert.match(route,/await store\.renewCatalogProof\(revision,proof\)/);
+ assert.doesNotMatch(route,/\.storage\.|listMedia\(|listFolders\(/);
 });

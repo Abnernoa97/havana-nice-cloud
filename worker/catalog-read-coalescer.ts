@@ -1,9 +1,31 @@
-/** Share only simultaneous reads of the same revision. No completed snapshot
- * is retained, no persistent storage, and errors never become cached results.
+/** Share simultaneous reads of the same revision. The owner may explicitly
+ * retain a bounded attested result; no persistent storage or cached errors.
  * The caller still owns the final authoritative revision check.
  */
 export class CatalogReadCoalescer<T> {
   private pending: { revision: string; promise: Promise<T> } | null = null;
+  // Explicitly certified snapshots only; the default run() contract remains
+  // in-flight coalescing. One bounded entry, never an error or pending result.
+  private verified: { revision: string; value: T; at: number } | null = null;
+
+  getVerified(revision: string, now = Date.now()): T | null {
+    const hit = this.verified;
+    if (!hit || hit.revision !== revision || now < hit.at || now - hit.at >= 30_000) {
+      this.verified = null;
+      return null;
+    }
+    return hit.value;
+  }
+
+  rememberVerified(revision: string, value: T, now = Date.now()): void {
+    if (this.getVerified(revision, now) !== null || value == null) return;
+    try {
+      // Bound memory before retaining another reference. Oversized catalogs
+      // keep the existing coalescing behavior, not a partial snapshot.
+      if (JSON.stringify(value).length > 2_000_000) return;
+      this.verified = { revision, value, at: now };
+    } catch { /* serialization failure does not affect the original response */ }
+  }
 
   run(revision: string, read: () => Promise<T>): Promise<T> {
     if (this.pending?.revision === revision) return this.pending.promise;

@@ -72,6 +72,17 @@ export class CatalogRevisionJournal {
     return proof;
   }
 
+  /** Renew only a still-live proof of the exact unchanged revision. A 304
+   * must never turn an expired/guessed certificate into a fresh one. */
+  renewSnapshot(revision: string, proof: string, now = Date.now()): boolean {
+    const entry = this.snapshotProofs.get(proof);
+    if (!entry || entry.revision !== revision || !this.isQuiescent(entry.generation) ||
+        now < entry.at || now - entry.at >= MAX_AGE_MS) return false;
+    this.snapshotProofs.delete(proof);
+    this.snapshotProofs.set(proof, { ...entry, at: now });
+    return true;
+  }
+
   collectFromSnapshot(from: string, to: string, proof: string, now = Date.now()) {
     if (typeof proof !== 'string' || proof.length !== 36) return null;
     const entry = this.snapshotProofs.get(proof);

@@ -234,7 +234,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const revision = await this.getCatalogRevision();
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
-    const snapshot = await this.certifiedSnapshotReads.run(JSON.stringify([generation, revision]), async () => {
+    const cacheKey = JSON.stringify([generation, revision]);
+    const cached = this.certifiedSnapshotReads.getVerified(cacheKey);
+    const snapshot = cached ?? await this.certifiedSnapshotReads.run(JSON.stringify([generation, revision]), async () => {
       if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
       const accounts = await this.listGoogleAccounts();
       const folders = await this.listFolders();
@@ -245,7 +247,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if (!snapshot || await this.getCatalogRevision() !== revision ||
         !this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const snapshotProof = this.catalogRevisionJournal.certifySnapshot(revision, generation);
-    if(snapshotProof)this.drimeReadCatalog.seed(snapshot.items,generation,readStamp,()=>this.catalogRevisionJournal.isQuiescent(generation));
+    if(snapshotProof&&!cached){
+      this.certifiedSnapshotReads.rememberVerified(cacheKey,snapshot);
+      this.drimeReadCatalog.seed(snapshot.items,generation,readStamp,()=>this.catalogRevisionJournal.isQuiescent(generation));
+    }
     return snapshotProof ? { revision, snapshotProof, ...snapshot } : null;
   }
 
@@ -305,6 +310,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
         !this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const nextProof = this.catalogRevisionJournal.certifySnapshot(result.revision, generation);
     return nextProof ? { ...result, snapshotProof: nextProof } : null;
+  }
+
+  // Existing authenticated HTTP 304 only; no catalog or storage access.
+  async renewCatalogProof(revision:string,proof:string):Promise<boolean>{
+    return this.catalogRevisionJournal.renewSnapshot(revision,proof);
   }
 
   async listBootstrapAccounts(revision: string): Promise<PublicGoogleAccount[]> {
@@ -2714,6 +2724,11 @@ export default {
         const revision = await store.getCatalogRevision();
         etag = '"hn-catalog-' + revision + '"';
         if (clientHasCurrentCatalogVersion(request.headers, etag)) {
+          const proof=request.headers.get('x-hn-catalog-snapshot-proof');
+          if(env.CATALOG_DELTA_ENABLED==='1' && request.headers.get('x-hn-catalog-delta')==='1' &&
+             proof && /^[0-9a-f-]{36}$/i.test(proof)){
+            await store.renewCatalogProof(revision,proof).catch(()=>false);
+          }
           return new Response(null, { status: 304, headers: { etag, 'cache-control': 'no-store' } });
         }
         // Old clients and the disabled gate keep the original full response.

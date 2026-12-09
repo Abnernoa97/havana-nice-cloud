@@ -50,14 +50,15 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-03: final original inventory cleanup ownership and formatting only.
 // 2026-12-05: upload-only candidate; native Google bounded 16 MiB video and Drime one-part local lookahead.
 // 2026-12-09 SQL audit A: anonymous diagnostic counts only; no storage query, auth or media delivery changes.
+// 2026-12-09 B: bounded verified snapshot reuse and unchanged-revision proof renewal.
 const expected={
   "worker/sql-audit.ts": "f5bac2b3b7b72374348e0807d7ad767407269259",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePartPreparationTest.kt": "186b3f5550cc41b73f37946a84203e44916afd0a",
-  "worker/catalog-revision-journal.ts": "ae4ba136dac8bb93280520aea81b22eb5dc107e8",
+  "worker/catalog-revision-journal.ts": "6dcf222c6df3babcc960ab97930c5bfe45ef66a6",
   "android/app/src/test/java/com/havananice/cloud/NativeGoogleQuotaBatchTest.kt": "88db1088f975271bb8979db3537a7492222f1b16",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleQuotaBatch.kt": "d8c5d9ff1c76571f2b357ff16ba4a90cf96be8df",
-  "worker/catalog-read-coalescer.ts": "17af6434c2adaa199c6a6e49da2eff22e09bbbbc",
+  "worker/catalog-read-coalescer.ts": "cc30815047328386c641cca5e11c1a94a0d975dc",
   "worker/legacy-media-lookup.ts": "9dba07a0493065f08106bec0dcebae806bd11c2f",
   "android/app/src/main/java/com/havananice/cloud/app/NativeDocumentPickers.kt": "e64aea65eab15bfd2c841eb3bf1b29faa652c265",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRecordValues.kt": "972182572615dbf4fc4f66517bd606708d9d9d37",
@@ -191,7 +192,7 @@ const expected={
 // 2026-12-08: authorized isolated Drime derivative admission and scoped catalog response consolidation.
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
 // Approved authenticated Drime image URL descriptor, exact identity checks unchanged.
- const approvedWorkerBlob='77955f2bc75be987626e5e99e86d15a4cd708943';
+ const approvedWorkerBlob='b5798749906ef297a5c85c4f663a797be4eda55e';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
