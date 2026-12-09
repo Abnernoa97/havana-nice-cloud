@@ -560,3 +560,19 @@ test('native authenticated immutable derivative revalidates without a catalog or
  const wrong=new URL(url);wrong.searchParams.set('drimeHash','different');const legacy=await read({'if-none-match':tag},wrong);assert.equal(legacy.status,200);assert.equal(legacy.headers.get('cache-control'),'private, no-store');
  entries.clear();denied=true;const miss=await read({'if-none-match':tag});assert.equal(miss.status,403);assert.equal(calls,2);
 });
+
+test('decoded gallery pixels survive catalog recovery transition with unchanged source',()=>{
+ const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
+ const reset=g.slice(g.indexOf('    setAttempt(0);'),g.indexOf('  }, [identity]);'));
+ assert.doesNotMatch(reset,/setDecodedSrc\(|setReady\(/);
+ const condition=g.match(/\$\{(src && decodedSrc===src) \? 'is-ready' : 'is-pending'\}/)[1];
+ const visible=new Function('src','decodedSrc','return Boolean('+condition+')');
+ const url='/api/media/drime%3A1/thumbnail?v=1';
+ assert.equal(visible(url,url),true);
+ assert.equal(visible(undefined,url),false);
+ assert.equal(visible('/api/media/drime%3A1/thumbnail?v=2',url),false);
+ assert.equal(visible('/api/media/drime%3A2/thumbnail?v=1',url),false);
+ assert.equal(visible(url,null),false);
+ assert.match(g,/if\(node.complete&&node.naturalWidth>0\)setDecodedSrc\(node.getAttribute\('src'\)\)/);
+ assert.match(g,/setDecodedSrc\(null\);/);
+});

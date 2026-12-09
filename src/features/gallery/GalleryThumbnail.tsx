@@ -36,7 +36,9 @@ export default function GalleryThumbnail({
   const isVideo = item.mimeType.startsWith('video/');
   const isDrime = item.storageProvider === 'drime' || item.accountId === 'drime:primary';
   const [attempt, setAttempt] = useState(0);
-  const [ready, setReady] = useState(false);
+  // Decoded readiness belongs to the actual image URL, not catalog mode.
+  const [decodedSrc, setDecodedSrc] = useState<string|null>(null);
+  const ready=decodedSrc!==null;
   const [useOriginal, setUseOriginal] = useState(false);
   const retryTimerRef = useRef<number | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -63,7 +65,6 @@ export default function GalleryThumbnail({
   ].join('|');
   useEffect(() => {
     setAttempt(0);
-    setReady(false);
     setUseOriginal(false);
     return () => {
       if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
@@ -178,7 +179,7 @@ export default function GalleryThumbnail({
   useEffect(()=>{if(src)visualStart.current={src,at:performance.now()};else visualStart.current=null;},[src]);
   const handleError = () => {
     recordDiagnosticAction('thumbnailError');
-    setReady(false);
+    setDecodedSrc(null);
 
     if (isDrime && proof && sessionThumb && src === sessionUrl) {
       // A JPEG can fail browser decode even with matching MIME and size.
@@ -238,7 +239,7 @@ export default function GalleryThumbnail({
   return (
     <img
       ref={imageRef}
-      className={`galleryThumbImage ${isVideo ? 'is-video ' : ''}${ready ? 'is-ready' : 'is-pending'}`}
+      className={`galleryThumbImage ${isVideo ? 'is-video ' : ''}${src && decodedSrc===src ? 'is-ready' : 'is-pending'}`}
       src={src}
       alt=""
       aria-hidden="true"
@@ -246,10 +247,11 @@ export default function GalleryThumbnail({
       fetchPriority={priority ? 'high' : 'auto'}
       decoding="async"
       draggable={false}
-      onLoad={() => {
+      onLoad={(event) => {
         if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
-        setReady(true);
+        const node=event.currentTarget;
+        if(node.complete&&node.naturalWidth>0)setDecodedSrc(node.getAttribute('src'));
         if(proof&&authenticatedItem&&sessionThumb&&src===sessionUrl){
           const generation=sessionThumb.generation;
           retainDecodedDrimeThumbnail(authenticatedItem,sessionThumb.blob,generation);
