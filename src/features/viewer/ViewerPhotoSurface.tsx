@@ -623,7 +623,7 @@ export default function ViewerPhotoSurface({
           onError={()=>{setPlaceholderReady(null);if(isDrime&&placeholderSrc===sessionUrl)discardSessionPreview();}}
         />
       )}
-      {(isActive || (prepareLocal && previewSrc?.startsWith('blob:'))) && (isDrime || !originalReady) && (
+      {(isActive || (prepareLocal && (previewSrc?.startsWith('blob:') || (canPrepareDrime && previewSrc?.includes('?drimeId='))))) && (isDrime || !originalReady) && (
         <img
           ref={displayRef}
           className={`viewerImage viewerImageDisplay ${visibleDisplay && (isDrime || !originalReady) ? 'is-ready' : ''}`}
