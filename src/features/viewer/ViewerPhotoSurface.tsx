@@ -1,4 +1,4 @@
-import { MouseEvent as ReactMouseEvent, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { MouseEvent as ReactMouseEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 const CloudExplanation=lazy(()=>import('../../components/common/CloudExplanation'));
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage } from '../../hooks/useDrimeRemoteImage';
@@ -17,7 +17,6 @@ export default function ViewerPhotoSurface({
   item,
   isActive,
   prepareLocal,
-  prepareRemote=false,
   offlineMode,
   localMode,
   fileSessionConfirmed,
@@ -29,7 +28,6 @@ export default function ViewerPhotoSurface({
   item: MediaRecord;
   isActive: boolean;
   prepareLocal: boolean;
-  prepareRemote?: boolean;
   offlineMode: boolean;
   localMode: LocalThumbnailPermission;
   fileSessionConfirmed: boolean;
@@ -40,7 +38,7 @@ export default function ViewerPhotoSurface({
 }) {
   const isDrime = item.storageProvider === 'drime' || item.accountId === 'drime:primary';
   const [decodedOriginal,setDecodedOriginal]=useState<string|null>(null);
-  const [displayReady, setDisplayReady] = useState(false);
+  const [decodedPreview,setDecodedPreview]=useState<string|null>(null);
   const [displayFailed, setDisplayFailed] = useState(false);
   const [loadOriginal, setLoadOriginal] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -146,7 +144,6 @@ export default function ViewerPhotoSurface({
   // viewer state as well as the object URL, preventing a previous photo from
   // staying visible after session/catalog transitions.
   useEffect(() => {
-    setDisplayReady(false);
     setDisplayFailed(false);
     setDecodedOriginal(null);
     setLoadOriginal(false);
@@ -162,15 +159,15 @@ export default function ViewerPhotoSurface({
     if (prepareLocal) return;
     setLocalPreview(null);
     setLocalThumbnail(null);
-    if(!prepareRemote)setDisplayReady(false);
-  }, [prepareLocal,prepareRemote]);
+    setDecodedPreview(null);
+  }, [prepareLocal]);
 
   // Never load a remote preview before the local receipt is checked.
   // If the catalog is awaiting authentication, do not start a network
   // preview request merely because a cached startup screen exists.
   const localUrl = canReadLocal && localPreview?.identity === previewIdentity
     ? localPreview.url : undefined;
-  const canPrepareDrime=Boolean(isDrime&&(prepareLocal||prepareRemote&&fileSessionConfirmed&&previewBase.includes('?drimeId='))&&navigator.onLine!==false&&!item.trashedAt&&!item.driveTrashed&&(fileSessionConfirmed&&(localMode!=='offline'||previewBase.includes('?drimeId='))||verifiedDerivative&&!offlineMode&&localMode!=='pending'&&localMode!=='offline'));
+  const canPrepareDrime=Boolean(isDrime&&prepareLocal&&navigator.onLine!==false&&!item.trashedAt&&!item.driveTrashed&&(fileSessionConfirmed&&(localMode!=='offline'||previewBase.includes('?drimeId='))||verifiedDerivative&&!offlineMode&&localMode!=='pending'&&localMode!=='offline'));
   const remotePreview=isActive ? displayUrl : canPrepareDrime ? displayUrl : undefined;
   // Drime's ordinary preview and thumbnail carry the same small JPEG. A
   // verified local thumbnail can paint immediately without a second download.
@@ -182,7 +179,6 @@ export default function ViewerPhotoSurface({
     : sessionUrl || (!canReadLocal ? remotePreview
       : localUrl || drimeLocalThumb || (localUrl === undefined ? undefined : remotePreview));
   // Only an immediate Drime neighbor with a confirmed session or verified proof may fetch its small derivative.
-  // The second neighbor may fetch only with the confirmed direct provider locator.
   // Promotion to active changes queue priority, not request identity or decoded bytes.
   const recoveringCatalog = localMode === 'offline';
   const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (canOpenDirect || canPrepareDrime || (isActive && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)))) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, item);
@@ -221,8 +217,17 @@ export default function ViewerPhotoSurface({
   useEffect(()=>{if(queueOriginal && drimeOriginal.status==='error')setImageError(true);},[queueOriginal,drimeOriginal.status]);
   const previewSrc = isDrime && candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidatePreviewSrc;
   // A ready flag belongs to an exact URL, not merely the current React slide.
-  const [decodedPreview,setDecodedPreview]=useState<string|null>(null);
-  const visibleDisplay=displayReady&&!!previewSrc&&decodedPreview===previewSrc;
+  const visibleDisplay=!!previewSrc&&decodedPreview===previewSrc;
+  const displayReady=visibleDisplay;
+  // The browser can already own a complete cached image before a new load
+  // event is dispatched. Recover the exact current URL before the next paint.
+  useLayoutEffect(()=>{
+    const node=displayRef.current;
+    if(previewSrc&&node?.complete&&node.naturalWidth>0&&node.getAttribute('src')===previewSrc&&node.currentSrc===node.src){
+      setDecodedPreview(previewSrc);
+      setDisplayFailed(false);
+    }
+  },[previewSrc]);
   const [placeholderReady,setPlaceholderReady]=useState<string|null>(null);
   // Permission failures and provider outages must not trigger an original download.
   const remoteAccessDenied=drimeRemote.httpStatus===401||drimeRemote.httpStatus===403;
@@ -633,7 +638,7 @@ export default function ViewerPhotoSurface({
           onError={()=>{setPlaceholderReady(null);if(isDrime&&placeholderSrc===sessionUrl)discardSessionPreview();}}
         />
       )}
-      {(isActive || (prepareLocal && previewSrc?.startsWith('blob:')) || (canPrepareDrime && !!previewSrc)) && (isDrime || !originalReady) && (
+      {(isActive || (prepareLocal && (previewSrc?.startsWith('blob:') || (canPrepareDrime && !!previewSrc)))) && (isDrime || !originalReady) && (
         <img
           ref={displayRef}
           className={`viewerImage viewerImageDisplay ${visibleDisplay && (isDrime || !originalReady) ? 'is-ready' : ''}`}
@@ -646,26 +651,19 @@ export default function ViewerPhotoSurface({
           draggable={false}
           onLoad={(event) => {
             const node = event.currentTarget;
-            const source = node.currentSrc;
-            void (async () => {
-              // Native Drime URLs are ready at the browser's load event. Do not wait for a second decode.
-              try { if ((!isDrime || source.startsWith('blob:')) && node.decode) await node.decode(); } catch { /* onLoad succeeded */ }
-              if (node.isConnected && node.currentSrc === source && node.complete && node.naturalWidth) {
-                setDecodedPreview(node.getAttribute('src'));
-                setDisplayReady(true);
-                setDisplayFailed(false);
-                // A local view is recorded only when this slide is active.
-                schedulePaint();
-              }
-            })();
+            // Both providers paint the complete base image on native load.
+            // Keep the original's separate decode gate for the HD upgrade.
+            if (node.isConnected && node.complete && node.naturalWidth && node.currentSrc===node.src) {
+              setDecodedPreview(node.getAttribute('src'));
+              setDisplayFailed(false);
+              schedulePaint();
+            }
           }}
           onError={() => {
             setDecodedPreview(null);
             if(isDrime&&previewSrc&&previewSrc===sessionUrl){
-              setDisplayReady(false);
               discardSessionPreview();
             } else if(isDrime&&previewSrc&&previewSrc===drimeLocalThumb){
-              setDisplayReady(false);
               setLocalThumbnail({identity:previewIdentity,url:null});
             } else if (previewSrc?.startsWith('blob:') && previewSrc===localUrl) {
               // Do not bypass authorization or download an original if a
@@ -674,7 +672,6 @@ export default function ViewerPhotoSurface({
               setLocalPreview({ identity: previewIdentity, url: null });
             } else {
               if(isDrime&&previewSrc===drimeRemote.url)drimeRemote.discardDecoded?.();
-              setDisplayReady(false);
               setDisplayFailed(true);
             }
           }}

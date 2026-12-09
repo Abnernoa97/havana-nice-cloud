@@ -259,12 +259,8 @@ const harness=String.raw`(function(){
          const center=carousel.getBoundingClientRect().left;
          const active=slides.reduce((a,b)=>Math.abs(a.getBoundingClientRect().left-center)<Math.abs(b.getBoundingClientRect().left-center)?a:b);
          const index=slides.indexOf(active);
-         const direction=slides[index+2]?1:-1;
+         const direction=slides[index+1]?1:-1;
          const next=slides[index+direction];
-         const second=slides[index+direction*2];
-         check('Drime fixture has second neighbor',Boolean(second));
-         await waitUntil(()=>Boolean(second?.querySelector('.viewerImageDisplay:not([data-drime-display]).is-ready')),'second direct Drime neighbor decoded before first swipe');
-         const secondSource=second.querySelector('.viewerImageDisplay:not([data-drime-display])').getAttribute('src');
          await waitUntil(()=>Boolean(active.querySelector('[data-drime-display="true"].is-ready')),'active Drime HD decoded');
          check('HD and thumbnail have separate decoded URLs',active.querySelector('[data-drime-display="true"]').getAttribute('src')!==active.querySelector('.viewerImageDisplay:not([data-drime-display])').getAttribute('src'));
          check('HD ready does not show loading feedback',!active.querySelector('.viewerImageError'));
@@ -275,7 +271,6 @@ const harness=String.raw`(function(){
            carousel.scrollLeft+=direction*carousel.clientWidth;
            await sleep(350);
            check('Prepared Drime neighbor keeps exact decoded URL after activation',next.querySelector('.viewerImageDisplay.is-ready')?.getAttribute('src')===source);
-           check('Second prepared neighbor keeps decoded native URL as window advances',second.querySelector('.viewerImageDisplay:not([data-drime-display]).is-ready')?.getAttribute('src')===secondSource);
            check('No Drime original requested to prepare neighbor',!performance.getEntriesByType('resource').some(e=>e.name.includes('qa-parity-drime-30')&&e.name.endsWith('/content')));
            await waitUntil(()=>Boolean(next.querySelector('[data-drime-display="true"].is-ready')),'next Drime HD decoded after swipe');
            const surface=next.querySelector('.photoSurface');

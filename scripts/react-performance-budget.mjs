@@ -62,7 +62,7 @@ assert.match(photoEngine,/hn-cloud-private-offline-v1/);
 assert.match(sw,/fetch\(req\)/);
 assert.doesNotMatch(readHook,/\bfetch\(|localStorage|indexedDB|new Worker\(|setInterval\(/,
   'The photo access hook must not create new network/cache work');
-assert.match(viewer,/\(prepareLocal && previewSrc\?\.startsWith\('blob:'\)\) \|\| \(canPrepareDrime && !!previewSrc\)/);
+assert.match(viewer,/prepareLocal && \(previewSrc\?\.startsWith\('blob:'\) \|\| \(canPrepareDrime && !!previewSrc\)\)/);
 const rawJsGrowthPct = Math.round(10000*(js.bytes/base.jsBytes-1))/100;
 console.log('REACT 40 BUNDLE BASELINE (Vite rounded): ' + JSON.stringify(base));
 console.log('REACT 50 BUILD BUDGET: ' + JSON.stringify({

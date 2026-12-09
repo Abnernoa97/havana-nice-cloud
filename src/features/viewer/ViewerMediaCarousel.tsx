@@ -59,8 +59,7 @@ export default function ViewerMediaCarousel({
         const slideIndex = windowStart + offset;
         const isVideo = item.mimeType.startsWith('video/');
         const isActive = slideIndex === index;
-        const prepareRemote = !isVideo && fileSessionConfirmed && navigator.onLine!==false && Math.abs(slideIndex-index)<=2 && originalMediaContentUrl(item).includes('?drimeId=');
-        const isNear = prepareRemote || Math.abs(slideIndex - index) <= 1 || Math.abs(slideIndex - windowCenter) <= 1;
+        const isNear = Math.abs(slideIndex - index) <= 1 || Math.abs(slideIndex - windowCenter) <= 1;
         const localVideo = isActive && offlineVideo?.key === item.key ? offlineVideo : null;
         const poster=mediaPosterUrl(item,navigator.onLine!==false);
         const activeVideoSrc = localVideo?.loading
@@ -123,7 +122,6 @@ export default function ViewerMediaCarousel({
                 item={item}
                 isActive={isActive}
                 prepareLocal={Math.abs(slideIndex - index) <= 1}
-                prepareRemote={prepareRemote}
                 offlineMode={offlineMode}
                 localMode={localMode}
                 fileSessionConfirmed={fileSessionConfirmed}
