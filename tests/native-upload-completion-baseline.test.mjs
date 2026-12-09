@@ -65,14 +65,15 @@ function harness(owner,clock,loads,visible=()=>true,blocked=()=>false) {
  const window={setTimeout(fn,ms){const key=++id;timers.set(key,{fn,at:clock.now+ms});return key;}};
  const Date={now:()=>clock.now};
  const loadPrivateData=()=>{loads.push(clock.now);return Promise.resolve([]);};
+ const loadAutomaticPrivateData=()=>loadPrivateData();
  const liveCatalogRef={current:null};
  const loadTrashItems=()=>{throw Error('profile closed');};
- const queue=new Function('owner','window','Date','visible','blocked','loadPrivateData','liveCatalogRef','loadTrashItems',
+ const queue=new Function('owner','window','Date','visible','blocked','loadPrivateData','loadAutomaticPrivateData','liveCatalogRef','loadTrashItems',
   'let refreshTimer=null,disposed=false; const showStorageInfo=false,showTrash=false,trashBusy=false;\n'+scheduler+
   '\nreturn {queueRefresh};');
  // Provide cleanup separately through a timer wrapper; tests use the queue
  // owner across effect replacement, mirroring the actual App cleanup.
- const api=queue(owner,window,Date,visible,blocked,loadPrivateData,liveCatalogRef,loadTrashItems);
+ const api=queue(owner,window,Date,visible,blocked,loadPrivateData,loadAutomaticPrivateData,liveCatalogRef,loadTrashItems);
  const tick=async at=>{
   clock.now=at;
   for(const [key,t] of [...timers])if(t.at<=at){timers.delete(key);t.fn();}
@@ -115,13 +116,13 @@ test('notification pending during blocked upload-adjacent work is retained and d
 });
 test('App connects native progress and WebSocket to the same persistent notification owner',()=>{
  assert.match(app,/useNativeUploadStatus\(setNativeUploadStatus, nativeUploadProgressRef, requestUploadCatalogRefresh\)/);
- assert.match(app,/const requestUploadCatalogRefresh = useCallback\(async \(\) => \{\s*const owner = catalogNotificationRef\.current;\s*owner.pending = true;\s*owner.request\?\.\(\)/);
+ assert.match(app,/const requestUploadCatalogRefresh = useCallback\(async \(\) => \{\s*const owner = catalogNotificationRef\.current;\s*owner.pending = true;\s*owner.pendingFresh = true;\s*owner.request\?\.\(\)/);
  assert.match(app,/const owner=catalogNotificationRef\.current/);
  assert.match(app,/owner.request=queueRefresh/);
  assert.match(app,/if\(owner.request===queueRefresh\)owner.request=null/);
  assert.match(app,/if\(owner.pending\)owner.request\?\.\(\)/);
- assert.match(app,/event.data==='catalog-changed'\)queueRefresh\(\)/);
- assert.match(app,/void loadPrivateData\(\).then\(items=>/);
+ assert.match(app,/event.data==='catalog-changed'\)\{owner.pendingFresh=true;queueRefresh\(\)/);
+ assert.match(app,/void \(fresh \? loadPrivateData\(\) : loadAutomaticPrivateData\(\)\).then\(items=>/);
 });
 
 
@@ -173,4 +174,26 @@ test('native progress updates banners without waking App, while registration and
  assert.match(app,/<NativeUploadBanner\s*\/>/);
  assert.match(app,/<NativeUploadBanner audio\s*\/>/);
  assert.match(app,/nativeAudioRemoteIds=\{nativeUploadStatus\?\.audio\?\.completedRemoteIds\}/);
+});
+
+test('G5 concurrent automatic catalog requests share only the current in-flight version',async()=>{
+ const begin=app.indexOf('  const loadAutomaticPrivateData = useCallback(() => {');
+ const end=app.indexOf('  }, [loadPrivateData]);',begin);
+ assert.ok(begin>=0&&end>begin);
+ // Remove only the React hook wrapper, execute the actual coordinator.
+ const body=app.slice(app.indexOf('    const pending=',begin),end);
+ const version={current:0},pending={current:null},resolvers=[];
+ const load=()=>{version.current++;return new Promise(resolve=>resolvers.push(resolve));};
+ const run=new Function('automaticCatalogReadRef','privateDataReadVersionRef','loadPrivateData','return ()=>{'+body+'}')(pending,version,load);
+ const first=run(),second=run();
+ assert.strictEqual(first,second);
+ assert.equal(resolvers.length,1);
+ version.current++; // Explicit mutation or new authoritative read.
+ const third=run();
+ assert.notStrictEqual(third,first);assert.equal(resolvers.length,2);
+ resolvers[0](['old']);await first;await Promise.resolve();
+ assert.strictEqual(run(),third,'an older completion must not remove its successor');
+ resolvers[1](['new']);await third;await Promise.resolve();
+ const fourth=run();assert.notStrictEqual(fourth,third);assert.equal(resolvers.length,3);
+ resolvers[2]([]);await fourth;
 });

@@ -45,7 +45,7 @@ assert(flow.indexOf('const liveItems = await loadPrivateData();') <
 assert(flow.includes('if (automatic) {'), 'manual sync must NEVER be skipped');
 assert(main.includes('function queueOfflinePhotoSync(automatic = false, nativeVideoOnly = false)'), 'ordinary/manual caller defaults to established photo preparation');
 const videoOnly=flow.slice(flow.indexOf('if(context.nativeVideoOnly) {'),flow.indexOf('let verifiedPreflight'));
-assert.match(videoOnly,/if\(!controller.signal.aborted && privateDataReadVersionRef.current===syncCatalogVersion\)\s*await context.syncVideoCopies\?\.\(controller.signal\);\s*return;/);
+assert.match(videoOnly,/if\(!controller.signal.aborted && privateDataReadVersionRef.current===syncCatalogVersion\)\s*await syncVideoCopies\?\.\(controller.signal\);\s*return;/);
 assert.doesNotMatch(videoOnly,/runOfflinePhotoSync|pruneOfflineFiles|readOfflineCopyInventory/);
 assert(flow.indexOf('const liveItems = await loadPrivateData();')<flow.indexOf('if(context.nativeVideoOnly) {'),'native-only pass still requires authenticated catalog');
 assert(flow.includes('catch { verifiedPreflight = undefined; }'),

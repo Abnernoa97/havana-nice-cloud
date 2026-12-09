@@ -56,7 +56,7 @@ test('Worker isolates audio storage, idempotent recovery, and separate list',()=
 test('the existing gallery and secondary OPFS retain their exact routing',()=>{
   const w=read('worker/index.ts');
   assert.match(w,/if \(url\.pathname === '\/api\/media'\)/);
-  assert.match(w,/async listMedia\(auditOperation:[^\n]+='catalog-media-list'\): Promise<MediaRecord\[\]>/);
+  assert.match(w,/async listMedia\(auditOperation:[^\n]+='catalog-media-list', knownFolders\?: readonly FolderRecord\[\]\): Promise<MediaRecord\[\]>/);
   assert.match(w,/getByName\('opfs-video-secondary'\)/);
   assert.match(w,/if \(url\.pathname === '\/api\/google\/upload\/native-session'/);
   assert.match(w,/projectDriveUploadMediaRecord\(/);
