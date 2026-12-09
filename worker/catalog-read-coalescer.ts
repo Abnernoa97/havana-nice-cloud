@@ -8,7 +8,8 @@ export class CatalogReadCoalescer<T> {
   // in-flight coalescing. One bounded entry, never an error or pending result.
   private verified: { revision: string; value: T; at: number } | null = null;
 
-  constructor(private readonly maxSerializedUnits = 2_000_000) {}
+  private readonly maxSerializedUnits: number;
+  constructor(maxSerializedUnits = 2_000_000) { this.maxSerializedUnits = maxSerializedUnits; }
 
   getVerified(revision: string, now = Date.now()): T | null {
     const hit = this.verified;
