@@ -269,9 +269,10 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
   const snapshotHint=snapshotItem&&(networkOnly||!!src&&isDirectSource(src))?drimeCachedSnapshotHint(snapshotItem,!!src&&/\/display(?:\?|$)/.test(src)):'';
   // Connected images use the browser's native image loader, as Drive does.
   // The authenticated endpoint still validates the original and sidecar.
-  // Legacy locators keep their existing behavior; do not alter offline sync.
-  const direct=!!src&&isDirectSource(src)&&navigator.onLine!==false;
-  const directUrl=enabled&&src&&direct?(snapshotHint?src+'&drimeImage='+encodeURIComponent(snapshotHint):src):null;
+  // Historical derivatives also use native image loading during normal online
+  // browsing. Keep the explicit network-only recovery and original lanes intact.
+  const direct=!!src&&navigator.onLine!==false&&(isDirectSource(src)||!networkOnly&&/^\/api\/media\/[^/]+\/(thumbnail|preview|display)(?:\?|$)/.test(src));
+  const directUrl=enabled&&src&&direct?(snapshotHint&&isDirectSource(src)?src+'&drimeImage='+encodeURIComponent(snapshotHint):src):null;
   const identity=enabled&&src&&!direct?JSON.stringify([src,proof,memoryKey,networkOnly,snapshotHint]):'';
   useEffect(()=>{
     if(!identity||!src)return;
