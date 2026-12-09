@@ -586,5 +586,5 @@ test('decoded gallery pixels survive catalog recovery transition with unchanged 
  const before=JSON.stringify(records);
  assert.deepEqual(countDrimeReadLocators(records),{total:5,direct:2,missing:3,directWithoutThumbnail:1,images:1,videos:1,other:1});
  assert.equal(JSON.stringify(records),before);
- assert.doesNotMatch(audit,/fetch\\(|localStorage|indexedDB/);
+ assert.doesNotMatch(audit,/fetch\(|localStorage|indexedDB/);
  });

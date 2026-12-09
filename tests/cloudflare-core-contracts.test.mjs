@@ -181,7 +181,7 @@ test('gallery diagnostics remain local, explicit and available in the private pa
   for (const event of [
     'bootstrapNotModified', 'bootstrapFullResponse', 'bootstrapWithoutEtag', 'bootstrapFailed',
   ]) assert(main.includes("recordCloudActivity('" + event + "')"));
-  assert(panel.includes('<UnifiedCloudDiagnostics official={usage} activity={activity}/>'));
+  assert(panel.includes('<UnifiedCloudDiagnostics official={usage} activity={activity} mediaItems={mediaItems}/>'));
   for (const title of [
     'Copiar informe completo', 'Últimos errores detectados', 'Solicitudes al servidor por operación',
   ]) assert(diagnostics.includes(title));
