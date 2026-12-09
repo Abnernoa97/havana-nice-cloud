@@ -399,3 +399,29 @@ test('direct viewer originals use native image source and native load readiness,
  const hd=readFileSync('src/features/viewer/DrimeDisplayLayer.tsx','utf8');
  assert.match(hd,/if\(source.startsWith\('blob:'\)\)await node.decode\(\)/);
 });
+
+test('opening an active Drime photo requires its direct locator and session, not SQL catalog readiness',()=>{
+ const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ const expression=v.match(/const canOpenDirect=(.*);/)[1];
+ const open=new Function('isDrime','isActive','navigator','previewBase','localMode','fileSessionConfirmed','return '+expression);
+ const url='/api/media/drime%3A1/preview?drimeId=1&drimeHash=abc&drimeSize=4';
+ const check=(drime=true,active=true,online=true,source=url,mode='pending',session=true)=>open(drime,active,{onLine:online},source,mode,session);
+ assert.equal(check(),true);
+ assert.equal(check(true,true,true,url,'pending',false),false);
+ assert.equal(check(true,true,true,url,'offline',true),true);
+ assert.equal(check(true,true,true,url,null,true),true);
+ assert.equal(check(false),false);
+ assert.equal(check(true,false),false);
+ assert.equal(check(true,true,false),false);
+ assert.equal(check(true,true,true,'/api/media/legacy/preview'),false);
+ const candidate=v.slice(v.indexOf('  const candidatePreviewSrc ='),v.indexOf('  // Only a verified immediate Drime neighbor'));
+ const choose=new Function('canOpenDirect','localMode','sessionUrl','localUrl','drimeLocalThumb','remotePreview','canReadLocal',candidate+';return candidatePreviewSrc;');
+ assert.equal(choose(true,'pending',undefined,undefined,undefined,url,false),url);
+ assert.equal(choose(true,'offline',undefined,undefined,undefined,url,true),url);
+ assert.equal(choose(false,'pending',undefined,undefined,undefined,url,false),undefined);
+ assert.equal(choose(false,'online',undefined,undefined,undefined,url,true),undefined);
+ const app=readFileSync('src/app/App.tsx','utf8');
+ assert.match(app,/if \(status.authenticated\) \{\s*setFileSessionConfirmed\(true\);\s*setAuth\(status\);\s*try \{ await loadPrivateData\(\);/);
+ assert.match(app,/fileSessionConfirmed=\{auth.authenticated && fileSessionConfirmed\}/);
+ assert.match(v,/const canRequestOriginal=canOpenDirect\|\|/);
+});
