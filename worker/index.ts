@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { SqlAudit, storageAuditScope, mediaAuditScope, type AuditScope } from './sql-audit';
 import { AUDIO_STORE_PREFIX, AUDIO_REMOTE_PREFIX, AUDIO_UPLOAD_CLEANUP_INTERVAL_MS, MAX_AUDIO_UPLOAD_BYTES, AUDIO_CHUNK_BYTES, isExpiredIncompleteAudioUpload, isAllowedAudioUpload, audioMimeType, matchesAudioUploadRoute, type AudioRecord } from './audio-upload-policy';
 import { AUDIO_FOLDER_PREFIX, audioFolderNameIndexKey, audioFolderSubtreeKeys, normalizeAudioFolderName, type AudioFolderRecord } from './audio-folder-policy';
 import { readCloudflareUsage } from './cloudflare-usage';
@@ -175,6 +176,14 @@ function remoteMediaIndexKey(accountId: string, remoteId: string) {
 }
 
 export class GoogleAccountStore extends DurableObject<Env> {
+  private readonly sqlAudit = new SqlAudit();
+  private auditScope(scope:AuditScope):AuditScope{return storageAuditScope(this.ctx.id.name,scope);}
+  private auditScan(scope:AuditScope,operation:string,entries:ReadonlyMap<string,unknown>,bounded=false,media=false){
+    this.sqlAudit.scan(this.auditScope(scope),operation,entries,bounded,media);
+  }
+  private auditPoint(scope:AuditScope,operation:string,kind:'readKeys'|'writeKeys'|'deleteKeys',count=1){
+    this.sqlAudit.point(this.auditScope(scope),operation,kind,count);
+  }
   private readonly drimeReadAdmission = new DrimeReadAdmission();
   private readonly drimeThumbnailMemory = new DrimeThumbnailMemory();
   // One admission owner for both verified derivative sizes. Originals use
@@ -319,6 +328,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   // A single Durable Object key allows an inexpensive unchanged response.
   async getCatalogRevision(): Promise<string> {
+    this.auditPoint('shared','catalog-revision','readKeys');
     return await this.ctx.storage.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
   }
   // Notify only after a committed catalog revision. No file metadata or
@@ -359,6 +369,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
   private async catalogChanged(): Promise<void> {
     await this.ctx.storage.put(CATALOG_REVISION_KEY, crypto.randomUUID());
+    this.auditPoint('shared','catalog-revision','writeKeys');
     this.notifyCatalogChanged();
   }
 
@@ -366,6 +377,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
       await this.ctx.storage.put(`${ACCOUNT_PREFIX}${account.id}`, account);
+      this.auditPoint('drive','account-upsert','writeKeys');
       await this.catalogChanged();
     } finally { endCatalogMutation(); }
   }
@@ -374,6 +386,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const keys = [...new Set(ids)].map(id => ACCOUNT_PREFIX + id);
     if (!keys.length) return [];
     const entries = await this.ctx.storage.get<StoredGoogleAccount>(keys);
+    this.auditPoint('drive','account-batch','readKeys',keys.length);
     return projectSortedStoredGoogleAccounts(entries.values());
   }
 
@@ -405,6 +418,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   async listGoogleAccounts(): Promise<PublicGoogleAccount[]> {
     const entries = await this.ctx.storage.list({ prefix: ACCOUNT_PREFIX });
+    this.auditScan('drive','list-google-accounts',entries);
 
     const records = Array.from(entries.values()).map((value) => value as StoredGoogleAccount);
     return projectPublicGoogleAccounts(records);
@@ -412,12 +426,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   async listStoredGoogleAccounts(): Promise<StoredGoogleAccount[]> {
     const entries = await this.ctx.storage.list({ prefix: ACCOUNT_PREFIX });
+    this.auditScan('drive','list-stored-google-accounts',entries);
 
     const records = Array.from(entries.values()).map((value) => value as StoredGoogleAccount);
     return projectSortedStoredGoogleAccounts(records);
   }
 
   async getStoredGoogleAccount(id: string): Promise<StoredGoogleAccount | null> {
+    this.auditPoint('drive','account-by-id','readKeys');
     return await this.ctx.storage.get<StoredGoogleAccount>(`${ACCOUNT_PREFIX}${id}`) ?? null;
   }
 
@@ -438,6 +454,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async getHiddenDriveFolderIds(accountId: string): Promise<Set<string>> {
     const prefix = `${HIDDEN_DRIVE_FOLDER_PREFIX}${accountId}:`;
     const entries = await this.ctx.storage.list({ prefix });
+    this.auditScan('drive','hidden-drive-folders',entries);
     return projectHiddenDriveFolderIds(entries.keys(), prefix);
   }
 
@@ -492,12 +509,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   // Upload admission needs one folder, not the complete catalog.
   async getFolder(key: string): Promise<FolderRecord | null> {
+    this.auditPoint('shared','folder-by-id','readKeys');
     const record = await this.ctx.storage.get<FolderRecord>(FOLDER_PREFIX + key);
     return record?.key === key ? record : null;
   }
 
   async listFolders(): Promise<FolderRecord[]> {
     const entries = await this.ctx.storage.list({ prefix: FOLDER_PREFIX });
+    this.auditScan('shared','list-folders',entries);
 
     return projectSortedCatalogFolders(
       Array.from(entries.values()).map((value) => value as FolderRecord),
@@ -508,13 +527,16 @@ export class GoogleAccountStore extends DurableObject<Env> {
   // No catalog revision, Drive writes, thumbnails or offline cache mutations.
   async listBooks(): Promise<BookRecord[]> {
     const entries = await this.ctx.storage.list<BookRecord>({ prefix: BOOK_PREFIX });
+    this.auditScan('books','list-books',entries);
     return [...entries.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
   async getBook(id: string): Promise<BookRecord | null> {
+    this.auditPoint('books','book-by-id','readKeys');
     return await this.ctx.storage.get<BookRecord>(BOOK_PREFIX + id) ?? null;
   }
   async saveBook(record: BookRecord): Promise<void> {
     await this.ctx.storage.put(BOOK_PREFIX + record.id, record);
+    this.auditPoint('books','book-save','writeKeys');
   }
 
   async registerMedia(record: MediaRecord): Promise<void> {
@@ -540,6 +562,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
     // Also advance the absence epoch after commit: a catalog read that
     // overlapped this write must not retain an older negative proof.
     this.legacyMediaAbsence.noteIndexedWrite(record.accountId, record.remoteId);
+    this.auditPoint(mediaAuditScope(record.key),'media-registration','readKeys');
+    this.auditPoint(mediaAuditScope(record.key),'media-registration','writeKeys',Object.keys(writes).length+1);
     this.catalogRevisionJournal.record(transition.from, transition.to, { media: [record.key], accounts: [] });
     this.notifyCatalogChanged();
     } finally {endDrimeOverwrite?.();}
@@ -559,6 +583,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const snapshot = await this.ctx.storage.transaction(async tx => {
         const revision = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
         const rows = await tx.list<MediaRecord>({ prefix: MEDIA_PREFIX, limit: 20_001 });
+        this.auditScan('drive','remote-index-backfill',rows,true,true);
         const plan = planGoogleIndexBackfill(rows.entries(), MEDIA_PREFIX, REMOTE_MEDIA_PREFIX);
         return { revision, plan };
       });
@@ -649,6 +674,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         limit: pageSize + 1,
       });
       const rows = [...entries.entries()].slice(0, pageSize);
+      this.auditScan('drive','remote-index-audit',entries,true,true);
       const counts = { excluded: 0, invalid: 0, missing: 0, valid: 0, conflict: 0, stale: 0 };
       const indexKeys = new Set<string>();
       for (const [key, record] of rows) {
@@ -683,9 +709,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async getMediaByRemoteId(accountId: string, remoteId: string): Promise<MediaRecord | null> {
     const indexKey = remoteMediaIndexKey(accountId, remoteId);
     const indexedMediaKey = await this.ctx.storage.get<string>(indexKey);
+    this.auditPoint(isDrimeCatalogAccount(accountId)?'drime':'drive','remote-index','readKeys');
 
     if (indexedMediaKey) {
       const indexed = await this.ctx.storage.get<MediaRecord>(`${MEDIA_PREFIX}${indexedMediaKey}`);
+      this.auditPoint(isDrimeCatalogAccount(accountId)?'drime':'drive','remote-index-target','readKeys');
       if (indexed && indexed.accountId === accountId && indexed.remoteId === remoteId && validMediaProviderIdentity(indexed)) return indexed;
       await this.ctx.storage.delete(indexKey);
     }
@@ -702,12 +730,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const entries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
     // A fixed numeric diagnostic; no keys, names, credentials or SQL writes.
     console.info('hn-sql-scan', { operation: 'legacy-remote-lookup', entries: entries.size });
+    this.auditScan('drive','legacy-remote-lookup',entries,false,true);
     this.legacyMediaAbsence.rememberCompleteScan(generation, entries.values() as Iterable<MediaRecord>);
     const legacy = findLegacyMediaByRemoteId(
       entries.values() as Iterable<MediaRecord>, accountId, remoteId,
     );
     if (legacy) {
       await this.ctx.storage.put(indexKey, legacy.key);
+      this.auditPoint('drive','remote-index-backfill','writeKeys');
       return legacy;
     }
 
@@ -808,6 +838,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   /** AUDIO is strictly separate from the existing photo/video catalog and revisions. */
   async listAudio(): Promise<AudioRecord[]> {
     const entries = await this.ctx.storage.list<AudioRecord>({ prefix: AUDIO_STORE_PREFIX });
+    this.auditScan('audio','list-audio',entries);
     return Array.from(entries.values()).filter(item => !item.trashedAt)
       .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
   }
@@ -815,6 +846,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   /** Same reversible-delete principle as Photos, but AUDIO stays isolated. */
   async listTrashedAudio(): Promise<AudioRecord[]> {
     const entries = await this.ctx.storage.list<AudioRecord>({ prefix: AUDIO_STORE_PREFIX });
+    this.auditScan('audio','trash-audio-list',entries);
     return Array.from(entries.values()).filter(item => Boolean(item.trashedAt))
       .sort((a, b) => (b.trashedAt ?? '').localeCompare(a.trashedAt ?? ''));
   }
@@ -863,6 +895,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   /** AUDIO folders are metadata-only and independent of gallery folders. */
   async listAudioFolders(): Promise<AudioFolderRecord[]> {
     const entries = await this.ctx.storage.list<AudioFolderRecord>({ prefix: AUDIO_FOLDER_PREFIX });
+    this.auditScan('audio','list-audio-folders',entries);
     return Array.from(entries.values())
       .sort((a, b) => a.name.localeCompare(b.name, 'es'));
   }
@@ -906,6 +939,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return this.ctx.storage.transaction(async tx => {
       const entries = await tx.list<AudioFolderRecord>({ prefix: AUDIO_FOLDER_PREFIX });
       const existing = entries.get(AUDIO_FOLDER_PREFIX + key);
+      this.auditScan('audio','update-audio-folder',entries);
       if (!existing) return { error: 'not_found' as const };
 
       const name = changes.name ?? existing.name;
@@ -953,10 +987,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return this.ctx.storage.transaction(async tx => {
       const entries = await tx.list<AudioFolderRecord>({ prefix: AUDIO_FOLDER_PREFIX });
       const root = entries.get(AUDIO_FOLDER_PREFIX + key);
+      this.auditScan('audio','delete-audio-folder',entries);
       if (!root) return null;
       const all = Array.from(entries.values());
       const subtree = audioFolderSubtreeKeys(key, all);
       const audioEntries = await tx.list<AudioRecord>({ prefix: AUDIO_STORE_PREFIX });
+      this.auditScan('audio','delete-audio-folder-media',audioEntries);
       const affected = Array.from(audioEntries.entries()).filter(([, audio]) =>
         audio.folderKey != null && subtree.has(audio.folderKey),
       );
@@ -994,6 +1030,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   /** Read only the dedicated AUDIO catalog; never look up gallery records. */
   async getAudio(key: string): Promise<AudioRecord | null> {
+    this.auditPoint('audio','audio-by-id','readKeys');
     return await this.ctx.storage.get<AudioRecord>(`${AUDIO_STORE_PREFIX}${key}`) ?? null;
   }
 
@@ -1048,7 +1085,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     });
   }
 
-  async listMedia(): Promise<MediaRecord[]> {
+  async listMedia(auditOperation:'catalog-media-list'|'duplicates-analysis'|'duplicates-analysis-recheck'|'duplicates-upload'|'folder-delete'|'media-list'='catalog-media-list'): Promise<MediaRecord[]> {
     const absenceGeneration = this.legacyMediaAbsence.generation;
     const [mediaEntries, folderEntries] = await Promise.all([
       this.ctx.storage.list({ prefix: MEDIA_PREFIX }),
@@ -1059,6 +1096,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
       Array.from(folderEntries.values()).map((value) => (value as FolderRecord).key),
     );
     console.info('hn-sql-scan', { operation: 'catalog-media-list', entries: mediaEntries.size, folders: folderEntries.size });
+    this.auditScan('shared',auditOperation,mediaEntries,false,true);
+    this.auditScan('shared',auditOperation+'-folders',folderEntries);
     const records = Array.from(mediaEntries.values()).map((value) => value as MediaRecord);
     // Reuse the complete, unfiltered read, INCLUDING trash and historical
     // entries. Never build an absence proof from the visible gallery only.
@@ -1091,6 +1130,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   async listTrashedMedia(): Promise<MediaRecord[]> {
     const entries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
+    this.auditScan('shared','trash-media-list',entries,false,true);
 
     const records = Array.from(entries.values()).map((value) => value as MediaRecord);
     return projectTrashedCatalogMedia(records);
@@ -1341,6 +1381,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       this.ctx.storage.get<number>(DRIME_RESERVATION_KEY),
     ]);
     const page=Array.from(journals.entries()).slice(0,50);
+    this.auditScan('drime','upload-diagnostics',journals,true);
     const rows=page.map(([,j])=>inspectDrimeJournal(j));
     // Only local evidence here. Remote reconciliation is a separate explicit step.
     const localChecks=page.map(([,j])=>j).filter(j=>j.stage==='parts'&&j.session&&!j.pending&&j.nextPart===Math.ceil(j.spec.size/(5*1024*1024))+1).map(j=>{
@@ -1358,6 +1399,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async getDrimeUpload(id:string){
     if(!/^[a-f0-9-]{36}$/i.test(id))return null;
     const j=await this.ctx.storage.get<DrimeUploadJournal>(DRIME_UPLOAD_PREFIX+id);
+    this.auditPoint('drime','upload-journal-by-id','readKeys');
     return j?publicDrimeJournal(j):null;
   }
 
@@ -1567,6 +1609,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async cleanupStaleDrimeUploads(){
     const cutoff=Date.now()-DRIME_CLEANUP_AGE_MS;
     const journals=await this.ctx.storage.list<DrimeUploadJournal>({prefix:DRIME_UPLOAD_PREFIX,limit:51});
+    this.auditScan('drime','upload-cleanup',journals,true);
     if(journals.size>50)return {cancelled:0,releasedBytes:0,requiresReview:true};
     const candidates=Array.from(journals.values()).filter(j=>isStaleIncompleteDrimeUpload(j,cutoff));
     if(candidates.length>DRIME_CLEANUP_LIMIT)return {cancelled:0,releasedBytes:0,requiresReview:true};
@@ -1586,6 +1629,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async getMedia(key: string): Promise<MediaRecord | null> {
+    this.auditPoint(mediaAuditScope(key),'media-by-id','readKeys');
     return await this.ctx.storage.get<MediaRecord>(`${MEDIA_PREFIX}${key}`) ?? null;
   }
 
@@ -1595,6 +1639,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       this.driveRunCache.clear();
       await this.withLegacyMediaMutation(async () => {
         await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
+        this.auditPoint(mediaAuditScope(record.key),'media-update','writeKeys');
       });
       await this.catalogChanged();
     } finally { endCatalogMutation(); }
@@ -1718,6 +1763,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
           this.ctx.storage.list({ prefix: MEDIA_PREFIX }),
         ]);
         const foldersByKey = new Map<string, FolderRecord>();
+        this.auditScan('drive','sync-snapshot-folders',folderEntries);
+        this.auditScan('drive','sync-snapshot-media',mediaEntries,false,true);
         const mediaByRemoteId = new Map<string, MediaRecord>();
         for (const value of folderEntries.values()) {
           const folder = value as FolderRecord;
@@ -1745,6 +1792,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if (allowAccountRoot && JSON.stringify(previousAccountFolder) !== JSON.stringify(accountFolder)) {
         try {
           await this.ctx.storage.put(`${FOLDER_PREFIX}${accountFolderKey}`, accountFolder);
+          this.auditPoint('drive','sync-root','writeKeys');
         } catch (error) {
           this.driveRunCache.clear();
           throw error;
@@ -1837,6 +1885,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         if (wroteEntries) await this.withLegacyMediaMutation(async () => {
           if (!newMedia.length) {
             await this.ctx.storage.put(pendingWrites);
+            this.auditPoint('drive','sync-page','writeKeys',Object.keys(pendingWrites).length);
             return;
           }
           // Only genuinely new imports get a new persistent index. Existing
@@ -1871,6 +1920,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
             // keep the two puts in one transaction, including future page sizes.
             await tx.put(pendingWrites);
             if (Object.keys(indexWrites).length) await tx.put(indexWrites);
+            this.auditPoint('drive','sync-page-transaction','writeKeys',Object.keys(pendingWrites).length+Object.keys(indexWrites).length);
           });
         });
         // Keep ETag correct for actual per-page catalog changes. A no-op page
@@ -1906,6 +1956,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const originalHidden = await this.getHiddenDriveFolderIds(accountId);
       const parentPrefix = `${DRIVE_FOLDER_PARENT_PREFIX}${accountId}:`;
       const remoteParentEntries = await this.ctx.storage.list({ prefix: parentPrefix });
+      this.auditScan('drive','sync-finish-parents',remoteParentEntries);
       const hiddenIds = expandHiddenDriveDescendants(
         originalHidden, remoteParentEntries, parentPrefix,
       );
@@ -1913,6 +1964,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if (Object.keys(newHidden).length) await this.ctx.storage.put(newHidden);
 
       const mediaEntries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
+      this.auditScan('drive','sync-finish-media',mediaEntries,false,true);
       for (const [storageKey, value] of mediaEntries.entries()) {
         const record = value as MediaRecord;
         if (shouldRemoveHiddenDriveMedia(record, accountId, rootRemoteId, hiddenIds)) {
@@ -1927,6 +1979,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       }
 
       const folderEntries = await this.ctx.storage.list({ prefix: FOLDER_PREFIX });
+      this.auditScan('drive','sync-finish-folders',folderEntries);
       for (const [storageKey, value] of folderEntries.entries()) {
         const record = value as FolderRecord;
         if (
@@ -1976,6 +2029,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if (!shouldScan) return 0;
 
     const candidates = await this.ctx.storage.list<UploadSessionRecord>({ prefix: UPLOAD_PREFIX });
+    this.auditScan('audio','upload-cleanup-sessions',candidates);
     let removed = 0;
     for (const [storageKey, candidate] of candidates) {
       if (!isExpiredIncompleteAudioUpload(candidate, now)) continue;
@@ -1992,12 +2046,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async getUploadSession(key: string): Promise<UploadSessionRecord | null> {
+    this.auditPoint('shared','upload-session-by-id','readKeys');
     return await this.ctx.storage.get<UploadSessionRecord>(uploadSessionStorageKey(key, UPLOAD_PREFIX)) ?? null;
   }
 
   async getOpfsActiveUpload(sourceKey: string): Promise<UploadSessionRecord | null> {
     const pointer = opfsActiveUploadPointerKey(sourceKey);
     const uploadKey = await this.ctx.storage.get<string>(pointer);
+    this.auditPoint('opfs','upload-session-pointer','readKeys');
     if (uploadKey) {
       const upload = await this.getUploadSession(uploadKey);
       if (matchesOpfsIndexedSession(upload, sourceKey)) return upload;
@@ -2005,6 +2061,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     // Recovery for sessions created before the active-index migration.
     // Read-only scan of THIS secondary DO's upload records, not primary Drive.
     const sessions = await this.ctx.storage.list<UploadSessionRecord>({ prefix: UPLOAD_PREFIX });
+    this.auditScan('opfs','legacy-upload-session-lookup',sessions);
     const previous = projectLatestLegacyOpfsSession(sessions.values(), sourceKey);
     if (!previous) return null;
     await this.ctx.storage.put(pointer, previous.key);
@@ -2051,15 +2108,18 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   // Stored ONLY in the secondary GoogleAccountStore Durable Object instance.
   async getOpfsVideo(sourceKey: string): Promise<OpfsVideoRecord | null> {
+    this.auditPoint('opfs','video-by-source','readKeys');
     return await this.ctx.storage.get<OpfsVideoRecord>(opfsVideoStorageKey(sourceKey)) ?? null;
   }
 
   async putOpfsVideo(record: OpfsVideoRecord): Promise<void> {
     await this.ctx.storage.put(opfsVideoStorageKey(record.sourceKey), record);
+    this.auditPoint('opfs','video-register','writeKeys');
   }
 
   async listOpfsVideos(): Promise<OpfsVideoRecord[]> {
     const records = await this.ctx.storage.list<OpfsVideoRecord>({ prefix: 'opfs-video:' });
+    this.auditScan('opfs','list-opfs-videos',records);
     return projectSortedOpfsVideoRecords(records.values());
   }
 
@@ -2458,6 +2518,7 @@ async function getDriveFileMetadata(accessToken: string, remoteId: string) {
 }
 
 
+const httpSqlAudit=new SqlAudit();
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
@@ -2569,6 +2630,7 @@ export default {
     if (!authenticated) {
       return json({ error: 'authentication_required' }, { status: 401 });
     }
+    httpSqlAudit.request(url,request.method,request.headers.has('range'));
 
     if(url.pathname==='/api/catalog/events'&&request.method==='GET'){
       if(request.headers.get('origin')!==url.origin||request.headers.get('upgrade')?.toLowerCase()!=='websocket'){
@@ -3034,7 +3096,7 @@ export default {
         }
       }
 
-      const media = await store.listMedia();
+      const media = await store.listMedia('folder-delete');
       const affectedMediaKeys = media
         .filter((item) => item.folderKey !== null && deleteKeys.has(item.folderKey))
         .map((item) => item.key);
@@ -3338,7 +3400,7 @@ export default {
 
     if (url.pathname === '/api/media/duplicates' && request.method === 'GET') {
       const store = googleStore(env);
-      let items = (await store.listMedia()).filter((item) => !item.trashedAt);
+      let items = (await store.listMedia('duplicates-analysis')).filter((item) => !item.trashedAt);
 
       // Older records predate checksum capture. Enrich a small batch per request so
       // analysis stays responsive and never blocks normal gallery work.
@@ -3394,7 +3456,7 @@ export default {
       }
 
       if (enriched > 0) {
-        items = (await store.listMedia()).filter((item) => !item.trashedAt);
+        items = (await store.listMedia('duplicates-analysis-recheck')).filter((item) => !item.trashedAt);
       }
 
       // The catalog/Drive enrichment above stays in this authorized route.
@@ -3413,7 +3475,7 @@ export default {
         return json({ error: 'invalid_duplicate_check' }, { status: 400 });
       }
 
-      const existing = (await googleStore(env).listMedia())
+      const existing = (await googleStore(env).listMedia('duplicates-upload'))
         .filter((item) => !item.trashedAt);
 
       return json(buildDuplicateUploadCheckProjection(files, existing));
@@ -3709,7 +3771,7 @@ export default {
 
     if (url.pathname === '/api/media') {
       return json({
-        items: await googleStore(env).listMedia(),
+        items: await googleStore(env).listMedia('media-list'),
       });
     }
 

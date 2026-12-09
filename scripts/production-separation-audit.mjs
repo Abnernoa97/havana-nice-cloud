@@ -49,7 +49,9 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-03: original inventory read-only queries and record values under same owner.
 // 2026-12-03: final original inventory cleanup ownership and formatting only.
 // 2026-12-05: upload-only candidate; native Google bounded 16 MiB video and Drime one-part local lookahead.
+// 2026-12-09 SQL audit A: anonymous diagnostic counts only; no storage query, auth or media delivery changes.
 const expected={
+  "worker/sql-audit.ts": "f5bac2b3b7b72374348e0807d7ad767407269259",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePartPreparationTest.kt": "186b3f5550cc41b73f37946a84203e44916afd0a",
   "worker/catalog-revision-journal.ts": "ae4ba136dac8bb93280520aea81b22eb5dc107e8",
@@ -162,7 +164,7 @@ const expected={
   "worker/upload-request-projections.ts": "70cd6c19c6973db88cfc52f52ef21ccf4f388feb",
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   // Approved SQL incremental rollout: only CATALOG_DELTA_ENABLED=1 added; all prior settings retained.
-  "wrangler.jsonc": "9a911435e5e11e2aa603096c3f732210ffa47ddf"
+  "wrangler.jsonc": "9d1e9de40236abb9ca9cb81bdbe31f07e79eb0a5"
 };
 // Approved package C foundation: native AUDIO session and idempotent finalization only.
 // 2026-12-01 P0 quota: only direct folder/account reads on upload admission/registration.
@@ -189,7 +191,7 @@ const expected={
 // 2026-12-08: authorized isolated Drime derivative admission and scoped catalog response consolidation.
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
 // Approved authenticated Drime image URL descriptor, exact identity checks unchanged.
- const approvedWorkerBlob='e1e5c67267c31ded4cb984acbb4238c89ec7ec2a';
+ const approvedWorkerBlob='77955f2bc75be987626e5e99e86d15a4cd708943';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

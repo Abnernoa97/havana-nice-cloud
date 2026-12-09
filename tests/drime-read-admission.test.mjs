@@ -603,3 +603,27 @@ test('base viewer image paints on native load for both providers without waiting
  const reset=v.slice(v.indexOf('// A catalog version'),v.indexOf('  // Leaving the small preload window'));
  assert.doesNotMatch(reset,/setDecodedPreview\(/);
 });
+
+test('SQL audit separates scopes and records only anonymous bounded counts',async()=>{
+ const {SqlAudit,auditRoute,storageAuditScope,mediaScanComposition}=await load('worker/sql-audit.ts');
+ assert.equal(storageAuditScope('opfs-video-secondary','drive'),'opfs');
+ assert.equal(storageAuditScope('primary','drime'),'drime');
+ assert.equal(storageAuditScope(undefined,'drive'),'unknown');
+ assert.deepEqual(auditRoute('/api/media/drime%3Asecret/preview','GET'),{scope:'drime',operation:'media-preview'});
+ assert.deepEqual(auditRoute('/api/media/duplicates','POST'),{scope:'shared',operation:'duplicates-upload'});
+ assert.deepEqual(auditRoute('/api/opfs/video/private/content','GET'),{scope:'opfs',operation:'opfs-content'});
+ assert.equal(auditRoute('/api/auth/login','POST'),null);
+ const events=[],audit=new SqlAudit((label,value)=>events.push({label,value}));
+ const data=new Map([['secret-key',{key:'drime:private',accountId:'drime:primary',name:'private.jpg'}],['other',{accountId:'google-account'}]]);
+ assert.deepEqual(mediaScanComposition(data.values()),{driveRecords:1,drimeRecords:1,unknownRecords:0});
+ audit.scan('shared','catalog-media-list',data,false,true);
+ const u=new URL('https://private.example/api/media/drime%3Asecret/preview?token=SECRET');
+ audit.request(u,'GET',false,1000);audit.request(u,'GET',false,2000);audit.request(u,'GET',true,3000);
+ audit.point('opfs','video-by-source','readKeys');audit.flush();
+ const http=events.find(e=>e.value.operation==='media-preview').value;
+ assert.equal(http.requests,3);assert.equal(http.repeatedGet,1);
+ assert.equal(events.find(e=>e.value.operation==='video-by-source').value.readKeys,1);
+ assert.equal(events[0].value.records,2);
+ assert.doesNotMatch(JSON.stringify(events),/secret|private|SECRET|token|google-account/i);
+ assert.doesNotMatch(readFileSync('worker/sql-audit.ts','utf8'),/\.storage\.|\bfetch\(|setInterval\(|setTimeout\(/);
+});
