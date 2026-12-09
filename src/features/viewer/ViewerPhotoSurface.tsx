@@ -179,7 +179,8 @@ export default function ViewerPhotoSurface({
   const recoveringCatalog = localMode === 'offline';
   const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (isActive||canPrepareDrime) && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, item);
   const originalUrl = originalMediaContentUrl(item,navigator.onLine!==false);
-  const queueOriginal = isDrime && item.size > 0 && item.size <= 64*1024*1024;
+  // Direct Drime originals render from the authenticated URL, not a fetched blob.
+  const queueOriginal = isDrime && !originalUrl.includes('?drimeId=') && item.size > 0 && item.size <= 64*1024*1024;
   // Catalog recovery is not loss of Internet. The server still authorizes
   // the original against its current catalog; never send snapshot hints here.
   const canRequestOriginal=localMode!=='pending'&&(isDrime?navigator.onLine!==false:localMode!=='offline'&&!offlineMode);
@@ -638,7 +639,8 @@ export default function ViewerPhotoSurface({
             const node = event.currentTarget;
             const source = node.currentSrc;
             void (async () => {
-              try { if (node.decode) await node.decode(); } catch { /* onLoad succeeded */ }
+              // Native Drime URLs are ready at the browser's load event. Do not wait for a second decode.
+              try { if ((!isDrime || source.startsWith('blob:')) && node.decode) await node.decode(); } catch { /* onLoad succeeded */ }
               if (node.isConnected && node.currentSrc === source && node.complete && node.naturalWidth) {
                 setDecodedPreview(node.getAttribute('src'));
                 setDisplayReady(true);
@@ -683,7 +685,8 @@ export default function ViewerPhotoSurface({
             const node = event.currentTarget;
             const source = node.currentSrc;
             void (async () => {
-              try { if (node.decode) await node.decode(); } catch { /* onLoad succeeded */ }
+              // Native Drime URLs are ready at the browser's load event. Do not wait for a second decode.
+              try { if ((!isDrime || source.startsWith('blob:')) && node.decode) await node.decode(); } catch { /* onLoad succeeded */ }
               if (node.isConnected && node.currentSrc === source && node.complete && node.naturalWidth) {
                 setDecodedOriginal(node.getAttribute('src'));
                 setImageError(false);
