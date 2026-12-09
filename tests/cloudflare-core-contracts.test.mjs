@@ -199,7 +199,7 @@ test('CLIP same-origin ONNX assets are guarded by byte-matching checksum at buil
 
 test('manual SQL monitor refresh bypasses both silent client throttle and Worker cache without storage calls',()=>{
  const start=backend.indexOf("if (url.pathname === '/api/admin/cloudflare-usage'");
- const end=backend.indexOf("if (url.pathname === '/api/bootstrap'",start);
+ const end=backend.indexOf("if (url.pathname === '/api/catalog/item'",start);
  const route=backend.slice(start,end);
  assert.match(route,/readCloudflareUsage\(env, new Date\(\), url\.searchParams\.get\('fresh'\) === '1'\)/);
  assert.doesNotMatch(route,/googleStore\(|GOOGLE_ACCOUNTS|\.storage\./);

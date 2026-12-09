@@ -214,7 +214,7 @@ test('selected originals are authenticated using the shared Wi-Fi transport and 
  assert.match(auth,/"\/api\/audio" else "\/api\/bootstrap"/);
  assert.match(auth,/catalog\[key\] = NativeOriginalSelection\.parse\(kind,item\)/);
  assert.match(auth,/addPathSegments\("api\/catalog\/item"\)/);
- assert.match(auth,/NativeOriginalSelection\.parse\(media\.kind,row\)\?\.storageId\(\) == media\.storageId\(\)/);
+ assert.match(auth,/readCatalogItem\(media.kind, media.mediaKey, binding\)\?\.storageId\(\) == media\.storageId\(\)/);
  assert.match(auth,/if \(catalog\.containsKey\(key\)\) throw IOException\("catalog_duplicate_key"\)/);
  assert.match(auth,/currentSession\(binding\) != cookie/);
  assert.match(worker,/if \(!primaryValidated && !authorization\.matchesCatalog\(media,binding\)\) throw Changed/);
@@ -444,15 +444,17 @@ test('Smart Offline Sync uses existing serial native transfer owner, even if pho
  app=read('src/app/App.tsx'),messages=read(root+'photos/NativePhotoMessages.kt');
  assert.match(auth,/catalogMedia\(kind,binding\).mapValues \{ it.value\?\.storageId\(\) \}/);
  assert.match(worker,/inputData.getBoolean\("videoSync",false\)/);
- assert.match(worker,/resolver.candidates\(primary,binding\)/);
+ assert.match(worker,/resolver.candidates\(binding\)/);
+ assert.match(resolver,/auth.readCatalogItem\(NativeOfflineFiles.Kind.VIDEO,key,binding\)/);
+ assert.doesNotMatch(worker.slice(worker.indexOf('private suspend fun syncVideos'),worker.indexOf('private suspend fun syncOne')), /catalogMedia\(/);
  assert.match(worker,/if\(store.inspect\(media,binding\)=="saved"\) \{ ready\+\+; continue \}/);
  assert.match(worker,/syncOne\(media,store,generation,binding,primaryValidated=true\)/);
  assert.match(worker,/if\(skipped==0\) Result.success\(output\) else Result.failure\(output\)/);
  assert.match(resolver,/AppConfig.BASE_URL\+"\/api\/opfs\/video\/list"/);
  assert.match(resolver,/if\(legacy \|\| NativeCompressedVideo.parse\(media,row\)!=null\) result.add\(media\)/);
  assert.match(messages,/NativeOriginalScheduler.enqueueSync\(activity\)/);
- assert.match(flow,/recordDiagnosticAction\('offlineAutoSyncSkippedReady'\);[\s\S]*?await context.syncVideoCopies\?\.\(controller.signal\);\s+return;/);
- assert.match(flow,/if \(isCurrentSyncCatalog\(\)\) await context.syncVideoCopies\?\.\(controller.signal\)/);
+ assert.match(flow,/recordDiagnosticAction\('offlineAutoSyncSkippedReady'\);[\s\S]*?await syncVideoCopies\?\.\(controller.signal\);\s+return;/);
+ assert.match(flow,/if \(isCurrentSyncCatalog\(\)\) await syncVideoCopies\?\.\(controller.signal\)/);
  assert.match(app,/await port.syncNativeCompressedVideos\(signal,status=>/);
 });
 
@@ -499,7 +501,7 @@ test('video sync recovers after confirmed clear with fresh native authorization,
  assert.match(bridge,/isNativeVideoWifiAvailable\(\): Boolean = activity.isTrustedNativePage\(\)/);
  assert.match(app,/confirmedWifi: browserWifi \|\| nativeWifi/);
  assert.match(app,/if \(browserWifi\) queueOfflinePhotoSync\(true\);\s*else if \(nativeWifi\) queueOfflinePhotoSync\(true,true\);/);
- assert.match(flow,/if\(context.nativeVideoOnly\) \{[\s\S]*?await context.syncVideoCopies\?\.\(controller.signal\);\s+return;/);
+ assert.match(flow,/if\(context.nativeVideoOnly\) \{[\s\S]*?await syncVideoCopies\?\.\(controller.signal\);\s+return;/);
 });
 
 test('Android unified video profile shows one general sync and no per-video selection or parallel OPFS download',()=>{

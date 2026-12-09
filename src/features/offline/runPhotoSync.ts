@@ -90,6 +90,9 @@ export async function runPhotoSync(
       // Later catalog reads or edits invalidate this precise authorization.
       // A long-running download must not prune against a superseded snapshot.
       const syncCatalogVersion = privateDataReadVersionRef.current;
+      // No native inventory request when this verified catalog has no video.
+      const syncVideoCopies = context.nativeVideoOnly || liveItems.some(item=>item.mimeType.startsWith('video/'))
+        ? context.syncVideoCopies : undefined;
       // An automatic Drive scan may begin during the awaited authenticated
       // catalog read. Never start bulk local preparation against that moving
       // catalog. The next idle foreground attempt will try again.
@@ -98,7 +101,7 @@ export async function runPhotoSync(
       // In that case only videos run; leave the established photo gate intact.
       if(context.nativeVideoOnly) {
         if(!controller.signal.aborted && privateDataReadVersionRef.current===syncCatalogVersion)
-          await context.syncVideoCopies?.(controller.signal);
+          await syncVideoCopies?.(controller.signal);
         return;
       }
       let verifiedPreflight: {
@@ -118,7 +121,7 @@ export async function runPhotoSync(
           if (canSkipPreparedAutoPhotoSync(offlineProgressFromInventory(liveItems, settings, inventory))) {
             recordDiagnosticAction('offlineAutoSyncSkippedReady');
             if(!controller.signal.aborted && privateDataReadVersionRef.current===syncCatalogVersion)
-              await context.syncVideoCopies?.(controller.signal);
+              await syncVideoCopies?.(controller.signal);
             return;
           }
         } catch { verifiedPreflight = undefined; }
@@ -143,7 +146,7 @@ export async function runPhotoSync(
             ? 'Biblioteca local actualizada.'
             : 'Sincronización parcial. Puedes continuar más tarde.');
       }
-      if (isCurrentSyncCatalog()) await context.syncVideoCopies?.(controller.signal);
+      if (isCurrentSyncCatalog()) await syncVideoCopies?.(controller.signal);
     } catch (error) {
       setOfflineNote(error instanceof Error ? error.message : 'No se pudo sincronizar.');
     } finally {

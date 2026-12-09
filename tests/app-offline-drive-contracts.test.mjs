@@ -71,3 +71,12 @@ test('Smart Offline Sync: cold start rechecks actual local counters when catalog
   assert.doesNotMatch(offlineProfile, /offlineStats\?\.thumbnailsReady \?\? 0/);
   assert.doesNotMatch(offlineProfile, /offlineStats\?\.previewsReady \?\? 0/);
 });
+
+test('G4/G5 keep manual sync and invalidations fresh while sharing only overlapping automatic reads',()=>{
+ assert.match(offlineCoordinator,/liveItems.some\(item=>item.mimeType.startsWith\('video\/'\)\)/);
+ assert.match(app,/pending.version===privateDataReadVersionRef.current\) return pending.task/);
+ assert.match(app,/loadPrivateData: automatic \? loadAutomaticPrivateData : loadPrivateData/);
+ assert.match(app,/fresh \? loadPrivateData\(\) : loadAutomaticPrivateData\(\)/);
+ assert.match(app,/owner.pendingFresh=true;queueRefresh\(\)/);
+ assert.match(app,/if \(offlineSyncActiveRef.current\) return;\s*const work/);
+});

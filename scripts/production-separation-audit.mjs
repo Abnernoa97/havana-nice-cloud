@@ -93,12 +93,12 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalSchema.kt": "436e282ec9273b00fae66759c8c66660ddd6b34d",
   "android/app/src/test/java/com/havananice/cloud/NativeVideoPresentationTest.kt": "6b16b8dab938a5d71d7bd4e59b2a884ad779e1ab",
   "android/app/src/test/java/com/havananice/cloud/NativeCompressedVideoTest.kt": "f9ca5a3747cd70bb634cb21933492163cd8343a2",
-  "android/app/src/main/java/com/havananice/cloud/offline/NativeCompressedVideo.kt": "620c506e300782c604b9440b601f25050f058ed9",
+  "android/app/src/main/java/com/havananice/cloud/offline/NativeCompressedVideo.kt": "183ae4595511cd2459d84f0a47e80c8586f075f4",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalMaintenanceWorker.kt": "ee064ddf9cc25d7bc88485efec7b937dc7c2695b",
-  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalAuthorization.kt": "4a08491cb4d0909507361c310ce1420710984c3c",
+  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalAuthorization.kt": "51c26bb86eeea4a2cb9da96b9ec865b234fa5238",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalPlayback.kt": "1bbefbdc6ee9df0047d6a186a149ecdde42ab73e",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOfflineNetwork.kt": "30537cb41b23b33c204b3aa26ad2f735142c3a8f",
-  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalDownloadWorker.kt": "37bac0964bfa9b7660bab3623b508d194046a49d",
+  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalDownloadWorker.kt": "863fc51557fe3ac88690b8ede36af75de3984e6b",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalSelectionTest.kt": "98286aa6c537972eb5d869baa3b85bdbab410fa6",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalPolicy.kt": "7d74d89debf96b77d4baf37f37c758fec1c836cd",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalInventory.kt": "9119bd3aca3cfe0ee3edaa6dc2e03e16e453dccc",
@@ -196,7 +196,7 @@ const expected={
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
 // Approved authenticated Drime image URL descriptor, exact identity checks unchanged.
 // 2026-12-08: authorized D/E and G1-G3 SQL optimizations; retain exact hash enforcement.
- const approvedWorkerBlob='292071638165c121fbdc5b6f9dd4d66261d3d865';
+ const approvedWorkerBlob='d93ff69955c3f1c65f15d681f7c8b75ef0a86a8b';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

@@ -125,7 +125,7 @@ test('shared catalog push is authenticated, same-origin, read-only and after per
  assert.match(worker,/if\(done\)\{this\.driveRunCache\.clear\(\);this\.notifyCatalogChanged\(\);\}/);
  const route=worker.indexOf("if(url.pathname==='/api/catalog/events'");
  assert.ok(route>worker.indexOf('if (!authenticated) {'));
- assert.match(app,/event.data==='catalog-changed'\)queueRefresh\(\)/);
+ assert.match(app,/event.data==='catalog-changed'\)\{owner.pendingFresh=true;queueRefresh\(\)/);
  assert.match(app,/showStorageInfo&&showTrash&&!trashBusy&&before!==liveCatalogRef.current\?\.etag\)void loadTrashItems\(\)/);
  assert.match(app,/window.clearInterval\(fallback\)/);
  assert.match(app,/window.removeEventListener\('offline',disconnect\)/);
@@ -371,8 +371,9 @@ test('internal snapshot checks revision, mutation generation and shape before mi
  const w=read('worker/index.ts');
  const s=w.slice(w.indexOf('  async readCertifiedCatalogSnapshot('),w.indexOf('  async readCatalogDelta('));
  assert.match(s,/const revision = await this.getCatalogRevision\(\)/);
- for(const method of ['listGoogleAccounts','listFolders','listMedia']) assert.ok(s.includes('await this.'+method+'()'));
- assert.ok(s.indexOf('await this.getCatalogRevision() !== revision')>s.indexOf('await this.listMedia()'));
+ for(const method of ['listGoogleAccounts','listFolders']) assert.ok(s.includes('await this.'+method+'()'));
+ assert.ok(s.includes("await this.listMedia('catalog-media-list', folders)"));
+ assert.ok(s.indexOf('await this.getCatalogRevision() !== revision')>s.indexOf('await this.listMedia('));
  assert.match(s,/hasReadableCatalogShape\(\{ google: \{\}, accounts, folders, items \}\)/);
  assert.match(s,/certifySnapshot\(revision, generation\)/);
  assert.equal((s.match(/isQuiescent\(generation\)/g)||[]).length,5);
@@ -381,7 +382,7 @@ test('internal snapshot checks revision, mutation generation and shape before mi
  assert.ok(s.indexOf('this.drimeReadCatalog.seed(')>s.indexOf('certifySnapshot(revision, generation)'));
  assert.match(s,/certifiedSnapshotReads\.run\(JSON\.stringify\(\[generation, revision\]\)/);
  assert.ok(s.indexOf('if (!snapshot || await this.getCatalogRevision() !== revision')>s.indexOf('return { accounts, folders, items }'));
- assert.equal((w.match(/readCertifiedCatalogSnapshot\(/g)||[]).length,2);
+ assert.equal((w.match(/readCertifiedCatalogSnapshot\(/g)||[]).length,3);
  assert.match(w,/certifySnapshot\(result.revision, generation\)/);
 });
 
@@ -617,8 +618,8 @@ test('G1/G2 execute actual point route: one read, no writes, trash and outage di
  const w=read('worker/index.ts');
  const start=w.indexOf("if (url.pathname === '/api/catalog/item'");
  const end=w.indexOf("if (url.pathname === '/api/bootstrap'",start);
- const js=stripTypeScriptTypes(w.slice(start,end),{mode:'strip'});
- const route=new Function('googleStore','json','classifyBootstrapStorageFailure','return async (url,request,env)=>{'+js+'}')(
+ const js=stripTypeScriptTypes('async (url,request,env)=>{'+w.slice(start,end)+'}',{mode:'strip'});
+ const route=new Function('googleStore','json','classifyBootstrapStorageFailure','return ('+js+')')(
    env=>env.store,(data,init)=>new Response(JSON.stringify(data),init),()=> 'storage_unavailable');
  const row={key:'file-1',name:'video.mp4',accountId:'a',remoteId:'r',size:100,mimeType:'video/mp4',uploadedAt:'2026-12-08',trashedAt:null,accountEmail:'private'};
  let reads=0,audioReads=0,current=row,fail=false;
@@ -632,4 +633,14 @@ test('G1/G2 execute actual point route: one read, no writes, trash and outage di
  fail=true;res=await call('video');assert.equal(res.status,503);assert.equal((await res.json()).error,'catalog_item_unavailable');
  res=await call('audio');assert.equal((await res.json()).item.mimeType,'audio/mpeg');assert.equal(audioReads,1);
  res=await call('unknown');assert.equal(res.status,400);assert.equal(reads,6);
+});
+
+test('G6 certified snapshot uses its already-read folders; exceptional repair rereads the original namespaces',()=>{
+ const w=read('worker/index.ts');
+ const list=w.slice(w.indexOf('  async listMedia('),w.indexOf('  async listTrashedMedia('));
+ assert.match(list,/knownFolders \? Promise.resolve\(new Map/);
+ assert.match(list,/if \(!knownFolders\) this.auditScan\('shared',auditOperation\+'-folders',folderEntries\)/);
+ assert.match(list,/if \(knownFolders && repairRecords.length\) return this.listMedia\(auditOperation\)/);
+ const snapshot=w.slice(w.indexOf('  async readCertifiedCatalogSnapshot('),w.indexOf('  async readCatalogDelta('));
+ assert.match(snapshot,/await this.listMedia\('catalog-media-list', folders\)/);
 });

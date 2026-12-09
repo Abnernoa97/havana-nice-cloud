@@ -95,7 +95,7 @@ internal class NativeCompressedVideoResolver(
     /** Use the already registered secondary catalogue, then prove every
      * candidate against primary identity. The per-file manifest remains the
      * final gate before a transfer; legacy records are not promoted here. */
-    fun candidates(primary:Map<String,NativeOriginalMedia?>,binding:String):List<NativeOriginalMedia> {
+    fun candidates(binding:String):List<NativeOriginalMedia> {
         val auth=NativeOriginalAuthorization(network,wifiOnly,shouldContinue)
         val cookie=auth.currentSession(binding)
         val url=AppConfig.BASE_URL+"/api/opfs/video/list"
@@ -123,8 +123,10 @@ internal class NativeCompressedVideoResolver(
                     val row=rows.getJSONObject(index)
                     val key=row.getString("sourceKey")
                     if(!seen.add(key)) throw IOException("compressed_catalog_duplicate")
-                    val media=primary[key] ?: continue
                     if(row.optString("mimeType").substringBefore(';').trim().lowercase()!="video/webm") continue
+                    // The registered secondary source is only a candidate. Resolve
+                    // each current primary video independently, never the photo catalog.
+                    val media=auth.readCatalogItem(NativeOfflineFiles.Kind.VIDEO,key,binding) ?: continue
                     row.put("mimeType","video/webm")
                     // Legacy mappings are only candidates; server manifest
                     // checks actual Drive timestamps, size and digest.

@@ -244,7 +244,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
       const accounts = await this.listGoogleAccounts();
       const folders = await this.listFolders();
-      const items = await this.listMedia();
+      const items = await this.listMedia('catalog-media-list', folders);
       if (!hasReadableCatalogShape({ google: {}, accounts, folders, items })) return null;
       return { accounts, folders, items };
     });
@@ -1151,11 +1151,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
     });
   }
 
-  async listMedia(auditOperation:'catalog-media-list'|'duplicates-analysis'|'duplicates-analysis-recheck'|'duplicates-upload'|'folder-delete'|'media-list'='catalog-media-list'): Promise<MediaRecord[]> {
+  async listMedia(auditOperation:'catalog-media-list'|'duplicates-analysis'|'duplicates-analysis-recheck'|'duplicates-upload'|'folder-delete'|'media-list'='catalog-media-list', knownFolders?: readonly FolderRecord[]): Promise<MediaRecord[]> {
     const absenceGeneration = this.legacyMediaAbsence.generation;
     const [mediaEntries, folderEntries] = await Promise.all([
       this.ctx.storage.list({ prefix: MEDIA_PREFIX }),
-      this.ctx.storage.list({ prefix: FOLDER_PREFIX }),
+      knownFolders ? Promise.resolve(new Map(knownFolders.map(folder=>[folder.key,folder] as const))) : this.ctx.storage.list({ prefix: FOLDER_PREFIX }),
     ]);
 
     const validFolderKeys = new Set(
@@ -1163,13 +1163,16 @@ export class GoogleAccountStore extends DurableObject<Env> {
     );
     console.info('hn-sql-scan', { operation: 'catalog-media-list', entries: mediaEntries.size, folders: folderEntries.size });
     this.auditScan('shared',auditOperation,mediaEntries,false,true);
-    this.auditScan('shared',auditOperation+'-folders',folderEntries);
+    if (!knownFolders) this.auditScan('shared',auditOperation+'-folders',folderEntries);
     const records = Array.from(mediaEntries.values()).map((value) => value as MediaRecord);
     // Reuse the complete, unfiltered read, INCLUDING trash and historical
     // entries. Never build an absence proof from the visible gallery only.
     // The cache rejects concurrent identity mutations and oversized input.
     this.legacyMediaAbsence.rememberCompleteScan(absenceGeneration, records);
     const { visible, repairRecords } = projectVisibleCatalogMedia(records, validFolderKeys);
+    // Never repair using an earlier folder snapshot. The exceptional repair
+    // path must freshly read both namespaces as before.
+    if (knownFolders && repairRecords.length) return this.listMedia(auditOperation);
     // Only pure write-set projection is delegated; this Durable Object remains
     // responsible for catalog reads, writes and revision tracking.
     const repairEntries = projectCatalogRepairEntries(repairRecords, MEDIA_PREFIX);

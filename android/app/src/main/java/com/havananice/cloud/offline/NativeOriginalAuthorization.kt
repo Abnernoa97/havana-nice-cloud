@@ -20,16 +20,19 @@ internal class NativeOriginalAuthorization(
         return cookie
     }
 
-    fun matchesCatalog(media: NativeOriginalMedia, binding: String): Boolean {
+    fun matchesCatalog(media: NativeOriginalMedia, binding: String): Boolean =
+        readCatalogItem(media.kind, media.mediaKey, binding)?.storageId() == media.storageId()
+
+    fun readCatalogItem(mediaKind: NativeOfflineFiles.Kind, mediaKey: String, binding: String): NativeOriginalMedia? {
         val cookie = currentSession(binding)
-        val kind = when (media.kind) {
+        val kind = when (mediaKind) {
             NativeOfflineFiles.Kind.VIDEO -> "video"
             NativeOfflineFiles.Kind.AUDIO -> "audio"
-            else -> return false
+            else -> return null
         }
         val url = AppConfig.BASE_URL.toHttpUrl().newBuilder()
             .addPathSegments("api/catalog/item").addQueryParameter("kind",kind)
-            .addQueryParameter("key",media.mediaKey).build()
+            .addQueryParameter("key",mediaKey).build()
         network.client(40,wifiOnly).newCall(network.request(url.toString(),cookie).build())
             .execute().use { response ->
                 if (response.code in listOf(401,403)) throw NativeOriginalUnauthorized()
@@ -49,10 +52,10 @@ internal class NativeOriginalAuthorization(
                 }
                 if (!shouldContinue() || currentSession(binding) != cookie) throw IOException("catalog_session_changed")
                 if (!data.has("item")) throw IOException("catalog_item_invalid")
-                if (data.isNull("item")) return false
+                if (data.isNull("item")) return null
                 val row = data.optJSONObject("item") ?: throw IOException("catalog_item_invalid")
-                if (row.optString("key") != media.mediaKey) throw IOException("catalog_item_invalid")
-                return NativeOriginalSelection.parse(media.kind,row)?.storageId() == media.storageId()
+                if (row.optString("key") != mediaKey) throw IOException("catalog_item_invalid")
+                return NativeOriginalSelection.parse(mediaKind,row)
             }
     }
 

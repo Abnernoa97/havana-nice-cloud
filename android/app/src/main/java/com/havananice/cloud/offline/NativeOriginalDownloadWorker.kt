@@ -81,7 +81,7 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
         syncOne(media,store,generation,binding)
     }
 
-    /** Fresh primary + secondary inventories once per pass. Only one body is
+    /** Fresh secondary inventory and point-verified primary video identities. Only one body is
      * reserved/written at a time; completed receipts are the durable checkpoint.
      * A bounded pass can resume on the next existing Smart Offline Sync. */
     private suspend fun syncVideos(store:NativeOriginalInventory,generation:String,binding:String):Result {
@@ -89,8 +89,7 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
             setForeground(foreground())
             val current={ !isStopped && network.onWifi() && generation==store.generation() }
             val resolver=NativeCompressedVideoResolver(network,true,current)
-            val primary=authorization.catalogMedia(NativeOfflineFiles.Kind.VIDEO,binding)
-            val candidates=resolver.candidates(primary,binding)
+            val candidates=resolver.candidates(binding)
             setProgress(workDataOf("ready" to 0,"total" to candidates.size,"skipped" to 0))
             var ready=0
             var skipped=0

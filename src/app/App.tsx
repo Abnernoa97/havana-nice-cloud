@@ -319,6 +319,7 @@ export default function App() {
   const mediaTrashReconcileTimerRef = useRef<number | null>(null);
   const mediaTrashNeedsDuplicateRefreshRef = useRef(false);
   const privateDataReadVersionRef = useRef(0);
+  const automaticCatalogReadRef = useRef<{version:number; task:Promise<MediaRecord[]|null|undefined>}|null>(null);
   const [showGallerySearch, setShowGallerySearch] = useState(false);
   const [showGalleryMenu, setShowGalleryMenu] = useState(false);
   const [gallerySearch, setGallerySearch] = useState('');
@@ -475,11 +476,12 @@ export default function App() {
   // Native progress/completion and remote invalidations share ONE automatic
   // catalog refresh owner. Keep the lock across effect re-subscriptions.
   const catalogNotificationRef = useRef<{
-    request: (() => void) | null; pending: boolean; busy: boolean; lastAttempt: number;
-  }>({ request: null, pending: false, busy: false, lastAttempt: 0 });
+    request: (() => void) | null; pending: boolean; pendingFresh: boolean; busy: boolean; lastAttempt: number;
+  }>({ request: null, pending: false, pendingFresh: false, busy: false, lastAttempt: 0 });
   const requestUploadCatalogRefresh = useCallback(async () => {
     const owner = catalogNotificationRef.current;
     owner.pending = true;
+    owner.pendingFresh = true;
     owner.request?.();
   }, []);
 
@@ -1135,6 +1137,20 @@ export default function App() {
     await restoreOfflineView();
     return null;
   }, []);
+
+  // Share only currently running routine automatic reads, not manual reads,
+  // recovery, writes or push invalidations. A version change breaks sharing.
+  const loadAutomaticPrivateData = useCallback(() => {
+    const pending=automaticCatalogReadRef.current;
+    if(pending && pending.version===privateDataReadVersionRef.current) return pending.task;
+    const task=loadPrivateData();
+    const entry={version:privateDataReadVersionRef.current,task};
+    automaticCatalogReadRef.current=entry;
+    void task.finally(()=>{
+      if(automaticCatalogReadRef.current===entry)automaticCatalogReadRef.current=null;
+    }).catch(()=>undefined);
+    return task;
+  }, [loadPrivateData]);
 
   useEffect(() => {
     if (!auth?.authenticated || navigationHistoryReadyRef.current) return;
@@ -3497,7 +3513,7 @@ export default function App() {
       uploading, nativeUploadActive: nativeUploadStatus?.active,
       offlineMode: catalogReadOnly, mediaItems, offlineStats,
       setOfflineNote, setOfflineSyncDetail,
-      loadPrivateData, refreshOfflineOverview, nativeVideoOnly,
+      loadPrivateData: automatic ? loadAutomaticPrivateData : loadPrivateData, refreshOfflineOverview, nativeVideoOnly,
       syncVideoCopies: async signal => {
         if(!offlinePrefs?.enabled || !window.HavanaNativeMedia?.isAvailable?.() || signal.aborted) return;
         const port=await import('../features/offline/native-photo-port');
@@ -3518,6 +3534,7 @@ export default function App() {
   }
 
   function queueOfflinePhotoSync(automatic = false, nativeVideoOnly = false) {
+    if (offlineSyncActiveRef.current) return;
     const work = synchronizeOfflinePhotos(automatic,nativeVideoOnly);
     offlineSyncTaskRef.current = work;
     void work.finally(() => {
@@ -3641,9 +3658,10 @@ export default function App() {
       if(blocked()){refreshTimer=window.setTimeout(refresh,3000);return;}
       const remaining=notificationDelay();
       if(remaining>0){refreshTimer=window.setTimeout(refresh,remaining);return;}
-      owner.pending=false;owner.busy=true;owner.lastAttempt=Date.now();
+      const fresh=owner.pendingFresh;
+      owner.pending=false;owner.pendingFresh=false;owner.busy=true;owner.lastAttempt=Date.now();
       const before=liveCatalogRef.current?.etag;
-      void loadPrivateData().then(items=>{
+      void (fresh ? loadPrivateData() : loadAutomaticPrivateData()).then(items=>{
         if(disposed||items===null)return;
         if(showStorageInfo&&showTrash&&!trashBusy&&before!==liveCatalogRef.current?.etag)void loadTrashItems();
       }).finally(()=>{
@@ -3671,7 +3689,7 @@ export default function App() {
         url.protocol=url.protocol==='https:'?'wss:':'ws:';
         const ws=new WebSocket(url);socket=ws;
         ws.onopen=()=>{if(socket===ws){failures=0;queueRefresh();}};
-        ws.onmessage=event=>{if(socket===ws&&event.data==='catalog-changed')queueRefresh();};
+        ws.onmessage=event=>{if(socket===ws&&event.data==='catalog-changed'){owner.pendingFresh=true;queueRefresh();}};
         ws.onerror=()=>{if(socket===ws)ws.close();};
         ws.onclose=()=>{
           if(socket!==ws)return;
@@ -3704,7 +3722,7 @@ export default function App() {
       window.removeEventListener('offline',disconnect);
       document.removeEventListener('visibilitychange',onVisible);
     };
-  },[auth?.authenticated,awaitingOnlineSession,catalogReadOnly,loadPrivateData,showStorageInfo,showTrash,trashBusy,loadTrashItems]);
+  },[auth?.authenticated,awaitingOnlineSession,catalogReadOnly,loadPrivateData,loadAutomaticPrivateData,showStorageInfo,showTrash,trashBusy,loadTrashItems]);
 
   useEffect(() => {
     if (!auth?.authenticated || awaitingOnlineSession || !catalogReadOnly) return;
