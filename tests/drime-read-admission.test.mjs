@@ -5,11 +5,13 @@ import {stripTypeScriptTypes} from 'node:module';
 const moduleUrl=source=>'data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'transform'})).toString('base64');
 const edgeUrl=moduleUrl(readFileSync('integrations/drime/edge-thumbnail.ts','utf8'));
 const load=async p=>import(moduleUrl(readFileSync(p,'utf8').replace("from './edge-thumbnail'",'from '+JSON.stringify(edgeUrl))));
-test('Drime read admission is bounded across clients and preserves a separate original path',async()=>{
+test('Drime admission imposes no artificial rate ceiling before actual provider 429',async()=>{
  const {DrimeReadAdmission}=await load('integrations/drime/read-admission.ts');const a=new DrimeReadAdmission();
- assert.equal(a.admit('thumbnail',1000),0);assert.equal(a.admit('thumbnail',1000),0);assert.equal(a.admit('thumbnail',1000),0);assert.equal(a.admit('thumbnail',1000),1);
- assert.equal(a.admit('media',1000),0);assert.equal(a.admit('thumbnail',1700),0);a.cooldown(60,2000);
- assert.equal(a.admit('media',2001),60);assert.equal(a.admit('thumbnail',2001),60);assert.equal(a.admit('media',62000),0);
+ for(let i=0;i<100;i++){assert.equal(a.admit('thumbnail',1000),0);assert.equal(a.admit('media',1000),0);}
+ a.cooldown(60,2000);
+ assert.equal(a.admit('media',2001),60);assert.equal(a.admit('thumbnail',2001),60);
+ assert.equal(a.admit('thumbnail',61999),1);assert.equal(a.admit('media',62000),0);
+ for(let i=0;i<100;i++)assert.equal(a.admit('thumbnail',62000),0);
 });
 test('read delivery preserves provider rate-limit status and Retry-After',async()=>{
  const {deliverDrimeMedia,deliverDrimeThumbnail}=await load('integrations/drime/delivery.ts');
@@ -19,12 +21,15 @@ test('read delivery preserves provider rate-limit status and Retry-After',async(
  for(const r of [await deliverDrimeMedia(service,record,null,false),await deliverDrimeThumbnail(service,record)]){assert.equal(r.status,429);assert.equal(r.headers.get('retry-after'),'47');assert.match(r.headers.get('cache-control'),/no-store/);}
 });
 
-test('adaptive budget increases only after clean observations and backs off on 429',async()=>{
+test('actual provider cooldown survives concurrent success and shorter overlapping cooldown',async()=>{
  const {DrimeReadAdmission}=await load('integrations/drime/read-admission.ts');const a=new DrimeReadAdmission();
- for(let i=0;i<24;i++)a.success(30000+i);for(let i=0;i<24;i++)a.success(61000+i);
- for(let i=0;i<3;i++)assert.equal(a.admit('thumbnail',62000),0);
- assert.equal(a.admit('thumbnail',62500),0);a.cooldown(60,63000);assert.equal(a.admit('thumbnail',63001),60);
- assert.equal(a.admit('thumbnail',123000),0);assert.equal(a.admit('thumbnail',123500),1);
+ a.cooldown(60,63000);a.success(63001);a.cooldown(1,64000);
+ assert.equal(a.admit('thumbnail',64001),59);
+ assert.equal(a.admit('media',122999),1);
+ assert.equal(a.admit('thumbnail',123000),0);
+ a.cooldown(10,123000);a.cooldown(30,124000);
+ assert.equal(a.admit('media',133000),21);
+ assert.equal(a.admit('thumbnail',154000),0);
 });
 test('verified sidecar memory coalesces, expires and rejects changed identities',async()=>{
  const {DrimeThumbnailMemory}=await load('integrations/drime/read-admission.ts');const m=new DrimeThumbnailMemory(1024,4,1000);let calls=0;

@@ -3,35 +3,16 @@ import { drimeDerivativeDescriptor, drimeDerivativeReply } from './edge-thumbnai
 
 /** Dedicated account-wide read owner. Memory only; no SQL or persistent copies. */
 export class DrimeReadAdmission {
-  private tokens = 3;
-  private last = 0;
   private blockedUntil = 0;
-  private rate = 1.5;
-  private successes = 0;
-  private lastIncrease = 0;
-  admit(kind: 'thumbnail'|'media', now = Date.now()): number {
-    if (now < this.blockedUntil) return Math.max(1, Math.ceil((this.blockedUntil-now)/1000));
-    if (kind === 'media') return 0;
-    if (!this.last) this.last = now;
-    this.tokens = Math.min(3, this.tokens + Math.max(0, now-this.last)*this.rate/1000);
-    this.last = now;
-    if (this.tokens < 1) return Math.max(1, Math.ceil((1-this.tokens)/this.rate));
-    this.tokens -= 1;
-    return 0;
+  // Trust the actual provider's Retry-After instead of manufacturing a
+  // fixed requests-per-second ceiling. Keep account-wide cooldown on 429.
+  admit(_kind: 'thumbnail'|'media', now = Date.now()): number {
+    return now < this.blockedUntil ? Math.max(1,Math.ceil((this.blockedUntil-now)/1000)) : 0;
   }
-  success(now = Date.now()): void {
-    if(now<this.blockedUntil)return;
-    this.successes++;
-    if(this.successes>=24 && now-this.lastIncrease>=30000){
-      this.rate=Math.min(2,this.rate+0.25);
-      this.successes=0;this.lastIncrease=now;
-    }
-  }
+  success(_now = Date.now()): void { /* A concurrent success cannot cancel a provider cooldown. */ }
   cooldown(seconds: number, now = Date.now()): void {
     const duration = Math.max(1, Math.min(3600, Number.isFinite(seconds) ? seconds : 60));
-    if(now>=this.blockedUntil)this.rate=Math.max(0.75,this.rate/2);
     this.blockedUntil = Math.max(this.blockedUntil, now + duration*1000);
-    this.successes=0;this.lastIncrease=this.blockedUntil;this.tokens=1;this.last=this.blockedUntil;
   }
 }
 

@@ -183,7 +183,7 @@ const harness=String.raw`(function(){
      drimeTile.click();
      await waitFor('.mediaCarousel');
      await waitUntil(()=>Boolean(document.querySelector('.viewerImageFull.is-ready')), 'active Drime photo recovers original after failed preview');
-     check('Drime original recovered in active viewer',document.querySelector('.viewerImageFull.is-ready')?.getAttribute('src')?.startsWith('blob:') && performance.getEntriesByType('resource').some(x=>x.name.includes('/api/media/qa-drime-photo/content')));
+     check('Drime original recovered in active viewer',document.querySelector('.viewerImageFull.is-ready')?.getAttribute('src')==='/api/media/qa-drime-photo/content' && performance.getEntriesByType('resource').some(x=>x.name.includes('/api/media/qa-drime-photo/content')));
      document.querySelector('button[aria-label="Volver"]').click();
      await waitUntil(()=>!document.querySelector('.mediaCarousel'),'Drime viewer returns to album');
      const photoViewerStarted=performance.now();
