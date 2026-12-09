@@ -16,7 +16,7 @@ test('one unchanged retry delay sequence is shared by chunk upload and registrat
   assert.equal((batch.match(/uploadRetryDelayMs\(attempt\)/g) || []).length, 2);
   assert.doesNotMatch(batch, /500 \* \(attempt \+ 1\)/);
   assert.match(batch, /from '\.\/uploadRetryDelay'/);
-  assert.match(app, /from '\.\.\/features\/media\/runWebUploadBatch'/);
+  assert.match(app, /await import\('\.\.\/features\/media\/runWebUploadBatch'\)/);
 });
 
 test('the pure retry calculation leaves upload concurrency and IO in the single media batch module', () => {
