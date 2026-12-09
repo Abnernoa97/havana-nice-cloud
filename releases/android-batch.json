@@ -2,10 +2,10 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.34",
-  "versionCode": 36,
-  "buildRun": 47605904147,
-  "qualityRun": 47605904167,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.34-debug",
-  "notes": "Upload-only approved package: native Google adaptive 16 MiB for large gallery videos; Drime one local fragment lookahead, serial durable acknowledgements. APK #130 and QA #1071 passed at exact commit 2f1976b5; signer verified. Preserve 1.1.33, no reinstall/reset or migration. Install only after active transfers finish; physical speed and SQL comparison pending."
+  "version": "1.1.35",
+  "versionCode": 37,
+  "buildRun": 48224080008,
+  "qualityRun": 48225199536,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.35-debug",
+  "notes": "Owner approved G10. G1-G9 SQL optimizations, native point authorization and photo repair, independent video inventory. Original signing key verified; native source unchanged since build; QA passed. Worker 1321 active. Preserve 1.1.34 as previous; update in place after active transfers finish. Physical SQL comparison pending."
 }
