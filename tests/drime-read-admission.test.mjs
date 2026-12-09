@@ -363,19 +363,30 @@ test('direct original streams audio and video byte ranges without a catalog port
 
 test('connected Drime image URLs bypass the JavaScript request queue and keep the exact descriptor',()=>{
  const h=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
- const start=h.indexOf('  const direct=!!src&&isDirectSource(src)');
+ const start=h.indexOf('  const direct=!!src&&navigator.onLine!==false');
  const end=h.indexOf('  useEffect(',start);
  assert.ok(start>=0&&end>start);
  const project=new Function('src','enabled','navigator','snapshotHint','proof','memoryKey','networkOnly','isDirectSource',h.slice(start,end)+';return {direct,directUrl,identity};');
  const base='/api/media/drime%3A1/thumbnail?drimeId=1&drimeHash=abc&drimeSize=4';
- const call=(src,enabled=true,online=true,hint='receipt')=>project(src,enabled,{onLine:online},hint,'p','m',false,s=>s.includes('?drimeId='));
+ const call=(src,enabled=true,online=true,hint='receipt',recovery=false)=>project(src,enabled,{onLine:online},hint,'p','m',recovery,s=>s.includes('?drimeId='));
  const direct=call(base);
  assert.equal(direct.identity,'');assert.equal(direct.direct,true);
  assert.equal(new URL(direct.directUrl,'https://example.test').searchParams.get('drimeImage'),'receipt');
  assert.equal(call(base,true,true,'').directUrl,base);
  assert.equal(call(base,false).directUrl,null);
  assert.equal(call(base,true,false).direct,false);
- assert.equal(call('/api/media/legacy/thumbnail').direct,false);
+ for(const kind of ['thumbnail','preview','display']){
+  const legacy='/api/media/legacy/'+kind+'?v=1';
+  assert.equal(call(legacy).direct,true);
+  assert.equal(call(legacy).directUrl,legacy);
+  assert.equal(call(legacy).identity,'');
+  assert.equal(call(legacy,false).directUrl,null);
+  assert.equal(call(legacy,true,false).direct,false);
+  assert.equal(call(legacy,true,true,'receipt',true).direct,false);
+ }
+ assert.equal(call('/api/media/legacy/content').direct,false);
+ assert.equal(call('/api/auth/status').direct,false);
+ assert.equal(call(base,true,true,'receipt',true).direct,true);
  assert.match(h,/if\(!identity\|\|!src\)return;/);
  assert.match(h,/if\(direct\)return \{url:directUrl,status:directUrl\?'ready':'idle'\};/);
  const w=readFileSync('worker/index.ts','utf8');
