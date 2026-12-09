@@ -33,7 +33,7 @@ import { runPhotoSync } from '../features/offline/runPhotoSync';
 import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState, projectCloudHistoryLayers } from '../components/navigation/history';
 
 
-import GalleryThumbnail from '../features/gallery/GalleryThumbnail';
+import GalleryThumbnail, { GalleryFileSession } from '../features/gallery/GalleryThumbnail';
 
 import GalleryCollection from '../features/gallery/GalleryCollection';
 import MoveMediaSheet from '../features/gallery/MoveMediaSheet';
@@ -3989,6 +3989,7 @@ export default function App() {
   }
 
   return (
+    <GalleryFileSession.Provider value={fileSessionConfirmed}>
     <main className={`shell cloudBrowser minimalCloud ${currentFolder ? 'galleryInsideAlbum' : 'galleryAlbumsRoot'} ${selectedMediaKeys.length ? 'selectionMode' : ''}`}>
       {nativeVideoDiagnostic && <Suspense fallback={null}><NativeVideoDiagnosticDialog
         report={nativeVideoDiagnostic}
@@ -4787,5 +4788,6 @@ export default function App() {
         />
       )}
     </main>
+    </GalleryFileSession.Provider>
   );
 }
