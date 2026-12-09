@@ -152,7 +152,7 @@ assert.match(queue,/const authorized=memoryKey&&!networkOnly\?/);
 assert.match(queue,/job.networkOnly&&!isDirectSource\(job.src\)&&response.status===503/);
 assert.match(queue,/j.networkOnly&&!isDirectSource\(j.src\)&&Date.now\(\)<recoveryPauseUntil/);
 assert.match(viewer,/queueOriginal && isActive && loadOriginal && canRequestOriginal/);
-assert.match(viewer,/const canRequestOriginal=localMode!=='pending'&&\(isDrime\?navigator.onLine!==false:localMode!=='offline'&&!offlineMode\)/);
+assert.match(viewer,/const canRequestOriginal=canOpenDirect\|\|\(localMode!=='pending'&&\(isDrime\?navigator.onLine!==false:localMode!=='offline'&&!offlineMode\)\)/);
 assert.match(viewer,/\{isActive && loadOriginal && canRequestOriginal && \(/);
 console.log('PASS local preview recovery and bounded authenticated Drime fallback contract');
 
@@ -560,8 +560,9 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 // Exercise the actual viewer gate, including Google behavior unchanged.
 {
  const expression=viewer.match(/const canRequestOriginal=(.*);/)[1];
- const decide=new Function('localMode','isDrime','navigator','offlineMode','return '+expression);
- for(const [mode,drime,online,offline,expected] of [['pending',true,true,true,false],['offline',true,true,true,true],['offline',true,false,true,false],['online',true,true,false,true],['offline',false,true,true,false],['online',false,true,false,true],['online',false,true,true,false]])assert.equal(decide(mode,drime,{onLine:online},offline),expected);
+ const decide=new Function('localMode','isDrime','navigator','offlineMode','canOpenDirect','return '+expression);
+ for(const [mode,drime,online,offline,expected] of [['pending',true,true,true,false],['offline',true,true,true,true],['offline',true,false,true,false],['online',true,true,false,true],['offline',false,true,true,false],['online',false,true,false,true],['online',false,true,true,false]])assert.equal(decide(mode,drime,{onLine:online},offline,false),expected);
+ assert.equal(decide('pending',true,{onLine:true},true,true),true);
  console.log('PASS original request gate distinguishes catalog recovery from lack of Internet');
 }
 
