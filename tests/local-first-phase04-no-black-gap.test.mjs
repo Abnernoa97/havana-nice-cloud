@@ -47,7 +47,7 @@ assert(viewer.includes("if (!prepareLocal || !canReadLocal || (isDrime && sessio
 assert(viewer.includes("const placeholderSrc ="));
 assert(viewer.includes("src={placeholderSrc}"));
 assert(viewer.includes("src={previewSrc}"));
-assert(viewer.includes("(prepareLocal && previewSrc?.startsWith('blob:'))"),'only prepared object URLs predecode on inactive neighbor');
+assert(viewer.includes("(prepareLocal && (previewSrc?.startsWith('blob:') || (canPrepareDrime && previewSrc?.includes('?drimeId='))))"),'only prepared local or directly authorized Drime images predecode on inactive neighbor');
 assert(viewer.includes('isActive ? displayUrl : canPrepareDrime ? displayUrl : undefined'),'only verified bounded Drime neighbors may request a derivative');
 assert(viewer.includes('isDrime&&prepareLocal&&verifiedDerivative&&!offlineMode'));
 assert(viewer.includes('useDrimeSessionImage(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode)'));
