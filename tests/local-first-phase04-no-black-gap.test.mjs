@@ -104,7 +104,8 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
  f=fixture('offline',true,true,undefined,true);assert.equal(f.timers.size,1);f.tick();assert.deepEqual(f.updates,[{identity:'v1',url:null}]);f.cleanup();
  f=fixture('offline');f.resolve({status:'miss'});await settle();assert.deepEqual(f.kinds,['thumbnail','preview']);assert.deepEqual(f.updates,[{identity:'v1',url:'blob:preview'}]);f.cleanup();assert.deepEqual(f.revoked,['blob:preview']);
  f=fixture();f.reject(Error('read failed'));await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[{identity:'v1',url:null}]);f.cleanup();
- assert.match(source,/localMode === 'pending' \? undefined/);
+ assert.match(source,/localMode === 'pending' \? \(canReadDirect \? remoteSrc : undefined\)/);
+ assert.match(source,/const canReadDirect = isDrime && fileSessionConfirmed && navigator.onLine !== false && thumbnailBase.includes\('\?drimeId='\)/);
  assert.match(source,/!recoveringCatalog \|\| navigator.onLine !== false/);
  console.log('PASS bounded authenticated Drime local thumbnail wait and late URL cleanup');
 }
