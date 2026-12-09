@@ -184,7 +184,9 @@ test('401 or 403 is fail-closed before any cached recovery',()=>{
   const failClosed=flow.slice(auth,flow.indexOf('if (bootstrapResponse && !bootstrapResponse.ok',auth));
   assert.match(failClosed,/setOnlineCatalogVerified\(null\)/);
   assert.match(failClosed,/setMediaItems\(\[\]\)/);
-  assert.match(failClosed,/setOfflineMode\(false\)/);
+  assert.match(failClosed,/setOfflineMode\(!navigator.onLine\)/);
+  assert.match(failClosed,/setFileSessionConfirmed\(false\)/);
+  assert.match(failClosed,/setAuth\(current=>current\?\{\.\.\.current,authenticated:false\}:current\)/);
   assert.match(failClosed,/return null;/);
   assert.doesNotMatch(failClosed,/restoreOfflineView\(/);
 });
@@ -283,8 +285,8 @@ test('confirmed session denial and logout drop volatile catalog ETag',()=>{
 
 test('Android offline reconnection has bounded retry even without another online event', () => {
   const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
-  const start = main.indexOf("  useEffect(() => {\n    if (!auth?.authenticated || !offlineMode) return;");
-  const end = main.indexOf('  }, [auth?.authenticated, offlineMode, loadPrivateData]);', start);
+  const start = main.indexOf("  useEffect(() => {\n    if (!auth?.authenticated || awaitingOnlineSession || !catalogReadOnly) return;");
+  const end = main.indexOf('  }, [auth?.authenticated, awaitingOnlineSession, catalogReadOnly, loadPrivateData]);', start);
   assert.ok(start >= 0 && end > start, 'single offline recovery effect must exist');
   const recovery = main.slice(start, end);
   assert.ok(!recovery.includes('lastAttemptAt < 90_000'), 'no 90-second blackout after a failed probe');
@@ -295,7 +297,7 @@ test('Android offline reconnection has bounded retry even without another online
   assert.ok(recovery.includes('reconnect();'), 'retry must run even with no new online event');
   assert.ok(recovery.includes('resolved = items !== null;'), 'only verified catalog success completes recovery');
   assert.ok(recovery.includes('await loadPrivateData()'), 'auth probe never bypasses catalog verification');
-  assert.ok(recovery.includes('Date.now() < cloudQuotaUntilRef.current'), 'respect Cloudflare quota backoff');
+  assert.ok(recovery.indexOf('if(Date.now()<cloudQuotaUntilRef.current)')>recovery.indexOf("fetch('/api/auth/status'"), 'SQL backoff applies after independent session probe');
   assert.ok(recovery.includes("window.addEventListener('online', reconnect)"));
   assert.ok(recovery.includes("window.addEventListener('focus', reconnect)"));
   assert.ok(recovery.includes("document.addEventListener('visibilitychange', onVisible)"));
@@ -470,7 +472,7 @@ test('quota recovery never persists a full new day after the UTC reset',async()=
  const app=readFileSync('src/app/App.tsx','utf8');
  assert.match(app,/stored > Date.now\(\) && stored <= nextCloudQuotaProbeUtc\(new Date\(\)\)/);
  assert.match(app,/const reset = nextCloudQuotaProbeUtc\(new Date\(\)\)/);
- assert.match(app,/if \(Date.now\(\) < cloudQuotaUntilRef.current\) return;/);
+ assert.match(app,/if\(Date.now\(\)<cloudQuotaUntilRef.current\)\{[\s\S]*?resolved=true;\s*return;/);
 });
 
 
