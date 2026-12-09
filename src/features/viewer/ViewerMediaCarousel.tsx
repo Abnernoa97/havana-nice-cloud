@@ -16,6 +16,7 @@ interface ViewerMediaCarouselProps {
   offlineMode: boolean;
   offlineVideo: OfflineVideoPlayback | null;
   localMode: LocalThumbnailPermission;
+  fileSessionConfirmed: boolean;
   authenticatedCatalog: Map<string, MediaRecord> | null;
   prepareHistoricalDisplay?: PrepareHistoricalDisplay;
   probeMessage: { key: string; message: string } | null;
@@ -40,7 +41,7 @@ interface ViewerMediaCarouselProps {
  */
 export default function ViewerMediaCarousel({
   carouselRef, zoom, items, index, windowStart, windowEnd, windowCenter,
-  playing, offlineMode, offlineVideo, localMode, authenticatedCatalog, probeMessage, prepareHistoricalDisplay,
+  playing, offlineMode, offlineVideo, localMode, fileSessionConfirmed, authenticatedCatalog, probeMessage, prepareHistoricalDisplay,
   onScroll, onVideoRef, onToggleVideo, onVideoMetadata, onVideoError,
   onVideoCanPlay, onVideoTimeUpdate, onVideoPlay, onVideoPlaying,
   onVideoPause, onVideoEnded, showWebProbe, onPhotoZoomChange, onControlsVisible,
@@ -123,6 +124,7 @@ export default function ViewerMediaCarousel({
                 prepareLocal={Math.abs(slideIndex - index) <= 1}
                 offlineMode={offlineMode}
                 localMode={localMode}
+                fileSessionConfirmed={fileSessionConfirmed}
                 authenticatedItem={authenticatedCatalog?.get(item.key)}
                 prepareHistoricalDisplay={prepareHistoricalDisplay}
                 onZoomChange={onPhotoZoomChange}
