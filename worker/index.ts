@@ -2249,7 +2249,11 @@ async function directDrimeDerivative(request:Request,url:URL,mediaKey:string,env
  // same bounded descriptor on thumbnail GET, never an arbitrary URL or token.
  const posterHint=url.searchParams.get('drimePoster');
  if(url.searchParams.has('drimePoster')&&(display||!url.pathname.endsWith('/thumbnail')||url.searchParams.getAll('drimePoster').length!==1||!posterHint||headerHint&&headerHint!==posterHint))return json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}});
- const hint=headerHint||posterHint;
+ // Native image loading cannot attach a custom header. The same exact
+ // immutable descriptor is accepted on authenticated derivative GETs only.
+ const imageHint=url.searchParams.get('drimeImage');
+ if(url.searchParams.has('drimeImage')&&(url.searchParams.getAll('drimeImage').length!==1||!imageHint||imageHint.length>8192||posterHint||headerHint&&headerHint!==imageHint))return json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}});
+ const hint=headerHint||posterHint||imageHint;
  if(hint){
   const media=drimeSnapshotRecord(mediaKey,hint,display);
   if(!media||media.remoteId!==identity.remoteId||media.remoteHash!==identity.remoteHash||media.size!==identity.size)return json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}});
