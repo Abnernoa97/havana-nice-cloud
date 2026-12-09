@@ -542,3 +542,21 @@ test('catalog pending blocks local receipts but not a confirmed direct Drime thu
  const carousel=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
  assert.match(carousel,/prepareLocal=\{Math.abs\(slideIndex - index\) <= 1\}/);
  });
+
+test('native authenticated immutable derivative revalidates without a catalog or provider call on verified edge hit',async()=>{
+ const {deliverDrimeEdgeThumbnail,drimeCachedSnapshotHint}=await load('integrations/drime/edge-thumbnail.ts');
+ const data=new Uint8Array([255,216,255,217]);const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('');
+ const record={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'original',size:100,mimeType:'image/jpeg',uploadedAt:'v1',drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:4,sha256:sha}};
+ const entries=new Map(),tasks=[];let calls=0,denied=false;
+ const cache={match:async k=>entries.get(k.url)?.clone(),put:async(k,v)=>entries.set(k.url,v.clone())};
+ const provider=async()=>{calls++;return denied?new Response(null,{status:403}):new Response(data,{headers:{'content-type':'image/jpeg','content-length':'4'}});};
+ const url=new URL('https://example.test/api/media/drime%3A1/thumbnail');
+ for(const [k,v] of Object.entries({drimeImage:drimeCachedSnapshotHint(record),drimeId:record.remoteId,drimeHash:record.remoteHash,drimeSize:String(record.size)}))url.searchParams.set(k,v);
+ const read=(headers={},source=url)=>deliverDrimeEdgeThumbnail(cache,url.origin,record,provider,p=>tasks.push(p),false,new Request(source,{headers}));
+ const first=await read();await Promise.all(tasks);
+ const tag=first.headers.get('etag');assert.ok(tag);assert.match(first.headers.get('cache-control'),/^private, no-cache/);assert.match(first.headers.get('vary'),/Cookie/);
+ const warm=await read({'if-none-match':tag});assert.equal(warm.status,304);assert.equal(await warm.text(),'');assert.equal(calls,1);
+ const sync=await read({'if-none-match':tag,'x-hn-offline-sync':'1'});assert.equal(sync.status,200);assert.equal(sync.headers.get('cache-control'),'private, no-store');
+ const wrong=new URL(url);wrong.searchParams.set('drimeHash','different');const legacy=await read({'if-none-match':tag},wrong);assert.equal(legacy.status,200);assert.equal(legacy.headers.get('cache-control'),'private, no-store');
+ entries.clear();denied=true;const miss=await read({'if-none-match':tag});assert.equal(miss.status,403);assert.equal(calls,2);
+});

@@ -86,14 +86,20 @@ export async function deliverDrimeEdgeThumbnail(cache:CachePort,origin:string,re
  const d=drimeDerivativeDescriptor(record,display);if(!d)return display?new Response(null,{status:404,headers:{'cache-control':'private, no-store'}}):load();
  const key=await cacheKey(origin,d.identity);
  const revalidate=request?.headers.get('x-hn-drime-revalidate')==='1'&&request.headers.get('x-hn-offline-sync')!=='1';
- const tag=revalidate?'"hn-drime-'+new URL(key.url).pathname.slice(DRIME_EDGE_PREFIX.length)+'"':undefined;
+ // Native images may reuse only the exact immutable authenticated descriptor.
+ const params=request?new URL(request.url).searchParams:null;
+ const nativeRevalidate=!!params&&request?.headers.get('x-hn-offline-sync')!=='1'&&params.get('drimeImage')===encodeURIComponent(d.identity)&&params.get('drimeId')===record.remoteId&&params.get('drimeHash')===record.remoteHash&&params.get('drimeSize')===String(record.size);
+ const tag=(revalidate||nativeRevalidate)?'"hn-drime-'+new URL(key.url).pathname.slice(DRIME_EDGE_PREFIX.length)+'"':undefined;
  // The caller already authenticated and resolved the current record.
  // Matching validators require neither cache body reads nor provider I/O.
- if(tag&&request?.headers.get('if-none-match')===tag)return new Response(null,{status:304,headers:revalidationHeaders(tag)});
+ if(revalidate&&tag&&request?.headers.get('if-none-match')===tag)return new Response(null,{status:304,headers:revalidationHeaders(tag)});
  try{
   const cached=await cache.match(key);
   if(cached&&cached.status===200&&cached.headers.get('content-type')==='image/jpeg'&&cached.headers.get('x-hn-sidecar-sha256')===d.sha&&Number(cached.headers.get('content-length'))===d.size){
-   const bytes=await cached.arrayBuffer();if(await valid(bytes,d.size,d.sha))return drimeDerivativeReply(bytes,'HIT',true,tag);
+   const bytes=await cached.arrayBuffer();if(await valid(bytes,d.size,d.sha)){
+    if(nativeRevalidate&&tag&&request?.headers.get('if-none-match')===tag)return new Response(null,{status:304,headers:revalidationHeaders(tag)});
+    return drimeDerivativeReply(bytes,'HIT',true,tag);
+   }
   }
  }catch{/* Edge is expendable; original provider path stays authoritative. */}
  const response=await load();
