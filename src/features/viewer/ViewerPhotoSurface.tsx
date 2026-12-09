@@ -70,7 +70,7 @@ export default function ViewerPhotoSurface({
     authenticatedItem?.trashedAt || '', derivativeKey,
     ...(isDrime?[item.remoteId,item.remoteHash,item.size,item.sha256Checksum,authenticatedItem?.remoteId,authenticatedItem?.remoteHash,authenticatedItem?.size,authenticatedItem?.sha256Checksum]:[]),
   ].join('|');
-  const {url:sessionUrl,discard:discardSessionPreview}=useDrimeSessionImage(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode);
+  const {url:sessionUrl,discard:discardSessionPreview,pending:ramPending}=useDrimeSessionImage(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode);
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
     item, localMode, authenticatedItem, identity: previewIdentity, rejectVideo: false,
   });
@@ -182,7 +182,7 @@ export default function ViewerPhotoSurface({
   // Only a verified immediate Drime neighbor may fetch its small derivative.
   // Promotion to active changes queue priority, not request identity or decoded bytes.
   const recoveringCatalog = localMode === 'offline';
-  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (canOpenDirect || ((isActive||canPrepareDrime) && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)))) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, item);
+  const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, !ramPending && isDrime && (canOpenDirect || ((isActive||canPrepareDrime) && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)))) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, item);
   const originalUrl = originalMediaContentUrl(item,navigator.onLine!==false);
   // Direct Drime originals render from the authenticated URL, not a fetched blob.
   const queueOriginal = isDrime && !originalUrl.includes('?drimeId=') && item.size > 0 && item.size <= 64*1024*1024;
