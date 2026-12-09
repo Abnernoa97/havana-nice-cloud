@@ -1,5 +1,5 @@
 import { mediaSourceUrl } from '../../services/original-media-url';
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail } from '../../hooks/useDrimeRemoteImage';
 import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
@@ -9,6 +9,10 @@ import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
+
+// Only App's authenticated online session can grant a remote locator read.
+// This never authorizes a local cache receipt or a catalog mutation.
+export const GalleryFileSession = createContext(false);
 
 const VIDEO_THUMBNAIL_RETRY_DELAYS = [2500, 6000, 12000, 25000, 45000, 90000];
 
@@ -28,6 +32,7 @@ export default function GalleryThumbnail({
   authenticatedItem?: MediaRecord;
   priority?: boolean;
 }) {
+  const fileSessionConfirmed = useContext(GalleryFileSession);
   const isVideo = item.mimeType.startsWith('video/');
   const isDrime = item.storageProvider === 'drime' || item.accountId === 'drime:primary';
   const [attempt, setAttempt] = useState(0);
@@ -154,11 +159,12 @@ export default function GalleryThumbnail({
     ? localResult.url : undefined;
   // undefined = wait for nearby local verification; null = verified miss.
   // Online Drime can also fall back after the bounded local wait above.
-  const candidateSrc = localMode === 'pending' ? undefined
+  const canReadDirect = isDrime && fileSessionConfirmed && navigator.onLine !== false && thumbnailBase.includes('?drimeId=');
+  const candidateSrc = localMode === 'pending' ? (canReadDirect ? remoteSrc : undefined)
     : sessionUrl || (!canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc);
   const recoveringCatalog = localMode === 'offline';
-  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (priority || nearby || ready) && localMode !== 'pending' && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, useHd?hdProof:proof, recoveringCatalog, useHd?undefined:authenticatedItem, item);
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (priority || nearby || ready) && (localMode !== 'pending' || canReadDirect) && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, useHd?hdProof:proof, recoveringCatalog, useHd?undefined:authenticatedItem, item);
   // Only an actual missing derivative may use a separately verified HD image.
   // No fallback on temporary provider errors, permission denial or offline mode.
   useEffect(()=>{
