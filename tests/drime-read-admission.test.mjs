@@ -364,7 +364,7 @@ test('direct original streams audio and video byte ranges without a catalog port
 test('connected Drime image URLs bypass the JavaScript request queue and keep the exact descriptor',()=>{
  const h=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  const start=h.indexOf('  const direct=!!src&&isDirectSource(src)');
- const end=h.indexOf('  useEffect(',start);
+ const end=h.indexOf('  const nativeSha=',start);
  assert.ok(start>=0&&end>start);
  const project=new Function('src','enabled','navigator','snapshotHint','proof','memoryKey','networkOnly','isDirectSource',h.slice(start,end)+';return {direct,directUrl,identity};');
  const base='/api/media/drime%3A1/thumbnail?drimeId=1&drimeHash=abc&drimeSize=4';
@@ -482,4 +482,40 @@ test('catalog failure cannot declare network offline; auth recovery runs indepen
  assert.match(app,/addEventListener\('offline',disconnected\)/);
  const banner=readFileSync('src/features/offline/OfflineConnectionBanner.tsx','utf8');
  assert.match(banner,/if \(!offlineMode && catalogRecovery\).*Conexión disponible/);
+});
+
+test('native verified bytes populate RAM without any second fetch or storage mutation',async()=>{
+ const {DrimeSessionThumbnailMemory}=await load('src/services/drime-thumbnail-memory.ts');
+ const m=new DrimeSessionThumbnailMemory(32,4,1000);
+ const bytes=new Uint8Array([255,216,255,217]);
+ const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+ const proof={key:'test',size:4};
+ const h=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ const start=h.indexOf('function subscribeNativeRam('),end=h.indexOf('type Result =',start);
+ const source=stripTypeScriptTypes(h.slice(start,end),{mode:'strip'});
+ assert.doesNotMatch(source,/fetch\(|offerVerifiedDrimeThumbnail|caches\.|indexedDB/);
+ const control={},listeners=new Set();
+ const serviceWorker={controller:control,addEventListener:(name,fn)=>listeners.add(fn),removeEventListener:(name,fn)=>listeners.delete(fn)};
+ const subscribe=new Function('navigator','window','memory',source+';return subscribeNativeRam;')({serviceWorker},{location:{origin:'https://example.test'}},m);
+ const path='/api/media/drime%3A1/thumbnail?drimeId=1&drimeImage=receipt';
+ const url='https://example.test'+path;
+ const send=async(source,url,buffer)=>{for(const fn of listeners)fn({source,data:{type:'hn-native-image-ram-v1',url,bytes:buffer}});await new Promise(r=>setTimeout(r,20));};
+ const stop=subscribe(path,proof,sha);
+ await send({},url,bytes.buffer);assert.equal(m.has(proof),false);
+ await send(control,url+'x',bytes.buffer);assert.equal(m.has(proof),false);
+ await send(control,url,new Uint8Array(4).buffer);assert.equal(m.has(proof),false);
+ await send(control,url,bytes.buffer);assert.equal(m.has(proof),true);
+ assert.deepEqual(new Uint8Array(await m.get(proof).arrayBuffer()),bytes);
+ m.clear();await send(control,url,bytes.buffer);assert.equal(m.has(proof),false);
+ stop();assert.equal(listeners.size,0);
+ const sw=readFileSync('public/sw.js','utf8');
+ const helper=sw.slice(sw.indexOf('function offerNativeImageToRam'),sw.indexOf("self.addEventListener('fetch'"));
+ assert.doesNotMatch(helper,/fetch\(|caches\.|indexedDB/);
+ assert.match(helper,/response.clone\(\)/);
+ assert.match(helper,/ramCopiesInFlight>=4/);
+ assert.match(helper,/self.clients.get\(event.clientId\)/);
+ assert.match(h,/pending=!!checkId&&checked!==checkId&&memory.has/);
+ for(const file of ['src/features/gallery/GalleryThumbnail.tsx','src/features/viewer/ViewerPhotoSurface.tsx','src/features/viewer/DrimeDisplayLayer.tsx']){
+  assert.match(readFileSync(file,'utf8'),/useDrimeRemoteImage\([^,]+,\s*!ramPending/);
+ }
 });
