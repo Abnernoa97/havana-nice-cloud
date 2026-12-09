@@ -223,6 +223,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly bootstrapFolderReads = new CatalogReadCoalescer<FolderRecord[]>();
   private readonly bootstrapMediaReads = new CatalogReadCoalescer<MediaRecord[]>();
   private readonly duplicateUploadReads = new CatalogReadCoalescer<MediaRecord[]>();
+  private readonly trashReads = new CatalogReadCoalescer<MediaRecord[]>();
   private readonly certifiedSnapshotReads = new CatalogReadCoalescer<{ accounts: PublicGoogleAccount[]; folders: FolderRecord[]; items: MediaRecord[] } | null>();
 
   // Share only overlapping requests for exactly the same catalog revision.
@@ -934,12 +935,16 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const restoredKeys: string[] = [];
       const restoredItems: AudioRecord[] = [];
       const failedKeys: string[] = [];
+      const folderChecks = new Map<string, boolean>();
       for (const key of keys) {
         const storageKey = AUDIO_STORE_PREFIX + key;
         const record = await tx.get<AudioRecord>(storageKey);
         if (!record || !record.trashedAt) { failedKeys.push(key); continue; }
-        const folderExists = !record.folderKey ||
-          Boolean(await tx.get<AudioFolderRecord>(AUDIO_FOLDER_PREFIX + record.folderKey));
+        const folderKey = record.folderKey;
+        if (folderKey && !folderChecks.has(folderKey)) {
+          folderChecks.set(folderKey, Boolean(await tx.get<AudioFolderRecord>(AUDIO_FOLDER_PREFIX + folderKey)));
+        }
+        const folderExists = !folderKey || folderChecks.get(folderKey) === true;
         const restored: AudioRecord = {
           ...record, trashedAt: null,
           folderKey: folderExists ? record.folderKey ?? null : null,
@@ -1190,11 +1195,23 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async listTrashedMedia(): Promise<MediaRecord[]> {
-    const entries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
-    this.auditScan('shared','trash-media-list',entries,false,true);
-
-    const records = Array.from(entries.values()).map((value) => value as MediaRecord);
-    return projectTrashedCatalogMedia(records);
+    const read = async () => {
+      const entries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
+      this.auditScan('shared','trash-media-list',entries,false,true);
+      const records = Array.from(entries.values()).map((value) => value as MediaRecord);
+      return projectTrashedCatalogMedia(records);
+    };
+    // Never retain trash data between requests. Only overlapping readers
+    // of the same revision/generation may share a scan.
+    const generation = this.catalogRevisionJournal.generation;
+    if (!this.catalogRevisionJournal.isQuiescent(generation)) return read();
+    const revision = await this.getCatalogRevision();
+    if (!this.catalogRevisionJournal.isQuiescent(generation)) return read();
+    const items = await this.trashReads.run(JSON.stringify([generation, revision]), read);
+    if (!this.catalogRevisionJournal.isQuiescent(generation) ||
+        await this.getCatalogRevision() !== revision ||
+        !this.catalogRevisionJournal.isQuiescent(generation)) return read();
+    return items;
   }
 
 
@@ -3030,14 +3047,11 @@ export default {
           return json({ error: 'folder_name_required' }, { status: 400 });
         }
 
-        if (parentKey) {
-          const folders = await store.listFolders();
-          if (!folders.some((folder) => folder.key === parentKey)) {
-            return json({ error: 'parent_folder_not_found' }, { status: 400 });
-          }
-        }
-
+        // One authoritative folder snapshot covers parent validation and order.
         const folders = await store.listFolders();
+        if (parentKey && !folders.some((folder) => folder.key === parentKey)) {
+          return json({ error: 'parent_folder_not_found' }, { status: 400 });
+        }
 
         const record: FolderRecord = {
           key: crypto.randomUUID(),
@@ -3292,14 +3306,16 @@ export default {
       const store = googleStore(env);
       const restored: MediaRecord[] = [];
       const failed: Array<{ key: string; error: string }> = [];
-      const folders = await store.listFolders();
-      const validFolderKeys = new Set(folders.map((folder) => folder.key));
-
-      const restoreFolderKey = (media: MediaRecord) => (
-        media.folderKey && validFolderKeys.has(media.folderKey)
-          ? media.folderKey
-          : null
-      );
+      // At most 30 selected media. Read only their referenced folders;
+      // share repeated lookups within this request, never across requests.
+      // Drime still validates its folder in its own deletion-safe transaction.
+      const folderChecks = new Map<string, boolean>();
+      const restoreFolderKey = async (media: MediaRecord): Promise<string | null> => {
+        const key = media.folderKey;
+        if (!key) return null;
+        if (!folderChecks.has(key)) folderChecks.set(key, Boolean(await store.getFolder(key)));
+        return folderChecks.get(key) ? key : null;
+      };
 
       for (const key of keys) {
         const media = await store.getMedia(key);
@@ -3317,7 +3333,7 @@ export default {
         }
 
         if (!media.trashedAt) {
-          const targetFolderKey = restoreFolderKey(media);
+          const targetFolderKey = await restoreFolderKey(media);
           if (targetFolderKey !== media.folderKey) {
             const repaired: MediaRecord = {
               ...media,
@@ -3334,7 +3350,7 @@ export default {
         if (media.driveTrashed === false) {
           const updated: MediaRecord = {
             ...media,
-            folderKey: restoreFolderKey(media),
+            folderKey: await restoreFolderKey(media),
             trashedAt: null,
             driveTrashed: false,
           };
@@ -3371,7 +3387,7 @@ export default {
 
           const updated: MediaRecord = {
             ...media,
-            folderKey: restoreFolderKey(media),
+            folderKey: await restoreFolderKey(media),
             trashedAt: null,
             driveTrashed: false,
           };

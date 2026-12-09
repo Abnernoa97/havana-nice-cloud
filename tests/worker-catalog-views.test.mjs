@@ -607,3 +607,28 @@ test('historical locator hints preserve first match, expire and invalidate on mu
  const end=c.beginUnindexedWrite();end();
  assert.equal(c.firstKnownKey('B','x',3),undefined);
 });
+
+test('E: folder creation scans once and Google restoration reads only referenced folders',()=>{
+ const w=read('worker/index.ts');
+ const create=w.slice(w.indexOf("if (url.pathname === '/api/folders')"),w.indexOf("if (url.pathname === '/api/folders/update'"));
+ assert.equal((create.match(/const folders = await store\.listFolders\(\)/g)||[]).length,1);
+ assert.ok(create.includes("nextFolderSiblingOrder(folders, parentKey)"));
+ const restore=w.slice(w.indexOf("if (url.pathname === '/api/trash/restore'"),w.indexOf("if (url.pathname === '/api/trash/delete'"));
+ assert.doesNotMatch(restore,/store\.listFolders\(/);
+ assert.match(restore,/folderChecks\.set\(key, Boolean\(await store\.getFolder\(key\)\)\)/);
+ assert.equal((restore.match(/await restoreFolderKey\(media\)/g)||[]).length,3);
+ assert.ok(restore.includes('await store.restoreDrimeMedia(key)'));
+});
+
+test('E: trash coalescing is revision scoped, rechecked, and not retained',()=>{
+ const w=read('worker/index.ts');
+ const trash=w.slice(w.indexOf('  async listTrashedMedia('),w.indexOf('  async restoreDrimeMedia('));
+ assert.ok(trash.includes('this.trashReads.run(JSON.stringify([generation, revision]), read)'));
+ assert.ok(trash.includes('await this.getCatalogRevision() !== revision'));
+ assert.doesNotMatch(trash,/rememberVerified|getVerified/);
+ assert.ok(trash.includes('projectTrashedCatalogMedia(records)'));
+ const audio=w.slice(w.indexOf('  async restoreAudio('),w.indexOf('  async listAudioFolders('));
+ assert.ok(audio.includes('folderChecks.has(folderKey)'));
+ assert.ok(audio.includes('tx.get<AudioFolderRecord>(AUDIO_FOLDER_PREFIX + folderKey)'));
+ assert.ok(audio.includes('await tx.put(storageKey, restored)'));
+});

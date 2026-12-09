@@ -195,7 +195,8 @@ const expected={
 // 2026-12-08: authorized isolated Drime derivative admission and scoped catalog response consolidation.
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
 // Approved authenticated Drime image URL descriptor, exact identity checks unchanged.
- const approvedWorkerBlob='0f3dc6558674232976f46f8ab1c8e1e8758a08c7';
+// 2026-12-08: authorized D/E SQL optimizations; retain exact hash enforcement.
+ const approvedWorkerBlob='ae82d42f0bcc31db99d4535544720619ed39b793';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
