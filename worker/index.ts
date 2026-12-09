@@ -2462,7 +2462,7 @@ export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     // Synthetic cache keys are never routable, even by an authenticated client.
-    if(url.pathname.startsWith(DRIME_EDGE_PREFIX))return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}});
+    if(url.pathname.startsWith(DRIME_EDGE_PREFIX)||url.pathname.startsWith('/__hn_google_preview_cache/'))return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}});
     const accessPassword = getAppAccessPassword(env);
     const authenticated = await isAuthenticated(request, env);
 
@@ -3845,6 +3845,25 @@ export default {
       const account = await store.getStoredGoogleAccount(media.accountId);
       if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
 
+      // The catalog still authorizes this Google record. Cache only the exact
+      // non-trashed, versioned display derivative; never originals or sync reads.
+      const previewRevision=media.driveModifiedAt||media.uploadedAt;
+      const previewCacheKey=!media.trashedAt&&!media.driveTrashed&&previewRevision&&
+        url.searchParams.get('v')===previewRevision&&request.headers.get('x-hn-offline-sync')!=='1'
+        ? new Request(url.origin+'/__hn_google_preview_cache/'+encodeURIComponent(JSON.stringify([media.key,media.accountId,media.remoteId,previewRevision]))) : null;
+      if(previewCacheKey){
+        try{
+          const cached=await caches.default.match(previewCacheKey);
+          if(cached&&cached.status===200){
+            const headers=new Headers(cached.headers);
+            headers.set('cache-control','private, max-age=86400, no-transform');
+            headers.set('vary','Cookie');
+            headers.set('x-hn-preview-cache','HIT');
+            return new Response(cached.body,{status:200,headers});
+          }
+        }catch{/* A cache failure must never block the provider. */}
+      }
+
       try {
         const token = await refreshGoogleAccessToken(account.refreshToken, env);
         const authorization = { authorization: `Bearer ${token}` };
@@ -3882,7 +3901,18 @@ export default {
         const headers = privateMediaPreviewHeaders(
           mimeType, resolution, imageResponse.headers.get('content-length'),
         );
-        return new Response(imageResponse.body, { status: 200, headers });
+        const response=new Response(imageResponse.body,{status:200,headers});
+        const length=Number(headers.get('content-length'));
+        if(previewCacheKey&&Number.isSafeInteger(length)&&length>0&&length<=2*1024*1024&&
+          /^(image\/jpeg|image\/png|image\/webp)$/i.test(mimeType)){
+          const internal=new Headers(headers);
+          internal.set('cache-control','public, max-age=86400');
+          internal.delete('vary');
+          // Only the synthetic internal cache entry is public-cacheable.
+          ctx.waitUntil(caches.default.put(previewCacheKey,new Response(response.clone().body,{status:200,headers:internal})).catch(()=>{}));
+          response.headers.set('x-hn-preview-cache','MISS');
+        }
+        return response;
       } catch (error) {
         console.error('Display preview failed', media.key, error);
         return json({ error: 'preview_fetch_failed' }, { status: 502 });
