@@ -612,3 +612,24 @@ test('G1/G2 private catalog point lookup is read-only and excludes trash',()=>{
  assert.match(route,/private, no-store/);
  assert.doesNotMatch(route,/\.list|\.put\(|\.delete\(|fetch\(/);
 });
+
+test('G1/G2 execute actual point route: one read, no writes, trash and outage distinguished',async()=>{
+ const w=read('worker/index.ts');
+ const start=w.indexOf("if (url.pathname === '/api/catalog/item'");
+ const end=w.indexOf("if (url.pathname === '/api/bootstrap'",start);
+ const js=stripTypeScriptTypes(w.slice(start,end),{mode:'strip'});
+ const route=new Function('googleStore','json','classifyBootstrapStorageFailure','return async (url,request,env)=>{'+js+'}')(
+   env=>env.store,(data,init)=>new Response(JSON.stringify(data),init),()=> 'storage_unavailable');
+ const row={key:'file-1',name:'video.mp4',accountId:'a',remoteId:'r',size:100,mimeType:'video/mp4',uploadedAt:'2026-12-08',trashedAt:null,accountEmail:'private'};
+ let reads=0,audioReads=0,current=row,fail=false;
+ const store={getMedia:async()=>{reads++;if(fail)throw Error('down');return current;},getAudio:async()=>{audioReads++;return {...row,mimeType:'audio/mpeg'};}};
+ const call=async(kind,key='file-1')=>route(new URL('https://example.test/api/catalog/item?kind='+kind+'&key='+key),{method:'GET'},{store});
+ let res=await call('video');assert.equal(res.status,200);assert.equal((await res.json()).item.accountEmail,undefined);assert.equal(reads,1);
+ res=await call('photo');assert.equal((await res.json()).item,null);
+ current={...row,trashedAt:'today'};res=await call('video');assert.equal((await res.json()).item,null);
+ current={...row,driveTrashed:true};res=await call('video');assert.equal((await res.json()).item,null);
+ current=null;res=await call('video');assert.equal((await res.json()).item,null);
+ fail=true;res=await call('video');assert.equal(res.status,503);assert.equal((await res.json()).error,'catalog_item_unavailable');
+ res=await call('audio');assert.equal((await res.json()).item.mimeType,'audio/mpeg');assert.equal(audioReads,1);
+ res=await call('unknown');assert.equal(res.status,400);assert.equal(reads,6);
+});
