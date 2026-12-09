@@ -21,6 +21,10 @@ export class DrimeSessionThumbnailMemory{
   private bytes=0;
   generation=0;
   constructor(private readonly maxBytes=32*1024*1024,private readonly maxEntries=1024,private readonly ttl=60*60_000){}
+  has(proof:DrimeThumbnailProof,now=Date.now()):boolean{
+    const entry=this.entries.get(proof.key);
+    return !!entry&&entry.expires>now&&entry.blob.size===proof.size;
+  }
   get(proof:DrimeThumbnailProof,now=Date.now()):Blob|null{
     const e=this.entries.get(proof.key);if(!e)return null;
     this.entries.delete(proof.key);
