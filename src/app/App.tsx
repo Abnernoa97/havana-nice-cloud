@@ -1041,6 +1041,8 @@ export default function App() {
         clearThumbnailManifest();
         liveCatalogRef.current = null; catalogProofRef.current = null;
         setCatalogRecovery(false);
+        setOfflineMode(!navigator.onLine);
+        setAuth(current=>current?{...current,authenticated:false}:current);
         setMediaItems([]);
         setFolders([]);
         setGoogleAccounts([]);
