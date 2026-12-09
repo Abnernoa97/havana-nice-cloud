@@ -564,3 +564,27 @@ test('unchanged revision renews only a valid incremental proof without another S
  assert.match(route,/await store\.renewCatalogProof\(revision,proof\)/);
  assert.doesNotMatch(route,/\.storage\.|listMedia\(|listFolders\(/);
 });
+
+test('unchanged quota after trash deletion and identical duplicate metadata do not invalidate catalog',async()=>{
+ const w=read('worker/index.ts');
+ const quota=w.slice(w.indexOf('for (const accountId of affectedAccountIds)'),w.indexOf("console.error('Quota refresh after trash delete failed'"));
+ assert.match(quota,/if \(googleQuotaChanged\(account, nextQuota\)\) \{\s*await store\.applyGoogleQuotaObservations\(\[\{ account, next: nextQuota \}\]\)/);
+ assert.doesNotMatch(quota,/store\.upsertGoogleAccount\(/);
+ const duplicate=w.slice(w.indexOf("if (url.pathname === '/api/media/duplicates' && request.method === 'GET')"),w.indexOf("if (url.pathname === '/api/media/duplicates' && request.method === 'POST')"));
+ assert.match(duplicate,/if \(JSON\.stringify\(updated\) !== JSON\.stringify\(item\)\) \{\s*await store\.updateMedia\(updated\);\s*\}/);
+ const branch=duplicate.slice(duplicate.indexOf('if (JSON.stringify(updated)'),duplicate.indexOf('return Boolean(updated.sha256Checksum'));
+ const run=new Function('item','updated','store','return (async()=>{'+branch+'})()');
+ const item={key:'same',name:'sample.jpg',size:12,sha256Checksum:null,md5Checksum:null};
+ let writes=0;
+ const store={updateMedia:async()=>{writes++;}};
+ await run(item,{...item},store);
+ assert.equal(writes,0);
+ await run(item,{...item,sha256Checksum:'confirmed'},store);
+ assert.equal(writes,1);
+ const source=read('worker/account-quota.ts');
+ const {googleQuotaChanged,mergeGoogleQuotaObservation}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+ const current={id:'a',email:'sample',refreshToken:'x',connectedAt:'now',quotaLimit:100,quotaUsage:50};
+ assert.equal(googleQuotaChanged(current,{quotaLimit:100,quotaUsage:50}),false);
+ assert.equal(mergeGoogleQuotaObservation({...current,quotaUsage:60},current,{quotaLimit:100,quotaUsage:40}),null);
+ assert.equal(mergeGoogleQuotaObservation({...current,lastSyncAt:'latest'},current,{quotaLimit:100,quotaUsage:40}).lastSyncAt,'latest');
+});

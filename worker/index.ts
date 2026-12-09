@@ -3400,11 +3400,15 @@ export default {
           const quotaLimit = about.storageQuota?.limit ? Number(about.storageQuota.limit) : null;
           const quotaUsage = about.storageQuota?.usage ? Number(about.storageQuota.usage) : null;
 
-          await store.upsertGoogleAccount({
-            ...account,
+          const nextQuota = {
             quotaLimit: Number.isFinite(quotaLimit) ? quotaLimit : null,
             quotaUsage: Number.isFinite(quotaUsage) ? quotaUsage : null,
-          });
+          };
+          // Reuse the existing atomic quota observation owner. Equal values
+          // need no revision; a late observation cannot revert a newer one.
+          if (googleQuotaChanged(account, nextQuota)) {
+            await store.applyGoogleQuotaObservations([{ account, next: nextQuota }]);
+          }
         } catch (error) {
           console.error('Quota refresh after trash delete failed', accountId, error);
         }
@@ -3454,7 +3458,11 @@ export default {
                     md5Checksum: metadata.md5Checksum ?? null,
                     sha256Checksum: metadata.sha256Checksum ?? null,
                   };
-                  await store.updateMedia(updated);
+                  // Skip only an exact no-op projection of the record already
+                  // read above. Changed metadata keeps the existing write path.
+                  if (JSON.stringify(updated) !== JSON.stringify(item)) {
+                    await store.updateMedia(updated);
+                  }
                   return Boolean(updated.sha256Checksum || updated.md5Checksum);
                 } catch (error) {
                   console.error('Duplicate checksum enrichment failed', item.key, error);

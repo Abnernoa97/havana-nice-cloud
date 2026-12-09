@@ -51,6 +51,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-05: upload-only candidate; native Google bounded 16 MiB video and Drime one-part local lookahead.
 // 2026-12-09 SQL audit A: anonymous diagnostic counts only; no storage query, auth or media delivery changes.
 // 2026-12-09 B: bounded verified snapshot reuse and unchanged-revision proof renewal.
+// 2026-12-09 B3: no-op duplicate metadata and unchanged post-trash quota observations.
 const expected={
   "worker/sql-audit.ts": "f5bac2b3b7b72374348e0807d7ad767407269259",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
@@ -192,7 +193,7 @@ const expected={
 // 2026-12-08: authorized isolated Drime derivative admission and scoped catalog response consolidation.
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
 // Approved authenticated Drime image URL descriptor, exact identity checks unchanged.
- const approvedWorkerBlob='b5798749906ef297a5c85c4f663a797be4eda55e';
+ const approvedWorkerBlob='09e2038438009e70b68c7fbd8971c869d64908d3';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
