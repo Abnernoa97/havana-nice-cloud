@@ -421,7 +421,39 @@ test('opening an active Drime photo requires its direct locator and session, not
  assert.equal(choose(false,'pending',undefined,undefined,undefined,url,false),undefined);
  assert.equal(choose(false,'online',undefined,undefined,undefined,url,true),undefined);
  const app=readFileSync('src/app/App.tsx','utf8');
- assert.match(app,/if \(status.authenticated\) \{\s*setFileSessionConfirmed\(true\);\s*setAuth\(status\);\s*try \{ await loadPrivateData\(\);/);
+ assert.match(app,/if \(status.authenticated\) \{\s*await restoreOnlineStartupIndex\(\);\s*setFileSessionConfirmed\(true\);\s*setAuth\(status\);\s*try \{ await loadPrivateData\(\);/);
  assert.match(app,/fileSessionConfirmed=\{auth.authenticated && fileSessionConfirmed\}/);
  assert.match(v,/const canRequestOriginal=canOpenDirect\|\|/);
+});
+
+test('startup online index is independent of offline opt-in, SQL and current catalog proof',async()=>{
+ const app=readFileSync('src/app/App.tsx','utf8');
+ const engine=readFileSync('src/features/offline/engine.ts','utf8');
+ const storage=engine.slice(engine.indexOf('const ONLINE_STARTUP_CATALOG_KEY'),engine.indexOf('/** Last genuinely verified device inventory'));
+ assert.match(storage,/ONLINE_STARTUP_CATALOG_KEY = 'online-startup-catalog-v1'/);
+ assert.doesNotMatch(storage,/offlineSettings\(|serializeOfflineWrite\(|fetch\(|saveOfflineCatalog\(/);
+ assert.match(storage,/setRecord\('meta', \{ id: ONLINE_STARTUP_CATALOG_KEY, data: snapshot, etag \}/);
+ assert.match(storage,/removeRecord\('meta', ONLINE_STARTUP_CATALOG_KEY\)/);
+ const start=app.indexOf('      const restoreOnlineStartupIndex=async()=>{');
+ const end=app.indexOf('      try {\n        const sessionCheck',start);
+ assert.ok(start>=0&&end>start);
+ const body=app.slice(start,end);
+ const execute=new Function('onlineIndexRead','previous','hasVerifiedBootstrapCatalog','navigator','liveCatalogRef','onlineStartupIndexRef','onlineStartupSavedEtagRef','setAwaitingOnlineSession','setOfflineMode','setGoogleStatus','setGoogleAccounts','setFolders','setMediaItems',body+';return restoreOnlineStartupIndex();');
+ const index={etag:'"hn-catalog-test"',data:{google:{configured:true},accounts:[{id:'a'}],folders:[{key:'f'}],items:[{key:'m'}]}};
+ const simulate=async(saved,previous,online)=>{
+  const changes=[],live={current:null},startup={current:false},etag={current:null};
+  await execute(Promise.resolve(saved),previous,(data,tag)=>data===index.data&&tag===index.etag,{onLine:online},live,startup,etag,...Array.from({length:6},(_,i)=>x=>changes.push([i,x])));
+  return {changes,live,startup,etag};
+ };
+ const ready=await simulate(index,null,true);
+ assert.equal(ready.live.current,index);
+ assert.equal(ready.startup.current,true);
+ assert.deepEqual(ready.changes.at(-1),[5,index.data.items]);
+ assert.equal((await simulate(null,index,true)).live.current,index);
+ assert.equal((await simulate(index,null,false)).live.current,null);
+ assert.equal((await simulate({data:{},etag:'bad'},null,true)).live.current,null);
+ assert.doesNotMatch(body,/loadPrivateData\(|setOnlineCatalogVerified\(|confirmedOnlineCatalogRef.current=true/);
+ assert.match(app,/if\(navigator.onLine && onlineStartupIndexRef.current\)\{[\s\S]*?setOfflineMode\(true\);\s*return;/);
+ assert.match(app,/if \(status.authenticated\) \{\s*await restoreOnlineStartupIndex\(\);/);
+ assert.match(app,/then\(clearOnlineStartupCatalog\)/);
 });
