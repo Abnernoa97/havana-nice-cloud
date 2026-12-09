@@ -363,8 +363,9 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const start=app.indexOf('    const restoreOfflineView = async'),end=app.indexOf('    // Pause expensive reads',start);
  const source=app.slice(start,end);
  assert.ok(start>=0&&end>start);
- assert.match(source,/if \(!isLatestRead\(\) \|\| \(navigator.onLine && confirmedOnlineCatalogRef.current\)\) return;/);
- assert.ok(source.indexOf('confirmedOnlineCatalogRef.current)) return;')<source.indexOf('loadOfflineCatalog<'));
+ assert.match(source,/if \(!isLatestRead\(\)\) return;/);
+ assert.match(source,/if \(navigator.onLine && confirmedOnlineCatalogRef.current\) return;/);
+ assert.ok(source.indexOf('confirmedOnlineCatalogRef.current) return;')<source.indexOf('loadOfflineCatalog<'));
  assert.match(source,/confirmedOnlineCatalogRef.current=false;\s*setOnlineCatalogVerified\(null\);/);
  const refusal=app.slice(app.indexOf('if (bootstrapResponse?.status === 401'),app.indexOf('if (bootstrapResponse && !bootstrapResponse.ok'));
  assert.match(refusal,/confirmedOnlineCatalogRef.current=false;\s*setOnlineCatalogVerified\(null\)/);
