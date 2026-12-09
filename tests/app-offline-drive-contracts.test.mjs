@@ -30,7 +30,7 @@ test('Drive keeps one paginated coordinator with one fetch transport and busy gu
 });
 
 test('Offline reconnect aborts its own in-flight auth probe on cleanup', () => {
-  const begin = app.indexOf('if (!auth?.authenticated || !offlineMode) return;');
+  const begin = app.indexOf('if (!auth?.authenticated || awaitingOnlineSession || !catalogReadOnly) return;');
   const end = app.indexOf('async function logout()', begin);
   assert.ok(begin !== -1 && end > begin);
   const effect = app.slice(begin, end);
@@ -55,9 +55,9 @@ const offlineRuntime = read('src/features/offline/useOfflineRuntimeState.ts');
 const offlineProfile = read('src/features/offline/OfflineProfileSection.tsx');
 
 test('Smart Offline Sync: cold start rechecks actual local counters when catalog items arrive', () => {
-  assert.match(app, /\[auth\?\.authenticated, showStorageInfo, mediaItems, offlineMode, refreshOfflineOverview\]/);
+  assert.match(app, /\[auth\?\.authenticated, showStorageInfo, mediaItems, catalogReadOnly, refreshOfflineOverview\]/);
   assert.match(app, /window\.requestIdleCallback\(check, \{timeout: 4000\}\)/);
-  assert.match(app, /if \(showStorageInfo \|\| offlineMode\)/);
+  assert.match(app, /if \(showStorageInfo \|\| catalogReadOnly\)/);
   assert.match(offlineRuntime, /const readId = \+\+offlineOverviewReadRef\.current/);
   assert.match(offlineRuntime, /readId !== offlineOverviewReadRef\.current/);
   assert.match(offlineRuntime, /offlineProgressFromInventory\(items, settings, inventory\)/);
