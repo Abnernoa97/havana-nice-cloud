@@ -169,7 +169,15 @@ export default function App() {
   const publicPage: PublicPage | null = resolveAppPublicPage(path);
 
   const [auth, setAuth] = useState<AuthStatus | null>(null);
-  const [offlineMode, setOfflineMode] = useState(false);
+  // Connectivity and catalog availability are separate facts.
+  const [offlineMode, setOfflineMode] = useState(!navigator.onLine);
+  const [catalogRecovery,setCatalogRecovery]=useState(false);
+  const catalogReadOnly=offlineMode||catalogRecovery;
+  useEffect(()=>{
+    const disconnected=()=>{setOfflineMode(true);setFileSessionConfirmed(false);};
+    window.addEventListener('offline',disconnected);
+    return()=>window.removeEventListener('offline',disconnected);
+  },[]);
   // Only a successful, authenticated /api/bootstrap (200 or 304) grants
   // cache-first thumbnail access while online. Never trust the optimistic
   // saved-catalog state at startup before the server answers.
@@ -757,8 +765,8 @@ export default function App() {
   // Calidad and normal gallery deletion. Nothing here deletes a Drive original:
   // that remains exclusive to the separate confirmed permanent-delete action.
   function denyOfflineWrite(): boolean {
-    if (!offlineMode) return false;
-    flashGalleryMessage('Sin conexión: puedes ver tus archivos guardados. Para organizarlos o borrarlos, vuelve a conectarte.');
+    if (!catalogReadOnly) return false;
+    flashGalleryMessage(offlineMode?'Sin conexión: puedes ver tus archivos guardados. Para organizarlos o borrarlos, vuelve a conectarte.':'Catálogo temporalmente no disponible. Puedes navegar; la organización y el borrado requieren que se recupere.');
     return true;
   }
 
@@ -895,14 +903,13 @@ export default function App() {
       // A failed refresh is not a session revocation. Preserve the last
       // authenticated live view and decoded bytes while connectivity remains.
       // Explicit 401/403 and logout still revoke the proof below.
-      if (!isLatestRead() || (navigator.onLine && confirmedOnlineCatalogRef.current)) return;
-      // SQL failure must not discard an authenticated online startup index.
-      if(navigator.onLine && onlineStartupIndexRef.current){
-        // Keep the existing read-only recovery mode until the separate
-        // connection/catalog work is approved; never discard the saved index.
-        setOfflineMode(true);
-        return;
-      }
+      if (!isLatestRead()) return;
+      // A catalog failure is never evidence that the network is down.
+      setCatalogRecovery(true);
+      if(!navigator.onLine)setOfflineMode(true);
+      if (navigator.onLine && confirmedOnlineCatalogRef.current) return;
+      // Retain the authenticated index and existing read-only safeguards.
+      if(navigator.onLine && onlineStartupIndexRef.current)return;
       const cached = await loadOfflineCatalog<
         OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
       >().catch(() => null);
@@ -912,7 +919,7 @@ export default function App() {
       setOnlineCatalogVerified(null);
       clearDrimeSessionThumbnails();
       clearThumbnailManifest();
-      setOfflineMode(true);
+      if(!navigator.onLine)setOfflineMode(true);
       setGoogleStatus(cached.google);
       setGoogleAccounts(cached.accounts);
       setFolders(current => current.length ? current : cached.folders);
@@ -1003,7 +1010,8 @@ export default function App() {
       }
       setOnlineCatalogVerified(new Map(verifiedLocalCatalog.data.items.map(item => [item.key, item])));
       setOfflineConnectionInfo('');
-      setOfflineMode(false);
+      setCatalogRecovery(false);
+      if(navigator.onLine)setOfflineMode(false);
       setGoogleStatus(verifiedLocalCatalog.data.google);
       setGoogleAccounts(verifiedLocalCatalog.data.accounts);
       // A native offline screen may hold nonempty, stale lists. The verified
@@ -1032,7 +1040,7 @@ export default function App() {
         clearDrimeSessionThumbnails();
         clearThumbnailManifest();
         liveCatalogRef.current = null; catalogProofRef.current = null;
-        setOfflineMode(false);
+        setCatalogRecovery(false);
         setMediaItems([]);
         setFolders([]);
         setGoogleAccounts([]);
@@ -1085,7 +1093,8 @@ export default function App() {
       cloudQuotaUntilRef.current = 0;
       try { window.localStorage.removeItem('hn-cloud-quota-until'); } catch { /* optional */ }
       setOfflineConnectionInfo('');
-      setOfflineMode(false);
+      setCatalogRecovery(false);
+      if(navigator.onLine)setOfflineMode(false);
       confirmedOnlineCatalogRef.current=true;
       onlineStartupIndexRef.current=false;
       setOnlineCatalogVerified(new Map(data.items.map(item => [item.key, item])));
@@ -1695,6 +1704,7 @@ export default function App() {
           previous&&hasVerifiedBootstrapCatalog(previous.data,previous.etag)?previous:null;
         if(!navigator.onLine||!index)return;
         setAwaitingOnlineSession(true);
+        setCatalogRecovery(true);
         liveCatalogRef.current=index;
         onlineStartupIndexRef.current=true;
         setOfflineMode(false);
@@ -1713,6 +1723,7 @@ export default function App() {
 
         if (status.authenticated) {
           await restoreOnlineStartupIndex();
+          setOfflineMode(false);
           setFileSessionConfirmed(true);
           setAuth(status);
           try { await loadPrivateData(); }
@@ -1742,6 +1753,7 @@ export default function App() {
               }
 
               await restoreOnlineStartupIndex();
+              setOfflineMode(false);
               setFileSessionConfirmed(true);
               setAuth({ configured: true, authenticated: true });
               try { await loadPrivateData(); }
@@ -1881,7 +1893,7 @@ export default function App() {
   // can be used for faster thumbnails while online. Videos keep their path.
   const thumbnailLocalMode: LocalThumbnailPermission = thumbnailReadPermission({
     authenticated: auth?.authenticated === true,
-    offlineMode,
+    offlineMode: catalogReadOnly,
     offlineEnabled: offlinePrefs?.enabled === true,
     awaitingOnlineSession,
     onlineCatalogVerified: onlineCatalogVerified !== null,
@@ -1987,7 +1999,7 @@ export default function App() {
 
   async function login(event: FormEvent) {
     event.preventDefault();
-    return runLogin(password, { setLoginError, setPassword, setAuth, loadPrivateData });
+    return runLogin(password, { setLoginError, setPassword, setAuth, loadPrivateData:async()=>{setOfflineMode(false);setFileSessionConfirmed(true);return loadPrivateData();} });
   }
 
   async function createFolder(event: FormEvent) {
@@ -3325,7 +3337,7 @@ export default function App() {
 
   async function syncGoogleDrives(accountIds?: string[], automatic = false) {
     return runDriveSync(accountIds, automatic, {
-      offlineMode, semanticIndexingRef, aiPanelOpenRef, offlineSyncActiveRef,
+      offlineMode: catalogReadOnly, semanticIndexingRef, aiPanelOpenRef, offlineSyncActiveRef,
       driveSyncInFlightRef, driveSyncAutomaticRef, foregroundSyncLastAttemptRef,
       privateDataReadVersionRef, driveSyncing, googleAccounts, setDriveSyncText,
       setDriveSyncing, flashGalleryMessage, loadPrivateData,
@@ -3477,7 +3489,7 @@ export default function App() {
       driveSyncing, aiScanning, duplicateBusy,
       authenticated: auth?.authenticated === true,
       uploading, nativeUploadActive: nativeUploadStatus?.active,
-      offlineMode, mediaItems, offlineStats,
+      offlineMode: catalogReadOnly, mediaItems, offlineStats,
       setOfflineNote, setOfflineSyncDetail,
       loadPrivateData, refreshOfflineOverview, nativeVideoOnly,
       syncVideoCopies: async signal => {
@@ -3544,7 +3556,7 @@ export default function App() {
     // Profile requests an immediate real scan; airplane mode retains the
     // existing local-first behavior. An unchanged catalog is checked idle.
     const check = () => { void refreshOfflineOverview(mediaItems); };
-    if (showStorageInfo || offlineMode) {
+    if (showStorageInfo || catalogReadOnly) {
       check();
       return;
     }
@@ -3554,10 +3566,10 @@ export default function App() {
     }
     const handle = window.setTimeout(check, 1800);
     return () => window.clearTimeout(handle);
-  }, [auth?.authenticated, showStorageInfo, mediaItems, offlineMode, refreshOfflineOverview]);
+  }, [auth?.authenticated, showStorageInfo, mediaItems, catalogReadOnly, refreshOfflineOverview]);
 
   useEffect(() => {
-    if (!auth?.authenticated || offlineMode || !offlinePrefs?.enabled || !offlinePrefs.autoWifi) return;
+    if (!auth?.authenticated || catalogReadOnly || !offlinePrefs?.enabled || !offlinePrefs.autoWifi) return;
     const attempt = () => {
       // A busy phone is NOT a completed attempt. Defer silently, do not
       // consume the 15-minute cooldown; keep all manual actions unchanged.
@@ -3573,7 +3585,7 @@ export default function App() {
       })();
       if (!canStartAutomaticOfflineSync({
         authenticated: auth?.authenticated === true,
-        offlineMode,
+        offlineMode: catalogReadOnly,
         enabled: offlinePrefs?.enabled === true,
         autoWifi: offlinePrefs?.autoWifi === true,
         confirmedWifi: browserWifi || nativeWifi,
@@ -3600,12 +3612,12 @@ export default function App() {
       window.removeEventListener('online', attempt);
       document.removeEventListener('visibilitychange', attempt);
     };
-  }, [auth?.authenticated, offlineMode, offlinePrefs?.enabled, offlinePrefs?.autoWifi, mediaItems.length, uploading, nativeUploadStatus?.active, driveSyncing, aiScanning, duplicateBusy]);
+  }, [auth?.authenticated, catalogReadOnly, offlinePrefs?.enabled, offlinePrefs?.autoWifi, mediaItems.length, uploading, nativeUploadStatus?.active, driveSyncing, aiScanning, duplicateBusy]);
 
   // Same canonical catalog, pushed invalidations with a conditional fallback.
   // No media transfer, Drive scans, new storage, or cache clearing here.
   useEffect(() => {
-    if (!auth?.authenticated || awaitingOnlineSession || offlineMode) return;
+    if (!auth?.authenticated || awaitingOnlineSession || catalogReadOnly) return;
     const owner=catalogNotificationRef.current;
     let disposed=false, failures=0;
     let socket:WebSocket|null=null;
@@ -3686,10 +3698,10 @@ export default function App() {
       window.removeEventListener('offline',disconnect);
       document.removeEventListener('visibilitychange',onVisible);
     };
-  },[auth?.authenticated,awaitingOnlineSession,offlineMode,loadPrivateData,showStorageInfo,showTrash,trashBusy,loadTrashItems]);
+  },[auth?.authenticated,awaitingOnlineSession,catalogReadOnly,loadPrivateData,showStorageInfo,showTrash,trashBusy,loadTrashItems]);
 
   useEffect(() => {
-    if (!auth?.authenticated || !offlineMode) return;
+    if (!auth?.authenticated || !catalogReadOnly) return;
     let disposed = false;
     let reconnectInProgress = false;
     let lastAttemptAt = 0;
@@ -3701,7 +3713,8 @@ export default function App() {
 
     const reconnect = () => {
       if (disposed || reconnectInProgress || document.visibilityState === 'hidden') return;
-      if (Date.now() < cloudQuotaUntilRef.current) return;
+      if (!navigator.onLine) return;
+      // Even an exhausted SQL quota cannot suppress this session/network probe.
       // Android can fire "online" before Wi-Fi actually routes traffic. A failed
       // probe must not impose the old 90-second blackout on every later event.
       if (Date.now() - lastAttemptAt < 2_500) return;
@@ -3725,6 +3738,8 @@ export default function App() {
         }
         const status = await response.json() as AuthStatus;
         if (!status.authenticated) {
+          setFileSessionConfirmed(false);
+          setCatalogRecovery(false);
           setOfflineConnectionInfo('Sesión no autenticada · recuperación de acceso necesaria');
           confirmedOnlineCatalogRef.current=false;
           setOnlineCatalogVerified(null);
@@ -3735,6 +3750,15 @@ export default function App() {
           resolved = true;
           return;
         }
+        setFileSessionConfirmed(true);
+        setOfflineMode(false);
+        // Keep administrative operations guarded until a fresh catalog succeeds.
+        setCatalogRecovery(true);
+        if(Date.now()<cloudQuotaUntilRef.current){
+          setOfflineConnectionInfo('Catálogo: límite diario de Cloudflare SQL · se conserva la última vista verificada.');
+          resolved=true;
+          return;
+        }
         setOfflineConnectionInfo('Sesión confirmada · consultando catálogo…');
         // Only a verified 200/304 can reopen online mutations. Images remain
         // usable from their existing local cache during an interrupted probe.
@@ -3743,6 +3767,7 @@ export default function App() {
         resolved = items !== null;
       }).catch((error: unknown) => {
         if (disposed) return;
+        if(!authReachable){setOfflineMode(true);setFileSessionConfirmed(false);}
         const kind = controller.signal.aborted ? 'tiempo de espera agotado (9 s)' :
           error instanceof Error ? error.name : 'error de red';
         setOfflineConnectionInfo('Sesión: sin respuesta · ' + kind);
@@ -3750,7 +3775,7 @@ export default function App() {
         window.clearTimeout(timeout);
         if (activeReconnectController === controller) activeReconnectController = null;
         reconnectInProgress = false;
-        if (disposed || resolved || Date.now() < cloudQuotaUntilRef.current) return;
+        if (disposed || resolved) return;
         // Retry only while the offline screen is active. Auth probes are cheap;
         // once the server answers, slow down catalog retries to protect D.O.
         // free-tier reads when the backend is reachable but the catalog fails.
@@ -3790,7 +3815,7 @@ export default function App() {
       window.removeEventListener('hn-native-catalog-resume', reconnect);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [auth?.authenticated, offlineMode, loadPrivateData]);
+  }, [auth?.authenticated, catalogReadOnly, loadPrivateData]);
 
   async function logout() {
     if (offlineMode) {
@@ -3833,6 +3858,7 @@ export default function App() {
     setOfflinePrefs(null);
     setOfflineStats(null);
     setOfflineMode(false);
+    setCatalogRecovery(false);
     liveCatalogRef.current = null; catalogProofRef.current = null;
     confirmedOnlineCatalogRef.current=false;
     setOnlineCatalogVerified(null);
@@ -3963,7 +3989,7 @@ export default function App() {
         onDismiss={dismissNativeVideoDiagnostic}
       /></Suspense>}
       <NativeUploadBanner />
-      <OfflineConnectionBanner offlineMode={offlineMode} info={offlineConnectionInfo} />
+      <OfflineConnectionBanner offlineMode={offlineMode} catalogRecovery={catalogRecovery} info={offlineConnectionInfo} />
 
       {oauthMessage === 'connected' && (
         <CloudStatus variant="success">Google Drive conectado · preparando tus fotos y videos…</CloudStatus>
