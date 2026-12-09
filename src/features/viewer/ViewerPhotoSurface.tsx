@@ -175,7 +175,7 @@ export default function ViewerPhotoSurface({
   const drimeLocalThumb=isDrime&&canReadLocal&&localThumbnail?.identity===previewIdentity?localThumbnail.url:undefined;
   // An explicitly opened, directly addressable Drime file needs the HTTP
   // session, not a successful SQL catalog refresh or a local receipt read.
-  const canOpenDirect=isDrime&&isActive&&navigator.onLine!==false&&previewBase.includes('?drimeId=')&&(localMode!=='pending'||fileSessionConfirmed);
+  const canOpenDirect=isDrime&&isActive&&navigator.onLine!==false&&(fileSessionConfirmed||previewBase.includes('?drimeId=')&&localMode!=='pending');
   const candidatePreviewSrc = canOpenDirect ? (sessionUrl || localUrl || drimeLocalThumb || remotePreview) : localMode === 'pending' ? undefined
     : sessionUrl || (!canReadLocal ? remotePreview
       : localUrl || drimeLocalThumb || (localUrl === undefined ? undefined : remotePreview));
@@ -184,8 +184,9 @@ export default function ViewerPhotoSurface({
   const recoveringCatalog = localMode === 'offline';
   const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (canOpenDirect || ((isActive||canPrepareDrime) && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)))) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, item);
   const originalUrl = originalMediaContentUrl(item,navigator.onLine!==false);
-  // Direct Drime originals render from the authenticated URL, not a fetched blob.
-  const queueOriginal = isDrime && !originalUrl.includes('?drimeId=') && item.size > 0 && item.size <= 64*1024*1024;
+  // Normal authenticated browsing uses the original URL for every photo.
+  // Preserve the legacy queue only for special recovery, never for neighbors.
+  const queueOriginal = isDrime && (!fileSessionConfirmed || recoveringCatalog) && !originalUrl.includes('?drimeId=') && item.size > 0 && item.size <= 64*1024*1024;
   // Catalog recovery is not loss of Internet. The server still authorizes
   // the original against its current catalog; never send snapshot hints here.
   const canRequestOriginal=canOpenDirect||(localMode!=='pending'&&(isDrime?navigator.onLine!==false:localMode!=='offline'&&!offlineMode));

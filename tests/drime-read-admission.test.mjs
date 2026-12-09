@@ -401,9 +401,11 @@ test('connected Drime image URLs bypass the JavaScript request queue and keep th
 test('direct viewer originals use native image source and native load readiness, retaining legacy and Google decode behavior',()=>{
  const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
  const expression=v.match(/const queueOriginal = (.*);/)[1];
- const queue=new Function('isDrime','originalUrl','item','return '+expression);
+ const queue=new Function('isDrime','originalUrl','item','fileSessionConfirmed','recoveringCatalog','return '+expression);
  assert.equal(queue(true,'/api/media/drime%3A1/content?drimeId=1',{size:1024}),false);
- assert.equal(queue(true,'/api/media/legacy/content',{size:1024}),true);
+ assert.equal(queue(true,'/api/media/legacy/content',{size:1024},true,false),false);
+ assert.equal(queue(true,'/api/media/legacy/content',{size:1024},true,true),true);
+ assert.equal(queue(true,'/api/media/legacy/content',{size:1024},false,false),true);
  assert.equal(queue(false,'/api/media/google/content',{size:1024}),false);
  assert.match(v,/const originalSrc = queueOriginal \? drimeOriginal.url \|\| undefined : originalUrl/);
  assert.equal((v.match(/\(!isDrime \|\| source.startsWith\('blob:'\)\) && node.decode/g)||[]).length,2);
@@ -424,7 +426,9 @@ test('opening an active Drime photo requires its direct locator and session, not
  assert.equal(check(false),false);
  assert.equal(check(true,false),false);
  assert.equal(check(true,true,false),false);
- assert.equal(check(true,true,true,'/api/media/legacy/preview'),false);
+ assert.equal(check(true,true,true,'/api/media/legacy/preview'),true);
+ assert.equal(check(true,true,true,'/api/media/legacy/preview','pending',false),false);
+ assert.equal(check(true,true,true,'/api/media/legacy/preview','online',false),false);
  const candidate=v.slice(v.indexOf('  const candidatePreviewSrc ='),v.indexOf('  // Only a verified immediate Drime neighbor'));
  const choose=new Function('canOpenDirect','localMode','sessionUrl','localUrl','drimeLocalThumb','remotePreview','canReadLocal',candidate+';return candidatePreviewSrc;');
  assert.equal(choose(true,'pending',undefined,undefined,undefined,url,false),url);
