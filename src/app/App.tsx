@@ -114,7 +114,7 @@ import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue 
 import {
   canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
   clearOfflinePhotoCopies, removeConfirmedDeletedOfflineCopies, loadOfflineCatalog, loadOfflineCatalogVersion,
-  offlineSettings, saveOfflineCatalog,
+  offlineSettings, saveOfflineCatalog, loadOnlineStartupCatalog, saveOnlineStartupCatalog, clearOnlineStartupCatalog,
   type OfflineSnapshot,
 } from '../features/offline/engine';
 
@@ -178,6 +178,8 @@ export default function App() {
   const [awaitingOnlineSession, setAwaitingOnlineSession] = useState(false);
   // Separate confirmed HTTP session from the catalog's bootstrap completion.
   const [fileSessionConfirmed,setFileSessionConfirmed]=useState(false);
+  // A previously verified index is for startup browsing, not a current SQL proof.
+  const onlineStartupIndexRef=useRef(false);
   // Read-only, device-local diagnosis of private API access; no secrets or tokens.
   const [offlineConnectionInfo, setOfflineConnectionInfo] = useState('');
   // Cloudflare's free Durable Object row quota resets at midnight UTC.
@@ -198,6 +200,9 @@ export default function App() {
     setOnlineCatalogVerified(null);
     clearDrimeSessionThumbnails();
     clearThumbnailManifest();
+    onlineStartupIndexRef.current=false;
+    setFileSessionConfirmed(false);
+    offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined).then(clearOnlineStartupCatalog).catch(()=>undefined);
     if (status) setAuth(status);
     else setAuth(current => current ? { ...current, authenticated: false } : current);
   });
@@ -889,6 +894,8 @@ export default function App() {
       // authenticated live view and decoded bytes while connectivity remains.
       // Explicit 401/403 and logout still revoke the proof below.
       if (!isLatestRead() || (navigator.onLine && confirmedOnlineCatalogRef.current)) return;
+      // SQL failure must not discard an authenticated online startup index.
+      if(navigator.onLine && onlineStartupIndexRef.current)return;
       const cached = await loadOfflineCatalog<
         OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
       >().catch(() => null);
@@ -982,6 +989,9 @@ export default function App() {
       // Ignore it for UI AND for the caller that may start media downloads.
       if (!isLatestRead()) return null;
       confirmedOnlineCatalogRef.current=true;
+      onlineStartupIndexRef.current=false;
+      offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined)
+        .then(()=>saveOnlineStartupCatalog(verifiedLocalCatalog.data,verifiedLocalCatalog.etag)).catch(()=>undefined);
       setOnlineCatalogVerified(new Map(verifiedLocalCatalog.data.items.map(item => [item.key, item])));
       setOfflineConnectionInfo('');
       setOfflineMode(false);
@@ -1006,6 +1016,9 @@ export default function App() {
       if (isLatestRead()) {
         confirmedOnlineCatalogRef.current=false;
         setOnlineCatalogVerified(null);
+        onlineStartupIndexRef.current=false;
+        setFileSessionConfirmed(false);
+        offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined).then(clearOnlineStartupCatalog).catch(()=>undefined);
         clearDrimeSessionThumbnails();
         clearThumbnailManifest();
         liveCatalogRef.current = null; catalogProofRef.current = null;
@@ -1064,6 +1077,7 @@ export default function App() {
       setOfflineConnectionInfo('');
       setOfflineMode(false);
       confirmedOnlineCatalogRef.current=true;
+      onlineStartupIndexRef.current=false;
       setOnlineCatalogVerified(new Map(data.items.map(item => [item.key, item])));
       clearThumbnailManifest();
       liveCatalogRef.current = { data, etag: responseEtag };
@@ -1075,6 +1089,7 @@ export default function App() {
       setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
       offlineCatalogSaveRef.current = offlineCatalogSaveRef.current
         .catch(() => undefined)
+        .then(() => saveOnlineStartupCatalog(data,responseEtag).catch(()=>undefined))
         .then(() => saveOfflineCatalog(
           data, bootstrapResponse.headers.get('etag') ?? undefined,
         ))
@@ -1628,6 +1643,8 @@ export default function App() {
           status => ({ok: true as const, status}),
           error => ({ok: false as const, error}),
         ) : null;
+      // Read the online launch index concurrently with the session request.
+      const onlineIndexRead=navigator.onLine?loadOnlineStartupCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null):Promise.resolve(null);
       // Render the already verified phone catalog IMMEDIATELY, whether
       // Android reports Wi-Fi or not. Authentication is then checked silently.
       // Nothing here downloads photos or turns on offline storage for opt-outs.
@@ -1659,6 +1676,21 @@ export default function App() {
         setMediaItems(cached.items);
         if (!navigator.onLine) return;
       }
+      // Only a confirmed live session can expose the separate online index.
+      const restoreOnlineStartupIndex=async()=>{
+        const saved=await onlineIndexRead;
+        const index=saved&&hasVerifiedBootstrapCatalog(saved.data,saved.etag)?saved:
+          previous&&hasVerifiedBootstrapCatalog(previous.data,previous.etag)?previous:null;
+        if(!navigator.onLine||!index)return;
+        setAwaitingOnlineSession(true);
+        liveCatalogRef.current=index;
+        onlineStartupIndexRef.current=true;
+        setOfflineMode(false);
+        setGoogleStatus(index.data.google);
+        setGoogleAccounts(index.data.accounts);
+        setFolders(index.data.folders);
+        setMediaItems(index.data.items);
+      };
       try {
         const sessionCheck = await (onlineSessionCheck ?? requestInitialSession().then(
           status => ({ok: true as const, status}),
@@ -1668,6 +1700,7 @@ export default function App() {
         const status = sessionCheck.status;
 
         if (status.authenticated) {
+          await restoreOnlineStartupIndex();
           setFileSessionConfirmed(true);
           setAuth(status);
           try { await loadPrivateData(); }
@@ -1696,6 +1729,7 @@ export default function App() {
                 window.localStorage.setItem('hn_trusted_device_token', trusted.deviceToken);
               }
 
+              await restoreOnlineStartupIndex();
               setFileSessionConfirmed(true);
               setAuth({ configured: true, authenticated: true });
               try { await loadPrivateData(); }
@@ -1712,6 +1746,9 @@ export default function App() {
         setOnlineCatalogVerified(null);
         clearDrimeSessionThumbnails();
         clearThumbnailManifest();
+        onlineStartupIndexRef.current=false;
+        setFileSessionConfirmed(false);
+        offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined).then(clearOnlineStartupCatalog).catch(()=>undefined);
         setAwaitingOnlineSession(false);
         setAuth(status);
       } catch {
@@ -3789,6 +3826,7 @@ export default function App() {
     clearDrimeSessionThumbnails();
     clearThumbnailManifest();
 
+    onlineStartupIndexRef.current=false;
     setFileSessionConfirmed(false);
     setAuth((current) => current ? { ...current, authenticated: false } : current);
     setGoogleAccounts([]);
