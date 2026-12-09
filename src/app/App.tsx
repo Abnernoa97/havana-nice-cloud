@@ -1707,7 +1707,7 @@ export default function App() {
         setCatalogRecovery(true);
         liveCatalogRef.current=index;
         onlineStartupIndexRef.current=true;
-        setOfflineMode(false);
+        setOfflineMode(!navigator.onLine);
         setGoogleStatus(index.data.google);
         setGoogleAccounts(index.data.accounts);
         setFolders(index.data.folders);
@@ -1723,7 +1723,7 @@ export default function App() {
 
         if (status.authenticated) {
           await restoreOnlineStartupIndex();
-          setOfflineMode(false);
+          setOfflineMode(!navigator.onLine);
           setFileSessionConfirmed(true);
           setAuth(status);
           try { await loadPrivateData(); }
@@ -1753,7 +1753,7 @@ export default function App() {
               }
 
               await restoreOnlineStartupIndex();
-              setOfflineMode(false);
+              setOfflineMode(!navigator.onLine);
               setFileSessionConfirmed(true);
               setAuth({ configured: true, authenticated: true });
               try { await loadPrivateData(); }
@@ -3701,7 +3701,7 @@ export default function App() {
   },[auth?.authenticated,awaitingOnlineSession,catalogReadOnly,loadPrivateData,showStorageInfo,showTrash,trashBusy,loadTrashItems]);
 
   useEffect(() => {
-    if (!auth?.authenticated || !catalogReadOnly) return;
+    if (!auth?.authenticated || awaitingOnlineSession || !catalogReadOnly) return;
     let disposed = false;
     let reconnectInProgress = false;
     let lastAttemptAt = 0;
@@ -3732,14 +3732,17 @@ export default function App() {
       }).then(async response => {
         if (disposed) return;
         authReachable = true;
-        if (!response.ok) {
+        if (!response.ok && response.status!==401 && response.status!==403) {
           setOfflineConnectionInfo('Sesión: HTTP ' + response.status);
           return;
         }
-        const status = await response.json() as AuthStatus;
+        const status:AuthStatus = response.ok ? await response.json() as AuthStatus : {configured:true,authenticated:false};
         if (!status.authenticated) {
           setFileSessionConfirmed(false);
           setCatalogRecovery(false);
+          onlineStartupIndexRef.current=false;
+          onlineStartupSavedEtagRef.current=null;
+          offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined).then(clearOnlineStartupCatalog).catch(()=>undefined);
           setOfflineConnectionInfo('Sesión no autenticada · recuperación de acceso necesaria');
           confirmedOnlineCatalogRef.current=false;
           setOnlineCatalogVerified(null);
@@ -3815,7 +3818,7 @@ export default function App() {
       window.removeEventListener('hn-native-catalog-resume', reconnect);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [auth?.authenticated, catalogReadOnly, loadPrivateData]);
+  }, [auth?.authenticated, awaitingOnlineSession, catalogReadOnly, loadPrivateData]);
 
   async function logout() {
     if (offlineMode) {
