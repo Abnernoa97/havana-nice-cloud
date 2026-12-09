@@ -61,7 +61,7 @@ assert(offline.includes('const liveItems = await loadPrivateData();'),
   'authenticated catalogue check must remain');
 assert(offline.includes('if (automatic && driveSyncInFlightRef.current) return;'),
   're-check an ongoing Drive scan after awaited catalog read');
-assert(offline.includes('const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal, verifiedPreflight);'),
+assert(offline.includes('const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal, verifiedPreflight,'),
   'the single existing copy motor still downloads missing/new/modified photos');
 const effect=source.slice(source.indexOf('const attempt = () => {\n      // A busy phone'),source.indexOf('const start = window.setTimeout(attempt, 20_000);'));
 assert(effect.includes('if (!canStartAutomaticOfflineSync({'));
