@@ -529,18 +529,23 @@ test('catalog pending blocks local receipts but not a confirmed direct Drime thu
  test('immediate Drime neighbors use confirmed online session rather than catalog proof; no distant prefetch',()=>{
  const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
  const expression=v.match(/const canPrepareDrime=(.*);/)[1];
- const decide=new Function('isDrime','prepareLocal','navigator','item','fileSessionConfirmed','localMode','previewBase','verifiedDerivative','offlineMode','return '+expression);
+ const decide=new Function('isDrime','prepareLocal','prepareRemote','navigator','item','fileSessionConfirmed','localMode','previewBase','verifiedDerivative','offlineMode','return '+expression);
  const url='/api/media/drime%3A1/preview?drimeId=1&drimeHash=abc&drimeSize=4';
- const check=(near=true,online=true,session=true,mode='pending',source=url,item={},proof=false,offline=false,drime=true)=>decide(drime,near,{onLine:online},item,session,mode,source,proof,offline);
+ const check=(near=true,online=true,session=true,mode='pending',source=url,item={},proof=false,offline=false,drime=true,remote=false)=>decide(drime,near,remote,{onLine:online},item,session,mode,source,proof,offline);
  assert.equal(check(),true);assert.equal(check(false),false);assert.equal(check(true,false),false);assert.equal(check(true,true,false),false);
  assert.equal(check(true,true,true,'offline'),true);assert.equal(check(true,true,true,'offline','/api/media/legacy/preview'),false);
  assert.equal(check(true,true,true,'pending','/api/media/legacy/preview'),true);
  assert.equal(check(true,true,true,'pending',url,{trashedAt:'now'}),false);
  assert.equal(check(true,true,true,'pending',url,{driveTrashed:true}),false);
  assert.equal(check(true,true,true,'pending',url,{},false,false,false),false);
+ assert.equal(check(false,true,true,'pending',url,{},false,false,true,true),true);
+ assert.equal(check(false,true,false,'pending',url,{},false,false,true,true),false);
+ assert.equal(check(false,true,true,'pending','/api/media/legacy/preview',{},false,false,true,true),false);
+ assert.equal(check(false,false,true,'online',url,{},false,false,true,true),false);
  assert.match(v,/fetchPriority=\{isActive \? 'high' : 'low'\}/);
  const carousel=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
  assert.match(carousel,/prepareLocal=\{Math.abs\(slideIndex - index\) <= 1\}/);
+ assert.match(carousel,/Math.abs\(slideIndex-index\)<=2 && originalMediaContentUrl\(item\).includes\('\?drimeId='\)/);
  });
 
 test('native authenticated immutable derivative revalidates without a catalog or provider call on verified edge hit',async()=>{

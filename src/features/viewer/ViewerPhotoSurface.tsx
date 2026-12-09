@@ -17,6 +17,7 @@ export default function ViewerPhotoSurface({
   item,
   isActive,
   prepareLocal,
+  prepareRemote=false,
   offlineMode,
   localMode,
   fileSessionConfirmed,
@@ -28,6 +29,7 @@ export default function ViewerPhotoSurface({
   item: MediaRecord;
   isActive: boolean;
   prepareLocal: boolean;
+  prepareRemote?: boolean;
   offlineMode: boolean;
   localMode: LocalThumbnailPermission;
   fileSessionConfirmed: boolean;
@@ -160,15 +162,15 @@ export default function ViewerPhotoSurface({
     if (prepareLocal) return;
     setLocalPreview(null);
     setLocalThumbnail(null);
-    setDisplayReady(false);
-  }, [prepareLocal]);
+    if(!prepareRemote)setDisplayReady(false);
+  }, [prepareLocal,prepareRemote]);
 
   // Never load a remote preview before the local receipt is checked.
   // If the catalog is awaiting authentication, do not start a network
   // preview request merely because a cached startup screen exists.
   const localUrl = canReadLocal && localPreview?.identity === previewIdentity
     ? localPreview.url : undefined;
-  const canPrepareDrime=Boolean(isDrime&&prepareLocal&&navigator.onLine!==false&&!item.trashedAt&&!item.driveTrashed&&(fileSessionConfirmed&&(localMode!=='offline'||previewBase.includes('?drimeId='))||verifiedDerivative&&!offlineMode&&localMode!=='pending'&&localMode!=='offline'));
+  const canPrepareDrime=Boolean(isDrime&&(prepareLocal||prepareRemote&&fileSessionConfirmed&&previewBase.includes('?drimeId='))&&navigator.onLine!==false&&!item.trashedAt&&!item.driveTrashed&&(fileSessionConfirmed&&(localMode!=='offline'||previewBase.includes('?drimeId='))||verifiedDerivative&&!offlineMode&&localMode!=='pending'&&localMode!=='offline'));
   const remotePreview=isActive ? displayUrl : canPrepareDrime ? displayUrl : undefined;
   // Drime's ordinary preview and thumbnail carry the same small JPEG. A
   // verified local thumbnail can paint immediately without a second download.
@@ -180,6 +182,7 @@ export default function ViewerPhotoSurface({
     : sessionUrl || (!canReadLocal ? remotePreview
       : localUrl || drimeLocalThumb || (localUrl === undefined ? undefined : remotePreview));
   // Only an immediate Drime neighbor with a confirmed session or verified proof may fetch its small derivative.
+  // The second neighbor may fetch only with the confirmed direct provider locator.
   // Promotion to active changes queue priority, not request identity or decoded bytes.
   const recoveringCatalog = localMode === 'offline';
   const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (canOpenDirect || canPrepareDrime || (isActive && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)))) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, item);
@@ -630,7 +633,7 @@ export default function ViewerPhotoSurface({
           onError={()=>{setPlaceholderReady(null);if(isDrime&&placeholderSrc===sessionUrl)discardSessionPreview();}}
         />
       )}
-      {(isActive || (prepareLocal && (previewSrc?.startsWith('blob:') || (canPrepareDrime && !!previewSrc)))) && (isDrime || !originalReady) && (
+      {(isActive || (prepareLocal && previewSrc?.startsWith('blob:')) || (canPrepareDrime && !!previewSrc)) && (isDrime || !originalReady) && (
         <img
           ref={displayRef}
           className={`viewerImage viewerImageDisplay ${visibleDisplay && (isDrime || !originalReady) ? 'is-ready' : ''}`}
