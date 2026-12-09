@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import '../../styles/profile/cloudflare-usage.css';
 import { readCloudActivity } from '../../services/cloud-activity';
 import UnifiedCloudDiagnostics from './UnifiedCloudDiagnostics';
+import type { MediaRecord } from '../../services/media-types';
 
 type Day = {
   date: string;
@@ -48,7 +49,7 @@ function Metric({ label, count, limit, accountTotal }: {
   </div>;
 }
 
-export default function CloudflareUsage() {
+export default function CloudflareUsage({mediaItems}:{mediaItems?:readonly MediaRecord[]}) {
   const [open, setOpen] = useState(false);
   const [activity, setActivity] = useState(() => readCloudActivity());
   const [usage, setUsage] = useState<Usage | null>(null);
@@ -156,7 +157,7 @@ export default function CloudflareUsage() {
           </div>
           <small>Cuota compartida entre todos los Durable Objects de la cuenta. El porcentaje no corresponde exclusivamente a HAVANA CLOUD.</small>
         </>}
-        <UnifiedCloudDiagnostics official={usage} activity={activity}/>
+        <UnifiedCloudDiagnostics official={usage} activity={activity} mediaItems={mediaItems}/>
         {usage && <p className="hnCloudFooter">
           {usage.status === 'ready' ? 'Última consulta a Cloudflare: ' + new Date(usage.updatedAt).toLocaleString('es-MX') + '. ' : ''}
           Reinicio diario: 00:00 UTC. Actualizar solicita una nueva consulta; Cloudflare puede publicar datos con retraso.

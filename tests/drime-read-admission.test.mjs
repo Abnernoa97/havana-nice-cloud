@@ -576,3 +576,15 @@ test('decoded gallery pixels survive catalog recovery transition with unchanged 
  assert.match(g,/if\(node.complete&&node.naturalWidth>0\)setDecodedSrc\(node.getAttribute\('src'\)\)/);
  assert.match(g,/setDecodedSrc\(null\);/);
 });
+
+ test('locator audit counts loaded visible Drime records with the exact production URL predicate',async()=>{
+ const source=moduleUrl(readFileSync('src/services/original-media-url.ts','utf8'));
+ const audit=readFileSync('src/features/profile/drime-read-locator-audit.ts','utf8').replace("'../../services/original-media-url'",JSON.stringify(source));
+ const {countDrimeReadLocators}=await import(moduleUrl(audit));
+ const base={key:'drime:one',name:'a.jpg',accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'hash',size:10,mimeType:'image/jpeg'};
+ const records=[base,{...base,key:'drime:two',drimeThumbnail:{}},{...base,key:'drime:three',remoteHash:undefined},{...base,key:'drime:four',size:0,mimeType:'video/mp4'},{...base,key:'drime:five',storageProvider:undefined,mimeType:'audio/mpeg'},{...base,trashedAt:'now'},{...base,driveTrashed:true},{...base,key:'google:one',storageProvider:'google-drive',accountId:'google'}];
+ const before=JSON.stringify(records);
+ assert.deepEqual(countDrimeReadLocators(records),{total:5,direct:2,missing:3,directWithoutThumbnail:1,images:1,videos:1,other:1});
+ assert.equal(JSON.stringify(records),before);
+ assert.doesNotMatch(audit,/fetch\\(|localStorage|indexedDB/);
+ });

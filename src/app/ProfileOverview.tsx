@@ -39,7 +39,7 @@ export default function ProfileOverview({
       <ProfileStorageCard {...totals} partial={!complete} providerSummary={<ProfileProviderBreakdown google={storage} drime={connectedDrime} checkingDrime={drimeQuota===null} />} />
       <OfflineProfileSection {...offline} />
       <Suspense fallback={<div className="galaxyProfileSection hnCloudSection" role="status">Cargando monitor de Cloudflare…</div>}>
-        <CloudflareUsage />
+        <CloudflareUsage mediaItems={offline.mediaItems} />
       </Suspense>
       <ProfileAdminPanel {...admin} drimeConnected={drimeQuota?.connected===true} driveSyncEntry={<DriveSyncRow {...driveSync} />} />
       <DriveAccountsSection {...drive} additionalAccounts={<DrimeAccountRow quota={drimeQuota} onQuota={onDrimeQuota} />} />

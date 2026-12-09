@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { countDrimeReadLocators } from './drime-read-locator-audit';
+import type { MediaRecord } from '../../services/media-types';
 import { readParityMetrics } from '../../services/gallery-parity-metrics';
 import {
   readCloudDiagnostics, saveCloudDiagnosticsNow,
@@ -65,7 +67,7 @@ type OfficialUsage = {
   days: Array<{date:string;rowsRead:number;rowsWritten:number;accountRowsRead:number;accountRowsWritten:number}>;
   reason?: string;
 };
-type Props = { official: OfficialUsage | null; activity: CloudActivity };
+type Props = { official: OfficialUsage | null; activity: CloudActivity; mediaItems?:readonly MediaRecord[] };
 const number = (x: number) => new Intl.NumberFormat('es-MX').format(x);
 const diagnosticGroups: Array<{label:string;items:CloudOperation[]}> = [
   {label:'IA visual y caché',items:['semanticLocalThumbnail','semanticOnlineThumbnail','semanticEdgeHit','semanticEdgeMiss','semanticFailedThumbnail']},
@@ -102,7 +104,8 @@ const OLD_LABELS: Record<CloudOperation,string> = {
   galleryOriginalResources:'Originales web observados por navegador',
 };
 function rows<T extends string>(record: Record<T,string>): T[] { return Object.keys(record) as T[]; }
-function makeReport(diagnostic:DiagnosticsSnapshot, historical:CloudActivity, official:OfficialUsage|null):string {
+function makeReport(diagnostic:DiagnosticsSnapshot, historical:CloudActivity, official:OfficialUsage|null,mediaItems?:readonly MediaRecord[]):string {
+  const locators=mediaItems?countDrimeReadLocators(mediaItems):null;
   const date = diagnostic.date;
   const day = official?.days?.find(d => d.date === date);
   const yesterday = official?.days?.find(d => d.date !== date);
@@ -119,6 +122,16 @@ function makeReport(diagnostic:DiagnosticsSnapshot, historical:CloudActivity, of
     'SQL escritas (HAVANA CLOUD / cuenta): ' + (day ? day.rowsWritten + ' / ' + day.accountRowsWritten : 'Sin dato'),
     'Ayer, SQL leídas (HAVANA CLOUD / cuenta): ' + (yesterday ? yesterday.rowsRead + ' / ' + yesterday.accountRowsRead : 'Sin dato'),
     'Límites mostrados: ' + (official ? official.limits.rowsRead + ' lecturas / ' + official.limits.rowsWritten + ' escrituras diarias' : 'Sin dato'),
+    '',
+    'DRIME — LOCALIZADORES DEL CATÁLOGO CARGADO (SOLO LECTURA LOCAL)',
+    ...(locators?[
+      'Registros visibles Drime: '+locators.total,
+      'Con ruta directa: '+locators.direct,
+      'Sin ruta directa: '+locators.missing,
+      'Sin miniatura propia pero con ruta directa: '+locators.directWithoutThumbnail,
+      'Sin ruta directa (fotos / videos / otros): '+locators.images+' / '+locators.videos+' / '+locators.other,
+      'Alcance: catálogo disponible en este teléfono; puede ser una versión anterior. No verifica archivos remotos ni certifica cobertura total.',
+    ]:['Catálogo no suministrado al diagnóstico.']),
     '',
     'ACCIONES DEL USUARIO — ESTE EQUIPO',
     ...rows(ACTION_LABELS).map(key=>ACTION_LABELS[key] + ': ' + (diagnostic.actions[key] ?? 0)),
@@ -153,7 +166,7 @@ function makeReport(diagnostic:DiagnosticsSnapshot, historical:CloudActivity, of
     '- El monitor muestra solamente las métricas de SQL disponibles; no incluye automáticamente todas las cuotas Workers, Google Drive ni el tráfico de los otros dispositivos.',
   ].join('\n');
 }
-export default function UnifiedCloudDiagnostics({official,activity}:Props) {
+export default function UnifiedCloudDiagnostics({official,activity,mediaItems}:Props) {
   const [snapshot,setSnapshot]=useState(readCloudDiagnostics);
   const [expanded,setExpanded]=useState(true);
   const [message,setMessage]=useState('');
@@ -176,7 +189,7 @@ export default function UnifiedCloudDiagnostics({official,activity}:Props) {
   const totalFailed=reqStats.reduce((sum,s)=>sum+(s?.http4xx??0)+(s?.http5xx??0)+(s?.networkErrors??0),0);
   const copy=async()=>{
     saveCloudDiagnosticsNow();
-    const text=makeReport(readCloudDiagnostics(),readCloudActivity(),official);
+    const text=makeReport(readCloudDiagnostics(),readCloudActivity(),official,mediaItems);
     try{
       if(!navigator.clipboard?.writeText) throw new Error('clipboard_unavailable');
       await navigator.clipboard.writeText(text);
