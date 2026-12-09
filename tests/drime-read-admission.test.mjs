@@ -421,7 +421,7 @@ test('opening an active Drime photo requires its direct locator and session, not
  assert.equal(choose(false,'pending',undefined,undefined,undefined,url,false),undefined);
  assert.equal(choose(false,'online',undefined,undefined,undefined,url,true),undefined);
  const app=readFileSync('src/app/App.tsx','utf8');
- assert.match(app,/if \(status.authenticated\) \{\s*await restoreOnlineStartupIndex\(\);\s*setFileSessionConfirmed\(true\);\s*setAuth\(status\);\s*try \{ await loadPrivateData\(\);/);
+ assert.match(app,/if \(status.authenticated\) \{\s*await restoreOnlineStartupIndex\(\);\s*setOfflineMode\(!navigator.onLine\);\s*setFileSessionConfirmed\(true\);\s*setAuth\(status\);\s*try \{ await loadPrivateData\(\);/);
  assert.match(app,/fileSessionConfirmed=\{auth.authenticated && fileSessionConfirmed\}/);
  assert.match(v,/const canRequestOriginal=canOpenDirect\|\|/);
 });
@@ -438,22 +438,48 @@ test('startup online index is independent of offline opt-in, SQL and current cat
  const end=app.indexOf('      try {\n        const sessionCheck',start);
  assert.ok(start>=0&&end>start);
  const body=app.slice(start,end);
- const execute=new Function('onlineIndexRead','previous','hasVerifiedBootstrapCatalog','navigator','liveCatalogRef','onlineStartupIndexRef','onlineStartupSavedEtagRef','setAwaitingOnlineSession','setOfflineMode','setGoogleStatus','setGoogleAccounts','setFolders','setMediaItems',body+';return restoreOnlineStartupIndex();');
+ const execute=new Function('onlineIndexRead','previous','hasVerifiedBootstrapCatalog','navigator','liveCatalogRef','onlineStartupIndexRef','onlineStartupSavedEtagRef','setAwaitingOnlineSession','setCatalogRecovery','setOfflineMode','setGoogleStatus','setGoogleAccounts','setFolders','setMediaItems',body+';return restoreOnlineStartupIndex();');
  const index={etag:'"hn-catalog-test"',data:{google:{configured:true},accounts:[{id:'a'}],folders:[{key:'f'}],items:[{key:'m'}]}};
  const simulate=async(saved,previous,online)=>{
   const changes=[],live={current:null},startup={current:false},etag={current:null};
-  await execute(Promise.resolve(saved),previous,(data,tag)=>data===index.data&&tag===index.etag,{onLine:online},live,startup,etag,...Array.from({length:6},(_,i)=>x=>changes.push([i,x])));
+  await execute(Promise.resolve(saved),previous,(data,tag)=>data===index.data&&tag===index.etag,{onLine:online},live,startup,etag,...Array.from({length:7},(_,i)=>x=>changes.push([i,x])));
   return {changes,live,startup,etag};
  };
  const ready=await simulate(index,null,true);
  assert.equal(ready.live.current,index);
  assert.equal(ready.startup.current,true);
- assert.deepEqual(ready.changes.at(-1),[5,index.data.items]);
+ assert.deepEqual(ready.changes.at(-1),[6,index.data.items]);
  assert.equal((await simulate(null,index,true)).live.current,index);
  assert.equal((await simulate(index,null,false)).live.current,null);
  assert.equal((await simulate({data:{},etag:'bad'},null,true)).live.current,null);
  assert.doesNotMatch(body,/loadPrivateData\(|setOnlineCatalogVerified\(|confirmedOnlineCatalogRef.current=true/);
- assert.match(app,/if\(navigator.onLine && onlineStartupIndexRef.current\)\{[\s\S]*?setOfflineMode\(true\);\s*return;/);
+ assert.match(app,/setCatalogRecovery\(true\);\s*if\(!navigator.onLine\)setOfflineMode\(true\);[\s\S]*?if\(navigator.onLine && onlineStartupIndexRef.current\)return;/);
  assert.match(app,/if \(status.authenticated\) \{\s*await restoreOnlineStartupIndex\(\);/);
  assert.match(app,/then\(clearOnlineStartupCatalog\)/);
+});
+
+test('catalog failure cannot declare network offline; auth recovery runs independently of SQL quota',async()=>{
+ const app=readFileSync('src/app/App.tsx','utf8');
+ const start=app.indexOf('    const restoreOfflineView = async'),end=app.indexOf('    // Pause expensive reads',start);
+ const body=app.slice(start,end);
+ assert.match(body,/if\(!navigator.onLine\)setOfflineMode\(true\)/);
+ assert.equal((body.match(/if\(!navigator.onLine\)setOfflineMode\(true\)/g)||[]).length,2);
+ assert.doesNotMatch(body.replaceAll('if(!navigator.onLine)setOfflineMode(true)',''),/setOfflineMode\(true\)/);
+ const prefix=body.slice(body.indexOf('      if (!isLatestRead())'),body.indexOf('      const cached = await'));
+ const run=new Function('isLatestRead','setCatalogRecovery','navigator','setOfflineMode','confirmedOnlineCatalogRef','onlineStartupIndexRef',prefix);
+ for(const online of [true,false]){
+  const changes=[];
+  run(()=>true,v=>changes.push(['catalog',v]),{onLine:online},v=>changes.push(['network',v]),{current:true},{current:true});
+  assert.deepEqual(changes,online?[['catalog',true]]:[['catalog',true],['network',true]]);
+ }
+ assert.match(app,/const catalogReadOnly=offlineMode\|\|catalogRecovery/);
+ assert.match(app,/if \(!catalogReadOnly\) return false;/);
+ const probe=app.slice(app.indexOf('    const reconnect = () => {'),app.indexOf('    // Resume and connectivity events'));
+ assert.ok(probe.indexOf("fetch('/api/auth/status'")>0);
+ assert.ok(probe.indexOf('cloudQuotaUntilRef.current')>probe.indexOf("fetch('/api/auth/status'"));
+ assert.match(probe,/setFileSessionConfirmed\(true\);\s*setOfflineMode\(false\);[\s\S]*?if\(Date.now\(\)<cloudQuotaUntilRef.current\)/);
+ assert.match(probe,/if\(!authReachable\)\{setOfflineMode\(true\);setFileSessionConfirmed\(false\);\}/);
+ assert.match(app,/addEventListener\('offline',disconnected\)/);
+ const banner=readFileSync('src/features/offline/OfflineConnectionBanner.tsx','utf8');
+ assert.match(banner,/if \(!offlineMode && catalogRecovery\).*Conexión disponible/);
 });
