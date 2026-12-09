@@ -499,11 +499,11 @@ test('native verified bytes populate RAM without any second fetch or storage mut
  const subscribe=new Function('navigator','window','memory',source+';return subscribeNativeRam;')({serviceWorker},{location:{origin:'https://example.test'}},m);
  const path='/api/media/drime%3A1/thumbnail?drimeId=1&drimeImage=receipt';
  const url='https://example.test'+path;
- const send=async(source,url,buffer)=>{for(const fn of listeners)fn({source,data:{type:'hn-native-image-ram-v1',url,bytes:buffer}});await new Promise(r=>setTimeout(r,20));};
+ const send=(source,url,buffer,digest=sha)=>{for(const fn of listeners)fn({source,data:{type:'hn-native-image-ram-v1',url,sha:digest,bytes:buffer}});};
  const stop=subscribe(path,proof,sha);
  await send({},url,bytes.buffer);assert.equal(m.has(proof),false);
  await send(control,url+'x',bytes.buffer);assert.equal(m.has(proof),false);
- await send(control,url,new Uint8Array(4).buffer);assert.equal(m.has(proof),false);
+ await send(control,url,new Uint8Array(4).buffer,'0'.repeat(64));assert.equal(m.has(proof),false);
  await send(control,url,bytes.buffer);assert.equal(m.has(proof),true);
  assert.deepEqual(new Uint8Array(await m.get(proof).arrayBuffer()),bytes);
  m.clear();await send(control,url,bytes.buffer);assert.equal(m.has(proof),false);
@@ -514,7 +514,15 @@ test('native verified bytes populate RAM without any second fetch or storage mut
  assert.match(helper,/response.clone\(\)/);
  assert.match(helper,/ramCopiesInFlight>=4/);
  assert.match(helper,/self.clients.get\(event.clientId\)/);
- assert.match(h,/pending=!!checkId&&checked!==checkId&&memory.has/);
+ assert.match(h,/pending=!!checkId&&checked.current!==checkId&&memory.has/);
+ const descriptor=encodeURIComponent(JSON.stringify([null,null,null,null,null,null,null,null,4,sha]));
+ const requestUrl=new URL(path+'x','https://example.test');requestUrl.searchParams.set('drimeImage',descriptor);
+ const posted=[];let task;
+ const offer=new Function('self','crypto','let ramCopiesInFlight=0;'+helper+';return offerNativeImageToRam;')({clients:{get:async()=>({postMessage:message=>posted.push(message)})}},crypto);
+ const event={request:{destination:'image'},clientId:'tab',waitUntil:p=>{task=p;}};
+ const response=buffer=>new Response(buffer,{headers:{'content-type':'image/jpeg','content-length':'4','x-hn-drime-memory':'HIT'}});
+ offer(event,response(new Uint8Array(4)),requestUrl);await task;assert.equal(posted.length,0);
+ offer(event,response(bytes),requestUrl);await task;assert.equal(posted.length,1);assert.equal(posted[0].sha,sha);
  for(const file of ['src/features/gallery/GalleryThumbnail.tsx','src/features/viewer/ViewerPhotoSurface.tsx','src/features/viewer/DrimeDisplayLayer.tsx']){
   assert.match(readFileSync(file,'utf8'),/useDrimeRemoteImage\([^,]+,\s*!ramPending/);
  }
