@@ -495,11 +495,12 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const start=source.indexOf('export function useDrimeSessionImage('),end=source.indexOf('type Result =',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes(source.slice(start,end).replace('export function','function'),{mode:'strip'});
- const blob=new Blob(['JPEG'],{type:'image/jpeg'});let entry=null,cleanup,reads=0,discards=0,revokes=0;
- const memory={generation:7,get(p){reads++;assert.equal(p.key,'id');return blob;},discard(p,b,g){assert.equal(p.key,'id');assert.equal(b,blob);assert.equal(g,7);discards++;}};
- const get=new Function('useState','useLayoutEffect','memory','URL',js+';return useDrimeSessionImage;')(()=>[entry,v=>entry=v],fn=>{cleanup=fn();},memory,{createObjectURL:()=> 'blob:test',revokeObjectURL:url=>{assert.equal(url,'blob:test');revokes++;}});
+ const blob=new Blob(['JPEG'],{type:'image/jpeg'});let entry=null,checked='',stateSlot=0,cleanup,reads=0,discards=0,revokes=0;
+ const memory={generation:7,has(){return true;},get(p){reads++;assert.equal(p.key,'id');return blob;},discard(p,b,g){assert.equal(p.key,'id');assert.equal(b,blob);assert.equal(g,7);discards++;}};
+ const hook=new Function('useState','useLayoutEffect','memory','URL',js+';return useDrimeSessionImage;')(()=>stateSlot++===0?[entry,v=>entry=v]:[checked,v=>checked=v],fn=>{cleanup=fn();},memory,{createObjectURL:()=> 'blob:test',revokeObjectURL:url=>{assert.equal(url,'blob:test');revokes++;}});
  const proof={key:'id',size:4};
- get(proof,true);assert.equal(reads,1);const release=cleanup;
+ const get=(...args)=>{stateSlot=0;return hook(...args);};
+ assert.equal(get(proof,true).pending,true);assert.equal(reads,1);const release=cleanup;
  const session=get(proof,true);assert.equal(session.url,'blob:test');session.discard();assert.equal(discards,1);assert.equal(entry,null);
  release();assert.equal(revokes,1);
  get(proof,false);assert.equal(reads,2);assert.equal(entry,null);
