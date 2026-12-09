@@ -66,6 +66,27 @@ self.addEventListener('activate', event => {
   })());
 });
 
+
+// Pass already-delivered verified native JPEG bytes to the requesting tab's
+// bounded RAM cache. No second fetch, persistent cache write or offline fallback.
+let ramCopiesInFlight=0;
+function offerNativeImageToRam(event,response,url) {
+  if(event.request.destination!=='image'||!event.clientId||!url.searchParams.has('drimeId')||
+    !url.searchParams.has('drimeImage')||response.status!==200||
+    response.headers.get('content-type')!=='image/jpeg'||
+    !['HIT','MISS','COALESCED'].includes(response.headers.get('x-hn-drime-memory')))return;
+  const size=Number(response.headers.get('content-length'));
+  if(!Number.isSafeInteger(size)||size<=0||size>1024*1024||ramCopiesInFlight>=4)return;
+  const copy=response.clone();
+  ramCopiesInFlight++;
+  event.waitUntil((async()=>{
+    const bytes=await copy.arrayBuffer();
+    if(bytes.byteLength!==size)return;
+    const client=await self.clients.get(event.clientId);
+    client?.postMessage({type:'hn-native-image-ram-v1',url:url.href,bytes},[bytes]);
+  })().catch(()=>{}).finally(()=>{ramCopiesInFlight--;}));
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -83,6 +104,7 @@ self.addEventListener('fetch', event => {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(req);
+        offerNativeImageToRam(event,fresh,url);
         // Authentication/permission failures must never be bypassed by cache.
         if (fresh.ok || fresh.status === 401 || fresh.status === 403 || fresh.status === 404) return fresh;
         const fallback = await offlinePhotoMatch(url, imageMatch[1]);
@@ -92,6 +114,12 @@ self.addEventListener('fetch', event => {
           new Response(null, { status: 503, statusText: 'Offline photo unavailable' });
       }
     })());
+    return;
+  }
+
+  // Native HD uses the existing network-only route, with the same optional RAM offer.
+  if(req.destination==='image'&&/^\/api\/media\/[^/]+\/display$/.test(url.pathname)&&url.searchParams.has('drimeId')){
+    event.respondWith(fetch(req).then(fresh=>{offerNativeImageToRam(event,fresh,url);return fresh;}));
     return;
   }
 
