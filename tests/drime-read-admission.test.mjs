@@ -527,3 +527,31 @@ test('native verified bytes populate RAM without any second fetch or storage mut
   assert.match(readFileSync(file,'utf8'),/useDrimeRemoteImage\([^,]+,\s*!ramPending/);
  }
 });
+
+test('Google remote preview cache keeps catalog authorization, revision, provider fallback and sync separation',()=>{
+ const w=readFileSync('worker/index.ts','utf8');
+ const start=w.indexOf('      const previewRevision=media.driveModifiedAt||media.uploadedAt;');
+ const end=w.indexOf('      try {\n        const token = await refreshGoogleAccessToken',start);
+ assert.ok(start>0&&end>start);
+ const keyCode=w.slice(start,w.indexOf('      if(previewCacheKey)',start));
+ const make=new Function('media','url','request',keyCode+';return previewCacheKey;');
+ const item={key:'a',accountId:'g',remoteId:'file',uploadedAt:'r1'};
+ const url=new URL('https://example.test/api/media/a/preview?v=r1');
+ const request=new Request(url);
+ const key=make(item,url,request);
+ assert.ok(key.url.startsWith(url.origin+'/__hn_google_preview_cache/'));
+ for(const changed of [{trashedAt:'today'},{driveTrashed:true},{driveModifiedAt:'r2'}])assert.equal(make({...item,...changed},url,request),null);
+ assert.notEqual(make({...item,accountId:'g2'},url,request).url,key.url);
+ assert.notEqual(make({...item,remoteId:'file2'},url,request).url,key.url);
+ assert.equal(make(item,url,new Request(url,{headers:{'x-hn-offline-sync':'1'}})),null);
+ assert.equal(make(item,new URL(url.origin+'/api/media/a/preview'),request),null);
+ const branch=w.slice(w.indexOf('const mediaPreviewMatch'),w.indexOf('const mediaThumbnailMatch'));
+ assert.ok(branch.indexOf('await store.getMedia(mediaKey)')<branch.indexOf('await caches.default.match(previewCacheKey)'));
+ assert.ok(branch.indexOf('await store.getStoredGoogleAccount(media.accountId)')<branch.indexOf('await caches.default.match(previewCacheKey)'));
+ assert.ok(branch.indexOf('await caches.default.match(previewCacheKey)')<branch.indexOf('await refreshGoogleAccessToken'));
+ assert.match(branch,/length<=2\*1024\*1024/);
+ assert.match(branch,/headers.set\('cache-control','private, max-age=86400, no-transform'\)/);
+ assert.match(branch,/ctx.waitUntil\(caches.default.put\(previewCacheKey/);
+ assert.match(w,/url.pathname.startsWith\('\/__hn_google_preview_cache\/'\)/);
+ assert.doesNotMatch(branch,/storage\.(put|delete)|method:\s*'DELETE'|caches.default.delete/);
+});
