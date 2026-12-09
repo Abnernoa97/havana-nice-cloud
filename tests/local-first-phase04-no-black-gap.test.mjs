@@ -49,7 +49,7 @@ assert(viewer.includes("src={placeholderSrc}"));
 assert(viewer.includes("src={previewSrc}"));
 assert(viewer.includes("(prepareLocal && (previewSrc?.startsWith('blob:') || (canPrepareDrime && !!previewSrc)))"),'only prepared local or directly authorized Drime images predecode on inactive neighbor');
 assert(viewer.includes('isActive ? displayUrl : canPrepareDrime ? displayUrl : undefined'),'only verified bounded Drime neighbors may request a derivative');
-assert(viewer.includes('isDrime&&prepareLocal&&verifiedDerivative&&!offlineMode'));
+assert(viewer.includes('isDrime&&prepareLocal&&navigator.onLine!==false&&!item.trashedAt&&!item.driveTrashed'));
 assert(viewer.includes('useDrimeSessionImage(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode)'));
 assert(viewer.includes('decodedPreview===previewSrc'));
 assert(viewer.includes('(isDrime || !originalReady)'));
