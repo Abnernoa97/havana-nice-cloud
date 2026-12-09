@@ -298,7 +298,7 @@ test('canonical bottom dock and actually reused status component retain original
   const nativeBanner = read('src/features/media/NativeUploadBanner.tsx');
   const offlineBanner = read('src/features/offline/OfflineConnectionBanner.tsx');
   assert.equal((main.match(/<CloudStatus\b/g)||[]).length,3);
-  assert.equal(((main + nativeBanner + offlineBanner).match(/<CloudStatus\b/g)||[]).length,7, 'Seven status branches including catalog failure without offline snapshot');
+  assert.equal(((main + nativeBanner + offlineBanner).match(/<CloudStatus\b/g)||[]).length,8, 'Eight status branches including separate connected catalog recovery');
   assert.equal((main.match(/<nav className="bottomDock"/g)||[]).length,0);
   assert.equal((dock.match(/<nav className="bottomDock hnAudioDock"/g)||[]).length,1);
   assert.ok(dock.includes('onClick={onAudio}'), 'The sole navigation owner now includes AUDIO');
