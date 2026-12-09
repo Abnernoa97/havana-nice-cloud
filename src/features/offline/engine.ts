@@ -165,6 +165,23 @@ export async function loadOfflineCatalog<T extends OfflineSnapshot>(): Promise<T
   return (await loadOfflineCatalogVersion<T>())?.data ?? null;
 }
 
+// Online launch index: metadata only, separate from the opt-in Offline catalog.
+// Callers may expose this index only after a successful live session check.
+// This record does not authorize offline reads, persist media, or change sync.
+const ONLINE_STARTUP_CATALOG_KEY = 'online-startup-catalog-v1';
+type OnlineStartupCatalog = { id: typeof ONLINE_STARTUP_CATALOG_KEY; data: OfflineSnapshot; etag: string | null };
+export async function saveOnlineStartupCatalog(snapshot: OfflineSnapshot, etag: string | null): Promise<void> {
+  await setRecord('meta', { id: ONLINE_STARTUP_CATALOG_KEY, data: snapshot, etag } satisfies OnlineStartupCatalog);
+}
+export async function loadOnlineStartupCatalog<T extends OfflineSnapshot>(): Promise<{data:T;etag:string|null}|null> {
+  const saved = await getRecord<OnlineStartupCatalog>('meta', ONLINE_STARTUP_CATALOG_KEY);
+  return saved ? {data:saved.data as T,etag:saved.etag} : null;
+}
+export async function clearOnlineStartupCatalog(): Promise<void> {
+  await removeRecord('meta', ONLINE_STARTUP_CATALOG_KEY);
+}
+
+
 /** Last genuinely verified device inventory (NOT a live/authoritative count).
  * Saved in the existing private IndexedDB meta store for instant cold-open UI.
  * Displayed only as "última comprobación" until a fresh physical scan finishes.
