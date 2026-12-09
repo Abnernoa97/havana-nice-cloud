@@ -6,6 +6,7 @@ import { readCloudflareUsage } from './cloudflare-usage';
 import { googleQuotaChanged, mergeGoogleQuotaObservation, type GoogleQuotaValues } from './account-quota';
 import { projectPublicGoogleAccounts, projectSortedStoredGoogleAccounts } from './account-views';
 import { DriveRunSnapshotCache } from './drive-run-cache';
+import { isRecentDriveFullSync } from '../src/features/drive/schedule';
 import { isMediaCatalogQuotaFailure, mediaCatalogRetryAfterSeconds, preferredMediaContentType, preferredMediaAcceptRanges, mediaAttachmentDisposition, projectedDriveMediaResponseHeaders, preferredDrivePreviewUrl, drivePreviewQuality, isImagePreviewContentType, privateMediaPreviewHeaders } from './media-delivery-projections';
 import { normalizeDriveUploadName, normalizeDriveUploadSize, normalizeDriveUploadMimeType, normalizeDriveUploadFolderKey, normalizeDriveUploadEventName, isValidDriveUploadInput, eligibleDriveUploadAccounts, projectDriveUploadAccountSummary, projectDriveChunkResumeOffset, projectDriveUploadMediaRecord, needsNativeGoogleQuotaPreflight, parseNativeGoogleQuotaObservation } from './upload-request-projections';
 import { driveAccountFolderKey, driveFolderKey, allowDriveAutoImport, projectDriveAccountRootFolder, driveParentFolderKey, resolveDriveParent, projectSyncedDriveFolder, isVisualDriveMimeType, isManuallyPlacedDriveMedia, safeDriveMediaSize, projectUpdatedDriveMedia, projectNewDriveMedia, expandHiddenDriveDescendants, projectHiddenDriveSyncFlags, shouldRemoveHiddenDriveMedia, shouldRemoveStaleDriveMedia, shouldRemoveHiddenDriveFolder, shouldRemoveStaleDriveFolder, projectFinishedDriveSyncAccount } from './drive-sync-projections';
@@ -1818,12 +1819,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
       // Reuse an in-memory snapshot only for the same account and runId. Any
       // eviction, timeout, edit or competing sync causes a safe fresh SQL read.
       const snapshot = await this.driveRunCache.getOrLoad(account.id, runId, async () => {
-        const [folderEntries, mediaEntries] = await Promise.all([
-          this.ctx.storage.list({ prefix: FOLDER_PREFIX }),
+        // The page only resolves canonical Drive folder keys for this account.
+        // Keep the historical media scan until account index coverage is proven.
+        const [folderEntries, rootFolder, mediaEntries] = await Promise.all([
+          this.ctx.storage.list({ prefix: FOLDER_PREFIX + driveFolderKey(account.id, '') }),
+          this.ctx.storage.get<FolderRecord>(FOLDER_PREFIX + accountFolderKey),
           this.ctx.storage.list({ prefix: MEDIA_PREFIX }),
         ]);
         const foldersByKey = new Map<string, FolderRecord>();
         this.auditScan('drive','sync-snapshot-folders',folderEntries);
+        this.auditPoint('drive','sync-snapshot-root','readKeys');
+        if (rootFolder?.key === accountFolderKey) foldersByKey.set(rootFolder.key, rootFolder);
         this.auditScan('drive','sync-snapshot-media',mediaEntries,false,true);
         const mediaByRemoteId = new Map<string, MediaRecord>();
         for (const value of folderEntries.values()) {
@@ -1891,8 +1897,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
             file, account.id, parentKey, runId, now, existingFolder,
           );
 
-          pendingWrites[`${FOLDER_PREFIX}${record.key}`] = record;
-          existingFoldersByKey.set(record.key, record);
+          // Replayed pages need no identical record write; a new run marker
+          // is still required for final stale-record reconciliation.
+          if (JSON.stringify(existingFolder) !== JSON.stringify(record)) {
+            pendingWrites[`${FOLDER_PREFIX}${record.key}`] = record;
+            existingFoldersByKey.set(record.key, record);
+          }
           folderCount += 1;
           continue;
         }
@@ -1923,8 +1933,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
             parentRemoteId, runId, manuallyPlaced,
           );
 
-          pendingWrites[`${MEDIA_PREFIX}${updated.key}`] = updated;
-          existingByRemote.set(file.id, updated);
+          if (JSON.stringify(existing) !== JSON.stringify(updated)) {
+            pendingWrites[`${MEDIA_PREFIX}${updated.key}`] = updated;
+            existingByRemote.set(file.id, updated);
+          }
           updatedCount += 1;
           continue;
         }
@@ -2015,12 +2027,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
       // BEFORE its parent on earlier pages. Never expose those remote files.
       const originalHidden = await this.getHiddenDriveFolderIds(accountId);
       const parentPrefix = `${DRIVE_FOLDER_PARENT_PREFIX}${accountId}:`;
-      const remoteParentEntries = await this.ctx.storage.list({ prefix: parentPrefix });
-      this.auditScan('drive','sync-finish-parents',remoteParentEntries);
+      // Without a hidden seed, the descendant closure is necessarily empty.
+      // Avoid reading every stored parent relationship in the normal case.
+      const remoteParentEntries = originalHidden.size
+        ? await this.ctx.storage.list({ prefix: parentPrefix })
+        : new Map<string, unknown>();
+      if (originalHidden.size) this.auditScan('drive','sync-finish-parents',remoteParentEntries);
       const hiddenIds = expandHiddenDriveDescendants(
         originalHidden, remoteParentEntries, parentPrefix,
       );
-      const newHidden = projectHiddenDriveSyncFlags(hiddenIds, accountId, HIDDEN_DRIVE_FOLDER_PREFIX);
+      const newlyHidden = new Set([...hiddenIds].filter(id => !originalHidden.has(id)));
+      const newHidden = projectHiddenDriveSyncFlags(newlyHidden, accountId, HIDDEN_DRIVE_FOLDER_PREFIX);
       if (Object.keys(newHidden).length) await this.ctx.storage.put(newHidden);
 
       const mediaEntries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
@@ -4361,6 +4378,16 @@ export default {
           accountId,
           email: account.email,
         }, { status: 409 });
+      }
+
+      // A second phone may have finished since this client's last snapshot.
+      // Recheck the authoritative timestamp only for an automatic first page;
+      // manual runs and continuation pages must always retain their behavior.
+      if (body?.auto === true && !body.pageToken && isRecentDriveFullSync(account.lastSyncAt, Date.now())) {
+        return json({
+          accountId: account.id, email: account.email, done: true, nextPageToken: null,
+          counts: { folders: 0, media: 0, updated: 0 }, cleanup: null,
+        });
       }
 
       let syncStage = 'token';

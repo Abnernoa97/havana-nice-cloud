@@ -7,7 +7,7 @@ import { stripTypeScriptTypes } from 'node:module';
 // compiler module whose enum exports vary across package versions.
 const file = readFileSync(new URL('../src/features/drive/schedule.ts', import.meta.url), 'utf8');
 const compiled = stripTypeScriptTypes(file, { mode: 'strip' });
-const { dueAutoDriveAccounts, AUTO_DRIVE_FULL_SYNC_COOLDOWN_MS, AUTO_DRIVE_INTERACTION_IDLE_MS } =
+const { dueAutoDriveAccounts, isRecentDriveFullSync, AUTO_DRIVE_FULL_SYNC_COOLDOWN_MS, AUTO_DRIVE_INTERACTION_IDLE_MS } =
   await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 
 const H = 60 * 60_000;
@@ -62,4 +62,18 @@ test('manual synchronization, mutation reconciliation and storage implementation
   assert.match(readFileSync('src/features/drive/useDriveInteractionActivity.ts','utf8'), /document\.removeEventListener\('pointerdown', noteInteraction/);
   assert.match(drive, /await loadPrivateData\(\);[\s\S]*?hn-cloud-drive-last-full-sync-v1/);
   assert.match(main, /runDriveSync\(accountIds, automatic, \{/);
+});
+
+test('D: authoritative recent account timestamp protects a second automatic device without changing the cooldown',()=>{
+  assert.equal(isRecentDriveFullSync(account('a',1).lastSyncAt,now),true);
+  assert.equal(isRecentDriveFullSync(account('a',4).lastSyncAt,now),false);
+  assert.equal(isRecentDriveFullSync('invalid',now),false);
+  assert.equal(isRecentDriveFullSync(account('a',-1).lastSyncAt,now),false);
+  assert.equal(isRecentDriveFullSync(null,now),false);
+  const worker=readFileSync('worker/index.ts','utf8');
+  assert.ok(worker.includes('body?.auto === true && !body.pageToken && isRecentDriveFullSync(account.lastSyncAt, Date.now())'));
+  const drive=readFileSync('src/features/drive/runDriveSync.ts','utf8');
+  assert.ok(drive.includes('if (!finalCatalogConfirmed) {'));
+  assert.ok(drive.includes('if (!finalCatalogConfirmed && (removedMedia > 0 || foldersFound > 0))'));
+  assert.ok(drive.includes('finalCatalogConfirmed = refreshed != null'));
 });

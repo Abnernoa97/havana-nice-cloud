@@ -343,3 +343,27 @@ test('new Drive imports and absent pointers are committed together without overw
  assert.match(sync,/await tx.put\(pendingWrites\);\s+if \(Object.keys\(indexWrites\).length\) await tx.put\(indexWrites\)/);
  assert.match(sync,/this.driveRunCache.clear\(\);\s+throw error/);
 });
+
+test('D: page snapshots read only canonical folders of the current account; historical media remains authoritative',()=>{
+  const w=read('worker/index.ts');
+  const sync=w.slice(w.indexOf('  async syncDriveBatch('),w.indexOf('  async finishDriveSync('));
+  assert.ok(sync.includes("FOLDER_PREFIX + driveFolderKey(account.id, '')"));
+  assert.ok(sync.includes('get<FolderRecord>(FOLDER_PREFIX + accountFolderKey)'));
+  assert.ok(sync.includes('this.ctx.storage.list({ prefix: MEDIA_PREFIX })'));
+  assert.ok(sync.includes('JSON.stringify(existingFolder) !== JSON.stringify(record)'));
+  assert.ok(sync.includes('JSON.stringify(existing) !== JSON.stringify(updated)'));
+  const old=cleanupMedia({driveSyncRunId:'old-run'});
+  assert.equal(shouldRemoveStaleDriveMedia(old,'acc','new-run'),true,'new marker remains mandatory');
+});
+
+test('D: empty hidden seeds skip parent SQL scan, existing hidden flags are not rewritten',()=>{
+  const w=read('worker/index.ts');
+  const finish=w.slice(w.indexOf('  async finishDriveSync('),w.indexOf('  async registerUploadSession('));
+  assert.match(finish,/originalHidden\.size\s*\? await this\.ctx\.storage\.list\(\{ prefix: parentPrefix \}\)/);
+  assert.ok(finish.includes('filter(id => !originalHidden.has(id))'));
+  const parents=new Map([['p:child','root'],['p:grandchild','child']]);
+  const existing=new Set(['root']);
+  const expanded=expandHiddenDriveDescendants(existing,parents,'p:');
+  assert.deepEqual([...expanded].filter(id=>!existing.has(id)),['child','grandchild']);
+  assert.equal(expandHiddenDriveDescendants(new Set(),parents,'p:').size,0);
+});

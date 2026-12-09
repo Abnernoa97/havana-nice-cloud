@@ -10,6 +10,13 @@ export type AutoDriveAccountStatus = {
   lastSyncAt?: string | null;
 };
 
+// Shared by the client scheduler and the server's fresh account check.
+export function isRecentDriveFullSync(lastSyncAt: string | null | undefined, now: number): boolean {
+  if (!lastSyncAt) return false;
+  const age = now - Date.parse(lastSyncAt);
+  return Number.isFinite(age) && age >= 0 && age < AUTO_DRIVE_FULL_SYNC_COOLDOWN_MS;
+}
+
 export function dueAutoDriveAccounts(
   accounts: readonly AutoDriveAccountStatus[],
   now: number,
@@ -22,9 +29,7 @@ export function dueAutoDriveAccounts(
 
   return accounts.filter(account => {
     if (!account.fullDriveAccess || !account.lastSyncAt) return false;
-    const serverSyncedAt = Date.parse(account.lastSyncAt);
     // Invalid or future timestamps never suppress a safety scan.
-    const serverAge = now - serverSyncedAt;
-    return !Number.isFinite(serverAge) || serverAge < 0 || serverAge >= AUTO_DRIVE_FULL_SYNC_COOLDOWN_MS;
+    return !isRecentDriveFullSync(account.lastSyncAt, now);
   }).map(account => account.id);
 }

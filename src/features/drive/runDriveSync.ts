@@ -76,6 +76,7 @@ export async function runDriveSync(
     let updatedMedia = 0;
     let foldersFound = 0;
     let removedMedia = 0;
+    let finalCatalogConfirmed = false;
 
     try {
       for (let accountIndex = 0; accountIndex < eligible.length; accountIndex += 1) {
@@ -143,14 +144,22 @@ export async function runDriveSync(
           // Refresh after the first block so a newly authorized account and its
           // initial folders appear immediately instead of waiting for the full Drive scan.
           if ((!automatic && pageNumber === 1) || data.done) {
-            await loadPrivateData();
+            const refreshed = await loadPrivateData();
+            if (data.done && accountIndex === eligible.length - 1) {
+              finalCatalogConfirmed = refreshed != null;
+            }
           }
 
           pageToken = data.done ? null : (data.nextPageToken ?? null);
         } while (pageToken);
       }
 
-      await loadPrivateData();
+      // The last completed account already refreshed the catalog. Only
+      // repeat when that refresh could not confirm a current snapshot.
+      if (!finalCatalogConfirmed) {
+        const refreshed = await loadPrivateData();
+        finalCatalogConfirmed = refreshed != null;
+      }
       // A successful full scan is a reliable checkpoint across app restarts.
       // Manual sync also counts: no redundant automatic full scan immediately afterwards.
       try { window.localStorage.setItem('hn-cloud-drive-last-full-sync-v1', String(Date.now())); }
@@ -173,7 +182,7 @@ export async function runDriveSync(
         );
       }
 
-      if (removedMedia > 0 || foldersFound > 0) {
+      if (!finalCatalogConfirmed && (removedMedia > 0 || foldersFound > 0)) {
         window.setTimeout(() => {
           void loadPrivateData();
         }, 400);
