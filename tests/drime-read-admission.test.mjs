@@ -360,3 +360,29 @@ test('direct original streams audio and video byte ranges without a catalog port
   assert.equal(response.status,206);assert.equal(response.headers.get('content-type'),mimeType);assert.equal(response.headers.get('content-range'),'bytes 2-5/8');assert.equal(await response.text(),'abcd');
  }
 });
+
+test('connected Drime image URLs bypass the JavaScript request queue and keep the exact descriptor',()=>{
+ const h=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ const start=h.indexOf('  const direct=!!src&&isDirectSource(src)');
+ const end=h.indexOf('  useEffect(',start);
+ assert.ok(start>=0&&end>start);
+ const project=new Function('src','enabled','navigator','snapshotHint','proof','memoryKey','networkOnly','isDirectSource',h.slice(start,end)+';return {direct,directUrl,identity};');
+ const base='/api/media/drime%3A1/thumbnail?drimeId=1&drimeHash=abc&drimeSize=4';
+ const call=(src,enabled=true,online=true,hint='receipt')=>project(src,enabled,{onLine:online},hint,'p','m',false,s=>s.includes('?drimeId='));
+ const direct=call(base);
+ assert.equal(direct.identity,'');assert.equal(direct.direct,true);
+ assert.equal(new URL(direct.directUrl,'https://example.test').searchParams.get('drimeImage'),'receipt');
+ assert.equal(call(base,true,true,'').directUrl,base);
+ assert.equal(call(base,false).directUrl,null);
+ assert.equal(call(base,true,false).direct,false);
+ assert.equal(call('/api/media/legacy/thumbnail').direct,false);
+ assert.match(h,/if\(!identity\|\|!src\)return;/);
+ assert.match(h,/if\(direct\)return \{url:directUrl,status:directUrl\?'ready':'idle'\};/);
+ const w=readFileSync('worker/index.ts','utf8');
+ const route=w.slice(w.indexOf('async function directDrimeDerivative'),w.indexOf('function googleStore(env: Env)'));
+ assert.match(route,/url.searchParams.getAll\('drimeImage'\).length!==1/);
+ assert.match(route,/headerHint&&headerHint!==imageHint/);
+ assert.match(route,/const hint=headerHint\|\|posterHint\|\|imageHint/);
+ assert.match(route,/media.remoteId!==identity.remoteId\|\|media.remoteHash!==identity.remoteHash\|\|media.size!==identity.size/);
+ assert.doesNotMatch(route,/getMedia\(|getDrimeReadableMedia|ctx.storage/);
+});
