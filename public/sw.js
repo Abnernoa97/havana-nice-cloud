@@ -77,14 +77,16 @@ function offerNativeImageToRam(event,response,url) {
     !['HIT','MISS','COALESCED'].includes(response.headers.get('x-hn-drime-memory')))return;
   const size=Number(response.headers.get('content-length'));
   if(!Number.isSafeInteger(size)||size<=0||size>1024*1024||ramCopiesInFlight>=4)return;
-  const copy=response.clone();
+  let copy;
+  try{copy=response.clone();}catch{return;}
   ramCopiesInFlight++;
-  event.waitUntil((async()=>{
+  const task=(async()=>{
     const bytes=await copy.arrayBuffer();
     if(bytes.byteLength!==size)return;
     const client=await self.clients.get(event.clientId);
     client?.postMessage({type:'hn-native-image-ram-v1',url:url.href,bytes},[bytes]);
-  })().catch(()=>{}).finally(()=>{ramCopiesInFlight--;}));
+  })().catch(()=>{}).finally(()=>{ramCopiesInFlight--;});
+  try{event.waitUntil(task);}catch{/* Never interrupt native delivery. */}
 }
 
 self.addEventListener('fetch', event => {
