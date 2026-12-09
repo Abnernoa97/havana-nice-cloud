@@ -494,3 +494,25 @@ test('catalog failure cannot declare network offline; auth recovery runs indepen
  const banner=readFileSync('src/features/offline/OfflineConnectionBanner.tsx','utf8');
  assert.match(banner,/if \(!offlineMode && catalogRecovery\).*Conexión disponible/);
 });
+
+test('catalog pending blocks local receipts but not a confirmed direct Drime thumbnail',()=>{
+ const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
+ const start=g.indexOf('  const canReadDirect = isDrime');
+ const end=g.indexOf('  const recoveringCatalog =',start);
+ assert.ok(start>=0&&end>start);
+ const choose=new Function('isDrime','fileSessionConfirmed','navigator','thumbnailBase','localMode','remoteSrc','sessionUrl','canReadLocal','localUrl',g.slice(start,end)+';return candidateSrc;');
+ const direct='/api/media/drime%3A1/thumbnail?drimeId=1&drimeHash=abc&drimeSize=4';
+ const select=(drime=true,session=true,online=true,url=direct,mode='pending',local=undefined)=>choose(drime,session,{onLine:online},url,mode,url,undefined,true,local);
+ assert.equal(select(),direct);
+ assert.equal(select(true,false),undefined);
+ assert.equal(select(true,true,false),undefined);
+ assert.equal(select(true,true,true,'/api/media/legacy/thumbnail'),undefined);
+ assert.equal(select(false),undefined);
+ assert.equal(select(true,true,true,direct,'offline','blob:verified'), 'blob:verified');
+ assert.equal(select(true,true,true,direct,'offline',null),direct);
+ assert.match(g,/\(localMode !== 'pending' \|\| canReadDirect\)/);
+ assert.match(g,/useLocalPhotoReadAccess\(\{\s*item, localMode, authenticatedItem, identity, rejectVideo: true/);
+ const app=readFileSync('src/app/App.tsx','utf8');
+ assert.match(app,/<GalleryFileSession.Provider value=\{fileSessionConfirmed\}>/);
+ assert.ok(app.indexOf('if (!auth || !auth.configured || !auth.authenticated)')<app.indexOf('<GalleryFileSession.Provider'));
+});
