@@ -14,11 +14,11 @@ export function retainDecodedDrimeThumbnail(item:MediaRecord,blob:Blob,generatio
 export function useDrimeSessionImage(proof:DrimeThumbnailProof|null,enabled:boolean) {
   const key=proof?.key||'',size=proof?.size||0;
   const [entry,setEntry]=useState<{key:string;url:string;blob:Blob;generation:number}|null>(null);
-  const [checked,setChecked]=useState('');
+  const checked=useRef('');
   const checkId=enabled&&key?JSON.stringify([key,size,memory.generation]):'';
-  const pending=!!checkId&&checked!==checkId&&memory.has({key,size});
+  const pending=!!checkId&&checked.current!==checkId&&memory.has({key,size});
   useLayoutEffect(()=>{
-    setChecked(checkId);
+    checked.current=checkId;
     setEntry(null);
     if(!enabled||!key)return;
     const blob=memory.get({key,size});
@@ -50,15 +50,10 @@ function subscribeNativeRam(url:string,proof:DrimeThumbnailProof,sha:string):()=
   const receive=(event:MessageEvent)=>{
     const data=event.data;
     if(!active||event.source!==controller||worker.controller!==controller||
-      data?.type!=='hn-native-image-ram-v1'||data.url!==expected||
+      data?.type!=='hn-native-image-ram-v1'||data.url!==expected||data.sha!==sha||
       !(data.bytes instanceof ArrayBuffer)||data.bytes.byteLength!==proof.size||
       generation!==memory.generation)return;
-    const bytes=data.bytes;
-    void crypto.subtle.digest('SHA-256',bytes).then(digest=>{
-      const actual=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
-      if(active&&worker.controller===controller&&generation===memory.generation&&actual===sha)
-        memory.put(proof,new Blob([bytes],{type:'image/jpeg'}),generation);
-    }).catch(()=>{});
+    memory.put(proof,new Blob([data.bytes],{type:'image/jpeg'}),generation);
   };
   worker.addEventListener('message',receive);
   return()=>{active=false;worker.removeEventListener('message',receive);};
