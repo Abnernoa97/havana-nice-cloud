@@ -354,7 +354,7 @@ test('direct original accepts known raster MIME aliases after provider verificat
 test('online SQL recovery permits Drime thumbnail decode retry without HD sidecar',()=>{
  const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
  assert.match(g,/const canRecoverDirect=isDrime&&localMode==='offline'&&navigator.onLine!==false/);
- assert.match(g,/if\(localMode==='pending'\|\|\(localMode==='offline'&&!canRecoverDirect\)\|\|navigator.onLine===false\)return;/);
+ assert.match(g,/if\(\(localMode==='pending'&&!canReadDirect\)\|\|\(localMode==='offline'&&!canRecoverDirect\)\|\|navigator.onLine===false\)return;/);
 });
 test('direct original streams audio and video byte ranges without a catalog port',async()=>{
  const {deliverDrimeDirectOriginal}=await load('integrations/drime/delivery.ts');
