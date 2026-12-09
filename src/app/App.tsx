@@ -176,6 +176,8 @@ export default function App() {
   const [onlineCatalogVerified, setOnlineCatalogVerified] = useState<Map<string, MediaRecord> | null>(null);
   const confirmedOnlineCatalogRef=useRef(false);
   const [awaitingOnlineSession, setAwaitingOnlineSession] = useState(false);
+  // Separate confirmed HTTP session from the catalog's bootstrap completion.
+  const [fileSessionConfirmed,setFileSessionConfirmed]=useState(false);
   // Read-only, device-local diagnosis of private API access; no secrets or tokens.
   const [offlineConnectionInfo, setOfflineConnectionInfo] = useState('');
   // Cloudflare's free Durable Object row quota resets at midnight UTC.
@@ -1666,6 +1668,7 @@ export default function App() {
         const status = sessionCheck.status;
 
         if (status.authenticated) {
+          setFileSessionConfirmed(true);
           setAuth(status);
           try { await loadPrivateData(); }
           finally { setAwaitingOnlineSession(false); }
@@ -1693,6 +1696,7 @@ export default function App() {
                 window.localStorage.setItem('hn_trusted_device_token', trusted.deviceToken);
               }
 
+              setFileSessionConfirmed(true);
               setAuth({ configured: true, authenticated: true });
               try { await loadPrivateData(); }
               finally { setAwaitingOnlineSession(false); }
@@ -3785,6 +3789,7 @@ export default function App() {
     clearDrimeSessionThumbnails();
     clearThumbnailManifest();
 
+    setFileSessionConfirmed(false);
     setAuth((current) => current ? { ...current, authenticated: false } : current);
     setGoogleAccounts([]);
     setGoogleStatus(null);
@@ -4330,6 +4335,7 @@ export default function App() {
             windowCenter={viewerWindowCenter}
             playing={viewerPlaying}
             localMode={thumbnailLocalMode}
+            fileSessionConfirmed={auth.authenticated && fileSessionConfirmed}
             offlineMode={offlineMode}
             offlineVideo={offlineVideoPlayback}
             authenticatedCatalog={onlineCatalogVerified}
