@@ -364,7 +364,7 @@ test('direct original streams audio and video byte ranges without a catalog port
 test('connected Drime image URLs bypass the JavaScript request queue and keep the exact descriptor',()=>{
  const h=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  const start=h.indexOf('  const direct=!!src&&isDirectSource(src)');
- const end=h.indexOf('  const nativeSha=',start);
+ const end=h.indexOf('  useEffect(',start);
  assert.ok(start>=0&&end>start);
  const project=new Function('src','enabled','navigator','snapshotHint','proof','memoryKey','networkOnly','isDirectSource',h.slice(start,end)+';return {direct,directUrl,identity};');
  const base='/api/media/drime%3A1/thumbnail?drimeId=1&drimeHash=abc&drimeSize=4';
@@ -482,76 +482,4 @@ test('catalog failure cannot declare network offline; auth recovery runs indepen
  assert.match(app,/addEventListener\('offline',disconnected\)/);
  const banner=readFileSync('src/features/offline/OfflineConnectionBanner.tsx','utf8');
  assert.match(banner,/if \(!offlineMode && catalogRecovery\).*Conexión disponible/);
-});
-
-test('native verified bytes populate RAM without any second fetch or storage mutation',async()=>{
- const {DrimeSessionThumbnailMemory}=await load('src/services/drime-thumbnail-memory.ts');
- const m=new DrimeSessionThumbnailMemory(32,4,1000);
- const bytes=new Uint8Array([255,216,255,217]);
- const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
- const proof={key:'test',size:4};
- const h=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
- const start=h.indexOf('function subscribeNativeRam('),end=h.indexOf('type Result =',start);
- const source=stripTypeScriptTypes(h.slice(start,end),{mode:'strip'});
- assert.doesNotMatch(source,/fetch\(|offerVerifiedDrimeThumbnail|caches\.|indexedDB/);
- const control={},listeners=new Set();
- const serviceWorker={controller:control,addEventListener:(name,fn)=>listeners.add(fn),removeEventListener:(name,fn)=>listeners.delete(fn)};
- const subscribe=new Function('navigator','window','memory',source+';return subscribeNativeRam;')({serviceWorker},{location:{origin:'https://example.test'}},m);
- const path='/api/media/drime%3A1/thumbnail?drimeId=1&drimeImage=receipt';
- const url='https://example.test'+path;
- const send=(source,url,buffer,digest=sha)=>{for(const fn of listeners)fn({source,data:{type:'hn-native-image-ram-v1',url,sha:digest,bytes:buffer}});};
- const stop=subscribe(path,proof,sha);
- await send({},url,bytes.buffer);assert.equal(m.has(proof),false);
- await send(control,url+'x',bytes.buffer);assert.equal(m.has(proof),false);
- await send(control,url,new Uint8Array(4).buffer,'0'.repeat(64));assert.equal(m.has(proof),false);
- await send(control,url,bytes.buffer);assert.equal(m.has(proof),true);
- assert.deepEqual(new Uint8Array(await m.get(proof).arrayBuffer()),bytes);
- m.clear();await send(control,url,bytes.buffer);assert.equal(m.has(proof),false);
- stop();assert.equal(listeners.size,0);
- const sw=readFileSync('public/sw.js','utf8');
- const helper=sw.slice(sw.indexOf('function offerNativeImageToRam'),sw.indexOf("self.addEventListener('fetch'"));
- assert.doesNotMatch(helper,/fetch\(|caches\.|indexedDB/);
- assert.match(helper,/response.clone\(\)/);
- assert.match(helper,/ramCopiesInFlight>=4/);
- assert.match(helper,/self.clients.get\(event.clientId\)/);
- assert.match(h,/pending=!!checkId&&checked.current!==checkId&&memory.has/);
- const descriptor=encodeURIComponent(JSON.stringify([null,null,null,null,null,null,null,null,4,sha]));
- const requestUrl=new URL(path+'x','https://example.test');requestUrl.searchParams.set('drimeImage',descriptor);
- const posted=[];let task;
- const offer=new Function('self','crypto','let ramCopiesInFlight=0;'+helper+';return offerNativeImageToRam;')({clients:{get:async()=>({postMessage:message=>posted.push(message)})}},crypto);
- const event={request:{destination:'image'},clientId:'tab',waitUntil:p=>{task=p;}};
- const response=buffer=>new Response(buffer,{headers:{'content-type':'image/jpeg','content-length':'4','x-hn-drime-memory':'HIT'}});
- offer(event,response(new Uint8Array(4)),requestUrl);await task;assert.equal(posted.length,0);
- offer(event,response(bytes),requestUrl);await task;assert.equal(posted.length,1);assert.equal(posted[0].sha,sha);
- for(const file of ['src/features/gallery/GalleryThumbnail.tsx','src/features/viewer/ViewerPhotoSurface.tsx','src/features/viewer/DrimeDisplayLayer.tsx']){
-  assert.match(readFileSync(file,'utf8'),/useDrimeRemoteImage\([^,]+,\s*!ramPending/);
- }
-});
-
-test('Google remote preview cache keeps catalog authorization, revision, provider fallback and sync separation',()=>{
- const w=readFileSync('worker/index.ts','utf8');
- const start=w.indexOf('      const previewRevision=media.driveModifiedAt||media.uploadedAt;');
- const end=w.indexOf('      try {\n        const token = await refreshGoogleAccessToken',start);
- assert.ok(start>0&&end>start);
- const keyCode=w.slice(start,w.indexOf('      if(previewCacheKey)',start));
- const make=new Function('media','url','request',keyCode+';return previewCacheKey;');
- const item={key:'a',accountId:'g',remoteId:'file',uploadedAt:'r1'};
- const url=new URL('https://example.test/api/media/a/preview?v=r1');
- const request=new Request(url);
- const key=make(item,url,request);
- assert.ok(key.url.startsWith(url.origin+'/__hn_google_preview_cache/'));
- for(const changed of [{trashedAt:'today'},{driveTrashed:true},{driveModifiedAt:'r2'}])assert.equal(make({...item,...changed},url,request),null);
- assert.notEqual(make({...item,accountId:'g2'},url,request).url,key.url);
- assert.notEqual(make({...item,remoteId:'file2'},url,request).url,key.url);
- assert.equal(make(item,url,new Request(url,{headers:{'x-hn-offline-sync':'1'}})),null);
- assert.equal(make(item,new URL(url.origin+'/api/media/a/preview'),request),null);
- const branch=w.slice(w.indexOf('const mediaPreviewMatch'),w.indexOf('const mediaThumbnailMatch'));
- assert.ok(branch.indexOf('await store.getMedia(mediaKey)')<branch.indexOf('await caches.default.match(previewCacheKey)'));
- assert.ok(branch.indexOf('await store.getStoredGoogleAccount(media.accountId)')<branch.indexOf('await caches.default.match(previewCacheKey)'));
- assert.ok(branch.indexOf('await caches.default.match(previewCacheKey)')<branch.indexOf('await refreshGoogleAccessToken'));
- assert.match(branch,/length<=2\*1024\*1024/);
- assert.match(branch,/headers.set\('cache-control','private, max-age=86400, no-transform'\)/);
- assert.match(branch,/ctx.waitUntil\(caches.default.put\(previewCacheKey/);
- assert.match(w,/url.pathname.startsWith\('\/__hn_google_preview_cache\/'\)/);
- assert.doesNotMatch(branch,/storage\.(put|delete)|method:\s*'DELETE'|caches.default.delete/);
 });

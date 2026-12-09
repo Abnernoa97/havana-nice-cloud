@@ -142,8 +142,7 @@ const expected={
   "public/icon.svg": "880cd4dcfcae9dce2e62cc720fefe34d9f41c0c0",
   "public/manifest.webmanifest": "fc0f7b4f469b0cb0534cf176258e8a9c267bce79",
   "public/privacy.html": "ad6f32891e79708832f609029839a378d28898c6",
-  // Drime RAM-only native response transfer; no persistent photo writes or removal.
-  "public/sw.js": "5104c35e1c035792718e9e61da7ee0338a9e7bcb",
+  "public/sw.js": "dd49894003af30a9e18eec176e6fe0513c8577d6",
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
   "worker/audio-folder-policy.ts": "589599ddb59a0a9029e348c666c398c77fe66fe1",
@@ -190,8 +189,7 @@ const expected={
 // 2026-12-08: authorized isolated Drime derivative admission and scoped catalog response consolidation.
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
 // Approved authenticated Drime image URL descriptor, exact identity checks unchanged.
- // Approved read-only versioned Google preview edge cache; authenticated catalog remains authoritative.
- const approvedWorkerBlob='fcfb71e2ada5f0b6dcada47d8fbf743e72a55e2f';
+ const approvedWorkerBlob='e1e5c67267c31ded4cb984acbb4238c89ec7ec2a';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

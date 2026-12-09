@@ -20,10 +20,10 @@ export default function DrimeDisplayLayer({item,live,mode,isActive,imageRef,onRe
  const recoveryHint=mode==='offline'&&src.includes('?drimeId=')?drimeCachedSnapshotHint(item,true):'';
  const proofKey=proof?.key||recoveryHint;
  const canRead=!!proof||!!recoveryHint;
- const {url:sessionUrl,discard:discardSession,pending:ramPending}=useDrimeSessionImage(proof,!!proof);
+ const {url:sessionUrl,discard:discardSession}=useDrimeSessionImage(proof,!!proof);
  // Inactive slides can borrow a local HD or retain an already decoded URL.
  // A warm-cache observation can never trigger a cold request after eviction.
- const image=useDrimeRemoteImage(src,!ramPending&&canRead&&!sessionUrl&&(isActive||!!proof&&retainedKey===proofKey),isActive?2:1,proofKey,1024*1024,proof,!!recoveryHint,undefined,canRead?item:undefined);
+ const image=useDrimeRemoteImage(src,canRead&&!sessionUrl&&(isActive||!!proof&&retainedKey===proofKey),isActive?2:1,proofKey,1024*1024,proof,!!recoveryHint,undefined,canRead?item:undefined);
  const imageUrl=sessionUrl||image.url;
  const visible=Boolean(canRead&&imageUrl&&decoded===imageUrl);
  // This lazy layer owns its proof and decoded URL. Reset before paint on

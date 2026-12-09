@@ -66,33 +66,6 @@ self.addEventListener('activate', event => {
   })());
 });
 
-
-// Pass already-delivered verified native JPEG bytes to the requesting tab's
-// bounded RAM cache. No second fetch, persistent cache write or offline fallback.
-let ramCopiesInFlight=0;
-function offerNativeImageToRam(event,response,url) {
-  if(event.request.destination!=='image'||!event.clientId||!url.searchParams.has('drimeId')||
-    !url.searchParams.has('drimeImage')||response.status!==200||
-    response.headers.get('content-type')!=='image/jpeg'||
-    !['HIT','MISS','COALESCED'].includes(response.headers.get('x-hn-drime-memory')))return;
-  const size=Number(response.headers.get('content-length'));
-  if(!Number.isSafeInteger(size)||size<=0||size>1024*1024||ramCopiesInFlight>=4)return;
-  let copy;
-  try{copy=response.clone();}catch{return;}
-  ramCopiesInFlight++;
-  const task=(async()=>{
-    const bytes=await copy.arrayBuffer();
-    const descriptor=JSON.parse(decodeURIComponent(url.searchParams.get('drimeImage')));
-    const sha=descriptor[9];
-    if(bytes.byteLength!==size||descriptor[8]!==size||!/^[a-f0-9]{64}$/.test(sha))return;
-    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
-    if(digest!==sha)return;
-    const client=await self.clients.get(event.clientId);
-    client?.postMessage({type:'hn-native-image-ram-v1',url:url.href,sha,bytes},[bytes]);
-  })().catch(()=>{}).finally(()=>{ramCopiesInFlight--;});
-  try{event.waitUntil(task);}catch{/* Never interrupt native delivery. */}
-}
-
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -110,7 +83,6 @@ self.addEventListener('fetch', event => {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(req);
-        offerNativeImageToRam(event,fresh,url);
         // Authentication/permission failures must never be bypassed by cache.
         if (fresh.ok || fresh.status === 401 || fresh.status === 403 || fresh.status === 404) return fresh;
         const fallback = await offlinePhotoMatch(url, imageMatch[1]);
@@ -120,12 +92,6 @@ self.addEventListener('fetch', event => {
           new Response(null, { status: 503, statusText: 'Offline photo unavailable' });
       }
     })());
-    return;
-  }
-
-  // Native HD uses the existing network-only route, with the same optional RAM offer.
-  if(req.destination==='image'&&/^\/api\/media\/[^/]+\/display$/.test(url.pathname)&&url.searchParams.has('drimeId')){
-    event.respondWith(fetch(req).then(fresh=>{offerNativeImageToRam(event,fresh,url);return fresh;}));
     return;
   }
 
