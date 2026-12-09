@@ -14,7 +14,11 @@ export function retainDecodedDrimeThumbnail(item:MediaRecord,blob:Blob,generatio
 export function useDrimeSessionImage(proof:DrimeThumbnailProof|null,enabled:boolean) {
   const key=proof?.key||'',size=proof?.size||0;
   const [entry,setEntry]=useState<{key:string;url:string;blob:Blob;generation:number}|null>(null);
+  const [checked,setChecked]=useState('');
+  const checkId=enabled&&key?JSON.stringify([key,size,memory.generation]):'';
+  const pending=!!checkId&&checked!==checkId&&memory.has({key,size});
   useLayoutEffect(()=>{
+    setChecked(checkId);
     setEntry(null);
     if(!enabled||!key)return;
     const blob=memory.get({key,size});
@@ -22,14 +26,42 @@ export function useDrimeSessionImage(proof:DrimeThumbnailProof|null,enabled:bool
     const url=URL.createObjectURL(blob);
     setEntry({key,url,blob,generation:memory.generation});
     return()=>URL.revokeObjectURL(url);
-  },[enabled,key,size]);
+  },[enabled,key,size,checkId]);
   const session=enabled&&key&&entry?.key===key&&entry.generation===memory.generation?entry:null;
   const discard=()=>{
     if(!session||!proof)return;
     memory.discard(proof,session.blob,session.generation);
     setEntry(null);
   };
-  return {session,url:session?.url,discard};
+  return {session,url:session?.url,discard,pending};
+}
+
+// The native loader already fetched these bytes. Accept only a matching
+// live proof from the controlling SW and verify the exact sidecar digest.
+// This is RAM only: no fetch, receipt change, persistent storage or originals.
+function subscribeNativeRam(url:string,proof:DrimeThumbnailProof,sha:string):()=>void{
+  if(!navigator.serviceWorker||!/^[a-f0-9]{64}$/.test(sha))return ()=>{};
+  const worker=navigator.serviceWorker;
+  const controller=worker.controller;
+  if(!controller)return ()=>{};
+  const expected=new URL(url,window.location.origin).href;
+  const generation=memory.generation;
+  let active=true;
+  const receive=(event:MessageEvent)=>{
+    const data=event.data;
+    if(!active||event.source!==controller||worker.controller!==controller||
+      data?.type!=='hn-native-image-ram-v1'||data.url!==expected||
+      !(data.bytes instanceof ArrayBuffer)||data.bytes.byteLength!==proof.size||
+      generation!==memory.generation)return;
+    const bytes=data.bytes;
+    void crypto.subtle.digest('SHA-256',bytes).then(digest=>{
+      const actual=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+      if(active&&worker.controller===controller&&generation===memory.generation&&actual===sha)
+        memory.put(proof,new Blob([bytes],{type:'image/jpeg'}),generation);
+    }).catch(()=>{});
+  };
+  worker.addEventListener('message',receive);
+  return()=>{active=false;worker.removeEventListener('message',receive);};
 }
 
 type Result = {url: string|null; status:'idle'|'loading'|'ready'|'error'|'limited'; httpStatus?:number; upstreamStatus?:boolean; catalogUnavailable?:boolean; discardDecoded?:()=>void};
@@ -273,6 +305,11 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
   const direct=!!src&&isDirectSource(src)&&navigator.onLine!==false;
   const directUrl=enabled&&src&&direct?(snapshotHint?src+'&drimeImage='+encodeURIComponent(snapshotHint):src):null;
   const identity=enabled&&src&&!direct?JSON.stringify([src,proof,memoryKey,networkOnly,snapshotHint]):'';
+  const nativeSha=src&&/\/display(?:\?|$)/.test(src)?snapshotItem?.drimeDisplayPreview?.sha256:snapshotItem?.drimeThumbnail?.sha256;
+  useLayoutEffect(()=>{
+    if(!directUrl||networkOnly||!memoryKey||!nativeSha)return;
+    return subscribeNativeRam(directUrl,{key:memoryKey,size:memorySize},nativeSha);
+  },[directUrl,networkOnly,memoryKey,memorySize,nativeSha]);
   useEffect(()=>{
     if(!identity||!src)return;
     const controller=new AbortController();
