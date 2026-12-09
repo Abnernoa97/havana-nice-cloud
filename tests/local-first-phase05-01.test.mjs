@@ -56,7 +56,7 @@ assert(flow.includes('if (controller.signal.aborted) return;'),
   'cancelled work must not skip or start more synchronization');
 assert(flow.includes("recordDiagnosticAction('offlineAutoSyncSkippedReady')"),
   'record anonymous local skip without network telemetry');
-assert(flow.includes('const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal, verifiedPreflight);'),
+assert(flow.includes('const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal, verifiedPreflight,'),
   'one original engine still downloads missing/stale copies after guarded preflight');
 const engine=readFileSync('src/features/offline/engine.ts','utf8');
 const run=engine.slice(engine.indexOf('export async function runOfflinePhotoSync('),

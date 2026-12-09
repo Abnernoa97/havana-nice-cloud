@@ -575,6 +575,7 @@ export async function runOfflinePhotoSync(
     settings: OfflineSettings & {lastSyncedAt: string | null};
     inventory: OfflineCopyInventory;
   },
+  resolveSource?: (item:OfflineMedia,kind:'thumbnail'|'preview',canonical:string)=>{url:string;hint?:string},
 ): Promise<{ completed: boolean; errors: number; outOfSpace?: boolean }> {
   return serializeOfflineWrite(async () => {
   if (verifiedPreflight?.inventory.generation !== inventoryGeneration) verifiedPreflight = undefined;
@@ -651,9 +652,10 @@ export async function runOfflinePhotoSync(
         // two receipt/URL contracts (including the native and SW readers).
         const reused=kind==='preview'?await reusableDrimeOfflinePreview(item,entries.get(idFor(item,'thumbnail')),cachedUrls,cache,location.href):null;
         // A miss must still be a real authenticated network response.
-        const response = reused || await fetch(url, {
+        const source=resolveSource?.(item,kind,url) ?? {url};
+        const response = reused || await fetch(source.url, {
           credentials: 'same-origin', signal, cache: 'no-store',
-          headers: { 'x-hn-offline-sync': '1' },
+          headers: { 'x-hn-offline-sync': '1', ...(source.hint?{'x-hn-drime-snapshot':source.hint}:{}) },
         });
         if (response.status === 401 || response.status === 403) throw Error('offline_auth_expired');
         if (response.status === 429 || response.status === 503) {

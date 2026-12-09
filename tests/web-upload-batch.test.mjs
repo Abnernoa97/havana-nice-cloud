@@ -389,3 +389,13 @@ test('Google partial acknowledgement resumes exact confirmed offset and shrinks 
  assert.equal(state.records.length,1);
  assert.equal(state.catalogLoads,1);
 });
+
+test('browser upload code is deferred, but duplicate entry is reserved before the import',()=>{
+ const app=read('src/app/App.tsx');
+ const start=app.indexOf('async function uploadFiles(');
+ const end=app.indexOf('const viewModeClass',start);
+ const flow=app.slice(start,end);
+ assert.match(flow,/if \(webUploadLoadingRef.current\) return/);
+ assert.ok(flow.indexOf('webUploadLoadingRef.current=true')<flow.indexOf("await import('../features/media/runWebUploadBatch')"));
+ assert.match(flow,/finally \{\s*webUploadLoadingRef.current=false;\s*setUploading\(false\)/);
+});

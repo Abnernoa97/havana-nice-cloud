@@ -7,8 +7,7 @@ import AiOverviewCard from '../features/ai/AiOverviewCard';
 const AiModulesPanel=lazy(()=>import('../features/ai/AiModulesPanel'));
 const AiReviewScreen=lazy(()=>import('../features/ai/AiReviewScreen'));
 
-import { runWebUploadBatch } from '../features/media/runWebUploadBatch';
-import type { DrimeQuota } from '../services/drime-types';
+ import type { DrimeQuota } from '../services/drime-types';
 import { runMediaDownloads } from '../features/media/runMediaDownloads';
 import useNativeUploadStatus, { type NativeUploadStatus } from '../features/media/useNativeUploadStatus';
 import NativeUploadBanner from '../features/media/NativeUploadBanner';
@@ -398,6 +397,7 @@ export default function App() {
   const [newFolderName, setNewFolderName] = useState('');
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const webUploadLoadingRef = useRef(false);
   const [uploadMessage, setUploadMessage] = useState('');
   const { showInstallHelp, setShowInstallHelp } = useInstallHelp();
   const [nativeUploadStatus, setNativeUploadStatus] = useState<NativeUploadStatus | null>(null);
@@ -2061,19 +2061,30 @@ export default function App() {
   async function uploadFiles(files: File[]) {
     if (denyOfflineWrite()) return;
     if (!files.length || uploading) return;
+    if (webUploadLoadingRef.current) return;
     if (!googleAccounts.length) {
       if (!(drimeQuota?.connected && drimeQuota.writeReady)) {
         setShowStorageInfo(true);
         return;
       }
     }
-    const alternative = import('../features/drime/upload').then(({createDrimeBatchUploader}) => createDrimeBatchUploader(currentFolderKey,currentFolder?.name||'RAÍZ'));
-    await runWebUploadBatch(files, {
-      currentFolderKey, folderName: currentFolder?.name,
-      setUploading, setUploadMessage, setMediaItems, setGoogleAccounts,
-      hidePlusMenuWithoutNavigation, loadPrivateData,
-      tryAlternativeUpload:async (file,progress)=>(await alternative)(file,progress),
-    });
+    webUploadLoadingRef.current=true;
+    setUploading(true);
+    try {
+      const {runWebUploadBatch}=await import('../features/media/runWebUploadBatch');
+      const alternative = import('../features/drime/upload').then(({createDrimeBatchUploader}) => createDrimeBatchUploader(currentFolderKey,currentFolder?.name||'RAÍZ'));
+      await runWebUploadBatch(files, {
+        currentFolderKey, folderName: currentFolder?.name,
+        setUploading, setUploadMessage, setMediaItems, setGoogleAccounts,
+        hidePlusMenuWithoutNavigation, loadPrivateData,
+        tryAlternativeUpload:async (file,progress)=>(await alternative)(file,progress),
+      });
+    } catch {
+      setUploadMessage('No se pudo iniciar la subida. Intenta nuevamente.');
+    } finally {
+      webUploadLoadingRef.current=false;
+      setUploading(false);
+    }
   }
 
   const viewModeClass = galleryViewDensityClass(viewDensity);

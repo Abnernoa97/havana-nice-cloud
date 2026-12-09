@@ -479,6 +479,22 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return await this.ctx.storage.get<StoredGoogleAccount>(`${ACCOUNT_PREFIX}${id}`) ?? null;
   }
 
+  private readonly googleDeliveryAccounts = new Map<string,{refreshToken:string;generation:number;expires:number}>();
+  async getGoogleDeliveryAccount(id:string):Promise<{refreshToken:string}|null>{
+    const generation=this.catalogRevisionJournal.generation;
+    const now=Date.now();
+    const cached=this.googleDeliveryAccounts.get(id);
+    if(cached&&cached.generation===generation&&cached.expires>now&&this.catalogRevisionJournal.isQuiescent(generation))return {refreshToken:cached.refreshToken};
+    this.googleDeliveryAccounts.delete(id);
+    const account=await this.getStoredGoogleAccount(id);
+    if(!account)return null;
+    if(this.catalogRevisionJournal.isQuiescent(generation)){
+      if(this.googleDeliveryAccounts.size>=32)this.googleDeliveryAccounts.clear();
+      this.googleDeliveryAccounts.set(id,{refreshToken:account.refreshToken,generation,expires:now+30_000});
+    }
+    return {refreshToken:account.refreshToken};
+  }
+
   // Folder deletions in this gallery do not delete the Drive folder. Retain
   // Drive IDs so subsequent imports cannot undo the user's organization.
   async markDriveFoldersHidden(folders: FolderRecord[]): Promise<void> {
@@ -2735,7 +2751,7 @@ export default {
     if (!authenticated) {
       return json({ error: 'authentication_required' }, { status: 401 });
     }
-    httpSqlAudit.request(url,request.method,request.headers.has('range'));
+    httpSqlAudit.request(url,request.method,request.headers.has('range'),Date.now(),request.headers.get('x-hn-offline-sync')==='1');
 
     if(url.pathname==='/api/catalog/events'&&request.method==='GET'){
       if(request.headers.get('origin')!==url.origin||request.headers.get('upgrade')?.toLowerCase()!=='websocket'){
@@ -3948,7 +3964,7 @@ export default {
       // become an unexplained 500 in Android Media3. Return a safe 503 while
       // retaining the verified offline library and existing source records.
       let media: MediaRecord | null;
-      let account: StoredGoogleAccount | null;
+      let account: {refreshToken:string} | null;
       try {
         if(mediaKey.startsWith('drime:')){
           const resolved=await store.getDrimeReadableMedia(mediaKey);
@@ -3961,7 +3977,7 @@ export default {
         if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
           return await admitDrimeDelivery(env,'media',()=>deliverDrimeMedia(env.DRIME_STORAGE, media!, request.headers.get('range'), url.searchParams.get('download') === '1'));
         }
-        account = await store.getStoredGoogleAccount(media.accountId);
+        account = await store.getGoogleDeliveryAccount(media.accountId);
         if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
       } catch (error) {
         console.error('Media source Durable Object lookup failed', error);
@@ -4063,7 +4079,7 @@ export default {
       if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
         return await deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task));
       }
-      const account = await store.getStoredGoogleAccount(media.accountId);
+      const account = await store.getGoogleDeliveryAccount(media.accountId);
       if (!account) return json({ error: 'storage_account_not_found' }, { status: 404 });
 
       try {
@@ -4163,7 +4179,7 @@ export default {
       if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
         return json({ error: 'drime_thumbnail_identity_unverified' }, { status: 502, headers: { 'cache-control': 'no-store' } });
       }
-      const account = await store.getStoredGoogleAccount(media.accountId);
+      const account = await store.getGoogleDeliveryAccount(media.accountId);
       if (!account) {
         return json({ error: 'storage_account_not_found' }, { status: 404 });
       }

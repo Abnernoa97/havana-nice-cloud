@@ -55,7 +55,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-09 C1: reuse only current verified duplicate preflight catalog; retain exact comparison and legacy fallback.
 // 2026-12-09 C2-C4: verified legacy locators, OPFS absence proof, idempotent AUDIO confirmation.
 const expected={
-  "worker/sql-audit.ts": "f5bac2b3b7b72374348e0807d7ad767407269259",
+  "worker/sql-audit.ts": "ab062a88ac80c75a08c7d795b53eb5211afa5784",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePartPreparationTest.kt": "186b3f5550cc41b73f37946a84203e44916afd0a",
   "worker/catalog-revision-journal.ts": "6dcf222c6df3babcc960ab97930c5bfe45ef66a6",
@@ -196,7 +196,7 @@ const expected={
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
 // Approved authenticated Drime image URL descriptor, exact identity checks unchanged.
 // 2026-12-08: authorized D/E and G1-G3 SQL optimizations; retain exact hash enforcement.
- const approvedWorkerBlob='d93ff69955c3f1c65f15d681f7c8b75ef0a86a8b';
+ const approvedWorkerBlob='7030b298119c52fae7fc7ce14ac62852b83e70d3';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

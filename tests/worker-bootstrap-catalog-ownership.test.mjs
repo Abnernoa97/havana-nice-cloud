@@ -644,3 +644,23 @@ test('G6 certified snapshot uses its already-read folders; exceptional repair re
  const snapshot=w.slice(w.indexOf('  async readCertifiedCatalogSnapshot('),w.indexOf('  async readCatalogDelta('));
  assert.match(snapshot,/await this.listMedia\('catalog-media-list', folders\)/);
 });
+
+test('G8 delivery-only account cache reuses token only within the same untracked-mutation generation',async()=>{
+ const w=read('worker/index.ts');
+ const start=w.indexOf('  private readonly googleDeliveryAccounts');
+ const end=w.indexOf('  // Folder deletions',start);
+ const js=stripTypeScriptTypes('class Store {\n'+w.slice(start,end)+'\n}',{mode:'strip'});
+ const Store=new Function(js+';return Store')();
+ const store=new Store();
+ store.catalogRevisionJournal=new CatalogRevisionJournal();
+ let reads=0,token='old';
+ store.getStoredGoogleAccount=async()=>{reads++;return {refreshToken:token};};
+ assert.deepEqual(await store.getGoogleDeliveryAccount('a'),{refreshToken:'old'});
+ assert.deepEqual(await store.getGoogleDeliveryAccount('a'),{refreshToken:'old'});
+ assert.equal(reads,1);
+ const endMutation=store.catalogRevisionJournal.beginUntrackedMutation();token='new';
+ assert.deepEqual(await store.getGoogleDeliveryAccount('a'),{refreshToken:'new'});
+ endMutation();
+ assert.deepEqual(await store.getGoogleDeliveryAccount('a'),{refreshToken:'new'});
+ assert.equal(reads,3);
+});

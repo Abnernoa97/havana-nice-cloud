@@ -23,6 +23,7 @@ export function auditRoute(path:string,method:string):{scope:AuditScope;operatio
  const m=path.match(/^\/api\/media\/([^/]+)\/(thumbnail|preview|display|content)$/);
  if(m)return {scope:/^drime(?::|%3a)/i.test(m[1])?'drime':'drive',operation:'media-'+m[2]};
  if(path==='/api/bootstrap')return {scope:'shared',operation:'bootstrap'};
+ if(path==='/api/catalog/item')return {scope:'shared',operation:'catalog-item'};
  if(path==='/api/media/duplicates')return {scope:'shared',operation:method==='POST'?'duplicates-upload':'duplicates-analysis'};
  if(path==='/api/media')return {scope:'shared',operation:'media-list'};
  if(path==='/api/catalog/events')return {scope:'shared',operation:'catalog-events'};
@@ -68,9 +69,18 @@ export class SqlAudit {
  scan(scope:AuditScope,operation:string,entries:ReadonlyMap<string,unknown>,bounded=false,media=false){
   try{this.emit('hn-sql-audit-scan',{scope,operation,records:entries.size,bounded,...(media?mediaScanComposition(entries.values()):{})});}catch{/* never affect storage */}
  }
- request(url:URL,method:string,range:boolean,now=Date.now()){
+ request(url:URL,method:string,range:boolean,now=Date.now(),offline=false){
   try{
    const route=auditRoute(url.pathname,method);if(!route)return;
+   if(route.operation==='catalog-item'){
+    const kind=url.searchParams.get('kind');
+    if(kind==='audio')route.scope='audio';
+    else if(kind==='photo'||kind==='video')route.scope=mediaAuditScope(url.searchParams.get('key')||'');
+   }
+   if(route.operation.startsWith('media-')&&['thumbnail','preview','display','content'].some(kind=>route.operation==='media-'+kind)){
+    if(offline)route.operation+='-offline';
+    if(route.scope==='drime'&&url.searchParams.has('drimeId'))route.operation+='-direct';
+   }
    // Same resource within 10 seconds, within this isolate only. Range
    // requests and POST bodies are NOT labelled duplicate requests.
    let repeat=0;

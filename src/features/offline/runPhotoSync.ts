@@ -5,6 +5,8 @@ import { canAutoSyncOnWifi, offlineSettings, readOfflineCopyInventory,
   offlineProgressFromInventory, pruneOfflineFiles, runOfflinePhotoSync } from './engine';
 import { canSkipPreparedAutoPhotoSync } from './guard';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
+import { mediaSourceUrl } from '../../services/original-media-url';
+import { drimeCachedSnapshotHint } from '../../../integrations/drime/edge-thumbnail';
 
 /** One Offline photo preparation coordinator. The existing offline engine
  * remains the only writer/pruner; no second cache, database or Drive sync.
@@ -127,7 +129,15 @@ export async function runPhotoSync(
         } catch { verifiedPreflight = undefined; }
         if (controller.signal.aborted) return;
       }
-      const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal, verifiedPreflight);
+      const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal, verifiedPreflight,
+        (item,kind,canonical) => {
+          const media=item as MediaRecord;
+          if (media.storageProvider!=='drime') return {url:canonical};
+          const hint=drimeCachedSnapshotHint(media);
+          const direct=mediaSourceUrl(media,kind);
+          return hint && direct.includes('?drimeId=')
+            ? {url:direct, hint} : {url:canonical};
+        });
       const isCurrentSyncCatalog = () =>
         !controller.signal.aborted && privateDataReadVersionRef.current === syncCatalogVersion;
       // Only a fully downloaded and still-current catalog may complete the
