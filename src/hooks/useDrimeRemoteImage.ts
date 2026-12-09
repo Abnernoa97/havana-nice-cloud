@@ -267,7 +267,12 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
   const memoryKey=memoryProof?.key||'';
   const memorySize=memoryProof?.size||0;
   const snapshotHint=snapshotItem&&(networkOnly||!!src&&isDirectSource(src))?drimeCachedSnapshotHint(snapshotItem,!!src&&/\/display(?:\?|$)/.test(src)):'';
-  const identity=enabled&&src?JSON.stringify([src,proof,memoryKey,networkOnly,snapshotHint]):'';
+  // Connected images use the browser's native image loader, as Drive does.
+  // The authenticated endpoint still validates the original and sidecar.
+  // Legacy locators keep their existing behavior; do not alter offline sync.
+  const direct=!!src&&isDirectSource(src)&&navigator.onLine!==false;
+  const directUrl=enabled&&src&&direct?(snapshotHint?src+'&drimeImage='+encodeURIComponent(snapshotHint):src):null;
+  const identity=enabled&&src&&!direct?JSON.stringify([src,proof,memoryKey,networkOnly,snapshotHint]):'';
   useEffect(()=>{
     if(!identity||!src)return;
     const controller=new AbortController();
@@ -287,5 +292,6 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
     jobRef.current=job;queue.push(job);schedule();
     return ()=>{controller.abort();if(jobRef.current===job)jobRef.current=null;if(objectUrl)URL.revokeObjectURL(objectUrl);schedule();};
   },[identity,src,maxBytes,memoryKey,memorySize,networkOnly,snapshotHint]);
+  if(direct)return {url:directUrl,status:directUrl?'ready':'idle'};
   return identity&&result.identity===identity?result:{url:null,status:identity?'loading':'idle'};
 }
