@@ -8,6 +8,8 @@ export class CatalogReadCoalescer<T> {
   // in-flight coalescing. One bounded entry, never an error or pending result.
   private verified: { revision: string; value: T; at: number } | null = null;
 
+  constructor(private readonly maxSerializedUnits = 2_000_000) {}
+
   getVerified(revision: string, now = Date.now()): T | null {
     const hit = this.verified;
     if (!hit || hit.revision !== revision || now < hit.at || now - hit.at >= 30_000) {
@@ -22,7 +24,7 @@ export class CatalogReadCoalescer<T> {
     try {
       // Bound memory before retaining another reference. Oversized catalogs
       // keep the existing coalescing behavior, not a partial snapshot.
-      if (JSON.stringify(value).length > 2_000_000) return;
+      if (JSON.stringify(value).length > this.maxSerializedUnits) return;
       this.verified = { revision, value, at: now };
     } catch { /* serialization failure does not affect the original response */ }
   }

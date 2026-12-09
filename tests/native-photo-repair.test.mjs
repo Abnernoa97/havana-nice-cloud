@@ -33,10 +33,12 @@ test('native photo repair uses one durable queue, non-destructive upgrade, and b
 });
 test('download revalidates authorized catalog and revision before a bounded native commit',()=>{
  const worker=read(root+'photos/NativePhotoRepairWorker.kt');
- assert.match(worker,/AppConfig\.BASE_URL\+"\/api\/bootstrap"/);
- assert.match(worker,/header\("If-None-Match",catalog\.etag\)/);
- assert.match(worker,/job\.identity !in initial\.identities/);
- assert.match(worker,/if \(!unchanged\(initial\)\) return@withContext Result\.retry/);
+ assert.match(worker,/addPathSegments\("api\/catalog\/item"\)/);
+ assert.doesNotMatch(worker,/\/api\/bootstrap/);
+ assert.equal((worker.match(/if \(!matchesPhoto\(job\.identity,session\)\) throw Stale/g)||[]).length,2);
+ assert.match(worker,/cookie\(\) != session/);
+ assert.match(worker,/item\.optString\("accountId"\) == id\.accountId && revision == id\.revision/);
+ assert.match(worker,/if \(response\.code != 200\) throw IOException\("catalog_item_unavailable"\)/);
  assert.match(worker,/addPathSegment\(id\.mediaKey\)\.addPathSegment\(id\.kind\)/);
  assert.match(worker,/LEGACY-ORIGINAL/);
  assert.match(worker,/out\.size\(\)\.toLong\(\)\+read > job\.bytes/);
@@ -211,7 +213,8 @@ test('selected originals are authenticated using the shared Wi-Fi transport and 
  assert.match(network,/require\(NativeUrlPolicy\.isCloudOrigin\(url\)\)/);
  assert.match(auth,/"\/api\/audio" else "\/api\/bootstrap"/);
  assert.match(auth,/catalog\[key\] = NativeOriginalSelection\.parse\(kind,item\)/);
- assert.match(auth,/catalog\(media\.kind,binding\)\[media\.mediaKey\] == media\.storageId\(\)/);
+ assert.match(auth,/addPathSegments\("api\/catalog\/item"\)/);
+ assert.match(auth,/NativeOriginalSelection\.parse\(media\.kind,row\)\?\.storageId\(\) == media\.storageId\(\)/);
  assert.match(auth,/if \(catalog\.containsKey\(key\)\) throw IOException\("catalog_duplicate_key"\)/);
  assert.match(auth,/currentSession\(binding\) != cookie/);
  assert.match(worker,/if \(!primaryValidated && !authorization\.matchesCatalog\(media,binding\)\) throw Changed/);

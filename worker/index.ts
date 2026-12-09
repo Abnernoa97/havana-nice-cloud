@@ -224,7 +224,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly bootstrapMediaReads = new CatalogReadCoalescer<MediaRecord[]>();
   private readonly duplicateUploadReads = new CatalogReadCoalescer<MediaRecord[]>();
   private readonly trashReads = new CatalogReadCoalescer<MediaRecord[]>();
-  private readonly certifiedSnapshotReads = new CatalogReadCoalescer<{ accounts: PublicGoogleAccount[]; folders: FolderRecord[]; items: MediaRecord[] } | null>();
+  private readonly certifiedSnapshotReads = new CatalogReadCoalescer<{ accounts: PublicGoogleAccount[]; folders: FolderRecord[]; items: MediaRecord[] } | null>(8_000_000);
 
   // Share only overlapping requests for exactly the same catalog revision.
   // The HTTP owner still checks the authoritative revision after all reads.
@@ -2803,6 +2803,38 @@ export default {
       });
     }
 
+    // Private point lookup for native offline authorization. Absence is
+    // distinct from storage failure; never authorize a stale or trashed row.
+    // Only metadata required by the existing Android identity parser leaves
+    // the store. No full catalog, provider call, repair or write.
+    if (url.pathname === '/api/catalog/item' && request.method === 'GET') {
+      const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
+      const key = url.searchParams.get('key');
+      const kind = url.searchParams.get('kind');
+      if (!key || key.length > 512 || /[\u0000-\u001f\u007f]/u.test(key) ||
+          url.searchParams.getAll('key').length !== 1 || url.searchParams.getAll('kind').length !== 1 ||
+          (kind !== 'photo' && kind !== 'video' && kind !== 'audio')) {
+        return json({ error: 'invalid_catalog_item' }, { status: 400, headers });
+      }
+      try {
+        const store = googleStore(env);
+        const row = kind === 'audio' ? await store.getAudio(key) : await store.getMedia(key);
+        if (!row || row.key !== key || row.trashedAt ||
+            (kind !== 'audio' && !row.mimeType.startsWith(kind === 'photo' ? 'image/' : 'video/')) ||
+            ('driveTrashed' in row && row.driveTrashed)) return json({ item: null }, { headers });
+        return json({ item: {
+          key: row.key, accountId: row.accountId, remoteId: row.remoteId,
+          name: row.name, size: row.size, mimeType: row.mimeType, uploadedAt: row.uploadedAt,
+          driveModifiedAt: 'driveModifiedAt' in row ? row.driveModifiedAt : null,
+          sha256Checksum: 'sha256Checksum' in row ? row.sha256Checksum : null,
+          trashedAt: null, driveTrashed: false,
+        } }, { headers });
+      } catch (error) {
+        return json({ error: 'catalog_item_unavailable', reason: classifyBootstrapStorageFailure(error) },
+          { status: 503, headers });
+      }
+    }
+
     if (url.pathname === '/api/bootstrap' && request.method === 'GET') {
       const store = googleStore(env);
       let etag = '';
@@ -2861,11 +2893,21 @@ export default {
               'x-hn-catalog-snapshot-proof': snapshot.snapshotProof },
           });
         }
-        accounts = await store.listBootstrapAccounts(revision);
-        stage = 'folders';
-        folders = await store.listBootstrapFolders(revision);
-        stage = 'media';
-        items = await store.listBootstrapMedia(revision);
+        // Legacy Android full-catalog callers may share the same attested
+        // snapshot as the PWA, without changing their HTTP contract.
+        const legacySnapshot = await store.readCertifiedCatalogSnapshot();
+        if (legacySnapshot && legacySnapshot.revision === revision) {
+          ({ accounts, folders, items } = legacySnapshot);
+        } else {
+          if (await store.getCatalogRevision() !== revision) {
+            return json({error: 'bootstrap_catalog_changed_during_read'}, {status: 503});
+          }
+          accounts = await store.listBootstrapAccounts(revision);
+          stage = 'folders';
+          folders = await store.listBootstrapFolders(revision);
+          stage = 'media';
+          items = await store.listBootstrapMedia(revision);
+        }
         // Catalog reads occur across several awaited storage operations.
         // Do not label a mixed-revision result as a complete verified snapshot.
         if (await store.getCatalogRevision() !== revision) {

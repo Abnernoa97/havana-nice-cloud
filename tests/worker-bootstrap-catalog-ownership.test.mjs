@@ -183,7 +183,7 @@ test('coalescing preserves 304 fast path and final revision attestation',()=>{
  for(const [field,method,original] of [['Account','Accounts','listGoogleAccounts'],['Folder','Folders','listFolders'],['Media','Media','listMedia']]){
    assert.ok(w.includes('return this.bootstrap'+field+'Reads.run(revision, () => this.'+original+'());'));
    assert.ok(flow.indexOf('status: 304')<flow.indexOf('store.listBootstrap'+method+'(revision)'));
-   assert.ok(flow.indexOf('store.listBootstrap'+method+'(revision)')<flow.indexOf('if (await store.getCatalogRevision() !== revision)'));
+   assert.ok(flow.indexOf('store.listBootstrap'+method+'(revision)')<flow.lastIndexOf('if (await store.getCatalogRevision() !== revision)'));
  }
  assert.match(flow,/bootstrap_catalog_changed_during_read/);
  assert.doesNotMatch(coalescerSource,/\.storage\.|fetch\(|localStorage|indexedDB/);
@@ -409,7 +409,8 @@ test('incremental HTTP negotiation is private, double opt-in and preserves legac
  assert.match(flow,/\}, accounts, folders, items, etag\)/);
  assert.doesNotMatch(flow.slice(gate,legacy),/\.put\(|\.delete\(|fetch\(|console\./);
  assert.equal((w.match(/store\.readCatalogDelta\(/g)||[]).length,1);
- assert.equal((w.match(/store\.readCertifiedCatalogSnapshot\(/g)||[]).length,1);
+ assert.equal((w.match(/store\.readCertifiedCatalogSnapshot\(/g)||[]).length,2);
+ assert.ok(flow.includes('legacySnapshot.revision === revision'));
  const config=read('wrangler.jsonc');
  const vars=JSON.parse(config).vars;
  assert.deepEqual(vars,{CATALOG_DELTA_ENABLED:'1'},'only the explicitly approved incremental rollout flag may be added');
@@ -587,4 +588,27 @@ test('unchanged quota after trash deletion and identical duplicate metadata do n
  assert.equal(googleQuotaChanged(current,{quotaLimit:100,quotaUsage:50}),false);
  assert.equal(mergeGoogleQuotaObservation({...current,quotaUsage:60},current,{quotaLimit:100,quotaUsage:40}),null);
  assert.equal(mergeGoogleQuotaObservation({...current,lastSyncAt:'latest'},current,{quotaLimit:100,quotaUsage:40}).lastSyncAt,'latest');
+});
+
+test('G3 large certified catalogs retain a bounded entry; default cap and invalidation remain',()=>{
+ const large=new CatalogReadCoalescer(8_000_000);
+ const value={items:['x'.repeat(3_000_000)]};
+ large.rememberVerified('g0:r1',value,1000);
+ assert.strictEqual(large.getVerified('g0:r1',1001),value);
+ assert.equal(large.getVerified('g0:r2',1002),null);
+ large.rememberVerified('g0:r2',{items:['x'.repeat(8_000_001)]},1003);
+ assert.equal(large.getVerified('g0:r2',1004),null);
+});
+test('G1/G2 private catalog point lookup is read-only and excludes trash',()=>{
+ const w=read('worker/index.ts');
+ const start=w.indexOf("if (url.pathname === '/api/catalog/item'");
+ const end=w.indexOf("if (url.pathname === '/api/bootstrap'",start);
+ assert.ok(start>w.indexOf('if (!authenticated) {')&&end>start);
+ const route=w.slice(start,end);
+ assert.match(route,/kind === 'audio' \? await store\.getAudio\(key\) : await store\.getMedia\(key\)/);
+ assert.match(route,/row\.key !== key \|\| row\.trashedAt/);
+ assert.match(route,/'driveTrashed' in row && row\.driveTrashed/);
+ assert.match(route,/status: 503/);
+ assert.match(route,/private, no-store/);
+ assert.doesNotMatch(route,/\.list|\.put\(|\.delete\(|fetch\(/);
 });

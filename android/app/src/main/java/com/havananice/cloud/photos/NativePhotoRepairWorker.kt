@@ -33,54 +33,41 @@ class NativePhotoRepairWorker(context: Context, params: WorkerParameters) : Coro
     private fun cookie(): String = network.cookie() ?: throw Unauthorized()
     private fun request(url: String, cookie: String) = network.request(url,cookie)
 
-    /** Reuse the authenticated ETag catalog, not client claims or Drive links. */
-    private data class Catalog(val etag: String, val identities: Set<NativePhotoIdentity>)
-
-    private fun catalog(cookie: String): Catalog {
-        wifiClient().newCall(request(AppConfig.BASE_URL + "/api/bootstrap",cookie).build()).execute().use { response ->
+    /** A fresh point lookup before and after the byte transfer. Changes to
+     * unrelated photos cannot force a complete catalog scan or a retry.
+     * A transport error is never interpreted as an absent photo. */
+    private fun matchesPhoto(id: NativePhotoIdentity, session: String): Boolean {
+        if (!onWifi() || isStopped || cookie() != session) throw IOException("photo_session_changed")
+        val url = AppConfig.BASE_URL.toHttpUrl().newBuilder()
+            .addPathSegments("api/catalog/item").addQueryParameter("kind","photo")
+            .addQueryParameter("key",id.mediaKey).build()
+        wifiClient().newCall(request(url.toString(),session).build()).execute().use { response ->
             if (response.code in listOf(401,403)) throw Unauthorized()
-            if (!response.isSuccessful) throw IOException("catalog_unavailable")
-            val etag = response.header("ETag")?.takeIf { it.startsWith("\"hn-catalog-") } ?: throw IOException("catalog_etag_missing")
-            val body = response.body ?: throw IOException("catalog_missing")
-            // Bound catalog memory without accepting an incomplete snapshot.
+            if (response.code != 200) throw IOException("catalog_item_unavailable")
+            val body = response.body ?: throw IOException("catalog_item_missing")
             val data = body.byteStream().use { input ->
                 val out = ByteArrayOutputStream()
-                val buffer = ByteArray(64 * 1024)
+                val buffer = ByteArray(4096)
                 while (true) {
+                    if (isStopped || !onWifi()) throw IOException("network_changed")
                     val read = input.read(buffer)
                     if (read < 0) break
-                    if (out.size() + read > 16 * 1024 * 1024) throw IOException("catalog_too_large")
+                    if (read == 0 || out.size() + read > 32768) throw IOException("catalog_item_invalid")
                     out.write(buffer,0,read)
                 }
-                out.toString("UTF-8")
+                JSONObject(out.toString("UTF-8"))
             }
-            val items = JSONObject(data).getJSONArray("items")
-            val identities = buildSet {
-                for (i in 0 until items.length()) {
-                    val item = items.optJSONObject(i) ?: continue
-                    if (!item.optString("mimeType").startsWith("image/") ||
-                        (!item.isNull("trashedAt") && item.optString("trashedAt").isNotBlank())) continue
-                    val revision = item.optString("driveModifiedAt").takeUnless { it.isBlank() || it == "null" }
-                        ?: item.optString("uploadedAt").takeUnless { it.isBlank() || it == "null" } ?: "1"
-                    for (kind in listOf("thumbnail","preview")) {
-                        val identity = NativePhotoIdentity(item.optString("accountId"),item.optString("key"),revision,kind)
-                        if (identity.valid()) add(identity)
-                    }
-                }
-            }
-            return Catalog(etag,identities)
-        }
-    }
-
-    private fun unchanged(catalog: Catalog): Boolean {
-        if (!onWifi() || isStopped) return false
-        // Retrieve current cookie, not the one captured before the download.
-        wifiClient().newCall(request(AppConfig.BASE_URL+"/api/bootstrap",cookie())
-            .header("If-None-Match",catalog.etag).build()).execute().use { response ->
-            if (response.code in listOf(401,403)) throw Unauthorized()
-            if (response.code == 304) return true
-            if (response.code == 200) return false
-            throw IOException("catalog_recheck_unavailable")
+            if (isStopped || !onWifi() || cookie() != session) throw IOException("photo_session_changed")
+            if (!data.has("item")) throw IOException("catalog_item_invalid")
+            if (data.isNull("item")) return false
+            val item = data.optJSONObject("item") ?: throw IOException("catalog_item_invalid")
+            if (item.optString("key") != id.mediaKey) throw IOException("catalog_item_invalid")
+            val revision = item.optString("driveModifiedAt").takeUnless { it.isBlank() || it == "null" }
+                ?: item.optString("uploadedAt").takeUnless { it.isBlank() || it == "null" } ?: "1"
+            return item.optString("mimeType").startsWith("image/") &&
+                (item.isNull("trashedAt") || item.optString("trashedAt").isBlank()) &&
+                !item.optBoolean("driveTrashed") &&
+                item.optString("accountId") == id.accountId && revision == id.revision
         }
     }
 
@@ -122,18 +109,18 @@ class NativePhotoRepairWorker(context: Context, params: WorkerParameters) : Coro
         if (runAttemptCount >= 5) return@withContext Result.failure()
         if (!onWifi()) return@withContext Result.retry()
         try {
-            val initial = catalog(cookie())
+            val session = cookie()
             for (job in store.pendingRepairs()) {
                 if (isStopped || !onWifi()) return@withContext Result.retry()
                 if (!store.hasRepair(job)) continue
-                if (job.identity !in initial.identities) { store.discardRepair(job); continue }
-                if (!store.needsRepair(job.identity, job.bytes) || !store.canFit(job.bytes, job)) {
+                 if (!store.needsRepair(job.identity, job.bytes) || !store.canFit(job.bytes, job)) {
                     store.discardRepair(job); continue
                 }
                 try {
-                    val (mime,data) = fetchPhoto(job,cookie())
+                    if (!matchesPhoto(job.identity,session)) throw Stale()
+                    val (mime,data) = fetchPhoto(job,session)
                     if (!store.hasRepair(job)) continue
-                    if (!unchanged(initial)) return@withContext Result.retry()
+                    if (!matchesPhoto(job.identity,session)) throw Stale()
                     if (isStopped || !onWifi()) return@withContext Result.retry()
                     if (!store.completeRepair(job,mime,data)) store.retryRepair(job)
                 } catch (e: Unauthorized) { throw e }

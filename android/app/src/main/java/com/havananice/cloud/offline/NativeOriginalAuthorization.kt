@@ -2,6 +2,7 @@ package com.havananice.cloud
 
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
 
 internal class NativeOriginalUnauthorized : IOException()
@@ -19,8 +20,41 @@ internal class NativeOriginalAuthorization(
         return cookie
     }
 
-    fun matchesCatalog(media: NativeOriginalMedia, binding: String): Boolean =
-        catalog(media.kind,binding)[media.mediaKey] == media.storageId()
+    fun matchesCatalog(media: NativeOriginalMedia, binding: String): Boolean {
+        val cookie = currentSession(binding)
+        val kind = when (media.kind) {
+            NativeOfflineFiles.Kind.VIDEO -> "video"
+            NativeOfflineFiles.Kind.AUDIO -> "audio"
+            else -> return false
+        }
+        val url = AppConfig.BASE_URL.toHttpUrl().newBuilder()
+            .addPathSegments("api/catalog/item").addQueryParameter("kind",kind)
+            .addQueryParameter("key",media.mediaKey).build()
+        network.client(40,wifiOnly).newCall(network.request(url.toString(),cookie).build())
+            .execute().use { response ->
+                if (response.code in listOf(401,403)) throw NativeOriginalUnauthorized()
+                if (response.code != 200) throw IOException("catalog_item_unavailable")
+                val body = response.body ?: throw IOException("catalog_item_missing")
+                val data = body.byteStream().use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buffer = ByteArray(4096)
+                    while (true) {
+                        if (!shouldContinue()) throw IOException("network_changed")
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (read == 0 || out.size() + read > 32768) throw IOException("catalog_item_invalid")
+                        out.write(buffer,0,read)
+                    }
+                    JSONObject(out.toString("UTF-8"))
+                }
+                if (!shouldContinue() || currentSession(binding) != cookie) throw IOException("catalog_session_changed")
+                if (!data.has("item")) throw IOException("catalog_item_invalid")
+                if (data.isNull("item")) return false
+                val row = data.optJSONObject("item") ?: throw IOException("catalog_item_invalid")
+                if (row.optString("key") != media.mediaKey) throw IOException("catalog_item_invalid")
+                return NativeOriginalSelection.parse(media.kind,row)?.storageId() == media.storageId()
+            }
+    }
 
     /** Only a complete, fresh catalog is evidence of absence. A malformed
      * item or duplicate key makes the snapshot inconclusive, never empty. */

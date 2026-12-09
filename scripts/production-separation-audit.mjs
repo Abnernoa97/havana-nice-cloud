@@ -61,7 +61,7 @@ const expected={
   "worker/catalog-revision-journal.ts": "6dcf222c6df3babcc960ab97930c5bfe45ef66a6",
   "android/app/src/test/java/com/havananice/cloud/NativeGoogleQuotaBatchTest.kt": "88db1088f975271bb8979db3537a7492222f1b16",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleQuotaBatch.kt": "d8c5d9ff1c76571f2b357ff16ba4a90cf96be8df",
-  "worker/catalog-read-coalescer.ts": "cc30815047328386c641cca5e11c1a94a0d975dc",
+  "worker/catalog-read-coalescer.ts": "180e2ebbfd7b2a74f54be7f6f674490bb2cc6798",
   "worker/legacy-media-lookup.ts": "e65c7e94539a193cc55bcbdd06f51d8d28561050",
   "android/app/src/main/java/com/havananice/cloud/app/NativeDocumentPickers.kt": "e64aea65eab15bfd2c841eb3bf1b29faa652c265",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRecordValues.kt": "972182572615dbf4fc4f66517bd606708d9d9d37",
@@ -95,7 +95,7 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeCompressedVideoTest.kt": "f9ca5a3747cd70bb634cb21933492163cd8343a2",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeCompressedVideo.kt": "620c506e300782c604b9440b601f25050f058ed9",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalMaintenanceWorker.kt": "ee064ddf9cc25d7bc88485efec7b937dc7c2695b",
-  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalAuthorization.kt": "2ec6f9452e57138898ed4be0bc3f11d627706566",
+  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalAuthorization.kt": "4a08491cb4d0909507361c310ce1420710984c3c",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalPlayback.kt": "1bbefbdc6ee9df0047d6a186a149ecdde42ab73e",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOfflineNetwork.kt": "30537cb41b23b33c204b3aa26ad2f735142c3a8f",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalDownloadWorker.kt": "37bac0964bfa9b7660bab3623b508d194046a49d",
@@ -106,7 +106,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalMedia.kt": "c4edaf3cf03a923b14f727aa0f6a97ccd9f45c74",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalMediaTest.kt": "a8e1749660723928656c1ab113d54a72e2c380a3",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOfflineFiles.kt": "52528b995f0e909cb623359d0e2529d02a5cbc87",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRepairWorker.kt": "91d5c8acd848a0cb55a997fc047a971a477f434b",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRepairWorker.kt": "b1944fb17f0a41386ec0f4d5d3c49112b291d6ca",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "8af5b20b2c2f016ebe8248edfbbe593757137d1a",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "fa7dd5cbff19065e54bfbf5da3170a98bca7eb0f",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "2868b09c94ef6d3a5bfab7d8ccc5632196442e34",
@@ -195,8 +195,8 @@ const expected={
 // 2026-12-08: authorized isolated Drime derivative admission and scoped catalog response consolidation.
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
 // Approved authenticated Drime image URL descriptor, exact identity checks unchanged.
-// 2026-12-08: authorized D/E SQL optimizations; retain exact hash enforcement.
- const approvedWorkerBlob='ae82d42f0bcc31db99d4535544720619ed39b793';
+// 2026-12-08: authorized D/E and G1-G3 SQL optimizations; retain exact hash enforcement.
+ const approvedWorkerBlob='292071638165c121fbdc5b6f9dd4d66261d3d865';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
