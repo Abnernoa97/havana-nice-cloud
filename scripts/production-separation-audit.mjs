@@ -53,6 +53,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-09 B: bounded verified snapshot reuse and unchanged-revision proof renewal.
 // 2026-12-09 B3: no-op duplicate metadata and unchanged post-trash quota observations.
 // 2026-12-09 C1: reuse only current verified duplicate preflight catalog; retain exact comparison and legacy fallback.
+// 2026-12-09 C2-C4: verified legacy locators, OPFS absence proof, idempotent AUDIO confirmation.
 const expected={
   "worker/sql-audit.ts": "f5bac2b3b7b72374348e0807d7ad767407269259",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
@@ -61,7 +62,7 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeGoogleQuotaBatchTest.kt": "88db1088f975271bb8979db3537a7492222f1b16",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleQuotaBatch.kt": "d8c5d9ff1c76571f2b357ff16ba4a90cf96be8df",
   "worker/catalog-read-coalescer.ts": "cc30815047328386c641cca5e11c1a94a0d975dc",
-  "worker/legacy-media-lookup.ts": "9dba07a0493065f08106bec0dcebae806bd11c2f",
+  "worker/legacy-media-lookup.ts": "e65c7e94539a193cc55bcbdd06f51d8d28561050",
   "android/app/src/main/java/com/havananice/cloud/app/NativeDocumentPickers.kt": "e64aea65eab15bfd2c841eb3bf1b29faa652c265",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRecordValues.kt": "972182572615dbf4fc4f66517bd606708d9d9d37",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueries.kt": "631e252fd6ba4df5cec1e4ce89289b42fe75622f",
@@ -194,7 +195,7 @@ const expected={
 // 2026-12-08: authorized isolated Drime derivative admission and scoped catalog response consolidation.
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
 // Approved authenticated Drime image URL descriptor, exact identity checks unchanged.
- const approvedWorkerBlob='e0bb994b57cb986f5b9f7ddfda1755662c649512';
+ const approvedWorkerBlob='0f3dc6558674232976f46f8ab1c8e1e8758a08c7';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

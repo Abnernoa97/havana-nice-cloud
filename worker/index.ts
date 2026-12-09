@@ -210,6 +210,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async noteDrimeReadCooldown(seconds: number): Promise<void> { this.drimeReadAdmission.cooldown(seconds); }
   private readonly driveRunCache = new DriveRunSnapshotCache<FolderRecord, MediaRecord>();
   private readonly legacyMediaAbsence = new LegacyMediaAbsenceCache();
+  private readonly opfsSessionAbsence = new LegacyMediaAbsenceCache();
   private readonly catalogRevisionJournal = new CatalogRevisionJournal();
   private readonly drimeReadCatalog = new DrimeReadCatalogMemory();
   private googleIndexBackfill: {
@@ -763,6 +764,25 @@ export class GoogleAccountStore extends DurableObject<Env> {
     // A stale index always uses the original compatibility path.
     if (!indexedMediaKey && this.legacyMediaAbsence.definitelyAbsent(accountId, remoteId)) return null;
 
+    // A previous complete scan already knows the first historical key,
+    // including trash. Re-read the real row and pointer atomically; never
+    // return cached media, and fall back on any conflict or mutation.
+    if(!indexedMediaKey){
+      const knownGeneration=this.legacyMediaAbsence.generation;
+      const knownKey=this.legacyMediaAbsence.firstKnownKey(accountId,remoteId);
+      if(knownKey){
+        const recovered=await this.ctx.storage.transaction(async tx=>{
+          if(!this.legacyMediaAbsence.isQuiescentGeneration(knownGeneration)||await tx.get(indexKey)!==undefined)return null;
+          const row=await tx.get<MediaRecord>(MEDIA_PREFIX+knownKey);
+          if(!row||row.key!==knownKey||row.accountId!==accountId||row.remoteId!==remoteId||!validMediaProviderIdentity(row)||
+             !this.legacyMediaAbsence.isQuiescentGeneration(knownGeneration))return null;
+          await tx.put(indexKey,row.key);
+          return row;
+        });
+        if(recovered){this.auditPoint('drive','legacy-known-key','writeKeys');return recovered;}
+      }
+    }
+
     // Compatibility path for records created before the remote-id index existed.
     // The original scan order, first match and index backfill are preserved.
     const generation = this.legacyMediaAbsence.generation;
@@ -1098,6 +1118,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const saved = await tx.get<UploadSessionRecord>(storageKey);
       if (!saved || saved.category !== 'audio' || saved.nativeAudio !== true ||
           (saved.remoteId && saved.remoteId !== remoteId)) return false;
+      if(saved.remoteId===remoteId)return true;
       await tx.put(storageKey, { ...saved, remoteId });
       return true;
     });
@@ -2046,9 +2067,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if (record.opfsSourceKey) {
       // A secondary upload's source identity survives a lost browser reply.
       // This OPFS pointer is stored only in the separate secondary DO instance.
-      await this.ctx.storage.put(
-        projectSecondaryUploadWrites(record, UPLOAD_PREFIX, record.opfsSourceKey),
-      );
+      const end=this.opfsSessionAbsence.beginUnindexedWrite();
+      try {
+        await this.ctx.storage.put(
+          projectSecondaryUploadWrites(record, UPLOAD_PREFIX, record.opfsSourceKey),
+        );
+      } finally {end();}
     } else {
       await this.ctx.storage.put(uploadSessionStorageKey(record.key, UPLOAD_PREFIX), record);
     }
@@ -2097,9 +2121,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const upload = await this.getUploadSession(uploadKey);
       if (matchesOpfsIndexedSession(upload, sourceKey)) return upload;
     }
+    // A proven absence in the separate secondary instance skips repeated
+    // full recovery scans. Existing or stale pointers retain legacy recovery.
+    if(!uploadKey&&this.opfsSessionAbsence.definitelyAbsent('opfs',sourceKey))return null;
+    const generation=this.opfsSessionAbsence.generation;
     // Recovery for sessions created before the active-index migration.
     // Read-only scan of THIS secondary DO's upload records, not primary Drive.
     const sessions = await this.ctx.storage.list<UploadSessionRecord>({ prefix: UPLOAD_PREFIX });
+    this.opfsSessionAbsence.rememberCompleteScan(generation,Array.from(sessions.values()).filter(row=>typeof row.opfsSourceKey==='string'&&row.opfsSourceKey).map(row=>({accountId:'opfs',remoteId:row.opfsSourceKey!})));
     this.auditScan('opfs','legacy-upload-session-lookup',sessions);
     const previous = projectLatestLegacyOpfsSession(sessions.values(), sourceKey);
     if (!previous) return null;
@@ -4762,9 +4791,8 @@ export default {
 
       // Derive all catalog identity from the saved session and Google, never
       // from client-provided MIME, folder, account, size or name.
-      const account = (await store.listStoredGoogleAccounts()).find(candidate =>
-        candidate.id === upload.accountId && candidate.email === upload.accountEmail);
-      if (!account) return json({ error: 'unknown_storage_account' }, { status: 400 });
+      const account = await store.getStoredGoogleAccount(upload.accountId);
+      if (!account || account.id!==upload.accountId || account.email!==upload.accountEmail) return json({ error: 'unknown_storage_account' }, { status: 400 });
 
       try {
         const accessToken = await refreshGoogleAccessToken(account.refreshToken, env);

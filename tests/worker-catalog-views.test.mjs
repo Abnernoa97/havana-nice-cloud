@@ -574,6 +574,7 @@ test('reuse already-read complete catalog for upload lookup; identical retries d
   delete:async k=>rows.delete(k),
   list:async({prefix})=>{if(prefix==='media:')scans++;return new Map([...rows].filter(([k])=>k.startsWith(prefix)));},
  }};
+ store.ctx.storage.transaction=async fn=>fn(store.ctx.storage);
  store.registerMedia=async r=>{registrations++;rows.set('media:'+r.key,r);};
  const visible=await store.listMedia();
  assert.equal(visible.some(r=>r.key==='trash'),false);
@@ -582,14 +583,27 @@ test('reuse already-read complete catalog for upload lookup; identical retries d
  assert.equal(scans,1,'no second complete scan for new identities while the proof is valid');
  assert.equal(store.legacyMediaAbsence.definitelyAbsent(trash.accountId,trash.remoteId),false,'hidden trash remains part of identity coverage');
  assert.deepEqual(await store.getMediaByRemoteId(trash.accountId,trash.remoteId),trash);
- assert.equal(scans,2,'old unindexed existing record still uses compatibility recovery');
+ assert.equal(scans,1,'known historical key is verified and recovered without a second full scan');
  assert.equal(writes,1,'legacy pointer recovered');
  assert.equal(auditScans.filter(x=>x.operation==='catalog-media-list').length,1);
  assert.equal(auditScans.find(x=>x.operation==='catalog-media-list').records,2);
- assert.equal(auditScans.filter(x=>x.operation==='legacy-remote-lookup').length,1);
- assert.equal(auditPoints.filter(x=>x.operation==='remote-index-backfill'&&x.kind==='writeKeys').length,1);
+ assert.equal(auditScans.filter(x=>x.operation==='legacy-remote-lookup').length,0);
+ assert.equal(auditPoints.filter(x=>x.operation==='legacy-known-key'&&x.kind==='writeKeys').length,1);
  assert.deepEqual(await store.registerMediaIdempotent({...old,key:'retry',uploadedAt:'later'}),old);
  assert.equal(registrations,0);
  assert.equal((await store.registerMediaIdempotent({...old,name:'corrected.jpg'})).name,'corrected.jpg');
  assert.equal(registrations,1);
+});
+
+test('historical locator hints preserve first match, expire and invalidate on mutations',()=>{
+ const c=new LegacyMediaAbsenceCache();
+ c.rememberCompleteScan(c.generation,[{accountId:'A',remoteId:'x',key:'first'},{accountId:'A',remoteId:'x',key:'second'},{accountId:'B',remoteId:'x',key:'other'}],0);
+ assert.equal(c.firstKnownKey('A','x',1),'first');
+ assert.equal(c.firstKnownKey('B','x',1),'other');
+ assert.equal(c.firstKnownKey('A','x',120000),undefined);
+ c.noteIndexedWrite('A','x');
+ assert.equal(c.firstKnownKey('A','x',2),undefined);
+ assert.equal(c.firstKnownKey('B','x',2),'other');
+ const end=c.beginUnindexedWrite();end();
+ assert.equal(c.firstKnownKey('B','x',3),undefined);
 });

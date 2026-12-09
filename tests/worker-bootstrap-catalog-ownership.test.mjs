@@ -303,7 +303,7 @@ test('certified deltas require a recorded base, reject unknown gaps and block ov
 
 test('internal delta reads only certified changed keys, rejects missing folders and strips Google tokens',()=>{
  const w=read('worker/index.ts');
- const reader=w.slice(w.indexOf('  async readCatalogDelta('),w.indexOf('  async listBootstrapAccounts('));
+ const reader=w.slice(w.indexOf('  async readCatalogDelta('),w.indexOf('  async renewCatalogProof('));
  assert.match(reader,/this.ctx.storage.transaction\(async tx =>/);
  assert.match(reader,/collectFromSnapshot\(baseRevision, revision, snapshotProof\)/);
  assert.match(reader,/tx.get<MediaRecord>\(change.media.map\(key => MEDIA_PREFIX \+ key\)\)/);

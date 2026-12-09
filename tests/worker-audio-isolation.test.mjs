@@ -197,3 +197,16 @@ test('native direct audio uses the existing AUDIO admission policy, bound sessio
   assert.match(bind,/saved\.remoteId && saved\.remoteId !== remoteId/);
   assert.match(bind,/await tx\.put\(storageKey, \{ \.\.\.saved, remoteId \}\)/);
 });
+
+test('native AUDIO confirmation replay does not rewrite identical session metadata',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const w=read('worker/index.ts');
+ const code=w.slice(w.indexOf('  async confirmNativeAudioSession('),w.indexOf('  async registerAudioIdempotent('));
+ const Store=new Function('UPLOAD_PREFIX','uploadSessionStorageKey',stripTypeScriptTypes('class Store {\n'+code+'\n}',{mode:'strip'})+';return Store;')('upload:',(key,prefix)=>prefix+key);
+ const s=new Store();let saved={category:'audio',nativeAudio:true},writes=0;
+ s.ctx={storage:{transaction:async fn=>fn({get:async()=>saved,put:async(k,v)=>{saved=v;writes++;}})}};
+ assert.equal(await s.confirmNativeAudioSession('a','r'),true);
+ assert.equal(await s.confirmNativeAudioSession('a','r'),true);
+ assert.equal(await s.confirmNativeAudioSession('a','different'),false);
+ assert.equal(writes,1);
+});

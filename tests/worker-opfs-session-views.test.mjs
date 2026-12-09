@@ -131,3 +131,29 @@ test('OPFS storage, secondary transaction and primary catalog boundaries remain 
   ]) assert.ok(route.includes(snippet),'Durable Object ownership lost: '+snippet);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 });
+
+test('OPFS recovery skips repeated absent sources, but a registered session invalidates absence',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const worker=read('worker/index.ts');
+ const code=worker.slice(worker.indexOf('  async registerUploadSession('),worker.indexOf('  /**\n   * AUDIO-only maintenance'))+'\n'+worker.slice(worker.indexOf('  async getUploadSession('),worker.indexOf('  /**\n   * Durable, per-source initialization lease.'));
+ const Store=new Function('UPLOAD_PREFIX','projectSecondaryUploadWrites','uploadSessionStorageKey','opfsActiveUploadPointerKey','matchesOpfsIndexedSession','projectLatestLegacyOpfsSession',stripTypeScriptTypes('class Store {\n'+code+'\n}',{mode:'strip'})+';return Store;')('upload:',projectSecondaryUploadWrites,uploadSessionStorageKey,opfsActiveUploadPointerKey,matchesOpfsIndexedSession,projectLatestLegacyOpfsSession);
+ const {LegacyMediaAbsenceCache}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/legacy-media-lookup.ts'),{mode:'strip'})).toString('base64'));
+ const store=new Store(),rows=new Map();let scans=0;
+ store.opfsSessionAbsence=new LegacyMediaAbsenceCache();
+ store.auditPoint=()=>{};store.auditScan=()=>{};
+ store.ctx={storage:{get:async key=>rows.get(key),list:async({prefix})=>{scans++;return new Map([...rows].filter(([k])=>k.startsWith(prefix)));},put:async(key,value)=>{if(typeof key==='string')rows.set(key,value);else for(const [k,v] of Object.entries(key))rows.set(k,v);}}};
+ const legacy={key:'legacy',opfsSourceKey:'older',createdAt:'2026-01-01'};
+ rows.set('upload:legacy',legacy);
+ assert.equal(await store.getOpfsActiveUpload('new'),null);
+ assert.equal(await store.getOpfsActiveUpload('another'),null);
+ assert.equal(scans,1);
+ assert.deepEqual(await store.getOpfsActiveUpload('older'),legacy);
+ assert.equal(scans,2,'existing legacy source still recovers');
+ const fresh={key:'fresh',opfsSourceKey:'new',createdAt:'2026-12-09'};
+ await store.registerUploadSession(fresh);
+ assert.deepEqual(await store.getOpfsActiveUpload('new'),fresh);
+ assert.equal(scans,2,'known session uses exact pointer');
+ rows.delete('opfs-upload-active:new');
+ assert.deepEqual(await store.getOpfsActiveUpload('new'),fresh);
+ assert.equal(scans,3,'lost pointer retains recovery');
+});
