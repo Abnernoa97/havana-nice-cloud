@@ -386,3 +386,16 @@ test('connected Drime image URLs bypass the JavaScript request queue and keep th
  assert.match(route,/media.remoteId!==identity.remoteId\|\|media.remoteHash!==identity.remoteHash\|\|media.size!==identity.size/);
  assert.doesNotMatch(route,/getMedia\(|getDrimeReadableMedia|ctx.storage/);
 });
+
+test('direct viewer originals use native image source and native load readiness, retaining legacy and Google decode behavior',()=>{
+ const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ const expression=v.match(/const queueOriginal = (.*);/)[1];
+ const queue=new Function('isDrime','originalUrl','item','return '+expression);
+ assert.equal(queue(true,'/api/media/drime%3A1/content?drimeId=1',{size:1024}),false);
+ assert.equal(queue(true,'/api/media/legacy/content',{size:1024}),true);
+ assert.equal(queue(false,'/api/media/google/content',{size:1024}),false);
+ assert.match(v,/const originalSrc = queueOriginal \? drimeOriginal.url \|\| undefined : originalUrl/);
+ assert.equal((v.match(/\(!isDrime \|\| source.startsWith\('blob:'\)\) && node.decode/g)||[]).length,2);
+ const hd=readFileSync('src/features/viewer/DrimeDisplayLayer.tsx','utf8');
+ assert.match(hd,/if\(source.startsWith\('blob:'\)\)await node.decode\(\)/);
+});
