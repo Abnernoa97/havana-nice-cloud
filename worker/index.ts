@@ -220,6 +220,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly bootstrapAccountReads = new CatalogReadCoalescer<PublicGoogleAccount[]>();
   private readonly bootstrapFolderReads = new CatalogReadCoalescer<FolderRecord[]>();
   private readonly bootstrapMediaReads = new CatalogReadCoalescer<MediaRecord[]>();
+  private readonly duplicateUploadReads = new CatalogReadCoalescer<MediaRecord[]>();
   private readonly certifiedSnapshotReads = new CatalogReadCoalescer<{ accounts: PublicGoogleAccount[]; folders: FolderRecord[]; items: MediaRecord[] } | null>();
 
   // Share only overlapping requests for exactly the same catalog revision.
@@ -315,6 +316,34 @@ export class GoogleAccountStore extends DurableObject<Env> {
   // Existing authenticated HTTP 304 only; no catalog or storage access.
   async renewCatalogProof(revision:string,proof:string):Promise<boolean>{
     return this.catalogRevisionJournal.renewSnapshot(revision,proof);
+  }
+
+  /** Upload preflight uses the same visible, sorted catalog as before.
+   * Never accept a client-provided list or retain data across revisions.
+   * Cold path still owns orphan repair and full legacy compatibility. */
+  async listDuplicateUploadCandidates(): Promise<MediaRecord[]> {
+    const generation=this.catalogRevisionJournal.generation;
+    if(!this.catalogRevisionJournal.isQuiescent(generation))return this.listMedia('duplicates-upload');
+    const revision=await this.getCatalogRevision();
+    if(!this.catalogRevisionJournal.isQuiescent(generation))return this.listMedia('duplicates-upload');
+    const key=JSON.stringify([generation,revision]);
+    const snapshot=this.certifiedSnapshotReads.getVerified(key);
+    if(snapshot)return snapshot.items;
+    const cached=this.duplicateUploadReads.getVerified(key);
+    if(cached)return cached;
+    const items=await this.duplicateUploadReads.run(key,async()=>{
+      const rows=await this.listMedia('duplicates-upload');
+      if(this.catalogRevisionJournal.isQuiescent(generation)&&await this.getCatalogRevision()===revision&&
+         this.catalogRevisionJournal.isQuiescent(generation)){
+        this.duplicateUploadReads.rememberVerified(key,rows);
+      }
+      return rows;
+    });
+    // A simultaneous catalog change must never reuse a previous caller's
+    // list. Recover with the original read; no retry loop or new write.
+    if(!this.catalogRevisionJournal.isQuiescent(generation)||await this.getCatalogRevision()!==revision||
+       !this.catalogRevisionJournal.isQuiescent(generation))return this.listMedia('duplicates-upload');
+    return items;
   }
 
   async listBootstrapAccounts(revision: string): Promise<PublicGoogleAccount[]> {
@@ -3498,7 +3527,7 @@ export default {
         return json({ error: 'invalid_duplicate_check' }, { status: 400 });
       }
 
-      const existing = (await googleStore(env).listMedia('duplicates-upload'))
+      const existing = (await googleStore(env).listDuplicateUploadCandidates())
         .filter((item) => !item.trashedAt);
 
       return json(buildDuplicateUploadCheckProjection(files, existing));
