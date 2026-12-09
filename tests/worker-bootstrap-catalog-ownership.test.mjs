@@ -119,7 +119,7 @@ test('shared catalog push is authenticated, same-origin, read-only and after per
  const worker=read('worker/index.ts'),app=read('src/app/App.tsx');
  assert.match(worker,/ctx\.acceptWebSocket\(pair\[1\],\['catalog'\]\)/);
  assert.match(worker,/await isAuthenticated\(request,this.env\)/);
- assert.match(worker,/await this\.ctx\.storage\.put\(CATALOG_REVISION_KEY, crypto\.randomUUID\(\)\);\s+this\.notifyCatalogChanged\(\)/);
+ assert.match(worker,/await this\.ctx\.storage\.put\(CATALOG_REVISION_KEY, crypto\.randomUUID\(\)\);\s+this\.auditPoint\('shared','catalog-revision','writeKeys'\);\s+this\.notifyCatalogChanged\(\)/);
  assert.match(worker,/ws.send\('catalog-changed'\)/);
  assert.match(worker,/ws.close\(1008,'Read-only channel'\)/);
  assert.match(worker,/if\(done\)\{this\.driveRunCache\.clear\(\);this\.notifyCatalogChanged\(\);\}/);

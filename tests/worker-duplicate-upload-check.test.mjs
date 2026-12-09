@@ -105,7 +105,7 @@ test('authorized Worker stays the only owner of auth and catalog reads', () => {
   assert.match(worker,/if \(!authenticated\) \{/);
   assert.match(flow,/normalizeDuplicateUploadCheck\(body\)/);
   assert.match(flow,/if \(!files\) \{[\s\S]*?invalid_duplicate_check[\s\S]*?status: 400/);
-  assert.match(flow,/const existing = \(await googleStore\(env\)\.listMedia\(\)\)/);
+  assert.match(flow,/const existing = \(await googleStore\(env\)\.listMedia\('duplicates-upload'\)\)/);
   assert.match(flow,/\.filter\(\(item\) => !item\.trashedAt\)/);
   assert.match(flow,/return json\(buildDuplicateUploadCheckProjection\(files, existing\)\)/);
   assert.ok(flow.indexOf('if (!files)')<flow.indexOf('googleStore(env)'), 'invalid upload check never queries catalog');

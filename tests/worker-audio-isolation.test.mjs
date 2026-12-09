@@ -56,7 +56,7 @@ test('Worker isolates audio storage, idempotent recovery, and separate list',()=
 test('the existing gallery and secondary OPFS retain their exact routing',()=>{
   const w=read('worker/index.ts');
   assert.match(w,/if \(url\.pathname === '\/api\/media'\)/);
-  assert.match(w,/async listMedia\(\)/);
+  assert.match(w,/async listMedia\(auditOperation:[^\n]+='catalog-media-list'\): Promise<MediaRecord\[\]>/);
   assert.match(w,/getByName\('opfs-video-secondary'\)/);
   assert.match(w,/if \(url\.pathname === '\/api\/google\/upload\/native-session'/);
   assert.match(w,/projectDriveUploadMediaRecord\(/);
@@ -128,7 +128,8 @@ test('cleanup scans AUDIO metadata at most weekly, rechecks within a transaction
 test('a late MP3 upload cannot become invisible after its AUDIO folder is deleted',()=>{
   const w=read('worker/index.ts');
   const start=w.indexOf('async registerAudioIdempotent(');
-  const end=w.indexOf('async listMedia()',start);
+  const end=w.indexOf('async listMedia(',start);
+  assert.ok(start>=0&&end>start);
   const method=w.slice(start,end);
   assert.match(method,/if \(record\.folderKey && !await tx\.get<AudioFolderRecord>\(AUDIO_FOLDER_PREFIX \+ record\.folderKey\)\)/);
   assert.match(method,/record = \{ \.\.\.record, folderKey: null \}/);

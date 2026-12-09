@@ -573,6 +573,7 @@ test('Drime internal diagnostic pages at most fifty rows without contacting prov
  }));
  const calls=[];
  store.ctx={storage:{list:async opts=>{calls.push(opts);return new Map([...journals].filter(([k])=>!opts.startAfter||k>opts.startAfter).slice(0,opts.limit));},get:async()=>1234}};
+ const scanned=[];store.auditScan=(scope,operation,entries,bounded)=>scanned.push({scope,operation,records:entries.size,bounded});
  const first=await store.inspectDrimeUploads();
  assert.equal(first.pageCount,50);assert.equal(first.cleanupEligible,50);assert.equal(first.rows.length,50);assert.equal(first.reservedBytes,1234);
  assert.equal(first.stages.small,50);assert.ok(first.nextCursor);assert.equal(calls[0].limit,51);
@@ -581,6 +582,7 @@ test('Drime internal diagnostic pages at most fifty rows without contacting prov
  assert.equal(calls.length,2);
  await assert.rejects(store.inspectDrimeUploads('invalid'),/invalid_drime_diagnostic_cursor/);
  assert.equal(calls.length,2);
+ assert.deepEqual(scanned,[{scope:'drime',operation:'upload-diagnostics',records:51,bounded:true},{scope:'drime',operation:'upload-diagnostics',records:2,bounded:true}]);
  assert.doesNotMatch(JSON.stringify(first.rows),/private.mp4|aaaa|ROOT|1e4cbca8/);
 });
 
@@ -674,11 +676,13 @@ test('cleanup reports protected sessions instead of claiming all pending work is
  const store=new Store(),j={stage:'parts',updatedAt:1,spec:{id:'fixture',size:20*1024*1024},nextPart:2,session:{kind:'multipart'}};
  store.ctx={storage:{list:async()=>new Map([['a',j],['b',{...j,stage:'aborting'}],['c',{...j,stage:'catalogued'}]])}};
  let calls=0;store.abortDrimeUpload=async()=>{calls++;return {aborted:true}};
+ const scanned=[];store.auditScan=(scope,operation,entries,bounded)=>scanned.push({scope,operation,records:entries.size,bounded});
  assert.deepEqual(await store.cleanupStaleDrimeUploads(),{cancelled:1,releasedBytes:20*1024*1024,requiresReview:true});
  assert.equal(calls,1);
  store.ctx.storage.list=async()=>new Map([['b',{...j,stage:'aborting'}]]);
  assert.deepEqual(await store.cleanupStaleDrimeUploads(),{cancelled:0,releasedBytes:0,requiresReview:true});
  assert.equal(calls,1);
+ assert.deepEqual(scanned,[{scope:'drime',operation:'upload-cleanup',records:3,bounded:true},{scope:'drime',operation:'upload-cleanup',records:1,bounded:true}]);
 });
 
 

@@ -77,7 +77,7 @@ test('trash view keeps the original descending trashedAt order without repairing
 
 test('Durable Object still owns all reads, batches, catalog revision and persistence', () => {
   const worker=read('worker/index.ts');
-  const mediaStart=worker.indexOf('  async listMedia():');
+  const mediaStart=worker.indexOf('  async listMedia(');
   const mediaEnd=worker.indexOf('  async getMedia(',mediaStart);
   const section=worker.slice(mediaStart,mediaEnd);
   assert.ok(mediaStart>0&&mediaEnd>mediaStart);
@@ -551,7 +551,7 @@ test('backfill is gated, internal, bounded, read once and writes only missing po
 
 test('reuse already-read complete catalog for upload lookup; identical retries do not publish new revisions',async()=>{
  const w=read('worker/index.ts');
- const readStart=w.indexOf('  async listMedia():');
+ const readStart=w.indexOf('  async listMedia(');
  const readEnd=w.indexOf('  async listTrashedMedia(',readStart);
  const lookupStart=w.indexOf('  async getMediaByRemoteId(');
  const lookupEnd=w.indexOf('  /** Reserve a provider-generated unused identity',lookupStart);
@@ -565,6 +565,9 @@ test('reuse already-read complete catalog for upload lookup; identical retries d
  let scans=0,writes=0,registrations=0;
  const store=new Store();
  store.legacyMediaAbsence=new LegacyMediaAbsenceCache();
+ const auditScans=[],auditPoints=[];
+ store.auditScan=(scope,operation,entries,bounded,media)=>auditScans.push({scope,operation,records:entries.size,bounded,media});
+ store.auditPoint=(scope,operation,kind,count=1)=>auditPoints.push({scope,operation,kind,count});
  store.ctx={storage:{
   get:async k=>rows.get(k),
   put:async(k,v)=>{writes++;rows.set(k,v);},
@@ -581,6 +584,10 @@ test('reuse already-read complete catalog for upload lookup; identical retries d
  assert.deepEqual(await store.getMediaByRemoteId(trash.accountId,trash.remoteId),trash);
  assert.equal(scans,2,'old unindexed existing record still uses compatibility recovery');
  assert.equal(writes,1,'legacy pointer recovered');
+ assert.equal(auditScans.filter(x=>x.operation==='catalog-media-list').length,1);
+ assert.equal(auditScans.find(x=>x.operation==='catalog-media-list').records,2);
+ assert.equal(auditScans.filter(x=>x.operation==='legacy-remote-lookup').length,1);
+ assert.equal(auditPoints.filter(x=>x.operation==='remote-index-backfill'&&x.kind==='writeKeys').length,1);
  assert.deepEqual(await store.registerMediaIdempotent({...old,key:'retry',uploadedAt:'later'}),old);
  assert.equal(registrations,0);
  assert.equal((await store.registerMediaIdempotent({...old,name:'corrected.jpg'})).name,'corrected.jpg');
