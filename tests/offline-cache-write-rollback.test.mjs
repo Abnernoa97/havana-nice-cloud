@@ -422,3 +422,19 @@ test('the one main sync captures live read revision and rejects superseded clean
   assert.match(flow,/Biblioteca local actualizada\./);
   assert.doesNotMatch(flow,/await pruneOfflineFiles\(liveItems\);/);
 });
+
+test('new Drime photo copy verifies exact JPEG digest before durable commit',async()=>{
+ const {verifyOfflinePhotoSource}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+ const bytes=Uint8Array.of(255,216,1,2,255,217);
+ const digest=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+ const valid=new Blob([bytes],{type:'image/jpeg'});
+ assert.equal(await verifyOfflinePhotoSource(valid,{size:6,sha256:digest}),true);
+ assert.equal(await verifyOfflinePhotoSource(valid,{size:6,sha256:'0'.repeat(64)}),false);
+ assert.equal(await verifyOfflinePhotoSource(valid,{size:7,sha256:digest}),false);
+ assert.equal(await verifyOfflinePhotoSource(new Blob([bytes],{type:'image/png'}),{size:6,sha256:digest}),false);
+ assert.equal(await verifyOfflinePhotoSource(valid,undefined),true);
+ assert.ok(source.indexOf('verifyOfflinePhotoSource(blob,source.expected)')<source.indexOf('const saved = await storeOfflineCacheCopyWithRollback('));
+ assert.match(source,/if \(isPreparedOfflineReceipt\(item, kind, current, cachedUrls, location.href\)\)/);
+ assert.match(source,/source.preferDisplay\?null:await reuseSmall\(\)/);
+ assert.match(source,/response.status===404&&source.preferDisplay&&source.fallback/);
+});

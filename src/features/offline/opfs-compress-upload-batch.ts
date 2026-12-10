@@ -1,5 +1,6 @@
 import type { MediaRecord } from '../../services/media-types';
 import {videoSourceProof} from '../../services/video-source-identity';
+import {originalMediaContentUrl} from '../../services/original-media-url';
 import { VIDEO_COMPRESSION_QUALITY, compressVideoFromUrl, type CompressionQuality } from './video-compression';
 import {
   createCompressedOpfsWriter, rememberIneffectiveOpfsCompression,
@@ -52,7 +53,7 @@ export async function runCompressUploadBatch(
       if (!sourceProof) throw new Error('No se pudo identificar la revisión original.');
       writer = await createCompressedOpfsWriter(item.key);
       const output = await compressVideoFromUrl({
-        url: '/api/media/' + encodeURIComponent(item.key) + '/content',
+        url: originalMediaContentUrl(item),
         mimeType: item.mimeType, originalBytes: item.size,
       }, {
         signal,

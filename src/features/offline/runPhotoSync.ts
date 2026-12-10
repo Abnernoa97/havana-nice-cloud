@@ -2,7 +2,7 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { MediaRecord } from '../../services/media-types';
 import type { OfflineProgress, OfflineSyncProgress } from './engine';
 import { canAutoSyncOnWifi, offlineSettings, readOfflineCopyInventory,
-  offlineProgressFromInventory, pruneOfflineFiles, runOfflinePhotoSync } from './engine';
+  offlineProgressFromInventory, pruneOfflineFiles, runOfflinePhotoSync, type OfflinePhotoSource } from './engine';
 import { canSkipPreparedAutoPhotoSync } from './guard';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
 import { mediaSourceUrl } from '../../services/original-media-url';
@@ -34,6 +34,23 @@ export interface OfflinePhotoSyncContext {
   refreshOfflineOverview: (items: MediaRecord[], forcePhysicalRead?: boolean) => Promise<void>;
   syncVideoCopies?: (signal:AbortSignal) => Promise<void>;
   nativeVideoOnly?: boolean;
+}
+
+// Only the network source changes; the stable offline URL remains /preview
+// or /thumbnail. The resolver uses the authenticated current catalog.
+export function resolveOfflinePhotoSource(media:MediaRecord,kind:'thumbnail'|'preview',canonical:string):OfflinePhotoSource {
+  if(media.storageProvider!=='drime')return {url:canonical};
+  const hint=drimeCachedSnapshotHint(media);
+  const direct=mediaSourceUrl(media,kind);
+  const small:OfflinePhotoSource=hint&&direct.includes('?drimeId=')&&media.drimeThumbnail
+    ? {url:direct,hint,expected:{size:media.drimeThumbnail.size,sha256:media.drimeThumbnail.sha256}}
+    : {url:direct.includes('?drimeId=')?direct:canonical};
+  if(kind==='preview'&&media.drimeDisplayPreview){
+    const hdHint=drimeCachedSnapshotHint(media,true),hd=mediaSourceUrl(media,'display');
+    if(hdHint&&hd.includes('?drimeId='))return {url:hd,hint:hdHint,preferDisplay:true,
+      expected:{size:media.drimeDisplayPreview.size,sha256:media.drimeDisplayPreview.sha256},fallback:small};
+  }
+  return small;
 }
 
 export async function runPhotoSync(
@@ -130,14 +147,7 @@ export async function runPhotoSync(
         if (controller.signal.aborted) return;
       }
       const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal, verifiedPreflight,
-        (item,kind,canonical) => {
-          const media=item as MediaRecord;
-          if (media.storageProvider!=='drime') return {url:canonical};
-          const hint=drimeCachedSnapshotHint(media);
-          const direct=mediaSourceUrl(media,kind);
-          return hint && direct.includes('?drimeId=')
-            ? {url:direct, hint} : {url:canonical};
-        });
+        (item,kind,canonical) => resolveOfflinePhotoSource(item as MediaRecord,kind,canonical));
       const isCurrentSyncCatalog = () =>
         !controller.signal.aborted && privateDataReadVersionRef.current === syncCatalogVersion;
       // Only a fully downloaded and still-current catalog may complete the

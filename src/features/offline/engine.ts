@@ -49,6 +49,19 @@ export interface OfflineProgress {
   lastSyncedAt: string | null;
 }
 type StoredEntry = { id: string; url: string; version: string; bytes: number; verifiedAt: string };
+// Transfer-only proof. Existing receipt names, versions, cache URLs and
+// database schema are deliberately unchanged across app updates.
+export type OfflinePhotoSource = {url:string;hint?:string;expected?:{size:number;sha256:string};preferDisplay?:boolean;fallback?:OfflinePhotoSource};
+
+export async function verifyOfflinePhotoSource(blob:Blob,expected:OfflinePhotoSource['expected']):Promise<boolean>{
+  if(!expected)return true;
+  if(blob.type!=='image/jpeg'||blob.size!==expected.size||!Number.isSafeInteger(expected.size)||
+     expected.size<4||expected.size>1024*1024||!/^[a-f0-9]{64}$/.test(expected.sha256))return false;
+  const body=new Uint8Array(await blob.arrayBuffer());
+  if(body[0]!==255||body[1]!==216||body.at(-2)!==255||body.at(-1)!==217)return false;
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',body)),b=>b.toString(16).padStart(2,'0')).join('');
+  return digest===expected.sha256;
+}
 type StoredSnapshot = { id: 'catalog'; data: OfflineSnapshot; savedAt: string; etag?: string };
 type StoredSettings = OfflineSettings & { id: 'settings'; lastSyncedAt: string | null };
 export const DATABASE = 'hn-cloud-private-offline-v1';
@@ -575,7 +588,7 @@ export async function runOfflinePhotoSync(
     settings: OfflineSettings & {lastSyncedAt: string | null};
     inventory: OfflineCopyInventory;
   },
-  resolveSource?: (item:OfflineMedia,kind:'thumbnail'|'preview',canonical:string)=>{url:string;hint?:string},
+  resolveSource?: (item:OfflineMedia,kind:'thumbnail'|'preview',canonical:string)=>OfflinePhotoSource,
 ): Promise<{ completed: boolean; errors: number; outOfSpace?: boolean }> {
   return serializeOfflineWrite(async () => {
   if (verifiedPreflight?.inventory.generation !== inventoryGeneration) verifiedPreflight = undefined;
@@ -647,16 +660,24 @@ export async function runOfflinePhotoSync(
       if (isPreparedOfflineReceipt(item, kind, current, cachedUrls, location.href)) {
         // One verified receipt/copy pair. No repeat Google Drive download.
       } else if (!outOfSpace) {
-        // Drime's /preview is currently the same verified JPEG as /thumbnail.
-        // Reuse a matching physical receipt locally, but keep the existing
-        // two receipt/URL contracts (including the native and SW readers).
-        const reused=kind==='preview'?await reusableDrimeOfflinePreview(item,entries.get(idFor(item,'thumbnail')),cachedUrls,cache,location.href):null;
-        // A miss must still be a real authenticated network response.
-        const source=resolveSource?.(item,kind,url) ?? {url};
-        const response = reused || await fetch(source.url, {
-          credentials: 'same-origin', signal, cache: 'no-store',
-          headers: { 'x-hn-offline-sync': '1', ...(source.hint?{'x-hn-drime-snapshot':source.hint}:{}) },
+        // Reuse the existing exact small JPEG if no verified HD derivative
+        // is available. Only missing copies enter this branch; never replace
+        // an already prepared receipt merely to upgrade its resolution.
+        let source=resolveSource?.(item,kind,url) ?? {url};
+        const reuseSmall=()=>kind==='preview'?reusableDrimeOfflinePreview(item,entries.get(idFor(item,'thumbnail')),cachedUrls,cache,location.href):Promise.resolve(null);
+        const reused=source.preferDisplay?null:await reuseSmall();
+        const fetchSource=(input:OfflinePhotoSource)=>fetch(input.url,{
+          credentials:'same-origin',signal,cache:'no-store',
+          headers:{'x-hn-offline-sync':'1',...(input.hint?{'x-hn-drime-snapshot':input.hint}:{})},
         });
+        let response=reused||await fetchSource(source);
+        // An unavailable HD copy may fall back only to the smaller verified
+        // derivative, not an original. Do not retry on permission or quota.
+        if(response.status===404&&source.preferDisplay&&source.fallback){
+          if(response.body)await response.body.cancel().catch(()=>{});
+          source=source.fallback;
+          response=await reuseSmall()||await fetchSource(source);
+        }
         if (response.status === 401 || response.status === 403) throw Error('offline_auth_expired');
         if (response.status === 429 || response.status === 503) {
           if(response.body) await response.body.cancel().catch(()=>{});
@@ -677,6 +698,7 @@ export async function runOfflinePhotoSync(
           if (blob.size > MAX_RESPONSE || !blob.type.startsWith('image/')) {
             throw Error('offline_invalid_image');
           }
+          if(!await verifyOfflinePhotoSource(blob,source.expected))throw Error('offline_drime_digest_mismatch');
           if (bytes - previouslyAccounted + blob.size > settings.maxBytes) {
             outOfSpace = true;
           } else {

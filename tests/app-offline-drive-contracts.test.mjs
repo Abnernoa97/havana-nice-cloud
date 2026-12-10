@@ -80,3 +80,12 @@ test('G4/G5 keep manual sync and invalidations fresh while sharing only overlapp
  assert.match(app,/owner.pendingFresh=true;queueRefresh\(\)/);
  assert.match(app,/if \(offlineSyncActiveRef.current\) return;\s*const work/);
 });
+
+test('Drime offline photo sources prefer a verified HD preview only for missing copies; Google stays canonical',()=>{
+ assert.match(offlineCoordinator,/function resolveOfflinePhotoSource/);
+ assert.match(offlineCoordinator,/if\(media.storageProvider!=='drime'\)return \{url:canonical\}/);
+ assert.match(offlineCoordinator,/drimeCachedSnapshotHint\(media,true\)/);
+ assert.match(offlineCoordinator,/expected:\{size:media.drimeDisplayPreview.size,sha256:media.drimeDisplayPreview.sha256\},fallback:small/);
+ assert.match(offlineCoordinator,/resolveOfflinePhotoSource\(item as MediaRecord,kind,canonical\)/);
+ assert.match(read('src/features/offline/opfs-compress-upload-batch.ts'),/url: originalMediaContentUrl\(item\)/);
+});
