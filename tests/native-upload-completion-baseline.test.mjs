@@ -197,3 +197,26 @@ test('G5 concurrent automatic catalog requests share only the current in-flight 
  const fourth=run();assert.notStrictEqual(fourth,third);assert.equal(resolvers.length,3);
  resolvers[2]([]);await fourth;
 });
+
+test('remote catalog changes reconcile an outdated Trash revision even after a busy operation',()=>{
+ const branch=app.slice(app.indexOf('const after=liveCatalogRef.current?.etag;'),app.indexOf('}).finally(()=>{',app.indexOf('const after=liveCatalogRef.current?.etag;')));
+ const decide=new Function('showStorageInfo','showTrash','trashBusy','trashCatalogRevisionRef','liveCatalogRef','before','loadTrashItems','window','Event',branch.replace('const after=liveCatalogRef.current?.etag;','const after=liveCatalogRef.current?.etag;'));
+ let trash=0,quota=0;
+ const run=(open,bin,busy,last,current,before)=>decide(open,bin,busy,{current:last},{current:{etag:current}},before,()=>trash++,{dispatchEvent:()=>quota++},class {});
+ run(true,true,true,'old','new','old');assert.equal(trash,0);
+ run(true,true,false,'old','new','new');assert.equal(trash,1);
+ run(true,true,false,'new','new','new');assert.equal(trash,1);
+ run(true,false,false,null,'new','old');assert.equal(quota,1);
+ run(false,false,false,null,'new','old');assert.equal(quota,1);
+});
+test('manual native retry uses the existing trusted scheduler, without cancelling files',()=>{
+ const bridge=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/bridges/NativeUploadBridge.kt',import.meta.url),'utf8');
+ const method=bridge.slice(bridge.indexOf('fun retryPending()'),bridge.indexOf('fun cancelAll()'));
+ assert.match(method,/runForTrustedNativePage/);
+ assert.match(method,/UploadScheduler.ensureRunning/);
+ assert.doesNotMatch(method,/cancelNativeUploads|clear|delete|reset/);
+ const banner=readFileSync(new URL('../src/features/media/NativeUploadBanner.tsx',import.meta.url),'utf8');
+ assert.match(banner,/typeof window.HavanaNativeUploads\?\.retryPending==='function'/);
+ assert.match(banner,/REINTENTAR SUBIDA/);
+ assert.match(banner,/window.HavanaNativeUploads\?\.retryPending\?\.\(\)/);
+});

@@ -51,7 +51,7 @@ export default function GalleryMediaTile({
 
       <div className="tileMeta mediaInfo listInfoPanel">
         <b>{item.name}</b>
-        <small>{formatFileSize(item.size)}</small>
+        <small>{formatFileSize(item.size)} · {item.storageProvider==='drime'||item.accountId.startsWith('drime:')?'Drime Cloud':'Google Drive'}</small>
         <span className="listMetaLine" aria-hidden="true">
           <span>{isVideo ? 'VIDEO' : 'FOTO'}</span>
           <span>·</span>

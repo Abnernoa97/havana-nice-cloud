@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import CloudStatus from '../../components/common/CloudStatus';
 import { formatFileSize } from '../../services/media-utilities';
 import { useNativeUploadBannerStatus } from './useNativeUploadStatus';
@@ -5,6 +6,7 @@ import { useNativeUploadBannerStatus } from './useNativeUploadStatus';
 /** Presentation only: the native observer remains the unique status owner. */
 export default function NativeUploadBanner({ audio = false }: { audio?: boolean }) {
   const combined = useNativeUploadBannerStatus();
+  const [retryRequested,setRetryRequested]=useState(false);
   const status = audio ? combined?.audio : combined?.gallery ?? combined;
   // APK 1.1.29 reports pending work as active even when no bytes are moving.
   // Only the existing native registration error proves a saved remote file.
@@ -51,6 +53,16 @@ export default function NativeUploadBanner({ audio = false }: { audio?: boolean 
       )}
       {status?.error && !status.hideNotice && (
         <CloudStatus variant="error">{status.error}</CloudStatus>
+      )}
+      {!audio&&status?.active&&status.error&&typeof window.HavanaNativeUploads?.retryPending==='function'&&(
+        <div className="nativeUploadInfo">
+          <button type="button" disabled={retryRequested} onClick={()=>{
+            setRetryRequested(true);
+            try{window.HavanaNativeUploads?.retryPending?.();}
+            finally{window.setTimeout(()=>setRetryRequested(false),2000);}
+          }}>{retryRequested?'REINTENTO SOLICITADO':'REINTENTAR SUBIDA'}</button>
+          <small>Conserva los archivos confirmados y la sesión pendiente.</small>
+        </div>
       )}
     </>
   );

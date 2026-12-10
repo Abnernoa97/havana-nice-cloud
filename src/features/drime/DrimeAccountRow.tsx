@@ -43,7 +43,8 @@ export default function DrimeAccountRow({quota,onQuota}:{quota:DrimeQuota|null;o
     const onVisible=()=>{if(document.visibilityState==='visible')refresh();};
     refresh();
     document.addEventListener('visibilitychange',onVisible);
-    return () => {controller?.abort();document.removeEventListener('visibilitychange',onVisible);};
+    window.addEventListener('hn-drime-quota-refresh',refresh);
+    return () => {controller?.abort();document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('hn-drime-quota-refresh',refresh);};
   }, [onQuota]);
   return (
     <article className="galaxyAccountRow" aria-label="Almacenamiento Drime">

@@ -53,6 +53,16 @@ class NativeUploadBridge(
     @JavascriptInterface
     fun supportsQueueRecovery(): Boolean = true
 
+    // A retry is an admission request, not cancellation or a queue reset.
+    // WorkManager keeps active jobs; only the existing safe quota recovery
+    // policy may wake a sleeping, entirely unstarted queue.
+    @JavascriptInterface
+    fun retryPending() {
+        activity.runForTrustedNativePage {
+            UploadScheduler.ensureRunning(activity.applicationContext)
+        }
+    }
+
     @JavascriptInterface
     fun cancelAll() {
         activity.runForTrustedNativePage { activity.cancelNativeUploads() }

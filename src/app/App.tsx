@@ -127,6 +127,7 @@ declare global {
       pickAudioFiles?(folderKey: string, folderName: string): void;
       cancelAudioPending?(): void;
       supportsQueueRecovery?(): boolean;
+      retryPending?(): void;
       pickFiles(folderKey: string, folderName: string): void;
       getStatus(): string;
       cancelAll?(): void;
@@ -488,8 +489,10 @@ export default function App() {
   // Preserve the one document-level drag scroll guard in its gallery owner.
   useDragTouchGuard(folderDragRef, mediaDragRef);
 
+  const trashCatalogRevisionRef=useRef<string|null>(null);
   const loadTrashItems = useCallback(async () => {
     const readVersion = ++trashReadVersionRef.current;
+    const requestedRevision=liveCatalogRef.current?.etag??null;
     const response = await fetch('/api/trash', {
       credentials: 'same-origin',
     }).catch(() => null);
@@ -499,6 +502,7 @@ export default function App() {
     const data = await response.json().catch(() => null) as { items?: MediaRecord[] } | null;
     if (readVersion !== trashReadVersionRef.current || !Array.isArray(data?.items)) return;
     setTrashItems((current) => retainUnchangedCatalogRecords(current, data.items!));
+    trashCatalogRevisionRef.current=requestedRevision;
   }, []);
 
   const loadDuplicateGroups = useCallback(async (fullScan = false) => {
@@ -3689,7 +3693,11 @@ export default function App() {
       const before=liveCatalogRef.current?.etag;
       void (fresh ? loadPrivateData() : loadAutomaticPrivateData()).then(items=>{
         if(disposed||items===null)return;
-        if(showStorageInfo&&showTrash&&!trashBusy&&before!==liveCatalogRef.current?.etag)void loadTrashItems();
+        const after=liveCatalogRef.current?.etag;
+        // If a remote change arrived while Trash was busy, a later
+        // unchanged bootstrap must still reconcile its separate list.
+        if(showStorageInfo&&showTrash&&!trashBusy&&trashCatalogRevisionRef.current!== (after??null))void loadTrashItems();
+        if(showStorageInfo&&!showTrash&&before!==after)window.dispatchEvent(new Event('hn-drime-quota-refresh'));
       }).finally(()=>{
         owner.busy=false;
         // If the effect changed while this request was in flight, wake the
@@ -3921,6 +3929,8 @@ export default function App() {
     setFileSessionConfirmed(false);
     setAuth((current) => current ? { ...current, authenticated: false } : current);
     setGoogleAccounts([]);
+    setDrimeQuota(null);
+    trashCatalogRevisionRef.current=null;
     setGoogleStatus(null);
     setFolders([]);
     setMediaItems([]);
