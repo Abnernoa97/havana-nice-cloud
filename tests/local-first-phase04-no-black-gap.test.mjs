@@ -337,7 +337,12 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.equal(reads,1);
  assert.equal(await reuse({...item,drimeThumbnail:{...item.drimeThumbnail,sha256:'b'.repeat(64)}},receipt,urls,cache,'https://example.test'),null);
  assert.equal(await reuse(item,receipt,urls,{match:async()=>new Response('bad')},'https://example.test'),null);
- assert.match(source,/const response = reused \|\| await fetch\(source.url,/);
+ assert.match(source,/const reused=source.preferDisplay\?null:await reuseSmall\(\)/);
+ assert.match(source,/let response=reused\|\|await fetchSource\(source\)/);
+ assert.match(source,/const fetchSource=\(input:OfflinePhotoSource\)=>fetch\(input.url,/);
+ assert.match(source,/response.status===404&&source.preferDisplay&&source.fallback/);
+ assert.match(source,/source=source.fallback;\s*response=await reuseSmall\(\)\|\|await fetchSource\(source\)/);
+ assert.match(source,/if\(!await verifyOfflinePhotoSource\(blob,source.expected\)\)throw Error\('offline_drime_digest_mismatch'\)/);
  console.log('PASS existing Drime offline JPEG reuse avoids identical preview download; corrupt or stale receipt falls back');
 }
 
