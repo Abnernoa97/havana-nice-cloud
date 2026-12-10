@@ -1415,7 +1415,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return previous;
   }
 
-  async beginDrimeUpload(spec:DrimeUploadSpec):Promise<{selected:boolean;journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
+  async beginDrimeUpload(spec:DrimeUploadSpec,preferDrime=false):Promise<{selected:boolean;journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {selected:false};
     if(!validDrimeSpec(spec))return {selected:false,error:'invalid_drime_upload'};
@@ -1432,7 +1432,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       quota.availableBytes!==Math.max(0,quota.totalBytes-quota.usedBytes))return {selected:false};
     // Only NEW provider admission needs comparison with Google accounts.
     // Resuming a known Drime journal never scans those accounts.
-    const accounts=await this.listStoredGoogleAccounts();
+    const accounts=preferDrime?[]:await this.listStoredGoogleAccounts();
     const bestGoogleFree=eligibleDriveUploadAccounts(accounts,spec.size)[0]?.freeBytes??-1;
     const claim=await this.ctx.storage.transaction(async tx=>{
       const existing=await tx.get<DrimeUploadJournal>(key);
@@ -1491,6 +1491,29 @@ export class GoogleAccountStore extends DurableObject<Env> {
       nextCursor:journals.size>50?page[page.length-1][0]:null,
       stages:rows.reduce<Record<string,number>>((counts,row)=>{counts[row.stage]=(counts[row.stage]??0)+1;return counts;},{}),
       rows};
+  }
+
+  // Read-only recovery admission before Android reads a multi-GB file.
+  // No reservation, Google account scan, or remote mutation. begin rechecks
+  // live quota and transactionally reserves the actual bytes.
+  async checkDrimeRecovery(spec:DrimeUploadSpec){
+    const service=this.env.DRIME_STORAGE;
+    if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {ready:false,reason:'disabled'};
+    if(!validDrimeSpec(spec))return {ready:false,reason:'invalid_file'};
+    const [existing,folder,reserved,quota]=await Promise.all([
+      this.ctx.storage.get<DrimeUploadJournal>(DRIME_UPLOAD_PREFIX+spec.id),
+      spec.folderKey?this.ctx.storage.get(FOLDER_PREFIX+spec.folderKey):Promise.resolve(true),
+      this.ctx.storage.get<number>(DRIME_RESERVATION_KEY),
+      service.getQuota().catch(()=>null) as Promise<{connected?:boolean;usedBytes?:number;totalBytes?:number;availableBytes?:number}|null>
+    ]);
+    if(existing)return {ready:false,reason:'existing_journal'};
+    if(!folder)return {ready:false,reason:'folder_missing'};
+    if(!quota?.connected||!Number.isSafeInteger(quota.totalBytes)||!Number.isSafeInteger(quota.usedBytes)||
+      !Number.isSafeInteger(quota.availableBytes)||quota.totalBytes!<0||quota.usedBytes!<0||
+      quota.availableBytes!==Math.max(0,quota.totalBytes!-quota.usedBytes!))return {ready:false,reason:'quota_unverified'};
+    if(!Number.isSafeInteger(reserved??0)||(reserved??0)<0)return {ready:false,reason:'quota_unverified'};
+    if(quota.availableBytes!-(reserved??0)<spec.size)return {ready:false,reason:'insufficient_space'};
+    return {ready:true,reason:'ready'};
   }
 
   async getDrimeUpload(id:string){
@@ -4285,6 +4308,14 @@ export default {
       if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
       const store=googleStore(env);
       const path=url.pathname;
+      if(path==='/api/drime/upload/recovery-check'){
+        if(request.headers.get('x-havana-native-drime')!=='1')return json({error:'invalid_native_request'},{status:400,headers});
+        const body=await request.json().catch(()=>null) as Omit<DrimeUploadSpec,'sha256'>|null;
+        const spec=body?{...body,sha256:'0'.repeat(64)}:null;
+        if(!spec||!validDrimeSpec(spec))return json({ready:false,reason:'invalid_file'},{headers});
+        if(!nativeDrimeAllowsNew(env.DRIME_NATIVE_WRITE_ENABLED,env.DRIME_NATIVE_PILOT_MIB,spec.size))return json({ready:false,reason:'native_limit_or_disabled'},{headers});
+        return json(await store.checkDrimeRecovery(spec),{headers});
+      }
       if(path==='/api/drime/upload/begin'){
         const spec=await request.json().catch(()=>null) as DrimeUploadSpec|null;
         if(!spec||!validDrimeSpec(spec))return json({error:'invalid_drime_upload'},{status:400,headers});
@@ -4295,7 +4326,8 @@ export default {
         const nativeRequest=request.headers.get('x-havana-native-drime')==='1';
         const nativePilotAllowsNew=nativeDrimeAllowsNew(env.DRIME_NATIVE_WRITE_ENABLED,env.DRIME_NATIVE_PILOT_MIB,spec.size);
         if(nativeRequest&&!nativePilotAllowsNew&&!await store.getDrimeUpload(spec.id))return json({selected:false},{headers});
-        const result=await store.beginDrimeUpload(spec);
+        const preferDrime=nativeRequest&&request.headers.get('x-havana-drime-recovery')==='1';
+        const result=preferDrime?await store.beginDrimeUpload(spec,true):await store.beginDrimeUpload(spec);
         return json(result,{status:result.error?409:200,headers});
       }
       if(path==='/api/drime/upload/display'){

@@ -1087,7 +1087,7 @@ test('Drime read delivery preserves bounded provider errors without confusing ap
  assert.match(remote,/provider_http_\(401\|403\|404\|408\|500\|502\|503\|504\)/);
  const resume=main.slice(main.indexOf('async beginDrimeUpload('),main.indexOf('async inspectDrimeUploads('));
  assert.ok(resume.indexOf('return {selected:true,journal:publicDrimeJournal(resumed)}')<resume.indexOf('this.listStoredGoogleAccounts()'));
- assert.match(main,/const result=await store.beginDrimeUpload\(spec\)/);
+ assert.match(main,/const result=preferDrime\?await store.beginDrimeUpload\(spec,true\):await store.beginDrimeUpload\(spec\)/);
 });
 
 

@@ -24,7 +24,7 @@ internal class NativeDrimeUpload(private val context: Context, private val clien
                 original.size, original.mimeType, original.folderKey, original.folderName))) return null
         if (!first && original.storageProvider != "drime") return null
         if (first) {
-            if (capacityRecovery) api.requireRecoveryCapability()
+            if (capacityRecovery) api.requireRecoveryAdmission(original)
             else if (!enabled(api)) return null
         }
         val source = NativeDrimeSource(context, original, stopped)
@@ -65,7 +65,7 @@ internal class NativeDrimeUpload(private val context: Context, private val clien
         active()
         val begin = api.post("begin", JSONObject().put("id", id).put("name", item.name)
             .put("size", item.size).put("mime", item.mimeType).put("sha256", hash)
-            .put("folderKey", item.folderKey ?: JSONObject.NULL).put("eventName", item.folderName))
+            .put("folderKey", item.folderKey ?: JSONObject.NULL).put("eventName", item.folderName), capacityRecovery || !first)
         if (NativeDrimePolicy.canFallback(first, if (begin.has("selected") && !begin.isNull("selected"))
                 begin.optBoolean("selected") else null, begin.has("journal"), begin.has("error"))) return null
         var j = journal(begin)

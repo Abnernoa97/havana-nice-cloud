@@ -81,11 +81,11 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoLayout.kt": "fc5f0a1f181ab8e0780bdf647430a5824584c717",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadErrors.kt": "e7d9501013fb3bd0c78c40aa356ee864290d651b",
   "android/app/src/main/java/com/havananice/cloud/providers/google/GoogleDriveUploadApi.kt": "fa4b288dae2cbd84f3f0a5697e3e1e536adf6c39",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeUpload.kt": "8b692a6cc26a4c1f51f06b25467417ae3c94b779",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeUpload.kt": "4b26be46f6beee5e21ac109a52a908fabcbe2de4",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeThumbnail.kt": "17672dc82e58f73aebc42c9ca30dacf72aaa9d91",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeSource.kt": "61e4d886e523dfbd801cae1a19a461473a319035",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePolicy.kt": "a8a4e0120e8947c5b76705d4a6f70beaf7bdd0ea",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeApi.kt": "1fb047d92930dc5e96824495db0affcaf7689fde",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeApi.kt": "17d5a2edd46ed4c24be53289910b6a77f0c2d396",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalFilePaths.kt": "94def84c4c327d3a58e8810bda05e53a681429a4",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoPlaylist.kt": "80d9cf05219c9e172699c67f0d76ac97f276a512",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoTime.kt": "b7245b80c8c9294a6e811ea637cd7c3748746b9c",
@@ -196,7 +196,7 @@ const expected={
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
 // Approved authenticated Drime image URL descriptor, exact identity checks unchanged.
 // 2026-12-08: authorized D/E and G1-G3 SQL optimizations; retain exact hash enforcement.
- const approvedWorkerBlob='7030b298119c52fae7fc7ce14ac62852b83e70d3';
+ const approvedWorkerBlob='a37ffeab0e611b3be5323cfeb71752a09c278282';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

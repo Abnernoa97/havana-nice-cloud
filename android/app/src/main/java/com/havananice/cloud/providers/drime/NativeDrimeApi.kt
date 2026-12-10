@@ -47,8 +47,32 @@ internal class NativeDrimeApi(base: OkHttpClient, private val cookie: String) {
         if (!available) throw java.io.IOException("Drime: recuperación pendiente; la escritura nativa no está habilitada.")
     }
 
-    fun post(path: String, payload: JSONObject): JSONObject =
-        execute(request(path).post(payload.toString().toRequestBody("application/json".toMediaTypeOrNull())).build())
+    fun requireRecoveryAdmission(item: QueueItem) {
+        val payload = JSONObject().put("id", item.id).put("name", item.name)
+            .put("size", item.size).put("mime", item.mimeType)
+            .put("folderKey", item.folderKey ?: JSONObject.NULL).put("eventName", item.folderName)
+        val result = try { post("recovery-check", payload) }
+        catch (e: UploadLoginRequired) { throw e }
+        catch (e: Exception) {
+            throw java.io.IOException("Drime: recuperación pendiente; no se pudo comprobar la capacidad.", e)
+        }
+        if (result.optBoolean("ready", false)) return
+        val reason = when (result.optString("reason")) {
+            "insufficient_space" -> "no hay espacio disponible después de las reservas"
+            "quota_unverified" -> "Drime no confirmó la capacidad actual"
+            "folder_missing" -> "la carpeta de destino no existe"
+            "native_limit_or_disabled", "disabled" -> "el límite nativo o la escritura impiden la admisión"
+            "existing_journal" -> "ya existe una sesión que requiere reconciliación"
+            "invalid_file" -> "el archivo no cumple las condiciones de admisión"
+            else -> "el servidor no confirmó la admisión"
+        }
+        throw java.io.IOException("Drime: recuperación pendiente; $reason.")
+    }
+
+    fun post(path: String, payload: JSONObject, preferDrime: Boolean = false): JSONObject =
+        execute(request(path).apply {
+            if (preferDrime) header("x-havana-drime-recovery", "1")
+        }.post(payload.toString().toRequestBody("application/json".toMediaTypeOrNull())).build())
 
     fun part(id: String, number: Int, hash: String, bytes: ByteArray): JSONObject {
         val body = object : RequestBody() {

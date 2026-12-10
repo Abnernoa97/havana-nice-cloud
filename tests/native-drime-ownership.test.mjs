@@ -60,6 +60,9 @@ test('native pilot bounds only new admissions, never blocks existing journals or
  assert.deepEqual(await check(true,true,256*MiB+1,false,'256'),{result:{selected:false},reads:1});
  assert.deepEqual(await check(true,true,256*MiB,true,'128'),{result:{admitted:true},reads:1});
  assert.deepEqual(await check(true,true,128*MiB+1,false,'20480'),{result:{selected:false},reads:1});
+ assert.deepEqual(await check(true,true,20_000_000_000,false,'20000mb'),{result:{admitted:true},reads:0});
+ assert.deepEqual(await check(true,true,20_000_000_001,false,'20000mb'),{result:{selected:false},reads:1});
+ assert.deepEqual(await check(true,false,20_000_000_000,false,'20000mb'),{result:{selected:false},reads:1});
  assert.deepEqual(await check(true,false,256*MiB,false,'256'),{result:{selected:false},reads:1});
  assert.deepEqual(await check(true,true,512*MiB,false,'512'),{result:{admitted:true},reads:0});
  assert.deepEqual(await check(true,true,512*MiB+1,false,'512'),{result:{selected:false},reads:1});
@@ -211,4 +214,33 @@ test('512 MiB and 20 GB individual video geometry preserves ordered receipts wit
   assert.ok(Buffer.byteLength(JSON.stringify(j))<1024*1024);
   assert.equal(c.validDrimeSpec({...spec,size:20_000_000_001}),false);
  }
+});
+
+test('native capacity recovery checks live quota without mutations and rechecks the real reservation',async()=>{
+ const worker=read('worker/index.ts');
+ const start=worker.indexOf('  async checkDrimeRecovery('),end=worker.indexOf('  async getDrimeUpload(',start);
+ assert.ok(start>0&&end>start);
+ const {stripTypeScriptTypes}=await import('node:module');
+ const method=stripTypeScriptTypes('class Store {\n'+worker.slice(start,end)+'\n}',{mode:'strip'});
+ const Store=new Function('validDrimeSpec','DRIME_UPLOAD_PREFIX','FOLDER_PREFIX','DRIME_RESERVATION_KEY',method+'\nreturn Store;')(()=>true,'upload:','folder:','reserved');
+ const spec={id:'a',size:2_200_000_000,folderKey:'f'};
+ const store=new Store();
+ let values=new Map([['folder:f',{}],['reserved',100]]);
+ store.ctx={storage:{get:async key=>values.get(key),put:async()=>{throw Error('unexpected write')},delete:async()=>{throw Error('unexpected delete')}}};
+ let quota={connected:true,totalBytes:2_000_000_000_000,usedBytes:100,availableBytes:1_999_999_999_900};
+ store.env={DRIME_WRITE_ENABLED:'1',DRIME_STORAGE:{getQuota:async()=>quota}};
+ assert.deepEqual(await store.checkDrimeRecovery(spec),{ready:true,reason:'ready'});
+ values.set('reserved',1_999_999_000_000);
+ assert.deepEqual(await store.checkDrimeRecovery(spec),{ready:false,reason:'insufficient_space'});
+ values.set('reserved',0);values.delete('folder:f');
+ assert.deepEqual(await store.checkDrimeRecovery(spec),{ready:false,reason:'folder_missing'});
+ values.set('folder:f',{});values.set('upload:a',{stage:'parts'});
+ assert.deepEqual(await store.checkDrimeRecovery(spec),{ready:false,reason:'existing_journal'});
+ values.delete('upload:a');quota={...quota,availableBytes:1};
+ assert.deepEqual(await store.checkDrimeRecovery(spec),{ready:false,reason:'quota_unverified'});
+ assert.match(worker,/const accounts=preferDrime\?\[\]:await this.listStoredGoogleAccounts\(\)/);
+ assert.match(worker,/chooseDrimeForUpload\(true,spec.size,quota.availableBytes!,reserved,bestGoogleFree\)/);
+ const api=read(root+'providers/drime/NativeDrimeApi.kt'),native=read(root+'providers/drime/NativeDrimeUpload.kt');
+ assert.match(api,/post\("recovery-check", payload\)/);
+ assert.ok(native.indexOf('api.requireRecoveryAdmission(original)')<native.indexOf('source.checksum()'));
 });
