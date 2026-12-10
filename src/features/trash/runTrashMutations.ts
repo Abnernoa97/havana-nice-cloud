@@ -8,7 +8,7 @@ export type TrashFailure = { key: string; error: string };
  * abort per request and strict acknowledgement; confirmation/rollback,
  * queue ownership and offline copies remain exclusively in App.
  */
-export async function runQueuedMediaTrashWrites(uniqueKeys: string[], success: string[], failures: TrashFailure[]): Promise<void> {
+export async function runQueuedMediaTrashWrites(uniqueKeys: string[], success: string[], failures: TrashFailure[], duplicateKeepKey?:string): Promise<void> {
   try {
         for (let offset = 0; offset < uniqueKeys.length; offset += 25) {
           const chunk = uniqueKeys.slice(offset, offset + 25);
@@ -22,7 +22,7 @@ export async function runQueuedMediaTrashWrites(uniqueKeys: string[], success: s
               method: 'POST',
               credentials: 'same-origin',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ keys: chunk }),
+              body: JSON.stringify(duplicateKeepKey ? { keys: chunk, duplicateKeepKey } : { keys: chunk }),
               signal: controller.signal,
             }).catch(() => null);
           } finally {

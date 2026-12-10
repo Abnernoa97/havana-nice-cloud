@@ -1,5 +1,5 @@
 /**
- * Read-only, deterministic grouping for exact Drive checksum duplicates.
+ * Read-only, deterministic grouping for exact checksums across Google Drive and Drime.
  * This never reads or writes Drive, Durable Objects, Cache Storage or OPFS.
  * Missing checksums and matching names alone must never create a duplicate.
  */
@@ -15,6 +15,27 @@ export interface DuplicateCatalogItem {
   uploadedAt: string;
   sha256Checksum?: string | null;
   md5Checksum?: string | null;
+  storageProvider?: string;
+}
+
+export function duplicateProvider(item: {key:string;accountId:string;storageProvider?:string}): 'drime'|'google' {
+  return item.storageProvider==='drime'||item.accountId.startsWith('drime:')||item.key.startsWith('drime:')?'drime':'google';
+}
+
+function normalizedDigest(value: string|null|undefined,length:number): string|null {
+  const normalized=value?.trim().toLowerCase();
+  return normalized&&normalized.length===length&&/^[a-f0-9]+$/.test(normalized)?normalized:null;
+}
+
+// Destructive review needs direct current evidence, not merely a transitive
+// MD5 bridge or matching filenames. Conflicting stronger hashes veto a match.
+export function sameExactDuplicate(a:DuplicateCatalogItem,b:DuplicateCatalogItem):boolean {
+  if(a.key===b.key||!Number.isSafeInteger(a.size)||a.size<=0||a.size!==b.size)return false;
+  if(a.accountId===b.accountId&&a.remoteId===b.remoteId)return false;
+  const as=normalizedDigest(a.sha256Checksum,64),bs=normalizedDigest(b.sha256Checksum,64);
+  const am=normalizedDigest(a.md5Checksum,32),bm=normalizedDigest(b.md5Checksum,32);
+  if(as&&bs)return as===bs&&(!am||!bm||am===bm);
+  return Boolean(am&&bm&&am===bm);
 }
 
 export function buildExactDuplicateCatalogProjection(
@@ -63,7 +84,9 @@ export function buildExactDuplicateCatalogProjection(
   });
 
   const groups = Array.from(groupsByRoot.values())
-    .filter((group) => group.length > 1)
+    .filter((group) => group.length > 1 &&
+      new Set(group.map(item=>item.sha256Checksum?.trim().toLowerCase()).filter(Boolean)).size<=1 &&
+      new Set(group.map(item=>item.md5Checksum?.trim().toLowerCase()).filter(Boolean)).size<=1)
     .map((group) => {
       const sorted = [...group].sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt));
       // Stable group IDs preserve the selected copy across repeated scans.
@@ -86,6 +109,7 @@ export function buildExactDuplicateCatalogProjection(
           remoteId: item.remoteId,
           accountId: item.accountId,
           accountEmail: item.accountEmail,
+          storageProvider: duplicateProvider(item),
           name: item.name,
           size: item.size,
           mimeType: item.mimeType,

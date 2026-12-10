@@ -780,7 +780,7 @@ export default function App() {
     return true;
   }
 
-  function queueMediaTrash(keys: string[], context: 'ai' | 'gallery' = 'gallery') {
+  function queueMediaTrash(keys: string[], context: 'ai' | 'gallery' = 'gallery', duplicateKeepKey?:string) {
     if (denyOfflineWrite()) return;
     const requested = [...new Set(keys)];
     const originals = mediaItems.filter((item) =>
@@ -825,7 +825,8 @@ export default function App() {
       const success: string[] = [];
       const failures: Array<{ key: string; error: string }> = [];
       try {
-        await runQueuedMediaTrashWrites(uniqueKeys, success, failures);
+        if(duplicateKeepKey) await runQueuedMediaTrashWrites(uniqueKeys, success, failures, duplicateKeepKey);
+        else await runQueuedMediaTrashWrites(uniqueKeys, success, failures);
       } finally {
         // Invalidate reads started while Drive was still accepting the delete.
         // A late /api/bootstrap response must never resurrect a completed job.
@@ -893,7 +894,8 @@ export default function App() {
 
   function trashExactDuplicateCopies(group: DuplicateGroup) {
     const keys = disposableExactDuplicateKeys(group, mediaItems, mediaTrashPendingRef.current, duplicateKeepKeys);
-    if (keys.length) queueMediaTrash(keys, 'ai');
+    const keep=group.items.find(item=>!keys.includes(item.key)&&mediaItems.some(record=>record.key===item.key)&&!mediaTrashPendingRef.current.has(item.key));
+    if (keys.length&&keep) queueMediaTrash(keys, 'ai', keep.key);
   }
 
   const refreshStorageQuotas = useCallback((force = false) =>

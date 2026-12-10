@@ -160,7 +160,7 @@ const expected={
   "worker/cloudflare-usage.ts": "e0a1405a4f010847fcf927e5b07a3286e33e87bf",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/drive-sync-projections.ts": "341e6811438b5b0cf062762038c064e83e3cd122",
-  "worker/duplicate-groups.ts": "7f108c663fb12c9130f0c7cb1cbc10715c47f9f8",
+  "worker/duplicate-groups.ts": "52bb297f03af5f4bbe7859806e307aa9d073fd73",
   "worker/folder-validation.ts": "9736424d8fbe123d983470371305a2ec91828123",
   "worker/media-selection.ts": "ed2df373a41a2214ab91ec64040a1bf1c1eb9010",
   "worker/opfs-video-api.ts": "c5045b6ce7861ac475f4e4938732cd5dbdb2b5f8",
@@ -196,7 +196,7 @@ const expected={
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
 // Approved authenticated Drime image URL descriptor, exact identity checks unchanged.
 // 2026-12-08: authorized D/E and G1-G3 SQL optimizations; retain exact hash enforcement.
- const approvedWorkerBlob='a37ffeab0e611b3be5323cfeb71752a09c278282';
+ const approvedWorkerBlob='ee196be4573b29ee1ac1f74eaf4fddaf46a0b1e0';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

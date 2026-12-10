@@ -27,7 +27,7 @@ import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, catalo
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
 import { clientHasCurrentCatalogVersion, hasReadableCatalogShape } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
-import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck } from './duplicate-groups';
+import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck, duplicateProvider, sameExactDuplicate } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
 import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity, classifyGoogleRemoteIndex, classifyNewGoogleImportIndex, planGoogleIndexBackfill, type GoogleIndexBackfillCandidate } from './catalog-views';
@@ -1824,6 +1824,35 @@ export class GoogleAccountStore extends DurableObject<Env> {
     } finally { endCatalogMutation(); }
   }
 
+  // A duplicate review from either phone may only trash a copy while its
+  // chosen surviving original is still present and directly hash-matched.
+  // One transaction serializes competing reviews across devices.
+  async trashExactDuplicateCopies(keys:string[],keepKey:string,trashedAt:string):Promise<MediaRecord[]> {
+    const end=this.catalogRevisionJournal.beginUntrackedMutation();
+    try {
+      const trashed=await this.withLegacyMediaMutation(()=>this.ctx.storage.transaction(async tx=>{
+        const keep=await tx.get<MediaRecord>(MEDIA_PREFIX+keepKey);
+        if(!keep||keep.trashedAt||keep.driveTrashed||await tx.get(DRIME_DELETE_PREFIX+keepKey)||
+          (duplicateProvider(keep)==='drime'&&!catalogDrimeIdentity(keep)))return [];
+        const result:MediaRecord[]=[];
+        for(const key of projectMediaMutationKeys(keys)){
+          if(key===keepKey)continue;
+          const item=await tx.get<MediaRecord>(MEDIA_PREFIX+key);
+          if(!item||item.trashedAt||item.driveTrashed||await tx.get(DRIME_DELETE_PREFIX+key)||
+             (duplicateProvider(item)==='drime'&&!catalogDrimeIdentity(item))||
+             !sameExactDuplicate(keep,item))continue;
+          const next=projectTrashedMediaRecord(item,trashedAt,false);
+          await tx.put(MEDIA_PREFIX+key,next);
+          result.push(next);
+        }
+        if(result.length)await tx.put(CATALOG_REVISION_KEY,crypto.randomUUID());
+        return result;
+      }));
+      if(trashed.length){this.driveRunCache.clear();this.notifyCatalogChanged();}
+      return trashed;
+    }finally{end();}
+  }
+
   async moveMedia(keys: string[], folderKey: string | null): Promise<MediaRecord[]> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
@@ -3342,7 +3371,7 @@ export default {
     }
 
     if (url.pathname === '/api/media/delete' && request.method === 'POST') {
-      const body = await request.json().catch(() => null) as { keys?: unknown } | null;
+      const body = await request.json().catch(() => null) as { keys?: unknown; duplicateKeepKey?:unknown } | null;
       const keys = Array.isArray(body?.keys)
         ? [...new Set(body.keys.filter(
             (key): key is string => typeof key === 'string' && key.trim().length > 0,
@@ -3355,7 +3384,13 @@ export default {
 
       // Moving to HAVANA NICE CLOUD's recycle bin is intentionally local-only.
       // The original stays untouched in its Google Drive account until permanent delete.
-      const trashed = await googleStore(env).trashMediaFast(keys, new Date().toISOString());
+      const keep=body?.duplicateKeepKey;
+      if(keep!==undefined&&(typeof keep!=='string'||!keep.trim()||keep.length>256||keys.includes(keep)||keys.length>25)){
+        return json({error:'invalid_duplicate_selection'},{status:400});
+      }
+      const trashed = typeof keep==='string'
+        ? await googleStore(env).trashExactDuplicateCopies(keys,keep,new Date().toISOString())
+        : await googleStore(env).trashMediaFast(keys, new Date().toISOString());
 
       return json({
         trashedKeys: trashed.map((item) => item.key),
@@ -3599,7 +3634,7 @@ export default {
       // Older records predate checksum capture. Enrich a small batch per request so
       // analysis stays responsive and never blocks normal gallery work.
       const missing = items
-        .filter((item) => !item.sha256Checksum && !item.md5Checksum)
+        .filter((item) => duplicateProvider(item)==='google' && !item.sha256Checksum && !item.md5Checksum)
         .slice(0, 36);
 
       const byAccount = new Map<string, MediaRecord[]>();
@@ -3660,7 +3695,7 @@ export default {
       // The catalog/Drive enrichment above stays in this authorized route.
       // Only its deterministic, read-only duplicate projection is delegated.
       return json({
-        engine: 'google-drive-checksum',
+        engine: 'multi-provider-checksum',
         ...buildExactDuplicateCatalogProjection(items, enriched),
       });
     }

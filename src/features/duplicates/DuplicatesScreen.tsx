@@ -53,7 +53,7 @@ export default function DuplicatesScreen({
                   </p>
                   <div className="duplicateEngineStatus">
                     <span className="readyDot" />
-                    <span>Comparación exacta por huella digital de Google Drive</span>
+                    <span>Comparación exacta · Google Drive y Drime Cloud</span>
                   </div>
                 </section>
 
@@ -101,7 +101,7 @@ export default function DuplicatesScreen({
                                   <span className="duplicateCopyMeta">
                                     <b>{item.name}</b>
                                     <small>{formatFileSize(item.size)} · {folderName}</small>
-                                    <small>{item.accountEmail}</small>
+                                    <small>{item.storageProvider === 'drime' || item.accountId.startsWith('drime:') ? 'Drime Cloud' : 'Google Drive · ' + item.accountEmail}</small>
                                   </span>
                                   <span className={`duplicateKeepBadge ${keeping ? 'active' : ''}`}>
                                     {keeping ? 'CONSERVAR' : 'COPIA'}

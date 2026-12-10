@@ -3,6 +3,7 @@ export interface DuplicateGroupItem {
   remoteId: string;
   accountId: string;
   accountEmail: string;
+  storageProvider?: 'google' | 'drime';
   name: string;
   size: number;
   mimeType: string;
