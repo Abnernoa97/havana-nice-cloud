@@ -39,7 +39,7 @@ test('Drime native is isolated, gated and uses the same durable journal protocol
 test('native pilot bounds only new admissions, never blocks existing journals or changes PWA admission',async()=>{
  const worker=read('worker/index.ts');
  const start=worker.indexOf("        const nativeRequest=request.headers.get('x-havana-native-drime')");
- const end=worker.indexOf('        const accounts=await store.listStoredGoogleAccounts()',start);
+ const end=worker.indexOf('        const preferDrime=nativeRequest',start);
  assert.ok(start>0&&end>start);
  const {stripTypeScriptTypes}=await import('node:module');
  const {nativeDrimeAllowsNew}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/native-admission.ts'),{mode:'strip'})).toString('base64'));
