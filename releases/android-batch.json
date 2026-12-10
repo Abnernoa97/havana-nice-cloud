@@ -2,10 +2,10 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.35",
-  "versionCode": 37,
-  "buildRun": 48224080008,
-  "qualityRun": 48225199536,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.35-debug",
-  "notes": "Owner approved G10. G1-G9 SQL optimizations, native point authorization and photo repair, independent video inventory. Original signing key verified; native source unchanged since build; QA passed. Worker 1321 active. Preserve 1.1.34 as previous; update in place after active transfers finish. Physical SQL comparison pending."
+  "version": "1.1.36",
+  "versionCode": 38,
+  "buildRun": 48661984163,
+  "qualityRun": 48661984078,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.36-debug",
+  "notes": "Owner approved upload recovery and preservation of all offline progress. Native-only Google capacity rejection recovery to Drime, only for unstarted gallery items without session, remote identity or acknowledged bytes. Existing provider sessions, queue IDs, app data, offline storage and PWA/Worker unchanged. Same signing certificate; preserve 1.1.35. Device update in place, no uninstall or clearing data. Actual remaining transfer pending device confirmation."
 }
