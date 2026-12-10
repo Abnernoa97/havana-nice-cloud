@@ -17,6 +17,19 @@ class NativeDrimePolicyTest {
         )) assertFalse(NativeDrimePolicy.canReadmitUnstartedGoogle(protected))
     }
 
+    @Test fun capacityWakeOnlyForUnstartedQueuedItems() {
+        val queued = QueueItem("id", "batch", 287, 288, "content://file", "video.mp4",
+            2_200_000_000L, "video/mp4", null, "ROOT",
+            error = "Google Drive no tiene espacio suficiente. Se comprobará Drime Cloud.")
+        assertTrue(UploadScheduler.canWakeCapacityQueue(listOf(queued)))
+        assertTrue(UploadScheduler.canWakeCapacityQueue(listOf(queued.copy(error = "Drime: recuperación pendiente; el servidor no admitió el archivo."))))
+        assertFalse(UploadScheduler.canWakeCapacityQueue(emptyList()))
+        assertFalse(UploadScheduler.canWakeCapacityQueue(listOf(queued.copy(state = "UPLOADING"))))
+        assertFalse(UploadScheduler.canWakeCapacityQueue(listOf(queued.copy(error = null))))
+        assertFalse(UploadScheduler.canWakeCapacityQueue(listOf(queued, queued.copy(sessionUrl = "active", uploadedBytes = 1))))
+        assertFalse(UploadScheduler.canWakeCapacityQueue(listOf(queued.copy(storageProvider = "drime"))))
+    }
+
     @Test fun boundedPartsAndProviderIsolation() {
         val p = NativeDrimePolicy.PART_BYTES.toLong()
         assertEquals(1, NativeDrimePolicy.parts(p))

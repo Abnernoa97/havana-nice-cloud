@@ -70,7 +70,8 @@ class UploadWorker(
                 if (saved != null) {
                     val permanent = generateSequence<Throwable>(error) { it.cause }
                         .any { it is UploadSourceUnavailable || it is UploadTargetUnavailable }
-                    val skip = permanent && saved.remoteId.isNullOrBlank() && !saved.finalChunkUncertain && saved.storageProvider != "drime"
+                    val capacityRecoveryFailure = error.message?.startsWith("Drime: recuperación pendiente") == true
+                    val skip = permanent && !capacityRecoveryFailure && saved.remoteId.isNullOrBlank() && !saved.finalChunkUncertain && saved.storageProvider != "drime"
                     UploadStore.update(applicationContext, saved.copy(
                         state = if (skip) "SKIPPED" else "QUEUED",
                         error = if (generateSequence<Throwable>(error) { it.cause }.any { it is InterruptedIOException }) {
@@ -121,16 +122,23 @@ class UploadWorker(
             // Read the latest durable state. An existing session or an
             // ambiguous final acknowledgement must stay with its provider.
             val saved = UploadStore.pending(applicationContext).firstOrNull { it.id == item.id } ?: throw error
-            if (isStopped || !NativeDrimePolicy.canReadmitUnstartedGoogle(saved)) throw error
+            if (isStopped) throw error
+            if (!NativeDrimePolicy.canReadmitUnstartedGoogle(saved)) {
+                val reason = if (saved.uploadedBytes > 0L || saved.finalChunkUncertain || !saved.sessionUrl.isNullOrBlank() ||
+                    !saved.accountId.isNullOrBlank() || !saved.remoteId.isNullOrBlank())
+                    "hay una sesión de Google que debe conservarse"
+                else "el tipo, nombre o tamaño del archivo no cumple las condiciones de Drime"
+                throw java.io.IOException("Drime: recuperación pendiente; $reason.")
+            }
             val candidate = saved.copy(storageProvider = "auto", error = null)
             val completed = drime.upload(candidate, cookie, { updated ->
                 check(UploadStore.update(applicationContext, updated)) { "No se pudo guardar la sesión de Drime." }
-            }, { notifyCurrentStatus() }, { isStopped })
+            }, { notifyCurrentStatus() }, { isStopped }, capacityRecovery = true)
             if (completed == null) {
                 // Null is only a preflight failure or explicit decline
                 // without journal/error; do not erase an ambiguous Drime intent.
                 check(UploadStore.update(applicationContext, saved)) { "No se pudo conservar la subida pendiente." }
-                throw error
+                throw java.io.IOException("Drime: recuperación pendiente; el servidor no admitió el archivo (capacidad, carpeta o límite).")
             }
             UploadStore.markDone(applicationContext, item.id)
             notifyCurrentStatus()

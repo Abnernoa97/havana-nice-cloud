@@ -16,15 +16,30 @@ internal class NativeDrimeUpload(private val context: Context, private val clien
     private fun pending(): Nothing = throw java.io.IOException("Drime: subida pendiente de confirmación. Se reanudará automáticamente.")
 
     fun upload(original: QueueItem, cookie: String, persist: (QueueItem) -> Unit,
-               progress: () -> Unit, stopped: () -> Boolean): QueueItem? {
+               progress: () -> Unit, stopped: () -> Boolean, capacityRecovery: Boolean = false): QueueItem? {
         val api = NativeDrimeApi(client, cookie)
         val first = original.storageProvider == "auto"
         if (first && (!original.sessionUrl.isNullOrBlank() || !original.accountId.isNullOrBlank() ||
                 !original.remoteId.isNullOrBlank() || !NativeDrimePolicy.eligible(original.category, original.name,
-                original.size, original.mimeType, original.folderKey, original.folderName) || !enabled(api))) return null
+                original.size, original.mimeType, original.folderKey, original.folderName))) return null
         if (!first && original.storageProvider != "drime") return null
+        if (first) {
+            if (capacityRecovery) api.requireRecoveryCapability()
+            else if (!enabled(api)) return null
+        }
         val source = NativeDrimeSource(context, original, stopped)
-        val hash = original.drimeSha256 ?: if (first) source.checksum() else pending()
+        if (capacityRecovery) {
+            // No bytes are counted as uploaded during hashing.
+            persist(original.copy(storageProvider = "google", error = "Drime: preparando y verificando el archivo pendiente."))
+            progress()
+        }
+        val hash = original.drimeSha256 ?: if (first) {
+            try { source.checksum() }
+            catch (e: UploadSourceUnavailable) {
+                if (capacityRecovery) throw java.io.IOException("Drime: recuperación pendiente; no se pudo leer el archivo original.", e)
+                throw e
+            }
+        } else pending()
         var item = original.copy(storageProvider = "drime", drimeSha256 = hash)
         // Persist the intent BEFORE the first potentially ambiguous remote operation.
         persist(item)

@@ -32,6 +32,21 @@ internal class NativeDrimeApi(base: OkHttpClient, private val cookie: String) {
         }
     }.getOrDefault(false)
 
+    fun requireRecoveryCapability() {
+        val probe = client.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
+        val available = try {
+            probe.newCall(request("capability").get().build()).execute().use {
+                if (it.code == 401) throw UploadLoginRequired()
+                if (!it.isSuccessful) throw java.io.IOException("HTTP ${it.code}")
+                JSONObject(it.body?.string().orEmpty()).optBoolean("nativeEnabled", false)
+            }
+        } catch (e: UploadLoginRequired) { throw e }
+        catch (e: Exception) {
+            throw java.io.IOException("Drime: recuperación pendiente; no se pudo comprobar el acceso nativo.", e)
+        }
+        if (!available) throw java.io.IOException("Drime: recuperación pendiente; la escritura nativa no está habilitada.")
+    }
+
     fun post(path: String, payload: JSONObject): JSONObject =
         execute(request(path).post(payload.toString().toRequestBody("application/json".toMediaTypeOrNull())).build())
 
