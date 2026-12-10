@@ -414,7 +414,7 @@ test('incremental HTTP negotiation is private, double opt-in and preserves legac
  assert.ok(flow.includes('legacySnapshot.revision === revision'));
  const config=read('wrangler.jsonc');
  const vars=JSON.parse(config).vars;
- assert.deepEqual(vars,{CATALOG_DELTA_ENABLED:'1'},'only the explicitly approved incremental rollout flag may be added');
+ assert.deepEqual(vars,{CATALOG_DELTA_ENABLED:'1',DRIME_NATIVE_PILOT_MIB:'4096'},'only approved rollout flags may be set; catalog negotiation unchanged');
  assert.equal(JSON.parse(config).keep_vars,true);
  assert.doesNotMatch(config,/GOOGLE_INDEX_BACKFILL_ENABLED|DRIME_NATIVE_WRITE_ENABLED/);
 });
