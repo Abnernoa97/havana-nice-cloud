@@ -363,8 +363,10 @@ test('trash gallery list, media viewer and irreversible confirmation have canoni
   assert.doesNotMatch(list,/from '\.\.\/gallery\/GalleryThumbnail'/);
   assert.match(screen,/Thumbnail=\{Thumbnail\}/);
   assert.match(viewer,/className="trashViewerMedia"/);
-  assert.match(viewer,/src=\{\`\/api\/media\/\$\{encodeURIComponent\(item\.key\)\}\/content\`\}/);
-  assert.match(confirm,/Se borrarán de Google Drive y ya no podrán restaurarse/);
+  assert.match(viewer,/const source = \x60\/api\/media\/\$\{encodeURIComponent\(item\.key\)\}\/content\$\{isDrime\?'\?trash=1':''\}\x60/);
+  assert.equal((viewer.match(/src=\{source\}/g)||[]).length,2);
+  assert.match(viewer,/item\.storageProvider==='drime'\|\|item\.accountId\.startsWith\('drime:'\)/);
+  assert.match(confirm,/Se borrarán de su almacenamiento original y ya no podrán restaurarse/);
   assert.match(confirm,/reclaimableBytes/);
   assert.match(main,/restoreTrashItems\(\[trashViewerItem\.key\]\)/);
   assert.match(main,/permanentlyDeleteTrashItems\(trashDeleteKeys\)/);

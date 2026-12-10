@@ -15,8 +15,8 @@ export default function TrashPermanentSheet({
       <div className="trashPermanentSheet">
         <div className="deleteMediaHandle" aria-hidden="true" />
         <h2>{count === 1 ? '¿Eliminar definitivamente?' : `¿Eliminar ${count} archivos definitivamente?`}</h2>
-        <p>Se borrarán de Google Drive y ya no podrán restaurarse.</p>
-        <div className="trashReclaimAmount"><span>LIBERARÁS</span><strong>{formatReclaimableSpace(reclaimableBytes)}</strong></div>
+        <p>Se borrarán de su almacenamiento original y ya no podrán restaurarse.</p>
+        <div className="trashReclaimAmount"><span>ESPACIO ESTIMADO A LIBERAR</span><strong>{formatReclaimableSpace(reclaimableBytes)}</strong></div>
         <div className="deleteMediaActions">
           <button onClick={() => !busy && onClose()} disabled={busy}>CANCELAR</button>
           <button className="danger" onClick={() => void onConfirm()} disabled={busy}>
