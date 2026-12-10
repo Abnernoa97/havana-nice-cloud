@@ -66,7 +66,13 @@ test('native pilot bounds only new admissions, never blocks existing journals or
  assert.deepEqual(await check(true,true,512*MiB,true,'256'),{result:{admitted:true},reads:1});
  assert.deepEqual(await check(true,true,512*MiB,false,'256'),{result:{selected:false},reads:1});
  assert.deepEqual(await check(true,false,512*MiB,false,'512'),{result:{selected:false},reads:1});
- assert.doesNotMatch(read('wrangler.jsonc'),/DRIME_NATIVE_WRITE_ENABLED|DRIME_NATIVE_PILOT_MIB/);
+ assert.deepEqual(await check(true,true,2_200_000_000,false,'4096'),{result:{admitted:true},reads:0});
+ assert.deepEqual(await check(true,true,4096*MiB,false,'4096'),{result:{admitted:true},reads:0});
+ assert.deepEqual(await check(true,true,4096*MiB+1,false,'4096'),{result:{selected:false},reads:1});
+ assert.deepEqual(await check(true,false,2_200_000_000,false,'4096'),{result:{selected:false},reads:1});
+ assert.deepEqual(await check(true,true,2_200_000_000,true,'256'),{result:{admitted:true},reads:1});
+ assert.doesNotMatch(read('wrangler.jsonc'),/DRIME_NATIVE_WRITE_ENABLED/);
+ assert.match(read('wrangler.jsonc'),/"DRIME_NATIVE_PILOT_MIB": "4096"/);
 });
 
 

@@ -168,7 +168,7 @@ const expected={
   "worker/upload-request-projections.ts": "70cd6c19c6973db88cfc52f52ef21ccf4f388feb",
   "worker/media-delivery-projections.ts": "83b1b268a814423cbb69c6b1441f5ca9ece5ddcb",
   // Approved SQL incremental rollout: only CATALOG_DELTA_ENABLED=1 added; all prior settings retained.
-  "wrangler.jsonc": "9d1e9de40236abb9ca9cb81bdbe31f07e79eb0a5"
+  "wrangler.jsonc": "5f06ef3c39ef14051d92022262c835c2097b4d43"
 };
 // Approved package C foundation: native AUDIO session and idempotent finalization only.
 // 2026-12-01 P0 quota: only direct folder/account reads on upload admission/registration.
