@@ -13,6 +13,15 @@ internal object NativeDrimePolicy {
             Regex("^(image|video)/[A-Za-z0-9_.+-]+$").matches(mime) &&
             (folder == null || folder.length <= 256) && event.length in 1..256
 
+    // Reconsider only a Google capacity rejection before any transfer or
+    // physical identity. Never migrate active, uncertain, or registered files.
+    fun canReadmitUnstartedGoogle(item: QueueItem): Boolean =
+        item.storageProvider == "google" && item.uploadedBytes == 0L &&
+            !item.finalChunkUncertain && item.sessionUrl.isNullOrBlank() &&
+            item.nativeUploadKey.isNullOrBlank() && item.accountId.isNullOrBlank() &&
+            item.remoteId.isNullOrBlank() && item.drimeSha256.isNullOrBlank() &&
+            eligible(item.category, item.name, item.size, item.mimeType, item.folderKey, item.folderName)
+
     fun parts(size: Long): Int {
         require(size in 1L..MAX_BYTES)
         return ((size + PART_BYTES - 1L) / PART_BYTES).toInt()

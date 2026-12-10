@@ -113,8 +113,27 @@ class UploadWorker(
             check(UploadStore.update(applicationContext, item))
         }
 
-        googleUpload.upload(item, cookie, { notifyProgress() }, { notifyCurrentStatus() }, { isStopped }) { accountId, bytes ->
-            googleQuotas.record(accountId, bytes, SystemClock.elapsedRealtime())
+        try {
+            googleUpload.upload(item, cookie, { notifyProgress() }, { notifyCurrentStatus() }, { isStopped }) { accountId, bytes ->
+                googleQuotas.record(accountId, bytes, SystemClock.elapsedRealtime())
+            }
+        } catch (error: GoogleUploadCapacityUnavailable) {
+            // Read the latest durable state. An existing session or an
+            // ambiguous final acknowledgement must stay with its provider.
+            val saved = UploadStore.pending(applicationContext).firstOrNull { it.id == item.id } ?: throw error
+            if (isStopped || !NativeDrimePolicy.canReadmitUnstartedGoogle(saved)) throw error
+            val candidate = saved.copy(storageProvider = "auto", error = null)
+            val completed = drime.upload(candidate, cookie, { updated ->
+                check(UploadStore.update(applicationContext, updated)) { "No se pudo guardar la sesión de Drime." }
+            }, { notifyCurrentStatus() }, { isStopped })
+            if (completed == null) {
+                // Null is only a preflight failure or explicit decline
+                // without journal/error; do not erase an ambiguous Drime intent.
+                check(UploadStore.update(applicationContext, saved)) { "No se pudo conservar la subida pendiente." }
+                throw error
+            }
+            UploadStore.markDone(applicationContext, item.id)
+            notifyCurrentStatus()
         }
     }
 

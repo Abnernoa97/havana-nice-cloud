@@ -82,6 +82,13 @@ internal class GoogleDriveUploadApi(
             if (item.category == "audio" && response.code == 400 && response.body?.string()?.let { runCatching { JSONObject(it).optString("error") }.getOrNull() } == "audio_folder_not_found") {
                 throw UploadTargetUnavailable()
             }
+            // Only the application's explicit capacity rejection proves no
+            // resumable Google session was admitted. A generic 413 does not.
+            if (response.code == 413 && item.category == "gallery" &&
+                response.body?.string()?.let { runCatching { JSONObject(it).optString("error") }.getOrNull() } ==
+                "no_google_account_has_enough_space") {
+                throw GoogleUploadCapacityUnavailable()
+            }
             if (!response.isSuccessful) {
                 error("No se pudo preparar la subida (HTTP ${response.code}).")
             }
