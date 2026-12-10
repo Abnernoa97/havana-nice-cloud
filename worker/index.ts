@@ -1235,6 +1235,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
 
   // Drime-specific transactional journal. No Google account lookup or token.
+  // Explicit authenticated Trash read. Never seed the active gallery index
+  // with a trashed record or use a client-provided remote locator here.
+  async getDrimeTrashReadableMedia(key:string):Promise<MediaRecord|null>{
+    return this.ctx.storage.transaction(async tx=>{
+      const record=await tx.get<MediaRecord>(MEDIA_PREFIX+key);
+      if(!record?.trashedAt||record.driveTrashed||!catalogDrimeIdentity(record)||
+         await tx.get(DRIME_DELETE_PREFIX+key))return null;
+      return record;
+    });
+  }
+
   async restoreDrimeMedia(key:string):Promise<MediaRecord|null>{
     const endReadMutation=this.drimeReadCatalog.begin(key);
     try {
@@ -4011,6 +4022,13 @@ export default {
     const mediaContentMatch = url.pathname.match(/^\/api\/media\/([^/]+)\/content$/);
     if (mediaContentMatch && request.method === 'GET') {
       const mediaKey = decodeURIComponent(mediaContentMatch[1]);
+      if(mediaKey.startsWith('drime:')&&url.searchParams.get('trash')==='1'){
+        try{
+          const media=await googleStore(env).getDrimeTrashReadableMedia(mediaKey);
+          if(!media)return json({error:'drime_trash_read_unavailable'},{status:404,headers:{'cache-control':'private, no-store'}});
+          return await admitDrimeDelivery(env,'media',()=>deliverDrimeMedia(env.DRIME_STORAGE,media,request.headers.get('range'),url.searchParams.get('download')==='1'));
+        }catch{return json({error:'drime_trash_read_pending'},{status:503,headers:{'cache-control':'private, no-store'}});}
+      }
       // Explicit direct provider locator. Authenticated shared-owner workspace
       // reads do not need the HAVANA SQL catalog. Never use it for Google.
       if(mediaKey.startsWith('drime:')&&['drimeId','drimeHash','drimeSize'].some(k=>url.searchParams.has(k))) {
@@ -4187,6 +4205,15 @@ export default {
     const mediaThumbnailMatch = url.pathname.match(/^\/api\/media\/([^/]+)\/thumbnail$/);
     if (mediaThumbnailMatch && request.method === 'GET') {
       const mediaKey = decodeURIComponent(mediaThumbnailMatch[1]);
+      if(mediaKey.startsWith('drime:')&&url.searchParams.get('trash')==='1'){
+        try{
+          const media=await googleStore(env).getDrimeTrashReadableMedia(mediaKey);
+          if(!media)return json({error:'drime_trash_read_unavailable'},{status:404,headers:{'cache-control':'private, no-store'}});
+          // The same bounded provider derivative; do not download originals
+          // for grid tiles or authorize a new active-gallery cache receipt.
+          return await env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media);
+        }catch{return json({error:'drime_trash_read_pending'},{status:503,headers:{'cache-control':'private, no-store'}});}
+      }
       // Reserved Drime gallery keys bypass the Google edge-cache namespace.
       if (mediaKey.startsWith('drime:')) {
         const direct=await directDrimeDerivative(request,url,mediaKey,env,ctx);

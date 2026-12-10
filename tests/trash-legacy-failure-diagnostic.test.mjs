@@ -33,3 +33,15 @@ test('read-only reason mapping does not claim unconfirmed permanent deletion',as
   assert.match(describeTrashFailure('unconfirmed_server_response','delete'),/No se confirmó/);
   assert.doesNotMatch(source,/\bfetch\(|localStorage|indexedDB|deleteMedia\(/);
 });
+
+test('Drime errors preserve unconfirmed trash entries and use provider-specific quota refresh',async()=>{
+ const {describeTrashFailure}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+ assert.match(describeTrashFailure('drime_restore_identity_unverified','restore'),/Drime.*No se restauró/);
+ assert.match(describeTrashFailure('drime_thumbnail_delete_unconfirmed','delete'),/sin repetir un borrado incierto/);
+ assert.match(describeTrashFailure('drime_delete_catalog_pending','delete'),/No se ha confirmado/);
+ const flow=app.slice(app.indexOf('async function permanentlyDeleteTrashItems('),app.indexOf('function confirmDeleteMedia()'));
+ assert.match(flow,/originals.filter\(item=>deletedKeys.includes\(item.key\)\)/);
+ assert.match(flow,/if\(confirmedProviders.some\(isDrimeDeleted\)\)/);
+ assert.match(flow,/fetch\('\/api\/storage\/drime'/);
+ assert.match(flow,/if\(confirmedProviders.some\(item=>!isDrimeDeleted\(item\)\)\)/);
+});

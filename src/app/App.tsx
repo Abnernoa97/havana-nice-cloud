@@ -3162,15 +3162,28 @@ export default function App() {
             : `${deletedKeys.length} archivos eliminados definitivamente.`,
       );
 
-      // Quota/catalog reconciliation is background-only; never block navigation.
-      // Google can report the old quota for a short time after a permanent Drive delete,
-      // so refresh now and again after propagation windows.
+      // Refresh only providers with confirmed deletions. No optimistic quota
+      // subtraction: Drime reports actual capacity including derived files.
       void loadPrivateData();
       void loadTrashItems();
-      void refreshStorageQuotas(true);
-      window.setTimeout(() => void refreshStorageQuotas(true), 5_000);
-      window.setTimeout(() => void refreshStorageQuotas(true), 20_000);
-      window.setTimeout(() => void refreshStorageQuotas(true), 60_000);
+      const confirmedProviders = originals.filter(item=>deletedKeys.includes(item.key));
+      const isDrimeDeleted = (item:MediaRecord)=>item.storageProvider==='drime'||item.accountId.startsWith('drime:');
+      if(confirmedProviders.some(isDrimeDeleted)){
+        void fetch('/api/storage/drime',{credentials:'same-origin',cache:'no-store'}).then(async response=>{
+          if(!response.ok)return;
+          const quota=await response.json() as DrimeQuota;
+          if(quota.connected&&Number.isSafeInteger(quota.totalBytes)&&Number.isSafeInteger(quota.usedBytes)&&
+             Number.isSafeInteger(quota.availableBytes)&&quota.totalBytes>=0&&quota.usedBytes>=0&&
+             quota.availableBytes===Math.max(0,quota.totalBytes-quota.usedBytes))setDrimeQuota(quota);
+        }).catch(()=>undefined);
+      }
+      if(confirmedProviders.some(item=>!isDrimeDeleted(item))){
+        // Preserve the existing Google propagation windows.
+        void refreshStorageQuotas(true);
+        window.setTimeout(() => void refreshStorageQuotas(true), 5_000);
+        window.setTimeout(() => void refreshStorageQuotas(true), 20_000);
+        window.setTimeout(() => void refreshStorageQuotas(true), 60_000);
+      }
     } finally {
       setTrashBusy(false);
     }

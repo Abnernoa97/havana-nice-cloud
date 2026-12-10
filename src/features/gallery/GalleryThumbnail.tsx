@@ -148,7 +148,9 @@ export default function GalleryThumbnail({
   // A changed Drive revision must request a fresh edge/browser thumbnail.
   // The Service Worker still matches the existing, version-verified private
   // offline copy by its canonical path, even when this URL has ?v or ?retry.
-  const thumbnailBase = mediaSourceUrl(item,'thumbnail',navigator.onLine!==false);
+  const thumbnailBase = isDrime && item.trashedAt && navigator.onLine!==false
+    ? `/api/media/${encodeURIComponent(item.key)}/thumbnail?trash=1`
+    : mediaSourceUrl(item,'thumbnail',navigator.onLine!==false);
   const revision = encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1');
   const displayBase=mediaSourceUrl(item,'display',navigator.onLine!==false);
   const remoteSrc = useHd

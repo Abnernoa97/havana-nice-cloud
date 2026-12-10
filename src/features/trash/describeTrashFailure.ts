@@ -14,6 +14,11 @@ export function describeTrashFailure(error: string, action: TrashAction, fileNam
   if (error === 'media_not_in_trash') {
     return name + 'El servidor ya no identifica el archivo como eliminado. No se efectuó el borrado definitivo.';
   }
+  if(error==='drime_restore_identity_unverified')return name+'Drime no pudo confirmar la identidad del archivo o existe un borrado pendiente. No se restauró.';
+  if(error==='drime_permanent_delete_not_ready')return name+'Drime no tiene habilitado el borrado definitivo. El archivo sigue en Papelera.';
+  if(error==='drime_delete_identity_unverified')return name+'Drime no pudo verificar el archivo original y sus derivados. No se confirmó el borrado.';
+  if(error==='drime_delete_catalog_pending')return name+'Drime aún debe reconciliar el registro de eliminación. No se ha confirmado la operación completa.';
+  if(error==='drime_thumbnail_delete_unconfirmed'||error==='drime_display_delete_unconfirmed'||error==='drime_delete_unconfirmed')return name+'Drime no confirmó la eliminación remota. Se conserva el registro para reconciliarlo sin repetir un borrado incierto.';
   const googleStatus = /^google_(?:restore|delete)_http_(\d{3})$/.exec(error);
   if (googleStatus) {
     const status = Number(googleStatus[1]);

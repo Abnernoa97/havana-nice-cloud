@@ -57,7 +57,7 @@ export default function TrashMediaList({
             </button>
             <div className="tileMeta mediaInfo trashMediaInfo">
               <b>{item.name}</b>
-              <small>{formatFileSize(item.size)}</small>
+              <small>{formatFileSize(item.size)} · {item.storageProvider==='drime'||item.accountId.startsWith('drime:')?'Drime Cloud':'Google Drive'}</small>
             </div>
           </article>
         );

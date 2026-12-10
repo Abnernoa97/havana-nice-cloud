@@ -12,19 +12,21 @@ export default function TrashViewer({
   onRestore: () => void | Promise<void>;
   onDelete: () => void;
 }) {
+  const isDrime = item.storageProvider==='drime'||item.accountId.startsWith('drime:');
+  const source = `/api/media/${encodeURIComponent(item.key)}/content${isDrime?'?trash=1':''}`;
   return (
     <div className="trashViewer" role="dialog" aria-modal="true" aria-label={item.name}>
       <header className="trashViewerHeader">
         <button onClick={onClose} aria-label="Cerrar">×</button>
-        <div><strong>{item.name}</strong><small>{formatFileSize(item.size)}</small></div>
+        <div><strong>{item.name}</strong><small>{formatFileSize(item.size)} · {isDrime?'Drime Cloud':'Google Drive'}</small></div>
       </header>
       <div className="trashViewerMedia">
         {item.mimeType.startsWith('video/') ? (
-          <video src={`/api/media/${encodeURIComponent(item.key)}/content`} controls playsInline preload="metadata" />
+          <video src={source} controls playsInline preload="metadata" />
         ) : isTrashFileWithoutImagePreview(item) ? (
           <TrashFilePlaceholder item={item} viewer />
         ) : (
-          <img src={`/api/media/${encodeURIComponent(item.key)}/content`} alt={item.name} />
+          <img src={source} alt={item.name} />
         )}
       </div>
       <div className="trashViewerActions">

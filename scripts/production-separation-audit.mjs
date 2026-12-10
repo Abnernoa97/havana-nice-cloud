@@ -196,7 +196,7 @@ const expected={
 // Approved isolated Drime conditional private derivative revalidation; Google routes untouched.
 // Approved authenticated Drime image URL descriptor, exact identity checks unchanged.
 // 2026-12-08: authorized D/E and G1-G3 SQL optimizations; retain exact hash enforcement.
- const approvedWorkerBlob='ee196be4573b29ee1ac1f74eaf4fddaf46a0b1e0';
+ const approvedWorkerBlob='59fcda3f9ae34bdc315ecb3fea1373bd64be8c07';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

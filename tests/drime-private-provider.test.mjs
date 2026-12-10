@@ -1138,3 +1138,22 @@ test('direct Drime original delivery never needs SQL, uses provider metadata and
  assert.equal(reads,1);
  assert.equal((await deliverDrimeDirectOriginal({...service,resolveOriginal:async()=>Response.json({name:'HAVANA-DRIME-THUMB-9.jpg',mimeType:'image/jpeg'})},params,null,false)).status,404);assert.equal(reads,1);
 });
+
+test('explicit Drime Trash reads only current authenticated catalog records and blocks deletion intents',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const start=main.indexOf('  async getDrimeTrashReadableMedia('),end=main.indexOf('  async restoreDrimeMedia(',start);
+ assert.ok(start>0&&end>start);
+ const js=stripTypeScriptTypes('class Store {\n'+main.slice(start,end)+'\n}',{mode:'strip'});
+ const Store=new Function('MEDIA_PREFIX','DRIME_DELETE_PREFIX','catalogDrimeIdentity',js+'\nreturn Store;')('media:','delete:',r=>r.storageProvider==='drime');
+ const store=new Store(),item={key:'drime:a',storageProvider:'drime',trashedAt:'now'},rows=new Map([['media:drime:a',item]]);
+ store.ctx={storage:{transaction:fn=>fn({get:async k=>rows.get(k),put:()=>{throw Error('read only')},delete:()=>{throw Error('read only')}})}};
+ assert.equal(await store.getDrimeTrashReadableMedia('drime:a'),item);
+ rows.set('delete:drime:a',{});assert.equal(await store.getDrimeTrashReadableMedia('drime:a'),null);
+ rows.delete('delete:drime:a');rows.set('media:drime:a',{...item,trashedAt:null});assert.equal(await store.getDrimeTrashReadableMedia('drime:a'),null);
+ rows.set('media:drime:a',{...item,driveTrashed:true});assert.equal(await store.getDrimeTrashReadableMedia('drime:a'),null);
+ rows.set('media:drime:a',{...item,storageProvider:'google'});assert.equal(await store.getDrimeTrashReadableMedia('drime:a'),null);
+ assert.equal(await store.getDrimeTrashReadableMedia('drime:missing'),null);
+ assert.equal((main.match(/url\.searchParams\.get\('trash'\)==='1'/g)||[]).length,2);
+ assert.match(read('src/features/gallery/GalleryThumbnail.tsx'),/thumbnail\?trash=1/);
+ assert.match(read('src/features/trash/TrashViewer.tsx'),/\?trash=1/);
+});
