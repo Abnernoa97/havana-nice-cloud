@@ -318,7 +318,15 @@ assert.match(worker, /await this\.ctx\.storage\.delete\(indexKey\)/);
 assert.match(catalogViews, /export function findLegacyMediaByRemoteId/);
 // Media move/trash projections are pure; Durable Object still owns I/O,
 // original key selection cap, catalog revisions and Drive cache invalidation.
-assert.equal(worker.split('projectMediaMutationKeys(keys)').length,3);
+assert.equal(worker.split('projectMediaMutationKeys(keys)').length,4);
+const duplicateTrashStart=worker.indexOf('  async trashExactDuplicateCopies(');
+const duplicateTrashEnd=worker.indexOf('  async moveMedia(',duplicateTrashStart);
+assert.ok(duplicateTrashStart>0&&duplicateTrashEnd>duplicateTrashStart);
+const duplicateTrash=worker.slice(duplicateTrashStart,duplicateTrashEnd);
+assert.match(duplicateTrash,/this\.ctx\.storage\.transaction\(/);
+assert.match(duplicateTrash,/sameExactDuplicate\(keep,item\)/);
+assert.match(duplicateTrash,/await tx\.put\(CATALOG_REVISION_KEY,crypto\.randomUUID\(\)\)/);
+assert.match(duplicateTrash,/this\.notifyCatalogChanged\(\)/);
 assert.match(worker, /projectTrashedMediaRecord\(record, trashedAt, clearFolderOnRestore\)/);
 assert.match(worker, /projectMovedMediaRecord\(record, folderKey\)/);
 assert.match(catalogViews, /export function projectMediaMutationKeys/);

@@ -281,7 +281,17 @@ test('Durable Object still owns media trash/move reads, writes and revision upda
   const start=worker.indexOf('  async trashMediaFast(');
   const end=worker.indexOf('  async syncDriveBatch(',start);
   assert.ok(start>0&&end>start);
-  const section=worker.slice(start,end);
+  const duplicateStart=worker.indexOf('  async trashExactDuplicateCopies(',start);
+  const moveStart=worker.indexOf('  async moveMedia(',duplicateStart);
+  assert.ok(duplicateStart>start&&moveStart>duplicateStart&&end>moveStart);
+  const duplicate=worker.slice(duplicateStart,moveStart);
+  // The new transactional duplicate path is an additional owner only within
+  // the same Durable Object. Keep all original trash/move assertions intact.
+  assert.match(duplicate,/this\.ctx\.storage\.transaction\(/);
+  assert.match(duplicate,/sameExactDuplicate\(keep,item\)/);
+  assert.match(duplicate,/await tx\.put\(CATALOG_REVISION_KEY,crypto\.randomUUID\(\)\)/);
+  assert.match(duplicate,/this\.notifyCatalogChanged\(\)/);
+  const section=worker.slice(start,duplicateStart)+worker.slice(moveStart,end);
   assert.equal(section.split('this.driveRunCache.clear()').length,3);
   assert.equal(section.split('projectMediaMutationKeys(keys)').length,3);
   assert.match(section,/projectTrashedMediaRecord\(record, trashedAt, clearFolderOnRestore\)/);
