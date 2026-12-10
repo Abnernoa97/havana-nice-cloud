@@ -71,7 +71,7 @@ class UploadWorker(
                     val permanent = generateSequence<Throwable>(error) { it.cause }
                         .any { it is UploadSourceUnavailable || it is UploadTargetUnavailable }
                     val capacityRecoveryFailure = error.message?.startsWith("Drime: recuperación pendiente") == true
-                    val skip = permanent && !capacityRecoveryFailure && saved.remoteId.isNullOrBlank() && !saved.finalChunkUncertain && saved.storageProvider != "drime"
+                    val skip = permanent && saved.remoteId.isNullOrBlank() && !saved.finalChunkUncertain && saved.storageProvider != "drime" && !capacityRecoveryFailure
                     UploadStore.update(applicationContext, saved.copy(
                         state = if (skip) "SKIPPED" else "QUEUED",
                         error = if (generateSequence<Throwable>(error) { it.cause }.any { it is InterruptedIOException }) {
