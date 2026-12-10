@@ -126,7 +126,11 @@ test('shared catalog push is authenticated, same-origin, read-only and after per
  const route=worker.indexOf("if(url.pathname==='/api/catalog/events'");
  assert.ok(route>worker.indexOf('if (!authenticated) {'));
  assert.match(app,/event.data==='catalog-changed'\)\{owner.pendingFresh=true;queueRefresh\(\)/);
- assert.match(app,/showStorageInfo&&showTrash&&!trashBusy&&before!==liveCatalogRef.current\?\.etag\)void loadTrashItems\(\)/);
+ assert.match(app,/const after=liveCatalogRef.current\?\.etag;/);
+ assert.match(app,/showStorageInfo&&showTrash&&!trashBusy&&trashCatalogRevisionRef.current!==\s*\(after\?\?null\)\)void loadTrashItems\(\)/);
+ assert.match(app,/const requestedRevision=liveCatalogRef.current\?\.etag\?\?null;/);
+ assert.match(app,/if \(readVersion !== trashReadVersionRef.current \|\| !Array.isArray\(data\?\.items\)\) return;\s*setTrashItems[\s\S]*?trashCatalogRevisionRef.current=requestedRevision;/);
+ assert.match(app,/showStorageInfo&&!showTrash&&before!==after\)window.dispatchEvent\(new Event\('hn-drime-quota-refresh'\)\)/);
  assert.match(app,/window.clearInterval\(fallback\)/);
  assert.match(app,/window.removeEventListener\('offline',disconnect\)/);
 });
