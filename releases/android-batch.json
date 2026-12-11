@@ -2,11 +2,11 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.38",
-  "versionCode": 40,
+  "version": "1.1.39",
+  "versionCode": 41,
   "variant": "non-debug",
-  "buildRun": 48716502336,
-  "qualityRun": 48717129519,
-  "artifact": "HAVANA-CLOUD-v1.1.38-non-debug-candidate",
-  "notes": "Owner authorized controlled Android device rollout. Native Drime direct-v2 lab verified 10 decimal GB, backend candidate QA 48717457672 and Cloudflare bridge v57/core v1372 active. Same signer, existing sessions and offline unchanged by release. Preserve previous APK. Physical Android validation remains pending; no new large-file lab."
+  "buildRun": 48719700424,
+  "qualityRun": 48719700380,
+  "artifact": "HAVANA-CLOUD-v1.1.39-non-debug-candidate",
+  "notes": "Owner authorized local cancellation of stopped legacy Drime upload. Non-debug APK, same signing certificate. Explicit cancellation only of queued legacy Drime gallery jobs with pending-confirmation error and no known remote receipt. No remote deletion or abort; preserve offline and existing files. Physical validation pending."
 }
