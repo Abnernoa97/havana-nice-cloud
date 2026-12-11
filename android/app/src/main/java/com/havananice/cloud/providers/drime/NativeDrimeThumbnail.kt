@@ -44,4 +44,71 @@ internal object NativeDrimeThumbnail {
         } finally { bitmap.recycle() }
         null
     }.getOrNull()
+
+    // Direct V2 only. ImageDecoder applies all eight EXIF orientations on
+    // API 28+, with a bounded software bitmap; API 26/27 use the same matrix.
+    fun createDirectPhoto(context: Context, item: QueueItem, display: Boolean): ByteArray? = runCatching {
+        if (!item.mimeType.startsWith("image/")) return@runCatching null
+        val limit = if (display) 1600 else 480
+        val budget = if (display) 1024 * 1024 else NativeDrimePolicy.MAX_THUMB_BYTES
+        val uri = Uri.parse(item.uri)
+        val source = if (Build.VERSION.SDK_INT >= 28) {
+            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+                val w = info.size.width
+                val h = info.size.height
+                require(w > 0 && h > 0 && w.toLong() * h <= 64_000_000)
+                val scale = minOf(1.0, limit.toDouble() / maxOf(w, h))
+                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetSize(maxOf(1, (w * scale).toInt()), maxOf(1, (h * scale).toInt()))
+            }
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outWidth.toLong() * bounds.outHeight <= 64_000_000)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > limit * 2) sample *= 2
+            val decoded = context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: return@runCatching null
+            try {
+                val orientation = context.contentResolver.openInputStream(uri)?.use {
+                    runCatching { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1)
+                } ?: 1
+                val matrix = android.graphics.Matrix()
+                when (orientation) {
+                    2 -> matrix.setScale(-1f, 1f)
+                    3 -> matrix.setRotate(180f)
+                    4 -> matrix.setScale(1f, -1f)
+                    5 -> { matrix.setRotate(90f); matrix.postScale(-1f, 1f) }
+                    6 -> matrix.setRotate(90f)
+                    7 -> { matrix.setRotate(-90f); matrix.postScale(-1f, 1f) }
+                    8 -> matrix.setRotate(-90f)
+                }
+                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true).also {
+                    if (it !== decoded) decoded.recycle()
+                }
+            } catch (e: Exception) { decoded.recycle(); throw e }
+        }
+        try {
+            val sizes = if (display) listOf(1600) else listOf(480, 320, 160)
+            for (max in sizes) {
+                val scale = minOf(1.0, max.toDouble() / maxOf(source.width, source.height))
+                val w = maxOf(1, (source.width * scale).toInt())
+                val h = maxOf(1, (source.height * scale).toInt())
+                val flattened = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                try {
+                    val canvas = android.graphics.Canvas(flattened)
+                    canvas.drawColor(android.graphics.Color.WHITE)
+                    canvas.drawBitmap(source, null, android.graphics.Rect(0, 0, w, h),
+                        android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+                    for (quality in if (display) listOf(90, 84, 78) else listOf(72)) {
+                        val out = ByteArrayOutputStream()
+                        if (flattened.compress(Bitmap.CompressFormat.JPEG, quality, out) && out.size() in 12..budget)
+                            return@runCatching out.toByteArray()
+                    }
+                } finally { flattened.recycle() }
+            }
+        } finally { source.recycle() }
+        null
+    }.getOrNull()
 }

@@ -6,7 +6,7 @@ type Session=DrimeMultipart & {version:2;approvedScope:string};
 type Stored=DirectJournal & {spec:DrimeUploadSpec;providerSession:Session;updatedAt:number;completionAttempts?:number;proofRetryAt?:number;registered?:DrimeRemoteEntry;item?:ReturnType<typeof projectDrimeMedia>;directThumbnail?:DrimeThumbnailJournal&{attached?:true}};
 type Part={PartNumber:number;ETag:string;Size:number};
 export type FinishPort={getQuota?():Promise<unknown>;storeSmall?(f:{name:string;size:number;mime:string},b:ArrayBuffer):Promise<DrimeRemoteEntry>;readStoredThumbnail?(o:DrimeRemoteEntry,t:DrimeThumbnail):Promise<Response>;directV2List?(s:Session):Promise<unknown>;directV2Complete?(s:Session,parts:Part[]):Promise<unknown>;registerMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;findRegisteredMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry|null>};
-export type DirectCatalog={folderPrefix:string;mediaPrefix:string;revisionKey:string;remoteIndex:(account:string,id:string)=>string;changed:(from:string,to:string,key:string)=>void};
+export type DirectCatalog={displayEnabled?:boolean;folderPrefix:string;mediaPrefix:string;revisionKey:string;remoteIndex:(account:string,id:string)=>string;changed:(from:string,to:string,key:string)=>void};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const HASH=/^[a-f0-9]{64}$/;
 function owned(j:Stored|undefined,id:string,owner:string):j is Stored{
@@ -243,4 +243,19 @@ export async function attachDirectThumbnail(storage:Pick<DurableObjectStorage,'t
   if(!attached)return pending;
   catalog.changed(attached.from,attached.to,mediaKey);return {status:'attached'} as const;
  }catch{return pending;}
+}
+
+// The HD lifecycle uses the existing display owner, never the legacy upload
+// journal. A private per-upload proof and current immutable identity are required.
+export async function confirmedDirectSource(storage:Pick<DurableObjectStorage,'transaction'>,id:string,owner:string,catalog:DirectCatalog){
+ if(!UUID.test(id)||!HASH.test(owner))return null;
+ return storage.transaction(async tx=>{
+  const j=await tx.get<Stored>(DRIME_DIRECT_V2_PREFIX+id);
+  const key='drime:'+id,r=await tx.get<Stored['item']>(catalog.mediaPrefix+key);
+  if(!owned(j,id,owner)||j.stage!=='catalogued'||j.registered?.privateEntry!==true||
+    !r||r.key!==key||r.trashedAt||r.driveTrashed||!r.mimeType.startsWith('image/')||
+    r.sha256Checksum!==j.sourceHash||!sameIdentity(catalogDrimeIdentity(r),j.registered)||
+    await tx.get(DRIME_DELETE_PREFIX+key))return null;
+  return {key,sha256:j.sourceHash};
+ });
 }

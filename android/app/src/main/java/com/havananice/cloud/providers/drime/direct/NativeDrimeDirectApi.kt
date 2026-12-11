@@ -128,18 +128,31 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         fun tryThumbnail(context: android.content.Context, item: QueueItem, cookie: String) {
             if (!item.drimeDirectV2 || item.remoteId.isNullOrBlank() || item.drimeSha256.isNullOrBlank()) return
             runCatching {
-                val encoded = NativeDrimeThumbnail.create(context, item) ?: return@runCatching
-                val bytes = android.util.Base64.decode(encoded, android.util.Base64.NO_WRAP)
-                if (bytes.size !in 4..NativeDrimePolicy.MAX_THUMB_BYTES) return@runCatching
                 val owner = DirectUploadProof(java.io.File(context.noBackupFilesDir, "drime-direct-owners"), item.id).readOrCreate(false)
-                val request = Request.Builder().url(AppConfig.BASE_URL + "/api/drime/upload/direct-v2")
-                    .header("Cookie", cookie).header("Origin", AppConfig.BASE_URL)
-                    .header("x-havana-native-drime", "1").header("x-hn-direct-proof", owner)
-                    .header("x-hn-direct-id", item.id).header("Cache-Control", "no-store")
-                    .post(bytes.toRequestBody("image/jpeg".toMediaType())).build()
-                val call = sharedClient.newCall(request)
-                call.timeout().timeout(12, TimeUnit.SECONDS)
-                call.execute().use { /* No original retry on derivative failure. */ }
+                fun send(bytes: ByteArray, kind: String): Boolean {
+                    val request = Request.Builder().url(AppConfig.BASE_URL + "/api/drime/upload/direct-v2")
+                        .header("Cookie", cookie).header("Origin", AppConfig.BASE_URL)
+                        .header("x-havana-native-drime", "1").header("x-hn-direct-proof", owner)
+                        .header("x-hn-direct-id", item.id).header("x-hn-derivative", kind).header("Cache-Control", "no-store")
+                        .post(bytes.toRequestBody("image/jpeg".toMediaType())).build()
+                    val call = sharedClient.newCall(request)
+                    call.timeout().timeout(12, TimeUnit.SECONDS)
+                    return call.execute().use { r ->
+                        val source = r.body?.source() ?: return@use false
+                        if (!r.isSuccessful || source.request(4097)) return@use false
+                        JSONObject(source.readUtf8()).optBoolean("displayEnabled", false)
+                    }
+                }
+                val photo = item.mimeType.startsWith("image/")
+                val thumb = if (photo) NativeDrimeThumbnail.createDirectPhoto(context, item, false)
+                    else NativeDrimeThumbnail.create(context, item)?.let { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) }
+                if (thumb != null && thumb.size in 4..NativeDrimePolicy.MAX_THUMB_BYTES) {
+                    val hdEnabled = send(thumb, "thumbnail")
+                    if (photo && hdEnabled) {
+                        val hd = NativeDrimeThumbnail.createDirectPhoto(context, item, true)
+                        if (hd != null && hd.size in 12..1024*1024) send(hd, "display")
+                    }
+                }
             }
         }
         // Fixed vocabulary only; no provider errors or credentials in the UI.

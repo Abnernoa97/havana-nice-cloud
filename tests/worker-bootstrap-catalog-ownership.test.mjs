@@ -285,7 +285,10 @@ test('registration and changed quota revisions are atomic; journal has only one 
  assert.match(thumb,/const attached=await storage\.transaction\(async tx=>\{/);
  assert.match(thumb,/await tx\.put\(recordKey,record\);[\s\S]*?await tx\.put\(catalog\.revisionKey,to\);/);
  assert.ok(thumb.indexOf('await tx.put(catalog.revisionKey,to)')<thumb.indexOf('catalog.changed(attached.from,attached.to,mediaKey)'));
- assert.match(v2Control,/command\?\.action==='thumbnail'&&catalog\)return attachDirectThumbnail\(storage,service,enabled,id,owner,command\.bytes,catalog\)/);
+ assert.match(v2Control,/command\?\.action==='thumbnail'&&catalog\)\{\s*const result=await attachDirectThumbnail\(storage,service,enabled,id,owner,command\.bytes,catalog\)/);
+ assert.match(v2Control,/await confirmedDirectSource\(storage,id,owner,catalog\)/);
+ assert.match(v2Control,/await finishDisplay\(storage,\{/);
+ assert.match(v2Control,/source\.sha256,command\.bytes,service as DisplayMutationPort,DRIME_DISPLAY_PILOT/);
  assert.match(v2Control,/command\?\.action==='finish'&&catalog\)return finishDirect\(storage,service,enabled,id,owner,catalog,clock\)/);
  assert.match(v2Owner,/const commit=await storage\.transaction\(async tx=>\{/);
  assert.match(v2Owner,/await tx\.put\(catalog\.mediaPrefix\+record\.key,record\);await tx\.put\(index,record\.key\);\s*await tx\.put\(key,next\);await tx\.put\(DRIME_RESERVATION_KEY,reserved-record\.size\);await tx\.put\(catalog\.revisionKey,to\);/);

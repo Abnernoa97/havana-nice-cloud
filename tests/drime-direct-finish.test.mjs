@@ -6,7 +6,7 @@ const url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const coordinator=url(stripTypeScriptTypes(readFileSync('integrations/drime/coordinator.ts','utf8'),{mode:'strip'}));
 const admission=url("export const DRIME_DIRECT_V2_PREFIX='drime-direct-v2:';");
 const src=stripTypeScriptTypes(readFileSync('integrations/drime/direct/finish.ts','utf8'),{mode:'strip'}).replace("'../coordinator'","'"+coordinator+"'").replace("'../upload-admission'","'"+admission+"'");
-const {finishDirect,attachDirectThumbnail}=await import(url(src));
+const {finishDirect,attachDirectThumbnail,confirmedDirectSource}=await import(url(src));
 const {DRIME_RESERVATION_KEY}=await import(coordinator);
 const id='11111111-1111-4111-8111-111111111111',owner='a'.repeat(64),sourceHash='b'.repeat(64),partBytes=5*1024*1024,size=partBytes+64,key='uploads/'+id+'/22222222-2222-4222-8222-222222222222',uploadId='fixture',approvedScope='c'.repeat(64),journalKey='drime-direct-v2:'+id;
 const spec={id,name:'fixture.mp4',size,mime:'video/mp4',sha256:sourceHash,folderKey:'album',eventName:'Fixture'};
@@ -19,7 +19,7 @@ function harness(){
  const storage={get:async k=>structuredClone(kv.get(k)),transaction:fn=>{const p=chain.then(async()=>{const next=new Map(kv);const result=await fn({get:async k=>structuredClone(next.get(k)),put:async(k,v)=>next.set(k,structuredClone(v))});kv.clear();for(const [k,v] of next)kv.set(k,v);return result;});chain=p.catch(()=>{});return p;}};
  const service={directV2List:async()=>structuredClone(parts),directV2Complete:async(s,p)=>{completed++;assert.deepEqual(p,parts);assert.equal(kv.get(journalKey).stage,'completing');return {bytesComplete:true};},registerMultipart:async(s,h)=>{registered++;assert.equal(h,sourceHash);assert.equal(kv.get(journalKey).stage,'registering');return proof;},findRegisteredMultipart:async()=>{verified++;return proof;}};
  const catalog={folderPrefix:'folder:',mediaPrefix:'media:',revisionKey:'revision',remoteIndex:(a,r)=>'index:'+a+':'+r,changed:()=>{changed++;}};
- return {kv,service,attach:(bytes,o=owner)=>attachDirectThumbnail(storage,service,true,id,o,bytes,catalog),run:(o=owner,e=true,time=100)=>finishDirect(storage,service,e,id,o,catalog,()=>time),counts:()=>({completed,registered,verified,changed})};
+ return {kv,service,source:(o=owner)=>confirmedDirectSource(storage,id,o,catalog),attach:(bytes,o=owner)=>attachDirectThumbnail(storage,service,true,id,o,bytes,catalog),run:(o=owner,e=true,time=100)=>finishDirect(storage,service,e,id,o,catalog,()=>time),counts:()=>({completed,registered,verified,changed})};
 }
 test('finish once, exact private proof, atomic catalog/index/revision and one reservation release',async()=>{
  const h=harness();const out=await h.run();assert.equal(out.status,'catalogued');assert.equal(out.receipt.remoteId,'123');assert.equal(out.receipt.verified,true);
@@ -121,4 +121,21 @@ test('saved derivative is reverified without a second write and delete intent pr
  h.service.readStoredThumbnail=verify;h.kv.set('drime-delete:drime:'+id,{});
  assert.equal((await h.attach(jpeg)).status,'rejected');assert.equal(writes(),1);
  h.kv.delete('drime-delete:drime:'+id);assert.equal((await h.attach(jpeg)).status,'attached');assert.equal(writes(),1);
+});
+
+test('direct HD admission needs catalogued exact image identity, correct owner and no deletion',async()=>{
+ const h=harness();
+ assert.equal(await h.source(),null);
+ await h.run();
+ assert.equal(await h.source(),null); // fixture is video
+ const journal=h.kv.get(journalKey),record=h.kv.get('media:drime:'+id);
+ const photo={...record,mimeType:'image/jpeg',name:'fixture.jpg'};
+ const imageJournal={...journal,spec:{...journal.spec,mime:'image/jpeg',name:'fixture.jpg'},providerSession:{...journal.providerSession,file:{...journal.providerSession.file,mime:'image/jpeg',filename:'fixture.jpg',extension:'jpg'}},registered:{...journal.registered,name:'fixture.jpg',mimeType:'image/jpeg'},item:photo};
+ h.kv.set(journalKey,imageJournal);h.kv.set('media:drime:'+id,photo);
+ assert.deepEqual(await h.source(),{key:'drime:'+id,sha256:sourceHash});
+ assert.equal(await h.source('d'.repeat(64)),null);
+ h.kv.set('media:drime:'+id,{...photo,remoteHash:'unrelated'});
+ assert.equal(await h.source(),null);
+ h.kv.set('media:drime:'+id,photo);h.kv.set('drime-delete:drime:'+id,{});
+ assert.equal(await h.source(),null);
 });

@@ -1512,7 +1512,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async controlDrimeDirectV2(id:string,owner:string,command:DirectCommand){
-    return directControl(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',id,owner,command,undefined,{folderPrefix:FOLDER_PREFIX,mediaPrefix:MEDIA_PREFIX,revisionKey:CATALOG_REVISION_KEY,remoteIndex:remoteMediaIndexKey,changed:(from,to,key)=>{this.drimeReadCatalog.begin(key)();this.driveRunCache.clear();this.catalogRevisionJournal.record(from,to,{media:[key],accounts:[]});this.notifyCatalogChanged();}});
+    return directControl(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',id,owner,command,undefined,{displayEnabled:this.env.DRIME_DISPLAY_PREVIEW_ENABLED==='1',folderPrefix:FOLDER_PREFIX,mediaPrefix:MEDIA_PREFIX,revisionKey:CATALOG_REVISION_KEY,remoteIndex:remoteMediaIndexKey,changed:(from,to,key)=>{this.drimeReadCatalog.begin(key)();this.driveRunCache.clear();this.catalogRevisionJournal.record(from,to,{media:[key],accounts:[]});this.notifyCatalogChanged();}});
   }
   async getDrimeUpload(id:string){
     if(!/^[a-f0-9-]{36}$/i.test(id))return null;
@@ -1682,8 +1682,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         return {kind:'committed' as const,journal:next,from,to,mediaKey:record.key};
       });
       if(!commit)return {error:'drime_catalog_registration_pending'};
-      // Drime retains its own receipts, reservation, index and delivery.
-      // Only the common catalog revision is shared with Google uploads.
+      // Only the catalog revision is shared with Google.
       if(commit.kind==='committed'){
         this.driveRunCache.clear();
         this.catalogRevisionJournal.record(commit.from,commit.to,{media:[commit.mediaKey],accounts:[]});

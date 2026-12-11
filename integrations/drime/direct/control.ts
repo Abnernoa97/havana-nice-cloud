@@ -1,13 +1,14 @@
-import {finishDirect,attachDirectThumbnail,type DirectCatalog,type FinishPort} from './finish';
-import {DRIME_THUMB_MAX} from '../coordinator';
+import {finishDirect,attachDirectThumbnail,confirmedDirectSource,type DirectCatalog,type FinishPort} from './finish';
+import {DISPLAY_LIMIT,DISPLAY_JOURNAL_PREFIX,DRIME_DISPLAY_PILOT,finishDisplay,type DisplayMutationPort} from '../display-preview';
+import {DRIME_THUMB_MAX,DRIME_DELETE_PREFIX,DRIME_RESERVATION_KEY} from '../coordinator';
 import {DRIME_DIRECT_V2_PREFIX,validDirectPilotGeometry} from '../upload-admission';
 import {issueDirectWindow,type DirectJournal,type DirectTransaction,type DirectRemote} from './authorization.mjs';
 import {reconcileDirect,renewMissingDirectPart,type DirectReceipt} from './reconciliation.mjs';
 
 type ProviderSession=DirectRemote & {version:2;kind:'multipart';partBytes:number;approvedScope:string;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0}};
 type Stored=DirectJournal & {providerSession:ProviderSession;updatedAt:number};
-type Port=FinishPort & {getQuota():Promise<unknown>;directV2Sign?(s:ProviderSession,numbers:number[]):Promise<unknown>;directV2List?(s:ProviderSession):Promise<unknown>};
-export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[];intents?:number[]}|{action:'finish'}|{action:'thumbnail';bytes:ArrayBuffer}|{action:'renew';part:number;expectedHash:string};
+type Port=FinishPort & Partial<DisplayMutationPort> & {getQuota():Promise<unknown>;directV2Sign?(s:ProviderSession,numbers:number[]):Promise<unknown>;directV2List?(s:ProviderSession):Promise<unknown>};
+export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[];intents?:number[]}|{action:'finish'}|{action:'thumbnail';bytes:ArrayBuffer}|{action:'display';bytes:ArrayBuffer}|{action:'renew';part:number;expectedHash:string};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const HASH=/^[a-f0-9]{64}$/;
 function pinned(j:Stored|undefined,id:string,owner:string):Stored{
@@ -24,7 +25,23 @@ function pinned(j:Stored|undefined,id:string,owner:string):Stored{
 export async function directControl(storage:Pick<DurableObjectStorage,'transaction'|'get'>,service:Port|undefined,
  enabled:boolean,id:string,owner:string,command:DirectCommand,clock=()=>Date.now(),catalog?:DirectCatalog){
  if(command?.action==='finish'&&catalog)return finishDirect(storage,service,enabled,id,owner,catalog,clock);
- if(command?.action==='thumbnail'&&catalog)return attachDirectThumbnail(storage,service,enabled,id,owner,command.bytes,catalog);
+ if(command?.action==='thumbnail'&&catalog){
+  const result=await attachDirectThumbnail(storage,service,enabled,id,owner,command.bytes,catalog);
+  return {...result,displayEnabled:enabled&&catalog.displayEnabled===true&&result.status!=='rejected'};
+ }
+ if(command?.action==='display'){
+  if(!enabled||!catalog?.displayEnabled||!service?.storeSmall||!service.verifyDisplayReceipt)return {status:'rejected'} as const;
+  try{
+   const source=await confirmedDirectSource(storage,id,owner,catalog);
+   if(!source)return {status:'rejected'} as const;
+   const result=await finishDisplay(storage,{
+    media:catalog.mediaPrefix+source.key,journal:DISPLAY_JOURNAL_PREFIX+source.key,
+    deletion:DRIME_DELETE_PREFIX+source.key,reservation:DRIME_RESERVATION_KEY,revision:catalog.revisionKey
+   },source.sha256,command.bytes,service as DisplayMutationPort,DRIME_DISPLAY_PILOT);
+   if(result.transition)catalog.changed(result.transition.from,result.transition.to,source.key);
+   return {status:result.status};
+  }catch{return {status:'pending'} as const;}
+ }
  if(!enabled||!service)return {status:'disabled'} as const;
  if(!UUID.test(id)||!HASH.test(owner))return {status:'invalid'} as const;
  try{
@@ -99,12 +116,14 @@ export async function handleDirectV2Request(request:Request,enabled:boolean,stor
  if(type==='image/jpeg'){
   const id=request.headers.get('x-hn-direct-id')??'';
   if(!UUID.test(id)||!request.body)return reply({status:'invalid'},400);
-  const reader=request.body.getReader(),bytes=new Uint8Array(DRIME_THUMB_MAX);let length=0;
+  const kind=request.headers.get('x-hn-derivative')??'thumbnail';
+  if(kind!=='thumbnail'&&kind!=='display')return reply({status:'invalid'},400);
+  const reader=request.body.getReader(),bytes=new Uint8Array(kind==='display'?DISPLAY_LIMIT:DRIME_THUMB_MAX);let length=0;
   try{
    for(;;){const {done,value}=await reader.read();if(done)break;if(length+value.length>bytes.length)return reply({status:'invalid'},413);bytes.set(value,length);length+=value.length;}
    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('hn-direct-v2:'+id+':'+secret));
    const owner=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
-   return reply(await store.controlDrimeDirectV2(id,owner,{action:'thumbnail',bytes:bytes.slice(0,length).buffer}));
+   return reply(await store.controlDrimeDirectV2(id,owner,{action:kind,bytes:bytes.slice(0,length).buffer}));
   }catch{return reply({status:'pending'});}
   finally{await reader.cancel().catch(()=>{});}
  }
